@@ -122,7 +122,7 @@ pub use ids::{
     WorkerTarget, WorkspaceId,
 };
 mod repo;
-pub use repo::{Repo, RepoOrigin, RepoUrl, RepoUrlError};
+pub use repo::{AddressForm, Linking, Repo, RepoLink, RepoOrigin, RepoUrl, RepoUrlError, Unlinked};
 mod comment;
 pub use comment::{DiffComment, DiffSide};
 mod workspace;

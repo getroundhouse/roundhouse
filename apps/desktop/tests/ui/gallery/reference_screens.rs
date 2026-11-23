@@ -6,9 +6,9 @@
 use client_core::fake_hub::{NOW_MS, World};
 use look::Region;
 use protocol::model::{
-    About, ChecksRollup, GithubRepositoryName, Issue, IssueNumber, IssueState, IssueSummary, PrState, PullRequest,
-    PullRequestLink, PullRequestLinked, Read, Reference, ReferenceLabel, RepoOrigin, RepoUrl, Review, SessionStatus,
-    Summary,
+    About, AddressForm, ChecksRollup, GithubRepositoryId, GithubRepositoryName, Issue, IssueNumber, IssueState,
+    IssueSummary, Linking, Observation, Observed, PrState, PullRequest, PullRequestLink, PullRequestLinked, Read,
+    Reference, ReferenceLabel, RepoLink, RepoOrigin, Rev, Review, SessionStatus, Summary,
 };
 
 use super::frame::{Frame, PROPOSAL, Part};
@@ -134,8 +134,12 @@ fn references() -> Vec<Reference> {
 fn on_github(world: &mut World) {
     for repo in &mut world.repos {
         let path = repo.origin.checkout().unwrap_or_default().to_string();
-        let url = RepoUrl::try_from(format!("https://github.com/example/{}", repo.name)).unwrap();
-        repo.origin = RepoOrigin::Linked { path, url };
+        let said = protocol::fixtures::github_repository_said(&format!("example/{}", repo.name));
+        repo.origin = RepoOrigin::Linked { path, url: said.https.clone() };
+        let id = GithubRepositoryId::from(format!("R_{}", repo.name));
+        repo.link = Linking::Linked { link: RepoLink::Github { id: id.clone(), by: AddressForm::Https } };
+        let said = Observed::AsOf { value: said, as_of_ms: NOW_MS };
+        world.observations.push(Observation::GithubRepository { id, said, rev: Rev::new(1) });
     }
 }
 

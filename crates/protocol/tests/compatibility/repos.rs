@@ -1,9 +1,9 @@
-//! Where each repository is, spelled out: its record, as the feed and a list carry it, and the request that reads a
-//! checkout's address and its reply, since a worker can outlive the hub that started it.
+//! Where each repository is, spelled out: its record, as the feed and a list carry it, with its link, and the request
+//! that reads a checkout's address and its reply, since a worker can outlive the hub that started it.
 
 use protocol::client::HubNotice;
 use protocol::frame;
-use protocol::model::{Repo, RepoOrigin, RepoUrl, Rev};
+use protocol::model::{AddressForm, GithubRepositoryName, Linking, Repo, RepoLink, RepoOrigin, RepoUrl, Rev};
 use protocol::worker::{ReadRepoUrl, RepoUrlReply, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse};
 
 use super::keeps_its_form;
@@ -14,7 +14,11 @@ fn roundhouse() -> RepoUrl {
 }
 
 fn repo(origin: RepoOrigin) -> HubNotice {
-    HubNotice::Repo(Repo { id: "r".into(), name: "repo".into(), origin, created_at_ms: 1, rev: Rev::new(2) })
+    linked(origin, Linking::NoAddress)
+}
+
+fn linked(origin: RepoOrigin, link: Linking) -> HubNotice {
+    HubNotice::Repo(Repo { id: "r".into(), name: "repo".into(), origin, link, created_at_ms: 1, rev: Rev::new(2) })
 }
 
 #[test]
@@ -23,20 +27,66 @@ fn a_repository_keeps_its_form_wherever_it_is() {
 
     keeps_its_form(
         &repo(RepoOrigin::Checkout { path: "/repo".into() }),
-        r#"{"notice":"repo","id":"r","name":"repo","origin":{"kind":"checkout","path":"/repo"},"created_at_ms":1,"rev":2}"#,
+        r#"{"notice":"repo","id":"r","name":"repo","origin":{"kind":"checkout","path":"/repo"},"link":{"state":"no_address"},"created_at_ms":1,"rev":2}"#,
     );
     keeps_its_form(
         &repo(RepoOrigin::Linked { path: "/repo".into(), url: roundhouse() }),
         &format!(
-            r#"{{"notice":"repo","id":"r","name":"repo","origin":{{"kind":"linked","path":"/repo",{url}}},"created_at_ms":1,"rev":2}}"#
+            r#"{{"notice":"repo","id":"r","name":"repo","origin":{{"kind":"linked","path":"/repo",{url}}},"link":{{"state":"no_address"}},"created_at_ms":1,"rev":2}}"#
         ),
     );
     keeps_its_form(
         &repo(RepoOrigin::Remote { url: roundhouse() }),
         &format!(
-            r#"{{"notice":"repo","id":"r","name":"repo","origin":{{"kind":"remote",{url}}},"created_at_ms":1,"rev":2}}"#
+            r#"{{"notice":"repo","id":"r","name":"repo","origin":{{"kind":"remote",{url}}},"link":{{"state":"no_address"}},"created_at_ms":1,"rev":2}}"#
         ),
     );
+}
+
+#[test]
+fn a_repository_from_a_hub_from_before_links_has_no_known_link() {
+    let older = br#"{"notice":"repo","id":"r","name":"repo","origin":{"kind":"checkout","path":"/repo"},"created_at_ms":1,"rev":2}"#;
+
+    let notice: HubNotice = frame::decode(older).unwrap();
+
+    assert_eq!(notice, linked(RepoOrigin::Checkout { path: "/repo".into() }, Linking::Unknown));
+}
+
+/// Its link, of each kind, and one on github.com that isn't linked, each as the feed carries it beside `origin`.
+#[test]
+fn a_repositorys_link_keeps_its_form_of_each_kind() {
+    let origin = || RepoOrigin::Linked { path: "/repo".into(), url: roundhouse() };
+    let form = |link: &str| {
+        format!(
+            r#"{{"notice":"repo","id":"r","name":"repo","origin":{{"kind":"linked","path":"/repo","url":"https://github.com/ada/roundhouse.git"}},"link":{link},"created_at_ms":1,"rev":2}}"#
+        )
+    };
+    let github = RepoLink::Github { id: "R_kgDOJbBqvw".into(), by: AddressForm::Ssh };
+    let plain = RepoLink::Plain { url: roundhouse() };
+    let not_linked = Linking::NotLinked { repository: GithubRepositoryName::named("ada/roundhouse") };
+
+    keeps_its_form(
+        &linked(origin(), Linking::Linked { link: github }),
+        &form(r#"{"state":"linked","link":{"host":"github","id":"R_kgDOJbBqvw","by":"ssh"}}"#),
+    );
+    keeps_its_form(
+        &linked(origin(), Linking::Linked { link: plain }),
+        &form(r#"{"state":"linked","link":{"host":"plain","url":"https://github.com/ada/roundhouse.git"}}"#),
+    );
+    keeps_its_form(&linked(origin(), not_linked), &form(r#"{"state":"not_linked","repository":"ada/roundhouse"}"#));
+}
+
+/// From a newer hub, which may link to a host, or be linked in a way, this build has no word for.
+#[test]
+fn a_link_to_a_host_this_build_does_not_know_still_reads() {
+    let newer = br#"{"notice":"repo","id":"r","name":"repo","origin":{"kind":"checkout","path":"/repo"},"link":{"state":"linked","link":{"host":"gitlab","id":7}},"created_at_ms":1,"rev":2}"#;
+    let state = br#"{"notice":"repo","id":"r","name":"repo","origin":{"kind":"checkout","path":"/repo"},"link":{"state":"archived"},"created_at_ms":1,"rev":2}"#;
+
+    let HubNotice::Repo(newer) = frame::decode(newer).unwrap() else { panic!() };
+    let HubNotice::Repo(state) = frame::decode(state).unwrap() else { panic!() };
+
+    assert_eq!(newer.link, Linking::Linked { link: RepoLink::Unknown });
+    assert_eq!(state.link, Linking::Unknown);
 }
 
 /// From a newer hub, which may have somewhere this build has no word for.
@@ -46,7 +96,7 @@ fn a_repository_somewhere_this_build_does_not_know_still_reads() {
 
     let notice: HubNotice = frame::decode(newer).unwrap();
 
-    assert_eq!(notice, repo(RepoOrigin::Unknown));
+    assert_eq!(notice, linked(RepoOrigin::Unknown, Linking::Unknown));
 }
 
 #[test]

@@ -4,8 +4,8 @@
 use std::hash::Hash;
 
 use protocol::model::{
-    AccountId, ChildWorktreeId, GithubAccountId, GithubAppId, ModelListKey, ReferenceAsk, RepoId, SessionId, WaitId,
-    WorkspaceId,
+    AccountId, ChildWorktreeId, GithubAccountId, GithubAppId, GithubRepositoryId, ModelListKey, ReferenceAsk, RepoId,
+    SessionId, WaitId, WorkspaceId,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -86,6 +86,14 @@ impl Subject for WorkspaceId {
 impl Subject for ReferenceAsk {
     fn goes_with(&self) -> Option<GoesWith<'_>> {
         None
+    }
+}
+
+/// A repository on GitHub, which two of the hub's repositories can be linked to, so it's the hub's, which lets go of
+/// it once none is.
+impl Subject for GithubRepositoryId {
+    fn goes_with(&self) -> Option<GoesWith<'_>> {
+        Some(GoesWith::Hub)
     }
 }
 

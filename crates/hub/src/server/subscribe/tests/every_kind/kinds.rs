@@ -71,7 +71,9 @@ fn after(kind: &ObservationKey) -> Option<ObservationKey> {
         K::Reference { .. } => K::WorkspaceBranches { workspace_id: v() },
         K::WorkspaceBranches { .. } => K::WorkspaceWorkerBuild { workspace_id: v() },
         K::WorkspaceWorkerBuild { .. } => K::RepositoryReach { repo: "r".into() },
-        K::RepositoryReach { .. } => K::GithubUsername { account: installation() },
+        K::RepositoryReach { .. } => K::GithubRepository { id: "R_project".into() },
+        K::GithubRepository { .. } => K::RepositoryUnlinked { repo: "r".into() },
+        K::RepositoryUnlinked { .. } => K::GithubUsername { account: installation() },
         K::GithubUsername { .. } => K::GithubAppSaid { app: APP },
         K::GithubAppSaid { .. } => K::GithubAppBot { app: APP },
         K::GithubAppBot { .. } => K::InstalledOn { account: installation() },
@@ -96,6 +98,8 @@ pub(super) fn sent_at(kind: &ObservationKey) -> Option<u64> {
         | K::WorkspacePullRequest { .. }
         | K::WorkspaceWorkerBuild { .. }
         | K::RepositoryReach { .. }
+        | K::GithubRepository { .. }
+        | K::RepositoryUnlinked { .. }
         | K::GithubUsername { .. }
         | K::InstalledOn { .. }
         | K::GithubAppSaid { .. }

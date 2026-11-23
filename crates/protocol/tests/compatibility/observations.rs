@@ -6,7 +6,7 @@ use protocol::client::{HubFrame, HubNotice};
 use protocol::model::{
     About, AccountIdentity, ChangeStatus, ChangeSummary, ChangedFile, FileVersion, GithubRepositoryName, IssueNumber,
     IssueSaid, IssueState, IssueSummary, LimitWindow, LineCounts, Observation, ObservationKey, Observed, Records,
-    ReferenceAsk, ReferenceSaid, Rev, UsageLimit,
+    ReferenceAsk, ReferenceSaid, Rev, Unlinked, UsageLimit,
 };
 
 use crate::keeps_its_form;
@@ -264,4 +264,48 @@ fn a_chip_s_list_keeps_its_form() {
         ]
         .concat(),
     );
+}
+
+/// What GitHub says of a repository a project is linked to, by GitHub's ID for it, as a notice and as its removal, and
+/// why one isn't linked, of each reason.
+#[test]
+fn what_github_says_of_a_linked_repository_and_why_one_isnt_linked_keep_their_forms() {
+    let said = protocol::fixtures::github_repository_said("ada/roundhouse");
+    let notice = Observation::GithubRepository {
+        id: "R_kgDOJbBqvw".into(),
+        said: Observed::AsOf { value: said, as_of_ms: 7 },
+        rev: Rev::new(5),
+    };
+    let gone = HubNotice::ObservationRemoved {
+        observation: ObservationKey::GithubRepository { id: "R_kgDOJbBqvw".into() },
+        rev: Rev::new(6),
+    };
+    let unlinked = |why| Observation::RepositoryUnlinked {
+        repo: "r".into(),
+        why: Observed::AsOf { value: why, as_of_ms: 7 },
+        rev: Rev::new(5),
+    };
+    let unlinked_form = |why: &str| {
+        format!(
+            r#"{{"notice":"observation","kind":"repository_unlinked","repo":"r","why":{{"freshness":"as_of","value":{why},"as_of_ms":7}},"rev":5}}"#
+        )
+    };
+
+    keeps_its_form(
+        &HubNotice::Observation(notice),
+        r#"{"notice":"observation","kind":"github_repository","id":"R_kgDOJbBqvw","said":{"freshness":"as_of","value":{"repository":"ada/roundhouse","https":"https://github.com/ada/roundhouse","ssh":"git@github.com:ada/roundhouse.git"},"as_of_ms":7},"rev":5}"#,
+    );
+    keeps_its_form(
+        &gone,
+        r#"{"notice":"observation_removed","observation":{"kind":"github_repository","id":"R_kgDOJbBqvw"},"rev":6}"#,
+    );
+    for (why, form) in [
+        (Unlinked::NoAccount, r#"{"reason":"no_account"}"#),
+        (Unlinked::NotFound, r#"{"reason":"not_found"}"#),
+        (Unlinked::CouldntTell { why: "offline".into() }, r#"{"reason":"couldnt_tell","why":"offline"}"#),
+    ] {
+        keeps_its_form(&HubNotice::Observation(unlinked(why)), &unlinked_form(form));
+    }
+    let newer: HubNotice = protocol::frame::decode(unlinked_form(r#"{"reason":"suspended"}"#).as_bytes()).unwrap();
+    assert_eq!(newer, HubNotice::Observation(unlinked(Unlinked::Unknown)));
 }

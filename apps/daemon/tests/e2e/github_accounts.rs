@@ -9,7 +9,7 @@
 
 use std::path::PathBuf;
 
-use hub::{GithubAnswer, GithubGate, GithubScript, GithubStandIn, Watchers};
+use hub::{GithubAnswer, GithubGate, GithubRepositories, GithubScript, GithubStandIn, Watchers};
 use protocol::client::github_accounts::{GithubAccountConnect, GithubAccountDisconnect, HubMachineLogins};
 use protocol::client::github_apps::{GithubAppMake, GithubManifestCode};
 use protocol::model::{
@@ -169,20 +169,23 @@ fn a_hub_says_who_gh_and_the_ssh_key_on_its_machine_are_as_a_client_asks() {
     assert_eq!(said, MachineLogins { gh: Some(gh), ssh: SshLogin::Key { username: LOGGED_IN_AS.into() } });
 }
 
-/// Through the real worker of the local provider, which reads the address of its repository's `origin`, checked with
-/// the default's token against a stand-in for GitHub, to every client, with when GitHub answered. A hub that starts
-/// again has it at once, as the last run's, until it has checked again, which GitHub holds back here until the test
-/// has seen it. Nothing has been fetched from `origin`, so the workspace starts from the checkout's own branch, and
-/// nothing reaches GitHub.
+/// Through the real worker of the local provider, which reads the address of its repository's `origin`, which the hub
+/// links the project by, checked with the default's token against a stand-in for GitHub, to every client, with when
+/// GitHub answered. A hub that starts again has it at once, as the last run's, until it has checked again, which GitHub
+/// holds back here until the test has seen it. Nothing has been fetched from `origin`, so the workspace starts from the
+/// checkout's own branch, and nothing reaches GitHub.
 #[test]
 fn a_hub_records_whether_the_default_can_push_to_a_workspaces_repository_on_github_and_when() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let refused = GithubAnswer::git_says(403, "Permission to cli/cli.git denied to ada.");
     let gate = GithubGate::closed();
     let held = GithubAnswer::After(gate.clone(), Box::new(refused.clone()));
+    let repositories = GithubRepositories::default();
+    repositories.set("R_cli", "cli/cli");
     let github = runtime.block_on(GithubStandIn::with(GithubScript {
         users: vec![(TOKEN, GithubAnswer::user(7, "ada", None))],
         pushes: vec![("cli/cli", vec![refused, held])],
+        repositories: Some(repositories),
         ..GithubScript::default()
     }));
     let watchers = Watchers { github_reach: true, ..Watchers::NONE };

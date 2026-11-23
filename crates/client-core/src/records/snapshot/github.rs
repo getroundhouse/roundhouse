@@ -1,12 +1,13 @@
 //! What a hub says of GitHub, as views read it: the GitHub accounts it holds, the sign-ins with GitHub it has started,
 //! and the apps of your own it holds the key of, each as the hub's records have it, with what GitHub says of each app,
-//! and what a push from each repository would meet, as the hub's observations have it.
+//! and what a push from each repository would meet, what each project's repository on GitHub is called now, and why one
+//! isn't linked to one, as the hub's observations have it.
 
 use std::collections::HashMap;
 
 use protocol::model::{
-    GithubAccount, GithubAccountId, GithubApp, GithubAppId, GithubAppSaid, GithubSignIn, GithubSignInId, GithubUser,
-    Observation, ObservationKey, Reach, RepoId,
+    GithubAccount, GithubAccountId, GithubApp, GithubAppId, GithubAppSaid, GithubRepositoryName, GithubSignIn,
+    GithubSignInId, GithubUser, Observation, ObservationKey, Reach, Repo, RepoId, Unlinked,
 };
 
 use super::observed::said;
@@ -116,5 +117,26 @@ impl Snapshot {
             return None;
         };
         said(reach)
+    }
+
+    /// What `repo`'s repository on GitHub is called now, as GitHub last said, where it's linked to one and the hub has
+    /// sent what GitHub says of it.
+    pub fn github_name(&self, repo: &Repo) -> Option<&GithubRepositoryName> {
+        let key = ObservationKey::GithubRepository { id: repo.link.github()?.clone() };
+        let Some(Observation::GithubRepository { said: github, .. }) = self.observation(&key) else {
+            return None;
+        };
+        said(github).map(|said| &said.repository)
+    }
+
+    /// Why the repository `id`, whose address names one on github.com, isn't linked to it, as the hub last asked
+    /// GitHub, or `None` while it hasn't, or once it's linked.
+    pub fn unlinked(&self, id: &RepoId) -> Option<&Unlinked> {
+        let Some(Observation::RepositoryUnlinked { why, .. }) =
+            self.observation(&ObservationKey::RepositoryUnlinked { repo: id.clone() })
+        else {
+            return None;
+        };
+        said(why)
     }
 }

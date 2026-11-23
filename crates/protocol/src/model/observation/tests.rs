@@ -143,16 +143,38 @@ fn of_a_workspace_worker() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
 
 /// Of each kind of what GitHub says of a repository.
 fn of_a_repository() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
-    vec![(
-        Observation::RepositoryReach {
-            repo: "r".into(),
-            reach: Observed::Current { value: crate::model::Reach::NotOnGithub },
-            rev: Rev::new(13),
-        },
-        ObservationKey::RepositoryReach { repo: "r".into() },
-        Rev::new(13),
-        Some(Level::Hub),
-    )]
+    vec![
+        (
+            Observation::RepositoryReach {
+                repo: "r".into(),
+                reach: Observed::Current { value: crate::model::Reach::NotOnGithub },
+                rev: Rev::new(13),
+            },
+            ObservationKey::RepositoryReach { repo: "r".into() },
+            Rev::new(13),
+            Some(Level::Hub),
+        ),
+        (
+            Observation::GithubRepository {
+                id: "R_project".into(),
+                said: Observed::Current { value: crate::fixtures::github_repository_said("example/project") },
+                rev: Rev::new(16),
+            },
+            ObservationKey::GithubRepository { id: "R_project".into() },
+            Rev::new(16),
+            Some(Level::Hub),
+        ),
+        (
+            Observation::RepositoryUnlinked {
+                repo: "r".into(),
+                why: Observed::Current { value: crate::model::Unlinked::NotFound },
+                rev: Rev::new(17),
+            },
+            ObservationKey::RepositoryUnlinked { repo: "r".into() },
+            Rev::new(17),
+            Some(Level::Hub),
+        ),
+    ]
 }
 
 /// Of each kind of what GitHub says of a GitHub account the hub holds a login for.

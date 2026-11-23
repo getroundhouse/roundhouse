@@ -25,7 +25,8 @@ mod writer;
 
 pub(crate) use file::PART;
 pub(crate) use github_kinds::{
-    GithubAppBot, GithubAppSaid, GithubProfile, GithubUsername, InstalledOn, RepositoryReach,
+    GithubAppBot, GithubAppSaid, GithubProfile, GithubRepository, GithubUsername, InstalledOn, RepositoryReach,
+    RepositoryUnlinked,
 };
 pub(crate) use hub_kinds::ReleaseOffered;
 pub(crate) use keepers::Keeper;

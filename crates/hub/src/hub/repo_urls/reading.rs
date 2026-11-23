@@ -122,7 +122,7 @@ impl Hub {
                     );
                     self.notify(HubNotice::Repo(repo));
                 }
-                self.addresses_read.notify_one();
+                self.links_wanted.notify_one();
             }
             Err(e) => {
                 warn!(

@@ -2,10 +2,10 @@ use protocol::client::HubNotice;
 use protocol::client::listed::SessionRecords;
 use protocol::fixtures::{github_account, github_app, github_sign_in, github_user, tool_server};
 use protocol::model::{
-    AgentKind, DiffComment, DiffSide, GithubAccount, GithubAppId, GithubAppSaid, GithubRepositoryName, GithubSettings,
-    GithubUser, GithubUserId, HubSettings, ModelList, ModelListKey, ModelLookup, Observation, Observed, Proposal,
-    Reach, Record, RecordKey, Records, Repo, Rev, Session, Subagent, Terminal, Title, ToolServer, ToolServerName,
-    ToolServerUrl, Workspace,
+    AddressForm, AgentKind, DiffComment, DiffSide, GithubAccount, GithubAppId, GithubAppSaid, GithubRepositoryName,
+    GithubSettings, GithubUser, GithubUserId, HubSettings, Linking, ModelList, ModelListKey, ModelLookup, Observation,
+    Observed, Proposal, Reach, Record, RecordKey, Records, Repo, RepoLink, Rev, Session, Subagent, Terminal, Title,
+    ToolServer, ToolServerName, ToolServerUrl, Unlinked, Workspace,
 };
 
 use crate::records::HubRecords;
@@ -277,6 +277,38 @@ fn a_workspace_says_what_a_push_from_it_meets_by_its_repositorys_reach() {
 
     held.apply_notice(HubNotice::Observation(reach_of("r", Reach::NotOnGithub, 8)));
     assert_eq!(held.snapshot().in_workspace(&"w".into()).unwrap().github_reach(), Some(&Reach::NotOnGithub));
+}
+
+/// A project linked to its repository on GitHub is called what GitHub last called that repository, and one that isn't
+/// linked says why, as the hub's level sends each.
+#[test]
+fn a_project_is_called_what_github_calls_its_linked_repository_or_says_why_it_isnt_linked() {
+    let link = RepoLink::Github { id: "R_project".into(), by: AddressForm::Https };
+    let linked = Repo { link: Linking::Linked { link }, ..protocol::fixtures::repo("r") };
+    let not_linked = Linking::NotLinked { repository: GithubRepositoryName::named("example/private") };
+    let unlinked = Repo { link: not_linked, ..protocol::fixtures::repo("r2") };
+    let said = |name: &str, rev| Observation::GithubRepository {
+        id: "R_project".into(),
+        said: Observed::Current { value: protocol::fixtures::github_repository_said(name) },
+        rev: Rev::new(rev),
+    };
+    let why = Observation::RepositoryUnlinked {
+        repo: "r2".into(),
+        why: Observed::Current { value: Unlinked::NotFound },
+        rev: Rev::new(3),
+    };
+    let mut held = HubRecords::default();
+    held.apply_list(Records { observations: vec![said("example/project", 2), why], ..listed() });
+
+    let before = held.snapshot();
+    held.apply_notice(HubNotice::Observation(said("example/renamed", 9)));
+
+    let named = |name| Some(GithubRepositoryName::named(name));
+    assert_eq!(before.github_name(&linked).cloned(), named("example/project"));
+    assert_eq!(held.snapshot().github_name(&linked).cloned(), named("example/renamed"), "renamed on GitHub");
+    assert_eq!(before.github_name(&unlinked), None);
+    assert_eq!(before.unlinked(&"r2".into()), Some(&Unlinked::NotFound));
+    assert_eq!(before.unlinked(&"r".into()), None);
 }
 
 /// A workspace on a provider whose machines the hub's settings say Roundhouse leaves GitHub to says nothing of its
