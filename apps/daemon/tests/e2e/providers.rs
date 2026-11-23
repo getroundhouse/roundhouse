@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use hub::{GithubAnswer, GithubRepositories, GithubScript, GithubStandIn, Timers, Watchers};
 use protocol::client::github_accounts::GithubAccountConnect;
+use protocol::client::github_repositories::GithubRepositoryList;
+use protocol::client::records::{RepoAddLinked, RepoToAdd};
 use protocol::event::EventBody;
 use protocol::model::{GithubToken, Observation, Observed, WorkspaceStatus};
 use protocol::testing::ENV_TEST_GITHUB_API;
@@ -110,6 +112,38 @@ fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_n
     let ws = client.workspace_create(&repo.id, Some("separate-one".into()), None, None).unwrap();
 
     assert_eq!(ws.status, WorkspaceStatus::Ready);
+    let cloned = std::path::Path::new(ws.path.as_deref().unwrap()).join("tracked.txt");
+    assert_eq!(std::fs::read_to_string(cloned).unwrap(), "from GitHub\n");
+}
+
+/// A project added from the list of the repositories the hub's GitHub accounts can see, with no checkout on the hub's
+/// machine, is cloned on a separate machine from where GitHub says its repository is, as #2484 asks of its first
+/// workspace. The stand-in for GitHub says git reaches it at a repository of the test's own.
+#[test]
+fn a_separate_provider_clones_a_project_added_from_the_list_of_what_githubs_accounts_see() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let repositories = GithubRepositories::default();
+    repositories.set("R_project", "example/project");
+    let users = vec![(LOGGED_IN_WITH, GithubAnswer::user(1, LOGGED_IN_AS, None))];
+    let script = GithubScript { users, repositories: Some(repositories.clone()), ..GithubScript::default() };
+    let github = runtime.block_on(GithubStandIn::with(script));
+    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    std::fs::write(stack.repo().join("tracked.txt"), "from GitHub\n").unwrap();
+    git(&stack.repo(), &["add", "tracked.txt"]);
+    git(&stack.repo(), &["commit", "-qm", "add tracked file"]);
+    let served = stack.path("served.git");
+    git(&stack.repo(), &["clone", "--bare", stack.repo().to_str().unwrap(), served.to_str().unwrap()]);
+    repositories.serve_at("R_project", &format!("file://{}", served.display()));
+    stack.make_through_separate_adapter();
+    let client = stack.client();
+    client.call(GithubAccountConnect { token: GithubToken::new(LOGGED_IN_WITH), id: None }).unwrap();
+
+    let listed = client.call(GithubRepositoryList { search: "project".into(), after: None }).unwrap();
+    let [picked] = &listed.repositories[..] else { panic!("{listed:?}") };
+    let added = client.call(RepoAddLinked { repository: RepoToAdd::Github { id: picked.id.clone() } }).unwrap();
+    let ws = client.workspace_create(&added.id, Some("separate-one".into()), None, None).unwrap();
+
+    assert_eq!((added.origin.checkout(), ws.status), (None, WorkspaceStatus::Ready));
     let cloned = std::path::Path::new(ws.path.as_deref().unwrap()).join("tracked.txt");
     assert_eq!(std::fs::read_to_string(cloned).unwrap(), "from GitHub\n");
 }
