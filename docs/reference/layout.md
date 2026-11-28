@@ -76,7 +76,7 @@ crates/
   process/         Starting, signalling and recording processes
   private-files/   Files and sockets only their user can open
   client-core/     A client's connection, its copy of each hub's state, and what an app keeps on its device
-  local-hub/       Starting a hub on this machine, for the desktop app and the CLI
+  local-hub/       Starting a hub on this machine, for the desktop app and the CLI, unless a service runs it
   logging/         How every process logs: JSON lines, levels, panics, and keeping a log short
   hint-words/      The words a dictation is biased toward, and what they were picked from
   kept-recordings/ The files a dictation someone chose to keep is written as

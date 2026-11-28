@@ -53,9 +53,11 @@ pub(super) fn open(
     // a picture of the app once it's ready.
     look::preload_highlighting();
     // As people see it, so no checkout.
+    let told = hub.clone();
     let (handle, view) =
         cx.update(|cx| desktop::open_main_window(hub, None, desktop::Opens::InItsUsualPlace, cx)).unwrap();
-    let mut app = Driver { cx, handle, view, dir: dir.path().to_path_buf(), chat: ChatScroll::default() };
+    let chat = ChatScroll::default();
+    let mut app = Driver { cx, handle, view, dir: dir.path().to_path_buf(), chat, hub: told };
     if wide {
         app.widen();
     }

@@ -22,7 +22,7 @@ impl AppView {
         if !self.is_connected() {
             let across = match &self.linking {
                 Linking::AcrossABreak(status) => Some(status.clone()),
-                Linking::Connecting | Linking::Ready | Linking::Failed(_) | Linking::Stopped => None,
+                Linking::Connecting | Linking::Ready | Linking::Failed(_) | Linking::Stopped(_) => None,
             };
             return then(self, across, cx);
         }

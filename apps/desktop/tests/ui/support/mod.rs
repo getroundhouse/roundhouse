@@ -44,6 +44,7 @@ pub(crate) use files::files_holding;
 pub(crate) use frozen::Frozen;
 pub(crate) use gate::Gate;
 pub(crate) use held::Held;
+pub(crate) use hub::{SERVICE, install_a_service};
 pub(crate) use labels::{MENU, click_menu_item, labelled};
 
 /// For the gallery, which only a Mac draws.

@@ -64,6 +64,8 @@ sudo roundhouse-hub/roundhouse hub install --user <name>
 
 It says how to pair a device with it once it's running. It looks for a newer release every 10 minutes, and the app on a device connected to it shows a card when it has found one, whose `Update hub` [updates it](../reference/updates.md#a-hub-on-a-machine-of-its-own). Agents at work keep going. On its machine, `roundhouse hub update`, run as its user, does the same. Installing a newer download the same way updates it too. [The command line](../reference/command-line.md#the-hub) says what else `roundhouse hub` does.
 
+The app on that machine, opened as the hub's user, uses the service's hub, with its workspaces and chats, and never starts one of its own. If someone stops the hub, the app says it's stopped, in a strip along the top of the window, and on a Mac its **Start** there, Start the hub in the hub switcher's menu, or Start Hub in its item in the menu bar, starts the service again.
+
 ## No account
 
 There's no Roundhouse account to make. The app's only requests of its own are its check for updates and, once you turn dictation on, the download of the model that hears it. Everything else stays on your machine, or goes where your agent, `git` and `gh` send it. The hub also asks GitHub about the GitHub accounts you add, as [Where data is kept](../reference/where-data-is-kept.md#what-leaves-your-machine) says.

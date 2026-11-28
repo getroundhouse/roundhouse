@@ -1,6 +1,7 @@
 //! What the item's menu lists, from how this machine's hub stands and who manages it, and the hub the window shows when
 //! it's a paired one. Plain values, so what shows for each kind of hub is tested without a menu bar.
 
+use crate::app::StoppedHub;
 use crate::names::THIS_MACHINE;
 
 /// What's done with the item: its menu opening, which has the app read how the hub stands, or one of its entries
@@ -20,7 +21,8 @@ pub(crate) enum Heard {
 pub enum Choice {
     /// Brings the window back.
     Open,
-    /// Starts this machine's hub, when it's the app's own and isn't running.
+    /// Starts this machine's hub when it isn't running: the app's own, or a service's that its manager starts for
+    /// whoever asks.
     Start,
     /// Stops this machine's hub, when it's the app's own, and starts none until asked.
     Stop,
@@ -73,8 +75,8 @@ pub(crate) enum ThisMac {
     Connecting,
     /// Running, and the app hasn't read its status yet, as when the menu first opens.
     Unread,
-    /// Someone stopped it from the app, which starts none until they start it.
-    Stopped,
+    /// Stopped, the app's own or a service's, and the app starts none in its place until someone starts it.
+    Stopped(StoppedHub),
     /// It isn't running, and the app couldn't start it.
     NotRunning,
     Running {
@@ -145,14 +147,22 @@ pub(crate) fn entries(this_mac: &ThisMac, paired: Option<&Paired>) -> Vec<Entry>
 }
 
 /// How this machine's hub stands, and what the app may do with it: stop or restart its own, update a service's, and
-/// start its own when it isn't running. One started by hand is its owner's, so the item only says so.
+/// start either when it isn't running, a service's where its manager starts it for whoever asks. One started by hand is
+/// its owner's, so the item only says so.
 fn this_macs(this_mac: &ThisMac) -> Vec<Entry> {
     let says = |state: &str| Entry::Says(format!("{THIS_MACHINE}'s hub: {state}"));
     let does = |choice, name: &str| Entry::Does(choice, name.to_string());
     match this_mac {
         ThisMac::Connecting => vec![says("Connecting…")],
         ThisMac::Unread => vec![says("Running")],
-        ThisMac::Stopped => vec![says("Stopped"), does(Choice::Start, "Start Hub")],
+        ThisMac::Stopped(stopped) => {
+            let mut entries = vec![says("Stopped")];
+            if let StoppedHub::Service(_) = stopped {
+                entries.push(Entry::Says(SERVICE.to_string()));
+            }
+            entries.extend(stopped.can_start().then(|| does(Choice::Start, "Start Hub")));
+            entries
+        }
         ThisMac::NotRunning => vec![says("Not running"), does(Choice::Start, "Start Hub")],
         ThisMac::Running { hub, managed } => {
             let mut entries = vec![
@@ -164,7 +174,7 @@ fn this_macs(this_mac: &ThisMac) -> Vec<Entry> {
             match managed {
                 Managed::App => entries.extend([does(Choice::Stop, "Stop Hub"), does(Choice::Restart, "Restart Hub")]),
                 Managed::Service(update) => {
-                    entries.push(Entry::Says("Installed as a service".to_string()));
+                    entries.push(Entry::Says(SERVICE.to_string()));
                     entries.extend(update.as_ref().map(|update| match update {
                         ServiceUpdate::Offered(next) => Entry::Does(Choice::Update, format!("Update Hub to {next}")),
                         ServiceUpdate::Updating(next) => Entry::Says(format!("Updating to {next}…")),
@@ -176,6 +186,9 @@ fn this_macs(this_mac: &ThisMac) -> Vec<Entry> {
         }
     }
 }
+
+/// What the menu says of a hub installed as a service.
+const SERVICE: &str = "Installed as a service";
 
 /// "No agents at work", "1 agent at work" or "2 agents at work".
 fn agents(n: usize) -> String {

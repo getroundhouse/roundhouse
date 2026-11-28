@@ -10,6 +10,7 @@ mod paired_hub;
 mod proposals;
 mod recording;
 mod scrollbar;
+mod stopped_hub;
 mod voice;
 
 pub(crate) use finding::{FoundBothWays, copied_whole, found_both_ways};

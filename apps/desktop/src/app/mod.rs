@@ -42,7 +42,7 @@ pub use build_line::{Agents, BuildLine, Updating};
 pub(crate) use device_name::computer_name;
 #[cfg(any(test, feature = "testing"))]
 pub use device_name::the_device_name_is;
-pub use failure::{ConnectionFailure, Unconnected};
+pub use failure::{ConnectionFailure, StoppedHub, Unconnected};
 pub use hub_source::{HubSource, Stopped};
 pub use quitting::Quitting;
 pub(crate) use quitting::{quit, quit_for_good};

@@ -2,7 +2,10 @@
 //! its property list goes, and what that says.
 
 use std::fmt::Write as _;
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use protocol::paths::ENV_HOME;
 
 use super::{ARGUMENTS, Service};
 
@@ -62,6 +65,16 @@ fn path(path: &Path) -> String {
 
 fn escaped(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// The data directory the property list `text` gives its hub in its environment, as [`launch_daemon`] writes it, or
+/// in any form launchd reads, such as one `plutil` has rewritten.
+pub(super) fn data_dir(text: &[u8]) -> io::Result<Option<PathBuf>> {
+    let plist =
+        plist::Value::from_reader(io::Cursor::new(text)).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    let environment = plist.as_dictionary().and_then(|plist| plist.get("EnvironmentVariables"));
+    let data_dir = environment.and_then(plist::Value::as_dictionary).and_then(|vars| vars.get(ENV_HOME));
+    Ok(data_dir.and_then(plist::Value::as_string).map(PathBuf::from))
 }
 
 #[cfg(test)]

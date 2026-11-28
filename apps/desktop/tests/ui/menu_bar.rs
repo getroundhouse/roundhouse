@@ -6,7 +6,7 @@
 #![cfg(test)]
 
 use client_core::HubAdmin;
-use desktop::app::{AppView, Linking, Quitting};
+use desktop::app::{AppView, Linking, Quitting, StoppedHub};
 use desktop::menu_bar::{Choice, Entry};
 use gpui_kit::VisualTestContext;
 
@@ -127,7 +127,7 @@ fn a_hub_started_while_the_app_s_is_stopped_is_connected_to(cx: &mut gpui_kit::T
     let stack = Stack::new();
     let mut ui = kept_in_the_menu_bar(cx, &stack);
     use_the_item(&mut ui, Some(Choice::Stop));
-    ui.wait("the hub to stop", |ui| matches!(ui.view().linking(), Linking::Stopped));
+    ui.wait("the hub to stop", |ui| matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Own)));
 
     drop(stack.client());
     let view = ui.view.clone();
@@ -147,7 +147,7 @@ fn stopping_the_app_s_hub_from_the_item_keeps_it_stopped_until_it_s_started(cx: 
 
     use_the_item(&mut ui, Some(Choice::Stop));
 
-    ui.wait("the hub to stop", |ui| matches!(ui.view().linking(), Linking::Stopped));
+    ui.wait("the hub to stop", |ui| matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Own)));
     assert!(!hub_runs(&stack), "the app started another hub");
     use_the_item(&mut ui, None);
     assert!(offers(&mut ui, Choice::Start));
@@ -168,7 +168,7 @@ fn a_stopped_hub_keeps_the_workspace_on_screen_and_offers_start_along_the_top(cx
 
     use_the_item(&mut ui, Some(Choice::Stop));
 
-    ui.wait("the hub to stop", |ui| matches!(ui.view().linking(), Linking::Stopped));
+    ui.wait("the hub to stop", |ui| matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Own)));
     assert!(ui.has("stopped-strip") && ui.has("workspace-title"), "the workspace stays, under the strip");
     assert!(!ui.has("start-hub"), "the pane that takes the workspace's place");
     let switcher = ui.labels_in("hub-switcher");
@@ -182,7 +182,7 @@ fn a_stopped_hub_keeps_the_workspace_on_screen_and_offers_start_along_the_top(cx
     wait_out_setup(&mut ui);
 
     use_the_item(&mut ui, Some(Choice::Stop));
-    ui.wait("the hub to stop again", |ui| matches!(ui.view().linking(), Linking::Stopped));
+    ui.wait("the hub to stop again", |ui| matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Own)));
     ui.click("hub-switcher");
     ui.click_menu_item("Start the hub");
     ui.wait("the hub to start from the switcher", |ui| matches!(ui.view().linking(), Linking::Ready));
@@ -223,5 +223,5 @@ fn stopping_the_app_s_hub_asks_first_while_agents_are_at_work(cx: &mut gpui_kit:
     assert!(detail.starts_with("This stops the 2 agents running on it."), "{detail}");
     assert!(hub.0.try_wait().unwrap().is_none(), "it stopped before it was answered");
     ui.click("stop-hub-act");
-    ui.wait("the hub to stop", |ui| matches!(ui.view().linking(), Linking::Stopped));
+    ui.wait("the hub to stop", |ui| matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Own)));
 }
