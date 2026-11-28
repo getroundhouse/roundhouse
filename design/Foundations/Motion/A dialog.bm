@@ -1,0 +1,27 @@
+bm:v1
+fps(60) s(608,369)
+canvases["Foundations/Motion"]
+state(A dialog shut) #s1
+state(A dialog open) #s2
+state(A dialog gone) #s3
+state(A dialog shut slow) #s4
+state(A dialog open slow) #s5
+state(A dialog gone slow) #s6
+#s1 hold(sec(0.6))
+  camera(p(0,0),s(608,369))
+#s1 to(#s2) sec(0.2) ease(out,cubic)
+#s2 hold(sec(1))
+#s2 to(#s3) sec(0.15) ease(out,cubic)
+#s3 hold(sec(0.6))
+#s3 to(#s1) sec(0)
+#s1 hold(sec(0.6))
+#s1 to(#s2) sec(0.2) ease(out,cubic)
+#s2 hold(sec(1))
+#s2 to(#s3) sec(0.15) ease(out,cubic)
+#s3 hold(sec(0.6))
+#s3 to(#s4) sec(0)
+#s4 hold(sec(0.6))
+#s4 to(#s5) sec(0.8) ease(out,cubic)
+#s5 hold(sec(1))
+#s5 to(#s6) sec(0.6) ease(out,cubic)
+#s6 hold(sec(1))
