@@ -1,6 +1,6 @@
 //! Windows, which runs no hub as a service yet.
 
-use crate::service::definition::Service;
+use local_hub::service::Service;
 
 /// Refused, since a Windows service isn't built.
 pub(crate) fn register(_service: &Service) -> anyhow::Result<()> {

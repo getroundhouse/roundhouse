@@ -1,13 +1,17 @@
-//! The systemd unit.
+//! systemd, which runs the hub as a system service, as the hub's user, from boot. The unit's name, where it goes, and
+//! what it says.
 
 use std::fmt::Write as _;
 
-use crate::service::definition::{ARGUMENTS, Service};
+use super::{ARGUMENTS, Service};
+
+pub const UNIT: &str = "roundhouse-hub.service";
+pub const UNIT_FILE: &str = "/etc/systemd/system/roundhouse-hub.service";
 
 /// The systemd unit. It starts the hub at boot, and again if it exits with a failure, but not when it stops because
 /// someone asked. `KillMode=process` stops only the hub with the service, since systemd otherwise stops every process
 /// the service started, its workers and their agents too.
-pub(super) fn systemd_unit(service: &Service) -> String {
+pub fn systemd_unit(service: &Service) -> String {
     let mut environment = String::new();
     for (name, value) in &service.environment {
         // Writing to a `String` can't fail.
@@ -52,7 +56,7 @@ fn unquoted(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::service::definition::escaping;
+    use crate::service::escaping;
 
     #[test]
     fn a_systemd_unit_runs_the_hub_as_its_user_and_stops_only_the_hub() {
