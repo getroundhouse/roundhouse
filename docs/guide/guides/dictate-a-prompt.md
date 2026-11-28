@@ -60,6 +60,23 @@ Turn on **Mute sound while dictating**, under Dictation in Settings, and the Mac
 
 Turn on **Pause media while dictating**, beside it, and the music or video playing is paused while you dictate, whatever speakers it plays from, and played again once you stop. It pauses only what the Mac shows as Now Playing, the app your keyboard's play key controls. If you've played it again yourself, or something else has started playing in its place, it's left as it is. It uses a part of macOS that Apple doesn't publish, so a macOS update could stop it working, and then nothing is paused.
 
+## Dictate in other apps
+
+Turn on **Dictate in other apps**, under Voice in [Settings](../reference/settings.md), and you can dictate into any app's text field, such as Slack's, a browser's or Notes'. Click into the field, hold the right Command key, say what to write, and let go. What you said goes in where you're typing, all at once, when you let go. The same model hears it, so it never leaves your Mac, and Mute sound and Pause media work as they do in Roundhouse. It works while Roundhouse is running, whether or not its window is open. In Roundhouse's own fields, Space and `Option-Space` dictate as before, and the right Command key does nothing more.
+
+| Key | What it does |
+|---|---|
+| Right `Cmd`, held alone | Hears what you say from the moment you press it, and puts it in when you let go |
+| Any other key, with it held | Makes it a shortcut, such as right `Cmd-C`, so nothing goes in. Escape does the same |
+
+A press you let go of quickly, or one that turns out to be a shortcut, mutes and pauses nothing, and keeps nothing. Password fields are left alone. No words from your projects are favoured there, since it doesn't know which project you're writing about.
+
+It needs Dictation on, and two permissions, which turning it on asks for: **Accessibility**, to put the text in, and **Input Monitoring**, to hear the key in other apps. Until both are allowed, Settings says which is missing, with the button that fixes it, as the Permissions page does.
+
+Roundhouse puts the text in through Accessibility where the app lets it. Where it doesn't, as in many browsers and Electron apps, it pastes it instead, and puts back what you'd copied a second later, unless you've copied something else meanwhile. Dictate again within that second, and what you'd copied still comes back. What it pastes stays on this Mac, rather than going to your other devices, and clipboard managers that follow the common convention don't keep it.
+
+With **Keep recordings** on, what you dictate in another app is kept too, with the app's name and what went in.
+
 ## When it stops by itself
 
 - **Going to another app** stops it as letting go does, so what you said goes in. While you're holding Space, and Roundhouse may monitor input, it goes on until you let go, even in the other app, so the Mac showing something in front for a moment, such as while it checks an app that's opening, doesn't cut you off.

@@ -9,7 +9,7 @@ use sound::InputDevice;
 use uuid::Uuid;
 
 use crate::Place;
-use crate::keeping::{How, Said};
+use crate::keeping::{How, InsertedBy, Said};
 
 /// One recording, with an event in the log as it starts and another as it ends, however it ends, since this goes with
 /// the recording. A recording that's kept has the same said of it, with what was heard.
@@ -68,6 +68,11 @@ impl Logged {
 
     pub(crate) fn final_text(&self, text: &str) {
         self.tell(Said::Final(text.to_string()));
+    }
+
+    /// What was heard of it went into another app's field.
+    pub(crate) fn inserted(&self, text: &str, by: InsertedBy) {
+        self.tell(Said::Inserted { text: text.to_string(), by });
     }
 
     /// The microphone is open, hearing `device`.

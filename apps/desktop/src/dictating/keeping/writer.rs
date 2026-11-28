@@ -9,9 +9,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use dictation::SAMPLE_RATE;
-use dictation_ui::{How, Said};
+use dictation_ui::{How, InsertedBy, Said};
 use flume::{Receiver, Selector};
-use kept_recordings::{AUDIO, Device, Ended, FILE, Kept, Text};
+use kept_recordings::{AUDIO, Device, Ended, FILE, Inserted, Kept, Text};
 
 use super::files::{gone_already, replace};
 
@@ -101,6 +101,7 @@ impl Writer {
             Said::Live(live) => text(Text::Live(live)),
             Said::Final(sentence) => text(Text::Final(sentence)),
             Said::Stopped => self.kept.stopped_ms = Some(at_ms),
+            Said::Inserted { text, by } => self.kept.inserted = Some(Inserted { text, by: inserted_by(by) }),
             Said::Ended { how, error } => self.kept.ended = Some(Ended { at_ms, how: kept_how(how), error }),
         }
     }
@@ -116,6 +117,13 @@ impl Writer {
 
     fn write_file(&self) -> io::Result<()> {
         replace(&self.dir.join(FILE), &serde_json::to_vec_pretty(&self.kept)?)
+    }
+}
+
+fn inserted_by(by: InsertedBy) -> kept_recordings::InsertedBy {
+    match by {
+        InsertedBy::Accessibility => kept_recordings::InsertedBy::Accessibility,
+        InsertedBy::Pasting => kept_recordings::InsertedBy::Pasting,
     }
 }
 
@@ -160,6 +168,8 @@ mod tests {
             said: Vec::new(),
             stopped_ms: None,
             ended: None,
+            app: None,
+            inserted: None,
         }
     }
 

@@ -44,11 +44,26 @@ pub enum Said {
     Final(String),
     /// It was stopped, and its last words are still to come.
     Stopped,
+    /// What went into another app's field, once it was all heard, which stands in for what's sent from one of the
+    /// app's own.
+    Inserted {
+        text: String,
+        by: InsertedBy,
+    },
     Ended {
         how: How,
         /// Why it failed, if it did.
         error: Option<String>,
     },
+}
+
+/// How what was said went into another app's field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InsertedBy {
+    /// Set as the field's selected text, through Accessibility.
+    Accessibility,
+    /// Pasted, with what the clipboard held put back after.
+    Pasting,
 }
 
 /// How a recording ended.

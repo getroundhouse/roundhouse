@@ -32,9 +32,10 @@ pub(in crate::permissions) fn read(cx: &mut App) -> Task<HashMap<Permission, Sta
                 let standing = match permission {
                     Permission::Notifications => notifications,
                     Permission::FullDiskAccess => full_disk_access(),
-                    Permission::ScreenRecording => screen_recording(),
+                    Permission::ScreenRecording => allowed_or_off(CGPreflightScreenCaptureAccess()),
                     Permission::Microphone => from(sound::microphone_permission()),
                     Permission::InputMonitoring => from(dictation_ui::input_monitoring()),
+                    Permission::Accessibility => allowed_or_off(dictation_ui::accessibility()),
                 };
                 (permission, standing)
             })
@@ -62,6 +63,11 @@ pub(in crate::permissions) fn ask(permission: Permission, cx: &mut App) -> Task<
             dictation_ui::ask_to_monitor_input();
             Task::ready(())
         }
+        // The same, though a Mac never says it hasn't asked, so only turning on dictating into other apps asks.
+        Permission::Accessibility => {
+            dictation_ui::ask_for_accessibility();
+            Task::ready(())
+        }
         // Never not asked, as far as a Mac says, so it's only ever opened in System Settings.
         Permission::FullDiskAccess | Permission::ScreenRecording => {
             open_settings(permission, cx);
@@ -85,6 +91,11 @@ pub(in crate::permissions) fn open_settings(permission: Permission, cx: &mut App
         }
         Permission::Microphone => Some(format!("{PRIVACY}Privacy_Microphone")),
         Permission::InputMonitoring => Some(format!("{PRIVACY}Privacy_ListenEvent")),
+        Permission::Accessibility => {
+            // Lists the app, and the first time has the system ask too, which offers the same place.
+            dictation_ui::ask_for_accessibility();
+            Some(format!("{PRIVACY}Privacy_Accessibility"))
+        }
     };
     if let Some(page) = page {
         cx.open_url(&page);
@@ -109,9 +120,10 @@ fn full_disk_access() -> Standing {
     Standing::Unknown
 }
 
-/// A Mac says only whether the screen may be recorded, so one never asked reads as off.
-fn screen_recording() -> Standing {
-    if CGPreflightScreenCaptureAccess() { Standing::Allowed } else { Standing::Off }
+/// A permission a Mac says only whether it's allowed, as of recording the screen or Accessibility, so one never asked
+/// reads as off.
+fn allowed_or_off(allowed: bool) -> Standing {
+    if allowed { Standing::Allowed } else { Standing::Off }
 }
 
 fn from(said: Said) -> Standing {

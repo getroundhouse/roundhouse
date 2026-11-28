@@ -119,7 +119,9 @@ pub(in crate::dictating) fn keep(keeping: Keeping, revision: &str, cx: &mut App)
     }
     let recordings = cx.global_mut::<Recordings>();
     recordings.being_written.push(BeingWritten { id: id.clone(), dropped, ended });
-    recordings.unsent.recorded(from);
+    if let Some(from) = from {
+        recordings.unsent.recorded(from);
+    }
     cx.spawn(async move |cx| {
         let room_bytes = written.recv_async().await.unwrap_or(0);
         cx.update(|cx| {
@@ -164,7 +166,7 @@ impl Recordings {
 
 /// What's known of a recording as it begins.
 fn starting(keeping: &Keeping, build: &str, revision: &str) -> Kept {
-    let About { hints, picked_from, within } = &keeping.about;
+    let About { hints, picked_from, within, app } = &keeping.about;
     let hint = |hint: dictation_ui::Hint| HintWord { text: hint.text, spelled: hint.spelled };
     Kept {
         version: VERSION,
@@ -184,6 +186,8 @@ fn starting(keeping: &Keeping, build: &str, revision: &str) -> Kept {
         said: Vec::new(),
         stopped_ms: None,
         ended: None,
+        app: app.clone(),
+        inserted: None,
     }
 }
 
@@ -194,6 +198,7 @@ pub(super) fn field(place: Place) -> Field {
         Place::DiffComment => Field::DiffComment,
         Place::Answer => Field::Answer,
         Place::ProposalNote => Field::ProposalNote,
+        Place::OtherApp => Field::OtherApp,
     }
 }
 

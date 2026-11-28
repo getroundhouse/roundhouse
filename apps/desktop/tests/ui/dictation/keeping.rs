@@ -18,7 +18,7 @@ pub(super) fn folder(stack: &Stack) -> PathBuf {
 }
 
 /// Every kept recording that has ended, in the order they started, with how many samples of audio each has.
-fn kept(stack: &Stack) -> Vec<(Kept, usize)> {
+pub(super) fn kept(stack: &Stack) -> Vec<(Kept, usize)> {
     let Ok(entries) = std::fs::read_dir(folder(stack)) else { return Vec::new() };
     let mut kept: Vec<(Kept, usize)> = entries
         .map(|entry| entry.unwrap().path())

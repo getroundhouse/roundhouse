@@ -37,6 +37,9 @@ pub(crate) enum Step {
     ViewFile(&'static str),
     /// Waits for the element with this ID to be drawn, such as what's in a folder that's read when it opens.
     WaitFor(&'static str),
+    /// Scrolls the element with this ID as far down as it goes, for what's below the window's bottom, and waits for its
+    /// scrollbar to fade.
+    ScrollToTheEnd(&'static str),
     OpenSetupLog,
     /// Presses a button, such as one that opens a menu.
     Click(&'static str),

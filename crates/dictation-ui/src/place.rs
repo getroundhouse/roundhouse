@@ -9,13 +9,15 @@ pub enum Place {
     /// What's typed in answer to an agent's question.
     Answer,
     ProposalNote,
+    /// Another app's field, held to with the right Command key.
+    OtherApp,
 }
 
 impl Place {
     /// The corner of what the fine line runs along.
     pub(crate) fn corner(self) -> look::Corner {
         match self {
-            Place::Composer | Place::NewWorkspace | Place::ProposalNote => look::Corner::Card,
+            Place::Composer | Place::NewWorkspace | Place::ProposalNote | Place::OtherApp => look::Corner::Card,
             Place::DiffComment | Place::Answer => look::Corner::Control,
         }
     }
@@ -27,6 +29,7 @@ impl Place {
             Place::DiffComment => "diff_comment",
             Place::Answer => "answer",
             Place::ProposalNote => "proposal_note",
+            Place::OtherApp => "other_app",
         }
     }
 }

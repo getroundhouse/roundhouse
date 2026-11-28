@@ -1,11 +1,13 @@
 //! The chat's scrollbar, which shows for two seconds after the chat scrolls, by the wall clock, which the gallery
 //! can't hold still. A picture taken sooner would show it or not by how fast it was taken, so one whose frame takes it
-//! in is taken again once it has faded.
+//! in is taken again once it has faded. A step that scrolls something else, such as a page of Settings, waits for its
+//! scrollbar to fade the same way.
 
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::ScrollbarHandle as _;
-use gpui_kit::{EntityId, Pixels, px};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{EntityId, Pixels, ScrollDelta, point, px};
 
 use super::{Driver, Picture, TIMEOUT, selected_pane};
 use crate::gallery::frame;
@@ -41,6 +43,19 @@ impl Driver {
             !self.chat_scrolled_lately()
         });
         self.settle()
+    }
+
+    /// Scrolls what has the ID `id` as far down as it goes, as the wheel would, and waits for the scrollbar that shows
+    /// for a while after, by the wall clock, to fade, so the picture is the same however fast it was taken.
+    pub(super) fn scroll_to_the_end(&mut self, id: &'static str) {
+        self.frame();
+        let down = ScrollDelta::Pixels(point(px(0.), px(-10_000.)));
+        self.cx.update_window(self.handle, |_, window, cx| window.scroll(id, down, cx)).unwrap();
+        let scrolled = Instant::now();
+        waiting::thread::until(TIMEOUT, "the wall clock stopped", || {
+            self.frame();
+            scrolled.elapsed() >= LONGER_THAN_IT_SHOWS
+        });
     }
 
     /// Notes when the chat showing scrolled, as its scrollbar would: each chat's starts at the top, so one first

@@ -21,9 +21,15 @@ sound.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 
-# Whether Space is down, by the system's word.
+# Whether Space is down, by the system's word, and keys held, the app in front and its field, and the clipboard, for
+# dictating into other apps.
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-application-services.workspace = true
+objc2-core-foundation.workspace = true
 objc2-core-graphics.workspace = true
+objc2-foundation.workspace = true
 objc2-io-kit.workspace = true
 
 [dev-dependencies]

@@ -1,7 +1,8 @@
 //! The Dictation row of Voice: Ask first, On or Off, and under it a box that says how dictation stands, the language
-//! what's dictated is heard in, the switches that mute the sound and pause what's playing while dictating, and the one
-//! that keeps recordings, as `docs/spec/settings.md` says. Only where `sound::HEARS`, and each switch only where its
-//! `Quieting::is_possible`.
+//! what's dictated is heard in, the switch that dictates in other apps, the switches that mute the sound and pause
+//! what's playing while dictating, and the one that keeps recordings, as `docs/spec/settings.md` says. Only where
+//! `sound::HEARS`, the switch for other apps only where `dictation_ui::REACHES_OTHER_APPS`, and each quieting switch only
+//! where its `Quieting::is_possible`.
 
 use std::rc::Rc;
 
@@ -43,6 +44,21 @@ pub(super) fn language() -> Setting {
             menu: Rc::new(languages),
         },
         status_box: None,
+    }
+}
+
+/// The switch that has holding the right Command key dictate in other apps, over a box that says what it still needs.
+pub(super) fn elsewhere() -> Setting {
+    Setting {
+        name: "Dictate in other apps",
+        does: "Hold the right Command key in any app, such as Slack, a browser or Notes, and say what to write. It goes \
+               in where you're typing once you let go. Pressing another key with it, as in a shortcut, dictates \
+               nothing. It needs Dictation on, and Accessibility and Input Monitoring in Permissions.",
+        control: Control::Switch {
+            is_on: Box::new(|cx| Some(get(cx).dictate_elsewhere)),
+            set: Rc::new(crate::dictating::elsewhere::choose),
+        },
+        status_box: Some(Box::new(crate::dictating::elsewhere::status_box)),
     }
 }
 
