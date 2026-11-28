@@ -18,7 +18,7 @@ A rule can end with *Not built*, when it's decided and not in the product yet, o
 | `mobile.md` | The iPhone app: reaching its hub, its workspaces, a chat, and how it looks |
 | `home.md` | Home, which lists every workspace |
 | `updates.md` | What someone sees when the app or its hub updates, or when there's no hub |
-| `menus.md` | The menus, on a Mac and off it, and the keys off the Mac |
+| `menus.md` | The menus, on a Mac and off it, the keys off the Mac, and the item in the menu bar that shows this Mac's hub |
 | `window.md` | The window: the strip along its top, its buttons on each platform, and where it opens |
 | `settings.md` | Settings, which shows in place of the workspace, and what each setting does |
 | `look.md` | The design system's foundations, the rules every screen follows: how each client is designed for its device, colour, type, space and shape, layout and the pointer |

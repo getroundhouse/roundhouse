@@ -89,7 +89,7 @@ Wherever a command takes a session, give it one of:
 | `sudo roundhouse hub install --user <name>` | On a Mac or Linux, makes this build's hub a service that starts at boot as that user, with nobody logged in, and starts it. Run it from where the hub's files are, and run it again to move the service to another build |
 | `sudo roundhouse hub uninstall` | Removes the service, which stops its hub. Its data stays in its user's data directory |
 
-Quit the app before stopping the hub, since the app starts a new one as soon as this one stops. A hub installed as a service stays stopped until the machine starts again, or until `hub install` runs again.
+To stop the hub the app started, use Stop Hub in its item in the menu bar, which keeps the app from starting another, or quit the app first, since otherwise it starts a new hub as soon as this one stops. A hub installed as a service stays stopped until the machine starts again, or until `hub install` runs again.
 
 ## Paired devices
 

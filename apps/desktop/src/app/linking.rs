@@ -131,23 +131,28 @@ fn shown(state: LinkState<Unconnected>) -> Option<Linking> {
         | LinkState::Stopped(unconnected) => Some(match unconnected {
             Unconnected::Failed(failure) => Linking::Failed(failure),
             Unconnected::AcrossABreak(status) => Linking::AcrossABreak(status),
+            Unconnected::Stopped => Linking::Stopped,
         }),
     }
 }
 
-/// Whether this computer's hub failed to start, or couldn't be reached, in a way that waits for a person to try again.
-/// A paired hub's failure says nothing of this computer's hub, and a connection that went is tried again by itself.
+/// Whether this computer's hub failed to start, or couldn't be reached, in a way that waits for a person to try again,
+/// or was stopped from the app, which waits for a person to start it. A paired hub's failure says nothing of this
+/// computer's hub, and a connection that went is tried again by itself.
 fn failed_to_start(state: &LinkState<Unconnected>) -> bool {
-    matches!(state, LinkState::Stopped(Unconnected::Failed(ConnectionFailure::Local(_))))
+    matches!(state, LinkState::Stopped(Unconnected::Failed(ConnectionFailure::Local(_)) | Unconnected::Stopped))
 }
 
 /// Whether `next` shows as `shown` does, so the panes needn't be told again.
 fn same(shown: &Linking, next: &Linking) -> bool {
     match (shown, next) {
-        (Linking::Connecting, Linking::Connecting) => true,
+        (Linking::Connecting, Linking::Connecting) | (Linking::Stopped, Linking::Stopped) => true,
         (Linking::Failed(was), Linking::Failed(is)) => was == is,
         (Linking::AcrossABreak(was), Linking::AcrossABreak(is)) => was == is,
-        (Linking::Connecting | Linking::Ready | Linking::Failed(_) | Linking::AcrossABreak(_), _) => false,
+        (
+            Linking::Connecting | Linking::Ready | Linking::Failed(_) | Linking::AcrossABreak(_) | Linking::Stopped,
+            _,
+        ) => false,
     }
 }
 

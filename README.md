@@ -171,7 +171,7 @@ A build from a checkout has a hub and data of its own, in `.context/dev`, and ca
 
 An older version can't open a database that a newer one has migrated, so before migrating, the hub saves a copy in `backups/` in its data directory, named for the schema version it holds. To go back past a migration:
 
-1. Quit the app, which otherwise starts a new hub as soon as this one stops, then run `roundhouse hub stop`.
+1. Quit the app, from its item in the menu bar on a Mac, since it otherwise starts a new hub as soon as this one stops, then run `roundhouse hub stop`.
 2. Run `tools/install.sh --use VERSION` with the version from before the update, or the next hub migrates the copy again.
 3. In the data directory, delete `hub.db-wal` and `hub.db-shm`, then copy the newest backup over `hub.db`, keeping the backup.
 

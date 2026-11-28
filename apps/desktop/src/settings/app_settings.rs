@@ -43,6 +43,12 @@ pub(crate) struct Settings {
     /// turned off, since an agent finishing while you're elsewhere is what the app is for.
     #[serde(default = "on")]
     pub(crate) notify: bool,
+    /// Closing the window and quitting leave the app running in the menu bar, where its item shows this Mac's hub, and
+    /// only the item's Quit quits. `None` until someone chooses, which is on for a release, so the hub shows, and the
+    /// app is there to dictate into any other, without anyone finding the setting, and off for a build from a checkout,
+    /// as `menu_bar::keeps_running` says. Only where the app has an item, as `menu_bar::SHOWS` says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) keep_in_menu_bar: Option<bool>,
     /// `sound` plays as a chat comes to need the person, whether or not a notification tells of it.
     #[serde(default = "on")]
     pub(crate) play_sound: bool,
@@ -89,6 +95,7 @@ impl Default for Settings {
             collapsed_projects: BTreeSet::new(),
             project_order: Vec::new(),
             notify: on(),
+            keep_in_menu_bar: None,
             play_sound: on(),
             sound: Sound::default(),
             dictation: Choice::default(),

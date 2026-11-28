@@ -133,7 +133,7 @@ impl AppView {
 
     /// Shows the app as connecting while `stop` stops the hub at the socket it's given, then connects, which starts
     /// one that matches this app if that hub has gone.
-    pub(super) fn stop_then_connect(
+    pub(in super::super) fn stop_then_connect(
         &mut self,
         cx: &mut Context<Self>,
         stop: impl FnOnce(&Path) -> client_core::Result<()> + Send + 'static,

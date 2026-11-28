@@ -3,15 +3,18 @@
 //! thread. It's the app's rather than the view's, since closing the window quits, and takes the view with it. That
 //! wait is short, so quitting from the menu, from Cmd-Q or by closing the window first waits a little longer for
 //! what's on its way to the hub, then asks about whatever quitting would still lose. A quit macOS starts, such as from
-//! the Dock, can't be held back.
+//! the Dock, can't be held back. While the app keeps running in the menu bar, closing the window, Cmd-Q and the menu's
+//! Quit leave it there instead, and only the item's Quit quits, asking as well whether to stop this machine's hub.
 
 use std::time::Instant;
 
 use client_core::{Commands, Drafts, Hub};
 use gpui_kit::{App, AppContext as _, Context, Global, WeakEntity, Window};
+use protocol::client::HubStatus;
 
-use super::{AppView, restarts};
-use crate::asking::{self, Question};
+use super::AppView;
+use super::quit_question::{Answers, Asked};
+use crate::menu_bar::Closing;
 use crate::timers::Timers;
 use crate::window_place;
 
@@ -37,10 +40,20 @@ struct Quits(WeakEntity<AppView>);
 
 impl Global for Quits {}
 
-/// Quits as [`AppView::quit`] says, or at once without the app's view.
+/// Quits as [`AppView::quit`] says, as Cmd-Q and the menu's Quit do, or leaves the app in the menu bar while it keeps
+/// running there.
 pub(crate) fn quit(cx: &mut App) {
+    match crate::menu_bar::closing(cx) {
+        Closing::KeepsRunning => crate::menu_bar::leave(cx),
+        Closing::Quits => quit_for_good(None, cx),
+    }
+}
+
+/// Quits as [`AppView::quit_leaving`] says, asking too whether to stop `hub`, this machine's hub when it's the app's own
+/// and running, as the item in the menu bar quits. At once without the app's view.
+pub(crate) fn quit_for_good(hub: Option<HubStatus>, cx: &mut App) {
     match cx.try_global::<Quits>().and_then(|quits| quits.0.upgrade()) {
-        Some(view) => view.update(cx, AppView::quit),
+        Some(view) => view.update(cx, |view, cx| view.quit_leaving(hub, cx)),
         None => cx.quit(),
     }
 }
@@ -65,15 +78,27 @@ impl AppView {
     /// as [`Self::once_kept`] waits for, or else once the person says to.
     /// Quitting again while it waits or asks changes nothing.
     pub fn quit(&mut self, cx: &mut Context<Self>) {
-        self.once_kept(cx, |t, unsent, cx| match unsent {
-            (0, 0) => t.quit_now(cx),
-            (chats, comments) => t.ask_to_quit(chats, comments, cx),
+        self.quit_leaving(None, cx);
+    }
+
+    /// Quits as [`Self::quit`] does, and asks first, too, whether to leave `hub` running or stop it, when it's this
+    /// machine's hub and the app's own, as the item in the menu bar does, since quitting from there quits for good.
+    pub fn quit_leaving(&mut self, hub: Option<HubStatus>, cx: &mut Context<Self>) {
+        self.once_kept(cx, move |t, unsent, cx| match (unsent, hub) {
+            ((0, 0), None) => t.quit_now(cx),
+            (unsent, hub) => t.ask_to_quit(Asked { unsent, hub }, cx),
         });
     }
 
     /// Whether the window can close at once, which quits the app, because nothing would be lost. If something would,
-    /// it stays open, and quitting goes as [`Self::quit`] says.
+    /// it stays open, and quitting goes as [`Self::quit`] says. While the app keeps running in the menu bar, the window
+    /// goes there instead, and stays open for when it's brought back.
     pub(super) fn may_close(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        if self.quitting != Quitting::Quit && crate::menu_bar::closing(cx) == Closing::KeepsRunning {
+            // Once the window is done asking, since it's lent out while it does.
+            cx.defer(crate::menu_bar::leave);
+            return false;
+        }
         if self.quitting == Quitting::Quit || self.all_unsent(cx) == (0, 0) {
             window_place::last_look(window, cx);
             return true;
@@ -119,39 +144,31 @@ impl AppView {
         .detach();
     }
 
-    /// Asks in a dialog, as archiving anyway does, with Keep working as what Return answers, so it loses nothing.
-    /// Quitting is filled in the error's colour, since what's unsent can't be had back.
-    fn ask_to_quit(&mut self, chats: usize, comments: usize, cx: &mut Context<Self>) {
-        let asked = Question {
-            id: "quit",
-            title: "Quit Roundhouse?".into(),
-            says: restarts::unsent_note(chats, comments, "quitting").unwrap_or_default().into(),
-            keep: "Keep working",
-            act: "Quit",
-            removes: true,
-        };
-        let (quitting, kept) = (cx.weak_entity(), cx.weak_entity());
-        let asking = self.window.update(cx, |_, window, cx| {
-            let quit = move |_: &mut Window, cx: &mut App| {
-                let _ = quitting.update(cx, AppView::quit_now);
-            };
+    /// Asks in a dialog, as [`super::quit_question`] says. Quitting again while it asks doesn't ask twice, and once
+    /// someone keeps working, quitting asks again.
+    fn ask_to_quit(&mut self, asked: Asked, cx: &mut Context<Self>) {
+        // From the menu bar's item, the window may be there, and it's asked over the window.
+        crate::menu_bar::come_back(cx);
+        let (quitting, stopping, kept) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
+        let answers = Answers {
+            quit: Box::new(move |cx| drop(quitting.update(cx, AppView::quit_now))),
+            stop_hub: Box::new(move |pid, cx| drop(stopping.update(cx, |t, cx| t.stop_hub_and_quit(pid, cx)))),
             // However it's answered, after quitting if it was, so keeping working lets quitting ask again.
-            let closed = move |_: &mut Window, cx: &mut App| {
-                let _ = kept.update(cx, |t, _| {
+            closed: Box::new(move |cx| {
+                drop(kept.update(cx, |t, _| {
                     if t.quitting == Quitting::Waiting {
                         t.quitting = Quitting::No;
                     }
-                });
-            };
-            asking::ask_and_hear(asked, window, cx, quit, closed);
-        });
+                }));
+            }),
+        };
+        let asking = self.window.update(cx, |_, window, cx| super::quit_question::ask(asked, answers, window, cx));
         if asking.is_ok() {
-            // So quitting again while it asks doesn't ask twice.
             self.quitting = Quitting::Waiting;
         }
     }
 
-    fn quit_now(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn quit_now(&mut self, cx: &mut Context<Self>) {
         self.quitting = Quitting::Quit;
         let _ = self.window.update(cx, |_, window, cx| window_place::last_look(window, cx));
         cx.quit();

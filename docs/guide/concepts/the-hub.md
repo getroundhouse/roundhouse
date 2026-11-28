@@ -23,6 +23,18 @@ The local hub starts by itself when the app, or the command line, needs it. The 
 - **Every client shows the same thing.** What's read, what's queued and where each pull request stands are the hub's record, so the app and [the command line](../reference/command-line.md) agree.
 - **An update doesn't stop anything.** The app restarts the hub on the new version, and running agents carry on. [Updates](../reference/updates.md) says how.
 
+## In the menu bar
+
+On a Mac, Roundhouse keeps running in the menu bar, so you can see the hub with the window closed. Closing the window, `Cmd-Q` or Quit Roundhouse leaves it there, out of the Dock, and its item's Quit Roundhouse quits it for good. **Keep running in the menu bar**, in [Settings](../reference/settings.md#general), turns this off, so closing the window and quitting quit. A build you run from a checkout of Roundhouse's code has it off until you turn it on. Windows and Linux have no item yet, so there they quit.
+
+The item's menu says whether this Mac's hub is running, its version, how many agents are at work and how many other clients are connected, with Open Roundhouse, which brings the window back as you left it. What else it offers depends on who manages the hub:
+
+- **The hub the app started:** Stop Hub, which asks first if agents are at work, and Restart Hub, which stops none. Once stopped, the hub stays stopped, and the app starts no other, until you start it again. The workspace you had open stays on screen, with a strip along the top of the window that says the hub is stopped. Click Start there, Start the hub in the hub switcher's menu, or Start Hub in the item. Quit Roundhouse asks whether to leave the hub running or stop it too.
+- **A hub [installed as a service](../reference/command-line.md):** Update Hub when it has found a newer release, as the card in the sidebar offers.
+- **A hub you started yourself:** only its status, saying it was started by hand.
+
+While the window shows a hub on another machine, the menu says how that hub stands too, under this Mac's.
+
 ## Workers
 
 Each workspace has a worker, a process of its own that does the work there: git, the worktree, setup scripts and diffs. The worker runs the installed Claude, Codex or Antigravity CLI. A Claude chat uses the account it's on, which is the default chosen in [Settings](../reference/settings.md#agents) when its agent first starts, or the one you've [moved it to](../guides/watch-context-and-limits.md#move-a-chat-to-another-account) since. A chat whose agent first starts before you've added a default uses machine credentials, and goes on using them once you add one, until you move it. If nobody was signed in on that machine, or it uses an API key, which Roundhouse can't tell apart, the chat goes on the default once you add one. Machine credentials include what your profile, or what started the hub, exports for Claude, such as an `ANTHROPIC_API_KEY`, the Bedrock settings, `ANTHROPIC_BASE_URL` or a `CLAUDE_CODE_OAUTH_TOKEN`, so with no account added, agents there use a key your profile exports, and bill it, without asking as `claude` in a terminal does. To have them use your subscription, add it as an account and make it the default. An account the chat is on always wins over those. Codex and Antigravity credentials stay with their CLIs on that machine.
