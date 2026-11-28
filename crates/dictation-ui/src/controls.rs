@@ -13,7 +13,7 @@ impl Field {
     /// The caller keeps its usual toolbar's padding and height. Stop only finishes dictation; it never submits.
     pub fn controls(field: &Entity<Self>, size: look::ControlSize, cx: &App) -> Option<impl IntoElement + use<>> {
         let underway = field.read(cx).underway.as_ref()?;
-        let stopping = underway.stopping;
+        let stopping = underway.dictating.stopping;
         let (cancel, stop) = (field.downgrade(), field.downgrade());
         let colors = look::colors(cx);
         Some(
