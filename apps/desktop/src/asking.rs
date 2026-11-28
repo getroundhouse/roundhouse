@@ -3,6 +3,8 @@
 
 use gpui_kit::{App, SharedString, Window};
 
+use crate::main_window;
+
 /// What a question asks, and its two answers: one that keeps things as they are, and one that acts.
 pub(crate) struct Question {
     /// What the answers are found by: `{id}-keep` and `{id}-act`.
@@ -49,20 +51,19 @@ pub(crate) fn ask_and_hear(
     });
 }
 
-/// Asks `asked` over the window in front, as [`ask`] does over the one it's given, for what has no window to ask over.
-pub(crate) fn ask_in_front(asked: Question, cx: &mut App, act: impl Fn(&mut Window, &mut App) + 'static) {
-    let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else { return };
+/// Asks `asked` over the app's window, as [`ask`] does over the one it's given, for what has no window to ask over.
+pub(crate) fn ask_over_the_app(asked: Question, cx: &mut App, act: impl Fn(&mut Window, &mut App) + 'static) {
+    let Some(window) = main_window::handle(cx) else { return };
     cx.defer(move |cx| {
         let _ = window.update(cx, |_, window, cx| ask(asked, window, cx, act));
     });
 }
 
-/// Tells `title` and what it `says` over the window in front, with OK to close it, such as what went wrong where
+/// Tells `title` and what it `says` over the app's window, with OK to close it, such as what went wrong where
 /// nothing on screen can say it.
 pub(crate) fn tell(title: impl Into<SharedString>, says: impl Into<SharedString>, cx: &mut App) {
     let (title, says) = (title.into(), says.into());
-    // The window in front, or else the app's window, since what's said can come after someone has switched apps.
-    let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else { return };
+    let Some(window) = main_window::handle(cx) else { return };
     // Once the window is free: a menu's action arrives while its window is dispatching it, and a window can't be
     // updated from inside its own update.
     cx.defer(move |cx| {

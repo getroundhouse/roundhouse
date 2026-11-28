@@ -36,6 +36,7 @@ mod copied_questions;
 mod dialog_widths;
 mod dictation_screens;
 mod diff_screens;
+mod elsewhere_strip;
 mod empty_kinds;
 mod failure_chats;
 mod failures_in_a_row;

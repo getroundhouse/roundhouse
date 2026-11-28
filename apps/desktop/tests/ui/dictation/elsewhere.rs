@@ -8,7 +8,7 @@ use desktop::dictating::ELSEWHERE_STATUS;
 use desktop::{Permission, Standing};
 use dictation::fake::FakeEngine;
 use dictation_ui::RIGHT_COMMAND_DICTATES_AFTER;
-use gpui_kit::TestAppContext;
+use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
 use kept_recordings::{Field, How, InsertedBy};
 use sound::Quieting;
 
@@ -34,6 +34,11 @@ fn hold(ui: &mut Ui, down: bool) {
 
 fn muted(ui: &mut Ui) -> bool {
     ui.cx.read(|cx| dictation_ui::quiets_while_dictating(Quieting::MuteOutput, cx))
+}
+
+/// How many windows the app has open: its own, and the strip while it floats.
+fn windows(ui: &mut Ui) -> usize {
+    ui.cx.update(|cx| cx.windows().len())
 }
 
 fn inserted(ui: &mut Ui) -> Vec<String> {
@@ -87,11 +92,14 @@ fn holding_the_right_command_key_puts_what_was_said_into_the_app_in_front_and_ke
     ui.cx.executor().advance_clock(RIGHT_COMMAND_DICTATES_AFTER);
     ui.cx.run_until_parked();
     assert!(muted(&mut ui));
+    assert_eq!(windows(&mut ui), 2, "the strip floats while it dictates");
     say(&mut ui, &engine, "fix the test");
     hold(&mut ui, false);
     ui.wait("what was said to go in", |ui| !inserted(ui).is_empty());
 
     assert_eq!(inserted(&mut ui), ["Fix the test."]);
+    ui.wait("the strip to go", |ui| windows(ui) == 1);
+    assert_eq!(ui.quits(), 0, "the strip closing doesn't quit the app, as its own window closing does");
     assert!(!muted(&mut ui));
     ui.wait("it to be kept", |_| !kept(&stack).is_empty());
     let kept = kept(&stack);
@@ -101,6 +109,68 @@ fn holding_the_right_command_key_puts_what_was_said_into_the_app_in_front_and_ke
     let inserted = kept.inserted.as_ref().unwrap();
     assert_eq!((inserted.text.as_str(), inserted.by), ("Fix the test.", InsertedBy::Accessibility));
     assert_eq!(kept.ended.as_ref().unwrap().how, How::Heard);
+    assert!(close(&mut ui), "with nothing to lose, the app's own window closes");
+    // As the system closes it once it says it may.
+    ui.handle.update(ui.cx, |_, window, _| window.remove_window()).unwrap();
+    ui.cx.run_until_parked();
+    assert_eq!(ui.quits(), 1, "its own window closing quits it");
+}
+
+/// Asks the app's own window to close, as the person's closing it does, saying whether it may.
+fn close(ui: &mut Ui) -> bool {
+    VisualTestContext::from_window(ui.handle, ui.cx).simulate_close()
+}
+
+/// Kept running in the menu bar, the strip going quits nothing, and nor does closing the app's own window, which goes
+/// there instead, and holding the key dictates into another app as before.
+#[gpui_kit::test]
+fn kept_in_the_menu_bar_neither_the_strip_nor_the_apps_window_closing_quits(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    std::fs::write(stack.settings_file(), r#"{"keep_in_menu_bar": true}"#).unwrap();
+    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    ui.cx.update(desktop::menu_bar::keep_running_without_an_item);
+    let engine = ready(&mut ui);
+    turn_on(&mut ui);
+
+    assert!(!close(&mut ui), "the app's own window stays for later");
+    ui.cx.run_until_parked();
+    assert!(ui.cx.update(|cx| desktop::menu_bar::in_the_menu_bar(cx)), "the window went to the menu bar");
+    dictate(&mut ui, &engine, 1);
+    ui.wait("the strip to go", |ui| windows(ui) == 1);
+
+    assert_eq!(inserted(&mut ui), ["Fix the test."]);
+    assert_eq!(ui.quits(), 0);
+}
+
+/// The strip, while it floats.
+fn strip(ui: &mut Ui) -> AnyWindowHandle {
+    let main = ui.handle.window_id();
+    let strips: Vec<AnyWindowHandle> =
+        ui.cx.update(|cx| cx.windows().into_iter().filter(|window| window.window_id() != main).collect());
+    let [strip] = strips[..] else { panic!("no one strip floats: {strips:?}") };
+    strip
+}
+
+#[gpui_kit::test]
+fn the_strip_takes_no_clicks_and_nothing_is_asked_over_it(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    ready(&mut ui);
+    turn_on(&mut ui);
+    hold(&mut ui, true);
+    ui.cx.executor().advance_clock(RIGHT_COMMAND_DICTATES_AFTER);
+    ui.cx.run_until_parked();
+    let strip = strip(&mut ui);
+
+    // As if it had been made the window in front, which letting clicks through keeps a click from doing.
+    strip.update(ui.cx, |_, window, _| window.activate_window()).unwrap();
+    ui.cx.update(|cx| cx.dispatch_action(&desktop::About));
+    ui.cx.run_until_parked();
+
+    assert!(ui.cx.update(|cx| dictation_ui::floats_apart(strip.window_id(), cx)));
+    assert!(ui.has("told-ok"), "what's told is told over the app's window");
+    let over_the_strip = strip.update(ui.cx, |_, window, cx| look::dialog_open(window, cx)).unwrap();
+    assert!(!over_the_strip);
 }
 
 #[gpui_kit::test]

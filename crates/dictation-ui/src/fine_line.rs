@@ -30,6 +30,12 @@ impl FineLine {
         }
     }
 
+    /// A line already shown, and flat, as it is in a pause, for a picture of it.
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn still(corner: look::Corner, cx: &App) -> Self {
+        Self { visibility: Sliding::at(1.), ..Self::new(corner, cx) }
+    }
+
     pub(crate) fn listen(&mut self, levels: flume::Receiver<dictation::Level>, cx: &mut Context<Self>) {
         self.since = cx.background_executor().now();
         self.visibility.go(1., cx);

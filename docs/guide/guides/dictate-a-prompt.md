@@ -69,6 +69,8 @@ Turn on **Dictate in other apps**, under Voice in [Settings](../reference/settin
 | Right `Cmd`, held alone | Hears what you say from the moment you press it, and puts it in when you let go |
 | Any other key, with it held | Makes it a shortcut, such as right `Cmd-C`, so nothing goes in. Escape does the same |
 
+While you hold it, a strip floats just under the field, showing the words as they're heard, without taking you out of the app you're in. Where Roundhouse can't tell where the field is, the strip floats near the bottom of the screen.
+
 A press you let go of quickly, or one that turns out to be a shortcut, mutes and pauses nothing, and keeps nothing. Password fields are left alone. No words from your projects are favoured there, since it doesn't know which project you're writing about.
 
 It needs Dictation on, and two permissions, which turning it on asks for: **Accessibility**, to put the text in, and **Input Monitoring**, to hear the key in other apps. Until both are allowed, Settings says which is missing, with the button that fixes it, as the Permissions page does.

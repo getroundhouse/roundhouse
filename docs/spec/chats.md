@@ -379,7 +379,12 @@
 - **A field for a password gets nothing,** neither as the key is pressed nor as it's let go of, as the app's own secret fields have no dictation.
 - **No words are favoured in another app,** as the owner chose on 2026-11-28, since nothing says which project the field is about.
 - **With Keep recordings on, a recording dictated into another app is kept as any other is, as `settings.md` says, with the app's name and what went in, and how,** as the owner chose on 2026-11-28. What went in stands in for what's sent, which the app never sees there.
-- **While it dictates, a strip floats near the field, showing the words as they're heard with the fine copper line,** without taking focus from the app in front. *Not built.*
+- **While it dictates, a strip floats just under the field, showing the words as they're heard over the fine copper line,** so what's being heard can be seen where it'll go, in another app whose field shows nothing until it's let go of. It's a card, as wide as a regular one and a line of text tall, with the last 52 characters heard, so the newest are always in sight. It floats above every window without taking focus from the app in front, and above the field where there's no room under it. A click goes through it to what's under it, so it never takes focus, nothing the app asks or tells opens over it, and it stays while Roundhouse is hidden. Where the app can't tell where the field is, it floats near the bottom of the main display. Its line settles once the key is let go of, and the strip goes once what was said has gone in, or once it's a shortcut. *Unconfirmed:* the strip has no design of its own yet, and is built from the card and the fine line.
+
+  **What's heard so far, while the key is held.** *Unconfirmed.*
+
+  ![The strip, a card showing the end of what's been heard, with the fine copper line along its bottom](screens/dictation-elsewhere.png)
+
 - **Without the microphone, Accessibility, Input Monitoring or dictation ready, holding the key does nothing,** and the first time, the system asks whether the app may use the microphone, as it does in a prompt. Settings says what's missing, as `settings.md` says. *Unconfirmed.*
 
 ## Conversation mode
