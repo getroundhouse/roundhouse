@@ -120,6 +120,7 @@ impl<'a> Ui<'a> {
         // A test's clock stands still, so anything that moves would stay where it starts: a sliding sidebar, a mark,
         // the kit's own animations. `motion.rs` has how a test of something that moves plays it.
         cx.update(|cx| cx.set_reduce_motion(true));
+        cx.update(super::quitting::as_the_app_does);
         let (handle, view) =
             cx.update(|cx| desktop::open_main_window(hub, checkout, desktop::Opens::WhereItWasLeft, cx)).unwrap();
         Self { cx, handle, view, seen_approval: Seq::default() }

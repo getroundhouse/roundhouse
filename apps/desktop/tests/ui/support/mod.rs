@@ -26,6 +26,7 @@ mod motion;
 mod new_workspace;
 mod order;
 mod projects;
+mod quitting;
 mod shown;
 mod stand_in;
 mod stand_in_gh;

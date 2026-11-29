@@ -49,7 +49,7 @@ fn ask_to_delete(cx: &mut App) {
         act: "Delete",
         removes: true,
     };
-    crate::asking::ask_in_front(asked, cx, |_, cx| delete(cx));
+    crate::asking::ask_over_the_app(asked, cx, |_, cx| delete(cx));
 }
 
 fn delete(cx: &mut App) {

@@ -107,5 +107,5 @@ fn ask_in_the_window(
 ) {
     crate::menu_bar::come_back(cx);
     let view = cx.weak_entity();
-    asking::ask_in_front(asked, cx, move |_, cx| drop(view.update(cx, |t, cx| act(t, cx))));
+    asking::ask_over_the_app(asked, cx, move |_, cx| drop(view.update(cx, |t, cx| act(t, cx))));
 }
