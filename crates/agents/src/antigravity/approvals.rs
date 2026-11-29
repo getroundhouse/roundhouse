@@ -45,11 +45,7 @@ async fn permission_requested(
         if let Some(open) = state.calls.get_mut(&id) {
             open.outlives_turn = false;
         }
-        let can_handle = state.can_handle_server_request();
-        if can_handle {
-            state.note_wakeup_interaction();
-        }
-        (state.process_mode, can_handle)
+        (state.process_mode, state.can_handle_server_request())
     };
     if !can_handle {
         let reject = perm.option_for(false, false).unwrap_or("reject");
@@ -91,14 +87,7 @@ async fn elicitation_requested(
     params: &Value,
     raw: String,
 ) -> Result<(), AgentError> {
-    let can_handle = {
-        let mut state = shared.state.lock();
-        let can_handle = state.can_handle_server_request();
-        if can_handle {
-            state.note_wakeup_interaction();
-        }
-        can_handle
-    };
+    let can_handle = shared.state.lock().can_handle_server_request();
     if !can_handle {
         return shared.rpc().reply(native_id.clone(), acp::elicitation_cancel()).await;
     }
@@ -125,9 +114,9 @@ async fn elicitation_requested(
     Ok(())
 }
 
-pub(super) async fn ask_plan(shared: &Shared, plan: String) {
+pub(super) async fn ask_plan(shared: &Shared, plan: String, file: Option<String>) {
     let id = ApprovalId::from(format!("agy-plan-{}", uuid::Uuid::new_v4()));
-    let request = Request { asks: Asks::Plan { plan, file: None }, suggested: Vec::new(), always: false, why: None };
+    let request = Request { asks: Asks::Plan { plan, file }, suggested: Vec::new(), always: false, why: None };
     ask(shared, id, request, NativeRequest::Plan, None, None).await;
 }
 

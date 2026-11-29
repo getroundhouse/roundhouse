@@ -30,11 +30,7 @@ const SLACK: usize = 300;
 const MAX_CELL_WORDS: usize = 60;
 
 /// Docs with longer cells from before there was a limit, as (path, how many). The number only comes down.
-const LONG_CELLS: &[(&str, usize)] = &[
-    ("docs/reference/antigravity-cli.md", 7),
-    ("docs/reference/claude-cli.md", 67),
-    ("docs/reference/codex-cli.md", 7),
-];
+const LONG_CELLS: &[(&str, usize)] = &[("docs/reference/claude-cli.md", 67), ("docs/reference/codex-cli.md", 7)];
 
 /// The folders whose docs these limits cover. The spec and the guide aren't among them.
 const FOLDERS: &[&str] = &["docs/standards", "docs/principles", "docs/decisions", "docs/reference"];

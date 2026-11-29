@@ -13,9 +13,11 @@ pub(super) fn claims() -> Capabilities {
     claims.output.stream_text = Some(Claimed {});
     claims.output.thinking = Some(output::Thinking { default: output::ThinkingForm::Summary, others: Vec::new() });
     claims.output.stream_thinking = Some(Claimed {});
+    claims.output.todos = Some(Claimed {});
     claims.calls.typed = Some(Claimed {});
     claims.calls.exit_codes = Some(Claimed {});
-    claims.turns.cancel = Some(turns::Cancel { stops: turns::CancelStops::Nothing });
+    // `agy` stops running background tasks and subagents on `session/cancel`.
+    claims.turns.cancel = Some(turns::Cancel { stops: turns::CancelStops::Tasks });
     claims.turns.tokens = Some(Claimed {});
     claims.turns.own_turns = Some(Claimed {});
     claims.background.background_commands = Some(background::BackgroundCommands { hears: background::Hears::AtOnce });

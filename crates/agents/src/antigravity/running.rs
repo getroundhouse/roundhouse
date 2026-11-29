@@ -140,9 +140,7 @@ pub(super) async fn start_conversation(
         purpose,
     };
     let hold_plans = matches!(purpose, launch::Purpose::Agent);
-    let skip_permissions = purpose.skips_permissions(mode);
-    let (process, agent_version) =
-        transport(context, args, (model, mode, effort, hold_plans, skip_permissions), output, tap).await?;
+    let (process, agent_version) = transport(context, args, (model, mode, effort, hold_plans), output, tap).await?;
     if let Err(error) = launch::conversation(&process.shared, spec, options, purpose, agent_version).await {
         process.shared.run.stop().await;
         return Err(error);
@@ -153,7 +151,7 @@ pub(super) async fn start_conversation(
 async fn transport(
     context: LaunchContext,
     args: &[&str],
-    initial: (ModelName, ApprovalMode, settings::Effort, bool, bool),
+    initial: (ModelName, ApprovalMode, settings::Effort, bool),
     output: mpsc::Sender<AgentOutput>,
     tap: Option<crate::tap::Tap>,
 ) -> Result<(Arc<AntigravityProcess>, Option<String>), AgentError> {
@@ -168,7 +166,7 @@ async fn transport(
         rpc_slot: Mutex::new(rpc.clone()),
         child: Mutex::new(ChildSlot { replacing: replacing.clone(), exited: exited_rx }),
         context,
-        state: Mutex::new(Conversation::new(initial.0, initial.1, initial.2, initial.3, initial.4)),
+        state: Mutex::new(Conversation::new(initial.0, initial.1, initial.2, initial.3)),
         controls: tokio::sync::Mutex::new(()),
         run,
         turn_done: watch::channel(0).0,

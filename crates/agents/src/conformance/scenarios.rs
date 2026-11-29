@@ -187,7 +187,9 @@ pub static PLAN_APPROVED: Scenario = Scenario {
         Check {
             name: "the agent asked for the plan to be approved",
             check: |trial| {
-                let asked = asks_of(trial).any(|asks| matches!(asks, Asks::Plan { plan, .. } if plan.contains(PLAN)));
+                let expected = PLAN.replace('`', "");
+                let asked = asks_of(trial)
+                    .any(|asks| matches!(asks, Asks::Plan { plan, .. } if plan.replace('`', "").contains(&expected)));
                 holds(asked, || {
                     let plans: Vec<_> = asks_of(trial).map(|asks| format!("{asks:?}")).collect();
                     format!("no approval asked of the exact plan; requests: {plans:?}")

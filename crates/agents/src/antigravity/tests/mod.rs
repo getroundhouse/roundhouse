@@ -1,6 +1,5 @@
 #![cfg(test)]
 mod approvals;
-mod async_agents;
 mod async_wakeup;
 mod background;
 mod calls;
@@ -12,6 +11,8 @@ mod models;
 mod prompt_intake;
 #[cfg(unix)]
 mod real_cli;
+#[cfg(unix)]
+mod real_cli_async;
+mod todos_and_forwarding;
 mod tool_servers;
 mod transitions;
-mod wakeup;

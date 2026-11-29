@@ -3,17 +3,12 @@ use std::sync::Arc;
 use protocol::capability::Report;
 use protocol::capability::calls::{Call, CallOutput, output::Ended};
 use protocol::event::{AgentRunState, ContentBlock, Denied, EventBody, NoticeLevel, TaskOutcome};
-use protocol::model::{ContextUsage, MaxSetBy, Seq, ToolUseId};
+use protocol::model::{ContextUsage, MaxSetBy, ToolUseId};
 use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::sync::mpsc;
 
-use super::{
-    approvals, calls,
-    running::Shared,
-    state::{OpenCall, UserChunk},
-    turn,
-};
+use super::{approvals, calls, running::Shared, state::OpenCall, turn};
 use crate::acp::{self, SessionUpdate, ToolCallWire, ToolStatusWire};
 use crate::{AgentError, AgentOutput};
 
@@ -64,7 +59,6 @@ async fn incoming(shared: &Arc<Shared>, value: &Value, raw: String) -> Result<()
 
 async fn session_update(shared: &Shared, update: SessionUpdate, raw: String) {
     match update {
-        SessionUpdate::UserMessageChunk { .. } => on_user_message(shared, raw).await,
         SessionUpdate::AgentThoughtChunk { text } => {
             if !text.is_empty() && !shared.state.lock().is_compacting() {
                 ensure_prompt_taken(shared).await;
@@ -107,7 +101,7 @@ async fn session_update(shared: &Shared, update: SessionUpdate, raw: String) {
                 }))
                 .await;
         }
-        SessionUpdate::Other => {}
+        SessionUpdate::UserMessageChunk { .. } | SessionUpdate::Other => {}
     }
 }
 
@@ -132,19 +126,15 @@ async fn on_agent_message_chunk(shared: &Shared, text: &str) {
 }
 
 pub(super) async fn ensure_prompt_taken(shared: &Shared) {
-    let Some(taken) = shared.state.lock().take_implicit_prompt() else { return };
-    finish_prompt_intake(shared, taken.0, None).await;
-}
-
-async fn finish_prompt_intake(shared: &Shared, prompt: Option<Seq>, raw: Option<String>) {
+    let Some(taken) = shared.state.lock().take_front_prompt() else { return };
     flush_streams(shared).await;
     {
         let mut state = shared.state.lock();
         state.reply = None;
         state.ended_tasks.clear();
     }
-    if let Some(prompt) = prompt {
-        shared.run.event(EventBody::PromptTaken { prompt }, raw).await;
+    if let Some(prompt) = taken.0 {
+        shared.run.event(EventBody::PromptTaken { prompt }, None).await;
         shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, None).await;
     }
 }
@@ -154,27 +144,6 @@ pub(super) async fn ensure_own_turn_started(shared: &Shared) {
     if let Some(why) = started {
         shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, None).await;
         shared.run.event(EventBody::OwnTurn(why), None).await;
-    }
-}
-
-async fn on_user_message(shared: &Shared, raw: String) {
-    let chunk = shared.state.lock().accept_user_chunk();
-    match chunk {
-        UserChunk::Ignore => {}
-        UserChunk::FirstOfPrompt(prompt) => finish_prompt_intake(shared, prompt, Some(raw)).await,
-        UserChunk::ContinueDrain => {
-            ensure_own_turn_started(shared).await;
-            flush_streams(shared).await;
-            shared.state.lock().reply = None;
-        }
-        UserChunk::CancelDrain { session_id } => {
-            let has_ended = !shared.state.lock().ended_tasks.is_empty();
-            if has_ended {
-                ensure_own_turn_started(shared).await;
-            }
-            flush_streams(shared).await;
-            let _ = shared.rpc().notify("session/cancel", json!({ "sessionId": session_id })).await;
-        }
     }
 }
 
@@ -296,22 +265,27 @@ pub(super) async fn ensure_call_emitted(shared: &Shared, wire: &ToolCallWire, ra
             None
         }
     };
-    if let Some((call, model)) = to_emit {
-        ensure_prompt_taken(shared).await;
-        ensure_own_turn_started(shared).await;
-        shared
-            .run
-            .event(
-                EventBody::Assistant {
-                    message_id: Some(format!("agy-call-{id}").into()),
-                    subagent: None,
-                    model: Some(model),
-                    blocks: vec![ContentBlock::Call { id, call }],
-                    first_index: None,
-                },
-                raw,
-            )
-            .await;
+    let Some((call, model)) = to_emit else { return };
+    ensure_prompt_taken(shared).await;
+    ensure_own_turn_started(shared).await;
+    let todos = if !id.as_str().contains(':')
+        && let Call::Todos(list) = &call
+    {
+        Some(list.clone())
+    } else {
+        None
+    };
+    let message_id = Some(format!("agy-call-{id}").into());
+    let body = EventBody::Assistant {
+        message_id,
+        subagent: None,
+        model: Some(model),
+        blocks: vec![ContentBlock::Call { id, call }],
+        first_index: None,
+    };
+    shared.run.event(body, raw).await;
+    if let Some(list) = todos {
+        shared.run.emit(AgentOutput::Report(Report::Todos(list))).await;
     }
 }
 
@@ -325,10 +299,10 @@ async fn on_tool(shared: &Shared, wire: ToolCallWire, raw: String) {
     let settled = {
         let mut state = shared.state.lock();
         let was_denied = state.denied_calls.remove(&id);
-        state.calls.remove(&id).map(|open| {
-            state.async_agents.on_tool_completed(&open.call, &wire);
-            (open.call, state.cancelling, was_denied)
-        })
+        if wire.status == Some(ToolStatusWire::Completed) {
+            state.record_plan_artifact(&wire);
+        }
+        state.calls.remove(&id).map(|open| (open.call, state.cancelling, was_denied))
     };
     let Some((call, cancelling, was_denied)) = settled else { return };
     let output = calls::translate_output(&call, &wire, cancelling, was_denied);

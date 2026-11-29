@@ -97,7 +97,7 @@ async fn agent_launch_passes_each_tool_server_in_session_new_with_bearer_header(
     };
     let mut h = Harness::with_tools(
         &json!([
-            {"on": "initialize", "actions": [{"result": {"agentInfo": {"name": "Antigravity ACP Server", "version": "1.5.12"}}}]}
+            {"on": "initialize", "actions": [{"result": {"agentInfo": {"name": "Antigravity ACP Server", "version": "1.0.0"}}}]}
         ]),
         super::super::claims::full_access(),
         Start::New { conversation: None },
@@ -127,7 +127,7 @@ async fn agent_launch_passes_each_tool_server_in_session_new_with_bearer_header(
             break agent_version;
         }
     };
-    assert_eq!(init_version.as_deref(), Some("1.5.12"));
+    assert_eq!(init_version.as_deref(), Some("1.0.0"));
     agent.stop().await;
 }
 

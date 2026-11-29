@@ -48,6 +48,13 @@ fn command_read_and_mcp_calls_translate_cleanly_and_strip_agy_wrappers() {
     let CallOutput::Lines(lines) = translate_output(&rcall, &read_wire, false, false) else { panic!("expected lines") };
     assert_eq!(lines, Lines { first: 2, lines: vec!["two".into(), "three".into()], total: Some(5) });
 
+    // `read_file` omits timestamp headers on successful reads.
+    let clean_read = ToolCallWire { content_text: Some("Showing lines 1-2 of 2\n1: one\n2: two".into()), ..read_wire };
+    let CallOutput::Lines(clean_lines) = translate_output(&rcall, &clean_read, false, false) else {
+        panic!("expected clean lines")
+    };
+    assert_eq!(clean_lines, Lines { first: 1, lines: vec!["one".into(), "two".into()], total: Some(2) });
+
     let mcp_wire = ToolCallWire {
         tool_call_id: "m1".into(),
         name: Some("mcp_roundhouse_get_pull_requests".into()),
@@ -250,7 +257,7 @@ fn a_command_left_going_is_listed_by_its_description_or_else_by_what_it_runs() {
     use protocol::model::{ModelName, ToolUseId};
 
     let model = ModelName::named("gemini-4-carbon");
-    let mut conv = Conversation::new(model, super::super::claims::full_access(), Effort::Medium, true, true);
+    let mut conv = Conversation::new(model, super::super::claims::full_access(), Effort::Medium, true);
     for (order, description) in [(1, Some("Test it")), (2, Some(" ")), (3, None)] {
         let command = Command {
             command: "cargo test".into(),
@@ -271,4 +278,48 @@ fn a_command_left_going_is_listed_by_its_description_or_else_by_what_it_runs() {
     let by_command = (TaskKind::Command, None, Some("cargo test".to_string()));
     let described = (TaskKind::Command, Some("Test it".to_string()), None);
     assert_eq!(listed.iter().map(says).collect::<Vec<_>>(), [described, by_command.clone(), by_command]);
+}
+
+#[test]
+fn update_steps_translates_to_todos_and_falls_back_when_malformed() {
+    use protocol::capability::output::{Todo, TodoList, TodoStatus};
+
+    let wire = |args: serde_json::Value| ToolCallWire {
+        tool_call_id: "u1".into(),
+        name: Some("update_steps".into()),
+        args: Some(args),
+        ..ToolCallWire::default()
+    };
+    let call = translate_call(&wire(json!({
+        "steps": [
+            { "title": "Read docs", "status": "done" },
+            { "title": "Edit adapter", "status": "in_progress" },
+            { "title": "Run checks", "status": "pending" },
+            { "title": "Extra step", "status": "skipped" },
+            { "title": "Broken step", "status": "failed" }
+        ]
+    })));
+    let todo = |text: &str, status| Todo {
+        id: None,
+        text: text.into(),
+        status,
+        doing: None,
+        priority: None,
+        after: Vec::new(),
+    };
+    assert_eq!(
+        call,
+        Call::Todos(TodoList {
+            items: vec![
+                todo("Read docs", TodoStatus::Done),
+                todo("Edit adapter", TodoStatus::InProgress),
+                todo("Run checks", TodoStatus::Pending),
+                todo("Extra step", TodoStatus::Cancelled),
+                todo("Broken step", TodoStatus::Unknown),
+            ],
+            note: None,
+        })
+    );
+    assert!(matches!(translate_call(&wire(json!({ "steps": [{ "status": "done" }] }))), Call::Other { .. }));
+    assert!(matches!(translate_call(&wire(json!({}))), Call::Other { .. }));
 }

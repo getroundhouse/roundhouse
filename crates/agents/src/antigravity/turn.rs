@@ -11,7 +11,7 @@ use crate::jsonrpc::RpcReply;
 use tracing::Instrument as _;
 
 pub(super) async fn prompt_finished(shared: &Arc<Shared>, rpc_id: u64, reply: RpcReply, raw: String) {
-    let transcript = read_turn_transcript(shared).await;
+    let transcript_len = read_transcript_len(shared).await;
     let (entry, has_remaining, was_cancelling) = {
         let mut guard = shared.state.lock();
         let state = &mut *guard;
@@ -20,7 +20,11 @@ pub(super) async fn prompt_finished(shared: &Arc<Shared>, rpc_id: u64, reply: Rp
         let has_remaining = !state.prompts.is_empty();
         if !has_remaining {
             state.ending = Ending::Recording;
-            apply_turn_transcript(state, transcript);
+            if let Some(len) = transcript_len
+                && let Some(cursor) = state.transcript.as_mut()
+            {
+                cursor.advance(len);
+            }
         }
         (entry, has_remaining, state.cancelling)
     };
@@ -67,62 +71,18 @@ async fn finish_last(shared: &Arc<Shared>, entry: &InFlightPrompt, reply: RpcRep
         (Ok(result), super::state::PromptOrigin::Compact { asked, started_at }) => {
             super::compact::finish_ok(shared, asked, started_at, &result, raw).await;
         }
-        (Err(error), super::state::PromptOrigin::Prompt(_) | super::state::PromptOrigin::WakeupDrain { .. }) => {
+        (Err(error), super::state::PromptOrigin::Prompt(_)) => {
             finish_last_err(shared, entry, &error, raw).await;
         }
-        (Ok(result), super::state::PromptOrigin::Prompt(_) | super::state::PromptOrigin::WakeupDrain { .. }) => {
+        (Ok(result), super::state::PromptOrigin::Prompt(_)) => {
             finish_last_ok(shared, entry, &result, raw).await;
         }
     }
 }
 
-enum TurnTranscript {
-    None,
-    /// Bytes read starting at `from` while live subagents exist; only complete lines advance the cursors.
-    Read {
-        from: u64,
-        bytes: Vec<u8>,
-    },
-    /// No live subagents: advance both cursors to the file's settled length.
-    AdvanceTo(u64),
-}
-
-async fn read_turn_transcript(shared: &Shared) -> TurnTranscript {
-    let scan = {
-        let state = shared.state.lock();
-        state
-            .transcript
-            .as_ref()
-            .map(|cursor| (cursor.path.clone(), cursor.async_agents_offset, state.async_agents.has_live_subagents()))
-    };
-    match scan {
-        Some((path, from, true)) => {
-            let bytes = super::wakeup::read_since(&path, from).await.unwrap_or_default();
-            TurnTranscript::Read { from, bytes }
-        }
-        Some((path, _, false)) => tokio::fs::metadata(path)
-            .await
-            .ok()
-            .map_or(TurnTranscript::None, |meta| TurnTranscript::AdvanceTo(meta.len())),
-        None => TurnTranscript::None,
-    }
-}
-
-fn apply_turn_transcript(state: &mut super::state::Conversation, transcript: TurnTranscript) {
-    let Some(cursor) = state.transcript.as_mut() else { return };
-    match transcript {
-        TurnTranscript::Read { from, bytes } => {
-            let skip = usize::try_from(cursor.async_agents_offset.saturating_sub(from)).unwrap_or(bytes.len());
-            let slice = bytes.get(skip..).unwrap_or_default();
-            let consumed = state.async_agents.on_transcript_bytes(slice);
-            let next = from
-                .saturating_add(u64::try_from(skip).unwrap_or(u64::MAX))
-                .saturating_add(u64::try_from(consumed).unwrap_or(u64::MAX));
-            cursor.advance_both(next);
-        }
-        TurnTranscript::AdvanceTo(len) => cursor.advance_both(len),
-        TurnTranscript::None => {}
-    }
+async fn read_transcript_len(shared: &Shared) -> Option<u64> {
+    let path = shared.state.lock().transcript.as_ref().map(|cursor| cursor.path.clone())?;
+    tokio::fs::metadata(path).await.ok().map(|meta| meta.len())
 }
 
 async fn finish_last_err(shared: &Arc<Shared>, entry: &InFlightPrompt, error: &crate::AgentError, raw: String) {
@@ -134,25 +94,6 @@ async fn finish_last_err(shared: &Arc<Shared>, entry: &InFlightPrompt, error: &c
         }
     }
     shared.state.lock().cancelling = false;
-    if entry.is_drain() && !entry.started_own_turn() {
-        let why = shared.state.lock().take_ended_own_turn();
-        let Some(why) = why else {
-            shared
-                .run
-                .event(
-                    EventBody::Notice { level: NoticeLevel::Error, message: error.to_string(), subagent: None },
-                    Some(raw),
-                )
-                .await;
-            settle_turn(shared).await;
-            shared.count_end(&mut shared.state.lock(), Ending::Not);
-            report_state(shared).await;
-            schedule_pending_mode_swap(shared);
-            return;
-        };
-        shared.run.event(EventBody::AgentState { state: AgentRunState::Running }, None).await;
-        shared.run.event(EventBody::OwnTurn(why), None).await;
-    }
     settle_turn(shared).await;
     record_end(shared, TurnOutcome::Error, Some(error.to_string()), None, Some(raw)).await;
 }
@@ -166,43 +107,30 @@ async fn finish_last_ok(shared: &Arc<Shared>, entry: &InFlightPrompt, result: &V
         state.cancelling = false;
         was
     };
-    let self_cancelled = !was_cancelling && entry.self_cancelled();
-    let cancelled = was_cancelling || (!self_cancelled && parsed.stop_reason == StopReason::Cancelled);
+    let cancelled = was_cancelling || parsed.stop_reason == StopReason::Cancelled;
     if !entry.taken
         && let Some(prompt) = entry.seq()
     {
         let event = if cancelled { EventBody::PromptDropped { prompt } } else { EventBody::PromptTaken { prompt } };
         shared.run.event(event, None).await;
     }
-    if entry.is_drain() && !entry.started_own_turn() {
-        settle_turn(shared).await;
-        shared.count_end(&mut shared.state.lock(), Ending::Not);
-        report_state(shared).await;
-        schedule_pending_mode_swap(shared);
-        return;
-    }
-    let ended_normally = self_cancelled || parsed.stop_reason == StopReason::EndTurn;
-    let held_plan =
-        if !cancelled && ended_normally { take_held_plan(&mut shared.state.lock(), parsed.tokens) } else { None };
-    if let Some(plan) = held_plan {
-        approvals::ask_plan(shared, plan).await;
+    let held_plan = if !cancelled && parsed.stop_reason == StopReason::EndTurn {
+        take_held_plan(shared, parsed.tokens).await
+    } else {
+        None
+    };
+    if let Some((plan, file)) = held_plan {
+        approvals::ask_plan(shared, plan, file).await;
         shared.count_end(&mut shared.state.lock(), Ending::HeldForPlan);
         return;
     }
     settle_turn(shared).await;
-    let outcome = if cancelled {
-        TurnOutcome::Cancelled
-    } else if self_cancelled {
-        TurnOutcome::Success
-    } else {
-        parsed.stop_reason.outcome()
-    };
-    let end_raw = (!self_cancelled).then_some(raw);
-    record_end(shared, outcome, None, parsed.tokens, end_raw).await;
+    let outcome = if cancelled { TurnOutcome::Cancelled } else { parsed.stop_reason.outcome() };
+    record_end(shared, outcome, None, parsed.tokens, Some(raw)).await;
 }
 
-/// Settles a between-turn idle `OwnTurn` streamed natively by `agy` 1.5.12+ once `transcript.jsonl` records its final
-/// `PLANNER_RESPONSE` or `ERROR_MESSAGE`. Returns `true` when the wakeup was consumed so the watcher returns to `Idle`.
+/// Settles an idle `OwnTurn` once `transcript.jsonl` records its final `PLANNER_RESPONSE` or `ERROR_MESSAGE`. Returns
+/// `true` when the wakeup was consumed so the watcher returns to `Idle`.
 pub(super) async fn settle_idle_wakeup(shared: &Arc<Shared>, outcome: TurnOutcome, watch_offset: u64) -> bool {
     let _ordered = shared.controls.lock().await;
     let active = {
@@ -224,9 +152,9 @@ pub(super) async fn settle_idle_wakeup(shared: &Arc<Shared>, outcome: TurnOutcom
         return true;
     }
     notifications::flush_streams(shared).await;
-    let held_plan = (outcome == TurnOutcome::Success).then(|| take_held_plan(&mut shared.state.lock(), None)).flatten();
-    if let Some(plan) = held_plan {
-        approvals::ask_plan(shared, plan).await;
+    let held_plan = if outcome == TurnOutcome::Success { take_held_plan(shared, None).await } else { None };
+    if let Some((plan, file)) = held_plan {
+        approvals::ask_plan(shared, plan, file).await;
         shared.count_end(&mut shared.state.lock(), Ending::HeldForPlan);
         return true;
     }
@@ -235,18 +163,34 @@ pub(super) async fn settle_idle_wakeup(shared: &Arc<Shared>, outcome: TurnOutcom
     true
 }
 
-fn take_held_plan(state: &mut super::state::Conversation, tokens: Option<TokenUsage>) -> Option<String> {
-    let plan =
-        if state.hold_plans && state.process_mode.plan && state.waiting.is_empty() && !state.awaiting_background_work()
+async fn take_held_plan(shared: &Shared, tokens: Option<TokenUsage>) -> Option<(String, Option<String>)> {
+    let (artifact, reply) = {
+        let mut state = shared.state.lock();
+        if !(state.hold_plans
+            && state.process_mode.plan
+            && state.waiting.is_empty()
+            && !state.awaiting_background_work())
         {
-            state.reply.take().map(|text| text.trim().to_owned()).filter(|text| !text.is_empty())
-        } else {
-            None
-        };
-    if plan.is_some() {
-        state.add_tokens(tokens);
+            return None;
+        }
+        (state.plan_artifact.take(), state.reply.take())
+    };
+    let artifact_plan = match artifact {
+        Some(art) => {
+            let content = tokio::fs::read_to_string(&art.path).await.ok().or(art.written_content);
+            content
+                .map(|text| text.trim().to_owned())
+                .filter(|text| !text.is_empty())
+                .map(|text| (text, Some(art.path.to_string_lossy().into_owned())))
+        }
+        None => None,
+    };
+    let held = artifact_plan
+        .or_else(|| reply.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty()).map(|text| (text, None)));
+    if held.is_some() {
+        shared.state.lock().add_tokens(tokens);
     }
-    plan
+    held
 }
 
 pub(super) async fn record_end(
@@ -356,7 +300,7 @@ pub(super) async fn settle_turn(shared: &Shared) {
             }
         });
         state.denied_calls.retain(|id| state.calls.contains_key(id));
-        state.async_agents.on_turn_settled();
+        state.plan_artifact = None;
         let surviving_tasks = state.list_surviving_commands();
         (requests, calls, surviving_tasks)
     };

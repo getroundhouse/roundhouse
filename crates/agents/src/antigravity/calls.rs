@@ -6,6 +6,7 @@ use protocol::capability::calls::{
     },
     output::{CommandOutput, Ended, FileOutcome, Lines, McpContent},
 };
+use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use protocol::capability::setup::ServerName;
 use protocol::model::ModelName;
 use serde_json::Value;
@@ -30,26 +31,7 @@ pub(super) fn translate_call(wire: &ToolCallWire) -> Call {
 
 fn by_name(name: &str, args: &Value, wire: &ToolCallWire) -> Call {
     match name {
-        "run_command" => {
-            let given = str_field(args, &["CommandLine", "command"]);
-            // What it does is read only from the command it was given, since a title can say it otherwise.
-            let parts = given.as_deref().map_or_else(Vec::new, crate::command_parts::of);
-            Call::Command(Command {
-                command: given.or_else(|| wire.title.clone()).unwrap_or_default(),
-                cwd: None,
-                description: str_field(args, &["toolSummary", "description"]),
-                // `agy` has no time limit for a command. Its `WaitMsBeforeAsync` is how long it waits before it moves
-                // the command to the background, as its tool says, and the command goes on.
-                timeout_ms: None,
-                runs: if args.get("IsDaemon").and_then(Value::as_bool) == Some(true) {
-                    Runs::Background
-                } else {
-                    Runs::Waits
-                },
-                parts,
-                unsandboxed: None,
-            })
-        }
+        "run_command" => command_call(args, wire),
         "read_file" => match str_field(args, &["Path", "path"]).or_else(|| wire.locations.first().cloned()) {
             Some(path) => Call::Read(Read { path, lines: line_range(args), pages: None }),
             None => other(name, args),
@@ -69,24 +51,65 @@ fn by_name(name: &str, args: &Value, wire: &ToolCallWire) -> Call {
             }),
             None => other(name, args),
         },
-        "invoke_subagent" => Call::Subagent(StartSubagent {
-            persona: str_field(args, &["TypeName"]).map(Into::into),
-            description: str_field(args, &["Role", "description"]),
-            prompt: str_field(args, &["Prompt", "prompt"]).unwrap_or_default(),
-            model: str_field(args, &["Model", "model"])
-                .filter(|model| model != "inherit")
-                .and_then(|model| ModelName::try_from(model).ok()),
-            effort: None,
-            runs: Runs::Background,
-            resumes: None,
-        }),
+        "invoke_subagent" => subagent_call(args),
         "schedule" => schedule_call(args),
         "run_workflow" => Call::Workflow(Workflow { name: str_field(args, &["Description", "ScriptPath"]) }),
         "ask_question" => Call::Questions,
+        "update_steps" => steps_call(name, args),
         "send_message" => message_call(name, args),
         "manage_subagents" => stop_call(name, args),
         _ => other(name, args),
     }
+}
+
+fn command_call(args: &Value, wire: &ToolCallWire) -> Call {
+    let given = str_field(args, &["CommandLine", "command"]);
+    // What it does is read only from the command it was given, since a title can say it otherwise.
+    let parts = given.as_deref().map_or_else(Vec::new, crate::command_parts::of);
+    Call::Command(Command {
+        command: given.or_else(|| wire.title.clone()).unwrap_or_default(),
+        cwd: None,
+        description: str_field(args, &["toolSummary", "description"]),
+        // `agy` has no time limit for a command. Its `WaitMsBeforeAsync` is how long it waits before it moves
+        // the command to the background, as its tool says, and the command goes on.
+        timeout_ms: None,
+        runs: if args.get("IsDaemon").and_then(Value::as_bool) == Some(true) { Runs::Background } else { Runs::Waits },
+        parts,
+        unsandboxed: None,
+    })
+}
+
+fn subagent_call(args: &Value) -> Call {
+    Call::Subagent(StartSubagent {
+        persona: str_field(args, &["TypeName"]).map(Into::into),
+        description: str_field(args, &["Role", "description"]),
+        prompt: str_field(args, &["Prompt", "prompt"]).unwrap_or_default(),
+        model: str_field(args, &["Model", "model"])
+            .filter(|model| model != "inherit")
+            .and_then(|model| ModelName::try_from(model).ok()),
+        effort: None,
+        runs: Runs::Background,
+        resumes: None,
+    })
+}
+
+/// `agy`'s `update_steps` sends the full step checklist each time.
+fn steps_call(name: &str, args: &Value) -> Call {
+    let Some(items) = args.get("steps").and_then(Value::as_array) else { return other(name, args) };
+    let Some(todos) = items.iter().map(step_todo).collect::<Option<Vec<Todo>>>() else { return other(name, args) };
+    Call::Todos(TodoList { items: todos, note: None })
+}
+
+fn step_todo(item: &Value) -> Option<Todo> {
+    let text = str_field(item, &["title"])?;
+    let status = match item.get("status").and_then(Value::as_str)? {
+        "pending" => TodoStatus::Pending,
+        "in_progress" => TodoStatus::InProgress,
+        "done" => TodoStatus::Done,
+        "skipped" => TodoStatus::Cancelled,
+        _ => TodoStatus::Unknown,
+    };
+    Some(Todo { id: None, text, status, doing: None, priority: None, after: Vec::new() })
 }
 
 /// A message to the subagent whose conversation `Recipient` names, as `invoke_subagent` gave its ID. One to a name

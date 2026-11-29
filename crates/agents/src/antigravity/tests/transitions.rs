@@ -27,7 +27,6 @@ async fn async_error_on_last_prompt_drops_it_once_ends_turn_with_error_and_keeps
                 "on": "session/prompt",
                 "at": 2,
                 "actions": [
-                    {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "retry"}}}},
                     {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "recovered"}}}},
                     {"result": {"stopReason": "end_turn"}}
                 ]
@@ -74,7 +73,7 @@ async fn mid_turn_steer_superseded_ok_completes_once_after_steer_finishes() {
                 "on": "session/prompt",
                 "at": 1,
                 "actions": [
-                    {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "first"}}}}
+                    {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "thinking"}}}}
                 ]
             },
             {
@@ -82,7 +81,6 @@ async fn mid_turn_steer_superseded_ok_completes_once_after_steer_finishes() {
                 "at": 2,
                 "actions": [
                     {"id": 6, "jsonrpc": "2.0", "result": {"stopReason": "end_turn"}},
-                    {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "steer"}}}},
                     {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "steered reply"}}}},
                     {"id": 7, "jsonrpc": "2.0", "result": {"stopReason": "end_turn"}}
                 ]
@@ -177,7 +175,7 @@ async fn mid_turn_steer_error_drops_only_the_steer_and_keeps_original_turn_alive
                 "on": "session/prompt",
                 "at": 1,
                 "actions": [
-                    {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "first"}}}}
+                    {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "thinking"}}}}
                 ]
             },
             {
@@ -272,7 +270,7 @@ async fn stale_config_option_update_from_set_mode_preserves_model_and_effort_cho
     agent.stop().await;
 }
 
-/// What `agy` 1.5.9 answers a resume it can't read, whether the conversation's file is gone, unreadable or corrupt.
+/// What `agy` returns for a resume it can't read, whether the conversation's file is gone, unreadable or corrupt.
 fn failed_to_read(conversation: &str) -> serde_json::Value {
     json!({"code": -32603, "message": format!("Failed to read session {conversation}; retry, or load it with session/load")})
 }
