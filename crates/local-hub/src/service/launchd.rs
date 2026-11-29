@@ -1,13 +1,20 @@
-//! The launch daemon's property list.
+//! launchd, which runs the hub as a launch daemon: in the system's domain, as the hub's user, from boot. Its name, where
+//! its property list goes, and what that says.
 
 use std::fmt::Write as _;
 use std::path::Path;
 
-use crate::service::definition::{ARGUMENTS, Service};
+use super::{ARGUMENTS, Service};
+
+/// The launch daemon's label, under the app's bundle identifier's domain.
+pub const LABEL: &str = "dev.getroundhouse.hub";
+/// The system's domain, where a launch daemon runs, and the service's name in it.
+pub const TARGET: &str = "system/dev.getroundhouse.hub";
+pub const PLIST: &str = "/Library/LaunchDaemons/dev.getroundhouse.hub.plist";
 
 /// The launch daemon's property list. It starts the hub at boot, and again if it exits with a failure, but not when it
 /// stops because someone asked, so `roundhouse hub stop` keeps it stopped until the next boot.
-pub(super) fn launch_daemon(service: &Service, label: &str) -> String {
+pub fn launch_daemon(service: &Service) -> String {
     let mut environment = String::new();
     for (name, value) in &service.environment {
         // Writing to a `String` can't fail.
@@ -36,7 +43,7 @@ pub(super) fn launch_daemon(service: &Service, label: &str) -> String {
 </dict>
 </plist>
 "#,
-        label = string(label),
+        label = string(LABEL),
         user = string(&service.user),
         program = path(&service.program),
         arguments = ARGUMENTS.map(string).concat(),
@@ -60,11 +67,11 @@ fn escaped(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::service::definition::escaping;
+    use crate::service::escaping;
 
     #[test]
     fn a_launch_daemon_runs_the_hub_as_its_user_and_restarts_it_only_after_a_failure() {
-        let plist = launch_daemon(&escaping(), "dev.getroundhouse.hub");
+        let plist = launch_daemon(&escaping());
 
         assert!(plist.contains("<key>Label</key><string>dev.getroundhouse.hub</string>"), "{plist}");
         assert!(plist.contains("<key>UserName</key><string>agent</string>"), "{plist}");
@@ -85,7 +92,7 @@ mod tests {
     fn a_launch_daemon_is_a_property_list_macos_reads() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("hub.plist");
-        std::fs::write(&file, launch_daemon(&escaping(), "dev.getroundhouse.hub")).unwrap();
+        std::fs::write(&file, launch_daemon(&escaping())).unwrap();
 
         let linted = std::process::Command::new("/usr/bin/plutil").arg("-lint").arg(&file).output().unwrap();
 

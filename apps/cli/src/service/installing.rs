@@ -6,10 +6,10 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use client_core::HubAdmin;
+use local_hub::service::Service;
 use protocol::client::HubStatus;
 use protocol::paths::{self, Paths};
 
-use super::definition::Service;
 use super::manager;
 use super::service_user::{self, ServiceUser};
 

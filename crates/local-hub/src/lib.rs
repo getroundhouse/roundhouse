@@ -1,9 +1,10 @@
 //! Starting a hub on this machine when there's none, which the desktop app and the CLI do so their user never has to:
-//! which daemon it runs, and running it apart from the client. A phone never starts one, so this is apart from
-//! `client-core`, which every client shares. A stamped build's hubs run from its own copy of the daemon, for the
-//! reasons `docs/decisions/hub-runs-from-its-own-copy.md` gives, and any other build starts the daemon where it is. On
-//! Windows a stamped build's hub runs from a second name for its copy that's the same for every build, as `fixed` says.
-//! Starting one is also when the copies that nothing runs from anymore are removed.
+//! which daemon it runs, and running it apart from the client, and what a hub installed as a service here is, in
+//! `service`. A phone never starts one, so this is apart from `client-core`, which every client shares. A stamped
+//! build's hubs run from its own copy of the daemon, for the reasons `docs/decisions/hub-runs-from-its-own-copy.md`
+//! gives, and any other build starts the daemon where it is. On Windows a stamped build's hub runs from a second name
+//! for its copy that's the same for every build, as `fixed` says. Starting one is also when the copies that nothing
+//! runs from anymore are removed.
 
 #[cfg(any(windows, test))]
 mod fixed;
@@ -28,6 +29,7 @@ use std::time::Duration;
 mod tests;
 
 mod daemon;
+pub mod service;
 #[cfg(any(test, feature = "testing"))]
 mod started;
 
