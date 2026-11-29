@@ -47,10 +47,13 @@ impl Chat {
         waiting::task::until_ok(TIMEOUT, given).await
     }
 
-    /// Once the chat has done all it was asked to before, such as sending what was ready in its queue, since a chat
-    /// carries out what it's asked in turn. Asking it to send a prompt that isn't queued does nothing else.
+    /// Once the chat has done all it was asked to before, and the agent has been handed what that has to reach it, such
+    /// as what was ready in its queue. A chat takes what it's asked in turn, so asking it to send a prompt that isn't
+    /// queued, which does nothing else, comes after the rest. Its delivery task hands the agent what each has to reach
+    /// it after the chat has answered, in the order it was handed on.
     pub(super) async fn caught_up(&self) {
         self.hub.session_send_queued(self.id.clone(), "not queued".into()).await.unwrap();
+        self.hub.live_session(&self.id).await.unwrap().delivered().await;
     }
 
     pub(super) async fn says(&self, said: impl IntoIterator<Item = EventBody>) {
