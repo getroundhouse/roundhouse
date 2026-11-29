@@ -23,6 +23,25 @@ pub(crate) fn terminate(pid: u32) {
 
 pub(crate) use process::testing::is_running as is_alive;
 
+/// Each process whose command names something in `folder`, with its parent and how long it has run, as `ps` lists
+/// them. A stack's hubs and workers are all given paths in its folder, and so is what starts a worker.
+#[cfg(unix)]
+fn running_from(folder: &Path) -> String {
+    let listed = Command::new("ps").args(["-axo", "pid=,ppid=,etime=,command="]).output();
+    let listed = listed.map_or_default(|ps| String::from_utf8_lossy(&ps.stdout).into_owned());
+    let folder = folder.to_string_lossy();
+    listed.lines().filter(|line| line.contains(folder.as_ref())).collect::<Vec<_>>().join("\n")
+}
+
+/// Each process run from a program in `folder`, which is a stack's hub and workers only where the test runs a copy of
+/// the daemon it made there. Windows gives a process's program without its command, so one run from elsewhere isn't
+/// listed.
+#[cfg(windows)]
+fn running_from(folder: &Path) -> String {
+    let running = process::running_in(folder);
+    running.iter().map(|it| format!("{} {}", it.pid, it.program.display())).collect::<Vec<_>>().join("\n")
+}
+
 #[cfg(unix)]
 pub(crate) fn parent_of(pid: u32) -> u32 {
     let out = Command::new("ps").args(["-o", "ppid=", "-p", &pid.to_string()]).output().unwrap();
@@ -106,6 +125,19 @@ impl Stack {
         }
     }
 
+    /// Each instance's worker, as it recorded itself once it held its instance, and whether it still runs, then what
+    /// runs from the stack's folder, for a test that failed. A worker that was started and recorded nothing never got
+    /// as far as holding its instance, and what still runs says whether what was to start it is still trying.
+    fn print_what_runs(&self) {
+        for instance in std::fs::read_dir(self.paths().instances_dir).into_iter().flatten().flatten() {
+            let record = process::ProcessRecord::read(&instance.path().join(protocol::paths::WORKER_RECORD_FILE));
+            let worker = record.map(|worker| (worker.pid, worker.is_running()));
+            let instance = instance.file_name();
+            eprintln!("the worker instance {} recorded, and whether it runs: {worker:?}", instance.to_string_lossy());
+        }
+        eprintln!("what runs from the stack's folder:\n{}", running_from(self.dir.path()));
+    }
+
     /// Kills the worker `pid` and what it started, with no warning, as a crash does, on any OS.
     pub(crate) fn kill_worker(pid: u32) {
         process::signal_group(pid, process::Signal::Kill);
@@ -164,6 +196,7 @@ impl Drop for Stack {
             let logged = std::fs::read(self.hub_log()).unwrap_or_default();
             eprintln!("what the stack's hubs logged:\n{}", String::from_utf8_lossy(&logged));
             self.print_worker_logs();
+            self.print_what_runs();
         }
         self.stop_hub();
         // A hub that was killed left its workers running for the next hub, and there's no next one.
