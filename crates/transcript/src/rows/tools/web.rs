@@ -1,7 +1,8 @@
 //! Reading the web. A search shows what it looked for and how many pages it found, and opens to them, each a link
-//! to open in the browser, then what was made of them. One whose agent says only words, as Antigravity's does, says
-//! no count, and opens to the words. A fetch shows the site, and opens to the page's address, what was asked of it,
-//! and the answer.
+//! to open in the browser, then what was made of them. One whose agent says only words says no count and opens to the
+//! words. One whose agent completed without sharing its results says `Results not available` and doesn't open, as one
+//! with `Nothing found` doesn't. A fetch shows the site, and opens to the page's address, what was asked of it, and
+//! the answer.
 
 use client_core::calls::web::{Link, Results, site};
 use client_core::calls::{Fetch, WebSearch};
@@ -66,7 +67,7 @@ pub(super) fn shown_fetch(fetch: &Fetch, answer: Option<&Answer>, key: &ItemKey,
 pub(super) fn shown_search(search: &WebSearch, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     gather.plain(key, Text::Pill, search.query);
     line::shown_failure(answer, false, key, gather);
-    let Some(results) = results(answer) else { return };
+    let Some(results) = results(answer).filter(|results| !results.is_empty()) else { return };
     gather.inside(key, Fold::Output, |gather| {
         for (i, link) in results.links().iter().enumerate() {
             gather.plain(key, Text::nth(Text::Link, i), &link.title);
@@ -79,16 +80,22 @@ pub(super) fn shown_search(search: &WebSearch, answer: Option<&Answer>, key: &It
 
 pub(super) fn search(search: &WebSearch, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
     let results = results(answer);
+    let can_open = results.as_ref().is_some_and(|results| !results.is_empty());
     let line = Line::new(IconName::Globe, WebSearch::TITLE)
         .copies(search.query.to_string())
         .part(Part::Pill(search.query.to_string().into(), toggle.marks(Text::Pill, search.query)))
-        .part(results.as_ref().and_then(Results::summary).map(|summary| Part::Note(summary.into())));
-    let opened = || results.map(|results| pages(&results, toggle, cx));
+        .part(results.as_ref().and_then(Results::summary).map(|summary| Part::Note(summary.into())))
+        .opens(can_open);
+    let opened = || results.and_then(|results| pages(&results, toggle, cx));
     line::drawn(line, answer, opened, toggle, cx)
 }
 
-/// What a search opens to: the pages it found, each a link, then what was made of them.
-fn pages(results: &Results, toggle: &Toggle, cx: &App) -> AnyElement {
+/// What a search opens to: the pages it found, each a link, then what was made of them. Returns `None` when there are
+/// neither pages nor findings to show.
+fn pages(results: &Results, toggle: &Toggle, cx: &App) -> Option<AnyElement> {
+    if results.is_empty() {
+        return None;
+    }
     let links_area = block::scroll_id(&toggle.key.element("links"));
     let line_text = &toggle.shared.line_text;
     let links: Vec<_> = results
@@ -110,11 +117,13 @@ fn pages(results: &Results, toggle: &Toggle, cx: &App) -> AnyElement {
             div().id(id.clone()).p(look::ROWS_INSET).children(links),
         ))
     });
-    frame
-        .when_some(findings, |d, findings| {
-            d.when(linked, |d| d.child(block::separator())).child(block::prose(toggle, Text::Findings, findings))
-        })
-        .into_any_element()
+    Some(
+        frame
+            .when_some(findings, |d, findings| {
+                d.when(linked, |d| d.child(block::separator())).child(block::prose(toggle, Text::Findings, findings))
+            })
+            .into_any_element(),
+    )
 }
 
 /// What it found, once it ran.

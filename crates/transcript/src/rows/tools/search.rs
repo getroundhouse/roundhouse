@@ -26,13 +26,19 @@ const LISTED_FILES: usize = 200;
 
 pub(super) fn draw(search: &Search, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
     let found = found(answer);
+    let can_open = found.as_ref().is_some_and(|found| match found {
+        Found::Lines(_) => true,
+        Found::Files(_) | Found::Raw(_) => listed(found).is_some(),
+        Found::Count { .. } | Found::Nothing => false,
+    });
     let line = Line::new(IconName::Search, search.title())
         .copies(search.pattern.to_string())
         .part(Part::Pill(search.pattern.to_string().into(), toggle.marks(Text::Pill, search.pattern)))
         .part(
             search.path.map(|path| Part::Chip(look::chip(looked_in(path), look::ChipSize::Regular, path.to_string()))),
         )
-        .part(found.as_ref().map(|found| Part::Note(found.summary().into())));
+        .part(found.as_ref().map(|found| Part::Note(found.summary().into())))
+        .opens(can_open);
     let opened = || found.and_then(|found| opened(&found, toggle, cx));
     line::drawn(line, answer, opened, toggle, cx)
 }
