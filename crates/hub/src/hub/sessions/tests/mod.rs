@@ -13,6 +13,7 @@ mod disconnected;
 mod launching;
 mod mode_told;
 mod observed;
+mod outbox;
 mod reading;
 mod reading_out;
 mod settings;

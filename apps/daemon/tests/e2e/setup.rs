@@ -11,7 +11,7 @@ use protocol::client::ErrorCode;
 use protocol::model::PORTS_PER_WORKSPACE;
 
 use crate::support::{
-    Gate, Stack, assistant_text, commit_settings, git, is_alive, parent_of, patient_with_workers, signal,
+    Gate, Stack, assistant_text, commit_settings, git, is_alive, parent_of, patient_with_workers, read_all, signal,
     wait_for_setup, wait_for_turn_end, wait_until,
 };
 
@@ -90,13 +90,15 @@ fn stopping_interrupts_a_running_setup_and_it_can_be_run_again() {
     let (workspace, session) = stack.workspace(&client);
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
     wait_until("the script to start", || worktree.join("started.txt").exists());
-    client.session_prompt(&session.id, "say:hello", None).unwrap();
+    let (waiting, _) = client.session_prompt(&session.id, "say:hello", None).unwrap();
 
     client.session_cancel(&session.id).unwrap();
     assert_eq!(wait_for_setup(&client, &workspace.id), protocol::model::SetupStatus::Failed { code: None });
-    // The waiting prompt goes through, with the warning.
-    let events = wait_for_turn_end(&client, &session.id, 1);
-    assert!(assistant_text(&events).contains("hello"));
+    // The prompt that waited for setup is taken back by the stop, so it never reaches the agent.
+    let events = read_all(&client, &session.id);
+    let dropped = |e: &protocol::event::SessionEvent| matches!(e.body, protocol::event::EventBody::PromptDropped { prompt } if prompt == waiting);
+    assert!(events.iter().any(dropped), "{events:#?}");
+    assert!(!assistant_text(&events).contains("hello"));
 
     std::fs::remove_file(worktree.join("started.txt")).unwrap();
     client.workspace_rerun_setup(&workspace.id).unwrap();
