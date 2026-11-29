@@ -33,6 +33,7 @@ pub(in crate::app) fn host(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWi
         paths,
         build_number: None,
         build_version: "test",
+        stopped: crate::app::Stopped::default(),
     };
     let (window, host) = cx.update(|cx| {
         gpui_kit::init(cx);

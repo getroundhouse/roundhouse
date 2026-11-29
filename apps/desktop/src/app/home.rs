@@ -23,12 +23,12 @@ impl AppView {
     }
 
     /// Whether Home is drawn this frame: it's showing, Settings doesn't fill the window, and there's a hub, or the
-    /// workspace stays drawn while the app connects to one again. Otherwise what there is to say about the hub shows
+    /// workspace stays drawn while the app connects to one again, or while this machine's hub is stopped. Otherwise what there is to say about the hub shows
     /// in its place.
     pub(super) fn home_drawn(&self) -> bool {
         let hub = match self.linking() {
             Linking::Ready => true,
-            Linking::Connecting => self.pane_to_draw().is_some(),
+            Linking::Connecting | Linking::Stopped => self.pane_to_draw().is_some(),
             Linking::Failed(_) | Linking::AcrossABreak(_) => false,
         };
         self.home_showing() && !self.settings_open() && hub

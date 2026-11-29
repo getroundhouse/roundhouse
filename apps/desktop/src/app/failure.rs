@@ -9,6 +9,8 @@ pub enum Unconnected {
     Failed(ConnectionFailure),
     /// This machine's hub is running, and there's a real protocol break between it and this app.
     AcrossABreak(HubStatus),
+    /// Someone stopped this machine's hub from the app, which starts none until they start it again.
+    Stopped,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

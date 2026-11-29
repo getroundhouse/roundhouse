@@ -59,6 +59,22 @@ pub(in super::super) fn restart_note(status: &HubStatus) -> String {
     }
 }
 
+/// What stopping this machine's hub would stop, as "This stops the 2 agents running on it.", or `None` for nothing,
+/// which the app asks about before it stops the hub, or restarts one that stops its workers as it goes.
+pub(in super::super) fn stopping_note(status: &HubStatus) -> Option<String> {
+    running(status).map(|running| format!("This stops {running} running on it.{}", picks_up(status)))
+}
+
+/// What quitting leaves running on this machine's hub, which the app asks about as it quits, since it can stop that
+/// hub too.
+pub(in super::super) fn left_running_note(status: &HubStatus) -> String {
+    let hub = format!("{}'s hub", crate::names::THIS_MACHINE);
+    match running(status) {
+        None => format!("{hub} keeps running unless you stop it too."),
+        Some(running) => format!("{hub} keeps {running} running unless you stop it too."),
+    }
+}
+
 /// What the app asks before finishing an update by restarting the older hub. It only asks about a hub that's busy,
 /// so one with nothing running has a request under way, which restarting cuts off too.
 pub(super) fn finish_question(status: &HubStatus) -> String {
@@ -125,6 +141,26 @@ mod tests {
         assert!(restart_note(&terminal).ends_with("stops the 1 terminal running on it."));
         let all = HubStatus { open_terminals: 2, ..running_on(2, 1) };
         assert!(restart_note(&all).contains("stops the 2 agents, 1 setup script and 2 terminals running on it. Each"));
+    }
+
+    /// Stopping the hub, and quitting with the choice of stopping it, say what it would stop, as restarting does.
+    #[test]
+    fn stopping_or_leaving_the_hub_says_what_runs_on_it() {
+        assert_eq!(stopping_note(&running_on(0, 0)), None);
+        assert_eq!(
+            stopping_note(&running_on(2, 1)).unwrap(),
+            "This stops the 2 agents and 1 setup script running on it. Each agent picks up its conversation at its \
+             next prompt."
+        );
+        let machine = crate::names::THIS_MACHINE;
+        assert_eq!(
+            left_running_note(&running_on(0, 0)),
+            format!("{machine}'s hub keeps running unless you stop it too.")
+        );
+        assert_eq!(
+            left_running_note(&running_on(1, 0)),
+            format!("{machine}'s hub keeps the 1 agent running unless you stop it too.")
+        );
     }
 
     #[test]

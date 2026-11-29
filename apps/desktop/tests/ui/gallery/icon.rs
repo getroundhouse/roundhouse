@@ -2,7 +2,8 @@
 //! style's iconset in `apps/desktop/icons/`. `iconutil` packs the app's, `working.iconset`, into the `.icns` the app
 //! is packaged with, and `tools/package/ico.py` packs five of its drawings into `AppIcon.ico` beside it, for Windows,
 //! which `tools/package/test_ico.py` fails on once the drawings change, until it's made again. The iOS app's icon is
-//! drawn and checked here too, against its asset catalog's.
+//! drawn and checked here too, against its asset catalog's, and so is the item's in the menu bar, against its images
+//! in `apps/desktop/icons/menu-bar/`, which the app has the item show.
 
 #![cfg(test)]
 
@@ -35,6 +36,12 @@ const FILES: [(&str, AppIconSize); 10] = [
 /// The one file beside the iconsets, which isn't drawn here: the Windows icon, which `tools/package/ico.py` makes from
 /// `working.iconset`, and `tools/package/test_ico.py` checks is what it makes from the drawings now.
 const WINDOWS_ICON: &str = "AppIcon.ico";
+/// The folder beside the iconsets that holds the item's icon in the menu bar, the fan alone as a template, with its
+/// files, named by points and scale as an iconset's are, and the drawing each holds. The app has them as
+/// `menu_bar::system`'s `ICON`.
+const MENU_BAR: &str = "menu-bar";
+const MENU_BAR_FILES: [(&str, AppIconSize); 2] =
+    [("icon_16x16.png", AppIconSize::Px16), ("icon_16x16@2x.png", AppIconSize::Px32)];
 
 #[test]
 fn every_size_of_the_icon_looks_as_approved() {
@@ -46,7 +53,7 @@ fn every_size_of_the_icon_looks_as_approved() {
     let mut problems = Vec::new();
     for style in AppIconStyle::ALL {
         for size in AppIconSize::ALL {
-            let drawn = draw(&mut cx, style, size);
+            let drawn = draw(&mut cx, Drawn::App(style), size);
             let pixels = u32::from(size.pixels());
             assert_eq!(drawn.dimensions(), (pixels, pixels), "drawn at 2x, so each point is two pixels");
             drawn.save(out.join(format!("icon-{}-{pixels}.png", name(style)))).unwrap();
@@ -73,6 +80,38 @@ fn every_size_of_the_icon_looks_as_approved() {
     assert!(
         problems.is_empty(),
         "{}\n\nWhat each size looks like now is in .context/gallery/. If a change is meant, {UPDATE}=1 accepts it.",
+        problems.join("\n")
+    );
+}
+
+/// The item's in the menu bar: the fan of the icon's smallest drawings, alone and in black, so only how much of each
+/// pixel it covers counts, as a template's.
+#[test]
+fn the_menu_bar_icon_looks_as_approved() {
+    let update = std::env::var_os(UPDATE).is_some();
+    let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.context/gallery");
+    std::fs::create_dir_all(&out).unwrap();
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let mut cx = headless::app(&text_system);
+    let mut problems = Vec::new();
+    for (file, size) in MENU_BAR_FILES {
+        let drawn = draw(&mut cx, Drawn::Template, size);
+        assert!(drawn.pixels().all(|pixel| pixel.0[..3] == [0, 0, 0]), "the {file} template has a colour");
+        drawn.save(out.join(format!("icon-menu-bar-{}.png", size.pixels()))).unwrap();
+        let path = icons().join(MENU_BAR).join(file);
+        if update {
+            accept_file(&path, &drawn);
+            continue;
+        }
+        match compare_file(&path, &drawn) {
+            Verdict::Matches => {}
+            Verdict::Differs => problems.push(format!("{MENU_BAR}/{file} no longer matches the menu bar's icon")),
+            Verdict::Missing => problems.push(format!("{MENU_BAR}/{file} is missing")),
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "{}\n\nWhat it looks like now is in .context/gallery/. If a change is meant, {UPDATE}=1 accepts it.",
         problems.join("\n")
     );
 }
@@ -114,30 +153,45 @@ impl Render for PhoneIcon {
     }
 }
 
+/// Which icon is drawn: the app's, in a style, or the menu bar's template.
+#[derive(Clone, Copy)]
+enum Drawn {
+    App(AppIconStyle),
+    Template,
+}
+
 /// The icon over a backdrop of one colour.
 struct Icon {
-    style: AppIconStyle,
+    drawn: Drawn,
     size: AppIconSize,
     backdrop: Hsla,
 }
 
 impl Render for Icon {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().bg(self.backdrop).child(look::app_icon(self.style, self.size, cx))
+        let icon = match self.drawn {
+            Drawn::App(style) => look::app_icon(style, self.size, cx).into_any_element(),
+            Drawn::Template => look::template_icon(self.size).into_any_element(),
+        };
+        div().size_full().bg(self.backdrop).child(icon)
     }
 }
 
-/// Clear around its tile. The renderer only draws opaque pictures, so it's drawn over black and over white, and
+/// Clear around what it draws. The renderer only draws opaque pictures, so it's drawn over black and over white, and
 /// the two give back how much of each pixel the icon covers, and in what colour.
-fn draw(cx: &mut HeadlessAppContext, style: AppIconStyle, icon: AppIconSize) -> RgbaImage {
-    unblend(&over(cx, style, icon, black()), &over(cx, style, icon, white()))
+fn draw(cx: &mut HeadlessAppContext, drawn: Drawn, icon: AppIconSize) -> RgbaImage {
+    unblend(&over(cx, drawn, icon, black()), &over(cx, drawn, icon, white()))
 }
 
 /// In a window exactly as big as the icon.
-fn over(cx: &mut HeadlessAppContext, style: AppIconStyle, icon: AppIconSize, backdrop: Hsla) -> RgbaImage {
+fn over(cx: &mut HeadlessAppContext, drawn: Drawn, icon: AppIconSize, backdrop: Hsla) -> RgbaImage {
     let points = px(f32::from(icon.pixels()) / 2.0);
-    let picture = headless::draw(cx, size(points, points), move |_| Icon { style, size: icon, backdrop });
-    assert!(picture.settled, "the {}px {} icon keeps changing", icon.pixels(), name(style));
+    let picture = headless::draw(cx, size(points, points), move |_| Icon { drawn, size: icon, backdrop });
+    let which = match drawn {
+        Drawn::App(style) => name(style),
+        Drawn::Template => MENU_BAR,
+    };
+    assert!(picture.settled, "the {}px {which} icon keeps changing", icon.pixels());
     picture.image
 }
 
@@ -177,19 +231,22 @@ fn iconset(style: AppIconStyle) -> PathBuf {
     icons().join(format!("{}.iconset", name(style)))
 }
 
-/// Files in `icons/` that nothing checks: an iconset for no style, a file in a style's iconset for no size, or any
-/// other file beside the iconsets but the Windows icon.
+/// Files in `icons/` that nothing checks: an iconset for no style, a file in a style's iconset for no size, a file in
+/// the menu bar's folder that isn't one of its own, or any other file beside the iconsets but the Windows icon.
 fn unknown_files() -> Vec<String> {
     let names = |dir: PathBuf| -> Vec<String> {
         let entries = std::fs::read_dir(dir).into_iter().flatten().map(|entry| entry.unwrap().file_name());
         entries.map(|name| name.to_string_lossy().into_owned()).collect()
     };
     let styles: Vec<String> = AppIconStyle::ALL.iter().map(|style| format!("{}.iconset", name(*style))).collect();
-    let known = |file: &String| styles.contains(file) || file == WINDOWS_ICON;
+    let known = |file: &String| styles.contains(file) || file == WINDOWS_ICON || file == MENU_BAR;
     let mut unknown: Vec<String> = names(icons()).into_iter().filter(|file| !known(file)).collect();
     for style in AppIconStyle::ALL {
         let files = names(iconset(style)).into_iter().filter(|file| !FILES.iter().any(|(known, _)| known == file));
         unknown.extend(files.map(|file| format!("{}.iconset/{file}", name(style))));
     }
+    let files =
+        names(icons().join(MENU_BAR)).into_iter().filter(|file| !MENU_BAR_FILES.iter().any(|(known, _)| known == file));
+    unknown.extend(files.map(|file| format!("{MENU_BAR}/{file}")));
     unknown
 }

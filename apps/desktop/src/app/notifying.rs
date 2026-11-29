@@ -89,6 +89,8 @@ impl AppView {
             .message(said)
             .system()
             .on_click(move |_, window, cx| {
+                // The window may be in the menu bar, and the chat shows in it.
+                crate::menu_bar::come_back(cx);
                 if let Some(view) = view.upgrade() {
                     let remote = view.read(cx).hub.remote.clone();
                     super::hubs::select(remote, window, cx);

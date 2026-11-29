@@ -10,7 +10,7 @@ use look::Typeset as _;
 use protocol::client::{HubStart, HubStatus};
 
 use super::restarts::restart_note;
-use super::{AppView, ConnectionFailure, Linking, corner, hub_source, hubs, title_bar, window_buttons};
+use super::{AppView, ConnectionFailure, Linking, corner, hub_source, hubs, stopped_hub, title_bar, window_buttons};
 use crate::menus::System;
 use crate::names::{MACHINE, THIS_MACHINE};
 use crate::sides::{self, AtTheTop, Side};
@@ -60,6 +60,7 @@ impl Render for AppView {
                     .min_w_0()
                     .h_full()
                     .when_some(self.error.clone(), |d, error| d.child(error_bar(error, cx)))
+                    .children(self.stopped_strip(self.error.is_none(), cx))
                     .child(div().flex_1().min_h_0().child(main)),
             )
             .children(corner::menus(self, cx))
@@ -85,7 +86,8 @@ impl AppView {
                 let may_restart = hub_source::may_restart(status, self.hub.build_number);
                 across_a_break(status, self.hub.build_version, may_restart, cx)
             }
-            Linking::Ready | Linking::Connecting | Linking::Failed(_) => match self.pane_to_draw() {
+            Linking::Stopped if self.pane_to_draw().is_none() => stopped_hub::pane(cx),
+            Linking::Ready | Linking::Connecting | Linking::Failed(_) | Linking::Stopped => match self.pane_to_draw() {
                 Some(pane) => pane.into_any_element(),
                 None if self.records.repos().is_empty() => self.no_projects(cx),
                 None => empty_state(
@@ -125,13 +127,16 @@ impl AppView {
     }
 
     /// The workspace to draw: the selected one, which stays on screen while the app connects to a hub again, such as
-    /// one it's restarting to finish an update, or a remote hub temporarily out of reach. Otherwise what's typed for
-    /// that moment would go nowhere. Unlike `selected_pane`, which is for acting on one, and so only gives one with a
-    /// hub to act through.
+    /// one it's restarting to finish an update, or a remote hub temporarily out of reach, and while this machine's hub
+    /// is stopped. Otherwise what's typed for that moment would go nowhere. Unlike `selected_pane`, which is for acting
+    /// on one, and so only gives one with a hub to act through.
     pub(in crate::app) fn pane_to_draw(&self) -> Option<Entity<WorkspacePane>> {
         let drawn = matches!(
             self.linking(),
-            Linking::Ready | Linking::Connecting | Linking::Failed(ConnectionFailure::Unreachable { .. })
+            Linking::Ready
+                | Linking::Connecting
+                | Linking::Failed(ConnectionFailure::Unreachable { .. })
+                | Linking::Stopped
         );
         self.selected().filter(|_| drawn).and_then(|id| self.panes.get(id).cloned())
     }

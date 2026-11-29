@@ -32,6 +32,7 @@ mod loopback;
 pub mod lost_release;
 mod machine;
 mod manifest_flow;
+pub mod menu_bar;
 mod menus;
 mod names;
 pub mod new_workspace;
@@ -207,7 +208,10 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
     let paths = app::HubSource::paths();
     log::start(paths.as_ref().ok());
     tracing::info!(name: "app.started", version = build.version(), pid = std::process::id(), "Started");
-    gpui_kit::application().with_assets(Assets).run(move |cx| {
+    let app = gpui_kit::application().with_assets(Assets);
+    // Opening the app while it runs in the menu bar, such as from the Finder, brings its window back.
+    app.on_reopen(menu_bar::come_back);
+    app.run(move |cx| {
         gpui_kit::init(cx);
         // Only the app as it runs plays sounds, shows a badge on the Dock, opens a file in another app, and asks the
         // system for permissions and about the keyboard, so a test or a picture of the app is quiet, leaves the Dock
@@ -227,7 +231,10 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
             open_main_window(hub, checkout, Opens::WhereItWasLeft, cx).map(|_| data_dir)
         });
         match opened {
-            Ok(data_dir) => updates::start(&data_dir, cx),
+            Ok(data_dir) => {
+                updates::start(&data_dir, cx);
+                menu_bar::start(build, cx);
+            }
             Err(e) => {
                 tracing::error!(name: "app.unopened", error = format!("{e:#}"), "Couldn't open a window");
                 // Not by quitting, which exits with 0, as an app that someone quit does. Nothing is open to wait for.

@@ -6,7 +6,8 @@
 #![cfg(test)]
 
 use client_core::fake_hub::{self, HubBuild, World};
-use desktop::app::{Agents, BuildLine, Linking, Updating};
+use desktop::app::{Agents, BuildLine, Linking, Quitting, Updating};
+use desktop::menu_bar::{Choice, Entry};
 use gpui_kit::TestAppContext;
 
 use crate::support::{Stack, StandInHub, Ui, open_on_the_world};
@@ -211,6 +212,29 @@ fn a_hub_started_by_hand_is_explained_and_left_alone(cx: &mut TestAppContext) {
     client_core::stop_hub(&stack.hub.paths.socket).unwrap();
     ui.click("try-hub-again");
     ui.wait("a new hub", |ui| matches!(ui.view().linking(), Linking::Ready));
+}
+
+/// The item's Quit offers to stop only the app's own hub, so it quits leaving one started by hand running, without
+/// asking, since nothing else would be lost.
+#[gpui_kit::test]
+fn the_item_s_quit_leaves_a_hub_started_by_hand_alone(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    let mut other = stack.start_stand_in_hub(&["--not-on-demand"]);
+    let mut ui = Ui::open_without_waiting(cx, &stack);
+    ui.wait("the app to see the hub", |ui| matches!(ui.view().linking(), Linking::AcrossABreak(_)));
+    ui.cx.update(desktop::menu_bar::keep_running_without_an_item);
+    ui.cx.update(|cx| desktop::menu_bar::use_the_item(None, cx));
+    let says_by_hand = |ui: &mut Ui<'_>| {
+        let shown = ui.cx.update(|cx| desktop::menu_bar::shown(cx));
+        shown.iter().any(|entry| matches!(entry, Entry::Says(text) if text == "Started by hand"))
+    };
+    ui.wait("the item to have read the hub", says_by_hand);
+
+    ui.cx.update(|cx| desktop::menu_bar::use_the_item(Some(Choice::Quit), cx));
+
+    ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
+    assert!(!ui.has("quit-stop-hub") && ui.asked().is_none());
+    assert!(other.0.try_wait().unwrap().is_none(), "the hub was stopped");
 }
 
 #[gpui_kit::test]

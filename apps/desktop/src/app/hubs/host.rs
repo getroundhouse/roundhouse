@@ -164,3 +164,9 @@ pub(crate) fn view_of(fingerprint: Option<&Fingerprint>, cx: &App) -> Option<Ent
 pub(crate) fn local_view(cx: &App) -> Option<Entity<AppView>> {
     view_of(None, cx)
 }
+
+/// The view the window shows, of whichever hub is selected.
+pub(crate) fn shown_view(cx: &App) -> Option<Entity<AppView>> {
+    let host = cx.try_global::<OpenHubs>()?.0.upgrade()?;
+    Some(host.read(cx).active())
+}

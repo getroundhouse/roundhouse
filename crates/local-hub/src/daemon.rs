@@ -14,14 +14,35 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-/// Connects, starting a hub first if none is running. The hub is a separate process that outlives this client, which
-/// is why closing a client doesn't stop its agents. Once a hub this started is up, it removes the copies of the daemon
-/// in the data directory that nothing runs from anymore.
+/// Whether [`connect`] starts a hub when none is running.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Starting {
+    /// Starts one, as a client does whenever it needs its hub.
+    IfNoneRuns,
+    /// Starts none, as the app does once someone has stopped its hub, until they start it again. One that's running is
+    /// connected to, whoever started it.
+    Never,
+}
+
+/// Connects, starting a hub first if none is running, as [`connect`] does with [`Starting::IfNoneRuns`].
 pub fn connect_or_start(paths: &Paths, daemon: &Daemon, introduction: impl Into<Introduction>) -> Result<Connection> {
+    connect(paths, daemon, introduction, Starting::IfNoneRuns)
+}
+
+/// Connects to this machine's hub, and starts one first if none is running and `starting` says to, or else fails as
+/// connecting does with no hub, which [`hub_is_missing`] tells. The hub is a separate process that outlives this
+/// client, which is why closing a client doesn't stop its agents. Once a hub this started is up, it removes the copies
+/// of the daemon in the data directory that nothing runs from anymore.
+pub fn connect(
+    paths: &Paths,
+    daemon: &Daemon,
+    introduction: impl Into<Introduction>,
+    starting: Starting,
+) -> Result<Connection> {
     let introduction = introduction.into();
     match Connection::connect(&paths.socket, introduction.clone()) {
         Ok(client) => return Ok(client),
-        Err(e) if hub_is_missing(&e) => {}
+        Err(e) if hub_is_missing(&e) && starting == Starting::IfNoneRuns => {}
         Err(e) => return Err(e),
     }
     if let Err(couldnt) = start_hub(paths, daemon) {

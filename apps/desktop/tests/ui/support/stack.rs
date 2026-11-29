@@ -62,6 +62,7 @@ impl Stack {
             build_number: None,
             // The daemon's, which was compiled with the same stamp as this test.
             build_version: protocol::this_build!().version(),
+            stopped: desktop::app::Stopped::default(),
         };
         Self { dir, hub, started }
     }

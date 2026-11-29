@@ -16,6 +16,7 @@ fn what_is_saved_reads_back_the_same() {
         project_order: vec![RepoId::from("another"), RepoId::from("one")],
         mute_while_dictating: true,
         pause_while_dictating: true,
+        keep_in_menu_bar: Some(false),
         ..Settings::default()
     };
 
@@ -34,8 +35,10 @@ fn nothing_saved_reads_as_nobody_has_chosen() {
     assert!(!Settings::default().pause_while_dictating, "other apps are left alone until it's chosen");
 }
 
+/// Keeping the app in the menu bar isn't chosen until someone does, since whether it's on until then depends on the
+/// build, as `menu_bar::keeps_running` says.
 #[test]
-fn notifications_and_their_sound_are_on_unless_turned_off() {
+fn notifications_and_their_sound_are_on_unless_turned_off_and_the_menu_bar_is_unchosen() {
     let (_dir, file) = file();
     std::fs::create_dir_all(file.path.parent().unwrap()).unwrap();
     std::fs::write(&file.path, r#"{"always_expand_thinking": true}"#).unwrap();
@@ -43,6 +46,7 @@ fn notifications_and_their_sound_are_on_unless_turned_off() {
     let settings = file.read();
 
     assert!(settings.notify && settings.play_sound);
+    assert_eq!(settings.keep_in_menu_bar, None);
     assert_eq!(settings.sound, Sound::Chime);
 }
 

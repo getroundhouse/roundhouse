@@ -25,6 +25,12 @@ impl HubAdmin {
         self.connection.hub_status()
     }
 
+    /// Restarts the hub, as [`restart_hub`] says, on a connection of its own, as the app does on its link's thread so
+    /// the link connects again only once the hub has gone.
+    pub fn restart(self) -> Result<Restart> {
+        restart_hub(&self.connection)
+    }
+
     /// Stops the hub and its agents, and returns once it has exited. A hub holds this connection open
     /// until then, and only after it has let go of its lock, so a new one can start straight away.
     pub fn stop(self) -> Result<()> {

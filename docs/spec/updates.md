@@ -3,7 +3,7 @@
 What someone using the desktop app sees when it or its hub updates, or when there is no hub to reach.
 
 - **Updating never stops running agents unless you choose to.** An update looks like this:
-  1. The app downloads an update in the background and installs it when you quit, without relaunching. Everything shows as before, and running agents keep going on the old hub. *Unconfirmed:* `Restart to update` installs it sooner, and opens the app again.
+  1. The app downloads an update in the background and installs it when you quit, without relaunching. While the app keeps running in the menu bar, that's the item's Quit, as `menus.md` says, since closing the window and ⌘Q leave the app running. Everything shows as before, and running agents keep going on the old hub. *Unconfirmed:* `Restart to update` installs it sooner, and opens the app again.
   2. Once the app is on the new version, it restarts the hub at once, even with agents at work and while you're using the app. That stops nothing: each agent carries on where it was, on the version it started with, and the workspace stays on screen through it. Waiting until nothing is running would mean never, since someone at work keeps starting agents. It waits only for a setup script that's running to finish.
   3. Each workspace moves to the new version by itself, once nothing is at work in it. Until then, the card its name opens says which version it's on, and each of its chats says where its agent next starts on the new one, as "A chat on a new version" below shows.
   4. Only a real protocol break shows a screen, with how many agents are running and a way to restart the hub.
