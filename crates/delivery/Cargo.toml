@@ -1,0 +1,13 @@
+[package]
+name = "delivery"
+description = "Getting each message to the other end of a connection that can drop, once: an outbox that keeps what it sends until it's finished with, and an inbox that takes each once."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
