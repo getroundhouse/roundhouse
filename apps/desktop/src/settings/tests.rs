@@ -96,6 +96,7 @@ fn saving_keeps_what_a_newer_build_wrote() {
             "sound": "chime",
             "dictation": "ask_first",
             "dictation_language": "auto",
+            "dictate_elsewhere": false,
             "mute_while_dictating": false,
             "pause_while_dictating": false,
             "keep_recordings": false,

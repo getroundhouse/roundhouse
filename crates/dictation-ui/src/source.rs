@@ -88,8 +88,10 @@ pub(crate) fn sent(sent: Sent, cx: &mut App) {
 }
 
 /// Ends an old target before asking the engine for another recording, including one still listening towards a held
-/// Space. The old field keeps finalized text and drops its task, so late updates cannot reach the new target.
+/// Space or the right Command key in another app. The old field keeps finalized text and drops its task, so late
+/// updates cannot reach the new target.
 pub(crate) fn claim(cx: &mut Context<Field>) {
+    crate::elsewhere::end(cx);
     let this = cx.weak_entity();
     let old = cx.default_global::<Active>().0.replace(this.clone());
     if let Some(old) = old.filter(|old| *old != this) {
@@ -101,25 +103,40 @@ pub(crate) fn active(cx: &App) -> Option<WeakEntity<Field>> {
     cx.try_global::<Active>()?.0.clone()
 }
 
-/// Stops the current target when the app disables dictation or replaces its model. Dropping an engine's handle alone
-/// lets an existing recording continue, so this happens before the app lets that handle go.
-pub fn unavailable(cx: &mut App) {
+/// Ends what's being dictated into one of the app's fields, as dictating into another app starts.
+pub(crate) fn end_fields(cx: &mut App) {
     if let Some(field) = active(cx) {
         let _ = field.update(cx, Field::end);
     }
 }
 
-/// Gives what's being dictated synthetic audio, including a recording listening towards held Space, wherever it is,
-/// since one field dictates at a time.
+/// Stops the current target when the app disables dictation or replaces its model. Dropping an engine's handle alone
+/// lets an existing recording continue, so this happens before the app lets that handle go.
+pub fn unavailable(cx: &mut App) {
+    crate::elsewhere::end(cx);
+    end_fields(cx);
+}
+
+/// What's being dictated, or listening towards held Space or the right Command key, wherever it is, since one
+/// recording dictates at a time.
+#[cfg(any(test, feature = "testing"))]
+fn recording(cx: &App) -> Option<&dictation::Recording> {
+    let field = active(cx).and_then(|field| field.upgrade());
+    field.and_then(|field| field.read(cx).recording()).or_else(|| crate::elsewhere::recording(cx))
+}
+
+/// Gives what's being dictated synthetic audio, as [`recording`] finds it.
 #[cfg(any(test, feature = "testing"))]
 pub fn hear(audio: &[f32], cx: &App) {
-    if let Some(field) = active(cx).and_then(|field| field.upgrade()) {
-        field.read(cx).hear(audio);
+    if let Some(recording) = recording(cx) {
+        for buffer in audio.chunks(160) {
+            recording.feed(buffer.to_vec());
+        }
     }
 }
 
-/// Whether what's being dictated quiets what's playing `how` says, or a recording listening towards held Space does.
+/// Whether what's being dictated, as [`recording`] finds it, quiets what's playing `how` says.
 #[cfg(any(test, feature = "testing"))]
 pub fn quiets_while_dictating(how: Quieting, cx: &App) -> bool {
-    active(cx).and_then(|field| field.upgrade()).is_some_and(|field| field.read(cx).quiets(how))
+    recording(cx).is_some_and(|recording| recording.quiets(how))
 }

@@ -114,3 +114,11 @@ Find and stopping the agent are for a chat, so they do nothing unless the chat s
 | `F10` | On Windows and Linux, open the menus, or close them |
 
 Each menu item shows its key beside it.
+
+## Other apps
+
+Only on a Mac, once **Dictate in other apps** is on in [Settings](settings.md), and only while Roundhouse is running.
+
+| Key | Action |
+|---|---|
+| Right `Cmd`, held alone | Dictate into the field you're typing in, in any app but Roundhouse. What you said goes in when you let go. Another key pressed with it is a shortcut, and dictates nothing. See [Dictate in other apps](../guides/dictate-a-prompt.md#dictate-in-other-apps) |

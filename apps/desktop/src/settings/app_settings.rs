@@ -62,6 +62,10 @@ pub(crate) struct Settings {
     /// Auto, and a wrong one far worse.
     #[serde(default, with = "crate::dictating::language")]
     pub(crate) dictation_language: dictation::Language,
+    /// Whether holding the right Command key in another app dictates into the field it has focused, on a Mac. Off
+    /// unless chosen, since it listens for a key in every app and puts text into them.
+    #[serde(default)]
+    pub(crate) dictate_elsewhere: bool,
     /// Whether the sound output is muted while something is dictated, so what's playing doesn't drown out what's said
     /// or get heard with it. Off unless chosen, since it changes the whole system's sound rather than the app's.
     #[serde(default)]
@@ -100,6 +104,7 @@ impl Default for Settings {
             sound: Sound::default(),
             dictation: Choice::default(),
             dictation_language: dictation::Language::default(),
+            dictate_elsewhere: false,
             mute_while_dictating: false,
             pause_while_dictating: false,
             keep_recordings: false,

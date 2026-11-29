@@ -87,14 +87,16 @@ pub(in crate::dictating) fn sent(sent: dictation_ui::Sent, cx: &mut App) {
         return;
     }
     let dictation_ui::Sent { place, within, text } = sent;
-    let from = sent_from(place, within);
+    let Some(from) = sent_from(place, within) else { return };
     let recordings = cx.global_mut::<Recordings>();
     recordings.room_bytes += recordings.unsent.sent(from, text);
 }
 
-pub(super) fn sent_from(place: dictation_ui::Place, within: Within) -> SentFrom {
+/// Where something sent from the field at `place`, `within` there, is sent from, or `None` for another app's field,
+/// which the app never sees send anything, and whose recording keeps what went in instead.
+pub(super) fn sent_from(place: dictation_ui::Place, within: Within) -> Option<SentFrom> {
     let Within { workspace, chat, said_out_loud } = within;
-    SentFrom { field: field(place), workspace, chat, said_out_loud }
+    (place != dictation_ui::Place::OtherApp).then(|| SentFrom { field: field(place), workspace, chat, said_out_loud })
 }
 
 fn line(sent: &Sent) -> serde_json::Result<Vec<u8>> {

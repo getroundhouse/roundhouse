@@ -98,6 +98,7 @@ pub(crate) fn start(data_dir: &Path, build: &'static str, cx: &mut App) {
         return;
     }
     keeping::start(data_dir, build, cx);
+    super::elsewhere::start(cx);
     let load: Load = Arc::new(|dir| Ok(Box::new(Nemotron::load(dir)?) as Box<dyn Engine>));
     let files = nemotron::MODEL;
     let model_dir = data_dir.join("dictation").join("nemotron");

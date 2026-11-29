@@ -28,6 +28,7 @@ Only on a Mac, since Windows and Linux can't hear the microphone yet.
 |---|---|---|
 | Dictation | On a Mac with macOS 14 or later, lets you dictate prompts, written answers and diff comments, once it has downloaded the model, 2.4 GB, and prepared it. Ask first shows a microphone in the composer and new-workspace dialog, which offers to turn it on. Under it, Settings says how it stands, with Retry, and Delete the model. See [Dictate a prompt](../guides/dictate-a-prompt.md) | Ask first |
 | Dictation language | The language you dictate in. Auto tells which from what you say. Choosing yours hears it better, and never writes it in another alphabet, as Auto can a short phrase said quickly, such as English in Cyrillic | Auto |
+| Dictate in other apps | On a Mac, has holding the right Command key in any other app, such as Slack, a browser or Notes, dictate into the field you're typing in, once you let go. It needs Dictation on, and Accessibility and Input Monitoring under Permissions, which turning it on asks for. Under it, Settings says what's still missing. See [Dictate in other apps](../guides/dictate-a-prompt.md#dictate-in-other-apps) | Off |
 | Mute sound while dictating | On a Mac, mutes its sound while you dictate, and unmutes it once you stop. Speakers that set their own volume, such as a display's, play on | Off |
 | Pause media while dictating | On a Mac, pauses the music or video the Mac shows as Now Playing while you dictate, and plays it again once you stop, whatever speakers it plays from | Off |
 | Keep recordings | On a Mac, keeps what you dictate, and what you say in conversation mode, in your data directory: its audio, what was written, what you then sent, the words it was heard with, and what those were picked from, such as what you'd typed and your changed files' names. Dictation can then be tried again on what you really say. None of it is uploaded. Turning it off keeps what's there, and **Delete recordings** deletes it | Off |
@@ -65,7 +66,8 @@ Only on a Mac. Each system permission Roundhouse uses, what it's for, and whethe
 | Full Disk Access | Letting agents open any folder without your Mac asking for each, such as Desktop, Documents and Downloads |
 | Screen Recording | Letting agents take screenshots |
 | Microphone | Hearing what you dictate |
-| Input Monitoring | Dictating on while you hold Space, even if another app comes in front for a moment |
+| Input Monitoring | Dictating on while you hold Space, even if another app comes in front for a moment, and hearing the right Command key held in other apps |
+| Accessibility | Putting what you dictate in other apps into the field you're typing in |
 
 ![The Permissions page](../../spec/screens/settings-permissions.png)
 

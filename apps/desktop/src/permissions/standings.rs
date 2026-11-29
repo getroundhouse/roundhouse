@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use gpui_kit::{App, Global};
+use gpui_kit::{App, Global, Subscription};
 
 use super::system;
 use super::{Badges, Permission, Standing};
@@ -52,6 +52,25 @@ pub(crate) fn fix(permission: Permission, cx: &mut App) {
         Some(Standing::Off) => system::open_settings(permission, cx),
         Some(Standing::Allowed | Standing::Unknown) | None => {}
     }
+}
+
+/// Has the system ask the person for `permission`, unless it's allowed, as turning on what needs it does, then reads it
+/// again. Unlike the page's button, it never opens System Settings, which only the person goes to.
+pub(crate) fn ask_unless_allowed(permission: Permission, cx: &mut App) {
+    if standing(permission, cx) == Some(Standing::Allowed) {
+        return;
+    }
+    let answered = system::ask(permission, cx);
+    cx.spawn(async move |cx| {
+        answered.await;
+        cx.update(read);
+    })
+    .detach();
+}
+
+/// Has the app hear whenever how the permissions stand has been read, for what follows one outside any view.
+pub(crate) fn observe_in_app(cx: &mut App, read: impl FnMut(&mut App) + 'static) -> Subscription {
+    cx.observe_global::<Standings>(read)
 }
 
 /// Asks for the Dock's badge along with notifications, if they're allowed without it, which a Mac grants without

@@ -12,6 +12,8 @@ pub struct About {
     /// What they were picked from.
     pub picked_from: PickedFrom,
     pub within: Within,
+    /// The app it's dictated into, by name, when it's another app's field and the system says.
+    pub app: Option<String>,
 }
 
 /// Where a field is, to its host.
@@ -29,6 +31,6 @@ impl About {
     /// What's dictated into a field `within` there is about, with the words `picked` for it.
     pub fn new(within: Within, Picked { words, from }: Picked) -> Self {
         let hints = Hints::new(words.into_iter().map(|word| Hint { text: word.text, spelled: word.spelled }));
-        Self { hints, picked_from: from, within }
+        Self { hints, picked_from: from, within, app: None }
     }
 }
