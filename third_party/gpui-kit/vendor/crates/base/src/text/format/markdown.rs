@@ -431,6 +431,16 @@ fn parse_table_cell(
 ) {
     let mut paragraph = Paragraph::default();
     parse_inline_children(source, &mut paragraph, &node.children, cx);
+    // What the cell says, as every other paragraph has: the cell's own
+    // position takes in the pipes and the space around its runs.
+    let first = node.children.first().and_then(|child| child.position());
+    let last = node.children.last().and_then(|child| child.position());
+    if let (Some(first), Some(last)) = (first, last) {
+        paragraph.set_span(Span {
+            start: cx.offset + first.start.offset,
+            end: cx.offset + last.end.offset,
+        });
+    }
     let table_cell = node::TableCell {
         children: paragraph,
         ..Default::default()
@@ -1629,6 +1639,74 @@ mod tests {
                 columns + rows
             );
         }
+    }
+
+    /// A paragraph maps a range of its text to the source it was drawn from,
+    /// and back: within inline code, a link's words, emphasis and an escape,
+    /// which maps only as a whole.
+    #[test]
+    fn paragraph_maps_its_text_to_its_source_and_back() {
+        let source = "a `b c` [d e](x) \\| **f g**";
+        let mut cx = NodeContext::default();
+        let document = parse(source, &mut cx).unwrap();
+        let BlockNode::Paragraph(paragraph) = &document.blocks[0] else {
+            panic!("expected a paragraph");
+        };
+        let text: String = paragraph
+            .children()
+            .iter()
+            .map(|child| child.text.as_ref())
+            .collect();
+        assert_eq!(text, "a b c d e | f g");
+        let at = |word: &str| {
+            let start = text.find(word).unwrap();
+            start..start + word.len()
+        };
+        let source_of = |word: &str| &source[paragraph.source_range(at(word)).unwrap()];
+        assert_eq!(source_of("c"), "c");
+        assert_eq!(source_of("b c"), "b c");
+        assert_eq!(source_of("e"), "e");
+        assert_eq!(source_of("|"), "\\|");
+        assert_eq!(source_of("g"), "g");
+        assert_eq!(source_of("e | f"), "e](x) \\| **f");
+        let from = |found: &str| {
+            let start = source.find(found).unwrap();
+            paragraph
+                .rendered_range(start..start + found.len())
+                .map(|range| &text[range])
+        };
+        assert_eq!(from("c`"), Some("c"));
+        assert_eq!(from("\\"), Some("|"));
+        assert_eq!(from("(x)"), None);
+        assert_eq!(from("**f"), Some("f"));
+    }
+
+    /// A table cell's span is what the cell says, without its pipes or the
+    /// space around it, and an empty cell has none.
+    #[test]
+    fn table_cell_span_is_what_the_cell_says() {
+        let source = "| Key | Does |\n|---|---|\n|  `a \\| b`  | One *two* |\n| | x |\n";
+        let mut cx = NodeContext::default();
+        let document = parse(source, &mut cx).unwrap();
+        let BlockNode::Table(table) = &document.blocks[0] else {
+            panic!("expected table");
+        };
+        let says: Vec<Vec<Option<&str>>> = table
+            .rows()
+            .map(|cells| {
+                cells
+                    .map(|cell| cell.span().map(|span| &source[span.start..span.end]))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            says,
+            [
+                vec![Some("Key"), Some("Does")],
+                vec![Some("`a \\| b`"), Some("One *two*")],
+                vec![None, Some("x")],
+            ]
+        );
     }
 
     #[test]

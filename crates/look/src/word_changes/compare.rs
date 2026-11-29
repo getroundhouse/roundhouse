@@ -43,18 +43,7 @@ fn texts<'a>(lines: &[(LineChange, &'a str)]) -> Vec<&'a str> {
 /// but space, since then every word changed.
 pub(super) fn compared(removed: &[&str], added: &[&str]) -> (Marked, Marked) {
     let mut marks = (vec![Vec::new(); removed.len()], vec![Vec::new(); added.len()]);
-    if removed.is_empty() || added.is_empty() {
-        return marks;
-    }
-    let start = shared_start(&[removed, added].concat());
-    let (Some(old), Some(new)) = (Split::of(removed, start), Split::of(added, start)) else { return marks };
-    if old.is_empty() || new.is_empty() {
-        return marks;
-    }
-    let stretches = cleaned(stretches(&capture_diff_slices(Algorithm::Patience, old.words(), new.words())), &old, &new);
-    if !stretches.iter().any(|stretch| stretch.diffed == Diffed::Kept && old.weight(&stretch.old) > 0) {
-        return marks;
-    }
+    let Some(Diff { old, new, stretches, .. }) = diff(removed, added) else { return marks };
     for stretch in stretches.iter().filter(|stretch| stretch.diffed == Diffed::Changed) {
         old.mark(&stretch.old, &mut marks.0);
         new.mark(&stretch.new, &mut marks.1);
@@ -70,9 +59,61 @@ pub(super) fn compared(removed: &[&str], added: &[&str]) -> (Marked, Marked) {
     marks
 }
 
+/// A stretch of two texts, one line each, as [`word_stretches`] cuts them: one they share, or one where what was
+/// changed, by its bytes in each, either of which may be none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WordStretch {
+    pub diffed: Diffed,
+    pub old: Range<usize>,
+    pub new: Range<usize>,
+}
+
+/// How `old` became `new`, each one line, stretch by stretch, in order: those the two share, and between them each
+/// where what was changed, as [`word_changes`] compares them, so a stretch changed holds what it would mark and the
+/// space around it. Together they cover both. `None` when it would mark nothing, such as when the two share nothing
+/// but space, since then every word changed.
+pub fn word_stretches(old: &str, new: &str) -> Option<Vec<WordStretch>> {
+    let diff = diff(&[old], &[new])?;
+    let bytes =
+        |split: &Split, text: &str, words: &Range<usize>| split.at(words.start, text)..split.at(words.end, text);
+    let shared =
+        (diff.start > 0).then_some(WordStretch { diffed: Diffed::Kept, old: 0..diff.start, new: 0..diff.start });
+    let stretches = diff.stretches.iter().map(|stretch| WordStretch {
+        diffed: stretch.diffed,
+        old: bytes(&diff.old, old, &stretch.old),
+        new: bytes(&diff.new, new, &stretch.new),
+    });
+    Some(shared.into_iter().chain(stretches).collect())
+}
+
+/// Two runs of lines cut into words, and the stretches the diff of their words keeps and changes, after the words
+/// every line starts with, `start` bytes.
+struct Diff<'a> {
+    old: Split<'a>,
+    new: Split<'a>,
+    stretches: Vec<Stretch>,
+    start: usize,
+}
+
+/// `removed` and `added` diffed, or `None` when nothing in them would be marked: when either is empty or too long to
+/// compare, or when they have nothing in common but space.
+fn diff<'a>(removed: &[&'a str], added: &[&'a str]) -> Option<Diff<'a>> {
+    if removed.is_empty() || added.is_empty() {
+        return None;
+    }
+    let start = shared_start(&[removed, added].concat());
+    let (old, new) = (Split::of(removed, start)?, Split::of(added, start)?);
+    if old.is_empty() || new.is_empty() {
+        return None;
+    }
+    let stretches = cleaned(stretches(&capture_diff_slices(Algorithm::Patience, old.words(), new.words())), &old, &new);
+    let shares = stretches.iter().any(|stretch| stretch.diffed == Diffed::Kept && old.weight(&stretch.old) > 0);
+    shares.then_some(Diff { old, new, stretches, start })
+}
+
 /// Whether the diff kept or changed a stretch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Diffed {
+pub enum Diffed {
     Kept,
     Changed,
 }

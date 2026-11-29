@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 mod selection_paint;
 
 use super::state::ParagraphRows;
@@ -179,22 +180,24 @@ pub(super) fn combine_highlights(
     combined
 }
 
-/// Layers host foregrounds after mark/link styling, independent of where a
-/// mark starts. `combine_highlights` folds active spans in start order, so a
-/// mark beginning inside an already active foreground must not win its color.
+/// Layers host styles after mark/link styling, independent of where a mark
+/// starts. `combine_highlights` folds active spans in start order, so a mark
+/// beginning inside an already active host style must not win what the style
+/// sets. Each field a host style sets overrides the mark's, and later ranges
+/// win overlaps.
 pub(super) fn foreground_highlights(
     highlights: Vec<(Range<usize>, InlineHighlight)>,
     text: &str,
     offset: usize,
-    foregrounds: &[(Range<usize>, Hsla)],
+    foregrounds: &[(Range<usize>, HighlightStyle)],
 ) -> Vec<(Range<usize>, InlineHighlight)> {
     let ranges: Vec<_> = foregrounds
         .iter()
-        .filter_map(|(range, color)| {
+        .filter_map(|(range, style)| {
             let start = range.start.saturating_sub(offset).min(text.len());
             let end = range.end.saturating_sub(offset).min(text.len());
             (start < end && text.is_char_boundary(start) && text.is_char_boundary(end))
-                .then_some((start..end, *color))
+                .then_some((start..end, *style))
         })
         .collect();
     if ranges.is_empty() {
@@ -202,20 +205,20 @@ pub(super) fn foreground_highlights(
     }
     let mut highlights = combine_highlights(
         highlights,
-        ranges.iter().map(|(range, color)| {
-            (
-                range.clone(),
-                HighlightStyle {
-                    color: Some(*color),
-                    ..Default::default()
-                }
-                .into(),
-            )
-        }),
+        ranges
+            .iter()
+            .map(|(range, style)| (range.clone(), (*style).into())),
     );
     for (range, highlight) in &mut highlights {
-        if let Some((_, color)) = ranges.iter().rev().find(|(r, _)| r.contains(&range.start)) {
-            highlight.style.color = Some(*color);
+        for (_, style) in ranges.iter().filter(|(r, _)| r.contains(&range.start)) {
+            let over = &mut highlight.style;
+            over.color = style.color.or(over.color);
+            over.font_weight = style.font_weight.or(over.font_weight);
+            over.font_style = style.font_style.or(over.font_style);
+            over.background_color = style.background_color.or(over.background_color);
+            over.underline = style.underline.or(over.underline);
+            over.strikethrough = style.strikethrough.or(over.strikethrough);
+            over.fade_out = style.fade_out.or(over.fade_out);
         }
     }
     highlights

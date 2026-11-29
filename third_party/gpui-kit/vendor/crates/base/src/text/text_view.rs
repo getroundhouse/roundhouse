@@ -12,7 +12,7 @@ use gpui::{
 use crate::StyledExt;
 use crate::text::TextViewFormat;
 use crate::text::markdown_ext::{MarkdownExtensions, MarkdownNode, MarkdownPlugin};
-use crate::text::node::{CodeBlock, TableData};
+use crate::text::node::{CodeBlock, TableCellAt, TableData};
 use crate::text::range_highlight::{PendingReveal, RevealProgress};
 use crate::text::state::{LineSpan, SelectionFormat, TextViewState};
 use crate::text::stream_fade::TextViewMotion;
@@ -25,6 +25,16 @@ pub(crate) type CodeBlockActionsFn =
 /// Type for the function that wraps the whole of a code block as it's drawn.
 pub(crate) type CodeBlockWrapFn =
     dyn Fn(&CodeBlock, Stateful<Div>, &mut Window, &mut App) -> AnyElement + Send + Sync;
+
+/// Type for the function that styles a table's cell, given the table and
+/// where the cell is in it.
+pub(crate) type TableCellStyleFn =
+    dyn Fn(&TableData, TableCellAt) -> Option<StyleRefinement> + Send + Sync;
+
+/// Type for the function that styles a table's row, given the table and the
+/// row's index, counting the header as the first.
+pub(crate) type TableRowStyleFn =
+    dyn Fn(&TableData, usize) -> Option<StyleRefinement> + Send + Sync;
 
 pub(crate) type CodeBlockHighlighterFn =
     dyn Fn(&CodeBlock) -> Vec<(Range<usize>, gpui::HighlightStyle)> + Send + Sync;

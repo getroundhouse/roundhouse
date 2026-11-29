@@ -1,0 +1,385 @@
+diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
+index 3689607..b09a32e 100644
+--- a/crates/base/src/text/editor_host.rs
++++ b/crates/base/src/text/editor_host.rs
+@@ -28,7 +28,7 @@ use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc, sync::Arc};
+ use gpui::{
+     AnyElement, App, Bounds, ClickEvent, Div, ElementId, HighlightStyle, Hsla, ImageSource,
+     InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Point, SharedString,
+-    SharedUri, Stateful, TextLayout, Window, WrappedLineLayout, div, point, px,
++    SharedUri, Stateful, StyleRefinement, TextLayout, Window, WrappedLineLayout, div, point, px,
+ };
+ use unicode_segmentation::UnicodeSegmentation as _;
+ 
+@@ -43,7 +43,7 @@ use super::{
+ 
+ pub use super::node::{
+     BlockNode, BlockState, CODE_BLOCK_GROUP, CodeBlock, ColumnumnAlign as ColumnAlign, ImageNode,
+-    InlineNode, LinkMark, Paragraph, Span, Table, TextMark,
++    InlineNode, LinkMark, Paragraph, Span, Table, TableCellAt, TableData, TextMark,
+ };
+ 
+ /// Parses Markdown with the parser [`TextView`](super::TextView) uses,
+@@ -120,6 +120,38 @@ impl RenderContext {
+         self
+     }
+ 
++    /// Styles each table row over the style the table gives it, given the
++    /// table and the row's index, counting the header as the first, so the
++    /// host can mark one, such as a row that changed. The style is on what
++    /// holds the row's cells, inside the line under the row, so a border it
++    /// gives the row is at the row's own edge, whatever room its first
++    /// column's alignment leaves, and has a colour of its own. A border takes
++    /// its width from the row's cells, so the columns stay lined up where
++    /// every row has the same, clear where the host marks none. A table that
++    /// scrolls keeps its columns no narrower than it measured them at, so
++    /// there a border hides as much of the row's end.
++    pub fn with_table_row_style<F>(mut self, style: F) -> Self
++    where
++        F: Fn(&TableData, usize) -> Option<StyleRefinement> + Send + Sync + 'static,
++    {
++        self.node.table_row_style = Some(Arc::new(style));
++        self
++    }
++
++    /// Styles each table cell over the style the table gives its cells, given
++    /// the table and where the cell is in it, so the host can mark one, such
++    /// as a column that changed. A cell it gives a fill has the room beside it
++    /// in its column filled too. A cell is as wide as the kit measured its
++    /// column at, so a style that changes its size, such as a border or
++    /// padding, puts it out of line with the cells above and below it.
++    pub fn with_table_cell_style<F>(mut self, style: F) -> Self
++    where
++        F: Fn(&TableData, TableCellAt) -> Option<StyleRefinement> + Send + Sync + 'static,
++    {
++        self.node.table_cell_style = Some(Arc::new(style));
++        self
++    }
++
+     /// Resolves document image URIs. The host owns resource access policy.
+     pub fn with_image_source<F>(mut self, resolver: F) -> Self
+     where
+diff --git a/crates/base/src/text/mod.rs b/crates/base/src/text/mod.rs
+index e1f996d..c12ebdb 100644
+--- a/crates/base/src/text/mod.rs
++++ b/crates/base/src/text/mod.rs
+@@ -24,7 +24,7 @@ mod utils;
+ use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window};
+ pub use inline_element::*;
+ pub use markdown_ext::*;
+-pub use node::{CODE_BLOCK_GROUP, CodeBlock, TableData};
++pub use node::{CODE_BLOCK_GROUP, CodeBlock, TableCellAt, TableData};
+ pub use range_highlight::{RangeHighlight, RangeHighlightError, RenderedText};
+ pub use state::*;
+ pub use stream_fade::TextViewMotion;
+diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
+index c05acdc..8df2bf0 100644
+--- a/crates/base/src/text/node.rs
++++ b/crates/base/src/text/node.rs
+@@ -21,8 +21,8 @@ use crate::{
+     scrollable_mask::horizontal_scroll_area,
+     text::{
+         CodeBlockActionsFn, CodeBlockHighlighterFn, CodeBlockWrapFn, Link, LinkClickHandlerFn,
+-        LinkFn, MarkdownExtensions, MarkdownNode, TableActionsFn, TaskToggleEvent,
+-        TaskToggleHandlerFn,
++        LinkFn, MarkdownExtensions, MarkdownNode, TableActionsFn, TableCellStyleFn,
++        TableRowStyleFn, TaskToggleEvent, TaskToggleHandlerFn,
+         document::{NodeRenderOptions, PrevBlock, flow_position},
+         inline::{
+             Inline, InlineHighlight, InlineState, code_insets, combine_highlights, fade_highlights,
+@@ -2218,6 +2218,15 @@ pub struct TableData {
+     pub span: Option<Range<usize>>,
+ }
+ 
++/// Where a cell is in its table, as a host that styles cells is told.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub struct TableCellAt {
++    /// Its row, counting the header as the first.
++    pub row: usize,
++    /// Its column, counting the first as `0`.
++    pub column: usize,
++}
++
+ impl Table {
+     /// A table of `rows` (one paragraph per cell) with the column alignments.
+     pub fn new(rows: Vec<Vec<Paragraph>>, column_aligns: Vec<ColumnumnAlign>) -> Self {
+@@ -2818,6 +2827,10 @@ pub(crate) struct NodeContext {
+     pub(crate) code_block_wrap: Option<Arc<CodeBlockWrapFn>>,
+     pub(crate) code_block_highlighter: Option<Arc<CodeBlockHighlighterFn>>,
+     pub(crate) table_actions: Option<Arc<TableActionsFn>>,
++    /// Styles each table row over the table's own row style, when set.
++    pub(crate) table_row_style: Option<Arc<TableRowStyleFn>>,
++    /// Styles each table cell over the table's own cell style, when set.
++    pub(crate) table_cell_style: Option<Arc<TableCellStyleFn>>,
+     pub(crate) image_source: Option<Arc<super::text_view::ImageSourceFn>>,
+     pub(crate) link_click_handler: Option<Arc<LinkClickHandlerFn>>,
+     /// Replaces each link before it is drawn; links are kept as written when
+@@ -4438,11 +4451,41 @@ impl BlockNode {
+             Self::table_row_corner_radii(style, window);
+         let mut rows = Vec::with_capacity(row_count);
+         let mut cell_ordinal = 0;
++        let hosted = node_cx.table_row_style.is_some() || node_cx.table_cell_style.is_some();
++        let data = hosted.then(|| table.cached_table_data());
++        let cell_style = node_cx.table_cell_style.as_ref().zip(data.as_ref());
++        let row_style = node_cx.table_row_style.as_ref().zip(data.as_ref());
+         for (row_ix, row) in table.children.iter().enumerate() {
++            let (first, last) = (row_ix == 0, row_ix + 1 == row_count);
++            // A row's fill keeps inside the frame's rounded corners.
++            let rounded = |this: Div| {
++                this.when(first, |this| {
++                    this.when_some(top_left, |this, radius| this.rounded_tl(radius))
++                        .when_some(top_right, |this, radius| this.rounded_tr(radius))
++                })
++                .when(last, |this| {
++                    this.when_some(bottom_left, |this, radius| this.rounded_bl(radius))
++                        .when_some(bottom_right, |this, radius| this.rounded_br(radius))
++                })
++            };
+             let mut cells = Vec::with_capacity(col_count * 2);
+             for (ix, column) in columns.iter().enumerate() {
+                 let is_last_col = ix + 1 == col_count;
+                 let align = table.column_align(ix);
++                // The host's style for the cell, whose fill its slack takes
++                // too, as it takes the table's.
++                let own = cell_style.and_then(|(cell_style, data)| {
++                    cell_style(
++                        data,
++                        TableCellAt {
++                            row: row_ix,
++                            column: ix,
++                        },
++                    )
++                });
++                let own_fill = own.as_ref().and_then(|own| own.background.clone());
++                let slack =
++                    |grow: f32| slack(grow).when_some(own_fill.clone(), |this, fill| this.bg(fill));
+                 let content = row.children.get(ix).map(|cell| {
+                     let fade_key = table
+                         .span
+@@ -4482,6 +4525,7 @@ impl BlockNode {
+                             .px_3()
+                             .py(px(7.))
+                             .refine_style(&style.table_cell())
++                            .when_some(own.as_ref(), |this, own| this.refine_style(own))
+                             .children(content)
+                             .into_any_element(),
+                     )
+@@ -4495,8 +4539,23 @@ impl BlockNode {
+                     );
+                 }
+             }
++            // The host's style for the row, on what holds its cells, so its
++            // border has a colour of its own and is at the row's edge.
++            let own = row_style.and_then(|(row_style, data)| row_style(data, row_ix));
++            let cells: Vec<AnyElement> = match own {
++                Some(own) => vec![
++                    rounded(div())
++                        .w_full()
++                        .flex()
++                        .flex_row()
++                        .refine_style(&own)
++                        .children(cells)
++                        .into_any_element(),
++                ],
++                None => cells,
++            };
+             rows.push(
+-                div()
++                rounded(div())
+                     // GPUI keys hover state by element id, so each row needs
+                     // its own for its hover highlight to follow the pointer.
+                     .id(("row", row_ix))
+@@ -4511,14 +4570,8 @@ impl BlockNode {
+                     .when(row_ix == 0, |this| {
+                         this.bg(style.code_background())
+                             .text_color(style.foreground())
+-                            .when_some(top_left, |this, radius| this.rounded_tl(radius))
+-                            .when_some(top_right, |this, radius| this.rounded_tr(radius))
+                             .refine_style(&style.table_head())
+                     })
+-                    .when(row_ix + 1 == row_count, |this| {
+-                        this.when_some(bottom_left, |this, radius| this.rounded_bl(radius))
+-                            .when_some(bottom_right, |this, radius| this.rounded_br(radius))
+-                    })
+                     // Body rows only: the header keeps its own fill.
+                     .when_some(
+                         style.table_row_hover().filter(|_| row_ix > 0),
+diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
+index 420b8bb..afe7b68 100644
+--- a/crates/base/src/text/state.rs
++++ b/crates/base/src/text/state.rs
+@@ -1187,6 +1187,10 @@ impl Render for TextViewState {
+             code_block_wrap: None,
+             code_block_highlighter: self.code_block_highlighter.clone(),
+             table_actions: self.table_actions.clone(),
++            // Only a host drawing through `RenderContext` styles its rows and
++            // cells.
++            table_row_style: None,
++            table_cell_style: None,
+             link_click_handler: self.link_click_handler.clone(),
+             link_hook: self.link_hook.clone(),
+             task_toggle_handler: self.task_toggle_handler.clone(),
+diff --git a/crates/base/src/text/text_view.rs b/crates/base/src/text/text_view.rs
+index 6dc1f60..47c06dc 100644
+--- a/crates/base/src/text/text_view.rs
++++ b/crates/base/src/text/text_view.rs
+@@ -11,7 +11,7 @@ use gpui::{
+ use crate::StyledExt;
+ use crate::text::TextViewFormat;
+ use crate::text::markdown_ext::{MarkdownExtensions, MarkdownNode, MarkdownPlugin};
+-use crate::text::node::{CodeBlock, TableData};
++use crate::text::node::{CodeBlock, TableCellAt, TableData};
+ use crate::text::range_highlight::{PendingReveal, RevealProgress};
+ use crate::text::state::{LineSpan, SelectionFormat, TextViewState};
+ use crate::text::stream_fade::TextViewMotion;
+@@ -25,6 +25,16 @@ pub(crate) type CodeBlockActionsFn =
+ pub(crate) type CodeBlockWrapFn =
+     dyn Fn(&CodeBlock, Stateful<Div>, &mut Window, &mut App) -> AnyElement + Send + Sync;
+ 
++/// Type for the function that styles a table's cell, given the table and
++/// where the cell is in it.
++pub(crate) type TableCellStyleFn =
++    dyn Fn(&TableData, TableCellAt) -> Option<StyleRefinement> + Send + Sync;
++
++/// Type for the function that styles a table's row, given the table and the
++/// row's index, counting the header as the first.
++pub(crate) type TableRowStyleFn =
++    dyn Fn(&TableData, usize) -> Option<StyleRefinement> + Send + Sync;
++
+ pub(crate) type CodeBlockHighlighterFn =
+     dyn Fn(&CodeBlock) -> Vec<(Range<usize>, gpui::HighlightStyle)> + Send + Sync;
+ 
+diff --git a/crates/base/tests/text_host.rs b/crates/base/tests/text_host.rs
+index 6d791dd..d5311fd 100644
+--- a/crates/base/tests/text_host.rs
++++ b/crates/base/tests/text_host.rs
+@@ -8,12 +8,13 @@ use std::sync::{
+ 
+ use gpui::{
+     Context, InteractiveElement as _, IntoElement, Overflow, ParentElement as _, Render,
+-    StyleRefinement, Styled as _, TestAppContext, Window, div,
++    StyleRefinement, Styled as _, TestAppContext, Window, div, px,
+ };
+ use gpui_base::{
+     TextViewStyle,
+     text::editor_host::{
+-        BlockNode, CODE_BLOCK_GROUP, FlowPosition, LinkMark, RenderContext, parse_markdown,
++        BlockNode, CODE_BLOCK_GROUP, FlowPosition, LinkMark, RenderContext, TableCellAt,
++        parse_markdown,
+     },
+ };
+ 
+@@ -25,15 +26,19 @@ struct ExternalText {
+ impl Render for ExternalText {
+     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+         let blocks: Vec<_> = self.blocks.iter().map(|(_, block)| block).collect();
+-        div().children(self.blocks.iter().enumerate().map(|(ix, (id, block))| {
+-            block.render_with_id(
+-                ("external-block", *id),
+-                FlowPosition::at(&blocks, ix, ix + 1 == blocks.len()),
+-                &self.context,
+-                window,
+-                cx,
+-            )
+-        }))
++        // Inside the window's root, which fills the window, so its tests can
++        // find the bounds of what it draws.
++        div().child(div().debug_selector(|| "external-text".into()).children(
++            self.blocks.iter().enumerate().map(|(ix, (id, block))| {
++                block.render_with_id(
++                    ("external-block", *id),
++                    FlowPosition::at(&blocks, ix, ix + 1 == blocks.len()),
++                    &self.context,
++                    window,
++                    cx,
++                )
++            }),
++        ))
+     }
+ }
+ 
+@@ -164,3 +169,84 @@ fn external_host_wraps_each_code_block(cx: &mut TestAppContext) {
+         assert_eq!(wrapped, ["top"], "actions {actions}");
+     }
+ }
++
++/// A host's styles for a table's rows and cells are asked for each row and
++/// each cell, header first, with the table they're in, and draw over the
++/// table's own: a row or a cell it makes taller makes the table taller, and a
++/// border it gives every row leaves its cells as they were.
++#[gpui::test]
++fn external_host_styles_each_table_row_and_cell(cx: &mut TestAppContext) {
++    cx.update(gpui_base::init);
++    let source = "| Key name | Does |\n|:-:|---|\n| a b | One |\n| c d | Two |\n";
++    type Rows = fn(usize) -> Option<StyleRefinement>;
++    type Cells = fn(TableCellAt) -> Option<StyleRefinement>;
++    let height = |rows: Rows, cells: Cells, cx: &mut TestAppContext| {
++        let asked = Arc::new(Mutex::new(Vec::new()));
++        let context = RenderContext::new(TextViewStyle::default())
++            .with_table_row_style({
++                let asked = asked.clone();
++                move |table, row| {
++                    asked
++                        .lock()
++                        .unwrap()
++                        .push((table.headers.clone(), row, None));
++                    rows(row)
++                }
++            })
++            .with_table_cell_style({
++                let asked = asked.clone();
++                move |table, at| {
++                    asked
++                        .lock()
++                        .unwrap()
++                        .push((table.headers.clone(), at.row, Some(at.column)));
++                    cells(at)
++                }
++            });
++        let blocks = parse_markdown(source, Default::default())
++            .unwrap()
++            .into_iter()
++            .enumerate()
++            .map(|(ix, block)| (ix as u64, block))
++            .collect();
++        let (_, vcx) = cx.add_window_view(move |_, _| ExternalText { blocks, context });
++        vcx.run_until_parked();
++        vcx.update(|window, cx| window.draw(cx).clear(cx));
++        let height = vcx.debug_bounds("external-text").unwrap().size.height;
++        let mut asked = asked.lock().unwrap().clone();
++        asked.sort();
++        asked.dedup();
++        (height, asked)
++    };
++    fn tall() -> StyleRefinement {
++        StyleRefinement::default().min_h(px(200.))
++    }
++
++    let (plain, asked) = height(|_| None, |_| None, cx);
++    let (tall_row, _) = height(|row| (row == 1).then(tall), |_| None, cx);
++    let (tall_cell, _) = height(
++        |_| None,
++        |at| (at == TableCellAt { row: 2, column: 1 }).then(tall),
++        cx,
++    );
++    let (bordered, _) = height(
++        |_| Some(StyleRefinement::default().border_l(px(60.))),
++        |_| None,
++        cx,
++    );
++
++    let headers = vec!["Key name".to_string(), "Does".to_string()];
++    let parts: Vec<_> = (0..3)
++        .flat_map(|row| [None, Some(0), Some(1)].map(|column| (headers.clone(), row, column)))
++        .collect();
++    assert_eq!(asked, parts);
++    assert!(
++        tall_row > plain + px(150.),
++        "{tall_row:?} against {plain:?}"
++    );
++    assert!(
++        tall_cell > plain + px(150.),
++        "{tall_cell:?} against {plain:?}"
++    );
++    assert_eq!(bordered, plain);
++}

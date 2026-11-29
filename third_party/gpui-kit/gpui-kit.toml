@@ -43,4 +43,8 @@ patches = [
     "inline-code-scale",
     "list-item-gap",
     "heading-scales",
+    "table-styles",
+    "table-cell-span",
+    "paragraph-source-map",
+    "range-styles",
 ]

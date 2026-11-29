@@ -31,9 +31,10 @@
 
 pub(crate) use at::{Among, Of, Place, TextAt};
 pub(crate) use code_blocks::code_context;
+pub(crate) use marked::Marked;
 pub(crate) use parse::ATOM;
 use parse::Whose;
-pub(crate) use parse::{Leaf, Parsed, TopBlock, leaves, top_blocks, top_blocks_and_items};
+pub(crate) use parse::{Leaf, Parsed, TableCell, TopBlock, leaves, top_blocks, top_blocks_and_items};
 pub(crate) use plain::Plain;
 pub(crate) use style::Style;
 
@@ -43,15 +44,18 @@ mod budget;
 mod code_blocks;
 mod dimming;
 mod element;
+mod marked;
 mod moves;
 mod parse;
 mod parsing;
 mod plain;
 mod style;
+mod written;
 
 #[cfg(test)]
 mod tests;
 
 mod cache;
 use cache::{AT_ONCE, Store, Text};
-pub(crate) use cache::{Leaves, TextKey, Texts, Written};
+pub(crate) use cache::{Leaves, TextKey, Texts};
+pub(crate) use written::Written;

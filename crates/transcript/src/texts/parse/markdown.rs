@@ -5,6 +5,7 @@ use gpui_kit::SharedString;
 use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, LinkMark, Paragraph, Table, parse_markdown};
 use gpui_kit::component::text::MarkdownExtensions;
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::sync::Arc;
 
 /// What an image, or anything else drawn inline that isn't text, is in a leaf's text: one character, as the kit counts
@@ -277,12 +278,7 @@ pub(super) fn keyed(block: BlockNode, leaves: &mut Vec<Leaf>) -> BlockNode {
             leaves.push(Leaf::text(code.code().to_string()));
             BlockNode::CodeBlock(code.with_leaf_key(key))
         }
-        // A cell can't be keyed in place, so the table is made again from its cells.
-        BlockNode::Table(table) => {
-            let aligns = table.column_aligns().to_vec();
-            let rows = table.rows().map(|cells| cells.map(|cell| leaf(cell.clone(), leaves)).collect()).collect();
-            BlockNode::Table(Table::new(rows, aligns))
-        }
+        BlockNode::Table(table) => BlockNode::Table(keyed_table(&table, leaves).0),
         // A diagram is a leaf of its code, as the code block it is for the kit.
         BlockNode::Custom { node, state } => {
             if let Some(code) = linked_images::diagram_leaf(&node, next_key(leaves)) {
@@ -324,6 +320,65 @@ fn leaf(paragraph: Paragraph, leaves: &mut Vec<Leaf>) -> Paragraph {
     let key = next_key(leaves);
     leaves.push(Leaf::new(shows, atoms));
     paragraph.with_leaf_key(key)
+}
+
+/// A cell of a table, as the kit's parser reads it, in a block that starts at `from` in what it was parsed from: the
+/// key of its leaf, if it's one, and its paragraph, which knows where each of its words came from. Ranges of its
+/// source are of its block's, and ranges of what it shows are of its leaf's text.
+#[derive(Clone, Debug)]
+pub(crate) struct TableCell {
+    pub(crate) key: Option<u64>,
+    paragraph: Paragraph,
+    from: usize,
+}
+
+impl TableCell {
+    /// Each cell of `table`, which starts at `from` in what it was parsed from, row by row, header first, with the key
+    /// of its leaf that `keys` gives, as [`keyed_table`] numbers them.
+    pub(super) fn of(table: &Table, keys: Vec<Vec<Option<u64>>>, from: usize) -> Vec<Vec<Self>> {
+        let rows = table.rows().zip(keys).map(|(cells, keys)| {
+            cells.zip(keys).map(|(cell, key)| Self { key, paragraph: cell.clone(), from }).collect()
+        });
+        rows.collect()
+    }
+
+    /// Where what it says is in its block's source, if it says anything.
+    pub(crate) fn says(&self) -> Option<Range<usize>> {
+        self.paragraph.span().and_then(|span| self.within(span.start..span.end))
+    }
+
+    /// Where in its block's source what it shows at `shown` came from.
+    pub(crate) fn source_range(&self, shown: Range<usize>) -> Option<Range<usize>> {
+        self.paragraph.source_range(shown).and_then(|source| self.within(source))
+    }
+
+    /// Where in what it shows `source`, a range of its block's source, is drawn.
+    pub(crate) fn shown_range(&self, source: Range<usize>) -> Option<Range<usize>> {
+        self.paragraph.rendered_range(source.start + self.from..source.end + self.from)
+    }
+
+    fn within(&self, source: Range<usize>) -> Option<Range<usize>> {
+        Some(source.start.checked_sub(self.from)?..source.end.checked_sub(self.from)?)
+    }
+}
+
+/// `table` with each of its cells a [`leaf`], and the key of each cell's leaf, if it's one, row by row, header first. A
+/// cell can't be keyed in place, so the table is made again from its cells.
+pub(super) fn keyed_table(table: &Table, leaves: &mut Vec<Leaf>) -> (Table, Vec<Vec<Option<u64>>>) {
+    let mut keyed = Vec::new();
+    let mut keys = Vec::new();
+    for row in table.rows() {
+        let (row, row_keys): (Vec<_>, Vec<_>) = row
+            .map(|cell| {
+                let key = next_key(leaves);
+                let keyed = leaf(cell.clone(), leaves);
+                (keyed, (next_key(leaves) != key).then_some(key))
+            })
+            .unzip();
+        keyed.push(row);
+        keys.push(row_keys);
+    }
+    (Table::new(keyed, table.column_aligns().to_vec()), keys)
 }
 
 fn next_key(leaves: &[Leaf]) -> u64 {

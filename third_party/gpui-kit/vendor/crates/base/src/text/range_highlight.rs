@@ -1,3 +1,4 @@
+// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 //! Application-supplied highlights over the text a [`TextViewState`] renders,
 //! and scrolling one of its ranges into view.
 //!
@@ -32,7 +33,7 @@ use gpui::{Bounds, EntityId, Hsla, Pixels, SharedString};
 
 use super::{
     document::ParsedDocument,
-    node::{BlockNode, Paragraph, SourceSegment},
+    node::{BlockNode, Paragraph, SourceSegment, rendered_range_for_segments},
     stream_fade::{TextLeaf, TextLeafKey, text_leaves},
 };
 
@@ -391,22 +392,7 @@ impl RenderedIndex {
     /// The smallest range of the text holding every character whose source
     /// overlaps `source`, a valid, non-empty range of the source.
     fn range_for_source(&self, source: &Range<usize>) -> Option<Range<usize>> {
-        self.source_map
-            .iter()
-            .filter(|segment| {
-                segment.source.start < source.end && segment.source.end > source.start
-            })
-            .map(|segment| {
-                if !segment.linear {
-                    return segment.rendered.clone();
-                }
-                let start = segment.source.start.max(source.start) - segment.source.start;
-                let end = segment.source.end.min(source.end) - segment.source.start;
-                self.text
-                    .floor_char_boundary(segment.rendered.start + start)
-                    ..self.text.ceil_char_boundary(segment.rendered.start + end)
-            })
-            .reduce(|found, range| found.start.min(range.start)..found.end.max(range.end))
+        rendered_range_for_segments(&self.source_map, &self.text, source)
     }
 }
 

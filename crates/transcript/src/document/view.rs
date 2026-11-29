@@ -1,18 +1,22 @@
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Instant;
 
+use gpui_kit::base::text::editor_host::TableCellAt;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, ElementId, FocusHandle, Focusable, IntoElement, ListAlignment,
-    ListOffset, ListState, ParentElement as _, Pixels, Render, SharedString, Styled as _, Task, Window, div, list, px,
+    AnyElement, App, AppContext as _, Context, ElementId, FocusHandle, Focusable, HighlightStyle, Hsla, IntoElement,
+    ListAlignment, ListOffset, ListState, ParentElement as _, Pixels, Render, SharedString, StrikethroughStyle,
+    StyleRefinement, Styled, Task, Window, div, list, px,
 };
 
 use super::changes::{Change, changed};
+use super::tables::{Mark, TableMarks};
 use crate::rows::in_column;
 use crate::selection::{Scrolled, Scroller, Selection, Way};
 use crate::step_keys::{Steps, with_step_keys};
 use crate::stops::{Within, stop_beside};
-use crate::texts::{Of, TextAt, Texts, TopBlock, Written, top_blocks};
+use crate::texts::{Marked, Of, TextAt, Texts, TopBlock, Written, top_blocks};
 
 /// How far past the window the list draws blocks, so one scrolled into sight is drawn already.
 const OVERDRAW: f32 = 400.;
@@ -120,13 +124,16 @@ impl Document {
         let Some(shown) = &self.shown else { return div().into_any_element() };
         let Some((block, change)) = shown.blocks.get(ix) else { return div().into_any_element() };
         // One marked has no gap above or below it, which would be tinted, and its marks keep it apart.
-        let flow =
-            if *change == Change::Kept { block.flow } else { block.flow.map(|flow| flow.first(true).last(true)) };
+        let flow = if unmarked(change) { block.flow } else { block.flow.map(|flow| flow.first(true).last(true)) };
         let written =
             Written::unfound(at(ix), element(&shown.name, ix), &block.source).block_of_a_text(flow, block.shown);
+        let written = match change {
+            Change::Table(marks) => written.marked(table_marked(marks, cx)),
+            Change::Kept | Change::Removed | Change::Added => written,
+        };
         let text = self.texts.drawing(Of::Document(ix), || self.texts.draw(&self.selection, &written, None));
-        let kept_next = shown.blocks.get(ix + 1).is_some_and(|(_, next)| *next == Change::Kept);
-        let column = in_column(marked(text, *change, kept_next, cx));
+        let kept_next = shown.blocks.get(ix + 1).is_some_and(|(_, next)| unmarked(next));
+        let column = in_column(marked(text, change, kept_next, cx));
         let column = if ix == 0 { column.pt(look::Space::XLarge) } else { column };
         let last = ix + 1 == shown.blocks.len();
         if last { column.pb(look::Space::XLarge) } else { column }.into_any_element()
@@ -197,13 +204,13 @@ impl Scroller for Blocks {
 
 /// A block, marked with how it changed: one removed struck through on red, and one added on green, each with a bar
 /// down its left edge, and a paragraph's gap below if `kept_next`, a block that didn't change, is after it.
-fn marked(text: AnyElement, change: Change, kept_next: bool, cx: &App) -> AnyElement {
-    let (colors, struck) = match change {
-        Change::Kept => return text,
-        Change::Removed => (look::colors(cx), true),
-        Change::Added => (look::colors(cx), false),
+fn marked(text: AnyElement, change: &Change, kept_next: bool, cx: &App) -> AnyElement {
+    let mark = match change {
+        Change::Kept | Change::Table(_) => return text,
+        Change::Removed => Mark::Removed,
+        Change::Added => Mark::Added,
     };
-    let tint = if struck { colors.removed } else { colors.added };
+    let colors = look::colors(cx);
     let block = div()
         .w_full()
         .my(px(2.))
@@ -211,12 +218,72 @@ fn marked(text: AnyElement, change: Change, kept_next: bool, cx: &App) -> AnyEle
         .pr(look::Space::Small)
         .py(look::Space::XSmall)
         .border_l(look::QUOTE_RULE)
-        .border_color(tint)
-        .bg(look::Strength::Soft.of(tint))
+        .border_color(color(mark, colors))
         .rounded_r(px(4.))
         .when(kept_next, |block| block.mb(look::Space::Medium));
-    let block = if struck { block.text_color(colors.text_muted).line_through() } else { block };
-    block.child(text).into_any_element()
+    tinted(block, mark, colors).child(text).into_any_element()
+}
+
+/// `element` tinted as what a change removed or added is: struck through on red, or on green.
+fn tinted<E: Styled>(element: E, mark: Mark, colors: &look::Colors) -> E {
+    let element = element.bg(look::Strength::Soft.of(color(mark, colors)));
+    if mark == Mark::Removed { element.text_color(colors.text_muted).line_through() } else { element }
+}
+
+/// The colour of what a change removed or added, as the bar down its edge is: red or green.
+fn color(mark: Mark, colors: &look::Colors) -> Hsla {
+    match mark {
+        Mark::Removed => colors.removed,
+        Mark::Added => colors.added,
+    }
+}
+
+/// Whether a block that changed as `change` says is drawn without a mark of its own around it, as one both have is,
+/// and a table that changed, whose marks are in it.
+fn unmarked(change: &Change) -> bool {
+    matches!(change, Change::Kept | Change::Table(_))
+}
+
+/// What a table that changed as `marks` says is drawn marked with: a row or a column only one version has tinted as a
+/// block is, and in a row that changed, the words removed struck through on red and the words added on green. A row
+/// has a bar down its left edge, as a block does, and every row has room for one, clear where there's none, so the
+/// columns stay lined up. A column has none, since the room beside its cells, which the kit fills with their tint, has
+/// no edge of its own to draw one on without drawing its divider in it too. A row's tint is over a column's.
+fn table_marked(marks: &Arc<TableMarks>, cx: &App) -> Marked {
+    let colors = look::colors(cx);
+    let behind = (marks.words.iter())
+        .flat_map(|words| {
+            let tint = look::Strength::Strong.of(color(words.mark, colors));
+            words.ranges.iter().map(move |range| (words.leaf, range.clone(), tint))
+        })
+        .collect();
+    let struck = HighlightStyle {
+        color: Some(colors.text_muted),
+        strikethrough: Some(StrikethroughStyle { thickness: px(1.), color: None }),
+        ..HighlightStyle::default()
+    };
+    let styles = (marks.words.iter().filter(|words| words.mark == Mark::Removed))
+        .map(|words| (words.leaf, words.ranges.iter().map(|range| (range.clone(), struck)).collect()))
+        .collect();
+    let (row_marks, row_colors) = (marks.clone(), colors.clone());
+    let rows = move |row: usize| {
+        let mark = row_marks.rows.get(row).copied().flatten();
+        let bar = mark.map_or(gpui_kit::transparent_black(), |mark| color(mark, &row_colors));
+        let style = StyleRefinement::default().border_l(look::QUOTE_RULE).border_color(bar);
+        Some(match mark {
+            Some(mark) => tinted(style, mark, &row_colors),
+            None => style,
+        })
+    };
+    let (marks, colors) = (marks.clone(), colors.clone());
+    let cells = move |at: TableCellAt| {
+        if marks.rows.get(at.row).copied().flatten().is_some() {
+            return None;
+        }
+        let mark = marks.columns.get(at.column).copied().flatten()?;
+        Some(tinted(StyleRefinement::default(), mark, &colors))
+    };
+    Marked { rows: Arc::new(rows), cells: Arc::new(cells), styles, behind }
 }
 
 /// Texts of a document's own, and their selection, which takes the keys while `focus` has them.
