@@ -4,6 +4,7 @@
 
 mod git_credential;
 mod hellos;
+mod holding;
 mod logins;
 #[cfg(unix)]
 mod terminals;
@@ -367,32 +368,4 @@ async fn an_agent_handed_a_token_starts_only_while_the_tools_are_served() {
     assert_eq!(tokenless, "", "started without a --mcp-config");
     assert_eq!(told, told_without);
     assert!(told_without.contains("When Roundhouse serves you tools"), "{told_without}");
-}
-
-/// So a hub that connects to it again carries on with their sessions rather than taking them for stopped.
-#[tokio::test]
-async fn a_worker_lists_the_agents_it_is_running() {
-    let dir = tempfile::tempdir().unwrap();
-    let Worker { read: hub_read, write: mut hub_write, running } =
-        start_worker(config(dir.path(), Some(waiting_cli(dir.path()))));
-    let mut frames = BufReader::new(hub_read).lines();
-    let start = WorkerRequest::AgentStart(AgentSpec { run: RunId::new(4), ..agent_start("s", dir.path(), None) });
-
-    let mut answered = Vec::new();
-    // One at a time, since each request runs on a task of its own.
-    for (id, request) in [hello(), start, WorkerRequest::RunningAgents].into_iter().enumerate() {
-        let id = id as u64;
-        hub_write.write_all(&frame::encode(&WorkerCall { id, request }).unwrap()).await.unwrap();
-        answered.push(reply(&mut frames, id).await);
-    }
-
-    assert!(matches!(answered[1], WorkerOutcome::Response(WorkerResponse::AgentStarted(_))), "{answered:?}");
-    let capabilities = Box::new(agents::claude::description().capabilities);
-    let agent = protocol::worker::RunningAgent { session_id: "s".into(), run: RunId::new(4), capabilities };
-    assert_eq!(
-        answered[2],
-        WorkerOutcome::Response(WorkerResponse::RunningAgents(RunningAgentsReply { agents: vec![agent] }))
-    );
-    hub_write.shutdown().await.unwrap();
-    timeout(Duration::from_secs(10), running).await.expect("the worker to stop its agent and exit").unwrap();
 }

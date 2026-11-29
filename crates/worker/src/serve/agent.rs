@@ -7,16 +7,17 @@ use std::sync::atomic::Ordering;
 
 use agents::{AgentOptions, AgentOutput, BinaryLookup, DrainGrace, Instructions, ToolServers};
 use protocol::attachment::NewAttachment;
-use protocol::capability::Report;
+use protocol::capability::{Control, Report};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AgentKind, AgentLogin, RunId, SessionId};
 use protocol::paths::AGENTS_DIR;
 use protocol::prompt::Prompt;
-use protocol::worker::{AgentSpec, AgentStarted, TitleReply, WorkerFrame, WorkerResponse};
+use protocol::worker::{AgentControl, AgentSpec, AgentStarted, TitleReply, WorkerFrame, WorkerResponse};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tracing::{Instrument as _, error_span, info, warn};
 
+use super::holding::Holding;
 use super::{RunningAgent, State};
 use crate::context_dir::Folder;
 use crate::instructions::instructions;
@@ -118,8 +119,9 @@ pub(crate) async fn start_agent(
     let (pid, capabilities) = (process.pid(), Box::new(process.capabilities()));
     info!(name: "agent.started", pid, %session_id, %run, "Started an agent");
     // Replaces an entry whose process has gone. Its forwarder finishes delivering its last output.
-    state.agents.lock().insert(session_id.clone(), RunningAgent { process, run });
-    let forwarding = forward_output(state.clone(), session_id, run, worktree, tools, rx);
+    let holding = Arc::new(Holding::default());
+    state.agents.lock().insert(session_id.clone(), RunningAgent { process, run, holding: holding.clone() });
+    let forwarding = forward_output(state.clone(), session_id, run, worktree, tools, holding, rx);
     forwarders.lock().await.spawn(forwarding.instrument(span));
     Ok(WorkerResponse::AgentStarted(AgentStarted { pid, run, already_running: false, capabilities }))
 }
@@ -181,11 +183,13 @@ async fn forward_output(
     run: RunId,
     worktree: PathBuf,
     tools: Option<ToolServers>,
+    holding: Arc<Holding>,
     mut output: mpsc::Receiver<AgentOutput>,
 ) {
     while let Some(item) = output.recv().await {
         let frame = match item {
             AgentOutput::Event { body, raw, mut attachments } => {
+                holding.said(&body);
                 let (body, linked) = crate::linked_images::keep_in(&worktree, body).await;
                 attachments.extend(linked);
                 WorkerFrame::AgentEvent { session_id: session_id.clone(), run, body, raw, attachments, seq: None }
@@ -211,6 +215,7 @@ async fn forward_output(
                     }
                 }
                 let body = AgentOutput::exit_event(code, signal, stderr_tail, requested);
+                holding.said(&body);
                 WorkerFrame::AgentEvent {
                     session_id: session_id.clone(),
                     run,
@@ -248,4 +253,53 @@ fn binary(state: &State, agent: AgentKind) -> BinaryLookup {
         path: state.config.path.clone(),
         home: state.config.home.clone(),
     }
+}
+
+/// Hands the agent what its hub asks, noting what it's handed of the line before it is, since the agent can say it took it
+/// before the reply comes, as [`holding`](super::holding) says.
+pub(crate) async fn control_agent(state: &State, request: AgentControl) -> Result<WorkerResponse, ApiError> {
+    let Some(agent) = state.live_agent(&request.session_id) else {
+        return Ok(WorkerResponse::AgentNotRunning);
+    };
+    if !request.control.allowed(&agent.capabilities()) {
+        return Err(ApiError::new(ErrorCode::Unsupported, "the run does not offer this control"));
+    }
+    let holding = state.holding(&request.session_id);
+    let line = request.control.line_seq();
+    if let (Some(holding), Some(seq)) = (&holding, line) {
+        holding.handing(seq);
+    }
+    let handed = agent.control(&request.control).await;
+    if let Some(holding) = &holding {
+        match (&request.control, &handed, line) {
+            (Control::Decide { approval, .. }, Ok(()), _) => holding.answered(approval),
+            (_, Err(_), Some(seq)) => holding.refused(seq),
+            _ => {}
+        }
+    }
+    match handed {
+        Ok(()) => Ok(WorkerResponse::Ok),
+        Err(_) if agent.is_gone() => Ok(WorkerResponse::AgentNotRunning),
+        Err(agents::AgentError::AfterTheTurn) => Ok(WorkerResponse::AfterTheTurn),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Those whose process hasn't gone, which is every one whose session a hub connecting again can carry on with, with what
+/// the worker holds of each one's line.
+pub(crate) fn running_agents(state: &State) -> WorkerResponse {
+    let agents = state.agents.lock();
+    let running = agents.iter().filter(|(_, agent)| !agent.process.is_gone());
+    let listed = |(session_id, agent): (&SessionId, &RunningAgent)| {
+        let (unread, approvals) = agent.holding.report();
+        protocol::worker::RunningAgent {
+            session_id: session_id.clone(),
+            run: agent.run,
+            capabilities: Box::new(agent.process.capabilities()),
+            unread: Some(unread),
+            approvals: Some(approvals),
+        }
+    };
+    let agents = running.map(listed);
+    WorkerResponse::RunningAgents(protocol::worker::RunningAgentsReply { agents: agents.collect() })
 }

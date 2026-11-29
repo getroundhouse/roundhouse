@@ -20,12 +20,12 @@ use crate::worker_link::WorkerLink;
 
 const QUICKLY: Duration = Duration::from_secs(2);
 
-fn log(hub: &Hub, chat: &SessionId) -> Vec<protocol::event::SessionEvent> {
+pub(super) fn log(hub: &Hub, chat: &SessionId) -> Vec<protocol::event::SessionEvent> {
     hub.store.read_events(chat, Seq::FIRST, 1000, u64::MAX, false).unwrap()
 }
 
 /// How often the agent of `chat` was told `control`, by the stand-ins.
-fn told(asked: &Asked, chat: &SessionId, wanted: fn(&Control) -> bool) -> usize {
+pub(super) fn told(asked: &Asked, chat: &SessionId, wanted: fn(&Control) -> bool) -> usize {
     asked
         .requests(|request| {
             let WorkerRequest::AgentControl(sent) = request else { return None };
@@ -38,22 +38,22 @@ fn is_cancel(control: &Control) -> bool {
     matches!(control, Control::Cancel)
 }
 
-fn is_decision(control: &Control) -> bool {
+pub(super) fn is_decision(control: &Control) -> bool {
     matches!(control, Control::Decide { .. })
 }
 
 /// A chat with its agent started and idle, whose workspace's worker then can't be reached, as one whose connection
 /// dropped. Giving the link back, and clearing the workspace, is the worker being reached again.
-struct Cut {
-    hub: Arc<Hub>,
-    asked: Arc<Asked>,
-    workspace: Workspace,
-    chat: SessionId,
-    link: Arc<WorkerLink>,
+pub(super) struct Cut {
+    pub(super) hub: Arc<Hub>,
+    pub(super) asked: Arc<Asked>,
+    pub(super) workspace: Workspace,
+    pub(super) chat: SessionId,
+    pub(super) link: Arc<WorkerLink>,
 }
 
 impl Cut {
-    async fn new() -> (Self, tempfile::TempDir) {
+    pub(super) async fn new() -> (Self, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         let (hub, asked) = hub_with_stand_in_workers(dir.path());
         let (workspace, chat) = a_chat(&hub).await;
@@ -62,13 +62,13 @@ impl Cut {
         (Self { hub, asked, workspace, chat: chat.id, link }, dir)
     }
 
-    fn cut(&self, link: Option<crate::worker_link::WorkerLinkId>) {
+    pub(super) fn cut(&self, link: Option<crate::worker_link::WorkerLinkId>) {
         self.hub.workers.lock().remove(&self.workspace.id);
         let (id, instance) = (&self.workspace.id, &self.workspace.instance_id);
         self.hub.disconnected.mark(id, instance, Cause::ConnectionDropped, true, link);
     }
 
-    fn reached_again(&self) {
+    pub(super) fn reached_again(&self) {
         self.hub.workers.lock().insert(self.workspace.id.clone(), self.link.clone());
         self.hub.disconnected.clear(&self.workspace.id);
     }

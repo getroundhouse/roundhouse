@@ -65,6 +65,7 @@ mod queueing;
 mod reading;
 mod records_kept;
 mod repos;
+mod restarting;
 #[cfg(unix)]
 mod setup;
 #[cfg(target_os = "macos")]

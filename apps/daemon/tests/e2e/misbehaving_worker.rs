@@ -180,3 +180,36 @@ fn a_connection_that_drops_as_its_worker_is_taken_up_leaves_the_worker_waited_fo
     restore_real_worker(&exe);
     kill_workers(&stack, &client);
 }
+
+/// A worker from before workers said what they hold of an agent's line can't be sent a prompt to keep for when it's
+/// reached: a hub that restarted before then couldn't tell what it was handed. So a prompt sent while the hub can't reach
+/// one is recorded as dropped, as `main` does, rather than left for a restart to wedge.
+#[test]
+#[cfg(unix)]
+fn a_prompt_sent_while_an_older_worker_cant_be_reached_is_recorded_as_dropped() {
+    let mut stack = Stack::start_with(vec![misbehaving("older-and-quiet")]);
+    let exe = hub_from_copy(&mut stack);
+    let client = stack.client();
+    let (workspace, session) = stack.workspace(&client);
+    client.workspace_status(&workspace.id).unwrap();
+    replace_with_misbehaving(&exe);
+    kill_workers(&stack, &client);
+    // The workspace's next worker is the stand-in, whose hello says nothing of what it holds.
+    let _ = client.workspace_status(&workspace.id);
+    wait_until("the stand-in to be the worker", || client.hub_status().unwrap().workers == 1);
+
+    std::fs::write(stack.paths().instances_dir.join(workspace.instance_id.to_string()).join("go-quiet"), "").unwrap();
+    // The hub marks the workspace disconnected, with what the stand-in's hello said, before the stand-in's link leaves
+    // its workers, so once there are none, a prompt finds it marked.
+    wait_until("the hub to lose the stand-in", || client.hub_status().unwrap().workers == 0);
+    let (sent, _) = client.session_prompt(&session.id, "say:hello", None).unwrap();
+
+    // The hub answers once the prompt is recorded, and records that it wasn't sent after that, as every failure to deliver
+    // one is, so it's waited for.
+    let dropped = |e: &protocol::event::SessionEvent| matches!(e.body, protocol::event::EventBody::PromptDropped { prompt } if prompt == sent);
+    wait_until("the prompt to be recorded as dropped", || {
+        crate::support::read_all(&client, &session.id).iter().any(dropped)
+    });
+    restore_real_worker(&exe);
+    kill_workers(&stack, &client);
+}

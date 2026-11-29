@@ -78,6 +78,7 @@ impl Hub {
         if !newly {
             self.disconnected.dropped_again(workspace_id, link.id);
         }
+        self.disconnected.worker_reports(workspace_id, link.reports_what_it_holds());
         Some(newly)
     }
 

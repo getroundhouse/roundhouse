@@ -238,6 +238,7 @@ impl Hub {
             self.carry_on_session(&agent.session_id, link.id, agent.run, take(&agent.session_id), claims).await;
         }
         link.release(self).await;
+        self.take_up_lines(&running).await;
         let terminals = self.carry_on_terminals(workspace_id, &link).await;
         // After what its worker said, so an agent that said it exited isn't said to have gone twice.
         for id in gone {
@@ -254,6 +255,17 @@ impl Hub {
         );
         self.clone().keep_or_end(workspace_id.clone(), link, terminals > 0, being_moved).await;
         Carried::Done
+    }
+
+    /// What each of `running` agents' workers holds of its line says which of the log's untaken prompts it was never
+    /// handed, and which approvals it waits on that the log has answered, as [`LiveSession::take_up_line`] says.
+    async fn take_up_lines(&self, running: &[RunningAgent]) {
+        for agent in running {
+            let live = self.sessions.lock().live.get(&agent.session_id).cloned();
+            if let Some(live) = live {
+                live.take_up_line(agent.unread.clone(), agent.approvals.clone()).await;
+            }
+        }
     }
 
     /// Keeps `link`, to the worker an earlier hub left, while its workspace has a session, or it has a terminal, as

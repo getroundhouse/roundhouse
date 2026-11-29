@@ -93,6 +93,7 @@ impl WorkerLink {
             dropped: AtomicBool::new(false),
             build: OnceLock::new(),
             version: OnceLock::from(version),
+            reports: OnceLock::new(),
             tool_servers: watch::Sender::default(),
         });
         let gone = Gone(Arc::downgrade(&link));

@@ -7,6 +7,9 @@
 //!
 //! - `another-version`: answers the hub's hello as a worker that speaks another version of the worker protocol.
 //! - `silent`: answers nothing.
+//! - `older-and-quiet`: answers as a worker from before workers said what they hold of an agent's line does, which says
+//!   nothing of it in its hello, and ends its connection, with no goodbye, once a file named `go-quiet` appears in its
+//!   state directory. It doesn't dial again.
 //! - `drops-when-asked-what-it-runs`: answers the hub as a worker running nothing does, but ends its connection, with
 //!   no goodbye, the first time it's asked which agents it's running, which is as the hub takes it up. It dials again,
 //!   and answers.
@@ -47,7 +50,7 @@ fn main() {
     let test = TestProcess::from_env(|name| std::env::var(name).ok());
     tokio::runtime::Runtime::new().unwrap().block_on(async move {
         tokio::select! {
-            () = misbehave(&ticket, &misbehaves) => {}
+            () = misbehave(&ticket, &misbehaves, &state_dir) => {}
             () = TestProcess::until_gone(test) => {}
         }
     });
@@ -83,7 +86,7 @@ fn after<'a>(args: &'a [OsString], flag: &str) -> &'a OsString {
 }
 
 /// Dials the hub with `ticket`, and once it's admitted, misbehaves as `how` says, holding its connection after.
-async fn misbehave(ticket: &str, how: &str) {
+async fn misbehave(ticket: &str, how: &str, state_dir: &std::path::Path) {
     let ticket = WorkerTicket::from(ticket.to_string()).read().unwrap();
     let endpoint = WorkerEndpoint::bind(&ticket.hub, None, None).await.unwrap();
     let mut admitted = endpoint.dial_admitted(&ticket.secret).await.unwrap();
@@ -95,6 +98,7 @@ async fn misbehave(ticket: &str, how: &str) {
             write_frame(&mut admitted.send, &reply).await.unwrap();
         }
         "silent" => {}
+        "older-and-quiet" => answer_until_quiet(admitted, state_dir).await,
         "drops-when-asked-what-it-runs" => answer_dropping_once(&endpoint, &ticket.secret, admitted).await,
         other => panic!("{MISBEHAVES} is {other:?}, which isn't a way it misbehaves"),
     }
@@ -113,9 +117,11 @@ async fn answer_dropping_once(
     loop {
         while let Ok(call) = read_frame::<WorkerCall>(&mut admitted.recv).await {
             let response = match call.request {
-                WorkerRequest::Hello(hello) => {
-                    WorkerResponse::Hello(HelloReply { protocol_version: hello.protocol_version, build: None })
-                }
+                WorkerRequest::Hello(hello) => WorkerResponse::Hello(HelloReply {
+                    protocol_version: hello.protocol_version,
+                    build: None,
+                    reports_what_it_holds: false,
+                }),
                 WorkerRequest::RunningAgents if !dropped => {
                     dropped = true;
                     admitted.connection.close(2u32.into(), b"a connection that drops");
@@ -137,5 +143,37 @@ async fn answer_dropping_once(
                 Err(_) => tokio::time::sleep(std::time::Duration::from_millis(100)).await,
             }
         };
+    }
+}
+
+/// Answers every call as a worker running nothing does, whose hello says nothing of what it holds, until `go-quiet`
+/// appears in `state_dir`, when it ends its connection with no goodbye, and goes on holding its instance.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the pace a test's stand-in looks for the file that tells it to go quiet"
+)]
+async fn answer_until_quiet(mut admitted: dialing::Admitted, state_dir: &std::path::Path) {
+    let connection = admitted.connection.clone();
+    let quiet = state_dir.join("go-quiet");
+    tokio::spawn(async move {
+        while !quiet.exists() {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        connection.close(3u32.into(), b"going quiet");
+    });
+    while let Ok(call) = read_frame::<WorkerCall>(&mut admitted.recv).await {
+        let response = match call.request {
+            WorkerRequest::Hello(hello) => WorkerResponse::Hello(HelloReply {
+                protocol_version: hello.protocol_version,
+                build: None,
+                reports_what_it_holds: false,
+            }),
+            WorkerRequest::RunningAgents => WorkerResponse::RunningAgents(RunningAgentsReply { agents: Vec::new() }),
+            _ => WorkerResponse::Ok,
+        };
+        let reply = WorkerFrame::Reply { id: call.id, outcome: WorkerOutcome::Response(response) };
+        if write_frame(&mut admitted.send, &reply).await.is_err() {
+            break;
+        }
     }
 }

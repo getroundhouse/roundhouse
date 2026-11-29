@@ -66,7 +66,7 @@ impl WorkerLink {
         let Ok(greeted) = greeted else {
             return Err(ApiError::new(ErrorCode::Worker, format!("the worker didn't answer within {within:?}")));
         };
-        let (HelloReply { protocol_version, build }, credential, tool_servers) = greeted?;
+        let (HelloReply { protocol_version, build, reports_what_it_holds }, credential, tool_servers) = greeted?;
         if !versions::WORKERS.speaks(protocol_version) {
             let message =
                 format!("the worker chose protocol {protocol_version}, and this hub speaks {}", versions::WORKERS);
@@ -74,6 +74,7 @@ impl WorkerLink {
         }
         let _ = self.build.set(build);
         let _ = self.version.set(protocol_version);
+        let _ = self.reports.set(reports_what_it_holds);
         let Followings { credential: following, tool_servers: servers } = &mut followings;
         tokio::try_join!(following.answered(credential), servers.answered(tool_servers))?;
         Ok(followings)
