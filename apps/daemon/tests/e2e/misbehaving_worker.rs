@@ -100,12 +100,22 @@ fn a_worker_that_never_answers_holds_up_neither_the_hub_nor_another_workspace() 
 
     // The next workers to start never say hello.
     replace_with_misbehaving(&exe);
+    let (answered, answers) = std::sync::mpsc::channel();
     for id in [hung.id.clone(), also_hung.id.clone()] {
-        let socket = stack.socket();
-        std::thread::spawn(move || Connection::connect(&socket, "test").unwrap().workspace_status(&id).map(drop));
+        let (socket, answered) = (stack.socket(), answered.clone());
+        std::thread::spawn(move || {
+            let answer = Connection::connect(&socket, "test").unwrap().workspace_status(&id).map(drop);
+            let _ = answered.send((id, answer.map_err(|e| e.to_string())));
+        });
     }
-    // Both starts are under way at once, so neither waits for the other.
-    wait_until("both of them to be starting a worker, beside the one that's fine", || workers(&stack).len() == 3);
+    // Both starts are under way at once, so neither waits for the other. Neither is answered meanwhile, since its
+    // worker never says hello, so an answer is a start that failed, and says why, where waiting on would only find a
+    // worker missing.
+    wait_until("both of them to be starting a worker, beside the one that's fine", || {
+        let answer = answers.try_recv().ok();
+        assert!(answer.is_none(), "the hub answered for a workspace whose worker never says hello: {answer:?}");
+        workers(&stack).len() == 3
+    });
 
     let socket = stack.socket();
     let status = answer(move || Connection::connect(&socket, "test").unwrap().hub_status().unwrap());
