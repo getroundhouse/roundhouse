@@ -160,6 +160,19 @@ impl Control {
         }
     }
 
+    /// Where the prompt or the request to compact it carries is recorded, if it's one: what a worker keeps of an agent's
+    /// line, since the log's untaken prompts and requests are those two.
+    #[must_use]
+    pub fn line_seq(&self) -> Option<Seq> {
+        if let Control::Prompt { seq, .. } = self {
+            Some(*seq)
+        } else if let Control::Compact { asked, .. } = self {
+            Some(*asked)
+        } else {
+            None
+        }
+    }
+
     /// Whether a run that claims `claims` can be asked this: every capability it needs, and what its parameters ask
     /// of the claims, such as a decision's parts, a change's settings, and something to keep only for a compaction
     /// that reads it. No run is asked to connect again to [`TOOLS_SERVER`], since Claude stops asking after that server's

@@ -37,6 +37,11 @@ pub struct HelloReply {
     /// onto its own once nothing is at work in its workspace. `None` from a worker from before this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<String>,
+    /// That the worker says, in each [`RunningAgent`], what it holds of its agent's line: which prompts and requests to
+    /// compact it was given that the agent hasn't taken, and which approvals the agent waits on. A worker from before
+    /// this says nothing of them, so a hub can't tell what it holds, and sends it nothing it would have to send again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reports_what_it_holds: bool,
 }
 
 impl Reply for HelloReply {
@@ -91,6 +96,15 @@ pub struct RunningAgent {
     pub run: RunId,
     /// What the run claims, as its launch's reply said, so a hub that carries on with it holds it to them.
     pub capabilities: Box<crate::capability::Capabilities>,
+    /// The prompts and requests to compact, by where each is recorded, that the worker gave the agent and the agent
+    /// hasn't taken, oldest first, so a hub that connects again sends the rest of what it hasn't taken and no more.
+    /// `None` from a worker that doesn't say, which is one that doesn't say in its hello that it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread: Option<Vec<crate::model::Seq>>,
+    /// The approvals the agent is waiting on, which a hub that has recorded an answer to one gives it again. `None`
+    /// from a worker that doesn't say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approvals: Option<Vec<crate::model::ApprovalId>>,
 }
 
 impl RunningAgent {

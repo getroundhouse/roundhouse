@@ -302,7 +302,11 @@ async fn greeted_link(dir: &Path, set_answer: WorkerOutcome) -> (Arc<WorkerLink>
 /// `set` and `servers` in `dir`, then answers the hello, the credential with `set`, and the servers as done, as its
 /// first three calls.
 fn greeted(dir: &Path, set: WorkerOutcome) -> String {
-    let hello = WorkerResponse::Hello(HelloReply { protocol_version: versions::WORKERS.newest, build: None });
+    let hello = WorkerResponse::Hello(HelloReply {
+        protocol_version: versions::WORKERS.newest,
+        build: None,
+        reports_what_it_holds: false,
+    });
     frames_in(
         dir,
         &[

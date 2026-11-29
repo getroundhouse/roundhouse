@@ -139,12 +139,17 @@ pub(super) struct LiveState {
     /// [`super::commands::Sendable`]'s module says. Only this hub has them, so a hub that goes before the turn ends
     /// loses them, and they stay untaken.
     pub(super) after_the_turn: Vec<Sendable>,
-    /// The newest prompt, or request to compact, handed to the agent, or kept for the turn's end. The untaken ones past
-    /// it are still in the line, as [`super::commands`]'s delivery task says, so they start no turn.
+    /// The newest prompt, or request to compact, handed to the agent, or kept for the turn's end, as the untaken ones up
+    /// to it were. The untaken ones past it are still in the line, as [`super::commands`]'s delivery task says, so they
+    /// start no turn. It starts as what was recorded before the session was made, which the worker's report of what it
+    /// holds then settles, as [`super::commands`]'s taking up of the line says.
     pub(super) handed_through: Option<Seq>,
     /// A stop or a cancel asked while the worker couldn't be reached, which is the first thing the agent is told once it
     /// can be, as [`super::commands`]'s delivery task says. A stop is a cancel and more, so it stays one.
     pub(super) pending_stop: Option<Stopping>,
+    /// The answers to approvals that were recorded while the worker couldn't be reached, which the delivery task gives
+    /// the agent once it can be, so a worker that says the agent still waits on one isn't given it a second time.
+    pub(super) kept_answers: std::collections::BTreeSet<protocol::model::ApprovalId>,
     /// Only exists while someone is subscribed. It's a large buffer, and most sessions a long-running
     /// hub has touched have nobody watching.
     pub(super) live: Option<broadcast::Sender<Live>>,
@@ -203,8 +208,6 @@ impl LiveSession {
         let Starting { stored, open_approvals, failing } = starting;
         let has_queue = !stored.session.queued.is_empty();
         let (agent, recorded, untaken) = CarriedOver::parts(carried);
-        // What an earlier hub left untaken was handed to its agent, which may take it yet.
-        let handed_through = untaken.last().copied();
         // The agent still running is the one that asked whatever is open, and runs on what it runs in the background.
         let asked_by = agent.map(|agent| agent.run);
         // What's in the background is as the record lists it: the agent's, if it carries on with one, or else only a
@@ -247,8 +250,9 @@ impl LiveSession {
                 reloading: None,
                 mode_told: None,
                 after_the_turn: Vec::new(),
-                handed_through,
+                handed_through: Some(stored.session.last_seq),
                 pending_stop: None,
+                kept_answers: std::collections::BTreeSet::new(),
                 live: None,
             }),
             recording: tokio::sync::Mutex::new(()),

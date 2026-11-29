@@ -56,6 +56,8 @@ pub(crate) struct WorkerLink {
     pub(super) build: OnceLock<Option<String>>,
     /// The version of the protocol its hello chose, once it has said hello.
     pub(super) version: OnceLock<u32>,
+    /// Whether its hello said it reports what it holds of each agent's line, once it has said hello.
+    pub(super) reports: OnceLock<bool>,
     /// The tool servers, as its worker has them.
     pub(super) tool_servers: watch::Sender<ServersAsSent>,
 }
@@ -97,6 +99,7 @@ impl WorkerLink {
             dropped: AtomicBool::new(false),
             build: OnceLock::new(),
             version: OnceLock::new(),
+            reports: OnceLock::new(),
             tool_servers: watch::Sender::default(),
         });
         let followings = Followings::of(&link, &hub, provider.as_ref());
@@ -203,6 +206,7 @@ impl WorkerLink {
             dropped: AtomicBool::new(false),
             build: OnceLock::new(),
             version: OnceLock::new(),
+            reports: OnceLock::new(),
             tool_servers: watch::Sender::default(),
         })
     }
@@ -239,6 +243,12 @@ impl WorkerLink {
     /// rollback replaces a worker too. Two builds without a stamp both say `-dev`, so they count as one build.
     pub(crate) fn is_another_build(&self, hub: Build) -> bool {
         self.build.get().is_some_and(|build| build.as_deref() != Some(hub.version()))
+    }
+
+    /// Whether its worker says what it holds of each agent's line, which a hub that connects to it again needs to send
+    /// the rest and no more. `None` before its hello.
+    pub(crate) fn reports_what_it_holds(&self) -> Option<bool> {
+        self.reports.get().copied()
     }
 
     /// The build its hello named, for the log.

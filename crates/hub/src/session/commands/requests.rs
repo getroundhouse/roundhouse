@@ -199,7 +199,7 @@ impl LiveSession {
         // reported in the log, where every client can see them.
         let _ = reply.send(Ok((seq, prompt.is_none())));
         if prompt.is_some() {
-            self.hand_over(Outgoing::Deliver { seq });
+            self.hand_over_line(seq).await;
         }
     }
 
@@ -282,9 +282,15 @@ impl LiveSession {
             refusal(&request, &decision, state.run_claims())
         };
         let asked_by = self.state.lock().agent.map(|agent| agent.run);
+        if self.worker_unreachable() && self.worker_cant_keep_an_answer() {
+            let why =
+                "the agent's machine can't be reached, and its worker can't be given an answer to keep for when it can";
+            return Err(ApiError::new(ErrorCode::Conflict, why));
+        }
         self.record_unless(Origin::Hub, resolved, None, refused).await?;
         // Recorded, and kept for the agent once its worker can be reached, if it can't be now.
         if let (true, Some(run)) = (self.worker_unreachable(), asked_by) {
+            self.state.lock().kept_answers.insert(approval_id.clone());
             self.hand_over(Outgoing::Answer { approval: approval_id, decision, run });
             return Ok(());
         }

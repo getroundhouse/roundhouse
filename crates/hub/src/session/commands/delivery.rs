@@ -80,6 +80,31 @@ pub(crate) async fn run_delivery(session: Arc<LiveSession>, mut outgoing: mpsc::
 }
 
 impl LiveSession {
+    /// Hands the prompt, or request to compact, recorded at `seq` to the delivery task, unless the worker it's for can't be
+    /// reached and is one that doesn't say what it holds of its agents' lines. Such a worker can't be kept a prompt for:
+    /// a hub that restarted before it was back couldn't tell what it was handed, so the prompt is recorded as dropped,
+    /// as `main` does. A worker the hub hasn't heard from, as one an earlier hub left that hasn't dialed, is waited for,
+    /// and what it turns out not to say is dropped when it's taken up, as [`LiveSession::take_up_line`] says.
+    pub(in super::super) async fn hand_over_line(&self, seq: Seq) {
+        let unsayable =
+            self.hub().is_ok_and(|hub| hub.disconnected.says_what_it_holds(&self.workspace_id) == Some(false));
+        if !unsayable {
+            return self.hand_over(Outgoing::Deliver { seq });
+        }
+        self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
+        let message = "The agent's machine can't be reached, and its worker can't be sent a prompt to keep for when it can, so the prompt wasn't sent.";
+        self.record_or_log(
+            Origin::Hub,
+            EventBody::Notice { level: protocol::event::NoticeLevel::Error, message: message.into(), subagent: None },
+        )
+        .await;
+    }
+
+    /// Whether the worker the hub can't reach is one that can't be sent an answer to keep, as a prompt can't.
+    pub(in super::super) fn worker_cant_keep_an_answer(&self) -> bool {
+        self.hub().is_ok_and(|hub| hub.disconnected.says_what_it_holds(&self.workspace_id) == Some(false))
+    }
+
     /// Hands `next` to the delivery task, after what was handed to it before.
     pub(in super::super) fn hand_over(&self, next: Outgoing) {
         if self.outgoing.send(next).is_err() {
@@ -95,32 +120,41 @@ impl LiveSession {
         let _ = delivered.await;
     }
 
-    /// Gets the prompt recorded at `seq` to the agent, once setup has ended and the worker is connected, unless the
-    /// agent has taken or dropped it since. Failures go in the log, and so does what never reaches an agent, since no
-    /// agent will say so.
-    async fn deliver_recorded(&self, seq: Seq) {
+    /// Gets what the agent hasn't been handed of the line, up to what's recorded at `through`, to it, in the order it was
+    /// recorded, once setup has ended and the worker is connected, leaving what the agent has taken or dropped since.
+    /// So a prompt a restart left in the line, which the worker doesn't hold, goes before one recorded since. Failures
+    /// go in the log, and so does what never reaches an agent, since no agent will say so.
+    async fn deliver_recorded(&self, through: Seq) {
         let Ok(hub) = self.hub() else { return };
         hub.wait_for_setup(&self.workspace_id).await;
         // A worker whose connection dropped is waited for, and the prompt, recorded, reaches its agent once it's back.
         hub.wait_until_connected(&self.workspace_id).await;
         // A stop asked meanwhile comes first, so what it stops isn't what's handed over now.
         self.carry_out_pending_stop().await;
-        let _handing = self.handing.lock().await;
-        if !self.state.lock().progress.queue.untaken().contains(&seq) {
-            return;
-        }
         // Before it, as a tool server the person has signed in to may not have reached the run, which then has it. It
         // isn't handed over yet, so it starts no turn that would put that off.
         self.reconnect_tool_servers().await;
-        self.state.lock().handed_through = Some(seq);
-        let asking = match self.read_asking(&hub, seq).await {
-            Ok(asking) => asking,
-            Err(e) => {
-                error!(name: "session.prompt_unread", session_id = %self.id, error = %e, "Couldn't read a prompt back");
-                return self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
-            }
-        };
-        self.deliver(&hub, seq, asking).await;
+        loop {
+            let _handing = self.handing.lock().await;
+            let Some(seq) = self.next_to_hand_over(through) else { return };
+            self.state.lock().handed_through = Some(seq);
+            let asking = match self.read_asking(&hub, seq).await {
+                Ok(asking) => asking,
+                Err(e) => {
+                    error!(name: "session.prompt_unread", session_id = %self.id, error = %e, "Couldn't read a prompt back");
+                    self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
+                    continue;
+                }
+            };
+            self.deliver(&hub, seq, asking).await;
+        }
+    }
+
+    /// The oldest of the line up to `through` that the agent hasn't been handed, if any.
+    fn next_to_hand_over(&self, through: Seq) -> Option<Seq> {
+        let state = self.state.lock();
+        let handed = state.handed_through;
+        state.progress.queue.untaken().iter().copied().find(|seq| *seq <= through && handed.is_none_or(|h| *seq > h))
     }
 
     /// Returns once the workspace's worker can be reached, or at once if it can be.
@@ -199,6 +233,7 @@ impl LiveSession {
     async fn deliver_answer(&self, approval: ApprovalId, decision: Decision, run: RunId) {
         self.wait_for_the_worker().await;
         self.carry_out_pending_stop().await;
+        self.state.lock().kept_answers.remove(&approval);
         if self.state.lock().agent.map(|agent| agent.run) != Some(run) {
             return;
         }

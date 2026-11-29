@@ -63,7 +63,11 @@ async fn a_worker_takes_a_hub_whose_hello_names_its_version_in_a_range() {
     let answered = replies_to(config, &calls).await;
 
     let build = Some("given".to_string());
-    let chosen = WorkerOutcome::Response(WorkerResponse::Hello(HelloReply { protocol_version: ours, build }));
+    let chosen = WorkerOutcome::Response(WorkerResponse::Hello(HelloReply {
+        protocol_version: ours,
+        build,
+        reports_what_it_holds: true,
+    }));
     assert_eq!(answered[&0], chosen, "a newer hub that still speaks this worker's version");
     assert!(matches!(&answered[&1], WorkerOutcome::Error(e) if e.code == ErrorCode::VersionMismatch), "{answered:?}");
     assert_eq!(answered[&2], chosen, "a hub from before ranges");

@@ -1,3 +1,4 @@
+use super::holding::Holding;
 use super::{agent, connection, moves, outbox, scripts, worktrees};
 use crate::asks::Asks;
 use crate::branch_watch::Whose;
@@ -8,7 +9,7 @@ use crate::terminals::Terminals;
 use crate::tools::Tools;
 use crate::{git, setup};
 use agent::account_for;
-use agent::{start_agent, stop_agent, title_for};
+use agent::{control_agent, running_agents, start_agent, stop_agent, title_for};
 use agents::AgentProcess;
 use connection::Closing;
 use moves::Moves;
@@ -21,9 +22,8 @@ use protocol::paths::AGENTS_DIR;
 use protocol::prompt::Prompt;
 use protocol::worker::{
     AccountFor, AgentStop, AttachmentWrite, AttachmentWritten, FileOpenAt, FilePages, FileRead, FileReadAt,
-    FileReadRange, FolderRead, GitDiff, GitStatus, ListChangedFiles, ReadRepoUrl, Received, RunningAgentsReply,
-    ServeTools, SetupLog, SetupLogReply, SummarizeChanges, TerminalStop, TitleFor, ToolsServing, WorkerFrame,
-    WorkerRequest, WorkerResponse,
+    FileReadRange, FolderRead, GitDiff, GitStatus, ListChangedFiles, ReadRepoUrl, Received, ServeTools, SetupLog,
+    SetupLogReply, SummarizeChanges, TerminalStop, TitleFor, ToolsServing, WorkerFrame, WorkerRequest, WorkerResponse,
 };
 use scripts::{Setup, run_archive_script, run_setup, stop_setup_script};
 use std::collections::HashMap;
@@ -85,6 +85,8 @@ pub struct Config {
 pub(super) struct RunningAgent {
     pub(super) process: Arc<dyn AgentProcess>,
     pub(super) run: RunId,
+    /// What it holds of the agent's line, as [`holding`](super::holding) says.
+    pub(super) holding: Arc<Holding>,
 }
 
 pub(super) struct State {
@@ -121,6 +123,11 @@ pub(super) struct State {
 }
 
 impl State {
+    /// What the worker holds of the session's agent's line, if it has an agent.
+    pub(super) fn holding(&self, session_id: &SessionId) -> Option<Arc<Holding>> {
+        self.agents.lock().get(session_id).map(|agent| agent.holding.clone())
+    }
+
     /// The session's agent, unless its process has gone. Its entry can outlast the process by a
     /// while, because its last output is still on the way to the hub.
     pub(super) fn live_agent(&self, session_id: &SessionId) -> Option<Arc<dyn AgentProcess>> {
@@ -357,20 +364,7 @@ pub(super) async fn handle(
             let pages = crate::files::pages(&given, Path::new(&path), &commit, &file, page_lines, &pages).await?;
             Ok(WorkerResponse::FilePages(pages))
         }
-        WorkerRequest::AgentControl(request) => {
-            let Some(agent) = state.live_agent(&request.session_id) else {
-                return Ok(WorkerResponse::AgentNotRunning);
-            };
-            if !request.control.allowed(&agent.capabilities()) {
-                return Err(ApiError::new(ErrorCode::Unsupported, "the run does not offer this control"));
-            }
-            match agent.control(&request.control).await {
-                Ok(()) => Ok(WorkerResponse::Ok),
-                Err(_) if agent.is_gone() => Ok(WorkerResponse::AgentNotRunning),
-                Err(agents::AgentError::AfterTheTurn) => Ok(WorkerResponse::AfterTheTurn),
-                Err(e) => Err(e.into()),
-            }
-        }
+        WorkerRequest::AgentControl(request) => control_agent(state, request).await,
         WorkerRequest::AgentStart(spec) => start_agent(state, forwarders, spec).await,
         WorkerRequest::AgentStop(AgentStop { session_id }) => stop_agent(state, &session_id).await,
         WorkerRequest::TitleFor(TitleFor { agent, prompt, images, login }) => {
@@ -381,17 +375,4 @@ pub(super) async fn handle(
             Ok(WorkerResponse::ToolsServing(ToolsServing { port: state.tools.serve(port).await? }))
         }
     }
-}
-
-/// Those whose process hasn't gone, which is every one whose session a hub connecting again can carry on with.
-fn running_agents(state: &State) -> WorkerResponse {
-    let agents = state.agents.lock();
-    let running = agents.iter().filter(|(_, agent)| !agent.process.is_gone());
-    let listed = |(session_id, agent): (&SessionId, &RunningAgent)| protocol::worker::RunningAgent {
-        session_id: session_id.clone(),
-        run: agent.run,
-        capabilities: Box::new(agent.process.capabilities()),
-    };
-    let agents = running.map(listed);
-    WorkerResponse::RunningAgents(RunningAgentsReply { agents: agents.collect() })
 }

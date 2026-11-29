@@ -4,6 +4,7 @@ mod after_the_turn;
 mod compact;
 mod delivery;
 mod launch;
+mod taking_up;
 #[cfg(test)]
 mod tests;
 
