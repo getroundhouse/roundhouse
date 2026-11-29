@@ -11,6 +11,8 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSData, NSSize, NSString};
 
+use std::path::Path;
+
 use gpui_kit::App;
 
 use super::super::entries::{Choice, Entry, Heard, Reading};
@@ -79,8 +81,9 @@ pub(in super::super) struct Item {
 
 impl Item {
     /// Puts the item in the menu bar, which tells `heard` of its menu opening and of each entry chosen. `None` off the
-    /// main thread, where `AppKit` can't be used, which the app's views never are.
-    pub(in super::super) fn add(heard: flume::Sender<Heard>) -> Option<Self> {
+    /// main thread, where `AppKit` can't be used, which the app's views never are. macOS finds a copy of the app that's
+    /// running itself, so the item needs no name for its hub's data directory.
+    pub(in super::super) fn add(heard: flume::Sender<Heard>, _data_dir: &Path) -> Option<Self> {
         let main = MainThreadMarker::new()?;
         let item = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
         let name = NSString::from_str("Roundhouse");
@@ -155,6 +158,12 @@ fn titled(title: &str, action: Option<Sel>, main: MainThreadMarker) -> Retained<
     let (title, no_key) = (NSString::from_str(title), NSString::from_str(""));
     // SAFETY: `action` is `choose:`, which the listener the entry is given answers, taking the entry, or none.
     unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(main), &title, action, &no_key) }
+}
+
+/// `false`, since macOS opens no second copy of an app that's running, and has the one that runs bring its window
+/// back, as `on_reopen` hears.
+pub(crate) fn bring_back_running(_data_dir: &Path) -> bool {
+    false
 }
 
 /// How the window leaves for the menu bar and comes back, which `AppKit` does by hiding the app as a whole, on the
