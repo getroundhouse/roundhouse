@@ -117,8 +117,9 @@ fn a_choice_is_found_again_from_the_entry_that_carries_it() {
     for choice in [Choice::Open, Choice::Start, Choice::Stop, Choice::Restart, Choice::Update, Choice::Quit] {
         assert_eq!(Choice::from_tag(choice.tag()), Some(choice));
     }
+    assert_eq!(Choice::from_tag(0), None);
     assert_eq!(Choice::from_tag(-1), None);
-    assert_eq!(Choice::from_tag(6), None);
+    assert_eq!(Choice::from_tag(7), None);
 }
 
 /// A release keeps running in the menu bar until someone turns it off, and a build from a checkout doesn't until they

@@ -73,15 +73,17 @@ objc2-foundation.workspace = true
 objc2-user-notifications.workspace = true
 
 # Whether the mouse's left button is down, which GPUI doesn't say of a move over the window's frame, a window
-# button's command, for a screen reader, which presses it without the pointer, and where a window Windows has snapped
-# or minimized is, which GPUI gets wrong.
+# button's command, for a screen reader, which presses it without the pointer, where a window Windows has snapped
+# or minimized is, which GPUI gets wrong, and the app's item in the system tray, which GPUI has no way to make.
 [target.'cfg(target_os = "windows")'.dependencies]
 raw-window-handle.workspace = true
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

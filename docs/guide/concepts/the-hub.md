@@ -25,9 +25,11 @@ The local hub starts by itself when the app, or the command line, needs it. The 
 
 ## In the menu bar
 
-On a Mac, Roundhouse keeps running in the menu bar, so you can see the hub with the window closed. Closing the window, `Cmd-Q` or Quit Roundhouse leaves it there, out of the Dock, and its item's Quit Roundhouse quits it for good. **Keep running in the menu bar**, in [Settings](../reference/settings.md#general), turns this off, so closing the window and quitting quit. A build you run from a checkout of Roundhouse's code has it off until you turn it on. Windows and Linux have no item yet, so there they quit.
+On a Mac, Roundhouse keeps running in the menu bar, so you can see the hub with the window closed. Closing the window, `Cmd-Q` or Quit Roundhouse leaves it there, out of the Dock, and its item's Quit Roundhouse quits it for good. **Keep running in the menu bar**, in [Settings](../reference/settings.md#general), turns this off, so closing the window and quitting quit. A build you run from a checkout of Roundhouse's code has it off until you turn it on.
 
-The item's menu says whether this Mac's hub is running, its version, how many agents are at work and how many other clients are connected, with Open Roundhouse, which brings the window back as you left it. What else it offers depends on who manages the hub:
+On Windows, Roundhouse keeps running in the system tray instead, with the app's icon, and the setting is **Keep running in the system tray**. Closing the window, `Ctrl-Q` or Quit Roundhouse takes the window off the taskbar. Click the icon to bring the window back, and right-click it for its menu. Linux has no item yet, so there closing the window and quitting quit.
+
+The item's menu says whether this computer's hub is running, its version, how many agents are at work and how many other clients are connected, with Open Roundhouse, which brings the window back as you left it. What else it offers depends on who manages the hub:
 
 - **The hub the app started:** Stop Hub, which asks first if agents are at work, and Restart Hub, which stops none. Once stopped, the hub stays stopped, and the app starts no other, until you start it again. The workspace you had open stays on screen, with a strip along the top of the window that says the hub is stopped. Click Start there, Start the hub in the hub switcher's menu, or Start Hub in the item. Quit Roundhouse asks whether to leave the hub running or stop it too.
 - **A hub [installed as a service](../reference/command-line.md):** Update Hub when it has found a newer release, as the card in the sidebar offers, and Start Hub once someone has stopped it. The app starts no hub in its place, and shows it stopped as it does its own, with Start along the top of the window.

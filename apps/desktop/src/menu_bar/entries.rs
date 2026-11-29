@@ -8,8 +8,8 @@ use crate::names::THIS_MACHINE;
 /// chosen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(
-    not(any(target_os = "macos", test, feature = "testing")),
-    expect(dead_code, reason = "only a Mac's item, or a test, tells of what's done with it")
+    not(any(target_os = "macos", target_os = "windows", test, feature = "testing")),
+    expect(dead_code, reason = "only a Mac's or Windows' item, or a test, tells of what's done with it")
 )]
 pub(crate) enum Heard {
     Opening,
@@ -34,27 +34,36 @@ pub enum Choice {
     Quit,
 }
 
-/// Only a Mac's item carries a choice by its number, which is built for tests everywhere.
-#[cfg(any(target_os = "macos", test))]
+/// Only a Mac's and Windows' items carry a choice by its number, which is built for tests everywhere.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 impl Choice {
     const ALL: [Self; 6] = [Self::Open, Self::Start, Self::Stop, Self::Restart, Self::Update, Self::Quit];
 
-    /// The number the menu's entry carries, which says which it is when it's chosen.
+    /// The number the menu's entry carries, which says which it is when it's chosen. None is `0`, which Windows says
+    /// when its menu closes with nothing chosen, and which an entry carries until it's given another.
     pub(super) fn tag(self) -> isize {
         match self {
-            Self::Open => 0,
-            Self::Start => 1,
-            Self::Stop => 2,
-            Self::Restart => 3,
-            Self::Update => 4,
-            Self::Quit => 5,
+            Self::Open => 1,
+            Self::Start => 2,
+            Self::Stop => 3,
+            Self::Restart => 4,
+            Self::Update => 5,
+            Self::Quit => 6,
         }
     }
 
-    /// The choice an entry carrying `tag` stands for, or `None` for one that isn't any.
+    /// The choice an entry carrying `tag` stands for, or `None` for one that isn't any, such as `0`.
     pub(super) fn from_tag(tag: isize) -> Option<Self> {
         Self::ALL.into_iter().find(|choice| choice.tag() == tag)
     }
+}
+
+/// Whether this machine's hub's status, which the menu reads as it opens, has been read yet, so an item whose menu
+/// can't change once it's open, as Windows' can't, opens it once there's something to show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reading {
+    Underway,
+    Done,
 }
 
 /// One line of the menu.

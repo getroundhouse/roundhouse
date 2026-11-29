@@ -4,7 +4,7 @@
 use gpui_kit::{App, BorrowAppContext as _, Global};
 use protocol::client::HubStatus;
 
-use super::entries::{Entry, Heard};
+use super::entries::{Entry, Heard, Reading};
 use super::{choosing, system};
 use crate::settings;
 
@@ -30,15 +30,25 @@ struct MenuBar {
     /// Whether the app keeps running in the menu bar, as the setting says.
     kept: bool,
     item: Option<system::Item>,
+    /// How the window leaves for the menu bar and comes back, which the item does for it.
+    hiding: system::Hiding,
     /// Whether the window has gone to the menu bar.
     away: bool,
-    /// This machine's hub's status, as last read for the item, which it shows only while the app is connected to it.
-    status: Option<HubStatus>,
+    status: Status,
     /// What the item last showed.
     shown: Vec<Entry>,
 }
 
 impl Global for MenuBar {}
+
+/// This machine's hub's status, which the item's menu reads as it opens, and shows only while the app is connected to
+/// the hub.
+enum Status {
+    /// Being read, as the menu opens.
+    Reading,
+    /// As last read: `None` before the menu first opens, and where there was no hub to read it from.
+    Read(Option<HubStatus>),
+}
 
 /// Gives the app, which is `build`, its place in the menu bar, where the system has one for its item, which follows
 /// the setting.
@@ -52,8 +62,10 @@ pub(crate) fn start(build: protocol::Build, cx: &mut App) {
 /// `build` while it says nothing, putting an item there if `adds_item`, and hear what's done with the item.
 fn start_with(adds_item: bool, build: protocol::Build, cx: &mut App) {
     let (heard, hearing) = flume::unbounded();
+    let hiding = system::Hiding::of(cx);
+    let status = Status::Read(None);
     let bar =
-        MenuBar { heard, adds_item, build, kept: false, item: None, away: false, status: None, shown: Vec::new() };
+        MenuBar { heard, adds_item, build, kept: false, item: None, hiding, away: false, status, shown: Vec::new() };
     cx.set_global(bar);
     follow_the_setting(cx);
     settings::observe_in_app(cx, follow_the_setting).detach();
@@ -103,7 +115,7 @@ pub(crate) fn closing(cx: &App) -> Closing {
 pub(crate) fn leave(cx: &mut App) {
     let Some(bar) = cx.try_global::<MenuBar>() else { return };
     if bar.item.is_some() {
-        system::leave_the_dock();
+        bar.hiding.leave(cx);
     }
     cx.update_global::<MenuBar, _>(|bar, _| bar.away = true);
 }
@@ -111,8 +123,8 @@ pub(crate) fn leave(cx: &mut App) {
 /// Brings the window back from the menu bar, or to the front, as Open Roundhouse does, and before the app asks
 /// something over it.
 pub(crate) fn come_back(cx: &mut App) {
-    if cx.try_global::<MenuBar>().is_some_and(|bar| bar.item.is_some()) {
-        system::join_the_dock();
+    if let Some(bar) = cx.try_global::<MenuBar>().filter(|bar| bar.item.is_some()) {
+        bar.hiding.come_back(cx);
     }
     if cx.has_global::<MenuBar>() {
         cx.update_global::<MenuBar, _>(|bar, _| bar.away = false);
@@ -120,12 +132,25 @@ pub(crate) fn come_back(cx: &mut App) {
     cx.activate(true);
 }
 
-/// This machine's hub's status, as last read for the item.
+/// This machine's hub's status, as last read for the item, and not while it's being read again.
 pub(super) fn status(cx: &App) -> Option<&HubStatus> {
-    cx.try_global::<MenuBar>().and_then(|bar| bar.status.as_ref())
+    match &cx.try_global::<MenuBar>()?.status {
+        Status::Read(status) => status.as_ref(),
+        Status::Reading => None,
+    }
 }
 
-pub(super) fn set_status(status: Option<HubStatus>, cx: &mut App) {
+/// Has the item's menu read this machine's hub's status again, dropping what it read before.
+pub(super) fn reading(cx: &mut App) {
+    set_status(Status::Reading, cx);
+}
+
+/// Has the item's menu show `status`, as it has just been read.
+pub(super) fn read(status: Option<HubStatus>, cx: &mut App) {
+    set_status(Status::Read(status), cx);
+}
+
+fn set_status(status: Status, cx: &mut App) {
     if cx.has_global::<MenuBar>() {
         cx.update_global::<MenuBar, _>(|bar, _| bar.status = status);
     }
@@ -138,7 +163,11 @@ pub(super) fn show(entries: Vec<Entry>, cx: &mut App) {
     }
     cx.update_global::<MenuBar, _>(|bar, _| {
         if let Some(item) = &bar.item {
-            item.show(&entries);
+            let reading = match bar.status {
+                Status::Reading => Reading::Underway,
+                Status::Read(_) => Reading::Done,
+            };
+            item.show(&entries, reading);
         }
         bar.shown = entries;
     });
