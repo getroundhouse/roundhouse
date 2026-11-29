@@ -42,6 +42,8 @@ pub(super) struct Line {
     preview: Option<Preview>,
     /// Whether what the call opens to shows what came back, so a failure's whole text isn't added under its line.
     shows_output: bool,
+    /// Whether clicking the line opens a block of its own (a failure with output still opens under `drawn`).
+    opens: bool,
     /// A button at the line's far end, which always shows, so the way it offers is seen before the pointer finds it.
     action: Option<AnyElement>,
     /// What a long press on the line copies under touch, when it isn't the title: what the call acted on, such as its
@@ -81,6 +83,7 @@ impl Line {
             parts: Vec::new(),
             preview: None,
             shows_output: false,
+            opens: true,
             action: None,
             copies: None,
         }
@@ -95,6 +98,13 @@ impl Line {
     /// Says whether what the call opens to shows what came back, failures included.
     pub(super) fn shows_output(mut self, shows: bool) -> Self {
         self.shows_output = shows;
+        self
+    }
+
+    /// Says whether the call has a block of its own to open. When false and there is no failure output to expand,
+    /// `drawn` renders the line still so it shows no hover chevron or empty frame.
+    pub(super) fn opens(mut self, opens: bool) -> Self {
+        self.opens = opens;
         self
     }
 
@@ -141,9 +151,21 @@ impl Line {
     /// pointer.
     pub(super) fn still(mut self, id: ElementId, label: String, line_text: &LineText, cx: &App) -> AnyElement {
         let frame = frame().id(id).role(Role::Label).aria_label(label);
-        let (lead, title) = (still_icon(self.icon, cx), self.title.clone());
+        let title = find::marked(self.title.clone(), &self.title_marks, &[], None);
+        let lead = still_icon(self.icon, cx);
         let copies = self.copies.take().unwrap_or_else(|| self.title.clone());
         self.fill(frame, lead, title, line_text, cx).test_support().copied_by_a_long_press(copies, cx)
+    }
+
+    /// What assistive apps read for a line that doesn't open: its title followed by any quiet notes on it.
+    fn still_label(&self) -> String {
+        let mut parts = vec![self.title.as_ref()];
+        for part in &self.parts {
+            if let Part::Note(note) = part {
+                parts.push(note.as_ref());
+            }
+        }
+        parts.join(", ")
     }
 
     /// `frame`, holding what every line does after `lead`: the title, which takes at most most of the line, then the
@@ -275,15 +297,21 @@ pub(super) fn drawn(
 ) -> AnyElement {
     let failed = answer.and_then(Answer::failure);
     // The line under a failed call has room for the start of what went wrong, so opened, the call shows all of it.
-    let whole =
-        failed.map(|failed| failed.output).filter(|text| toggle.open && !line.shows_output && !text.trim().is_empty());
-    let whole = whole.map(|text| {
+    let whole_text = failed.map(|failed| failed.output).filter(|text| !line.shows_output && !text.trim().is_empty());
+    let can_open = line.opens || whole_text.is_some();
+    let whole = whole_text.filter(|_| toggle.open).map(|text| {
         let output = block::output(toggle, Text::Error, text, look::colors(cx).text_muted, cx);
         block::frame(cx).child(output)
     });
-    let opened = if toggle.open { opened() } else { None };
+    let opened = if toggle.open && can_open { opened() } else { None };
+    let head = if can_open {
+        line.render(toggle, cx)
+    } else {
+        let label = line.still_label();
+        line.still(toggle.key.element("call"), label, &toggle.shared.line_text, cx)
+    };
     v_flex()
-        .child(line.render(toggle, cx))
+        .child(head)
         .when_some(failed, |d, failed| d.child(failure(&failed, cx)))
         .when_some(answer.and_then(denied), |d, denied| d.child(denial(denied, toggle, cx)))
         .children(whole)

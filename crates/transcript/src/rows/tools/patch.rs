@@ -31,7 +31,8 @@ pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, cx: 
             .part(Part::Counts(files.iter().map(|file| diff::counts(&file.sections)).sum()))
             .part(Part::Note(names(&files).into()))
             .copies(files.iter().map(|file| file.path).collect::<Vec<_>>().join("\n")),
-    };
+    }
+    .opens(!files.is_empty());
     let opened = || {
         let parts = files.iter().enumerate().flat_map(|(i, file)| {
             let label = block::found_label(toggle, Text::nth(Text::FoundPath, i), &file.label(), cx).into_any_element();

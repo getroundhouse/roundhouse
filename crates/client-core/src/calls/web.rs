@@ -1,6 +1,5 @@
-//! Reading the web: fetching a page to ask something of it, and searching. Claude answers a fetch with what a model
-//! made of the page, and a search with the pages it found, as JSON on a `Links:` line, and then what it made of them.
-//! A typed search says the pages it found apart from what it made of them, or, as Antigravity's does, says only words.
+//! Reading the web: fetching a page to ask something of it, and searching. A typed search says the pages it found
+//! apart from what it made of them, says only words, or completes without sharing its results.
 
 use protocol::capability::calls::CallOutput;
 
@@ -42,10 +41,12 @@ pub struct Link {
 /// What a web search sent back.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Results<'a> {
-    /// The pages it found, as Claude's search says them, and what was made of them.
+    /// The pages it found and what was made of them.
     Pages { links: Vec<Link>, findings: &'a str },
-    /// What it found, in words alone, as Antigravity's search says it, which can name pages among them.
+    /// What it found, in words alone, which can name pages among them.
     Words(&'a str),
+    /// The search completed without sharing its results.
+    Unavailable,
 }
 
 impl<'a> Results<'a> {
@@ -56,7 +57,7 @@ impl<'a> Results<'a> {
                 links: results.iter().map(|page| Link { title: page.title.clone(), url: page.url.clone() }).collect(),
                 findings: summary.as_deref().map_or("", str::trim),
             },
-            // Words, as Antigravity's search says, or what this build doesn't know.
+            // Words, or no result details at all when the agent omitted them.
             CallOutput::Command(_)
             | CallOutput::Lines(_)
             | CallOutput::Image { .. }
@@ -70,7 +71,10 @@ impl<'a> Results<'a> {
             | CallOutput::Words { .. }
             | CallOutput::Encrypted
             | CallOutput::Backgrounded { .. }
-            | CallOutput::Unknown => Results::Words(text.trim()),
+            | CallOutput::Unknown => {
+                let words = text.trim();
+                if words.is_empty() { Results::Unavailable } else { Results::Words(words) }
+            }
         }
     }
 
@@ -78,7 +82,7 @@ impl<'a> Results<'a> {
     pub fn links(&self) -> &[Link] {
         match self {
             Results::Pages { links, .. } => links,
-            Results::Words(_) => &[],
+            Results::Words(_) | Results::Unavailable => &[],
         }
     }
 
@@ -87,16 +91,25 @@ impl<'a> Results<'a> {
         match self {
             Results::Pages { findings, .. } => findings,
             Results::Words(words) => words,
+            Results::Unavailable => "",
         }
     }
 
-    /// How many pages it found, in a few words, where it says which.
+    /// Whether there are neither pages nor words to show when the call is opened.
+    pub fn is_empty(&self) -> bool {
+        self.links().is_empty() && self.findings().is_empty()
+    }
+
+    /// How many pages it found, in a few words, or that the agent didn't share its results.
     pub fn summary(&self) -> Option<String> {
-        let Results::Pages { links, .. } = self else { return None };
-        Some(match links.len() {
-            0 => "Nothing found".to_string(),
-            n => count(n, "result", "results"),
-        })
+        match self {
+            Results::Pages { links, .. } => Some(match links.len() {
+                0 => "Nothing found".to_string(),
+                n => count(n, "result", "results"),
+            }),
+            Results::Words(_) => None,
+            Results::Unavailable => Some("Results not available".to_string()),
+        }
     }
 }
 
@@ -129,12 +142,23 @@ mod tests {
         found(&nothing, &Results::Pages { links: Vec::new(), findings: "" }, Some("Nothing found"));
     }
 
-    /// Antigravity's search says what it found in words alone, which may name pages, so it says nothing of how many.
+    /// A search that says what it found in words alone may name pages, so it says nothing of how many.
     #[test]
     fn a_web_search_said_in_words_says_no_count() {
         let words = CallOutput::Words { text: "Signals show stop, caution or clear.\n".into() };
 
         found(&words, &Results::Words("Signals show stop, caution or clear."), None);
+    }
+
+    /// A search that completed without sharing any pages or words says its results aren't available.
+    #[test]
+    fn a_web_search_without_result_details_says_results_not_available() {
+        let empty = CallOutput::Words { text: "  \n".into() };
+        found(&empty, &Results::Unavailable, Some("Results not available"));
+        assert!(Results::of("", &empty).is_empty());
+
+        let encrypted = CallOutput::Encrypted;
+        found(&encrypted, &Results::Unavailable, Some("Results not available"));
     }
 
     #[test]

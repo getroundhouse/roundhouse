@@ -75,11 +75,13 @@ impl Searched {
         }
     }
 
-    /// What came back: the pages it found, or opened, with what each said.
+    /// What came back: the pages it found, or empty words when Codex omitted `results` so the client doesn't mistake
+    /// omitted results for zero matches.
     pub(super) fn output(self) -> CallOutput {
-        let results = self
-            .results
-            .unwrap_or_default()
+        let Some(found) = self.results else {
+            return CallOutput::Words { text: String::new() };
+        };
+        let results = found
             .into_iter()
             .map(|found| WebResult { title: found.title, url: found.url, snippet: found.snippet })
             .collect();

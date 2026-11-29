@@ -40,6 +40,7 @@ pub(super) fn draw(
         line = line.action(open);
     }
     let output = output(answer);
+    let line = line.opens(message.is_some() || output.is_some());
     let opened = || {
         // In the order they're shown, since a call nested in another's row has its texts placed in the order they're
         // made.

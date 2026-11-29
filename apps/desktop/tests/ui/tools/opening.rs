@@ -3,12 +3,15 @@
 use crate::support::{FakeHub, Stack, Ui};
 use client_core::fake_hub::World;
 use client_core::fake_hub::events::{
-    self, advice_failed, advised, advised_encrypted, finished_turn, first_turn, text, typed_call, user_prompt,
+    self, advice_failed, advised, advised_encrypted, failed, finished_turn, first_turn, text, typed_call, typed_result,
+    user_prompt,
 };
 use gpui_kit::test::ElementSnapshot;
 use gpui_kit::{AppContext as _, ElementId, Pixels, TestAppContext, px};
 use image::ImageFormat;
-use protocol::capability::calls::Call;
+use protocol::capability::calls::call::WebSearch;
+use protocol::capability::calls::output::WebResult;
+use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::EventBody;
 use protocol::model::SessionStatus;
 use std::io::Cursor;
@@ -217,6 +220,67 @@ fn a_call_to_the_advisor_opens_to_its_advice_or_a_line_saying_why_there_is_none(
         assert_eq!(shown(&mut ui), parts.map(|shows| usize::from(Some(shows) == part)), "{case}, of {parts:?}");
         ui.click_labelled(ADVISOR_LINE, at);
     }
+}
+
+/// A web search with no pages or prose says why on its line and stays non-expandable with no empty box, whereas one
+/// with results, prose, or a failure opens to them.
+#[gpui_kit::test]
+fn a_web_search_without_details_stays_still_and_shows_no_empty_frame(cx: &mut TestAppContext) {
+    let search = |id: &str, query: &str| {
+        typed_call(
+            &format!("msg-{id}"),
+            id,
+            Call::WebSearch(WebSearch { query: query.into(), only_domains: Vec::new(), not_domains: Vec::new() }),
+        )
+    };
+    let page =
+        WebResult { title: "Cargo workspaces".into(), url: "https://doc.rust-lang.org/cargo".into(), snippet: None };
+    let (_fake, mut ui) = open_on_a_turn(
+        cx,
+        vec![
+            search("ws-1", "omitted query"),
+            typed_result("ws-1", CallOutput::Words { text: String::new() }, false),
+            search("ws-2", "zero matches"),
+            typed_result("ws-2", CallOutput::WebResults { results: Vec::new(), summary: None }, false),
+            search("ws-3", "with pages"),
+            typed_result(
+                "ws-3",
+                CallOutput::WebResults { results: vec![page], summary: Some("Summary.".into()) },
+                false,
+            ),
+            search("ws-4", "prose only"),
+            typed_result("ws-4", CallOutput::Words { text: "Found in words.".into() }, false),
+            search("ws-5", "failed query"),
+            failed("ws-5", "Search backend returned HTTP 503."),
+        ],
+    );
+    let unavailable = ui.labelled("Search the web, Results not available");
+    assert_eq!(unavailable.len(), 1);
+    assert_eq!(unavailable[0].expanded(), None, "unavailable search is still, not expandable");
+    let nothing = ui.labelled("Search the web, Nothing found");
+    assert_eq!(nothing.len(), 1);
+    assert_eq!(nothing[0].expanded(), None, "zero-match search is still, not expandable");
+
+    let expandable: Vec<Option<bool>> = ui.labelled("Search the web").into_iter().map(|el| el.expanded()).collect();
+    assert_eq!(
+        expandable,
+        [Some(false), Some(false), Some(false)],
+        "searches with pages, prose, or error details remain expandable"
+    );
+
+    ui.click_labelled("Search the web", 0);
+    assert_eq!(ui.labelled("Search the web")[0].expanded(), Some(true));
+    assert_eq!(ui.labelled("Cargo workspaces").len(), 1, "opened search renders its page link");
+    assert_eq!(ui.shown("summary/").len(), 1);
+    ui.click_labelled("Search the web", 0);
+
+    ui.click_labelled("Search the web", 1);
+    assert!(ui.labelled("Cargo workspaces").is_empty());
+    assert_eq!(ui.shown("summary/").len(), 1);
+    ui.click_labelled("Search the web", 1);
+
+    ui.click_labelled("Search the web", 2);
+    assert_eq!(ui.shown("error/").len(), 1, "failed search still opens to its full error output");
 }
 
 /// Takes the chat to its end, where the button that jumps there would leave it.
