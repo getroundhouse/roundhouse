@@ -28,14 +28,16 @@ use std::time::Duration;
 #[cfg(test)]
 mod tests;
 
+mod connecting;
 mod daemon;
 pub mod service;
 #[cfg(any(test, feature = "testing"))]
 mod started;
 
+pub use connecting::{ConnectError, Starting, connect, connect_or_start};
+pub use daemon::Daemon;
 #[cfg(test)]
 use daemon::start_hub;
 use daemon::temporary_prefix;
-pub use daemon::{Daemon, Starting, connect, connect_or_start};
 #[cfg(any(test, feature = "testing"))]
 pub use started::StartedHubs;

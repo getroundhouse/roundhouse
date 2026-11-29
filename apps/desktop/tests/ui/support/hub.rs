@@ -2,14 +2,36 @@
 
 #![cfg(test)]
 
+use std::path::Path;
 use std::process::Command;
 
 use client_core::Connection;
 use desktop::app::Linking;
 use gpui_kit::{AppContext as _, ElementId};
 use local_hub::Daemon;
+use local_hub::service::launchd::launch_daemon;
+use local_hub::service::{Definition, Manager, Service};
+use protocol::paths::Paths;
 
 use super::{Stack, Ui, click};
+
+/// What a test's app looks for, in the test's own directory, to tell whether a service is installed to run its hub,
+/// where an app looks where launchd keeps it.
+pub(crate) const SERVICE: &str = "dev.getroundhouse.hub.plist";
+
+/// A launch daemon to run the hub of `paths`, as `roundhouse hub install` writes one, at `at`.
+pub(crate) fn install_a_service(paths: &Paths, at: &Path) -> Definition {
+    let data_dir = &paths.data_dir;
+    let service = Service {
+        user: "ada".to_owned(),
+        program: data_dir.join("service/current/roundhoused"),
+        working_dir: data_dir.clone(),
+        log: paths.log.clone(),
+        environment: vec![(protocol::paths::ENV_HOME, data_dir.to_string_lossy().into_owned())],
+    };
+    std::fs::write(at, launch_daemon(&service)).unwrap();
+    Definition { manager: Manager::Launchd, path: at.to_path_buf() }
+}
 
 impl Stack {
     /// Kills the hub the way a crash would, with no chance to tidy up. Returns the pid it had.
@@ -23,6 +45,21 @@ impl Stack {
     /// changes things. Returns the real one, for the test to start a hub with.
     pub(crate) fn without_a_daemon(&mut self) -> Daemon {
         std::mem::replace(&mut self.hub.daemon, Daemon::in_place("/nonexistent/roundhoused"))
+    }
+
+    /// Has the app find a service installed to run its hub, which nothing has started, as once someone stopped it.
+    pub(crate) fn install_a_stopped_service(&mut self) {
+        let definition = install_a_service(&self.hub.paths, &self.dir.path().join(SERVICE));
+        self.hub.daemon = self.hub.daemon.clone().with_service_defined_at(definition);
+    }
+
+    /// Has the app look for a service in this stack's own directory, where there's none until
+    /// [`install_a_service`] writes one where this says.
+    pub(crate) fn look_for_a_service(&mut self) -> std::path::PathBuf {
+        let at = self.dir.path().join(SERVICE);
+        let definition = Definition { manager: Manager::Launchd, path: at.clone() };
+        self.hub.daemon = self.hub.daemon.clone().with_service_defined_at(definition);
+        at
     }
 }
 

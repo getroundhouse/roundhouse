@@ -6,7 +6,7 @@ use client_core::link::LinkState;
 use gpui_kit::Context;
 use protocol::client::HubStatus;
 
-use super::{AppView, ConnectionFailure, Linking, Unconnected, hub_source, restarts};
+use super::{AppView, ConnectionFailure, Linking, StoppedHub, Unconnected, hub_source, restarts};
 
 impl AppView {
     /// Listens to the link, which tells of each change: how it stands, a new connection, the records, or an error.
@@ -131,7 +131,7 @@ fn shown(state: LinkState<Unconnected>) -> Option<Linking> {
         | LinkState::Stopped(unconnected) => Some(match unconnected {
             Unconnected::Failed(failure) => Linking::Failed(failure),
             Unconnected::AcrossABreak(status) => Linking::AcrossABreak(status),
-            Unconnected::Stopped => Linking::Stopped,
+            Unconnected::Stopped(stopped) => Linking::Stopped(stopped),
         }),
     }
 }
@@ -140,17 +140,21 @@ fn shown(state: LinkState<Unconnected>) -> Option<Linking> {
 /// or was stopped from the app, which waits for a person to start it. A paired hub's failure says nothing of this
 /// computer's hub, and a connection that went is tried again by itself.
 fn failed_to_start(state: &LinkState<Unconnected>) -> bool {
-    matches!(state, LinkState::Stopped(Unconnected::Failed(ConnectionFailure::Local(_)) | Unconnected::Stopped))
+    matches!(
+        state,
+        LinkState::Stopped(Unconnected::Failed(ConnectionFailure::Local(_)) | Unconnected::Stopped(StoppedHub::Own))
+    )
 }
 
 /// Whether `next` shows as `shown` does, so the panes needn't be told again.
 fn same(shown: &Linking, next: &Linking) -> bool {
     match (shown, next) {
-        (Linking::Connecting, Linking::Connecting) | (Linking::Stopped, Linking::Stopped) => true,
+        (Linking::Connecting, Linking::Connecting) => true,
         (Linking::Failed(was), Linking::Failed(is)) => was == is,
         (Linking::AcrossABreak(was), Linking::AcrossABreak(is)) => was == is,
+        (Linking::Stopped(was), Linking::Stopped(is)) => was == is,
         (
-            Linking::Connecting | Linking::Ready | Linking::Failed(_) | Linking::AcrossABreak(_) | Linking::Stopped,
+            Linking::Connecting | Linking::Ready | Linking::Failed(_) | Linking::AcrossABreak(_) | Linking::Stopped(_),
             _,
         ) => false,
     }
@@ -159,6 +163,7 @@ fn same(shown: &Linking, next: &Linking) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use local_hub::service::Manager;
 
     /// A hub tried again by itself, and one caught up on, keep showing what they did, and a try that was asked for shows
     /// Connecting.
@@ -172,6 +177,10 @@ mod tests {
         assert!(failed(shown(LinkState::Waiting(unreachable()))), "waiting to");
         assert!(failed(shown(LinkState::Stopped(unreachable()))), "stopped");
         assert!(matches!(shown(LinkState::Connecting(None)), Some(Linking::Connecting)), "asked to try");
+        let stopped = Unconnected::Stopped(StoppedHub::Service(Manager::Launchd));
+        let shown_stopped =
+            matches!(shown(LinkState::Waiting(stopped)), Some(Linking::Stopped(StoppedHub::Service(Manager::Launchd))));
+        assert!(shown_stopped, "a stopped service, waiting to try again");
     }
 
     /// Only then does the app's update go by the app's own release alone.
@@ -185,5 +194,20 @@ mod tests {
         assert!(!failed_to_start(&LinkState::Connecting(Some(local()))), "trying again");
         assert!(!failed_to_start(&LinkState::Stopped(paired())), "a paired hub");
         assert!(!failed_to_start(&LinkState::Stopped(Unconnected::Failed(ConnectionFailure::Revoked))), "a paired hub");
+        assert!(failed_to_start(&LinkState::Stopped(Unconnected::Stopped(StoppedHub::Own))), "stopped from the app");
+        let stopped = Unconnected::Stopped(StoppedHub::Service(Manager::Launchd));
+        assert!(!failed_to_start(&LinkState::Waiting(stopped)), "a stopped service, which is someone's to start");
+    }
+
+    /// A stopped service tried again and found stopped again shows as it did, so the panes aren't told again that the
+    /// hub went, every time it's tried. Stopped another way, it's told.
+    #[test]
+    fn a_hub_found_stopped_again_shows_as_it_did() {
+        let service = || Linking::Stopped(StoppedHub::Service(Manager::Launchd));
+
+        assert!(same(&service(), &service()));
+        assert!(same(&Linking::Stopped(StoppedHub::Own), &Linking::Stopped(StoppedHub::Own)));
+        assert!(!same(&service(), &Linking::Stopped(StoppedHub::Own)));
+        assert!(!same(&Linking::Ready, &service()));
     }
 }

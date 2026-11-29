@@ -1,4 +1,4 @@
-use super::failure::ConnectionFailure;
+use super::failure::{ConnectionFailure, StoppedHub};
 use super::selection::Selection;
 use super::{home, hub_source, keeping_workers, menu_button, notifying, quitting, restarts, settings};
 use crate::busy::Busy;
@@ -39,8 +39,9 @@ pub enum Linking {
     Failed(ConnectionFailure),
     /// A hub is running, and there's a real protocol break between it and this app.
     AcrossABreak(HubStatus),
-    /// Someone stopped this machine's hub from the app, which starts none until they start it again.
-    Stopped,
+    /// This machine's hub is stopped, and the app starts none in its place until someone starts it, as `StoppedHub`
+    /// says whose it is.
+    Stopped(StoppedHub),
 }
 
 pub struct AppView {
@@ -130,6 +131,8 @@ pub struct AppView {
     /// The chat to show once its workspace's pane is made, as when a notification for a workspace with no pane yet is
     /// clicked, so the pane shows it from the start rather than reading another first.
     pub(super) chat_to_show: Option<(WorkspaceId, SessionId)>,
+    /// Having the stopped service started, as Start asks, until its hub listens, so Start can't be pressed twice.
+    pub(super) starting_service: Option<Task<()>>,
 }
 
 impl AppView {
@@ -190,6 +193,7 @@ impl AppView {
             menus_say: None,
             telling: notifying::Telling::default(),
             chat_to_show: None,
+            starting_service: None,
         };
         quitting::wait_for(&this.linked, cx);
         this.follow_link(cx);

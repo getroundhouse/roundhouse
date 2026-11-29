@@ -1,7 +1,9 @@
 use super::entries::{Hub, Managed, Paired, ServiceUpdate, ThisMac, entries};
 use super::keeping::kept;
 use super::{Choice, Entry};
+use crate::app::StoppedHub;
 use crate::names::THIS_MACHINE;
+use local_hub::service::Manager;
 
 fn says(text: &str) -> Entry {
     Entry::Says(text.to_string())
@@ -63,12 +65,20 @@ fn what_the_item_offers_depends_on_who_manages_the_hub() {
     }
 }
 
-/// A hub that isn't running has only how it stands, and Start where the app can start it: one it stopped, and one
-/// that failed to start.
+/// A hub that isn't running has only how it stands, and Start where the app can start it: one it stopped, one that
+/// failed to start, and a service's that its manager starts for whoever asks, which launchd does and systemd doesn't.
 #[test]
 fn a_hub_that_isnt_running_says_so_and_the_app_s_own_can_be_started() {
     let cases = [
-        (ThisMac::Stopped, vec![state("Stopped"), does(Choice::Start, "Start Hub")]),
+        (ThisMac::Stopped(StoppedHub::Own), vec![state("Stopped"), does(Choice::Start, "Start Hub")]),
+        (
+            ThisMac::Stopped(StoppedHub::Service(Manager::Launchd)),
+            vec![state("Stopped"), says("Installed as a service"), does(Choice::Start, "Start Hub")],
+        ),
+        (
+            ThisMac::Stopped(StoppedHub::Service(Manager::Systemd)),
+            vec![state("Stopped"), says("Installed as a service")],
+        ),
         (ThisMac::NotRunning, vec![state("Not running"), does(Choice::Start, "Start Hub")]),
         (ThisMac::Connecting, vec![state("Connecting…")]),
         (ThisMac::Unread, vec![state("Running")]),
@@ -89,7 +99,7 @@ fn a_paired_hub_the_window_shows_is_under_this_mac_s() {
     let offline = Paired { state: "Offline", version: None, agents: 0, ..connected.clone() };
 
     let shown = entries(&running(Managed::ByHand), Some(&connected));
-    let unreached = entries(&ThisMac::Stopped, Some(&offline));
+    let unreached = entries(&ThisMac::Stopped(StoppedHub::Own), Some(&offline));
 
     let paired = [Entry::Line, says("studio: Connected"), says("Version 0.1.390"), says("1 agent at work")];
     let want: Vec<Entry> =

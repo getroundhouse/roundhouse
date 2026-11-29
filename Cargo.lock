@@ -6520,10 +6520,12 @@ dependencies = [
  "libc",
  "logging",
  "parking_lot",
+ "plist",
  "private-files",
  "process",
  "protocol",
  "tempfile",
+ "thiserror 2.0.21",
  "waiting",
 ]
 

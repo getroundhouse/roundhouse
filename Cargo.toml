@@ -299,6 +299,9 @@ portable-pty = "0.9.0"
 # Already under GPUI, through `url`. Reads the address of an image the agent's text points to, which can be escaped,
 # and the code GitHub sends the desktop app back with once an app of your own is made.
 percent-encoding = "2.3.2"
+# Already under syntect. Reads the launch daemon `roundhouse hub install` writes, to tell which data directory's hub it
+# runs.
+plist = { version = "1.10.4", default-features = false }
 proptest = "1.12.0"
 # Gradium's Phonon, which speaks a chat's replies on the CPU, as `docs/decisions/phonon-speaks-replies.md` says. `hf` reads
 # the model's tokenizer. Its own downloading, `hub`, stays off, so the model comes through `models`, checked.

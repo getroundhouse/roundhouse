@@ -1,16 +1,18 @@
 //! A hub of another build: one across a real break, an older one the app replaces or finishes an update on by itself,
 //! and one someone runs themselves. Finishing an update by hand is in `restart_now`. Each is a stand-in, as
 //! `tools/stand-ins/stand-in-hub/` describes, since whether the app stops, restarts or keeps a hub shows only on a
-//! process, but for one the sidebar only reads, which is a fake hub.
+//! process, but for one the sidebar only reads, which is a fake hub. Also a service installed to run the hub, stopped,
+//! which the app starts no hub in place of.
 
 #![cfg(test)]
 
+use client_core::Connection;
 use client_core::fake_hub::{self, HubBuild, World};
-use desktop::app::{Agents, BuildLine, Linking, Quitting, Updating};
+use desktop::app::{Agents, BuildLine, Linking, Quitting, StoppedHub, Updating};
 use desktop::menu_bar::{Choice, Entry};
 use gpui_kit::TestAppContext;
 
-use crate::support::{Stack, StandInHub, Ui, open_on_the_world};
+use crate::support::{Stack, StandInHub, Ui, install_a_service, open_on_the_world};
 
 #[gpui_kit::test]
 fn a_hub_across_a_real_break_is_explained_and_can_be_restarted(cx: &mut TestAppContext) {
@@ -235,6 +237,41 @@ fn the_item_s_quit_leaves_a_hub_started_by_hand_alone(cx: &mut TestAppContext) {
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
     assert!(!ui.has("quit-stop-hub") && ui.asked().is_none());
     assert!(other.0.try_wait().unwrap().is_none(), "the hub was stopped");
+}
+
+/// With a service installed to run the hub, and no hub running, as once someone stopped it, the app says so, with
+/// Start, and starts no hub of its own in the service's place.
+#[gpui_kit::test]
+fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: &mut TestAppContext) {
+    let mut stack = Stack::new();
+    stack.install_a_stopped_service();
+
+    let mut ui = Ui::open_without_waiting(cx, &stack);
+
+    ui.wait("the app to see the service stopped", |ui| {
+        matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Service(_)))
+    });
+    assert!(ui.shows_label("start-hub", "Start the hub"));
+    assert!(Connection::connect(&stack.hub.paths.socket, "test").is_err(), "no hub is running");
+}
+
+/// With a workspace open, a service someone stops keeps it on screen under the strip, with Start, and no hub is started
+/// in its place.
+#[gpui_kit::test]
+fn a_service_stopped_under_an_open_workspace_keeps_it_under_the_strip(cx: &mut TestAppContext) {
+    let mut stack = Stack::new();
+    let service = stack.look_for_a_service();
+    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    ui.new_workspace();
+
+    install_a_service(&stack.hub.paths, &service);
+    client_core::stop_hub(&stack.hub.paths.socket).unwrap();
+
+    ui.wait("the app to see the service stopped", |ui| {
+        matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Service(_)))
+    });
+    assert!(ui.has("workspace-title") && ui.has("start-hub-strip") && !ui.has("start-hub"));
+    assert!(Connection::connect(&stack.hub.paths.socket, "test").is_err(), "no hub is running");
 }
 
 #[gpui_kit::test]
