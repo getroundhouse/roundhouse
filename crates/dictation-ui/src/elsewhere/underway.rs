@@ -10,6 +10,8 @@ use gpui_kit::{App, Global, Task};
 use super::held::{Asks, Hold, Key, RIGHT_COMMAND_DICTATES_AFTER};
 use super::inserting::PutBack;
 use super::other_apps::OtherApps;
+use super::placing::Rect;
+use super::strip::{self, Floating, Strip};
 use crate::dictating::{self, Dictating, Heard};
 use crate::source::{self, Recorded};
 use crate::{About, Place};
@@ -37,18 +39,41 @@ enum Underway {
     Listening {
         /// Boxed, as what dictates is, since the two differ so in size, and one is under way at a time.
         recorded: Box<Recorded>,
+        /// Where the field is, which the strip floats by.
+        field: Option<Rect>,
         _timing: Task<()>,
     },
     Dictating(Box<Said>),
 }
 
-/// A recording dictating into another app, with what's gone final of it.
+/// A recording dictating into another app, with what's gone final of it, and the strip that shows it.
 struct Said {
     dictating: Dictating,
     finals: Vec<String>,
     /// Whether the key has been let go of, so what was said goes in once the last of it is final.
     let_go: bool,
+    strip: Option<Floating>,
     _hearing: Task<()>,
+}
+
+impl Said {
+    /// All that's been heard so far, final and live.
+    fn words(&self) -> String {
+        let live = (!self.dictating.live.is_empty()).then_some(self.dictating.live.as_str());
+        self.finals.iter().map(String::as_str).chain(live).collect::<Vec<_>>().join(" ")
+    }
+}
+
+/// Takes what's under way, closing its strip.
+fn take(cx: &mut App) -> Option<Underway> {
+    cx.try_global::<Elsewhere>()?;
+    let mut underway = cx.global_mut::<Elsewhere>().underway.take()?;
+    if let Underway::Dictating(said) = &mut underway
+        && let Some(strip) = said.strip.take()
+    {
+        strip.close(cx);
+    }
+    Some(underway)
 }
 
 /// Has holding the right Command key in other apps dictate into them, or stops it, as the person chooses. Turned on,
@@ -76,11 +101,7 @@ pub fn dictate_elsewhere(on: bool, cx: &mut App) {
 /// Ends whatever holding the key has under way, dropping what was said, as when dictation is turned off or one of the
 /// app's fields starts to dictate.
 pub(crate) fn end(cx: &mut App) {
-    if let Some(elsewhere) = cx.try_global::<Elsewhere>()
-        && elsewhere.underway.is_some()
-    {
-        cx.global_mut::<Elsewhere>().underway = None;
-    }
+    take(cx);
 }
 
 fn pressed(key: Key, cx: &mut App) {
@@ -106,22 +127,25 @@ fn listen(cx: &mut App) {
         cx.background_executor().timer(RIGHT_COMMAND_DICTATES_AFTER).await;
         cx.update(begin);
     });
-    cx.global_mut::<Elsewhere>().underway = Some(Underway::Listening { recorded: Box::new(recorded), _timing: timing });
+    let field = target.field;
+    cx.global_mut::<Elsewhere>().underway =
+        Some(Underway::Listening { recorded: Box::new(recorded), field, _timing: timing });
 }
 
-/// Held alone long enough, it dictates, ending what one of the app's fields was dictating, which a shortcut leaves
-/// alone. The engine hears one recording at a time, so this one is heard once that one is done.
+/// Held alone long enough, it dictates, and the strip shows it. It ends what one of the app's fields was dictating,
+/// which a shortcut leaves alone. The engine hears one recording at a time, so this one is heard once that one is done.
 fn begin(cx: &mut App) {
-    let Some(Underway::Listening { recorded, .. }) = cx.global_mut::<Elsewhere>().underway.take() else { return };
+    let Some(Underway::Listening { recorded, field, .. }) = take(cx) else { return };
     source::end_fields(cx);
     let (dictating, updates) = Dictating::begin(*recorded, Place::OtherApp, cx);
+    let strip = strip::open(field, dictating.recording.levels(), cx);
     let hearing = cx.spawn(async move |cx| {
         while let Ok(update) = updates.recv_async().await {
             cx.update(|cx| heard(update, cx));
         }
         cx.update(ended);
     });
-    let said = Said { dictating, finals: Vec::new(), let_go: false, _hearing: hearing };
+    let said = Said { dictating, finals: Vec::new(), let_go: false, strip, _hearing: hearing };
     cx.global_mut::<Elsewhere>().underway = Some(Underway::Dictating(Box::new(said)));
 }
 
@@ -132,18 +156,24 @@ fn heard(update: dictation::Update, cx: &mut App) {
         // Said to the log as it's heard, and there's nowhere else to say it.
         Some(Heard::Nothing | Heard::Failed(_)) | None => {}
     }
+    if let Some(strip) = said.strip.as_ref().map(Floating::strip) {
+        let words = said.words();
+        strip.update(cx, |strip, cx| strip.show(words, cx));
+    }
 }
 
 /// Let go of before it dictated, it was a tap, and what was heard is dropped. Otherwise what was said goes in once the
 /// last of it is final.
 fn let_go(cx: &mut App) {
-    let elsewhere = cx.global_mut::<Elsewhere>();
-    match elsewhere.underway.as_mut() {
+    match cx.global_mut::<Elsewhere>().underway.as_mut() {
         Some(Underway::Dictating(said)) => {
             said.let_go = true;
             said.dictating.stop();
+            if let Some(strip) = said.strip.as_ref().map(Floating::strip) {
+                strip.update(cx, Strip::settle);
+            }
         }
-        Some(Underway::Listening { .. }) => elsewhere.underway = None,
+        Some(Underway::Listening { .. }) => drop(take(cx)),
         None => {}
     }
 }
@@ -151,20 +181,19 @@ fn let_go(cx: &mut App) {
 /// Another key made it a shortcut, so what this hold heard is dropped, and what was quieted is put back. What an
 /// earlier hold said, still waiting for its last words after it was let go of, goes in as it would have.
 fn cancel(cx: &mut App) {
-    let elsewhere = cx.global_mut::<Elsewhere>();
-    if let Some(Underway::Dictating(said)) = &elsewhere.underway
+    if let Some(Some(Underway::Dictating(said))) = cx.try_global::<Elsewhere>().map(|elsewhere| &elsewhere.underway)
         && said.let_go
     {
         return;
     }
-    if let Some(Underway::Dictating(mut said)) = elsewhere.underway.take() {
+    if let Some(Underway::Dictating(mut said)) = take(cx) {
         said.dictating.cancelled();
     }
 }
 
 /// The last of what was said is final: it goes into the field that has focus now, if the key was let go of.
 fn ended(cx: &mut App) {
-    let Some(Underway::Dictating(said)) = cx.global_mut::<Elsewhere>().underway.take() else { return };
+    let Some(Underway::Dictating(said)) = take(cx) else { return };
     let text = said.finals.join(" ");
     if !said.let_go || text.is_empty() {
         return;

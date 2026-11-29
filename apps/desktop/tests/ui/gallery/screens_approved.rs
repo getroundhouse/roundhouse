@@ -3,11 +3,11 @@ use super::screens::SCREENS;
 use super::{
     approval_chats, background_chats, banner_kinds, bar_kinds, baselines, button_states, cache_screens, call_screens,
     capture, cards, code_lines, colours, compaction_chats, component_screens, context_screens, controls,
-    conversation_chats, corners, dialog_widths, dictation_screens, diff_screens, empty_kinds, failure_chats,
-    failures_in_a_row, field_states, heights, home_screens, icon_sizes, key_kinds, kinds_of_text, lines, list_rows,
-    mark_states, menu_rows, motions, own_turn_chats, proposal_chats, pull_requests, settings_screens, sidebar_screens,
-    small_things, spaces, steps, strengths, subagent_chats, switch_kinds, tab_widths, terminal_screens, toggle_states,
-    tool_screens, tooltips, turn_screens, update_screens, workspace_screens,
+    conversation_chats, corners, dialog_widths, dictation_screens, diff_screens, elsewhere_strip, empty_kinds,
+    failure_chats, failures_in_a_row, field_states, heights, home_screens, icon_sizes, key_kinds, kinds_of_text, lines,
+    list_rows, mark_states, menu_rows, motions, own_turn_chats, proposal_chats, pull_requests, settings_screens,
+    sidebar_screens, small_things, spaces, steps, strengths, subagent_chats, switch_kinds, tab_widths,
+    terminal_screens, toggle_states, tool_screens, tooltips, turn_screens, update_screens, workspace_screens,
 };
 use diff_screens::DIFF_SCREENS;
 use gpui_kit::PlatformTextSystem;
@@ -26,6 +26,13 @@ fn every_state_of_a_pull_request_looks_as_approved() {
 
     problems.extend(DESKTOP.look_at(pull_requests::NAME, pull_requests::SPEC, &picture));
     report(&problems);
+}
+
+#[test]
+fn the_strip_over_another_app_looks_as_approved() {
+    let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
+    let picture = elsewhere_strip::draw(&text_system);
+    report(&DESKTOP.look_at(elsewhere_strip::NAME, elsewhere_strip::SPEC, &picture));
 }
 
 #[test]
@@ -95,6 +102,7 @@ fn every_screen_looks_as_approved() {
         .map(|s| s.name)
         .chain([
             pull_requests::NAME,
+            elsewhere_strip::NAME,
             mark_states::NAME,
             colours::NAME,
             kinds_of_text::NAME,

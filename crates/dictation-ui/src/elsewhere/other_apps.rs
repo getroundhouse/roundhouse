@@ -1,12 +1,15 @@
 //! The keys pressed in other apps, the app in front and its field, by the system's word. The app as it runs goes by
 //! the system's, and a test says itself what the system would, and sees what went in.
 
-use gpui_kit::{App, Global};
+#[cfg(any(test, feature = "testing"))]
+use gpui_kit::WindowId;
+use gpui_kit::{App, Global, Window};
 
 use super::held::Key;
 #[cfg(any(test, feature = "testing"))]
 use super::inserting::{Changes, Held};
 use super::inserting::{Insertion, NotInserted, PutBack};
+use super::placing::{Display, Rect};
 use super::system;
 #[cfg(any(test, feature = "testing"))]
 use crate::InsertedBy;
@@ -15,10 +18,12 @@ use crate::InsertedBy;
 pub const REACHES_OTHER_APPS: bool = cfg!(target_os = "macos");
 
 /// The app whose field has focus, which holding the key dictates into.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Target {
     /// Its name, if the system says.
     pub(crate) app: Option<String>,
+    /// Where its field is, if the system says.
+    pub(crate) field: Option<Rect>,
 }
 
 /// What says what other apps are doing, and puts text into them.
@@ -29,6 +34,11 @@ pub(crate) struct OtherApps {
     pub(crate) watch: fn(&mut App) -> Option<flume::Receiver<Key>>,
     /// The app in front, unless it's this one or its field is for a password.
     pub(crate) target: fn(&App) -> Option<Target>,
+    /// Each display, the main one first, which the strip floats on.
+    pub(crate) displays: fn(&App) -> Vec<Display>,
+    /// Has the strip's window let every click through to what's under it, so a click never makes it the key window,
+    /// and stay while the app is hidden.
+    pub(crate) float_apart: fn(&Window, &mut App),
     pub(crate) insert: fn(&str, &mut App) -> Insertion,
     pub(crate) put_back: fn(PutBack, &mut App),
 }
@@ -37,8 +47,14 @@ impl Global for OtherApps {}
 
 impl OtherApps {
     /// None, which hears no key and reaches no app.
-    const NONE: Self =
-        Self { watch: |_| None, target: |_| None, insert: |_, _| Err(NotInserted::NotHere), put_back: |_, _| {} };
+    const NONE: Self = Self {
+        watch: |_| None,
+        target: |_| None,
+        displays: |_| Vec::new(),
+        float_apart: |_, _| {},
+        insert: |_, _| Err(NotInserted::NotHere),
+        put_back: |_, _| {},
+    };
 
     /// The one the app was given.
     pub(crate) fn of(cx: &App) -> Self {
@@ -52,6 +68,8 @@ pub fn watch_other_apps(cx: &mut App) {
     cx.set_global(OtherApps {
         watch: |_| system::watch(),
         target: |_| system::target(),
+        displays: |_| system::displays(),
+        float_apart: |window, _| system::float_apart(window),
         insert: |text, _| system::insert(text),
         put_back: |put_back, _| system::put_back(put_back),
     });
@@ -72,6 +90,8 @@ struct Faked {
     changes: isize,
     /// How many times what the clipboard held has been put back.
     put_back: usize,
+    /// The windows made to let every click through, and stay while the app is hidden.
+    floating_apart: Vec<WindowId>,
 }
 
 #[cfg(any(test, feature = "testing"))]
@@ -107,6 +127,8 @@ fn faked(cx: &mut App) -> &mut Faked {
                 Some(heard)
             },
             target: |cx| cx.try_global::<Faked>().and_then(|faked| faked.target.clone()),
+            displays: |_| vec![Display { id: 1, bounds: Rect { x: 0., y: 0., width: 1440., height: 900. } }],
+            float_apart: |window, cx| faked(cx).floating_apart.push(window.window_handle().window_id()),
             insert: |text, cx| {
                 let faked = faked(cx);
                 faked.inserted.push(text.to_string());
@@ -132,7 +154,8 @@ fn faked(cx: &mut App) -> &mut Faked {
 /// or a password field has focus.
 #[cfg(any(test, feature = "testing"))]
 pub fn focus_another_app(app: Option<&str>, cx: &mut App) {
-    faked(cx).target = app.map(|app| Target { app: Some(app.to_string()) });
+    let field = Some(Rect { x: 200., y: 300., width: 480., height: 28. });
+    faked(cx).target = app.map(|app| Target { app: Some(app.to_string()), field });
 }
 
 /// Presses the right Command key, alone, in whichever app is in front, or lets go of it.
@@ -190,4 +213,11 @@ pub fn clipboard_put_back(cx: &mut App) -> usize {
 #[cfg(any(test, feature = "testing"))]
 pub fn clipboard_elsewhere(cx: &mut App) -> String {
     faked(cx).clipboard.clone()
+}
+
+/// Whether the window `window` was made to let every click through to what's under it, and stay while the app is
+/// hidden.
+#[cfg(any(test, feature = "testing"))]
+pub fn floats_apart(window: WindowId, cx: &mut App) -> bool {
+    faked(cx).floating_apart.contains(&window)
 }

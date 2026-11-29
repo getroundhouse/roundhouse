@@ -31,6 +31,7 @@ mod log;
 mod loopback;
 pub mod lost_release;
 mod machine;
+mod main_window;
 mod manifest_flow;
 pub mod menu_bar;
 mod menus;
@@ -72,6 +73,7 @@ pub use permissions::{Permission, Standing};
 
 use checkout::Checkout;
 use gpui_kit::{AnyWindowHandle, App, AppContext, Entity, TitlebarOptions, WindowOptions, actions, point};
+pub use main_window::quit_once_it_closes;
 pub use timers::Timers;
 pub use window_place::Opens;
 
@@ -200,6 +202,7 @@ pub fn open_main_window(
             app::hubs::Hubs::new(hub, checkout, window, cx)
         })
     })?;
+    main_window::keep(handle, cx);
     Ok((handle, hubs.read(cx).active()))
 }
 
@@ -225,7 +228,7 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
         cx.set_global(machine::Machine::this_one());
         cx.set_global(Timers::DEFAULT);
         cx.activate(true);
-        cx.on_window_closed(|cx, _| cx.quit()).detach();
+        main_window::quit_once_it_closes(|cx| cx.quit(), cx);
         why_quit::say(checkout.as_ref(), cx);
         let opened = paths.and_then(|paths| app::HubSource::local(paths, build)).and_then(|hub| {
             let data_dir = hub.paths.data_dir.clone();

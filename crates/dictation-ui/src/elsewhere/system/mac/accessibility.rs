@@ -1,15 +1,19 @@
 //! Another app's focused field, through Accessibility, which a Mac lets only an app the person has trusted use: which
 //! app is in front, whether its field is for a password, its text, and setting what's selected in it.
 
+use std::ffi::c_void;
 use std::ptr::NonNull;
 
 use objc2_app_kit::{NSRunningApplication, NSWorkspace};
 use objc2_application_services::{
-    AXError, AXIsProcessTrusted, AXIsProcessTrustedWithOptions, AXUIElement, kAXTrustedCheckOptionPrompt,
+    AXError, AXIsProcessTrusted, AXIsProcessTrustedWithOptions, AXUIElement, AXValue, AXValueType,
+    kAXTrustedCheckOptionPrompt,
 };
-use objc2_core_foundation::{CFBoolean, CFDictionary, CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFBoolean, CFDictionary, CFRetained, CFString, CFType, CGPoint, CGSize};
 
+use super::displays::points;
 use crate::elsewhere::other_apps::Target;
+use crate::elsewhere::placing::Rect;
 
 /// How long Accessibility waits for an app to answer, rather than its six seconds, since it's asked on the main thread
 /// as a key is pressed and let go of, and an app that hangs mustn't hang this one with it.
@@ -46,11 +50,27 @@ pub(crate) fn target() -> Option<Target> {
     if !accessibility() || NSRunningApplication::currentApplication().isActive() {
         return None;
     }
-    if focused().is_some_and(|field| is_secure(&field)) {
+    let field = focused();
+    if field.as_ref().is_some_and(|field| is_secure(field)) {
         return None;
     }
     let front = NSWorkspace::sharedWorkspace().frontmostApplication();
-    Some(Target { app: front.and_then(|app| app.localizedName()).map(|name| name.to_string()) })
+    let app = front.and_then(|app| app.localizedName()).map(|name| name.to_string());
+    Some(Target { app, field: field.and_then(|field| bounds(&field)) })
+}
+
+/// Where `field` is, in points from the top left of the main display, if it says.
+fn bounds(field: &AXUIElement) -> Option<Rect> {
+    let mut at = CGPoint::default();
+    let mut size = CGSize::default();
+    let read = |name, kind, into: NonNull<c_void>| {
+        let value = attribute(field, name)?.downcast::<AXValue>().ok()?;
+        // SAFETY: `into` is somewhere to write a value of `kind`, which is what it's asked for.
+        unsafe { value.value(kind, into) }.then_some(())
+    };
+    read("AXPosition", AXValueType::CGPoint, NonNull::from(&mut at).cast())?;
+    read("AXSize", AXValueType::CGSize, NonNull::from(&mut size).cast())?;
+    Some(Rect { x: points(at.x), y: points(at.y), width: points(size.width), height: points(size.height) })
 }
 
 /// The field that has focus, in whichever app, if Accessibility says.
