@@ -9,12 +9,13 @@ use std::sync::{
 
 use gpui::{
     Context, InteractiveElement as _, IntoElement, Overflow, ParentElement as _, Render,
-    StyleRefinement, Styled as _, TestAppContext, Window, div,
+    StyleRefinement, Styled as _, TestAppContext, Window, div, px,
 };
 use gpui_base::{
     TextViewStyle,
     text::editor_host::{
-        BlockNode, CODE_BLOCK_GROUP, FlowPosition, LinkMark, RenderContext, parse_markdown,
+        BlockNode, CODE_BLOCK_GROUP, FlowPosition, LinkMark, RenderContext, TableCellAt,
+        parse_markdown,
     },
 };
 
@@ -26,15 +27,19 @@ struct ExternalText {
 impl Render for ExternalText {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let blocks: Vec<_> = self.blocks.iter().map(|(_, block)| block).collect();
-        div().children(self.blocks.iter().enumerate().map(|(ix, (id, block))| {
-            block.render_with_id(
-                ("external-block", *id),
-                FlowPosition::at(&blocks, ix, ix + 1 == blocks.len()),
-                &self.context,
-                window,
-                cx,
-            )
-        }))
+        // Inside the window's root, which fills the window, so its tests can
+        // find the bounds of what it draws.
+        div().child(div().debug_selector(|| "external-text".into()).children(
+            self.blocks.iter().enumerate().map(|(ix, (id, block))| {
+                block.render_with_id(
+                    ("external-block", *id),
+                    FlowPosition::at(&blocks, ix, ix + 1 == blocks.len()),
+                    &self.context,
+                    window,
+                    cx,
+                )
+            }),
+        ))
     }
 }
 
@@ -164,4 +169,85 @@ fn external_host_wraps_each_code_block(cx: &mut TestAppContext) {
         wrapped.dedup();
         assert_eq!(wrapped, ["top"], "actions {actions}");
     }
+}
+
+/// A host's styles for a table's rows and cells are asked for each row and
+/// each cell, header first, with the table they're in, and draw over the
+/// table's own: a row or a cell it makes taller makes the table taller, and a
+/// border it gives every row leaves its cells as they were.
+#[gpui::test]
+fn external_host_styles_each_table_row_and_cell(cx: &mut TestAppContext) {
+    cx.update(gpui_base::init);
+    let source = "| Key name | Does |\n|:-:|---|\n| a b | One |\n| c d | Two |\n";
+    type Rows = fn(usize) -> Option<StyleRefinement>;
+    type Cells = fn(TableCellAt) -> Option<StyleRefinement>;
+    let height = |rows: Rows, cells: Cells, cx: &mut TestAppContext| {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let context = RenderContext::new(TextViewStyle::default())
+            .with_table_row_style({
+                let asked = asked.clone();
+                move |table, row| {
+                    asked
+                        .lock()
+                        .unwrap()
+                        .push((table.headers.clone(), row, None));
+                    rows(row)
+                }
+            })
+            .with_table_cell_style({
+                let asked = asked.clone();
+                move |table, at| {
+                    asked
+                        .lock()
+                        .unwrap()
+                        .push((table.headers.clone(), at.row, Some(at.column)));
+                    cells(at)
+                }
+            });
+        let blocks = parse_markdown(source, Default::default())
+            .unwrap()
+            .into_iter()
+            .enumerate()
+            .map(|(ix, block)| (ix as u64, block))
+            .collect();
+        let (_, vcx) = cx.add_window_view(move |_, _| ExternalText { blocks, context });
+        vcx.run_until_parked();
+        vcx.update(|window, cx| window.draw(cx).clear(cx));
+        let height = vcx.debug_bounds("external-text").unwrap().size.height;
+        let mut asked = asked.lock().unwrap().clone();
+        asked.sort();
+        asked.dedup();
+        (height, asked)
+    };
+    fn tall() -> StyleRefinement {
+        StyleRefinement::default().min_h(px(200.))
+    }
+
+    let (plain, asked) = height(|_| None, |_| None, cx);
+    let (tall_row, _) = height(|row| (row == 1).then(tall), |_| None, cx);
+    let (tall_cell, _) = height(
+        |_| None,
+        |at| (at == TableCellAt { row: 2, column: 1 }).then(tall),
+        cx,
+    );
+    let (bordered, _) = height(
+        |_| Some(StyleRefinement::default().border_l(px(60.))),
+        |_| None,
+        cx,
+    );
+
+    let headers = vec!["Key name".to_string(), "Does".to_string()];
+    let parts: Vec<_> = (0..3)
+        .flat_map(|row| [None, Some(0), Some(1)].map(|column| (headers.clone(), row, column)))
+        .collect();
+    assert_eq!(asked, parts);
+    assert!(
+        tall_row > plain + px(150.),
+        "{tall_row:?} against {plain:?}"
+    );
+    assert!(
+        tall_cell > plain + px(150.),
+        "{tall_cell:?} against {plain:?}"
+    );
+    assert_eq!(bordered, plain);
 }

@@ -1,0 +1,255 @@
+diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
+index b09a32e4..56e76663 100644
+--- a/crates/base/src/text/editor_host.rs
++++ b/crates/base/src/text/editor_host.rs
+@@ -224,6 +224,22 @@ impl RenderContext {
+         self
+     }
+ 
++    /// Supplies this render's text styles for a keyed paragraph leaf, as
++    /// [`with_foreground_ranges`](Self::with_foreground_ranges) does its
++    /// colors, such as a strikethrough over a range of words. Replaces any
++    /// styles for the same key. Each field a style sets overrides the marks'
++    /// and links', and the foreground ranges' color, and later ranges win
++    /// overlaps. An object takes only a color, as a foreground range gives it.
++    pub fn with_range_styles(
++        mut self,
++        key: u64,
++        styles: Vec<(Range<usize>, HighlightStyle)>,
++    ) -> Self {
++        let range_styles = self.node.range_styles.get_or_insert_with(Default::default);
++        Arc::make_mut(range_styles).insert(key, styles);
++        self
++    }
++
+     /// Sets the Markdown extensions that render custom nodes.
+     pub fn with_markdown_extensions(mut self, extensions: Arc<MarkdownExtensions>) -> Self {
+         self.node.markdown_extensions = extensions;
+diff --git a/crates/base/src/text/inline.rs b/crates/base/src/text/inline.rs
+index f3fc994a..dae93160 100644
+--- a/crates/base/src/text/inline.rs
++++ b/crates/base/src/text/inline.rs
+@@ -179,22 +179,24 @@ pub(super) fn combine_highlights(
+     combined
+ }
+ 
+-/// Layers host foregrounds after mark/link styling, independent of where a
+-/// mark starts. `combine_highlights` folds active spans in start order, so a
+-/// mark beginning inside an already active foreground must not win its color.
++/// Layers host styles after mark/link styling, independent of where a mark
++/// starts. `combine_highlights` folds active spans in start order, so a mark
++/// beginning inside an already active host style must not win what the style
++/// sets. Each field a host style sets overrides the mark's, and later ranges
++/// win overlaps.
+ pub(super) fn foreground_highlights(
+     highlights: Vec<(Range<usize>, InlineHighlight)>,
+     text: &str,
+     offset: usize,
+-    foregrounds: &[(Range<usize>, Hsla)],
++    foregrounds: &[(Range<usize>, HighlightStyle)],
+ ) -> Vec<(Range<usize>, InlineHighlight)> {
+     let ranges: Vec<_> = foregrounds
+         .iter()
+-        .filter_map(|(range, color)| {
++        .filter_map(|(range, style)| {
+             let start = range.start.saturating_sub(offset).min(text.len());
+             let end = range.end.saturating_sub(offset).min(text.len());
+             (start < end && text.is_char_boundary(start) && text.is_char_boundary(end))
+-                .then_some((start..end, *color))
++                .then_some((start..end, *style))
+         })
+         .collect();
+     if ranges.is_empty() {
+@@ -202,20 +204,20 @@ pub(super) fn foreground_highlights(
+     }
+     let mut highlights = combine_highlights(
+         highlights,
+-        ranges.iter().map(|(range, color)| {
+-            (
+-                range.clone(),
+-                HighlightStyle {
+-                    color: Some(*color),
+-                    ..Default::default()
+-                }
+-                .into(),
+-            )
+-        }),
++        ranges
++            .iter()
++            .map(|(range, style)| (range.clone(), (*style).into())),
+     );
+     for (range, highlight) in &mut highlights {
+-        if let Some((_, color)) = ranges.iter().rev().find(|(r, _)| r.contains(&range.start)) {
+-            highlight.style.color = Some(*color);
++        for (_, style) in ranges.iter().filter(|(r, _)| r.contains(&range.start)) {
++            let over = &mut highlight.style;
++            over.color = style.color.or(over.color);
++            over.font_weight = style.font_weight.or(over.font_weight);
++            over.font_style = style.font_style.or(over.font_style);
++            over.background_color = style.background_color.or(over.background_color);
++            over.underline = style.underline.or(over.underline);
++            over.strikethrough = style.strikethrough.or(over.strikethrough);
++            over.fade_out = style.fade_out.or(over.fade_out);
+         }
+     }
+     highlights
+diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
+index fa627625..b38ea3a5 100644
+--- a/crates/base/src/text/node.rs
++++ b/crates/base/src/text/node.rs
+@@ -1760,7 +1760,7 @@ impl Paragraph {
+                     cached.highlights.clone(),
+                     &cached.text,
+                     0,
+-                    node_cx.foregrounds(self.leaf_key()),
++                    &node_cx.host_styles(self.leaf_key()),
+                 ),
+                 cached.drawn_links(),
+             );
+@@ -1807,7 +1807,7 @@ impl Paragraph {
+             *cache = Some(render);
+         }
+         let highlights =
+-            foreground_highlights(highlights, &text, 0, node_cx.foregrounds(self.leaf_key()));
++            foreground_highlights(highlights, &text, 0, &node_cx.host_styles(self.leaf_key()));
+         (text, highlights, links)
+     }
+ 
+@@ -2925,6 +2925,9 @@ pub(crate) struct NodeContext {
+     pub(crate) range_highlights: Option<Arc<RangeHighlightFrame>>,
+     /// Render-local glyph colors supplied by an external editor, keyed by leaf.
+     pub(crate) foregrounds: Option<Arc<HashMap<u64, Vec<(Range<usize>, Hsla)>>>>,
++    /// Render-local text styles supplied by an external editor, keyed by leaf,
++    /// over its glyph colors.
++    pub(crate) range_styles: Option<Arc<HashMap<u64, Vec<(Range<usize>, HighlightStyle)>>>>,
+     /// The line being scrolled into view, when there is one.
+     pub(crate) reveal: Option<RevealRequest>,
+     /// The font size the text view inherits this frame, or zero when not
+@@ -2959,9 +2962,33 @@ impl NodeContext {
+         })
+     }
+ 
+-    fn foregrounds(&self, key: Option<u64>) -> &[(Range<usize>, Hsla)] {
+-        key.and_then(|key| self.foregrounds.as_ref()?.get(&key))
+-            .map_or(&[], Vec::as_slice)
++    /// The external editor's glyph colors for the leaf `key`, then its text
++    /// styles, each a range of the leaf's text and the style over it.
++    fn host_styles(&self, key: Option<u64>) -> Vec<(Range<usize>, HighlightStyle)> {
++        let Some(key) = key else {
++            return Vec::new();
++        };
++        let colors = (self
++            .foregrounds
++            .as_ref()
++            .and_then(|colors| colors.get(&key)))
++        .into_iter()
++        .flatten()
++        .map(|(range, color)| {
++            let style = HighlightStyle {
++                color: Some(*color),
++                ..Default::default()
++            };
++            (range.clone(), style)
++        });
++        let styles = (self
++            .range_styles
++            .as_ref()
++            .and_then(|styles| styles.get(&key)))
++        .into_iter()
++        .flatten()
++        .cloned();
++        colors.chain(styles).collect()
+     }
+ 
+     fn image_source(&self, image: &ImageNode) -> ImageSource {
+@@ -3514,7 +3541,7 @@ impl Paragraph {
+             });
+         }
+ 
+-        let foregrounds = node_cx.foregrounds(self.leaf_key());
++        let foregrounds = node_cx.host_styles(self.leaf_key());
+         if !foregrounds.is_empty() {
+             let mut offset = 0;
+             for item in &mut items {
+@@ -3526,18 +3553,19 @@ impl Paragraph {
+                             std::mem::take(highlights),
+                             text,
+                             offset,
+-                            foregrounds,
++                            &foregrounds,
+                         );
+                         offset += text.len();
+                     }
+                     InlineFlowItem::Object { style, .. } => {
+                         let end = offset + '\u{FFFC}'.len_utf8();
+-                        if let Some((_, color)) = foregrounds
++                        if let Some(color) = foregrounds
+                             .iter()
+                             .rev()
+-                            .find(|(range, _)| range.start <= offset && end <= range.end)
++                            .filter(|(range, _)| range.start <= offset && end <= range.end)
++                            .find_map(|(_, style)| style.color)
+                         {
+-                            style.color = Some(*color);
++                            style.color = Some(color);
+                         }
+                         offset = end;
+                     }
+@@ -5085,6 +5113,45 @@ mod tests {
+         });
+     }
+ 
++    /// A host's range styles draw over its foregrounds and the marks, setting
++    /// only what they set, and only over their range.
++    #[test]
++    fn host_range_styles_override_foregrounds_and_marks_in_their_range() {
++        let mut app = gpui::TestApp::new();
++        let mut window = app.open_window(|_, _| gpui::Empty);
++        window.update(|_, _, cx| {
++            cx.set_global(crate::Theme::default());
++            let mut paragraph = Paragraph::default().with_leaf_key(7);
++            paragraph.push(
++                InlineNode::new("one two three").marks(vec![(0..7, TextMark::default().bold())]),
++            );
++            let struck = HighlightStyle {
++                color: Some(gpui::blue()),
++                strikethrough: Some(gpui::StrikethroughStyle {
++                    thickness: px(1.),
++                    color: None,
++                }),
++                ..Default::default()
++            };
++            let context = NodeContext {
++                foregrounds: Some(Arc::new(HashMap::from([(7, vec![(0..13, gpui::red())])]))),
++                range_styles: Some(Arc::new(HashMap::from([(7, vec![(4..7, struck)])]))),
++                ..NodeContext::default()
++            };
++            let (_, highlights, _) = paragraph.plain_render(&context, cx);
++            for (range, highlight) in &highlights {
++                let inside = range.start >= 4 && range.end <= 7;
++                assert_eq!(highlight.style.strikethrough.is_some(), inside, "{range:?}");
++                let color = if inside { gpui::blue() } else { gpui::red() };
++                assert_eq!(highlight.style.color, Some(color), "{range:?}");
++                let bold = (range.end <= 7).then_some(FontWeight::BOLD);
++                assert_eq!(highlight.style.font_weight, bold, "{range:?}");
++            }
++            let covered: Vec<_> = highlights.iter().map(|(range, _)| range.clone()).collect();
++            assert_eq!(covered, [0..4, 4..7, 7..13]);
++        });
++    }
++
+     #[test]
+     fn host_foregrounds_follow_the_render_context_without_entering_the_paragraph_cache() {
+         let mut app = gpui::TestApp::new();
+diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
+index afe7b684..28d3b21d 100644
+--- a/crates/base/src/text/state.rs
++++ b/crates/base/src/text/state.rs
+@@ -1199,6 +1199,7 @@ impl Render for TextViewState {
+             stream_fade,
+             range_highlights: self.range_highlights.clone(),
+             foregrounds: Default::default(),
++            range_styles: Default::default(),
+             reveal,
+             body_font_size,
+         };

@@ -78,6 +78,11 @@ impl<'a> Split<'a> {
         place.starts_line.then_some(place.line)
     }
 
+    /// Where word `word` starts in `text`, the one line it's of, or its end for the word after the last.
+    pub(super) fn at(&self, word: usize, text: &str) -> usize {
+        self.places.get(word).map_or(text.len(), |place| place.at)
+    }
+
     /// Marks `words` on the lines they're on.
     pub(super) fn mark(&self, words: &Range<usize>, lines: &mut [Vec<Range<usize>>]) {
         for (word, place) in self.words[words.clone()].iter().zip(&self.places[words.clone()]) {

@@ -14,4 +14,4 @@ pub(crate) use markdown::ATOM;
 pub(super) use markdown::parse;
 pub(super) use markdown::{Again, Whose, again, gone_on, joined, parse_shown, rest};
 pub(crate) use markdown::{Parsed, leaves};
-pub(crate) use top_blocks::{TopBlock, top_blocks, top_blocks_and_items};
+pub(crate) use top_blocks::{TableCell, TopBlock, top_blocks, top_blocks_and_items};

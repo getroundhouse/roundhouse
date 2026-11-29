@@ -46,7 +46,7 @@ Clicking a file shows it in the workspace's file tab: its diff from Changes, or 
 - **Arrows on that row show 20 more lines at a time,** or all of them when there are no more than 20.
 - **Lines added and removed are tinted green and red,** and the words that changed more strongly.
 - **A switch at the right end of the bar** shows the diff in one column, side by side, or as the whole file.
-- **A Markdown file's diff can show rendered,** the fourth choice on the switch: what the change removed is struck through on red, and what it added is on green, each where it was. A paragraph that changed shows as it was, then as it is.
+- **A Markdown file's diff can show rendered,** the fourth choice on the switch: what the change removed is struck through on red, and what it added is on green, each where it was. A paragraph that changed shows as it was, then as it is. A table shows once, with only the rows and columns that changed marked, and a row that changed shows once too, with the words it lost struck through before the words that took their place.
 - **The file shown is read again when it changes,** whoever changes it.
 - **What you've opened stays open** when the diff is read again.
 - **A file whose name isn't valid UTF-8, which Linux allows, shows no diff,** and says why in its place. Its row in Changes still shows its lines added and removed.

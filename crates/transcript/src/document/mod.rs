@@ -4,7 +4,9 @@
 //! them in the chat's column. `docs/decisions/transcript-keeps-its-texts.md` has why the chat's Markdown is drawn this
 //! way.
 
+mod cells;
 mod changes;
+mod tables;
 #[cfg(test)]
 mod tests;
 mod view;

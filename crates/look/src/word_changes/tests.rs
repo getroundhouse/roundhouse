@@ -127,3 +127,29 @@ fn each_run_of_removed_lines_is_compared_with_the_added_lines_after_it() {
     let expected: [&[&str]; 10] = [&[], &["a"], &["b"], &["c"], &["two d"], &["e"], &[], &[], &[], &[]];
     assert_eq!(marked, expected);
 }
+
+/// Two lines' stretches cover both, in order, each kept one the same on both sides, and a changed one holds what's
+/// marked, with the space around it.
+#[test]
+fn stretches_cover_both_lines_with_the_changes_between_what_they_share() {
+    use Diffed::{Changed, Kept};
+    let (old, new) = ("- Opens the one above, or the one below", "- Opens the workspace above, or below");
+    let stretches = word_stretches(old, new).expect("they share words");
+
+    let texts: Vec<(Diffed, &str, &str)> = stretches
+        .iter()
+        .map(|stretch| (stretch.diffed, &old[stretch.old.clone()], &new[stretch.new.clone()]))
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            (Kept, "- ", "- "),
+            (Kept, "Opens the ", "Opens the "),
+            (Changed, "one", "workspace"),
+            (Kept, " above, or ", " above, or "),
+            (Changed, "the one ", ""),
+            (Kept, "below", "below"),
+        ]
+    );
+    assert_eq!(word_stretches("one two", "three four"), None, "nothing shared but space");
+}

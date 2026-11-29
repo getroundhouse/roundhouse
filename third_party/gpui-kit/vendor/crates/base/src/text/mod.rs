@@ -25,7 +25,7 @@ mod utils;
 use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window};
 pub use inline_element::*;
 pub use markdown_ext::*;
-pub use node::{CODE_BLOCK_GROUP, CodeBlock, TableData};
+pub use node::{CODE_BLOCK_GROUP, CodeBlock, TableCellAt, TableData};
 pub use range_highlight::{RangeHighlight, RangeHighlightError, RenderedText};
 pub use state::*;
 pub use stream_fade::TextViewMotion;

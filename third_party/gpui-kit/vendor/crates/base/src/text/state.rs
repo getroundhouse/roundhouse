@@ -1188,6 +1188,10 @@ impl Render for TextViewState {
             code_block_wrap: None,
             code_block_highlighter: self.code_block_highlighter.clone(),
             table_actions: self.table_actions.clone(),
+            // Only a host drawing through `RenderContext` styles its rows and
+            // cells.
+            table_row_style: None,
+            table_cell_style: None,
             link_click_handler: self.link_click_handler.clone(),
             link_hook: self.link_hook.clone(),
             task_toggle_handler: self.task_toggle_handler.clone(),
@@ -1196,6 +1200,7 @@ impl Render for TextViewState {
             stream_fade,
             range_highlights: self.range_highlights.clone(),
             foregrounds: Default::default(),
+            range_styles: Default::default(),
             reveal,
             body_font_size,
         };

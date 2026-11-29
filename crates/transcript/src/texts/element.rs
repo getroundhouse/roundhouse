@@ -36,6 +36,8 @@ pub(super) struct ProseElement {
     pub(super) apart: Option<Apart>,
     /// What's found in each leaf, by key.
     pub(super) marks: Vec<Marks>,
+    /// What else it's marked with, if anything.
+    pub(super) marked: Option<super::Marked>,
     /// Where it's drawn dimmed from, if it is.
     pub(super) dimmed: Option<Dimmed>,
     pub(super) images: Option<Images>,
@@ -87,6 +89,14 @@ impl Element for ProseElement {
             let style = context.style().clone().with_foreground(color);
             context = context.with_style(style);
         }
+        if let Some(marked) = &self.marked {
+            let (rows, cells) = (marked.rows.clone(), marked.cells.clone());
+            context =
+                context.with_table_row_style(move |_, row| rows(row)).with_table_cell_style(move |_, at| cells(at));
+            for (leaf, styles) in marked.styles.iter() {
+                context = context.with_range_styles(*leaf, styles.clone());
+            }
+        }
         if let Some(parsed) = &self.text {
             for (identifier, link) in &parsed.links {
                 context = context.with_link_reference(identifier.clone(), link.clone());
@@ -128,8 +138,11 @@ impl Element for ProseElement {
             element.prepaint(window, cx);
             return hitbox;
         };
-        // What's found first, so what's selected is drawn over it.
+        // What it's marked with first, then what's found, so what's selected is drawn over both.
         let mut behind: HashMap<u64, Vec<(std::ops::Range<usize>, Hsla)>> = HashMap::new();
+        for (leaf, range, color) in self.marked.iter().flat_map(|marked| marked.behind.iter()) {
+            behind.entry(*leaf).or_default().push((range.clone(), *color));
+        }
         for (leaf, marks) in (0u64..).zip(&self.marks).filter(|(_, marks)| !marks.is_empty()) {
             behind.entry(leaf).or_default().extend(marks.backgrounds());
         }

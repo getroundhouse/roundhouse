@@ -10,9 +10,10 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use gpui_kit::base::text::editor_host::{BlockNode, FlowPosition};
+use gpui_kit::base::text::editor_host::{BlockNode, ColumnAlign, FlowPosition};
 
-use super::markdown::{Whose, keyed, read};
+pub(crate) use super::markdown::TableCell;
+use super::markdown::{Whose, keyed, keyed_table, read};
 
 /// One of the blocks at a text's top, as the whole text's parse has it.
 pub(crate) struct TopBlock {
@@ -28,6 +29,17 @@ pub(crate) struct TopBlock {
     pub(crate) leaves: Arc<[super::Leaf]>,
     /// Whether it's a heading, which the keys that step a document go between.
     pub(crate) heading: bool,
+    /// Its cells and columns, if it's a table.
+    pub(crate) table: Option<TopTable>,
+}
+
+/// A table at the top of a text, as the kit's parser reads it.
+pub(crate) struct TopTable {
+    /// Its cells, row by row, header first. A row the kit reads fewer cells in than the table has columns has only
+    /// those.
+    pub(crate) rows: Vec<Vec<TableCell>>,
+    /// How each of its columns is aligned.
+    pub(crate) aligns: Vec<ColumnAlign>,
 }
 
 /// `source`'s blocks at its top, but for those that draw nothing, such as a link's definition. One the kit's parser
@@ -46,11 +58,29 @@ pub(crate) fn top_blocks_and_items(source: &str) -> Vec<TopBlock> {
     cut(source, true)
 }
 
+/// `block`'s leaves, and if it's a table, its cells and columns. It starts at `from` in what it was parsed from.
+fn leaves_of(block: &BlockNode, from: usize) -> (Vec<super::Leaf>, Option<TopTable>) {
+    let mut leaves = Vec::new();
+    let BlockNode::Table(table) = block else {
+        keyed(block.clone(), &mut leaves);
+        return (leaves, None);
+    };
+    let rows = TableCell::of(table, keyed_table(table, &mut leaves).1, from);
+    (leaves, Some(TopTable { rows, aligns: table.column_aligns().to_vec() }))
+}
+
 /// `source`'s blocks at its top, with each list cut into its items if `items`.
 fn cut(source: &str, items: bool) -> Vec<TopBlock> {
     let whole = || {
         let leaves = super::leaves(source);
-        vec![TopBlock { source: source.to_string(), shown: source.len(), flow: None, leaves, heading: false }]
+        vec![TopBlock {
+            source: source.to_string(),
+            shown: source.len(),
+            flow: None,
+            leaves,
+            heading: false,
+            table: None,
+        }]
     };
     let Some(blocks) = read(source, 0, Whose::TheKits) else { return whole() };
     // A code block from its line's start, since a fence indented by a few spaces takes as many off each of its lines.
@@ -70,8 +100,7 @@ fn cut(source: &str, items: bool) -> Vec<TopBlock> {
     let all: Vec<&BlockNode> = blocks.iter().collect();
     let last = all.iter().rposition(|block| draws(block)).unwrap_or(0);
     let block = |block: &BlockNode, span: Range<usize>, flow: FlowPosition| {
-        let mut leaves = Vec::new();
-        keyed(block.clone(), &mut leaves);
+        let (leaves, table) = leaves_of(block, span.start);
         let own = &source[span];
         // Not after a code block, which refers to nothing, and one left open would take them in as code.
         let referred = if matches!(block, BlockNode::CodeBlock(_)) { "" } else { &referred_to(own, &definitions) };
@@ -82,6 +111,7 @@ fn cut(source: &str, items: bool) -> Vec<TopBlock> {
             flow: Some(flow),
             leaves: leaves.into(),
             heading,
+            table,
         }
     };
     (blocks.iter().zip(spans).enumerate())
