@@ -34,6 +34,7 @@ mod last_workspace;
 mod lost_release;
 #[cfg(target_os = "macos")]
 mod marks;
+mod menu_bar;
 mod menus;
 mod new_workspace;
 mod not_known;

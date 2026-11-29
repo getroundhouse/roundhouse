@@ -1,12 +1,14 @@
 //! Where the app finds its hub.
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context as _;
 use client_core::link::{Connect, Lost, Refused};
-use client_core::{ClientError, Connection, HubAdmin, IdleStop, Introduction, Restart};
+use client_core::{ClientError, Connection, HubAdmin, IdleStop, Introduction, Restart, hub_is_missing};
 use gpui_kit::Result;
-use local_hub::Daemon;
+use local_hub::{Daemon, Starting};
 use protocol::Build;
 use protocol::client::HubStatus;
 use protocol::pairing::Fingerprint;
@@ -26,6 +28,34 @@ pub struct HubSource {
     /// Which build this app is, for telling people. A picture of the app sets its own, so it doesn't change
     /// with the version.
     pub build_version: &'static str,
+    /// Whether someone has stopped this machine's hub from the app, so it starts none, though it connects to one
+    /// that's running.
+    pub stopped: Stopped,
+}
+
+/// Whether someone has stopped this machine's hub from the app, so the app starts none until they start it again,
+/// rather than starting one as soon as the last has gone, as it does for a hub that went by itself. One that's running
+/// meanwhile, such as one the command line started, is connected to. Every copy of a
+/// [`HubSource`] shares it, the link's among them, since the link connects with a copy of its own. It lasts only while
+/// the app runs, since opening the app is asking for its hub.
+#[derive(Clone, Debug, Default)]
+pub struct Stopped(Arc<AtomicBool>);
+
+impl Stopped {
+    /// Holds the app back from starting a hub, from before the hub is asked to stop, so the link, which connects again
+    /// as soon as the hub has gone, finds it held.
+    pub(crate) fn hold(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    /// Lets the app start a hub again, as Start asks.
+    pub(crate) fn release(&self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+
+    pub(crate) fn is_held(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
 }
 
 /// Whether this app may restart this hub. Only one a client started, and only an older one, so two versions
@@ -88,7 +118,8 @@ impl HubSource {
     pub fn local(paths: Paths, build: Build) -> anyhow::Result<Self> {
         let named = std::env::var_os(protocol::paths::ENV_DAEMON_BIN).map(PathBuf::from);
         let daemon = Daemon::find(named, build).context("finding the daemon next to this binary")?;
-        Ok(Self { paths, remote: None, daemon, build_number: build.number(), build_version: build.version() })
+        let (build_number, build_version) = (build.number(), build.version());
+        Ok(Self { paths, remote: None, daemon, build_number, build_version, stopped: Stopped::default() })
     }
 
     /// Connects, starting a hub if there's none, restarting one that [`restarts_at_once`] says to, and replacing one
@@ -119,18 +150,21 @@ impl HubSource {
         Ok((client, Some(status)))
     }
 
-    /// Says in its hello which device this is, so the hub knows which has a chat's conversation.
+    /// Starts none while someone has stopped this machine's hub from the app. Says in its hello which device this is,
+    /// so the hub knows which has a chat's conversation.
     fn connect_or_start(&self) -> Result<Connection, ClientError> {
         let introduction = match super::this_device::this_device(&self.paths.data_dir) {
             Some(device) => Introduction::on("desktop", device),
             None => Introduction::from("desktop"),
         };
-        local_hub::connect_or_start(&self.paths, &self.daemon, introduction)
+        let starting = if self.stopped.is_held() { Starting::Never } else { Starting::IfNoneRuns };
+        local_hub::connect(&self.paths, &self.daemon, introduction, starting)
     }
 }
 
 /// The link connects with this. A failure of this machine's hub waits for a person, since only one can start a hub
 /// that failed to start, and one across a protocol break says which hub is running, so the app can offer to restart it.
+/// So does a hub someone stopped from the app, which it starts only once they ask.
 impl Connect for HubSource {
     type With = Option<HubStatus>;
     type Failure = Unconnected;
@@ -140,6 +174,9 @@ impl Connect for HubSource {
         self.connect_or_replace().map_err(|e| {
             if !local {
                 return Refused::by(&e, Unconnected::Failed(ConnectionFailure::of(false, &e)));
+            }
+            if self.stopped.is_held() && hub_is_missing(&e) {
+                return Refused::for_a_person(Unconnected::Stopped);
             }
             let across = e.is_version_mismatch().then(|| HubAdmin::connect(&self.paths.socket)?.status());
             match across {

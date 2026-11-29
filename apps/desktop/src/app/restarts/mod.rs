@@ -5,7 +5,7 @@
 mod asking;
 
 mod said;
-pub(super) use said::{restart_note, unsent_note};
+pub(super) use said::{left_running_note, restart_note, stopping_note, unsent_note};
 
 mod older_hub;
 #[cfg(any(test, feature = "testing"))]

@@ -103,6 +103,7 @@ fn switcher_trailing(
         Linking::AcrossABreak(_) => {
             (Some("Update required".to_string()), Some(inline_detail("Update required", colors.warning)))
         }
+        Linking::Stopped => (Some(STOPPED.to_string()), Some(inline_detail(STOPPED, colors.text_muted))),
         Linking::Ready | Linking::Connecting if background_attention > 0 => {
             let says = attention_words(background_attention);
             let badge = look::count(look::CountKind::NeedsALook, background_attention)
@@ -112,6 +113,14 @@ fn switcher_trailing(
         }
         Linking::Ready | Linking::Connecting => (None, None),
     }
+}
+
+/// What the switcher and this machine's row in its menu say while its hub is stopped.
+const STOPPED: &str = "Stopped";
+
+/// This machine's view, while its hub is stopped, which the menu offers to start under its row.
+fn stopped_local(cx: &App) -> Option<Entity<AppView>> {
+    hubs::local_view(cx).filter(|local| matches!(local.read(cx).linking(), Linking::Stopped))
 }
 
 fn inline_detail(text: &'static str, color: Hsla) -> AnyElement {
@@ -129,6 +138,14 @@ fn hub_menu(
 ) -> look::Menu {
     let local = hub_row(Lucide::Laptop, THIS_MACHINE, selected.is_none(), note_for(None, selected.is_none(), None, cx));
     let menu = menu.row(local.on_choose(|window, cx| hubs::select(None, window, cx)));
+    let menu = match stopped_local(cx) {
+        Some(local) => menu.row(
+            look::menu_row("Start the hub")
+                .icon(Lucide::Play)
+                .on_choose(move |_, cx| local.update(cx, AppView::start_this_hub)),
+        ),
+        None => menu,
+    };
     let menu = saved.iter().fold(menu, |menu, hub| {
         let is_selected = selected == Some(&hub.fingerprint);
         let note = note_for(Some(&hub.fingerprint), is_selected, hub.hosts.first().map(String::as_str), cx);
@@ -178,9 +195,13 @@ fn note_for(
                 return Some((count.to_string().into(), look::NoteKind::Count));
             }
         }
-        if let Linking::Failed(failure) = view.linking() {
-            let kind = if failure.needs_attention() { look::NoteKind::Failure } else { look::NoteKind::Detail };
-            return Some((failure.switcher_label().into(), kind));
+        match view.linking() {
+            Linking::Failed(failure) => {
+                let kind = if failure.needs_attention() { look::NoteKind::Failure } else { look::NoteKind::Detail };
+                return Some((failure.switcher_label().into(), kind));
+            }
+            Linking::Stopped => return Some((STOPPED.into(), look::NoteKind::Detail)),
+            Linking::Connecting | Linking::Ready | Linking::AcrossABreak(_) => {}
         }
     }
     first_host.map(|host| (host_without_port(host).to_string().into(), look::NoteKind::Detail))

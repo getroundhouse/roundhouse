@@ -62,6 +62,7 @@ pub(crate) fn hub_source(dir: &Path) -> HubSource {
         daemon,
         build_number: Some(fake_hub::BUILD_NUMBER),
         build_version: fake_hub::BUILD,
+        stopped: desktop::app::Stopped::default(),
     }
 }
 
