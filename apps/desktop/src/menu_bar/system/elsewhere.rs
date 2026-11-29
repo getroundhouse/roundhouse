@@ -1,6 +1,8 @@
 //! Linux, whose system tray the app puts no item in yet, so Settings doesn't offer keeping it running there, and
 //! closing the window and quitting quit, as `docs/spec/settings.md` says.
 
+use std::path::Path;
+
 use gpui_kit::App;
 
 use super::super::entries::{Entry, Heard, Reading};
@@ -17,13 +19,18 @@ pub(in super::super) enum Item {}
 
 impl Item {
     /// `None`, since there's no item here.
-    pub(in super::super) fn add(_heard: flume::Sender<Heard>) -> Option<Self> {
+    pub(in super::super) fn add(_heard: flume::Sender<Heard>, _data_dir: &Path) -> Option<Self> {
         None
     }
 
     pub(in super::super) fn show(&self, _entries: &[Entry], _reading: Reading) {
         match *self {}
     }
+}
+
+/// `false`, since with no item, no copy of the app keeps running to be brought back.
+pub(crate) fn bring_back_running(_data_dir: &Path) -> bool {
+    false
 }
 
 /// Nothing to hide or show, since without an item the app never leaves for the menu bar.
