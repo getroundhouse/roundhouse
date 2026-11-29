@@ -1,10 +1,8 @@
 #![cfg(test)]
 use crate::testing::Asking;
-use protocol::attachment::{Attachment, AttachmentFile, MediaType};
 use protocol::capability::{
     Control,
-    approvals::{AfterDenial, Asks, Decision, Remember},
-    asking::PlanContext,
+    approvals::{AfterDenial, Decision, Remember},
     calls::{
         CallOutput,
         output::{CommandOutput, Ended},
@@ -12,28 +10,12 @@ use protocol::capability::{
     conversation::Start,
 };
 use protocol::event::{ContentBlock, EventBody, TurnOutcome};
-use protocol::model::{AttachmentId, Seq};
+use protocol::model::Seq;
 use protocol::prompt::Prompt;
 use serde_json::{Value, json};
 
-use super::harness::Harness;
+use super::harness::{Harness, update};
 use crate::{AgentOutput, AgentProcess};
-
-fn update(payload: &Value) -> Value {
-    json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": payload}})
-}
-
-fn user_chunk(text: &str) -> Value {
-    update(&json!({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": text}}))
-}
-
-fn msg_chunk(text: &str) -> Value {
-    update(&json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}}))
-}
-
-fn thought_chunk(text: &str) -> Value {
-    update(&json!({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": text}}))
-}
 
 fn tool_event(
     session_update: &str,
@@ -81,22 +63,17 @@ fn perm_req(rpc_id: &str, call_id: &str, cmd: &str, status: Option<&str>) -> Val
 #[derive(Debug, PartialEq)]
 enum Seen {
     Taken(Seq),
-    Thought(String),
-    Text(String),
-    Call(String),
     Result(String, CallOutput),
     Dropped(String),
-    PlanAsked(String),
     Ended(TurnOutcome, Option<String>),
 }
 
 fn survival_script() -> Value {
-    let cmd_args = json!({"CommandLine": "sleep 30", "WaitMsBeforeAsync": 500});
+    let cmd_args = json!({"CommandLine": "sleep 30", "WaitMsBeforeAsync": 500, "IsDaemon": true});
     json!([
         {
             "on": "session/prompt", "at": 1,
             "actions": [
-                user_chunk("start bg"),
                 tool_event("tool_call", "bg-cmd", "run_command", "in_progress", &cmd_args, None),
                 tool_event("tool_call_update", "bg-cmd", "run_command", "pending", &cmd_args, None),
                 perm_req("perm-bg", "bg-cmd", "sleep 30", Some("pending")),
@@ -115,7 +92,6 @@ fn survival_script() -> Value {
         {
             "on": "session/prompt", "at": 2,
             "actions": [
-                user_chunk("unstarted cmd"),
                 tool_event("tool_call", "unstarted", "run_command", "in_progress", &json!({"CommandLine": "rm a"}), None),
                 perm_req("perm-unstarted", "unstarted", "rm a", None),
             ]
@@ -127,7 +103,6 @@ fn survival_script() -> Value {
             "actions": [
                 tool_event("tool_call_update", "bg-cmd", "run_command", "failed", &cmd_args, Some(json!({"output": ""}))),
                 tool_event("tool_call_update", "bg-sched", "schedule", "completed", &json!({"DurationSeconds": 5, "Prompt": "check"}), Some(json!("Timer fired"))),
-                user_chunk("check results"),
                 {"result": {"stopReason": "end_turn"}}
             ]
         }
@@ -135,7 +110,7 @@ fn survival_script() -> Value {
 }
 
 #[tokio::test]
-async fn background_calls_survive_turn_end_cancel_and_async_error_until_settled_or_process_exits() {
+async fn background_calls_survive_turn_end_and_async_error_until_settled_or_process_exits() {
     let mut h = Harness::new(&survival_script(), super::super::claims::plan(), Start::New { conversation: None });
     let agent = h.started().await;
 
@@ -202,7 +177,7 @@ async fn collect_until_end(h: &mut Harness) -> Vec<Seen> {
         if let AgentOutput::Event { body, .. } = h.next().await
             && let Some(seen) = classify(body)
         {
-            let done = matches!(seen, Seen::Ended(..) | Seen::PlanAsked(..));
+            let done = matches!(seen, Seen::Ended(..));
             out.push(seen);
             if done {
                 return out;
@@ -218,181 +193,14 @@ fn dropped_ids(events: &[Seen]) -> Vec<&str> {
 fn classify(body: EventBody) -> Option<Seen> {
     if let EventBody::PromptTaken { prompt } = body {
         Some(Seen::Taken(prompt))
-    } else if let EventBody::Assistant { blocks, .. } = body {
-        let block = blocks.into_iter().next()?;
-        if let ContentBlock::Thinking { text } = block {
-            Some(Seen::Thought(text))
-        } else if let ContentBlock::Text { text, .. } = block {
-            Some(Seen::Text(text))
-        } else if let ContentBlock::Call { id, .. } = block {
-            Some(Seen::Call(id.to_string()))
-        } else {
-            None
-        }
     } else if let EventBody::AgentUser { blocks, .. } = body {
         let ContentBlock::CallResult { tool_use_id, output, .. } = blocks.into_iter().next()? else { return None };
         Some(Seen::Result(tool_use_id.to_string(), output))
     } else if let EventBody::ToolCallDropped { tool_use_id } = body {
         Some(Seen::Dropped(tool_use_id.to_string()))
-    } else if let EventBody::ApprovalRequested { request, .. } = body {
-        let Asks::Plan { plan, .. } = request.asks else { return None };
-        Some(Seen::PlanAsked(plan))
     } else if let EventBody::TurnEnded { outcome, result, .. } = body {
         Some(Seen::Ended(outcome, result))
     } else {
         None
     }
-}
-
-#[tokio::test]
-async fn buffered_wakeup_before_user_message_chunk_stays_separate_from_turn_reply_and_plan_hold() {
-    let cmd_args = json!({"CommandLine": "sleep 30", "WaitMsBeforeAsync": 500});
-    let script = json!([
-        {
-            "on": "session/prompt", "at": 1,
-            "actions": [
-                user_chunk("turn 1"),
-                tool_event("tool_call", "bg-1", "run_command", "in_progress", &cmd_args, None),
-                {"result": {"stopReason": "end_turn"}}
-            ]
-        },
-        {
-            "on": "session/prompt", "at": 2,
-            "actions": [
-                tool_event("tool_call_update", "bg-1", "run_command", "completed", &cmd_args, Some(json!({"exit_code": 0, "output": "Command exited with code 0.\n\nCommand output:\ndone\n"}))),
-                thought_chunk("Wakeup thought."),
-                msg_chunk("Wakeup reply."),
-                user_chunk("turn 2"),
-                thought_chunk("Turn 2 thought."),
-                {"result": {"stopReason": "end_turn"}}
-            ]
-        },
-        {
-            "on": "session/prompt", "at": 3,
-            "actions": [
-                msg_chunk("Second wakeup."),
-                {"error": {"code": -32603, "message": "blip"}}
-            ]
-        }
-    ]);
-    let mut h = Harness::new(&script, super::super::claims::plan(), Start::New { conversation: None });
-    let agent = h.started().await;
-    agent.prompt(Seq::FIRST, &Prompt::new("turn 1")).await.unwrap();
-    let _ = collect_until_end(&mut h).await;
-
-    agent.prompt(Seq::new(2), &Prompt::new("turn 2")).await.unwrap();
-    let seen = collect_until_end(&mut h).await;
-
-    agent.prompt(Seq::new(3), &Prompt::new("turn 3")).await.unwrap();
-    let err_seen = collect_until_end(&mut h).await;
-    agent.stop().await;
-
-    assert_eq!(
-        seen,
-        vec![
-            Seen::Result(
-                "bg-1".into(),
-                CallOutput::Command(CommandOutput {
-                    output: "done\n".into(),
-                    exit_code: Some(0),
-                    ended: Ended::Exited,
-                    took_ms: None,
-                    truncated: None,
-                }),
-            ),
-            Seen::Thought("Wakeup thought.".into()),
-            Seen::Text("Wakeup reply.".into()),
-            Seen::Taken(Seq::new(2)),
-            Seen::Thought("Turn 2 thought.".into()),
-            Seen::Ended(TurnOutcome::Success, None),
-        ]
-    );
-    assert_eq!(err_seen, vec![Seen::Text("Second wakeup.".into()), Seen::Ended(TurnOutcome::Error, None)]);
-}
-
-#[tokio::test]
-async fn buffered_wakeup_before_approved_plan_continuation_flushes_and_clears_reply() {
-    let script = json!([
-        {
-            "on": "session/prompt", "at": 1,
-            "actions": [user_chunk("plan"), msg_chunk("1. Ship it"), {"result": {"stopReason": "end_turn"}}]
-        },
-        {
-            "on": "session/prompt", "at": 2,
-            "actions": [
-                msg_chunk("Wakeup note."),
-                user_chunk("Implement the approved plan."),
-                msg_chunk("Implemented."),
-                {"result": {"stopReason": "end_turn"}}
-            ]
-        }
-    ]);
-    let mut h = Harness::new(&script, super::super::claims::plan(), Start::New { conversation: None });
-    let agent = h.started().await;
-    agent.prompt(Seq::FIRST, &Prompt::new("plan")).await.unwrap();
-    let plan_id = wait_for_approval(&mut h).await;
-
-    let approve = Decision::ApprovePlan { context: PlanContext::Kept };
-    agent.control(&Control::Decide { approval: plan_id, decision: approve }).await.unwrap();
-    let seen = collect_until_end(&mut h).await;
-    agent.stop().await;
-
-    assert_eq!(
-        seen,
-        vec![
-            Seen::Text("Wakeup note.".into()),
-            Seen::Text("Implemented.".into()),
-            Seen::Ended(TurnOutcome::Success, Some("Implemented.".into())),
-        ]
-    );
-}
-
-#[tokio::test]
-async fn multi_block_prompt_with_mid_turn_steer_takes_each_prompt_on_its_own_first_chunk() {
-    let script = json!([
-        {"on": "session/prompt", "at": 1, "actions": []},
-        {
-            "on": "session/prompt", "at": 2,
-            "actions": [
-                user_chunk("attached"),
-                user_chunk("prompt 1"),
-                msg_chunk("from p1"),
-                user_chunk("steer"),
-                {"id": 6, "jsonrpc": "2.0", "result": {"stopReason": "end_turn"}},
-                msg_chunk("from steer"),
-                {"id": 7, "jsonrpc": "2.0", "result": {"stopReason": "end_turn"}}
-            ]
-        }
-    ]);
-    let mut h = Harness::new(&script, super::super::claims::full_access(), Start::New { conversation: None });
-    let agent = h.started().await;
-
-    let note_path = h.room.path().join("note.txt");
-    std::fs::write(&note_path, "attached").unwrap();
-    let attachment = AttachmentFile {
-        attachment: Attachment {
-            id: AttachmentId::from("att-1"),
-            name: "note.txt".into(),
-            media_type: MediaType::Text,
-            size_bytes: 8,
-        },
-        path: note_path.to_string_lossy().into_owned(),
-    };
-    agent.prompt(Seq::FIRST, &Prompt::<AttachmentFile>::new("prompt 1").with_files(vec![attachment])).await.unwrap();
-    let _ = h.request("session/prompt").await;
-    agent.prompt(Seq::new(2), &Prompt::new("steer")).await.unwrap();
-
-    let seen = collect_until_end(&mut h).await;
-    agent.stop().await;
-
-    assert_eq!(
-        seen,
-        vec![
-            Seen::Taken(Seq::FIRST),
-            Seen::Text("from p1".into()),
-            Seen::Taken(Seq::new(2)),
-            Seen::Text("from steer".into()),
-            Seen::Ended(TurnOutcome::Success, Some("from steer".into())),
-        ]
-    );
 }

@@ -8,50 +8,51 @@ use protocol::event::{AgentTask, EndedTask, TaskKind, TaskOutcome, TokenUsage};
 use protocol::model::{AgentSessionId, ApprovalId, ModelName, Seq, TaskId, ToolUseId};
 use serde_json::Value;
 
-use super::async_agents::AsyncAgents;
-use super::wakeup::{IdleOwnTurn, WakeupDelivery};
-use crate::acp::{ConfigOption, FieldSpec, PermissionRequest};
+use super::wakeup::IdleOwnTurn;
+use crate::acp::{ConfigOption, FieldSpec, PermissionRequest, ToolCallWire};
 
 #[derive(Clone, Debug)]
 pub(super) struct TranscriptCursor {
     pub(super) path: PathBuf,
     /// Byte offset through which `wakeup::watch` ignores historical and in-turn steps.
     pub(super) wakeup_floor: u64,
-    /// Byte offset through which `AsyncAgents` has already consumed complete lines.
-    pub(super) async_agents_offset: u64,
 }
 
 impl TranscriptCursor {
     pub(super) fn new(path: PathBuf, offset: u64) -> Self {
-        Self { path, wakeup_floor: offset, async_agents_offset: offset }
+        Self { path, wakeup_floor: offset }
     }
 
-    pub(super) fn advance_both(&mut self, offset: u64) {
+    pub(super) fn advance(&mut self, offset: u64) {
         self.wakeup_floor = self.wakeup_floor.max(offset);
-        self.async_agents_offset = self.async_agents_offset.max(offset);
     }
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct PlanArtifact {
+    pub(super) path: PathBuf,
+    pub(super) written_content: Option<String>,
 }
 
 pub(super) struct Conversation {
     pub(super) session_id: Option<AgentSessionId>,
-    /// `agy`'s trajectory log for this conversation and the byte offsets already read from it.
+    /// `agy`'s trajectory log for this conversation and the byte offset already passed.
     pub(super) transcript: Option<TranscriptCursor>,
+    /// `agy`'s artifact directory (`brain/<sessionId>`) for this conversation.
+    pub(super) brain_dir: Option<PathBuf>,
+    /// A plan artifact written or edited during the current `Plan` turn (such as `brain/<sessionId>/plan.md`).
+    pub(super) plan_artifact: Option<PlanArtifact>,
     pub(super) model: ModelName,
     /// The mode the session is set to; when changed mid-turn, takes effect once idle on the next child launch.
     pub(super) mode: ApprovalMode,
     /// The mode the currently running `agy acp` child process was launched for.
     pub(super) process_mode: ApprovalMode,
-    /// Whether the currently running `agy acp` child was launched with `--dangerously-skip-permissions`.
-    pub(super) skip_permissions: bool,
     pub(super) effort: settings::Effort,
     pub(super) hold_plans: bool,
     pub(super) config_options: Vec<ConfigOption>,
     /// Ordered `session/prompt` RPCs still awaiting their JSON-RPC completion. A mid-turn steer appends a second entry;
     /// `agy` resolves the superseded RPC first with `stopReason: "end_turn"` and keeps the turn open under the newer ID.
     pub(super) prompts: VecDeque<InFlightPrompt>,
-    /// Whether `agy` has echoed a `user_message_chunk` in this conversation (`agy` 1.5.9 does; 1.5.12 omits it).
-    pub(super) prompt_echo: PromptEcho,
-    pub(super) wakeup_delivery: WakeupDelivery,
     pub(super) idle_own_turn: IdleOwnTurn,
     pub(super) ending: Ending,
     pub(super) cancelling: bool,
@@ -70,9 +71,6 @@ pub(super) struct Conversation {
     /// notifications for the same tool call never emit a second `Call` block.
     pub(super) emitted_calls: HashSet<ToolUseId>,
     pub(super) denied_calls: HashSet<ToolUseId>,
-    /// Whether the current `agy` child has spawned subagents or swarm workers (`invoke_subagent`, `swarm`), whose own
-    /// tool calls finish immediately on spawn while the child trajectories continue in the background.
-    pub(super) async_agents: AsyncAgents,
     pub(super) listed_tasks: Vec<AgentTask>,
     pub(super) ended_tasks: Vec<EndedTask>,
     pub(super) waiting: HashMap<ApprovalId, Waiting>,
@@ -100,8 +98,6 @@ pub(super) struct InFlightPrompt {
     pub(super) rpc_id: u64,
     pub(super) origin: PromptOrigin,
     pub(super) taken: bool,
-    /// Remaining non-empty `"text"` blocks in this prompt's request for which `agy` emits a `user_message_chunk`.
-    pub(super) user_chunks_left: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,8 +106,6 @@ pub(super) enum PromptOrigin {
     Prompt(Option<Seq>),
     /// An on-demand `/compact` `session/prompt` answering `CompactionAsked` at `asked`.
     Compact { asked: Seq, started_at: Instant },
-    /// An internal `session/prompt` sent to drain `agy` 1.5.9's buffered `<SYSTEM_MESSAGE>` wakeup updates.
-    WakeupDrain { keep_open: bool, started_own_turn: bool, self_cancelled: bool },
 }
 
 impl InFlightPrompt {
@@ -119,43 +113,16 @@ impl InFlightPrompt {
         match self.origin {
             PromptOrigin::Prompt(seq) => seq,
             PromptOrigin::Compact { asked, .. } => Some(asked),
-            PromptOrigin::WakeupDrain { .. } => None,
         }
     }
 
     pub(super) fn is_compact(&self) -> bool {
         matches!(self.origin, PromptOrigin::Compact { .. })
     }
-
-    pub(super) fn is_drain(&self) -> bool {
-        matches!(self.origin, PromptOrigin::WakeupDrain { .. })
-    }
-
-    pub(super) fn started_own_turn(&self) -> bool {
-        matches!(self.origin, PromptOrigin::WakeupDrain { started_own_turn: true, .. })
-    }
-
-    pub(super) fn self_cancelled(&self) -> bool {
-        matches!(self.origin, PromptOrigin::WakeupDrain { self_cancelled: true, .. })
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum PromptEcho {
-    Unseen,
-    Echoed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct TakenPrompt(pub(super) Option<Seq>);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum UserChunk {
-    Ignore,
-    FirstOfPrompt(Option<Seq>),
-    CancelDrain { session_id: AgentSessionId },
-    ContinueDrain,
-}
 
 pub(super) struct Waiting {
     pub(super) native: NativeRequest,
@@ -168,26 +135,19 @@ pub(super) enum NativeRequest {
 }
 
 impl Conversation {
-    pub(super) fn new(
-        model: ModelName,
-        mode: ApprovalMode,
-        effort: settings::Effort,
-        hold_plans: bool,
-        skip_permissions: bool,
-    ) -> Self {
+    pub(super) fn new(model: ModelName, mode: ApprovalMode, effort: settings::Effort, hold_plans: bool) -> Self {
         Self {
             session_id: None,
             transcript: None,
+            brain_dir: None,
+            plan_artifact: None,
             model,
             mode,
             process_mode: mode,
-            skip_permissions,
             effort,
             hold_plans,
             config_options: Vec::new(),
             prompts: VecDeque::new(),
-            prompt_echo: PromptEcho::Unseen,
-            wakeup_delivery: WakeupDelivery::BufferedDrain,
             idle_own_turn: IdleOwnTurn::None,
             ending: Ending::Not,
             cancelling: false,
@@ -200,7 +160,6 @@ impl Conversation {
             calls: HashMap::new(),
             emitted_calls: HashSet::new(),
             denied_calls: HashSet::new(),
-            async_agents: AsyncAgents::default(),
             listed_tasks: Vec::new(),
             ended_tasks: Vec::new(),
             waiting: HashMap::new(),
@@ -212,7 +171,7 @@ impl Conversation {
     }
 
     pub(super) fn can_handle_server_request(&self) -> bool {
-        self.in_turn() || (self.wakeup_delivery == WakeupDelivery::AsyncStream && self.ending == Ending::Not)
+        self.in_turn() || self.ending == Ending::Not
     }
 
     /// Needs a fresh `agy acp` process once idle so `--dangerously-skip-permissions` matches `mode`.
@@ -220,18 +179,18 @@ impl Conversation {
         !self.in_turn() && self.waiting.is_empty() && self.process_mode != self.mode
     }
 
-    /// Whether the turn ending now is still waiting on background work (`run_command`, `schedule`, `run_workflow` still
-    /// running, or a subagent/swarm spawned during this turn), so its final prose is a status message rather than a plan.
+    /// Whether the turn ending now still has background work running (`run_command`, `schedule` or `run_workflow`),
+    /// so its final prose is a status message rather than a plan.
     pub(super) fn awaiting_background_work(&self) -> bool {
-        self.async_agents.spawned_this_turn() || self.calls.values().any(|open| open.outlives_turn)
+        self.calls.values().any(|open| open.outlives_turn)
     }
 
     /// Settles calls and listed background commands belonging to a child `agy` stopped for a mode switch.
     pub(super) fn take_replaced_child_tasks(&mut self) -> (Vec<ToolUseId>, Option<Vec<TaskId>>) {
         let dropped = self.calls.drain().map(|(id, _)| id).collect();
         self.denied_calls.clear();
-        self.async_agents.clear();
         self.ended_tasks.clear();
+        self.plan_artifact = None;
         let stopped: Vec<TaskId> = self.listed_tasks.drain(..).map(|task| task.id).collect();
         (dropped, (!stopped.is_empty()).then_some(stopped))
     }
@@ -247,57 +206,33 @@ impl Conversation {
     pub(super) fn has_prompt_rpc(&self, rpc_id: u64) -> bool {
         self.prompts.iter().any(|entry| entry.rpc_id == rpc_id)
     }
+
     pub(super) fn next_message_id(&mut self, prefix: &str) -> String {
         let id = self.next_message;
         self.next_message += 1;
         format!("agy-{prefix}-{id}")
     }
+
     pub(super) fn next_order(&mut self) -> u64 {
         let order = self.next_call_order;
         self.next_call_order += 1;
         order
     }
+
     pub(super) fn is_compacting(&self) -> bool {
         self.prompts.front().is_some_and(InFlightPrompt::is_compact)
     }
 
-    /// Marks an in-flight wakeup drain to stay open through a model step because `agy` asked for interaction.
-    pub(super) fn note_wakeup_interaction(&mut self) {
-        if let Some(InFlightPrompt { origin: PromptOrigin::WakeupDrain { keep_open, .. }, .. }) =
-            self.prompts.front_mut()
-        {
-            *keep_open = true;
-        }
-    }
-
-    /// Starts an `OwnTurn` once for a wakeup drain (`1.5.9`) or an async idle wakeup (`1.5.12+`).
+    /// Starts an `OwnTurn` once when an idle between-turn wakeup begins streaming.
     pub(super) fn begin_own_turn(&mut self) -> Option<OwnTurn> {
-        if let Some(InFlightPrompt { origin: PromptOrigin::WakeupDrain { started_own_turn, .. }, .. }) =
-            self.prompts.front_mut()
-        {
-            if *started_own_turn {
-                return None;
-            }
-            *started_own_turn = true;
-        } else if self.prompts.is_empty()
-            && self.ending == Ending::Not
-            && self.idle_own_turn == IdleOwnTurn::None
-            && self.wakeup_delivery == WakeupDelivery::AsyncStream
-        {
-            self.idle_own_turn = IdleOwnTurn::Active;
-            self.reply = None;
-            self.cancelling = false;
-        } else {
+        if !self.prompts.is_empty() || self.ending != Ending::Not || self.idle_own_turn != IdleOwnTurn::None {
             return None;
         }
+        self.idle_own_turn = IdleOwnTurn::Active;
+        self.reply = None;
+        self.cancelling = false;
         let ended = std::mem::take(&mut self.ended_tasks);
         Some(if ended.is_empty() { OwnTurn::Unknown } else { OwnTurn::TaskEnded { ended } })
-    }
-
-    /// Takes any background tasks that ended before a failed drain prompt could start its `OwnTurn`.
-    pub(super) fn take_ended_own_turn(&mut self) -> Option<OwnTurn> {
-        let ended = std::mem::take(&mut self.ended_tasks);
-        (!ended.is_empty()).then_some(OwnTurn::TaskEnded { ended })
     }
 
     /// Lists every surviving `Call::Command` in start order when a turn settles, returning the list if it grew.
@@ -342,53 +277,48 @@ impl Conversation {
         Some((self.listed_tasks.clone(), stopped))
     }
 
-    /// Takes the front user or continuation prompt on first model output when `agy` omits `user_message_chunk`.
-    pub(super) fn take_implicit_prompt(&mut self) -> Option<TakenPrompt> {
-        let entry = (self.prompt_echo == PromptEcho::Unseen).then(|| self.prompts.front_mut())??;
+    /// Takes the front user or continuation prompt on first model output.
+    pub(super) fn take_front_prompt(&mut self) -> Option<TakenPrompt> {
+        let entry = self.prompts.front_mut()?;
         let PromptOrigin::Prompt(seq) = entry.origin else { return None };
         (!entry.taken).then(|| {
             entry.taken = true;
-            entry.user_chunks_left = 0;
             TakenPrompt(seq)
         })
     }
 
-    /// Consumes one `user_message_chunk` for the earliest prompt with non-empty `"text"` blocks left.
-    pub(super) fn accept_user_chunk(&mut self) -> UserChunk {
-        self.prompt_echo = PromptEcho::Echoed;
-        let Some(idx) = self.prompts.iter().position(|entry| entry.user_chunks_left > 0) else {
-            return UserChunk::Ignore;
+    /// Remembers a plan artifact written or edited in `Plan` mode (either marked with
+    /// `ArtifactMetadata.RequestFeedback: true` or written as a `*plan*.md` file under this session's `brain/` dir).
+    pub(super) fn record_plan_artifact(&mut self, wire: &ToolCallWire) {
+        if !self.process_mode.plan {
+            return;
+        }
+        let Some(name) = wire.name.as_deref() else { return };
+        if name != "write_file" && name != "edit_file" {
+            return;
+        }
+        let args = wire.args.as_ref().or(wire.raw_input.as_ref()).unwrap_or(&Value::Null);
+        let Some(raw_path) =
+            args.get("Path").or_else(|| args.get("path")).and_then(Value::as_str).filter(|p| !p.is_empty())
+        else {
+            return;
         };
-        let has_later = idx + 1 < self.prompts.len();
-        let has_waiting = !self.waiting.is_empty();
-        // `session/cancel` clears `agy`'s deferred reactive wakeup, so never cancel a drain while another background
-        // command, schedule, workflow or subagent is still running.
-        let has_live_background = self.async_agents.has_live() || self.calls.values().any(|open| open.outlives_turn);
-        let session_id = self.session_id.clone();
-        let entry = &mut self.prompts[idx];
-        entry.user_chunks_left -= 1;
-        if entry.is_compact() {
-            // Discard any pre-compact buffered wakeup prose that arrived ahead of `/compact`'s echo on `agy` 1.5.9.
-            self.reply = None;
-            return UserChunk::Ignore;
+        let path = PathBuf::from(raw_path);
+        let requests_feedback =
+            args.get("ArtifactMetadata").and_then(|meta| meta.get("RequestFeedback")).and_then(Value::as_bool)
+                == Some(true);
+        let same_plan = self.plan_artifact.as_ref().is_some_and(|existing| existing.path == path);
+        let in_brain_plan = self.brain_dir.as_deref().is_some_and(|dir| path.starts_with(dir))
+            && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+            && path.file_name().and_then(|n| n.to_str()).is_some_and(|file| file.to_ascii_lowercase().contains("plan"));
+        if !requests_feedback && !same_plan && !in_brain_plan {
+            return;
         }
-        if entry.taken {
-            return UserChunk::Ignore;
-        }
-        entry.taken = true;
-        match &mut entry.origin {
-            PromptOrigin::Prompt(seq) => UserChunk::FirstOfPrompt(*seq),
-            PromptOrigin::Compact { .. } => UserChunk::Ignore,
-            PromptOrigin::WakeupDrain { keep_open, self_cancelled, .. } => {
-                if *keep_open || has_later || has_waiting || has_live_background {
-                    UserChunk::ContinueDrain
-                } else if let Some(session_id) = session_id {
-                    *self_cancelled = true;
-                    UserChunk::CancelDrain { session_id }
-                } else {
-                    UserChunk::ContinueDrain
-                }
-            }
-        }
+        let written_content = if name == "write_file" && args.get("Append").and_then(Value::as_bool) != Some(true) {
+            args.get("Content").or_else(|| args.get("content")).and_then(Value::as_str).map(str::to_owned)
+        } else {
+            None
+        };
+        self.plan_artifact = Some(PlanArtifact { path, written_content });
     }
 }

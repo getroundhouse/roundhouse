@@ -148,10 +148,6 @@ pub(super) fn update(payload: &Value) -> Value {
     json!({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "session-1", "update": payload}})
 }
 
-pub(super) fn user_chunk(text: &str) -> Value {
-    update(&json!({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": text}}))
-}
-
 pub(super) fn thought_chunk(text: &str) -> Value {
     update(&json!({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": text}}))
 }

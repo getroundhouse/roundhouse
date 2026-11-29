@@ -105,7 +105,6 @@ pub(super) async fn send_prompt_rpc(
 ) -> Result<(), AgentError> {
     between_endings(shared, |state| ensure_prompt_ready(state, seq)).await?;
     ensure_mode_process(shared).await?;
-    let user_chunks = non_empty_text_chunks(&blocks);
     let rpc = shared.rpc();
     let ((session_id, rpc_id), _) = between_endings(shared, |state| {
         ensure_prompt_ready(state, seq)?;
@@ -115,51 +114,12 @@ pub(super) async fn send_prompt_rpc(
             state.cancelling = false;
         }
         let rpc_id = rpc.next_id();
-        state.prompts.push_back(InFlightPrompt {
-            rpc_id,
-            origin: PromptOrigin::Prompt(seq),
-            taken: false,
-            user_chunks_left: user_chunks,
-        });
+        state.prompts.push_back(InFlightPrompt { rpc_id, origin: PromptOrigin::Prompt(seq), taken: false });
         Ok((session_id, rpc_id))
     })
     .await?;
     write_prompt_request(shared, &rpc, rpc_id, &session_id, blocks).await;
     Ok(())
-}
-
-pub(super) async fn send_drain_prompt(
-    shared: &Shared,
-    origin: PromptOrigin,
-    blocks: Vec<Value>,
-) -> Result<bool, AgentError> {
-    let user_chunks = non_empty_text_chunks(&blocks);
-    let rpc = shared.rpc();
-    let (queued, _) = between_endings(shared, |state| {
-        if state.in_turn() || !state.waiting.is_empty() || state.needs_mode_swap() {
-            return Ok(None);
-        }
-        let session_id = state.session_id.clone().ok_or(AgentError::Exited)?;
-        state.reply = None;
-        state.cancelling = false;
-        let rpc_id = rpc.next_id();
-        state.prompts.push_back(InFlightPrompt { rpc_id, origin, taken: false, user_chunks_left: user_chunks });
-        Ok(Some((session_id, rpc_id)))
-    })
-    .await?;
-    let Some((session_id, rpc_id)) = queued else { return Ok(false) };
-    write_prompt_request(shared, &rpc, rpc_id, &session_id, blocks).await;
-    Ok(true)
-}
-
-fn non_empty_text_chunks(blocks: &[Value]) -> usize {
-    blocks
-        .iter()
-        .filter(|block| {
-            block.get("type").and_then(Value::as_str) == Some("text")
-                && block.get("text").and_then(Value::as_str).is_some_and(|text| !text.is_empty())
-        })
-        .count()
 }
 
 pub(super) async fn write_prompt_request(

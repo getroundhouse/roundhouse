@@ -12,7 +12,7 @@ use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::{Value, json};
 
 use super::super::state::Ending;
-use super::harness::{Harness, msg_chunk, update, user_chunk};
+use super::harness::{Harness, msg_chunk, update};
 use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
@@ -231,14 +231,10 @@ async fn compact_refuses_keeping_and_mid_turn_and_cancels_cleanly() {
 }
 
 #[tokio::test]
-async fn compact_waits_out_recording_flushes_idle_streams_and_ignores_pre_echo_wakeup_text() {
+async fn compact_waits_out_recording_and_flushes_idle_streams() {
     let script = json!([{
         "on": "session/prompt", "at": 1,
-        "actions": [
-            msg_chunk("Buffered wakeup prose before /compact echo."),
-            user_chunk("/compact"),
-            {"result": {"stopReason": "end_turn"}}
-        ]
+        "actions": [{"result": {"stopReason": "end_turn"}}]
     }]);
     let mut h = Harness::new(&script, super::super::claims::full_access(), Start::New { conversation: None });
     let agent = h.started().await;
@@ -283,7 +279,7 @@ async fn compact_waits_out_recording_flushes_idle_streams_and_ignores_pre_echo_w
                 ..
             } if *seq == asked
         )),
-        "pre-echo buffered wakeup prose must not mark compaction failed: {events:?}"
+        "compaction should succeed: {events:?}"
     );
 }
 

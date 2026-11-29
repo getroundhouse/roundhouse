@@ -63,7 +63,7 @@ async fn collect_order(h: &mut Harness) -> Vec<Order> {
 }
 
 #[tokio::test]
-async fn plain_turn_without_user_message_chunk_takes_prompt_before_assistant_output() {
+async fn plain_turn_takes_prompt_before_assistant_output() {
     let script = json!([{
         "on": "session/prompt", "at": 1,
         "actions": [
@@ -92,7 +92,7 @@ async fn plain_turn_without_user_message_chunk_takes_prompt_before_assistant_out
 }
 
 #[tokio::test]
-async fn mid_turn_steer_without_user_message_chunk_takes_steer_after_prior_tool_completes() {
+async fn mid_turn_steer_takes_steer_after_prior_tool_completes() {
     let script = json!([
         {
             "on": "session/prompt", "at": 1,
@@ -139,65 +139,6 @@ async fn mid_turn_steer_without_user_message_chunk_takes_steer_after_prior_tool_
     let text_2 = seen.iter().position(|e| *e == Order::Text("Steered.".into())).unwrap();
     assert!(taken_1 < call_1 && call_1 < result_1 && result_1 < taken_2 && taken_2 < text_2, "{seen:?}");
     assert_eq!(seen.last(), Some(&Order::Ended(TurnOutcome::Success, Some("Steered.".into()))));
-}
-
-#[test]
-fn drain_cancels_when_idle_and_stays_open_while_background_tasks_or_subagents_remain() {
-    use super::super::state::{Conversation, InFlightPrompt, OpenCall, PromptOrigin, UserChunk};
-    use protocol::capability::{calls::Call, settings};
-    use protocol::model::{AgentSessionId, ModelName, ToolUseId};
-
-    let drain_prompt = |rpc_id| InFlightPrompt {
-        rpc_id,
-        origin: PromptOrigin::WakeupDrain { keep_open: false, started_own_turn: false, self_cancelled: false },
-        user_chunks_left: 1,
-        taken: false,
-    };
-    let mut conv = Conversation::new(
-        ModelName::named("gemini-4-carbon"),
-        super::super::claims::full_access(),
-        settings::Effort::Medium,
-        true,
-        true,
-    );
-    conv.session_id = Some(AgentSessionId::from("s-1"));
-
-    conv.prompts.push_back(drain_prompt(1));
-    assert_eq!(conv.accept_user_chunk(), UserChunk::CancelDrain { session_id: AgentSessionId::from("s-1") });
-    conv.prompts.clear();
-
-    let cmd = Call::Other { tool: "run_command".into(), input: Value::Null };
-    conv.calls.insert(ToolUseId::from("bg-2"), OpenCall { call: cmd, order: 1, outlives_turn: true });
-    conv.prompts.push_back(drain_prompt(2));
-    assert_eq!(conv.accept_user_chunk(), UserChunk::ContinueDrain);
-    conv.calls.clear();
-    conv.prompts.clear();
-
-    let subagent_wire = crate::acp::ToolCallWire {
-        tool_call_id: "sub-call".into(),
-        status: Some(crate::acp::ToolStatusWire::Completed),
-        name: Some("invoke_subagent".into()),
-        args: Some(json!({ "Prompt": "work" })),
-        ..crate::acp::ToolCallWire::default()
-    };
-    conv.async_agents.on_tool_completed(&super::super::calls::translate_call(&subagent_wire), &subagent_wire);
-    conv.async_agents.on_turn_settled();
-    conv.prompts.push_back(drain_prompt(3));
-    assert_eq!(conv.accept_user_chunk(), UserChunk::ContinueDrain);
-    conv.prompts.clear();
-
-    conv.async_agents.on_transcript_step(&json!({
-        "type": "SYSTEM_MESSAGE",
-        "content": "Subagent child-1 has gone idle."
-    }));
-    conv.prompts.push_back(drain_prompt(4));
-    assert_eq!(conv.accept_user_chunk(), UserChunk::CancelDrain { session_id: AgentSessionId::from("s-1") });
-    conv.prompts.clear();
-
-    conv.async_agents.on_tool_completed(&super::super::calls::translate_call(&subagent_wire), &subagent_wire);
-    let _ = conv.take_replaced_child_tasks();
-    conv.prompts.push_back(drain_prompt(5));
-    assert_eq!(conv.accept_user_chunk(), UserChunk::CancelDrain { session_id: AgentSessionId::from("s-1") });
 }
 
 #[tokio::test]

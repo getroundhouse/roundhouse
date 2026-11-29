@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::harness::Harness;
 use crate::{AgentError, AgentOutput, AgentProcess};
 
-/// What `agy` 1.5.9's `session/new` lists under a Google account's sign-in, Claude's models among them.
+/// What `agy`'s `session/new` lists under a Google account's sign-in, Claude's models among them.
 fn google_account() -> Value {
     catalog(&["gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.8-flash", "claude-opus-5-5", "claude-sonnet-5-5"])
 }

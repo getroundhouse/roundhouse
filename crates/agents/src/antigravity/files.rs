@@ -1,7 +1,6 @@
 //! Where `agy` keeps a conversation on its machine, under the home's `.gemini/antigravity-cli/`, as
 //! `docs/reference/antigravity-cli.md` says. The adapter reads it to tell a conversation `agy` no longer has from one it can't
-//! read, to notice a between-turn reactive wakeup `agy` 1.5.9 hasn't streamed over ACP, and to remove a title call's
-//! files, which nobody resumes.
+//! read, to settle between-turn idle wakeups from `transcript.jsonl`, and to remove a title call's files, which nobody resumes.
 
 use std::path::{Path, PathBuf};
 
@@ -39,6 +38,11 @@ impl ConversationFiles {
             annotations: root.join("annotations").join(format!("{id}.pbtxt")),
             brain: root.join("brain").join(id),
         })
+    }
+
+    /// The directory where `agy` writes artifacts (such as `plan.md`) for this conversation.
+    pub(super) fn brain(&self) -> PathBuf {
+        self.brain.clone()
     }
 
     /// The JSONL trajectory log `agy` appends every user, model and `<SYSTEM_MESSAGE>` wakeup step to.

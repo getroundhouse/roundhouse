@@ -30,17 +30,11 @@ impl Purpose {
             Purpose::Title(_) => &TITLE_ARGS,
         }
     }
-
-    pub(super) fn skips_permissions(self, mode: ApprovalMode) -> bool {
-        matches!(self, Purpose::Agent) && mode == super::claims::full_access()
-    }
 }
 
 pub(super) async fn initialize(shared: &Shared) -> Result<Option<String>, AgentError> {
     let reply = shared.rpc().ask("initialize", acp::initialize_params("roundhouse", env!("CARGO_PKG_VERSION"))).await?;
-    let version = acp::parse_agent_version(&reply);
-    shared.state.lock().wakeup_delivery = super::wakeup::delivery_for(version.as_deref());
-    Ok(version)
+    Ok(acp::parse_agent_version(&reply))
 }
 
 pub(super) async fn conversation(
@@ -57,19 +51,20 @@ pub(super) async fn conversation(
     let parsed = acp::parse_session_response(&response)
         .ok_or_else(|| AgentError::Failed("Antigravity returned no session ID".into()))?;
     let id = AgentSessionId::from(parsed.session_id);
-    let transcript = match (purpose, home.and_then(|dir| ConversationFiles::of(dir, &id))) {
+    let (transcript, brain_dir) = match (purpose, home.and_then(|dir| ConversationFiles::of(dir, &id))) {
         (Purpose::Agent, Some(files)) => {
             let path = files.transcript();
             let resumed_same = matches!(&spec.start, Start::Resume { conversation } if *conversation == id);
             let offset = if resumed_same { tokio::fs::metadata(&path).await.map_or(0, |meta| meta.len()) } else { 0 };
-            Some(TranscriptCursor::new(path, offset))
+            (Some(TranscriptCursor::new(path, offset)), Some(files.brain()))
         }
-        _ => None,
+        _ => (None, None),
     };
     {
         let mut state = shared.state.lock();
         state.session_id = Some(id.clone());
         state.transcript = transcript;
+        state.brain_dir = brain_dir;
         state.config_options = parsed.config_options;
     }
     apply_initial_settings(shared, &id, matches!(purpose, Purpose::Agent)).await?;
@@ -109,8 +104,8 @@ pub(super) async fn resume_after_swap(
     let existing_transcript = shared.state.lock().transcript.clone();
     let updated_transcript = match existing_transcript {
         Some(prev) => {
-            let floor = prev.wakeup_floor.max(prev.async_agents_offset);
-            let offset = tokio::fs::metadata(&prev.path).await.map_or(floor, |m| m.len().max(floor));
+            let offset =
+                tokio::fs::metadata(&prev.path).await.map_or(prev.wakeup_floor, |m| m.len().max(prev.wakeup_floor));
             Some(TranscriptCursor::new(prev.path, offset))
         }
         None => None,
@@ -118,7 +113,6 @@ pub(super) async fn resume_after_swap(
     {
         let mut state = shared.state.lock();
         state.process_mode = mode;
-        state.skip_permissions = purpose.skips_permissions(mode);
         state.transcript = updated_transcript;
         state.config_options = parsed.config_options;
     }
@@ -188,7 +182,7 @@ async fn open_session(
     }
 }
 
-/// Whether `agy` refused to resume `conversation` because it no longer has it. `agy` 1.5.9 answers -32603, "Failed to
+/// Whether `agy` refused to resume `conversation` because it no longer has it. `agy` returns `-32603`, "Failed to
 /// read session <id>; retry, or load it with session/load", whether the conversation's file is gone, unreadable or
 /// corrupt, so only its file being gone says the conversation is. Without the machine's home to look in, nothing does,
 /// and the resume fails rather than lose a conversation that may still be there.
