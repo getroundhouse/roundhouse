@@ -55,7 +55,7 @@ Scripted trials use a scratch project and separate `HOME` and `CODEX_HOME`. On m
 
 ## Antigravity's binding
 
-`antigravity::conformance` uses the same scenarios and replay driver, with a loopback Gemini `streamGenerateContent` SSE stand-in and ACP JSON-RPC 2.0 captures. Select it with `cargo run -p agents --example conformance -- --agent antigravity`; `--save` records synthetic fixtures and `--paid` also uses the worker machine's Antigravity sign-in, on `gemini-3.8-flash` at Low effort, removing each trial's local conversation files under `~/.gemini/antigravity-cli/` when `Options.home` is set.
+`antigravity::conformance` uses the same scenarios and replay driver, with a loopback Gemini `streamGenerateContent` SSE stand-in and ACP JSON-RPC 2.0 captures. Select it with `cargo run -p agents --example conformance -- --agent antigravity`; `--save` records synthetic fixtures and `--paid` also uses the worker machine's Antigravity sign-in, on `gemini-4-hydrogen` at Low effort, removing each trial's local conversation files under `~/.gemini/antigravity-cli/` when `Options.home` is set.
 
 Scripted trials use a scratch project, a scratch `HOME`, `GOOGLE_GEMINI_BASE_URL` pointed at the loopback stand-in, a synthetic `GEMINI_API_KEY`, and proxy variables pointed at a refusing loopback port with `127.0.0.1` and `localhost` bypassing them via `NO_PROXY`. Fixtures normalize scratch paths, local ports, UUIDs and `Created At:`/`Completed At:` tool timestamps, and `cargo test -p agents --test conformance antigravity` replays the scenarios without the CLI.
 

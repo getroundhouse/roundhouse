@@ -17,7 +17,6 @@ use protocol::capability::{
     conversation::Start,
     laws,
     settings::Settings,
-    turns::OwnTurn,
 };
 use protocol::event::{AgentRunState, EventBody, ExitReason, SessionEvent, TurnOutcome};
 use protocol::fixtures;
@@ -46,7 +45,7 @@ pub(super) fn text_sse(text: &str) -> Value {
     })
 }
 
-fn calls_sse(calls: Vec<(&str, Value)>) -> Value {
+pub(super) fn calls_sse(calls: Vec<(&str, Value)>) -> Value {
     let parts: Vec<Value> =
         calls.into_iter().map(|(name, args)| json!({ "functionCall": { "name": name, "args": args } })).collect();
     json!({
@@ -55,7 +54,7 @@ fn calls_sse(calls: Vec<(&str, Value)>) -> Value {
     })
 }
 
-fn cmd_call(cmd: &str, summary: &str, wait_ms: u64) -> (&'static str, Value) {
+pub(super) fn cmd_call(cmd: &str, summary: &str, wait_ms: u64) -> (&'static str, Value) {
     ("run_command", json!({ "CommandLine": cmd, "toolSummary": summary, "WaitMsBeforeAsync": wait_ms }))
 }
 
@@ -87,7 +86,7 @@ pub(super) async fn spawn_real_agy(
     std::fs::write(cfg.join("settings.json"), json!({ "modelProvider": "gemini" }).to_string()).unwrap();
 
     let settings = protocol::capability::settings::Settings {
-        model: Some(ModelName::named("gemini-3.8-flash")),
+        model: Some(ModelName::named(super::super::description::TRIAL_MODEL)),
         mode: Some(mode),
         effort: Some(Effort::Low),
         ..Default::default()
@@ -140,7 +139,7 @@ pub(super) fn all_text(request: &Value) -> String {
         .join("\n")
 }
 
-fn last_part_has_fn_response(request: &Value) -> bool {
+pub(super) fn last_part_has_fn_response(request: &Value) -> bool {
     request["contents"]
         .as_array()
         .and_then(|c| c.last())
@@ -148,7 +147,7 @@ fn last_part_has_fn_response(request: &Value) -> bool {
         .is_some_and(|parts| parts.iter().any(|p| p.get("functionResponse").is_some()))
 }
 
-fn last_user_request(request: &Value) -> String {
+pub(super) fn last_user_request(request: &Value) -> String {
     let users: Vec<String> = request["contents"]
         .as_array()
         .into_iter()
@@ -169,11 +168,9 @@ fn last_user_request(request: &Value) -> String {
 }
 
 fn parallel_bg_script(readme_path: &str, req: &Value) -> Vec<Value> {
-    let (full, last_req, has_fn) = (all_text(req), last_user_request(req), last_part_has_fn_response(req));
+    let (full, has_fn) = (all_text(req), last_part_has_fn_response(req));
     if full.contains("beta-99") {
         vec![text_sse("Beta finished too.")]
-    } else if !has_fn && last_req.contains("Continue from the completed background task") {
-        vec![text_sse("Still waiting on beta.")]
     } else if full.contains("mid-wakeup-44") {
         vec![text_sse("Alpha handled, waiting on beta.")]
     } else if full.contains("alpha-42") {
@@ -185,30 +182,26 @@ fn parallel_bg_script(readme_path: &str, req: &Value) -> Vec<Value> {
         vec![text_sse("Started alpha and beta.")]
     } else {
         vec![calls_sse(vec![
-            cmd_call("perl -e 'select undef, undef, undef, 1.2' && echo alpha-$((40+2))", "Alpha task", 500),
-            cmd_call("perl -e 'select undef, undef, undef, 2.8' && echo beta-$((90+9))", "Beta task", 500),
+            ("update_steps", json!({ "steps": [{ "title": "Run tasks", "status": "in_progress" }] })),
+            cmd_call("perl -e 'select undef, undef, undef, 1.0' && echo alpha-$((40+2))", "Alpha task", 500),
+            cmd_call("perl -e 'select undef, undef, undef, 2.2' && echo beta-$((90+9))", "Beta task", 500),
         ])]
     }
 }
 
-async fn record_until(
-    rx: &mut mpsc::Receiver<AgentOutput>,
-    record: &mut impl FnMut(Option<RunId>, EventBody) -> Seq,
-    done: impl Fn(&EventBody) -> bool,
-) {
-    loop {
-        let body = recv_event(rx).await;
-        let stop = done(&body);
-        record(Some(RUN), body);
-        if stop {
-            break;
-        }
-    }
+async fn recv_output(rx: &mut mpsc::Receiver<AgentOutput>) -> AgentOutput {
+    tokio::time::timeout(Duration::from_secs(20), rx.recv())
+        .await
+        .expect("timed out waiting for real agy event")
+        .expect("real agy channel closed unexpectedly")
 }
 
 #[tokio::test]
 #[ignore = "runs against the installed agy binary"]
-async fn real_agy_parallel_background_commands_wake_twice_and_obey_laws() {
+async fn real_agy_parallel_background_commands_stay_in_one_turn_and_obey_laws() {
+    use protocol::capability::{Report, calls::CallOutput};
+    use protocol::event::ContentBlock;
+
     let room = tempfile::tempdir().unwrap();
     let readme_path = room.path().join("work").join("README.md").display().to_string();
     let server = scripted_gemini(move |req| parallel_bg_script(&readme_path, req)).await;
@@ -220,91 +213,53 @@ async fn real_agy_parallel_background_commands_wake_twice_and_obey_laws() {
         events.push(SessionEvent { run, ..fixtures::event(seq, body) });
         seq
     };
-    record_until(&mut rx, &mut record, |body| matches!(body, EventBody::AgentInit { .. })).await;
-    let p1 = record(
-        None,
-        EventBody::UserPrompt {
-            prompt: Prompt::new("start parallel bg"),
-            client_msg_id: None,
-            from: PromptFrom::Person,
-        },
-    );
+    loop {
+        let body = recv_event(&mut rx).await;
+        let init = matches!(body, EventBody::AgentInit { .. });
+        record(Some(RUN), body);
+        if init {
+            break;
+        }
+    }
+    let prompt = EventBody::UserPrompt {
+        prompt: Prompt::new("start parallel bg"),
+        client_msg_id: None,
+        from: PromptFrom::Person,
+    };
+    let p1 = record(None, prompt);
     agent.prompt(p1, &Prompt::new("start parallel bg")).await.unwrap();
 
-    let (mut turn_results, mut task_ended_turns) = (Vec::new(), 0_usize);
-    while turn_results.len() < 3 {
-        let body = recv_event(&mut rx).await;
-        if matches!(&body, EventBody::OwnTurn(OwnTurn::TaskEnded { .. })) {
-            task_ended_turns += 1;
+    let (mut saw_todos, mut saw_read_lines, mut final_reply) = (false, false, String::new());
+    loop {
+        match recv_output(&mut rx).await {
+            AgentOutput::Report(Report::Todos(list)) => saw_todos = list.items.len() == 1,
+            AgentOutput::Event { body, .. } => {
+                if let EventBody::AgentUser { blocks, .. } = &body {
+                    saw_read_lines |= blocks
+                        .iter()
+                        .any(|b| matches!(b, ContentBlock::CallResult { output: CallOutput::Lines(_), .. }));
+                }
+                if let EventBody::TurnEnded { outcome, result, .. } = &body {
+                    assert_eq!(*outcome, TurnOutcome::Success, "turn failed: {result:?}");
+                    final_reply = result.as_deref().unwrap_or_default().trim().to_owned();
+                }
+                let idle = matches!(body, EventBody::AgentState { state: AgentRunState::Idle });
+                record(Some(RUN), body);
+                if idle {
+                    break;
+                }
+            }
+            AgentOutput::Delta(_) | AgentOutput::Report(_) | AgentOutput::Retrying(_) | AgentOutput::Exited { .. } => {}
         }
-        if let EventBody::TurnEnded { outcome, result, .. } = &body {
-            assert_eq!(*outcome, TurnOutcome::Success, "turn failed: {result:?}");
-            turn_results.push(result.as_deref().unwrap_or_default().trim().to_owned());
-        }
-        record(Some(RUN), body);
     }
-    record_until(&mut rx, &mut record, |body| matches!(body, EventBody::AgentState { state: AgentRunState::Idle }))
-        .await;
     agent.stop().await;
-    record(
-        Some(RUN),
-        EventBody::AgentExited { code: Some(0), signal: None, stderr_tail: Vec::new(), reason: ExitReason::Requested },
-    );
+    let exited =
+        EventBody::AgentExited { code: Some(0), signal: None, stderr_tail: Vec::new(), reason: ExitReason::Requested };
+    record(Some(RUN), exited);
     let claims = super::super::claims::claims();
     assert_eq!(laws::check(&events, |_| &claims), []);
-    assert_eq!(task_ended_turns, 2);
-    assert_eq!(turn_results[0], "Started alpha and beta.");
-    assert!(
-        matches!(turn_results[1].as_str(), "Alpha handled, waiting on beta." | "Still waiting on beta."),
-        "{turn_results:?}"
-    );
-    assert_eq!(turn_results[2], "Beta finished too.");
-}
-
-fn subagent_script(req: &Value) -> Vec<Value> {
-    let (full, last_req, has_fn) = (all_text(req), last_user_request(req), last_part_has_fn_response(req));
-    if full.contains("Subagent task: run shell") && !full.contains("invoke_subagent") {
-        if has_fn {
-            vec![text_sse("Child done: child-secret-77")]
-        } else {
-            vec![calls_sse(vec![cmd_call(
-                "perl -e 'select undef, undef, undef, 1.0' && echo child-secret-$((70+7))",
-                "Child shell work",
-                5000,
-            )])]
-        }
-    } else if !has_fn && last_req.contains("Continue from the completed background task") {
-        vec![text_sse("Parent confirmed subagent result: child-secret-77")]
-    } else if full.contains("child-secret-77") {
-        vec![text_sse("Parent heard: child-secret-77")]
-    } else if has_fn {
-        vec![text_sse("Delegated to subagent.")]
-    } else {
-        vec![calls_sse(vec![(
-            "invoke_subagent",
-            json!({ "TypeName": "self", "Role": "Background Helper", "Prompt": "Subagent task: run shell" }),
-        )])]
-    }
-}
-
-#[tokio::test]
-#[ignore = "runs against the installed agy binary"]
-async fn real_agy_subagent_runs_command_under_skip_permissions_and_wakes_parent() {
-    let room = tempfile::tempdir().unwrap();
-    let server = scripted_gemini(subagent_script).await;
-    let (agent, mut rx) = spawn_real_agy(room.path(), &server, super::super::claims::full_access()).await;
-    while !matches!(recv_event(&mut rx).await, EventBody::AgentInit { .. }) {}
-    agent.prompt(Seq::FIRST, &Prompt::new("delegate")).await.unwrap();
-    let mut results = Vec::new();
-    while results.len() < 2 {
-        if let EventBody::TurnEnded { outcome, result, .. } = recv_event(&mut rx).await {
-            assert_eq!(outcome, TurnOutcome::Success);
-            results.push(result.unwrap_or_default());
-        }
-    }
-    agent.stop().await;
-    assert_eq!(results[0], "Delegated to subagent.");
-    assert!(results[1].contains("child-secret-77"), "parent wakeup did not surface subagent result: {results:?}");
+    assert!(saw_todos && saw_read_lines);
+    assert_eq!(final_reply, "Beta finished too.");
 }
 
 fn mode_switch_plan_script(readme_path: &str, req: &Value) -> Vec<Value> {
@@ -349,25 +304,27 @@ async fn real_agy_mode_switch_plan_background_mixed_wakeup_and_resumes_full_acce
     assert_ne!(plan_pid, full_pid, "switching FullAccess -> Plan must restart agy without skip-permissions");
 
     agent.prompt(Seq::FIRST, &Prompt::new("draft plan")).await.unwrap();
-    let call1 = wait_call_approval(&mut rx).await;
     let allow = Decision::Allow { remember: Remember::Once };
+    let call1 = wait_call_approval(&mut rx).await;
     agent.control(&Control::Decide { approval: call1, decision: allow.clone() }).await.unwrap();
 
-    let status_turn = loop {
+    let call2 = loop {
         let ev = recv_event(&mut rx).await;
-        assert!(!matches!(ev, EventBody::ApprovalRequested { .. }), "status prose held prematurely: {ev:?}");
-        if let EventBody::TurnEnded { result, .. } = ev {
-            break result.unwrap_or_default();
+        assert!(
+            !matches!(ev, EventBody::ApprovalRequested { ref request, .. } if matches!(request.asks, Asks::Plan { .. })),
+            "status prose held prematurely: {ev:?}"
+        );
+        if let EventBody::ApprovalRequested { approval_id, request, .. } = ev
+            && matches!(request.asks, Asks::Call { .. })
+        {
+            break approval_id;
         }
     };
-    assert_eq!(status_turn, "Waiting for plan research command to finish.");
-
-    let call2 = wait_call_approval(&mut rx).await;
     agent.control(&Control::Decide { approval: call2, decision: allow }).await.unwrap();
 
     let plan_approval: ApprovalId = loop {
         if let EventBody::ApprovalRequested { approval_id, request: req, .. } = recv_event(&mut rx).await
-            && matches!(&req.asks, Asks::Plan { plan, .. } if plan == "1. Run post-approve step")
+            && matches!(&req.asks, Asks::Plan { plan, .. } if plan.trim() == "1. Run post-approve step")
         {
             break approval_id;
         }

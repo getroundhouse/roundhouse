@@ -1,6 +1,6 @@
 //! On-demand conversation compaction via `agy acp`'s `/compact` slash command over `session/prompt`.
 //!
-//! `agy` 1.5.12 has no dedicated compaction JSON-RPC method. Sending bare `/compact` triggers a single summarization
+//! `agy` has no dedicated compaction JSON-RPC method. Sending bare `/compact` triggers a single summarization
 //! model call (writing a `CHECKPOINT` to `transcript.jsonl`) with no `agent_message_chunk` output and resolves with
 //! `stopReason: "end_turn"`. Trailing text after `/compact` would trigger a second full model turn after compacting, so
 //! the adapter claims `Keeping::Ignored` and always sends bare `/compact`.
@@ -45,7 +45,6 @@ pub(super) async fn request(shared: &Arc<Shared>, asked: Seq) -> Result<(), Agen
             rpc_id,
             origin: PromptOrigin::Compact { asked, started_at: Instant::now() },
             taken: true,
-            user_chunks_left: 1,
         });
         Ok((session_id, rpc_id))
     })

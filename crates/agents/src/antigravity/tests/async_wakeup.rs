@@ -14,19 +14,11 @@ use protocol::model::{ApprovalId, RunId, Seq, ToolUseId};
 use protocol::prompt::{Prompt, PromptFrom};
 use serde_json::{Value, json};
 
-use super::super::wakeup::{WakeupDelivery, delivery_for};
 use super::harness::{Harness, append_transcript, msg_chunk, update};
 use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
 const RUN: RunId = RunId::new(1);
-
-fn init_1_5_12() -> Value {
-    json!({
-        "on": "initialize",
-        "actions": [{ "result": { "protocolVersion": 1, "agentInfo": { "name": "Antigravity ACP Server", "version": "1.5.12" } } }]
-    })
-}
 
 fn bg_tool(session_update: &str, id: &str, status: &str, raw_output: Option<Value>) -> Value {
     let args = json!({"CommandLine": "cargo test", "toolSummary": "Unit test", "WaitMsBeforeAsync": 500});
@@ -69,33 +61,19 @@ fn push_event(events: &mut Vec<SessionEvent>, next_seq: &mut u64, run: Option<Ru
     seq
 }
 
-#[test]
-fn wakeup_delivery_switches_to_async_stream_at_1_5_12() {
-    assert_eq!(delivery_for(None), WakeupDelivery::BufferedDrain);
-    assert_eq!(delivery_for(Some("1.5.9")), WakeupDelivery::BufferedDrain);
-    assert_eq!(delivery_for(Some("1.5.11")), WakeupDelivery::BufferedDrain);
-    assert_eq!(delivery_for(Some("1.5.12")), WakeupDelivery::AsyncStream);
-    assert_eq!(delivery_for(Some("v1.5.12-beta.1")), WakeupDelivery::AsyncStream);
-    assert_eq!(delivery_for(Some("1.6.0")), WakeupDelivery::AsyncStream);
-    assert_eq!(delivery_for(Some("2.0.0")), WakeupDelivery::AsyncStream);
-}
-
 #[tokio::test]
-async fn agy_1_5_12_streams_idle_wakeup_and_settles_own_turn_without_drain_prompt() {
+async fn streams_idle_wakeup_and_settles_own_turn_without_extra_prompt() {
     let completed = json!({"exit_code": 0, "output": "Command exited with code 0.\n\nCommand output:\nok\n"});
-    let script = json!([
-        init_1_5_12(),
-        {
-            "on": "session/prompt", "at": 1,
-            "actions": [
-                bg_tool("tool_call", "bg-1", "in_progress", None),
-                msg_chunk("Running in background."),
-                {"result": {"stopReason": "end_turn"}},
-                bg_tool("tool_call_update", "bg-1", "completed", Some(completed)),
-                msg_chunk("\n\nTests passed.")
-            ]
-        }
-    ]);
+    let script = json!([{
+        "on": "session/prompt", "at": 1,
+        "actions": [
+            bg_tool("tool_call", "bg-1", "in_progress", None),
+            msg_chunk("Running in background."),
+            {"result": {"stopReason": "end_turn"}},
+            bg_tool("tool_call_update", "bg-1", "completed", Some(completed)),
+            msg_chunk("\n\nTests passed.")
+        ]
+    }]);
     let mut h = Harness::new(&script, super::super::claims::full_access(), Start::New { conversation: None });
     let agent = h.started().await;
     let (mut events, mut next_seq) = (Vec::new(), 1_u64);
@@ -153,7 +131,6 @@ fn plan_wakeup_script() -> Value {
         }
     });
     json!([
-        init_1_5_12(),
         {
             "on": "session/prompt", "at": 1,
             "actions": [
@@ -176,7 +153,7 @@ fn plan_wakeup_script() -> Value {
 }
 
 #[tokio::test]
-async fn agy_1_5_12_idle_wakeup_accepts_plan_permission_holds_plan_and_supports_cancel() {
+async fn idle_wakeup_accepts_plan_permission_holds_plan_and_supports_cancel() {
     let mut h = Harness::new(&plan_wakeup_script(), super::super::claims::plan(), Start::New { conversation: None });
     let agent = h.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("draft")).await.unwrap();

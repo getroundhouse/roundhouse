@@ -13,7 +13,7 @@ use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
-use super::description::TRIAL_MODEL;
+use super::description::TITLE_MODEL;
 use super::files::ConversationFiles;
 use super::launch::Purpose;
 use super::{claims, control, running};
@@ -154,7 +154,7 @@ fn title_spec(cwd: &Path) -> AgentSpec {
         cwd: cwd.to_string_lossy().into_owned(),
         start: Start::New { conversation: None },
         settings: Settings {
-            model: Some(ModelName::named(TRIAL_MODEL)),
+            model: Some(ModelName::named(TITLE_MODEL)),
             mode: Some(claims::plan()),
             effort: Some(Effort::Low),
             ..Settings::default()
