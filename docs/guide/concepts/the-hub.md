@@ -27,7 +27,7 @@ The local hub starts by itself when the app, or the command line, needs it. The 
 
 On a Mac, Roundhouse keeps running in the menu bar, so you can see the hub with the window closed. Closing the window, `Cmd-Q` or Quit Roundhouse leaves it there, out of the Dock, and its item's Quit Roundhouse quits it for good. **Keep running in the menu bar**, in [Settings](../reference/settings.md#general), turns this off, so closing the window and quitting quit. A build you run from a checkout of Roundhouse's code has it off until you turn it on.
 
-On Windows, Roundhouse keeps running in the system tray instead, with the app's icon, and the setting is **Keep running in the system tray**. Closing the window, `Ctrl-Q` or Quit Roundhouse takes the window off the taskbar. Click the icon to bring the window back, and right-click it for its menu. Linux has no item yet, so there closing the window and quitting quit.
+On Windows, Roundhouse keeps running in the system tray instead, with the app's icon, and the setting is **Keep running in the system tray**. Closing the window, `Ctrl-Q` or Quit Roundhouse takes the window off the taskbar. Click the icon, or open Roundhouse again from the Start menu, to bring the window back, and right-click the icon for its menu. Linux has no item yet, so there closing the window and quitting quit.
 
 The item's menu says whether this computer's hub is running, its version, how many agents are at work and how many other clients are connected, with Open Roundhouse, which brings the window back as you left it. What else it offers depends on who manages the hub:
 

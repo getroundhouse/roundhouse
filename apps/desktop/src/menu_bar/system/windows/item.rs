@@ -2,9 +2,12 @@
 //! with a hidden window of the app's own, which Windows tells what's done with the icon. A click on the icon, or Enter
 //! on it, brings the window back, as Open Roundhouse does, and a right click, or the menu key, opens the menu, as the
 //! owner decided on 2026-11-28, as Windows apps have it. Windows' menu can't change once it's open, so it opens once
-//! this machine's hub's status has been read, as the item is told, or after [`READING_MS`].
+//! this machine's hub's status has been read, as the item is told, or after [`READING_MS`]. Windows opens a second copy
+//! of an app that's running, so the item's window is named for the hub's data directory, and a second copy on it has
+//! this one bring its window back, in its place.
 
 use std::cell::{Cell, RefCell};
+use std::path::Path;
 use std::ptr;
 use std::rc::Rc;
 
@@ -15,10 +18,10 @@ use windows_sys::Win32::UI::Shell::{
     NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetSystemMetrics, GetWindowLongPtrW, HICON,
-    IDI_APPLICATION, IMAGE_ICON, KillTimer, LR_SHARED, LoadImageW, PostMessageW, RegisterClassExW,
-    RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetTimer, SetWindowLongPtrW, WM_APP, WM_CONTEXTMENU, WM_TIMER,
-    WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
+    AllowSetForegroundWindow, CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowW, GWLP_USERDATA,
+    GetSystemMetrics, GetWindowLongPtrW, GetWindowThreadProcessId, HICON, IDI_APPLICATION, IMAGE_ICON, KillTimer,
+    LR_SHARED, LoadImageW, PostMessageW, RegisterClassExW, RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetTimer,
+    SetWindowLongPtrW, WM_APP, WM_CONTEXTMENU, WM_TIMER, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
 use super::super::super::entries::{Choice, Entry, Heard, Reading};
@@ -39,6 +42,8 @@ const ICON_USED: u32 = WM_APP + 1;
 const OPEN_MENU: u32 = WM_APP + 2;
 /// What Windows tells of Enter or Space on the icon, once Tab or Windows-B has reached it.
 const KEY_SELECT: u32 = NIN_SELECT | NINF_KEY;
+/// What a second copy of the app sends the item's window to have its window brought back.
+const BRING_BACK: u32 = WM_APP + 3;
 /// The timer that opens the menu while the hub's status is still being read.
 const READING_TIMER: usize = 1;
 /// How long a right click waits for this machine's hub's status before the menu opens without it. A hub answers in a
@@ -71,9 +76,10 @@ pub(in super::super::super) struct Item {
 }
 
 impl Item {
-    /// Puts the item in the tray, which tells `heard` of its menu opening and of each entry chosen. `None` if Windows
-    /// couldn't make its window. With no taskbar to put it on yet, it goes there once there's one.
-    pub(in super::super::super) fn add(heard: flume::Sender<Heard>) -> Option<Self> {
+    /// Puts the item in the tray, which tells `heard` of its menu opening, of each entry chosen, and of a second copy
+    /// of the app opened on the hub in `data_dir`. `None` if Windows couldn't make its window. With no taskbar to put
+    /// it on yet, it goes there once there's one.
+    pub(in super::super::super) fn add(heard: flume::Sender<Heard>, data_dir: &Path) -> Option<Self> {
         let class = wide(CLASS);
         // SAFETY: null asks for the program's own module, which is loaded while it runs.
         let module = unsafe { GetModuleHandleW(ptr::null()) };
@@ -87,7 +93,7 @@ impl Item {
         // SAFETY: a whole class, with its size, whose name ends in a 0 and outlives the call, which copies it, and whose
         // procedure is `listen`. The second time, as the setting is turned on again, it fails, and the class stays.
         unsafe { RegisterClassExW(&raw const registered) };
-        let title = wide("Roundhouse");
+        let title = title(data_dir);
         // SAFETY: the class and title each end in a 0, and outlive the call. A window with no parent, menu or data,
         // which is never shown. It's a top-level window rather than one only for messages, since only a top-level
         // window is told when the taskbar starts again.
@@ -208,8 +214,8 @@ impl Tray {
     }
 }
 
-/// What Windows tells the item's window: what's done with the icon, the menu to open, the hub's status taking too long,
-/// and the taskbar starting again. Anything else, and anything once the item has gone, is left to Windows.
+/// What Windows tells the item's window: what's done with the icon, the menu to open, a second copy of the app opened,
+/// the hub's status taking too long, and the taskbar starting again. Anything else, and anything once the item has gone, is left to Windows.
 unsafe extern "system" fn listen(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let Some(tray) = tray(window) else {
         // SAFETY: as Windows passed them.
@@ -218,6 +224,10 @@ unsafe extern "system" fn listen(window: HWND, message: u32, wparam: WPARAM, lpa
     match message {
         ICON_USED => tray.icon_used(window, wparam, lparam),
         OPEN_MENU => tray.open_menu(window),
+        // Nobody hears only once the app is going.
+        BRING_BACK => {
+            let _ = tray.heard.send(Heard::Chose(Choice::Open));
+        }
         WM_TIMER if wparam == READING_TIMER => tray.open_menu(window),
         _ if message == tray.taskbar_started => tray.put_icon(window),
         // SAFETY: as Windows passed them.
@@ -254,6 +264,31 @@ fn icon(module: HMODULE) -> HICON {
     let load = |module, name| unsafe { LoadImageW(module, name, IMAGE_ICON, width, height, LR_SHARED) };
     let own = load(module, ptr::without_provenance(APP_ICON));
     if own.is_null() { load(ptr::null_mut(), IDI_APPLICATION) } else { own }
+}
+
+/// Has the copy of the app that keeps running in the tray on the hub in `data_dir` bring its window back, if one does,
+/// and says whether it was asked, so this copy can quit in its place. Opened by the person, this copy may bring a
+/// window in front, and lets that one do it instead.
+pub(crate) fn bring_back_running(data_dir: &Path) -> bool {
+    let (class, title) = (wide(CLASS), title(data_dir));
+    // SAFETY: the class and title each end in a 0, and outlive the call.
+    let window = unsafe { FindWindowW(class.as_ptr(), title.as_ptr()) };
+    if window.is_null() {
+        return false;
+    }
+    let mut copy = 0;
+    // SAFETY: each takes the other copy's window, which fails if it has gone since, and `copy` outlives the call.
+    unsafe {
+        GetWindowThreadProcessId(window, &raw mut copy);
+        AllowSetForegroundWindow(copy);
+        PostMessageW(window, BRING_BACK, 0, 0) != 0
+    }
+}
+
+/// What the item's window is called, which names the hub's data directory, so a second copy of the app on it finds
+/// this one, and a copy on another, such as a build from a checkout, doesn't.
+fn title(data_dir: &Path) -> Vec<u16> {
+    wide(&format!("Roundhouse {}", data_dir.display()))
 }
 
 /// What names the icon to Windows: the item's window and the icon's number.

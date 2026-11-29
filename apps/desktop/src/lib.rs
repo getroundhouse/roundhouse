@@ -211,6 +211,15 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
     let paths = app::HubSource::paths();
     log::start(paths.as_ref().ok());
     tracing::info!(name: "app.started", version = build.version(), pid = std::process::id(), "Started");
+    // Opening the app on Windows while a copy keeps running in the system tray brings that copy's window back, as
+    // macOS does by itself, below, and opens no second copy.
+    if paths.as_ref().is_ok_and(|paths| menu_bar::bring_back_running(&paths.data_dir)) {
+        tracing::info!(name: "app.brought_back", "Brought back the copy already running in the system tray");
+        if checkout.is_some() {
+            eprintln!("Quit at once, since a copy already running in the system tray brought its window back instead");
+        }
+        return;
+    }
     let app = gpui_kit::application().with_assets(Assets);
     // Opening the app while it runs in the menu bar, such as from the Finder, brings its window back.
     app.on_reopen(menu_bar::come_back);
@@ -237,7 +246,7 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
         match opened {
             Ok(data_dir) => {
                 updates::start(&data_dir, cx);
-                menu_bar::start(build, cx);
+                menu_bar::start(build, &data_dir, cx);
             }
             Err(e) => {
                 tracing::error!(name: "app.unopened", error = format!("{e:#}"), "Couldn't open a window");

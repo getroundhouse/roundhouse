@@ -1,6 +1,8 @@
 //! Whether the app keeps running in the menu bar, as the setting says, the item it has there meanwhile, and the window
 //! going there and coming back.
 
+use std::path::{Path, PathBuf};
+
 use gpui_kit::{App, BorrowAppContext as _, Global};
 use protocol::client::HubStatus;
 
@@ -27,6 +29,9 @@ struct MenuBar {
     /// Which build the app is, which says whether it keeps running in the menu bar until someone chooses, as
     /// `keeps_running` says.
     build: protocol::Build,
+    /// The data directory of this machine's hub, which the item is named for, so a second copy of the app opened on
+    /// it can find this one.
+    data_dir: PathBuf,
     /// Whether the app keeps running in the menu bar, as the setting says.
     kept: bool,
     item: Option<system::Item>,
@@ -50,24 +55,31 @@ enum Status {
     Read(Option<HubStatus>),
 }
 
-/// Gives the app, which is `build`, its place in the menu bar, where the system has one for its item, which follows
-/// the setting.
-pub(crate) fn start(build: protocol::Build, cx: &mut App) {
+/// Gives the app, which is `build`, on the hub in `data_dir`, its place in the menu bar, where the system has one for
+/// its item, which follows the setting.
+pub(crate) fn start(build: protocol::Build, data_dir: &Path, cx: &mut App) {
     if system::SHOWS {
-        start_with(true, build, cx);
+        start_with(true, build, data_dir.to_path_buf(), cx);
     }
 }
 
 /// Has the app, which is `build`, keep running in the menu bar while the setting says, or as `keeps_running` says for
 /// `build` while it says nothing, putting an item there if `adds_item`, and hear what's done with the item.
-fn start_with(adds_item: bool, build: protocol::Build, cx: &mut App) {
+fn start_with(adds_item: bool, build: protocol::Build, data_dir: PathBuf, cx: &mut App) {
     let (heard, hearing) = flume::unbounded();
     let hiding = system::Hiding::of(cx);
     let status = Status::Read(None);
-    let bar =
-        MenuBar { heard, adds_item, build, kept: false, item: None, hiding, away: false, status, shown: Vec::new() };
+    let (item, shown) = (None, Vec::new());
+    let bar = MenuBar { heard, adds_item, build, data_dir, kept: false, item, hiding, away: false, status, shown };
     cx.set_global(bar);
     follow_the_setting(cx);
+    // The item goes as the app quits, so a copy of the app opened meanwhile on Windows opens, rather than asking this
+    // one to bring its window back as it goes.
+    cx.on_app_quit(|cx| {
+        cx.update_global::<MenuBar, _>(|bar, _| bar.item = None);
+        async {}
+    })
+    .detach();
     settings::observe_in_app(cx, follow_the_setting).detach();
     cx.spawn(async move |cx| {
         while let Ok(heard) = hearing.recv_async().await {
@@ -84,7 +96,7 @@ fn follow_the_setting(cx: &mut App) {
     if bar.kept == kept {
         return;
     }
-    let item = if kept && bar.adds_item { system::Item::add(bar.heard.clone()) } else { None };
+    let item = if kept && bar.adds_item { system::Item::add(bar.heard.clone(), &bar.data_dir) } else { None };
     cx.update_global::<MenuBar, _>(|bar, _| {
         bar.kept = kept;
         bar.item = item;
@@ -178,7 +190,7 @@ pub(super) fn show(entries: Vec<Entry>, cx: &mut App) {
 /// is, so it keeps running only once the setting is turned on.
 #[cfg(any(test, feature = "testing"))]
 pub fn keep_running_without_an_item(cx: &mut App) {
-    start_with(false, protocol::Build::UNSTAMPED, cx);
+    start_with(false, protocol::Build::UNSTAMPED, PathBuf::new(), cx);
 }
 
 /// Whether the window has gone to the menu bar, for a test.
