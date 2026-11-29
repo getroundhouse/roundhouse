@@ -17,17 +17,20 @@ pub(super) fn heard(heard: Heard, cx: &mut App) {
 }
 
 /// Shows what the app knows as the menu opens, then reads this machine's hub's status and shows that, which changes
-/// the menu while it's open. The status read last time goes as it opens, so what's chosen in it acts on this one's, or
-/// on none while the hub hasn't answered.
+/// the menu while it's open, or opens it, on Windows. The status read last time goes as it opens, so what's chosen in
+/// it acts on this one's, or on none while the hub hasn't answered.
 fn read_and_show(cx: &mut App) {
-    keeping::set_status(None, cx);
+    keeping::reading(cx);
     show(cx);
-    let Some(local) = hubs::local_view(cx) else { return };
+    let Some(local) = hubs::local_view(cx) else {
+        keeping::read(None, cx);
+        return show(cx);
+    };
     local.update(cx, |view, cx| {
         view.read_the_hub(cx, |_, status, cx| {
             // Once the view is no longer being updated, since what's shown is read from it.
             cx.defer(move |cx| {
-                keeping::set_status(status, cx);
+                keeping::read(status, cx);
                 show(cx);
             });
         });
