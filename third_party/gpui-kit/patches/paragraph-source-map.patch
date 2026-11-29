@@ -1,0 +1,180 @@
+diff --git a/crates/base/src/text/format/markdown.rs b/crates/base/src/text/format/markdown.rs
+index 6b85e80..0b6cfb1 100644
+--- a/crates/base/src/text/format/markdown.rs
++++ b/crates/base/src/text/format/markdown.rs
+@@ -1640,6 +1640,46 @@ mod tests {
+         }
+     }
+ 
++    /// A paragraph maps a range of its text to the source it was drawn from,
++    /// and back: within inline code, a link's words, emphasis and an escape,
++    /// which maps only as a whole.
++    #[test]
++    fn paragraph_maps_its_text_to_its_source_and_back() {
++        let source = "a `b c` [d e](x) \\| **f g**";
++        let mut cx = NodeContext::default();
++        let document = parse(source, &mut cx).unwrap();
++        let BlockNode::Paragraph(paragraph) = &document.blocks[0] else {
++            panic!("expected a paragraph");
++        };
++        let text: String = paragraph
++            .children()
++            .iter()
++            .map(|child| child.text.as_ref())
++            .collect();
++        assert_eq!(text, "a b c d e | f g");
++        let at = |word: &str| {
++            let start = text.find(word).unwrap();
++            start..start + word.len()
++        };
++        let source_of = |word: &str| &source[paragraph.source_range(at(word)).unwrap()];
++        assert_eq!(source_of("c"), "c");
++        assert_eq!(source_of("b c"), "b c");
++        assert_eq!(source_of("e"), "e");
++        assert_eq!(source_of("|"), "\\|");
++        assert_eq!(source_of("g"), "g");
++        assert_eq!(source_of("e | f"), "e](x) \\| **f");
++        let from = |found: &str| {
++            let start = source.find(found).unwrap();
++            paragraph
++                .rendered_range(start..start + found.len())
++                .map(|range| &text[range])
++        };
++        assert_eq!(from("c`"), Some("c"));
++        assert_eq!(from("\\"), Some("|"));
++        assert_eq!(from("(x)"), None);
++        assert_eq!(from("**f"), Some("f"));
++    }
++
+     /// A table cell's span is what the cell says, without its pipes or the
+     /// space around it, and an empty cell has none.
+     #[test]
+diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
+index d643e5e..fa62762 100644
+--- a/crates/base/src/text/node.rs
++++ b/crates/base/src/text/node.rs
+@@ -1059,6 +1059,28 @@ fn source_range_for_segments(
+     (rendered_end >= selection.end).then_some(source_start..source_end)
+ }
+ 
++/// The smallest range of `text`, which `segments` map to the source, holding
++/// every character whose source overlaps `source`, or `None` when none does.
++pub(crate) fn rendered_range_for_segments(
++    segments: &[SourceSegment],
++    text: &str,
++    source: &Range<usize>,
++) -> Option<Range<usize>> {
++    segments
++        .iter()
++        .filter(|segment| segment.source.start < source.end && segment.source.end > source.start)
++        .map(|segment| {
++            if !segment.linear {
++                return segment.rendered.clone();
++            }
++            let start = segment.source.start.max(source.start) - segment.source.start;
++            let end = segment.source.end.min(source.end) - segment.source.start;
++            text.floor_char_boundary(segment.rendered.start + start)
++                ..text.ceil_char_boundary(segment.rendered.start + end)
++        })
++        .reduce(|found, range| found.start.min(range.start)..found.end.max(range.end))
++}
++
+ /// One run of inline content in a [`Paragraph`]: marked text, an image or a
+ /// custom inline node.
+ #[derive(Default, Clone, Debug)]
+@@ -2417,6 +2439,58 @@ impl Paragraph {
+         &self.children
+     }
+ 
++    /// The range of the source that `rendered`, a range of its text, was
++    /// drawn from, its text counted as a host's leaf counts it: an image or a
++    /// custom inline node is one U+FFFC. `None` when `rendered` is empty or
++    /// reaches text the parser recorded no source for.
++    pub fn source_range(&self, rendered: Range<usize>) -> Option<Range<usize>> {
++        source_range_for_segments(&self.leaf_source_map().1, rendered)
++    }
++
++    /// The smallest range of its text, counted as
++    /// [`source_range`](Self::source_range) counts it, holding every character
++    /// drawn from `source`, a range of the source, or `None` when none is.
++    pub fn rendered_range(&self, source: Range<usize>) -> Option<Range<usize>> {
++        let (text, segments) = self.leaf_source_map();
++        rendered_range_for_segments(&segments, &text, &source)
++    }
++
++    /// Its text as a host's leaf counts it, and where each piece of it came
++    /// from in the source. An image or a custom node maps only as a whole.
++    fn leaf_source_map(&self) -> (String, Vec<SourceSegment>) {
++        let (mut text, mut segments) = (String::new(), Vec::new());
++        for child in &self.children {
++            let offset = text.len();
++            if child.image.is_none() && child.custom.is_none() {
++                text.push_str(&child.text);
++                segments.extend(child.source_segments.iter().map(|segment| SourceSegment {
++                    rendered: offset + segment.rendered.start..offset + segment.rendered.end,
++                    ..segment.clone()
++                }));
++                continue;
++            }
++            text.push('\u{FFFC}');
++            let whole = (child
++                .source_segments
++                .iter()
++                .map(|segment| segment.source.clone()))
++            .reduce(|whole, source| whole.start.min(source.start)..whole.end.max(source.end));
++            if let Some(source) = child
++                .custom
++                .as_ref()
++                .and_then(|custom| custom.source_range())
++                .or(whole)
++            {
++                segments.push(SourceSegment {
++                    rendered: offset..text.len(),
++                    source,
++                    linear: false,
++                });
++            }
++        }
++        (text, segments)
++    }
++
+     /// Where it is in the source it was parsed from, if the parser recorded
+     /// it. A table cell's is what the cell says, from its first run to its
+     /// last, without the pipes and the space around them.
+diff --git a/crates/base/src/text/range_highlight.rs b/crates/base/src/text/range_highlight.rs
+index d0a54e2..545e873 100644
+--- a/crates/base/src/text/range_highlight.rs
++++ b/crates/base/src/text/range_highlight.rs
+@@ -32,7 +32,7 @@ use gpui::{Bounds, EntityId, Hsla, Pixels, SharedString};
+ 
+ use super::{
+     document::ParsedDocument,
+-    node::{BlockNode, Paragraph, SourceSegment},
++    node::{BlockNode, Paragraph, SourceSegment, rendered_range_for_segments},
+     stream_fade::{TextLeaf, TextLeafKey, text_leaves},
+ };
+ 
+@@ -391,22 +391,7 @@ impl RenderedIndex {
+     /// The smallest range of the text holding every character whose source
+     /// overlaps `source`, a valid, non-empty range of the source.
+     fn range_for_source(&self, source: &Range<usize>) -> Option<Range<usize>> {
+-        self.source_map
+-            .iter()
+-            .filter(|segment| {
+-                segment.source.start < source.end && segment.source.end > source.start
+-            })
+-            .map(|segment| {
+-                if !segment.linear {
+-                    return segment.rendered.clone();
+-                }
+-                let start = segment.source.start.max(source.start) - segment.source.start;
+-                let end = segment.source.end.min(source.end) - segment.source.start;
+-                self.text
+-                    .floor_char_boundary(segment.rendered.start + start)
+-                    ..self.text.ceil_char_boundary(segment.rendered.start + end)
+-            })
+-            .reduce(|found, range| found.start.min(range.start)..found.end.max(range.end))
++        rendered_range_for_segments(&self.source_map, &self.text, source)
+     }
+ }
+ 

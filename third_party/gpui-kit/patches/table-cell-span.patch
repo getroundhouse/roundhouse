@@ -1,0 +1,74 @@
+diff --git a/crates/base/src/text/format/markdown.rs b/crates/base/src/text/format/markdown.rs
+index 38c76155..6b85e806 100644
+--- a/crates/base/src/text/format/markdown.rs
++++ b/crates/base/src/text/format/markdown.rs
+@@ -430,6 +430,16 @@ fn parse_table_cell(
+ ) {
+     let mut paragraph = Paragraph::default();
+     parse_inline_children(source, &mut paragraph, &node.children, cx);
++    // What the cell says, as every other paragraph has: the cell's own
++    // position takes in the pipes and the space around its runs.
++    let first = node.children.first().and_then(|child| child.position());
++    let last = node.children.last().and_then(|child| child.position());
++    if let (Some(first), Some(last)) = (first, last) {
++        paragraph.set_span(Span {
++            start: cx.offset + first.start.offset,
++            end: cx.offset + last.end.offset,
++        });
++    }
+     let table_cell = node::TableCell {
+         children: paragraph,
+         ..Default::default()
+@@ -1630,6 +1640,34 @@ mod tests {
+         }
+     }
+ 
++    /// A table cell's span is what the cell says, without its pipes or the
++    /// space around it, and an empty cell has none.
++    #[test]
++    fn table_cell_span_is_what_the_cell_says() {
++        let source = "| Key | Does |\n|---|---|\n|  `a \\| b`  | One *two* |\n| | x |\n";
++        let mut cx = NodeContext::default();
++        let document = parse(source, &mut cx).unwrap();
++        let BlockNode::Table(table) = &document.blocks[0] else {
++            panic!("expected table");
++        };
++        let says: Vec<Vec<Option<&str>>> = table
++            .rows()
++            .map(|cells| {
++                cells
++                    .map(|cell| cell.span().map(|span| &source[span.start..span.end]))
++                    .collect()
++            })
++            .collect();
++        assert_eq!(
++            says,
++            [
++                vec![Some("Key"), Some("Does")],
++                vec![Some("`a \\| b`"), Some("One *two*")],
++                vec![None, Some("x")],
++            ]
++        );
++    }
++
+     #[test]
+     fn selected_source_range_uses_the_selected_identical_styled_occurrence() {
+         let source = "**same** then **same**";
+diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
+index 8df2bf0a..d643e5ee 100644
+--- a/crates/base/src/text/node.rs
++++ b/crates/base/src/text/node.rs
+@@ -2417,6 +2417,13 @@ impl Paragraph {
+         &self.children
+     }
+ 
++    /// Where it is in the source it was parsed from, if the parser recorded
++    /// it. A table cell's is what the cell says, from its first run to its
++    /// last, without the pipes and the space around them.
++    pub fn span(&self) -> Option<Span> {
++        self.span
++    }
++
+     /// Marks this paragraph as a leaf of an external editor: while a
+     /// [`collect_leaf_geometry`](super::editor_host::collect_leaf_geometry)
+     /// scope is active, it reports its geometry under `key` and paints the

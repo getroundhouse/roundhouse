@@ -22,8 +22,8 @@ use crate::{
     scrollable_mask::horizontal_scroll_area,
     text::{
         CodeBlockActionsFn, CodeBlockHighlighterFn, CodeBlockWrapFn, Link, LinkClickHandlerFn,
-        LinkFn, MarkdownExtensions, MarkdownNode, TableActionsFn, TaskToggleEvent,
-        TaskToggleHandlerFn,
+        LinkFn, MarkdownExtensions, MarkdownNode, TableActionsFn, TableCellStyleFn,
+        TableRowStyleFn, TaskToggleEvent, TaskToggleHandlerFn,
         document::{NodeRenderOptions, PrevBlock, flow_position},
         inline::{
             Inline, InlineHighlight, InlineState, code_insets, combine_highlights, fade_highlights,
@@ -1060,6 +1060,28 @@ fn source_range_for_segments(
     (rendered_end >= selection.end).then_some(source_start..source_end)
 }
 
+/// The smallest range of `text`, which `segments` map to the source, holding
+/// every character whose source overlaps `source`, or `None` when none does.
+pub(crate) fn rendered_range_for_segments(
+    segments: &[SourceSegment],
+    text: &str,
+    source: &Range<usize>,
+) -> Option<Range<usize>> {
+    segments
+        .iter()
+        .filter(|segment| segment.source.start < source.end && segment.source.end > source.start)
+        .map(|segment| {
+            if !segment.linear {
+                return segment.rendered.clone();
+            }
+            let start = segment.source.start.max(source.start) - segment.source.start;
+            let end = segment.source.end.min(source.end) - segment.source.start;
+            text.floor_char_boundary(segment.rendered.start + start)
+                ..text.ceil_char_boundary(segment.rendered.start + end)
+        })
+        .reduce(|found, range| found.start.min(range.start)..found.end.max(range.end))
+}
+
 /// One run of inline content in a [`Paragraph`]: marked text, an image or a
 /// custom inline node.
 #[derive(Default, Clone, Debug)]
@@ -1739,7 +1761,7 @@ impl Paragraph {
                     cached.highlights.clone(),
                     &cached.text,
                     0,
-                    node_cx.foregrounds(self.leaf_key()),
+                    &node_cx.host_styles(self.leaf_key()),
                 ),
                 cached.drawn_links(),
             );
@@ -1786,7 +1808,7 @@ impl Paragraph {
             *cache = Some(render);
         }
         let highlights =
-            foreground_highlights(highlights, &text, 0, node_cx.foregrounds(self.leaf_key()));
+            foreground_highlights(highlights, &text, 0, &node_cx.host_styles(self.leaf_key()));
         (text, highlights, links)
     }
 
@@ -2219,6 +2241,15 @@ pub struct TableData {
     pub span: Option<Range<usize>>,
 }
 
+/// Where a cell is in its table, as a host that styles cells is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TableCellAt {
+    /// Its row, counting the header as the first.
+    pub row: usize,
+    /// Its column, counting the first as `0`.
+    pub column: usize,
+}
+
 impl Table {
     /// A table of `rows` (one paragraph per cell) with the column alignments.
     pub fn new(rows: Vec<Vec<Paragraph>>, column_aligns: Vec<ColumnumnAlign>) -> Self {
@@ -2407,6 +2438,65 @@ impl Paragraph {
     /// The inline runs.
     pub fn children(&self) -> &[InlineNode] {
         &self.children
+    }
+
+    /// The range of the source that `rendered`, a range of its text, was
+    /// drawn from, its text counted as a host's leaf counts it: an image or a
+    /// custom inline node is one U+FFFC. `None` when `rendered` is empty or
+    /// reaches text the parser recorded no source for.
+    pub fn source_range(&self, rendered: Range<usize>) -> Option<Range<usize>> {
+        source_range_for_segments(&self.leaf_source_map().1, rendered)
+    }
+
+    /// The smallest range of its text, counted as
+    /// [`source_range`](Self::source_range) counts it, holding every character
+    /// drawn from `source`, a range of the source, or `None` when none is.
+    pub fn rendered_range(&self, source: Range<usize>) -> Option<Range<usize>> {
+        let (text, segments) = self.leaf_source_map();
+        rendered_range_for_segments(&segments, &text, &source)
+    }
+
+    /// Its text as a host's leaf counts it, and where each piece of it came
+    /// from in the source. An image or a custom node maps only as a whole.
+    fn leaf_source_map(&self) -> (String, Vec<SourceSegment>) {
+        let (mut text, mut segments) = (String::new(), Vec::new());
+        for child in &self.children {
+            let offset = text.len();
+            if child.image.is_none() && child.custom.is_none() {
+                text.push_str(&child.text);
+                segments.extend(child.source_segments.iter().map(|segment| SourceSegment {
+                    rendered: offset + segment.rendered.start..offset + segment.rendered.end,
+                    ..segment.clone()
+                }));
+                continue;
+            }
+            text.push('\u{FFFC}');
+            let whole = (child
+                .source_segments
+                .iter()
+                .map(|segment| segment.source.clone()))
+            .reduce(|whole, source| whole.start.min(source.start)..whole.end.max(source.end));
+            if let Some(source) = child
+                .custom
+                .as_ref()
+                .and_then(|custom| custom.source_range())
+                .or(whole)
+            {
+                segments.push(SourceSegment {
+                    rendered: offset..text.len(),
+                    source,
+                    linear: false,
+                });
+            }
+        }
+        (text, segments)
+    }
+
+    /// Where it is in the source it was parsed from, if the parser recorded
+    /// it. A table cell's is what the cell says, from its first run to its
+    /// last, without the pipes and the space around them.
+    pub fn span(&self) -> Option<Span> {
+        self.span
     }
 
     /// Marks this paragraph as a leaf of an external editor: while a
@@ -2819,6 +2909,10 @@ pub(crate) struct NodeContext {
     pub(crate) code_block_wrap: Option<Arc<CodeBlockWrapFn>>,
     pub(crate) code_block_highlighter: Option<Arc<CodeBlockHighlighterFn>>,
     pub(crate) table_actions: Option<Arc<TableActionsFn>>,
+    /// Styles each table row over the table's own row style, when set.
+    pub(crate) table_row_style: Option<Arc<TableRowStyleFn>>,
+    /// Styles each table cell over the table's own cell style, when set.
+    pub(crate) table_cell_style: Option<Arc<TableCellStyleFn>>,
     pub(crate) image_source: Option<Arc<super::text_view::ImageSourceFn>>,
     pub(crate) link_click_handler: Option<Arc<LinkClickHandlerFn>>,
     /// Replaces each link before it is drawn; links are kept as written when
@@ -2832,6 +2926,9 @@ pub(crate) struct NodeContext {
     pub(crate) range_highlights: Option<Arc<RangeHighlightFrame>>,
     /// Render-local glyph colors supplied by an external editor, keyed by leaf.
     pub(crate) foregrounds: Option<Arc<HashMap<u64, Vec<(Range<usize>, Hsla)>>>>,
+    /// Render-local text styles supplied by an external editor, keyed by leaf,
+    /// over its glyph colors.
+    pub(crate) range_styles: Option<Arc<HashMap<u64, Vec<(Range<usize>, HighlightStyle)>>>>,
     /// The line being scrolled into view, when there is one.
     pub(crate) reveal: Option<RevealRequest>,
     /// The font size the text view inherits this frame, or zero when not
@@ -2866,9 +2963,33 @@ impl NodeContext {
         })
     }
 
-    fn foregrounds(&self, key: Option<u64>) -> &[(Range<usize>, Hsla)] {
-        key.and_then(|key| self.foregrounds.as_ref()?.get(&key))
-            .map_or(&[], Vec::as_slice)
+    /// The external editor's glyph colors for the leaf `key`, then its text
+    /// styles, each a range of the leaf's text and the style over it.
+    fn host_styles(&self, key: Option<u64>) -> Vec<(Range<usize>, HighlightStyle)> {
+        let Some(key) = key else {
+            return Vec::new();
+        };
+        let colors = (self
+            .foregrounds
+            .as_ref()
+            .and_then(|colors| colors.get(&key)))
+        .into_iter()
+        .flatten()
+        .map(|(range, color)| {
+            let style = HighlightStyle {
+                color: Some(*color),
+                ..Default::default()
+            };
+            (range.clone(), style)
+        });
+        let styles = (self
+            .range_styles
+            .as_ref()
+            .and_then(|styles| styles.get(&key)))
+        .into_iter()
+        .flatten()
+        .cloned();
+        colors.chain(styles).collect()
     }
 
     fn image_source(&self, image: &ImageNode) -> ImageSource {
@@ -3421,7 +3542,7 @@ impl Paragraph {
             });
         }
 
-        let foregrounds = node_cx.foregrounds(self.leaf_key());
+        let foregrounds = node_cx.host_styles(self.leaf_key());
         if !foregrounds.is_empty() {
             let mut offset = 0;
             for item in &mut items {
@@ -3433,18 +3554,19 @@ impl Paragraph {
                             std::mem::take(highlights),
                             text,
                             offset,
-                            foregrounds,
+                            &foregrounds,
                         );
                         offset += text.len();
                     }
                     InlineFlowItem::Object { style, .. } => {
                         let end = offset + '\u{FFFC}'.len_utf8();
-                        if let Some((_, color)) = foregrounds
+                        if let Some(color) = foregrounds
                             .iter()
                             .rev()
-                            .find(|(range, _)| range.start <= offset && end <= range.end)
+                            .filter(|(range, _)| range.start <= offset && end <= range.end)
+                            .find_map(|(_, style)| style.color)
                         {
-                            style.color = Some(*color);
+                            style.color = Some(color);
                         }
                         offset = end;
                     }
@@ -4436,11 +4558,41 @@ impl BlockNode {
             Self::table_row_corner_radii(style, window);
         let mut rows = Vec::with_capacity(row_count);
         let mut cell_ordinal = 0;
+        let hosted = node_cx.table_row_style.is_some() || node_cx.table_cell_style.is_some();
+        let data = hosted.then(|| table.cached_table_data());
+        let cell_style = node_cx.table_cell_style.as_ref().zip(data.as_ref());
+        let row_style = node_cx.table_row_style.as_ref().zip(data.as_ref());
         for (row_ix, row) in table.children.iter().enumerate() {
+            let (first, last) = (row_ix == 0, row_ix + 1 == row_count);
+            // A row's fill keeps inside the frame's rounded corners.
+            let rounded = |this: Div| {
+                this.when(first, |this| {
+                    this.when_some(top_left, |this, radius| this.rounded_tl(radius))
+                        .when_some(top_right, |this, radius| this.rounded_tr(radius))
+                })
+                .when(last, |this| {
+                    this.when_some(bottom_left, |this, radius| this.rounded_bl(radius))
+                        .when_some(bottom_right, |this, radius| this.rounded_br(radius))
+                })
+            };
             let mut cells = Vec::with_capacity(col_count * 2);
             for (ix, column) in columns.iter().enumerate() {
                 let is_last_col = ix + 1 == col_count;
                 let align = table.column_align(ix);
+                // The host's style for the cell, whose fill its slack takes
+                // too, as it takes the table's.
+                let own = cell_style.and_then(|(cell_style, data)| {
+                    cell_style(
+                        data,
+                        TableCellAt {
+                            row: row_ix,
+                            column: ix,
+                        },
+                    )
+                });
+                let own_fill = own.as_ref().and_then(|own| own.background.clone());
+                let slack =
+                    |grow: f32| slack(grow).when_some(own_fill.clone(), |this, fill| this.bg(fill));
                 let content = row.children.get(ix).map(|cell| {
                     let fade_key = table
                         .span
@@ -4480,6 +4632,7 @@ impl BlockNode {
                             .px_3()
                             .py(px(7.))
                             .refine_style(&style.table_cell())
+                            .when_some(own.as_ref(), |this, own| this.refine_style(own))
                             .children(content)
                             .into_any_element(),
                     )
@@ -4493,8 +4646,23 @@ impl BlockNode {
                     );
                 }
             }
+            // The host's style for the row, on what holds its cells, so its
+            // border has a colour of its own and is at the row's edge.
+            let own = row_style.and_then(|(row_style, data)| row_style(data, row_ix));
+            let cells: Vec<AnyElement> = match own {
+                Some(own) => vec![
+                    rounded(div())
+                        .w_full()
+                        .flex()
+                        .flex_row()
+                        .refine_style(&own)
+                        .children(cells)
+                        .into_any_element(),
+                ],
+                None => cells,
+            };
             rows.push(
-                div()
+                rounded(div())
                     // GPUI keys hover state by element id, so each row needs
                     // its own for its hover highlight to follow the pointer.
                     .id(("row", row_ix))
@@ -4509,13 +4677,7 @@ impl BlockNode {
                     .when(row_ix == 0, |this| {
                         this.bg(style.code_background())
                             .text_color(style.foreground())
-                            .when_some(top_left, |this, radius| this.rounded_tl(radius))
-                            .when_some(top_right, |this, radius| this.rounded_tr(radius))
                             .refine_style(&style.table_head())
-                    })
-                    .when(row_ix + 1 == row_count, |this| {
-                        this.when_some(bottom_left, |this, radius| this.rounded_bl(radius))
-                            .when_some(bottom_right, |this, radius| this.rounded_br(radius))
                     })
                     // Body rows only: the header keeps its own fill.
                     .when_some(
@@ -4946,6 +5108,45 @@ mod tests {
                 paragraph.inline_flow_items(None, &[], &[], &context, cx);
                 assert_eq!(inputs() - before, 3 * node_count);
             }
+        });
+    }
+
+    /// A host's range styles draw over its foregrounds and the marks, setting
+    /// only what they set, and only over their range.
+    #[test]
+    fn host_range_styles_override_foregrounds_and_marks_in_their_range() {
+        let mut app = gpui::TestApp::new();
+        let mut window = app.open_window(|_, _| gpui::Empty);
+        window.update(|_, _, cx| {
+            cx.set_global(crate::Theme::default());
+            let mut paragraph = Paragraph::default().with_leaf_key(7);
+            paragraph.push(
+                InlineNode::new("one two three").marks(vec![(0..7, TextMark::default().bold())]),
+            );
+            let struck = HighlightStyle {
+                color: Some(gpui::blue()),
+                strikethrough: Some(gpui::StrikethroughStyle {
+                    thickness: px(1.),
+                    color: None,
+                }),
+                ..Default::default()
+            };
+            let context = NodeContext {
+                foregrounds: Some(Arc::new(HashMap::from([(7, vec![(0..13, gpui::red())])]))),
+                range_styles: Some(Arc::new(HashMap::from([(7, vec![(4..7, struck)])]))),
+                ..NodeContext::default()
+            };
+            let (_, highlights, _) = paragraph.plain_render(&context, cx);
+            for (range, highlight) in &highlights {
+                let inside = range.start >= 4 && range.end <= 7;
+                assert_eq!(highlight.style.strikethrough.is_some(), inside, "{range:?}");
+                let color = if inside { gpui::blue() } else { gpui::red() };
+                assert_eq!(highlight.style.color, Some(color), "{range:?}");
+                let bold = (range.end <= 7).then_some(FontWeight::BOLD);
+                assert_eq!(highlight.style.font_weight, bold, "{range:?}");
+            }
+            let covered: Vec<_> = highlights.iter().map(|(range, _)| range.clone()).collect();
+            assert_eq!(covered, [0..4, 4..7, 7..13]);
         });
     }
 

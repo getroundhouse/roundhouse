@@ -15,6 +15,6 @@ mod tests;
 
 mod compare;
 
-pub use compare::{LineChange, word_changes};
+pub use compare::{Diffed, LineChange, WordStretch, word_changes, word_stretches};
 #[cfg(test)]
 use compare::{compared, shared_start};

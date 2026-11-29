@@ -135,5 +135,5 @@ pub use top_bars::{TopBar, top_bar};
 pub use traits::{Input, Reach};
 pub use typography::{CodeLines, INLINE_CODE, LIST_ITEM_GAP, MARKDOWN_HEADINGS, PARAGRAPH_GAP, STRONG, Type, Typeset};
 pub use videos::{VIDEO_LEAST_WIDTH, Video, VideoShows, length, video, video_bar_height};
-pub use word_changes::{LineChange, word_changes};
+pub use word_changes::{Diffed, LineChange, WordStretch, word_changes, word_stretches};
 pub use work::{Sign, Work};

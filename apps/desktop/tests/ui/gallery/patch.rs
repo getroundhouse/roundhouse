@@ -197,6 +197,13 @@ index 79cc84d..c76e03e 100644
  
  ## Order
  
+@@ -10,4 +10,5 @@ Workspaces show newest first, and the order is the hub's, so every client shows the same.
+ | Key | What it does |
+ | --- | --- |
+ | `⌘1` – `⌘9` | Opens the workspace at that place |
+-| `⌘⇧[` `⌘⇧]` | Opens the one above or below |
++| `⌘⇧[` `⌘⇧]` | Opens the workspace above or below |
++| `⌘N` | Starts a workspace in the same project |
 "##;
 
 /// The spec the branch changes, as it was in the diff's commit, which the screen of its diff rendered shows.

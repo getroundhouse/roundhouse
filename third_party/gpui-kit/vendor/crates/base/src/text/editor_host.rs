@@ -29,7 +29,7 @@ use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc, sync::Arc};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, ElementId, HighlightStyle, Hsla, ImageSource,
     InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Point, SharedString,
-    SharedUri, Stateful, TextLayout, Window, WrappedLineLayout, div, point, px,
+    SharedUri, Stateful, StyleRefinement, TextLayout, Window, WrappedLineLayout, div, point, px,
 };
 use unicode_segmentation::UnicodeSegmentation as _;
 
@@ -44,7 +44,7 @@ use super::{
 
 pub use super::node::{
     BlockNode, BlockState, CODE_BLOCK_GROUP, CodeBlock, ColumnumnAlign as ColumnAlign, ImageNode,
-    InlineNode, LinkMark, Paragraph, Span, Table, TextMark,
+    InlineNode, LinkMark, Paragraph, Span, Table, TableCellAt, TableData, TextMark,
 };
 
 /// Parses Markdown with the parser [`TextView`](super::TextView) uses,
@@ -121,6 +121,38 @@ impl RenderContext {
         self
     }
 
+    /// Styles each table row over the style the table gives it, given the
+    /// table and the row's index, counting the header as the first, so the
+    /// host can mark one, such as a row that changed. The style is on what
+    /// holds the row's cells, inside the line under the row, so a border it
+    /// gives the row is at the row's own edge, whatever room its first
+    /// column's alignment leaves, and has a colour of its own. A border takes
+    /// its width from the row's cells, so the columns stay lined up where
+    /// every row has the same, clear where the host marks none. A table that
+    /// scrolls keeps its columns no narrower than it measured them at, so
+    /// there a border hides as much of the row's end.
+    pub fn with_table_row_style<F>(mut self, style: F) -> Self
+    where
+        F: Fn(&TableData, usize) -> Option<StyleRefinement> + Send + Sync + 'static,
+    {
+        self.node.table_row_style = Some(Arc::new(style));
+        self
+    }
+
+    /// Styles each table cell over the style the table gives its cells, given
+    /// the table and where the cell is in it, so the host can mark one, such
+    /// as a column that changed. A cell it gives a fill has the room beside it
+    /// in its column filled too. A cell is as wide as the kit measured its
+    /// column at, so a style that changes its size, such as a border or
+    /// padding, puts it out of line with the cells above and below it.
+    pub fn with_table_cell_style<F>(mut self, style: F) -> Self
+    where
+        F: Fn(&TableData, TableCellAt) -> Option<StyleRefinement> + Send + Sync + 'static,
+    {
+        self.node.table_cell_style = Some(Arc::new(style));
+        self
+    }
+
     /// Resolves document image URIs. The host owns resource access policy.
     pub fn with_image_source<F>(mut self, resolver: F) -> Self
     where
@@ -190,6 +222,22 @@ impl RenderContext {
     pub fn with_foreground_ranges(mut self, key: u64, ranges: Vec<(Range<usize>, Hsla)>) -> Self {
         let foregrounds = self.node.foregrounds.get_or_insert_with(Default::default);
         Arc::make_mut(foregrounds).insert(key, ranges);
+        self
+    }
+
+    /// Supplies this render's text styles for a keyed paragraph leaf, as
+    /// [`with_foreground_ranges`](Self::with_foreground_ranges) does its
+    /// colors, such as a strikethrough over a range of words. Replaces any
+    /// styles for the same key. Each field a style sets overrides the marks'
+    /// and links', and the foreground ranges' color, and later ranges win
+    /// overlaps. An object takes only a color, as a foreground range gives it.
+    pub fn with_range_styles(
+        mut self,
+        key: u64,
+        styles: Vec<(Range<usize>, HighlightStyle)>,
+    ) -> Self {
+        let range_styles = self.node.range_styles.get_or_insert_with(Default::default);
+        Arc::make_mut(range_styles).insert(key, styles);
         self
     }
 
