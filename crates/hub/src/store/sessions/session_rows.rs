@@ -235,6 +235,16 @@ impl Store {
         Ok(Moved { account: named.account, forgot_cache })
     }
 
+    /// Holds the session's queue for the person, as a turn that's stopped does, without an event to say so, since what
+    /// holds it is a stop kept for an agent the hub can't reach, which the turn's own end may then outrun. Whether it
+    /// wasn't held already.
+    pub fn hold_queue(&self, id: &SessionId) -> Result<bool, StoreError> {
+        self.lasting(|tx| {
+            let held = "UPDATE sessions SET queue_held = 1 WHERE id = ? AND NOT queue_held";
+            Ok(tx.execute(held, [id.as_str()])? > 0)
+        })
+    }
+
     /// Closes the session, or opens it again with `None`. Its draft goes as it closes, with its composer, and so do any
     /// answer being typed to its question, and each file the draft named that nothing else will send, which this
     /// returns, so the caller lets go of their bytes too. One transaction, so a draft kept meanwhile either comes first

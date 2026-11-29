@@ -14,13 +14,13 @@
 
 use std::sync::Arc;
 
-use protocol::client::ApiError;
+use protocol::capability::approvals::Decision;
 use protocol::event::EventBody;
-use protocol::model::Seq;
-use tokio::sync::{mpsc, oneshot};
+use protocol::model::{ApprovalId, RunId, Seq};
+use tokio::sync::mpsc;
 use tracing::{error, warn};
 
-use super::super::{LiveSession, Origin};
+use super::super::{LiveSession, Origin, Stopping};
 use super::requests::Asking;
 use crate::hub::Hub;
 use crate::store::Store;
@@ -37,13 +37,13 @@ pub(in super::super) enum Outgoing {
     ReconnectToolServers,
     /// Sends what was kept for the turn's end, which has come.
     AfterTheTurn,
-    /// Cancels the agent's turn, once what was handed on before it has been.
-    Cancel(oneshot::Sender<Result<(), ApiError>>),
-    /// Stops the agent, once what was handed on before it has been.
-    Stop(oneshot::Sender<Result<(), ApiError>>),
+    /// The answer to an approval the run `run` asked, which was recorded while its worker couldn't be reached.
+    Answer { approval: ApprovalId, decision: Decision, run: RunId },
+    /// Carries out the stop or cancel kept for when the worker can be reached.
+    PendingStop,
     /// Resolves once everything handed on before it has been carried out, for a test to look at what that did.
     #[cfg(test)]
-    Flush(oneshot::Sender<()>),
+    Flush(tokio::sync::oneshot::Sender<()>),
 }
 
 pub(crate) async fn run_delivery(session: Arc<LiveSession>, mut outgoing: mpsc::UnboundedReceiver<Outgoing>) {
@@ -63,8 +63,11 @@ pub(crate) async fn run_delivery(session: Arc<LiveSession>, mut outgoing: mpsc::
                     session.reconnect_tool_servers().await;
                     session.after_the_turn().await;
                 }
-                Outgoing::Cancel(reply) => drop(reply.send(session.handle_cancel().await)),
-                Outgoing::Stop(reply) => drop(reply.send(session.handle_stop().await)),
+                Outgoing::Answer { approval, decision, run } => session.deliver_answer(approval, decision, run).await,
+                Outgoing::PendingStop => {
+                    session.wait_for_the_worker().await;
+                    session.carry_out_pending_stop().await;
+                }
                 #[cfg(test)]
                 Outgoing::Flush(done) => drop(done.send(())),
             }
@@ -87,7 +90,7 @@ impl LiveSession {
     /// Returns once everything handed to the delivery task so far has been carried out.
     #[cfg(test)]
     pub(crate) async fn delivered(&self) {
-        let (done, delivered) = oneshot::channel();
+        let (done, delivered) = tokio::sync::oneshot::channel();
         self.hand_over(Outgoing::Flush(done));
         let _ = delivered.await;
     }
@@ -100,6 +103,9 @@ impl LiveSession {
         hub.wait_for_setup(&self.workspace_id).await;
         // A worker whose connection dropped is waited for, and the prompt, recorded, reaches its agent once it's back.
         hub.wait_until_connected(&self.workspace_id).await;
+        // A stop asked meanwhile comes first, so what it stops isn't what's handed over now.
+        self.carry_out_pending_stop().await;
+        let _handing = self.handing.lock().await;
         if !self.state.lock().progress.queue.untaken().contains(&seq) {
             return;
         }
@@ -115,6 +121,90 @@ impl LiveSession {
             }
         };
         self.deliver(&hub, seq, asking).await;
+    }
+
+    /// Returns once the workspace's worker can be reached, or at once if it can be.
+    async fn wait_for_the_worker(&self) {
+        if let Ok(hub) = self.hub() {
+            hub.wait_until_connected(&self.workspace_id).await;
+        }
+    }
+
+    /// Takes back the prompts, and requests to compact, that the agent hasn't been handed, as a stop does: each is
+    /// recorded as dropped, as one the agent never took is, so it's never sent. One being handed over now is waited
+    /// for, and is the agent's to drop.
+    pub(in super::super) async fn take_back_what_wasnt_handed_over(&self) {
+        let _handing = self.handing.lock().await;
+        let waiting: Vec<Seq> = {
+            let state = self.state.lock();
+            let through = state.handed_through;
+            state.progress.queue.untaken().iter().copied().filter(|seq| through.is_none_or(|t| *seq > t)).collect()
+        };
+        for prompt in waiting {
+            self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt }).await;
+        }
+    }
+
+    /// Keeps a stop or a cancel, asked while the worker can't be reached, for the first thing the agent is told once it
+    /// can be. It holds the queue at once, since the turn may end by itself before the stop gets there, and nothing
+    /// else would say the queue waits for the person.
+    pub(in super::super) async fn stop_when_reached(&self, stopping: Stopping) {
+        self.hold_the_queue().await;
+        {
+            let mut state = self.state.lock();
+            state.pending_stop = Some(match (state.pending_stop, stopping) {
+                (Some(Stopping::Stop), _) | (_, Stopping::Stop) => Stopping::Stop,
+                _ => Stopping::Cancel,
+            });
+        }
+        self.hand_over(Outgoing::PendingStop);
+    }
+
+    /// Holds the queue for the person, as a stopped turn does, and tells every client.
+    async fn hold_the_queue(&self) {
+        let Ok(hub) = self.hub() else { return };
+        let _in_order = self.recording.lock().await;
+        let id = self.id.clone();
+        match hub.blocking(move |store| store.hold_queue(&id)).await {
+            Ok(true) => {
+                self.state.lock().progress.queue.hold(true);
+                if let Err(e) = self.announce(&hub).await {
+                    warn!(name: "queue.hold_untold", session_id = %self.id, error = %e, "Couldn't tell of a held queue");
+                }
+            }
+            Ok(false) => {}
+            Err(e) => {
+                error!(name: "queue.hold_unrecorded", session_id = %self.id, error = %e, "Couldn't hold the queue");
+            }
+        }
+    }
+
+    /// Carries out the stop or cancel kept for when the worker could be reached, if there's still an agent to stop: one
+    /// found gone with its worker leaves nothing to.
+    pub(in super::super) async fn carry_out_pending_stop(&self) {
+        let Some(stopping) = self.state.lock().pending_stop.take() else { return };
+        if !self.agent_running() {
+            return;
+        }
+        let stopped = match stopping {
+            Stopping::Stop => self.handle_stop_now().await,
+            Stopping::Cancel => self.handle_cancel_now().await,
+        };
+        if let Err(e) = stopped {
+            warn!(name: "session.stop_unsent", session_id = %self.id, error = %e, "Couldn't stop the agent as asked");
+        }
+    }
+
+    /// Gives the agent the answer to an approval it asked, once the worker can be reached, unless the agent has gone.
+    async fn deliver_answer(&self, approval: ApprovalId, decision: Decision, run: RunId) {
+        self.wait_for_the_worker().await;
+        self.carry_out_pending_stop().await;
+        if self.state.lock().agent.map(|agent| agent.run) != Some(run) {
+            return;
+        }
+        if let Err(e) = self.pass_on(approval, decision).await {
+            warn!(name: "session.answer_unsent", session_id = %self.id, error = %e, "Couldn't give the agent an answer");
+        }
     }
 
     /// What the log says was asked at `seq`.

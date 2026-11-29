@@ -253,13 +253,16 @@ impl LiveSession {
             let lost = state.agent.filter(|agent| agent.link == link);
             if lost.is_some() {
                 state.agent = None;
+                // Nothing's left to stop.
+                state.pending_stop = None;
             }
             lost
         };
         if let Some(lost) = lost {
             self.cancel_approvals(None).await;
-            // Its agent went with its worker, so it can't say it dropped what it hadn't taken.
-            let untaken = self.state.lock().progress.queue.untaken().to_vec();
+            // Its agent went with its worker, so it can't say it dropped what it hadn't taken. What it hadn't been handed
+            // is still waiting, for the next agent.
+            let untaken = self.state.lock().handed_untaken();
             for prompt in untaken {
                 self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt }).await;
             }
@@ -276,9 +279,13 @@ impl LiveSession {
     /// keeps, `waiting`, still at work in the background.
     pub(crate) async fn interrupted_with_no_agent(&self, waiting: bool, reason: ExitReason) {
         // It's not on the worker, so the next prompt starts one rather than finding this one lost.
-        self.state.lock().agent = None;
+        {
+            let mut state = self.state.lock();
+            state.agent = None;
+            state.pending_stop = None;
+        }
         self.cancel_approvals(None).await;
-        let untaken = self.state.lock().progress.queue.untaken().to_vec();
+        let untaken = self.state.lock().handed_untaken();
         for prompt in untaken {
             self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt }).await;
         }

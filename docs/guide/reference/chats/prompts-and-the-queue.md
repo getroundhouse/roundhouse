@@ -63,10 +63,12 @@ A prompt sent with `Enter` while the agent works is read at the agent's next cha
 
 `Cmd-.` and the Stop button stop the agent's turn. The agent itself stays, and takes the next prompt.
 
-- **A steered prompt the agent hasn't read is dropped,** and says so in the chat.
+- **A steered prompt the agent hasn't read is dropped,** and says so in the chat. So is one still waiting, for setup to end or for the agent's machine to be reached.
 - **The queue holds,** and says it's waiting. It also holds when the agent goes away mid-turn, or its turn fails, as on a usage limit, or the hub can't give it the prompt that would start a turn.
 - **Sending any prompt lets the queue go on,** once that turn ends. So does the arrow on a queued prompt, which sends it as a turn of its own.
 
 The hold lasts through a restart of the hub.
+
+If the hub can't reach the agent's machine when you stop, Stop answers at once and holds the queue, and the agent's turn is stopped as soon as the machine can be reached. The same goes for an approval you answer meanwhile: it's recorded, and the agent gets it then.
 
 Stopping a turn doesn't reach work the agent left in the background, such as a server it started.
