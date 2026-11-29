@@ -1,6 +1,6 @@
 [package]
 name = "local-hub"
-description = "Starting a hub on this machine when there's none, for the desktop app and the CLI."
+description = "Starting a hub on this machine when there's none, for the desktop app and the CLI, and what a hub installed as a service here is."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

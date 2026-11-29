@@ -1,4 +1,4 @@
-//! Writing the launch daemon, and loading and unloading it with `launchctl`.
+//! launchd, which runs the hub as a launch daemon: writing it, and loading and unloading it with `launchctl`.
 
 use std::path::Path;
 use std::process::Command;
@@ -6,17 +6,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
+use local_hub::service::Service;
+use local_hub::service::launchd::{PLIST, TARGET, launch_daemon};
 
-use super::property_list::launch_daemon;
-use crate::service::definition::Service;
-use crate::service::manager::command::run;
-use crate::service::manager::system_file;
+use super::command::run;
+use super::system_file;
 
-/// The launch daemon's label, under the app's bundle identifier's domain.
-const LABEL: &str = "dev.getroundhouse.hub";
-/// The system's domain, where a launch daemon runs, and the service's name in it.
-const TARGET: &str = "system/dev.getroundhouse.hub";
-const PLIST: &str = "/Library/LaunchDaemons/dev.getroundhouse.hub.plist";
 /// How long `bootstrap` keeps trying, and how long it waits between tries.
 const BOOTSTRAP_FOR: Duration = Duration::from_secs(10);
 const BOOTSTRAP_EVERY: Duration = Duration::from_millis(500);
@@ -24,7 +19,7 @@ const BOOTSTRAP_EVERY: Duration = Duration::from_millis(500);
 /// Writes the launch daemon and starts it, stopping the one it replaces first. The workers of the hub it stops keep
 /// running, since each runs in a session of its own, which launchd leaves alone, as `docs/reference/launchd.md` says.
 pub(crate) fn register(service: &Service) -> anyhow::Result<()> {
-    system_file::write(Path::new(PLIST), &launch_daemon(service, LABEL))?;
+    system_file::write(Path::new(PLIST), &launch_daemon(service))?;
     if is_loaded()? {
         run("launchctl", &["bootout", TARGET])?;
     }

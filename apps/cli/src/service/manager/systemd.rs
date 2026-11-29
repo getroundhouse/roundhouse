@@ -1,16 +1,14 @@
-//! Writing the unit, and enabling, starting and removing it with `systemctl`.
+//! systemd, which runs the hub as a system service: writing its unit, and enabling, starting and removing it with
+//! `systemctl`.
 
 use std::path::Path;
 
 use anyhow::Context;
+use local_hub::service::Service;
+use local_hub::service::systemd::{UNIT, UNIT_FILE, systemd_unit};
 
-use super::unit_file::systemd_unit;
-use crate::service::definition::Service;
-use crate::service::manager::command::run;
-use crate::service::manager::system_file;
-
-const UNIT: &str = "roundhouse-hub.service";
-const UNIT_FILE: &str = "/etc/systemd/system/roundhouse-hub.service";
+use super::command::run;
+use super::system_file;
 
 /// Writes the unit, and starts it, restarting the one it replaces. The workers of the hub that stops keep running,
 /// since the unit has systemd stop only the hub.
