@@ -9,6 +9,7 @@
 
 mod about;
 mod controls;
+mod dictating;
 mod field;
 mod fine_line;
 mod holding;
@@ -25,6 +26,7 @@ mod view;
 
 pub use about::{About, Within};
 pub use controls::{CANCEL, STOP};
+pub use dictating::NOTHING_HEARD;
 pub use dictation::{Hint, Hints};
 pub use field::{Event, Field};
 pub use holding::{SPACE_DICTATES_AFTER, SPACE_LISTENS_AFTER, SPACE_TALKS_AFTER};
@@ -39,7 +41,6 @@ pub use keyboard::{asked_to_see_the_keyboard, hide_the_keyboard, hold_space_down
 pub use keys::{CancelDictation, HOLD_TO_DICTATE_KEY, HoldToDictate, bind_keys, window_activation_changed};
 pub use pending::Pending;
 pub use place::Place;
-pub use recording::NOTHING_HEARD;
 pub use sound::InputDevice;
 pub use source::{Listening, Source, install, unavailable};
 #[cfg(any(test, feature = "testing"))]

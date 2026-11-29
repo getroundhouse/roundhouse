@@ -118,7 +118,7 @@ impl Field {
 
     /// A form can submit before the first sentence is final; submission waits for those words.
     pub fn has_live_words(&self) -> bool {
-        self.underway.as_ref().is_some_and(|u| !u.live.is_empty())
+        self.underway.as_ref().is_some_and(|u| !u.dictating.live.is_empty())
     }
 
     /// A hidden or repurposed input drops tentative words, keeping what already went in. It never performs a pending
@@ -137,7 +137,7 @@ impl Field {
     /// host can already act, including with attachments, selected options, or an empty new-workspace prompt.
     pub fn finish_before_submit(&mut self, can_submit: bool, cx: &mut Context<Self>) -> bool {
         let Some(underway) = self.underway.as_mut() else { return false };
-        if can_submit || !underway.live.is_empty() || underway.stopping {
+        if can_submit || !underway.dictating.live.is_empty() || underway.dictating.stopping {
             underway.submit = true;
             self.stop(cx);
         }
@@ -164,6 +164,6 @@ impl Field {
     /// What's being dictated, or listening towards held Space.
     #[cfg(any(test, feature = "testing"))]
     fn recording(&self) -> Option<&dictation::Recording> {
-        self.underway.as_ref().map(|u| &u.recording).or_else(|| self.space_listening())
+        self.underway.as_ref().map(|u| &u.dictating.recording).or_else(|| self.space_listening())
     }
 }
