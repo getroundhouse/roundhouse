@@ -151,6 +151,11 @@ impl Hub {
         if self.disconnected.contains(workspace_id) { Err(not_connected()) } else { Ok(()) }
     }
 
+    /// Whether the workspace's worker is one the hub can't reach.
+    pub(crate) fn is_disconnected(&self, workspace_id: &WorkspaceId) -> bool {
+        self.disconnected.contains(workspace_id)
+    }
+
     /// Returns once the workspace's worker can be reached, which is at once if it can be, for what's to be sent to its
     /// agent.
     pub(crate) async fn wait_until_connected(&self, workspace_id: &WorkspaceId) {

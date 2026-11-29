@@ -56,6 +56,15 @@ pub(crate) struct Snapshot {
     pub version: u64,
 }
 
+/// What a stop asked while its worker couldn't be reached is to do once it can be.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Stopping {
+    /// End the turn, and leave the agent running.
+    Cancel,
+    /// Stop the agent.
+    Stop,
+}
+
 /// One launch of an agent, on one connection to a worker.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct AgentRun {
@@ -133,6 +142,9 @@ pub(super) struct LiveState {
     /// The newest prompt, or request to compact, handed to the agent, or kept for the turn's end. The untaken ones past
     /// it are still in the line, as [`super::commands`]'s delivery task says, so they start no turn.
     pub(super) handed_through: Option<Seq>,
+    /// A stop or a cancel asked while the worker couldn't be reached, which is the first thing the agent is told once it
+    /// can be, as [`super::commands`]'s delivery task says. A stop is a cancel and more, so it stays one.
+    pub(super) pending_stop: Option<Stopping>,
     /// Only exists while someone is subscribed. It's a large buffer, and most sessions a long-running
     /// hub has touched have nobody watching.
     pub(super) live: Option<broadcast::Sender<Live>>,
@@ -152,6 +164,9 @@ pub(crate) struct LiveSession {
     pub(super) outgoing: mpsc::UnboundedSender<commands::Outgoing>,
     /// Set once the session has ended, which stops the tasks that wait on the worker.
     pub(super) ended: tokio::sync::watch::Sender<bool>,
+    /// Held while the delivery task hands a prompt to the agent, so a stop that takes back the prompts not yet handed
+    /// over waits for the one being handed, and finds the rest still waiting.
+    pub(super) handing: tokio::sync::Mutex<()>,
     pub(super) ingest: mpsc::Sender<Item>,
     pub(super) state: Mutex<LiveState>,
     /// Held while the session's record changes and is announced, by an event being recorded or by filing which account
@@ -208,6 +223,7 @@ impl LiveSession {
             commands: commands_tx,
             outgoing: outgoing_tx,
             ended: tokio::sync::watch::channel(false).0,
+            handing: tokio::sync::Mutex::new(()),
             ingest: ingest_tx,
             state: Mutex::new(LiveState {
                 last_seq: stored.session.last_seq,
@@ -232,6 +248,7 @@ impl LiveSession {
                 mode_told: None,
                 after_the_turn: Vec::new(),
                 handed_through,
+                pending_stop: None,
                 live: None,
             }),
             recording: tokio::sync::Mutex::new(()),

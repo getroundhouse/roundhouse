@@ -43,6 +43,13 @@ impl LiveState {
         self.in_turn() || self.progress.queue.untaken().iter().any(|seq| handed(seq) && !kept(seq))
     }
 
+    /// The untaken prompts the agent was handed, or that were kept for the turn's end, oldest first, which go with it if
+    /// it's lost. The ones past them are still waiting in the line, for the next agent.
+    pub(in super::super) fn handed_untaken(&self) -> Vec<Seq> {
+        let through = self.handed_through;
+        self.progress.queue.untaken().iter().copied().filter(|seq| through.is_some_and(|t| *seq <= t)).collect()
+    }
+
     /// Whether a prompt is kept for the turn's end, which one recorded after it has to follow.
     fn keeps_any(&self) -> bool {
         !self.after_the_turn.is_empty()

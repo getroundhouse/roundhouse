@@ -2,7 +2,7 @@ use super::super::controls::Askable;
 use super::super::conversation::Sending;
 use super::super::decisions::refusal;
 use super::super::record::Admitted;
-use super::super::{Command, LiveSession, LiveState, Origin};
+use super::super::{Command, LiveSession, LiveState, Origin, Stopping};
 use super::Outgoing;
 use super::after_the_turn::Sendable;
 use crate::hub::Hub;
@@ -40,13 +40,16 @@ pub(crate) async fn run_commands(session: Arc<LiveSession>, mut commands: mpsc::
             Command::Decide { approval_id, decision, reply } => {
                 let _ = reply.send(session.handle_decide(approval_id, decision).await);
             }
-            // After what was handed on before it, as they were when the command task did it all.
-            Command::Cancel { reply } => session.hand_over(Outgoing::Cancel(reply)),
+            Command::Cancel { reply } => {
+                let _ = reply.send(session.handle_cancel().await);
+            }
             Command::Compact { keeping, reply } => session.handle_compact(keeping, reply).await,
             Command::ReloadToolServer { server, reply } => {
                 let _ = reply.send(session.reload_tool_server(&server).await);
             }
-            Command::Stop { reply } => session.hand_over(Outgoing::Stop(reply)),
+            Command::Stop { reply } => {
+                let _ = reply.send(session.handle_stop().await);
+            }
             Command::SendQueued => session.send_queued().await,
             Command::SendQueuedNow { client_msg_id, reply } => session.send_queued_now(client_msg_id, reply).await,
             // What reaches the agent is the delivery task's, after whatever was handed on before it.
@@ -278,7 +281,13 @@ impl LiveSession {
             }
             refusal(&request, &decision, state.run_claims())
         };
+        let asked_by = self.state.lock().agent.map(|agent| agent.run);
         self.record_unless(Origin::Hub, resolved, None, refused).await?;
+        // Recorded, and kept for the agent once its worker can be reached, if it can't be now.
+        if let (true, Some(run)) = (self.worker_unreachable(), asked_by) {
+            self.hand_over(Outgoing::Answer { approval: approval_id, decision, run });
+            return Ok(());
+        }
         self.pass_on(approval_id, decision).await
     }
 
@@ -310,8 +319,34 @@ impl LiveSession {
         Err(ApiError::new(ErrorCode::Conflict, "the agent has exited"))
     }
 
-    /// Only touches a worker that's already up. There's nothing to cancel without one.
+    /// Stops the turn the agent is on, at once if its worker can be reached, and otherwise once it can be, which is the
+    /// first thing it's told then. Either way what the agent hasn't been handed is taken back, so it's never sent.
     pub(super) async fn handle_cancel(&self) -> Result<(), ApiError> {
+        self.take_back_what_wasnt_handed_over().await;
+        if self.worker_unreachable() {
+            self.stop_when_reached(Stopping::Cancel).await;
+            return Ok(());
+        }
+        self.handle_cancel_now().await
+    }
+
+    /// Stops the agent, as [`Self::handle_cancel`] cancels its turn.
+    pub(crate) async fn handle_stop(&self) -> Result<(), ApiError> {
+        self.take_back_what_wasnt_handed_over().await;
+        if self.worker_unreachable() {
+            self.stop_when_reached(Stopping::Stop).await;
+            return Ok(());
+        }
+        self.handle_stop_now().await
+    }
+
+    /// Whether the workspace's worker is one the hub can't reach, which a stop or an answer then waits for.
+    fn worker_unreachable(&self) -> bool {
+        self.hub().is_ok_and(|hub| hub.is_disconnected(&self.workspace_id))
+    }
+
+    /// Only touches a worker that's already up. There's nothing to cancel without one.
+    pub(super) async fn handle_cancel_now(&self) -> Result<(), ApiError> {
         let hub = self.hub()?;
         let Some(link) = hub.existing_worker(&self.workspace_id) else {
             return Ok(());
@@ -319,7 +354,7 @@ impl LiveSession {
         self.control_agent(&link, Control::Cancel).await.map(drop)
     }
 
-    pub(crate) async fn handle_stop(&self) -> Result<(), ApiError> {
+    pub(super) async fn handle_stop_now(&self) -> Result<(), ApiError> {
         let hub = self.hub()?;
         let Some(link) = hub.existing_worker(&self.workspace_id) else {
             return Ok(());

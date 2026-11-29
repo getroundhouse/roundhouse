@@ -40,7 +40,7 @@ The hub keeps the queue, so it's sent with the app closed. Queue the next three 
 
 Stopping means stopping:
 
-- **A steered prompt the agent hasn't read is dropped,** and says so.
+- **A steered prompt the agent hasn't read is dropped,** and says so, including one still waiting for setup or for the agent's machine.
 - **The queue holds,** rather than sending its next prompt. It says it's waiting.
 
 To go on, send any prompt, or press the arrow on a queued one. The rest of the queue follows once that turn ends.
