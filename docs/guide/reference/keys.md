@@ -110,7 +110,7 @@ Find and stopping the agent are for a chat, so they do nothing unless the chat s
 | `Cmd-H` | On a Mac, hide Roundhouse |
 | `Cmd-Option-H` | On a Mac, hide the other apps |
 | `Cmd-M` | On a Mac, minimize the window |
-| `Cmd-Q` | Quit, or on a Mac, leave Roundhouse in the menu bar while it keeps running there. Agents keep running |
+| `Cmd-Q` | Quit, or leave Roundhouse in the menu bar on a Mac, or the system tray on Windows, while it keeps running there. Agents keep running |
 | `F10` | On Windows and Linux, open the menus, or close them |
 
 Each menu item shows its key beside it.

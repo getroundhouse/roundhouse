@@ -14,7 +14,7 @@ The app's own settings. A repository's are in [Repository settings](repository-s
 | Setting | What it does | Starts |
 |---|---|---|
 | Always expand thinking | Shows what the agent thinks in full, rather than as a line to open | Off |
-| Keep running in the menu bar | On a Mac, closing the window or quitting leaves Roundhouse in the menu bar, where its item shows this Mac's hub, and the item's Quit Roundhouse quits. Off, closing the window and quitting quit. See [The hub](../concepts/the-hub.md) | On, but off in a build run from a checkout |
+| Keep running in the menu bar | On a Mac, closing the window or quitting leaves Roundhouse in the menu bar, where its item shows this Mac's hub, and the item's Quit Roundhouse quits. On Windows it's Keep running in the system tray, and does the same there. Off, closing the window and quitting quit. See [The hub](../concepts/the-hub.md) | On, but off in a build run from a checkout |
 | Keep computer awake while agents are working | Stops the Mac going to sleep by itself while there's work | On |
 | Skip Claude's safety checks | Lets the few commands Claude still asks about with full access run without asking, such as a removal of a path it can't see. Plan mode and questions still ask | Off |
 

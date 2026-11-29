@@ -41,15 +41,15 @@ pub(super) fn page(hub: &OfHub) -> Page {
         status_box: None,
     };
     let keep_in_menu_bar = Setting {
-        name: "Keep running in the menu bar",
-        does: "Closing the window or quitting leaves Roundhouse in the menu bar, showing this Mac's hub. Quit from there to quit.",
+        name: menu_bar::SETTING,
+        does: menu_bar::SETTING_DOES,
         control: Control::Switch {
             is_on: Box::new(|cx| Some(menu_bar::keeps_running(cx))),
             set: Rc::new(|on, cx| change(cx, |settings| settings.keep_in_menu_bar = Some(on))),
         },
         status_box: None,
     };
-    // Only where the app has an item in the menu bar, which it doesn't on Windows or Linux yet.
+    // Only where the app has an item in the menu bar or the system tray, which it doesn't on Linux yet.
     let in_menu_bar = menu_bar::SHOWS.then_some(keep_in_menu_bar);
     let settings = [always_expand_thinking].into_iter().chain(in_menu_bar).chain([keep_awake, allow_asked]).collect();
     Page { id: PageId::General, name: "General", icon: Lucide::Settings2, body: Body::Settings(settings) }

@@ -11,10 +11,16 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSData, NSSize, NSString};
 
-use super::super::entries::{Choice, Entry, Heard};
+use gpui_kit::App;
+
+use super::super::entries::{Choice, Entry, Heard, Reading};
 
 /// Whether the app has an item in the system's menu bar here.
 pub(crate) const SHOWS: bool = true;
+
+/// The setting's name, and what it says it does, which name the menu bar.
+pub(crate) const SETTING: &str = "Keep running in the menu bar";
+pub(crate) const SETTING_DOES: &str = "Closing the window or quitting leaves Roundhouse in the menu bar, showing this Mac's hub. Quit from there to quit.";
 
 /// The item's icon, the app icon's fan alone in black, which the gallery draws from the app icon's own drawing and
 /// checks in `apps/desktop/icons/menu-bar/`: for one pixel to a point, and for two. Shown as a template, so the menu
@@ -93,8 +99,9 @@ impl Item {
         Some(Self { status: item, menu, listener, main })
     }
 
-    /// Has the menu list `entries`, in place of what it listed, which shows at once if it's open.
-    pub(in super::super) fn show(&self, entries: &[Entry]) {
+    /// Has the menu list `entries`, in place of what it listed, which shows at once if it's open, so it shows them
+    /// whether or not the hub's status has been read.
+    pub(in super::super) fn show(&self, entries: &[Entry], _reading: Reading) {
         self.menu.removeAllItems();
         for entry in entries {
             self.menu.addItem(&self.entry(entry));
@@ -150,21 +157,31 @@ fn titled(title: &str, action: Option<Sel>, main: MainThreadMarker) -> Retained<
     unsafe { NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(main), &title, action, &no_key) }
 }
 
-/// Hides the window, and takes the app out of the Dock and the app switcher, as an app that lives in the menu bar is.
-pub(in super::super) fn leave_the_dock() {
-    // `AppKit` is only for the main thread, which is where the app's views run, so this always has it.
-    let Some(main) = MainThreadMarker::new() else { return };
-    let app = NSApplication::sharedApplication(main);
-    app.hide(None);
-    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-}
+/// How the window leaves for the menu bar and comes back, which `AppKit` does by hiding the app as a whole, on the
+/// main thread, which is where the app's views run, so this always has it. `None` off it.
+pub(in super::super) struct Hiding(Option<MainThreadMarker>);
 
-/// Puts the app back in the Dock and the app switcher, and shows its window, which the app then brings in front.
-pub(in super::super) fn join_the_dock() {
-    let Some(main) = MainThreadMarker::new() else { return };
-    let app = NSApplication::sharedApplication(main);
-    app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
-    app.unhide(None);
+impl Hiding {
+    pub(in super::super) fn of(_cx: &mut App) -> Self {
+        Self(MainThreadMarker::new())
+    }
+
+    /// Hides the window, and takes the app out of the Dock and the app switcher, as an app that lives in the menu bar
+    /// is.
+    pub(in super::super) fn leave(&self, _cx: &App) {
+        let Some(main) = self.0 else { return };
+        let app = NSApplication::sharedApplication(main);
+        app.hide(None);
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    }
+
+    /// Puts the app back in the Dock and the app switcher, and shows its window, which the app then brings in front.
+    pub(in super::super) fn come_back(&self, _cx: &App) {
+        let Some(main) = self.0 else { return };
+        let app = NSApplication::sharedApplication(main);
+        app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+        app.unhide(None);
+    }
 }
 
 #[cfg(test)]
