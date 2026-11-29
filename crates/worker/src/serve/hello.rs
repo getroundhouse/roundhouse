@@ -13,5 +13,9 @@ pub(super) fn hello(build: Build, newest: u32, oldest: Option<u32>) -> Result<Wo
         let message = format!("the hub speaks {hub}, and this worker speaks {ours}");
         return Err(ApiError::new(ErrorCode::VersionMismatch, message));
     };
-    Ok(WorkerResponse::Hello(HelloReply { protocol_version: chosen, build: Some(build.version().to_string()) }))
+    Ok(WorkerResponse::Hello(HelloReply {
+        protocol_version: chosen,
+        build: Some(build.version().to_string()),
+        reports_what_it_holds: true,
+    }))
 }

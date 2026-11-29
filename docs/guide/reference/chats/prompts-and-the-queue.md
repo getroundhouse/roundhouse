@@ -69,6 +69,6 @@ A prompt sent with `Enter` while the agent works is read at the agent's next cha
 
 The hold lasts through a restart of the hub.
 
-If the hub can't reach the agent's machine when you stop, Stop answers at once and holds the queue, and the agent's turn is stopped as soon as the machine can be reached. The same goes for an approval you answer meanwhile: it's recorded, and the agent gets it then.
+If the hub can't reach the agent's machine when you stop, Stop answers at once and holds the queue, and the agent's turn is stopped as soon as the machine can be reached. The same goes for an approval you answer meanwhile: it's recorded, and the agent gets it then. A restart of the hub in between, an update's or a crash, loses neither the prompts you sent nor your answer: the agent gets each once, and the queue goes on. What it loses is a Stop that was waiting for the machine, though the queue stays held, so stop again if the turn goes on. An answer with a secret typed in it can't be kept, so the question is asked again. A machine still running an older version of Roundhouse can't keep anything for when it's reached, so a prompt sent to it meanwhile is dropped, and an approval isn't taken until it can be reached.
 
 Stopping a turn doesn't reach work the agent left in the background, such as a server it started.

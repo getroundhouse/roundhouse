@@ -9,7 +9,6 @@ use protocol::model::{Seq, SessionStatus};
 use tokio::sync::oneshot;
 
 use super::super::{LiveSession, LiveState, Origin};
-use super::Outgoing;
 use crate::hub::Hub;
 
 impl LiveSession {
@@ -27,7 +26,7 @@ impl LiveSession {
             }
         };
         let _ = reply.send(Ok(()));
-        self.hand_over(Outgoing::Deliver { seq });
+        self.hand_over_line(seq).await;
     }
 
     /// Where the request is recorded.

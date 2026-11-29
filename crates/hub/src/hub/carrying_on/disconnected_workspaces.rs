@@ -58,6 +58,9 @@ struct Entry {
     /// The links whose connections dropped, which the agents of its sessions were on, so each is told they're lost if
     /// the worker is found gone.
     links: Vec<WorkerLinkId>,
+    /// Whether the worker whose connection dropped says what it holds of its agents' lines, as its hello said. `None`
+    /// for one the hub hasn't heard from, as one an earlier hub left that hasn't dialed.
+    worker_reports: Option<bool>,
 }
 
 /// The workspaces whose worker the hub can't reach, which it waits for, and since when. A worker's connection is how it
@@ -98,6 +101,7 @@ impl Disconnected {
             cant_say: false,
             dropped_again: false,
             links: dropped.into_iter().collect(),
+            worker_reports: None,
         };
         entries.insert(id.clone(), entry);
         true
@@ -135,6 +139,18 @@ impl Disconnected {
         entries.remove(id);
         self.changed.notify_waiters();
         true
+    }
+
+    /// Says whether the worker of the workspace, which the hub can't reach, says what it holds of its agents' lines.
+    pub(crate) fn worker_reports(&self, id: &WorkspaceId, reports: Option<bool>) {
+        if let Some(entry) = self.entries.lock().get_mut(id) {
+            entry.worker_reports = reports.or(entry.worker_reports);
+        }
+    }
+
+    /// Whether the workspace's worker says what it holds, if the hub knows, and it's one the hub can't reach.
+    pub(crate) fn says_what_it_holds(&self, id: &WorkspaceId) -> Option<bool> {
+        self.entries.lock().get(id).and_then(|entry| entry.worker_reports)
     }
 
     /// The links of the workspace's whose connections dropped.

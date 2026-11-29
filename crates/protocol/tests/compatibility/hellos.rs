@@ -85,7 +85,35 @@ fn a_hubs_hello_to_a_worker_keeps_its_form_with_its_range_and_without() {
     assert_eq!(before_ranges, before, "and before a hub could ask its worker to keep running without it");
 
     let reply: WorkerResponse = frame::decode(br#"{"result":"hello","protocol_version":3}"#).unwrap();
-    assert_eq!(reply, WorkerResponse::Hello(HelloReply { protocol_version: 3, build: None }));
+    assert_eq!(
+        reply,
+        WorkerResponse::Hello(HelloReply { protocol_version: 3, build: None, reports_what_it_holds: false })
+    );
     let named: WorkerResponse = frame::decode(br#"{"result":"hello","protocol_version":3,"build":"0.1.9"}"#).unwrap();
-    assert_eq!(named, WorkerResponse::Hello(HelloReply { protocol_version: 3, build: Some("0.1.9".into()) }));
+    assert_eq!(
+        named,
+        WorkerResponse::Hello(HelloReply {
+            protocol_version: 3,
+            build: Some("0.1.9".into()),
+            reports_what_it_holds: false
+        })
+    );
+}
+
+/// A worker that says what it holds of its agents' lines says so in its hello, which one from before leaves out, so a hub
+/// that reads it as none doesn't send it what it would have to send again.
+#[test]
+fn a_workers_hello_says_whether_it_reports_what_it_holds_and_reads_as_not_from_one_that_doesnt() {
+    let says = WorkerResponse::Hello(HelloReply {
+        protocol_version: 3,
+        build: Some("0.1.9".into()),
+        reports_what_it_holds: true,
+    });
+    let line = br#"{"result":"hello","protocol_version":3,"build":"0.1.9","reports_what_it_holds":true}"#;
+    assert_eq!(frame::encode(&says).unwrap(), [&line[..], b"\n"].concat());
+    let read: WorkerResponse = frame::decode(line).unwrap();
+    assert_eq!(read, says);
+    let older: WorkerResponse = frame::decode(br#"{"result":"hello","protocol_version":3,"build":"0.1.9"}"#).unwrap();
+    let WorkerResponse::Hello(older) = older else { panic!("{older:?}") };
+    assert!(!older.reports_what_it_holds);
 }

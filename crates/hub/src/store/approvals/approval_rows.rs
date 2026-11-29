@@ -1,5 +1,5 @@
 use super::super::{OneValue, Store, StoreError, lock};
-use protocol::capability::approvals::Request;
+use protocol::capability::approvals::{Decision, Request};
 use protocol::event::{ApprovalChange, EventBody};
 use protocol::model::{ApprovalId, OpenApproval, Seq, SessionId};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -74,5 +74,34 @@ pub(in super::super) fn request_on(
 impl Store {
     pub fn approval_request(&self, session: &SessionId, approval: &ApprovalId) -> Result<Option<Request>, StoreError> {
         request_on(&lock(&self.reader), session, approval)
+    }
+}
+
+/// The body of a chat's newest answer to a request for approval with an ID, which is recorded without what was typed in
+/// answer to a secret question.
+const RESOLUTION: &str = "SELECT body FROM events \
+     WHERE session_id = ? AND kind = 'approval_resolved' AND json_extract(body, '$.approval_id') = ? \
+     ORDER BY seq DESC LIMIT 1";
+
+impl Store {
+    /// What was decided of the request with this ID, if it was resolved: `Some(None)` where nobody decided, since it
+    /// was cancelled. A decision comes back without what was typed in answer to a secret question.
+    pub fn approval_decision(
+        &self,
+        session: &SessionId,
+        approval: &ApprovalId,
+    ) -> Result<Option<Option<Decision>>, StoreError> {
+        let params = params![session.as_str(), approval.as_str()];
+        let body: Option<String> = lock(&self.reader).query_row(RESOLUTION, params, OneValue::read).optional()?;
+        let Some(body) = body else { return Ok(None) };
+        let EventBody::ApprovalResolved { decision, .. } = serde_json::from_str(&body)? else { return Ok(None) };
+        Ok(Some(decision.map(|decision| *decision)))
+    }
+
+    /// The newest event that requested approval with this ID, as it was recorded, to record again.
+    pub fn approval_asked(&self, session: &SessionId, approval: &ApprovalId) -> Result<Option<EventBody>, StoreError> {
+        let params = params![session.as_str(), approval.as_str()];
+        let body: Option<String> = lock(&self.reader).query_row(REQUEST, params, OneValue::read).optional()?;
+        body.map(|body| serde_json::from_str(&body)).transpose().map_err(StoreError::from)
     }
 }

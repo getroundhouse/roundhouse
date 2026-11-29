@@ -275,9 +275,19 @@ fn a_request_with_no_fields_reads_with_fields_it_doesnt_know() {
 
 #[test]
 fn every_reply_about_the_connection_and_the_workspace_keeps_its_form() {
-    let hello = WorkerResponse::Hello(worker::HelloReply { protocol_version: 4, build: Some("0.1.9".into()) });
+    let hello = WorkerResponse::Hello(worker::HelloReply {
+        protocol_version: 4,
+        build: Some("0.1.9".into()),
+        reports_what_it_holds: false,
+    });
     answered(hello, r#"{"result":"hello","protocol_version":4,"build":"0.1.9"}"#);
-    let running = vec![RunningAgent { session_id: "s".into(), run: RunId::new(4), capabilities: steers() }];
+    let running = vec![RunningAgent {
+        session_id: "s".into(),
+        run: RunId::new(4),
+        capabilities: steers(),
+        unread: None,
+        approvals: None,
+    }];
     answered(
         WorkerResponse::RunningAgents(worker::RunningAgentsReply { agents: running }),
         r#"{"result":"running_agents","agents":[{"session_id":"s","run":4,"capabilities":{"conversation":{},"prompts":{"steer":{}},"output":{},"calls":{},"approvals":{},"asking":{},"settings":{},"turns":{},"context":{},"account":{},"background":{},"setup":{}}}]}"#,

@@ -1,4 +1,3 @@
-use super::super::commands::Outgoing;
 use super::super::conversation::{Sending, has_the_conversation};
 use super::super::{Command, LiveSession, LiveState};
 use crate::hub::Hub;
@@ -230,7 +229,7 @@ impl LiveSession {
             }
         };
         if let Some(seq) = to_deliver {
-            self.hand_over(Outgoing::Deliver { seq });
+            self.hand_over_line(seq).await;
         }
     }
 
@@ -268,7 +267,7 @@ impl LiveSession {
         let id = self.id.clone();
         let _ = reply.send(hub.blocking(move |store| store.get_session(&id)).await.map(|stored| stored.session));
         if let Some(seq) = to_deliver {
-            self.hand_over(Outgoing::Deliver { seq });
+            self.hand_over_line(seq).await;
         }
     }
 

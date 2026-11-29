@@ -27,8 +27,42 @@ fn what_a_hub_asks_of_a_worker_it_reconnects_to_keeps_its_form() {
     let reply: WorkerResponse =
         frame::decode(br#"{"result":"running_agents","agents":[{"session_id":"s","run":4,"capabilities":{}}]}"#)
             .unwrap();
-    let running = RunningAgent { session_id: "s".into(), run: RunId::new(4), capabilities: Box::default() };
+    let running = RunningAgent {
+        session_id: "s".into(),
+        run: RunId::new(4),
+        capabilities: Box::default(),
+        unread: None,
+        approvals: None,
+    };
     assert_eq!(reply, WorkerResponse::RunningAgents(RunningAgentsReply { agents: vec![running] }));
+}
+
+/// What a worker holds of an agent's line, which one from before doesn't say, so it reads as none rather than as nothing
+/// held, and a worker that holds nothing says so in lists.
+#[test]
+fn what_a_worker_holds_of_its_agents_line_keeps_its_form_and_reads_as_unsaid_from_one_that_says_nothing() {
+    let holding = RunningAgent {
+        session_id: "s".into(),
+        run: RunId::new(4),
+        capabilities: Box::default(),
+        unread: Some(vec![protocol::model::Seq::new(3), protocol::model::Seq::new(5)]),
+        approvals: Some(vec!["a".into()]),
+    };
+    let nothing = RunningAgent { unread: Some(vec![]), approvals: Some(vec![]), ..holding.clone() };
+    let said = |agent: &RunningAgent| String::from_utf8(frame::encode(agent).unwrap()).unwrap();
+    assert!(said(&holding).contains(r#""unread":[3,5],"approvals":["a"]"#));
+    assert!(said(&nothing).contains(r#""unread":[],"approvals":[]"#), "a worker holding nothing says so");
+    let unsaid = RunningAgent { unread: None, approvals: None, ..holding.clone() };
+    assert!(
+        !said(&unsaid).contains("unread") && !said(&unsaid).contains(r#""approvals":["#),
+        "one that says nothing leaves them out"
+    );
+    let line = br#"{"session_id":"s","run":4,"capabilities":{},"unread":[3,5],"approvals":["a"]}"#;
+
+    let older: RunningAgent = frame::decode(br#"{"session_id":"s","run":4,"capabilities":{}}"#).unwrap();
+    assert_eq!((older.unread, older.approvals), (None, None));
+    let read: RunningAgent = frame::decode(line).unwrap();
+    assert_eq!((read.unread, read.approvals), (holding.unread, holding.approvals));
 }
 
 /// Numbered for a hub that asked the worker to keep running without it, and not otherwise.
