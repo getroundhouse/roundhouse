@@ -40,7 +40,9 @@ pub(super) fn read(file: &ReadFile, answer: Option<&Answer>, toggle: &Toggle, cx
         Some((first, last)) => file_chip.lines(first, last),
         None => file_chip,
     };
-    let line = Line::new(IconName::FileText, title).part(Part::Chip(file_chip)).copies(file.path.to_string());
+    let can_open = !read.lines.is_empty() || !read.images.is_empty() || read.text.is_some();
+    let line =
+        Line::new(IconName::FileText, title).part(Part::Chip(file_chip)).copies(file.path.to_string()).opens(can_open);
     let output = |text| block::output(toggle, Text::Output, text, look::colors(cx).text_muted, cx);
     let opened = || {
         if read.lines.is_empty() && read.images.is_empty() {

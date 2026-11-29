@@ -603,13 +603,13 @@ Every call is drawn the same way, as the first rule below says, and each kind fi
 
   ![The subagent tab on a subagent at work](screens/subagent-tab-working.png)
 
-- **A web search shows what it looked for and how many pages it found.** Opened, the pages, each its title and then its site, faint, which open in the browser when clicked, then what was made of them. *Unconfirmed.*
+- **A web search shows what it looked for and how many pages it found.** Opened, the pages, each its title and then its site, faint, which open in the browser when clicked, then what was made of them. One that found zero pages says `Nothing found` on its line and doesn't open; one that completed without sharing its results says `Results not available` on its line and doesn't open. *Unconfirmed.*
 
   **The web: a search and a fetch opened, and a fetch the site refused.** *Unconfirmed.*
 
   ![A web search and a fetch, opened](screens/tool-web.png)
 
-- **A web search whose agent says what it found only in words, as Antigravity's does, says no count,** since nothing says how many pages it found, and opens to the words. *Unconfirmed.*
+- **A web search whose agent says what it found only in words says no count,** since nothing says how many pages it found, and opens to the words. *Unconfirmed.*
 
   **A command that only searches, drawn as searching and opened to its matches, a search that only counted, a find of files by name, a web search its agent said in words, opened, and a fetch.** *Unconfirmed.*
 

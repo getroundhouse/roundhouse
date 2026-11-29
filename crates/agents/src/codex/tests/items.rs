@@ -105,6 +105,31 @@ async fn a_web_search_is_recorded_as_what_it_did_once_its_done() {
     assert_eq!(others(&output), Vec::<&str>::new());
 }
 
+/// A completed Codex `webSearch` item with `results: null` records empty `Words` (results unavailable) instead of
+/// zero-match `WebResults`, while `results: []` records zero-match `WebResults`.
+#[tokio::test]
+async fn codex_web_search_distinguishes_omitted_results_from_zero_matches() {
+    let started = |id: &str| json!({"type":"webSearch","id":id,"query":"","action":null,"results":null});
+    let completed = |id: &str, results: Value| json!({"type":"webSearch","id":id,"query":"q","action":{"type":"search","query":"q"},"results":results});
+
+    let output = play(vec![
+        turn("thread", "root-turn", "inProgress"),
+        item("thread", "root-turn", started("omitted"), false),
+        item("thread", "root-turn", completed("omitted", Value::Null), true),
+        item("thread", "root-turn", started("empty"), false),
+        item("thread", "root-turn", completed("empty", json!([])), true),
+        turn("thread", "root-turn", "completed"),
+    ])
+    .await;
+
+    let (_, results) = calls(&output);
+    let outputs: Vec<_> = results.into_iter().map(|(output, _)| output.clone()).collect();
+    assert_eq!(
+        outputs,
+        [CallOutput::Words { text: String::new() }, CallOutput::WebResults { results: Vec::new(), summary: None }]
+    );
+}
+
 #[tokio::test]
 async fn codex_compacting_its_context_is_a_compaction_it_started() {
     let compaction = |completed: Option<u64>| json!({"type":"contextCompaction","id":"compact-1","startedAtMs":1_000,"completedAtMs":completed});
