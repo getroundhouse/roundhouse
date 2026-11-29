@@ -8,6 +8,6 @@ mod file;
 mod sent;
 mod wav;
 
-pub use file::{AUDIO, Device, Ended, FILE, Field, How, Kept, Said, Text, VERSION};
+pub use file::{AUDIO, Device, Ended, FILE, Field, How, Inserted, InsertedBy, Kept, Said, Text, VERSION};
 pub use sent::{SENT, SENT_VERSION, Sent, SentFrom, UNSENT};
 pub use wav::{HEADER_BYTES, MAX_DATA_BYTES, header};

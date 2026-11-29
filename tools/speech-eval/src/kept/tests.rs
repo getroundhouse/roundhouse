@@ -37,6 +37,8 @@ pub(super) fn kept(id: &str, started_at_ms: u64, finals: &[String]) -> Kept {
         said: finals.iter().map(said).collect(),
         stopped_ms: None,
         ended: Some(Ended { at_ms: 0, how: How::Heard, error: None }),
+        app: None,
+        inserted: None,
     }
 }
 

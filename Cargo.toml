@@ -263,17 +263,23 @@ notify = "8.2.2"
 objc2 = "0.6.5"
 # Already under GPUI. Taps a Mac's trackpad as a sidebar's edge takes its usual width, plays the sound for a chat
 # that needs a look, badges the Dock's icon with how many workspaces have one, and puts the app's item in the menu bar,
-# taking the app out of the Dock while only the item shows.
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSBitmapImageRep", "NSButton", "NSControl", "NSDockTile", "NSHapticFeedback", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSResponder", "NSRunningApplication", "NSSound", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView"] }
+# taking the app out of the Dock while only the item shows. Says which app is in front, and pastes what's dictated
+# into it, putting back what the clipboard held.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSBitmapImageRep", "NSButton", "NSControl", "NSDockTile", "NSHapticFeedback", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSRunningApplication", "NSSound", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWorkspace"] }
+# From objc2's project, as its other crates are, under Zlib, Apache-2.0 or MIT, as its manifest says.
+# Reads another app's focused field through Accessibility, and puts what's dictated into it.
+objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "AXError", "AXUIElement", "HIServices"] }
 # Asks a Mac whether the app may use the microphone, and has the system ask the person. The gallery writes its clips as
 # videos with it too.
 objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std", "AVCaptureDevice", "AVMediaFormat", "block2"] }
 # Already under cpal. Mutes a Mac's sound output while it's dictated to, if the person has chosen it.
 objc2-core-audio = { version = "0.3.2", default-features = false, features = ["std", "AudioHardware"] }
-# Already under GPUI. Owns the frames of a clip, as the gallery hands them to the video it writes.
-objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std"] }
+# Already under GPUI. Owns the frames of a clip, as the gallery hands them to the video it writes. Runs the tap that
+# hears keys held in other apps.
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFMachPort", "CFNumber", "CFRunLoop", "CFString"] }
 # Already under GPUI. Asks a Mac whether Space is down, since letting go of it while another app is in front tells only
-# that app, and whether agents may record the screen, and has the system ask the person for either.
+# that app, and whether agents may record the screen, and has the system ask the person for either. Hears the right
+# Command key held in another app, and posts the keys that paste into it.
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGEvent", "CGEventSource", "CGEventTypes", "CGRemoteOperation", "CGWindow"] }
 # The times of a clip's frames, as the gallery writes them into a video.
 objc2-core-media = { version = "0.3.2", default-features = false, features = ["std", "CMTime"] }

@@ -44,12 +44,13 @@ fn each_permission_says_how_it_stands_and_its_button_asks_or_opens_system_settin
             (Permission::ScreenRecording, Standing::Off),
             (Permission::Microphone, Standing::NotAsked),
             (Permission::InputMonitoring, Standing::Unknown),
+            (Permission::Accessibility, Standing::Off),
         ],
     );
     open_settings(&mut ui);
     ui.click("settings-page-permissions");
 
-    assert_eq!(saying(&mut ui), [1, 1, 2, 1], "each row says how the system says it stands");
+    assert_eq!(saying(&mut ui), [1, 1, 3, 1], "each row says how the system says it stands");
     assert!(!ui.has(button("notifications")), "one that's allowed has no button");
     assert!(!ui.has(button("input-monitoring")), "nor one the system won't say of");
 
@@ -60,8 +61,11 @@ fn each_permission_says_how_it_stands_and_its_button_asks_or_opens_system_settin
     ui.click(button("full-disk-access"));
     let opened = ui.cx.read(desktop::permissions_opened);
     assert_eq!(opened, [Permission::FullDiskAccess], "Open System Settings opens its place there");
+    ui.click(button("accessibility"));
+    let opened = ui.cx.read(desktop::permissions_opened);
+    assert_eq!(opened, [Permission::FullDiskAccess, Permission::Accessibility], "as Accessibility's does");
 
     system_says(&mut ui, &[(Permission::FullDiskAccess, Standing::Allowed)]);
-    assert_eq!(saying(&mut ui), [2, 1, 1, 1], "coming back to the app reads it again");
+    assert_eq!(saying(&mut ui), [2, 1, 2, 1], "coming back to the app reads it again");
     assert!(!ui.has(button("full-disk-access")), "and the button goes once it's allowed");
 }

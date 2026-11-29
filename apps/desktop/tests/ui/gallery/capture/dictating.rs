@@ -90,4 +90,12 @@ impl Driver {
         let load = |_: &Path| Ok(FakeEngine::new(&[]));
         self.cx.update(|cx| desktop::dictating::use_model(models, files, server.base, load, cx));
     }
+
+    /// Turns Keep recordings on, with recordings kept that take `bytes`.
+    pub(super) fn keep_recordings(&mut self, bytes: u64) {
+        self.cx.update(|cx| {
+            desktop::dictating::keep_recordings(true, cx);
+            desktop::dictating::recordings_take(bytes, cx);
+        });
+    }
 }

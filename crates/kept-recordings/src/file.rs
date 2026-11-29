@@ -10,8 +10,8 @@ pub const AUDIO: &str = "audio.wav";
 pub const FILE: &str = "recording.json";
 
 /// The form this build writes. A later build reads an earlier one's, which it knows by this. Version 1 didn't have
-/// [`Kept::picked_from`].
-pub const VERSION: u32 = 2;
+/// [`Kept::picked_from`], and versions 1 and 2 had neither [`Kept::app`] nor [`Kept::inserted`].
+pub const VERSION: u32 = 3;
 
 /// A dictation someone chose to keep. It's written as the dictation starts, and again as it ends.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -48,6 +48,27 @@ pub struct Kept {
     pub stopped_ms: Option<u64>,
     /// How it ended, or `None` if the app went before it did.
     pub ended: Option<Ended>,
+    /// The app whose field it was dictated into, by name, when it was another app's and the system said.
+    pub app: Option<String>,
+    /// What went into another app's field, which stands in for what's sent from one of the app's own, or `None` if
+    /// nothing did.
+    pub inserted: Option<Inserted>,
+}
+
+/// What went into another app's field, and how.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Inserted {
+    pub text: String,
+    pub by: InsertedBy,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum InsertedBy {
+    /// Set as the field's selected text, through Accessibility.
+    Accessibility,
+    /// Pasted, with what the clipboard held put back after.
+    Pasting,
 }
 
 /// The field it was dictated into.
@@ -59,6 +80,8 @@ pub enum Field {
     DiffComment,
     Answer,
     ProposalNote,
+    /// Another app's field, which [`Kept::app`] names.
+    OtherApp,
 }
 
 /// The device it was heard through.
@@ -110,25 +133,35 @@ pub enum How {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::Kept;
+    use super::{Field, InsertedBy, Kept};
 
     /// What version 1 wrote, which every later build reads.
     #[test]
     fn version_1_is_read() {
         let kept: Kept = serde_json::from_value(version_1()).unwrap();
-        assert_eq!(kept.picked_from, None);
+        assert_eq!((kept.picked_from.as_ref(), kept.app.as_ref(), kept.inserted.as_ref()), (None, None, None));
         assert_eq!(
-            without_version_2(serde_json::to_value(&kept).unwrap()),
+            without(serde_json::to_value(&kept).unwrap(), &["picked_from", "app", "inserted"]),
             version_1(),
             "the rest is as it was written"
         );
     }
 
-    /// What version 2 writes, which every later build reads.
+    /// What version 2 wrote, which every later build reads.
     #[test]
     fn version_2_is_read() {
-        let written = version_2();
+        let kept: Kept = serde_json::from_value(version_2()).unwrap();
+        assert_eq!((kept.app.as_ref(), kept.inserted.as_ref()), (None, None));
+        assert_eq!(without(serde_json::to_value(&kept).unwrap(), &["app", "inserted"]), version_2());
+    }
+
+    /// What version 3 writes, which every later build reads.
+    #[test]
+    fn version_3_is_read() {
+        let written = version_3();
         let kept: Kept = serde_json::from_value(written.clone()).unwrap();
+        assert_eq!((kept.field, kept.app.as_deref()), (Field::OtherApp, Some("TextEdit")));
+        assert_eq!(kept.inserted.as_ref().map(|inserted| inserted.by), Some(InsertedBy::Pasting));
         assert_eq!(serde_json::to_value(&kept).unwrap(), written);
     }
 
@@ -164,8 +197,21 @@ mod tests {
         written
     }
 
-    fn without_version_2(mut written: Value) -> Value {
-        written.as_object_mut().unwrap().remove("picked_from");
+    /// What version 3 writes of a recording dictated into another app: its field, the app, and what went in.
+    fn version_3() -> Value {
+        let mut written = version_2();
+        written["version"] = json!(3);
+        written["field"] = json!("other_app");
+        written["app"] = json!("TextEdit");
+        written["inserted"] = json!({"text": "Fix the test.", "by": "pasting"});
+        written
+    }
+
+    /// `written` without what a later version added.
+    fn without(mut written: Value, added: &[&str]) -> Value {
+        for field in added {
+            written.as_object_mut().unwrap().remove(*field);
+        }
         written
     }
 }

@@ -221,6 +221,7 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
         cx.set_global(file_view::SystemOpens);
         cx.set_global(permissions::System::THIS_MACHINES);
         dictation_ui::watch_keyboard(cx);
+        dictation_ui::watch_other_apps(cx);
         cx.set_global(machine::Machine::this_one());
         cx.set_global(Timers::DEFAULT);
         cx.activate(true);

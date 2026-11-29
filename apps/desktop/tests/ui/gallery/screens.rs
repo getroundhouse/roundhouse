@@ -31,6 +31,7 @@ const PERMISSIONS: &[(desktop::Permission, desktop::Standing)] = &[
     (desktop::Permission::ScreenRecording, desktop::Standing::Off),
     (desktop::Permission::Microphone, desktop::Standing::Allowed),
     (desktop::Permission::InputMonitoring, desktop::Standing::NotAsked),
+    (desktop::Permission::Accessibility, desktop::Standing::Allowed),
 ];
 
 /// A task described in the new-workspace dialog.

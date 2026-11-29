@@ -8,7 +8,7 @@ use sound::{MicrophoneError, Permission, Quieting};
 
 use crate::logged::{self, Logged};
 use crate::source::{self, Recorded};
-use crate::{Keeping, Place};
+use crate::{InsertedBy, Keeping, Place};
 
 pub const NOTHING_HEARD: &str = "No speech was heard.";
 const ALLOW_THE_MICROPHONE: &str =
@@ -118,6 +118,11 @@ impl Dictating {
     /// The person cancelled it, which is how it ends once it's dropped.
     pub(crate) fn cancelled(&mut self) {
         self.logged.cancelled();
+    }
+
+    /// What was heard of it went into another app's field, `by` the way that took it.
+    pub(crate) fn inserted(&self, text: &str, by: InsertedBy) {
+        self.logged.inserted(text, by);
     }
 }
 

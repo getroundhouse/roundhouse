@@ -15,8 +15,11 @@ pub enum Permission {
     /// Recording the screen, which an agent's screenshot needs.
     ScreenRecording,
     Microphone,
-    /// Seeing keys pressed while another app is in front, which holding Space to dictate needs.
+    /// Seeing keys pressed while another app is in front, which holding Space to dictate needs, and holding the right
+    /// Command key in another app.
     InputMonitoring,
+    /// Reading another app's focused field, and putting text in it, which dictating into other apps needs.
+    Accessibility,
 }
 
 /// How a permission stands, as the system says.
@@ -45,12 +48,13 @@ pub(crate) enum Badges {
 }
 
 impl Permission {
-    pub(crate) const ALL: [Permission; 5] = [
+    pub(crate) const ALL: [Permission; 6] = [
         Permission::Notifications,
         Permission::FullDiskAccess,
         Permission::ScreenRecording,
         Permission::Microphone,
         Permission::InputMonitoring,
+        Permission::Accessibility,
     ];
 
     /// What System Settings calls it.
@@ -61,6 +65,7 @@ impl Permission {
             Permission::ScreenRecording => "Screen Recording",
             Permission::Microphone => "Microphone",
             Permission::InputMonitoring => "Input Monitoring",
+            Permission::Accessibility => "Accessibility",
         }
     }
 
@@ -77,8 +82,10 @@ impl Permission {
             Permission::ScreenRecording => "Lets agents take screenshots, such as to check what they've built.",
             Permission::Microphone => "Hears what you dictate, on this Mac.",
             Permission::InputMonitoring => {
-                "Keeps dictating while you hold Space, even if something else comes in front for a moment."
+                "Keeps dictating while you hold Space, even if something else comes in front for a moment, and hears \
+                 the right Command key held to dictate in other apps."
             }
+            Permission::Accessibility => "Puts what you dictate in other apps into the field you're typing in.",
         }
     }
 
@@ -90,6 +97,7 @@ impl Permission {
             Permission::ScreenRecording => "screen-recording",
             Permission::Microphone => "microphone",
             Permission::InputMonitoring => "input-monitoring",
+            Permission::Accessibility => "accessibility",
         }
     }
 }
