@@ -690,6 +690,9 @@ Every call is drawn the same way, as the first rule below says, and each kind fi
 
   ![A held queue](screens/queue-held.png)
 
+- **An agent's step checklist sits in a collapsible tray above the composer,** read from `SessionTodos` so Antigravity, Codex, and Claude all render the same list. On desktop it shares the queue's inset top-rounded tray above the composer (stacking directly above `Queued` when prompts are queued); on a handheld it spans full width between thin horizontal rules above the composer. Collapsed by default, it shows the current in-progress step (`doing` when present, otherwise `text`), a progress count (`2 / 4`), and a chevron. Opened, it lists every step in order (scrolling past ~200 px) with a green check and faint text for done, a task ring and medium text for in progress, a faint circle and muted text for pending, and a faint dash with a `skipped` tag for cancelled, plus any `note` at the top. Once every step is done or skipped, it collapses to a quiet summary (`All 4 steps done · 4 / 4`) and clears when the next prompt is sent. *Not built.*
+- **Intermediate `Call::Todos` tool calls are hidden from the rendered transcript,** while staying in the session log, so the composer tray owns the checklist and Antigravity, Claude, and Codex don't repeat checklist snapshots inline. *Not built.*
+
 ## Questions and approvals
 
 - **A question from the agent takes the composer's place until it's answered,** so it's answered where a reply would be typed, and the transcript keeps what was asked and what was answered. What's typed and attached in the composer waits for it to go, and so does any other question or request to use a tool waiting, since they're asked in turn, oldest first. A plain Allow button would throw the question away. *Unconfirmed.*
