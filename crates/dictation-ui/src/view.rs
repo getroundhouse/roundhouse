@@ -70,7 +70,7 @@ impl Field {
 
     /// A status for screen readers as well as a muted line. The host supplies the inset that matches its input size.
     pub fn live_line(&self, cx: &App) -> Option<impl IntoElement + Styled + use<>> {
-        let text = self.underway.as_ref()?.live.as_str();
+        let text = self.underway.as_ref()?.dictating.live.as_str();
         if text.is_empty() {
             return None;
         }
