@@ -30,7 +30,7 @@ On a Mac, Roundhouse keeps running in the menu bar, so you can see the hub with 
 The item's menu says whether this Mac's hub is running, its version, how many agents are at work and how many other clients are connected, with Open Roundhouse, which brings the window back as you left it. What else it offers depends on who manages the hub:
 
 - **The hub the app started:** Stop Hub, which asks first if agents are at work, and Restart Hub, which stops none. Once stopped, the hub stays stopped, and the app starts no other, until you start it again. The workspace you had open stays on screen, with a strip along the top of the window that says the hub is stopped. Click Start there, Start the hub in the hub switcher's menu, or Start Hub in the item. Quit Roundhouse asks whether to leave the hub running or stop it too.
-- **A hub [installed as a service](../reference/command-line.md):** Update Hub when it has found a newer release, as the card in the sidebar offers.
+- **A hub [installed as a service](../reference/command-line.md):** Update Hub when it has found a newer release, as the card in the sidebar offers, and Start Hub once someone has stopped it. The app starts no hub in its place, and shows it stopped as it does its own, with Start along the top of the window.
 - **A hub you started yourself:** only its status, saying it was started by hand.
 
 While the window shows a hub on another machine, the menu says how that hub stands too, under this Mac's.

@@ -47,7 +47,7 @@ fn this_mac(cx: &App) -> ThisMac {
         Linking::Ready => keeping::status(cx).map_or(ThisMac::Unread, |status| running(status, view, cx)),
         Linking::Connecting => ThisMac::Connecting,
         Linking::AcrossABreak(status) => running(status, view, cx),
-        Linking::Stopped => ThisMac::Stopped,
+        Linking::Stopped(stopped) => ThisMac::Stopped(*stopped),
         Linking::Failed(_) => ThisMac::NotRunning,
     }
 }
@@ -82,7 +82,7 @@ fn paired(cx: &App) -> Option<Paired> {
         Linking::Connecting => "Connecting…",
         Linking::Failed(failure) => failure.switcher_label(),
         Linking::AcrossABreak(_) => "Update required",
-        Linking::Stopped => "Stopped",
+        Linking::Stopped(_) => "Stopped",
     };
     let (version, agents) = (view.hub_version(), view.agents_at_work());
     Some(Paired { name: remote.hub_name.clone(), state, version, agents })

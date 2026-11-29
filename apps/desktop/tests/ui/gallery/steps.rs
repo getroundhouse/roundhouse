@@ -108,6 +108,11 @@ pub(crate) enum Step {
     UpToDate,
     /// Has the app show a paired hub as across a protocol break, with which side is older.
     AcrossABreak(fn() -> OlderSide),
+    /// Has the app's own hub be stopped, as Stop Hub leaves it, and the app try the hub again, which it then doesn't
+    /// start.
+    HubStopped,
+    /// Has the app find a service installed to run its hub, stopped, as Try again does once someone has installed one.
+    ServiceStopped,
     /// Chooses About Roundhouse, as from the Help menu.
     About,
     /// Opens Settings, as its menu item does.

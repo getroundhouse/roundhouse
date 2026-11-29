@@ -5,9 +5,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
-use client_core::HubAdmin;
+use client_core::{HubAdmin, hub_is_missing};
 use local_hub::service::Service;
-use protocol::client::HubStatus;
+use protocol::client::{HubStart, HubStatus};
 use protocol::paths::{self, Paths};
 
 use super::manager;
@@ -18,7 +18,10 @@ use super::service_user::{self, ServiceUser};
 const STARTING: Duration = Duration::from_secs(30);
 
 /// Places this build in `user`'s data directory, as that user, registers the service, which starts its hub, and waits
-/// for the hub to answer.
+/// for the service's hub to answer. A hub the app started on that data directory hands it over: once the service is
+/// defined, so the app starts no other in its place, it's stopped, as `hub stop` stops it, since it would hold the data
+/// directory, and the service's hub couldn't start. One started by hand is its owner's, so install refuses while it
+/// runs, before changing anything.
 pub(crate) fn install(user: &str) -> anyhow::Result<()> {
     let service_user = ServiceUser::named(user)?;
     anyhow::ensure!(service_user::is_administrator(), "registering a service takes an administrator. Run it with sudo");
@@ -27,9 +30,15 @@ pub(crate) fn install(user: &str) -> anyhow::Result<()> {
     let daemon = this.with_file_name(paths::daemon_file());
     check_daemon(&daemon)?;
     let paths = paths_of(&service_user)?;
+    // Before anything changes, so one started by hand is refused with nothing left half done.
+    if let Some(status) = running(&paths.socket)? {
+        handed_over(status.start(), status.pid)?;
+    }
     place_as(&service_user, &this)?;
-    manager::register(&service_of(&service_user, &paths))?;
-    let status = answered(&paths.socket).context("waiting for the hub to start")?;
+    manager::define(&service_of(&service_user, &paths))?;
+    stop_the_apps_hub(&paths.socket)?;
+    manager::start()?;
+    let status = answered(&paths.socket).context("waiting for the service's hub to start")?;
     println!("installed build {} as a service, running as {user}, which started its hub", build.version());
     println!("pid {}  version {}", status.pid, status.hub_version);
     println!("its log is {}", paths.log.display());
@@ -101,15 +110,79 @@ fn service_of(service_user: &ServiceUser, paths: &Paths) -> Service {
     }
 }
 
-/// The status of the hub at `socket`, once it answers, which it does once the service has started it.
+/// The status of the hub at `socket`, if one answers.
+fn running(socket: &Path) -> anyhow::Result<Option<HubStatus>> {
+    match HubAdmin::connect(socket) {
+        Ok(hub) => Ok(Some(hub.status().context("reading the running hub's status")?)),
+        Err(e) if hub_is_missing(&e) => Ok(None),
+        Err(e) => Err(e).context("connecting to the running hub"),
+    }
+}
+
+/// Whether a hub running on the service's data directory, started as `start` says, with `pid`, is stopped to hand it to
+/// the service: the app's, which it manages, is, and the service's own, which registering it again replaces, isn't.
+/// One started by hand is its owner's, so install refuses while it runs.
+fn handed_over(start: HubStart, pid: u32) -> anyhow::Result<bool> {
+    match start {
+        HubStart::OnDemand => Ok(true),
+        HubStart::AsService => Ok(false),
+        HubStart::ByHand => anyhow::bail!(
+            "a hub started by hand is running on this data directory, pid {pid}, which the service's hub would need. \
+             Stop it first, with \"roundhouse hub stop\" as its user"
+        ),
+    }
+}
+
+/// Stops the hub the app started on the data directory, if one is running, as `hub stop` does.
+fn stop_the_apps_hub(socket: &Path) -> anyhow::Result<()> {
+    let Some(status) = running(socket)? else { return Ok(()) };
+    if handed_over(status.start(), status.pid)? {
+        HubAdmin::connect(socket)?.stop().context("stopping the hub the app started")?;
+        println!("stopped the hub the app started, pid {}, to hand it to the service", status.pid);
+    }
+    Ok(())
+}
+
+/// The status of the service's hub at `socket`, once it answers, which it does once the service has started it. One
+/// that answers as another, such as the app's still going, is waited past.
 #[expect(clippy::disallowed_methods, reason = "the pace of looking again while the service's hub begins to listen")]
 fn answered(socket: &Path) -> anyhow::Result<HubStatus> {
     let deadline = Instant::now() + STARTING;
     loop {
-        match HubAdmin::connect(socket).and_then(|hub| hub.status()) {
-            Ok(status) => return Ok(status),
-            Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
+        let read = HubAdmin::connect(socket).and_then(|hub| hub.status());
+        match read {
+            Ok(status) if is_the_services(status.start()) => return Ok(status),
+            _ if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
+            Ok(status) => anyhow::bail!("the hub that answers, pid {}, isn't the service's", status.pid),
             Err(e) => return Err(e.into()),
         }
+    }
+}
+
+/// Whether a hub started as `start` says is the service's.
+fn is_the_services(start: HubStart) -> bool {
+    start == HubStart::AsService
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The app's hub is stopped to hand its data directory to the service, the service's own is left for registering
+    /// it again to replace, and one started by hand makes install refuse, saying which.
+    #[test]
+    fn install_stops_only_the_app_s_hub_and_refuses_over_one_started_by_hand() {
+        assert!(handed_over(HubStart::OnDemand, 7).unwrap());
+        assert!(!handed_over(HubStart::AsService, 7).unwrap());
+        let refused = handed_over(HubStart::ByHand, 7).unwrap_err().to_string();
+        assert!(refused.contains("started by hand") && refused.contains("pid 7"), "{refused}");
+    }
+
+    /// Only the service's hub answering counts as the service having started, not the app's still going.
+    #[test]
+    fn only_the_service_s_hub_answers_for_it() {
+        assert!(is_the_services(HubStart::AsService));
+        assert!(!is_the_services(HubStart::OnDemand));
+        assert!(!is_the_services(HubStart::ByHand));
     }
 }

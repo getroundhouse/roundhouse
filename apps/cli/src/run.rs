@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use anyhow::Context;
 use client_core::records::{HubRecords, Snapshot};
 use client_core::{Approval, Connection, FileToSend, HubAdmin, Written};
-use local_hub::Daemon;
+use local_hub::service::{self, Definition, Manager};
+use local_hub::{ConnectError, Daemon};
 use protocol::capability::approvals::Decision;
 use protocol::client::{HubStart, HubStatus, admin};
 use protocol::event::SessionEvent;
@@ -181,7 +182,7 @@ fn admin_command(paths: &Paths, command: Admin) -> anyhow::Result<()> {
         Err(client_core::ClientError::Io(e))
             if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused) =>
         {
-            println!("no hub is running");
+            println!("{}", no_hub(paths)?);
             return Ok(());
         }
         Err(e) => return Err(e).context("connecting to the hub"),
@@ -220,12 +221,26 @@ fn admin_command(paths: &Paths, command: Admin) -> anyhow::Result<()> {
         Admin::Update => update_hub(paths, &hub.status()?)?,
         Admin::Stop => {
             // Asked first, since a hub that has stopped can't say.
-            let agents = hub.status()?.running_sessions;
+            let status = hub.status()?;
             hub.stop()?;
-            println!("{}", stopped(agents));
+            println!("{}", stopped(status.running_sessions));
+            if status.start() == HubStart::AsService
+                && let Some(manager) = Manager::THIS
+            {
+                println!("its service keeps it stopped until it's started again, with \"{}\"", manager.start_command());
+            }
         }
     }
     Ok(())
+}
+
+/// What a `hub` command says with no hub running: that the service installed to run it is stopped, and how to start
+/// it, as a command that needs the hub says, or else that none is running.
+fn no_hub(paths: &Paths) -> anyhow::Result<String> {
+    match service::installed_for(Definition::of_this_machine().as_ref(), &paths.data_dir)? {
+        Some(manager) => Ok(ConnectError::ServiceStopped(manager).to_string()),
+        None => Ok("no hub is running".to_owned()),
+    }
 }
 
 /// A copy of the hub's records as `list` has them, to read them as every client does.

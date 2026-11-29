@@ -103,7 +103,7 @@ fn switcher_trailing(
         Linking::AcrossABreak(_) => {
             (Some("Update required".to_string()), Some(inline_detail("Update required", colors.warning)))
         }
-        Linking::Stopped => (Some(STOPPED.to_string()), Some(inline_detail(STOPPED, colors.text_muted))),
+        Linking::Stopped(_) => (Some(STOPPED.to_string()), Some(inline_detail(STOPPED, colors.text_muted))),
         Linking::Ready | Linking::Connecting if background_attention > 0 => {
             let says = attention_words(background_attention);
             let badge = look::count(look::CountKind::NeedsALook, background_attention)
@@ -118,9 +118,10 @@ fn switcher_trailing(
 /// What the switcher and this machine's row in its menu say while its hub is stopped.
 const STOPPED: &str = "Stopped";
 
-/// This machine's view, while its hub is stopped, which the menu offers to start under its row.
+/// This machine's view, while its hub is stopped where Start starts it, which the menu offers to start under its row.
 fn stopped_local(cx: &App) -> Option<Entity<AppView>> {
-    hubs::local_view(cx).filter(|local| matches!(local.read(cx).linking(), Linking::Stopped))
+    hubs::local_view(cx)
+        .filter(|local| matches!(local.read(cx).linking(), Linking::Stopped(stopped) if stopped.can_start()))
 }
 
 fn inline_detail(text: &'static str, color: Hsla) -> AnyElement {
@@ -200,7 +201,7 @@ fn note_for(
                 let kind = if failure.needs_attention() { look::NoteKind::Failure } else { look::NoteKind::Detail };
                 return Some((failure.switcher_label().into(), kind));
             }
-            Linking::Stopped => return Some((STOPPED.into(), look::NoteKind::Detail)),
+            Linking::Stopped(_) => return Some((STOPPED.into(), look::NoteKind::Detail)),
             Linking::Connecting | Linking::Ready | Linking::AcrossABreak(_) => {}
         }
     }

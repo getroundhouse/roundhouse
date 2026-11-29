@@ -11,6 +11,7 @@ use desktop::checkout::Checkout;
 use gpui_kit::AppContext as _;
 use gpui_kit::TestAppContext;
 use local_hub::Daemon;
+use local_hub::service::{Definition, Manager};
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{Seq, SessionId, SessionStatus};
 use tempfile::TempDir;
@@ -55,7 +56,9 @@ pub(crate) fn hub_source(dir: &Path) -> HubSource {
         _ => None,
     })
     .unwrap();
-    let daemon = Daemon::in_place("/nonexistent/roundhoused");
+    // Looking for a service in its own directory, which a test writes there, rather than where launchd keeps one.
+    let service = Definition { manager: Manager::Launchd, path: dir.join(super::SERVICE) };
+    let daemon = Daemon::in_place("/nonexistent/roundhoused").with_service_defined_at(service);
     HubSource {
         remote: None,
         paths,

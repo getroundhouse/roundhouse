@@ -14,9 +14,11 @@ testing = ["dep:parking_lot"]
 client-core.workspace = true
 logging.workspace = true
 parking_lot = { workspace = true, optional = true }
+plist.workspace = true
 private-files.workspace = true
 process.workspace = true
 protocol.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 # What the `testing` feature brings in, which the tests have without it.

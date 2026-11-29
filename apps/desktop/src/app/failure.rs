@@ -1,6 +1,7 @@
 //! Why a hub connection failed, distinguishing local failures from remote network, key and authorization failures.
 
 use client_core::{ClientError, OlderSide};
+use local_hub::service::Manager;
 use protocol::client::HubStatus;
 
 /// Why the app isn't connected to a hub, as client-core's link holds it between tries.
@@ -9,8 +10,48 @@ pub enum Unconnected {
     Failed(ConnectionFailure),
     /// This machine's hub is running, and there's a real protocol break between it and this app.
     AcrossABreak(HubStatus),
-    /// Someone stopped this machine's hub from the app, which starts none until they start it again.
-    Stopped,
+    /// This machine's hub is stopped, and the app starts none in its place until someone starts it, as `StoppedHub`
+    /// says whose it is.
+    Stopped(StoppedHub),
+}
+
+/// Whose this machine's stopped hub is, which says what starts it, and whether the app looks again by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoppedHub {
+    /// The app's own, which someone stopped from the app. The app starts it once they ask, and not before.
+    Own,
+    /// A service's, which `Manager` runs, and the app never starts a hub in place of. The app looks again by itself,
+    /// so it connects once the service is started, however it's started.
+    Service(Manager),
+}
+
+impl StoppedHub {
+    /// Whether the app looks for it again by itself, rather than only once someone asks.
+    pub(crate) fn is_tried_again(self) -> bool {
+        match self {
+            StoppedHub::Own => false,
+            StoppedHub::Service(_) => true,
+        }
+    }
+
+    /// Whether the app can start it, so Start is offered, in the window and the item alike: its own, and a service whose
+    /// manager starts it for whoever asks.
+    pub(crate) fn can_start(self) -> bool {
+        match self {
+            StoppedHub::Own => true,
+            StoppedHub::Service(manager) => manager.starts_for_anyone(),
+        }
+    }
+
+    /// How to start it when the app can't, which is from a terminal. `None` where Start starts it.
+    pub(crate) fn started_by_hand(self) -> Option<String> {
+        match self {
+            StoppedHub::Service(manager) if !self.can_start() => {
+                Some(format!("Start it from a terminal with \"{}\".", manager.start_command()))
+            }
+            StoppedHub::Own | StoppedHub::Service(_) => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

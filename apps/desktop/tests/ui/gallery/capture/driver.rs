@@ -4,7 +4,7 @@ use super::super::frame;
 use super::super::steps::{Screen, Step, Target};
 use super::{opening, scrollbar};
 use crate::support::{Cells, first_labelled_in, in_window, menu_item, sidebar_loaded};
-use desktop::app::AppView;
+use desktop::app::{AppView, HubSource};
 use desktop::pull_request::Lookup;
 use desktop::updates::{Kind, Problem};
 use desktop::workspace_pane::WorkspacePane;
@@ -56,6 +56,8 @@ pub(super) struct Driver {
     /// The screen's own directory, for files it pastes and the made-up models dictation is given.
     pub(super) dir: PathBuf,
     pub(super) chat: ChatScroll,
+    /// The hub as the app was told of it, which shares with the app's own copy whether someone stopped it.
+    pub(super) hub: HubSource,
 }
 
 /// Whether the chat has every row it holds. It holds only the agent's own events, so how many there are isn't the
@@ -130,23 +132,28 @@ impl Driver {
             Step::UpdateChecking => self.cx.update(desktop::updates::show_checking),
             Step::UpToDate => self.cx.update(desktop::updates::show_up_to_date),
             Step::AcrossABreak(older) => self.across_a_break(older()),
+            Step::HubStopped => self.stop_the_hub(),
+            Step::ServiceStopped => self.stop_the_service(),
             Step::About => self.cx.update(|cx| cx.dispatch_action(&desktop::About)),
-            Step::OpenSettings => {
-                let open = Box::new(desktop::OpenSettings);
-                self.cx.update_window(self.handle, |_, window, cx| window.dispatch_action(open, cx)).unwrap();
-            }
+            Step::OpenSettings => self.open_settings(),
             Step::Permissions(standings) => self.permissions(standings),
             Step::Open(label) => self.open(label),
             Step::Find(query) => self.find_in_chat(query),
             Step::SelectInTerminal { from, to } => self.select_in_terminal(*from, *to),
-            Step::OpenSetupLog => {
-                self.update_pane(WorkspacePane::toggle_setup_log);
-                self.wait("the setup log to load", |view, cx| {
-                    selected_pane(view)
-                        .is_some_and(|pane| pane.read(cx).setup_log.as_ref().is_some_and(|t| !t.is_empty()))
-                });
-            }
+            Step::OpenSetupLog => self.open_setup_log(),
         }
+    }
+
+    fn open_settings(&mut self) {
+        let open = Box::new(desktop::OpenSettings);
+        self.cx.update_window(self.handle, |_, window, cx| window.dispatch_action(open, cx)).unwrap();
+    }
+
+    fn open_setup_log(&mut self) {
+        self.update_pane(WorkspacePane::toggle_setup_log);
+        self.wait("the setup log to load", |view, cx| {
+            selected_pane(view).is_some_and(|pane| pane.read(cx).setup_log.as_ref().is_some_and(|t| !t.is_empty()))
+        });
     }
 
     pub(super) fn press(&mut self, keys: &str) {

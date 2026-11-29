@@ -1,7 +1,6 @@
-use super::old_copies;
 #[cfg(any(test, feature = "testing"))]
 use crate::StartedHubs;
-use client_core::{Connection, Introduction, Result, hub_is_missing};
+use crate::service::{self, Definition, Manager};
 use protocol::paths::{DAEMON_NAME, Paths, daemon_file};
 use protocol::{Build, StampedBuild};
 #[cfg(any(test, feature = "testing"))]
@@ -12,70 +11,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
-
-/// Whether [`connect`] starts a hub when none is running.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Starting {
-    /// Starts one, as a client does whenever it needs its hub.
-    IfNoneRuns,
-    /// Starts none, as the app does once someone has stopped its hub, until they start it again. One that's running is
-    /// connected to, whoever started it.
-    Never,
-}
-
-/// Connects, starting a hub first if none is running, as [`connect`] does with [`Starting::IfNoneRuns`].
-pub fn connect_or_start(paths: &Paths, daemon: &Daemon, introduction: impl Into<Introduction>) -> Result<Connection> {
-    connect(paths, daemon, introduction, Starting::IfNoneRuns)
-}
-
-/// Connects to this machine's hub, and starts one first if none is running and `starting` says to, or else fails as
-/// connecting does with no hub, which [`hub_is_missing`] tells. The hub is a separate process that outlives this
-/// client, which is why closing a client doesn't stop its agents. Once a hub this started is up, it removes the copies
-/// of the daemon in the data directory that nothing runs from anymore.
-pub fn connect(
-    paths: &Paths,
-    daemon: &Daemon,
-    introduction: impl Into<Introduction>,
-    starting: Starting,
-) -> Result<Connection> {
-    let introduction = introduction.into();
-    match Connection::connect(&paths.socket, introduction.clone()) {
-        Ok(client) => return Ok(client),
-        Err(e) if hub_is_missing(&e) && starting == Starting::IfNoneRuns => {}
-        Err(e) => return Err(e),
-    }
-    if let Err(couldnt) = start_hub(paths, daemon) {
-        // Another client may have started one meanwhile, and removed the copy this one was about to start.
-        return Connection::connect(&paths.socket, introduction).map_err(|_| couldnt.into());
-    }
-    let client = connect_once_started(&paths.socket, &introduction)?;
-    // A client starts a hub once the one before has gone, as for an update, which is when a copy goes out of use.
-    if let Some(build) = &daemon.build {
-        old_copies::remove_unused(paths, build);
-        #[cfg(windows)]
-        super::fixed::remove_leftovers(paths);
-    }
-    Ok(client)
-}
-
-/// Connects to the hub just started at `socket`, waiting for it to listen.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the pace connecting looks again at while the hub just started begins to listen"
-)]
-fn connect_once_started(socket: &Path, introduction: &Introduction) -> Result<Connection> {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        match Connection::connect(socket, introduction.clone()) {
-            Ok(client) => return Ok(client),
-            Err(e) if hub_is_missing(&e) && Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            Err(e) => return Err(e),
-        }
-    }
-}
 
 /// The daemon a client starts a hub from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,6 +29,9 @@ pub struct Daemon {
     /// in a build for tests, unlike `environment`, since it has a type of its own, which the product needn't build.
     #[cfg(any(test, feature = "testing"))]
     pub(super) started: Option<StartedHubs>,
+    /// Where a service that would run the hub is defined, which no hub is started in place of: where this machine's
+    /// service manager keeps it, unless a test gives another, through [`Daemon::with_service_defined_at`].
+    pub(super) service: Option<Definition>,
 }
 
 impl Daemon {
@@ -114,6 +52,7 @@ impl Daemon {
             environment: None,
             #[cfg(any(test, feature = "testing"))]
             started: None,
+            service: Definition::of_this_machine(),
         }
     }
 
@@ -125,11 +64,13 @@ impl Daemon {
 
     /// The same, but every hub it starts runs in `vars` alone, as `process::testing::WholeEnvironment` gives them, so
     /// a test's hubs, those an app it drives starts again among them, run in the environment the test chose rather than
-    /// in this process's.
+    /// in this process's. Nor does it look for a service where this machine's service manager keeps one, so nothing of
+    /// the machine the test runs on reaches it, until [`Self::with_service_defined_at`] gives it one of the test's.
     #[cfg(any(test, feature = "testing"))]
     #[must_use]
     pub fn in_environment<'a>(mut self, vars: impl IntoIterator<Item = (&'a OsStr, &'a OsStr)>) -> Self {
         self.environment = Some(vars.into_iter().map(|(name, value)| (name.to_owned(), value.to_owned())).collect());
+        self.service = None;
         self
     }
 
@@ -140,6 +81,20 @@ impl Daemon {
     pub fn recording(mut self, started: &StartedHubs) -> Self {
         self.started = Some(started.clone());
         self
+    }
+
+    /// The same, but with the service that would run the hub defined at `definition`, since a test can't write where
+    /// the service manager reads, and nothing else is to look anywhere else.
+    #[cfg(any(test, feature = "testing"))]
+    #[must_use]
+    pub fn with_service_defined_at(mut self, definition: Definition) -> Self {
+        self.service = Some(definition);
+        self
+    }
+
+    /// The service manager of the service installed to run the hub of `data_dir`, if there's one.
+    pub(super) fn service_for(&self, data_dir: &Path) -> io::Result<Option<Manager>> {
+        service::installed_for(self.service.as_ref(), data_dir)
     }
 
     /// `exe`, to start a hub from, in the environment it's to run in.

@@ -18,6 +18,21 @@ use client_core::fake_hub::{BUILD, World};
 
 pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     Screen { name: "no-hub", spec: "updates.md", world: None, frame: Frame::Layout, steps: &[] },
+    Screen { name: "hub-stopped", spec: "menus.md", world: None, frame: Frame::Layout, steps: &[Step::HubStopped] },
+    Screen {
+        name: "hub-stopped-strip",
+        spec: "menus.md",
+        world: Some(conversation),
+        frame: Frame::Layout,
+        steps: &[Step::Select(FOCUS), Step::HubStopped],
+    },
+    Screen {
+        name: "service-stopped",
+        spec: "updates.md",
+        world: None,
+        frame: Frame::Layout,
+        steps: &[Step::ServiceStopped],
+    },
     Screen {
         name: "hub-older",
         spec: "hubs.md",

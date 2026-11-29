@@ -16,10 +16,15 @@ use super::system_file;
 const BOOTSTRAP_FOR: Duration = Duration::from_secs(10);
 const BOOTSTRAP_EVERY: Duration = Duration::from_millis(500);
 
-/// Writes the launch daemon and starts it, stopping the one it replaces first. The workers of the hub it stops keep
+/// Writes the launch daemon, which a client then reads as the service running its data directory's hub, so it starts
+/// none of its own in the service's place.
+pub(crate) fn define(service: &Service) -> anyhow::Result<()> {
+    system_file::write(Path::new(PLIST), &launch_daemon(service))
+}
+
+/// Starts the launch daemon [`define`] wrote, stopping the one it replaces first. The workers of the hub it stops keep
 /// running, since each runs in a session of its own, which launchd leaves alone, as `docs/reference/launchd.md` says.
-pub(crate) fn register(service: &Service) -> anyhow::Result<()> {
-    system_file::write(Path::new(PLIST), &launch_daemon(service))?;
+pub(crate) fn start() -> anyhow::Result<()> {
     if is_loaded()? {
         run("launchctl", &["bootout", TARGET])?;
     }

@@ -10,7 +10,7 @@ use look::Typeset as _;
 use protocol::client::{HubStart, HubStatus};
 
 use super::restarts::restart_note;
-use super::{AppView, ConnectionFailure, Linking, corner, hub_source, hubs, stopped_hub, title_bar, window_buttons};
+use super::{AppView, ConnectionFailure, Linking, corner, hub_source, hubs, title_bar, window_buttons};
 use crate::menus::System;
 use crate::names::{MACHINE, THIS_MACHINE};
 use crate::sides::{self, AtTheTop, Side};
@@ -86,22 +86,24 @@ impl AppView {
                 let may_restart = hub_source::may_restart(status, self.hub.build_number);
                 across_a_break(status, self.hub.build_version, may_restart, cx)
             }
-            Linking::Stopped if self.pane_to_draw().is_none() => stopped_hub::pane(cx),
-            Linking::Ready | Linking::Connecting | Linking::Failed(_) | Linking::Stopped => match self.pane_to_draw() {
-                Some(pane) => pane.into_any_element(),
-                None if self.records.repos().is_empty() => self.no_projects(cx),
-                None => empty_state(
-                    "Start a workspace",
-                    "Pick a project in the sidebar and press + to give an agent a branch of its own.",
-                    look::button(
-                        "first-new-workspace",
-                        look::ButtonKind::Main,
-                        look::ControlSize::Large,
-                        "New workspace",
-                    )
-                    .on_click(cx.listener(|t, _, window, cx| t.new_workspace_here(window, cx))),
-                ),
-            },
+            Linking::Stopped(stopped) if self.pane_to_draw().is_none() => self.stopped(*stopped, cx),
+            Linking::Ready | Linking::Connecting | Linking::Failed(_) | Linking::Stopped(_) => {
+                match self.pane_to_draw() {
+                    Some(pane) => pane.into_any_element(),
+                    None if self.records.repos().is_empty() => self.no_projects(cx),
+                    None => empty_state(
+                        "Start a workspace",
+                        "Pick a project in the sidebar and press + to give an agent a branch of its own.",
+                        look::button(
+                            "first-new-workspace",
+                            look::ButtonKind::Main,
+                            look::ControlSize::Large,
+                            "New workspace",
+                        )
+                        .on_click(cx.listener(|t, _, window, cx| t.new_workspace_here(window, cx))),
+                    ),
+                }
+            }
         }
     }
 
@@ -136,7 +138,7 @@ impl AppView {
             Linking::Ready
                 | Linking::Connecting
                 | Linking::Failed(ConnectionFailure::Unreachable { .. })
-                | Linking::Stopped
+                | Linking::Stopped(_)
         );
         self.selected().filter(|_| drawn).and_then(|id| self.panes.get(id).cloned())
     }

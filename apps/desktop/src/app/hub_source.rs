@@ -6,15 +6,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context as _;
 use client_core::link::{Connect, Lost, Refused};
-use client_core::{ClientError, Connection, HubAdmin, IdleStop, Introduction, Restart, hub_is_missing};
-use gpui_kit::Result;
-use local_hub::{Daemon, Starting};
+use client_core::{Connection, HubAdmin, IdleStop, Introduction, Restart};
+use local_hub::{ConnectError, Daemon, Starting};
 use protocol::Build;
 use protocol::client::HubStatus;
 use protocol::pairing::Fingerprint;
 use protocol::paths::Paths;
 
-use super::{ConnectionFailure, Unconnected};
+use super::{ConnectionFailure, StoppedHub, Unconnected};
 
 /// Where to find the hub, and how to start one if none is running.
 #[derive(Clone, Debug)]
@@ -44,7 +43,7 @@ pub struct Stopped(Arc<AtomicBool>);
 impl Stopped {
     /// Holds the app back from starting a hub, from before the hub is asked to stop, so the link, which connects again
     /// as soon as the hub has gone, finds it held.
-    pub(crate) fn hold(&self) {
+    pub fn hold(&self) {
         self.0.store(true, Ordering::SeqCst);
     }
 
@@ -127,9 +126,9 @@ impl HubSource {
     /// word on whether it's idle, and one that's busy after all is kept. One restarting that's still finishing, as with
     /// a setup script running, is used until it goes, and then the app connects again. The panes stay, with what's
     /// typed in them. Also returns the hub's status as it connected.
-    fn connect_or_replace(&self) -> Result<(Connection, Option<HubStatus>), ClientError> {
+    fn connect_or_replace(&self) -> Result<(Connection, Option<HubStatus>), ConnectError> {
         if let Some(remote) = &self.remote {
-            return Connection::connect_remote(remote, "desktop").map(|client| (client, None));
+            return Ok((Connection::connect_remote(remote, "desktop")?, None));
         }
         let mut client = self.connect_or_start()?;
         let mut status = client.hub_status()?;
@@ -152,7 +151,7 @@ impl HubSource {
 
     /// Starts none while someone has stopped this machine's hub from the app. Says in its hello which device this is,
     /// so the hub knows which has a chat's conversation.
-    fn connect_or_start(&self) -> Result<Connection, ClientError> {
+    fn connect_or_start(&self) -> Result<Connection, ConnectError> {
         let introduction = match super::this_device::this_device(&self.paths.data_dir) {
             Some(device) => Introduction::on("desktop", device),
             None => Introduction::from("desktop"),
@@ -164,7 +163,8 @@ impl HubSource {
 
 /// The link connects with this. A failure of this machine's hub waits for a person, since only one can start a hub
 /// that failed to start, and one across a protocol break says which hub is running, so the app can offer to restart it.
-/// So does a hub someone stopped from the app, which it starts only once they ask.
+/// So does a hub someone stopped from the app, which it starts only once they ask. A stopped service is tried again by
+/// itself, so the app connects once it's started, whoever starts it.
 impl Connect for HubSource {
     type With = Option<HubStatus>;
     type Failure = Unconnected;
@@ -172,11 +172,13 @@ impl Connect for HubSource {
     fn connect(&mut self) -> Result<(Connection, Option<HubStatus>), Refused<Unconnected>> {
         let local = self.remote.is_none();
         self.connect_or_replace().map_err(|e| {
+            let e = match e {
+                ConnectError::ServiceStopped(manager) => return refused_stopped(StoppedHub::Service(manager)),
+                ConnectError::NoneStarted => return refused_stopped(StoppedHub::Own),
+                ConnectError::Client(e) => e,
+            };
             if !local {
                 return Refused::by(&e, Unconnected::Failed(ConnectionFailure::of(false, &e)));
-            }
-            if self.stopped.is_held() && hub_is_missing(&e) {
-                return Refused::for_a_person(Unconnected::Stopped);
             }
             let across = e.is_version_mismatch().then(|| HubAdmin::connect(&self.paths.socket)?.status());
             match across {
@@ -191,9 +193,16 @@ impl Connect for HubSource {
     }
 }
 
+/// Refused with this machine's hub stopped, and tried again by itself only where [`StoppedHub::is_tried_again`] says.
+fn refused_stopped(stopped: StoppedHub) -> Refused<Unconnected> {
+    Refused { failure: Unconnected::Stopped(stopped), again: stopped.is_tried_again() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use local_hub::service::launchd::launch_daemon;
+    use local_hub::service::{Definition, Manager, Service};
 
     /// One this app should replace. Each test changes only what it's about.
     fn older_idle_hub() -> HubStatus {
@@ -296,6 +305,39 @@ mod tests {
             ("an older protocol, started by hand", HubStatus { on_demand: false, ..older_protocol }, None, LEFT),
             ("a newer protocol", HubStatus { build_number: None, ..newer_protocol }, None, LEFT),
         ]
+    }
+
+    /// It's tried again by itself, so the app connects once the service is started, however it's started.
+    #[test]
+    fn a_stopped_service_is_tried_again_by_itself() {
+        let dir = tempfile::Builder::new().prefix("stopped-").tempdir_in("/tmp").unwrap();
+        let home = dir.path().join("home").to_string_lossy().into_owned();
+        let workspaces = dir.path().join("workspaces").to_string_lossy().into_owned();
+        let paths = protocol::paths::resolve(|name| match name {
+            protocol::paths::ENV_HOME => Some(home.clone()),
+            protocol::paths::ENV_WORKSPACES => Some(workspaces.clone()),
+            _ => None,
+        })
+        .unwrap();
+        let definition = Definition { manager: Manager::Launchd, path: dir.path().join("hub.plist") };
+        let environment = vec![(protocol::paths::ENV_HOME, home.clone())];
+        let service = Service {
+            user: "ada".into(),
+            program: "roundhoused".into(),
+            working_dir: home.clone().into(),
+            log: paths.log.clone(),
+            environment,
+        };
+        std::fs::write(&definition.path, launch_daemon(&service)).unwrap();
+        let daemon = Daemon::in_place("/nonexistent/roundhoused").with_service_defined_at(definition);
+        let (build_number, build_version, stopped) = (None, "1.0.0", Stopped::default());
+        let mut source = HubSource { paths, remote: None, daemon, build_number, build_version, stopped };
+
+        let Err(refused) = source.connect() else { panic!("connected with no hub running") };
+
+        let service = Unconnected::Stopped(StoppedHub::Service(Manager::Launchd));
+        assert_eq!(refused.failure, service);
+        assert!(refused.again);
     }
 
     /// The app restarts only an older hub a client started, replaces one without asking only while that cuts nothing
