@@ -109,27 +109,23 @@ impl WorkspacePane {
         self.configure_chat(id, change, cx, |_, _, _| {});
     }
 
-    /// Changes what `id` runs with, then calls `answered` with the mode the hub says the chat has now, or `None` if it
-    /// refused.
+    /// Changes what `id` runs with, then calls `answered` with whether the hub accepted the change.
     fn configure_chat(
         &mut self,
         id: SessionId,
         change: Settings,
         cx: &mut Context<Self>,
-        answered: impl FnOnce(&mut Self, Option<ApprovalMode>, &mut Context<Self>) + 'static,
+        answered: impl FnOnce(&mut Self, bool, &mut Context<Self>) + 'static,
     ) {
         let changing = self.linked.ask(SessionConfigure { id, settings: change });
         cx.spawn(async move |this, cx| {
             let changed = changing.recv().await;
             let _ = this.update(cx, |t, cx| {
-                let now = match changed {
-                    Ok(session) => Some(session.mode),
-                    Err(e) => {
-                        cx.emit(PaneEvent::Error(client_core::refusals::couldnt("change that", &e)));
-                        None
-                    }
-                };
-                answered(t, now, cx);
+                let accepted = changed.is_ok();
+                if let Err(e) = changed {
+                    cx.emit(PaneEvent::Error(client_core::refusals::couldnt("change that", &e)));
+                }
+                answered(t, accepted, cx);
             });
         })
         .detach();
@@ -184,9 +180,11 @@ impl WorkspacePane {
             return;
         };
         let change = Settings { mode: Some(mode), ..Settings::default() };
-        self.configure_chat(session.clone(), change, cx, move |t, now, cx| {
-            match (now, t.chats.get(&session).and_then(|chat| chat.plan_asked)) {
-                (Some(now), Some(wanted)) if now.plan != wanted => {
+        self.configure_chat(session.clone(), change, cx, move |t, accepted, cx| {
+            // An earlier mode report can reach the hub after the agent accepts this request, so the returned
+            // record can still show the earlier mode. Only a press since this request can supersede it.
+            match (accepted, t.chats.get(&session).and_then(|chat| chat.plan_asked)) {
+                (true, Some(wanted)) if planning != wanted => {
                     t.ask_plan_mode(session, wanted, cx);
                 }
                 _ => {
