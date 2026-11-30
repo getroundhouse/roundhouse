@@ -33,8 +33,8 @@ env:
   # doesn't change it. GitHub's `xcode-27` image is the one with Xcode 27, and it's a preview.
   DEVELOPER_DIR: /Applications/Xcode_27.2.app
   # Renovate updates these two pins together. The install step checks xcodegen.zip before unpacking it.
-  XCODEGEN_VERSION: 2.48.0
-  XCODEGEN_SHA256: 620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892
+  XCODEGEN_VERSION: 2.49.0
+  XCODEGEN_SHA256: ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53
 
 jobs:
   # Builds the app's Rust binary and the tool that uploads it, where no key is.
