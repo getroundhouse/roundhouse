@@ -46,7 +46,7 @@ pub(super) async fn start_dialing(
     config.environment.apply(command.as_std_mut());
     let mut child = command.spawn().map_err(failed)?;
     if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(ticket.as_str().as_bytes()).await.map_err(failed)?;
+        stdin.write_all(ticket.line_for_stdin().as_bytes()).await.map_err(failed)?;
     }
     let output = child.wait_with_output().await.map_err(failed)?;
     if output.status.success() {
