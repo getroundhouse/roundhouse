@@ -92,3 +92,19 @@ fn marks_are_where_each_hunk_s_lines_are_drawn() {
     assert_eq!(marked(&sides.old, 10..11), [vec!["one".to_string()]], "after the tab, drawn as spaces");
     assert_eq!(marked(&sides.new, 11..12), [vec!["two".to_string()]], "a line further down on the new side");
 }
+
+#[test]
+fn versions_come_from_the_patch_or_base_without_building_sides() {
+    let added = file("--- /dev/null\n+++ b/new.md\n@@ -0,0 +1 @@\n+hello\n");
+    let removed = file("--- a/old.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-bye\n");
+    let modified = file("--- a/f.md\n+++ b/f.md\n@@ -2,3 +2,3 @@\n b\n-c\n+C\n d\n");
+
+    assert_eq!(Versions::from_patch(&added), Some(Versions { was: "".into(), is: "hello\n".into() }));
+    assert_eq!(Versions::from_patch(&removed), Some(Versions { was: "bye\n".into(), is: "".into() }));
+    assert_eq!(Versions::from_patch(&modified), None);
+    assert_eq!(
+        Versions::with_base(&modified, "a\nb\nc\nd\ne\n"),
+        Some(Versions { was: "a\nb\nc\nd\ne\n".into(), is: "a\nb\nC\nd\ne\n".into() }),
+    );
+    assert_eq!(Versions::with_base(&modified, "a\nB\nc\nd\n"), None);
+}
