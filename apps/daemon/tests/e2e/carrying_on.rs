@@ -371,23 +371,15 @@ fn a_local_worker_an_earlier_build_left_listening_is_reached_by_the_next_hub() {
     client.session_prompt(&session.id, "say:first", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
     drop(client);
-    // Which stops its worker, and forgets it dialed, as of an instance whose worker an earlier build started.
-    stack.stop_hub();
     let instance = stack.paths().instances_dir.join(workspace.instance_id.to_string());
     let record = instance.join(protocol::paths::WORKER_RECORD_FILE);
-    wait_until("the hub's worker to stop", || {
-        process::ProcessRecord::read(&record).is_none_or(|worker| !worker.is_running())
-    });
+    let worker = process::ProcessRecord::read(&record).expect("the hub's worker record");
+    // Which stops its worker, and forgets it dialed, as of an instance whose worker an earlier build started.
+    stack.stop_hub();
+    wait_until("the hub's worker to stop", || !worker.is_running());
     let logged_before = std::fs::metadata(stack.hub_log()).unwrap().len();
 
-    crate::attaching::start_listening(crate::support::daemon(), &stack.path("workspaces"), &instance);
-    // Looked at until it reads, since a record is rewritten in place, and one read as it is has nothing in it yet.
-    let mut recorded = None;
-    wait_until("the worker's record to read", || {
-        recorded = process::ProcessRecord::read(&record);
-        recorded.is_some()
-    });
-    let listening = recorded.unwrap();
+    let listening = crate::attaching::start_listening(crate::support::daemon(), &stack.path("workspaces"), &instance);
     stack.start_hub();
 
     let logged = || {
