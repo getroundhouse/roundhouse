@@ -6,11 +6,14 @@
 use std::time::Duration;
 
 use client_core::fake_hub::events::text;
+use desktop::workspace_pane::WorkspacePane;
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AppContext as _, Bounds, ElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-    ScrollDelta, ScrollEvent, SharedString, TestAppContext, point, px,
+    AppContext as _, Bounds, ElementId, Entity, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
+    Point, ScrollDelta, ScrollEvent, SharedString, TestAppContext, point, px,
 };
 use protocol::event::EventBody;
+use transcript::Transcript;
 
 use super::super::{A_FRAME, press, turns};
 use super::kinds::{ADVISOR_LINE, REPORT, settled_at_its_last_row};
@@ -66,7 +69,8 @@ fn a_drag_held_past_each_long_text_in_a_row_s_area_scrolls_the_area_on(cx: &mut 
         ui.keep_to_the_end();
         settled_at_its_last_row(&mut ui);
 
-        held_past(&mut ui, name, part);
+        let transcript = ui.transcript().unwrap();
+        held_past(&mut ui, &transcript, name, part);
     }
 }
 
@@ -78,9 +82,10 @@ pub(super) fn long(times: usize) -> String {
 
 /// Presses in the newest text whose ID starts with `part`, and holds a drag below the area that scrolls it, which the
 /// area should follow to the text's end. `name` says which text it is if it doesn't.
-pub(super) fn held_past(ui: &mut Ui<'_>, name: &str, part: &str) {
+pub(super) fn held_past(ui: &mut Ui<'_>, transcript: &Entity<Transcript>, name: &str, part: &str) {
     let text = drawn(ui, name, part);
-    let area = bounds(ui, ElementId::from((ElementId::from((text.clone(), "scroll")), "area")));
+    let area_id = ElementId::from((ElementId::from((text.clone(), "scroll")), "area"));
+    let area = bounds(ui, area_id.clone());
     let before = bounds(ui, text.clone());
     let start = point(area.left() + px(60.), area.top() + px(20.));
     let below = point(start.x, area.bottom() + px(30.));
@@ -89,7 +94,28 @@ pub(super) fn held_past(ui: &mut Ui<'_>, name: &str, part: &str) {
     press(ui, MouseDownEvent { button, position: start, click_count: 1, ..Default::default() });
     press(ui, MouseMoveEvent { position: below, pressed_button: held, ..Default::default() });
     ui.settle(A_FRAME);
-    let after = bounds(ui, text);
+    // The first row holds the subagent tab's ask. If the text is missing, read the transcript's last layout and
+    // what's showing before the button comes up and the window draws again.
+    let pane = ui.pane();
+    let after = ui
+        .cx
+        .update_window(ui.handle, |_, window, cx| {
+            if let Some(drawn) = window.try_find(text.clone()) {
+                return drawn.bounds();
+            }
+            let pane = pane.as_ref().map(|pane| pane.read(cx));
+            let showing = pane.map(WorkspacePane::showing);
+            let subagent = pane.and_then(WorkspacePane::subagent_tab);
+            let list = transcript.read(cx).list();
+            let (top, scrolled) = (list.top(), list.scrolled());
+            let area_after = window.try_find(area_id).map(|drawn| drawn.bounds());
+            panic!(
+                "{name} ({text:?}) missing after the held drag at {below:?}. Tab showing {showing:?}, \
+                 subagent tab holds {subagent:?}. Transcript at {top:?}, {scrolled:?} down. \
+                 Scroll area before {area:?}, after {area_after:?}"
+            );
+        })
+        .unwrap();
     press(ui, MouseUpEvent { button, position: below, click_count: 1, ..Default::default() });
 
     assert!(before.bottom() > area.bottom() + px(100.), "{name} starts far past its area: {before:?} in {area:?}");
