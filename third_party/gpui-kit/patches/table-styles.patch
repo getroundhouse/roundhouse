@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
-index 3689607..b09a32e 100644
+index 9cbd22c..4d52615 100644
 --- a/crates/base/src/text/editor_host.rs
 +++ b/crates/base/src/text/editor_host.rs
 @@ -28,7 +28,7 @@ use std::{cell::RefCell, collections::HashMap, ops::Range, rc::Rc, sync::Arc};
@@ -73,7 +73,7 @@ index e1f996d..c12ebdb 100644
  pub use state::*;
  pub use stream_fade::TextViewMotion;
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index c05acdc..8df2bf0 100644
+index bb69e24..e4346e6 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
 @@ -21,8 +21,8 @@ use crate::{
@@ -87,7 +87,7 @@ index c05acdc..8df2bf0 100644
          document::{NodeRenderOptions, PrevBlock, flow_position},
          inline::{
              Inline, InlineHighlight, InlineState, code_insets, combine_highlights, fade_highlights,
-@@ -2218,6 +2218,15 @@ pub struct TableData {
+@@ -2274,6 +2274,15 @@ pub struct TableData {
      pub span: Option<Range<usize>>,
  }
  
@@ -103,7 +103,7 @@ index c05acdc..8df2bf0 100644
  impl Table {
      /// A table of `rows` (one paragraph per cell) with the column alignments.
      pub fn new(rows: Vec<Vec<Paragraph>>, column_aligns: Vec<ColumnumnAlign>) -> Self {
-@@ -2818,6 +2827,10 @@ pub(crate) struct NodeContext {
+@@ -2874,6 +2883,10 @@ pub(crate) struct NodeContext {
      pub(crate) code_block_wrap: Option<Arc<CodeBlockWrapFn>>,
      pub(crate) code_block_highlighter: Option<Arc<CodeBlockHighlighterFn>>,
      pub(crate) table_actions: Option<Arc<TableActionsFn>>,
@@ -114,7 +114,7 @@ index c05acdc..8df2bf0 100644
      pub(crate) image_source: Option<Arc<super::text_view::ImageSourceFn>>,
      pub(crate) link_click_handler: Option<Arc<LinkClickHandlerFn>>,
      /// Replaces each link before it is drawn; links are kept as written when
-@@ -4438,11 +4451,41 @@ impl BlockNode {
+@@ -4490,11 +4503,41 @@ impl BlockNode {
              Self::table_row_corner_radii(style, window);
          let mut rows = Vec::with_capacity(row_count);
          let mut cell_ordinal = 0;
@@ -156,7 +156,7 @@ index c05acdc..8df2bf0 100644
                  let content = row.children.get(ix).map(|cell| {
                      let fade_key = table
                          .span
-@@ -4482,6 +4525,7 @@ impl BlockNode {
+@@ -4534,6 +4577,7 @@ impl BlockNode {
                              .px_3()
                              .py(px(7.))
                              .refine_style(&style.table_cell())
@@ -164,7 +164,7 @@ index c05acdc..8df2bf0 100644
                              .children(content)
                              .into_any_element(),
                      )
-@@ -4495,8 +4539,23 @@ impl BlockNode {
+@@ -4547,8 +4591,23 @@ impl BlockNode {
                      );
                  }
              }
@@ -189,7 +189,7 @@ index c05acdc..8df2bf0 100644
                      // GPUI keys hover state by element id, so each row needs
                      // its own for its hover highlight to follow the pointer.
                      .id(("row", row_ix))
-@@ -4511,14 +4570,8 @@ impl BlockNode {
+@@ -4563,14 +4622,8 @@ impl BlockNode {
                      .when(row_ix == 0, |this| {
                          this.bg(style.code_background())
                              .text_color(style.foreground())
@@ -205,10 +205,10 @@ index c05acdc..8df2bf0 100644
                      .when_some(
                          style.table_row_hover().filter(|_| row_ix > 0),
 diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
-index 420b8bb..afe7b68 100644
+index 71c0f8d..fcfd4f7 100644
 --- a/crates/base/src/text/state.rs
 +++ b/crates/base/src/text/state.rs
-@@ -1187,6 +1187,10 @@ impl Render for TextViewState {
+@@ -1216,6 +1216,10 @@ impl Render for TextViewState {
              code_block_wrap: None,
              code_block_highlighter: self.code_block_highlighter.clone(),
              table_actions: self.table_actions.clone(),
@@ -220,11 +220,11 @@ index 420b8bb..afe7b68 100644
              link_hook: self.link_hook.clone(),
              task_toggle_handler: self.task_toggle_handler.clone(),
 diff --git a/crates/base/src/text/text_view.rs b/crates/base/src/text/text_view.rs
-index 6dc1f60..47c06dc 100644
+index a1a94ca..de81a2f 100644
 --- a/crates/base/src/text/text_view.rs
 +++ b/crates/base/src/text/text_view.rs
-@@ -11,7 +11,7 @@ use gpui::{
- use crate::StyledExt;
+@@ -12,7 +12,7 @@ use crate::StyledExt;
+ use crate::input::a11y_text::A11yTextRuns;
  use crate::text::TextViewFormat;
  use crate::text::markdown_ext::{MarkdownExtensions, MarkdownNode, MarkdownPlugin};
 -use crate::text::node::{CodeBlock, TableData};
@@ -232,7 +232,7 @@ index 6dc1f60..47c06dc 100644
  use crate::text::range_highlight::{PendingReveal, RevealProgress};
  use crate::text::state::{LineSpan, SelectionFormat, TextViewState};
  use crate::text::stream_fade::TextViewMotion;
-@@ -25,6 +25,16 @@ pub(crate) type CodeBlockActionsFn =
+@@ -26,6 +26,16 @@ pub(crate) type CodeBlockActionsFn =
  pub(crate) type CodeBlockWrapFn =
      dyn Fn(&CodeBlock, Stateful<Div>, &mut Window, &mut App) -> AnyElement + Send + Sync;
  

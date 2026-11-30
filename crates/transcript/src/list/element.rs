@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, App, AvailableSpace, Bounds, ContentMask, Element, ElementId, GlobalElementId, InspectorElementId,
-    IntoElement, LayoutId, Pixels, Style, Window, point, px, relative, size,
+    LayoutId, Pixels, Style, Window, point, px, relative, size,
 };
 
 use super::layout::{Layout, Rows, lay_out};
@@ -107,14 +107,6 @@ impl ListElement {
         if more {
             window.request_animation_frame();
         }
-    }
-}
-
-impl IntoElement for ListElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
     }
 }
 

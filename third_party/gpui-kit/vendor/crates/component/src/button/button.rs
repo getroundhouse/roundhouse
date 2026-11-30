@@ -43,6 +43,7 @@ impl From<Pixels> for ButtonRounded {
 pub struct ButtonCustomVariant {
     color: Hsla,
     foreground: Hsla,
+    hover_foreground: Option<Hsla>,
     shadow: bool,
     hover: Hsla,
     active: Hsla,
@@ -107,6 +108,7 @@ impl ButtonCustomVariant {
         Self {
             color: cx.theme().transparent,
             foreground: cx.theme().foreground,
+            hover_foreground: None,
             hover: cx.theme().transparent,
             active: cx.theme().transparent,
             shadow: false,
@@ -127,6 +129,12 @@ impl ButtonCustomVariant {
     /// Set foreground color, default is theme foreground.
     pub fn foreground(mut self, color: Hsla) -> Self {
         self.foreground = color;
+        self
+    }
+
+    /// Set foreground color on hover, default is the [`foreground`](Self::foreground) color.
+    pub fn hover_foreground(mut self, color: Hsla) -> Self {
+        self.hover_foreground = Some(color);
         self
     }
 
@@ -210,6 +218,7 @@ pub struct Button {
     /// different things, even though they paint the same today.
     open: bool,
     toggled: Option<bool>,
+    expanded: Option<bool>,
     role: RoleOverride,
     variant: ButtonVariant,
     rounded: ButtonRounded,
@@ -262,6 +271,7 @@ impl Button {
             selected: false,
             open: false,
             toggled: None,
+            expanded: None,
             role: RoleOverride::default(),
             variant: ButtonVariant::default(),
             rounded: ButtonRounded::Medium,
@@ -495,6 +505,16 @@ impl Button {
     /// accessibility focus state alike.
     pub fn track_focus(mut self, focus_handle: &FocusHandle) -> Self {
         self.focus_handle = Some(focus_handle.clone());
+        self
+    }
+
+    /// Expose whether the disclosure controlled by this button is expanded.
+    ///
+    /// When unset, the button does not expose an expanded state. This is
+    /// separate from [`Selectable::open`], which controls the button's visual
+    /// open state.
+    pub fn aria_expanded(mut self, expanded: bool) -> Self {
+        self.expanded = Some(expanded);
         self
     }
 
@@ -865,6 +885,7 @@ impl RenderOnce for Button {
                 gpui::accesskit::Toggled::False
             })
         })
+        .when_some(self.expanded, |this, expanded| this.aria_expanded(expanded))
         .track_focus(&focus_handle)
         .tab_index(self.tab_index)
         .tab_stop(self.tab_stop)
@@ -936,9 +957,12 @@ impl RenderOnce for Button {
                 this
             }
         })
-        .when(is_focused && self.focus_ring_enabled, |this| {
-            focus_style(this, focus_line, window, cx)
-        })
+        // As CSS's `:focus-visible` does for a button: the ring shows once the
+        // keyboard has been used, not for focus a click or a dialog opening gave.
+        .when(
+            is_focused && self.focus_ring_enabled && window.last_input_was_keyboard(),
+            |this| focus_style(this, focus_line, window, cx),
+        )
     }
 }
 
@@ -1232,6 +1256,7 @@ impl ButtonVariant {
             Self::Link => cx.theme().link_hover,
             Self::Text => cx.theme().foreground,
             Self::Ghost => cx.theme().accent_foreground,
+            Self::Custom(colors) => colors.hover_foreground.unwrap_or(colors.foreground),
             _ => self.text_color(outline, cx),
         };
 
@@ -1540,6 +1565,48 @@ mod tests {
 
         assert_eq!(clicks.get(), 3);
         assert_eq!(keyboard_clicks.get(), 2);
+    }
+
+    /// A button focused without the keyboard, as a dialog's first one is when
+    /// it opens, draws no ring until a key is pressed.
+    #[gpui::test]
+    fn the_focus_ring_shows_only_once_the_keyboard_is_used(cx: &mut gpui::TestAppContext) {
+        use gpui::{Context, Render};
+
+        struct Harness {
+            focus_handle: FocusHandle,
+        }
+
+        impl Render for Harness {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size(px(100.)).child(
+                    Button::new("focused")
+                        .label("OK")
+                        .track_focus(&self.focus_handle),
+                )
+            }
+        }
+
+        cx.update(crate::init);
+        let (view, cx) = cx.add_window_view(|_, cx| Harness {
+            focus_handle: cx.focus_handle(),
+        });
+        let focus_handle = cx.update(|_, cx| view.read(cx).focus_handle.clone());
+        cx.update(|window, cx| {
+            focus_handle.focus(window, cx);
+            window.draw(cx).clear(cx);
+        });
+        assert!(
+            cx.debug_bounds("focus-ring").is_none(),
+            "focus the keyboard didn't give draws no ring"
+        );
+
+        cx.simulate_keystrokes("x");
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        assert!(
+            cx.debug_bounds("focus-ring").is_some(),
+            "once a key is pressed, the focused button draws its ring"
+        );
     }
 
     /// Issue #1959: a right or middle press focused the button and left its focus
@@ -2156,6 +2223,32 @@ mod tests {
                 ButtonVariant::Danger.disabled(true, cx).bg,
                 cx.theme().tokens.button_danger.background.opacity(0.15)
             );
+        });
+    }
+
+    #[gpui::test]
+    fn test_custom_variant_hover_foreground_override_and_fallback(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init);
+        let window = cx.add_empty_window();
+        window.update(|_, cx| {
+            let fg = gpui::blue();
+            let hover_fg = gpui::red();
+
+            let without_override =
+                ButtonVariant::Custom(ButtonCustomVariant::new(cx).foreground(fg));
+            assert_eq!(without_override.normal(false, cx).fg, fg);
+            assert_eq!(without_override.hovered(false, cx).fg, fg);
+            assert_eq!(without_override.hovered(true, cx).fg, fg);
+
+            let with_override = ButtonVariant::Custom(
+                ButtonCustomVariant::new(cx)
+                    .foreground(fg)
+                    .hover_foreground(hover_fg),
+            );
+            assert_eq!(with_override.normal(false, cx).fg, fg);
+            assert_eq!(with_override.hovered(false, cx).fg, hover_fg);
+            assert_eq!(with_override.hovered(true, cx).fg, hover_fg);
+            assert_eq!(with_override.active(false, cx).fg, fg);
         });
     }
 }

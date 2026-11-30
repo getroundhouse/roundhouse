@@ -1,5 +1,5 @@
 diff --git a/crates/component/src/attachment.rs b/crates/component/src/attachment.rs
-index 6e63a868..31cedadb 100644
+index b0ade46..c937d63 100644
 --- a/crates/component/src/attachment.rs
 +++ b/crates/component/src/attachment.rs
 @@ -95,6 +95,9 @@ struct SlotLayout {

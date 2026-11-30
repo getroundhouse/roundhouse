@@ -45,14 +45,6 @@ pub(super) struct ProseElement {
     pub(super) selection: Selection,
 }
 
-impl IntoElement for ProseElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for ProseElement {
     /// The blocks, laid out, and the colour a selection is drawn in.
     type RequestLayoutState = (AnyElement, Hsla);

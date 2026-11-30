@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/theme_tokens.rs b/crates/base/src/theme_tokens.rs
-index 1ad07854..536139ba 100644
+index 1ad0785..536139b 100644
 --- a/crates/base/src/theme_tokens.rs
 +++ b/crates/base/src/theme_tokens.rs
 @@ -227,7 +227,7 @@ fn text_style(size: f32, line_height: f32) -> TextStyleToken {
@@ -12,7 +12,7 @@ index 1ad07854..536139ba 100644
      } else if cfg!(target_os = "windows") {
          "Consolas".into()
 diff --git a/crates/component/src/theme/mono_font.rs b/crates/component/src/theme/mono_font.rs
-index a5fe932c..37cdcc8d 100644
+index a5fe932..37cdcc8 100644
 --- a/crates/component/src/theme/mono_font.rs
 +++ b/crates/component/src/theme/mono_font.rs
 @@ -17,7 +17,7 @@ use gpui_base::TypographyTokens;

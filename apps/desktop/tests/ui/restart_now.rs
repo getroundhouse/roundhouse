@@ -85,6 +85,21 @@ fn an_update_can_be_finished_from_the_sidebar_while_agents_run_on_the_older_hub(
     assert!(!ui.has("finish-update"), "the new hub is this app's own build");
 }
 
+/// Return answers as the last answer does, as it does in any dialog that doesn't ask before losing something, though
+/// the dialog gives the keyboard's focus to its first answer, Not now, as it opens.
+#[gpui_kit::test]
+fn return_restarts_now(cx: &mut TestAppContext) {
+    let mut stack = Stack::new();
+    stack.hub.build_number = Some(2);
+    let mut older = stack.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1"]);
+    let mut ui = Ui::open(cx, &stack);
+
+    ask_to_finish(&mut ui);
+    ui.press("enter");
+
+    ui.wait("the older hub to stop", |_| older.0.try_wait().unwrap().is_some());
+}
+
 #[gpui_kit::test]
 fn not_now_leaves_the_older_hub_running(cx: &mut TestAppContext) {
     let mut stack = Stack::new();

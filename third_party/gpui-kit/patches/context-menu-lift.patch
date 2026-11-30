@@ -1,5 +1,5 @@
 diff --git a/crates/component/src/menu/context_menu.rs b/crates/component/src/menu/context_menu.rs
-index 52bccd5..778da72 100644
+index 3fca700..a01cd99 100644
 --- a/crates/component/src/menu/context_menu.rs
 +++ b/crates/component/src/menu/context_menu.rs
 @@ -5,13 +5,13 @@ use std::{
@@ -8,19 +8,27 @@ index 52bccd5..778da72 100644
      Anchor, AnyElement, App, Bounds, Context, DismissEvent, Element, ElementId, Entity,
 -    FocusHandle, Focusable, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId,
 +    FocusHandle, Focusable, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
-     InteractiveElement, IntoElement, LayoutId, LongPressEvent, MouseButton, MouseDownEvent,
--    ParentElement, Pixels, Point, Position, Style, StyleRefinement, Styled, Subscription,
--    TouchPhase, Window, anchored, deferred, div, px,
-+    ParentElement, Pixels, Point, Position, Size, Style, StyleRefinement, Styled, Subscription,
-+    TouchPhase, Window, anchored, deferred, div, point, px,
+     InteractiveElement, IntoElement, KeyBinding, LayoutId, LongPressEvent, MouseButton,
+-    MouseDownEvent, ParentElement, Pixels, Point, Position, Style, StyleRefinement, Styled,
++    MouseDownEvent, ParentElement, Pixels, Point, Position, Size, Style, StyleRefinement, Styled,
+     Subscription, TouchPhase, Window, actions, anchored, deferred, div, point, px,
  };
  
 -use crate::{input::AnyInputState, menu::PopupMenu, root::WindowState};
 +use crate::{ActiveTheme as _, input::AnyInputState, menu::PopupMenu, root::WindowState};
  
- /// A extension trait for adding a context menu to an element.
- pub trait ContextMenuExt: InteractiveElement + ParentElement + Styled {
-@@ -126,6 +126,10 @@ struct ContextMenuSharedState {
+ actions!(
+     menu,
+@@ -43,7 +43,7 @@ pub(crate) fn open_from_keyboard(
+     };
+     let bounds = trigger.hitbox.bounds;
+     let at = point(bounds.left(), (bounds.bottom() - px(1.)).max(bounds.top()));
+-    open_menu(&trigger, at, window, cx);
++    open_menu(&trigger, at, false, window, cx);
+     true
+ }
+ 
+@@ -173,6 +173,10 @@ struct ContextMenuSharedState {
      selection_input: Option<AnyInputState>,
      open: bool,
      position: Point<Pixels>,
@@ -31,7 +39,7 @@ index 52bccd5..778da72 100644
      /// Registered on this element's dispatch node every frame and never
      /// focused, so the menu can resolve its shortcut hints against the
      /// trigger's key contexts on the frame it opens: GPUI looks a handle up in
-@@ -157,6 +161,7 @@ impl Default for ContextMenuState {
+@@ -204,6 +208,7 @@ impl Default for ContextMenuState {
                  selection_input: None,
                  open: false,
                  position: Default::default(),
@@ -39,7 +47,7 @@ index 52bccd5..778da72 100644
                  trigger_focus_handle: None,
                  _subscription: None,
              })),
-@@ -173,27 +178,39 @@ struct DeferredMenu {
+@@ -220,27 +225,39 @@ struct DeferredMenu {
      draws: Rc<Cell<bool>>,
      menu_view: Entity<PopupMenu>,
      position: Point<Pixels>,
@@ -93,7 +101,7 @@ index 52bccd5..778da72 100644
              ),
          )
          .with_priority(gpui_base::POPUP_PRIORITY)
-@@ -201,6 +218,59 @@ impl DeferredMenu {
+@@ -248,6 +265,59 @@ impl DeferredMenu {
      }
  }
  
@@ -150,10 +158,10 @@ index 52bccd5..778da72 100644
 +    ]
 +}
 +
- #[cfg(not(feature = "gpui-fast"))]
- impl IntoElement for DeferredMenu {
-     type Element = Self;
-@@ -250,7 +320,7 @@ impl Element for DeferredMenu {
+ impl Element for DeferredMenu {
+     type RequestLayoutState = ();
+     type PrepaintState = ();
+@@ -288,7 +358,7 @@ impl Element for DeferredMenu {
          if !self.draws.get() {
              return;
          }
@@ -162,7 +170,7 @@ index 52bccd5..778da72 100644
          menu.prepaint_as_root(bounds.origin, window.viewport_size().into(), window, cx);
          self.menu = Some(menu);
      }
-@@ -298,9 +368,13 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
+@@ -336,9 +406,13 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
              window,
              cx,
              |this, state: &mut ContextMenuState, window, cx| {
@@ -178,7 +186,7 @@ index 52bccd5..778da72 100644
                  };
                  state
                      .shared_state
-@@ -315,6 +389,7 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
+@@ -353,6 +427,7 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
                          draws: draws_menu.clone(),
                          menu_view,
                          position,
@@ -186,56 +194,71 @@ index 52bccd5..778da72 100644
                          anchor,
                          menu: None,
                      });
-@@ -394,7 +469,15 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
+@@ -434,7 +509,7 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
                      && !gpui_base::TextSelection::is_selectable_at(event.start_position, window, cx)
                  {
                      window.prevent_default();
--                    open_menu(&shared_state, &builder, event.start_position, window, cx);
-+                    let lifted = Some(hitbox.bounds);
-+                    open_menu(
-+                        &shared_state,
-+                        &builder,
-+                        event.start_position,
-+                        lifted,
-+                        window,
-+                        cx,
-+                    );
+-                    open_menu(&trigger, event.start_position, window, cx);
++                    open_menu(&trigger, event.start_position, true, window, cx);
                  }
              }
          });
-@@ -405,7 +488,7 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
-         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-             if phase.bubble() && event.button == MouseButton::Right && hitbox.is_hovered(window) {
-                 cx.stop_propagation();
--                open_menu(&shared_state, &builder, event.position, window, cx);
-+                open_menu(&shared_state, &builder, event.position, None, window, cx);
+@@ -449,7 +524,7 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
+                     && trigger.hitbox.is_hovered(window)
+                 {
+                     cx.stop_propagation();
+-                    open_menu(&trigger, event.position, window, cx);
++                    open_menu(&trigger, event.position, false, window, cx);
+                 }
              }
          });
+@@ -483,13 +558,20 @@ thread_local! {
+ }
  
-@@ -417,11 +500,13 @@ impl<E: ParentElement + Styled + IntoElement + 'static> Element for ContextMenu<
- 
- type MenuBuilder = dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu;
- 
--/// Builds the menu and shows it at `position`.
-+/// Builds the menu and shows it at `position`, or under `lifted`, the
-+/// trigger's bounds, when a long press opened it.
- fn open_menu(
-     shared_state: &Rc<RefCell<ContextMenuSharedState>>,
-     builder: &Option<Rc<MenuBuilder>>,
-     position: Point<Pixels>,
-+    lifted: Option<Bounds<Pixels>>,
-     window: &mut Window,
-     cx: &mut App,
- ) {
-@@ -458,6 +543,7 @@ fn open_menu(
-         shared_state.selection_input = None;
-         shared_state._subscription = None;
-         shared_state.position = position;
-+        shared_state.lifted = lifted;
-         shared_state.open = true;
-     }
- 
-@@ -543,8 +629,8 @@ mod tests {
+ /// Opens the menu of the innermost trigger with something to offer at
+-/// `position`, starting from `trigger`.
++/// `position`, starting from `trigger`, or under that trigger, lifted, when a
++/// long press opened it.
+ ///
+ /// The innermost trigger stops the press so outer triggers never see it, but
+ /// its builder may return an empty menu (a `DataTable` or `Tree` without a
+ /// menu of its own does). The press then falls through to the enclosing
+ /// triggers under the pointer, innermost first.
+-fn open_menu(trigger: &Rc<Trigger>, position: Point<Pixels>, window: &mut Window, cx: &mut App) {
++fn open_menu(
++    trigger: &Rc<Trigger>,
++    position: Point<Pixels>,
++    lifts: bool,
++    window: &mut Window,
++    cx: &mut App,
++) {
+     let mut candidates = vec![trigger.clone()];
+     let mut parent = trigger.parent.clone();
+     while let Some(trigger) = parent {
+@@ -550,18 +632,20 @@ fn open_menu(trigger: &Rc<Trigger>, position: Point<Pixels>, window: &mut Window
+                     .or(previous_selection_input);
+             // An empty menu is never drawn, so nothing would dismiss it and
+             // hand focus back: skip it and leave focus where it is.
+-            let Some((shared_state, menu)) = candidates.into_iter().find_map(|trigger| {
++            let Some((opened, menu)) = candidates.into_iter().find_map(|trigger| {
+                 let builder = trigger.builder.clone()?;
+                 let menu = PopupMenu::build(window, cx, move |menu, window, cx| {
+                     builder(menu, window, cx)
+                 });
+-                (!menu.read(cx).is_empty()).then(|| (trigger.shared_state.clone(), menu))
++                (!menu.read(cx).is_empty()).then(|| (trigger, menu))
+             }) else {
+                 return;
+             };
++            let shared_state = opened.shared_state.clone();
+             {
+                 let mut shared_state = shared_state.borrow_mut();
+                 shared_state.position = position;
++                shared_state.lifted = lifts.then_some(opened.hitbox.bounds);
+                 shared_state.open = true;
+             }
+             let trigger_focus_handle = shared_state.borrow().trigger_focus_handle.clone();
+@@ -627,8 +711,8 @@ mod tests {
      use crate::menu::PopupMenuItem;
      use crate::theme::Theme;
      use gpui::{
@@ -246,7 +269,7 @@ index 52bccd5..778da72 100644
      };
      use std::cell::Cell;
  
-@@ -728,6 +814,145 @@ mod tests {
+@@ -866,6 +950,145 @@ mod tests {
          );
      }
  

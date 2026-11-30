@@ -5,7 +5,7 @@ use std::sync::Arc;
 use client_core::drawn::{CursorShape, Frame, Rgb};
 use gpui_kit::{
     App, Bounds, CursorStyle, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
-    IntoElement, LayoutId, Pixels, Style, Window, fill, relative,
+    LayoutId, Pixels, Style, Window, fill, relative,
 };
 use protocol::terminal::TerminalSize;
 
@@ -29,14 +29,6 @@ pub(crate) struct Grid {
     pub(crate) fits: Box<dyn Fn(TerminalSize)>,
     /// Where presses and drags on the grid go.
     pub(crate) pointing: Pointing,
-}
-
-impl IntoElement for Grid {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Grid {
@@ -91,7 +83,7 @@ impl Element for Grid {
         follow_the_pointer(self.pointing.clone(), hitbox.clone(), bounds.origin, &self.metrics, window);
         // One layer for the grid, so GPUI orders it once rather than searching what each box and glyph is over. Within
         // a layer, boxes are drawn before glyphs, so a background or the cursor is always under the text.
-        window.paint_layer(bounds, |window| {
+        window.paint_layer(|window| {
             // The terminal's own, which a program can change, or swap with the text's, once there's a terminal's frame.
             let background = self.frame.as_ref().map_or(self.background, |frame| frame.background);
             window.paint_quad(fill(bounds, color::to_hsla(background)));
