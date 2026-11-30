@@ -14,7 +14,7 @@ use protocol::model::{ClientDevice, Interaction, SessionStatus};
 
 use super::holding_space::hold_for;
 use super::support::{
-    SCRIPT, dictating, ended, let_go, live, on_the_keyboard, press_space, ready, say, type_keys, use_model,
+    SCRIPT, dictating, ended, hearing, let_go, on_the_keyboard, press_space, ready, say, type_keys, use_model,
 };
 use crate::support::made_up_model::{made_up, put};
 use crate::support::{FakeHub, Stack, Ui};
@@ -128,9 +128,14 @@ fn something_long_said_stays_in_the_bar(cx: &mut TestAppContext) {
     // Sentences and pauses end what's heard so far, and the rest is still being heard.
     let said = format!("{}fix the flaky test", "fix the flaky test in the hub. / ".repeat(4));
     say(&mut ui, &engine, &said);
-    ui.wait("all of what was said to show", |ui| {
-        ui.composer_text().matches("hub.").count() == 4 && live(ui).is_some_and(|live| live.starts_with("fix the"))
-    });
+    ui.wait_saying(
+        "four finished sentences in the composer",
+        |ui| ui.composer_text().matches("hub.").count() == 4,
+        |ui| format!("composer contained {:?}", ui.composer_text()),
+    );
+    hearing(&mut ui, "fix the");
+    let composer = ui.composer_text();
+    assert_eq!(composer.matches("hub.").count(), 4, "{composer:?}");
 
     // The words still being heard come last, so they're what anything too long pushes out.
     let (bar, esc, still) = (ui.bounds(CONVERSATION_BAR), ui.bounds(CONVERSATION_STOP), ui.bounds(LIVE_LINE));
