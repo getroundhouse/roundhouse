@@ -10,6 +10,7 @@
 //! stop after it only with the next word, as the model does, since only then has it heard that the sentence ended,
 //! and its final text has the full stop, with the next word capitalised.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -151,24 +152,20 @@ impl FakeEngine {
         audio
     }
 
-    /// The words of the bursts in `audio`, taking their casing from `hints` when a hint matches a word.
-    fn words(&self, audio: &[f32], hints: &Hints) -> Vec<Word> {
-        bursts(audio)
-            .into_iter()
-            .filter_map(|(start, end)| {
-                let burst = &audio[start..end];
-                let word = self.script.get(nearest((pitch(burst) - FIRST_PITCH) / PITCH_STEP))?;
-                let text = hints
-                    .words()
-                    .iter()
-                    .find(|hint| hint.eq_ignore_ascii_case(word))
-                    .cloned()
-                    .unwrap_or_else(|| word.to_lowercase());
-                let loudest = burst.iter().fold(0.0_f32, |loudest, x| loudest.max(x.abs()));
-                let ends_a_sentence = loudest < f32::midpoint(LOUDNESS, FALLING);
-                Some(Word { at: Samples(start), text, ends_a_sentence })
-            })
-            .collect()
+    /// The word in a burst, taking its casing from `hints` when a hint matches it.
+    fn word(&self, audio: &[f32], range: Range<usize>, hints: &Hints) -> Option<Word> {
+        let at = Samples(range.start);
+        let burst = &audio[range];
+        let word = self.script.get(nearest((pitch(burst) - FIRST_PITCH) / PITCH_STEP))?;
+        let text = hints
+            .words()
+            .iter()
+            .find(|hint| hint.eq_ignore_ascii_case(word))
+            .cloned()
+            .unwrap_or_else(|| word.to_lowercase());
+        let loudest = burst.iter().fold(0.0_f32, |loudest, x| loudest.max(x.abs()));
+        let ends_a_sentence = loudest < f32::midpoint(LOUDNESS, FALLING);
+        Some(Word { at, text, ends_a_sentence })
     }
 }
 
@@ -179,7 +176,14 @@ impl Engine for FakeEngine {
 
     fn listen(&self, hints: &Hints, language: Language) -> Box<dyn Listening + '_> {
         *self.last_asked.lock() = (hints.clone(), language);
-        Box::new(FakeListening { engine: self, hints: hints.clone(), audio: Vec::new(), told: 0 })
+        Box::new(FakeListening {
+            engine: self,
+            hints: hints.clone(),
+            audio: Vec::new(),
+            bursts: Bursts::default(),
+            words: Vec::new(),
+            told: 0,
+        })
     }
 
     fn transcribe(&self, piece: &[f32], hints: &Hints, language: Language) -> Result<String, EngineError> {
@@ -196,7 +200,10 @@ impl Engine for FakeEngine {
         }
         let mut text = String::new();
         let mut sentence_begins = true;
-        for word in self.words(piece, hints) {
+        let mut bursts = Bursts::default();
+        let mut ranges: Vec<_> = bursts.ended(piece).collect();
+        ranges.extend(bursts.tail(piece));
+        for word in ranges.into_iter().filter_map(|range| self.word(piece, range, hints)) {
             if !text.is_empty() {
                 text.push(' ');
             }
@@ -224,6 +231,9 @@ struct FakeListening<'e> {
     engine: &'e FakeEngine,
     hints: Hints,
     audio: Vec<f32>,
+    bursts: Bursts,
+    /// Words from ended bursts, decoded once so a long recording doesn't take quadratic time to hear live.
+    words: Vec<Word>,
     /// How many of its words it has given.
     told: usize,
 }
@@ -233,20 +243,29 @@ impl FakeListening<'_> {
     /// the sentence before it, if one does, and once everything has been said, the last sentence's too.
     fn heard(&mut self, everything: bool) -> Vec<Heard> {
         let now = self.audio.len();
-        let words = self.engine.words(&self.audio, &self.hints);
         let held_back = self.engine.held_back;
+        let decode = |range| self.engine.word(&self.audio, range, &self.hints);
+        self.words.extend(self.bursts.ended(&self.audio).filter_map(decode));
+        let tail = self
+            .bursts
+            .tail(&self.audio)
+            .filter(|range| everything || range.start + held_back.0 <= now)
+            .and_then(decode);
+        let words = self.words.iter().chain(tail.iter());
         let mut heard = Vec::new();
-        for (i, word) in words.iter().enumerate().skip(self.told) {
+        for (i, word) in words.enumerate().skip(self.told) {
             if !(everything || word.at.0 + held_back.0 <= now) {
                 break;
             }
-            if i > 0 && words[i - 1].ends_a_sentence {
+            if i > 0 && self.words[i - 1].ends_a_sentence {
                 heard.push(Heard { text: ".".to_string(), at: word.at });
             }
             heard.push(Heard { text: format!(" {}", word.text), at: word.at });
             self.told += 1;
         }
-        if everything && let Some(last) = words.last().filter(|word| word.ends_a_sentence) {
+        if everything
+            && let Some(last) = tail.as_ref().or_else(|| self.words.last()).filter(|word| word.ends_a_sentence)
+        {
             heard.push(Heard { text: ".".to_string(), at: last.at + WORD });
         }
         heard
@@ -268,22 +287,37 @@ impl Listening for FakeListening<'_> {
     }
 }
 
-/// Where each burst of a word begins and ends in `audio`, one still sounding at its end included.
-fn bursts(audio: &[f32]) -> Vec<(usize, usize)> {
-    let mut bursts = Vec::new();
-    let mut started = None;
-    for (i, step) in audio.chunks(STEP).enumerate() {
-        match (started, level_db(step) > BURST_DB) {
-            (None, true) => started = Some(i * STEP),
-            (Some(start), false) => {
-                bursts.push((start, i * STEP));
-                started = None;
+/// Finds bursts as samples are appended, keeping its place in the audio between calls.
+#[derive(Default)]
+struct Bursts {
+    next: usize,
+    start: Option<usize>,
+}
+
+impl Bursts {
+    /// Bursts followed by a whole quiet frame. A partial frame's level can still change as audio arrives.
+    fn ended<'a>(&'a mut self, audio: &'a [f32]) -> impl Iterator<Item = Range<usize>> + 'a {
+        let (frames, _) = audio[self.next..].as_chunks::<STEP>();
+        frames.iter().filter_map(|frame| {
+            let at = self.next;
+            self.next += STEP;
+            if level_db(frame) > BURST_DB {
+                self.start.get_or_insert(at);
+                None
+            } else {
+                self.start.take().map(|start| start..at)
             }
-            (None, false) | (Some(_), true) => {}
-        }
+        })
     }
-    bursts.extend(started.map(|start| (start, audio.len())));
-    bursts
+
+    /// The last burst as it sounds so far, including any samples of a partial frame that are above the threshold.
+    fn tail(&self, audio: &[f32]) -> Option<Range<usize>> {
+        let partial = &audio[self.next..];
+        let sounding = !partial.is_empty() && level_db(partial) > BURST_DB;
+        let start = self.start.or_else(|| sounding.then_some(self.next))?;
+        let end = if sounding { audio.len() } else { self.next };
+        Some(start..end)
+    }
 }
 
 /// The pitch of a burst, from how often it crosses zero going up.
@@ -322,4 +356,34 @@ fn small(n: usize) -> f32 {
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a word's place in a short script")]
 fn nearest(x: f32) -> usize {
     x.round().max(0.0) as usize
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BETWEEN_WORDS, FakeEngine, STEP, WORD};
+    use crate::{Engine, Heard, Hints, Language, Samples};
+
+    #[test]
+    fn live_words_and_the_last_full_stop_survive_partial_frames() {
+        let engine = FakeEngine::new(&["fix", "the", "test"]);
+        let audio = engine.saying("fix the test.");
+        // Finish during the last tone, with half a frame still in the buffer.
+        let audio = &audio[..audio.len() - BETWEEN_WORDS.0 - STEP / 2];
+        let mut listening = engine.listen(&Hints::default(), Language::Auto);
+
+        let mut heard: Vec<_> = audio.chunks(STEP - 3).flat_map(|chunk| listening.hear(chunk).unwrap()).collect();
+        heard.extend(listening.finish().unwrap());
+
+        let second = WORD + BETWEEN_WORDS;
+        let third = second + WORD + BETWEEN_WORDS;
+        assert_eq!(
+            heard,
+            [
+                Heard { text: " fix".into(), at: Samples(0) },
+                Heard { text: " the".into(), at: second },
+                Heard { text: " test".into(), at: third },
+                Heard { text: ".".into(), at: third + WORD },
+            ]
+        );
+    }
 }
