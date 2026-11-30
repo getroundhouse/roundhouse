@@ -2,18 +2,19 @@
 
 #![cfg(test)]
 
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use client_core::{ClientError, Connection, SubscriptionItem};
 use protocol::client::ErrorCode;
 use protocol::event::{EventBody, ExitReason, SessionEvent};
 use protocol::model::{Seq, SessionStatus};
+use protocol::testing::ENV_TEST_PROCESS;
 
 use crate::support::calls::wait_for_tool;
 use crate::support::{
     Follower, Gate, Stack, TIMEOUT, assert_gapless, assistant_text, is_alive, latest_started_pid, parent_of,
-    pending_approval, read_all, signal, started_pid, terminate, wait_for_approval, wait_for_status, wait_for_turn_end,
-    wait_until,
+    pending_approval, read_all, signal, started_pid, wait_for_approval, wait_for_status, wait_for_turn_end, wait_until,
 };
 
 /// As when the machine goes down. A hub that only crashed leaves the agent running, as `carrying_on` tests.
@@ -189,33 +190,42 @@ fn patient_with_output() -> worker::Timers {
 /// recovers the workspace once it has gone.
 #[test]
 fn the_next_hub_waits_for_a_worker_the_last_one_left_still_stopping_and_recovers_once_it_has_gone() {
-    // The worker waits a minute for its agent's last output, so it's still stopping when the next hub starts, and the
-    // test ends the wait.
-    let mut stack = Stack::start_with(vec![patient_with_output().env()]);
+    // The test daemon stops its worker once this process exits and the worker has no hub. Closing the pipe lets
+    // the test choose when, and also lets it exit if the test fails.
+    let mut test_process = Command::new("cat").env_clear().stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+    let mut stack =
+        Stack::start_with(vec![patient_with_output().env(), (ENV_TEST_PROCESS, test_process.id().to_string())]);
     let client = stack.client();
     let (_, session) = stack.workspace(&client);
-    let go = stack.path("late-output");
-    client.session_prompt(&session.id, &format!("say:first; late:{}:ghost; hang", go.display()), None).unwrap();
-    let mut agent_pid = 0;
-    wait_until("the tool to start", || {
-        let events = read_all(&client, &session.id);
-        agent_pid = started_pid(&events).unwrap_or(0);
-        agent_pid != 0 && assistant_text(&events).contains("first")
-    });
-    let worker_pid = parent_of(agent_pid);
+    let go = Gate::new(&stack, "late-output");
+    client.session_prompt(&session.id, &format!("late:{go}:ghost; say:first; hang"), None).unwrap();
+    wait_until("the agent to leave its output open", || assistant_text(&read_all(&client, &session.id)) == "first");
+    let agent_pid = started_pid(&read_all(&client, &session.id)).unwrap();
+    let worker_pid = stack.worker_pid();
     drop(client);
 
-    // A hub stopping for good asks its worker to stop, which stops its agent first, and this one goes before it's done.
-    terminate(stack.hub_pid());
-    wait_until("the agent to stop", || !is_alive(agent_pid));
+    // The old hub must be gone before the worker starts stopping, so it can't end the worker through its provider.
     stack.kill_hub();
+    drop(test_process.stdin.take());
+    assert!(test_process.wait().unwrap().success());
+    wait_until("the agent to stop", || !is_alive(agent_pid));
     assert!(is_alive(worker_pid), "the worker should still be waiting for its agent's last output");
-    // The hub serves, though the worker isn't gone, and leaves it, as it may be at work.
+
+    // The next hub serves while the worker drains. Shorten the startup wait since this worker won't dial again.
+    stack.env.set(ENV_TEST_PROCESS, std::process::id().to_string());
+    let quick = hub::Timers { before_serving: Duration::from_millis(500), ..hub::Timers::FOR_TESTS };
+    let (name, value) = quick.env();
+    stack.env.set(name, value);
     stack.start_hub();
     let client = stack.client();
     assert!(is_alive(worker_pid), "the next hub ended a worker that wasn't gone");
+    assert_eq!(
+        client.session_get(&session.id).unwrap().status,
+        SessionStatus::Running,
+        "the next hub interrupted the session before its worker was gone"
+    );
 
-    std::fs::write(&go, "").unwrap();
+    go.open();
     wait_until("the worker to stop", || !is_alive(worker_pid));
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
     client.session_prompt(&session.id, "say:second", None).unwrap();
