@@ -2,7 +2,6 @@
 
 #![cfg(test)]
 
-use std::process::Command;
 use std::time::Duration;
 
 use client_core::{ClientError, Connection, SubscriptionItem};
@@ -10,6 +9,7 @@ use protocol::client::ErrorCode;
 use protocol::event::{EventBody, ExitReason, SessionEvent};
 use protocol::model::{Seq, SessionStatus};
 
+use crate::support::calls::wait_for_tool;
 use crate::support::{
     Follower, Stack, assert_gapless, assistant_text, is_alive, latest_started_pid, parent_of, pending_approval,
     read_all, signal, started_pid, terminate, wait_for_approval, wait_for_status, wait_for_turn_end, wait_until,
@@ -62,33 +62,23 @@ fn a_worker_crash_is_reported_and_the_next_prompt_gets_a_new_worker() {
     let client = stack.client();
     let (_, session) = stack.workspace(&client);
     client.session_prompt(&session.id, "hang", None).unwrap();
-    let mut agent_pid = None;
-    wait_until("the agent to start", || {
-        agent_pid = read_all(&client, &session.id).iter().find_map(|e| match &e.body {
-            EventBody::AgentStarted { pid, .. } => Some(*pid),
-            _ => None,
-        });
-        agent_pid.is_some()
-    });
-    let agent_pid = agent_pid.unwrap();
-    let out = Command::new("ps").args(["-o", "ppid=", "-p", &agent_pid.to_string()]).output().unwrap();
-    let worker_pid: i32 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap();
-    // SAFETY: kill(2) has no memory effects. This is the worker's PID, read just above.
-    unsafe { libc::kill(worker_pid, libc::SIGKILL) };
+    // AgentStarted can be recorded while the prompt is still on its way. The tool call proves the turn is underway.
+    wait_for_tool(&client, &session.id);
+    let agent_pid = started_pid(&read_all(&client, &session.id)).unwrap();
+    let worker_pid = stack.worker_pid();
 
-    // Killed as it starts, so the prompt it hadn't answered may be dropped before its exit, which leaves the chat idle
-    // rather than interrupted, as a turn that never started isn't cut off.
-    let lost = |events: &[protocol::event::SessionEvent]| {
-        events.iter().any(|e| matches!(e.body, EventBody::AgentExited { reason: ExitReason::WorkerLost, .. }))
-    };
-    wait_until("the loss of the agent to be recorded", || lost(&read_all(&client, &session.id)));
+    assert_eq!(signal(worker_pid, libc::SIGKILL), 0);
 
+    wait_for_status(&client, &session.id, SessionStatus::Interrupted);
+    let events = read_all(&client, &session.id);
+    assert!(events.iter().any(|e| matches!(e.body, EventBody::AgentExited { reason: ExitReason::WorkerLost, .. })));
     wait_until("the agent to stop along with its worker", || !is_alive(agent_pid));
 
     client.session_prompt(&session.id, "say:back", None).unwrap();
     let events = wait_for_turn_end(&client, &session.id, 1);
     assert_gapless(&events);
     assert!(assistant_text(&events).ends_with("back"));
+    assert_ne!(stack.worker_pid(), worker_pid);
 }
 
 #[test]
