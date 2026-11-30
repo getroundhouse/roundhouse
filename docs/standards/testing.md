@@ -19,9 +19,10 @@ What a test runs in, which is its clocks and its environment, and how a test is 
 ## Timers
 
 - **A test doesn't wait out one of the product's timers,** which it would on every run. One in the product's own process moves a test clock: tokio's, paused, or GPUI's, with `advance_clock`. One that starts a process has it take shorter timers, as below. Only a dependency's timer that a test can neither move nor shorten is waited out.
-- **A test runs a real hub and its workers as `daemon_for_tests`,** the daemon with a `main` of its own in `tools/stand-ins/`. It takes from the environment what only a test gives, such as `hub::Timers` and `worker::Timers`, and passes it to the same code the product's `main` runs. A timer a test would otherwise sit through goes in one of those.
+- **A test runs a real hub and its workers as `daemon_for_tests`,** the daemon with a `main` of its own in `tools/stand-ins/`. It takes from the environment what only a test gives, such as `hub::Timers`, `hub::Watchers` and `worker::Timers`, and passes it to the same code the product's `main` runs. A timer a test would otherwise sit through goes in one of those.
 - **Tests shorten the timers that only make them wait, and keep the product's time limits,** which `FOR_TESTS` does for every e2e and UI test's hub. A limit guards against a slow process, which one on a busy runner is.
 - **Only a test about a limit changes it.** To see the limit hold, it shortens it, through `Stack::start_with`. To see that something didn't wait for the limit, it lengthens it far past its own wait, as `patient_with_workers` does, rather than timing the product's value.
+- **A test's hub runs none of its background watchers unless the test is about one of them,** which `Watchers::NONE` sets for every e2e and UI test's hub. Only a test about a watcher turns it on, so unrelated startup checks and periodic pollers don't race tests that never asked for them.
 - **The window's timers run on GPUI's clock, which a test moves.** A wait by the system's clock, such as how long quitting waits for the hub, takes a global a test sets.
 
 ## Environment

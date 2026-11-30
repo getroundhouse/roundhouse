@@ -8,6 +8,7 @@ use protocol::event::{EventBody, ExitReason, TaskKind};
 use protocol::model::{DiffSide, SessionStatus};
 
 use hub::GithubPullRequestState::{Merged, Open};
+use hub::Watchers;
 
 use crate::support::calls;
 use crate::support::github::{StandInGithub, workspace_on_github};
@@ -176,7 +177,7 @@ fn an_agent_whose_wait_the_person_calls_off_hears_and_the_chat_goes_idle() {
 fn a_wait_lasts_across_a_restart(stop: impl FnOnce(&mut Stack), carried_on: bool) {
     let github = StandInGithub::start();
     github.say(7, Open);
-    let (mut stack, _gh) = github.stack();
+    let (mut stack, _gh) = github.stack_watching(Watchers { pull_requests: true, ..Watchers::NONE });
     let client = stack.client();
     let (_, chat) = workspace_on_github(&stack, &client);
     client.session_prompt(&chat.id, WAIT, None).unwrap();

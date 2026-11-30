@@ -128,6 +128,7 @@ impl Drop for Stack {
 /// shortened.
 fn environment(root: &Path) -> WholeEnvironment {
     let (timers, short) = hub::Timers::FOR_TESTS.env();
+    let (watchers, none) = hub::Watchers::NONE.env();
     let (worker_timers, worker_short) = worker::Timers::FOR_TESTS.env();
     let mut environment = WholeEnvironment::for_a_test(&root.join("user-home"));
     environment
@@ -136,6 +137,8 @@ fn environment(root: &Path) -> WholeEnvironment {
         .set("FAKE_CLAUDE_STATE", root.join("agent-state"))
         // So a test waits out only the time limits it's about. The hub passes the workers' on to them.
         .set(timers, short)
+        // Only a test about a background watcher turns it on, so unrelated pollers don't race the test.
+        .set(watchers, none)
         .set(worker_timers, worker_short)
         // So an agent started again doesn't sit through the CLI's 2 s before it asks after a task.
         .set("FAKE_CLAUDE_POLL_DEFAULT_MS", worker::Timers::FOR_TESTS.wait_poll.as_millis().to_string());

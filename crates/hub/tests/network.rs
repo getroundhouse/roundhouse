@@ -45,6 +45,7 @@ impl Running {
             update_feed: None,
             agents: Vec::new(),
             timers: hub::Timers::DEFAULT,
+            watchers: hub::Watchers::NONE,
             github: hub::GithubConfig::at("http://127.0.0.1:9".into()),
         };
         let task = std::thread::spawn(move || {

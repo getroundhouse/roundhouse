@@ -23,6 +23,7 @@ pub(crate) fn hub_environment() -> WholeEnvironment {
     // here carries over from one run to the next.
     let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let (timers, short) = hub::Timers::FOR_TESTS.env();
+    let (watchers, none) = hub::Watchers::NONE.env();
     let (worker_timers, worker_short) = worker::Timers::FOR_TESTS.env();
     let mut environment = WholeEnvironment::for_a_test(&scratch.join("ui-home"));
     environment
@@ -31,6 +32,8 @@ pub(crate) fn hub_environment() -> WholeEnvironment {
         .set("ROUNDHOUSE_CLAUDE_BIN", binaries().join("fake_claude"))
         // So a test waits out only the time limits it's about. The hub passes the workers' on to them.
         .set(timers, short)
+        // Only a test about a background watcher turns it on, so unrelated pollers don't race the test.
+        .set(watchers, none)
         .set(worker_timers, worker_short)
         .set("FAKE_CLAUDE_STATE", scratch.join("ui-agent-state"))
         // So an agent started again doesn't sit through the CLI's 2 s before it asks after a task.

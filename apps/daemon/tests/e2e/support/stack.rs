@@ -4,7 +4,7 @@ use super::examples;
 use super::processes::Hub;
 use client_core::{Connection, OnSocket, SubscriptionItem};
 use examples::fake_agent;
-use hub::Timers;
+use hub::{Timers, Watchers};
 #[cfg(unix)]
 use local_hub::Daemon;
 use process::testing::WholeEnvironment;
@@ -182,6 +182,7 @@ impl Stack {
 /// nothing, the fake agent, the timers that only make a test wait shortened, and no relay for workers to dial through.
 fn hub_environment(dir: &Path) -> WholeEnvironment {
     let (timers, short) = Timers::FOR_TESTS.env();
+    let (watchers, none) = Watchers::NONE.env();
     let (worker_timers, worker_short) = worker::Timers::FOR_TESTS.env();
     let mut environment = WholeEnvironment::for_a_test(&dir.join("user-home"));
     environment
@@ -198,6 +199,8 @@ fn hub_environment(dir: &Path) -> WholeEnvironment {
         .set("FAKE_CLAUDE_POLL_DEFAULT_MS", worker::Timers::FOR_TESTS.wait_poll.as_millis().to_string())
         // So a test waits out only the time limits it's about. The hub passes the workers' on to them.
         .set(timers, short)
+        // Only a test about a background watcher turns it on, so unrelated pollers don't race the test.
+        .set(watchers, none)
         .set(worker_timers, worker_short);
     super::ports::off_the_internet(&mut environment);
     environment
