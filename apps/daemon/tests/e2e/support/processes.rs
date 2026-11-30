@@ -114,12 +114,14 @@ impl Stack {
         running[0]
     }
 
-    /// What each instance's worker wrote to its log, the end of it, for a test that failed, since a worker that never
-    /// dialed, or exited, says why only there.
+    /// The end of each worker's log, including the recording adapter's logs beside its instances. A worker that
+    /// couldn't answer its hub may only say why there.
     fn print_worker_logs(&self) {
         const KEPT: usize = 2000;
-        for log in std::fs::read_dir(self.paths().worker_logs_dir).into_iter().flatten().flatten() {
-            let written = std::fs::read(log.path()).unwrap_or_default();
+        let dirs = [self.paths().worker_logs_dir, self.path("adapter-instances")];
+        let logs = dirs.iter().flat_map(|dir| std::fs::read_dir(dir).into_iter().flatten()).flatten();
+        for log in logs.filter(|log| log.path().extension().is_some_and(|extension| extension == "log")) {
+            let Ok(written) = std::fs::read(log.path()) else { continue };
             let end = String::from_utf8_lossy(&written[written.len().saturating_sub(KEPT)..]).into_owned();
             eprintln!("what the worker of instance {} logged, at the end:\n{end}", log.file_name().to_string_lossy());
         }
