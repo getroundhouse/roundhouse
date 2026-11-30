@@ -11,7 +11,5 @@ mod followed;
 mod tool_servers;
 pub(super) use credential::Credential;
 use followed::Followed;
-pub(super) use followed::Following;
-#[cfg(test)]
-use followed::SET_WITHIN;
+pub(super) use followed::{Following, SET_WITHIN};
 pub(super) use tool_servers::Servers;

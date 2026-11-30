@@ -7,7 +7,7 @@ use process::Environment;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::worker::GithubCredential;
 use tokio::sync::{OnceCell, watch};
-use tracing::warn;
+use tracing::{debug, warn};
 
 use super::files::{Files, Handed};
 use super::git_version::reads_the_config;
@@ -60,6 +60,7 @@ impl GitCredentials {
     /// know blocks pushing, and is refused as `Unsupported`, as a value a reader doesn't know is. *Unconfirmed:*
     /// refusing one it blocked for.
     pub(crate) async fn set(&self, credential: GithubCredential) -> Result<(), ApiError> {
+        debug!(name: "git_credential.set_started", "Applying the hub's git credential");
         // Only what changes git's config needs a git that reads it, which is asked the first time it matters.
         let needs_no_git = Ok(());
         let git = if matches!(credential, GithubCredential::MachineOwn) {
@@ -67,7 +68,9 @@ impl GitCredentials {
         } else {
             self.git.get_or_init(|| async { git_reads_the_config(&self.given()).await }).await
         };
-        self.apply(credential, git).await
+        let applied = self.apply(credential, git).await;
+        debug!(name: "git_credential.set_finished", applied = applied.is_ok(), "Finished applying the hub's git credential");
+        applied
     }
 
     /// Applies `credential` with a git that reads the config or, as `git` says, doesn't.
@@ -121,6 +124,8 @@ impl GitCredentials {
 }
 
 async fn git_reads_the_config(given: &Environment) -> Result<(), String> {
-    let said = crate::git::version(given).await.map_err(|e| e.message)?;
-    reads_the_config(&said)
+    debug!(name: "git_credential.version_started", "Asking git for its version");
+    let said = crate::git::version(given).await;
+    debug!(name: "git_credential.version_finished", succeeded = said.is_ok(), "Finished asking git for its version");
+    reads_the_config(&said.map_err(|e| e.message)?)
 }

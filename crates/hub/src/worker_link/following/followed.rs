@@ -6,16 +6,16 @@ use std::time::Duration;
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::worker::Request;
+use tokio::time::Instant;
 use tokio::time::error::Elapsed;
 use tracing::warn;
 
 use super::super::WorkerLink;
 
-/// How long a worker has to answer a set, from when it's queued. A worker applies one in memory, or by writing three
-/// small files, and the first time, asking its git's version, so it answers in milliseconds, and one that hasn't by now
-/// is taken for stuck, as one that doesn't answer its hello is. Not something a test from outside would sit through, so
-/// not one of [`crate::Timers`].
-pub(super) const SET_WITHIN: Duration = Duration::from_secs(10);
+/// How long a worker has to answer a set. This covers applying it in memory or writing credential files and asking
+/// git's version, with room for a busy machine. A worker that hasn't answered by then is taken for stuck. The greeting
+/// starts this limit after hello, and subsequent sets include time spent queueing.
+pub(in super::super) const SET_WITHIN: Duration = Duration::from_secs(10);
 
 /// Something the hub has a worker use, as it changes, whose newest a link sets whole on its worker.
 pub(in super::super) trait Followed: Send + 'static {
@@ -60,14 +60,15 @@ impl<F: Followed> Following<F> {
         self.link.send(set).await
     }
 
-    /// What the worker's answer to a set, `answer`, comes to for the link, once it has come within [`SET_WITHIN`]. A
+    /// What the worker's answer to a set, `answer`, comes to for the link, once it has come by `deadline`. A
     /// worker that applied it is used on, and one that refused it as [`Followed::refused`] says. One that doesn't
     /// answer in time, or whose connection ended first, has failed, and that's the error.
     pub(in super::super) async fn answered(
         &mut self,
         answer: impl Future<Output = Result<(), ApiError>>,
+        deadline: Instant,
     ) -> Result<(), ApiError> {
-        let answered = tokio::time::timeout(SET_WITHIN, answer).await;
+        let answered = tokio::time::timeout_at(deadline, answer).await;
         self.taken(answered)
     }
 
