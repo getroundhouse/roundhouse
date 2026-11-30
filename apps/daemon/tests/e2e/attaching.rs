@@ -96,9 +96,9 @@ impl Attached {
 }
 
 /// A stand-in for a worker an earlier build left listening on a socket in `state_dir`, as that build's `--attach`
-/// started it, once it listens and its worker has recorded itself. Its worker runs `daemon`, in a group of its own, and
-/// the stand-in goes once the worker has.
-pub(crate) fn start_listening(daemon: &Path, workspaces_root: &Path, state_dir: &Path) {
+/// started it. Returns the running worker's record once the socket exists. The worker runs `daemon`, in a group of its
+/// own, and the stand-in goes once the worker has.
+pub(crate) fn start_listening(daemon: &Path, workspaces_root: &Path, state_dir: &Path) -> ProcessRecord {
     use std::os::unix::process::CommandExt as _;
     let mut started = WholeEnvironment::for_a_test(&state_dir.with_file_name("home"))
         .command(crate::support::earlier_worker())
@@ -117,15 +117,17 @@ pub(crate) fn start_listening(daemon: &Path, workspaces_root: &Path, state_dir: 
         .unwrap();
     // Should it stop while the test runs, so it isn't left a zombie.
     std::thread::spawn(move || started.wait());
-    wait_until("the worker to listen", || {
-        state_dir.join(WORKER_SOCKET_FILE).exists()
-            && ProcessRecord::read(&state_dir.join(WORKER_RECORD_FILE)).is_some()
-    });
-}
-
-/// The worker serving the instance, as it recorded itself.
-fn worker_in(dir: &Path) -> ProcessRecord {
-    ProcessRecord::read(&dir.join("instance").join(WORKER_RECORD_FILE)).expect("the worker's record")
+    let socket = state_dir.join(WORKER_SOCKET_FILE);
+    let record = state_dir.join(WORKER_RECORD_FILE);
+    waiting::thread::until_ok(TIMEOUT, || {
+        if !socket.exists() {
+            return Err("timed out waiting for the worker's socket");
+        }
+        // The stand-in can bind the socket before its worker replaces the stopped worker's record.
+        ProcessRecord::read(&record)
+            .filter(ProcessRecord::is_running)
+            .ok_or("timed out waiting for the listening worker to record itself")
+    })
 }
 
 /// So the first hub of a build whose workers dial reaches one an earlier build left, and can stop it.
@@ -133,8 +135,7 @@ fn worker_in(dir: &Path) -> ProcessRecord {
 fn attach_reaches_a_worker_an_earlier_build_left_listening() {
     let dir = tempfile::tempdir().unwrap();
     let (workspaces, instance) = (dir.path().join("workspaces"), dir.path().join("instance"));
-    start_listening(crate::support::daemon(), &workspaces, &instance);
-    let worker = worker_in(dir.path());
+    let worker = start_listening(crate::support::daemon(), &workspaces, &instance);
 
     let mut attached = Attached::attach_in(&workspaces, &instance);
     attached.hello(true);
