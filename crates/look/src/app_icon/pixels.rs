@@ -3,6 +3,7 @@
 use gpui_kit::{point, px};
 
 use crate::fan;
+use crate::whole_pixels::{odd, on_whole_pixels};
 
 /// A fan laid out in the display's pixels, on a tile `inset` from the edge: `rows` rows of dots `dot` across, with
 /// every fan's counts, `spacing` apart along each row before they're moved onto whole pixels. The turntable is a hub
@@ -55,20 +56,11 @@ impl Layout {
     }
 }
 
-/// Where something `across` pixels wide covers whole pixels: centred on a pixel's edge if it's an even number of
-/// pixels across, and on a pixel's middle if odd.
-fn on_whole_pixels(v: f32, across: f32) -> f32 {
-    if odd(across) { v.floor() + 0.5 } else { v.round() }
-}
-
-fn odd(pixels: f32) -> bool {
-    (pixels / 2.0).fract() > 0.25
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::{AppIconSize, Drawing};
-    use super::{Layout, OnPixels, odd};
+    use super::{Layout, OnPixels};
+    use crate::whole_pixels::odd;
 
     fn centres(layout: &Layout) -> Vec<(f32, f32)> {
         layout.dots.iter().map(|d| d.at).collect()

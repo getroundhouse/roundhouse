@@ -1,7 +1,7 @@
 use super::pixels;
 use crate::fan;
 use crate::fan::{ASPECT, Fan};
-use crate::mark::{LIGHT, light_on};
+use crate::mark::{LIGHT, light_on, trail};
 use gpui_kit::{
     App, Background, BorderStyle, Bounds, Corners, Edges, Hsla, IntoElement, Pixels, Styled, Window, canvas, fill,
     linear_color_stop, linear_gradient, point, px, quad, size,
@@ -102,9 +102,8 @@ const EDGE: f32 = 0.003;
 /// How much a turntable's hub and ring show, against the dots.
 const TURNTABLE: f32 = 0.6;
 /// Where a working icon has the agent's white light, as a working mark draws it: just right of the middle on the inner
-/// row, with the outer row trailing as far behind as a four-row mark's, whatever the rows.
+/// row, with the outer row trailing as far behind as a mark's, whatever the rows.
 const SWEEP: f32 = 0.66;
-const TRAIL: f32 = 0.18;
 
 /// The icon in `style` at `size`, drawn for a Retina display, so it's half as many points wide as its drawing has
 /// pixels.
@@ -218,10 +217,7 @@ fn scaled(
             fan::disc(window, dot.at, fan.dot, colors.light.opacity(glow * LIGHT));
         }
     }
-    let turntable = fan.turntable();
-    let hub = colors.copper.opacity(TURNTABLE);
-    fan::ring(window, fan.center, turntable.radius, turntable.line, hub);
-    fan::disc(window, fan.center, turntable.hub, hub);
+    fan.turntable().paint(window, fan.center, colors.copper.opacity(TURNTABLE));
 }
 
 /// Each dot is a square of whole pixels, which at this size is sharper than a circle's soft edge.
@@ -251,13 +247,14 @@ fn on_pixels(bounds: Bounds<Pixels>, style: AppIconStyle, fan: &OnPixels, colors
 fn light(style: AppIconStyle, along: f32, row: usize, rows: usize) -> f32 {
     match style {
         AppIconStyle::Idle => 0.0,
-        AppIconStyle::Working => light_on(along, row, SWEEP, TRAIL / fan::as_f32(rows - 1)),
+        AppIconStyle::Working => light_on(along, row, SWEEP, trail(rows)),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{AppIconStyle, SWEEP, TRAIL, light};
+    use super::{AppIconStyle, SWEEP, light};
+    use crate::mark::TRAIL;
 
     #[test]
     fn the_working_icon_has_the_light_just_right_of_the_middle_with_the_outer_row_trailing() {
