@@ -11,6 +11,7 @@ use crate::files::{CopyPath, files_under, put};
 use crate::members::members_cut;
 use crate::pin::Kept;
 use crate::reads::unkept;
+use crate::targets::targets_cut;
 
 /// Writes to `out` what a copy that keeps `kept` holds of upstream's files in `checkout`.
 pub(crate) fn cut(checkout: &Path, out: &Path, kept: &[Kept]) -> Result<(), Error> {
@@ -31,13 +32,23 @@ pub(crate) fn cut(checkout: &Path, out: &Path, kept: &[Kept]) -> Result<(), Erro
         }
     }
     for path in &left_out {
-        let folder = path.under(out);
-        if !fs::symlink_metadata(&folder).is_ok_and(|there| there.is_dir()) {
-            return Err(Error::NothingToLeaveOut(path.clone()));
+        let gone = path.under(out);
+        match fs::symlink_metadata(&gone) {
+            Ok(there) if there.is_dir() => fs::remove_dir_all(&gone).at(&gone)?,
+            Ok(there) if there.is_file() => fs::remove_file(&gone).at(&gone)?,
+            Ok(_) | Err(_) => return Err(Error::NothingToLeaveOut(path.clone())),
         }
-        fs::remove_dir_all(&folder).at(&folder)?;
     }
     let crates: Vec<CopyPath> = whole.into_iter().filter(|path| path.under(out).join("Cargo.toml").is_file()).collect();
+    for krate in &crates {
+        let manifest = krate.under(out).join("Cargo.toml");
+        let text = fs::read_to_string(&manifest).at(&manifest)?;
+        let parsed: Table = text.parse().map_err(|source| Error::Toml { path: manifest.clone(), source })?;
+        if let Some(cut_down) = targets_cut(krate, &krate.under(out), &text, &parsed)? {
+            let header = "# Its targets are only those whose files the copy keeps.\n";
+            fs::write(&manifest, String::from(header) + &cut_down).at(&manifest)?;
+        }
+    }
     let manifest = out.join("Cargo.toml");
     let text = fs::read_to_string(&manifest).at(&manifest)?;
     let parsed: Table = text.parse().map_err(|source| Error::Toml { path: manifest.clone(), source })?;
