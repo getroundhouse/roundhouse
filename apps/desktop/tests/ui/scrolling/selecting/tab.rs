@@ -38,8 +38,10 @@ fn a_drag_held_past_a_long_ask_in_the_subagent_tab_scrolls_its_area_on(cx: &mut 
     let asked = long(5);
     assert!(asked.len() > 4 * 1024, "parsed on another thread: {} bytes", asked.len());
     let (_fake, mut ui) = in_its_tab(cx, &asked);
+    let pane = ui.pane().unwrap();
+    let transcript = ui.cx.read_entity(&pane, |pane, _| pane.subagent_transcript()).unwrap();
 
-    held_past(&mut ui, "a long ask in the subagent tab", "prompt/call/");
+    held_past(&mut ui, &transcript, "a long ask in the subagent tab", "prompt/call/");
 }
 
 /// The window on a fake hub holding a chat whose agent started a subagent, asked `asked`, whose only words were its
