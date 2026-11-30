@@ -8,6 +8,7 @@ members = [
     "crates/providers",
     "crates/dialing",
     "crates/delivery",
+    "crates/link",
     "crates/worker",
     "crates/github",
     "crates/tool-sign-in",
@@ -72,6 +73,7 @@ default-members = [
     "crates/providers",
     "crates/dialing",
     "crates/delivery",
+    "crates/link",
     "crates/worker",
     "crates/github",
     "crates/tool-sign-in",
@@ -141,6 +143,7 @@ protocol = { path = "crates/protocol" }
 agents = { path = "crates/agents" }
 providers = { path = "crates/providers" }
 dialing = { path = "crates/dialing" }
+delivery = { path = "crates/delivery" }
 worker = { path = "crates/worker" }
 github = { path = "crates/github" }
 tool-sign-in = { path = "crates/tool-sign-in" }

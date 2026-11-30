@@ -7,9 +7,10 @@
 //! that asks for one until it comes. So a request that changes something is done once and answered once, however many
 //! connections that takes, as `docs/principles/protocol.md` asks of every protocol.
 //!
-//! A restart is the same case as a drop. An end that has to outlast its process puts each message on a record before
-//! it can be written, and what its inbox reached with what it recorded of each, and is made again from them. One that
-//! starts with nothing takes a new [`Numbering`], so its numbers aren't taken for the earlier ones.
+//! For an outbox and an inbox with a record, a restart is the same case as a drop. Such an end puts each message on
+//! its record before it can be written, and what its inbox reached with what it recorded of each, and is made again
+//! from them. One that starts with nothing, as an [`End`] does, takes a [`Numbering`] it has never had, so its numbers
+//! aren't taken for the earlier ones.
 //!
 //! Only what has to arrive goes through it. A request that only reads fails when its connection drops, and is asked
 //! again. What's sent whole on every connection, such as a setting, needs no keeping. Which of those a message is,
@@ -29,6 +30,13 @@
 //!
 //! When the connection ends, the outbox is [told](Outbox::disconnected). All it asks of a connection is that what
 //! arrives is the start of what was written, in order.
+//!
+//! # One end of a link
+//!
+//! [`End`] does that carrying for one end, in memory: an outbox and an inbox, with everything else its connection
+//! carries, in the one order it was sent in. That's a call, which is only for the connection it's made on and fails
+//! with it, what's only said, and what each connection starts with. Whoever has the connection gives it each
+//! [`Frame`] it reads, and writes each one it gives. The `link` crate is the tasks and the typed requests around it.
 //!
 //! ```
 //! use delivery::{Inbox, Numbering, Outbox, Until};
@@ -81,7 +89,7 @@
 //! asks.send("run setup", Until::Answered);
 //! let (setup, _) = asks.next_to_write().unwrap();
 //!
-//! // The other end takes it and starts on it, which the asker hears, so no later connection is given it again.
+//! // The other end takes it and starts on it. A later connection is given it again, and this end drops the repeat.
 //! assert!(asked.take(setup));
 //! asked.handled(setup);
 //! asks.taken(asked.reached().unwrap());
@@ -96,10 +104,12 @@
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
+mod end;
 mod inbox;
 mod outbox;
 mod stamp;
 
+pub use end::{Arrived, CallId, Called, Connection, End, Frame};
 pub use inbox::Inbox;
 pub use outbox::{Outbox, Until, Withdrawn};
 pub use stamp::{Number, Numbering, Stamp};
