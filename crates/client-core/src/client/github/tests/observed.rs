@@ -11,7 +11,7 @@ use protocol::model::{
     RepositoryUnseen, Rev, SessionStatus, WorkspaceId,
 };
 
-use crate::fake_hub::{World, serve};
+use crate::fake_hub::{Serving, World, serve};
 use crate::records::{HubRecords, Snapshot};
 use crate::{Connection, FollowedWorkspace, RecordsFeed};
 
@@ -28,7 +28,7 @@ fn twelve() -> ReferenceAsk {
 /// A world with the workspace `elm`, whose pull request is #7, open with a check running and its worktree a commit
 /// ahead, the workspace `oak`, where GitHub showed no repository, and issue 12, with a client of a hub that serves it,
 /// and the directory its socket is in, which goes when the test ends.
-fn served() -> (tempfile::TempDir, Connection) {
+fn served() -> ((Serving, tempfile::TempDir), Connection) {
     let mut world = World::default();
     let repo = world.repo("aspen");
     let elm = world.workspace(&repo, "elm");
@@ -43,9 +43,9 @@ fn served() -> (tempfile::TempDir, Connection) {
     world.github_says.references.push(protocol::fixtures::issue("example/project", 12, "Decide"));
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("hub");
-    serve(&socket, world);
+    let serving = serve(&socket, world);
     let client = Connection::connect(&socket, "test").unwrap();
-    (dir, client)
+    ((serving, dir), client)
 }
 
 fn unseen() -> RepositoryUnseen {
@@ -120,7 +120,7 @@ fn said_of<T>(observed: &Observed<T>) -> Option<&T> {
 /// chip, as the hub's observations of each say, once they've come.
 #[test]
 fn a_view_reads_github_from_the_hubs_observations() {
-    let (_dir, client) = served();
+    let (_hub, client) = served();
 
     let (read, _records, _shown) = read_once_said(&client);
 

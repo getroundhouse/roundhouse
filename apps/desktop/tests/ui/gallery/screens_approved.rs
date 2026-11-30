@@ -89,13 +89,14 @@ fn every_screen_looks_as_approved() {
     let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
     let mut problems = Vec::new();
     for screen in screens() {
-        let (picture, framing) = capture::take(screen, &text_system);
-        if framing.is_empty() {
+        let _checking = CheckingScreen(screen.name);
+        let (picture, capture_problems) = capture::take(screen, &text_system);
+        if capture_problems.is_empty() {
             problems.extend(DESKTOP.look_at(screen.name, screen.spec, &picture));
         } else {
-            // Cut to a frame that's wrong, so it's neither compared nor accepted, only kept to look at.
+            // Keep the last picture to look at when capture or framing fails.
             DESKTOP.keep_to_look_at(screen.name, &picture);
-            problems.extend(framing.into_iter().map(|problem| format!("{}: {problem}", screen.name)));
+            problems.extend(capture_problems.into_iter().map(|problem| format!("{}: {problem}", screen.name)));
         }
     }
     let names: Vec<&str> = screens()
@@ -137,6 +138,17 @@ fn every_screen_looks_as_approved() {
         .collect();
     problems.extend(DESKTOP.without_a_screen(&names).into_iter().map(|name| format!("{name}.png has no screen")));
     report(&problems);
+}
+
+struct CheckingScreen(&'static str);
+
+impl Drop for CheckingScreen {
+    fn drop(&mut self) {
+        // Keep the original panic and its location in the test output.
+        if std::thread::panicking() {
+            eprintln!("While checking gallery screen {:?}", self.0);
+        }
+    }
 }
 
 /// Each name is an image, so two screens with one would share it, and the second would only ever redraw the first.

@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use client_core::fake_hub::{self, World};
+use client_core::fake_hub::{self, Serving, World};
 use desktop::app::HubSource;
 use desktop::checkout::Checkout;
 use gpui_kit::AppContext as _;
@@ -18,9 +18,9 @@ use tempfile::TempDir;
 
 use super::Ui;
 
-/// A directory of its own, with a fake hub listening there. The hub's thread listens until the process ends, since
-/// nothing stops it, which costs a thread a test, and its socket goes with the directory.
+/// A directory of its own, with a fake hub listening there for the test.
 pub(crate) struct FakeHub {
+    _serving: Serving,
     _dir: TempDir,
     hub: HubSource,
 }
@@ -31,8 +31,8 @@ impl FakeHub {
         let dir = tempfile::Builder::new().prefix("fake-").tempdir_in("/tmp").unwrap();
         let hub = hub_source(dir.path());
         std::fs::create_dir_all(&hub.paths.data_dir).unwrap();
-        fake_hub::serve(&hub.paths.socket, world);
-        Self { _dir: dir, hub }
+        let serving = fake_hub::serve(&hub.paths.socket, world);
+        Self { _serving: serving, _dir: dir, hub }
     }
 
     /// Where the app keeps its own settings while it's open on this hub, as [`super::Stack::settings_file`] says for

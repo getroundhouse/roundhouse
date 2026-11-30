@@ -9,7 +9,8 @@ use gpui_kit::base::ScrollbarHandle as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{EntityId, Pixels, ScrollDelta, point, px};
 
-use super::{Driver, Picture, TIMEOUT, selected_pane};
+use super::picture::Capture;
+use super::{Driver, TIMEOUT, selected_pane};
 use crate::gallery::frame;
 use crate::gallery::steps::Screen;
 
@@ -26,23 +27,34 @@ pub(super) struct ChatScroll {
 }
 
 impl Driver {
-    /// `picture`, or if the chat scrolled lately and the screen's frame takes in the strip where its scrollbar is
-    /// drawn, the screen's picture once the scrollbar has faded.
-    pub(super) fn without_the_chats_scrollbar(&mut self, screen: &Screen, picture: Picture) -> Picture {
-        if !self.chat_scrolled_lately() {
-            return picture;
+    /// Takes a new picture if the frame could have caught the chat's scrollbar.
+    pub(super) fn without_the_chats_scrollbar(&mut self, screen: &Screen, mut capture: Capture) -> Capture {
+        let deadline = Instant::now() + TIMEOUT;
+        while capture.problem.is_none() && self.may_show_the_chats_scrollbar(screen, &capture) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero()
+                || !waiting::thread::up_to(left, || {
+                    let draw_started = self.frame();
+                    !self.chat.scrolled_lately_at(draw_started)
+                })
+            {
+                capture.problem = Some(format!("timed out after {TIMEOUT:?} waiting for the chat's scrollbar to fade"));
+                break;
+            }
+            capture = self.settle();
         }
-        let shows = self.cx.update_window(self.handle, |_, window, _| {
-            frame::shows_the_chats_scrollbar(&screen.frame, window, &picture.image)
-        });
-        if !shows.unwrap() {
-            return picture;
-        }
-        waiting::thread::until(TIMEOUT, "the chat kept scrolling, so its scrollbar never faded", || {
-            self.frame();
-            !self.chat_scrolled_lately()
-        });
-        self.settle()
+        capture
+    }
+
+    fn may_show_the_chats_scrollbar(&mut self, screen: &Screen, capture: &Capture) -> bool {
+        // The scrollbar can fade between drawing the frame and reading its pixels back.
+        self.chat.scrolled_lately_at(capture.draw_started)
+            && self
+                .cx
+                .update_window(self.handle, |_, window, _| {
+                    frame::shows_the_chats_scrollbar(&screen.frame, window, &capture.image)
+                })
+                .expect("find the chat's scrollbar in the gallery frame")
     }
 
     /// Scrolls what has the ID `id` as far down as it goes, as the wheel would, and waits for the scrollbar that shows
@@ -74,9 +86,21 @@ impl Driver {
         }
         (self.chat.chat, self.chat.offset) = (chat, offset);
     }
+}
 
-    /// Whether the chat scrolled recently enough that its scrollbar may still show.
-    fn chat_scrolled_lately(&self) -> bool {
-        self.chat.changed.is_some_and(|changed| changed.elapsed() < LONGER_THAN_IT_SHOWS)
+impl ChatScroll {
+    fn scrolled_lately_at(&self, draw_started: Instant) -> bool {
+        self.changed.is_some_and(|changed| draw_started.saturating_duration_since(changed) < LONGER_THAN_IT_SHOWS)
     }
+}
+
+#[test]
+fn the_scrollbar_can_show_in_a_frame_read_back_after_it_faded() {
+    let scrolled_at = Instant::now();
+    let chat = ChatScroll { changed: Some(scrolled_at), ..Default::default() };
+    let draw_started = scrolled_at + Duration::from_secs(1);
+    let read_back = scrolled_at + LONGER_THAN_IT_SHOWS;
+
+    assert!(chat.scrolled_lately_at(draw_started));
+    assert!(!chat.scrolled_lately_at(read_back));
 }
