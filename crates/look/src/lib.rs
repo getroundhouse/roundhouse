@@ -72,7 +72,7 @@ mod whole_pixels;
 mod word_changes;
 mod work;
 
-pub use app_icon::{AppIconSize, AppIconStyle, app_icon, phone_icon, template_icon};
+pub use app_icon::{AppIconSize, AppIconStyle, app_icon, phone_icon};
 pub use assets::Assets;
 pub use badges::{Badge, BadgeKind, Label, badge, label};
 pub use banners::{Banner, BannerKind, banner};
@@ -112,7 +112,7 @@ pub use icon_sizes::{IconSize, IconSizing};
 pub use keys::{Key, KeyKind, key};
 pub use lines::{Line, Lined, line};
 pub use list_rows::{ListRow, ROWS_INSET, list_row};
-pub use mark::{Signal, Size, chat_mark, mark};
+pub use mark::{Signal, Size, chat_mark, mark, template_mark, template_mark_size};
 #[cfg(any(test, feature = "testing"))]
 pub use menus::shown_menu;
 pub use menus::{Menu, MenuRow, NoteKind, OpenMenu, RightClickMenu, menu, menu_row};

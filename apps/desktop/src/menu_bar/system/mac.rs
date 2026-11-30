@@ -13,7 +13,7 @@ use objc2_foundation::{NSData, NSSize, NSString};
 
 use std::path::Path;
 
-use gpui_kit::App;
+use gpui_kit::{App, px};
 
 use super::super::entries::{Choice, Entry, Heard, Reading};
 
@@ -24,15 +24,13 @@ pub(crate) const SHOWS: bool = true;
 pub(crate) const SETTING: &str = "Keep running in the menu bar";
 pub(crate) const SETTING_DOES: &str = "Closing the window or quitting leaves Roundhouse in the menu bar, showing this Mac's hub. Quit from there to quit.";
 
-/// The item's icon, the app icon's fan alone in black, which the gallery draws from the app icon's own drawing and
-/// checks in `apps/desktop/icons/menu-bar/`: for one pixel to a point, and for two. Shown as a template, so the menu
-/// bar draws it in its own colours, light or dark.
+/// The item's icon, the sidebar's mark in black, which the gallery draws with `look::template_mark` and checks in
+/// `apps/desktop/icons/menu-bar/`: for one pixel to a point, and for two. Shown as a template, so the menu bar draws it
+/// in its own colours, light or dark.
 const ICON: [&[u8]; 2] = [
-    include_bytes!("../../../icons/menu-bar/icon_16x16.png"),
-    include_bytes!("../../../icons/menu-bar/icon_16x16@2x.png"),
+    include_bytes!("../../../icons/menu-bar/icon_26x16.png"),
+    include_bytes!("../../../icons/menu-bar/icon_26x16@2x.png"),
 ];
-/// How many points wide and tall the icon is.
-const ICON_POINTS: f64 = 16.0;
 
 define_class!(
     // SAFETY: NSObject has nothing a subclass must do, and `Listener` doesn't implement `Drop`.
@@ -140,7 +138,8 @@ impl Drop for Item {
 
 /// The item's icon, with a drawing for each scale, as a template.
 fn icon() -> Retained<NSImage> {
-    let points = NSSize::new(ICON_POINTS, ICON_POINTS);
+    let size = look::template_mark_size();
+    let points = NSSize::new(f64::from(size.width / px(1.)), f64::from(size.height / px(1.)));
     let image = NSImage::initWithSize(NSImage::alloc(), points);
     for png in ICON {
         // Each is a PNG the gallery wrote, which `AppKit` reads.
@@ -201,7 +200,7 @@ mod tests {
         let icon = super::icon();
 
         let pixels: Vec<isize> = icon.representations().iter().map(|drawing| drawing.pixelsWide()).collect();
-        assert_eq!(pixels, [16, 32]);
+        assert_eq!(pixels, [26, 52]);
         assert!(icon.isTemplate());
     }
 }

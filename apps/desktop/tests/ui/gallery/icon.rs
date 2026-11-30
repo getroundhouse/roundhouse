@@ -11,8 +11,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui_kit::{
-    Context, HeadlessAppContext, Hsla, IntoElement, ParentElement as _, PlatformTextSystem, Render, Styled as _,
-    Window, black, div, px, size, white,
+    Context, HeadlessAppContext, Hsla, IntoElement, ParentElement as _, Pixels, PlatformTextSystem, Render, Size,
+    Styled as _, Window, black, div, px, size, white,
 };
 use image::{Rgba, RgbaImage};
 use look::{AppIconSize, AppIconStyle};
@@ -36,12 +36,11 @@ const FILES: [(&str, AppIconSize); 10] = [
 /// The one file beside the iconsets, which isn't drawn here: the Windows icon, which `tools/package/ico.py` makes from
 /// `working.iconset`, and `tools/package/test_ico.py` checks is what it makes from the drawings now.
 const WINDOWS_ICON: &str = "AppIcon.ico";
-/// The folder beside the iconsets that holds the item's icon in the menu bar, the fan alone as a template, with its
-/// files, named by points and scale as an iconset's are, and the drawing each holds. The app has them as
-/// `menu_bar::system`'s `ICON`.
+/// The folder beside the iconsets that holds the item's icon in the menu bar, the sidebar's mark in one ink as a
+/// template, with its files, named by points and scale as an iconset's are, and the display's pixels to a point each
+/// is drawn for. The app has them as `menu_bar::system`'s `ICON`.
 const MENU_BAR: &str = "menu-bar";
-const MENU_BAR_FILES: [(&str, AppIconSize); 2] =
-    [("icon_16x16.png", AppIconSize::Px16), ("icon_16x16@2x.png", AppIconSize::Px32)];
+const MENU_BAR_FILES: [(&str, f32); 2] = [("icon_26x16.png", 1.), ("icon_26x16@2x.png", 2.)];
 
 #[test]
 fn every_size_of_the_icon_looks_as_approved() {
@@ -53,7 +52,7 @@ fn every_size_of_the_icon_looks_as_approved() {
     let mut problems = Vec::new();
     for style in AppIconStyle::ALL {
         for size in AppIconSize::ALL {
-            let drawn = draw(&mut cx, Drawn::App(style), size);
+            let drawn = draw(&mut cx, Drawn::App(style, size), None);
             let pixels = u32::from(size.pixels());
             assert_eq!(drawn.dimensions(), (pixels, pixels), "drawn at 2x, so each point is two pixels");
             drawn.save(out.join(format!("icon-{}-{pixels}.png", name(style)))).unwrap();
@@ -84,8 +83,8 @@ fn every_size_of_the_icon_looks_as_approved() {
     );
 }
 
-/// The item's in the menu bar: the fan of the icon's smallest drawings, alone and in black, so only how much of each
-/// pixel it covers counts, as a template's.
+/// The item's in the menu bar: the sidebar's mark in black, so only how much of each pixel it covers counts, as a
+/// template's, drawn for a display with one pixel to a point and for one with two.
 #[test]
 fn the_menu_bar_icon_looks_as_approved() {
     let update = std::env::var_os(UPDATE).is_some();
@@ -94,10 +93,13 @@ fn the_menu_bar_icon_looks_as_approved() {
     let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
     let mut cx = headless::app(&text_system);
     let mut problems = Vec::new();
-    for (file, size) in MENU_BAR_FILES {
-        let drawn = draw(&mut cx, Drawn::Template, size);
+    for (file, scale) in MENU_BAR_FILES {
+        let drawn = draw(&mut cx, Drawn::Template, Some(scale));
+        let points = look::template_mark_size();
+        let pixels = (device_pixels(points.width / px(1.) * scale), device_pixels(points.height / px(1.) * scale));
+        assert_eq!(drawn.dimensions(), pixels, "{file} is the item's size at {scale} pixels to a point");
         assert!(drawn.pixels().all(|pixel| pixel.0[..3] == [0, 0, 0]), "the {file} template has a colour");
-        drawn.save(out.join(format!("icon-menu-bar-{}.png", size.pixels()))).unwrap();
+        drawn.save(out.join(format!("icon-menu-bar-{}.png", pixels.0))).unwrap();
         let path = icons().join(MENU_BAR).join(file);
         if update {
             accept_file(&path, &drawn);
@@ -153,46 +155,67 @@ impl Render for PhoneIcon {
     }
 }
 
-/// Which icon is drawn: the app's, in a style, or the menu bar's template.
+/// Which icon is drawn: the app's, in a style and at a size, or the menu bar's template.
 #[derive(Clone, Copy)]
 enum Drawn {
-    App(AppIconStyle),
+    App(AppIconStyle, AppIconSize),
     Template,
+}
+
+impl Drawn {
+    /// How big it is, in points.
+    fn points(self) -> Size<Pixels> {
+        match self {
+            Drawn::App(_, icon) => {
+                let side = px(f32::from(icon.pixels()) / 2.0);
+                size(side, side)
+            }
+            Drawn::Template => look::template_mark_size(),
+        }
+    }
 }
 
 /// The icon over a backdrop of one colour.
 struct Icon {
     drawn: Drawn,
-    size: AppIconSize,
     backdrop: Hsla,
 }
 
 impl Render for Icon {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let icon = match self.drawn {
-            Drawn::App(style) => look::app_icon(style, self.size, cx).into_any_element(),
-            Drawn::Template => look::template_icon(self.size).into_any_element(),
+            Drawn::App(style, size) => look::app_icon(style, size, cx).into_any_element(),
+            Drawn::Template => look::template_mark().into_any_element(),
         };
         div().size_full().bg(self.backdrop).child(icon)
     }
 }
 
-/// Clear around what it draws. The renderer only draws opaque pictures, so it's drawn over black and over white, and
-/// the two give back how much of each pixel the icon covers, and in what colour.
-fn draw(cx: &mut HeadlessAppContext, drawn: Drawn, icon: AppIconSize) -> RgbaImage {
-    unblend(&over(cx, drawn, icon, black()), &over(cx, drawn, icon, white()))
+/// Clear around what it draws, at `scale` pixels to a point, or at the app's. The renderer only draws opaque pictures,
+/// so it's drawn over black and over white, and the two give back how much of each pixel the icon covers, and in what
+/// colour.
+fn draw(cx: &mut HeadlessAppContext, drawn: Drawn, scale: Option<f32>) -> RgbaImage {
+    unblend(&over(cx, drawn, scale, black()), &over(cx, drawn, scale, white()))
 }
 
 /// In a window exactly as big as the icon.
-fn over(cx: &mut HeadlessAppContext, drawn: Drawn, icon: AppIconSize, backdrop: Hsla) -> RgbaImage {
-    let points = px(f32::from(icon.pixels()) / 2.0);
-    let picture = headless::draw(cx, size(points, points), move |_| Icon { drawn, size: icon, backdrop });
+fn over(cx: &mut HeadlessAppContext, drawn: Drawn, scale: Option<f32>, backdrop: Hsla) -> RgbaImage {
+    let points = drawn.points();
+    let picture = headless::draw_at(cx, points, scale, move |_| Icon { drawn, backdrop });
     let which = match drawn {
-        Drawn::App(style) => name(style),
+        Drawn::App(style, _) => name(style),
         Drawn::Template => MENU_BAR,
     };
-    assert!(picture.settled, "the {}px {which} icon keeps changing", icon.pixels());
-    picture.image
+    assert!(picture.settled, "the {which} icon, {points:?}, keeps changing");
+    // Drawn at a smaller scale than the app's, it's in the picture's top left corner.
+    let Some(scale) = scale else { return picture.image };
+    let pixels = |points: Pixels| device_pixels(points / px(1.) * scale);
+    image::imageops::crop_imm(&picture.image, 0, 0, pixels(points.width), pixels(points.height)).to_image()
+}
+
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "an icon's side, a few dozen pixels")]
+fn device_pixels(pixels: f32) -> u32 {
+    pixels.round() as u32
 }
 
 /// A pixel the icon covers by `a` comes out as `a × colour` over black, and `a × colour + 1 − a` over white. So the

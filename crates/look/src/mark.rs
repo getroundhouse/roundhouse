@@ -5,7 +5,7 @@
 //! running. And the turntable is about you: red when the agent stopped short. A chat waiting on you, or with a reply
 //! you haven't read, isn't on the mark, since the name beside it says to look.
 
-use gpui_kit::{App, Bounds, Hsla, IntoElement, Pixels, Styled, Window, canvas, px};
+use gpui_kit::{App, Bounds, Hsla, IntoElement, Pixels, Styled, Window, black, canvas, px, size};
 
 use crate::IconSize;
 use crate::traits::Reach;
@@ -73,13 +73,29 @@ pub(crate) const LIGHT: f32 = 0.92;
 
 /// A workspace's mark, whose fan is in its pull request's colour.
 pub fn mark(signal: Signal, work: Work, size: Size, cx: &App) -> impl IntoElement {
-    drawn(Painted::now(signal, work, cx), size.width())
+    sized(drawn(Painted::now(signal, work, cx)), size.width())
 }
 
 /// A chat's mark, which says only what its agent is doing. A pull request is the workspace's, not one chat's, so the
 /// fan is grey, and the workspace's mark shows the pull request.
 pub fn chat_mark(signal: Signal, size: Size, cx: &App) -> impl IntoElement {
     mark(signal, Work::NoPr, size, cx)
+}
+
+/// The sidebar's mark in one ink, black, with nothing on it and holding still: the item in a Mac's menu bar shows it
+/// as a template image, which the menu bar colours as it does its own icons, by how much of each pixel it covers. Its
+/// turntable is as strong as its dots, since one ink has no quieter shade.
+pub fn template_mark() -> impl IntoElement {
+    let ink = black();
+    let mark = Painted { signal: Signal::Idle, color: ink, hub: ink, t: STILL_S, moves: false };
+    let size = template_mark_size();
+    drawn(mark).flex_none().w(size.width).h(size.height)
+}
+
+/// How big [`template_mark`] is: as wide as the sidebar's mark, and a whole number of points tall, where a mark's own
+/// box is a fraction more, since the menu bar is given an image, which is whole pixels.
+pub fn template_mark_size() -> gpui_kit::Size<Pixels> {
+    size(Size::Row.width(), px(16.))
 }
 
 /// A chat's mark, painted within `bounds`, as [`chat_mark`] draws it. Returns whether it moves, so what paints it asks
@@ -91,7 +107,7 @@ pub(crate) fn paint_chat_mark(signal: Signal, bounds: Bounds<Pixels>, window: &m
 /// The mark in `color` with nothing on it, holding still, as an empty state draws it: copper, the brand, for what's
 /// missing, and red for what failed. The app icon is the same fan, drawn for each of its sizes.
 pub(crate) fn still(width: Pixels, color: Hsla) -> impl IntoElement {
-    drawn(Painted { signal: Signal::Idle, color, hub: unlit(color), t: STILL_S, moves: false }, width)
+    sized(drawn(Painted { signal: Signal::Idle, color, hub: unlit(color), t: STILL_S, moves: false }), width)
 }
 
 /// A turntable, or a ring's hub, with nothing to say: in the dots' colour, and quieter than them.
@@ -145,8 +161,9 @@ pub(crate) fn sized<E: Styled>(room: E, width: Pixels) -> E {
     room.flex_none().w(width).h(width * ASPECT)
 }
 
-fn drawn(painted: Painted, width: Pixels) -> impl IntoElement {
-    let drawn = canvas(
+/// What draws `painted`, in whatever room it's given.
+fn drawn(painted: Painted) -> impl IntoElement + Styled {
+    canvas(
         |_, _, _| {},
         move |bounds, (), window, cx| {
             // Drawn again on the display's next frame, for as long as it's on screen and moving.
@@ -154,8 +171,7 @@ fn drawn(painted: Painted, width: Pixels) -> impl IntoElement {
                 window.request_animation_frame();
             }
         },
-    );
-    sized(drawn, width)
+    )
 }
 
 #[expect(
