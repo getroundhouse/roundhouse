@@ -6,9 +6,9 @@ use gpui_kit::test::ElementSnapshot;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::{Effort, Settings};
-use protocol::event::EventBody;
+use protocol::event::{EventBody, SessionEvent};
 use protocol::fixtures::{full_access, plan_mode};
-use protocol::model::{ModelName, SessionStatus};
+use protocol::model::{ModelName, Seq, SessionStatus};
 
 use crate::support::{CLAUDE_STARTS_WITH, Stack, Ui};
 
@@ -85,27 +85,30 @@ fn plan_item(ui: &mut Ui<'_>) -> ElementSnapshot {
 #[gpui_kit::test]
 fn shift_tab_twice_at_once_leaves_plan_mode_off_and_the_add_menu_turns_it_on_and_off(cx: &mut TestAppContext) {
     let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
+    let client = stack.client();
+    client.repo_add(stack.repo().to_str().unwrap()).unwrap();
     let mut ui = Ui::open(cx, &stack);
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
     ui.new_workspace();
+    let chat = ui.active_chat();
     ui.input("say:ready");
     ui.press("enter");
     ui.wait_idle_with("the reply", |text| text == "ready");
 
     ui.press_at_once(&["shift-tab", "shift-tab"]);
 
-    let changes = |ui: &Ui<'_>| -> Vec<ApprovalMode> {
-        ui.events()
-            .into_iter()
-            .filter_map(|e| match e.body {
-                EventBody::AgentMode { mode } => Some(mode),
-                _ => None,
-            })
-            .collect()
-    };
-    ui.wait("both presses of Shift-Tab answered", |ui| changes(ui).len() == 2);
-    assert_eq!(changes(&ui), [plan_mode(), full_access()], "the second press of Shift-Tab undid the first");
+    // Compare the two logs on timeout to see whether the hub recorded a different count or the transcript is behind.
+    ui.wait_saying(
+        "both presses of Shift-Tab answered",
+        |ui| mode_changes(ui.events()).len() == 2,
+        |ui| {
+            let drawn = mode_changes(ui.events());
+            let recorded = client.session_read(&chat, Seq::FIRST, 100, false).map(|(events, _)| mode_changes(events));
+            format!("mode changes in the transcript {drawn:?}, in the hub's log {recorded:?}")
+        },
+    );
+    let modes: Vec<_> = mode_changes(ui.events()).into_iter().map(|(_, mode)| mode).collect();
+    assert_eq!(modes, [plan_mode(), full_access()], "the second press of Shift-Tab undid the first");
     ui.wait("full access after Shift-Tab twice", |ui| ui.chat_mode() == Some(full_access()));
     assert!(!planning(&mut ui), "Shift-Tab twice leaves plan mode off");
 
@@ -125,6 +128,16 @@ fn shift_tab_twice_at_once_leaves_plan_mode_off_and_the_add_menu_turns_it_on_and
     ui.click_menu_item("Plan mode");
     ui.wait("full access from the menu", |ui| ui.chat_mode() == Some(full_access()));
     assert!(!planning(&mut ui), "the menu turned plan mode off");
+}
+
+fn mode_changes(events: Vec<SessionEvent>) -> Vec<(Seq, ApprovalMode)> {
+    events
+        .into_iter()
+        .filter_map(|event| match event.body {
+            EventBody::AgentMode { mode } => Some((event.seq, mode)),
+            _ => None,
+        })
+        .collect()
 }
 
 #[gpui_kit::test]
