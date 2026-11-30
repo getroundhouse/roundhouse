@@ -76,6 +76,14 @@ pub(super) fn working() -> World {
     world
 }
 
+/// The workspaces, with the agent working through a multi-step plan in the screens' own.
+pub(super) fn working_with_steps() -> World {
+    let mut world = working();
+    let chat = world.sessions.last().unwrap().id.clone();
+    world.say_todos(&chat, chats::steps_active());
+    world
+}
+
 /// The workspaces, with the agent waiting on an answer to its question in the screens' own.
 pub(super) fn asking() -> World {
     let (mut world, focus) = workspaces();

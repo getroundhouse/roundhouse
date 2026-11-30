@@ -227,8 +227,8 @@ impl WorkspacePane {
     /// a question, or to be allowed to use a tool, that's asked here instead, and what's typed and attached waits for
     /// it to go.
     pub(super) fn composer_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let queue = self.queue_card(cx);
-        let around = |inside: AnyElement| transcript::around_column(v_flex().w_full().children(queue).child(inside));
+        let tray = self.composer_tray(cx);
+        let around = |inside: AnyElement| transcript::around_column(v_flex().w_full().children(tray).child(inside));
         if let Some(question) = self.transcript().and_then(|t| t.read(cx).question().cloned()) {
             return around(question.into_any_element())
                 .flex_none()

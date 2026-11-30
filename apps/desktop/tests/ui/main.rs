@@ -65,6 +65,7 @@ mod sidebar_order;
 mod sidebar_tabs;
 mod sidebars;
 mod steering;
+mod steps;
 mod streaming;
 mod subagents;
 #[cfg(test)]

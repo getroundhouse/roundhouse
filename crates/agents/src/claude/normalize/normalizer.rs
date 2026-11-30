@@ -2,7 +2,7 @@ use super::super::tool_servers::Servers;
 use super::super::typed;
 use super::{
     blocks, calls, compaction, denied, limits, own_turns, pending, prompt, retrying, said, streaming, subagents,
-    surrogates, tasks, turn_end, user,
+    surrogates, tasks, todos, turn_end, user,
 };
 use crate::ToolServers;
 use calls::OpenCalls;
@@ -13,6 +13,7 @@ use prompt::PromptProgress;
 use protocol::attachment::NewAttachment;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::approvals::Asks;
+use protocol::capability::output::TodoList;
 use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::model::{CacheRequest, MessageId, SubagentId, ToolUseId, UsageLimit};
 use protocol::tail::{DeltaChange, Retrying, StreamDelta};
@@ -22,6 +23,7 @@ use std::collections::HashMap;
 use subagents::Subagents;
 use surrogates::repair_lone_surrogates;
 use tasks::Tasks;
+use todos::Todos;
 use turn_end::{TurnModels, turn_ended};
 
 /// What a line says, and what it shows without saying.
@@ -35,6 +37,8 @@ pub struct Normalized {
     /// is that: the list of background tasks again, once a subagent's start or end, which is what the line says, changes
     /// what the list says of a task, or why the agent starts a turn by itself, after the turn's `init`.
     pub after: Option<EventBody>,
+    /// The main agent's updated checklist snapshot when this line changed it.
+    pub todos: Option<TodoList>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -80,6 +84,7 @@ pub struct Normalizer {
     pub(super) streaming: HashMap<MessageId, (u32, Option<SubagentId>)>,
     pub(super) calls: OpenCalls,
     pub(super) tasks: Tasks,
+    pub(super) todos: Todos,
     /// The MCP servers the CLI has, which a task of a tool's is read by.
     pub(super) servers: Servers,
     pub(super) pending_calls: PendingCalls,
@@ -100,12 +105,14 @@ impl Normalizer {
 
     pub fn line(&mut self, line: &str) -> Normalized {
         let Some(value) = value_of(line) else {
-            return Normalized { dropped: Vec::new(), parsed: unparsed(), after: None };
+            return Normalized { dropped: Vec::new(), parsed: unparsed(), after: None, todos: None };
         };
-        let answered = self.calls.note(&value, self.subagents.of_line(&value).as_ref());
+        let from = self.subagents.of_line(&value);
+        let answered = self.calls.note(&value, from.as_ref());
         let dropped = self.pending_calls.note(&value);
         let own_turn = self.own_turns.note(&value, &self.tasks);
         let noted = self.tasks.note(&value, &self.calls);
+        let todos = self.todos.note(&value, from.as_ref());
         self.servers.note(&value);
         let in_foreground = self.tasks.in_foreground(&value);
         if let Some(body) = self.subagents.read(&value) {
@@ -114,10 +121,10 @@ impl Normalizer {
                 list
             });
             // A list said again comes only after a subagent's line, and a turn's reason only after its `init`.
-            return Normalized { dropped, parsed: Parsed::Event(body), after: relisted.or(own_turn) };
+            return Normalized { dropped, parsed: Parsed::Event(body), after: relisted.or(own_turn), todos };
         }
         if let Some(parsed) = self.compactions.read(&value) {
-            return Normalized { dropped, parsed, after: own_turn };
+            return Normalized { dropped, parsed, after: own_turn, todos };
         }
         let mut parsed = match noted {
             Some(list) => Parsed::Event(list),
@@ -155,8 +162,9 @@ impl Normalizer {
                 .retain(|_, (_, writer)| writer.as_ref().is_some_and(|writer| subagents.in_background(writer)));
             self.pending_calls.turn_ended();
             self.calls.turn_ended();
+            self.todos.turn_ended();
         }
-        Normalized { dropped, parsed, after: own_turn }
+        Normalized { dropped, parsed, after: own_turn, todos }
     }
 
     /// Notes which block of its message `delta` streams, or that the message is over.
@@ -326,7 +334,9 @@ fn system(value: &Value, servers: &Servers) -> Parsed {
         // and that it opened, pushed to, commented on or merged a pull request. The worker reads git itself, which
         // the hub learns of a pull request from, and the call that did it is recorded.
         | "vcs_state_changed"
-        | "code_change_published" => Parsed::Drop,
+        | "code_change_published"
+        // App-managed task status updates; `Todos::note` folds them into `Report::Todos`.
+        | "task_list_statuses" => Parsed::Drop,
         other_subtype => other(&format!("system/{other_subtype}")),
     }
 }

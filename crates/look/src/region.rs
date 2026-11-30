@@ -28,6 +28,8 @@ pub enum Region {
     Composer,
     /// The prompts waiting to be sent, above the composer.
     Queue,
+    /// The agent's current steps, above the composer.
+    Steps,
     /// The setup script's log, above the composer.
     SetupLog,
     /// What a push from the workspace would meet on GitHub, above the composer, while the default can't push there.
@@ -99,6 +101,7 @@ impl Region {
             Region::Proposal => "proposal",
             Region::Composer => "composer",
             Region::Queue => "queue",
+            Region::Steps => "steps",
             Region::SetupLog => "setup-log-text",
             Region::PushLine => "push-line",
             Region::ReserveLine => "reserve-line",

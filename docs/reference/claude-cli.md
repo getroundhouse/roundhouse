@@ -146,6 +146,16 @@ Read from the binary's code, and not tried. All but the first are of the CLI's o
 
 Anthropic's docs also say that it needs a Pro, Max or Ultra plan signed in through claude.ai, that the terminal needs Screen Recording, that Accessibility is needed too, and that one session at a time holds it, from its first action until its process exits.
 
+## Task list
+
+Read from 2.1.332's binary and not run:
+
+- **Default tools:** `TaskCreate`, `TaskUpdate`, `TaskList` and `TaskGet` are enabled whenever `CLAUDE_CODE_ENABLE_TASKS` is unset. Legacy `TodoWrite` is only offered when `CLAUDE_CODE_ENABLE_TASKS=0`.
+- **Model gate:** Both toolsets are auto-enabled only through `claude-opus-4-7`, `claude-sonnet-4-6` and `claude-haiku-4-5`. On 5.x models they are omitted unless `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` is set (or a task tool is explicitly opted in on launch).
+- **Wire format:** `TaskCreate` creates one pending task and returns its assigned `id` and saved `subject` in `tool_use_result.task`; `TaskUpdate` mutates or deletes (`status: "deleted"`) one task by `taskId` and reports `success` and `statusChange` in `tool_use_result`; `TaskList` returns all non-internal tasks in `tool_use_result.tasks`. When the CLI updates statuses itself, it sends `system/task_list_statuses` with `statuses: [{id, status}]` for only the tasks that changed. Once every task is `completed`, the CLI resets its task list.
+
+The adapter leaves Claude's default alone (it does not set `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`), drops `TodoWrite`, types `TaskCreate`, `TaskUpdate`, `TaskList` and `TaskGet` as `Call::Todos` so they stay out of the transcript, and reconstructs the main agent's checklist in `Normalizer` from confirmed results and `system/task_list_statuses`, emitting `Report::Todos` snapshots while ignoring subagent calls and clearing finished items when the next prompt starts.
+
 ## Sources
 
 - [Claude Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview)

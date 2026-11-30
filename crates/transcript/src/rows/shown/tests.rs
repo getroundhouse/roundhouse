@@ -286,6 +286,33 @@ fn a_question_the_agent_asked_isn_t_found_once_it_s_answered_on_its_line() {
 }
 
 #[test]
+fn a_todo_update_and_its_result_aren_t_shown_or_found() {
+    use protocol::capability::output::{Todo, TodoList, TodoStatus};
+
+    let todos = TodoList {
+        items: vec![Todo {
+            id: None,
+            text: "Check the parser".into(),
+            status: TodoStatus::InProgress,
+            doing: None,
+            priority: None,
+            after: Vec::new(),
+        }],
+        note: None,
+    };
+    let log = log([
+        event(Seq::new(1), call("todo-1", Call::Todos(todos))),
+        event(
+            Seq::new(2),
+            came_back(typed_result("todo-1", CallOutput::Words { text: "Updated parser steps".into() }, false)),
+        ),
+    ]);
+
+    assert_eq!(count(&log, "parser", 0), 0, "the call is hidden");
+    assert_eq!(count(&log, "parser", 1), 0, "its paired result is hidden");
+}
+
+#[test]
 fn images_one_after_another_are_counted_apart_as_they_re_drawn() {
     let log = log([event(Seq::new(1), says("![Before](before.png)\n![After](after.png)"))]);
 

@@ -93,6 +93,13 @@ pub struct TodoList {
     pub note: Option<String>,
 }
 
+impl TodoList {
+    /// Whether the list has at least one item and every item is done or cancelled.
+    pub fn is_finished(&self) -> bool {
+        !self.items.is_empty() && self.items.iter().all(|todo| todo.status.is_finished())
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Todo {
     /// The agent's own ID for it, where its list has them, which [`Todo::after`] names.
@@ -125,6 +132,13 @@ pub enum TodoStatus {
     Cancelled,
     #[serde(other)]
     Unknown,
+}
+
+impl TodoStatus {
+    /// Whether an item in this state has no work left to do.
+    pub const fn is_finished(self) -> bool {
+        matches!(self, Self::Done | Self::Cancelled)
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

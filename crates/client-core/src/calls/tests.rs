@@ -100,6 +100,9 @@ fn what_a_call_does_is_its_kind() {
     assert!(Recorded::Typed(&Call::Questions).asks_the_person() && Recorded::Typed(&Call::Plan).asks_the_person());
     let named = Call::Other { tool: "ExitPlanMode".into(), input: Value::Null };
     assert!(!Recorded::Typed(&named).asks_the_person(), "not by its name");
+    let todos = Call::Todos(protocol::capability::output::TodoList { items: Vec::new(), note: None });
+    assert!(Recorded::Typed(&todos).updates_todos());
+    assert!(!Recorded::Typed(&Call::Questions).updates_todos());
 }
 
 /// A call is made only from its block, or the request to make it.

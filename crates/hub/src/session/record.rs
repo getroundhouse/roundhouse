@@ -167,6 +167,9 @@ impl LiveSession {
             self.settle_hearing(hub).await;
         }
         self.after_an_exit(hub, &appended).await;
+        if appended.iter().any(|appended| matches!(appended.event.body, EventBody::UserPrompt { .. })) {
+            self.clear_finished_todos(hub).await;
+        }
         self.wake_between_turns(between_turns, turn_ended, ready);
         if made.waits {
             self.wait_for_pickup();

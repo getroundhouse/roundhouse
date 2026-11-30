@@ -108,6 +108,18 @@ pub(super) const SCREENS: &[Screen] = &[
         ],
     },
     Screen {
+        name: "steps-collapsed",
+        spec: SPEC,
+        hub: Hub::Holds(worlds::working_with_steps),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW)],
+    },
+    Screen {
+        name: "steps-expanded",
+        spec: SPEC,
+        hub: Hub::Holds(worlds::working_with_steps),
+        steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::Tap("steps-toggle")],
+    },
+    Screen {
         name: "question",
         spec: SPEC,
         hub: Hub::Holds(worlds::asking),

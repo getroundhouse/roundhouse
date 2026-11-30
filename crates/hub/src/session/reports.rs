@@ -130,6 +130,13 @@ impl LiveSession {
     pub(crate) async fn run_keeps_its_own(&self, hub: &Hub, run: RunId) {
         hub.observation_kept_by::<SessionToolServers>(self.observed_as(), Keeper::Run(run)).await;
     }
+
+    /// Clears the session's steps once a new prompt starts and every recorded step is already done or cancelled.
+    /// Unfinished steps stay across a steer prompt so the tray keeps showing the agent's current plan.
+    pub(crate) async fn clear_finished_todos(&self, hub: &Hub) {
+        hub.observation_gone_if::<SessionTodos>(self.observed_as(), |list| list.items.is_empty() || list.is_finished())
+            .await;
+    }
 }
 
 impl LiveSession {
