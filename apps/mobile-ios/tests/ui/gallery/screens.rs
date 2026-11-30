@@ -7,6 +7,39 @@ use client_core::fake_hub::World;
 
 use super::worlds;
 
+/// What a screen is drawn on: the size of its screen, in points, and what of it the status bar and the home indicator
+/// are drawn over, as iOS 27 gives an app its safe area.
+#[derive(Clone, Copy)]
+pub(super) enum Device {
+    /// An iPhone, upright.
+    Phone,
+    /// An 11-inch iPad on its side, as it sits in a keyboard case.
+    IpadOnItsSide,
+}
+
+impl Device {
+    pub(super) fn size(self) -> (f32, f32) {
+        match self {
+            Device::Phone => (402., 874.),
+            Device::IpadOnItsSide => (1180., 820.),
+        }
+    }
+
+    pub(super) fn status_bar(self) -> f32 {
+        match self {
+            Device::Phone => 62.,
+            Device::IpadOnItsSide => 32.,
+        }
+    }
+
+    pub(super) fn home_indicator(self) -> f32 {
+        match self {
+            Device::Phone => 34.,
+            Device::IpadOnItsSide => 20.,
+        }
+    }
+}
+
 pub(super) struct Screen {
     /// Also the image's file name, in `docs/spec/screens/phone/`.
     pub(super) name: &'static str,
@@ -191,4 +224,10 @@ pub(super) const SCREENS: &[Screen] = &[
         steps: &[Step::OpenChat(worlds::FOCUS_ROW), Step::PressLongNumbered("codeblock")],
     },
     Screen { name: "hub", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[Step::Tap("hub")] },
+];
+
+/// The screens drawn on an iPad, which shows the phone's at its own size.
+pub(super) const ON_AN_IPAD: &[Screen] = &[
+    Screen { name: "ipad-workspaces", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[] },
+    Screen { name: "ipad-chat", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },
 ];
