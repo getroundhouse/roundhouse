@@ -2,7 +2,7 @@
 //! connecting each with a token made from the app's key, and making each a new token before its last ends. The hub asks
 //! GitHub between these, never under the logins' lock.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use protocol::client::ApiError;
@@ -14,7 +14,7 @@ use tracing::{info, warn};
 
 use super::{GithubAccountChange, GithubLogin, GithubLogins, InstallationToken};
 use crate::hub::GithubAppSaid;
-use crate::login_files::{Locked, Stored};
+use crate::login_files::{Locked, LoginFile, Stored};
 use crate::store::{GithubConnected, GithubConnecting, later_ms};
 use github::{GithubAppKey, Installation, Minted};
 
@@ -41,20 +41,32 @@ pub(crate) struct Looked {
     pub(crate) forgot: Vec<GithubAccount>,
 }
 
+/// The logins the hub holds for an app's installations before asking GitHub to list them.
+pub(crate) struct InstallationLogins {
+    app: GithubAppId,
+    files: HashSet<LoginFile>,
+}
+
 impl GithubLogins {
-    /// What `app`'s installations as GitHub lists them, `found`, come to at `now_ms`. Only one on the app's owner
-    /// counts, as [`on_its_owner`] says. Each account that holds a login for one that isn't among them, as once it was
-    /// uninstalled on GitHub, has its login forgotten, as disconnecting it would, and of the rest, those to connect are
-    /// answered with, as [`wanted`] says, as `by_person` asked or not. An app that's gone has none, and so has one
-    /// whose owner the hub doesn't know, as before it has first asked GitHub as the app since it stopped keeping that
-    /// in its database: which installation is on its owner can't be told, so it connects nothing and forgets nothing.
+    /// Reads which logins an installation list can clear. A connection made while the list is in flight has a new
+    /// file, so a reply from before GitHub listed that installation leaves the new login alone.
+    pub(crate) fn installation_logins(&self, app: GithubAppId) -> Result<InstallationLogins, ApiError> {
+        let files = self.store.installation_accounts(app)?.into_iter().filter_map(|(_, file)| file).collect();
+        Ok(InstallationLogins { app, files })
+    }
+
+    /// What the app's installations as GitHub lists them, `found`, come to at `now_ms`. Only one on the app's owner
+    /// counts, as [`on_its_owner`] says. A missing installation's login is forgotten if it's still the same login
+    /// as `before` the look. Returns the installations to connect, as [`wanted`] says, as `by_person` asked or not.
+    /// An app that's gone or whose owner the hub doesn't know has nothing connected or forgotten.
     pub(crate) fn installations_found(
         &self,
-        app: GithubAppId,
+        before: &InstallationLogins,
         found: &[Installation],
         by_person: bool,
         now_ms: i64,
     ) -> Result<Looked, ApiError> {
+        let app = before.app;
         self.changing(now_ms, |files| {
             let Some(owner) = self.owner_of(app)? else { return Ok(Looked::default()) };
             let found: Vec<&Installation> =
@@ -64,7 +76,7 @@ impl GithubLogins {
             for (account, file) in &accounts {
                 let listed = |id| found.iter().any(|installation| installation.id == id);
                 let (Some(installation), Some(file)) = (&account.installation, file) else { continue };
-                if !listed(installation.id) {
+                if before.files.contains(file) && !listed(installation.id) {
                     info!(
                         name: "github.installation_forgotten",
                         account = %account.id,

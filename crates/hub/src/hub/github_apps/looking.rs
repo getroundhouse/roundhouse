@@ -29,11 +29,13 @@ impl Hub {
         let (_, key) = off_thread(move || logins.app_key(id)).await?;
         self.read_app(id, &key).await?;
         let bot = self.app_bot(id).await?;
+        let logins = Arc::clone(&self.github_logins);
+        let before = off_thread(move || logins.installation_logins(id)).await?;
         let found = self.github.installations(id, &key).await?;
         self.installations_named(id, &found).await;
         let logins = Arc::clone(&self.github_logins);
         let Looked { connect, forgot } =
-            off_thread(move || logins.installations_found(id, &found, by_person, now_ms())).await?;
+            off_thread(move || logins.installations_found(&before, &found, by_person, now_ms())).await?;
         for account in forgot {
             self.announce_github_account(GithubAccountChange { account, changed: true, settings: None });
         }
