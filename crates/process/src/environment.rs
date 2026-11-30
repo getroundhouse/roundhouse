@@ -1,4 +1,5 @@
 use std::ffi::{OsStr, OsString};
+use std::path::PathBuf;
 use std::process::Command;
 
 /// What a process is given beyond the environment it inherits: variables set, and variables taken out. It goes on a
@@ -59,6 +60,72 @@ impl Environment {
         for (name, value) in &self.set {
             command.give(name, value);
         }
+    }
+
+    /// Resolves a bare program name on the `PATH` this environment gives the child, or returns `program` unchanged if
+    /// it already has a path separator, isn't found, or isn't on Unix.
+    ///
+    /// On macOS, spawning a bare program name with an explicit `PATH` makes Rust fall back from `posix_spawn` to
+    /// `fork`/`exec`, where `libSystem_atfork_child` can abort a child pre-exec in a multithreaded process. Giving
+    /// `Command::new` the resolved path keeps it on `posix_spawn`.
+    pub fn resolve(&self, program: impl AsRef<OsStr>) -> PathBuf {
+        #[cfg(unix)]
+        {
+            resolve_on_path(program.as_ref(), self.unix_path().as_deref())
+        }
+        #[cfg(not(unix))]
+        {
+            PathBuf::from(program.as_ref())
+        }
+    }
+
+    #[cfg(unix)]
+    fn unix_path(&self) -> Option<OsString> {
+        let name = OsStr::new("PATH");
+        if let Some((_, value)) = self.set.iter().rfind(|(k, _)| k == name) {
+            return Some(value.clone());
+        }
+        #[cfg(any(test, feature = "testing"))]
+        if self.inherits_nothing {
+            return None;
+        }
+        if self.taken_out.iter().any(|k| k == name) {
+            return None;
+        }
+        std::env::var_os(name)
+    }
+}
+
+/// Resolves a bare program name against absolute directories in `path` on Unix so `Command::spawn` can use
+/// `posix_spawn` instead of falling back to `fork`/`exec` when `PATH` is set on the command.
+#[cfg(any(test, feature = "testing", unix))]
+pub(crate) fn resolve_on_path(program: &OsStr, path: Option<&OsStr>) -> PathBuf {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let bytes = program.as_encoded_bytes();
+        if bytes.is_empty() || bytes.contains(&b'/') {
+            return PathBuf::from(program);
+        }
+        if let Some(path) = path {
+            for dir in std::env::split_paths(path) {
+                if !dir.is_absolute() {
+                    continue;
+                }
+                let candidate = dir.join(program);
+                if std::fs::metadata(&candidate)
+                    .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+                {
+                    return candidate;
+                }
+            }
+        }
+        PathBuf::from(program)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        PathBuf::from(program)
     }
 }
 
@@ -149,5 +216,28 @@ mod tests {
 
         assert_eq!(command.get_envs().count(), 1);
         assert_eq!(Environment::NONE, Environment::default());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolve_finds_an_executable_on_the_environment_path() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (first, second, third) = (dir.path().join("first"), dir.path().join("second"), dir.path().join("third"));
+        std::fs::create_dir_all(first.join("tool")).unwrap();
+        std::fs::create_dir_all(&second).unwrap();
+        std::fs::create_dir_all(&third).unwrap();
+        std::fs::write(second.join("tool"), "#!/bin/sh\n").unwrap();
+        let runnable = third.join("tool");
+        std::fs::write(&runnable, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&runnable, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let path = std::env::join_paths([&first, &second, &third]).unwrap();
+        let environment = Environment::NONE.with("PATH", path);
+        assert_eq!(environment.resolve("tool"), runnable);
+        assert_eq!(environment.resolve("./tool"), PathBuf::from("./tool"));
+        assert_eq!(environment.resolve("missing"), PathBuf::from("missing"));
+        assert_eq!(Environment::NONE.without("PATH").resolve("git"), PathBuf::from("git"));
     }
 }

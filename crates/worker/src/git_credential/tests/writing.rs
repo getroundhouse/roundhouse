@@ -129,9 +129,10 @@ fn a_process_given_the_files_sends_githubs_ssh_addresses_over_https() {
         // Without the person's own config, which can send GitHub over SSH, as "What still goes round it" says.
         let mut environment = WholeEnvironment::for_a_test(state.path());
         environment.set("GIT_CONFIG_NOSYSTEM", "1");
-        let mut git = Command::new("git");
+        let given = files.environment(&environment.given());
+        let mut git = Command::new(given.resolve("git"));
         git.args(["ls-remote", "--get-url", remote]);
-        files.environment(&environment.given()).apply(&mut git);
+        given.apply(&mut git);
         String::from_utf8(git.output().unwrap().stdout).unwrap()
     };
 
