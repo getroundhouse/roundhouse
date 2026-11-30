@@ -26,15 +26,15 @@ pub(super) fn open(
     // Under /tmp because of the socket path limit.
     let dir = tempfile::Builder::new().prefix("gallery-").tempdir_in("/tmp").unwrap();
     let hub = hub_source(dir.path());
-    if let Some(world) = world {
+    let serving = world.map(|world| {
         std::fs::create_dir_all(&hub.paths.data_dir).unwrap();
         this_mac(&hub.paths.data_dir);
         let built = world();
         if !built.saved_hubs.is_empty() {
             write_saved_hubs(&hub.paths.data_dir, &built.saved_hubs);
         }
-        fake_hub::serve(&hub.paths.socket, built);
-    }
+        fake_hub::serve(&hub.paths.socket, built)
+    });
     let mut cx = HeadlessAppContext::with_platform(
         text_system.clone(),
         Arc::new(desktop::Assets),
@@ -57,11 +57,25 @@ pub(super) fn open(
     let (handle, view) =
         cx.update(|cx| desktop::open_main_window(hub, None, desktop::Opens::InItsUsualPlace, cx)).unwrap();
     let chat = ChatScroll::default();
-    let mut app = Driver { cx, handle, view, dir: dir.path().to_path_buf(), chat, hub: told };
+    let mut app = Driver { cx, handle, view, dir: dir.path().to_path_buf(), chat, hub: told, _serving: serving };
     if wide {
         app.widen();
     }
-    app.wait("the app to connect", |view, _| !matches!(view.linking(), Linking::Connecting));
+    app.wait("the app to finish connecting", |view, _| {
+        let linking = view.linking();
+        if world.is_none() {
+            return !matches!(linking, Linking::Connecting);
+        }
+        match linking {
+            Linking::Connecting => false,
+            Linking::Ready => true,
+            Linking::Failed(error) => panic!("the app could not connect to the fake hub: {error:?}"),
+            Linking::AcrossABreak(status) => {
+                panic!("the fake hub speaks incompatible protocol version {}", status.protocol_version)
+            }
+            Linking::Stopped(stopped) => panic!("the app found the fake hub stopped: {stopped:?}"),
+        }
+    });
     (dir, app)
 }
 

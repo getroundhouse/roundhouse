@@ -234,7 +234,7 @@ fn rows_scrolled_back_to_are_fetched_and_what_is_selected_is_copied() {
         text
     });
     let id = world.terminal(&workspace, SIZE, lines.as_bytes());
-    crate::fake_hub::serve(&socket, world);
+    let _serving = crate::fake_hub::serve(&socket, world);
     let client = Connection::connect(&socket, "test").unwrap();
     let open = OpenTerminal::start(Some(&client), &id);
     frame_when(&open, "the screen", |frame| text(frame)[0] == "line 77");

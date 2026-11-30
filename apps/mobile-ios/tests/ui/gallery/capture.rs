@@ -58,6 +58,7 @@ struct Phone {
     links: flume::Sender<String>,
     /// Whether the hub can still be reached, for a screen that loses it.
     reachable: Arc<AtomicBool>,
+    _serving: Option<fake_hub::Serving>,
     /// The screen's own directory, for its hub's socket, which goes with it.
     _dir: tempfile::TempDir,
 }
@@ -70,26 +71,29 @@ impl Phone {
         let vault = Arc::new(MemoryVault::default());
         let reachable = Arc::new(AtomicBool::new(true));
         let mut fails: fn(&RemoteHub) -> ClientError = unreachable;
-        match hub {
-            Hub::Unpaired => {}
+        let serving = match hub {
+            Hub::Unpaired => None,
             Hub::Holds(world) => {
-                fake_hub::serve(&socket, world());
                 vault.save(&paired()).unwrap();
+                Some(fake_hub::serve(&socket, world()))
             }
             Hub::NeverAnswers => {
                 stand_in_hub::listen(&socket, |_| stand_in_hub::Does::Nothing);
                 vault.save(&paired()).unwrap();
+                None
             }
             Hub::Older => {
                 reachable.store(false, Ordering::Relaxed);
                 fails = older;
                 vault.save(&paired()).unwrap();
+                None
             }
             Hub::Unreachable => {
                 reachable.store(false, Ordering::Relaxed);
                 vault.save(&paired()).unwrap();
+                None
             }
-        }
+        };
         let mut cx = HeadlessAppContext::with_platform(
             text_system.clone(),
             Arc::new(mobile::Assets),
@@ -118,7 +122,7 @@ impl Phone {
         let connect = connecting_to(socket, reachable.clone(), fails);
         let (handle, app) =
             cx.update(|cx| mobile::open_window_connecting(vault, opened, connect, options, cx)).unwrap();
-        let mut phone = Phone { cx, handle, app, links, reachable, _dir: dir };
+        let mut phone = Phone { cx, handle, app, links, reachable, _serving: serving, _dir: dir };
         if let Hub::Holds(_) = hub {
             phone.until("the app to connect", |phone| phone.cx.update(|cx| phone.app.read(cx).is_connected(cx)));
         }

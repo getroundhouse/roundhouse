@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use client_core::fake_hub::{self, World};
+use client_core::fake_hub::{self, Serving, World};
 use client_core::{Connection, RemoteHub};
 use gpui_kit::TestAppContext;
 use mobile::{MemoryVault, Vault as _};
@@ -14,6 +14,7 @@ use super::Phone;
 
 /// A directory of its own, with a fake hub listening there, which goes with it.
 pub(crate) struct FakeHub {
+    _serving: Serving,
     _dir: TempDir,
 }
 
@@ -24,14 +25,14 @@ impl<'a> Phone<'a> {
         // Under /tmp because of the socket path limit.
         let dir = tempfile::Builder::new().prefix("phone-fake-").tempdir_in("/tmp").unwrap();
         let socket = dir.path().join("hub.sock");
-        fake_hub::serve(&socket, world);
+        let serving = fake_hub::serve(&socket, world);
         let vault = Arc::new(MemoryVault::default());
         vault.save(&paired()).unwrap();
         let connect = move |_: &RemoteHub| Connection::connect(&socket, "roundhouse-ios");
         let phone = Phone::opening(cx, vault, |vault, opened, options, cx| {
             mobile::open_window_connecting(vault, opened, connect, options, cx)
         });
-        (FakeHub { _dir: dir }, phone)
+        (FakeHub { _serving: serving, _dir: dir }, phone)
     }
 }
 

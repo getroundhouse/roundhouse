@@ -1,9 +1,9 @@
 #![cfg(test)]
 
-use super::super::frame;
-use super::super::steps::{Screen, Step, Target};
-use super::{opening, scrollbar};
+use super::super::steps::{Step, Target};
+use super::scrollbar;
 use crate::support::{Cells, first_labelled_in, in_window, menu_item, sidebar_loaded};
+use client_core::fake_hub::Serving;
 use desktop::app::{AppView, HubSource};
 use desktop::pull_request::Lookup;
 use desktop::updates::{Kind, Problem};
@@ -11,43 +11,22 @@ use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AnyWindowHandle, App, ClipboardEntry, ClipboardItem, Entity, ExternalPaths, HeadlessAppContext, Image, ImageFormat,
-    InputEvent as _, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, PlatformTextSystem, point, px,
+    InputEvent as _, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, point, px,
 };
-use image::RgbaImage;
 use look::Region;
-use opening::open;
 use protocol::model::Seq;
 use scrollbar::ChatScroll;
-use spec_screens::Picture;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
 pub(super) const TIMEOUT: Duration = Duration::from_secs(20);
-/// How many pictures in a row have to match before a screen counts as finished drawing.
-const SAME_IN_A_ROW: usize = 3;
-const BETWEEN_PICTURES: Duration = Duration::from_millis(50);
 /// A tooltip, or the update card's details, shows once the pointer has rested on it for half a second.
 const LONGER_THAN_A_TOOLTIP_WAITS: Duration = Duration::from_secs(1);
 /// Somewhere to move the pointer that has no hover of its own: the version, at the bottom of the sidebar. It isn't
 /// drawn while what a check for updates says, or a problem updating, is in its place, so a screen with one can't
 /// [`Step::Open`] a line or [`Step::MoveAway`].
 const AWAY: &str = "version";
-
-/// Its picture, cut to its frame, and what's wrong with the frame, each said as what's wrong with the screen.
-pub(crate) fn take(screen: &Screen, text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Vec<String>) {
-    let (_dir, mut app) = open(screen.world, screen.frame.in_the_column(), text_system);
-    for step in screen.steps {
-        app.step(step);
-    }
-    let picture = app.settle();
-    let picture = app.without_the_chats_scrollbar(screen, picture);
-    let cropped = app.cx.update_window(app.handle, |_, window, cx| frame::crop(screen, window, &picture.image, cx));
-    let (image, problems) = cropped.unwrap();
-    app.close();
-    (Picture { image, ..picture }, problems)
-}
 
 pub(super) struct Driver {
     pub(super) cx: HeadlessAppContext,
@@ -58,6 +37,8 @@ pub(super) struct Driver {
     pub(super) chat: ChatScroll,
     /// The hub as the app was told of it, which shares with the app's own copy whether someone stopped it.
     pub(super) hub: HubSource,
+    /// Keeps the fake hub listening until the app's window has closed.
+    pub(super) _serving: Option<Serving>,
 }
 
 /// Whether the chat has every row it holds. It holds only the agent's own events, so how many there are isn't the
@@ -76,7 +57,14 @@ impl Driver {
         let view = self.view.clone();
         self.cx.update(|cx| {
             view.update(cx, |v, cx| {
-                let id = v.records().workspaces().iter().find(|w| w.name == name).map(|w| w.id.clone()).unwrap();
+                let id = v
+                    .records()
+                    .workspaces()
+                    .iter()
+                    .find(|w| w.name == name)
+                    .unwrap_or_else(|| panic!("workspace {name:?} is missing from the gallery hub's records"))
+                    .id
+                    .clone();
                 v.select(id, cx);
             });
         });
@@ -310,25 +298,6 @@ impl Driver {
         });
     }
 
-    /// Draws until [`SAME_IN_A_ROW`] pictures match, or the time's up.
-    pub(super) fn settle(&mut self) -> Picture {
-        let deadline = Instant::now() + TIMEOUT;
-        let (mut last, mut same) = (self.picture(), 1);
-        while same < SAME_IN_A_ROW && Instant::now() < deadline {
-            // What mustn't happen is the screen changing between pictures.
-            waiting::thread::for_what_mustnt_happen(BETWEEN_PICTURES);
-            let next = self.picture();
-            same = if next == last { same + 1 } else { 1 };
-            last = next;
-        }
-        Picture { image: last, settled: same >= SAME_IN_A_ROW }
-    }
-
-    pub(super) fn picture(&mut self) -> RgbaImage {
-        self.frame();
-        self.cx.capture_screenshot(self.handle).unwrap()
-    }
-
     pub(super) fn wait(&mut self, what: &str, mut done: impl FnMut(&AppView, &App) -> bool) {
         self.until(what, |d| {
             let view = d.view.clone();
@@ -354,11 +323,14 @@ impl Driver {
         self.until(shows, |d| d.cx.update_window(d.handle, |_, window, _| window.try_find(shows).is_some()).unwrap());
     }
 
-    pub(super) fn frame(&mut self) {
+    /// Draws a frame and returns when it began, before the wall clock can change what's drawn.
+    pub(super) fn frame(&mut self) -> Instant {
         self.cx.run_until_parked();
-        self.cx.update_window(self.handle, |_, window, cx| window.render_frame(cx)).unwrap();
-        self.cx.run_until_parked();
+        let began = Instant::now();
+        self.cx.update_window(self.handle, |_, window, cx| window.render_frame(cx)).expect("draw the gallery frame");
         self.note_where_the_chat_is();
+        self.cx.run_until_parked();
+        began
     }
 
     /// Before the hub goes, so the app doesn't see it go and try to reconnect.

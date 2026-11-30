@@ -57,7 +57,9 @@ pub(crate) fn record(
     }
     // What the steps opened shows as it ends, as on a screen, and only what happens in the clip moves.
     let first = app.settle();
-    assert!(first.settled, "the screen {} starts from never stopped changing", clip.name);
+    if let Some(problem) = first.problem {
+        panic!("at the start of {}: {problem}", clip.name);
+    }
     app.cx.update(|cx| cx.set_reduce_motion(false));
     film(&first.image, None);
     let mut recorder = Recorder {
