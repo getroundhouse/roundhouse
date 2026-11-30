@@ -1,0 +1,19 @@
+[package]
+name = "link"
+description = "One end of a link between two processes, such as a hub and a worker: typed requests that arrive once or fail with their connection, what's said in order, and the connections that come and go under it."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+delivery.workspace = true
+parking_lot.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

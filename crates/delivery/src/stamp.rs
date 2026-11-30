@@ -37,7 +37,8 @@ impl Number {
 /// Which life of an outbox a number is from. An outbox made again from a record of what it kept carries on in the
 /// numbering it had, and one that starts with nothing has another, since its numbers start again and would otherwise
 /// be taken for the earlier ones. Whoever makes the outbox chooses it, and only has to choose one it hasn't used with
-/// the same other end before, as a time or a count that's kept does.
+/// the same other end before, as a time or a count that's kept does. Given one it had before, the other end takes the
+/// new life's messages for ones it has had, and drops them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Numbering(u64);
 

@@ -228,8 +228,7 @@ impl World {
                 self.never.insert(message.id);
             }
             Withdrawn::MaybeTaken(message) => self.give_up_on(message),
-            // The receiver has it, so it's handled and answered all the same.
-            Withdrawn::NotKept => {}
+            Withdrawn::NotKept => unreachable!("it wasn't finished with a moment ago"),
         }
     }
 

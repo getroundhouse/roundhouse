@@ -50,7 +50,7 @@ fn what_the_other_end_has_is_finished_with_unless_it_asks_for_an_answer() {
     outbox.connected(Some(stamp(2)));
 
     assert_eq!(unsettled(&outbox), [(2, "asked", Until::Answered), (3, "told later", Until::Taken)]);
-    assert_eq!(written(&mut outbox), [(3, "told later")], "what waits for its answer isn't written again");
+    assert_eq!(written(&mut outbox), [(2, "asked"), (3, "told later")], "what waits for its answer is asked again");
     assert_eq!(outbox.numbered(), Number::new(3));
 }
 
@@ -117,12 +117,11 @@ fn withdrawing_a_message_says_whether_the_other_end_can_have_it() {
     let withdrawn = [taken, written_only, unsent, unsent, earlier_numberings(2)].map(|stamp| outbox.withdraw(stamp));
 
     let [taken_was, written_only_was, unsent_was, again, another_outboxes] = withdrawn;
-    assert_eq!(taken_was, Withdrawn::NotKept);
-    assert_eq!((written_only_was, unsent_was), (Withdrawn::MaybeTaken("written"), Withdrawn::Unsent("unsent")));
+    assert_eq!((taken_was, written_only_was), (Withdrawn::MaybeTaken("taken"), Withdrawn::MaybeTaken("written")));
+    assert_eq!(unsent_was, Withdrawn::Unsent("unsent"));
     assert_eq!((again, another_outboxes), (Withdrawn::NotKept, Withdrawn::NotKept));
-    assert!(written(&mut outbox).is_empty(), "and neither is written again");
-    assert_eq!(outbox.answered(written_only), None, "nor is its answer waited for");
-    assert_eq!(outbox.answered(taken), Some("taken"), "what the other end has still waits for its answer");
+    assert!(written(&mut outbox).is_empty(), "and none is written again");
+    assert_eq!((outbox.answered(taken), outbox.answered(written_only)), (None, None), "nor is an answer waited for");
 }
 
 #[test]

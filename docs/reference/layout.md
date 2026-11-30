@@ -74,6 +74,7 @@ crates/
   providers/       The trait a provider implements, and the local provider
   dialing/         The iroh endpoints a worker dials its hub with, and the hub admits it on
   delivery/        Getting each message to the other end of a connection that can drop, once
+  link/            One end of a link between two processes: typed requests, and the connections that come and go under it
   process/         Starting, signalling and recording processes
   private-files/   Files and sockets only their user can open
   client-core/     A client's connection, its copy of each hub's state, and what an app keeps on its device
