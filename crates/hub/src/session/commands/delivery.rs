@@ -46,6 +46,18 @@ pub(in super::super) enum Outgoing {
     Flush(tokio::sync::oneshot::Sender<()>),
 }
 
+/// What became of something the agent was to be handed.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Handed {
+    /// The agent's run was given it, or the log says why it never will be.
+    Settled,
+    /// The worker's connection ended with it on its way, so only the worker can say whether its agent has it. It stays
+    /// in the line, as handed over, and nothing says it was dropped: once the worker dials back, taking up the line
+    /// hands it over again unless the worker says the agent holds it, as [`LiveSession::take_up_line`] says. One
+    /// whose worker comes back without the agent, or never does, is dropped then, as whatever the agent was handed is.
+    LeftForItsWorker,
+}
+
 pub(crate) async fn run_delivery(session: Arc<LiveSession>, mut outgoing: mpsc::UnboundedReceiver<Outgoing>) {
     loop {
         let next = tokio::select! {
@@ -146,8 +158,19 @@ impl LiveSession {
                     continue;
                 }
             };
-            self.deliver(&hub, seq, asking).await;
+            if self.deliver(&hub, seq, asking).await == Handed::LeftForItsWorker {
+                // The rest follow it, in order, once the worker is back and the line is taken up.
+                return;
+            }
         }
+    }
+
+    /// Whether what failed to reach the agent is left for its worker to say, which is when the worker's connection has
+    /// ended, as the hub says before the calls on it fail, and the worker is one that says what it holds of its
+    /// agents' lines. One that doesn't can't be asked, so what was on its way to it is recorded as dropped, as
+    /// [`LiveSession::hand_over_line`] records what's sent while it's away.
+    pub(super) fn left_for_its_worker(&self, hub: &Hub) -> bool {
+        hub.is_disconnected(&self.workspace_id) && hub.disconnected.says_what_it_holds(&self.workspace_id) == Some(true)
     }
 
     /// The oldest of the line up to `through` that the agent hasn't been handed, if any.
