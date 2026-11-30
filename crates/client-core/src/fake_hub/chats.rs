@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use protocol::capability::output::TodoList;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{ApprovalChange, EventBody, SessionEvent};
 use protocol::fixtures::observed;
@@ -156,6 +157,11 @@ impl World {
         };
         self.observe(observed::cache(id.clone(), ConversationCache::worked_out(held, Some(&context))));
         self.observe(observed::context(id.clone(), context));
+    }
+
+    /// Has the chat's agent report its current steps, as the hub keeps them in `SessionTodos`.
+    pub fn say_todos(&mut self, id: &SessionId, todos: TodoList) {
+        self.observe(observed::todos(id.clone(), todos));
     }
 
     /// How full the chat's agent's context is, as it last said.

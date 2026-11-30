@@ -17,9 +17,6 @@ use protocol::short_text::one_line;
 use super::Editing;
 use crate::workspace_pane::WorkspacePane;
 
-/// About five prompts of a line each.
-const QUEUE_MOST_HEIGHT: f32 = 200.;
-
 /// Room for a file's usual name, so a long one doesn't crowd out the prompt's text.
 const CARRIED_MOST_WIDTH: f32 = 180.;
 
@@ -47,18 +44,12 @@ impl WorkspacePane {
             .chain(pending.iter().map(|prompt| (prompt, Row::Pending)))
             .map(|(prompt, row)| self.queued_row(prompt, row, cx))
             .collect();
-        let colors = look::colors(cx);
-        let (border, muted) = (colors.edge, colors.text_muted);
+        let muted = look::colors(cx).text_muted;
         let heading = if session.queue_held { "Queued, waiting since the agent stopped" } else { "Queued" };
         Some(
             v_flex()
                 .region(Region::Queue)
-                .mx(look::Space::Medium)
-                .corners_top(look::Corner::Card)
-                .border(look::EDGE)
-                .border_b_0()
-                .border_color(border)
-                .bg(colors.pane)
+                .w_full()
                 .child(
                     div()
                         .px(look::Space::Medium)
@@ -72,7 +63,7 @@ impl WorkspacePane {
                 .child(
                     div()
                         .id("queue-rows")
-                        .max_h(px(QUEUE_MOST_HEIGHT))
+                        .max_h(px(client_ui::TRAY_ROWS_MOST_HEIGHT))
                         .overflow_y_scroll()
                         .p(look::Space::XSmall)
                         .children(rows),

@@ -20,6 +20,11 @@ enum Drawn {
     Ring(TaskRing),
     /// Room for a mark that moves, which is painted over the view rather than in it.
     Room(Moving),
+    /// A steps tray with an in-progress step, open or closed, while the agent is or isn't working.
+    Steps {
+        open: bool,
+        working: bool,
+    },
 }
 
 struct Marks {
@@ -36,6 +41,20 @@ impl Render for Marks {
                 Drawn::Mark(signal) => look::mark(signal, Work::Open, look::Size::Row, cx).into_any_element(),
                 Drawn::Ring(ring) => look::task_ring(ring, cx).into_any_element(),
                 Drawn::Room(mark) => moving.room(mark).into_any_element(),
+                Drawn::Steps { open, working } => {
+                    let todos = protocol::capability::output::TodoList {
+                        items: vec![protocol::capability::output::Todo {
+                            id: None,
+                            text: "Run tests".into(),
+                            status: protocol::capability::output::TodoStatus::InProgress,
+                            doing: None,
+                            priority: None,
+                            after: Vec::new(),
+                        }],
+                        note: None,
+                    };
+                    client_ui::steps_tray(&todos, open, working, |_, _| {}, cx).unwrap()
+                }
             }
         };
         div().relative().child(h_flex().children(self.drawn.iter().map(element))).child(self.moving.over())
@@ -120,4 +139,12 @@ fn a_moving_mark_painted_over_its_view_asks_for_the_next_frame_and_a_still_one_d
     let still = [Moving::ChatMark(Signal::Idle), Moving::TaskRing(TaskRing::Watching)];
     assert_eq!(frames_for(rooms(&still), Motion::Allowed), 0);
     assert_eq!(frames_for(Vec::new(), Motion::Allowed), 0, "with no room left, nothing is painted over");
+}
+
+#[test]
+fn steps_tray_only_asks_for_frames_while_the_agent_is_working() {
+    assert!(frames_for(vec![Drawn::Steps { open: false, working: true }], Motion::Allowed) > 0);
+    assert!(frames_for(vec![Drawn::Steps { open: true, working: true }], Motion::Allowed) > 0);
+    assert_eq!(frames_for(vec![Drawn::Steps { open: false, working: false }], Motion::Allowed), 0);
+    assert_eq!(frames_for(vec![Drawn::Steps { open: true, working: false }], Motion::Allowed), 0);
 }

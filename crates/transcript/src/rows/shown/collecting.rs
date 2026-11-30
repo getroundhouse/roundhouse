@@ -178,9 +178,10 @@ fn of_block(block: &ContentBlock, drawing: &BlockAround, gather: &mut Gather) {
             gather.written(key, Part::Thinking, text);
         }),
         ContentBlock::Call { .. } => {
-            // One that asks the person something is drawn from its approval, which has everything that was asked.
-            // One that made a proposal is drawn as a line that doesn't open, and its proposal is read in its tab.
-            let recorded = Recorded::of(block).filter(|call| !call.asks_the_person() && drawing.proposal.is_none());
+            // One that asks the person something is drawn from its approval, todo updates show in the steps tray, and
+            // one that made a proposal is drawn as a line that doesn't open, whose proposal is read in its tab.
+            let recorded = Recorded::of(block)
+                .filter(|call| !call.asks_the_person() && !call.updates_todos() && drawing.proposal.is_none());
             if let Some(recorded) = recorded {
                 tools::shown(key, recorded, drawing, gather);
             }

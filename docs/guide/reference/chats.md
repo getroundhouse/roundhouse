@@ -87,5 +87,5 @@ An agent says which servers it has as it starts on a turn, so until then the CLI
 - [Questions and approvals](chats/questions-and-approvals.md): what an agent asks, and how to answer.
 - [Models and plan mode](chats/models-and-plan-mode.md): which model, how hard it thinks, and whether it asks first.
 - [Context, compacting and the cache](chats/context-compacting-and-the-cache.md): what fills up, and what it costs.
-- [What a chat shows](chats/what-a-chat-shows.md): tool calls, thinking, subagents and work in the background.
+- [What a chat shows](chats/what-a-chat-shows.md): tool calls, thinking, steps, subagents and work in the background.
 - [Finding, tabs and closing](chats/finding-tabs-and-closing.md): the outline, Find, titles, tabs, and reopening a closed chat.

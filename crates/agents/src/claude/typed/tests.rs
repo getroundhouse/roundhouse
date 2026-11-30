@@ -151,31 +151,6 @@ fn each_of_the_cli_s_other_tools_is_the_call_it_makes() {
             }),
         ),
         (
-            "TodoWrite",
-            json!({"todos": [{"content": "Test", "status": "in_progress", "activeForm": "Testing"}, {"content": "Ship", "status": "completed"}]}),
-            Call::Todos(TodoList {
-                items: vec![
-                    Todo {
-                        id: None,
-                        text: "Test".into(),
-                        status: TodoStatus::InProgress,
-                        doing: Some("Testing".into()),
-                        priority: None,
-                        after: Vec::new(),
-                    },
-                    Todo {
-                        id: None,
-                        text: "Ship".into(),
-                        status: TodoStatus::Done,
-                        doing: None,
-                        priority: None,
-                        after: Vec::new(),
-                    },
-                ],
-                note: None,
-            }),
-        ),
-        (
             "Skill",
             json!({"skill": "review", "args": "low"}),
             Call::Skill(UseSkill { name: "review".into(), arguments: Some("low".into()) }),
@@ -196,6 +171,37 @@ fn each_of_the_cli_s_other_tools_is_the_call_it_makes() {
 }
 
 #[test]
+fn task_tools_are_typed_as_todos() {
+    let todo = |id: Option<&str>, text: &str, status, doing: Option<&str>, after: Vec<&str>| {
+        Call::Todos(TodoList {
+            items: vec![Todo {
+                id: id.map(Into::into),
+                text: text.into(),
+                status,
+                doing: doing.map(Into::into),
+                priority: None,
+                after: after.into_iter().map(Into::into).collect(),
+            }],
+            note: None,
+        })
+    };
+    makes([
+        (
+            "TaskCreate",
+            json!({"subject": "Test", "activeForm": "Testing"}),
+            todo(None, "Test", TodoStatus::Pending, Some("Testing"), vec![]),
+        ),
+        (
+            "TaskUpdate",
+            json!({"taskId": "1", "subject": "Ship", "status": "completed", "addBlockedBy": ["0"]}),
+            todo(Some("1"), "Ship", TodoStatus::Done, None, vec!["0"]),
+        ),
+        ("TaskList", json!({}), Call::Todos(TodoList { items: Vec::new(), note: None })),
+        ("TaskGet", json!({"taskId": "1"}), todo(Some("1"), "", TodoStatus::Unknown, None, vec![])),
+    ]);
+}
+
+#[test]
 fn any_other_tool_and_any_input_its_kind_doesnt_take_are_told_as_they_are() {
     let other = |tool: &str, input: Value| Call::Other { tool: tool.into(), input };
 
@@ -205,6 +211,9 @@ fn any_other_tool_and_any_input_its_kind_doesnt_take_are_told_as_they_are() {
     );
     assert_eq!(call("mcp__odd", &json!({})), other("mcp__odd", json!({})));
     assert_eq!(call("ToolSearch", &json!({"query": "x"})), other("ToolSearch", json!({"query": "x"})));
+    assert_eq!(call("TodoWrite", &json!({"todos": []})), other("TodoWrite", json!({"todos": []})));
+    assert_eq!(call("TaskCreate", &json!({})), other("TaskCreate", json!({})));
+    assert_eq!(call("TaskUpdate", &json!({})), other("TaskUpdate", json!({})));
     assert_eq!(call("Bash", &json!({"cmd": "ls"})), other("Bash", json!({"cmd": "ls"})), "a command it doesn't name");
     assert_eq!(call("Edit", &json!({"file_path": "a"})), other("Edit", json!({"file_path": "a"})));
 }

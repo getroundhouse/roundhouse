@@ -93,38 +93,61 @@ async fn a_report_its_run_doesnt_claim_is_dropped() {
     assert_eq!(reported(3).await, Some(3), "a run that claims it");
 }
 
-/// The newest to-do list the run reports is kept as the session's observation, and moves nothing of the session's
-/// record.
-#[tokio::test]
-async fn the_agents_to_do_list_is_kept_as_an_observation_and_moves_nothing_of_the_sessions_record() {
-    use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker};
-    use protocol::capability::output::{Todo, TodoList, TodoStatus};
-    use protocol::capability::{Capabilities, Claimed, Report};
-    use protocol::model::{Observation, RunCapabilities};
+fn todo_item(text: &str, status: protocol::capability::output::TodoStatus) -> protocol::capability::output::Todo {
+    protocol::capability::output::Todo {
+        id: None,
+        text: text.into(),
+        status,
+        doing: None,
+        priority: None,
+        after: Vec::new(),
+    }
+}
 
-    let dir = tempfile::tempdir().unwrap();
-    let hub = hub_in(dir.path());
+fn todos_session(
+    dir: &std::path::Path,
+) -> (std::sync::Arc<crate::hub::Hub>, std::sync::Arc<crate::session::LiveSession>, RunId) {
+    use crate::hub::tests::{carried_on, hub_in, stand_in_worker};
+    use protocol::capability::{Capabilities, Claimed};
+    use protocol::model::RunCapabilities;
+
+    let hub = hub_in(dir);
     let link = stand_in_worker(&hub);
     let run = RunId::new(2);
     let live = carried_on(&hub, &link, run);
     let mut claims = Capabilities::default();
     claims.output.todos = Some(Claimed {});
     live.state.lock().capabilities = Some(RunCapabilities::new(run, claims));
-    let todos = |status| {
-        let todo = Todo { id: None, text: "Write it".into(), status, doing: None, priority: None, after: Vec::new() };
-        TodoList { items: vec![todo], note: Some("One step".into()) }
-    };
+    (hub, live, run)
+}
+
+async fn kept_todos(
+    hub: &crate::hub::Hub,
+    live: &crate::session::LiveSession,
+) -> Option<protocol::capability::output::TodoList> {
+    hub.session_records(live.id.clone()).await.unwrap().observations.into_iter().find_map(|observation| {
+        let protocol::model::Observation::SessionTodos { todos, .. } = observation else { return None };
+        known(todos)
+    })
+}
+
+/// The newest to-do list the run reports is kept as the session's observation, and moves nothing of the session's
+/// record.
+#[tokio::test]
+async fn the_agents_to_do_list_is_kept_as_an_observation_and_moves_nothing_of_the_sessions_record() {
+    use crate::hub::tests::flushed;
+    use protocol::capability::Report;
+    use protocol::capability::output::{TodoList, TodoStatus};
+
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, live, run) = todos_session(dir.path());
+    let todos = |status| TodoList { items: vec![todo_item("Write it", status)], note: Some("One step".into()) };
     let recorded = async |said: TodoList| {
         live.send_item(Item::Report { run, report: Report::Todos(said), seq: None }).await;
         flushed(&live).await;
         let id = live.id.clone();
         let session = hub.blocking(move |store| store.get_session(&id)).await.unwrap().session;
-        let listed = hub.session_records(live.id.clone()).await.unwrap().observations;
-        let kept = listed.into_iter().find_map(|observation| {
-            let Observation::SessionTodos { todos, .. } = observation else { return None };
-            known(todos)
-        });
-        (kept, session.rev)
+        (kept_todos(&hub, &live).await, session.rev)
     };
 
     let (kept, first) = recorded(todos(TodoStatus::InProgress)).await;
@@ -133,6 +156,42 @@ async fn the_agents_to_do_list_is_kept_as_an_observation_and_moves_nothing_of_th
     let (kept, done) = recorded(todos(TodoStatus::Done)).await;
     assert_eq!(kept, Some(todos(TodoStatus::Done)));
     assert_eq!(done, first, "nor a change");
+}
+
+/// Finished steps clear once the next prompt is recorded, while unfinished steps stay across a steering prompt.
+#[tokio::test]
+async fn finished_todos_clear_on_the_next_prompt_while_unfinished_ones_stay() {
+    use crate::hub::tests::flushed;
+    use protocol::capability::Report;
+    use protocol::capability::output::{TodoList, TodoStatus};
+    use protocol::prompt::{Prompt, PromptFrom};
+
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, live, run) = todos_session(dir.path());
+    let send_prompt = async |text: &str| {
+        let body = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new(text), from: PromptFrom::Person };
+        live.record(crate::session::Origin::Hub, body, None).await.unwrap();
+    };
+
+    let active = TodoList {
+        items: vec![todo_item("First", TodoStatus::Done), todo_item("Second", TodoStatus::InProgress)],
+        note: None,
+    };
+    live.send_item(Item::Report { run, report: Report::Todos(active.clone()), seq: None }).await;
+    flushed(&live).await;
+    send_prompt("Keep going").await;
+    assert_eq!(kept_todos(&hub, &live).await, Some(active), "unfinished steps stay when steering");
+
+    let finished = TodoList {
+        items: vec![todo_item("First", TodoStatus::Done), todo_item("Second", TodoStatus::Cancelled)],
+        note: None,
+    };
+    live.send_item(Item::Report { run, report: Report::Todos(finished.clone()), seq: None }).await;
+    flushed(&live).await;
+    assert_eq!(kept_todos(&hub, &live).await, Some(finished), "finished steps stay until the next prompt");
+
+    send_prompt("Start the next thing").await;
+    assert_eq!(kept_todos(&hub, &live).await, None, "finished steps clear on the next prompt");
 }
 
 /// The mode the current run says it's in changes the session's record in the transaction that records the event, and

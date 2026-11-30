@@ -12,6 +12,7 @@ use gpui_kit::{
     div,
 };
 use look::{ButtonKind, Lined as _, Space};
+use protocol::capability::output::TodoList;
 use protocol::client::sessions::SessionEnsure;
 use protocol::model::{Session, SessionId, Workspace, WorkspaceId};
 use transcript::{Transcript, TranscriptEvent};
@@ -72,6 +73,8 @@ pub(crate) struct ChatView {
 pub(super) struct Shown {
     pub(super) session: Session,
     pub(super) transcript: Entity<Transcript>,
+    pub(super) todos: Option<TodoList>,
+    pub(super) steps: client_ui::StepsTrayState,
     _events: Subscription,
 }
 
@@ -143,6 +146,7 @@ impl ChatView {
             }
             shown.transcript.update(cx, |transcript, cx| transcript.records_changed(records, cx));
         }
+        self.sync_steps(records, cx);
         self.take_draft_from_elsewhere(cx);
         self.read_showing(cx);
         self.follow_models(false, cx);
@@ -234,7 +238,10 @@ impl ChatView {
             transcript
         });
         let events = cx.subscribe(&transcript, |chat, _, event: &TranscriptEvent, cx| chat.heard(event, cx));
-        self.shown = Some(Shown { session, transcript, _events: events });
+        let todos = records.todos(&session).filter(|list| !list.items.is_empty()).cloned();
+        let mut steps = client_ui::StepsTrayState::default();
+        steps.sync(todos.as_ref());
+        self.shown = Some(Shown { session, transcript, todos, steps, _events: events });
         if keep_typed {
             self.keep_typed(true, cx);
         }
@@ -291,7 +298,8 @@ impl ChatView {
     fn composer_row(&self, bottom: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
         let row = div().w_full().flex_none().px(Space::Medium).pt(Space::Small).pb(bottom + Space::Small.size());
         if let Some(question) = self.shown.as_ref().and_then(|shown| shown.transcript.read(cx).question().cloned()) {
-            return row.child(question);
+            let has_steps = self.shown.as_ref().is_some_and(|shown| shown.todos.is_some());
+            return row.when(has_steps, |r| r.line_over(cx)).child(question);
         }
         let actions = self.actions(cx);
         let settings = self.settings_row(cx);
@@ -365,6 +373,7 @@ impl Render for ChatView {
             )
             .when_some(self.error.clone(), |d, error| d.child(chrome::error(error)))
             .child(body)
+            .children(self.steps_tray(cx))
             .child(self.composer_row(crate::safe_area::insets(window, cx).effective().bottom, cx))
             .into_any_element()
     }

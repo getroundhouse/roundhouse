@@ -178,7 +178,10 @@ impl WorkspacePane {
             TranscriptEvent::GoToWorkspace { workspace } => cx.emit(PaneEvent::GoToWorkspace(workspace.clone())),
             TranscriptEvent::FindClosed => this.with_window(cx, |t, window, cx| t.focus_showing(window, cx)),
         });
-        self.chats.entry(session.id).or_default().transcript = Some((view.clone(), events));
+        let todos = records.todos(&session).cloned();
+        let chat_entry = self.chats.entry(session.id).or_default();
+        chat_entry.transcript = Some((view.clone(), events));
+        chat_entry.steps.sync(todos.as_ref());
         // The records go in only once the pane follows the transcript, since GPUI starts a subscription after what was
         // emitted before it, and a chat whose log the client holds already asks its question as it takes them.
         view.update(cx, |transcript, cx| transcript.records_changed(&records, cx));

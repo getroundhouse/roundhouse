@@ -12,6 +12,16 @@ Rest the pointer on a prompt for a button at its left that copies what it says.
 
 ![The agent partway through writing a reply](../../../spec/screens/streaming.png)
 
+## Steps
+
+When an agent reports a step checklist for its task, it sits in a collapsible tray directly above the composer (above any queued prompts) instead of repeating snapshots in the transcript.
+
+- **Collapsed by default** to the step currently in progress and a progress count, such as `2 / 4`.
+- **Click the tray to open every step** in order — done, in progress, pending, or skipped — along with any brief note from the agent. Long lists scroll inside the tray without crowding the chat.
+- **Once every step is done or skipped,** the tray collapses to a quiet summary until you send the next prompt.
+
+![The steps tray expanded above the composer](../../../spec/screens/steps-expanded.png)
+
 ## A finished turn
 
 A finished turn ends with how long it took and when, such as `1m, 48s · 2:15 PM`, and a button that copies the agent's final message.

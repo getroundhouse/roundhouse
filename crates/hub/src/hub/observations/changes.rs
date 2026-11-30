@@ -119,6 +119,20 @@ impl Hub {
         self.change_observation::<K>(of, |_| Change::Gone).await
     }
 
+    /// Forgets the observation of `of` when its current value satisfies `gone`, checked under the lock every change
+    /// takes so a concurrent update can't be wiped out by a stale read.
+    pub(crate) async fn observation_gone_if<K: Kind>(
+        &self,
+        of: K::Of,
+        gone: impl FnOnce(&K::Value) -> bool,
+    ) -> Keeping {
+        let _changing = self.observations.changing.lock().await;
+        if !self.observations.value_of::<K>(&of).as_ref().is_some_and(gone) {
+            return Ok(()).into();
+        }
+        self.changed_observation_held::<K>(of, |_| Change::Gone).await.into()
+    }
+
     /// Forgets each observation of kind `K` that `gone` picks out, and tells clients, as [`Hub::observation_gone`] does
     /// of each, under the lock every change takes from before it picks them out. So a read kept while it was still
     /// wanted, as [`Hub::observation_read_while`] says, is forgotten, where the caller stopped wanting it first, and one
