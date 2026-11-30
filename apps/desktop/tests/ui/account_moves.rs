@@ -24,7 +24,8 @@ fn under_work<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, Account
     ui.input("say:hello");
     ui.press("enter");
     ui.wait_idle_with("the turn to finish", |text| text.contains("hello"));
-    ui.wait("the limits' bars", |ui| ui.has("usage"));
+    // The context observation can arrive after the bars. Its ring takes their old place beside Send.
+    ui.wait("the limits' bars and the context ring", |ui| ui.has("usage") && ui.has("context"));
     (ui, work, personal)
 }
 
