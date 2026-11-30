@@ -10,7 +10,7 @@ use protocol::terminal::{KeyPress, TerminalSize, TerminalUpdate, Typed};
 use super::asking::{self, Waiting};
 use super::given::{Given, Queue};
 use super::window::{Ask, Pointer, Replied, SelectBy, Window};
-use crate::client::follow::{Carried, Following, Source};
+use crate::client::follow::{Carried, Following, Reach, Source};
 use crate::client::{ClientError, Connection, FollowError, Result, Subscription, SubscriptionItem};
 use crate::drawn::{Frame, Rgb};
 use protocol::client::subscriptions::Follow;
@@ -54,9 +54,16 @@ impl OpenTerminal {
     /// As [`OpenTerminal::start`], letting it go once it hasn't been shown for `after`.
     pub(super) fn letting_go_after(connection: Option<&Connection>, id: &TerminalId, after: Duration) -> Self {
         let (waiting, replies) = flume::unbounded();
-        let source =
-            TerminalSource { id: id.clone(), window: Window::new(), waiting, copies: Vec::new(), let_go_after: after };
-        let follow = Following::start(connection, Held::default(), move || source);
+        let unstarted = Following::unstarted(Held::default());
+        let source = TerminalSource {
+            id: id.clone(),
+            window: Window::new(),
+            follow: unstarted.reach(),
+            waiting,
+            copies: Vec::new(),
+            let_go_after: after,
+        };
+        let follow = unstarted.start(connection, move || source);
         asking::start(id.clone(), replies, follow.giver());
         Self { id: id.clone(), follow }
     }
@@ -202,6 +209,7 @@ impl OpenTerminal {
 struct TerminalSource {
     id: TerminalId,
     window: Window,
+    follow: Reach<Held>,
     /// The replies to wait for, on the thread that waits for them.
     waiting: flume::Sender<Waiting>,
     /// Where to send what's selected, asked while it was still to be settled, once it is.
@@ -272,9 +280,13 @@ impl TerminalSource {
     fn settle(&mut self, connection: Option<&Connection>, held: &Mutex<Held>) -> bool {
         // Under one lock, so a view that gives something, then takes a frame, as it gives its colours, gets one with
         // what it gave in.
-        let (given, wanted) = {
+        let (given, wanted, connection) = {
             let mut held = held.lock();
-            (held.given.take(), held.wanted)
+            let given = held.given.take();
+            // A wake or picture can reach here on the old connection after a handoff has been queued. Check after
+            // taking the input, before releasing the lock, so input queued at the handoff is processed offline.
+            let connection = connection.filter(|_| !self.follow.reconnect_pending());
+            (given, held.wanted, connection)
         };
         for given in given {
             let asks = self.answer(connection, given);

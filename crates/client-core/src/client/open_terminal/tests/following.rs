@@ -2,6 +2,7 @@
 
 use std::fmt::Write as _;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use super::super::following::*;
@@ -106,17 +107,16 @@ fn an_open_terminal_keeps_what_it_shows_for_a_view_to_draw() {
     until_ended(&open);
 }
 
-/// As after the hub restarts: it starts again from a picture of what the terminal shows, on the new connection, and
-/// what's typed
-/// goes there. What's typed as the new connection comes, before the thread has heard the last go, which here it never
-/// does, goes to neither, as typing over a connection that's going doesn't.
+/// A terminal starts again from a picture on the new connection. It drops input queued at the handoff, even while
+/// the old connection is open, and sends input after the handoff on the new connection.
 #[test]
 fn a_terminal_carries_on_on_a_new_connection() {
     let dir = tempfile::tempdir().unwrap();
     let (first, second) = (dir.path().join("first.sock"), dir.path().join("second.sock"));
     let first_asked = start_hub(&first, false, |_| Some(showing(&[b"before"])));
     let second_asked = start_hub(&second, false, |_| Some(showing(&[b"after"])));
-    let open = OpenTerminal::start(Some(&Connection::connect(&first, "test").unwrap()), &"t".into());
+    let client = Connection::connect(&first, "test").unwrap();
+    let open = OpenTerminal::start(Some(&client), &"t".into());
     frame_when(&open, "the first screen", |frame| text(frame)[0] == "before");
 
     let next = Connection::connect(&second, "test").unwrap();
@@ -127,9 +127,44 @@ fn a_terminal_carries_on_on_a_new_connection() {
     frame_when(&open, "the second screen", |frame| text(frame)[0] == "after");
     open.key(key('x'));
 
+    let on_the_first = asked_until(&first_asked, "stopping the old watch", stops);
     assert!(watches(&second_asked.recv_timeout(WAIT).unwrap()));
     assert_eq!(second_asked.recv_timeout(WAIT).unwrap(), typed('x'), "not what was typed as it came");
-    assert!(first_asked.try_iter().all(|asked| !matches!(asked, ClientRequest::TerminalTyped(_))));
+    assert!(on_the_first.iter().all(|asked| !matches!(asked, ClientRequest::TerminalTyped(_))), "{on_the_first:?}");
+}
+
+/// An old picture already being applied when a new connection comes also drops input queued at the handoff.
+#[test]
+fn an_old_picture_does_not_send_input_queued_at_the_handoff() {
+    let dir = tempfile::tempdir().unwrap();
+    let (first, second) = (dir.path().join("first.sock"), dir.path().join("second.sock"));
+    let ((watched, watch), (answer, answering)) = (flume::bounded(1), flume::bounded(1));
+    let first_asked = start_hub(&first, false, move |_| {
+        watched.send(()).unwrap();
+        answering.recv_timeout(WAIT).unwrap();
+        let history = "line\r\n".repeat(usize::from(SIZE.rows));
+        Some(showing(&[history.as_bytes()]))
+    });
+    let _second_asked = start_hub(&second, false, |_| Some(showing(&[b"after"])));
+    let client = Connection::connect(&first, "test").unwrap();
+    let next = Connection::connect(&second, "test").unwrap();
+    let open = OpenTerminal::start(Some(&client), &"t".into());
+    watch.recv_timeout(WAIT).unwrap();
+
+    // Hold the picture's request for history in the writer. Applying the picture takes the input queue after that.
+    let writer = client.inner.writer.lock();
+    let next_id = client.inner.next_id.load(Ordering::Relaxed);
+    answer.send(()).unwrap();
+    waiting::thread::until(WAIT, "the view never asked for history", || {
+        client.inner.next_id.load(Ordering::Relaxed) != next_id
+    });
+    open.key(key('w'));
+    open.follow.reconnect(&next);
+    drop(writer);
+
+    frame_when(&open, "the second screen", |frame| text(frame)[0] == "after");
+    let on_the_first = asked_until(&first_asked, "stopping the old watch", stops);
+    assert!(on_the_first.iter().all(|asked| !matches!(asked, ClientRequest::TerminalTyped(_))), "{on_the_first:?}");
 }
 
 /// The view scrolls through the rows it holds with no connection, but what's typed then is dropped, rather than sent

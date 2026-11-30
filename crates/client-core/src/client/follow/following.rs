@@ -94,6 +94,11 @@ impl<H> Clone for Reach<H> {
 }
 
 impl<H> Reach<H> {
+    /// Whether a new connection has been handed over and the following thread hasn't taken it yet.
+    pub(in crate::client) fn reconnect_pending(&self) -> bool {
+        self.0.upgrade().is_some_and(|shared| shared.reconnect.lock().is_some())
+    }
+
     /// Changes what's held, telling readers when `change` says it changed it. Returns false, changing nothing, once
     /// every handle on it and its thread have gone.
     pub(in crate::client) fn change(&self, change: impl FnOnce(&mut H) -> bool) -> bool {
