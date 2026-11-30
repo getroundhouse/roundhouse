@@ -32,14 +32,14 @@ pub(super) enum IdleOwnTurn {
     Active,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct FinishedWakeup {
     outcome: TurnOutcome,
-    expects_text: bool,
+    expected_text: Option<String>,
     since: Instant,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 enum Phase {
     #[default]
     Idle,
@@ -56,6 +56,12 @@ struct TranscriptWatch {
 impl TranscriptWatch {
     fn new(offset: u64) -> Self {
         Self { offset, phase: Phase::Idle }
+    }
+
+    fn note_active_idle(&mut self) {
+        if self.phase == Phase::Idle {
+            self.phase = Phase::Waking;
+        }
     }
 
     fn feed_bytes(&mut self, bytes: &[u8], now: Instant) {
@@ -88,12 +94,17 @@ impl TranscriptWatch {
         match kind {
             "ERROR_MESSAGE" => {
                 self.phase =
-                    Phase::Finished(FinishedWakeup { outcome: TurnOutcome::Error, expects_text: false, since: now });
+                    Phase::Finished(FinishedWakeup { outcome: TurnOutcome::Error, expected_text: None, since: now });
             }
             "PLANNER_RESPONSE" if status == "DONE" && !has_tool_calls(step) => {
-                let expects_text = step.get("content").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty());
+                let expected_text = step
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
                 self.phase =
-                    Phase::Finished(FinishedWakeup { outcome: TurnOutcome::Success, expects_text, since: now });
+                    Phase::Finished(FinishedWakeup { outcome: TurnOutcome::Success, expected_text, since: now });
             }
             "PLANNER_RESPONSE" if status == "DONE" => {
                 self.phase = Phase::Waking;
@@ -102,8 +113,8 @@ impl TranscriptWatch {
         }
     }
 
-    fn finished(&self) -> Option<FinishedWakeup> {
-        match self.phase {
+    fn finished(&self) -> Option<&FinishedWakeup> {
+        match &self.phase {
             Phase::Finished(info) => Some(info),
             Phase::Idle | Phase::Waking => None,
         }
@@ -124,9 +135,13 @@ pub(super) async fn watch(shared: Arc<Shared>, child_gone: Arc<AtomicBool>) {
     let mut tracker: Option<(std::path::PathBuf, TranscriptWatch)> = None;
     while !shared.run.is_gone() && !child_gone.load(Ordering::SeqCst) {
         interval.tick().await;
-        let (transcript, paused) = {
+        let (transcript, paused, active_idle) = {
             let state = shared.state.lock();
-            (state.transcript.clone(), !state.prompts.is_empty() || state.ending != Ending::Not)
+            (
+                state.transcript.clone(),
+                !state.prompts.is_empty() || state.ending != Ending::Not,
+                state.idle_own_turn == IdleOwnTurn::Active,
+            )
         };
         let Some(cursor) = transcript else { continue };
         let path = cursor.path;
@@ -142,12 +157,15 @@ pub(super) async fn watch(shared: Arc<Shared>, child_gone: Arc<AtomicBool>) {
         if paused {
             continue;
         }
+        if active_idle {
+            watch_state.note_active_idle();
+        }
         if let Some(bytes) = read_since(&path, watch_state.offset).await {
             watch_state.feed_bytes(&bytes, Instant::now());
         }
         let now = Instant::now();
-        if let Some(info) = watch_state.finished()
-            && should_settle_idle(&shared, info, now)
+        if let Some(info) = watch_state.finished().cloned()
+            && should_settle_idle(&shared, &info, now)
             && turn::settle_idle_wakeup(&shared, info.outcome, watch_state.offset).await
         {
             watch_state.mark_idle();
@@ -155,14 +173,24 @@ pub(super) async fn watch(shared: Arc<Shared>, child_gone: Arc<AtomicBool>) {
     }
 }
 
-fn should_settle_idle(shared: &Shared, info: FinishedWakeup, now: Instant) -> bool {
+fn should_settle_idle(shared: &Shared, info: &FinishedWakeup, now: Instant) -> bool {
     let state = shared.state.lock();
     if !state.waiting.is_empty() || !state.prompts.is_empty() || state.ending != Ending::Not {
         return false;
     }
+    let buffered = state.streaming_text.as_ref().map(|(_, text)| text.as_str());
     let stream_ready = state.idle_own_turn == IdleOwnTurn::Active
-        && (!info.expects_text || state.streaming_text.is_some() || state.reply.is_some());
+        && text_ready(info.expected_text.as_deref(), buffered, state.reply.as_deref());
     stream_ready || now.duration_since(info.since) >= IDLE_SETTLE_GRACE
+}
+
+fn text_ready(expected: Option<&str>, streaming: Option<&str>, reply: Option<&str>) -> bool {
+    let Some(expected) = expected else { return true };
+    let matches = |text: &str| {
+        let trimmed = text.trim();
+        trimmed == expected || trimmed.ends_with(expected)
+    };
+    streaming.is_some_and(matches) || reply.is_some_and(matches)
 }
 
 async fn read_since(path: &Path, offset: u64) -> Option<Vec<u8>> {
@@ -211,7 +239,24 @@ mod tests {
         watch.feed_bytes(&line("MODEL", "PLANNER_RESPONSE", "DONE", &[]), t0);
         assert_eq!(
             watch.finished(),
-            Some(FinishedWakeup { outcome: TurnOutcome::Success, expects_text: false, since: t0 })
+            Some(&FinishedWakeup { outcome: TurnOutcome::Success, expected_text: None, since: t0 })
+        );
+        watch.mark_idle();
+
+        watch.note_active_idle();
+        let with_text = format!(
+            "{}\n",
+            json!({"source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE", "tool_calls": [], "content": "Done [#1](https://github.com/o/r/issues/1)."})
+        );
+        watch.feed_bytes(with_text.as_bytes(), t0);
+        assert_eq!(
+            watch.finished(),
+            Some(&FinishedWakeup {
+                outcome: TurnOutcome::Success,
+                expected_text: Some("Done [#1](https://github.com/o/r/issues/1).".into()),
+                since: t0,
+            }),
+            "active idle wakeup settles even if SYSTEM_MESSAGE landed before wakeup_floor"
         );
         watch.mark_idle();
 
@@ -219,7 +264,16 @@ mod tests {
         watch.feed_bytes(&line("SYSTEM", "ERROR_MESSAGE", "DONE", &[]), t0);
         assert_eq!(
             watch.finished(),
-            Some(FinishedWakeup { outcome: TurnOutcome::Error, expects_text: false, since: t0 })
+            Some(&FinishedWakeup { outcome: TurnOutcome::Error, expected_text: None, since: t0 })
         );
+    }
+
+    #[test]
+    fn idle_wakeup_waits_for_full_expected_text_rather_than_first_chunk() {
+        let expected = Some("Chunk 1. Chunk 2.");
+        assert!(!text_ready(expected, Some("\n\nChunk 1. "), None), "first chunk alone is not ready");
+        assert!(text_ready(expected, Some("\n\nChunk 1. Chunk 2."), None), "full streamed text is ready");
+        assert!(text_ready(expected, None, Some("Chunk 1. Chunk 2.")), "already flushed reply is ready");
+        assert!(text_ready(None, None, None), "no expected text is ready immediately");
     }
 }
