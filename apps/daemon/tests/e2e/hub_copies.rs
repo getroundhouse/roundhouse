@@ -30,8 +30,7 @@ fn starting_a_hub_removes_the_copies_nothing_runs_from_but_not_a_worker_s() {
         File::options().write(true).open(&copy).unwrap().set_modified(made).unwrap();
     }
     let state_dir = stack.path("old-worker");
-    crate::attaching::start_listening(&paths.hub_copy(&build(1)), &stack.path("workspaces"), &state_dir);
-    let worker = process::ProcessRecord::read(&state_dir.join(protocol::paths::WORKER_RECORD_FILE)).unwrap();
+    let worker = crate::attaching::start_listening(&paths.hub_copy(&build(1)), &stack.path("workspaces"), &state_dir);
     let mut daemon = stack.daemon(app.join("roundhoused"));
     daemon.build = Some(build(4));
 
