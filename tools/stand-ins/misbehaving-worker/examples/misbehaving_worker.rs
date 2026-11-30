@@ -19,7 +19,7 @@
 #![expect(clippy::unwrap_used, reason = "a test program, so failing loudly is what it should do")]
 
 use std::ffi::OsString;
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -36,8 +36,7 @@ const MISBEHAVES: &str = "MISBEHAVING_WORKER";
 
 fn main() {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let mut ticket = String::new();
-    std::io::stdin().read_to_string(&mut ticket).unwrap();
+    let ticket = WorkerTicket::from_stdin(std::io::stdin().lock()).unwrap();
     if args.iter().any(|arg| arg == "--detach") {
         start_apart(&args, &ticket);
         return;
@@ -58,7 +57,7 @@ fn main() {
 }
 
 /// Itself again, without `--detach`, apart from what ran it, as a worker starts itself, given `ticket` on its stdin.
-fn start_apart(args: &[OsString], ticket: &str) {
+fn start_apart(args: &[OsString], ticket: &WorkerTicket) {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .args(args.iter().filter(|arg| *arg != "--detach"))
@@ -68,7 +67,7 @@ fn start_apart(args: &[OsString], ticket: &str) {
     process::detach(&mut command);
     #[expect(clippy::zombie_processes, reason = "never waited on, since the point is that it outlives this process")]
     let mut started = command.spawn().unwrap();
-    started.stdin.take().unwrap().write_all(ticket.as_bytes()).unwrap();
+    started.stdin.take().unwrap().write_all(ticket.line_for_stdin().as_bytes()).unwrap();
 }
 
 /// Where a worker's stderr goes, which is the log it's given, so what stops this one, such as a claim it can't take, is
@@ -86,8 +85,8 @@ fn after<'a>(args: &'a [OsString], flag: &str) -> &'a OsString {
 }
 
 /// Dials the hub with `ticket`, and once it's admitted, misbehaves as `how` says, holding its connection after.
-async fn misbehave(ticket: &str, how: &str, state_dir: &std::path::Path) {
-    let ticket = WorkerTicket::from(ticket.to_string()).read().unwrap();
+async fn misbehave(ticket: &WorkerTicket, how: &str, state_dir: &std::path::Path) {
+    let ticket = ticket.read().unwrap();
     let endpoint = WorkerEndpoint::bind(&ticket.hub, None, None).await.unwrap();
     let mut admitted = endpoint.dial_admitted(&ticket.secret).await.unwrap();
     match how {

@@ -11,6 +11,7 @@ use protocol::dialing::{Admission, Admitted, Ticket, TicketSecret, WorkerTicket}
 use protocol::worker::{
     Hello, WORKER_PROTOCOL_VERSION, WorkerCall, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse,
 };
+use tokio::io::AsyncWriteExt as _;
 
 use crate::support::TIMEOUT;
 
@@ -163,12 +164,11 @@ fn a_worker_given_a_ticket_dials_its_hub_and_dials_again_once_the_connection_dro
     });
 }
 
-/// As a provider starts one in a VM, from a command whose session ends with it: the command returns at once, and the
-/// worker it started dials from the port it's given, and keeps its log.
+/// As providers start one in a VM or on the hub's machine, the command returns at once. The worker it started
+/// dials from the port it's given and keeps its log, even if the hub's ticket pipe is still held open.
 #[test]
 fn a_worker_started_detached_returns_at_once_and_dials_from_its_port() {
     let dir = tempfile::tempdir().unwrap();
-    let port = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async {
         let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS).await.unwrap();
@@ -176,34 +176,58 @@ fn a_worker_started_detached_returns_at_once_and_dials_from_its_port() {
             hub: hub.address().await,
             secret: TicketSecret::from("the-secret".to_string()),
         });
+        for ticket_on_stdin in [false, true] {
+            let worker_dir = tempfile::tempdir_in(dir.path()).unwrap();
+            let port = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+            let ticket_arg = if ticket_on_stdin { "-" } else { ticket.as_str() };
+            let mut launcher = detached_worker(worker_dir.path(), port, ticket_arg);
+            let mut stdin = launcher.stdin.take();
+            if let Some(pipe) = &mut stdin {
+                pipe.write_all(ticket.line_for_stdin().as_bytes()).await.unwrap();
+            }
 
-        let started = WholeEnvironment::for_a_test(&dir.path().join("home"))
-            .command(env!("CARGO_BIN_EXE_roundhoused"))
-            .args(["worker", "--ticket", ticket.as_str(), "--port", &port.to_string(), "--advertise"])
-            .arg(format!("127.0.0.1:{port}"))
-            .arg("--detach")
-            .arg("--log")
-            .arg(dir.path().join("worker.log"))
-            .arg("--workspaces-root")
-            .arg(dir.path().join("workspaces"))
-            .arg("--state-dir")
-            .arg(dir.path().join("instance"))
-            .arg("--clones-dir")
-            .arg(dir.path().join("clones"))
-            .output()
-            .unwrap();
-        let (_connection, mut send, mut recv, _, _) = tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap();
-        // On every address, as the worker binds it, since Windows lets one address take a port bound on every address,
-        // and then has that one's datagrams.
-        let bound = std::net::UdpSocket::bind(("0.0.0.0", port)).is_ok();
-        let stopped = call(&mut send, &mut recv, 1, WorkerRequest::Stop).await;
-        send.finish().unwrap();
+            let started = tokio::time::timeout(TIMEOUT, launcher.wait_with_output())
+                .await
+                .expect("the launcher should exit while its ticket pipe is still open")
+                .unwrap();
+            assert!(started.status.success(), "{started:?}");
+            let (_connection, mut send, mut recv, _, _) = tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap();
+            drop(stdin);
+            // On every address, as the worker binds it, since Windows lets one address take a port bound on every
+            // address, and then has that one's datagrams.
+            let bound = std::net::UdpSocket::bind(("0.0.0.0", port)).is_ok();
+            let stopped = call(&mut send, &mut recv, 1, WorkerRequest::Stop).await;
+            send.finish().unwrap();
 
-        assert!(started.status.success(), "{started:?}");
-        assert!(!bound, "the worker holds the port it was given");
-        assert_eq!(stopped, WorkerOutcome::Response(WorkerResponse::Ok));
-        assert!(std::fs::read_to_string(dir.path().join("worker.log")).unwrap().contains("\"event\":\"hub.dialing\""));
+            assert!(!bound, "the worker holds the port it was given");
+            assert_eq!(stopped, WorkerOutcome::Response(WorkerResponse::Ok));
+            let log = std::fs::read_to_string(worker_dir.path().join("worker.log")).unwrap();
+            assert!(log.contains("\"event\":\"hub.dialing\""), "{log}");
+        }
     });
+}
+
+fn detached_worker(dir: &Path, port: u16, ticket_arg: &str) -> tokio::process::Child {
+    tokio::process::Command::from(
+        WholeEnvironment::for_a_test(&dir.join("home")).command(env!("CARGO_BIN_EXE_roundhoused")),
+    )
+    .args(["worker", "--ticket", ticket_arg, "--port", &port.to_string(), "--advertise"])
+    .arg(format!("127.0.0.1:{port}"))
+    .arg("--detach")
+    .arg("--log")
+    .arg(dir.join("worker.log"))
+    .arg("--workspaces-root")
+    .arg(dir.join("workspaces"))
+    .arg("--state-dir")
+    .arg(dir.join("instance"))
+    .arg("--clones-dir")
+    .arg(dir.join("clones"))
+    .stdin(if ticket_arg == "-" { Stdio::piped() } else { Stdio::null() })
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
+    .kill_on_drop(true)
+    .spawn()
+    .unwrap()
 }
 
 /// So a provider ends a worker that dials, and what it left, as the worker finds them, rather than by a script of its

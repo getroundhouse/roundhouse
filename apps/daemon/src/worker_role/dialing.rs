@@ -50,9 +50,7 @@ pub(crate) fn dial(
 ) -> anyhow::Result<()> {
     let on_stdin = ticket.as_str() == TICKET_ON_STDIN;
     let ticket = if on_stdin {
-        let mut read = String::new();
-        std::io::Read::read_to_string(&mut std::io::stdin(), &mut read).context("reading the ticket from stdin")?;
-        WorkerTicket::from(read)
+        WorkerTicket::from_stdin(std::io::stdin().lock()).context("reading the ticket from stdin")?
     } else {
         ticket
     };
@@ -151,7 +149,8 @@ fn start_detached(on_stdin: Option<&WorkerTicket>) -> anyhow::Result<()> {
     process::detach(&mut command);
     let mut started = command.spawn().context("starting the worker")?;
     if let (Some(mut stdin), Some(ticket)) = (started.stdin.take(), on_stdin) {
-        std::io::Write::write_all(&mut stdin, ticket.as_str().as_bytes()).context("giving the worker its ticket")?;
+        std::io::Write::write_all(&mut stdin, ticket.line_for_stdin().as_bytes())
+            .context("giving the worker its ticket")?;
     }
     info!(name: "worker.detached", pid = started.id(), "Started the worker apart from what ran this");
     Ok(())

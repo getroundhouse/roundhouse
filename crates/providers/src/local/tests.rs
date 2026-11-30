@@ -238,7 +238,7 @@ async fn a_worker_that_dials_is_given_its_ticket_on_stdin_and_not_in_its_argumen
     assert!(args.contains(&"--detach"), "so it outlives the hub: {args:?}");
     let log = dir.path().join("worker-logs/i.log");
     assert_eq!(after("--log"), Some(log.to_str().unwrap()));
-    assert_eq!(std::fs::read_to_string(said.with_extension("stdin")).unwrap(), "the-secret-ticket");
+    assert_eq!(std::fs::read_to_string(said.with_extension("stdin")).unwrap(), "the-secret-ticket\n");
     assert_eq!(std::fs::read_to_string(said.with_extension("env")).unwrap(), "the machine's");
 }
 
