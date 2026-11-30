@@ -46,9 +46,10 @@ impl Machine {
     fn git(&self, dir: &Path, args: &[&str]) -> String {
         let mut environment = WholeEnvironment::for_a_test(self.home.path());
         environment.set("GIT_CONFIG_NOSYSTEM", "1");
-        let mut git = Command::new("git");
+        let given = self.files.environment(&environment.given());
+        let mut git = Command::new(given.resolve("git"));
         git.args(args).current_dir(dir);
-        self.files.environment(&environment.given()).apply(&mut git);
+        given.apply(&mut git);
         let output = git.output().unwrap();
         assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
         String::from_utf8(output.stdout).unwrap()

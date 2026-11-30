@@ -90,7 +90,7 @@ impl WholeEnvironment {
 
     /// `program`, to start in this environment and no other.
     pub fn command(&self, program: impl AsRef<OsStr>) -> Command {
-        let mut command = Command::new(program);
+        let mut command = Command::new(crate::environment::resolve_on_path(program.as_ref(), self.get("PATH")));
         command.env_clear().envs(&self.vars);
         command
     }
