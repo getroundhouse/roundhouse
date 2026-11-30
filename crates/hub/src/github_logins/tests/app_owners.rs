@@ -16,8 +16,9 @@ fn an_app_whose_owner_isnt_known_has_nothing_connected_and_nothing_forgotten() {
     logins.observations.forget_for_a_test::<crate::hub::GithubAppSaid>(&APP);
     let token = InstallationToken { token: GithubToken::new("ghs_another"), token_ends_at_ms: ENDS_AT_MS };
 
-    let none_listed = logins.installations_found(APP, &[], false, 2000).unwrap();
-    let asked = logins.installations_found(APP, &[on_adalabs(71)], true, 2000).unwrap();
+    let before = logins.installation_logins(APP).unwrap();
+    let none_listed = logins.installations_found(&before, &[], false, 2000).unwrap();
+    let asked = logins.installations_found(&before, &[on_adalabs(71)], true, 2000).unwrap();
     let connected = logins.connect_installation(APP, &bot(), &on_adalabs(71), token, true, 2000).unwrap();
 
     assert!(none_listed.forgot.is_empty() && none_listed.connect.is_empty(), "{none_listed:?}");

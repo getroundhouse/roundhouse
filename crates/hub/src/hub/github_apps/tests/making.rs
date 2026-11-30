@@ -176,6 +176,33 @@ async fn an_app_uninstalled_where_it_was_is_forgotten_by_the_next_check_which_te
     assert!(blocked(&hub).contains("the app uninstalled from"));
 }
 
+/// The app is installed while the look from making it is still waiting for GitHub's empty list.
+#[tokio::test]
+async fn an_empty_list_cannot_disconnect_an_installation_connected_by_a_later_look() {
+    // The stand-in should see the list request well before the hub gives up on its reply.
+    const LOOK_WITHIN: Duration = Duration::from_secs(5);
+    let gate = Gate::closed();
+    let empty = Answer::After(gate.clone(), Box::new(Answer::installations(&[])));
+    let github = github(vec![empty, on_adalabs()], vec![token_ending("ghs_first", 60 * MINUTE_MS)]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_calling_github(dir.path(), github.api());
+    let making = tokio::spawn({
+        let hub = Arc::clone(&hub);
+        async move { made(&hub).await }
+    });
+    // Wait for the manifest, bot and empty list requests so the clock's check gets the installed app.
+    tokio::time::timeout(LOOK_WITHIN, github.until_asked(3)).await.unwrap();
+    assert!(github.asked()[2].starts_with("get /app/installations?"));
+
+    hub.check_github_logins(now_ms()).await;
+    let after_check = sent(&hub);
+    gate.open();
+    making.await.unwrap();
+
+    assert_eq!(after_check, bots("ghs_first"));
+    assert_eq!(sent(&hub), after_check);
+}
+
 #[tokio::test]
 async fn removing_an_app_forgets_it_and_its_installations_logins_and_tells_every_client() {
     let github = github(vec![on_adalabs()], vec![token_ending("ghs", 60 * MINUTE_MS)]).await;

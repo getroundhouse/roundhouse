@@ -151,7 +151,8 @@ fn an_installation_github_no_longer_lists_is_forgotten_and_a_default_that_was_it
     kept(&logins);
     let account = installed(&logins, &on_adalabs(70), "ghs_first", ENDS_AT_MS);
 
-    let looked = logins.installations_found(APP, &[], false, 2000).unwrap();
+    let before = logins.installation_logins(APP).unwrap();
+    let looked = logins.installations_found(&before, &[], false, 2000).unwrap();
 
     assert!(looked.connect.is_empty());
     assert_eq!(
@@ -175,7 +176,10 @@ fn the_clock_connects_an_installation_once_and_one_the_person_disconnected_only_
     let (logins, _) = logins_in(dir.path());
     kept(&logins);
     let found = [on_adalabs(70)];
-    let connecting = |by_person| logins.installations_found(APP, &found, by_person, 2000).unwrap().connect;
+    let connecting = |by_person| {
+        let before = logins.installation_logins(APP).unwrap();
+        logins.installations_found(&before, &found, by_person, 2000).unwrap().connect
+    };
 
     let new = connecting(false);
     let account = installed(&logins, &found[0], "ghs_first", ENDS_AT_MS);
@@ -201,7 +205,8 @@ fn only_an_installation_on_the_apps_owner_is_connected() {
     let elsewhere = Installation { id: GithubInstallationId::new(80), on: user(3, "evelabs") };
     let token = InstallationToken { token: GithubToken::new("ghs_elsewhere"), token_ends_at_ms: ENDS_AT_MS };
 
-    let looked = logins.installations_found(APP, &[elsewhere.clone(), on_adalabs(70)], true, 2000).unwrap();
+    let before = logins.installation_logins(APP).unwrap();
+    let looked = logins.installations_found(&before, &[elsewhere.clone(), on_adalabs(70)], true, 2000).unwrap();
     let connected = logins.installation_connected(APP, &bot(), &elsewhere, token, true, 2000).unwrap();
 
     assert_eq!(looked.connect, [on_adalabs(70)]);
@@ -218,7 +223,8 @@ fn an_app_installed_again_where_it_was_uninstalled_connects_in_place_of_the_last
     kept(&logins);
     let first = installed(&logins, &on_adalabs(70), "ghs_first", ENDS_AT_MS);
 
-    let looked = logins.installations_found(APP, &[on_adalabs(71)], false, 2000).unwrap();
+    let before = logins.installation_logins(APP).unwrap();
+    let looked = logins.installations_found(&before, &[on_adalabs(71)], false, 2000).unwrap();
     let again = installed(&logins, &on_adalabs(71), "ghs_again", ENDS_AT_MS);
 
     assert_eq!((looked.forgot.len(), looked.connect), (1, vec![on_adalabs(71)]));
