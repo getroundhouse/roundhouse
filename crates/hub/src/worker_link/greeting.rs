@@ -7,10 +7,11 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{ProviderName, WorkspaceId};
 use protocol::worker::{Hello, HelloReply};
 use providers::Provider;
+use tokio::time::Instant;
 use tracing::{Instrument as _, Span};
 
 use super::WorkerLink;
-use super::following::{Credential, Following, Servers};
+use super::following::{Credential, Following, SET_WITHIN, Servers};
 use crate::hub::Hub;
 use crate::versions;
 
@@ -46,9 +47,9 @@ impl WorkerLink {
     /// Says hello, and sets what `followings` follow, the git credential and then the tool servers, queued right behind
     /// the hello, before its answer, so nothing reaches the worker before them, not even what answers the worker's first
     /// ask, which can come with the hello's answer. So an agent the worker starts has both. The hello's answer has
-    /// `within`, and each set's the limit [`Following::answered`] gives it after that. Returns `followings` once all are
-    /// answered, for the link to follow from then on. A worker whose hello then fails has been sent the credential and
-    /// the servers' keys too. *Unconfirmed:* queueing the sets before the hello's answer.
+    /// `within`, and both sets share [`SET_WITHIN`] after that. Returns `followings` once all are answered, for the link
+    /// to follow from then on. A worker whose hello then fails has been sent the credential and the servers' keys too.
+    /// *Unconfirmed:* queueing the sets before the hello's answer.
     pub(super) async fn greet(&self, within: Duration, mut followings: Followings) -> Result<Followings, ApiError> {
         let hello = Hello {
             protocol_version: versions::WORKERS.newest,
@@ -76,7 +77,52 @@ impl WorkerLink {
         let _ = self.version.set(protocol_version);
         let _ = self.reports.set(reports_what_it_holds);
         let Followings { credential: following, tool_servers: servers } = &mut followings;
-        tokio::try_join!(following.answered(credential), servers.answered(tool_servers))?;
+        // The worker handles these in order. A stalled credential also holds up the tool servers, so take the
+        // answers in that order against the same deadline.
+        let deadline = Instant::now() + SET_WITHIN;
+        following.answered(credential, deadline).await?;
+        servers.answered(tool_servers, deadline).await?;
         Ok(followings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use protocol::worker::{WorkerRequest, WorkerResponse};
+    use tokio::sync::watch;
+
+    use super::*;
+    use crate::tool_servers::SentToolServers;
+
+    #[tokio::test(start_paused = true)]
+    async fn greeting_reports_the_first_set_the_worker_doesnt_answer() {
+        for (credential_answered, missing) in [(false, "git credential"), (true, "tool servers")] {
+            let link = WorkerLink::answering(move |request| {
+                if matches!(request, WorkerRequest::Hello(_)) {
+                    return Some(Ok(WorkerResponse::Hello(HelloReply {
+                        protocol_version: versions::WORKERS.newest,
+                        build: None,
+                        reports_what_it_holds: false,
+                    })));
+                }
+                if matches!(request, WorkerRequest::ToolServersSet(_)) {
+                    return None;
+                }
+                assert!(matches!(request, WorkerRequest::GitCredentialSet(_)), "unexpected request {request:?}");
+                credential_answered.then_some(Ok(WorkerResponse::Ok))
+            });
+            let (_, servers) = watch::channel(SentToolServers::default());
+            let followings = Followings {
+                credential: Following::new(link.clone(), Credential(None)),
+                tool_servers: Following::new(link.clone(), Servers::new(servers)),
+            };
+
+            let Err(refused) = link.greet(Duration::from_secs(1), followings).await else {
+                panic!("greeting should time out");
+            };
+
+            assert_eq!(refused.code, ErrorCode::Worker);
+            assert_eq!(refused.message, format!("the worker didn't answer its {missing} within 10s"));
+        }
     }
 }

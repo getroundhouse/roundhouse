@@ -3,12 +3,13 @@
 use std::sync::Weak;
 
 use tokio::sync::oneshot;
+use tokio::time::Instant;
 
 use protocol::frame;
 use protocol::model::WorkspaceId;
 use protocol::worker::WorkerRequest;
 
-use super::following::{Following, Servers};
+use super::following::{Following, SET_WITHIN, Servers};
 use super::*;
 use crate::frames::FrameReader;
 
@@ -45,7 +46,7 @@ impl WorkerLink {
     pub(crate) async fn set_as_opened(self: &Arc<Self>, hub: &Arc<Hub>, workspace_id: WorkspaceId) {
         let mut servers = Following::new(Arc::clone(self), Servers::new(hub.sent_tool_servers()));
         let answer = servers.queue().await.unwrap();
-        servers.answered(answer).await.unwrap();
+        servers.answered(answer, Instant::now() + SET_WITHIN).await.unwrap();
         tokio::spawn(Arc::clone(hub).reconnect_as_changed(workspace_id, Arc::clone(self)));
         tokio::spawn(servers.follow());
     }
