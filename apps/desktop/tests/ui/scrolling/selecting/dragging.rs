@@ -1,13 +1,13 @@
 use super::super::{A_FRAME, press, settle_at_the_end};
 use super::kinds::settled_at_its_last_row;
 use super::made_up::{Said, open_on_a_chat, open_on_chats, prose, reply};
-use crate::support::{Stack, Ui};
+use crate::support::{Stack, Ui, scrollbar_thumb_is_painted, under_the_point};
 use crate::tools::COMMAND_LINE;
 use gpui_kit::base::TextSelection;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AppContext as _, Bounds, ClipboardItem, ElementId, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, ScrollDelta, TestAppContext, point, px,
+    AppContext as _, Bounds, ClipboardItem, ElementId, InputEvent as _, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, ScrollDelta, TestAppContext, point, px,
 };
 use protocol::event::EventBody;
 use protocol::model::SessionId;
@@ -143,10 +143,32 @@ fn a_press_on_the_scrollbar_keeps_what_s_selected(cx: &mut TestAppContext) {
     click(&mut ui, on_it, 2);
     let word = copy(&mut ui);
 
-    click(&mut ui, point(window.right() - px(8.), window.bottom() - px(30.)), 1);
+    let at = point(window.right() - px(8.), window.bottom() - px(30.));
+    let transcript = ui.transcript().unwrap();
+    let button = MouseButton::Left;
+    let (under, viewport, shown) = ui
+        .cx
+        .update_window(ui.handle, |_, window, cx| {
+            // Dispatch uses the last frame. Read it here, before the press can change what the next frame draws.
+            let viewport = transcript.read(cx).list().viewport();
+            let shown = scrollbar_thumb_is_painted(window, viewport, cx);
+            let under = under_the_point(window, at);
+            window.dispatch_event(
+                MouseDownEvent { button, position: at, click_count: 1, ..Default::default() }.to_platform_input(),
+                cx,
+            );
+            (under, viewport, shown)
+        })
+        .unwrap();
+    ui.frame();
+    press(&mut ui, MouseUpEvent { button, position: at, click_count: 1, ..Default::default() });
 
     assert!(!word.is_empty(), "a word was selected");
-    assert_eq!(copy(&mut ui), word, "and still is");
+    assert_eq!(
+        copy(&mut ui),
+        word,
+        "and still is after a press at {at:?}. Transcript viewport: {viewport:?}. Scrollbar thumb painted: {shown}. Under the press: {under}"
+    );
 }
 
 /// A double click selects the word it's on, a triple click its paragraph, and Cmd-A, in a chat a press has given

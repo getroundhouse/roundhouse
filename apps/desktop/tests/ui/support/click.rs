@@ -44,10 +44,13 @@ pub(crate) fn click_at(window: &mut Window, at: Point<Pixels>, cx: &mut App) {
     window.pointer_up(at, MouseButton::Left, cx);
 }
 
-/// Every element that shows under the middle of `id` in the frame drawn last, which is where [`click`] presses, by its
-/// path and label, for a test whose click didn't do what it should to say what took it instead.
+/// The elements under the middle of `id` in the last frame, where [`click`] presses.
 pub(crate) fn under_the_middle_of(window: &Window, id: impl Into<ElementId>) -> String {
-    let at = window.find(id).bounds().center();
+    under_the_point(window, window.find(id).bounds().center())
+}
+
+/// The IDs and labels of visible test elements whose bounds contain `at` in the last frame.
+pub(crate) fn under_the_point(window: &Window, at: Point<Pixels>) -> String {
     let under = snapshots(window).into_iter().filter(|element| element.visible() && element.bounds().contains(&at));
     let named = under.map(|element| format!("{:?} {:?}", element.path().last(), element.label()));
     named.collect::<Vec<_>>().join(", ")

@@ -2,11 +2,27 @@
 
 #![cfg(test)]
 
-use gpui_kit::AppContext as _;
+use gpui_kit::base::Scrollbar;
+use gpui_kit::component::Theme;
+use gpui_kit::{App, AppContext as _, Bounds, Pixels, Window};
 use protocol::event::{ContentBlock, EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus};
 
 use super::Ui;
+
+/// The kit paints the transcript's thumb without registering a test element. With reduced motion it uses the full
+/// thumb fill from the theme, which can be read from the last frame at the right edge of the transcript.
+pub(crate) fn scrollbar_thumb_is_painted(window: &Window, viewport: Bounds<Pixels>, cx: &App) -> bool {
+    let theme = Theme::global(cx);
+    let fills = [theme.tokens.scrollbar_thumb.into(), theme.tokens.scrollbar_thumb_hover.into()];
+    let scale = window.scale_factor();
+    let left = (viewport.right() - Scrollbar::width()).scale(scale);
+    let viewport = viewport.scale(scale);
+    window.painted_quads().iter().any(|quad| {
+        let bounds = quad.bounds.intersect(&quad.content_mask.bounds);
+        fills.contains(&quad.background) && bounds.left() >= left && !bounds.intersect(&viewport).is_empty()
+    })
+}
 
 impl Ui<'_> {
     /// The events the open chat's transcript draws its rows from, which can be behind its session's log by what the
