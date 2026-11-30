@@ -1,6 +1,6 @@
 # The status mark
 
-Every workspace and chat has a mark: a half circle of fine dots around a turntable, like a roundhouse seen from above. This page says what each part of it means.
+Every workspace and chat has a mark: a half circle of dots around a turntable, like a roundhouse seen from above. This page says what each part of it means.
 
 ![Every state of the mark, against each colour a pull request gives its fan](../../spec/screens/mark-states.png)
 

@@ -40,8 +40,11 @@ fn every_state_of_the_mark_looks_as_approved() {
     let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
 
     let picture = mark_states::draw(&text_system);
+    let at_one_pixel = mark_states::draw_at_one_pixel(&text_system);
 
-    report(&DESKTOP.look_at(mark_states::NAME, mark_states::SPEC, &picture));
+    let mut problems = DESKTOP.look_at(mark_states::NAME, mark_states::SPEC, &picture);
+    problems.extend(DESKTOP.look_at(mark_states::AT_ONE_PIXEL, mark_states::SPEC, &at_one_pixel));
+    report(&problems);
 }
 
 #[test]
@@ -105,6 +108,7 @@ fn every_screen_looks_as_approved() {
             pull_requests::NAME,
             elsewhere_strip::NAME,
             mark_states::NAME,
+            mark_states::AT_ONE_PIXEL,
             colours::NAME,
             kinds_of_text::NAME,
             corners::NAME,
