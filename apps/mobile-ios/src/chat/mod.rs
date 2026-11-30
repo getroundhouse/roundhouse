@@ -8,4 +8,5 @@ mod draft;
 mod over;
 mod reading;
 mod settings;
+mod steps;
 mod view;

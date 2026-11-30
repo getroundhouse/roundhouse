@@ -36,7 +36,7 @@ pub enum Call {
     Fetch(Fetch),
     WebSearch(WebSearch),
     FindInPage(FindInPage),
-    /// Writing the agent's todo list, whole.
+    /// Updating or reading the agent's todo list.
     Todos(TodoList),
     /// Handing work to a subagent.
     Subagent(StartSubagent),

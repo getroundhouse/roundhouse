@@ -140,6 +140,7 @@ fn region_in_the_column(region: Region) -> bool {
         Region::Composer
         | Region::LatestButton
         | Region::Queue
+        | Region::Steps
         | Region::Question
         | Region::ConversationBar
         | Region::EditPreview

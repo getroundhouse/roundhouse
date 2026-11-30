@@ -75,6 +75,8 @@ pub(super) struct Chat {
     /// Its newest reply, while it's being marked read. It shows as read meanwhile, so a reply that comes while it's
     /// showing doesn't flash as unread first.
     pub(super) marking: Option<Seq>,
+    /// Whether the steps tray above the composer is expanded for this chat.
+    pub(super) steps: client_ui::StepsTrayState,
 }
 
 /// A tab to show once client-core's copy of the records has it open.
@@ -321,6 +323,7 @@ impl WorkspacePane {
         self.show_next(cx);
         self.pass_on_agents(cx);
         self.follow_models(false, cx);
+        self.sync_steps_state(&now);
         if changes.workspace_changes(&id) {
             self.take_changed_files(cx);
         }

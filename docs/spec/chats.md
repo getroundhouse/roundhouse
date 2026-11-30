@@ -690,8 +690,25 @@ Every call is drawn the same way, as the first rule below says, and each kind fi
 
   ![A held queue](screens/queue-held.png)
 
-- **An agent's step checklist sits in a collapsible tray above the composer,** read from `SessionTodos` so Antigravity, Codex, and Claude all render the same list. On desktop it shares the queue's inset top-rounded tray above the composer (stacking directly above `Queued` when prompts are queued); on a handheld it spans full width between thin horizontal rules above the composer. Collapsed by default, it shows the current in-progress step (`doing` when present, otherwise `text`), a progress count (`2 / 4`), and a chevron. Opened, it lists every step in order (scrolling past ~200 px) with a green check and faint text for done, a task ring and medium text for in progress, a faint circle and muted text for pending, and a faint dash with a `skipped` tag for cancelled, plus any `note` at the top. Once every step is done or skipped, it collapses to a quiet summary (`All 4 steps done · 4 / 4`) and clears when the next prompt is sent. *Not built.*
-- **Intermediate `Call::Todos` tool calls are hidden from the rendered transcript,** while staying in the session log, so the composer tray owns the checklist and Antigravity, Claude, and Codex don't repeat checklist snapshots inline. *Not built.*
+- **An agent's step checklist sits in a collapsible tray above the composer,** read from `SessionTodos` so Antigravity, Codex, and Claude all render the same list. On desktop it shares the queue's inset top-rounded tray above the composer (stacking directly above `Queued` when prompts are queued); on a handheld it spans full width between thin horizontal rules above the composer. Collapsed by default, it shows the current in-progress step (`doing` when present, otherwise `text`), a progress count (`2 / 4`), and a chevron. Opened, it lists every step in order (scrolling past ~200 px) with a green check and faint text for done, a task ring and medium text for in progress, a faint circle and muted text for pending, and a faint dash with a `skipped` tag for cancelled, plus any `note` at the top. Once every step is done or skipped, it collapses to a quiet summary (`All 4 steps done` and `4 / 4`) and clears when the next prompt is sent. *Unconfirmed.*
+
+  **The steps tray collapsed to the current step while the agent works.** *Unconfirmed.*
+
+  ![The steps tray collapsed](screens/steps-collapsed.png)
+
+  **The steps tray expanded with a note and all four step states.** *Unconfirmed.*
+
+  ![The steps tray expanded](screens/steps-expanded.png)
+
+  **The steps tray settled to a done summary once every step finishes.** *Unconfirmed.*
+
+  ![The steps tray once every step is done](screens/steps-done.png)
+
+  **The steps tray stacked directly above queued prompts in one frame.** *Unconfirmed.*
+
+  ![The steps tray stacked above queued prompts](screens/steps-with-queued.png)
+
+- **Intermediate `Call::Todos` tool calls are hidden from the rendered transcript,** while staying in the session log, so the composer tray owns the checklist and Antigravity, Claude, and Codex don't repeat checklist snapshots inline. *Unconfirmed.*
 
 ## Questions and approvals
 

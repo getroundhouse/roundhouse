@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use crate::claude::login_check::Output;
 use crate::claude::tool_servers;
 use protocol::capability::Report;
+use protocol::capability::output::TodoList;
 use protocol::event::{ApprovalChange, EventBody};
 use protocol::model::CacheRequest;
 use serde_json::json;
@@ -33,13 +34,18 @@ pub(super) async fn read_stdout(
         if line.trim().is_empty() {
             continue;
         }
-        let Normalized { dropped, parsed, after } = normalizer.line(&line);
+        let Normalized { dropped, parsed, after, todos } = normalizer.line(&line);
         let dropped = dropped.into_iter().map(|tool_use_id| EventBody::ToolCallDropped { tool_use_id });
         if !deliver_shown(&shared, &output, dropped).await {
             return;
         }
         let item = match parsed {
-            Parsed::Drop => continue,
+            Parsed::Drop => {
+                if !deliver_todos(&shared, &output, todos).await {
+                    return;
+                }
+                continue;
+            }
             Parsed::ControlReply { request_id, answer } => {
                 if !deliver_reconnected(&shared, &output, &request_id, answer.is_ok()).await {
                     return;
@@ -62,25 +68,37 @@ pub(super) async fn read_stdout(
                 let kind = format!("control_request/{subtype}");
                 AgentOutput::event(EventBody::AgentOther { kind, subagent: None }, Some(line))
             }
-            Parsed::Event(mut body) => {
-                if !plan::passed_on(&shared, &output, &body).await {
-                    continue;
-                }
-                note(&shared, &mut body, &line);
-                answering.note(&body);
-                // Not of a launch that hasn't opened, which may be about to be replaced by another.
-                if opens(&body) || shared.confirmed.load(Ordering::SeqCst) {
-                    context::heard(&shared, &body, &line);
-                    context::after(&shared, &body, &output);
-                    usage::after(&shared, &body, &output);
-                }
-                AgentOutput::event(body, Some(line))
-            }
+            Parsed::Event(body) => match event_item(&shared, &output, &mut answering, body, line).await {
+                Some(item) => item,
+                None => continue,
+            },
         };
-        if !deliver_said(&shared, &output, item, after).await {
+        if !deliver_said(&shared, &output, item, after, todos).await {
             return;
         }
     }
+}
+
+/// Filters and annotates one normalized event before delivery, returning `None` if it's suppressed.
+async fn event_item(
+    shared: &Arc<Shared>,
+    output: &mpsc::Sender<AgentOutput>,
+    answering: &mut Answering,
+    mut body: EventBody,
+    line: String,
+) -> Option<AgentOutput> {
+    if !plan::passed_on(shared, output, &body).await {
+        return None;
+    }
+    note(shared, &mut body, &line);
+    answering.note(&body);
+    // Not of a launch that hasn't opened, which may be about to be replaced by another.
+    if opens(&body) || shared.confirmed.load(Ordering::SeqCst) {
+        context::heard(shared, &body, &line);
+        context::after(shared, &body, output);
+        usage::after(shared, &body, output);
+    }
+    Some(AgentOutput::event(body, Some(line)))
 }
 
 /// Sends on the tool servers the CLI's answer to `request_id` says otherwise of, if it was asked there to connect to one
@@ -98,13 +116,15 @@ async fn deliver_reconnected(
     }
 }
 
-/// Sends on `item`, what a line said, and then what it showed without saying, `after`, and the tool servers it lists.
-/// What was held goes first, once it shows the CLI has opened the conversation. False once nobody is reading.
+/// Sends on `item`, what a line said, and then what it showed without saying, `after`, the tool servers it lists, and
+/// any checklist update `todos`. What was held goes first, once it shows the CLI has opened the conversation. False
+/// once nobody is reading.
 async fn deliver_said(
     shared: &Shared,
     output: &mpsc::Sender<AgentOutput>,
     item: AgentOutput,
     after: Option<EventBody>,
+    todos: Option<TodoList>,
 ) -> bool {
     let opened = matches!(&item, AgentOutput::Event { body, .. } if opens(body));
     if opened && !confirm(shared, output).await {
@@ -123,8 +143,17 @@ async fn deliver_said(
     if !deliver(shared, output, item).await || !deliver_shown(shared, output, after).await {
         return false;
     }
-    match servers {
-        Some(servers) => deliver(shared, output, AgentOutput::Report(servers)).await,
+    if let Some(servers) = servers
+        && !deliver(shared, output, AgentOutput::Report(servers)).await
+    {
+        return false;
+    }
+    deliver_todos(shared, output, todos).await
+}
+
+async fn deliver_todos(shared: &Shared, output: &mpsc::Sender<AgentOutput>, todos: Option<TodoList>) -> bool {
+    match todos {
+        Some(list) => deliver(shared, output, AgentOutput::Report(Report::Todos(list))).await,
         None => true,
     }
 }
@@ -309,5 +338,46 @@ mod tests {
             "duration_ms": null, "cost_usd": null, "num_turns": null})));
 
         assert!(!named(&mut answering), "the next turn's first request is the agent's own");
+    }
+
+    #[test]
+    fn normalizer_emits_todos_for_task_tools_and_status_events_but_not_todo_write() {
+        use protocol::capability::output::{Todo, TodoStatus};
+
+        let mut normalizer = Normalizer::default();
+        let create_call = json!({"type": "assistant", "message": {"id": "m1", "content": [
+            {"type": "tool_use", "id": "c1", "name": "TaskCreate", "input": {"subject": "Ship steps tray", "activeForm": "Shipping steps tray"}}
+        ]}});
+        assert_eq!(normalizer.line(&create_call.to_string()).todos, None);
+
+        let create_result = json!({
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "c1", "content": "Task #1 created"}]},
+            "tool_use_result": {"task": {"id": "1", "subject": "Ship steps tray"}}
+        });
+        let created = normalizer.line(&create_result.to_string()).todos.expect("TaskCreate result updates checklist");
+        assert!(Report::Todos(created.clone()).allowed(&crate::claude::claims::claims()), "Claude claims output.todos");
+        assert_eq!(
+            created.items,
+            vec![Todo {
+                id: Some("1".into()),
+                text: "Ship steps tray".into(),
+                status: TodoStatus::Pending,
+                doing: Some("Shipping steps tray".into()),
+                priority: None,
+                after: Vec::new(),
+            }]
+        );
+
+        let status_update = json!({"type": "system", "subtype": "task_list_statuses", "statuses": [{"id": "1", "status": "in_progress"}]});
+        let updated = normalizer.line(&status_update.to_string());
+        assert_eq!(updated.parsed, Parsed::Drop);
+        assert_eq!(updated.todos.expect("status event updates checklist").items[0].status, TodoStatus::InProgress);
+
+        // Legacy TodoWrite is no longer parsed into checklist updates.
+        let legacy = json!({"type": "assistant", "message": {"id": "m2", "content": [
+            {"type": "tool_use", "id": "c2", "name": "TodoWrite", "input": {"todos": [{"content": "Old", "status": "pending"}]}}
+        ]}});
+        assert_eq!(normalizer.line(&legacy.to_string()).todos, None);
     }
 }

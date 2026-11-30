@@ -2,6 +2,7 @@
 //! the CLI's names for its tools or the shape of their inputs. One whose input isn't what its kind takes is recorded as
 //! any other tool's, with its name and input, rather than dropped.
 
+use super::super::normalize::todos::parse_status;
 use protocol::capability::calls::call::{
     CellEdit, Command, Edit, Fetch, FindFiles, LineRange, Monitor, NotebookEdit, Read, Replace, Replaces, Runs, Search,
     Shows, StartSubagent, UseSkill, WebSearch, Write,
@@ -45,7 +46,10 @@ pub(in super::super) fn call(tool: &str, input: &Value) -> Call {
         "WebSearch" => web_search(input),
         // Its calls name it `Agent`, and named it `Task`.
         "Agent" | "Task" => subagent(input),
-        "TodoWrite" => todos(input),
+        "TaskCreate" => task_create(input),
+        "TaskUpdate" => task_update(input),
+        "TaskList" => Some(Call::Todos(TodoList { items: Vec::new(), note: None })),
+        "TaskGet" => task_get(input),
         "Skill" => {
             text(input, "skill").map(|name| Call::Skill(UseSkill { name: name.into(), arguments: text(input, "args") }))
         }
@@ -72,7 +76,7 @@ pub(in super::super) fn kind(tool: &str) -> CallKind {
         "WebFetch" => CallKind::Fetch,
         "WebSearch" => CallKind::WebSearch,
         "Agent" | "Task" => CallKind::Subagent,
-        "TodoWrite" => CallKind::Todos,
+        "TaskCreate" | "TaskUpdate" | "TaskList" | "TaskGet" => CallKind::Todos,
         "Skill" => CallKind::Skill,
         "Monitor" => CallKind::Monitor,
         "advisor" => CallKind::Advisor,
@@ -176,27 +180,53 @@ fn notebook_edit(input: &Value) -> Option<Call> {
     }))
 }
 
-/// The todo list, whole, as `TodoWrite` gives it each time.
-fn todos(input: &Value) -> Option<Call> {
-    let items = input.get("todos")?.as_array()?.iter().map(todo).collect::<Option<_>>()?;
-    Some(Call::Todos(TodoList { items, note: None }))
+/// One step added to the task list by `TaskCreate`.
+fn task_create(input: &Value) -> Option<Call> {
+    let subject = text(input, "subject")?;
+    Some(Call::Todos(TodoList {
+        items: vec![Todo {
+            id: None,
+            text: subject,
+            status: TodoStatus::Pending,
+            doing: text(input, "activeForm"),
+            priority: None,
+            after: Vec::new(),
+        }],
+        note: None,
+    }))
 }
 
-fn todo(item: &Value) -> Option<Todo> {
-    let status = match item.get("status").and_then(Value::as_str)? {
-        "pending" => TodoStatus::Pending,
-        "in_progress" => TodoStatus::InProgress,
-        "completed" => TodoStatus::Done,
-        _ => TodoStatus::Unknown,
-    };
-    Some(Todo {
-        id: None,
-        text: text(item, "content")?,
-        status,
-        doing: text(item, "activeForm"),
-        priority: None,
-        after: Vec::new(),
-    })
+/// One step changed or deleted on the task list by `TaskUpdate`.
+fn task_update(input: &Value) -> Option<Call> {
+    let id = text(input, "taskId")?.into();
+    let status = input.get("status").and_then(Value::as_str).map_or(TodoStatus::Unknown, parse_status);
+    Some(Call::Todos(TodoList {
+        items: vec![Todo {
+            id: Some(id),
+            text: text(input, "subject").unwrap_or_default(),
+            status,
+            doing: text(input, "activeForm"),
+            priority: None,
+            after: texts(input, "addBlockedBy").into_iter().map(Into::into).collect(),
+        }],
+        note: None,
+    }))
+}
+
+/// Reading one step from the task list by `TaskGet`.
+fn task_get(input: &Value) -> Option<Call> {
+    let id = text(input, "taskId")?.into();
+    Some(Call::Todos(TodoList {
+        items: vec![Todo {
+            id: Some(id),
+            text: String::new(),
+            status: TodoStatus::Unknown,
+            doing: None,
+            priority: None,
+            after: Vec::new(),
+        }],
+        note: None,
+    }))
 }
 
 /// A call to a tool from an MCP server, by the server's name and the tool's.

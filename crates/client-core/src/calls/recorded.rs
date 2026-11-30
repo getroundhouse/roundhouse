@@ -78,6 +78,11 @@ impl<'a> Recorded<'a> {
         matches!(self, Self::Typed(Call::Questions | Call::Plan))
     }
 
+    /// Whether it updates the chat's step list, which the tray above the composer shows rather than the transcript.
+    pub fn updates_todos(&self) -> bool {
+        matches!(self, Self::Typed(Call::Todos(_)))
+    }
+
     /// What the agent gave a tool with no kind of its own, or `null` for a call of a kind, whose input is its own.
     pub fn input(&self) -> &'a Value {
         match *self {

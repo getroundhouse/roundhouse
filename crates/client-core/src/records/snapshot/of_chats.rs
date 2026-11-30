@@ -4,6 +4,7 @@
 //! the context, the servers and the waits' reads at the chat's own level, so only while something follows the chat, and
 //! the cache at the hub's.
 
+use protocol::capability::output::TodoList;
 use protocol::capability::setup::ToolServerState;
 use protocol::model::{ContextUsage, Observation, ObservationKey, Session, SessionId, Wait, WaitRead};
 
@@ -18,6 +19,14 @@ impl Snapshot {
         let key = ObservationKey::SessionContext { session_id: session.id.clone() };
         let Some(Observation::SessionContext { context, .. }) = self.observation(&key) else { return None };
         said(context)
+    }
+
+    /// The steps `session`'s agent last reported for its task, or `None` when none are recorded or while nothing
+    /// follows the chat.
+    pub fn todos<'a>(&'a self, session: &'a Session) -> Option<&'a TodoList> {
+        let key = ObservationKey::SessionTodos { session_id: session.id.clone() };
+        let Some(Observation::SessionTodos { todos, .. }) = self.observation(&key) else { return None };
+        said(todos)
     }
 
     /// The tool servers `session`'s agent has, as its run last said. `None` until it has, for an agent that says nothing of

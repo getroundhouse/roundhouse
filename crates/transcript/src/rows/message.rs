@@ -77,8 +77,8 @@ pub(super) fn render_block(
         ContentBlock::Thinking { text } if text.is_empty() => return None,
         ContentBlock::Thinking { text } => thinking::draw(text, &toggle, cx),
         ContentBlock::Call { .. } => {
-            // One that asks the person something is drawn from its approval, which has everything that was asked.
-            let recorded = Recorded::of(block).filter(|call| !call.asks_the_person())?;
+            // One that asks the person something is drawn from its approval, and todo updates show in the steps tray.
+            let recorded = Recorded::of(block).filter(|call| !call.asks_the_person() && !call.updates_todos())?;
             tools::call(&toggle, recorded, drawing, cx)
         }
         ContentBlock::CallResult { .. } if drawing.with_call => return None,

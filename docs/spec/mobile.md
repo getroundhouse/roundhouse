@@ -108,6 +108,16 @@ One hub's workspaces and chats, on a phone, for keeping work moving away from th
 
   ![A chat with something typed while its agent works](screens/phone/chat-steering.png)
 
+- **When the agent reports a step checklist, a collapsible full-width strip sits between thin horizontal rules directly above the composer,** collapsed by default to the current step and progress count, and tapping it expands the full list in place, scrolling past 200 points, as `chats.md` says. *Unconfirmed.*
+
+  **The steps strip collapsed above the composer while the agent works.** *Unconfirmed.*
+
+  ![The steps strip collapsed on a phone](screens/phone/steps-collapsed.png)
+
+  **The steps strip expanded above the composer.** *Unconfirmed.*
+
+  ![The steps strip expanded on a phone](screens/phone/steps-expanded.png)
+
 - **What the agent asks, a question or leave to use a tool, takes the composer's place,** in the panel the desktop asks it in, with the answers to tap and a line to type one's own, and the arrow sends it. The composer comes back once it's answered. A plan is approved on its card in the transcript. *Unconfirmed.*
 
   **A question, in the composer's place.** *Unconfirmed.*

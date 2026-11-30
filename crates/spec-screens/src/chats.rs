@@ -5,6 +5,7 @@ use protocol::attachment::Attachment;
 use protocol::capability::approvals::Asks;
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Command;
+use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use protocol::event::{AgentRunState, AgentTask, EventBody, TaskKind, TurnOutcome};
 use protocol::fixtures::{self, ApprovalRequest, approval_request};
 use protocol::model::{MessageId, ToolUseId};
@@ -325,3 +326,39 @@ This error happened while installing a direct dependency of /workspaces/aspen
 
 @signal-box/schedule is not in the npm registry, or you have no permission to fetch it.
 setup exited with code 1";
+
+fn step(text: &str, status: TodoStatus, doing: Option<&str>) -> Todo {
+    Todo { id: None, text: text.into(), status, doing: doing.map(Into::into), priority: None, after: Vec::new() }
+}
+
+/// An active step list midway through a task, with all four step states and a brief note.
+pub fn steps_active() -> TodoList {
+    TodoList {
+        items: vec![
+            step("Add pull_request to Workspace record", TodoStatus::Done, None),
+            step("Draw PR state badge in sidebar rows", TodoStatus::Done, None),
+            step(
+                "Run workspace tests and galleries",
+                TodoStatus::InProgress,
+                Some("Running workspace tests and galleries"),
+            ),
+            step("Update sidebar spec and guide pages", TodoStatus::Pending, None),
+            step("Keep legacy badge fallback", TodoStatus::Cancelled, None),
+        ],
+        note: Some("Reordered after finding a failing policy test.".into()),
+    }
+}
+
+/// A finished step list once every remaining step is done, settling to a quiet summary until the next prompt.
+pub fn steps_done() -> TodoList {
+    TodoList {
+        items: vec![
+            step("Add pull_request to Workspace record", TodoStatus::Done, None),
+            step("Draw PR state badge in sidebar rows", TodoStatus::Done, None),
+            step("Run workspace tests and galleries", TodoStatus::Done, None),
+            step("Update sidebar spec and guide pages", TodoStatus::Done, None),
+            step("Keep legacy badge fallback", TodoStatus::Cancelled, None),
+        ],
+        note: None,
+    }
+}
