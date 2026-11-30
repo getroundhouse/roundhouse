@@ -6,7 +6,7 @@ use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement, SharedString,
-    Styled as _, TestSupportExt as _, Window, div,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
 use look::{AppIconSize, AppIconStyle, ButtonKind, Corner, FieldKind, Shaped as _, Space, Type, Typeset as _};
 use protocol::pairing::PairingLink;
@@ -14,9 +14,22 @@ use protocol::pairing::PairingLink;
 use super::{MobileApp, Pairing};
 use crate::chrome::{self, TAPPED};
 
-/// What the hub calls this phone in its list of paired devices. iOS only tells an app the model, not the name its
-/// owner gave it.
-const DEVICE_NAME: &str = "iPhone";
+/// What the hub calls this device in its list of paired devices: its model, such as `iPhone` or `iPad`, since iOS
+/// doesn't tell an app the name its owner gave it.
+#[cfg(target_os = "ios")]
+fn device_name() -> String {
+    // Pairing starts on the main thread, which is the only one UIKit answers on.
+    objc2::MainThreadMarker::new().map_or_else(
+        || "iPhone".to_string(),
+        |main_thread| objc2_ui_kit::UIDevice::currentDevice(main_thread).model().to_string(),
+    )
+}
+
+/// What the hub calls this device: on the Mac, where the tests draw the app as a phone, an iPhone.
+#[cfg(not(target_os = "ios"))]
+fn device_name() -> String {
+    "iPhone".to_string()
+}
 
 impl MobileApp {
     /// Pairs with the hub a link names, and follows it once paired. A phone already paired asks first, since the new
@@ -36,8 +49,9 @@ impl MobileApp {
 
     fn start_pairing(&mut self, link: PairingLink, window: &mut Window, cx: &mut Context<Self>) {
         let hub = link.hub_name.clone().into();
+        let device = device_name();
         let task = cx.spawn_in(window, async move |this, cx| {
-            let paired = cx.background_spawn(async move { client_core::pair(&link, DEVICE_NAME) }).await;
+            let paired = cx.background_spawn(async move { client_core::pair(&link, &device) }).await;
             let _ = this.update_in(cx, |app, window, cx| {
                 match paired {
                     Ok(hub) => {
@@ -76,15 +90,17 @@ impl MobileApp {
                 .on_click(cx.listener(|app, _, _, cx| app.keep_hub(cx)))
         });
         let header = chrome::header(title.into(), None, back, Vec::new(), window, cx);
+        // Centred in the room under the header, and scrolled when there isn't enough, as on an iPad on its side with
+        // the keyboard up, rather than spilling over the header.
         let body = v_flex()
-            .flex_1()
-            .min_h_0()
+            .min_h_full()
             .pb(insets.effective().bottom + Space::Large.size())
             .px(Space::XLarge)
             .gap(Space::Large)
             .justify_center()
             .child(div().flex().justify_center().child(look::app_icon(AppIconStyle::Idle, AppIconSize::Px128, cx)))
             .child(body);
+        let body = div().id("pairing").flex_1().min_h_0().overflow_y_scroll().child(body);
         v_flex().size_full().child(header).child(body).into_any_element()
     }
 

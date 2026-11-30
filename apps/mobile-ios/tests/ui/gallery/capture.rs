@@ -1,5 +1,5 @@
-//! Opens the real app on a screen's hub, in a window the size of a phone's screen that's never on screen, does what
-//! the screen says, and takes its picture.
+//! Opens the real app on a screen's hub, in a window the size of a phone's or an iPad's screen that's never on screen,
+//! does what the screen says, and takes its picture.
 
 #![cfg(test)]
 
@@ -22,7 +22,7 @@ use protocol::pairing::Fingerprint;
 use protocol::versions::Versions;
 use spec_screens::Picture;
 
-use super::screens::{Hub, Screen, Step};
+use super::screens::{Device, Hub, Screen, Step};
 
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -30,18 +30,13 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 const SAME_IN_A_ROW: usize = 3;
 const BETWEEN_PICTURES: Duration = Duration::from_millis(50);
 
-/// An iPhone's screen, in points, and what of it the status bar and the home indicator are drawn over.
-const SCREEN: (f32, f32) = (402., 874.);
-const STATUS_BAR: f32 = 62.;
-const HOME_INDICATOR: f32 = 34.;
-
 /// What the made-up hub is called, and where a phone would look for it.
 pub(super) const HUB_NAME: &str = "Ada’s Mac mini";
 pub(super) const HUB_HOSTS: [&str; 2] = ["adas-mac-mini.local:7421", "192.168.1.20:7421"];
 
-/// The screen's picture, of the whole window.
-pub(super) fn take(screen: &Screen, text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
-    let mut phone = Phone::open(&screen.hub, text_system);
+/// The screen's picture, on `device`, of the whole window.
+pub(super) fn take(screen: &Screen, device: Device, text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
+    let mut phone = Phone::open(&screen.hub, device, text_system);
     for step in screen.steps {
         phone.step(step);
     }
@@ -64,7 +59,7 @@ struct Phone {
 }
 
 impl Phone {
-    fn open(hub: &Hub, text_system: &Arc<dyn PlatformTextSystem>) -> Phone {
+    fn open(hub: &Hub, device: Device, text_system: &Arc<dyn PlatformTextSystem>) -> Phone {
         // Under /tmp because of the socket path limit.
         let dir = tempfile::Builder::new().prefix("phone-gallery-").tempdir_in("/tmp").unwrap();
         let socket = dir.path().join("hub.sock");
@@ -106,13 +101,15 @@ impl Phone {
         // same on every run.
         cx.update(|cx| {
             look::hold_still(fake_hub::NOW_MS, cx);
-            let safe_area = Edges { top: px(STATUS_BAR), bottom: px(HOME_INDICATOR), ..Edges::default() };
+            let safe_area =
+                Edges { top: px(device.status_bar()), bottom: px(device.home_indicator()), ..Edges::default() };
             mobile::the_safe_area_is(safe_area, cx);
         });
         // The app loads the highlighter on a thread of its own, and draws code plain until it has.
         look::preload_highlighting();
         let (links, opened) = flume::unbounded();
-        let screen = Bounds::new(point(px(0.), px(0.)), size(px(SCREEN.0), px(SCREEN.1)));
+        let (width, height) = device.size();
+        let screen = Bounds::new(point(px(0.), px(0.)), size(px(width), px(height)));
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(screen)),
             focus: false,

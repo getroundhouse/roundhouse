@@ -21,7 +21,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: ${BUNDLE_ID}
         INFOPLIST_FILE: Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        TARGETED_DEVICE_FAMILY: "1"
+        # iPhone and iPad. Without the iPad, iPadOS runs it as an iPhone app, scaled up.
+        TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         ENABLE_DEBUG_DYLIB: NO
         ARCHS: arm64

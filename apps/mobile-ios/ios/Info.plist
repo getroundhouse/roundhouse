@@ -70,11 +70,18 @@
 	<false/>
 	<key>UIUserInterfaceStyle</key>
 	<string>Dark</string>
-	<key>UIRequiresFullScreen</key>
-	<true/>
+	<!-- A phone holds it upright. An iPad turns it any way and sizes its window as the person likes, since iPadOS 27
+	     resizes an app built with its SDK whatever the app asks, and resizing needs every orientation allowed. -->
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 </dict>
 </plist>

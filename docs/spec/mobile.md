@@ -1,6 +1,6 @@
 # The iPhone app
 
-One hub's workspaces and chats, on a phone, for keeping work moving away from the desk. It does less than the desktop app on purpose: it shows what the agents are doing, answers them, and starts new work, and leaves reviewing and merging to the desktop.
+One hub's workspaces and chats, on a phone or an iPad, for keeping work moving away from the desk. It does less than the desktop app on purpose: it shows what the agents are doing, answers them, and starts new work, and leaves reviewing and merging to the desktop.
 
 ## Reaching the hub
 
@@ -172,7 +172,17 @@ One hub's workspaces and chats, on a phone, for keeping work moving away from th
 
   ![A turn's card on a phone](screens/phone/turn-card.png)
 
-- **It's always dark, and portrait only,** like the desktop app, which has no light theme. *Unconfirmed.*
+- **It's always dark, and upright on a phone,** like the desktop app, which has no light theme. *Unconfirmed.*
+- **An iPad shows the phone's screens at its own size, turned any way and in a window of any size,** as the owner decided, since iPadOS resizes an app's window whatever the app asks. *Not built:* the regular layout, with the list beside the chat, as `look.md` says.
+
+  **A hub's workspaces, on an iPad on its side.** *Unconfirmed.*
+
+  ![The hub's workspaces on an iPad](screens/phone/ipad-workspaces.png)
+
+  **A chat, on an iPad on its side.** *Unconfirmed.*
+
+  ![A chat on an iPad](screens/phone/ipad-chat.png)
+
 - **The app icon is the desktop's, drawn for iOS:** the working icon's tile filling the canvas, since iOS rounds it, with the fan as big against the tile as on the Mac. `look::phone_icon` draws it, and the gallery checks it against the asset catalog's in `apps/mobile-ios/ios/`. *Unconfirmed.*
 
 ![The iPhone app's icon](../../apps/mobile-ios/ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png)

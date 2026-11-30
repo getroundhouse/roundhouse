@@ -1,6 +1,6 @@
 # The iPhone app
 
-`docs/spec/mobile.md` says what it does. It's a Rust binary, `roundhouse-ios`, drawn with GPUI's iOS backend and the same kit, theme and transcript as the desktop app. `docs/decisions/zed-ios-backend.md` says why. Everything but the start-up in `src/main.rs` also builds on the Mac, which is where its tests run.
+`docs/spec/mobile.md` says what it does. It runs on an iPad too, with the phone's screens at the iPad's size. It's a Rust binary, `roundhouse-ios`, drawn with GPUI's iOS backend and the same kit, theme and transcript as the desktop app. `docs/decisions/zed-ios-backend.md` says why. Everything but the start-up in `src/main.rs` also builds on the Mac, which is where its tests run.
 
 ## Testing
 
@@ -13,7 +13,7 @@ IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo clippy -p mobile-ios --target aarch64-appl
 
 The UI tests tap what someone would tap. The app pairs and connects as it does on a phone, over TLS, to a hub that listens only on loopback, so no firewall asks. What only runs on a phone, such as the Keychain and the Camera app opening a link, is checked by hand.
 
-The gallery draws each screen on a fake hub that answers from fixed data, in a window the size of a phone's screen, kept clear of a phone's status bar and home indicator, and checks it against its image, as the desktop's gallery does. `docs/spec/mobile.md` shows each beside its rule, and `.context/gallery/phone/` has how each looks now. The app is told how to connect and what its safe area is there, since the fake hub is on a socket rather than the network, and a window that's never on screen has no status bar.
+The gallery draws each screen on a fake hub that answers from fixed data, in a window the size of a phone's screen, or for a few an iPad's on its side, kept clear of its status bar and home indicator, and checks it against its image, as the desktop's gallery does. `docs/spec/mobile.md` shows each beside its rule, and `.context/gallery/phone/` has how each looks now. The app is told how to connect and what its safe area is there, since the fake hub is on a socket rather than the network, and a window that's never on screen has no status bar.
 
 ## Running it on a phone
 
@@ -23,7 +23,7 @@ It needs Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen), the iOS targe
 TEAM_ID=<team> BUNDLE_ID=<id> DEVICE=<udid> cargo run -p iphone -- install
 ```
 
-`TEAM_ID` is the Apple Developer team that signs it, `BUNDLE_ID` the app's identifier in that team, and `DEVICE` the phone's identifier from `xcrun devicectl list devices`. Each can be an option instead, such as `--team-id`. None of them are kept in the repo, since the product's name, domains and accounts are kept privately. It builds the binary in release, has Xcode sign it, and installs and opens it. Xcode manages the signing, so the first build can register the phone and the identifier in that team's account. A locked phone gets the app but doesn't open it.
+`TEAM_ID` is the Apple Developer team that signs it, `BUNDLE_ID` the app's identifier in that team, and `DEVICE` the phone's identifier from `xcrun devicectl list devices`. Each can be an option instead, such as `--team-id`. None of them are kept in the repo, since the product's name, domains and accounts are kept privately. It builds the binary in release, has Xcode sign it, and installs and opens it. Xcode manages the signing, so the first build can register the phone and the identifier in that team's account. A locked phone gets the app but doesn't open it. An iPad installs the same way, by its own identifier.
 
 It builds in release because the first layout of a debug build overflows the 1 MB stack iOS gives the main thread. `--debug` builds one anyway, and `--no-install` stops once it's signed.
 
@@ -43,12 +43,12 @@ CI runs the tool in two halves. The job with no keys runs `changed-since` agains
 
 ## Running it in the Simulator
 
-The Simulator runs a build for `aarch64-apple-ios-sim` (`rustup target add aarch64-apple-ios-sim`), which needs no team or phone. `tools/iphone` builds for a phone, so a Simulator build is by hand: the binary in a folder named `Roundhouse.app`, beside `ios/Info.plist` with its `$(…)` values filled in, signed with `codesign -s -`, then `xcrun simctl install` and `xcrun simctl launch --console-pty`, which shows what the app prints, such as a panic. Keep it in `.context/`.
+The Simulator runs a build for `aarch64-apple-ios-sim` (`rustup target add aarch64-apple-ios-sim`), which needs no team or phone. `tools/iphone` builds for a phone, so a Simulator build is by hand, in `.context/`. Build the binary with `IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo build --release --target aarch64-apple-ios-sim -p mobile-ios --bin roundhouse-ios`. Run `xcodegen` with `BUNDLE_ID` set in a copy of `ios/`, since it writes the project beside its spec, then `xcodebuild build -sdk iphonesimulator` with `BUNDLE_ID`, `RUST_BINARY` set to the binary, `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` and `CODE_SIGN_IDENTITY=-`. Xcode adds the device family to `Info.plist`, so an iPad runs it as an iPad app. Then `xcrun simctl install` and `xcrun simctl launch --console-pty`, which shows what the app prints, such as a panic.
 
 What differs there:
 
-- **The Keychain refuses the token** of a build signed that way, which has no entitlements, and the Simulator won't open one that has any. The app says it couldn't keep the token, and pairs again the next time it opens.
-- **iOS asks before opening a link** that `xcrun simctl openurl` sends, and nothing from the command line can tap, so pairing from a link needs the Simulator's window.
+- **The Keychain refuses the token** of a build signed with `-`, which has no entitlements, and the Simulator won't open one that has any. The app says it couldn't keep the token, and pairs again the next time it opens.
+- **iOS asks before opening a link** that `xcrun simctl openurl` sends, and `simctl` can't tap, so pairing from a link needs the Simulator's window or an XCUITest driver. One like `mobile-poc/uitest/` taps by coordinates, types on the on-screen keyboard and turns the device.
 - **The Simulator listens on the Mac's own network,** so a hub listening on loopback, as the UI tests' does, is reachable from it.
 
 ## Pairing with a hub
@@ -60,7 +60,7 @@ From a checkout, `cargo run -p cli -- phone pair` pairs with the checkout's own 
 ## How it's put together
 
 - **The Rust binary is the app.** `ios/project.yml` describes an app whose only source is a stub, so that Xcode signs it, and its last build phase puts the Rust binary in the stub's place. XcodeGen makes the Xcode project from it on each build, and the project isn't kept.
-- **`ios/Info.plist` says what iOS should know before the app runs:** the `roundhouse` link scheme for pairing, why it reaches the local network, GPUI's scene delegate, the 120 Hz opt-in, the launch colour, and that it uses no encryption App Store Connect needs documents for. Each has a comment.
+- **`ios/Info.plist` says what iOS should know before the app runs:** the `roundhouse` link scheme for pairing, why it reaches the local network, GPUI's scene delegate, the 120 Hz opt-in, which ways a phone and an iPad turn it, the launch colour, and that it uses no encryption App Store Connect needs documents for. Each has a comment.
 - **`ios/PrivacyInfo.xcprivacy` declares what App Store Connect asks of every app:** nothing collected, no tracking, and why it calls the file APIs Apple asks a reason for. A new dependency can call others, which `nm -u` on the binary shows.
 - **GPUI's iOS backend and its Apple text system are copies,** in `third_party/`, with Zed's font-kit, as `third_party/README.md` lists, through `[patch.crates-io]` in the root `Cargo.toml`. Each change is marked `Changed for Roundhouse`: asking the display for 120 Hz, giving the keyboard a document range from an input that reports none, without which it never appears for the kit's inputs, and loading a font whose traits iOS gives as booleans, as it does every face of Menlo, the code font.
 - **The icon is drawn in code, like the desktop's.** `look::phone_icon` draws it, and the gallery checks it against `ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png`, kept without an alpha channel, since App Store Connect refuses one with it.
