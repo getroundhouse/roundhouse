@@ -1,4 +1,4 @@
-//! The status mark: a half circle of fine dots around a turntable, like a roundhouse seen from above. It has three
+//! The status mark: a half circle of dots around a turntable, like a roundhouse seen from above. It has three
 //! layers, each about one thing. The fan's colour is the work, where the workspace's pull request stands, and nothing
 //! else changes it. A chat's fan is grey, since the pull request is the workspace's. A white light over it is the
 //! agent: sweeping the fan while it works, and kept to the inner row once its turn has ended with something still
@@ -39,6 +39,7 @@ impl Size {
 use crate::clock;
 use crate::colors::colors;
 use crate::fan::{self, ASPECT, Dot, Fan, as_f32};
+use crate::small_fan::{self, SmallFan};
 use crate::work::Work;
 
 /// What the agent is doing, and whether it needs you.
@@ -65,8 +66,8 @@ const SWEEP_S: f64 = 2.4;
 /// Slower than a working agent's sweep, so the two aren't taken for each other.
 pub(crate) const BACKGROUND_S: f64 = 3.6;
 const BUILD_S: f64 = 4.8;
-/// How far along the fan each row of a working mark trails the one inside it.
-const TRAIL: f32 = 0.06;
+/// How far along the fan the outer row of a working mark trails the inner row, whatever its rows.
+pub(crate) const TRAIL: f32 = 0.18;
 /// How strongly the agent's light shows over the fan's colour, where it's brightest.
 pub(crate) const LIGHT: f32 = 0.92;
 
@@ -162,24 +163,31 @@ fn drawn(painted: Painted, width: Pixels) -> impl IntoElement {
     reason = "the mark's own drawing, whose dots are as bright as its motion makes them"
 )]
 fn paint(bounds: Bounds<Pixels>, signal: Signal, color: Hsla, hub: Hsla, light: Hsla, t: f64, window: &mut Window) {
-    let fan = Fan::within(bounds);
-    for dot in fan.dots() {
-        let (base, glow) = brightness(signal, &dot, t);
-        fan::disc(window, dot.at, fan.dot, color.opacity(base));
+    let dot = |window: &mut Window, dot: &Dot, rows: usize, radius: Pixels| {
+        let (base, glow) = brightness(signal, dot, rows, t);
+        fan::disc(window, dot.at, radius, color.opacity(base));
         if glow > 0.01 {
-            fan::disc(window, dot.at, fan.dot, light.opacity(glow * LIGHT));
+            fan::disc(window, dot.at, radius, light.opacity(glow * LIGHT));
         }
-    }
-    let turntable = fan.turntable();
-    fan::ring(window, fan.center, turntable.radius, turntable.line, hub);
-    fan::disc(window, fan.center, turntable.hub, hub);
+    };
+    let (center, turntable) = if small_fan::draws(bounds.size.width, Reach::now()) {
+        let fan = SmallFan::within(bounds, window.scale_factor());
+        fan.dots().for_each(|at| dot(window, &at, fan.rows(), fan.dot()));
+        (fan.center(), fan.turntable())
+    } else {
+        let fan = Fan::within(bounds);
+        fan.dots().for_each(|at| dot(window, &at, fan.rows, fan.dot));
+        (fan.center, fan.turntable())
+    };
+    turntable.paint(window, center, hub);
 }
 
-/// How strongly a dot shows its colour, and how much of the agent's white light is on it, at `t` seconds.
-fn brightness(signal: Signal, dot: &Dot, t: f64) -> (f32, f32) {
+/// How strongly a dot of a fan of `rows` shows its colour, and how much of the agent's white light is on it, at `t`
+/// seconds.
+fn brightness(signal: Signal, dot: &Dot, rows: usize, t: f64) -> (f32, f32) {
     let row = as_f32(dot.row);
     match signal {
-        Signal::Working => (1.0, light_on(dot.along, dot.row, phase(t, SWEEP_S) * 1.5 - 0.25, TRAIL)),
+        Signal::Working => (1.0, light_on(dot.along, dot.row, phase(t, SWEEP_S) * 1.5 - 0.25, trail(rows))),
         Signal::Background if dot.row == 0 => (1.0, light_on(dot.along, 0, phase(t, BACKGROUND_S) * 1.5 - 0.25, 0.0)),
         Signal::SettingUp if dot.along + row * 0.04 < phase(t, BUILD_S) * 1.25 => (1.0, 0.4),
         Signal::SettingUp => (0.2, 0.0),
@@ -193,6 +201,12 @@ pub(crate) fn light_on(along: f32, row: usize, sweep: f32, trail: f32) -> f32 {
     (1.0 - (along - (sweep - as_f32(row) * trail)).abs() * 3.5).clamp(0.0, 1.0)
 }
 
+/// How far along the fan each row of a fan of `rows` trails the one inside it, so the outer row is [`TRAIL`] behind
+/// the inner. A fan of one row has none to trail.
+pub(crate) fn trail(rows: usize) -> f32 {
+    TRAIL / as_f32(rows.saturating_sub(1).max(1))
+}
+
 /// How far through a motion that repeats every `period_s` seconds it is, from 0 to 1, at `t` seconds.
 #[expect(clippy::cast_possible_truncation, reason = "a fraction from 0 to 1")]
 pub(crate) fn phase(t: f64, period_s: f64) -> f32 {
@@ -203,12 +217,14 @@ pub(crate) fn phase(t: f64, period_s: f64) -> f32 {
 mod tests {
     use gpui_kit::{Bounds, point, px, size};
 
-    use super::{Fan, Signal, brightness};
+    use super::{Fan, LIGHT, STILL_S, Signal, SmallFan, brightness, trail};
+    use crate::fan::ASPECT;
+    use crate::small_fan::{ONE_ROW, TWO_ROWS};
 
     #[test]
     fn only_an_agent_with_something_running_moves_the_mark() {
         let fan = Fan::within(Bounds::new(point(px(0.), px(0.)), size(px(60.), px(37.2))));
-        let at = |signal, t| fan.dots().map(|dot| brightness(signal, &dot, t)).collect::<Vec<_>>();
+        let at = |signal, t| fan.dots().map(|dot| brightness(signal, &dot, fan.rows, t)).collect::<Vec<_>>();
 
         for still in [Signal::Idle, Signal::Failed] {
             assert_eq!(at(still, 0.3), at(still, 1.7), "{still:?} moved");
@@ -219,9 +235,46 @@ mod tests {
     }
 
     #[test]
+    fn the_outer_row_trails_the_inner_as_far_whatever_the_rows() {
+        for rows in 2..=9_u8 {
+            let outer = trail(usize::from(rows)) * f32::from(rows - 1);
+
+            assert!((outer - 0.18).abs() < 1e-6, "{rows} rows: the outer row is {outer} behind");
+        }
+        assert!(trail(1).is_finite(), "one row has none to trail");
+    }
+
+    #[test]
+    fn a_small_mark_held_still_is_lit_as_the_design_draws_it() {
+        for still in [TWO_ROWS, ONE_ROW] {
+            let box_ = Bounds::new(point(px(0.), px(0.)), size(px(still.width), px(still.width * ASPECT)));
+            let fan = SmallFan::within(box_, still.scale);
+            let of = |signal| {
+                Vec::from_fn(fan.rows(), |row| {
+                    let dots = fan.dots().filter(|dot| dot.row == row);
+                    dots.map(|dot| brightness(signal, &dot, fan.rows(), STILL_S)).collect::<Vec<_>>()
+                })
+            };
+            let light = |signal| of(signal).into_iter().flatten().map(|(_, glow)| glow * LIGHT).collect::<Vec<_>>();
+            let near = |drawn: Vec<f32>, approved: &[&[f32]]| {
+                let approved: Vec<f32> = approved.iter().flat_map(|row| row.iter().copied()).collect();
+                drawn.len() == approved.len() && drawn.iter().zip(&approved).all(|(a, b)| (a - b).abs() < 5e-4)
+            };
+
+            assert!(near(light(Signal::Working), still.working), "working: {:?}", light(Signal::Working));
+            assert!(near(light(Signal::Background), still.background), "background: {:?}", light(Signal::Background));
+            let built: Vec<usize> =
+                of(Signal::SettingUp).iter().map(|row| row.iter().filter(|(base, _)| *base > 0.5).count()).collect();
+            assert_eq!(built, still.set_up, "set up, of {} rows", fan.rows());
+            assert!(light(Signal::Idle).iter().chain(&light(Signal::Failed)).all(|glow| *glow == 0.0));
+        }
+    }
+
+    #[test]
     fn work_in_the_background_lights_only_the_inner_row() {
         let fan = Fan::within(Bounds::new(point(px(0.), px(0.)), size(px(60.), px(37.2))));
-        let lit = |signal, t| fan.dots().filter(|dot| brightness(signal, dot, t).1 > 0.0).map(|dot| dot.row).max();
+        let lit =
+            |signal, t| fan.dots().filter(|dot| brightness(signal, dot, fan.rows, t).1 > 0.0).map(|dot| dot.row).max();
 
         for t in [0.3, 0.9, 1.7, 2.6] {
             assert_eq!(lit(Signal::Background, t), Some(0), "at {t}");

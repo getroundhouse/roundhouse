@@ -1,5 +1,6 @@
 //! The fan: a half circle of rows of dots around a turntable, like a roundhouse seen from above. The status marks,
-//! the brand and the app icon all draw it.
+//! the brand and the app icon all draw it. Where a mark is small, at a desk, it's `small_fan`'s drawing instead, with
+//! fewer and bigger dots.
 
 use std::f32::consts::PI;
 
@@ -13,7 +14,7 @@ pub(crate) const ASPECT: f32 = 0.62;
 /// How many more dots each row has than the one inside it. A row one dot's spacing further out would fit π more, so
 /// with four the rows sit a little further apart than the dots in them. Four is even, so every row keeps the inner
 /// row's odd count, with a dot on the middle line.
-const MORE: usize = 4;
+pub(crate) const MORE: usize = 4;
 /// The inner row's radius is at least this share of the outer row's, 2/5, which leaves the turntable its hole.
 const HOLE: (usize, usize) = (2, 5);
 /// A dot's radius, as a share of the space between dots along a row.
@@ -23,8 +24,8 @@ const MARGIN: f32 = 1.25;
 /// The turntable's ring, to its outer edge, as a share of the fan's width, whatever its rows.
 const TURNTABLE: f32 = 0.07;
 
-/// How many rows of dots a fan `width` wide has: more as it grows, so its dots stay fine. The status marks, 16 and 26
-/// wide, have four, and the empty state's, 72 wide, has five.
+/// How many rows of dots a fan `width` wide has: more as it grows, so its dots stay fine. A handheld's status marks,
+/// 22 and 26 wide, have four, and the empty state's, 72 wide, has five.
 fn rows_for(width: Pixels) -> usize {
     match width / px(1.) {
         w if w <= 32. => 4,
@@ -45,8 +46,19 @@ pub(crate) struct Dot {
 pub(crate) struct Turntable {
     /// To the ring's outer edge.
     pub(crate) radius: Pixels,
-    pub(crate) line: Pixels,
+    /// How thick the ring's line is. `None` where the turntable has no ring, and is its hub alone.
+    pub(crate) line: Option<Pixels>,
     pub(crate) hub: Pixels,
+}
+
+impl Turntable {
+    /// Paints it around `center`, all in `color`.
+    pub(crate) fn paint(&self, window: &mut Window, center: Point<Pixels>, color: Hsla) {
+        if let Some(line) = self.line {
+            ring(window, center, self.radius, line, color);
+        }
+        disc(window, center, self.hub, color);
+    }
 }
 
 /// Where everything sits inside a fan's bounds.
@@ -54,7 +66,7 @@ pub(crate) struct Fan {
     pub(crate) center: Point<Pixels>,
     /// Between neighbouring dots along a row, the same in every row.
     spacing: Pixels,
-    rows: usize,
+    pub(crate) rows: usize,
     /// Every dot's radius.
     pub(crate) dot: Pixels,
     /// The turntable's radius, which comes from the fan's width alone, so a fan with more rows has finer dots and
@@ -96,7 +108,8 @@ impl Fan {
     /// Its line and hub keep a share of its size, so they don't thin out as the dots get finer.
     pub(crate) fn turntable(&self) -> Turntable {
         let radius = self.turntable;
-        Turntable { radius, line: (self.dot * 0.8).max(radius * 0.16).max(px(0.6)), hub: self.dot.max(radius * 0.28) }
+        let line = (self.dot * 0.8).max(radius * 0.16).max(px(0.6));
+        Turntable { radius, line: Some(line), hub: self.dot.max(radius * 0.28) }
     }
 
     /// How far the fan reaches above its centre, to the outer row's edge, and below it, to the turntable's.
@@ -289,7 +302,7 @@ mod tests {
         let widths = [16., 26., 72., 100., 320.];
         let fans: Vec<Fan> = widths.iter().map(|w| fan(*w)).collect();
 
-        assert_eq!((fans[0].rows, fans[1].rows), (4, 4), "the status marks have four rows");
+        assert_eq!((fans[0].rows, fans[1].rows), (4, 4), "a handheld's status marks have four rows");
         assert!(fans.windows(2).all(|pair| pair[0].rows <= pair[1].rows), "rows only grow");
         let fineness: Vec<f32> = fans.iter().zip(widths).map(|(fan, w)| fan.dot / px(w)).collect();
         assert!(fineness.windows(2).all(|pair| pair[1] <= pair[0]), "{fineness:?}");

@@ -54,6 +54,7 @@ mod region;
 mod robot;
 mod shape;
 mod sheets;
+mod small_fan;
 mod space;
 #[cfg(test)]
 mod spec_table;
@@ -67,6 +68,7 @@ mod top_bars;
 mod traits;
 mod typography;
 mod videos;
+mod whole_pixels;
 mod word_changes;
 mod work;
 
