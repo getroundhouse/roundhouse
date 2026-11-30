@@ -32,9 +32,7 @@ env:
   # The Xcode both jobs build with, whose iOS SDK App Store Connect checks. Pinned, so the image's default changing
   # doesn't change it. GitHub's `xcode-27` image is the one with Xcode 27, and it's a preview.
   DEVELOPER_DIR: /Applications/Xcode_27.2.app
-  # What makes the Xcode project: a release of XcodeGen, and its zip's SHA-256, which Renovate's PR for a new release
-  # says to change by hand, as .github/renovate.json5 has it.
-  # renovate: datasource=github-releases depName=yonaskolb/XcodeGen
+  # Renovate updates these two pins together. The install step checks xcodegen.zip before unpacking it.
   XCODEGEN_VERSION: 2.48.0
   XCODEGEN_SHA256: 620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892
 
