@@ -116,21 +116,6 @@ pub fn app_icon(style: AppIconStyle, size: AppIconSize, cx: &App) -> impl IntoEl
         .h(width)
 }
 
-/// The icon's fan at `size`, as its drawing has it, but alone, with no tile and no light, in black: the item in a
-/// Mac's menu bar shows it as a template image, which the menu bar colours as it does its own icons, by how much of
-/// each pixel it covers. Drawn for a Retina display, as `app_icon` is.
-pub fn template_icon(size: AppIconSize) -> impl IntoElement {
-    let colors = Colors::template();
-    let width = px(f32::from(size.pixels()) / 2.0);
-    canvas(
-        |_, _, _| {},
-        move |bounds, (), window, _| paint_fan(bounds, AppIconStyle::Idle, &size.drawing(), &colors, window),
-    )
-    .flex_none()
-    .w(width)
-    .h(width)
-}
-
 /// The iOS app's icon, at the 1024 pixels iOS draws every size from, so 512 points wide. iOS rounds an app's icon to
 /// its own shape and wants it opaque, so this is the working icon's tile filling the canvas, with no edge, and the fan
 /// as big against it as the 1024 drawing's is against its tile. iOS's corners are about macOS's, so it looks the same.
@@ -154,14 +139,6 @@ struct Colors {
     pub(super) edge: Hsla,
 }
 
-impl Colors {
-    /// A template's, where only how much each pixel covers counts, so the fan is black, and there's no tile to colour.
-    fn template() -> Self {
-        let none = gpui_kit::transparent_black();
-        Colors { copper: gpui_kit::black(), light: gpui_kit::black(), top: none, bottom: none, edge: none }
-    }
-}
-
 fn paint(bounds: Bounds<Pixels>, style: AppIconStyle, drawing: &Drawing, colors: &Colors, window: &mut Window) {
     let scale = window.scale_factor();
     let side = bounds.size.width;
@@ -176,12 +153,6 @@ fn paint(bounds: Bounds<Pixels>, style: AppIconStyle, drawing: &Drawing, colors:
     let corners = Corners::all(tile.size.width * CORNER);
     let edges = Edges::all(side * EDGE);
     window.paint_quad(quad(tile, corners, tile_fill(colors), edges, colors.edge, BorderStyle::default()));
-    paint_fan(bounds, style, drawing, colors, window);
-}
-
-/// The fan, on the tile or alone.
-fn paint_fan(bounds: Bounds<Pixels>, style: AppIconStyle, drawing: &Drawing, colors: &Colors, window: &mut Window) {
-    let side = bounds.size.width;
     match drawing {
         Drawing::Scaled { rows, fan } => scaled(bounds, style, *rows, side * *fan, colors, window),
         Drawing::OnPixels(fan) => on_pixels(bounds, style, fan, colors, window),
