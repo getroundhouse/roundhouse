@@ -42,7 +42,7 @@ The code is under Apache-2.0. The icons in `crates/assets` are Lucide's, under I
   cargo test --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit -p gpui-kit -p gpui-base -p gpui-component --features test-support
   ```
 
-  The tests need `test-support`, which upstream's whole workspace turns on for them and the copy's doesn't. They build GPUI and the kit's dependencies a second time, with upstream's settings, under `target/`, where `cargo clean` reaches them, and resolve a `Cargo.lock` in the copy, which git ignores. CI copies ours there first, so the kit is checked on the versions the app ships, and `cp Cargo.lock third_party/gpui-kit/vendor/` does the same here.
+  The tests need `test-support`, which upstream's whole workspace turns on for them and the copy's doesn't. They build GPUI and the kit's dependencies a second time, with upstream's settings, under `target/`, where `cargo clean` reaches them, and resolve a `Cargo.lock` in the copy, which git ignores. CI copies ours there first, so the kit is checked on the versions the app ships, and `cp Cargo.lock third_party/gpui-kit/vendor/` does the same here. What that leaves to resolve, CI takes however new, as `docs/standards/rust.md` says, so before a release is three days old, run them with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` too.
 
   Cargo also warns about upstream's manifests: the workspace's names crates the copy doesn't keep or use, in its dependencies and its profiles, and a `publish` no kept crate inherits, `gpui-kit-assets` has no `[lints]`, and `gpui-component` names two dependencies it doesn't use. Leave those to upstream, since each change to a manifest is one more to merge at every release. The warnings to clear are those in the code a change touches.
 
@@ -63,7 +63,7 @@ The newest release is taken at least once a week, since upstream tags about one 
 
 1. Set `RELEASE` and `COMMIT` in `tools/kit-sync/src/pin.rs` to the release's tag and the commit the tag points at.
 2. Run `cargo run -p kit-sync`. It cherry-picks each patch in `gpui-kit.toml` onto the release, rewrites each file in `third_party/gpui-kit/patches/` against it (dropping any whose change is now upstream), stamps the notice lines on the copy, and moves `gpui-kit` and `gpui-pre-apple` in `Cargo.toml` to the versions the copy has. Where a patch conflicts with the release, git marks the conflict in `third_party/gpui-kit/vendor/`, and the tool names the patch and its files. Settle them there, then run `cargo run -p kit-sync` again, which refuses while a mark is left, writes that patch, and applies any patches after it.
-3. Run `cargo check`, which moves `Cargo.lock`, then the full checks and the gallery, as `docs/standards/merging.md` says.
+3. Run `cargo check`, which moves `Cargo.lock`, with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow` while the release's GPUI is under three days old, then the full checks and the gallery, as `docs/standards/merging.md` says.
 
 When a release adds a crate under gpui-kit, or drops one, `KEPT` in `tools/kit-sync/src/pin.rs` changes with it, and so does `VENDORED` in `tools/policy` if the crate has a license file of its own. An entry of `KEPT` that starts with `!` is a folder or a file of a kept crate to leave out, as `gpui-base`'s examples are, whose members the workspace stops listing, whose targets the crate's manifest stops naming, and whose code isn't checked for files it reads. The tool refuses one that upstream no longer has.
 
