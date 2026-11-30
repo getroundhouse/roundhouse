@@ -32,6 +32,9 @@ parking_lot = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 gpui_ios.workspace = true
+# Which device it's on, iPhone or iPad, for the name a hub lists it by.
+objc2.workspace = true
+objc2-ui-kit.workspace = true
 # The Keychain, for the token a hub gave this phone.
 security-framework.workspace = true
 

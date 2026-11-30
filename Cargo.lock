@@ -7487,6 +7487,8 @@ dependencies = [
  "image",
  "look",
  "mobile-ios",
+ "objc2 0.6.5",
+ "objc2-ui-kit",
  "parking_lot",
  "process",
  "protocol",

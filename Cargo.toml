@@ -328,6 +328,8 @@ objc2-core-video = { version = "0.3.2", default-features = false, features = ["s
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSEnumerator", "NSError", "NSPathUtilities", "NSString"] }
 # Asks a Mac whether the app may monitor input, which, unlike Core Graphics, also says whether it has been asked.
 objc2-io-kit = { version = "0.3.2", default-features = false, features = ["std", "hidsystem"] }
+# Already under GPUI's iOS backend. Asks an iPhone or an iPad which it is, for the name a hub lists it by.
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIDevice"] }
 # Already under GPUI. Asks a Mac what it allows of the app's notifications, and asks for the Dock's badge with them.
 objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "UNNotificationSettings", "UNUserNotificationCenter"] }
 # The hub's calls to GitHub's API, such as asking whose a token is. Only hyper's client, and rustls on ring with the

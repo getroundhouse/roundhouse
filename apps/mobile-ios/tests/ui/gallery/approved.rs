@@ -9,11 +9,12 @@ use spec_screens::{PHONE, report};
 
 use super::capture;
 use super::components::{self, SHEETS};
-use super::screens::SCREENS;
+use super::screens::{Device, ON_AN_IPAD, SCREENS};
 
 /// The name of every picture the gallery takes, of a screen or of a component's sheet.
 fn names() -> impl Iterator<Item = &'static str> {
-    SCREENS.iter().map(|screen| screen.name).chain(SHEETS.iter().map(|sheet| sheet.name))
+    let screens = SCREENS.iter().chain(ON_AN_IPAD).map(|screen| screen.name);
+    screens.chain(SHEETS.iter().map(|sheet| sheet.name))
 }
 
 #[test]
@@ -21,8 +22,9 @@ fn every_phone_screen_looks_as_approved() {
     // Made once, since it's the slow part of starting, and every screen shapes text the same way.
     let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
     let mut problems = Vec::new();
-    for screen in SCREENS {
-        let picture = capture::take(screen, &text_system);
+    let screens = SCREENS.iter().map(|screen| (screen, Device::Phone));
+    for (screen, device) in screens.chain(ON_AN_IPAD.iter().map(|screen| (screen, Device::IpadOnItsSide))) {
+        let picture = capture::take(screen, device, &text_system);
         problems.extend(PHONE.look_at(screen.name, screen.spec, &picture));
     }
     for sheet in SHEETS {

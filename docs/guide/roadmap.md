@@ -11,7 +11,7 @@ What's built, and what's designed and not built. The order things are built in, 
 | **Linux** | A first preview, as an AppImage for amd64 and ARM64 |
 | **Agents** | Claude, Codex and Antigravity, through their CLIs; Codex and Antigravity are exercised on macOS |
 | **The hub** | Runs on your machine; another paired desktop can connect over a LAN or VPN |
-| **iPhone** | Built from source with Xcode, and not on the App Store; it pairs with a hub on the same network or a VPN, lists its workspaces and works in their chats |
+| **iPhone and iPad** | Built from source with Xcode, and not on the App Store; it pairs with a hub on the same network or a VPN, lists its workspaces and works in their chats. An iPad shows the phone's screens, at its own size |
 
 [Install](get-started/install.md) says what each preview needs, and how it differs from the Mac.
 
