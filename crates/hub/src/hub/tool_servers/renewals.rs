@@ -95,7 +95,7 @@ impl Hub {
     /// Renews `due`: asks its authorization server, within its time limits, and then keeps what it answered, and tells
     /// every client when that changed the server's record. One that fails as may pass is left as it is, and tried again
     /// later.
-    async fn renewal_of(&self, due: Due, _until_it_ends: UnderWay) {
+    async fn renewal_of(&self, due: Due, until_it_ends: UnderWay) {
         let due = Arc::new(due);
         let (servers, asking) = (Arc::clone(&self.tool_servers), Arc::clone(&due));
         // One renewed or signed in to again since it was found has another refresh token, and may be refused with this.
@@ -117,6 +117,8 @@ impl Hub {
                 } else {
                     self.tool_sign_ins.renewing.gone(&due.server);
                 }
+                // Release the renewal gate before announcing so anything reacting to the notice doesn't see it still under way.
+                drop(until_it_ends);
                 self.announce_tool_server(change);
             }
             Ok(None) => self.tool_sign_ins.renewing.gone(&due.server),

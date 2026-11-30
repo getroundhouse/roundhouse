@@ -23,7 +23,7 @@ impl Hub {
         let ToolServerSave { id, of, when } = asked;
         let save = self.tool_sign_ins.saves.begin(&id)?;
         let under_way = UnderWay { hub: Arc::clone(self), id, save };
-        Ok(async move { under_way.hub.save_tool_server(of, when, &under_way.save, closed).await })
+        Ok(async move { Arc::clone(&under_way.hub).save_tool_server(of, when, under_way, closed).await })
     }
 
     /// Lets go of a save of a tool server, as `ToolServerSaveCancel` says.
@@ -37,7 +37,7 @@ impl Hub {
         &self,
         of: ToolServerToCheck,
         when: SaveWhen,
-        save: &Arc<Save>,
+        under_way: UnderWay,
         mut closed: watch::Receiver<bool>,
     ) -> Result<ToolServerSaved, ApiError> {
         let when = match when {
@@ -48,29 +48,32 @@ impl Hub {
             }
         };
         let of = Arc::new(of);
-        let (servers, saving, still) = (Arc::clone(&self.tool_servers), Arc::clone(&of), still_wanted(save, &closed));
+        let (servers, saving, still) =
+            (Arc::clone(&self.tool_servers), Arc::clone(&of), still_wanted(&under_way.save, &closed));
         let to_ask = match off_thread(move || servers.save_or_ask(&saving, when, still)).await? {
-            Saving::Done(kept) => return Ok(self.saved(kept)),
+            Saving::Done(kept) => return Ok(self.saved(kept, under_way)),
             Saving::Ask(to_ask) => to_ask,
         };
         let listed = {
             let _asking = self.tool_sign_ins.checks.begin()?;
             tokio::select! {
                 listed = self.ask_for_tools(&to_ask) => listed,
-                () = save.cancelled() => return Ok(ToolServerSaved::Cancelled),
+                () = under_way.save.cancelled() => return Ok(ToolServerSaved::Cancelled),
                 _ = closed.wait_for(|closed| *closed) => return Ok(ToolServerSaved::Cancelled),
             }
         };
         if let Err(why) = listed {
             return Ok(ToolServerSaved::NotListed { why });
         }
-        let (servers, still) = (Arc::clone(&self.tool_servers), still_wanted(save, &closed));
+        let (servers, still) = (Arc::clone(&self.tool_servers), still_wanted(&under_way.save, &closed));
         let kept = off_thread(move || servers.save_asked(&of, &to_ask, still)).await?;
-        Ok(self.saved(kept))
+        Ok(self.saved(kept, under_way))
     }
 
-    /// What a save that wasn't refused answers, having told every client of a record it changed.
-    fn saved(&self, kept: Kept) -> ToolServerSaved {
+    /// What a save that wasn't refused answers, having released the save gate and told every client of a record it
+    /// changed.
+    fn saved(&self, kept: Kept, under_way: UnderWay) -> ToolServerSaved {
+        drop(under_way);
         match kept {
             Kept::Saved(change) => ToolServerSaved::Saved { server: self.announce_tool_server(change) },
             Kept::LetGo => ToolServerSaved::Cancelled,

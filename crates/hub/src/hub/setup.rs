@@ -13,29 +13,73 @@ use super::Hub;
 use super::ready::ReadyWorkspace;
 use super::repo_source::workspace_env_for;
 
+/// How far a workspace's setup has got while it holds a gate.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SetupPhase {
+    /// Setup is running; another rerun is refused with `Conflict`.
+    Running,
+    /// Setup has finished and the hub is recording the outcome; a rerun waits for that write instead of racing it.
+    Finishing,
+}
+
 /// A workspace's setup, from when the hub records it as running until it records how it ended.
 pub(super) struct SetupGate {
-    /// Prompts wait on this.
+    /// Prompts, and a rerun that arrives while the outcome is being recorded, wait on this.
     done: watch::Sender<bool>,
     /// Asks for the script to be stopped, whether or not it has started yet.
     stop: watch::Sender<bool>,
+    phase: SetupPhase,
 }
 
 #[cfg(test)]
 impl SetupGate {
     /// One for a script that's running, as far as anything that only reads the hub's map of them can tell.
     pub(super) fn running() -> Self {
-        Self { done: watch::channel(false).0, stop: watch::channel(false).0 }
+        Self { done: watch::channel(false).0, stop: watch::channel(false).0, phase: SetupPhase::Running }
+    }
+
+    /// One whose script has ended and whose outcome is being recorded, with the sender that finishes it.
+    pub(super) fn finishing() -> (Self, watch::Sender<bool>) {
+        let (done, _) = watch::channel(false);
+        let gate = Self { done: done.clone(), stop: watch::channel(false).0, phase: SetupPhase::Finishing };
+        (gate, done)
     }
 }
 
 impl Hub {
+    /// Claims the setup gate for `id`. Refuses with `Conflict` while another setup is running, and waits if the last
+    /// one has already ended and is only recording its outcome in SQLite.
+    async fn claim_setup_gate(
+        &self,
+        id: &WorkspaceId,
+    ) -> Result<(watch::Sender<bool>, watch::Receiver<bool>), ApiError> {
+        loop {
+            let finishing = {
+                let mut gates = self.setup_gates.lock();
+                match gates.get(id) {
+                    Some(gate) if gate.phase == SetupPhase::Running => {
+                        return Err(ApiError::new(ErrorCode::Conflict, "setup is already running"));
+                    }
+                    Some(gate) => Some(gate.done.subscribe()),
+                    None => {
+                        let (done, _) = watch::channel(false);
+                        let (stop, stopped) = watch::channel(false);
+                        let gate = SetupGate { done: done.clone(), stop, phase: SetupPhase::Running };
+                        gates.insert(id.clone(), gate);
+                        break Ok((done, stopped));
+                    }
+                }
+            };
+            if let Some(mut finishing) = finishing {
+                let _ = finishing.wait_for(|done| *done).await;
+            }
+        }
+    }
+
     /// Records that setup is running, starts it in the background, and returns the workspace as stored,
     /// so a reply says only what the hub has recorded. Prompts wait for setup.
     pub(super) async fn start_setup(self: &Arc<Self>, ready: ReadyWorkspace) -> Result<Workspace, ApiError> {
-        let (done, _) = watch::channel(false);
-        let (stop, stopped) = watch::channel(false);
-        self.setup_gates.lock().insert(ready.id().clone(), SetupGate { done: done.clone(), stop });
+        let (done, stopped) = self.claim_setup_gate(ready.id()).await?;
         self.work_changed();
         let marked = ready.id().clone();
         let running = self.blocking(move |store| store.set_workspace_setup(&marked, SetupStatus::Running)).await;
@@ -55,14 +99,19 @@ impl Hub {
         tokio::spawn(
             async move {
                 let outcome = hub.run_setup(&ready, stopped).await;
-                let marked = id.clone();
-                match hub.blocking(move |store| store.set_workspace_setup(&marked, outcome)).await {
-                    Ok(workspace) => hub.notify(HubNotice::Workspace(workspace)),
-                    Err(e) => warn!(name: "setup.unrecorded", workspace_id = %id, error = %e, "Couldn't record setup"),
+                if let Some(gate) = hub.setup_gates.lock().get_mut(&id) {
+                    gate.phase = SetupPhase::Finishing;
                 }
+                let marked = id.clone();
+                let recorded = hub.blocking(move |store| store.set_workspace_setup(&marked, outcome)).await;
+                // Release the gate before notifying so a rerun reacting to the notice never hits a stale gate.
                 hub.setup_gates.lock().remove(&id);
                 hub.work_changed();
                 done.send_replace(true);
+                match recorded {
+                    Ok(workspace) => hub.notify(HubNotice::Workspace(workspace)),
+                    Err(e) => warn!(name: "setup.unrecorded", workspace_id = %id, error = %e, "Couldn't record setup"),
+                }
             }
             .instrument(span),
         );
@@ -124,9 +173,6 @@ impl Hub {
 
     pub(crate) async fn workspace_rerun_setup(self: &Arc<Self>, id: WorkspaceId) -> Result<Workspace, ApiError> {
         let ready = self.ready_worktree(&id).await?.into_ready();
-        if self.setup_gates.lock().contains_key(&id) {
-            return Err(ApiError::new(ErrorCode::Conflict, "setup is already running"));
-        }
         self.start_setup(ready).await
     }
 

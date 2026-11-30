@@ -6,13 +6,14 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-use protocol::client::{ApiError, ErrorCode};
+use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::event::EventBody;
 use protocol::model::{Seq, SessionId, SetupStatus, Workspace};
 use protocol::prompt::Prompt;
 use protocol::worker::{SetupDone, WorkerRequest, WorkerResponse};
 
 use crate::hub::Hub;
+use crate::hub::setup::SetupGate;
 use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, a_turn, answering_first, hub_with_stand_in_workers};
 
 /// How long a test gives the hub to launch an agent it mustn't yet, which with a stand-in for the worker it would do
@@ -166,4 +167,49 @@ async fn restoring_runs_setup_again_once_the_worktree_is_back() {
     });
     assert_eq!(moves, ["setup", "remove", "restore", "setup"]);
     assert_eq!(hub.store.get_workspace(&workspace.id).unwrap().setup, SetupStatus::Succeeded);
+}
+
+/// A client reacting as soon as the hub announces setup ended — or polling the store while the hub is still finishing
+/// its write — can rerun setup at once, whereas a rerun while setup is still running is refused with `Conflict`.
+#[tokio::test(flavor = "multi_thread")]
+async fn rerunning_setup_succeeds_from_the_completion_notice_and_while_recording_but_refuses_while_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, asked) = hub_with_stand_in_workers(dir.path());
+    let (workspace, _) = a_chat(&hub).await;
+    let end = setup_held(&hub, &asked, &workspace).await;
+    let mut feed = hub.subscribe_feed();
+
+    let while_running = hub.workspace_rerun_setup(workspace.id.clone()).await;
+    assert_eq!(while_running.err().map(|e| e.code), Some(ErrorCode::Conflict), "refused while running");
+
+    end.send(SetupDone { code: Some(7) }).unwrap();
+    tokio::time::timeout(TIMEOUT, async {
+        loop {
+            if let Ok(notice) = feed.recv().await
+                && let HubNotice::Workspace(w) = notice.as_ref()
+                && w.id == workspace.id
+                && matches!(w.setup, SetupStatus::Failed { code: Some(7) })
+            {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("setup failure notice");
+    assert!(hub.setup_gates.lock().is_empty(), "gate released before announcing completion");
+    hub.workspace_rerun_setup(workspace.id.clone()).await.expect("rerun right after notice succeeds");
+    waiting::task::until(TIMEOUT, "the rerun to finish", || hub.setup_gates.lock().is_empty()).await;
+
+    let (finishing, done) = SetupGate::finishing();
+    hub.setup_gates.lock().insert(workspace.id.clone(), finishing);
+    let rerun = tokio::spawn({
+        let (hub, id) = (Arc::clone(&hub), workspace.id.clone());
+        async move { hub.workspace_rerun_setup(id).await }
+    });
+    tokio::task::yield_now().await;
+    hub.setup_gates.lock().remove(&workspace.id);
+    done.send_replace(true);
+    let restarted = tokio::time::timeout(TIMEOUT, rerun).await.expect("waited for recording").unwrap();
+    assert_eq!(restarted.unwrap().setup, SetupStatus::Running);
+    waiting::task::until(TIMEOUT, "setup after finishing gate", || hub.setup_gates.lock().is_empty()).await;
 }
