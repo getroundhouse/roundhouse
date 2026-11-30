@@ -262,12 +262,21 @@ fn late(turn: &Turn, rest: &str) -> bool {
     false
 }
 
-/// Leaves a process holding stdout open until `file` exists, and then writing `lines` to it. It's in its
-/// own process group, as the real CLI's tools are, so a signal to this one's group can't stop it. The
-/// worker signals the group when a prompt reaches an agent that has died but isn't reaped yet.
+/// Leaves a process holding stdout open until `file` exists, and then writing `lines` to it. If the test ends
+/// without releasing it, removing the file's directory ends the helper too. It's in its own process group, as
+/// the real CLI's tools are, so a signal to this one's group can't stop it. The worker signals the group when a
+/// prompt reaches an agent that has died but isn't reaped yet.
 fn outlive_until(file: &str, lines: &[Value]) {
     let lines: Vec<String> = lines.iter().map(Value::to_string).collect();
-    let script = r#"while [ ! -e "$1" ]; do sleep 0.05; done; shift; for line in "$@"; do printf '%s\n' "$line"; done"#;
+    let script = r#"
+        dir=$(dirname "$1")
+        until [ -e "$1" ]; do
+            [ -d "$dir" ] || exit 0
+            sleep 0.05
+        done
+        shift
+        for line in "$@"; do printf '%s\n' "$line"; done
+    "#;
     let mut command = std::process::Command::new("sh");
     process::own_group(&mut command);
     #[expect(clippy::zombie_processes, reason = "never waited on, because the point is that it outlives this process")]
