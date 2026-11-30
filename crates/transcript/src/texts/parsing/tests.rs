@@ -5,8 +5,10 @@ use gpui_kit::base::text::editor_host::BlockNode;
 use gpui_kit::{Task, TestAppContext};
 use protocol::model::Seq;
 
-use super::super::Whose::{TheKits, TheTranscripts};
-use super::super::{AT_ONCE, Leaf, Of, Parsed, Text, TextAt, TextKey, Texts, parse};
+use super::super::{AT_ONCE, Leaf, Of, Parsed, Taken, Text, TextAt, TextKey, Texts, parse};
+
+const NONE: Taken = Taken::NONE;
+const IMAGES: Taken = Taken { images: true, references: false };
 
 /// The end of the chat, where a text can go on.
 const END: Of = Of::Tail;
@@ -45,7 +47,7 @@ fn with(parsed: Parsed) -> Texts {
 
 /// Texts with `was` parsed as the text known as [`id`], but with its first leaf saying [`KEPT`].
 fn with_kept(was: &str) -> Texts {
-    let mut kept = parse::parse(was.to_owned(), TheKits);
+    let mut kept = parse::parse(was.to_owned(), NONE);
     let mut leaves = kept.leaves.to_vec();
     leaves[0] = Leaf::text(KEPT.to_owned());
     kept.leaves = Arc::from(leaves);
@@ -57,7 +59,7 @@ fn with_kept(was: &str) -> Texts {
 fn gone_on_at_the_end(was: &str) -> (Texts, String) {
     let texts = with_kept(was);
     let source = format!("{was}And a last few words.");
-    texts.parsed(&id(), &source, END, TheKits, None);
+    texts.parsed(&id(), &source, END, NONE, None);
     (texts, source)
 }
 
@@ -73,9 +75,9 @@ fn first_leaf(parsed: Option<Rc<Parsed>>) -> Option<String> {
 fn a_long_text_that_goes_on_a_little_is_parsed_at_once_from_near_its_end() {
     let was = paragraphs(3 * AT_ONCE);
     let source = format!("{was}And a last few words.");
-    let texts = with(parse::parse(was, TheKits));
+    let texts = with(parse::parse(was, NONE));
 
-    let (parsed, apart) = texts.parsed(&id(), &source, END, TheKits, None);
+    let (parsed, apart) = texts.parsed(&id(), &source, END, NONE, None);
 
     let parsed = parsed.expect("drawn at once");
     assert!(apart.is_none(), "with nothing to parse on another thread");
@@ -86,9 +88,9 @@ fn a_long_text_that_goes_on_a_little_is_parsed_at_once_from_near_its_end() {
 #[test]
 fn a_text_that_goes_on_by_more_than_is_parsed_at_once_is_drawn_as_it_was_meanwhile() {
     let was = paragraphs(AT_ONCE / 2);
-    let texts = with(parse::parse(was.clone(), TheKits));
+    let texts = with(parse::parse(was.clone(), NONE));
 
-    let (parsed, apart) = texts.parsed(&id(), &format!("{was}{}", list(2 * AT_ONCE)), END, TheKits, None);
+    let (parsed, apart) = texts.parsed(&id(), &format!("{was}{}", list(2 * AT_ONCE)), END, NONE, None);
 
     assert_eq!(source_of(parsed), Some(was), "what it was parsed as");
     assert!(apart.is_some(), "while what it went on to is parsed on another thread");
@@ -99,9 +101,9 @@ fn a_text_that_goes_on_by_more_than_is_parsed_at_once_is_drawn_as_it_was_meanwhi
 #[test]
 fn a_long_text_that_goes_on_to_be_parsed_whole_is_drawn_as_it_was_meanwhile() {
     let was = paragraphs(2 * AT_ONCE);
-    let texts = with(parse::parse(was.clone(), TheKits));
+    let texts = with(parse::parse(was.clone(), NONE));
 
-    let (parsed, apart) = texts.parsed(&id(), &format!("{was}[docs]: https://example.com\n"), END, TheKits, None);
+    let (parsed, apart) = texts.parsed(&id(), &format!("{was}[docs]: https://example.com\n"), END, NONE, None);
 
     assert_eq!(source_of(parsed), Some(was));
     assert!(apart.is_some());
@@ -110,9 +112,9 @@ fn a_long_text_that_goes_on_to_be_parsed_whole_is_drawn_as_it_was_meanwhile() {
 #[test]
 fn a_long_text_that_changes_other_than_by_going_on_is_drawn_as_it_was_meanwhile_and_parsed_whole() {
     let was = paragraphs(2 * AT_ONCE);
-    let texts = with(parse::parse(was.clone(), TheKits));
+    let texts = with(parse::parse(was.clone(), NONE));
 
-    let (parsed, apart) = texts.parsed(&id(), &list(2 * AT_ONCE), END, TheKits, None);
+    let (parsed, apart) = texts.parsed(&id(), &list(2 * AT_ONCE), END, NONE, None);
 
     assert_eq!(source_of(parsed), Some(was), "drawn as it was until it's in");
     assert!(apart.is_some_and(|apart| apart.again.is_none()), "and not parsed again from near its end");
@@ -122,8 +124,8 @@ fn a_long_text_that_changes_other_than_by_going_on_is_drawn_as_it_was_meanwhile_
 fn a_text_that_goes_on_from_what_s_being_parsed_apart_waits_for_it() {
     let was = paragraphs(AT_ONCE / 2);
     let parsing = format!("{was}{}", list(2 * AT_ONCE));
-    let texts = with(parse::parse(was.clone(), TheKits));
-    let old = texts.parsed(&id(), &was, END, TheKits, None).0;
+    let texts = with(parse::parse(was.clone(), NONE));
+    let old = texts.parsed(&id(), &was, END, NONE, None).0;
     let task = Task::ready(());
     texts
         .0
@@ -131,7 +133,7 @@ fn a_text_that_goes_on_from_what_s_being_parsed_apart_waits_for_it() {
         .texts
         .insert(id(), Text::Parsing { source: parsing.clone(), was: old, read: None, _task: task });
 
-    let (parsed, apart) = texts.parsed(&id(), &format!("{parsing}- One more\n"), END, TheKits, None);
+    let (parsed, apart) = texts.parsed(&id(), &format!("{parsing}- One more\n"), END, NONE, None);
 
     assert_eq!(source_of(parsed), Some(was), "drawn as it was");
     assert!(apart.is_none(), "and no other parse started");
@@ -144,12 +146,12 @@ fn a_text_parsed_apart_from_near_its_end_keeps_what_was_before(cx: &mut TestAppC
     let was = paragraphs(AT_ONCE / 2);
     let source = format!("{was}{}", list(2 * AT_ONCE));
     let texts = with_kept(&was);
-    let (_, apart) = texts.parsed(&id(), &source, END, TheKits, None);
+    let (_, apart) = texts.parsed(&id(), &source, END, NONE, None);
 
     cx.update(|cx| texts.parse_apart(id(), apart.expect("parsed apart"), cx));
     cx.run_until_parked();
 
-    let (parsed, _) = texts.parsed(&id(), &source, END, TheKits, None);
+    let (parsed, _) = texts.parsed(&id(), &source, END, NONE, None);
     let parsed = parsed.expect("parsed");
     assert_eq!(parsed.leaves[0].shows(), KEPT);
     assert_eq!(parsed.leaves[1..], parse::leaves(&source)[1..], "and the rest as a whole parse would have it");
@@ -160,14 +162,14 @@ fn a_text_parsed_apart_from_near_its_end_keeps_what_was_before(cx: &mut TestAppC
 fn a_text_that_went_on_while_parsed_apart_goes_on_from_that_parse(cx: &mut TestAppContext) {
     let was = paragraphs(AT_ONCE / 2);
     let parsing = format!("{was}{}", list(2 * AT_ONCE));
-    let texts = with(parse::parse(was.clone(), TheKits));
-    let (_, apart) = texts.parsed(&id(), &parsing, END, TheKits, None);
+    let texts = with(parse::parse(was.clone(), NONE));
+    let (_, apart) = texts.parsed(&id(), &parsing, END, NONE, None);
     cx.update(|cx| texts.parse_apart(id(), apart.expect("parsed apart"), cx));
     let more = format!("{parsing}- One more\n");
 
-    let waiting = source_of(texts.parsed(&id(), &more, END, TheKits, None).0);
+    let waiting = source_of(texts.parsed(&id(), &more, END, NONE, None).0);
     cx.run_until_parked();
-    let (parsed, apart) = texts.parsed(&id(), &more, END, TheKits, None);
+    let (parsed, apart) = texts.parsed(&id(), &more, END, NONE, None);
 
     assert_eq!(waiting, Some(was), "drawn as it was while the parse is apart");
     assert_eq!(source_of(parsed), Some(parsing), "and as that parse once it's in");
@@ -180,8 +182,8 @@ fn a_text_that_went_on_while_parsed_apart_goes_on_from_that_parse(cx: &mut TestA
 fn a_text_joined_as_it_went_on_is_parsed_whole_once_away_from_the_end_of_the_chat() {
     let (texts, source) = gone_on_at_the_end(&paragraphs(AT_ONCE / 2));
 
-    let (parsed, apart) = texts.parsed(&id(), &source, ROW, TheKits, None);
-    let (again, _) = texts.parsed(&id(), &source, ROW, TheKits, None);
+    let (parsed, apart) = texts.parsed(&id(), &source, ROW, NONE, None);
+    let (again, _) = texts.parsed(&id(), &source, ROW, NONE, None);
 
     let (parsed, again) = (parsed.expect("drawn at once"), again.expect("drawn"));
     assert!(apart.is_none(), "a short one where it's drawn");
@@ -193,7 +195,7 @@ fn a_text_joined_as_it_went_on_is_parsed_whole_once_away_from_the_end_of_the_cha
 fn a_text_still_at_the_end_of_the_chat_is_left_as_it_was_joined() {
     let (texts, source) = gone_on_at_the_end(&paragraphs(AT_ONCE / 2));
 
-    let (parsed, apart) = texts.parsed(&id(), &source, END, TheKits, None);
+    let (parsed, apart) = texts.parsed(&id(), &source, END, NONE, None);
 
     assert!(apart.is_none());
     assert_eq!(first_leaf(parsed).as_deref(), Some(KEPT), "since it can go on from there");
@@ -205,10 +207,10 @@ fn a_text_still_at_the_end_of_the_chat_is_left_as_it_was_joined() {
 fn a_text_parsed_again_from_its_start_as_it_went_on_is_whole_already() {
     let was = "One paragraph of a reply";
     let source = format!("{was}, and a few more words of it.");
-    let texts = with(parse::parse(was.to_owned(), TheKits));
-    let (at_the_end, _) = texts.parsed(&id(), &source, END, TheKits, None);
+    let texts = with(parse::parse(was.to_owned(), NONE));
+    let (at_the_end, _) = texts.parsed(&id(), &source, END, NONE, None);
 
-    let (in_its_row, apart) = texts.parsed(&id(), &source, ROW, TheKits, None);
+    let (in_its_row, apart) = texts.parsed(&id(), &source, ROW, NONE, None);
 
     assert!(apart.is_none());
     assert!(Rc::ptr_eq(&at_the_end.expect("drawn"), &in_its_row.expect("drawn")), "the same parse, not another");
@@ -219,11 +221,11 @@ fn a_text_parsed_again_from_its_start_as_it_went_on_is_whole_already() {
 #[test]
 fn a_text_parsed_for_the_kit_to_draw_its_images_is_parsed_again_for_the_transcript_to() {
     let source = "The board, after:\n\n![The board](board.png)";
-    let texts = with(parse::parse(source.to_owned(), TheKits));
-    let (at_the_end, _) = texts.parsed(&id(), source, END, TheKits, None);
+    let texts = with(parse::parse(source.to_owned(), NONE));
+    let (at_the_end, _) = texts.parsed(&id(), source, END, NONE, None);
 
-    let (in_its_row, apart) = texts.parsed(&id(), source, ROW, TheTranscripts, None);
-    let (again, _) = texts.parsed(&id(), source, ROW, TheTranscripts, None);
+    let (in_its_row, apart) = texts.parsed(&id(), source, ROW, IMAGES, None);
+    let (again, _) = texts.parsed(&id(), source, ROW, IMAGES, None);
 
     let (at_the_end, in_its_row) = (at_the_end.expect("drawn"), in_its_row.expect("drawn at once"));
     let its_image = |parsed: &Parsed| matches!(parsed.blocks.last(), Some(BlockNode::Custom { .. }));
@@ -236,10 +238,10 @@ fn a_text_parsed_for_the_kit_to_draw_its_images_is_parsed_again_for_the_transcri
 fn a_long_text_joined_as_it_went_on_is_drawn_as_it_was_while_it_s_parsed_whole(cx: &mut TestAppContext) {
     let (texts, source) = gone_on_at_the_end(&paragraphs(3 * AT_ONCE));
 
-    let (meanwhile, apart) = texts.parsed(&id(), &source, ROW, TheKits, None);
+    let (meanwhile, apart) = texts.parsed(&id(), &source, ROW, NONE, None);
     cx.update(|cx| texts.parse_apart(id(), apart.expect("parsed on another thread"), cx));
     cx.run_until_parked();
-    let (parsed, apart) = texts.parsed(&id(), &source, ROW, TheKits, None);
+    let (parsed, apart) = texts.parsed(&id(), &source, ROW, NONE, None);
 
     assert_eq!(first_leaf(meanwhile).as_deref(), Some(KEPT), "drawn as it was meanwhile");
     assert!(apart.is_none(), "once");
@@ -253,15 +255,15 @@ fn a_text_recorded_while_it_s_parsed_apart_from_near_its_end_is_parsed_whole_aft
     let was = paragraphs(AT_ONCE / 2);
     let source = format!("{was}{}", list(2 * AT_ONCE));
     let texts = with_kept(&was);
-    let (_, apart) = texts.parsed(&id(), &source, END, TheKits, None);
+    let (_, apart) = texts.parsed(&id(), &source, END, NONE, None);
     cx.update(|cx| texts.parse_apart(id(), apart.expect("parsed apart"), cx));
 
-    let (waiting, started) = texts.parsed(&id(), &source, ROW, TheKits, None);
+    let (waiting, started) = texts.parsed(&id(), &source, ROW, NONE, None);
     cx.run_until_parked();
-    let (joined, apart) = texts.parsed(&id(), &source, ROW, TheKits, None);
+    let (joined, apart) = texts.parsed(&id(), &source, ROW, NONE, None);
     cx.update(|cx| texts.parse_apart(id(), apart.expect("parsed whole on another thread"), cx));
     cx.run_until_parked();
-    let (parsed, apart) = texts.parsed(&id(), &source, ROW, TheKits, None);
+    let (parsed, apart) = texts.parsed(&id(), &source, ROW, NONE, None);
 
     assert_eq!(source_of(waiting), Some(was), "drawn as it was while the parse is apart");
     assert!(started.is_none(), "with no other parse started");
@@ -276,7 +278,7 @@ fn a_text_that_says_more_away_from_the_end_of_the_chat_is_parsed_whole() {
     let (texts, source) = gone_on_at_the_end(&paragraphs(AT_ONCE / 2));
     let more = format!("{source} And then some.");
 
-    let (parsed, _) = texts.parsed(&id(), &more, ROW, TheKits, None);
+    let (parsed, _) = texts.parsed(&id(), &more, ROW, NONE, None);
 
     assert_eq!(parsed.expect("drawn at once").leaves, parse::leaves(&more));
 }
@@ -289,7 +291,7 @@ fn a_text_read_ahead_keeps_what_it_shows_while_it_s_parsed_apart(cx: &mut TestAp
     let texts = Texts::alone();
     let read = parse::leaves(&source);
     texts.read_ahead(id().0, TextAt::only(Seq::new(1), 0), read.clone());
-    let (_, apart) = texts.parsed(&id(), &source, ROW, TheKits, None);
+    let (_, apart) = texts.parsed(&id(), &source, ROW, NONE, None);
 
     cx.update(|cx| texts.parse_apart(id(), apart.expect("parsed apart"), cx));
 

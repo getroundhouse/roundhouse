@@ -10,28 +10,25 @@ use protocol::event::LinkedImage;
 use super::tools::Toggle;
 use super::{InRow, Shared};
 use crate::find::Part;
-use crate::texts::{Among, Of, Place, TextAt, Written};
+use crate::texts::{Among, Draws, Of, Place, TextAt, Written};
 
-/// A recorded text, the `part` of the item the block `toggle` draws, with the images the hub kept of those it points
-/// to, if it can point to any, and with its matches, in the area `area` if one scrolls it, at the [`place`] its part
+/// A recorded text, the `part` of the item the block `toggle` draws, with whatever elements `draws` says the
+/// transcript draws itself, and with its matches, in the area `area` if one scrolls it, at the [`place`] its part
 /// gives it.
-pub(super) fn written(
-    toggle: &Toggle,
-    part: Part,
-    text: &str,
-    area: Option<ElementId>,
-    images: Option<&[LinkedImage]>,
-) -> AnyElement {
+pub(super) fn written(toggle: &Toggle, part: Part, text: &str, area: Option<ElementId>, draws: Draws) -> AnyElement {
     let (id, find, shared) = ((toggle.key.clone(), part), toggle.find, toggle.shared);
-    from_blocks(&Written { area, ..Written::found(place(toggle, part), &id, find, text) }, images, shared)
+    from_blocks(&Written { area, ..Written::found(place(toggle, part), &id, find, text) }, draws, shared)
 }
 
-/// The text of a reply of the agent's, drawn as [`written`] draws it, dimmed from its byte `unheard_from` on, if it
-/// was read out loud and not heard from there.
+/// The text of a reply of the agent's, drawn as [`written`] draws it, with its linked images and GitHub reference
+/// chips, dimmed from its byte `unheard_from` on, if it was read out loud and not heard from there.
 pub(super) fn reply(toggle: &Toggle, text: &str, images: &[LinkedImage], unheard_from: Option<usize>) -> AnyElement {
     let (id, find, shared) = ((toggle.key.clone(), Part::Text), toggle.find, toggle.shared);
     let written = Written { dimmed_from: unheard_from, ..Written::found(place(toggle, Part::Text), &id, find, text) };
-    from_blocks(&written, Some(images), shared)
+    let draws = Draws::default()
+        .images(&shared.linked, toggle.seq, images)
+        .references(&shared.references, Of::Event(toggle.seq));
+    from_blocks(&written, draws, shared)
 }
 
 /// Where the `part` of the item the block `toggle` draws goes. In a row of its own, its part places it among the texts
@@ -57,13 +54,9 @@ fn among(part: Part) -> Among {
     }
 }
 
-/// The text `written`, drawn from the kit's blocks, with the images the hub kept of those it points to, if it's in an
-/// event's row and can point to any, which a click opens over the window.
-pub(super) fn from_blocks(written: &Written<'_>, images: Option<&[LinkedImage]>, shared: &Shared) -> AnyElement {
-    let images = (written.at.seq()).zip(images).map(|(seq, images)| {
-        shared.linked.images(seq, images, |drawn| crate::references::drawing(drawn, &shared.references, seq))
-    });
-    shared.texts.draw(&shared.selection, written, images)
+/// The text `written`, drawn from the kit's blocks, with whatever elements `draws` says the transcript draws itself.
+pub(super) fn from_blocks(written: &Written<'_>, draws: Draws, shared: &Shared) -> AnyElement {
+    shared.texts.draw(&shared.selection, written, draws)
 }
 
 #[cfg(test)]

@@ -41,7 +41,7 @@ pub(crate) struct Shared {
     pub(crate) this: WeakEntity<Transcript>,
     pub(crate) linked: LinkedImages<Seq>,
     /// The issues and pull requests its text can name.
-    pub(crate) references: References<Seq>,
+    pub(crate) references: References<Of>,
     pub(crate) line_text: LineText,
     /// The texts the rows draw from the kit's blocks, and what's selected of them.
     pub(crate) texts: Texts,

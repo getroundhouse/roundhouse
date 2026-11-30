@@ -5,9 +5,12 @@ use proptest::test_runner::{Config, RngSeed};
 
 use gpui_kit::base::text::editor_host::BlockNode;
 
-use super::Whose::{self, TheKits, TheTranscripts};
-use super::{ATOM, Leaf, Parsed, again, gone_on, leaves, parse, parse_shown, top_blocks};
-use crate::linked_images;
+use super::{ATOM, Leaf, Parsed, Taken, again, gone_on, leaves, parse, parse_shown, top_blocks};
+use crate::{linked_images, references};
+
+const NONE: Taken = Taken::NONE;
+const BOTH: Taken = Taken { images: true, references: true };
+const REFS: Taken = Taken { images: false, references: true };
 
 /// What each of `leaves` shows.
 fn shows(leaves: &[Leaf]) -> Vec<&str> {
@@ -91,12 +94,12 @@ fn drawn(parsed: &Parsed) -> String {
 
 /// What `was` parsed and then gone on to `source` is drawn as, and what `source` parsed whole is.
 fn going_on(was: &str, source: &str) -> (String, String) {
-    let was = parse(was.to_owned(), TheKits);
+    let was = parse(was.to_owned(), NONE);
     let gone = match again(&was, source) {
         Some(again) => gone_on(&was, again, source.to_owned()),
-        None => parse(source.to_owned(), TheKits),
+        None => parse(source.to_owned(), NONE),
     };
-    (drawn(&gone), drawn(&parse(source.to_owned(), TheKits)))
+    (drawn(&gone), drawn(&parse(source.to_owned(), NONE)))
 }
 
 /// A text as it was parsed, and what it went on to, for each rule of where [`again`] parses it from. At the cases they
@@ -168,7 +171,7 @@ proptest! {
     #[test]
     fn a_text_has_the_same_leaves_whoever_draws_its_images(bits in vec(select(with(IMAGES)), 1..24)) {
         let text = bits.concat();
-        prop_assert_eq!(parse(text.clone(), TheTranscripts).leaves, parse(text.clone(), TheKits).leaves, "{:?}", text);
+        prop_assert_eq!(parse(text.clone(), BOTH).leaves, parse(text.clone(), NONE).leaves, "{:?}", text);
     }
 
     /// A document copies a block out of sight from what the whole text's parse says it shows, and draws it from its
@@ -214,8 +217,7 @@ const BLOCKS: &[&str] = &[
 fn a_text_is_cut_into_its_blocks_with_footnotes_defined_at_its_top() {
     let defined = |at: &str| format!("A note[^1].\n\nMore.\n\n{at}[^1]: The note.\n");
     let blocks = top_blocks(&defined(""));
-    let drawn: Vec<_> =
-        blocks.iter().map(|block| parse_shown(block.source.clone(), TheKits, Some(block.shown))).collect();
+    let drawn: Vec<_> = blocks.iter().map(|block| parse_shown(block.source.clone(), NONE, Some(block.shown))).collect();
     assert_eq!(
         drawn.iter().map(|parsed| shows(&parsed.leaves)).collect::<Vec<_>>(),
         [["A note[1]."], ["More."], ["[1]: The note."]]
@@ -239,7 +241,7 @@ fn a_block_is_parsed_with_only_the_definitions_it_refers_to() {
 fn shown_in_top_blocks_as_whole(text: &str) -> Result<(), TestCaseError> {
     let blocks = top_blocks(text);
     for block in &blocks {
-        let drawn = parse_shown(block.source.clone(), TheKits, Some(block.shown)).leaves;
+        let drawn = parse_shown(block.source.clone(), NONE, Some(block.shown)).leaves;
         prop_assert_eq!(&drawn, &block.leaves, "{:?} in {:?}", block.source, text);
     }
     let all: Vec<Leaf> = blocks.iter().flat_map(|block| block.leaves.iter().cloned()).collect();
@@ -255,15 +257,15 @@ fn in_pieces(bits: &[&str], cuts: &[usize]) -> (String, String, String) {
     let mut cuts: Vec<usize> = cuts.collect();
     cuts.sort_unstable();
     cuts.push(text.len());
-    let mut parsed = parse(String::new(), TheKits);
+    let mut parsed = parse(String::new(), NONE);
     for cut in cuts {
         let source = text[..cut].to_owned();
         parsed = match again(&parsed, &source) {
             Some(again) => gone_on(&parsed, again, source),
-            None => parse(source, TheKits),
+            None => parse(source, NONE),
         };
     }
-    (drawn(&parsed), drawn(&parse(text.clone(), TheKits)), text)
+    (drawn(&parsed), drawn(&parse(text.clone(), NONE)), text)
 }
 
 #[test]
@@ -293,11 +295,22 @@ fn a_text_s_leaves_are_its_blocks_of_words_in_order_as_they_show() {
 
 #[test]
 fn what_a_text_points_to_is_the_transcripts_to_draw_only_if_it_has_any_and_it_can_be_looked_up() {
-    assert_eq!(Whose::of("The board, after: ![The board](board.png)", true), TheTranscripts);
-    assert_eq!(Whose::of("The board, after: ![The board][board]", true), TheTranscripts, "by reference too");
-    assert_eq!(Whose::of("Fixed in [#12](https://github.com/o/r/pull/12).", true), TheTranscripts, "or a link to one");
-    assert_eq!(Whose::of("The board is red at stop now, as #12 says.", true), TheKits, "none to draw");
-    assert_eq!(Whose::of("![The board](board.png)", false), TheKits, "none to look up");
+    let images = Taken { images: true, references: false };
+    assert_eq!(Taken::of("The board, after: ![The board](board.png)", true, true), images);
+    assert_eq!(Taken::of("The board, after: ![The board][board]", true, true), images, "by reference too");
+    assert_eq!(Taken::of("Fixed in [#12](https://github.com/o/r/pull/12).", true, true), REFS, "or a link to one");
+    assert_eq!(
+        Taken::of("See ![shot](a.png) and [#12](https://github.com/o/r/pull/12).", true, true),
+        BOTH,
+        "both when both are enabled"
+    );
+    assert_eq!(
+        Taken::of("See ![shot](a.png) and [#12](https://github.com/o/r/pull/12).", false, true),
+        REFS,
+        "streaming replies take references without taking images"
+    );
+    assert_eq!(Taken::of("The board is red at stop now, as #12 says.", true, true), NONE, "none to draw");
+    assert_eq!(Taken::of("![The board](board.png)", false, false), NONE, "none to look up");
 }
 
 /// In the transcript's parse, a link to an issue or a pull request is one [`ATOM`], which says the link's words, so
@@ -306,9 +319,9 @@ fn what_a_text_points_to_is_the_transcripts_to_draw_only_if_it_has_any_and_it_ca
 #[test]
 fn a_link_to_an_issue_is_one_atom_that_says_its_words_only_in_the_transcripts_parse() {
     let source = "Fixed in [the\nfix](https://github.com/o/r/pull/12), and [#3](https://github.com/o/r/issues/3).";
-    let theirs = parse(source.to_owned(), TheTranscripts);
+    let theirs = parse(source.to_owned(), BOTH);
     assert_eq!(shows(&theirs.leaves), [format!("Fixed in {ATOM}, and {ATOM}.")]);
-    let kits = parse(source.to_owned(), TheKits);
+    let kits = parse(source.to_owned(), NONE);
     assert_eq!(shows(&kits.leaves), ["Fixed in the fix, and #3."]);
     assert_eq!(theirs.leaves[0].said(), kits.leaves[0].shows(), "so find counts what it marks");
 }
@@ -319,14 +332,44 @@ fn a_link_to_an_issue_is_one_atom_that_says_its_words_only_in_the_transcripts_pa
 fn a_text_parsed_again_from_near_its_end_knows_its_images_by_where_they_start_in_all_of_it() {
     let was = "The board, before the fix.\n\nAnd";
     let source = format!("{was} after it, ![among words](a.png) and on a line of its own:\n\n![alone](b.png)");
-    let was = parse(was.to_owned(), TheTranscripts);
+    let was = parse(was.to_owned(), BOTH);
     let again = again(&was, &source).expect("parsed again from its last block");
 
     let gone = gone_on(&was, again, source.clone());
 
     assert!(again.byte > 0, "from part of the way in");
     assert_eq!(taken(&gone), [source.find("![among"), source.find("![alone")]);
-    assert_eq!(taken(&gone), taken(&parse(source, TheTranscripts)), "as a whole parse has them");
+    assert_eq!(taken(&gone), taken(&parse(source, BOTH)), "as a whole parse has them");
+}
+
+/// A streaming reply that goes on past a blank line is parsed again from its last block, and remembers references
+/// linked earlier so repeat mentions stay non-first and keep their whole-text byte offsets.
+#[test]
+fn a_text_parsed_again_from_near_its_end_keeps_reference_first_mentions_and_offsets() {
+    let was = "First mention: [#12](https://github.com/o/r/pull/12).\n\nSecond";
+    let source =
+        format!("{was} mention: [#12](https://github.com/o/r/pull/12) and [#7](https://github.com/o/r/issues/7).");
+    let was = parse(was.to_owned(), REFS);
+    let again = again(&was, &source).expect("parsed again from its last block");
+
+    let gone = gone_on(&was, again, source.clone());
+
+    assert!(again.byte > 0, "from part of the way in");
+    let refs_of = |parsed: &Parsed| -> Vec<(String, bool, usize)> {
+        parsed
+            .blocks
+            .iter()
+            .filter_map(|block| if let BlockNode::Paragraph(line) = block { Some(line) } else { None })
+            .flat_map(|line| line.children().iter().filter_map(references::parsed_at))
+            .collect()
+    };
+    let expected = vec![
+        ("o/r#12".into(), true, source.find("[#12]").unwrap()),
+        ("o/r#12".into(), false, source.rfind("[#12]").unwrap()),
+        ("o/r#7".into(), true, source.find("[#7]").unwrap()),
+    ];
+    assert_eq!(refs_of(&gone), expected);
+    assert_eq!(refs_of(&gone), refs_of(&parse(source, REFS)), "as a whole parse has them");
 }
 
 /// Where each image the transcript took from `parsed` starts in its text, in order.
@@ -347,7 +390,7 @@ fn taken(parsed: &Parsed) -> Vec<Option<usize>> {
 fn a_reference_link_goes_where_its_first_definition_says_even_inside_a_quote() {
     let source = "See [the docs][docs].\n\n> [docs]: https://example.com/first\n\n[docs]: https://example.com/second";
 
-    let links = parse(source.to_owned(), TheKits).links;
+    let links = parse(source.to_owned(), NONE).links;
 
     assert_eq!(links.get("docs").map(|link| link.url.as_ref()), Some("https://example.com/first"));
     assert_eq!(shows(&leaves(source)), ["See the docs."], "and a definition is no leaf");

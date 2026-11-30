@@ -2,7 +2,7 @@ use gpui_kit::TestAppContext;
 use protocol::event::{ContentBlock, EventBody};
 use protocol::model::Seq;
 
-use super::{Among, Of, Place, TextAt, TextKey, Texts, Written};
+use super::{Among, Draws, Of, Place, TextAt, TextKey, Texts, Written};
 use crate::fixtures::{event, log};
 use crate::selection::Selection;
 
@@ -61,7 +61,11 @@ fn nests(texts: &Texts, selection: &Selection, block: usize, names: &[&'static s
     texts.drawing(Of::Event(Seq::new(1)), || {
         for name in names {
             let place = Place::NextNested { seq: Seq::new(1), block };
-            texts.draw(selection, &Written { at: place, ..Written::unfound(at(1), named(name).0, "words") }, None);
+            texts.draw(
+                selection,
+                &Written { at: place, ..Written::unfound(at(1), named(name).0, "words") },
+                Draws::default(),
+            );
         }
     });
 }
@@ -85,7 +89,11 @@ fn a_nested_text_is_placed_after_those_its_block_has_drawn_so_far(cx: &mut TestA
     texts.drawing(Of::Event(Seq::new(1)), || {
         for (block, name) in [(2, "first"), (2, "second"), (3, "other block's")] {
             let place = Place::NextNested { seq: Seq::new(1), block };
-            texts.draw(&selection, &Written { at: place, ..Written::unfound(at(1), named(name).0, "words") }, None);
+            texts.draw(
+                &selection,
+                &Written { at: place, ..Written::unfound(at(1), named(name).0, "words") },
+                Draws::default(),
+            );
         }
     });
     let once = ["first", "second", "other block's"].map(|name| texts.place_of(&named(name)));

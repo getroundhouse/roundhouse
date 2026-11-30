@@ -1,10 +1,44 @@
 //! One of the chat's Markdown texts as it's to be drawn, which [`Texts::draw`](super::Texts::draw) is given.
 
-use gpui_kit::ElementId;
 use gpui_kit::base::text::editor_host::FlowPosition;
+use gpui_kit::component::text::MarkdownExtensions;
+use gpui_kit::{ElementId, ImageSource, SharedUri};
+use protocol::event::LinkedImage;
 
 use super::{Marked, Place, Style, TextAt};
 use crate::find::{FindLook, TextId, view_id};
+use crate::linked_images::{LinkedImages, Waiter};
+use crate::references::References;
+
+/// Resolves image addresses in a Markdown text to GPUI image sources.
+pub(super) type ImageResolver = Box<dyn Fn(&SharedUri) -> ImageSource + Send + Sync>;
+
+/// What the transcript draws itself in a Markdown text instead of leaving to the kit: images and diagrams the hub kept,
+/// GitHub reference chips, or both.
+#[derive(Default)]
+pub(crate) struct Draws {
+    pub(super) plugins: MarkdownExtensions,
+    pub(super) resolver: Option<ImageResolver>,
+    pub(super) images: bool,
+    pub(super) references: bool,
+}
+
+impl Draws {
+    /// Draws the images and diagrams this text points to, using `kept` from the hub, telling `waiter` when one loads.
+    pub(crate) fn images<W: Waiter>(mut self, linked: &LinkedImages<W>, waiter: W, kept: &[LinkedImage]) -> Self {
+        self.plugins = linked.drawing(waiter, kept, self.plugins);
+        self.resolver = Some(Box::new(linked.resolver(waiter, kept)));
+        self.images = true;
+        self
+    }
+
+    /// Draws links to GitHub issues and pull requests as chips, telling `drawer` when what's known of one changes.
+    pub(crate) fn references<W: Waiter>(mut self, references: &References<W>, drawer: W) -> Self {
+        self.plugins = crate::references::drawing(self.plugins, references, drawer);
+        self.references = true;
+        self
+    }
+}
 
 /// One of the chat's Markdown texts, recorded or not yet: where it is in the chat, what its element is known by
 /// from one frame to the next, what find knows it by and how what it finds is drawn, if find looks in it, what it says,

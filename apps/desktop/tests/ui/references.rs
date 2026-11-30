@@ -6,6 +6,7 @@
 use client_core::fake_hub::events::{first_turn, replied, text, user_prompt};
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::{Level, Reference, SessionStatus};
+use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
 
 use crate::support::{one_chat, open_on_the_chat};
 
@@ -87,5 +88,59 @@ fn a_click_on_a_chip_opens_its_link(cx: &mut TestAppContext) {
     ui.wait("the chip", |ui| ui.has(chip));
     ui.click(chip);
 
+    assert_eq!(ui.cx.opened_url().as_deref(), Some(link));
+}
+
+/// A reply still streaming in the tail draws links to GitHub issues and pull requests as chips right away, while links
+/// in a streaming thought stay links.
+#[gpui_kit::test]
+fn a_reference_in_a_streaming_reply_is_drawn_as_a_chip_while_a_thought_stays_a_link(cx: &mut TestAppContext) {
+    let thought_issue = protocol::fixtures::issue("example/signals", 2, "Check the interlocking table");
+    let link = "https://github.com/example/signals/issues/1";
+    let (mut world, chat) = one_chat(SessionStatus::Running, vec![user_prompt("Where's it kept?")]);
+    world.github_says.references = vec![issue(), thought_issue];
+    world.tails.insert(
+        chat.clone(),
+        Tail {
+            messages: vec![TailMessage {
+                run: None,
+                message_id: "msg-live".into(),
+                subagent: None,
+                blocks: vec![
+                    TailBlock {
+                        index: 0,
+                        kind: BlockKind::Thinking,
+                        text: "Checking [#2](https://github.com/example/signals/issues/2).".into(),
+                        tool_name: None,
+                    },
+                    TailBlock {
+                        index: 1,
+                        kind: BlockKind::Text,
+                        text: format!("Tracked in [#1]({link})."),
+                        tool_name: None,
+                    },
+                ],
+            }],
+            ..Tail::default()
+        },
+    );
+    let following = world.following.clone();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let transcript = ui.transcript().unwrap();
+    ui.cx.update_entity(&transcript, |t, cx| t.set_thinking_open(true, cx));
+
+    let chip = "reference/example/signals#1";
+    ui.wait("the streaming reply's chip", |ui| ui.has(chip));
+    assert!(
+        following.any(|level| matches!(level, Level::Reference { reference } if reference.number.get() == 1)),
+        "the tail's reference is followed on the hub"
+    );
+    assert!(!ui.has("reference/example/signals#2"), "a streaming thought's link stays a link");
+    assert!(
+        !following.any(|level| matches!(level, Level::Reference { reference } if reference.number.get() == 2)),
+        "a streaming thought's link is not followed"
+    );
+
+    ui.click(chip);
     assert_eq!(ui.cx.opened_url().as_deref(), Some(link));
 }

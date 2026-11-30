@@ -45,7 +45,7 @@ pub struct Transcript {
     pub(super) model: Rc<RefCell<Model>>,
     /// The images the agent's text points to.
     pub(super) linked: LinkedImages<Seq>,
-    pub(super) references: References<Seq>,
+    pub(super) references: References<Of>,
     /// The texts the transcript draws from the kit's blocks, parsed.
     pub(super) texts: Texts,
     /// What's selected of them.

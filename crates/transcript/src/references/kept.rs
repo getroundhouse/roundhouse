@@ -8,10 +8,11 @@ use client_core::records::Snapshot;
 use client_core::{GithubView, RecordsFeed};
 use gpui_kit::{App, WeakEntity};
 use parking_lot::Mutex;
-use protocol::model::{Observed, ReferenceAsk, ReferenceSaid, Seq, WorkspaceId};
+use protocol::model::{Observed, ReferenceAsk, ReferenceSaid, WorkspaceId};
 
 use super::book::Book;
 use crate::linked_images::Waiter;
+use crate::texts::Of;
 use crate::transcript::{Transcript, TranscriptEvent};
 
 /// The references one chat's texts name, by what each asks, and the workspaces of the hub it's on, to say which a pull
@@ -60,7 +61,7 @@ pub(crate) enum Tie {
     Elsewhere { id: WorkspaceId, name: String, branch: String, archived: bool },
 }
 
-impl References<Seq> {
+impl References<Of> {
     /// The references the texts of the transcript `transcript`, of a chat in `workspace`, name, each of whose rows is
     /// measured again when what's known of one it draws changes, and which asks the app to show a workspace.
     pub(crate) fn of_transcript(workspace: WorkspaceId, transcript: WeakEntity<Transcript>) -> Self {
@@ -69,8 +70,11 @@ impl References<Seq> {
             workspace,
             move |drawers, cx| {
                 let _ = changed.update(cx, |transcript, cx| {
-                    for seq in drawers {
-                        transcript.remeasure(seq, cx);
+                    for of in drawers {
+                        match of {
+                            Of::Event(seq) => transcript.remeasure(seq, cx),
+                            Of::Head | Of::Tail | Of::Foot | Of::Document(_) => transcript.redrawn(of, cx),
+                        }
                     }
                     cx.notify();
                 });
@@ -78,7 +82,7 @@ impl References<Seq> {
             move |workspace, cx| {
                 let _ = go_to.update(cx, |_, cx| cx.emit(TranscriptEvent::GoToWorkspace { workspace }));
             },
-            move |seq, cx| in_sight.upgrade().is_some_and(|transcript| transcript.read(cx).in_sight(*seq)),
+            move |of, cx| in_sight.upgrade().is_some_and(|transcript| transcript.read(cx).in_sight(*of)),
         )
     }
 }

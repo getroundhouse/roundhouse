@@ -16,13 +16,6 @@ use protocol::model::{AttachmentId, Seq, SessionId};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// How a text drawn from the kit's blocks draws the images it points to: what the kit draws each image [`to_read`](drawn::to_read)
-/// took with, and the resolver the kit finds the rest with, which is all of them in a text parsed without it.
-pub(crate) struct Images {
-    pub(crate) plugins: Arc<MarkdownExtensions>,
-    pub(crate) resolver: Box<dyn Fn(&SharedUri) -> ImageSource + Send + Sync>,
-}
-
 /// The images one chat's texts point to, by where each comes from, whether its transcript's or a proposal's. `W` is
 /// what waits for one, such as the row of a transcript, which is told when it comes. Cheap to clone.
 pub(crate) struct LinkedImages<W>(pub(super) Arc<Shared<W>>);
@@ -129,18 +122,15 @@ impl<W: Waiter> LinkedImages<W> {
         }
     }
 
-    /// How a text drawn from the kit's blocks, which names `kept`, for `waiter`, draws the images it points to, and
-    /// whatever `and` adds to how it's drawn, such as the issues it names.
-    pub(crate) fn images(
+    /// Adds what the kit draws the images and diagrams this text points to with, naming `kept`, for `waiter`, onto
+    /// `extensions`.
+    pub(crate) fn drawing(
         &self,
         waiter: W,
         kept: &[LinkedImage],
-        and: impl FnOnce(MarkdownExtensions) -> MarkdownExtensions,
-    ) -> Images {
-        Images {
-            plugins: Arc::new(and(drawn::to_draw(self, waiter, kept))),
-            resolver: Box::new(self.resolver(waiter, kept)),
-        }
+        extensions: MarkdownExtensions,
+    ) -> MarkdownExtensions {
+        drawn::to_draw(self, waiter, kept, extensions)
     }
 
     /// The image at `uri` in a text that names `kept`, for `waiter`, and how many pixels it covers as it's drawn, once

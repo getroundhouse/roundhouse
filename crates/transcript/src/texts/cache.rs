@@ -1,13 +1,12 @@
-use super::{Written, at, dimming, element, moves, parse};
+use super::{Draws, Written, at, dimming, element, moves, parse};
 use crate::images_apart::images_apart;
-use crate::linked_images::Images;
 use crate::selection::Selection;
 use at::{Among, Of, Place, TextAt};
 use client_core::session_log::{Row, SessionLog};
 use element::ProseElement;
 use gpui_kit::{AnyElement, App, ElementId, IntoElement, SharedString, Task};
 use moves::Places;
-use parse::{Leaf, Parsed, Whose};
+use parse::{Leaf, Parsed, Taken};
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -220,9 +219,9 @@ impl Texts {
         drawn
     }
 
-    /// Draws `written`, with its images drawn as `images` says, or as the kit draws them if there's none. Until a long
-    /// text is parsed, it's what it was parsed as before, or nothing if it wasn't.
-    pub(crate) fn draw(&self, selection: &Selection, written: &Written<'_>, images: Option<Images>) -> AnyElement {
+    /// Draws `written`, with whatever elements `draws` says the transcript draws itself instead of leaving to the kit.
+    /// Until a long text is parsed, it's what it was parsed as before, or nothing if it wasn't.
+    pub(crate) fn draw(&self, selection: &Selection, written: &Written<'_>, draws: Draws) -> AnyElement {
         let known = TextKey(written.element.clone());
         let at = self.0.borrow_mut().noted(&known, written.at);
         // Only its own text has its images apart, since only that's drawn.
@@ -231,8 +230,8 @@ impl Texts {
             Some((shown, Cow::Owned(own))) => (Cow::Owned(format!("{own}{}", &written.text[shown..])), Some(own.len())),
             None => (images_apart(written.text), None),
         };
-        let whose = Whose::of(&source, images.is_some());
-        let (parsed, apart) = self.parsed(&known, &source, at.of, whose, shown);
+        let taken = Taken::of(&source, draws.images, draws.references);
+        let (parsed, apart) = self.parsed(&known, &source, at.of, taken, shown);
         let marks = (parsed.as_ref().zip(written.found))
             .map_or_default(|(parsed, (id, find))| find.marks_in_leaves(id, &parsed.leaves));
         let dimmed = (written.dimmed_from.zip(parsed.as_ref()))
@@ -252,7 +251,7 @@ impl Texts {
             marks,
             marked,
             dimmed,
-            images,
+            draws: Some(draws),
             texts,
             selection,
         }

@@ -45,7 +45,7 @@ pub(super) fn draw(
         // In the order they're shown, since a call nested in another's row has its texts placed in the order they're
         // made.
         let asked = message.map(|message| {
-            let text = |area| written(toggle, Text::Asked, message, Some(area), None);
+            let text = |area| written(toggle, Text::Asked, message, Some(area), crate::texts::Draws::default());
             agent::prompt_block(toggle.key, text, &toggle.shared.selection, cx)
         });
         let output = output

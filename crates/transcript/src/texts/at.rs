@@ -37,14 +37,6 @@ impl TextAt {
     pub(crate) fn at_the_end(n: usize) -> Self {
         Self { of: Of::Tail, block: n, among: Among::Only }
     }
-
-    /// The event its images are found by, if it's in one's row.
-    pub(crate) fn seq(self) -> Option<Seq> {
-        match self.of {
-            Of::Event(seq) => Some(seq),
-            Of::Head | Of::Tail | Of::Foot | Of::Document(_) => None,
-        }
-    }
 }
 
 /// What draws a text, in the chat's order: the subagent tab's head, which says what its subagent was asked above the
@@ -104,16 +96,6 @@ pub(crate) enum Among {
 pub(crate) enum Place {
     At(TextAt),
     NextNested { seq: Seq, block: usize },
-}
-
-impl Place {
-    /// The event its images are found by, if it's in one's row.
-    pub(crate) fn seq(self) -> Option<Seq> {
-        match self {
-            Place::At(at) => at.seq(),
-            Place::NextNested { seq, .. } => Some(seq),
-        }
-    }
 }
 
 impl From<TextAt> for Place {

@@ -184,7 +184,7 @@ pub(in crate::rows) fn prompt_block(
 /// What the call was asked, with its matches, first of what the call draws.
 fn asked(call: &Agent, toggle: &Toggle, cx: &App) -> Option<AnyElement> {
     let prompt = call.prompt?;
-    let text = |area| written(toggle, Text::Asked, prompt, Some(area), None);
+    let text = |area| written(toggle, Text::Asked, prompt, Some(area), crate::texts::Draws::default());
     Some(prompt_block(toggle.key, text, &toggle.shared.selection, cx))
 }
 
@@ -256,7 +256,10 @@ fn page(call: &Agent, answer: Option<&Answer>, subagent: &Subagent, toggle: &Tog
 
 /// The report, as Markdown, with its matches, last of what the call draws.
 fn report_text(report: &str, toggle: &Toggle) -> AnyElement {
-    written(toggle, Text::Report, report, None, Some(&[]))
+    let draws = crate::texts::Draws::default()
+        .images(&toggle.shared.linked, toggle.seq, &[])
+        .references(&toggle.shared.references, crate::texts::Of::Event(toggle.seq));
+    written(toggle, Text::Report, report, None, draws)
 }
 
 /// Of a subagent whose work isn't kept apart: what it was asked, then what its call sent back, under a rule like a
