@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/input/base/element.rs b/crates/base/src/input/base/element.rs
-index 6b8da23..ebb7c42 100644
+index 6f2d42b..dbe9624 100644
 --- a/crates/base/src/input/base/element.rs
 +++ b/crates/base/src/input/base/element.rs
-@@ -3224,7 +3224,10 @@ impl<M: InputModeKind> Element for TextElement<M> {
+@@ -3794,7 +3794,10 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
          let (display_text, text_color) = if is_empty {
              (
                  &Rope::from(placeholder.as_str()),
@@ -15,10 +15,10 @@ index 6b8da23..ebb7c42 100644
          } else if state.masked {
              (
 diff --git a/crates/base/src/input/editor/highlighting.rs b/crates/base/src/input/editor/highlighting.rs
-index b4f52ae..cc49a4f 100644
+index 39f6748..b143022 100644
 --- a/crates/base/src/input/editor/highlighting.rs
 +++ b/crates/base/src/input/editor/highlighting.rs
-@@ -117,6 +117,9 @@ pub struct InputEditorStyle {
+@@ -121,6 +121,9 @@ pub struct InputEditorStyle {
      pub diagnostics: DiagnosticColors,
      pub highlight_styles: SharedHighlightStyleResolver,
      pub editor_invisible: Option<Hsla>,
@@ -28,7 +28,7 @@ index b4f52ae..cc49a4f 100644
      pub editor_active_line: Option<Hsla>,
      pub editor_gutter_background: Option<Hsla>,
      pub fold_icon_renderer: Option<FoldIconRenderer>,
-@@ -172,6 +175,7 @@ impl Default for InputEditorStyle {
+@@ -182,6 +185,7 @@ impl Default for InputEditorStyle {
              diagnostics: DiagnosticColors::default(),
              highlight_styles: Arc::new(NoHighlightStyles),
              editor_invisible: None,
@@ -37,10 +37,10 @@ index b4f52ae..cc49a4f 100644
              editor_gutter_background: None,
              fold_icon_renderer: None,
 diff --git a/crates/component/src/input/input.rs b/crates/component/src/input/input.rs
-index dcb56f4..0ed0d39 100644
+index c231754..7f1a025 100644
 --- a/crates/component/src/input/input.rs
 +++ b/crates/component/src/input/input.rs
-@@ -589,6 +589,7 @@ impl RenderOnce for Input {
+@@ -718,6 +718,7 @@ impl RenderOnce for Input {
                  },
                  highlight_styles: cx.theme().highlight_theme.clone(),
                  editor_invisible: cx.theme().highlight_theme.style.editor_invisible,

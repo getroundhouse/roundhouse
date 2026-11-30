@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 4db2f7a..c05acdc 100644
+index bc46faf..9ab2c4c 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -4054,7 +4054,7 @@ impl BlockNode {
+@@ -4109,7 +4109,7 @@ impl BlockNode {
                      .w_full()
                      .min_w_0()
                      // Items breathe a little apart, less than paragraphs do.
@@ -12,10 +12,10 @@ index 4db2f7a..c05acdc 100644
                      .children({
                          let mut items: Vec<Div> = Vec::with_capacity(children.len());
 diff --git a/crates/base/src/text/style.rs b/crates/base/src/text/style.rs
-index f3ea33e..53c7ed3 100644
+index dbfdeaa..f1bc750 100644
 --- a/crates/base/src/text/style.rs
 +++ b/crates/base/src/text/style.rs
-@@ -19,6 +19,7 @@ pub struct TextViewStyle {
+@@ -21,6 +21,7 @@ pub struct TextViewStyle {
      code_background: Hsla,
      border: Hsla,
      paragraph_gap: Rems,
@@ -23,7 +23,7 @@ index f3ea33e..53c7ed3 100644
      heading: Arc<dyn Fn(u8) -> StyleRefinement + Send + Sync + 'static>,
      code_block: StyleRefinement,
      table: StyleRefinement,
-@@ -46,6 +47,7 @@ pub struct TextViewStyle {
+@@ -48,6 +49,7 @@ pub struct TextViewStyle {
  impl PartialEq for TextViewStyle {
      fn eq(&self, other: &Self) -> bool {
          self.paragraph_gap == other.paragraph_gap
@@ -31,7 +31,7 @@ index f3ea33e..53c7ed3 100644
              && self.foreground == other.foreground
              && self.muted_foreground == other.muted_foreground
              && self.link == other.link
-@@ -99,6 +101,7 @@ impl TextViewStyle {
+@@ -103,6 +105,7 @@ impl TextViewStyle {
              code_background: colors.accent,
              border: colors.border,
              paragraph_gap: rems(0.75),
@@ -39,7 +39,7 @@ index f3ea33e..53c7ed3 100644
              heading: Arc::new(|_| StyleRefinement::default()),
              code_block: StyleRefinement::default(),
              table: StyleRefinement::default(),
-@@ -235,6 +238,16 @@ impl TextViewStyle {
+@@ -246,6 +249,16 @@ impl TextViewStyle {
          self
      }
  
@@ -56,7 +56,7 @@ index f3ea33e..53c7ed3 100644
      /// Refines the marker of a bullet or numbered list item.
      ///
      /// Applied to the marker column after its defaults: the muted text color,
-@@ -393,6 +406,11 @@ impl TextViewStyle {
+@@ -415,6 +428,11 @@ impl TextViewStyle {
          &self.inline_code_style
      }
  
@@ -68,7 +68,7 @@ index f3ea33e..53c7ed3 100644
      /// Explicit list marker refinements.
      pub fn list_style(&self) -> &StyleRefinement {
          &self.list_style
-@@ -681,6 +699,26 @@ mod tests {
+@@ -720,6 +738,26 @@ mod tests {
          );
      }
  
@@ -96,10 +96,10 @@ index f3ea33e..53c7ed3 100644
      fn list_and_blockquote_refinements_remain_explicit_on_an_inverted_surface() {
          let colors = ColorTokens::light();
 diff --git a/crates/base/src/text/text_view.rs b/crates/base/src/text/text_view.rs
-index 64a157a..6dc1f60 100644
+index e2e59e8..a1a94ca 100644
 --- a/crates/base/src/text/text_view.rs
 +++ b/crates/base/src/text/text_view.rs
-@@ -2535,6 +2535,21 @@ mod tests {
+@@ -2667,6 +2667,21 @@ mod tests {
          }
      }
  

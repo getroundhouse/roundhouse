@@ -21,8 +21,8 @@ use crate::keys::key_press;
 /// Binds a terminal's own keys: copy, paste and select all, with Command on a Mac, and with Control and Shift
 /// elsewhere, as terminal apps there have them, since a terminal's Control keys are its program's. They're the kit's
 /// actions, which the text boxes take too, so the Edit menu's items work in a terminal as well. And keeps the kit's
-/// from keys that are the program's: Tab and Shift-Tab, which it has move the keys to what's next on screen, and Ctrl-C
-/// off the Mac, which it has copy. On a Mac, it gives the keys Ghostty gives a meaning there that meaning: Command with
+/// from keys that are the program's: Tab and Shift-Tab, which it has move the keys to what's next on screen, Shift-F10,
+/// which it has open a context menu, and Ctrl-C off the Mac, which it has copy. On a Mac, it gives the keys Ghostty gives a meaning there that meaning: Command with
 /// Left, Right or Backspace, which would otherwise be the app's, and Option with Left or Right, which would otherwise be
 /// sent as a key few shells read.
 pub fn bind_keys(cx: &mut App) {
@@ -36,6 +36,8 @@ pub fn bind_keys(cx: &mut App) {
         // Deeper than the kit's, so its are passed over, and the key goes on to the view.
         KeyBinding::new("tab", NoAction, Some(KEY_CONTEXT)),
         KeyBinding::new("shift-tab", NoAction, Some(KEY_CONTEXT)),
+        // The kit's key for a context menu, which a program such as Midnight Commander reads as its own.
+        KeyBinding::new("shift-f10", NoAction, Some(KEY_CONTEXT)),
     ]);
     if mac {
         let send = |keys, text| KeyBinding::new(keys, SendText(text), Some(KEY_CONTEXT));

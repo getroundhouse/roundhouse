@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/text/inline_object.rs b/crates/base/src/text/inline_object.rs
-index 895bf76..268e6b1 100644
+index 73aac96..4043902 100644
 --- a/crates/base/src/text/inline_object.rs
 +++ b/crates/base/src/text/inline_object.rs
 @@ -65,8 +65,16 @@ impl MeasuredInlineObject {

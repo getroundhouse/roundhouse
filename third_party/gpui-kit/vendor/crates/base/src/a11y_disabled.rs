@@ -1,4 +1,3 @@
-// Changed in Roundhouse's copy of gpui-kit, as third_party/README.md lists.
 //! Disabled semantics on a control's accessibility node.
 //!
 //! GPUI has no `aria_disabled` setter, so a disabled control would reach
@@ -26,9 +25,6 @@ impl<E> A11yDisabled<E> {
 ///
 /// Call it at the end of the control's builder chain. With `test-support`, the
 /// wrapper goes inside the observation, so its snapshot reports the flag too.
-///
-/// Public so a control drawn outside the kit, on an element of its own, can
-/// say it's disabled as the kit's own controls do.
 pub trait A11yDisabledExt: Sized {
     type Output: IntoElement;
 
@@ -61,15 +57,6 @@ impl<E: Element<PrepaintState = Option<gpui::Hitbox>> + InteractiveElement> A11y
 
     fn a11y_disabled(self, disabled: bool) -> Self::Output {
         self.map_inner(|inner| A11yDisabled::new(inner, disabled))
-    }
-}
-
-#[cfg(not(feature = "gpui-fast"))]
-impl<E: Element> IntoElement for A11yDisabled<E> {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
     }
 }
 

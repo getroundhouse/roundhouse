@@ -1,37 +1,38 @@
 diff --git a/crates/component/src/menu/menu_item.rs b/crates/component/src/menu/menu_item.rs
-index a0763c0..df8a01c 100644
+index 6e6c468..5160def 100644
 --- a/crates/component/src/menu/menu_item.rs
 +++ b/crates/component/src/menu/menu_item.rs
 @@ -1,6 +1,6 @@
  use crate::{ActiveTheme, Disableable, StyledExt, h_flex};
  use gpui::{
--    AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, MouseButton,
-+    AnyElement, App, ClickEvent, ElementId, Hsla, InteractiveElement, IntoElement, MouseButton,
-     ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+-    AnyElement, App, Background, ClickEvent, ElementId, InteractiveElement, IntoElement,
++    AnyElement, App, Background, ClickEvent, ElementId, Hsla, InteractiveElement, IntoElement,
+     MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
      StyleRefinement, Styled, Window, accesskit::Toggled, prelude::FluentBuilder as _,
  };
-@@ -14,6 +14,7 @@ pub(crate) struct MenuItemElement {
-     style: StyleRefinement,
+@@ -19,6 +19,7 @@ pub(crate) struct MenuItemElement {
      disabled: bool,
+     danger: bool,
      selected: bool,
 +    hover_background: Option<Hsla>,
      checked: Option<bool>,
      on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
      on_hover: Option<Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>>,
-@@ -30,6 +31,7 @@ impl MenuItemElement {
-             style: StyleRefinement::default(),
+@@ -38,6 +39,7 @@ impl MenuItemElement {
              disabled: false,
+             danger: false,
              selected: false,
 +            hover_background: None,
              checked: None,
              on_click: None,
              on_hover: None,
-@@ -43,6 +45,13 @@ impl MenuItemElement {
+@@ -57,6 +59,14 @@ impl MenuItemElement {
          self
      }
  
 +    /// Light the item with `background` under the pointer or while it's
-+    /// selected, rather than the theme's accent, where it's given.
++    /// selected, rather than the theme's accent or danger tint, where it's
++    /// given.
 +    pub(crate) fn hover_background(mut self, background: Option<Hsla>) -> Self {
 +        self.hover_background = background;
 +        self
@@ -40,52 +41,20 @@ index a0763c0..df8a01c 100644
      /// Set whether the menu item is checked, for assistive technology, or
      /// `None` for an item that is not an option. The check mark itself is
      /// drawn by the menu.
-@@ -101,6 +110,9 @@ impl ParentElement for MenuItemElement {
- 
- impl RenderOnce for MenuItemElement {
-     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-+        let lit = self
-+            .hover_background
-+            .map_or(cx.theme().tokens.accent, Into::into);
-         h_flex()
-             .flex_row_dir(cx)
-             .id(self.id)
-@@ -131,20 +143,16 @@ impl RenderOnce for MenuItemElement {
+@@ -167,6 +177,7 @@ impl RenderOnce for MenuItemElement {
+                         cx.theme().accent_foreground,
+                     )
+                 };
++                let highlight_bg = self.hover_background.map_or(highlight_bg, Into::into);
                  // Not `group_hover` on the item's own group: GPUI styles an
                  // element before registering its group, and that fallback keeps
                  // the pointer's item lit after a key moves the highlight away.
--                this.hover(|this| {
--                    this.bg(cx.theme().tokens.accent)
--                        .text_color(cx.theme().accent_foreground)
--                })
--                .when(self.selected, |this| {
--                    this.bg(cx.theme().tokens.accent)
--                        .text_color(cx.theme().accent_foreground)
--                })
--                .when_some(self.on_click, |this, on_click| {
--                    this.on_mouse_down(MouseButton::Left, move |_, _, cx| {
--                        cx.stop_propagation();
-+                this.hover(|this| this.bg(lit).text_color(cx.theme().accent_foreground))
-+                    .when(self.selected, |this| {
-+                        this.bg(lit).text_color(cx.theme().accent_foreground)
-+                    })
-+                    .when_some(self.on_click, |this, on_click| {
-+                        this.on_mouse_down(MouseButton::Left, move |_, _, cx| {
-+                            cx.stop_propagation();
-+                        })
-+                        .on_click(on_click)
-                     })
--                    .on_click(on_click)
--                })
-             })
-             .when(self.disabled, |this| {
-                 this.text_color(cx.theme().muted_foreground)
 diff --git a/crates/component/src/menu/mod.rs b/crates/component/src/menu/mod.rs
-index 4c60d6d..89f436f 100644
+index a693ede..d14eed4 100644
 --- a/crates/component/src/menu/mod.rs
 +++ b/crates/component/src/menu/mod.rs
-@@ -10,7 +10,7 @@ pub use app_menu_bar::AppMenuBar;
- pub use context_menu::{ContextMenu, ContextMenuExt, ContextMenuState};
+@@ -11,7 +11,7 @@ pub use context_menu::{ContextMenu, ContextMenuExt, ContextMenuState, ShowContex
+ pub(crate) use context_menu::{KeyboardTrigger, open_from_keyboard};
  pub use dropdown_menu::DropdownMenu;
  pub(crate) use menu_item::MenuItemElement;
 -pub use popup_menu::{PopupMenu, PopupMenuItem};
@@ -94,7 +63,7 @@ index 4c60d6d..89f436f 100644
  pub(crate) fn init(cx: &mut App) {
      app_menu_bar::init(cx);
 diff --git a/crates/component/src/menu/popup_menu.rs b/crates/component/src/menu/popup_menu.rs
-index d9e9cb1..893fb55 100644
+index 286a5d9..c7e08ae 100644
 --- a/crates/component/src/menu/popup_menu.rs
 +++ b/crates/component/src/menu/popup_menu.rs
 @@ -6,9 +6,9 @@ use crate::scroll::ScrollableElement;
@@ -168,7 +137,7 @@ index d9e9cb1..893fb55 100644
  /// How many frames a newly opened scrollable menu waits for its items to be
  /// measured before it gives up scrolling to the checked item.
  const SCROLL_TO_CHECKED_FRAMES: u8 = 4;
-@@ -344,6 +395,10 @@ pub struct PopupMenu {
+@@ -388,6 +439,10 @@ pub struct PopupMenu {
  
  impl PopupMenu {
      pub(crate) fn new(cx: &mut App) -> Self {
@@ -179,7 +148,7 @@ index d9e9cb1..893fb55 100644
          Self {
              focus_handle: cx.focus_handle(),
              action_context: None,
-@@ -355,7 +410,7 @@ impl PopupMenu {
+@@ -400,7 +455,7 @@ impl PopupMenu {
              min_width: None,
              max_width: None,
              max_height: None,
@@ -188,7 +157,7 @@ index d9e9cb1..893fb55 100644
              checkable: HashSet::new(),
              bounds: Bounds::default(),
              scrollable: false,
-@@ -1257,6 +1312,7 @@ impl PopupMenu {
+@@ -1314,6 +1369,7 @@ impl PopupMenu {
          has_icon: bool,
          checked: bool,
          icon: Option<Icon>,
@@ -196,7 +165,7 @@ index d9e9cb1..893fb55 100644
          _: &mut Window,
          _: &mut Context<Self>,
      ) -> Option<impl IntoElement> {
-@@ -1265,14 +1321,14 @@ impl PopupMenu {
+@@ -1322,13 +1378,17 @@ impl PopupMenu {
          }
  
          let icon = if let Some(icon) = icon {
@@ -208,12 +177,14 @@ index d9e9cb1..893fb55 100644
              Icon::empty()
          };
  
--        Some(icon.xsmall())
-+        Some(icon.with_size(style.icon_size.unwrap_or(Size::XSmall)))
++        let icon = match style.icon_size {
++            Some(size) if !icon.has_size() => icon.with_size(size),
++            _ => icon,
++        };
+         Some(item_icon(icon))
      }
  
-     /// Calculate the anchor corner and left offset for child submenu
-@@ -1317,14 +1373,16 @@ impl PopupMenu {
+@@ -1374,14 +1434,16 @@ impl PopupMenu {
          &self,
          ix: usize,
          item: &PopupMenuItem,
@@ -232,7 +203,7 @@ index d9e9cb1..893fb55 100644
          } else {
              None
          };
-@@ -1335,18 +1393,34 @@ impl PopupMenu {
+@@ -1392,18 +1454,34 @@ impl PopupMenu {
  
          let is_submenu = matches!(item, PopupMenuItem::Submenu { .. });
  
@@ -271,8 +242,8 @@ index d9e9cb1..893fb55 100644
              .selected(selected)
              .on_hover(cx.listener(move |this, hovered, window, cx| {
                  if *hovered {
-@@ -1381,20 +1455,39 @@ impl PopupMenu {
-             PopupMenuItem::Separator => this
+@@ -1439,20 +1517,39 @@ impl PopupMenu {
+                 .presentational()
                  .h_auto()
                  .p_0()
 -                .my_0p5()
@@ -323,7 +294,7 @@ index d9e9cb1..893fb55 100644
              PopupMenuItem::ElementItem {
                  render,
                  icon,
-@@ -1411,13 +1504,17 @@ impl PopupMenu {
+@@ -1469,13 +1566,17 @@ impl PopupMenu {
                      h_flex()
                          .flex_row_dir(cx)
                          .flex_1()
@@ -342,34 +313,35 @@ index d9e9cb1..893fb55 100644
                              window,
                              cx,
                          ))
-@@ -1443,11 +1540,12 @@ impl PopupMenu {
-                 })
+@@ -1508,11 +1609,12 @@ impl PopupMenu {
                  .disabled(*disabled)
+                 .danger(*danger)
                  .h(item_height)
 -                .gap_x_1()
 +                .gap_x(item_gap)
                  .children(Self::render_icon(
                      has_left_icon,
                      is_left_check,
-                     icon.clone(),
+                     icon,
 +                    style,
                      window,
                      cx,
                  ))
-@@ -1459,7 +1557,6 @@ impl PopupMenu {
-                         .items_center()
-                         .justify_between()
-                         .when(!show_link_icon, |this| this.child(label.clone()))
+@@ -1535,7 +1637,6 @@ impl PopupMenu {
+                                     .child(label.clone()),
+                             )
+                         })
 -                        .children(right_check_icon)
                          .when(show_link_icon, |this| {
                              this.child(
                                  h_flex()
-@@ -1470,12 +1567,23 @@ impl PopupMenu {
-                                     .child(label.clone())
+@@ -1555,13 +1656,24 @@ impl PopupMenu {
+                                     )
                                      .child(
                                          Icon::new(IconName::ExternalLink)
 -                                            .xsmall()
 +                                            .with_size(icon_size)
+                                             .flex_shrink_0()
                                              .text_color(cx.theme().muted_foreground),
                                      ),
                              )
@@ -390,7 +362,7 @@ index d9e9cb1..893fb55 100644
                  )
              }
              PopupMenuItem::Submenu {
-@@ -1498,11 +1606,12 @@ impl PopupMenu {
+@@ -1584,11 +1696,12 @@ impl PopupMenu {
                          .min_h(item_height)
                          .size_full()
                          .items_center()
@@ -404,7 +376,7 @@ index d9e9cb1..893fb55 100644
                              window,
                              cx,
                          ))
-@@ -1520,7 +1629,7 @@ impl PopupMenu {
+@@ -1606,7 +1719,7 @@ impl PopupMenu {
                                      } else {
                                          IconName::ChevronRight
                                      })
@@ -413,7 +385,7 @@ index d9e9cb1..893fb55 100644
                                      .text_color(cx.theme().muted_foreground),
                                  ),
                          ),
-@@ -1560,11 +1669,12 @@ impl Focusable for PopupMenu {
+@@ -1646,11 +1759,12 @@ impl Focusable for PopupMenu {
      }
  }
  
@@ -426,8 +398,8 @@ index d9e9cb1..893fb55 100644
 +    style: PopupMenuStyle,
  }
  
- impl Render for PopupMenu {
-@@ -1608,6 +1718,7 @@ impl Render for PopupMenu {
+ fn danger_text_color(danger: bool, disabled: bool, theme: &crate::Theme) -> Option<gpui::Hsla> {
+@@ -1715,6 +1829,7 @@ impl Render for PopupMenu {
              has_left_icon,
              check_side: self.check_side,
              radius: cx.theme().radius.min(px(8.)),
@@ -435,7 +407,7 @@ index d9e9cb1..893fb55 100644
          };
  
          v_flex()
-@@ -1624,14 +1735,27 @@ impl Render for PopupMenu {
+@@ -1734,14 +1849,27 @@ impl Render for PopupMenu {
              .on_action(cx.listener(Self::dismiss))
              .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
              .popover_style(cx)
@@ -465,12 +437,12 @@ index d9e9cb1..893fb55 100644
                      .min_w(rems(8.))
                      .when_some(self.min_width, |this, min_width| this.min_w(min_width))
                      .map(|this| match self.max_width {
-@@ -1649,7 +1773,7 @@ impl Render for PopupMenu {
-                             .enumerate()
-                             // Ignore last separator
-                             .filter(|(ix, item)| !(*ix + 1 == items_count && item.is_separator()))
--                            .map(|(ix, item)| self.render_item(ix, item, options, window, cx)),
-+                            .map(|(ix, item)| self.render_item(ix, item, &options, window, cx)),
-                     )
-                     .on_prepaint(move |bounds, _, cx| {
-                         view.update(cx, |menu, cx| {
+@@ -1764,7 +1892,7 @@ impl Render for PopupMenu {
+                                 if !is_separator {
+                                     position += 1;
+                                 }
+-                                self.render_item(ix, item, options, window, cx)
++                                self.render_item(ix, item, &options, window, cx)
+                                     .when(!is_separator, |this| {
+                                         this.position_in_set(position, set_size)
+                                     })

@@ -60,7 +60,7 @@ pub(crate) fn sized<E: Styled>(room: E) -> E {
 fn paint_at(ring: TaskRing, t: Option<f64>, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> bool {
     let colors = colors(cx);
     let turned = phase(t.unwrap_or(STILL_S), BACKGROUND_S);
-    fan::in_one_layer(window, bounds, |window| paint(bounds, ring, colors.text_faint, colors.text, turned, window));
+    fan::in_one_layer(window, |window| paint(bounds, ring, colors.text_faint, colors.text, turned, window));
     t.is_some()
 }
 

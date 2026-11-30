@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 7616acf..24797c2 100644
+index e6c2d93..3c9488f 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -2917,7 +2917,7 @@ fn mark_text_color(highlight: Hsla, background: Hsla) -> Hsla {
+@@ -2973,7 +2973,7 @@ fn mark_text_color(highlight: Hsla, background: Hsla) -> Hsla {
  fn mark_highlight(mark: &TextMark, node_cx: &NodeContext, cx: &App) -> InlineHighlight {
      let mut highlight = HighlightStyle::default();
      if mark.bold {
@@ -11,7 +11,7 @@ index 7616acf..24797c2 100644
      }
      if mark.italic {
          highlight.font_style = Some(FontStyle::Italic);
-@@ -5296,6 +5296,57 @@ mod tests {
+@@ -5363,6 +5363,57 @@ mod tests {
          });
      }
  
@@ -70,7 +70,7 @@ index 7616acf..24797c2 100644
      fn translucent_mark_cache_tracks_theme_background() {
          use gpui::{Empty, TestApp};
 diff --git a/crates/base/src/text/style.rs b/crates/base/src/text/style.rs
-index 5954227..e228e8e 100644
+index 6654274..4565045 100644
 --- a/crates/base/src/text/style.rs
 +++ b/crates/base/src/text/style.rs
 @@ -1,6 +1,6 @@
@@ -81,7 +81,7 @@ index 5954227..e228e8e 100644
  
  use crate::ColorTokens;
  
-@@ -24,6 +24,7 @@ pub struct TextViewStyle {
+@@ -26,6 +26,7 @@ pub struct TextViewStyle {
      table: StyleRefinement,
      table_head: StyleRefinement,
      table_cell: StyleRefinement,
@@ -89,7 +89,7 @@ index 5954227..e228e8e 100644
      inline_code: HighlightStyle,
      /// Explicit inline code refinements, applied after theme and surface colors.
      inline_code_style: StyleRefinement,
-@@ -56,6 +57,7 @@ impl PartialEq for TextViewStyle {
+@@ -59,6 +60,7 @@ impl PartialEq for TextViewStyle {
              && self.table == other.table
              && self.table_head == other.table_head
              && self.table_cell == other.table_cell
@@ -97,7 +97,7 @@ index 5954227..e228e8e 100644
              && self.inline_code == other.inline_code
              && self.inline_code_style == other.inline_code_style
              && self.list_style == other.list_style
-@@ -100,6 +102,10 @@ impl TextViewStyle {
+@@ -104,6 +106,10 @@ impl TextViewStyle {
              table: StyleRefinement::default(),
              table_head: StyleRefinement::default(),
              table_cell: StyleRefinement::default(),
@@ -108,7 +108,7 @@ index 5954227..e228e8e 100644
              inline_code: HighlightStyle {
                  background_color: Some(colors.accent),
                  ..Default::default()
-@@ -178,6 +184,19 @@ impl TextViewStyle {
+@@ -189,6 +195,19 @@ impl TextViewStyle {
          self
      }
  
@@ -128,7 +128,7 @@ index 5954227..e228e8e 100644
      /// Sets the highlight style for inline code spans.
      ///
      /// When `background_color` is `None`, the neutral code background is used,
-@@ -339,6 +358,11 @@ impl TextViewStyle {
+@@ -361,6 +380,11 @@ impl TextViewStyle {
          self.table_row_hover
      }
  
@@ -140,7 +140,7 @@ index 5954227..e228e8e 100644
      /// The highlight style for inline code, before the code-background
      /// fallback in [`Self::inline_code_highlight`] applies.
      pub fn inline_code(&self) -> HighlightStyle {
-@@ -486,6 +510,7 @@ mod tests {
+@@ -525,6 +549,7 @@ mod tests {
          assert!(base != base.clone().with_table_row_hover(gpui::red()));
  
          assert!(base != base.clone().with_dark(true));

@@ -13,7 +13,7 @@
 [package]
 edition = "2024"
 name = "gpui-pre-ios"
-version = "0.3.12"
+version = "0.3.15"
 build = false
 publish = true
 autolib = false
@@ -21,7 +21,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "Zed's `gpui_ios` crate (gpui-pre snapshot of zed@d2a4fb6)"
+description = "Zed's `gpui_ios` crate (gpui-pre snapshot of zed@a36d485)"
 readme = false
 license = "Apache-2.0"
 repository = "https://github.com/zed-industries/zed"
@@ -30,7 +30,7 @@ resolver = "2"
 [package.metadata.gpui-pre]
 zed-crate = "gpui_ios"
 zed-version = "0.1.0"
-zed-rev = "d2a4fb6ded7c470be25d1541281da3882495b65b"
+zed-rev = "a36d4850f3c087bfef8a3552e2e15d72d97efdf4"
 
 [features]
 runtime_shaders = ["gpui_apple/runtime_shaders"]
@@ -55,11 +55,6 @@ name = "text_input"
 path = "tests/text_input.rs"
 harness = false
 
-[dependencies.gpui]
-version = "=0.3.12"
-default-features = false
-package = "gpui-pre"
-
 [target.'cfg(target_os = "ios")'.dependencies.anyhow]
 version = "1.0.86"
 
@@ -69,8 +64,13 @@ version = "0.6"
 [target.'cfg(target_os = "ios")'.dependencies.futures]
 version = "0.3.34"
 
+[target.'cfg(target_os = "ios")'.dependencies.gpui]
+version = "=0.3.15"
+default-features = false
+package = "gpui-pre"
+
 [target.'cfg(target_os = "ios")'.dependencies.gpui_apple]
-version = "=0.3.12"
+version = "=0.3.15"
 features = ["font-kit"]
 package = "gpui-pre-apple"
 
@@ -123,7 +123,6 @@ version = "0.3.2"
 features = [
     "std",
     "CALayer",
-    "CAMetalDisplayLink",
     "CAMetalLayer",
     "objc2-metal",
     "CADisplayLink",
@@ -181,6 +180,9 @@ features = [
     "serde",
     "v5",
 ]
+
+[lints.cargo]
+unused_dependencies = "allow"
 
 [lints.clippy]
 dbg_macro = "deny"

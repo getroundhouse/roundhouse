@@ -6,8 +6,8 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use gpui_kit::{
-    App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels,
-    SharedString, Size, Style, TextAlign, TextRun, Window, font, point, px, relative, size,
+    App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Size,
+    Style, TextAlign, TextRun, Window, font, point, px, relative, size,
 };
 
 use crate::find::Marks;
@@ -104,13 +104,6 @@ pub(crate) struct LogBlock {
     pub marks: Marks,
     /// The area it's in that scrolls, which the match being shown says it's in.
     pub area: Option<ElementId>,
-}
-
-impl IntoElement for LogBlock {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for LogBlock {

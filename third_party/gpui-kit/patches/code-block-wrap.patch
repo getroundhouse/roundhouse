@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
-index 37d7adc0..36896074 100644
+index 7dc2cb9..9cbd22c 100644
 --- a/crates/base/src/text/editor_host.rs
 +++ b/crates/base/src/text/editor_host.rs
 @@ -26,9 +26,9 @@
@@ -37,7 +37,7 @@ index 37d7adc0..36896074 100644
      pub fn with_image_source<F>(mut self, resolver: F) -> Self
      where
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index 24797c2d..5ac2af78 100644
+index 3c9488f..b304d91 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
 @@ -10,8 +10,9 @@ use gpui::{
@@ -64,7 +64,7 @@ index 24797c2d..5ac2af78 100644
          document::{NodeRenderOptions, PrevBlock, flow_position},
          inline::{
              Inline, InlineHighlight, InlineState, code_insets, combine_highlights, fade_highlights,
-@@ -2745,7 +2747,7 @@ impl CodeBlock {
+@@ -2801,7 +2803,7 @@ impl CodeBlock {
              // `gpui::list` doesn't scroll on the same event. Mask, scrollbar
              // and actions are siblings of the scrolled block, so they stay
              // pinned to the viewport instead of moving with the code.
@@ -73,7 +73,7 @@ index 24797c2d..5ac2af78 100644
                  .id(id.clone())
                  .when(actions.is_some(), |this| this.group(CODE_BLOCK_GROUP))
                  .w_full()
-@@ -2760,17 +2762,21 @@ impl CodeBlock {
+@@ -2816,17 +2818,21 @@ impl CodeBlock {
                          .child(Scrollbar::vertical(&scroll_handle)),
                  )
                  .children(actions)
@@ -105,7 +105,7 @@ index 24797c2d..5ac2af78 100644
              }
          };
  
-@@ -2785,6 +2791,21 @@ impl CodeBlock {
+@@ -2841,6 +2847,21 @@ impl CodeBlock {
      }
  }
  
@@ -127,7 +127,7 @@ index 24797c2d..5ac2af78 100644
  /// A context for rendering nodes, contains link references.
  #[derive(Default, Clone)]
  pub(crate) struct NodeContext {
-@@ -2794,6 +2815,7 @@ pub(crate) struct NodeContext {
+@@ -2850,6 +2871,7 @@ pub(crate) struct NodeContext {
      pub(crate) link_refs: HashMap<SharedString, LinkMark>,
      pub(crate) style: Arc<TextViewStyle>,
      pub(crate) code_block_actions: Option<Arc<CodeBlockActionsFn>>,
@@ -136,10 +136,10 @@ index 24797c2d..5ac2af78 100644
      pub(crate) table_actions: Option<Arc<TableActionsFn>>,
      pub(crate) image_source: Option<Arc<super::text_view::ImageSourceFn>>,
 diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
-index 92d1018c..420b8bb4 100644
+index dd06cdf..71c0f8d 100644
 --- a/crates/base/src/text/state.rs
 +++ b/crates/base/src/text/state.rs
-@@ -1183,6 +1183,8 @@ impl Render for TextViewState {
+@@ -1212,6 +1212,8 @@ impl Render for TextViewState {
              link_refs: self.parsed_content.node_cx.link_refs.clone(),
              style: self.text_view_style.clone(),
              code_block_actions: self.code_block_actions.clone(),
@@ -149,25 +149,21 @@ index 92d1018c..420b8bb4 100644
              table_actions: self.table_actions.clone(),
              link_click_handler: self.link_click_handler.clone(),
 diff --git a/crates/base/src/text/text_view.rs b/crates/base/src/text/text_view.rs
-index 82a9332c..64a157a1 100644
+index f7b61fe..e2e59e8 100644
 --- a/crates/base/src/text/text_view.rs
 +++ b/crates/base/src/text/text_view.rs
-@@ -2,10 +2,10 @@ use std::{ops::Range, rc::Rc, sync::Arc};
+@@ -2,8 +2,8 @@ use std::{ops::Range, rc::Rc, sync::Arc};
  
  use gpui::prelude::FluentBuilder as _;
  use gpui::{
 -    AnyElement, AnyView, App, Bounds, ClickEvent, ContentMask, Element, ElementId, Entity, Global,
--    GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, InteractiveElement, IntoElement,
--    LayoutId, MouseButton, ParentElement, Pixels, Refineable as _, SharedString, StyleRefinement,
--    Styled, Window, div, point, px,
+-    GlobalElementId, Hitbox, HitboxBehavior, Img, InspectorElementId, InteractiveElement,
 +    AnyElement, AnyView, App, Bounds, ClickEvent, ContentMask, Div, Element, ElementId, Entity,
-+    Global, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, InteractiveElement,
-+    IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Refineable as _, SharedString,
-+    Stateful, StyleRefinement, Styled, Window, div, point, px,
++    Global, GlobalElementId, Hitbox, HitboxBehavior, Img, InspectorElementId, InteractiveElement,
+     IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Refineable as _, SharedString,
+     Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div, point, px,
  };
- 
- use crate::StyledExt;
-@@ -21,6 +21,10 @@ use crate::{GlobalState, TextSelection, text::TextViewStyle};
+@@ -22,6 +22,10 @@ use crate::{GlobalState, TextSelection, text::TextViewStyle};
  pub(crate) type CodeBlockActionsFn =
      dyn Fn(&CodeBlock, &mut Window, &mut App) -> AnyElement + Send + Sync;
  
@@ -179,7 +175,7 @@ index 82a9332c..64a157a1 100644
      dyn Fn(&CodeBlock) -> Vec<(Range<usize>, gpui::HighlightStyle)> + Send + Sync;
  
 diff --git a/crates/base/tests/text_host.rs b/crates/base/tests/text_host.rs
-index 5d4fcab9..6d791dd7 100644
+index 5d4fcab..6d791dd 100644
 --- a/crates/base/tests/text_host.rs
 +++ b/crates/base/tests/text_host.rs
 @@ -7,8 +7,8 @@ use std::sync::{

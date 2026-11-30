@@ -1,8 +1,8 @@
 # The release of https://github.com/longbridge/gpui-kit that third_party/gpui-kit/vendor was made from, what it kept of
 # it, and our patches on top of it, which tools/kit-sync writes, and reads to bring the next release in.
-release = "v0.10.0"
-commit = "f697c3133d55c64fa8a5b67926147fb3dadd276d"
-tree = "8e8cfd171133f30546dcf90a5d0751b035e72bdee4c1c835373b46a71e4ab2f6"
+release = "v0.12.0"
+commit = "7fa360ad951364126c9d76b4842e2765b054c19f"
+tree = "498cca7f7a27158e337dd8c3667d8fd545dc751244e7e6928b32887ef1167840"
 kept = [
     "crates/kit",
     "crates/base",
@@ -16,22 +16,20 @@ kept = [
     "examples/fixtures/test.md",
     "themes/aurora.json",
     "!crates/base/examples",
+    "!crates/kit/tests/rendering.rs",
 ]
 patches = [
     "code-block-actions",
     "strong-style",
-    "layout-direction-fmt",
     "ghost-and-outline-button-tokens",
     "button-content-style",
     "input-placeholder-color",
     "switch-thumb-unchecked",
     "popup-menu-style",
     "tooltip-style",
-    "a11y-disabled-ext",
     "inline-object-fallback-line",
     "markdown-link-node",
     "core-text-22",
-    "dialog-focus-ring-room",
     "attachment-card-radius",
     "ios-mono-font",
     "mono-font-without-a-font-list",
@@ -47,4 +45,7 @@ patches = [
     "table-cell-span",
     "paragraph-source-map",
     "range-styles",
+    "upstream-fmt",
+    "redundant-clones",
+    "button-focus-visible",
 ]

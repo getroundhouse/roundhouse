@@ -1,8 +1,8 @@
 diff --git a/crates/component/src/button/button.rs b/crates/component/src/button/button.rs
-index 3a6e880..21bfbbe 100644
+index 8c6261d..58c3793 100644
 --- a/crates/component/src/button/button.rs
 +++ b/crates/component/src/button/button.rs
-@@ -957,17 +957,13 @@ enum ButtonStyleState {
+@@ -978,17 +978,13 @@ enum ButtonStyleState {
  impl ButtonVariant {
      fn outline_background(&self, state: ButtonStyleState, cx: &mut App) -> Background {
          match (self, state) {
@@ -27,7 +27,7 @@ index 3a6e880..21bfbbe 100644
              (Self::Primary, ButtonStyleState::Normal) => {
                  cx.theme().tokens.primary.background.opacity(0.1)
              }
-@@ -1223,14 +1219,7 @@ impl ButtonVariant {
+@@ -1244,14 +1240,7 @@ impl ButtonVariant {
                  }
              }
              Self::Custom(colors) => colors.hover.into(),
@@ -43,7 +43,7 @@ index 3a6e880..21bfbbe 100644
              Self::Link => cx.theme().transparent.into(),
              Self::Text => cx.theme().transparent.into(),
          };
-@@ -1278,7 +1267,7 @@ impl ButtonVariant {
+@@ -1300,7 +1289,7 @@ impl ButtonVariant {
                      cx.theme().tokens.button_secondary_active.into()
                  }
              }
@@ -52,7 +52,7 @@ index 3a6e880..21bfbbe 100644
              Self::Danger => {
                  if outline {
                      self.outline_background(ButtonStyleState::Active, cx)
-@@ -1343,7 +1332,7 @@ impl ButtonVariant {
+@@ -1365,7 +1354,7 @@ impl ButtonVariant {
              Self::Default => cx.theme().tokens.button_active.into(),
              Self::Primary => cx.theme().tokens.button_primary_active.into(),
              Self::Secondary => cx.theme().tokens.button_secondary_active.into(),
