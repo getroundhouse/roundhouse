@@ -273,9 +273,12 @@ fn an_answer_given_while_the_agent_works_is_sent_into_its_turn(cx: &mut TestAppC
     send_an_answer(&mut ui, open);
 
     ui.wait("the prompt that told the agent, while it works", |ui| told(ui).is_some());
-    assert_eq!(ui.session_status(), Some(SessionStatus::Running), "sent into the turn, not after it");
-    assert!(queued(&ui).is_empty(), "never left in the queue");
     let seq = told(&mut ui).unwrap();
+    // The record comes separately from the event, and an empty queue from before the answer can still be showing.
+    ui.wait("the chat's record to catch up and show an empty queue", |ui| {
+        ui.view().records().session(&chat).is_some_and(|session| session.last_seq >= seq && session.queued.is_empty())
+    });
+    assert_eq!(ui.session_status(), Some(SessionStatus::Running), "sent into the turn, not after it");
     ui.wait("its line in the chat", |ui| ui.has(SharedString::from(format!("answered-proposal/{seq}"))));
     done.open();
     let taken = |ui: &mut Ui<'_>| {
