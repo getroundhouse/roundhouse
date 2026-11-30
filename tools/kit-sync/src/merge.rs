@@ -8,10 +8,10 @@ use crate::digest::tree_of_dir;
 use crate::error::Error;
 use crate::files::{CopyPath, files_under};
 use crate::git::{Git, Settings};
-use crate::patches::{PatchName, remove_patch, write_patch};
+use crate::patches::{BEFORE, PATCHES, PatchName, forget_before, keep_before, remove_patch, write_patch};
 use crate::pin::{Commit, Kept, Pin};
 use crate::record::{Record, Settling, Tree};
-use crate::scratch::{CherryPick, apply_exact, apply_for_old, cherry_pick, committed, diff_from, head, init, work_dir};
+use crate::scratch::{CherryPick, apply_exact, cherry_pick, committed, diff_from, head, init, work_dir};
 use crate::sync::Synced;
 use crate::upstream::fetch;
 use crate::versions::pin_versions;
@@ -49,12 +49,18 @@ pub(crate) fn move_release(git: &Git, root: &Path, pin: &Pin, made: &Record) -> 
     let repo = work.path().join("repo");
     let old = build_old_commits(
         git,
-        root,
         work.path(),
         &repo,
-        &OldRelease { upstream: &pin.upstream, commit: &made.commit, kept: &made.kept, patches: &made.patches },
+        &OldRelease {
+            upstream: &pin.upstream,
+            commit: &made.commit,
+            kept: &made.kept,
+            patches: &made.patches,
+            dir: &root.join(PATCHES),
+        },
     )?;
     let new_tree = start_new_branch(git, &repo, &new_base)?;
+    keep_before(root, &made.patches)?;
     let step = PickStep {
         pin,
         new_base: &new_base,
@@ -63,6 +69,7 @@ pub(crate) fn move_release(git: &Git, root: &Path, pin: &Pin, made: &Record) -> 
         dropped: Vec::new(),
         from: &made.commit,
         from_kept: &made.kept,
+        from_patches: &made.patches,
     };
     pick_patches(git, root, &repo, step, &old)
 }
@@ -92,16 +99,19 @@ pub(crate) fn resume_settling(
     let repo = work.path().join("repo");
     let old = build_old_commits(
         git,
-        root,
         work.path(),
         &repo,
         &OldRelease {
             upstream: &pin.upstream,
             commit: &settling.from,
             kept: &settling.from_kept,
-            patches: &made.patches[at..],
+            patches: &settling.from_patches,
+            dir: &root.join(BEFORE),
         },
     )?;
+    // Each patch after the settled one, from its commit on all the old patches before it, dropped ones included.
+    let later: Vec<(PatchName, String)> =
+        old.into_iter().filter(|(name, _)| made.patches[at + 1..].contains(name)).collect();
     let new_tree = start_new_branch(git, &repo, &new_base)?;
     for done in &made.patches[..at] {
         apply_exact(git, &repo, done, &done.path(root), false)?;
@@ -127,8 +137,9 @@ pub(crate) fn resume_settling(
         dropped,
         from: &settling.from,
         from_kept: &settling.from_kept,
+        from_patches: &settling.from_patches,
     };
-    pick_patches(git, root, &repo, step, &old[1..])
+    pick_patches(git, root, &repo, step, &later)
 }
 
 struct PickStep<'a> {
@@ -139,6 +150,7 @@ struct PickStep<'a> {
     dropped: Vec<PatchName>,
     from: &'a Commit,
     from_kept: &'a [Kept],
+    from_patches: &'a [PatchName],
 }
 
 fn pick_patches(
@@ -174,6 +186,7 @@ fn pick_patches(
                         patch: name.clone(),
                         from: step.from.clone(),
                         from_kept: step.from_kept.to_vec(),
+                        from_patches: step.from_patches.to_vec(),
                         files: files.clone(),
                     }),
                 }
@@ -183,6 +196,7 @@ fn pick_patches(
         }
     }
     replace_stamped(&copy, &tracked(git, root)?, repo, step.new_base)?;
+    forget_before(root)?;
     Record {
         release: step.pin.release.clone(),
         commit: step.pin.commit.clone(),
@@ -227,16 +241,18 @@ fn check_settled(copy: &Path, ours: &[CopyPath], settled_files: &[CopyPath]) -> 
     Ok(())
 }
 
+/// The release a merge moves from, and the patches on it, as they were then, whose files are in `dir`.
 struct OldRelease<'a> {
     upstream: &'a str,
     commit: &'a Commit,
     kept: &'a [Kept],
     patches: &'a [PatchName],
+    dir: &'a Path,
 }
 
+/// A commit in `repo` for each of `old`'s patches, each on all those before it, to cherry-pick from.
 fn build_old_commits(
     git: &Git,
-    root: &Path,
     work: &Path,
     repo: &Path,
     old: &OldRelease<'_>,
@@ -248,8 +264,8 @@ fn build_old_commits(
     committed(git, repo, &old_base, &files_under(&old_base)?, "Old")?;
     let mut commits = Vec::with_capacity(old.patches.len());
     for name in old.patches {
-        let sha = apply_for_old(git, repo, name, &name.path(root))?;
-        commits.push((name.clone(), sha));
+        apply_exact(git, repo, name, &name.path_in(old.dir), false)?;
+        commits.push((name.clone(), head(git, repo)?));
     }
     Ok(commits)
 }

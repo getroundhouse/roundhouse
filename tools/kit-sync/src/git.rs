@@ -85,6 +85,9 @@ impl Git {
             // Each read from a place of its own, such as ~/.config/git, whatever the settings say.
             command.arg("-c").arg(format!("core.attributesFile={NOTHING}"));
             command.arg("-c").arg(format!("core.excludesFile={NOTHING}"));
+            // A copy is thousands of loose objects, past which a commit starts `git gc` in the background, which
+            // packs and prunes them, and packs the refs, while the next command reads them.
+            command.args(["-c", "gc.auto=0", "-c", "maintenance.auto=false"]);
         } else {
             // Tests in a container run as root over a mounted checkout owned by another user.
             command.args(["-c", "safe.directory=*"]);

@@ -41,6 +41,8 @@ pub struct Settling {
     pub from: Commit,
     /// What the copy kept of `from`.
     pub from_kept: Vec<Kept>,
+    /// The patches on `from`, in order, as they were before the merge, which [`crate::BEFORE`] holds until it's done.
+    pub from_patches: Vec<PatchName>,
     /// The files `patch` left with conflicts.
     pub files: Vec<CopyPath>,
 }
@@ -74,6 +76,7 @@ struct WrittenSettling {
     patch: PatchName,
     from: Commit,
     from_kept: Vec<String>,
+    from_patches: Vec<PatchName>,
     files: Vec<CopyPath>,
 }
 
@@ -87,6 +90,7 @@ impl Record {
             patch: settling.patch,
             from: settling.from,
             from_kept: settling.from_kept.iter().map(|path| Kept::from(path.as_str())).collect(),
+            from_patches: settling.from_patches,
             files: settling.files,
         });
         Ok(Some(Self {
@@ -116,10 +120,11 @@ impl Record {
             let _ = write!(
                 text,
                 "\n# Conflicts left by the last sync; running kit-sync again checks they're settled.\n\
-                 [settling]\npatch = {}\nfrom = {}\nfrom_kept = {}\nfiles = {}\n",
+                 [settling]\npatch = {}\nfrom = {}\nfrom_kept = {}\nfrom_patches = {}\nfiles = {}\n",
                 quoted(&settling.patch),
                 quoted(&settling.from),
                 array(&settling.from_kept),
+                array(&settling.from_patches),
                 array(&settling.files),
             );
         }

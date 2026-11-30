@@ -82,20 +82,6 @@ pub(crate) fn apply_exact(
     Ok(())
 }
 
-/// Applies `patch_file` onto `repo` to build an old commit to cherry-pick from, using 3-way fallback when an earlier
-/// patch in the stack was already moved onto the new release, and returns the commit's hash.
-pub(crate) fn apply_for_old(git: &Git, repo: &Path, name: &PatchName, patch_file: &Path) -> Result<String, Error> {
-    let exact: Vec<OsString> =
-        ["apply".into(), "--index".into(), "--whitespace=nowarn".into(), patch_file.as_os_str().to_os_string()].into();
-    if !git.output(Settings::Isolated, repo, &exact, None)?.status.success() {
-        let three_way = ["apply", "-3", "--whitespace=nowarn", &patch_file.to_string_lossy()];
-        git.run(Settings::Isolated, repo, three_way)?;
-        git.run(Settings::Isolated, repo, ["add", "-A", "--force"])?;
-    }
-    git.run(Settings::Isolated, repo, ["commit", "-q", "--allow-empty", "-m", name.as_str()])?;
-    head(git, repo)
-}
-
 /// Cherry-picks `commit` onto `repo`'s `HEAD`, keeping an empty commit when upstream already made the same change.
 pub(crate) fn cherry_pick(git: &Git, repo: &Path, commit: &str) -> Result<CherryPick, Error> {
     let args = ["cherry-pick", "--keep-redundant-commits", commit].map(OsString::from);
