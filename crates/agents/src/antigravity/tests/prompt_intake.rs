@@ -63,6 +63,61 @@ async fn collect_order(h: &mut Harness) -> Vec<Order> {
 }
 
 #[tokio::test]
+async fn idle_prompt_is_taken_on_write_before_any_model_output() {
+    let script = json!([{"on": "session/prompt", "at": 1, "actions": []}]);
+    let mut h = Harness::new(&script, super::super::claims::full_access(), Start::New { conversation: None });
+    let agent = h.started().await;
+
+    agent.prompt(Seq::FIRST, &Prompt::new("thinking silently")).await.unwrap();
+
+    let mut seen = Vec::new();
+    while seen.len() < 2 {
+        if let AgentOutput::Event { body, .. } = h.next().await {
+            if let EventBody::PromptTaken { prompt } = body {
+                seen.push(Order::Taken(prompt));
+            } else if matches!(body, EventBody::AgentState { state: AgentRunState::Running }) {
+                seen.push(Order::Running);
+            }
+        }
+    }
+    agent.stop().await;
+
+    assert_eq!(seen, [Order::Taken(Seq::FIRST), Order::Running]);
+}
+
+#[tokio::test]
+async fn broken_input_pipe_drops_idle_prompt_without_taking_it() {
+    let script = json!([{
+        "on": "session/set_config_option", "at": 2,
+        "actions": [{"result": {"configOptions": []}}, "close-input"]
+    }]);
+    let mut h = Harness::new(&script, super::super::claims::full_access(), Start::New { conversation: None });
+    let agent = h.started().await;
+    loop {
+        if let AgentOutput::Event { body: EventBody::AgentOther { kind, .. }, .. } = h.next().await
+            && kind == "test/ready"
+        {
+            break;
+        }
+    }
+
+    agent.prompt(Seq::FIRST, &Prompt::new("undelivered")).await.unwrap();
+
+    assert!(agent.is_gone());
+    let mut dropped = Vec::new();
+    while let Some(output) = h.rx.recv().await {
+        if let AgentOutput::Event { body, .. } = output {
+            if let EventBody::PromptTaken { prompt } = body {
+                panic!("broken pipe must not take prompt {prompt:?}");
+            } else if let EventBody::PromptDropped { prompt } = body {
+                dropped.push(prompt);
+            }
+        }
+    }
+    assert_eq!(dropped, [Seq::FIRST]);
+}
+
+#[tokio::test]
 async fn plain_turn_takes_prompt_before_assistant_output() {
     let script = json!([{
         "on": "session/prompt", "at": 1,

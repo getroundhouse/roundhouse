@@ -106,19 +106,38 @@ pub(super) async fn send_prompt_rpc(
     between_endings(shared, |state| ensure_prompt_ready(state, seq)).await?;
     ensure_mode_process(shared).await?;
     let rpc = shared.rpc();
-    let ((session_id, rpc_id), _) = between_endings(shared, |state| {
+    let ((session_id, rpc_id, take_on_write), _) = between_endings(shared, |state| {
         ensure_prompt_ready(state, seq)?;
         let session_id = state.session_id.clone().ok_or(AgentError::Exited)?;
+        let idle = state.prompts.is_empty()
+            && state.idle_own_turn == super::wakeup::IdleOwnTurn::None
+            && state.ending == Ending::Not;
         if state.prompts.is_empty() && state.ending != Ending::HeldForPlan {
             state.reply = None;
             state.cancelling = false;
         }
         let rpc_id = rpc.next_id();
         state.prompts.push_back(InFlightPrompt { rpc_id, origin: PromptOrigin::Prompt(seq), taken: false });
-        Ok((session_id, rpc_id))
+        Ok((session_id, rpc_id, idle && seq.is_some()))
     })
     .await?;
-    write_prompt_request(shared, &rpc, rpc_id, &session_id, blocks).await;
+    // `agy` sends no ACP intake notification on `session/prompt` and writes `USER_INPUT` immediately when idle. Take
+    // idle prompts once the request reaches stdin (keeping mid-turn steers untaken until the next model step) while
+    // holding `intake` so fast replies or chunks cannot beat `PromptTaken`, and drop `intake` before `stop()` on write
+    // errors so supervision can drain `notifications::read`.
+    let wrote = if take_on_write {
+        let _intake = shared.intake.lock().await;
+        let wrote = write_prompt_line(&rpc, rpc_id, &session_id, blocks).await;
+        if wrote.is_ok() {
+            notifications::take_front_prompt_locked(shared).await;
+        }
+        wrote
+    } else {
+        write_prompt_line(&rpc, rpc_id, &session_id, blocks).await
+    };
+    if let Err(error) = wrote {
+        stop_on_write_error(shared, error).await;
+    }
     Ok(())
 }
 
@@ -129,16 +148,29 @@ pub(super) async fn write_prompt_request(
     session_id: &AgentSessionId,
     blocks: Vec<Value>,
 ) {
-    let params = json!({ "sessionId": session_id, "prompt": blocks });
-    if let Err(error) = rpc.write_request(rpc_id, "session/prompt", params).await {
-        // Some of it may have reached `agy`, so it's stopped rather than left in a state nobody knows, and its exit
-        // drops the prompt, as it does any prompt `agy` hadn't taken.
-        shared
-            .run
-            .event(EventBody::Notice { level: NoticeLevel::Error, message: error.to_string(), subagent: None }, None)
-            .await;
-        shared.run.stop().await;
+    if let Err(error) = write_prompt_line(rpc, rpc_id, session_id, blocks).await {
+        stop_on_write_error(shared, error).await;
     }
+}
+
+async fn write_prompt_line(
+    rpc: &crate::jsonrpc::Rpc,
+    rpc_id: u64,
+    session_id: &AgentSessionId,
+    blocks: Vec<Value>,
+) -> Result<(), AgentError> {
+    let params = json!({ "sessionId": session_id, "prompt": blocks });
+    rpc.write_request(rpc_id, "session/prompt", params).await
+}
+
+async fn stop_on_write_error(shared: &Shared, error: AgentError) {
+    // Some of it may have reached `agy`, so it's stopped rather than left in a state nobody knows, and its exit
+    // drops the prompt, as it does any prompt `agy` hadn't taken.
+    shared
+        .run
+        .event(EventBody::Notice { level: NoticeLevel::Error, message: error.to_string(), subagent: None }, None)
+        .await;
+    shared.run.stop().await;
 }
 
 /// Runs `act` on the conversation once no turn is part way through being recorded as ended, under the lock that saw
