@@ -216,7 +216,7 @@ pub(in crate::rows) fn code_text(text: &str) -> &str {
 /// scrolling past a dozen lines or so, with its matches.
 pub(super) fn prose(toggle: &Toggle, part: Part, text: &str) -> AnyElement {
     let id = part.element(toggle.key);
-    let view = written(toggle, part, text, Some(scroll_id(&id)), None);
+    let view = written(toggle, part, text, Some(scroll_id(&id)), crate::texts::Draws::default());
     let shown = div()
         .id(id.clone())
         .px(look::Space::Medium)

@@ -38,15 +38,14 @@ pub(crate) fn may_take(source: &str) -> bool {
 /// the end of the chat parses a text again from near its end, and it has no images to look up, so every text parsed
 /// with this is parsed from its start, but a parse of the rest of one is right too, so the parse doesn't depend on
 /// who asks for it.
-pub(crate) fn to_read(from: usize) -> Arc<MarkdownExtensions> {
+pub(crate) fn to_read(from: usize) -> MarkdownExtensions {
     let reading = Arc::new(Reading { from, among_words: Mutex::default() });
     let paragraphs = Arc::clone(&reading);
-    let read = MarkdownExtensions::default()
+    MarkdownExtensions::default()
         .block_parser(move |node: &Node, cx: &MarkdownParseContext<'_>| {
             paragraphs.paragraph(node, cx).or_else(|| paragraphs.diagram(node, cx))
         })
-        .plugin(ReadsAmongWords(reading));
-    Arc::new(read)
+        .plugin(ReadsAmongWords(reading))
 }
 
 /// Where the image `node` is starts in its text, if it's one [`to_read`] took, for a test of what a text was parsed as.
@@ -55,15 +54,16 @@ pub(crate) fn taken_at(node: &MarkdownNode) -> Option<usize> {
     node.data::<Pointed>().map(|image| image.at)
 }
 
-/// What the kit draws a text read that way with, which names `kept`, for `waiter`.
+/// Adds what the kit draws a text read that way with, which names `kept`, for `waiter`, onto `extensions`.
 pub(in super::super) fn to_draw<W: Waiter>(
     linked: &LinkedImages<W>,
     waiter: W,
     kept: &[LinkedImage],
+    extensions: MarkdownExtensions,
 ) -> MarkdownExtensions {
     let lookup = Lookup { linked: linked.clone(), waiter, kept: kept.into() };
     let (alone, diagrams) = (lookup.clone(), linked.clone());
-    MarkdownExtensions::default()
+    extensions
         .block_renderer(ALONE, move |node: &MarkdownNode, _: &mut Window, cx: &mut App| alone.alone(node, cx))
         .block_renderer(DIAGRAM, move |node: &MarkdownNode, window: &mut Window, cx: &mut App| {
             diagrams.diagram(node, waiter, window, cx)

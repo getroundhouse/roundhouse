@@ -18,7 +18,7 @@ use crate::calls::count;
 use crate::find::{self, Part};
 use crate::item_key::ItemKey;
 use crate::model_names::model_name;
-use crate::texts::{Of, TextAt, Written};
+use crate::texts::{Draws, Of, TextAt, Written};
 use crate::transcript::Model;
 
 /// Where a subagent stands, for the top of its tab, such as `Finished · Haiku 5.5 · 3 calls · 18k context · 12s`.
@@ -56,20 +56,26 @@ pub(super) fn head(m: &Model, shared: &Shared, cx: &App) -> Option<AnyElement> {
     let prompt = subagent.prompt.as_deref()?;
     let key = ItemKey::Call(subagent.call.clone());
     let element = find::view_id(&(key.clone(), Part::Asked));
-    let text =
-        |area| from_blocks(&Written::unfound(TextAt::first_of(Of::Head), element, prompt).in_area(area), None, shared);
+    let text = |area| {
+        from_blocks(
+            &Written::unfound(TextAt::first_of(Of::Head), element, prompt).in_area(area),
+            Draws::default(),
+            shared,
+        )
+    };
     let asked = agent::prompt_block(&key, text, &shared.selection, cx);
     Some(row().child(asked).into_any_element())
 }
 
 /// Its report, once it's done, in the tab's last row, drawn from the kit's blocks, and selected with the rest. That's
 /// the tail's, which no event is in, so an image it points to doesn't load, as one in what the agent is still writing
-/// doesn't.
+/// doesn't, while links to GitHub issues and pull requests draw as chips.
 pub(super) fn foot(m: &Model, shared: &Shared, cx: &App) -> Option<AnyElement> {
     let report = report(m)?;
     let key = ItemKey::Call(shown(m)?.call.clone());
     let element = find::view_id(&(key.clone(), Part::Report));
-    let report = from_blocks(&Written::unfound(TextAt::first_of(Of::Foot), element, report), None, shared);
+    let draws = Draws::default().references(&shared.references, Of::Foot);
+    let report = from_blocks(&Written::unfound(TextAt::first_of(Of::Foot), element, report), draws, shared);
     Some(row().child(agent::report_block(&key, report, cx)).into_any_element())
 }
 

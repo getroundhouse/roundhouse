@@ -13,7 +13,10 @@ use std::sync::Arc;
 use gpui_kit::base::text::editor_host::{BlockNode, ColumnAlign, FlowPosition};
 
 pub(crate) use super::markdown::TableCell;
-use super::markdown::{Whose, keyed, keyed_table, read};
+use std::collections::HashSet;
+
+use super::markdown::{keyed, keyed_table, read};
+use super::taken::Taken;
 
 /// One of the blocks at a text's top, as the whole text's parse has it.
 pub(crate) struct TopBlock {
@@ -82,7 +85,7 @@ fn cut(source: &str, items: bool) -> Vec<TopBlock> {
             table: None,
         }]
     };
-    let Some(blocks) = read(source, 0, Whose::TheKits) else { return whole() };
+    let Some(blocks) = read(source, 0, Taken::NONE, HashSet::new()) else { return whole() };
     // A code block from its line's start, since a fence indented by a few spaces takes as many off each of its lines.
     // Anything else from its first word, since an indented line can be words in a block that it would be code at the
     // start of.

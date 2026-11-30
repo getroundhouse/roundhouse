@@ -1,10 +1,10 @@
 use super::leaf::Leaf;
+use super::taken::Taken;
 use crate::parser_panics::unless_it_panics;
 use crate::{linked_images, references};
 use gpui_kit::SharedString;
 use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, LinkMark, Paragraph, Table, parse_markdown};
-use gpui_kit::component::text::MarkdownExtensions;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -29,43 +29,8 @@ pub(crate) struct Parsed {
     /// Whether it was parsed whole, from its start, rather than joined from what it was parsed as before and what it
     /// went on to, which can differ, as [`again`] says.
     pub(in super::super) whole: bool,
-    /// Whose what it points to is to draw, which it was parsed by.
-    pub(in super::super) images: Whose,
-}
-
-/// Whose what a text points to is to draw, which is part of how it's parsed, so a text parsed for one isn't drawn as
-/// the other. The transcript's own are the images a reply points to, which `crate::linked_images` takes out of the
-/// kit's blocks as the text is parsed, and draws so a click opens them, and the issues and pull requests it links to,
-/// which `crate::references` makes nodes of, to draw as chips. Either way a text says the same, leaf by leaf, as
-/// [`Leaf::said`] has it, and an image is one [`ATOM`], but a reference is one only in the transcript's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in super::super) enum Whose {
-    TheKits,
-    TheTranscripts,
-}
-
-impl Whose {
-    /// Whose what `source` points to is to draw, where it's drawn with the images its row's event kept to look up, and
-    /// its references, if `looked_up`: the transcript's, unless it's one neither would take anything from, which is
-    /// parsed the same either way. So a reply that points to nothing keeps the parse it was written into, rather than
-    /// being parsed again in the row of its record.
-    pub(in super::super) fn of(source: &str, looked_up: bool) -> Self {
-        if looked_up && (linked_images::may_take(source) || references::may_link(source)) {
-            Self::TheTranscripts
-        } else {
-            Self::TheKits
-        }
-    }
-
-    /// What the kit parses a text with, from where `before`, the text before that, ends.
-    pub(super) fn read_with(self, before: &str) -> Arc<MarkdownExtensions> {
-        match self {
-            Self::TheKits => Arc::default(),
-            Self::TheTranscripts => {
-                Arc::new(references::reading(Arc::unwrap_or_clone(linked_images::to_read(before.len()))))
-            }
-        }
-    }
+    /// Which of its elements the transcript parsed to draw itself.
+    pub(in super::super) taken: Taken,
 }
 
 /// Where a block starts: its byte in the text, and its first leaf's key.
@@ -75,18 +40,18 @@ pub(super) struct Start {
     pub(super) leaf: usize,
 }
 
-/// Parses `source`, whose images are `images` to draw, and keys each of its leaves by its place in it. One the kit's
-/// parser can't read is a paragraph, as it's written.
-pub(in super::super) fn parse(source: String, images: Whose) -> Parsed {
-    parse_shown(source, images, None)
+/// Parses `source`, with `taken` elements taken by the transcript, and keys each of its leaves by its place in it. One
+/// the kit's parser can't read is a paragraph, as it's written.
+pub(in super::super) fn parse(source: String, taken: Taken) -> Parsed {
+    parse_shown(source, taken, None)
 }
 
 /// Parses `source` as [`parse`] does, but where `shown` says its own text ends, it keeps only the blocks that start in
 /// that, and what's after it is only read: definitions from the rest of the text it was cut from, which a reference
 /// or a footnote's mark in it is read by, as a document's block has them, and which another block draws.
-pub(in super::super) fn parse_shown(source: String, images: Whose, shown: Option<usize>) -> Parsed {
+pub(in super::super) fn parse_shown(source: String, taken: Taken, shown: Option<usize>) -> Parsed {
     let (mut blocks, mut leaves, mut starts, mut links) = (Vec::new(), Vec::new(), Some(Vec::new()), BTreeMap::new());
-    if let Some(mut read) = read(&source, 0, images) {
+    if let Some(mut read) = read(&source, 0, taken, HashSet::new()) {
         // Before what isn't its own goes, since its references go where the definitions after it say.
         defined(&read, &mut links);
         if let Some(shown) = shown {
@@ -102,7 +67,7 @@ pub(in super::super) fn parse_shown(source: String, images: Whose, shown: Option
     if may_define(&source) {
         starts = None;
     }
-    made(source, blocks, leaves, starts, true, images, links)
+    made(source, blocks, leaves, starts, true, taken, links)
 }
 
 /// Where a text that goes on from one parsed is parsed again from: the byte its block starts at, which block that is,
@@ -139,16 +104,27 @@ pub(in super::super) fn again(parsed: &Parsed, source: &str) -> Option<Again> {
 
 /// `source`, which goes on from `parsed` as `again` says, parsed again from there.
 pub(in super::super) fn gone_on(parsed: &Parsed, again: Again, source: String) -> Parsed {
-    match rest(&source, again, parsed.images) {
+    let seen = seen_before(parsed, again);
+    match rest(&source, again, parsed.taken, seen) {
         Some(rest) => joined(parsed, again, source, rest),
-        None => parse(source, parsed.images),
+        None => parse(source, parsed.taken),
     }
 }
 
-/// The blocks of `source` from where `again` says it's parsed again from on, whose images are `images` to draw, as
-/// [`read`] reads them, if it can.
-pub(in super::super) fn rest(source: &str, again: Again, images: Whose) -> Option<Vec<BlockNode>> {
-    read(source, again.byte, images)
+/// The references already linked in the kept prefix of `parsed` before `again`.
+pub(in super::super) fn seen_before(parsed: &Parsed, again: Again) -> HashSet<references::Seen> {
+    if parsed.taken.references { references::seen_in(&parsed.blocks[..again.block]) } else { HashSet::new() }
+}
+
+/// The blocks of `source` from where `again` says it's parsed again from on, with `taken` elements taken by the
+/// transcript and `seen` references already linked before `again`.
+pub(in super::super) fn rest(
+    source: &str,
+    again: Again,
+    taken: Taken,
+    seen: HashSet<references::Seen>,
+) -> Option<Vec<BlockNode>> {
+    read(source, again.byte, taken, seen)
 }
 
 /// `source`, which goes on from `parsed` as `again` says, with `rest`, its blocks from there on, as [`rest`] read them.
@@ -160,7 +136,7 @@ pub(in super::super) fn joined(parsed: &Parsed, again: Again, source: String, re
     // Parsed again from its start, it's parsed whole.
     let mut links = BTreeMap::new();
     defined(&blocks, &mut links);
-    made(source, blocks, leaves, starts, byte == 0, parsed.images, links)
+    made(source, blocks, leaves, starts, byte == 0, parsed.taken, links)
 }
 
 /// Whether the block that starts at `byte` of `source` has a blank line before it, or nothing, so no block before it
@@ -211,17 +187,23 @@ fn made(
     leaves: Vec<Leaf>,
     starts: Option<Vec<Start>>,
     whole: bool,
-    images: Whose,
+    taken: Taken,
     links: BTreeMap<SharedString, LinkMark>,
 ) -> Parsed {
-    Parsed { source, blocks, leaves: leaves.into(), links, starts, whole, images }
+    Parsed { source, blocks, leaves: leaves.into(), links, starts, whole, taken }
 }
 
-/// The blocks of `text` from byte `from` on, as the kit's parser reads them, if it can, on any thread, where its images
-/// are `images` to draw. A text it panics on is one it can't read, as `crate::parser_panics` says.
-pub(in super::super) fn read(text: &str, from: usize, images: Whose) -> Option<Vec<BlockNode>> {
-    let (before, source) = text.split_at(from);
-    unless_it_panics(|| parse_markdown(source, images.read_with(before)))
+/// The blocks of `text` from byte `from` on, as the kit's parser reads them, if it can, on any thread, with `taken`
+/// elements taken by the transcript and `seen` references already linked before `from`. A text it panics on is one it
+/// can't read, as `crate::parser_panics` says.
+pub(in super::super) fn read(
+    text: &str,
+    from: usize,
+    taken: Taken,
+    seen: HashSet<references::Seen>,
+) -> Option<Vec<BlockNode>> {
+    let source = &text[from..];
+    unless_it_panics(|| parse_markdown(source, taken.read_with(from, seen)))
 }
 
 /// Adds where each reference link defined in `blocks` goes to `links`, unless it's there. As the Markdown standard has
@@ -253,7 +235,7 @@ fn defined(blocks: &[BlockNode], links: &mut BTreeMap<SharedString, LinkMark>) {
 
 /// Each leaf of `source`, in order, as it's drawn.
 pub(crate) fn leaves(source: &str) -> Arc<[Leaf]> {
-    parse(source.to_owned(), Whose::TheKits).leaves
+    parse(source.to_owned(), Taken::NONE).leaves
 }
 
 pub(super) fn keyed(block: BlockNode, leaves: &mut Vec<Leaf>) -> BlockNode {

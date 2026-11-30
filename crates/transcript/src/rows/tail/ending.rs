@@ -7,7 +7,7 @@ use crate::attachments::Carried;
 use crate::find::{FindLook, Part};
 use crate::folds::Folds;
 use crate::item_key::ItemKey;
-use crate::texts::{Style, TextAt, Written};
+use crate::texts::{Draws, Of, Style, TextAt, Written};
 use crate::transcript::{AtWork, Model};
 use crate::{attachments, find};
 use client_core::session_log::SessionLog;
@@ -114,19 +114,23 @@ fn still_writing(
             Heard::of(&message.message_id, tail.speaking.as_ref(), recorded).filter(|_| message.subagent.is_none());
         for block in &message.blocks {
             let key = ItemKey::Block(message.message_id.clone(), block.index);
-            let mut drawn = |part, dimmed_from| {
+            let mut drawn = |part, dimmed_from, draws| {
                 let (element, at) = (find::view_id(&(key.clone(), part)), TextAt::at_the_end(placed));
                 placed += 1;
                 let written = Written::unfound(at, element, &block.text);
-                from_blocks(&Written { style: Style::for_part(part), dimmed_from, ..written }, None, shared)
+                from_blocks(&Written { style: Style::for_part(part), dimmed_from, ..written }, draws, shared)
             };
             match block.kind {
                 BlockKind::Text => {
                     let unheard_from = read_out.and_then(|heard| heard.unheard_from(block.index, &block.text));
-                    out.push(drawn(Part::Text, unheard_from));
+                    out.push(drawn(
+                        Part::Text,
+                        unheard_from,
+                        Draws::default().references(&shared.references, Of::Tail),
+                    ));
                 }
                 BlockKind::Thinking if thinking_open => {
-                    let thought_drawn = drawn(Part::Thinking, None);
+                    let thought_drawn = drawn(Part::Thinking, None, Draws::default());
                     out.push(thought("Thinking…".to_string(), cx).into_any_element());
                     out.push(thinking::text(&key, thought_drawn, cx).into_any_element());
                 }

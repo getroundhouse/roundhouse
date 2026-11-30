@@ -12,7 +12,7 @@ use protocol::model::Seq;
 
 use super::{Shared, empty, row};
 use crate::item_key::ItemKey;
-use crate::texts::{TextAt, Written};
+use crate::texts::{Draws, Of, TextAt, Written};
 
 /// The card for the request `body`, recorded at `seq`, where it asks to approve a plan, with its buttons while it's
 /// `open`. Nothing for any other request, which isn't drawn where it was asked.
@@ -31,12 +31,13 @@ pub(super) fn plan_card(seq: Seq, body: &EventBody, open: bool, shared: &Shared)
         look::button(ElementId::NamedInteger(name.into(), seq.get()), kind, look::ControlSize::Large, label)
             .on_click(answer(approve))
     };
-    // Nothing's found in what asks the person something. It points to no images the hub kept, but its diagrams are
-    // drawn.
+    // Nothing's found in what asks the person something. It points to no images the hub kept, but its diagrams and
+    // GitHub reference chips are drawn.
+    let draws = Draws::default().images(&shared.linked, seq, &[]).references(&shared.references, Of::Event(seq));
     let content = shared.texts.draw(
         &shared.selection,
         &Written::unfound(TextAt::only(seq, 0), ItemKey::Event(seq, 0).element("plan"), plan),
-        Some(shared.linked.images(seq, &[], |drawn| crate::references::drawing(drawn, &shared.references, seq))),
+        draws,
     );
     let buttons = h_flex()
         .gap(look::Space::Small)

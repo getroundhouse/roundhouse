@@ -53,8 +53,7 @@ impl<W: Waiter> MarkdownPlugin for DrawsReferences<W> {
     ) -> Option<InlineElement> {
         let named = node.data::<Named>()?.clone();
         let said = self.references.read(&named.ask, self.drawer, cx)?;
-        let at = node.source_range().map_or(0, |at| at.start);
-        let chip = chip(&named, said, at, self.references.clone())?;
+        let chip = chip(&named, said, self.references.clone())?;
         // It's drawn as the link, among the words around it, whose underline, and any bold, italics or line through
         // them, the chip, its card and its menu would take.
         let chip = div().apart_from_its_text().child(chip);
@@ -62,14 +61,9 @@ impl<W: Waiter> MarkdownPlugin for DrawsReferences<W> {
     }
 }
 
-/// The design system's chip for `reference`, as `named` names it at byte `at` of its text, with its card while the
-/// pointer rests on it, and its menu. `None` for what this version can't draw.
-fn chip<W: Waiter>(
-    named: &Named,
-    reference: ReferenceSaid,
-    at: usize,
-    references: References<W>,
-) -> Option<gpui_kit::AnyElement> {
+/// The design system's chip for `reference`, as `named` names it in its text, with its card while the pointer rests on
+/// it, and its menu. `None` for what this version can't draw.
+fn chip<W: Waiter>(named: &Named, reference: ReferenceSaid, references: References<W>) -> Option<gpui_kit::AnyElement> {
     let (kind, state) = kind_and_state(&reference)?;
     let title = reference.about()?.title.clone();
     let label = references.label(&named.ask);
@@ -77,7 +71,7 @@ fn chip<W: Waiter>(
     // The first mention, which is the one a text titles, is known by its label alone, and a later one by where it
     // is, too, so none share an element.
     let id = |what: &str| {
-        let name = if named.first { format!("{what}/{label}") } else { format!("{what}/{label}/{at}") };
+        let name = if named.first { format!("{what}/{label}") } else { format!("{what}/{label}/{}", named.at) };
         ElementId::Name(name.into())
     };
     let (for_menu, for_card, menu_references) = (reference.clone(), reference, references.clone());

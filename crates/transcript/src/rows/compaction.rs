@@ -103,7 +103,7 @@ fn opened(seq: Seq, summary: &str, shared: &Shared, cx: &App) -> look::Card {
     // What a compaction says isn't found. A drag from it scrolls on its area, as the wheel does.
     let area = key.element("summary-scroll");
     let written = Written::unfound(TextAt::only(seq, 0), key.element("summary"), summary).in_area(area.clone());
-    let text = shared.texts.draw(&shared.selection, &written, None);
+    let text = shared.texts.draw(&shared.selection, &written, crate::texts::Draws::default());
     let text = div().pr(look::Space::Medium).typeset(look::Type::Body).text_color(colors.text_muted).child(text);
     look::card(look::CardKind::Chat, look::CardWidth::Fills)
         .under_heading(
