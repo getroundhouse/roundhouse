@@ -11,8 +11,9 @@ use protocol::event::{EventBody, ExitReason, SessionEvent};
 use protocol::model::{Seq, SessionStatus};
 
 use crate::support::{
-    Follower, Stack, assert_gapless, assistant_text, is_alive, latest_started_pid, parent_of, pending_approval,
-    read_all, signal, started_pid, terminate, wait_for_approval, wait_for_status, wait_for_turn_end, wait_until,
+    Follower, Gate, Stack, TIMEOUT, assert_gapless, assistant_text, is_alive, latest_started_pid, parent_of,
+    pending_approval, read_all, signal, started_pid, terminate, wait_for_approval, wait_for_status, wait_for_turn_end,
+    wait_until,
 };
 
 /// As when the machine goes down. A hub that only crashed leaves the agent running, as `carrying_on` tests.
@@ -303,39 +304,52 @@ fn an_exit_reported_late_cannot_be_mistaken_for_the_agent_that_replaced_it() {
 
 #[test]
 fn a_prompt_sent_as_the_agent_dies_is_delivered_to_a_new_one() {
-    let stack = Stack::start();
+    let stack = Stack::start_with(vec![patient_with_output().env()]);
     let client = stack.client();
     let (_, session) = stack.workspace(&client);
-    let mut seen = 0;
     for trial in 0..3 {
-        // A burst leaves output queued behind the process, which keeps its exit from being noticed.
-        client.session_prompt(&session.id, "burst:20000; crash:3", None).unwrap();
-        // The agent from the last trial takes this prompt, or a new one on the first.
-        let mut agent_pid = None;
-        wait_until("an agent to be running", || {
-            agent_pid = latest_started_pid(&read_all(&client, &session.id));
-            agent_pid.is_some()
+        // A full stdout pipe can stall the CLI before it crashes. The helper keeps stdout open after the crash,
+        // holding the exit report until the replacement answers.
+        let output = Gate::new(&stack, &format!("late-output-{trial}"));
+        let (crash, _) = client.session_prompt(&session.id, &format!("late:{output}:ghost; crash:3"), None).unwrap();
+        let (run, pid) = waiting::thread::until_ok(TIMEOUT, || {
+            let events = read_all(&client, &session.id);
+            // The hub has to know the crashing CLI opened the conversation before it can resume it.
+            let opened = events.iter().find(|e| e.seq > crash && matches!(e.body, EventBody::AgentInit { .. }));
+            opened.and_then(|e| e.run).zip(latest_started_pid(&events)).ok_or("the crashing turn didn't start")
         });
-        wait_until("the agent to die", || !is_alive(agent_pid.unwrap()));
-        let marker = format!("after-{trial}");
-        client.session_prompt(&session.id, &format!("say:{marker}"), None).unwrap();
+        wait_until("the agent to die", || !is_alive(pid));
 
-        let mut events = Vec::new();
-        wait_until("the prompt to be answered", || {
-            events = read_all(&client, &session.id);
-            assistant_text(&events[seen..]).contains(&marker)
+        let marker = format!("after-{trial}");
+        let (prompt, _) = client.session_prompt(&session.id, &format!("say:{marker}"), None).unwrap();
+
+        let old_exit = |e: &SessionEvent| e.run == Some(run) && matches!(e.body, EventBody::AgentExited { .. });
+        let events = waiting::thread::until_ok(TIMEOUT, || {
+            let events = read_all(&client, &session.id);
+            assert!(!events.iter().any(old_exit), "trial {trial} reported the exit before the replacement answered");
+            let dropped =
+                events.iter().any(|e| matches!(e.body, EventBody::PromptDropped { prompt: p } if p == prompt));
+            assert!(!dropped, "trial {trial} dropped the replacement's prompt");
+            assistant_text(&events).contains(&marker).then_some(events).ok_or("the replacement didn't answer")
         });
         assert_gapless(&events);
+        assert_ne!(latest_started_pid(&events).unwrap(), pid, "trial {trial} didn't start a replacement");
         let failed =
             events.iter().any(|e| matches!(e.body, EventBody::AgentExited { reason: ExitReason::StartFailed, .. }));
         assert!(!failed, "trial {trial} reported a failed start");
+
+        output.open();
+        wait_until("the old exit to be reported", || read_all(&client, &session.id).iter().any(old_exit));
         wait_for_status(&client, &session.id, SessionStatus::Idle);
-        seen = events.len();
     }
 
     // The hub must still know about the agent it's on now, so losing it is noticed.
-    client.session_prompt(&session.id, "hang", None).unwrap();
-    wait_until("the tool to start", || read_all(&client, &session.id).len() > seen + 2);
+    let (hang, _) = client.session_prompt(&session.id, "hang", None).unwrap();
+    wait_until("the agent to take the prompt", || {
+        read_all(&client, &session.id)
+            .iter()
+            .any(|e| matches!(e.body, EventBody::PromptTaken { prompt } if prompt == hang))
+    });
     let agent_pid = latest_started_pid(&read_all(&client, &session.id)).unwrap();
     signal(parent_of(agent_pid), libc::SIGKILL);
     wait_for_status(&client, &session.id, SessionStatus::Interrupted);
