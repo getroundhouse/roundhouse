@@ -9,6 +9,7 @@ use parking_lot::Mutex;
 use protocol::capability::approvals::Requests;
 use protocol::capability::asking::TypedAnswer;
 use protocol::capability::{Capabilities, Claimed, Control};
+use protocol::client::{ApiError, ErrorCode};
 use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::fixtures::{allow_once, approval_request, asking, question, to_run, turn_ended};
 use protocol::model::Seq;
@@ -17,6 +18,7 @@ use protocol::prompt::Prompt;
 use super::outbox::{Cut, is_decision, log, told};
 use protocol::worker::{WorkerRequest, WorkerResponse};
 
+use crate::hub::carrying_on::Cause;
 use crate::hub::stand_in_workers::{TIMEOUT, answering_first, the_agent_says};
 
 #[tokio::test]
@@ -151,6 +153,119 @@ async fn a_prompt_kept_for_the_turns_end_isnt_handed_over_again_by_taking_up_a_w
 
     let after = cut.asked.prompts_given(&cut.chat);
     assert_eq!(after[given..], [kept], "once: {after:?}");
+}
+
+/// What a stand-in worker does with the next prompt it's asked to give its agent, which it's then given as usual.
+#[derive(Default)]
+enum Next {
+    #[default]
+    Given,
+    /// The run takes prompts only at a turn's end, and its turn runs.
+    AfterTheTurn,
+    /// The worker's connection ends with the prompt on its way: the workspace is disconnected, by a worker that says
+    /// what it holds, before the call fails, which is the order a connection that ends leaves them in.
+    ConnectionEnds,
+}
+
+/// A chat whose agent is idle on a stand-in worker that does with each prompt what the test last said. Its link is the
+/// stand-in's, so reaching it again finds the agent on it.
+async fn saying_what_becomes_of_the_next_prompt() -> (Cut, Arc<Mutex<Next>>, tempfile::TempDir) {
+    let (mut cut, dir) = Cut::new().await;
+    let next: Arc<Mutex<Next>> = Arc::default();
+    let (hub, said) = (Arc::downgrade(&cut.hub), next.clone());
+    let (id, instance) = (cut.workspace.id.clone(), cut.workspace.instance_id.clone());
+    answering_first(&cut.hub, &cut.workspace.id, &cut.asked, move |request| {
+        let WorkerRequest::AgentControl(asked) = request else { return None };
+        let Control::Prompt { .. } = asked.control else { return None };
+        match std::mem::take(&mut *said.lock()) {
+            Next::Given => None,
+            Next::AfterTheTurn => Some(Ok(WorkerResponse::AfterTheTurn)),
+            Next::ConnectionEnds => {
+                let hub = hub.upgrade()?;
+                hub.workers.lock().remove(&id);
+                hub.disconnected.mark(&id, &instance, Cause::ConnectionDropped, true, None);
+                hub.disconnected.worker_reports(&id, Some(true));
+                Some(Err(ApiError::new(ErrorCode::Worker, "the connection to the worker was lost")))
+            }
+        }
+    });
+    // A turn on the stand-in, so the agent is running on it, and idle.
+    let first = given_and_taken(&cut, "first").await;
+    the_agent_says(&cut.hub, &cut.asked, &cut.chat, [turn_ended(TurnOutcome::Success), idle()]).await;
+    cut.link = cut.hub.workers.lock().get(&cut.workspace.id).cloned().unwrap();
+    assert!(cut.asked.prompts_given(&cut.chat).ends_with(&[first]));
+    (cut, next, dir)
+}
+
+/// Sends a prompt, which starts a turn once the agent says it took it.
+async fn given_and_taken(cut: &Cut, text: &str) -> Seq {
+    let (sent, _) = cut.hub.session_prompt(cut.chat.clone(), None, Prompt::new(text), None).await.unwrap();
+    waiting::task::until(TIMEOUT, "the prompt to be given", || cut.asked.prompts_given(&cut.chat).ends_with(&[sent]))
+        .await;
+    the_agent_says(&cut.hub, &cut.asked, &cut.chat, [EventBody::PromptTaken { prompt: sent }]).await;
+    sent
+}
+
+/// Waits for the agent to have been asked to take `times` prompts, and no more, and says whether `prompt` is recorded
+/// as dropped.
+async fn dropped_once_given(cut: &Cut, times: usize, prompt: Seq) -> bool {
+    waiting::task::until(TIMEOUT, "the prompt to go", || cut.asked.prompts_given(&cut.chat).len() >= times).await;
+    waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
+    assert_eq!(cut.asked.prompts_given(&cut.chat).len(), times, "{:?}", cut.asked.prompts_given(&cut.chat));
+    log(&cut.hub, &cut.chat)
+        .iter()
+        .any(|e| matches!(e.body, EventBody::PromptDropped { prompt: dropped } if dropped == prompt))
+}
+
+/// A connection that ends as a prompt is on its way fails the call, and says nothing of whether the agent has the
+/// prompt. Only its worker can say, so nothing is recorded as dropped, and once the worker is back the prompt is handed
+/// over again only if the worker doesn't hold it.
+#[tokio::test]
+async fn a_prompt_on_its_way_as_the_connection_drops_is_left_for_the_worker_to_say_whether_its_agent_has_it() {
+    for (worker_holds_it, handed_again) in [(false, 1), (true, 0)] {
+        let (cut, next, _dir) = saying_what_becomes_of_the_next_prompt().await;
+        let given = cut.asked.prompts_given(&cut.chat).len();
+        *next.lock() = Next::ConnectionEnds;
+
+        let (sent, _) = cut.hub.session_prompt(cut.chat.clone(), None, Prompt::new("on its way"), None).await.unwrap();
+        let dropped_at_once = dropped_once_given(&cut, given + 1, sent).await;
+        let live = cut.hub.live_session(&cut.chat).await.unwrap();
+        live.take_up_line(Some(if worker_holds_it { vec![sent] } else { Vec::new() }), None).await;
+        cut.reached_again();
+        let dropped_since = dropped_once_given(&cut, given + 1 + handed_again, sent).await;
+
+        assert!(!dropped_at_once, "the agent may have it, worker holds it: {worker_holds_it}");
+        assert!(!dropped_since, "and it's never recorded as dropped, worker holds it: {worker_holds_it}");
+    }
+}
+
+/// The same for a prompt the hub kept for the turn's end, which is on its way once the turn has ended. What was kept
+/// behind it follows it once the line is taken up, since no turn's end is left to send it.
+#[tokio::test]
+async fn a_prompt_kept_for_the_turns_end_and_on_its_way_as_the_connection_drops_is_left_for_the_worker_too() {
+    let (cut, next, _dir) = saying_what_becomes_of_the_next_prompt().await;
+    given_and_taken(&cut, "work").await;
+    *next.lock() = Next::AfterTheTurn;
+    let (kept, _) = cut.hub.session_prompt(cut.chat.clone(), None, Prompt::new("kept"), None).await.unwrap();
+    let (behind, _) = cut.hub.session_prompt(cut.chat.clone(), None, Prompt::new("behind"), None).await.unwrap();
+    let live = cut.hub.live_session(&cut.chat).await.unwrap();
+    live.delivered().await;
+    let given = cut.asked.prompts_given(&cut.chat).len();
+    *next.lock() = Next::ConnectionEnds;
+
+    the_agent_says(&cut.hub, &cut.asked, &cut.chat, [turn_ended(TurnOutcome::Success), idle()]).await;
+    let dropped_at_once = dropped_once_given(&cut, given + 1, kept).await;
+    live.take_up_line(Some(Vec::new()), None).await;
+    cut.reached_again();
+    let dropped_since = dropped_once_given(&cut, given + 3, kept).await;
+
+    assert!(!dropped_at_once && !dropped_since, "the agent may have it");
+    assert_eq!(cut.asked.prompts_given(&cut.chat)[given..], [kept, kept, behind], "in the order they were sent");
+    assert!(!dropped_once_given(&cut, given + 3, behind).await, "and what was behind it isn't dropped either");
+}
+
+fn idle() -> EventBody {
+    EventBody::AgentState { state: AgentRunState::Idle }
 }
 
 /// The hub answers a prompt once it's recorded, and that it wasn't sent, for a worker that can't be sent one to keep,

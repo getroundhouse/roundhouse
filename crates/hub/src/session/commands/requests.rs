@@ -5,6 +5,7 @@ use super::super::record::Admitted;
 use super::super::{Command, LiveSession, LiveState, Origin, Stopping};
 use super::Outgoing;
 use super::after_the_turn::Sendable;
+use super::delivery::Handed;
 use crate::hub::Hub;
 use protocol::attachment::Attachment;
 use protocol::capability::Control;
@@ -204,17 +205,20 @@ impl LiveSession {
     }
 
     /// Gets what was recorded at `seq` to the agent, starting one if it has to. Failures go in the log, and so does
-    /// what never reaches an agent, since no agent will say so. Only the delivery task does, once setup has ended and
-    /// the worker is connected.
-    pub(super) async fn deliver(&self, hub: &Hub, seq: Seq, asking: Asking) {
-        let dropped = EventBody::PromptDropped { prompt: seq };
+    /// what never reaches an agent, since no agent will say so, but for what its worker is left to say, as [`Handed`]
+    /// has it. Only the delivery task does, once setup has ended and the worker is connected.
+    pub(super) async fn deliver(&self, hub: &Hub, seq: Seq, asking: Asking) -> Handed {
         if self.is_closed() {
-            return self.record_or_log(Origin::Hub, dropped).await;
+            self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
+            return Handed::Settled;
         }
         self.warn_if_setup_failed(hub).await;
-        if let Err(e) = self.forward(seq, asking).await {
-            self.not_delivered(seq, e).await;
+        let Err(e) = self.forward(seq, asking).await else { return Handed::Settled };
+        if self.left_for_its_worker(hub) {
+            return Handed::LeftForItsWorker;
         }
+        self.not_delivered(seq, e).await;
+        Handed::Settled
     }
 
     /// Says in the log that what was recorded at `seq` never reached an agent, and why, `e`.

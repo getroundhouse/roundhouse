@@ -165,6 +165,9 @@ impl LiveSession {
         while let Some(prompt) = kept.next() {
             let seq = prompt.seq;
             match self.send_or_keep(prompt).await {
+                // Its worker says whether the agent has it, as `Handed::LeftForItsWorker` says. The rest aren't kept
+                // on, since no turn's end would send them: they stay in the line, and follow it as it's taken up.
+                Err(_) if self.hub().is_ok_and(|hub| self.left_for_its_worker(&hub)) => return,
                 Err(e) => self.not_delivered(seq, e).await,
                 Ok(()) if self.state.lock().keeps_any() => {
                     self.state.lock().after_the_turn.extend(kept);
