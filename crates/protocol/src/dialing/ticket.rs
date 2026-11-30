@@ -1,4 +1,5 @@
 use std::fmt;
+use std::io::{self, BufRead};
 use std::net::SocketAddr;
 
 use base64::Engine as _;
@@ -61,6 +62,19 @@ pub struct WorkerTicket(String);
 impl WorkerTicket {
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    /// The ticket as one line for `worker --ticket -`. On macOS another process can inherit the pipe's writing end
+    /// before it's marked close-on-exec, so it can hold the pipe open after the sender closes its copy.
+    pub fn line_for_stdin(&self) -> String {
+        format!("{}\n", self.0.trim_end())
+    }
+
+    /// Reads one ticket without waiting for the pipe to close. Also accepts a ticket followed immediately by EOF.
+    pub fn from_stdin(mut input: impl BufRead) -> io::Result<Self> {
+        let mut line = String::new();
+        input.read_line(&mut line)?;
+        Ok(Self(line))
     }
 
     pub fn read(&self) -> Result<Ticket, TicketError> {
