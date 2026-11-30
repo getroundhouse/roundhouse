@@ -126,6 +126,12 @@ async fn on_agent_message_chunk(shared: &Shared, text: &str) {
 }
 
 pub(super) async fn ensure_prompt_taken(shared: &Shared) {
+    let _intake = shared.intake.lock().await;
+    take_front_prompt_locked(shared).await;
+}
+
+/// Takes the front untaken prompt while the caller already holds `shared.intake`.
+pub(super) async fn take_front_prompt_locked(shared: &Shared) {
     let Some(taken) = shared.state.lock().take_front_prompt() else { return };
     flush_streams(shared).await;
     {

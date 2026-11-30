@@ -15,7 +15,7 @@ use crate::antigravity::state::Ending;
 use crate::{AgentOutput, AgentProcess};
 
 #[tokio::test]
-async fn async_error_on_last_prompt_drops_it_once_ends_turn_with_error_and_keeps_process_alive() {
+async fn async_error_on_last_prompt_keeps_it_taken_ends_turn_with_error_and_keeps_process_alive() {
     let mut h = Harness::new(
         &json!([
             {
@@ -38,11 +38,14 @@ async fn async_error_on_last_prompt_drops_it_once_ends_turn_with_error_and_keeps
     let agent = h.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
 
+    let mut taken = Vec::new();
     let mut dropped = Vec::new();
     let mut errors = Vec::new();
     loop {
         if let AgentOutput::Event { body, .. } = h.next().await {
-            if let EventBody::PromptDropped { prompt } = body {
+            if let EventBody::PromptTaken { prompt } = body {
+                taken.push(prompt);
+            } else if let EventBody::PromptDropped { prompt } = body {
                 dropped.push(prompt);
             } else if let EventBody::TurnEnded { outcome: TurnOutcome::Error, errors: e, .. } = body {
                 errors = e;
@@ -51,7 +54,8 @@ async fn async_error_on_last_prompt_drops_it_once_ends_turn_with_error_and_keeps
             }
         }
     }
-    assert_eq!(dropped, [Seq::FIRST]);
+    assert_eq!(taken, [Seq::FIRST]);
+    assert!(dropped.is_empty(), "idle prompt written to agy must not also be dropped: {dropped:?}");
     assert!(errors.iter().any(|e| e.contains("upstream quota exceeded")), "{errors:?}");
 
     agent.prompt(Seq::new(2), &Prompt::new("retry")).await.unwrap();
@@ -126,7 +130,7 @@ async fn mid_turn_steer_superseded_ok_completes_once_after_steer_finishes() {
 }
 
 #[tokio::test]
-async fn cancelling_two_untaken_prompts_drops_both_and_marks_neither_taken() {
+async fn cancelling_idle_prompt_and_untaken_steer_keeps_first_taken_and_drops_steer() {
     let mut h = Harness::new(
         &json!([
             {"on": "session/prompt", "at": 1, "actions": []},
@@ -145,11 +149,25 @@ async fn cancelling_two_untaken_prompts_drops_both_and_marks_neither_taken() {
     let agent = h.started().await;
     agent.prompt(Seq::FIRST, &Prompt::new("first")).await.unwrap();
     agent.prompt(Seq::new(2), &Prompt::new("second")).await.unwrap();
-    let _ = h.request("session/prompt").await;
-    let _ = h.request("session/prompt").await;
+    let mut taken = Vec::new();
+    let mut prompts_seen = 0;
+    while prompts_seen < 2 {
+        if let AgentOutput::Event { body, raw, .. } = h.next().await {
+            if let EventBody::PromptTaken { prompt } = body {
+                taken.push(prompt);
+            } else if let EventBody::AgentOther { kind, .. } = body
+                && kind == "test/request"
+                && let Some(raw) = raw
+            {
+                let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                if value["params"]["method"] == "session/prompt" {
+                    prompts_seen += 1;
+                }
+            }
+        }
+    }
     agent.cancel().await.unwrap();
 
-    let mut taken = Vec::new();
     let mut dropped = Vec::new();
     loop {
         if let AgentOutput::Event { body, .. } = h.next().await {
@@ -163,8 +181,8 @@ async fn cancelling_two_untaken_prompts_drops_both_and_marks_neither_taken() {
         }
     }
     agent.stop().await;
-    assert!(taken.is_empty(), "untaken cancelled prompts must not be marked taken: {taken:?}");
-    assert_eq!(dropped, [Seq::FIRST, Seq::new(2)]);
+    assert_eq!(taken, [Seq::FIRST], "idle prompt is taken on write; cancelled steer is not: {taken:?}");
+    assert_eq!(dropped, [Seq::new(2)]);
 }
 
 #[tokio::test]

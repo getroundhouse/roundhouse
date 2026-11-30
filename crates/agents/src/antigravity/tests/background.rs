@@ -137,6 +137,7 @@ async fn background_calls_survive_turn_end_and_async_error_until_settled_or_proc
     assert_eq!(
         turn4,
         vec![
+            Seen::Taken(Seq::new(4)),
             Seen::Result(
                 "bg-cmd".into(),
                 CallOutput::Command(CommandOutput {
@@ -148,7 +149,6 @@ async fn background_calls_survive_turn_end_and_async_error_until_settled_or_proc
                 }),
             ),
             Seen::Result("bg-sched".into(), CallOutput::Words { text: "Timer fired".into() }),
-            Seen::Taken(Seq::new(4)),
             Seen::Ended(TurnOutcome::Success, None),
         ]
     );

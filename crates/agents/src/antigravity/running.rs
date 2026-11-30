@@ -36,6 +36,9 @@ pub(super) struct Shared {
     pub(super) context: LaunchContext,
     pub(super) state: Mutex<Conversation>,
     pub(super) controls: tokio::sync::Mutex<()>,
+    /// Serializes emitting `PromptTaken` on an idle prompt write against `notifications::read` handling stdout chunks
+    /// or prompt replies, so model output or turn settlement can't race ahead of `PromptTaken`.
+    pub(super) intake: tokio::sync::Mutex<()>,
     pub(super) run: Run,
     /// How many times a turn's end, or its plan, has been recorded, for whatever waits on one. It changes only under
     /// the lock on `state`, with `Conversation.ending`, by `count_end`.
@@ -168,6 +171,7 @@ async fn transport(
         context,
         state: Mutex::new(Conversation::new(initial.0, initial.1, initial.2, initial.3)),
         controls: tokio::sync::Mutex::new(()),
+        intake: tokio::sync::Mutex::new(()),
         run,
         turn_done: watch::channel(0).0,
         tap,

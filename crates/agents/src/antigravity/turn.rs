@@ -11,6 +11,8 @@ use crate::jsonrpc::RpcReply;
 use tracing::Instrument as _;
 
 pub(super) async fn prompt_finished(shared: &Arc<Shared>, rpc_id: u64, reply: RpcReply, raw: String) {
+    // Wait out an idle prompt's write-and-take so `entry.taken` is settled and `PromptTaken` is out before the reply.
+    drop(shared.intake.lock().await);
     let transcript_len = read_transcript_len(shared).await;
     let (entry, has_remaining, was_cancelling) = {
         let mut guard = shared.state.lock();
@@ -237,10 +239,10 @@ pub(super) async fn record_compacted_end(
             raw,
         )
         .await;
-    // Counted once `TurnEnded` is out, so whatever waits on the end finds it told, and before the state is reported,
-    // which reads it.
-    shared.count_end(&mut shared.state.lock(), Ending::Not);
+    // Report the post-turn state before releasing `Ending::Recording`, so an `Idle` from this turn can't arrive after
+    // the next prompt's `PromptTaken` and `Running`.
     report_state(shared).await;
+    shared.count_end(&mut shared.state.lock(), Ending::Not);
     schedule_pending_mode_swap(shared);
 }
 
@@ -320,7 +322,10 @@ pub(super) async fn report_state(shared: &Shared) {
         let state = shared.state.lock();
         if !state.waiting.is_empty() {
             AgentRunState::RequiresAction
-        } else if state.in_turn() {
+        } else if !state.prompts.is_empty()
+            || state.idle_own_turn == super::wakeup::IdleOwnTurn::Active
+            || state.ending == Ending::HeldForPlan
+        {
             AgentRunState::Running
         } else {
             AgentRunState::Idle
