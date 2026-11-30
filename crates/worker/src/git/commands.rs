@@ -47,7 +47,7 @@ const GIT_FIRST: &[&str] = if cfg!(windows) { &["-c", "core.longpaths=true"] } e
 
 /// Git, ready to start, as everything here starts it, with what the worker gives every process it starts.
 pub(super) fn command(given: &Environment, cwd: &Path, args: &[&str]) -> Command {
-    let mut command = Command::new("git");
+    let mut command = Command::new(given.resolve("git"));
     command
         .args(GIT_FIRST)
         .args(args)
