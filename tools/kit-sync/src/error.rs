@@ -57,6 +57,10 @@ pub enum Error {
     ReadsUnkept(Vec<Read>),
     #[error("cutting the members out of upstream's Cargo.toml would change more of it, so cut it by hand")]
     MembersEntangled,
+    #[error(
+        "cutting the targets whose files the copy leaves out of {0}/Cargo.toml would change more of it, so cut it by hand"
+    )]
+    TargetsEntangled(CopyPath),
     #[error("upstream's workspace doesn't list {} as members, so the copy can't keep them as is", listed(.0))]
     NotMembers(Vec<CopyPath>),
     #[error("this repository's ignore files would keep these out of git, so make exceptions: {}", listed(.0))]

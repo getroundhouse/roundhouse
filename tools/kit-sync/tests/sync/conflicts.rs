@@ -65,3 +65,27 @@ fn settling_a_conflict_to_upstreams_version_drops_the_patch() {
     assert_eq!(stand.read("crates/kit/src/lib.rs"), lines(12, &[(5, "upstream's better way")]));
     stand.verify("v2", &second).unwrap();
 }
+
+#[test]
+fn a_patch_after_the_conflict_that_builds_on_one_before_it_still_moves() {
+    let stand = Stand::new();
+    stand.sync("v1", &stand.first).unwrap();
+    write(&stand.copy, &[("crates/base/src/lib.rs", &lines(12, &[(2, "before")]))]);
+    stand.patch("before").unwrap();
+    write(&stand.copy, &[("crates/kit/src/lib.rs", &lines(12, &[(5, "ours")]))]);
+    stand.patch("conflicting").unwrap();
+    write(&stand.copy, &[("crates/base/src/lib.rs", &lines(12, &[(2, "before"), (3, "after")]))]);
+    stand.patch("after").unwrap();
+    stand.commit_root();
+    write(&stand.upstream, &[("crates/kit/src/lib.rs", &lines(12, &[(5, "theirs")]))]);
+    let second = stand.release("v2");
+
+    assert!(matches!(stand.sync("v2", &second).unwrap(), Synced::Unsettled { .. }));
+    write(&stand.copy, &[("crates/kit/src/lib.rs", &lines(12, &[(5, "settled")]))]);
+    stand.sync("v2", &second).unwrap();
+
+    assert_eq!(stand.read("crates/base/src/lib.rs"), noticed_rs(&lines(12, &[(2, "before"), (3, "after")])));
+    assert!(stand.read_patch("after").contains("-line 3\n+after\n"));
+    assert!(!stand.root.join(kit_sync::BEFORE).exists(), "the old patches go once nothing is left to settle");
+    stand.verify("v2", &second).unwrap();
+}

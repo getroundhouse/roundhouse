@@ -14,6 +14,11 @@ use crate::files::CopyPath;
 /// Where the patch files live, from the root of this repository.
 pub const PATCHES: &str = "third_party/gpui-kit/patches";
 
+/// Where the patches are kept as they were on the release a sync is moving from, while it waits for a conflict to be
+/// settled, since by then the patches before the conflict in [`PATCHES`] are on the new release, and those after it
+/// can only be brought from commits of the old patches each on all those before it.
+pub const BEFORE: &str = "third_party/gpui-kit/settling";
+
 /// A patch's name, without `.patch`, such as `code-block-actions`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PatchName(String);
@@ -44,6 +49,11 @@ impl PatchName {
     /// Where its file is in the repository at `root`.
     pub(crate) fn path(&self, root: &Path) -> PathBuf {
         root.join(PATCHES).join(self.file_name())
+    }
+
+    /// Where its file is in `dir`.
+    pub(crate) fn path_in(&self, dir: &Path) -> PathBuf {
+        dir.join(self.file_name())
     }
 }
 
@@ -140,6 +150,28 @@ pub(crate) fn remove_patch(root: &Path, name: &PatchName) -> Result<(), Error> {
         fs::remove_dir(&dir).at(&dir)?;
     }
     Ok(())
+}
+
+/// Keeps `listed`, as they are in [`PATCHES`] at `root`, in [`BEFORE`], in place of what's there.
+pub(crate) fn keep_before(root: &Path, listed: &[PatchName]) -> Result<(), Error> {
+    forget_before(root)?;
+    let dir = root.join(BEFORE);
+    fs::create_dir_all(&dir).at(&dir)?;
+    for name in listed {
+        let (from, to) = (name.path(root), name.path_in(&dir));
+        fs::copy(&from, &to).at(&to)?;
+    }
+    Ok(())
+}
+
+/// Deletes [`BEFORE`] at `root`, if it's there.
+pub(crate) fn forget_before(root: &Path) -> Result<(), Error> {
+    let dir = root.join(BEFORE);
+    match fs::remove_dir_all(&dir) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(source) => Err(Error::Io { path: dir, source }),
+    }
 }
 
 #[cfg(test)]
