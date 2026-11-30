@@ -9,7 +9,7 @@ use gpui_kit::{AppContext as _, TestAppContext, point, px};
 
 use super::{in_a_workspace, on, with_a_repository};
 use crate::sidebars::show_an_error;
-use crate::support::{FakeHub, MENU, Stack, Ui};
+use crate::support::{FakeHub, MENU, Stack, Ui, open_menu_item};
 
 /// A window on a fake hub holding a repository with no workspace, so there's no composer.
 fn with_a_repository_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
@@ -74,10 +74,14 @@ fn the_edit_menu_edits_the_composer_and_leaves_it_focused(cx: &mut TestAppContex
 #[gpui_kit::test]
 fn an_item_that_cant_act_is_greyed_out(cx: &mut TestAppContext) {
     let (_hub, mut ui) = with_a_repository_on_a_fake_hub(cx);
+    ui.click("menus");
+    ui.click_menu_item("File");
 
-    choose(&mut ui, "File", "New Chat");
+    let new_chat = ui.cx.update_window(ui.handle, |_, window, _| open_menu_item(window, "New Chat")).unwrap();
+    assert_eq!(new_chat.disabled(), Some(true), "with no workspace to open a chat in, it's off");
+    ui.click_at(new_chat.bounds().center());
 
-    assert!(open(&mut ui), "with no workspace to open a chat in, it can't be chosen");
+    assert!(open(&mut ui), "choosing it does nothing");
     assert!(ui.pane().is_none());
 }
 
