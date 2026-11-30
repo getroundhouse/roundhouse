@@ -1,135 +1,121 @@
 //! Syntax highlighting for the diff, the transcript's tool calls and the code blocks of every text the kit draws, with
-//! syntect and bat's syntax collection (two-face), in Visual Studio's Dark+ with each of its colours taken from the role
-//! that stands for it in `look::Colors`.
-//!
-//! gpui-kit's `syntect` feature pulls these crates in, but its `highlight_code` is `pub(crate)`, so they're used
-//! directly here. A large diff is highlighted on a background thread, which can wait for the syntaxes to load. A
-//! tool call's few lines are highlighted where they're drawn, on the main thread, which can't, so they're drawn
-//! plain until the syntaxes are ready.
+//! Tree-sitter through `gpui-kit`, in Visual Studio's Dark+ with each of its colours taken from the role that stands
+//! for it in `look::Colors`.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use gpui_kit::base::input::{HighlightStyleResolver, Rope, RopeExt as _};
 use gpui_kit::base::text::editor_host::CodeBlock;
-use gpui_kit::{HighlightStyle, Hsla, Rgba};
-use syntect::easy::HighlightLines;
-use syntect::highlighting::{Color, Theme};
-use syntect::parsing::{SyntaxReference, SyntaxSet};
-use syntect::util::LinesWithEndings;
+use gpui_kit::component::highlighter::{LanguageConfig, LanguageRegistry, SyntaxHighlighter};
+use gpui_kit::{HighlightStyle, Hsla, SharedString};
+use tree_sitter::{InputEdit, Point};
 
 use crate::Colors;
 
-static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
-static THEME: OnceLock<Theme> = OnceLock::new();
+static PALETTE: OnceLock<Palette> = OnceLock::new();
 /// Whether [`preload_highlighting`] has finished, so highlighting won't wait on anything.
 static READY: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    /// One Tree-sitter parser and compiled highlight query per language on each thread.
+    static HIGHLIGHTERS: RefCell<HashMap<SharedString, SyntaxHighlighter>> = RefCell::new(HashMap::new());
+}
 
 /// Each span of `code` that has a colour, by its byte range.
 pub type Spans = Vec<(Range<usize>, HighlightStyle)>;
 
-fn syntaxes() -> &'static SyntaxSet {
-    SYNTAXES.get_or_init(two_face::syntax::extra_newlines)
-}
+struct Palette(Colors);
 
-fn theme() -> &'static Theme {
-    THEME.get_or_init(|| in_roles(dark_plus(), &Colors::dark()))
-}
-
-#[expect(deprecated, reason = "two-face will rename this variant in 0.5")]
-fn dark_plus() -> Theme {
-    two_face::theme::extra().get(two_face::theme::EmbeddedThemeName::VisualStudioDarkPlus).clone()
-}
-
-/// `theme` with each colour it draws code in swapped for the role that stands for it. Its colours for a git gutter,
-/// which no syntax gives, stand for nothing, so what draws with them goes.
-fn in_roles(mut theme: Theme, colors: &Colors) -> Theme {
-    theme.settings.foreground = Some(syntect_color(colors.text));
-    theme.scopes = (theme.scopes.into_iter())
-        .filter_map(|mut item| {
-            if let Some(drawn) = item.style.foreground {
-                item.style.foreground = Some(syntect_color(role(drawn, colors)?));
-            }
-            Some(item)
-        })
-        .collect();
-    theme
-}
-
-/// The role that stands for a colour Dark+ draws code in, by Dark+'s value for it. Its plain colour, and what it draws
-/// as plain, such as an operator, is `text`.
-fn role(dark_plus: Color, c: &Colors) -> Option<Hsla> {
-    Some(match u32::from_be_bytes([0, dark_plus.r, dark_plus.g, dark_plus.b]) {
-        0xdc_dcdc => c.text,
-        0xc5_86c0 => c.code_keyword,
-        0x56_9cd6 => c.code_storage,
-        0x60_8b4e => c.code_comment,
-        0xd6_9d85 => c.code_string,
-        0xe3_bbab => c.code_escape,
-        0xb5_cea8 => c.code_number,
-        0xb4_cea8 => c.code_constant,
-        0xdc_dcaa => c.code_function,
-        0x4e_c9b0 => c.code_type,
-        0x9c_dcfe => c.code_variable,
-        0x92_caf4 => c.code_attribute,
-        0x80_8080 => c.code_tag,
-        0xc8_c8c8 => c.code_value,
-        0xd7_ba7d => c.code_selector,
-        0x87_cefa => c.code_at_rule,
-        0x9b_9b9b => c.code_preprocessor,
-        0x68_685b => c.code_processing,
-        0x68_7687 => c.code_js_operator,
-        0x70_727e => c.code_method_storage,
-        _ => return None,
-    })
-}
-
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a channel is between 0 and 1, so it rounds to a byte"
-)]
-fn syntect_color(color: Hsla) -> Color {
-    let Rgba { r, g, b, a } = color.into();
-    let [r, g, b, a] = [r, g, b, a].map(|channel| (channel.clamp(0., 1.) * 255.).round() as u8);
-    Color { r, g, b, a }
-}
-
-/// Loads the syntaxes and the theme, and the languages most often shown. Deserializing the syntax set takes tens of
-/// milliseconds, so the app does this off the main thread at launch.
-pub fn preload_highlighting() {
-    let samples = [
-        ("rust", "fn main() {}\n"),
-        ("ts", "const a = 1;\n"),
-        ("python", "a = 1\n"),
-        ("bash", "ls -la\n"),
-        ("json", "{\"a\": 1}\n"),
-    ];
-    for (language, code) in samples {
-        let _ = highlight(language, code);
+impl HighlightStyleResolver for Palette {
+    fn style(&self, name: &str) -> Option<HighlightStyle> {
+        let color = capture_color(name, &self.0)?;
+        Some(HighlightStyle { color: Some(color), ..HighlightStyle::default() })
     }
+}
+
+fn palette() -> &'static Palette {
+    PALETTE.get_or_init(|| Palette(Colors::dark()))
+}
+
+/// The role in `look::Colors` for a Tree-sitter highlight capture name.
+fn capture_color(name: &str, c: &Colors) -> Option<Hsla> {
+    match name {
+        "keyword" => Some(c.code_keyword),
+        "boolean"
+        | "variable.special"
+        | "type.builtin"
+        | "tag"
+        | "title"
+        | "punctuation.list_marker"
+        | "punctuation.special" => Some(c.code_storage),
+        "comment" | "comment.doc" => Some(c.code_comment),
+        "string" | "string.regex" | "string.special" | "text.code.span" | "text.literal" => Some(c.code_string),
+        "string.escape" => Some(c.code_escape),
+        "number" => Some(c.code_number),
+        "constant" | "string.special.symbol" | "variant" => Some(c.code_constant),
+        "function" => Some(c.code_function),
+        "type" | "constructor" | "enum" => Some(c.code_type),
+        "variable" | "property" | "label" | "link_text" | "text.reference" => Some(c.code_variable),
+        "attribute" => Some(c.code_attribute),
+        "tag.doctype" => Some(c.code_tag),
+        "preproc" => Some(c.code_preprocessor),
+        "link_uri" | "text.uri" => Some(c.link),
+        "operator"
+        | "primary"
+        | "embedded"
+        | "emphasis"
+        | "emphasis.strong"
+        | "hint"
+        | "predictive"
+        | "punctuation"
+        | "punctuation.bracket"
+        | "punctuation.delimiter" => Some(c.text),
+        _ => name.split_once('.').and_then(|(prefix, _)| capture_color(prefix, c)),
+    }
+}
+
+/// Warms the language registry and theme off the main thread at launch.
+pub fn preload_highlighting() {
+    let _ = LanguageRegistry::singleton();
+    let _ = palette();
     READY.store(true, Ordering::Release);
 }
 
-/// The colours for `code` as `language`. Empty when the language is unknown. Waits for the syntaxes to load, so
-/// it's for a background thread.
+/// The colours for `code` as `language`. Empty when the language has no Tree-sitter grammar.
 pub fn highlight(language: &str, code: &str) -> Spans {
-    let Some(syntax) = find_syntax(syntaxes(), language) else {
+    if code.is_empty() {
+        return Vec::new();
+    }
+    let Some(canonical) = resolve_language(language) else {
         return Vec::new();
     };
-    let mut lines = HighlightLines::new(syntax, theme());
-    let mut out = Vec::new();
-    let mut offset = 0usize;
-    for line in LinesWithEndings::from(code) {
-        let Ok(regions) = lines.highlight_line(line, syntaxes()) else {
-            break;
+    HIGHLIGHTERS.with_borrow_mut(|cache| {
+        let highlighter = cache.entry(canonical.clone()).or_insert_with(|| SyntaxHighlighter::new(canonical.as_ref()));
+        let old_end_byte = highlighter.text().len();
+        let old_end = highlighter.text().offset_to_point(old_end_byte);
+        let rope = Rope::from_str(code);
+        let new_end = rope.offset_to_point(code.len());
+        let edit = InputEdit {
+            start_byte: 0,
+            old_end_byte,
+            new_end_byte: code.len(),
+            start_position: Point::new(0, 0),
+            old_end_position: Point::new(old_end.row, old_end.column),
+            new_end_position: Point::new(new_end.row, new_end.column),
         };
-        for (style, text) in regions {
-            push_span(&mut out, offset..offset + text.len(), color(style.foreground));
-            offset += text.len();
+        highlighter.update(Some(edit), &rope, None);
+        let mut out = Vec::new();
+        for (range, style) in highlighter.styles(&(0..code.len()), palette()) {
+            if style.color.is_some() {
+                push_span(&mut out, range, style);
+            }
         }
-    }
-    out
+        out
+    })
 }
 
 /// The colours for `code`, as [`highlight`] gives them, or nothing until [`preload_highlighting`] has finished, so
@@ -139,9 +125,7 @@ pub fn try_highlight(language: &str, code: &str) -> Option<Spans> {
 }
 
 /// The colours for a code block in a text the kit draws, such as a reply's, as [`highlight`] gives them, so code is in
-/// the same colours there as in a diff. A block that names no language is left plain. The kit keeps each block's
-/// colours, so a block drawn before [`preload_highlighting`] has finished would stay plain if this didn't wait for the
-/// syntaxes. It waits on the main thread, as the kit's own highlighter loads them there, and only that once.
+/// the same colours there as in a diff. A block that names no language is left plain.
 pub(crate) fn code_block(block: &CodeBlock) -> Spans {
     block.lang().map_or_default(|language| highlight(&language, &block.code()))
 }
@@ -152,28 +136,34 @@ pub fn language(path: &str) -> &str {
     name.rsplit_once('.').map_or(name, |(_, extension)| extension)
 }
 
-/// The syntax for `language`, a file's extension or what a code block's fence names: as syntect knows it, by an
-/// extension or by its own name, such as `tsx` or `javascript`, or else by the extension of what a fence often names in
-/// its place.
-fn find_syntax<'a>(syntaxes: &'a SyntaxSet, language: &str) -> Option<&'a SyntaxReference> {
-    let instead = match language.to_lowercase().as_str() {
-        "shell" | "zsh" => "sh",
-        "csharp" | "c#" => "cs",
-        "jsonc" => "json",
-        "mdx" => "md",
-        "ejs" => "erb",
-        "make" => "Makefile",
-        _ => language,
+/// The canonical registered Tree-sitter language name for `language`, a file's extension or what a code block's fence
+/// names, or `None` when no grammar is registered for it.
+fn resolve_language(language: &str) -> Option<SharedString> {
+    let registry = LanguageRegistry::singleton();
+    let lower = language.to_ascii_lowercase();
+    let alias = match lower.as_str() {
+        "shell" | "zsh" | "fish" | "console" => "bash",
+        "c#" => "csharp",
+        "h" => "c",
+        "hpp" | "hh" | "hxx" | "cc" | "cxx" | "metal" => "cpp",
+        "mjs" | "cjs" | "jsx" => "javascript",
+        "mts" | "cts" => "typescript",
+        "pyi" => "python",
+        "mk" | "gnumakefile" => "make",
+        "htm" => "html",
+        "sass" | "less" => "css",
+        "patch" => "diff",
+        "exs" => "elixir",
+        "rhtml" => "erb",
+        "gql" => "graphql",
+        "jsonl" | "ndjson" => "json",
+        _ => lower.as_str(),
     };
-    [language, instead]
+    [language, lower.as_str(), alias]
         .into_iter()
-        .find_map(|token| syntaxes.find_syntax_by_token(token))
-        .filter(|syntax| syntax.name != "Plain Text")
-}
-
-fn color(c: Color) -> HighlightStyle {
-    let rgba = Rgba { r: f32::from(c.r) / 255.0, g: f32::from(c.g) / 255.0, b: f32::from(c.b) / 255.0, a: 1.0 };
-    HighlightStyle { color: Some(rgba.into()), ..HighlightStyle::default() }
+        .find_map(|token| registry.language(token))
+        .filter(LanguageConfig::has_grammar)
+        .map(|config| config.name)
 }
 
 /// Adds a span, joined to the one before when they touch and share a colour.
@@ -194,7 +184,6 @@ fn push_span(out: &mut Spans, range: Range<usize>, style: HighlightStyle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use syntect::highlighting::ThemeItem;
 
     #[test]
     fn code_is_highlighted_only_once_the_syntaxes_are_ready() {
@@ -225,49 +214,44 @@ mod tests {
 
     #[test]
     fn a_language_is_found_by_what_a_code_fence_calls_it() {
-        let found = |language| find_syntax(syntaxes(), language).map(|syntax| syntax.name.as_str());
+        let found = |language| resolve_language(language).map(|name| name.to_string());
 
-        assert_eq!(found("tsx"), Some("TypeScriptReact"), "by its own extension, not as plain TypeScript");
-        assert_eq!(found("Python"), Some("Python"), "by its name, whatever its case");
-        for language in ["csharp", "c#", "jsonc", "mdx", "ejs", "make", "shell", "zsh"] {
+        assert_eq!(found("tsx"), Some("tsx".into()), "by its own extension, not as plain TypeScript");
+        assert_eq!(found("Python"), Some("python".into()), "by its name, whatever its case");
+        for language in ["csharp", "c#", "jsonc", "mdx", "ejs", "make", "Makefile", "shell", "zsh", "md"] {
             assert!(found(language).is_some(), "{language}");
         }
     }
 
-    /// Whether `item` is one of Dark+'s colours for a git gutter, which no syntax gives.
-    fn a_gutters(item: &ThemeItem) -> bool {
-        let scopes = item.scope.selectors.iter().flat_map(|selector| selector.path.as_slice());
-        scopes.map(|scope| scope.build_string()).any(|scope| scope.ends_with(".git_gutter"))
-    }
-
     #[test]
-    fn dark_pluss_colours_and_the_roles_for_code_are_one_set() {
+    fn every_code_role_is_used_by_a_tree_sitter_capture() {
         let colors = Colors::dark();
-        let drawn = dark_plus().scopes.into_iter().filter(|item| !a_gutters(item));
-        let of_dark_plus: Vec<Color> = drawn.filter_map(|item| item.style.foreground).collect();
-
-        let unnamed: Vec<_> = of_dark_plus.iter().filter(|colour| role(**colour, &colors).is_none()).collect();
-        assert!(unnamed.is_empty(), "colours of Dark+'s that no role stands for: {unnamed:?}");
-        let named: Vec<Hsla> = of_dark_plus.iter().filter_map(|colour| role(*colour, &colors)).collect();
+        let captures = [
+            "keyword",
+            "boolean",
+            "comment",
+            "string",
+            "string.escape",
+            "number",
+            "constant",
+            "function",
+            "type",
+            "variable",
+            "attribute",
+            "tag.doctype",
+            "preproc",
+        ];
+        let used: Vec<Hsla> = captures.iter().filter_map(|name| capture_color(name, &colors)).collect();
         let code = colors.roles().into_iter().filter(|role| role.group == "Code");
-        let unused: Vec<_> = code.filter(|role| !named.contains(&role.color)).map(|role| role.name).collect();
-        assert!(unused.is_empty(), "roles for code that stand for none of Dark+'s colours: {unused:?}");
+        let unused: Vec<_> = code.filter(|role| !used.contains(&role.color)).map(|role| role.name).collect();
+        assert!(unused.is_empty(), "roles for code that no Tree-sitter capture maps to: {unused:?}");
     }
 
     #[test]
-    fn code_is_in_dark_pluss_colours_but_plain_code_is_in_text() {
-        let text = syntect_color(Colors::dark().text);
-        let plain = Color { r: 0xdc, g: 0xdc, b: 0xdc, a: 0xff };
-        let dark_plus = dark_plus();
-        let kept: Vec<_> = dark_plus.scopes.iter().filter(|item| !a_gutters(item)).collect();
-
-        assert_eq!(dark_plus.settings.foreground, Some(plain));
-        assert_eq!(theme().settings.foreground, Some(text));
-        assert_eq!(kept.len(), theme().scopes.len());
-        for (theirs, ours) in kept.into_iter().zip(&theme().scopes) {
-            let expected = theirs.style.foreground.map(|colour| if colour == plain { text } else { colour });
-            assert_eq!((&ours.scope, ours.style.foreground), (&theirs.scope, expected));
-        }
+    fn plain_punctuation_is_drawn_in_text_not_dark_plus_grey() {
+        let colors = Colors::dark();
+        assert_eq!(capture_color("operator", &colors), Some(colors.text));
+        assert_eq!(capture_color("punctuation.bracket", &colors), Some(colors.text));
     }
 
     #[test]

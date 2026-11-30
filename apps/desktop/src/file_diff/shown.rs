@@ -15,7 +15,7 @@ use gpui_kit::{AppContext as _, Context, SharedString, Task};
 use protocol::model::{CommitId, PageLine};
 
 use super::FileDiff;
-use super::sides::{Extent, Run, Sides};
+use super::sides::{Extent, Run, Sides, Versions};
 use crate::file_view::HIGHLIGHT_UP_TO;
 use crate::patch::{FilePatch, Hunk};
 
@@ -25,6 +25,9 @@ type Base = (CommitId, SharedString);
 pub(super) struct Shown {
     pub(super) file: FilePatch,
     pub(super) sides: Arc<Sides>,
+    /// The file whole, as it was and as it is, as they're written, once enough is known to make it, without waiting
+    /// for its lines to be highlighted.
+    pub(super) versions: Option<Arc<Versions>>,
     /// `None` for a file the change adds, which wasn't there.
     base: Option<Base>,
     /// The file as it was, opened or being opened, and the task that hears when it has more to show.
@@ -44,6 +47,8 @@ pub(super) struct Making {
     count: u64,
     /// What the newest are being made from, until they're shown.
     from: Option<(FilePatch, Option<Base>)>,
+    /// Whether the newest are being made with the file as it was already opened, or with none to open.
+    settled: bool,
 }
 
 impl FileDiff {
@@ -53,7 +58,7 @@ impl FileDiff {
         let review = self.review.read(cx);
         let found = self.path.as_ref().and(review.file()).filter(|file| !file.is_binary()).cloned();
         let Some(file) = found else {
-            self.making = Making { count: self.making.count + 1, from: None };
+            self.making = Making { count: self.making.count + 1, from: None, settled: false };
             self.shown = None;
             self.lay_out_again(cx);
             return;
@@ -71,6 +76,9 @@ impl FileDiff {
             {
                 shown.settled = false;
             }
+            if shown.refresh_versions(&file) {
+                cx.notify();
+            }
             if self.making.from.is_none() && shown.file == file {
                 return;
             }
@@ -79,7 +87,7 @@ impl FileDiff {
             self.shown = Some(Shown::plain(file.clone(), base.clone(), old, cx));
             self.lay_out_again(cx);
         }
-        self.making = Making { count: self.making.count + 1, from };
+        self.making = Making { count: self.making.count + 1, from, settled: false };
         self.make_sides(file, cx);
     }
 
@@ -89,6 +97,7 @@ impl FileDiff {
         let Some(shown) = self.shown.as_ref() else { return };
         let old = shown.old.as_ref().map(|(old, _)| old.read(Opening::clone));
         let settled = !matches!(old, Some(Opening::Opening));
+        self.making.settled = settled;
         let (make, language) = (self.making.count, look::language(file.path()).to_string());
         cx.spawn(async move |this, cx| {
             let making = cx.background_spawn(async move {
@@ -107,6 +116,7 @@ impl FileDiff {
             let _ = this.update(cx, |t, cx| {
                 if make == t.making.count {
                     t.making.from = None;
+                    t.making.settled = false;
                     t.made(file, sides, settled, cx);
                 }
             });
@@ -128,26 +138,33 @@ impl FileDiff {
         self.old_changed(cx);
     }
 
-    /// Takes in what's new of the file as it was: once it's open, the sides with it, and then each page read of it,
-    /// coloured off the main thread.
+    /// Takes in what's new of the file as it was: once it's open, the versions for Rendered and the sides with it, and
+    /// then each page read of it, coloured off the main thread.
     fn old_changed(&mut self, cx: &mut Context<Self>) {
         let Some(shown) = self.shown.as_mut() else { return };
         let Some(opening) = shown.old.as_ref().map(|(old, _)| old.read(Opening::clone)) else { return };
         let text = match opening {
             Opening::Opening => return,
-            Opening::Text(text) if !shown.settled && is_whole(&text) => {
-                // Made again, whole, as long as nothing else is being made, which takes this in too.
-                if self.making.from.is_none() {
-                    let file = shown.file.clone();
-                    self.making =
-                        Making { count: self.making.count + 1, from: Some((file.clone(), shown.base.clone())) };
-                    self.make_sides(file, cx);
+            Opening::Text(text) if is_whole(&text) => {
+                let latest = self.making.from.as_ref().map_or(&shown.file, |(file, _)| file).clone();
+                if shown.set_versions(Versions::with_base(&latest, &whole(&text))) {
+                    cx.notify();
+                }
+                // Supersede an in-flight build started before the base opened, rather than waiting for it.
+                if !shown.settled && (self.making.from.is_none() || !self.making.settled) {
+                    self.making = Making {
+                        count: self.making.count + 1,
+                        from: Some((latest.clone(), shown.base.clone())),
+                        settled: false,
+                    };
+                    self.make_sides(latest, cx);
                 }
                 return;
             }
             Opening::Text(text) => text,
             Opening::NotText | Opening::Failed => {
                 shown.settled = true;
+                cx.notify();
                 return;
             }
         };
@@ -161,6 +178,8 @@ impl FileDiff {
         let colours = !shown.settled || matches!(shown.sides.extent, Extent::InPart(_));
         if learns {
             self.lay_out_again(cx);
+        } else {
+            cx.notify();
         }
         if colours {
             self.colour_pages(&text, cx);
@@ -251,8 +270,35 @@ impl Shown {
             (old, hearing)
         });
         let settled = old.is_none();
+        let versions = Versions::from_patch(&file).map(Arc::new);
         let sides = Arc::new(Sides::plain(&file));
-        Self { file, sides, base, old, settled, runs: BTreeMap::new(), colouring: BTreeSet::new() }
+        Self { file, sides, versions, base, old, settled, runs: BTreeMap::new(), colouring: BTreeSet::new() }
+    }
+
+    /// Recomputes `versions` from `file` and `old`, keeping the same `Arc` when unchanged so the rendered document
+    /// isn't rebuilt for nothing. Returns whether `versions` changed.
+    fn refresh_versions(&mut self, file: &FilePatch) -> bool {
+        let versions = match &self.old {
+            None => Versions::from_patch(file),
+            Some((old, _)) => old.read(|opening| match opening {
+                Opening::Text(text) if is_whole(text) => Versions::with_base(file, &whole(text)),
+                Opening::Opening | Opening::Text(_) | Opening::NotText | Opening::Failed => None,
+            }),
+        };
+        self.set_versions(versions)
+    }
+
+    fn set_versions(&mut self, versions: Option<Versions>) -> bool {
+        if self.versions.as_deref() == versions.as_ref() {
+            return false;
+        }
+        self.versions = versions.map(Arc::new);
+        true
+    }
+
+    /// Whether there is no base file to open, or it has finished opening.
+    pub(super) fn old_opened(&self) -> bool {
+        self.old.as_ref().is_none_or(|(old, _)| old.read(|opening| !matches!(opening, Opening::Opening)))
     }
 }
 

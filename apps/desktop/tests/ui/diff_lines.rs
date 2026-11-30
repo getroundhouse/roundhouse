@@ -327,6 +327,20 @@ fn a_markdown_file_s_diff_shows_rendered_and_another_file_its_lines(cx: &mut Tes
     ui.open_diff_of(&diff, "new.md");
     ui.wait("the file it adds, rendered", |ui| rendered(ui).as_deref() == Some("A new file."));
 
+    // Reopening a modified Markdown file while Rendered is already chosen renders it as soon as the base opens, and
+    // switching back to Unified shows its lines too.
+    ui.open_diff_of(&diff, "notes.md");
+    ui.wait("the modified file opened in Rendered", |ui| {
+        rendered(ui).as_deref() == Some("Notes\n\nOne.\n\nOne, changed.\n\nThe end.")
+    });
+    ui.click(DiffView::Unified.id());
+    ui.wait("unified sides built after leaving Rendered", |ui| {
+        ui.cx.read_entity(&diff.file, |file, _| {
+            file.is_ready() && file.shows_line(3).as_deref() == Some("One, changed.")
+        })
+    });
+    ui.click(DiffView::Rendered.id());
+
     ui.open_diff_of(&diff, "a.txt");
     ui.wait("a file that isn't Markdown", |ui| ui.cx.read_entity(&diff.file, |file, _| file.shows_line(2).is_some()));
     assert!(!ui.has(DiffView::Rendered.id()), "with no view rendered to choose");

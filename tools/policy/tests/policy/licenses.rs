@@ -79,8 +79,8 @@ const APACHE: &[&str] =
 /// `None` for a package kept in this repo.
 fn may_ship(expression: &str, source: Option<&str>) -> bool {
     let unchanged = source == Some(CRATES_IO);
-    // `/` is the old way of writing OR, and still appears in some manifests.
-    let normalized = expression.replace('/', " OR ").replace(['(', ')'], " ");
+    // `/` is the old way of writing OR, and some manifests write lowercase `or`.
+    let normalized = expression.replace('/', " OR ").replace(" or ", " OR ").replace(['(', ')'], " ");
     normalized.split(" OR ").any(|choice| {
         choice.split(" AND ").all(|license| {
             let license = license.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -94,6 +94,7 @@ fn the_license_check_itself_works() {
     let git = Some("git+https://github.com/example/fork");
     assert!(may_ship("MIT", Some(CRATES_IO)));
     assert!(may_ship("MIT OR Apache-2.0", Some(CRATES_IO)));
+    assert!(may_ship("MIT or Apache-2.0", Some(CRATES_IO)));
     assert!(may_ship("MIT/Apache-2.0", Some(CRATES_IO)));
     assert!(may_ship("(MIT OR Apache-2.0) AND Unicode-3.0", Some(CRATES_IO)));
     assert!(may_ship("GPL-3.0-or-later OR Apache-2.0", Some(CRATES_IO)));

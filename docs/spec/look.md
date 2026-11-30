@@ -106,24 +106,18 @@ Each colour means one thing.
 | `on_windows_close` | `#ffffff` | Its glyph |
 | **Code** | | |
 | `code_keyword` | `#c586c0` | A keyword, such as `if` |
-| `code_storage` | `#569cd6` | A word that declares or is built in, such as `fn`, `let` or `true`, a markup tag's name, and a heading |
+| `code_storage` | `#569cd6` | A built-in or declaration word, such as `self`, `u32` or `true`, a markup tag's name, and a heading |
 | `code_comment` | `#608b4e` | A comment |
 | `code_string` | `#d69d85` | A string |
 | `code_escape` | `#e3bbab` | An escape in a string |
-| `code_number` | `#b5cea8` | A number, and a library's constant |
-| `code_constant` | `#b4cea8` | Any other constant |
+| `code_number` | `#b5cea8` | A number |
+| `code_constant` | `#b4cea8` | A constant |
 | `code_function` | `#dcdcaa` | A function's name |
 | `code_type` | `#4ec9b0` | A type's name |
-| `code_variable` | `#9cdcfe` | A variable, and a property's name in CSS |
-| `code_attribute` | `#92caf4` | An attribute's name in markup |
-| `code_tag` | `#808080` | The tag around a markup tag's name, and a doctype |
-| `code_value` | `#c8c8c8` | A quoted value in XML or HTML, and a property's value in CSS |
-| `code_selector` | `#d7ba7d` | A selector in CSS |
-| `code_at_rule` | `#87cefa` | An at-rule in CSS, such as `@media` |
+| `code_variable` | `#9cdcfe` | A variable, property or label |
+| `code_attribute` | `#92caf4` | An attribute's name in markup or code |
+| `code_tag` | `#808080` | A markup doctype |
 | `code_preprocessor` | `#9b9b9b` | A preprocessor's line, such as `#include` |
-| `code_processing` | `#68685b` | XML's processing instruction |
-| `code_js_operator` | `#687687` | An operator in JavaScript |
-| `code_method_storage` | `#70727e` | The word that declares a method |
 
 **Every colour by its name, as the app draws it.**
 

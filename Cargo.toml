@@ -202,7 +202,43 @@ flate2 = "1.1.11"
 # Our copy of Longbridge's kit, on the release `tools/kit-sync` pins, with our changes, as `third_party/README.md`
 # says. It pins exact GPUI snapshots, so a release is taken deliberately, and `tools/kit-sync` moves the version here
 # with it.
-gpui-kit = { path = "third_party/gpui-kit/vendor/crates/kit", version = "=0.10.0", features = ["syntect"] }
+gpui-kit = { path = "third_party/gpui-kit/vendor/crates/kit", version = "=0.10.0", features = [
+    "tree-sitter",
+    "tree-sitter-astro",
+    "tree-sitter-bash",
+    "tree-sitter-c",
+    "tree-sitter-cmake",
+    "tree-sitter-cpp",
+    "tree-sitter-csharp",
+    "tree-sitter-css",
+    "tree-sitter-diff",
+    "tree-sitter-ejs",
+    "tree-sitter-elixir",
+    "tree-sitter-erb",
+    "tree-sitter-go",
+    "tree-sitter-html",
+    "tree-sitter-java",
+    "tree-sitter-javascript",
+    "tree-sitter-jsdoc",
+    "tree-sitter-kotlin",
+    "tree-sitter-lua",
+    "tree-sitter-make",
+    "tree-sitter-markdown",
+    "tree-sitter-php",
+    "tree-sitter-proto",
+    "tree-sitter-python",
+    "tree-sitter-ruby",
+    "tree-sitter-rust",
+    "tree-sitter-scala",
+    "tree-sitter-sql",
+    "tree-sitter-svelte",
+    "tree-sitter-swift",
+    "tree-sitter-toml",
+    "tree-sitter-tsx",
+    "tree-sitter-typescript",
+    "tree-sitter-yaml",
+    "tree-sitter-zig",
+] }
 # Moves with gpui-kit, as `tools/kit-sync` moves it: the version its GPUI uses. Only for drawing off the main thread,
 # which tests run on.
 gpui-pre-apple = { version = "=0.3.12", features = ["font-kit"] }
@@ -305,8 +341,7 @@ portable-pty = "0.9.0"
 # Already under GPUI, through `url`. Reads the address of an image the agent's text points to, which can be escaped,
 # and the code GitHub sends the desktop app back with once an app of your own is made.
 percent-encoding = "2.3.2"
-# Already under syntect. Reads the launch daemon `roundhouse hub install` writes, to tell which data directory's hub it
-# runs.
+# Reads the launch daemon `roundhouse hub install` writes, to tell which data directory's hub it runs.
 plist = { version = "1.10.4", default-features = false }
 proptest = "1.12.0"
 # Gradium's Phonon, which speaks a chat's replies on the CPU, as `docs/decisions/phonon-speaks-replies.md` says. `hf` reads
@@ -336,7 +371,6 @@ sha1_smol = "1.0.1"
 # Already under gpui-kit, whose diff uses it. Works out an edit's lines before its patch comes back, and what changed
 # within a line of a diff.
 similar = "2.7.0"
-syntect = { version = "5.3.0", default-features = false }
 # A hub installed as a service unpacks the archive of the release it updates to. Without xattr, which reads and sets
 # extended attributes nothing here wants.
 tar = { version = "0.4.46", default-features = false }
@@ -349,7 +383,8 @@ tokio = { version = "1.54.1", features = ["io-std", "io-util", "macros", "net", 
 tower-service = "0.3.3"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
-two-face = { version = "0.4.5", default-features = false }
+# Already under gpui-kit. Builds full-buffer InputEdits when reusing gpui-kit's SyntaxHighlighter in `look`.
+tree-sitter = "0.26.13"
 # Already under gpui-kit. Moves an end of what's selected in the transcript's texts by a character as a person sees
 # one, as the kit's text boxes do.
 unicode-segmentation = "1.13.3"
