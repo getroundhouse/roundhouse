@@ -1,0 +1,107 @@
+diff --git a/crates/base/src/alert_dialog.rs b/crates/base/src/alert_dialog.rs
+index 40b2fd8..5f70bc1 100644
+--- a/crates/base/src/alert_dialog.rs
++++ b/crates/base/src/alert_dialog.rs
+@@ -1,8 +1,8 @@
+ use gpui::prelude::FluentBuilder as _;
+ use gpui::{
+     App, ClickEvent, FocusHandle, InteractiveElement as _, IntoElement, MouseButton, ParentElement,
+-    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
+-    div,
++    Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement,
++    Styled, Window, div,
+ };
+ use smallvec::SmallVec;
+ 
+diff --git a/crates/component/src/dialog/dialog.rs b/crates/component/src/dialog/dialog.rs
+index 2a385aa..3f59f7e 100644
+--- a/crates/component/src/dialog/dialog.rs
++++ b/crates/component/src/dialog/dialog.rs
+@@ -1101,7 +1101,9 @@ pub(crate) mod tests {
+             window.open_alert_dialog(cx, |alert, _, _| {
+                 alert
+                     .title(String::from("Replace existing file?"))
+-                    .description(SharedString::from("A file named report.csv already exists."))
++                    .description(SharedString::from(
++                        "A file named report.csv already exists.",
++                    ))
+             })
+         });
+         cx.run_until_parked();
+@@ -1128,7 +1130,10 @@ pub(crate) mod tests {
+     fn only_plain_text_names_a_dialog() {
+         assert_eq!(plain_text(&"Title").as_deref(), Some("Title"));
+         assert_eq!(plain_text(&String::from("Title")).as_deref(), Some("Title"));
+-        assert_eq!(plain_text(&SharedString::from("Title")).as_deref(), Some("Title"));
++        assert_eq!(
++            plain_text(&SharedString::from("Title")).as_deref(),
++            Some("Title")
++        );
+         assert_eq!(plain_text(&div().child("Title")), None);
+     }
+ 
+diff --git a/crates/component/src/message_scroller.rs b/crates/component/src/message_scroller.rs
+index c3959cf..2f2a55e 100644
+--- a/crates/component/src/message_scroller.rs
++++ b/crates/component/src/message_scroller.rs
+@@ -2,8 +2,8 @@ use std::{ops::Range, time::Duration};
+ 
+ use gpui::{
+     AnyElement, App, Context, ElementId, Entity, FollowMode, Hsla, InteractiveElement as _,
+-    IntoElement, ListAlignment, ListOffset, ListState, ParentElement as _, Pixels, RenderOnce, Role,
+-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
++    IntoElement, ListAlignment, ListOffset, ListState, ParentElement as _, Pixels, RenderOnce,
++    Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+     linear_color_stop, linear_gradient, list, prelude::FluentBuilder as _, px, rems,
+ };
+ use gpui_base::motion::{Transition, transition};
+@@ -98,7 +98,8 @@ impl MessageScrollerState {
+     pub fn reset(&mut self, item_count: usize, cx: &mut Context<Self>) {
+         match self.uniform_item_height {
+             Some(height) if !self.uniform_item_height_pending => {
+-                self.list_state.reset_with_uniform_height(item_count, height);
++                self.list_state
++                    .reset_with_uniform_height(item_count, height);
+             }
+             _ => self.list_state.reset(item_count),
+         }
+@@ -702,9 +703,8 @@ mod tests {
+         const ROWS: usize = 1000;
+         const ROW_HEIGHT: f32 = 72.;
+         cx.update(crate::init);
+-        let hinted = cx.new(|cx| {
+-            MessageScrollerState::new(ROWS, cx).with_uniform_item_height(px(ROW_HEIGHT))
+-        });
++        let hinted = cx
++            .new(|cx| MessageScrollerState::new(ROWS, cx).with_uniform_item_height(px(ROW_HEIGHT)));
+         let plain = cx.new(|cx| MessageScrollerState::new(ROWS, cx));
+         let max_offset = |state: Entity<MessageScrollerState>, cx: &mut gpui::TestAppContext| {
+             let (_, cx) = cx.add_window_view({
+diff --git a/crates/component/src/sidebar/group.rs b/crates/component/src/sidebar/group.rs
+index 5f79c62..3ec1b24 100644
+--- a/crates/component/src/sidebar/group.rs
++++ b/crates/component/src/sidebar/group.rs
+@@ -3,7 +3,8 @@ use std::rc::Rc;
+ use crate::{ActiveTheme, Collapsible, h_flex, sidebar::SidebarItem, v_flex};
+ use gpui::{
+     AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ParentElement, Role,
+-    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _,
++    SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
++    prelude::FluentBuilder as _,
+ };
+ use gpui_base::{LogicalStyledExt as _, TestSupportExt as _};
+ 
+diff --git a/crates/component/src/speech/system/winrt.rs b/crates/component/src/speech/system/winrt.rs
+index 6a20521..13873a1 100644
+--- a/crates/component/src/speech/system/winrt.rs
++++ b/crates/component/src/speech/system/winrt.rs
+@@ -114,7 +114,8 @@ impl SpeechRecognizer for PlatformRecognizer {
+         // A list beside the topic favors its phrases during dictation.
+         if !self.expected_phrases.is_empty() {
+             let phrases = IIterable::<HSTRING>::from(self.expected_phrases.clone());
+-            let phrases = SpeechRecognitionListConstraint::Create(&phrases).map_err(speech_error)?;
++            let phrases =
++                SpeechRecognitionListConstraint::Create(&phrases).map_err(speech_error)?;
+             constraints.Append(&phrases).map_err(speech_error)?;
+         }
+ 

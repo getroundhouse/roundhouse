@@ -10,8 +10,8 @@ use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, App, AvailableSpace, Bounds, Context, Div, Element, ElementId, Entity, GlobalElementId,
-    InspectorElementId, InteractiveElement as _, IntoElement, LayoutId, ParentElement as _, Pixels, Render,
-    ScrollHandle, Stateful, StatefulInteractiveElement as _, Style, Window, div, point, relative, size,
+    InspectorElementId, InteractiveElement as _, LayoutId, ParentElement as _, Pixels, Render, ScrollHandle, Stateful,
+    StatefulInteractiveElement as _, Style, Window, div, point, relative, size,
 };
 
 /// Where a row is drawn in this frame: how far down the list its top is, and how much room it has from there, which
@@ -60,14 +60,6 @@ fn in_sight(drawn: &[Drawn], top: Pixels, sight: &Range<Pixels>) -> Vec<usize> {
     let (above, under): (Vec<usize>, Vec<usize>) =
         (0..drawn.len()).filter(|&at| shows(&drawn[at])).partition(|&at| drawn[at].above);
     [under, above].concat()
-}
-
-impl IntoElement for Rows {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for Rows {

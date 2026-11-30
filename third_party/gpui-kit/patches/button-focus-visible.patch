@@ -1,0 +1,69 @@
+diff --git a/crates/component/src/button/button.rs b/crates/component/src/button/button.rs
+index b7da08e..3600301 100644
+--- a/crates/component/src/button/button.rs
++++ b/crates/component/src/button/button.rs
+@@ -956,9 +956,12 @@ impl RenderOnce for Button {
+                 this
+             }
+         })
+-        .when(is_focused && self.focus_ring_enabled, |this| {
+-            focus_style(this, focus_line, window, cx)
+-        })
++        // As CSS's `:focus-visible` does for a button: the ring shows once the
++        // keyboard has been used, not for focus a click or a dialog opening gave.
++        .when(
++            is_focused && self.focus_ring_enabled && window.last_input_was_keyboard(),
++            |this| focus_style(this, focus_line, window, cx),
++        )
+     }
+ }
+ 
+@@ -1563,6 +1566,48 @@ mod tests {
+         assert_eq!(keyboard_clicks.get(), 2);
+     }
+ 
++    /// A button focused without the keyboard, as a dialog's first one is when
++    /// it opens, draws no ring until a key is pressed.
++    #[gpui::test]
++    fn the_focus_ring_shows_only_once_the_keyboard_is_used(cx: &mut gpui::TestAppContext) {
++        use gpui::{Context, Render};
++
++        struct Harness {
++            focus_handle: FocusHandle,
++        }
++
++        impl Render for Harness {
++            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++                div().size(px(100.)).child(
++                    Button::new("focused")
++                        .label("OK")
++                        .track_focus(&self.focus_handle),
++                )
++            }
++        }
++
++        cx.update(crate::init);
++        let (view, cx) = cx.add_window_view(|_, cx| Harness {
++            focus_handle: cx.focus_handle(),
++        });
++        let focus_handle = cx.update(|_, cx| view.read(cx).focus_handle.clone());
++        cx.update(|window, cx| {
++            focus_handle.focus(window, cx);
++            window.draw(cx).clear(cx);
++        });
++        assert!(
++            cx.debug_bounds("focus-ring").is_none(),
++            "focus the keyboard didn't give draws no ring"
++        );
++
++        cx.simulate_keystrokes("x");
++        cx.update(|window, cx| window.draw(cx).clear(cx));
++        assert!(
++            cx.debug_bounds("focus-ring").is_some(),
++            "once a key is pressed, the focused button draws its ring"
++        );
++    }
++
+     /// Issue #1959: a right or middle press focused the button and left its focus
+     /// ring showing. The press must still reach the parent, where a context menu
+     /// listens.

@@ -55,14 +55,6 @@ struct PlainElement {
     selection: Selection,
 }
 
-impl IntoElement for PlainElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for PlainElement {
     type RequestLayoutState = ();
     /// Where the pointer is over it, which shows it's text to select.

@@ -10,16 +10,18 @@ use crate::files::CopyPath;
 pub const UPSTREAM: &str = "https://github.com/longbridge/gpui-kit.git";
 
 // renovate: datasource=github-tags depName=longbridge/gpui-kit
-const RELEASE: &str = "v0.10.0";
+const RELEASE: &str = "v0.12.0";
 /// The commit [`RELEASE`] tags. A tag can be moved, so a copy is made only from the commit it was checked to be.
-const COMMIT: &str = "f697c3133d55c64fa8a5b67926147fb3dadd276d";
+const COMMIT: &str = "7fa360ad951364126c9d76b4842e2765b054c19f";
 
 /// What the copy keeps of upstream's repository: gpui-kit and every crate under it that's upstream's, then the
 /// workspace manifest the crates take their versions, dependencies and lints from, rustfmt's settings for upstream's
 /// style, and the license. Then what the kept crates' code reads from elsewhere in the repository, which [`sync`]
-/// refuses to leave out. Then, after a `!`, what it leaves out of those crates: gpui-base's examples, which are
-/// programs of their own that read files from upstream's other crates, one a font under a license of its own, and
-/// which upstream leaves out of the crate it publishes too.
+/// refuses to leave out. Then, after a `!`, what it leaves out of those crates, each of which reads a font from
+/// upstream's other crates, under a license of its own: gpui-base's examples, which are programs of their own and
+/// which upstream leaves out of the crate it publishes too, and gpui-kit's test of how its components render, which
+/// needs a GPU and which upstream's tests skip unless it's asked for by name. The manifest of a crate loses the
+/// target of a file left out of it, since Cargo refuses one whose file isn't there.
 ///
 /// [`sync`]: crate::sync
 const KEPT: &[&str] = &[
@@ -35,6 +37,7 @@ const KEPT: &[&str] = &[
     "examples/fixtures/test.md",
     "themes/aurora.json",
     "!crates/base/examples",
+    "!crates/kit/tests/rendering.rs",
 ];
 
 /// A release of upstream's to make the copy from, and what to keep of it.

@@ -132,7 +132,7 @@ impl MenuRow {
         item.when_some(icon, PopupMenuItem::icon)
             .when_some(key, PopupMenuItem::action)
             .checked(chosen)
-            .danger(does == Does::Removes && Reach::now() == Reach::Handheld)
+            .when(does == Does::Removes && Reach::now() == Reach::Handheld, PopupMenuItem::danger)
             .disabled(off)
             .when_some(choose, |item, choose| item.on_click(move |_, window, cx| choose(window, cx)))
     }

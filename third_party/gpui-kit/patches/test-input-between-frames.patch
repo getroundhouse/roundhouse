@@ -1,5 +1,5 @@
 diff --git a/crates/kit/src/test.rs b/crates/kit/src/test.rs
-index 2e5cb0e9..463ba381 100644
+index 2e5cb0e..463ba38 100644
 --- a/crates/kit/src/test.rs
 +++ b/crates/kit/src/test.rs
 @@ -70,6 +70,8 @@ pub trait TestWindowExt {
@@ -454,7 +454,7 @@ index 2e5cb0e9..463ba381 100644
  pub trait TestAppContextExt {
      /// Refreshes frames until the predicate succeeds or the test-clock timeout expires.
 diff --git a/crates/kit/tests/ui.rs b/crates/kit/tests/ui.rs
-index 94801c0c..8a0ef09f 100644
+index 94801c0..8a0ef09 100644
 --- a/crates/kit/tests/ui.rs
 +++ b/crates/kit/tests/ui.rs
 @@ -82,8 +82,20 @@ fn saves_a_profile_through_the_ui(cx: &mut TestAppContext) {

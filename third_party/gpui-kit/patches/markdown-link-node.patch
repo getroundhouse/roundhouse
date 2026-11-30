@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/format/markdown.rs b/crates/base/src/text/format/markdown.rs
-index 98eaf89a..38c76155 100644
+index 03ba13e..63a9852 100644
 --- a/crates/base/src/text/format/markdown.rs
 +++ b/crates/base/src/text/format/markdown.rs
-@@ -28,6 +28,26 @@ pub(crate) fn parse(source: &str, cx: &mut NodeContext) -> Result<ParsedDocument
+@@ -89,6 +89,26 @@ pub(crate) fn parse(source: &str, cx: &mut NodeContext) -> Result<ParsedDocument
      Ok(ast_to_document(source, root, cx))
  }
  
@@ -29,7 +29,7 @@ index 98eaf89a..38c76155 100644
  /// Math parsing is on by default, so prose that merely contains two dollar
  /// signs ("$5 and $10") parses as an inline math node. When no plugin claims
  /// such a node, the text between the dollars must stay ordinary Markdown:
-@@ -878,9 +898,27 @@ fn parse_paragraph(
+@@ -997,9 +1017,27 @@ fn parse_paragraph(
      let parse_cx = MarkdownParseContext::new(source, cx.offset);
      if let Some(mut custom) = cx.markdown_extensions.parse_inline(node, &parse_cx) {
          custom.set_span(span);
@@ -59,7 +59,7 @@ index 98eaf89a..38c76155 100644
          return text;
      }
  
-@@ -951,18 +989,12 @@ fn parse_paragraph(
+@@ -1072,18 +1110,12 @@ fn parse_paragraph(
              );
          }
          Node::Link(val) => {
@@ -79,7 +79,7 @@ index 98eaf89a..38c76155 100644
                      ..Default::default()
                  },
                  cx,
-@@ -2771,6 +2803,50 @@ mod tests {
+@@ -2958,6 +2990,50 @@ mod tests {
          assert!(document.to_markdown().contains("**before $x^2$ after**"));
      }
  

@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use gpui_kit::{
     AnyElement, App, AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, ElementId, EntityId, GlobalElementId,
-    Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId, Pixels, ScrollEvent, Style, Window, point, px,
-    relative, size,
+    Hitbox, HitboxBehavior, InspectorElementId, LayoutId, Pixels, ScrollEvent, Style, Window, point, px, relative,
+    size,
 };
 
 use super::{Height, State};
@@ -69,14 +69,6 @@ impl ListElement {
             self.state.borrow_mut().add_up();
         }
         laid_out
-    }
-}
-
-impl IntoElement for ListElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
     }
 }
 

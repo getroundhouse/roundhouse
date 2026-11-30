@@ -1,0 +1,25 @@
+diff --git a/crates/base/src/resizable/resize_handle.rs b/crates/base/src/resizable/resize_handle.rs
+index e02c58f..e14a713 100644
+--- a/crates/base/src/resizable/resize_handle.rs
++++ b/crates/base/src/resizable/resize_handle.rs
+@@ -1095,7 +1095,6 @@ mod tests {
+         let show_overlay = Rc::new(Cell::new(false));
+         let (view, cx) = cx.add_window_view({
+             let show_overlay = show_overlay.clone();
+-            let workbench_focus = workbench_focus.clone();
+             let left_panel_focus = left_panel_focus.clone();
+             let right_panel_focus = right_panel_focus.clone();
+             let overlay_focus = overlay_focus.clone();
+diff --git a/crates/base/src/text/inline.rs b/crates/base/src/text/inline.rs
+index d8ea849..6b12967 100644
+--- a/crates/base/src/text/inline.rs
++++ b/crates/base/src/text/inline.rs
+@@ -2250,7 +2250,7 @@ mod row_selection_tests {
+                         let y = origin.y + line_height * (row as f32 + 0.5);
+                         let before = point(origin.x - px(4.), y);
+                         let after = point(origin.x + px(wrap_width + 40.), y);
+-                        let expected = text[range.clone()].trim_end_matches('\n');
++                        let expected = text[range].trim_end_matches('\n');
+                         for (start, end) in [(before, after), (after, before)] {
+                             for selection in [
+                                 project_selection(text, &layout, None, start, end),

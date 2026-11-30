@@ -41,7 +41,7 @@ pub(crate) fn click_menu_item(window: &mut Window, label: &str, cx: &mut App) {
 /// The one item labelled `label` in the menus that are open, even if something outside them has the same label, such
 /// as the button a picker's menu opened from. An item's ID is its place in its menu, which a submenu has again, so it's
 /// found by its label.
-fn open_menu_item(window: &Window, label: &str) -> ElementSnapshot {
+pub(crate) fn open_menu_item(window: &Window, label: &str) -> ElementSnapshot {
     let menu = ElementId::Name(MENU.into());
     let mut items = window.find_all_by_label(label).into_iter().filter(|found| found.path().contains(&menu));
     let item = items.next().unwrap_or_else(|| panic!("the open menu has nothing labelled {label}"));

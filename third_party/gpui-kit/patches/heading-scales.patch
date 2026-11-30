@@ -1,8 +1,8 @@
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index c05acdc..03e61d6 100644
+index 9ab2c4c..bb69e24 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -3487,18 +3487,15 @@ fn body_font_size(node_cx: &NodeContext, window: &Window) -> Pixels {
+@@ -3542,18 +3542,15 @@ fn body_font_size(node_cx: &NodeContext, window: &Window) -> Pixels {
      }
  }
  
@@ -29,7 +29,7 @@ index c05acdc..03e61d6 100644
      }
  }
  
-@@ -3509,7 +3506,7 @@ const HEADING_BOTTOM_GAP: f32 = 0.35;
+@@ -3564,7 +3561,7 @@ const HEADING_BOTTOM_GAP: f32 = 0.35;
  /// refinement pins, which its gaps follow.
  fn heading_size(level: u8, node_cx: &NodeContext, window: &Window) -> Pixels {
      node_cx.style.heading(level).text.font_size.map_or_else(
@@ -38,7 +38,7 @@ index c05acdc..03e61d6 100644
          |size| size.to_pixels(window.rem_size()),
      )
  }
-@@ -4578,7 +4575,7 @@ impl BlockNode {
+@@ -4633,7 +4630,7 @@ impl BlockNode {
                  children,
                  span,
              } => {
@@ -48,10 +48,10 @@ index c05acdc..03e61d6 100644
                  let text_size = heading_size(*level, node_cx, window);
                  // The previous block already leaves a gap below itself, so
 diff --git a/crates/base/src/text/style.rs b/crates/base/src/text/style.rs
-index 53c7ed3..486a090 100644
+index f1bc750..da943f5 100644
 --- a/crates/base/src/text/style.rs
 +++ b/crates/base/src/text/style.rs
-@@ -21,6 +21,7 @@ pub struct TextViewStyle {
+@@ -23,6 +23,7 @@ pub struct TextViewStyle {
      paragraph_gap: Rems,
      list_item_gap: f32,
      heading: Arc<dyn Fn(u8) -> StyleRefinement + Send + Sync + 'static>,
@@ -59,7 +59,7 @@ index 53c7ed3..486a090 100644
      code_block: StyleRefinement,
      table: StyleRefinement,
      table_head: StyleRefinement,
-@@ -56,6 +57,7 @@ impl PartialEq for TextViewStyle {
+@@ -59,6 +60,7 @@ impl PartialEq for TextViewStyle {
              && self.border == other.border
              && (Arc::ptr_eq(&self.heading, &other.heading)
                  || (1..=6).all(|level| (self.heading)(level) == (other.heading)(level)))
@@ -67,7 +67,7 @@ index 53c7ed3..486a090 100644
              && self.code_block == other.code_block
              && self.table == other.table
              && self.table_head == other.table_head
-@@ -103,6 +105,7 @@ impl TextViewStyle {
+@@ -107,6 +109,7 @@ impl TextViewStyle {
              paragraph_gap: rems(0.75),
              list_item_gap: 0.25,
              heading: Arc::new(|_| StyleRefinement::default()),
@@ -75,7 +75,7 @@ index 53c7ed3..486a090 100644
              code_block: StyleRefinement::default(),
              table: StyleRefinement::default(),
              table_head: StyleRefinement::default(),
-@@ -179,6 +182,21 @@ impl TextViewStyle {
+@@ -190,6 +193,21 @@ impl TextViewStyle {
          self
      }
  
@@ -97,7 +97,7 @@ index 53c7ed3..486a090 100644
      /// Sets the style refinement for code blocks.
      ///
      /// Set `overflow.y` to `Overflow::Scroll` together with a max height to
-@@ -360,6 +378,12 @@ impl TextViewStyle {
+@@ -382,6 +400,12 @@ impl TextViewStyle {
          (self.heading)(level)
      }
  
@@ -110,7 +110,7 @@ index 53c7ed3..486a090 100644
      /// The style refinement for code blocks.
      pub fn code_block(&self) -> &StyleRefinement {
          &self.code_block
-@@ -631,6 +655,22 @@ mod tests {
+@@ -670,6 +694,22 @@ mod tests {
          assert!(style != base);
      }
  

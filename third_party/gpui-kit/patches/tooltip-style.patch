@@ -1,8 +1,8 @@
 diff --git a/crates/component/src/kbd.rs b/crates/component/src/kbd.rs
-index 30058b4..51c2474 100644
+index 6c69d35..96ba6f5 100644
 --- a/crates/component/src/kbd.rs
 +++ b/crates/component/src/kbd.rs
-@@ -45,6 +45,11 @@ impl Kbd {
+@@ -60,6 +60,11 @@ impl Kbd {
      }
  
      /// Set the appearance of the keybinding, default is `true`.

@@ -1,5 +1,5 @@
 diff --git a/crates/base/src/text/editor_host.rs b/crates/base/src/text/editor_host.rs
-index b09a32e4..56e76663 100644
+index 4d52615..82c9799 100644
 --- a/crates/base/src/text/editor_host.rs
 +++ b/crates/base/src/text/editor_host.rs
 @@ -224,6 +224,22 @@ impl RenderContext {
@@ -26,10 +26,10 @@ index b09a32e4..56e76663 100644
      pub fn with_markdown_extensions(mut self, extensions: Arc<MarkdownExtensions>) -> Self {
          self.node.markdown_extensions = extensions;
 diff --git a/crates/base/src/text/inline.rs b/crates/base/src/text/inline.rs
-index f3fc994a..dae93160 100644
+index eef31dc..d8ea849 100644
 --- a/crates/base/src/text/inline.rs
 +++ b/crates/base/src/text/inline.rs
-@@ -179,22 +179,24 @@ pub(super) fn combine_highlights(
+@@ -179,28 +179,30 @@ pub(super) fn combine_highlights(
      combined
  }
  
@@ -41,13 +41,20 @@ index f3fc994a..dae93160 100644
 +/// beginning inside an already active host style must not win what the style
 +/// sets. Each field a host style sets overrides the mark's, and later ranges
 +/// win overlaps.
- pub(super) fn foreground_highlights(
-     highlights: Vec<(Range<usize>, InlineHighlight)>,
+ ///
+-/// `highlights` come back as they are when no foreground reaches `text`, so
++/// `highlights` come back as they are when no host style reaches `text`, so
+ /// shared highlights stay shared.
+ pub(super) fn foreground_highlights<H>(
+     highlights: H,
      text: &str,
      offset: usize,
 -    foregrounds: &[(Range<usize>, Hsla)],
 +    foregrounds: &[(Range<usize>, HighlightStyle)],
- ) -> Vec<(Range<usize>, InlineHighlight)> {
+ ) -> H
+ where
+     H: AsRef<[(Range<usize>, InlineHighlight)]> + From<Vec<(Range<usize>, InlineHighlight)>>,
+ {
      let ranges: Vec<_> = foregrounds
          .iter()
 -        .filter_map(|(range, color)| {
@@ -60,10 +67,10 @@ index f3fc994a..dae93160 100644
          })
          .collect();
      if ranges.is_empty() {
-@@ -202,20 +204,20 @@ pub(super) fn foreground_highlights(
+@@ -208,20 +210,20 @@ where
      }
      let mut highlights = combine_highlights(
-         highlights,
+         highlights.as_ref().iter().cloned(),
 -        ranges.iter().map(|(range, color)| {
 -            (
 -                range.clone(),
@@ -92,12 +99,12 @@ index f3fc994a..dae93160 100644
 +            over.fade_out = style.fade_out.or(over.fade_out);
          }
      }
-     highlights
+     highlights.into()
 diff --git a/crates/base/src/text/node.rs b/crates/base/src/text/node.rs
-index fa627625..b38ea3a5 100644
+index d49fcb0..8d85a82 100644
 --- a/crates/base/src/text/node.rs
 +++ b/crates/base/src/text/node.rs
-@@ -1760,7 +1760,7 @@ impl Paragraph {
+@@ -1818,7 +1818,7 @@ impl Paragraph {
                      cached.highlights.clone(),
                      &cached.text,
                      0,
@@ -106,7 +113,7 @@ index fa627625..b38ea3a5 100644
                  ),
                  cached.drawn_links(),
              );
-@@ -1807,7 +1807,7 @@ impl Paragraph {
+@@ -1863,7 +1863,7 @@ impl Paragraph {
              *cache = Some(render);
          }
          let highlights =
@@ -115,7 +122,7 @@ index fa627625..b38ea3a5 100644
          (text, highlights, links)
      }
  
-@@ -2925,6 +2925,9 @@ pub(crate) struct NodeContext {
+@@ -2981,6 +2981,9 @@ pub(crate) struct NodeContext {
      pub(crate) range_highlights: Option<Arc<RangeHighlightFrame>>,
      /// Render-local glyph colors supplied by an external editor, keyed by leaf.
      pub(crate) foregrounds: Option<Arc<HashMap<u64, Vec<(Range<usize>, Hsla)>>>>,
@@ -125,7 +132,7 @@ index fa627625..b38ea3a5 100644
      /// The line being scrolled into view, when there is one.
      pub(crate) reveal: Option<RevealRequest>,
      /// The font size the text view inherits this frame, or zero when not
-@@ -2959,9 +2962,33 @@ impl NodeContext {
+@@ -3015,9 +3018,33 @@ impl NodeContext {
          })
      }
  
@@ -162,8 +169,8 @@ index fa627625..b38ea3a5 100644
      }
  
      fn image_source(&self, image: &ImageNode) -> ImageSource {
-@@ -3514,7 +3541,7 @@ impl Paragraph {
-             });
+@@ -3484,7 +3511,7 @@ impl Paragraph {
+             }
          }
  
 -        let foregrounds = node_cx.foregrounds(self.leaf_key());
@@ -171,13 +178,12 @@ index fa627625..b38ea3a5 100644
          if !foregrounds.is_empty() {
              let mut offset = 0;
              for item in &mut items {
-@@ -3526,18 +3553,19 @@ impl Paragraph {
-                             std::mem::take(highlights),
-                             text,
-                             offset,
--                            foregrounds,
-+                            &foregrounds,
-                         );
+@@ -3493,17 +3520,18 @@ impl Paragraph {
+                         text, highlights, ..
+                     } => {
+                         *highlights =
+-                            foreground_highlights(highlights.clone(), text, offset, foregrounds);
++                            foreground_highlights(highlights.clone(), text, offset, &foregrounds);
                          offset += text.len();
                      }
                      InlineFlowItem::Object { style, .. } => {
@@ -195,7 +201,7 @@ index fa627625..b38ea3a5 100644
                          }
                          offset = end;
                      }
-@@ -5085,6 +5113,45 @@ mod tests {
+@@ -5137,6 +5165,45 @@ mod tests {
          });
      }
  
@@ -242,10 +248,10 @@ index fa627625..b38ea3a5 100644
      fn host_foregrounds_follow_the_render_context_without_entering_the_paragraph_cache() {
          let mut app = gpui::TestApp::new();
 diff --git a/crates/base/src/text/state.rs b/crates/base/src/text/state.rs
-index afe7b684..28d3b21d 100644
+index fcfd4f7..888cdf0 100644
 --- a/crates/base/src/text/state.rs
 +++ b/crates/base/src/text/state.rs
-@@ -1199,6 +1199,7 @@ impl Render for TextViewState {
+@@ -1228,6 +1228,7 @@ impl Render for TextViewState {
              stream_fade,
              range_highlights: self.range_highlights.clone(),
              foregrounds: Default::default(),

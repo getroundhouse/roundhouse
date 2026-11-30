@@ -86,14 +86,6 @@ impl<S: Scroller> Scrolled<S> {
     }
 }
 
-impl<S: Scroller> IntoElement for Scrolled<S> {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl<S: Scroller> Element for Scrolled<S> {
     type RequestLayoutState = ();
     /// Where the selection hears the pointer.

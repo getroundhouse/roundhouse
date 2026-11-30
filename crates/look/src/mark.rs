@@ -134,7 +134,7 @@ impl Painted {
     fn paint(self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> bool {
         let Painted { signal, color, hub, t, moves } = self;
         let light = colors(cx).text;
-        fan::in_one_layer(window, bounds, |window| paint(bounds, signal, color, hub, light, t, window));
+        fan::in_one_layer(window, |window| paint(bounds, signal, color, hub, light, t, window));
         moves
     }
 }
