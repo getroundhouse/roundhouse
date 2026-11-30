@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui_kit::base::TextViewDefaults;
 use gpui_kit::base::text::editor_host::{BlockNode, FlowPosition, LeafGeometry, RenderContext, collect_leaf_geometry};
@@ -15,9 +16,8 @@ use gpui_kit::{
 use super::code_blocks;
 use super::dimming::Dimmed;
 use super::parsing::Apart;
-use super::{Leaf, Parsed, Style, TextAt, TextKey, Texts};
+use super::{Draws, Leaf, Parsed, Style, TextAt, TextKey, Texts};
 use crate::find::Marks;
-use crate::linked_images::Images;
 use crate::reveal::Wanted;
 use crate::selection::{Geometry, Selection};
 
@@ -40,7 +40,7 @@ pub(super) struct ProseElement {
     pub(super) marked: Option<super::Marked>,
     /// Where it's drawn dimmed from, if it is.
     pub(super) dimmed: Option<Dimmed>,
-    pub(super) images: Option<Images>,
+    pub(super) draws: Option<Draws>,
     pub(super) texts: Texts,
     pub(super) selection: Selection,
 }
@@ -77,8 +77,13 @@ impl Element for ProseElement {
         let mut context = self
             .style
             .apply(code_blocks::with_actions(RenderContext::from_app(cx).on_link_click(self.selection.on_link())));
-        if let Some(Images { plugins, resolver }) = self.images.take() {
-            context = context.with_image_source(resolver).with_markdown_extensions(plugins);
+        if let Some(Draws { plugins, resolver, images, references }) = self.draws.take() {
+            if let Some(resolver) = resolver {
+                context = context.with_image_source(resolver);
+            }
+            if images || references {
+                context = context.with_markdown_extensions(Arc::new(plugins));
+            }
         }
         // In the colour of what it's in, such as a thought's muted one, as the kit's text view is, since the kit's
         // defaults have it follow that. The kit draws its other colours otherwise on a surface whose text is far

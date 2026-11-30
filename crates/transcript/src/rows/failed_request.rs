@@ -48,7 +48,11 @@ pub(super) fn card(
         None => head,
     };
     let id = (ItemKey::Event(seq, 0), Part::FailedRequest);
-    let words = from_blocks(&Written::found(TextAt::only(seq, 0), &id, find, &failure.message), None, shared);
+    let words = from_blocks(
+        &Written::found(TextAt::only(seq, 0), &id, find, &failure.message),
+        crate::texts::Draws::default(),
+        shared,
+    );
     let words = div().typeset(look::Type::Body).text_color(colors.text_muted).child(words);
     let retry = around.retry.then(|| div().flex_none().child(retry_button(seq, shared)));
     // Retry sits at the bottom right, beside the CLI's words or, when there are any, the lines under them, whose rule

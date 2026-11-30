@@ -64,7 +64,7 @@ pub(super) fn prompt_bubble(
         .when(typed, |d| {
             // Drawn from the kit's blocks, and selected by the transcript, from when it's sent.
             let id = (key.clone(), Part::Prompt);
-            let text = from_blocks(&Written::found(at, &id, find, text), None, shared);
+            let text = from_blocks(&Written::found(at, &id, find, text), crate::texts::Draws::default(), shared);
             if spoken { d.child(said_out_loud(text, cx)) } else { d.child(text) }
         })
         .test_support();

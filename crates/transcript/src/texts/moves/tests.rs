@@ -8,7 +8,7 @@ use proptest::test_runner::{Config, RngSeed};
 use protocol::event::{ContentBlock, EventBody};
 use protocol::model::Seq;
 
-use super::super::{AT_ONCE, Of, Text, TextAt, TextKey, Texts, Whose, Written};
+use super::super::{AT_ONCE, Draws, Of, Taken, Text, TextAt, TextKey, Texts, Written};
 use crate::fixtures::{event, log};
 use crate::selection::Selection;
 
@@ -27,7 +27,7 @@ fn parse_of(texts: &Texts, id: &TextKey) -> Option<Rc<super::super::Parsed>> {
 /// Draws the text known as `id`, saying `text`, at `at`, in a frame of its own, as what draws that place would.
 fn drawn(texts: &Texts, selection: &Selection, id: &TextKey, at: TextAt, text: &str) {
     texts.new_frame();
-    texts.drawing(at.of, || texts.draw(selection, &Written::unfound(at, id.0.clone(), text), None));
+    texts.drawing(at.of, || texts.draw(selection, &Written::unfound(at, id.0.clone(), text), Draws::default()));
 }
 
 /// A log with a reply at each of `seqs`, so their rows are loaded.
@@ -105,7 +105,7 @@ fn a_text_parsed_apart_is_parsed_wherever_it_s_moved_to_meanwhile(cx: &mut TestA
     let reply = TextKey::named("reply");
     let long = "The signal box keeps a ledger.\n\n".repeat(2 * AT_ONCE / 32);
     texts.0.borrow_mut().placed(&reply, at(Seq::new(1)));
-    let (_, apart) = texts.parsed(&reply, &long, at(Seq::new(1)).of, Whose::TheKits, None);
+    let (_, apart) = texts.parsed(&reply, &long, at(Seq::new(1)).of, Taken::NONE, None);
     cx.update(|cx| texts.parse_apart(reply.clone(), apart.expect("parsed apart"), cx));
     texts.new_frame();
 
@@ -271,7 +271,9 @@ proptest! {
                 }
                 Done::LetGo { loaded } => {
                     texts.let_go(&replies_at(loaded.iter().copied()), None);
-                    last_at.retain(|_, place: &mut TextAt| loaded.contains(&place.seq().unwrap_or(Seq::new(0))));
+                    last_at.retain(|_, place: &mut TextAt| {
+                        matches!(place.of, Of::Event(seq) if loaded.contains(&seq))
+                    });
                 }
             }
         }

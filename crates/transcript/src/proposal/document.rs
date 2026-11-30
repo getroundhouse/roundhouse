@@ -13,7 +13,7 @@ use crate::find::{Marks, marked_with_layout};
 use crate::linked_images::LinkedImages;
 use crate::references::References;
 use crate::selection::{Pieces, Selection};
-use crate::texts::{Plain, TextAt, Texts, Written};
+use crate::texts::{Draws, Plain, TextAt, Texts, Written};
 use protocol::event::LinkedImage;
 
 /// One part of the page.
@@ -51,11 +51,8 @@ impl Writing<'_> {
     fn markdown(&mut self, key: &str, text: &str) -> AnyElement {
         let written = Written::unfound(self.next(), ElementId::Name(key.to_string().into()), text);
         let (linked, kept) = self.images;
-        self.texts.draw(
-            self.selection,
-            &written.in_area(self.area.clone()),
-            Some(linked.images((), kept, |drawn| crate::references::drawing(drawn, self.references, ()))),
-        )
+        let draws = Draws::default().images(linked, (), kept).references(self.references, ());
+        self.texts.draw(self.selection, &written.in_area(self.area.clone()), draws)
     }
 
     /// What the agent wrote as plain text, such as a title, which is selected and copied as its Markdown is.

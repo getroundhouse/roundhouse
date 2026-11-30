@@ -131,7 +131,9 @@ impl Document {
             Change::Table(marks) => written.marked(table_marked(marks, cx)),
             Change::Kept | Change::Removed | Change::Added => written,
         };
-        let text = self.texts.drawing(Of::Document(ix), || self.texts.draw(&self.selection, &written, None));
+        let text = self
+            .texts
+            .drawing(Of::Document(ix), || self.texts.draw(&self.selection, &written, crate::texts::Draws::default()));
         let kept_next = shown.blocks.get(ix + 1).is_some_and(|(_, next)| unmarked(next));
         let column = in_column(marked(text, change, kept_next, cx));
         let column = if ix == 0 { column.pt(look::Space::XLarge) } else { column };

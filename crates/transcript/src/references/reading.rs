@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use gpui_kit::base::text::editor_host::InlineNode;
+use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, Paragraph};
 use gpui_kit::component::text::markdown_ast::{Link, Node};
 use gpui_kit::component::text::{MarkdownExtensions, MarkdownNode, MarkdownParseContext, MarkdownPlugin};
 use parking_lot::Mutex;
@@ -13,6 +13,10 @@ use super::addresses::addressed;
 
 /// The name the kit knows a reference's node by.
 pub(super) const REFERENCE: &str = "reference";
+
+/// What identifies a reference within a text so only its first mention shows its title: repository in lower case, since
+/// GitHub's names ignore case, and issue or pull request number.
+pub(crate) type Seen = (String, IssueNumber);
 
 /// Whether `node` is a link to an issue or a pull request, whose text is the link's words.
 pub(crate) fn named(node: &InlineNode) -> bool {
@@ -25,18 +29,69 @@ pub(super) struct Named {
     pub(super) ask: ReferenceAsk,
     /// Whether it's the first time its text links to it, which shows its title.
     pub(super) first: bool,
+    /// Where the link starts in the whole text, so repeat mentions in incrementally parsed blocks never share an ID.
+    pub(super) at: usize,
 }
 
-/// What the parse of a text takes, as well as `extensions`. It's made for each parse, which is always of a text from
-/// its start, since only the end of the chat parses a text again from near its end, and it draws no chips.
-pub(crate) fn reading(extensions: MarkdownExtensions) -> MarkdownExtensions {
-    extensions.plugin(ReadsReferences { named: Mutex::default() })
+/// What the parse of a text takes, as well as `extensions`, from byte `from` of the text on, with `seen` already
+/// linked in the blocks before `from`.
+pub(crate) fn reading(extensions: MarkdownExtensions, from: usize, seen: HashSet<Seen>) -> MarkdownExtensions {
+    extensions.plugin(ReadsReferences { from, named: Mutex::new(seen) })
+}
+
+/// The references already linked in `blocks`, so a parse of what follows them knows which mentions are not first.
+pub(crate) fn seen_in(blocks: &[BlockNode]) -> HashSet<Seen> {
+    let mut seen = HashSet::new();
+    collect_blocks(blocks, &mut seen);
+    seen
+}
+
+fn collect_blocks(blocks: &[BlockNode], seen: &mut HashSet<Seen>) {
+    for block in blocks {
+        match block {
+            BlockNode::Root { children, .. }
+            | BlockNode::Blockquote { children, .. }
+            | BlockNode::List { children, .. }
+            | BlockNode::ListItem { children, .. } => collect_blocks(children, seen),
+            BlockNode::Paragraph(paragraph) | BlockNode::Heading { children: paragraph, .. } => {
+                collect_paragraph(paragraph, seen);
+            }
+            BlockNode::Table(table) => {
+                for row in table.rows() {
+                    for cell in row {
+                        collect_paragraph(cell, seen);
+                    }
+                }
+            }
+            BlockNode::CodeBlock(_)
+            | BlockNode::Custom { .. }
+            | BlockNode::Break { .. }
+            | BlockNode::HorizontalRule { .. }
+            | BlockNode::Definition { .. }
+            | BlockNode::Unknown
+            | _ => {}
+        }
+    }
+}
+
+fn collect_paragraph(paragraph: &Paragraph, seen: &mut HashSet<Seen>) {
+    for node in paragraph.children() {
+        if let Some(custom) = node.as_custom().filter(|custom| custom.name() == REFERENCE)
+            && let Some(named) = custom.data::<Named>()
+        {
+            seen.insert(seen_key(&named.ask));
+        }
+    }
+}
+
+fn seen_key(ask: &ReferenceAsk) -> Seen {
+    (ask.repository.as_str().to_ascii_lowercase(), ask.number)
 }
 
 struct ReadsReferences {
-    /// What the text has linked to so far, as the kit reads it from its start: each repository, as GitHub's names
-    /// ignore case, in lower case, and its number.
-    named: Mutex<HashSet<(String, IssueNumber)>>,
+    from: usize,
+    /// What the text has linked to so far, as the kit reads it from its start.
+    named: Mutex<HashSet<Seen>>,
 }
 
 impl MarkdownPlugin for ReadsReferences {
@@ -46,15 +101,23 @@ impl MarkdownPlugin for ReadsReferences {
 
     /// A link to an issue or a pull request, whose text is the link's words as the kit draws them, each run of white
     /// space one space, or its address if it has none, such as one whose words are an image.
-    fn parse(&self, node: &Node, _: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
-        let Node::Link(Link { url, .. }) = node else { return None };
+    fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
+        let Node::Link(Link { url, position, .. }) = node else { return None };
         let ask = addressed(url)?;
-        let key = (ask.repository.as_str().to_ascii_lowercase(), ask.number);
-        let first = self.named.lock().insert(key);
+        let first = self.named.lock().insert(seen_key(&ask));
+        let at = self.from + cx.offset() + position.as_ref().map_or(0, |pos| pos.start.offset);
         let words = node.to_string().split_whitespace().collect::<Vec<_>>().join(" ");
         let text = if words.is_empty() { url.clone() } else { words };
-        Some(MarkdownNode::new(REFERENCE, Named { ask, first }).text(text))
+        Some(MarkdownNode::new(REFERENCE, Named { ask, first, at }).text(text))
     }
+}
+
+/// For tests: where a reference node starts, what it names, and whether it is first.
+#[cfg(test)]
+pub(crate) fn parsed_at(node: &InlineNode) -> Option<(String, bool, usize)> {
+    let custom = node.as_custom().filter(|custom| custom.name() == REFERENCE)?;
+    let named = custom.data::<Named>()?;
+    Some((format!("{}#{}", named.ask.repository.as_str(), named.ask.number), named.first, named.at))
 }
 
 #[cfg(test)]
@@ -67,7 +130,8 @@ mod tests {
 
     /// Each reference `source` links to: its words, what it's in and its number, and whether it's the first time.
     fn named_in(source: &str) -> Vec<(String, String, bool)> {
-        let blocks = parse_markdown(source, Arc::new(reading(MarkdownExtensions::default()))).expect("parsed");
+        let blocks = parse_markdown(source, Arc::new(reading(MarkdownExtensions::default(), 0, HashSet::new())))
+            .expect("parsed");
         let mut found = Vec::new();
         for block in &blocks {
             let BlockNode::Paragraph(paragraph) = block else { continue };

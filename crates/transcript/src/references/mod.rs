@@ -21,4 +21,6 @@ mod tests;
 pub(crate) use addresses::may_link;
 pub(crate) use drawing::drawing;
 pub(crate) use kept::References;
-pub(crate) use reading::{named, reading};
+#[cfg(test)]
+pub(crate) use reading::parsed_at;
+pub(crate) use reading::{Seen, named, reading, seen_in};

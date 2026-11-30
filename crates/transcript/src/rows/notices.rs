@@ -60,6 +60,7 @@ pub(super) fn notice(
         NoticeLevel::Info | NoticeLevel::Unknown => colors.text_muted,
     };
     let id = (ItemKey::Event(seq, 0), Part::Notice);
-    let said = from_blocks(&Written::found(TextAt::only(seq, 0), &id, find, message), None, shared);
+    let said =
+        from_blocks(&Written::found(TextAt::only(seq, 0), &id, find, message), crate::texts::Draws::default(), shared);
     row().child(div().typeset(look::Type::Body).text_color(color).child(said)).into_any_element()
 }

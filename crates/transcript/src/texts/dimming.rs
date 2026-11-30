@@ -51,7 +51,7 @@ impl Dims {
     pub(super) fn at(&mut self, known: &TextKey, text: &str, from: usize, parsed: &Parsed) -> Dimmed {
         let before = &text[..text.floor_char_boundary(from)];
         if self.0.get(known).is_none_or(|held| held.text != before) {
-            let leaves = parse_shown(images_apart(before).into_owned(), parsed.images, None).leaves;
+            let leaves = parse_shown(images_apart(before).into_owned(), parsed.taken, None).leaves;
             let made = Before { text: before.to_string(), leaves: leaves.len(), last: leaves.last().cloned() };
             self.0.insert(known.clone(), made);
         }
@@ -98,12 +98,12 @@ fn spaces_at(text: &str) -> usize {
 mod tests {
     use gpui_kit::ElementId;
 
-    use super::super::parse::{Whose, parse};
+    use super::super::parse::{Taken, parse};
     use super::*;
 
     /// What of each leaf of `text` is dimmed from its byte `from` on, by the leaf's key.
     fn dimmed(text: &str, from: usize) -> Vec<(u64, String)> {
-        let parsed = parse(text.to_string(), Whose::TheKits);
+        let parsed = parse(text.to_string(), Taken::NONE);
         let known = TextKey(ElementId::Name("reply".into()));
         let dimmed = Dims::default().at(&known, text, from, &parsed);
         let shown = dimmed.ranges(&parsed.leaves);
@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn the_text_before_the_byte_is_parsed_once_for_each_place() {
         let text = "Heard so far, and not yet.";
-        let parsed = parse(text.to_string(), Whose::TheKits);
+        let parsed = parse(text.to_string(), Taken::NONE);
         let known = TextKey(ElementId::Name("reply".into()));
         let mut dims = Dims::default();
         assert_eq!(dims.at(&known, text, 6, &parsed), Dimmed { leaf: 0, from: 6 });
