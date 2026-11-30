@@ -315,7 +315,7 @@ fn a_session_s_records_go_into_the_copy_its_view_is_handed() {
     let chat =
         world.chat(&workspace, SessionStatus::Running, vec![subagent_started("toolu_1", "explore", "Look", "Look")]);
     let session = world.sessions.iter().find(|session| session.id == chat).unwrap().clone();
-    let (dir, _client) = served(world);
+    let ((_serving, dir), _client) = served(world);
     let elsewhere = Connection::connect(&dir.path().join("hub"), "test").unwrap();
     let hub = Hub::caught_up_on(&elsewhere);
     let feed = hub.records().unwrap();

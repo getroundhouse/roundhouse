@@ -1,6 +1,5 @@
 use std::io::{BufRead as _, BufReader, Write as _};
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
+use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -28,26 +27,9 @@ use super::stand_in::{claude, fixed_pairing, status, version};
 use super::worker_reads::WorkerReads;
 use super::world::{NOW_MS, ToolServerSaveWorld, World};
 
-/// Listens until the process ends, since nothing stops it. Each world gets a socket of its own, so no test reaches
-/// another's.
-pub fn serve(socket: &Path, world: World) {
-    let listener = UnixListener::bind(socket).unwrap();
-    let mut world = world;
-    world.record_open_approvals();
-    world.listed_at = world.rev();
-    let world = Arc::new(world);
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(stream) = stream else { return };
-            let world = world.clone();
-            std::thread::spawn(move || serve_connection(&world, stream));
-        }
-    });
-}
-
 /// Answers each request in turn, but for one left unanswered. A subscription's events follow its reply straight
 /// away, and nothing comes later, because nothing here changes.
-fn serve_connection(world: &World, stream: UnixStream) {
+pub(super) fn serve_connection(world: &World, stream: &Arc<UnixStream>) {
     let connection = NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed);
     serve_requests(world, connection, stream);
     world.following.ended(connection);
@@ -56,9 +38,9 @@ fn serve_connection(world: &World, stream: UnixStream) {
 /// The number the next connection to a fake hub is given, for what it follows.
 static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(0);
 
-fn serve_requests(world: &World, connection: u64, stream: UnixStream) {
-    let writer = Arc::new(Mutex::new(stream.try_clone().unwrap()));
-    for line in BufReader::new(stream).split(b'\n') {
+fn serve_requests(world: &World, connection: u64, stream: &Arc<UnixStream>) {
+    let writer = Arc::new(Mutex::new(stream.clone()));
+    for line in BufReader::new(stream.as_ref()).split(b'\n') {
         let Ok(line) = line else { return };
         let Ok(ClientFrame { id, request }) = frame::decode::<ClientFrame>(&line) else { return };
         world.asked.heard(&request);
@@ -96,9 +78,10 @@ fn follows_the_hub(request: &ClientRequest) -> bool {
 }
 
 /// Writes each of `frames` in turn, whole, and says whether the client was still there for all of them.
-fn write(writer: &Mutex<UnixStream>, frames: impl IntoIterator<Item = HubFrame>) -> bool {
-    let mut writer = writer.lock();
-    frames.into_iter().all(|frame| writer.write_all(&frame::encode(&frame).unwrap()).is_ok())
+fn write(writer: &Mutex<Arc<UnixStream>>, frames: impl IntoIterator<Item = HubFrame>) -> bool {
+    let writer = writer.lock();
+    let mut socket = writer.as_ref();
+    frames.into_iter().all(|frame| socket.write_all(&frame::encode(&frame).unwrap()).is_ok())
 }
 
 pub(super) type Answer = Result<Outcome, ApiError>;
