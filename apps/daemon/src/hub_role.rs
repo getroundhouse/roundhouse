@@ -36,11 +36,12 @@ pub(crate) fn run(start: HubStart, given: Config) -> anyhow::Result<ExitCode> {
     let agents = agents::descriptions();
     let network_address =
         protocol::paths::listen_address(|name| std::env::var(name).ok()).map_err(anyhow::Error::msg)?;
+    let relays = hub::Relays::from_env(|name| std::env::var(name).ok(), given.relays)?;
     // Only a hub installed as a service updates as a client says, so only that one reads the feed.
     let update_feed = if start == HubStart::AsService { hub::UpdateFeed::published() } else { None };
     let config = hub::HubConfig {
         network_address,
-        relays: given.relays,
+        relays,
         endpoint_ports: given.endpoint_ports,
         build: given.build,
         paths,

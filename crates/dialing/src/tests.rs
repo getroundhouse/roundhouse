@@ -111,3 +111,46 @@ fn a_range_of_no_ports_is_no_ports_to_bind() {
     assert!(Ports::new(start..end).is_none(), "one that ends before it starts");
     assert!(Ports::new(20_000..20_001).is_some_and(|ports| ports.contains(20_000)));
 }
+
+/// So a hub can use a relay of its own, which its tickets name, and a worker that can't reach the hub directly
+/// reaches it through that relay. The relay is the server upstream's `iroh-relay` binary runs, over plain HTTP.
+#[tokio::test]
+async fn a_worker_reaches_its_hub_through_the_relay_the_hub_names() {
+    let mut config = iroh_relay::server::ServerConfig::default();
+    config.relay = Some(iroh_relay::server::RelayConfig::new((std::net::Ipv4Addr::LOCALHOST, 0)));
+    let relay = iroh_relay::server::Server::spawn(config).await.unwrap();
+    let url = format!("http://{}", relay.http_addr().unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let relays = Relays::Named(RelayUrls::parse(&url).unwrap());
+    let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), relays, LOOPBACK_PORTS).await.unwrap();
+
+    let address = hub.address().await;
+    // The hub's key and its relay alone, as a worker on a network the hub's own addresses can't be reached from has.
+    let ticket = protocol::dialing::HubAddress { direct: Vec::new(), ..address.clone() };
+    let worker = WorkerEndpoint::bind(&ticket, None, None).await.unwrap();
+    let (dialed, accepted) = tokio::join!(worker.dial(), async { hub.accept().await.unwrap().await.unwrap() });
+
+    let named: Option<iroh::RelayUrl> = address.relay.map(|relay| relay.parse().unwrap());
+    assert_eq!(named, Some(url.parse().unwrap()));
+    assert_eq!(remote_key(&dialed.unwrap()), address.key);
+    assert_eq!(remote_key(&accepted), worker.key());
+}
+
+/// So a hub whose `ROUNDHOUSE_RELAYS` is wrong doesn't start on other relays than the ones it was told.
+#[test]
+fn the_relays_a_hub_is_told_are_urls_of_relays_or_none() {
+    let env = |value: &'static str| move |name: &str| (name == protocol::paths::ENV_RELAYS).then(|| value.to_owned());
+    let urls = |value: &str| RelayUrls::parse(value).unwrap();
+
+    assert_eq!(Relays::from_env(|_| None, Relays::N0), Ok(Relays::N0));
+    assert_eq!(Relays::from_env(env(" "), Relays::None), Ok(Relays::None));
+    assert_eq!(
+        Relays::from_env(env("https://relay.example, http://127.0.0.1:3340"), Relays::N0),
+        Ok(Relays::Named(urls("https://relay.example,http://127.0.0.1:3340")))
+    );
+    for not_a_relay in ["relay.example", "ftp://relay.example", "file:///relay", "https://relay.example,nope"] {
+        let read = Relays::from_env(env(not_a_relay), Relays::N0);
+        assert!(matches!(read, Err(RelaysError::NotARelay { .. })), "{not_a_relay}: {read:?}");
+    }
+    assert_eq!(Relays::from_env(env(", ,"), Relays::N0), Err(RelaysError::None));
+}

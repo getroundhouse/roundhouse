@@ -14,6 +14,7 @@ mod error;
 mod hub_endpoint;
 mod key_file;
 mod private_file;
+mod relays;
 mod worker_endpoint;
 
 #[cfg(test)]
@@ -21,8 +22,9 @@ mod tests;
 
 pub use admission::{read_frame, write_frame};
 pub use error::DialError;
-pub use hub_endpoint::{HubEndpoint, LOOPBACK_PORTS, Ports, Relays};
+pub use hub_endpoint::{HubEndpoint, LOOPBACK_PORTS, Ports};
 pub use iroh::endpoint::{Connection, Incoming, RecvStream, SendStream};
+pub use relays::{RelayUrls, Relays, RelaysError};
 pub use worker_endpoint::{Admitted, WorkerEndpoint};
 
 /// The key a connection's other end proved it holds, as iroh writes it, which is how the hub knows a worker again.

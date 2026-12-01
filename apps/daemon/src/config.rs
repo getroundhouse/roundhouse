@@ -12,7 +12,8 @@ pub struct Config {
     pub worker_timers: worker::Timers,
     /// Where the hub calls GitHub.
     pub github: hub::GithubConfig,
-    /// Which relays the endpoint the hub's workers dial uses, which a test's hub turns off.
+    /// Which relays the endpoint the hub's workers dial uses where `ROUNDHOUSE_RELAYS` names none, which a test's hub
+    /// turns off.
     pub relays: hub::Relays,
     /// Which ports the hub's endpoints bind where they have no relays, which a test's hub is given apart from others'.
     pub endpoint_ports: hub::EndpointPorts,

@@ -129,7 +129,7 @@ impl WorkerDial {
         let one = self.one(endpoint);
         one.bound
             .get_or_try_init(|| async {
-                let bound = Arc::new(HubEndpoint::bind(&one.key_file, one.relays, one.ports.clone()).await?);
+                let bound = Arc::new(HubEndpoint::bind(&one.key_file, one.relays.clone(), one.ports.clone()).await?);
                 if let Some(file) = &one.address_file {
                     // A worker that can't read it still dials where its ticket says, as it did before.
                     if let Err(e) = dialing::address_file::write(file, &bound.address().await) {
