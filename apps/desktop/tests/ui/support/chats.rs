@@ -79,7 +79,8 @@ impl Ui<'_> {
         self.wait("the chat to show", |ui| ui.active_chat() == *id);
     }
 
-    /// As another client's change can, so nothing under the pointer sees the chat it was over go.
+    /// Makes the chat active from outside the window, as another client's change can, so nothing under the pointer
+    /// sees the chat it was over go.
     pub(crate) fn activate_chat(&mut self, id: &SessionId) {
         let pane = self.pane().unwrap();
         self.cx.update_entity(&pane, |p, cx| p.activate(id.clone(), cx));

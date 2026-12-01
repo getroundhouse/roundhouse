@@ -23,7 +23,7 @@ impl Under {
     }
 }
 
-/// As GitHub takes one, so it can go in the address of its form as it is.
+/// An organization's name as GitHub takes one, so it can go in the address of its form as it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Organization(String);
 

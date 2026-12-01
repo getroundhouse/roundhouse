@@ -33,7 +33,8 @@ use view::DiffView;
 pub enum FileDiffEvent {
     /// Put this in the chat's composer.
     AddToChat(String),
-    /// So the hub can keep it: within a moment while it's typed, or at once as it's started or cancelled.
+    /// A comment is being written, so the hub can keep it: within a moment while it's typed, or at once as it's
+    /// started or cancelled.
     Writing {
         at_once: bool,
     },
@@ -121,7 +122,8 @@ impl FileDiff {
         cx.notify();
     }
 
-    /// As the file tab closes, so a file shown afresh shows only its changes.
+    /// Closes every unchanged stretch that was opened, as the file tab closes, so a file shown afresh shows only its
+    /// changes.
     pub(crate) fn fold_all(&mut self, cx: &mut Context<Self>) {
         self.opened.clear();
         self.lay_out_again(cx);

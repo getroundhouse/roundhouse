@@ -26,7 +26,7 @@ pub(super) struct Form {
 pub(super) enum Of {
     /// Its ID is chosen as the panel opens, so adding it again, as when the hub's answer was lost, is the same server.
     New(ToolServerId),
-    /// As it was when the panel opened, which what's typed is held against.
+    /// A server the hub has, as it was when the panel opened, which what's typed is held against.
     Had(Box<ToolServer>),
 }
 

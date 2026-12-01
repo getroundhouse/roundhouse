@@ -1,5 +1,6 @@
-//! So several builds open at once, each from its own checkout, can be told apart. Only an unstamped build has one,
-//! since a stamped one is the app someone uses rather than one being tried.
+//! The checkout a build came from, and its note, so several builds open at once, each from its own checkout, can be
+//! told apart. Only an unstamped build has one, since a stamped one is the app someone uses rather than one being
+//! tried.
 
 use std::path::{Path, PathBuf};
 

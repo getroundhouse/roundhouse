@@ -43,7 +43,7 @@ pub(super) fn card(
 
 type Limit = (SharedString, UsageLimit, Option<Reserve>);
 
-/// As wide as the chat's card of the account's limits, which says them the same way.
+/// Draws the account's card as wide as the chat's card of the account's limits, which says them the same way.
 fn shown(lines: &[String], limits: &[Limit], none_heard: bool, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let lines = (!lines.is_empty()).then(|| {

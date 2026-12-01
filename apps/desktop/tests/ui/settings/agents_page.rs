@@ -85,7 +85,7 @@ fn escape_closes_the_lower_of_two_panels_then_the_other_then_settings(cx: &mut T
     assert!(!settings_showing(&mut ui), "then Settings closes");
 }
 
-/// As a Mac's own pages do, which a test's window holds still unless it's let move.
+/// A test's window holds a page still unless it's let move, so this one lets it.
 #[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn a_page_pulled_past_its_top_stretches_as_a_macs_does(cx: &mut TestAppContext) {

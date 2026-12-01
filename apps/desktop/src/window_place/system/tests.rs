@@ -42,8 +42,8 @@ proptest! {
     }
 }
 
-/// As measured on Windows 11 at 150%, above a taskbar 72 pixels tall, where GPUI takes 11 pixels off each side of the
-/// window's rect, 5 off its top and 6 off its bottom.
+/// Where a window's placement puts it and where it is, as measured on Windows 11 at 150%, above a taskbar 72 pixels
+/// tall, where GPUI takes 11 pixels off each side of the window's rect, 5 off its top and 6 off its bottom.
 const STRETCHED: (Rect, Rect) =
     (Rect { left: 654, top: 394, right: 3415, bottom: 1695 }, Rect { left: 654, top: 0, right: 3415, bottom: 2097 });
 const STRETCHED_FRAME: Frame = (11, 5, 11, 6);

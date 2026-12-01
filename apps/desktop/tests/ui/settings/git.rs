@@ -19,7 +19,8 @@ pub(super) fn knowing_two() -> GithubScript {
     }
 }
 
-/// Once the hub's settings have said it keeps GitHub accounts, so Connect account is on.
+/// Opens the app on the Git page of Settings, once the hub's settings have said it keeps GitHub accounts, so Connect
+/// account is on.
 pub(super) fn in_git<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     let mut ui = Ui::open(cx, stack);
     open_settings(&mut ui);
@@ -32,7 +33,7 @@ pub(super) fn default(ui: &Ui<'_>) -> Option<GithubAccountId> {
     ui.view().records().hub_settings()?.github.as_ref()?.account.clone()
 }
 
-/// As the hub says when asked, rather than as the app shows it.
+/// The default account as the hub says when asked, rather than as the app shows it.
 fn the_hubs_default(stack: &Stack) -> Option<GithubAccountId> {
     stack.client().records().unwrap().hub_settings.unwrap().github.unwrap().account
 }

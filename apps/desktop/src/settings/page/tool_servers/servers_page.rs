@@ -41,7 +41,7 @@ pub(super) struct Drawing<'a> {
 }
 
 impl Drawing<'_> {
-    /// So one that lists no server has none.
+    /// Whether the hub's settings have arrived, so a hub that lists no server is known to have none.
     pub(super) fn arrived(&self) -> bool {
         self.records.hub_settings().is_some()
     }

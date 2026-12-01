@@ -34,7 +34,8 @@ impl AppView {
         self.window.update(cx, |_, window, _| window.is_window_active()).ok()
     }
 
-    /// As its pane shows it, while it has one, since the pane knows what's been read before the hub has heard.
+    /// Whether a chat of the workspace shows as unread, as its pane shows it while it has one, since the pane knows
+    /// what's been read before the hub has heard.
     pub(crate) fn shows_unread<'a>(&'a self, id: &WorkspaceId, cx: &'a App) -> impl Fn(&Session) -> bool + 'a {
         let pane = self.panes.get(id).map(|pane| pane.read(cx));
         move |chat| pane.map_or(chat.unread(), |pane| pane.shows_unread(chat))
@@ -50,8 +51,8 @@ impl AppView {
         marking::workspace_marking(self.records.sessions(id), self.shows_unread(id, cx))
     }
 
-    /// From the copies the menu had when it was drawn, so a reply that has come since is left as it is rather than read
-    /// unseen.
+    /// Marks `chats` from the copies the menu had when it was drawn, so a reply that has come since is left as it is
+    /// rather than read unseen.
     pub fn mark_chats(&mut self, mark: Mark, chats: Vec<Session>, cx: &mut Context<Self>) {
         if !self.is_connected() {
             return;

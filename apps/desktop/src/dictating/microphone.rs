@@ -25,7 +25,7 @@ const OFFER: &str = "Hold Space, or click the microphone, and say what you want 
 enum Microphone {
     Dictates,
     Offers,
-    /// While it's on and not ready.
+    /// Dictation is on and not ready.
     Stands,
 }
 

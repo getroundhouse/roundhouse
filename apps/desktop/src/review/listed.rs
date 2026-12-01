@@ -16,12 +16,14 @@ pub(super) struct Summary {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Diffed<'a> {
     Loading,
-    /// As read last, which shows while it's read again.
+    /// The file's diff as read last, which shows while it's read again.
     Patch(&'a FilePatch),
     Unchanged,
-    /// Nor had it been before. It's read again with the next summary, or the next moment that reads the changes.
+    /// The file's diff couldn't be read, and hadn't been before. It's read again with the next summary, or the next
+    /// moment that reads the changes.
     Failed,
-    /// As the summary marks it, so the name it gives, with those bytes replaced, names no file, and nothing is read.
+    /// The file's name isn't UTF-8, as the summary marks it, so the name it gives, with those bytes replaced, names no
+    /// file, and nothing is read.
     NameNotUtf8,
 }
 

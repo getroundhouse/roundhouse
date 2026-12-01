@@ -23,8 +23,8 @@ impl Drop for Stack {
     }
 }
 
-/// As a signal does, since it can have started as the last one stopped, before it listened. Returns its pid if it
-/// didn't exit in time, once it's been killed.
+/// Stops `hub` with a signal, and kills it if it doesn't exit in time, since it can have started as the last one
+/// stopped, before it listened. Returns its pid if it was killed.
 pub(super) fn stop(hub: &mut Child) -> Option<u32> {
     let running = |hub: &mut Child| matches!(hub.try_wait(), Ok(None));
     if running(hub) {

@@ -120,7 +120,7 @@ fn references() -> Vec<Reference> {
     ]
 }
 
-/// So a chip names one in the chat's own by its number alone.
+/// Links each repository to GitHub, so a chip names one in the chat's own by its number alone.
 fn on_github(world: &mut World) {
     for repo in &mut world.repos {
         let path = repo.origin.checkout().unwrap_or_default().to_string();

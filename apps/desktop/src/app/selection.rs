@@ -2,7 +2,7 @@
 
 use protocol::model::WorkspaceId;
 
-/// So a long day's history doesn't grow without end.
+/// The most workspaces back and forward each keep, so a long day's history doesn't grow without end.
 const KEPT: usize = 100;
 
 #[derive(Debug, Default)]

@@ -51,7 +51,7 @@ fn with_items(
     menu
 }
 
-/// As macOS asks before it shows an item.
+/// Whether `action` can be taken, as macOS asks before it shows an item.
 fn can_act(action: &dyn Action, focus: Option<&FocusHandle>, window: &Window, cx: &mut App) -> bool {
     let in_the_window = match focus {
         Some(focus) => window.is_action_available_in(action, focus),

@@ -27,7 +27,7 @@ impl Held {
         held
     }
 
-    /// So a test can hold more than one thing.
+    /// Names its files after `what`, so a test can hold more than one thing.
     fn new(stack: &Stack, what: &str) -> Self {
         let file = |name: &str| stack.repo().with_file_name(format!("{what}-{name}"));
         Self { released: file("released"), runs: file("runs") }
@@ -44,7 +44,7 @@ impl Held {
         std::fs::write(&self.released, "").unwrap();
     }
 
-    /// Once the one let go has ended.
+    /// Holds the next run. Call it once the one let go has ended.
     pub(crate) fn hold_again(&self) {
         std::fs::remove_file(&self.released).unwrap();
     }

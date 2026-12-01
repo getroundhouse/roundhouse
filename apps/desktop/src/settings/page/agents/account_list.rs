@@ -43,7 +43,8 @@ pub(super) struct Drawing<'a> {
 }
 
 impl Drawing<'_> {
-    /// While Automatic chooses for the kind, no account is, though the hub keeps the one chosen before.
+    /// Whether `account` is the default for its kind. While Automatic chooses for the kind, none is, though the hub
+    /// keeps the one chosen before.
     pub(super) fn is_default(&self, account: &Account) -> bool {
         let chosen = |choice: &AccountDefault| !choice.automatic && choice.account == account.id;
         self.defaults.is_some_and(|defaults| defaults.iter().any(chosen))

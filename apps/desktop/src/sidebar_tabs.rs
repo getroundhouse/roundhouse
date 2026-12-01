@@ -12,10 +12,10 @@ pub enum SidebarTab {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Read {
-    /// Or not since a tab was clicked.
+    /// The changes haven't been read yet, or not since a tab was clicked.
     #[default]
     NotYet,
-    /// And never have been.
+    /// The changes couldn't be read, and never have been.
     Failed,
     Nothing,
     Something,

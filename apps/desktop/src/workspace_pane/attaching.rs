@@ -27,7 +27,7 @@ impl Composed {
 #[derive(Default)]
 pub(crate) struct Waiting {
     pub(crate) draft: Composed,
-    /// So that chat is asked into plan mode.
+    /// Whether that chat is asked into plan mode.
     pub(crate) to_plan: bool,
 }
 
@@ -133,8 +133,8 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// So it isn't then sent with full access. With no chat, it's asked for in the one [`Self::give_back`] gave the
-    /// prompt to.
+    /// Asks for plan mode in the chat that a prompt written in plan mode was given back to, so it isn't then sent with
+    /// full access. With no chat, it's asked for in the one [`Self::give_back`] gave the prompt to.
     pub(crate) fn plan_given_back(&mut self, chat: Option<&SessionId>, cx: &mut Context<Self>) {
         match chat.or(self.active.as_ref()).cloned() {
             Some(chat) => self.want_plan_mode(chat, true, cx),

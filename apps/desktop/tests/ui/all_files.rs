@@ -291,7 +291,7 @@ fn what_s_opened_as_the_hub_goes_shows_once_it_s_back(cx: &mut TestAppContext) {
     ui.wait("the file", |ui| shown_text(ui).as_deref() == Some("mod app;"));
 }
 
-/// So a copy has its words and not its marks.
+/// A Markdown file opens rendered, so a copy has its words and not its marks.
 #[gpui_kit::test]
 fn a_markdown_file_opens_rendered_and_source_shows_its_lines(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);

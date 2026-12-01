@@ -8,7 +8,8 @@ pub(crate) fn install_page(slug: Option<&GithubAppSlug>) -> String {
     }
 }
 
-/// As GitHub compares names, without case. An app of your own is installed only on its owner.
+/// Whether `on` owns `repository`, comparing names without case, as GitHub does. An app of your own is installed only
+/// on its owner.
 pub(crate) fn installed_on_owner(repository: &GithubRepositoryName, on: &GithubUsername) -> bool {
     repository.owner().eq_ignore_ascii_case(on.as_str())
 }

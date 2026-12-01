@@ -36,7 +36,7 @@ enum Opens {
 
 struct Kind {
     name: &'static str,
-    /// Then the reply after it, which [`after`] says.
+    /// The text of this kind, then the reply after it, which [`after`] says.
     chat: Vec<EventBody>,
     opens: Opens,
     copied: fn(&Ui<'_>) -> Copied,

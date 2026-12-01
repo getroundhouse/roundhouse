@@ -51,7 +51,7 @@ impl Review {
         .detach();
     }
 
-    /// Unless another read has been asked for since.
+    /// Takes in the file's diff as read, unless another read has been asked for since.
     fn took_one_file(&mut self, asked: u64, read: Result<FileDiff, Unread>, cx: &mut Context<Self>) {
         if asked != self.one_file_asks {
             return;

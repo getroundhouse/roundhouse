@@ -21,7 +21,7 @@ pub(super) struct TokenPanel {
 pub(super) struct Renewing {
     pub(super) id: GithubAccountId,
     pub(super) name: String,
-    /// So this renews it, rather than connects it again.
+    /// Whether the account has a login, so this renews it, rather than connects it again.
     pub(super) held: bool,
 }
 

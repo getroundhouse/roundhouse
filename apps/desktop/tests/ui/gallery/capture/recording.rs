@@ -83,7 +83,7 @@ enum Input {
 struct Recorder<'a> {
     app: Driver,
     film: &'a mut dyn FnMut(&RgbaImage, Option<Pointer>),
-    /// Also the number of the next.
+    /// How many frames have been filmed, which is also the number of the next.
     frames: usize,
     done: Vec<Done>,
     arrived: Vec<Input>,

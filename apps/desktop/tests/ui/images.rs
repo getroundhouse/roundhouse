@@ -46,7 +46,7 @@ fn said(ui: &mut Ui<'_>, diff: &Diff) -> Vec<String> {
     ui.cx.update(|cx| image.read(cx).said_in_strip(cx))
 }
 
-/// As the strip says when there's no need to say what kind it is.
+/// An image's size, as the strip says it when there's no need to say what kind it is.
 fn sized(png: &[u8], width: u32, height: u32) -> String {
     format!("{width} × {height} · {}", describe_size(png.len() as u64))
 }
@@ -178,7 +178,7 @@ fn a_changed_image_flips_between_its_sides_in_one_place(cx: &mut TestAppContext)
     assert_eq!(ui.cx.update(|cx| comparison(cx)), Comparison::Flip, "kept for every workspace");
 }
 
-/// From their top left, so the ten columns only the image after has aren't counted.
+/// The images are compared from their top left, so the ten columns only the image after has aren't counted.
 #[gpui_kit::test]
 fn a_changed_image_shows_what_changed_pixel_for_pixel(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, [before, after, _]) = changing_an_image(cx);

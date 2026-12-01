@@ -17,7 +17,7 @@ pub(super) const LAST: &str = "Signal boxes keep ledgers, and the lever frame ho
 pub(super) const PRINTED: &str = "the-points-are-set";
 const ECHO: &str = "echo the-points-are-set";
 
-/// Then twice that past the top, to go back past where it started.
+/// Frames a drag is held below the window, then twice that past the top, to go back past where it started.
 const HELD: u16 = 60;
 
 #[gpui_kit::test]
@@ -258,7 +258,7 @@ pub(super) fn bounds(ui: &mut Ui<'_>, id: ElementId) -> Bounds<Pixels> {
     ui.cx.update_window(ui.handle, |_, window, _| window.find(id).bounds()).unwrap()
 }
 
-/// As the `clicks`th click in a row.
+/// Clicks at `at` as the `clicks`th click in a row.
 pub(in crate::scrolling) fn click(ui: &mut Ui<'_>, at: gpui_kit::Point<Pixels>, clicks: usize) {
     let button = MouseButton::Left;
     press(ui, MouseDownEvent { button, position: at, click_count: clicks, ..Default::default() });

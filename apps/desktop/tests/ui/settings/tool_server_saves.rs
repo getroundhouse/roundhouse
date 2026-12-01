@@ -44,7 +44,7 @@ fn a_hub_from_before_saves_is_to_be_updated_to_add_a_server(cx: &mut TestAppCont
     assert_eq!(asked_each, [1, 0, 0]);
 }
 
-/// So that running agents are asked to connect to it again.
+/// The hub hears of it, so that running agents are asked to connect to it again.
 #[gpui_kit::test]
 fn an_edit_thats_saved_anyway_says_so_to_the_hub(cx: &mut TestAppContext) {
     let mut world = World::default();

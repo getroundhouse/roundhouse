@@ -27,7 +27,8 @@ enum Row {
 }
 
 impl WorkspacePane {
-    /// Then what's been queued from here that the hub hasn't answered for yet. A held queue says so.
+    /// The chat's queue: what's on its record, then what's been queued from here that the hub hasn't answered for yet.
+    /// A held queue says so.
     pub(in crate::workspace_pane) fn queue_card(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let session = self.session()?;
         let pending = self.linked.queueing(session);
@@ -146,7 +147,8 @@ fn queued_buttons(
     buttons.group_hover(group, Styled::visible).when(written, |b| b.child(edit)).child(remove).child(send)
 }
 
-/// As its line in the chat says it once it's sent, or that it answers a proposal, until its record has come.
+/// Says a queued answer to a proposal as its line in the chat will once it's sent, or says only that it answers a
+/// proposal until the proposal's record has come.
 fn answer_line(proposal: Option<&Proposal>, revision: RevisionNumber, text: Hsla, muted: Hsla) -> impl IntoElement {
     let transcript::ProposalResponseLine { verb, title, said } = transcript::proposal_response_line(proposal, revision);
     let title = title.map(|title| look::chip(look::ChipKind::Proposal, look::ChipSize::Regular, title));

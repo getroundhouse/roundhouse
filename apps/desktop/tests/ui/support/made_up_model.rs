@@ -13,7 +13,7 @@ pub(crate) fn made_up(paths: &[&'static str], bytes: usize) -> (ModelFiles, Vec<
     (files, vec![body; paths.len()])
 }
 
-/// As a download that finished would.
+/// Writes `file` where a download that finished would.
 pub(crate) fn put(models: &Path, files: &ModelFiles, file: &ModelFile, body: &[u8]) {
     let at = files.dir(models).join(file.path);
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();

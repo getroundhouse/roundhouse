@@ -49,7 +49,7 @@ fn dictate(ui: &mut Ui, engine: &FakeEngine, nth: usize) {
     ui.wait("what was said to go in", |ui| inserted(ui).len() == nth);
 }
 
-/// And how many times what it held has been put back.
+/// What the clipboard holds, and how many times what it held has been put back.
 fn clipboard(ui: &mut Ui) -> (String, usize) {
     ui.cx.update(|cx| (dictation_ui::clipboard_elsewhere(cx), dictation_ui::clipboard_put_back(cx)))
 }

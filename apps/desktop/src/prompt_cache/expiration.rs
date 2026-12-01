@@ -63,7 +63,8 @@ pub(crate) fn switching_note(records: &Snapshot, session: &Session, now_ms: i64)
     Some(format!("Switching writes this chat's {} tokens to the cache again", written_counts::shortened(tokens)))
 }
 
-/// So the window can be drawn again then and not before: once one is about to expire, then as each minute goes.
+/// How long until what's said of the chats' caches changes, so the window can be drawn again then and not before:
+/// once one is about to expire, then as each minute goes.
 pub(crate) fn next_change_in_ms<'a>(
     records: &Snapshot,
     sessions: impl IntoIterator<Item = &'a Session>,
@@ -80,7 +81,8 @@ pub(crate) fn next_change_in_ms<'a>(
     each.min().map(capped)
 }
 
-/// Once its cache expires, and from then on, as what [`look::ago`] says of when it did changes.
+/// How long until the composer's line about the chat's cache changes: once its cache expires, and from then on as
+/// what [`look::ago`] says of when it did changes.
 pub(crate) fn composer_line_changes_in_ms(records: &Snapshot, session: &Session, now_ms: i64) -> Option<i64> {
     let cache = worth_telling(records, session)?;
     let expires_at_ms = cache.expires_at_ms()?;

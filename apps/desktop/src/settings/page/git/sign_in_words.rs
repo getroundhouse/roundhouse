@@ -10,13 +10,13 @@ use super::sign_in::SignInPanel;
 pub(super) enum Stands<'a> {
     Starting,
     NotStarted(&'a str),
-    /// Until the time said, if it can be.
+    /// Waiting for `code` to be entered at `address`, until `until`, if the time can be said.
     Waiting {
         code: &'a GithubUserCode,
         address: &'a str,
         until: Option<String>,
     },
-    /// Once its record is here, which is the default if `default`.
+    /// Signed in. `name` is the account's once its record is here, and it's the default if `default`.
     Approved {
         name: Option<String>,
         default: bool,
@@ -26,7 +26,7 @@ pub(super) enum Stands<'a> {
     Ended,
     Cancelled,
     Failed(&'a str),
-    /// As once another sign-in has started since it ended.
+    /// The hub has no record of it, as once another sign-in has started since it ended.
     Gone,
     /// In a state from a newer hub.
     Unknown,

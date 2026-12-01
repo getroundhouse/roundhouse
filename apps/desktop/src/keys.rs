@@ -39,7 +39,7 @@ fn set_a_macs_own(cx: &mut App) {
     }
 }
 
-/// After the kit's.
+/// Binds the app's keys, after the kit's.
 pub(crate) fn set(cx: &mut App) {
     set_a_macs_own(cx);
     let outside_a_terminal = (!cx.platform_info().is_mac()).then(|| format!("!{}", terminal_view::KEY_CONTEXT));

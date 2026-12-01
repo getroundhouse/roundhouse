@@ -61,8 +61,9 @@ impl AppView {
         Offer { repos, can_create: self.can_create(), agents: self.records.agents().clone(), models }
     }
 
-    /// As the keeper catches up too, which can let it show a change made elsewhere that it held back. Once the window
-    /// can be updated, since this can come while it's being drawn.
+    /// Gives the new workspace dialog what it offers and its kept draft, once the window can be updated, since this can
+    /// come while it's being drawn. It comes as the keeper catches up too, which can let it show a change made
+    /// elsewhere that it held back.
     pub(in crate::app) fn show_kept_in_dialog(&self, cx: &mut Context<Self>) {
         let (Some(dialog), Some(feed), handle) = (self.new_workspace.clone(), self.feed(), self.window) else {
             return;
@@ -131,7 +132,7 @@ impl AppView {
     }
 }
 
-/// After the dialog has given focus back.
+/// Calls `dialog_closed` after the dialog has given focus back.
 fn closed(this: WeakEntity<AppView>) -> impl Fn(&mut Window, &mut App) + 'static {
     move |window, cx| {
         let this = this.clone();

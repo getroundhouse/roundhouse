@@ -82,7 +82,7 @@ impl Ui<'_> {
         });
     }
 
-    /// As that line's add button would.
+    /// Starts a comment on `line` of `path`'s new side, as that line's add button would.
     pub(crate) fn start_comment(&mut self, diff: &Diff, path: &str, line: u32) {
         let position = LineAt { path: path.into(), side: DiffSide::New, line };
         self.cx

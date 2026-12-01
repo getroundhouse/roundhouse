@@ -80,8 +80,8 @@ fn limits_left(id: &SharedString, limits: &[(SharedString, u8, Option<Reserve>)]
         .into_any_element()
 }
 
-/// As a login starts to warn of its end or ends, as a limit shown starts again, and at `next_day_at_ms` for what
-/// says a day.
+/// When what the rows say next changes: as a login starts to warn of its end or ends, as a limit shown starts again,
+/// and at `next_day_at_ms` for what says a day.
 pub(super) fn changes_at_ms<'a>(
     records: &Snapshot,
     accounts: impl Iterator<Item = &'a Account>,

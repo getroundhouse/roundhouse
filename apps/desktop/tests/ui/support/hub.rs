@@ -16,7 +16,7 @@ use super::{Stack, Ui, click};
 /// A test's app looks for it in the test's own directory, where an app looks where launchd keeps it.
 pub(crate) const SERVICE: &str = "dev.getroundhouse.hub.plist";
 
-/// As `roundhouse hub install` writes one, at `at`.
+/// Writes a service definition at `at`, as `roundhouse hub install` writes one.
 pub(crate) fn install_a_service(paths: &Paths, at: &Path) -> Definition {
     let data_dir = &paths.data_dir;
     let service = Service {
@@ -38,7 +38,8 @@ impl Stack {
         pid
     }
 
-    /// So the app can't start a hub of its own. Returns the real one, for the test to start a hub with.
+    /// Gives the app a daemon that isn't there, so it can't start a hub of its own. Returns the real one, for the test
+    /// to start a hub with.
     pub(crate) fn without_a_daemon(&mut self) -> Daemon {
         std::mem::replace(&mut self.hub.daemon, Daemon::in_place("/nonexistent/roundhoused"))
     }

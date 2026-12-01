@@ -22,7 +22,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 use transcript::Transcript;
 
-/// As its adapter describes it.
+/// The model and effort Claude starts with, as its adapter describes them.
 pub(crate) const CLAUDE_STARTS_WITH: (ModelName, Effort) = (ModelName::named("opus"), Effort::Xhigh);
 
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
@@ -190,7 +190,8 @@ impl<'a> Ui<'a> {
         waiting::thread::until_or_say(TIMEOUT, what, self, frame_then, said);
     }
 
-    /// So whatever a call started by mistake would have done has been done.
+    /// Waits until every call to the hub has ended, so whatever a call started by mistake would have done has been
+    /// done.
     #[track_caller]
     pub(crate) fn wait_for_every_call(&mut self) {
         self.frame();
@@ -302,7 +303,7 @@ impl<'a> Ui<'a> {
         self.press_at_once(&[key]);
     }
 
-    /// Before anything they started can answer.
+    /// Presses every key before anything they started can answer.
     pub(crate) fn press_at_once(&mut self, keys: &[&str]) {
         self.cx.update_window(self.handle, |_, window, cx| keys.iter().for_each(|key| window.press(key, cx))).unwrap();
         self.frame();

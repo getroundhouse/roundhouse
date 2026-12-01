@@ -41,7 +41,7 @@ impl Bound {
         format!("http://{}{MADE}", self.bound.address())
     }
 
-    /// Until it has the code, it's let go of, or `limit` has passed.
+    /// Answers the browser until it has the code, it's let go of, or `limit` has passed.
     pub(crate) fn serve(self, manifest: &serde_json::Value, under: &Under, limit: Duration) -> io::Result<Listening> {
         let Bound { bound, state } = self;
         let page_url = format!("http://{}{MAKING}?state={}", bound.address(), state.as_str());

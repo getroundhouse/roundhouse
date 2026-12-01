@@ -120,7 +120,7 @@ pub enum Aspect {
     Stop,
 }";
 
-/// After the end of the function before it, with what's around them.
+/// The lines that add `may_pass` after the end of the function before it, with what's around them.
 fn may_pass() -> Vec<HunkLine> {
     let same = |text: &str| HunkLine { mark: LineMark::Same, text: text.into() };
     let added = |text: &str| HunkLine { mark: LineMark::Added, text: text.into() };
@@ -223,7 +223,7 @@ pub(crate) fn searched() -> Vec<EventBody> {
     )
 }
 
-/// As ripgrep prints its matches.
+/// Matches as ripgrep prints them.
 const FOUND: &str = "crates/signals/src/train.rs:53:        if signal.may_pass() {
 crates/signals/src/train.rs:61:        debug_assert!(signal.may_pass());
 crates/depot/src/lib.rs:4:    signal.may_pass()

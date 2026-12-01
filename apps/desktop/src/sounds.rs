@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 pub(crate) enum Sound {
     #[default]
     Chime,
-    /// Or one the person added, by its file's name without the extension.
+    /// One of the Mac's sounds or one the person added, by its file's name without the extension.
     Mac(MacSound),
 }
 
@@ -28,7 +28,7 @@ impl Sound {
     }
 }
 
-/// As macOS finds it in the system's, the computer's and the person's `Library/Sounds`.
+/// A sound's name as macOS finds it in the system's, the computer's and the person's `Library/Sounds`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub(crate) struct MacSound(String);
@@ -45,7 +45,7 @@ struct Listed(Vec<Sound>);
 
 impl Global for Listed {}
 
-/// As Settings opens, so one added since shows.
+/// Reads the list of sounds again as Settings opens, so one added since shows.
 pub(crate) fn read_list(cx: &mut App) {
     let reading = cx.background_spawn(async { listed() });
     cx.spawn(async move |cx| {

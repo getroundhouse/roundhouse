@@ -31,7 +31,7 @@ pub(super) struct SettingUp {
     chat: SessionId,
     /// Held by the card while it's drawn, so the mode starts by itself only while the card shows.
     shown: Rc<()>,
-    /// So a card opened again doesn't keep what an earlier one held.
+    /// A number new to each card, so a card opened again doesn't keep what an earlier one held.
     number: usize,
 }
 

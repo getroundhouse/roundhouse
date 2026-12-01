@@ -14,9 +14,8 @@ use super::bounds;
 use crate::support::{FakeHub, Ui};
 
 pub(super) enum Said {
-    /// As a reply of its own.
     Reply(String),
-    /// Which printed what follows it.
+    /// A command, and what it printed.
     Command(&'static str, &'static str),
 }
 
@@ -99,13 +98,13 @@ pub(super) fn reply(text: &str) -> Said {
     Said::Reply(text.to_owned())
 }
 
-/// As the hub records them from Claude.
+/// An advisor's call and its advice, as the hub records them from Claude.
 pub(super) fn advice(n: usize, said: &str) -> Vec<EventBody> {
     let (message, call) = (format!("msg-advisor-{n}"), format!("srvtoolu-{n}"));
     vec![typed_call(&message, &call, Call::Advisor), advised(&message, &call, said)]
 }
 
-/// As the hub records them from Claude.
+/// A subagent's call, from its start to its end, as the hub records them from Claude.
 pub(super) fn subagent(n: usize, description: &str, asked: &str, report: &str) -> Vec<EventBody> {
     let call = format!("toolu-agent-{n}");
     vec![
@@ -118,7 +117,7 @@ pub(super) fn subagent(n: usize, description: &str, asked: &str, report: &str) -
     ]
 }
 
-/// As the hub records them from Claude.
+/// A command's call and what it printed, as the hub records them from Claude.
 pub(super) fn command(n: usize, command: &str, output: &str) -> Vec<EventBody> {
     let call = format!("toolu-command-{n}");
     vec![events::command(&format!("msg-command-{n}"), &call, command, None), printed(&call, output)]

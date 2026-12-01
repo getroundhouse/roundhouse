@@ -5,7 +5,7 @@ use gpui_kit::{AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths};
 use super::Ui;
 
 impl Ui<'_> {
-    /// As the platform's paste key does.
+    /// Puts `item` on the clipboard and presses the platform's paste key.
     pub(crate) fn paste(&mut self, item: ClipboardItem) {
         self.cx.write_to_clipboard(item);
         self.press("secondary-v");

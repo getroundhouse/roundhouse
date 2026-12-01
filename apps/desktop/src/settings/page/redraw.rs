@@ -11,7 +11,8 @@ pub(super) struct RedrawAt {
 }
 
 impl RedrawAt {
-    /// Once it has, the same time sets it again, as when the clock fired a moment before what it waited for.
+    /// Draws the page again at `at_ms`, unless that's the time it already waits for. Once that has fired, the same
+    /// time sets it again, as when the clock fired a moment before what it waited for.
     pub(super) fn set<T: 'static>(&mut self, at_ms: Option<i64>, cx: &mut Context<T>) {
         if self.at_ms.get() == at_ms {
             return;
@@ -29,7 +30,7 @@ impl RedrawAt {
     }
 }
 
-/// Or as much of it as fits, from its top. Says whether it had to scroll.
+/// Scrolls `bounds` into sight, or as much of it as fits, from its top. Says whether it had to scroll.
 pub(super) fn bring_into_sight(scroll: &ScrollHandle, bounds: Bounds<Pixels>) -> bool {
     let sight = scroll.bounds();
     let by = if bounds.top() < sight.top() || bounds.size.height > sight.size.height {

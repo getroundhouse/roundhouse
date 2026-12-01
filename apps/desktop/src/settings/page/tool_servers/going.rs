@@ -14,7 +14,7 @@ use super::words;
 pub(super) enum FormStands {
     /// To be filled in and sent.
     Open,
-    /// Once the hub has asked the server for its tools where it asks.
+    /// Being saved, which ends once the hub has asked the server for its tools where it asks.
     Saving { when: SaveWhen, _saving: ToolServerSaving, _wait: Task<()> },
     /// For the person to read.
     Refused(String),
@@ -45,7 +45,7 @@ impl FormStands {
         }
     }
 
-    /// So a server that didn't list its tools is asked again.
+    /// Opens the form again after a server didn't list its tools, so it's asked again.
     pub(super) fn field_changed(&mut self) {
         match self {
             FormStands::NotListed(_) => *self = FormStands::Open,

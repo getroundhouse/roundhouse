@@ -11,7 +11,7 @@ use super::super::composer::Hub;
 use super::super::{PaneEvent, WorkspacePane};
 use crate::asking::{self, Question};
 
-/// So what's left of each account's week fits beside its name.
+/// Wide enough that what's left of each account's week fits beside its name.
 const MENU_WIDTH: gpui_kit::Pixels = gpui_kit::px(240.);
 
 #[derive(Clone)]

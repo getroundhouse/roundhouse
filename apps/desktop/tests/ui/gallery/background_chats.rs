@@ -14,7 +14,7 @@ use client_core::fake_hub::events::{
     text, undescribed, user_prompt,
 };
 
-/// From the first of them to the last, without the calls above that started them.
+/// The background tasks' lines, from the first to the last, without the calls above that started them.
 const LINES: Frame = Frame::Around(Part::Line("6 subagents"), &[Part::Line("2 monitors")]);
 
 pub(crate) const SCREENS: &[Screen] = &[

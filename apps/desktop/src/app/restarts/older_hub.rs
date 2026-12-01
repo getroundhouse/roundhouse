@@ -214,8 +214,8 @@ impl AppView {
         }));
     }
 
-    /// Once what's on its way to the hub has reached it, as quitting does. When that would still lose something, the
-    /// card asks first.
+    /// Restarts to update once what's on its way to the hub has reached it, as quitting does. When that would still
+    /// lose something, the card asks first.
     pub fn restart_to_update(&mut self, cx: &mut Context<Self>) {
         self.once_kept(cx, |t, unsent, cx| match unsent {
             (0, 0) => crate::updates::restart_to_update(cx),

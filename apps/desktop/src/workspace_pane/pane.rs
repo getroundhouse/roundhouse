@@ -50,19 +50,20 @@ pub struct Diff {
     pub(super) files_behind: bool,
 }
 
-/// From the first time the pane holds anything for a chat until the chat closes, when it all goes at once.
+/// What the pane holds for a chat, from the first time it holds anything until the chat closes, when it all goes at
+/// once.
 #[derive(Default)]
 pub(super) struct Chat {
     /// Made the first time the chat is shown, then kept so it stays current and keeps its place.
     pub(super) transcript: Option<(Entity<Transcript>, Subscription)>,
-    /// While it isn't showing.
+    /// The chat's draft while it isn't showing. The composer holds the showing chat's.
     pub(super) draft: Option<Composed>,
     /// Those that haven't been read back yet.
     pub(super) restoring: Option<Vec<Attachment>>,
-    /// While the hub hasn't answered.
+    /// The plan mode last asked for, on or off, while the hub hasn't answered.
     pub(super) plan_asked: Option<bool>,
-    /// While it's being marked read. It shows as read meanwhile, so a reply that comes while it's showing doesn't
-    /// flash as unread first.
+    /// The reply the chat is being marked read up to, while it is. It shows as read meanwhile, so a reply that comes
+    /// while it's showing doesn't flash as unread first.
     pub(super) marking: Option<Seq>,
     pub(super) steps: client_ui::StepsTrayState,
 }
@@ -89,7 +90,7 @@ pub struct WorkspacePane {
     pub(super) keeper: Drafts,
     pub(super) attached: Attachments,
     pub(super) waiting: Option<Waiting>,
-    /// So a workspace with none joins the one on its way rather than making a second.
+    /// Whether a chat is being made, so a workspace with none joins the one on its way rather than making a second.
     pub(super) creating_chat: bool,
     /// Oldest first. Each is made once the one before it is, so they open in the order they were asked for.
     pub(super) chats_asked_for: VecDeque<AgentKind>,
@@ -100,14 +101,15 @@ pub struct WorkspacePane {
     pub(super) reading: Reading,
     pub(super) dictation: Entity<dictation_ui::Field>,
     pub(super) dictation_chat: Option<SessionId>,
-    /// And what the composer held then, which isn't part of what they say, and is put back once it's sent.
+    /// The chat being talked to, and what the composer held as talking began, which isn't part of what they say, and is
+    /// put back once it's sent.
     pub(super) typed_before_talking: Option<(SessionId, String)>,
     pub(super) conversations: Entity<Conversations>,
     /// The view draws the window again as it changes.
     pub(super) tool_sign_in: Entity<ToolSigningIn>,
     pub(super) reload_request: ReloadRequest,
-    /// While its card shows how dictation and speech stand. The mode starts once both are ready, unless the card has
-    /// closed.
+    /// Conversation mode being set up, while its card shows how dictation and speech stand. The mode starts once both
+    /// are ready, unless the card has closed.
     pub(super) setting_up: Option<super::setting_up::SettingUp>,
     pub(super) after_dictation: dictation_ui::Pending<dictating::Then>,
     pub composer: Entity<TextareaState>,
@@ -118,7 +120,7 @@ pub struct WorkspacePane {
     pub setup_log: Option<String>,
     pub(super) setup_log_refresh: Option<Task<()>>,
     pub(super) cache_clock: Option<Task<()>>,
-    /// Until [`Self::catch_up`] reads again what a new connection may have changed.
+    /// Whether a new connection may have changed what the pane shows, until [`Self::catch_up`] reads it again.
     pub(super) behind: bool,
     pub(super) hub: composer::Hub,
     pub(super) window: AnyWindowHandle,

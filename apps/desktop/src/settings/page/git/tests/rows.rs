@@ -36,7 +36,7 @@ fn a_tokens_row_says_when_it_ends_and_a_sign_ins_says_nothing_of_it_since_the_hu
     assert!(![Standing::Renewing, Standing::SignInAgain, Standing::Disconnected].iter().any(Standing::works));
 }
 
-/// But for when a token ends, which only its record says.
+/// The hub's word on what workers are sent decides, but for when a token ends, which only its record says.
 #[gpui_kit::test]
 fn the_defaults_row_says_how_it_stands_as_the_hub_says_what_workers_are_sent(cx: &mut TestAppContext) {
     let token = held(GithubLoginKind::Token, Some(OCT_29_MS), false);
@@ -65,7 +65,7 @@ fn the_defaults_row_says_how_it_stands_as_the_hub_says_what_workers_are_sent(cx:
     assert_eq!(Standing::Ended { on: String::new() }.said().as_deref(), Some("Ended"), "with no end on its record");
 }
 
-/// As the hub lists them, which is in neither client-core's order nor their IDs', and client-core keeps them by
+/// `hubs` is in the hub's order, which is neither client-core's nor their IDs', and client-core keeps them by
 /// username, in any case, so an order by ID, or by name with capitals first, differs from it.
 #[test]
 fn added_lists_the_default_first_then_those_held_then_those_disconnected_each_as_client_core_does() {

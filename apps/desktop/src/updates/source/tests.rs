@@ -209,8 +209,8 @@ const UPDATING_FROM: &str = r#"{"Assets":[
     {"PackageId":"Roundhouse","Version":"0.1.7","Type":"Full","FileName":"c","SHA1":"","Size":1,"WorkerVersions":{"oldest":3,"newest":4},"UpdatesFrom":"0.1.6"}
 ]}"#;
 
-/// So an app that's further behind takes the release before first, which its hub can migrate the database of, whether
-/// or not it has workers to keep, as on a hub whose workers stop with it.
+/// An app that's further behind takes the release before first, which its hub can migrate the database of, whether or
+/// not it has workers to keep, as on a hub whose workers stop with it.
 #[test]
 fn the_feed_keeps_only_releases_that_update_from_the_app_s_release() {
     for workers in [Some(3), None] {
@@ -261,7 +261,7 @@ fn the_app_s_release_and_its_hub_s_are_where_its_update_goes_from() {
     assert_eq!(read_from("0.1.6", Hub::NotHeard), ["0.1.6 Full"], "no hub heard from yet");
 }
 
-/// So a release that fixes a broken hub still arrives, though the hub's database may be older than its floor.
+/// A release that fixes a broken hub still arrives, though the hub's database may be older than its floor.
 #[test]
 fn once_its_hub_has_failed_to_start_the_app_s_update_goes_by_the_app_s_release_alone() {
     assert_eq!(read_from("0.1.6", Hub::FailedToStart), ["0.1.6 Full", "0.1.7 Delta", "0.1.7 Full"]);

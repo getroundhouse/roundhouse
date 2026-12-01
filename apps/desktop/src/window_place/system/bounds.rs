@@ -37,14 +37,15 @@ impl Rect {
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Shown {
     Minimized,
-    /// Which Windows may have arranged: where its placement puts it, and where it is, both in a placement's terms.
+    /// Shown normally, though Windows may have arranged it: where its placement puts it, and where it is, both in a
+    /// placement's terms.
     Normally {
         placed_at: Rect,
         now: Rect,
     },
     /// GPUI's bounds say it rightly.
     Otherwise,
-    /// As Windows says of a window it has destroyed while the app quits, before GPUI lets it go.
+    /// What Windows says of a window it has destroyed while the app quits, before GPUI lets it go.
     Gone,
 }
 

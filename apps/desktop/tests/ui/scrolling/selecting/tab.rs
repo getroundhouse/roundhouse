@@ -51,7 +51,8 @@ fn in_its_tab<'a>(cx: &'a mut TestAppContext, asked: &str) -> (FakeHub, Ui<'a>) 
     (fake, ui)
 }
 
-/// Once the subagent's own log has loaded, and what it was asked and its report are drawn and settled there.
+/// Opens the subagent's tab, and waits until its own log has loaded and what it was asked and its report are drawn and
+/// settled there.
 fn open_its_tab(ui: &mut Ui<'_>, open: impl Into<ElementId>) {
     ui.click(open);
     ui.wait("the subagent tab", |ui| showing(ui) == Showing::Subagent);

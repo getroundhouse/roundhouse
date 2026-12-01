@@ -17,7 +17,7 @@ const RING: f32 = 2.;
 const EDGE: f32 = 0.75;
 /// Fading as it goes.
 const CLICK_SHOWS: Frames = Frames(15);
-/// As a click starts.
+/// How much white fills the ring as a click starts.
 const FILL: f32 = 0.6;
 const DARK: f32 = 0.5;
 

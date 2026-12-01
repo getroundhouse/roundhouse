@@ -1,4 +1,4 @@
-//! So the pane's own buttons for what the app is waiting on the hub for wait too.
+//! Tells the pane what the app is waiting on the hub for, so the pane's own buttons for it wait too.
 
 use gpui_kit::Context;
 

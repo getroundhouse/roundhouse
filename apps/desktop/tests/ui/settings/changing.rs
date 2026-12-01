@@ -14,7 +14,7 @@ pub(super) fn settings_showing(ui: &mut Ui<'_>) -> bool {
     ui.has("settings-back")
 }
 
-/// From the menus: the app menu on a Mac, and File elsewhere.
+/// Opens Settings from the menus: the app menu on a Mac, and File elsewhere.
 pub(crate) fn open_settings(ui: &mut Ui<'_>) {
     choose(ui, SETTINGS.0, SETTINGS.1);
     ui.wait("Settings", settings_showing);

@@ -9,7 +9,7 @@ use super::{Stack, wait_until};
 pub(crate) struct Gate(PathBuf);
 
 impl Gate {
-    /// So each of a test's gates needs a name of its own.
+    /// A gate at `name` in the test's directory, so each of a test's gates needs a name of its own.
     pub(crate) fn new(stack: &Stack, name: &str) -> Self {
         Self(stack.dir.path().join(name))
     }
@@ -18,8 +18,8 @@ impl Gate {
         std::fs::write(&self.0, "").unwrap();
     }
 
-    /// So the prompt is taken into the turn however soon the work ends. Recorded isn't enough, since the hub sends it
-    /// on after.
+    /// Opens the gate once the fake agent has the prompt, so the prompt is taken into the turn however soon the work
+    /// ends. Recorded isn't enough, since the hub sends it on after.
     pub(crate) fn open_once_the_agent_has_a_prompt(&self) {
         let prompted = PathBuf::from(format!("{}.prompted", self.0.display()));
         wait_until("the agent to have the prompt", || prompted.exists());

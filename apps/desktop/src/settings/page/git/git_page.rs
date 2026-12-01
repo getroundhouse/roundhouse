@@ -83,7 +83,7 @@ impl RenderOnce for GitPage {
     }
 }
 
-/// As a login ends, so a token's says it has, and a sign-in's that it's being renewed.
+/// When the soonest login ends, so a token's row says it has, and a sign-in's that it's being renewed.
 pub(super) fn changes_at_ms<'a>(accounts: impl IntoIterator<Item = &'a GithubAccount>, now_ms: i64) -> Option<i64> {
     let ends = accounts.into_iter().filter_map(|account| account.held_login.and_then(|held| held.ends_at_ms));
     ends.filter(|ends_at_ms| *ends_at_ms > now_ms).min()

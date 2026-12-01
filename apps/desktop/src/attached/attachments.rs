@@ -47,7 +47,7 @@ impl Attachments {
         Ok(())
     }
 
-    /// Before any added since. Says why for each that didn't fit.
+    /// Puts `files` back before any added since. Says why for each that didn't fit.
     pub(crate) fn put_back(&mut self, files: Vec<FileToSend>) -> Vec<String> {
         self.put_first(files.into_iter().map(Attached::new).collect())
     }
@@ -75,7 +75,7 @@ impl Attachments {
         self.0.retain(|file| keep(&file.file.attachment.id));
     }
 
-    /// From now on the hub is taken to have these.
+    /// The files not yet given for `kept_for`, which from now on the hub is taken to have.
     pub(crate) fn not_yet_given(&mut self, kept_for: &FilesFor) -> Vec<FileToSend> {
         let new = self.0.iter_mut().filter(|file| file.kept_for.as_ref() != Some(kept_for));
         new.map(|file| {

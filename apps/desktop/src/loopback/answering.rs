@@ -8,7 +8,7 @@ use url::form_urlencoded;
 use super::listening::Ended;
 use super::page::{self, Status};
 
-/// So a connection that sends nothing doesn't keep its thread for long.
+/// How long a read waits, so a connection that sends nothing doesn't keep its thread for long.
 const READ_LIMIT: Duration = Duration::from_secs(10);
 
 /// A browser's address and headers fit in it many times over.
@@ -88,7 +88,7 @@ impl Asked {
 }
 
 impl Query {
-    /// As a form's encoding has it, or `None` where it says that twice, or not at all.
+    /// The value of `name`, as a form's encoding has it, or `None` where the query gives it twice, or not at all.
     pub(crate) fn value(&self, name: &str) -> Option<String> {
         let mut said = form_urlencoded::parse(self.as_str().as_bytes()).filter(|(named, _)| named == name);
         let (_, value) = said.next()?;
@@ -96,8 +96,9 @@ impl Query {
     }
 }
 
-/// Once its head has come, so nothing it sent is left unread when it's closed, which would have the system reset the
-/// connection rather than let the browser read the answer. `None` when nothing came in time, or the head is too long.
+/// The request's first line, read once its whole head has come, so nothing it sent is left unread when it's closed,
+/// which would have the system reset the connection rather than let the browser read the answer. `None` when nothing
+/// came in time, or the head is too long.
 fn request_line(stream: &mut TcpStream) -> Option<String> {
     let mut head = Vec::new();
     let mut chunk = [0_u8; 1024];

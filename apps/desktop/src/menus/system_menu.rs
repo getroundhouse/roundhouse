@@ -201,7 +201,8 @@ fn about(build_version: &str, cx: &mut App) {
     crate::asking::tell("Roundhouse", version, cx);
 }
 
-/// Once the action that asked for it is done, since GPUI lends a window out while an action goes through it.
+/// Does `act` to the window in front once the action that asked for it is done, since GPUI lends a window out while
+/// an action goes through it.
 fn in_front(cx: &mut App, act: fn(&Window)) {
     cx.defer(move |cx| {
         if let Some(window) = cx.active_window() {

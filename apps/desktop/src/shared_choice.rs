@@ -9,7 +9,7 @@ pub(crate) fn chosen<T: Copy + Default + 'static>(cx: &App) -> T {
     cx.try_global::<Chosen<T>>().map_or_default(|chosen| chosen.0)
 }
 
-/// Unless it's chosen, so what's told of a choice hears only of one that changed it.
+/// Makes `choice` the one chosen, unless it already is, so what's told of a choice hears only of one that changed it.
 pub(crate) fn choose<T: Copy + Default + PartialEq + 'static>(choice: T, cx: &mut App) {
     if chosen::<T>(cx) != choice {
         cx.set_global(Chosen(choice));

@@ -1,6 +1,7 @@
-//! So the update crosses one break in the worker protocol at a time, as `docs/principles/versions.md` says. The oldest
-//! can only rise, so the app reads the status again whenever fewer workspaces are on a worker of another build, and
-//! once an hour while the hub runs older workers. *Unconfirmed:* when it reads the status again.
+//! Tells the update the oldest worker protocol the hub runs, so the update crosses one break in the worker protocol at
+//! a time, as `docs/principles/versions.md` says. The oldest can only rise, so the app reads the status again whenever
+//! fewer workspaces are on a worker of another build, and once an hour while the hub runs older workers.
+//! *Unconfirmed:* when it reads the status again.
 
 use protocol::client::admin;
 use std::time::Duration;

@@ -35,7 +35,7 @@ pub(in super::super) struct Fold {
     /// Whether they're the file's first lines, so there's no change above them to open them down from.
     pub(in super::super) top: bool,
     pub(in super::super) end: bool,
-    /// Once the file as it was has been read.
+    /// Whether they can be opened, which they can once the file as it was has been read.
     pub(in super::super) opens: bool,
 }
 

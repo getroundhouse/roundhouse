@@ -27,7 +27,7 @@ pub(crate) enum Read {
     /// None of its bytes are read until it's shown.
     Video(MediaType, u64),
     Instead(Unshown),
-    /// So what's shown stays, and the file is read again on the next connection.
+    /// The connection was lost, so what's shown stays, and the file is read again on the next connection.
     Lost,
 }
 

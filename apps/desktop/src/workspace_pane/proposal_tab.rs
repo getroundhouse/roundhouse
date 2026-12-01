@@ -22,7 +22,7 @@ use super::{PaneEvent, Showing, WorkspacePane, tab};
 #[derive(Default)]
 pub(super) struct Proposals {
     tab: Option<ProposalTab>,
-    /// So each opens the tab by itself only once.
+    /// The proposals the pane has seen, so each opens the tab by itself only once.
     seen: HashSet<ProposalId>,
 }
 
@@ -196,7 +196,7 @@ impl WorkspacePane {
         self.proposals.view().cloned()
     }
 
-    /// So a copy and a select all come to it, and the window's keys still reach the pane.
+    /// Focuses the proposal, so a copy and a select all come to it, and the window's keys still reach the pane.
     pub(super) fn focus_proposal(&self, window: &mut gpui_kit::Window, cx: &mut Context<Self>) {
         if let Some(view) = self.proposals.view() {
             window.focus(&view.focus_handle(cx), cx);

@@ -43,7 +43,8 @@ pub(in crate::gallery) fn github_accounts() -> World {
     world
 }
 
-/// As after an update emptied the cache, so her row is named by her user's number and listed after the named ones.
+/// Grace's username isn't known, as after an update emptied the cache, so her row is named by her user's number and
+/// listed after the named ones.
 pub(in crate::gallery) fn github_unnamed() -> World {
     let mut world = github_accounts();
     let username = Observed::NotKnown;

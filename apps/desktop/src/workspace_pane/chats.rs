@@ -101,8 +101,8 @@ impl WorkspacePane {
         self.bring_to_front(Showing::Chat, cx);
     }
 
-    /// Once there's the window to do it with. Files can come for the chat between its being made active and this, such
-    /// as with a prompt handed back, and they go after the draft's.
+    /// Puts the active chat's draft in the composer once there's the window to do it with. Files can come for the chat
+    /// between its being made active and this, such as with a prompt handed back, and they go after the draft's.
     fn show_draft(&mut self, cx: &mut Context<Self>) {
         self.with_window(cx, |t, window, cx| {
             let draft = t.active.as_ref().and_then(|id| t.chats.get_mut(id)?.draft.take());
@@ -259,7 +259,8 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Then winds itself for the change after.
+    /// Redraws the pane when the composer's line about the prompt cache next changes, then winds itself for the change
+    /// after.
     fn wind_cache_clock(&mut self, cx: &mut Context<Self>) {
         let now_ms = look::now_ms(cx);
         let records = self.shown.all();

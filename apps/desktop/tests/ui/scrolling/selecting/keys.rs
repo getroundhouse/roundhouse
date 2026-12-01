@@ -163,7 +163,7 @@ fn a_key_brings_the_end_back_into_view_after_the_chat_has_been_scrolled_away(cx:
     assert_eq!(in_sight(&ui), Some(true), "and it's back in view");
 }
 
-/// As [`Ui::settle`] checks.
+/// Nothing keeps asking for frames once a key has nowhere to go, which [`Ui::settle`] checks.
 #[gpui_kit::test]
 fn at_the_chat_s_start_and_end_a_key_with_nowhere_to_go_stops(cx: &mut TestAppContext) {
     let (first, last) = ("Signal boxes keep ledgers.", "Trains wait at the signal.");
@@ -184,7 +184,7 @@ fn at_the_chat_s_start_and_end_a_key_with_nowhere_to_go_stops(cx: &mut TestAppCo
     assert!(to_the_end.ends_with("signal."), "and on to its end: {to_the_end:?}");
 }
 
-/// As Find keeps the match it shows.
+/// The end stays below Find's bar, as Find keeps the match it shows.
 #[gpui_kit::test]
 fn with_find_open_a_run_of_shift_up_keeps_the_end_below_its_bar(cx: &mut TestAppContext) {
     let said = Vec::from_fn(40, |n| reply(&format!("Reply {n} is short.")));

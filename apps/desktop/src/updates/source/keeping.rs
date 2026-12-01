@@ -9,7 +9,7 @@ pub(crate) struct ToKeep(Arc<Mutex<Keeping>>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Keeping {
-    /// As [`Heard::workers`] says.
+    /// The oldest worker protocol to keep, as [`Heard::workers`] says.
     workers: Option<u32>,
     hub: Hub,
 }
@@ -21,8 +21,9 @@ enum Hub {
     NotHeard,
     /// On the release it said in its status.
     Heard(String),
-    /// So that a release that fixes a broken hub still arrives. Should the hub's database be older than the release's
-    /// floor, that release's hub refuses it, as `docs/spec/updates.md` says.
+    /// The hub didn't start, so it's taken to be on `app`, the app's own release, so that a release that fixes a broken
+    /// hub still arrives. Should the hub's database be older than the release's floor, that release's hub refuses it,
+    /// as `docs/spec/updates.md` says.
     FailedToStart {
         app: String,
     },
@@ -52,9 +53,9 @@ impl Keeping {
 }
 
 impl ToKeep {
-    /// Until the app has heard from its hub: workers as old as its own build's hub speaks, so the update crosses no break
-    /// in the worker protocol, and no hub release, so it takes no release that says the oldest release it updates from.
-    /// *Unconfirmed.*
+    /// What to keep until the app has heard from its hub: workers as old as its own build's hub speaks, so the update
+    /// crosses no break in the worker protocol, and no hub release, so it takes no release that says the oldest release
+    /// it updates from. *Unconfirmed.*
     pub(crate) fn until_heard() -> Self {
         Self::oldest_at(Some(HUB_SPEAKS.oldest))
     }
@@ -102,8 +103,8 @@ impl ToKeep {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kept {
     Same,
-    /// So an update that kept the last ones may not keep these.
+    /// Older than before, so an update that kept the last ones may not keep these.
     Older,
-    /// So every update that kept the last ones keeps these, and a newer one may too.
+    /// Newer than before, so every update that kept the last ones keeps these, and a newer one may too.
     Newer,
 }

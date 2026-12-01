@@ -36,7 +36,7 @@ impl WorkspacePane {
             .on_action(cx.listener(|pane, _: &BackToComposer, window, cx| pane.back_to_composer(window, cx)))
     }
 
-    /// Or closes Find's bar, if it's open over the chat, which puts focus back there too.
+    /// Puts focus back in the composer, or closes Find's bar if it's open over the chat, which does that too.
     fn back_to_composer(&self, window: &mut Window, cx: &mut Context<Self>) {
         match self.transcript().filter(|transcript| transcript.read(cx).is_finding()) {
             Some(finding) => finding.update(cx, Transcript::close_find),

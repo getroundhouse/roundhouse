@@ -1,4 +1,4 @@
-//! Which device this app runs on, as it says in its hello to the hub on its own machine.
+//! The ID and name of the device this app runs on, as it says in its hello to the hub on its own machine.
 
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write as _};

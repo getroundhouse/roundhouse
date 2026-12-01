@@ -25,7 +25,7 @@ const COLUMNS: Columns = Columns { name: 110., sample: BAND_WIDTH + 12., written
 
 struct Sample {
     name: String,
-    /// So its place can be found.
+    /// The id its band is drawn with, so its place can be found.
     place: ElementId,
     tall: String,
     height: Pixels,

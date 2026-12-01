@@ -5,7 +5,7 @@ use crate::machine::Machine;
 
 const FALLBACK: &str = "Roundhouse desktop";
 
-/// So no machine's own name enters a screenshot or fixture.
+/// Sets the name the app gives this device, so no machine's own name enters a screenshot or fixture.
 #[cfg(any(test, feature = "testing"))]
 pub fn the_device_name_is(name: impl Into<String>, cx: &mut App) {
     let name = name.into();

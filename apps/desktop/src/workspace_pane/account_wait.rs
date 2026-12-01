@@ -14,14 +14,14 @@ use protocol::model::{Account, Reserve, SessionId};
 use super::WorkspacePane;
 use super::composer::Hub;
 
-/// So the bars line up from row to row.
+/// The width of an account's name, the same in every row so the bars line up.
 const NAME: Pixels = px(104.);
 const BAR: Pixels = px(80.);
 
 enum Standing {
     /// `left` percent of its week, with `reserve` of it reserved.
     Left { left: u8, reserve: Option<Reserve> },
-    /// Until `until`, if an agent heard when it starts again.
+    /// Out of a limit until `until`, if an agent heard when it starts again.
     Out { until: Option<i64> },
 }
 
@@ -32,7 +32,7 @@ struct Starting {
 }
 
 impl WorkspacePane {
-    /// While the chat showing needs an account, as its record says.
+    /// The card shown while the chat showing needs an account, as its record says.
     pub(super) fn account_wait(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let session = self.session().filter(|session| session.needs_an_account)?;
         let now_ms = look::now_ms(cx);
@@ -72,7 +72,7 @@ fn card(standings: &[(&Account, String, Standing)], starting: &Starting, cx: &Ap
         .into_any_element()
 }
 
-/// Which is back first, and when, if an agent heard.
+/// Says that every account is out, and which is back first, and when, if an agent heard.
 fn out_until(standings: &[(&Account, String, Standing)], cx: &App) -> String {
     const OUT: &str = "Nothing can start this chat until a limit resets, so your message wasn't sent.";
     let soonest = standings

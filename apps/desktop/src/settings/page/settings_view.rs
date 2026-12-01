@@ -168,7 +168,7 @@ fn matches(search: &str, said: &[&str]) -> bool {
     said.iter().any(|said| said.to_lowercase().contains(&search))
 }
 
-/// Which page, so a page is known by what it's for rather than by what it says.
+/// A settings page, known by what it's for rather than by what it says.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum PageId {
     General,

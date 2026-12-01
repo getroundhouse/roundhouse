@@ -159,7 +159,8 @@ fn an_edit_s_diff_stays_while_the_pointer_is_on_it_and_scrolls(cx: &mut TestAppC
     assert!(!ui.visible("edit-preview"), "the diff goes once the pointer leaves it");
 }
 
-/// As the hub records the fake agent's `edit:LINES:WIDTH`: without a patch, so the edit is drawn from what it replaced.
+/// An edit as the hub records the fake agent's `edit:LINES:WIDTH`: without a patch, so the edit is drawn from what it
+/// replaced.
 fn edited(lines: usize, width: usize) -> Vec<EventBody> {
     let line = |word: &str, n: usize| {
         let mut line = format!("{word} line {n}");
@@ -173,7 +174,7 @@ fn edited(lines: usize, width: usize) -> Vec<EventBody> {
     vec![edit("msg-edit", "toolu-edit", path, &text("old"), &text("new")), updated("toolu-edit", path)]
 }
 
-/// So the pointer is over what can be seen of it however tall or wide it is.
+/// The output's scroll area, so the pointer is over what can be seen of it however tall or wide it is.
 fn over(output: &ElementId) -> ElementId {
     ElementId::from((ElementId::from((output.clone(), "scroll")), "area"))
 }

@@ -9,7 +9,7 @@ use protocol::model::{SessionId, WorkspaceId};
 use super::AppView;
 use crate::notifications::{Came, Watch};
 
-/// So several chats coming to need the person together sound once.
+/// The least time between sounds, so several chats coming to need the person together sound once.
 pub(super) const SOUNDS_APART: Duration = Duration::from_secs(2);
 
 /// With the chat's ID, so a newer one for the chat replaces it.

@@ -20,7 +20,7 @@ pub(crate) enum Ended<H> {
 }
 
 impl<H> Listening<H> {
-    /// Once, for a task to wait on. Nothing comes once it's been let go of.
+    /// How listening ended, sent once, for a task to wait on. Nothing comes once it's been let go of.
     pub(crate) fn ended(&self) -> flume::Receiver<Ended<H>> {
         self.ended.clone()
     }

@@ -75,7 +75,7 @@ pub struct AppView {
     pub(crate) retitling: HashSet<WorkspaceId>,
     /// Made the first time it opens, then kept with whatever was left in it.
     pub new_workspace: Option<Entity<NewWorkspaceDialog>>,
-    /// While it's open, so it's told of the records as they change.
+    /// The Add Project dialog while it's open, so it's told of the records as they change.
     pub(super) add_project: Option<WeakEntity<super::add_project::Adding>>,
     /// Its pane is focused once the dialog or Settings closes.
     pub(super) focus_once_closed: Option<WorkspaceId>,
@@ -94,9 +94,9 @@ pub struct AppView {
     pub update_question: Option<UpdateQuestion>,
     pub(super) hub_update_asked: Option<super::updating_hub::HubUpdateAsk>,
     pub quitting: Quitting,
-    /// So pressing again doesn't read it twice.
+    /// Reading the older hub's status, so pressing again doesn't read it twice.
     pub(super) asking: Option<Task<()>>,
-    /// While connected to an older hub, so the update can finish.
+    /// Looks now and then for the older hub going idle, while connected to one, so the update can finish.
     pub(super) finishing: Option<Task<()>>,
     pub(super) looking: restarts::Looking,
     pub(super) shown: Option<super::pull_requests::Shown>,
@@ -106,9 +106,10 @@ pub struct AppView {
     pub(super) menus_open: Option<menu_button::OpenMenus>,
     pub(super) menus_say: Option<crate::menus::Says>,
     pub(super) telling: notifying::Telling,
-    /// So the pane shows it from the start rather than reading another first.
+    /// A chat to show once its workspace's pane is made, so the pane shows it from the start rather than reading
+    /// another first.
     pub(super) chat_to_show: Option<(WorkspaceId, SessionId)>,
-    /// Until its hub listens, so Start can't be pressed twice.
+    /// Starting the hub's service, until its hub listens, so Start can't be pressed twice.
     pub(super) starting_service: Option<Task<()>>,
 }
 

@@ -17,7 +17,7 @@ const GUESS: Pixels = px(120.);
 #[derive(Clone, Debug, PartialEq)]
 pub(in super::super) enum Height {
     Fixed(Pixels),
-    /// As it's drawn, kept by this key.
+    /// The height it's drawn at, kept by this key.
     Measured(SharedString),
 }
 

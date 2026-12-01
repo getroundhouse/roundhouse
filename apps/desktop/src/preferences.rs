@@ -11,8 +11,8 @@ struct Kept(Preferences);
 
 impl Global for Kept {}
 
-/// Once, before the window opens. Does nothing for a window opened [`Opens::InItsUsualPlace`], for which nothing is
-/// kept.
+/// Loads the preferences once, before the window opens. Does nothing for a window opened
+/// [`Opens::InItsUsualPlace`], for which nothing is kept.
 pub(crate) fn load(opens: Opens, data_dir: &Path, cx: &mut App) {
     if opens == Opens::InItsUsualPlace || cx.has_global::<Kept>() {
         return;

@@ -22,7 +22,7 @@ pub(super) const NONE_WAY: &str = "None, Anyone can use it";
 
 pub(super) const SIGN_IN_CHOSEN: &str = "Authentication: Sign in";
 
-/// Once the hub's records have arrived, so Add server is on.
+/// Opens the app on the MCP servers page of Settings, once the hub's records have arrived, so Add server is on.
 pub(super) fn in_servers<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     let mut ui = Ui::open(cx, stack);
     open_settings(&mut ui);
@@ -61,7 +61,7 @@ pub(super) fn named(ui: &Ui<'_>, name: &str) -> Option<ToolServer> {
     ui.view().records().tool_servers().iter().find(|server| server.name.as_str() == name).cloned()
 }
 
-/// As the hub says when asked, rather than as the app shows it.
+/// The servers' names as the hub says when asked, rather than as the app shows them.
 pub(super) fn the_hubs(stack: &Stack) -> Vec<String> {
     stack.client().records().unwrap().tool_servers.iter().map(|server| server.name.to_string()).collect()
 }

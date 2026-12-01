@@ -9,7 +9,7 @@ use super::Driver;
 use crate::support::{SERVICE, install_a_service};
 
 impl Driver {
-    /// As Stop Hub does before it stops it, then has the app try the hub again, as Try again does.
+    /// Holds the hub as Stop Hub does before it stops it, then has the app try the hub again, as Try again does.
     pub(super) fn stop_the_hub(&mut self) {
         self.hub.stopped.hold();
         self.find_it_stopped(StoppedHub::Own);

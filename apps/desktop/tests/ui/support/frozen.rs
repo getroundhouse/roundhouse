@@ -51,7 +51,7 @@ fn stopped(pid: &str) -> bool {
 const GIVE_UP_AFTER: Duration = Duration::from_millis(250);
 
 impl Ui<'_> {
-    /// Once the workspace on screen has read what it reads by itself.
+    /// Stops the hub's process once the workspace on screen has read what it reads by itself.
     pub(crate) fn freeze_hub(&mut self, stack: &Stack) -> Frozen {
         self.wait_for_the_sidebar_of_changes();
         Frozen::stop(stack.client().hub_status().unwrap().pid)

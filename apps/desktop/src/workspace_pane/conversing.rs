@@ -53,8 +53,8 @@ impl WorkspacePane {
         .detach();
     }
 
-    /// Once the voice has stopped and the hub has been told how far it got. If the hub refuses, the mode is still on,
-    /// and the app says why.
+    /// Turns conversation mode off once the voice has stopped and the hub has been told how far it got. If the hub
+    /// refuses, the mode is still on, and the app says why.
     fn end_conversation(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.active.clone() else { return };
         let Some(ending) = self.conversations.update(cx, |conversations, _| conversations.end(&id)) else { return };

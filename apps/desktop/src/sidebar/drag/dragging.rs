@@ -58,8 +58,8 @@ pub(in super::super) fn stack(heights: impl IntoIterator<Item = Pixels>, top: Pi
     heights.into_iter().map(below).collect()
 }
 
-/// After every other project whose middle `top` is past, in the list without the dragged one, so it can't go back
-/// and forth under a pointer that's holding still.
+/// Where the dragged project goes: after every other project whose middle `top` is past, in the list without the
+/// dragged one, so it can't go back and forth under a pointer that's holding still.
 pub(in super::super) fn slot(groups: &[Range<Pixels>], dragged: usize, top: Pixels) -> usize {
     let others = groups.iter().enumerate().filter(|&(at, _)| at != dragged).map(|(_, reach)| reach.end - reach.start);
     let middle = |reach: &Range<Pixels>| reach.start + (reach.end - reach.start) / 2.;
@@ -164,8 +164,9 @@ impl AppView {
         cx.notify();
     }
 
-    /// Before the lines are worked out, since it can change the order. On each frame rather than as the pointer moves,
-    /// since the list scrolls on under a pointer that holds still.
+    /// Lets go of a dropped project, scrolls under a drag and follows the pointer. It goes before the lines are worked
+    /// out, since it can change the order, and on each frame rather than as the pointer moves, since the list scrolls
+    /// on under a pointer that holds still.
     pub(in super::super) fn keep_up_with_a_drag(&mut self, window: &mut Window, cx: &mut App) {
         self.let_go_of_a_project(cx);
         self.scroll_under_a_drag(window, cx);

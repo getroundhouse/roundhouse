@@ -64,7 +64,8 @@ impl Home {
         }
     }
 
-    /// So it hears nothing of the pointer, and the rows are in their places at once when it's drawn again.
+    /// Called while Home isn't drawn, so it hears nothing of the pointer, and the rows are in their places at once
+    /// when it's drawn again.
     pub(crate) fn not_drawn(&mut self) {
         self.hold.not_drawn();
         self.places.forget();

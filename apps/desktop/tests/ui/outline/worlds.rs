@@ -36,7 +36,8 @@ impl Turns {
         self.turn(&Vec::from_iter(said.iter().map(String::as_str)))
     }
 
-    /// As the hub and the agent's adapter record it: a turn of its own, with no prompt.
+    /// Adds a compaction someone asked for, as the hub and the agent's adapter record it: a turn of its own, with no
+    /// prompt.
     pub(super) fn compacted(mut self) -> Self {
         let outcome = CompactionOutcome::Compacted {
             by: CompactedBy::Asked,

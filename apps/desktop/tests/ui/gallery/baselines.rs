@@ -16,7 +16,7 @@ use super::headless;
 
 /// Displays' usual scales, fractional ones included. None is above the app's, so all of it fits in the picture.
 pub(crate) const SCALES: [f32; 5] = [1., 1.25, 1.5, 1.75, 2.];
-/// So each row's middle falls on a whole device pixel at some scales and between two at others.
+/// Row heights whose middles fall on a whole device pixel at some scales and between two at others.
 const ROWS: [f32; 4] = [28., 35., 36., 41.];
 const CELL: f32 = 40.;
 const KINDS: usize = 3;

@@ -11,7 +11,7 @@ use super::{FIND_KEY, Page, PageId, Section};
 use crate::app::TOP_STRIP;
 
 pub(super) const SEARCH_SAYS: &str = "Search settings";
-/// So a page's icon and a heading's name line up.
+/// A heading's inset, which lines its name up with a page's icon.
 const ROW_INSET: look::Space = look::Space::Small;
 
 pub(super) fn sidebar(

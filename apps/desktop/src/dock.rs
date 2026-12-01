@@ -17,7 +17,7 @@ impl Global for Shown {}
 struct Asked {
     /// It shows the badge, or never will.
     settled: bool,
-    /// So another waits for it.
+    /// Whether it's being asked now, so another ask waits for it.
     asking: bool,
 }
 

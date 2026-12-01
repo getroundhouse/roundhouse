@@ -61,7 +61,6 @@ pub(crate) struct NewServer {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct EditedServer {
-    /// As it was when they came to edit it.
     pub(crate) was: ToolServer,
     pub(crate) name: String,
     pub(crate) url: String,
@@ -80,7 +79,7 @@ impl SignInTo {
         }
     }
 
-    /// Or all of what was typed where that isn't a URL, which the hub refuses.
+    /// The URL's host, or all of what was typed where that isn't a URL, which the hub refuses.
     pub(crate) fn host(&self) -> String {
         let typed = match self {
             SignInTo::New(new) => &new.url,
@@ -140,7 +139,7 @@ impl Waiting {
     }
 }
 
-/// Until the hub has answered it.
+/// What the person was sent back with, kept until the hub has answered it.
 pub(crate) struct Finishing {
     pub(super) returned: ToolSignInReturned,
     pub(super) sent: Option<(client_core::Round, Task<()>)>,

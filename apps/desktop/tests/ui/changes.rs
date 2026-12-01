@@ -117,7 +117,7 @@ fn the_file_tab_stays_behind_a_chat_until_its_closed(cx: &mut TestAppContext) {
     assert_eq!(ui.open_chats(), chats, "Cmd-W closed the file tab rather than the chat behind it");
 }
 
-/// So it's in the same place however many chats are open.
+/// The file tab is first, so it's in the same place however many chats are open.
 #[gpui_kit::test]
 fn the_file_tab_comes_before_the_chats(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, _) = reviewing_on_a_fake_hub(cx);

@@ -94,7 +94,7 @@ fn shift_down_goes_on_past_the_bottom_of_a_proposal(cx: &mut TestAppContext) {
     assert!(in_view, "with paragraph {last} in view");
 }
 
-/// As [`Ui::settle`] checks.
+/// Nothing keeps asking for frames once a key has nowhere to go, which [`Ui::settle`] checks.
 #[gpui_kit::test]
 fn a_key_past_the_end_of_a_short_markdown_file_stops(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_file(cx, "Only one paragraph.\n\nAnd its last.");
@@ -243,8 +243,8 @@ fn dragged_past_the_bottom(ui: &mut Ui<'_>, word: &str) -> (usize, String) {
     (shown, copy(ui))
 }
 
-/// Until the end of what's selected is a few paragraphs past the last that showed before. Says which that was, the last
-/// paragraph a copy has whole, and whether that shows now.
+/// Selects with Shift-Down from the first paragraph to a few past the last that showed before. Returns which that was,
+/// the last paragraph a copy has whole, and whether that shows now.
 fn keyed_past_the_bottom(ui: &mut Ui<'_>, word: &str) -> (usize, usize, bool) {
     let (shown, start) = (last_shown(ui, word), on_the_first(ui, word));
     click(ui, start, 1);

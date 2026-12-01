@@ -4,11 +4,13 @@ use image::{Frame, Rgba, RgbaImage};
 use std::cell::RefCell;
 use std::sync::Arc;
 
-/// So a word's letters are one place rather than one for each letter.
+/// How near in pixels changes are joined into one place, so a word's letters are one place rather than one for each
+/// letter.
 pub(super) const CELL: u32 = 16;
 /// Half of [`CELL`], so gathering changes in squares never makes one place of changes that joining boxes wouldn't.
 const SQUARE: u32 = CELL / 2;
-/// So a dark screenshot can still be read around the changes, and what changed is the one colour there.
+/// The share of its brightness a pixel that didn't change keeps, so a dark screenshot can still be read around the
+/// changes, and what changed is the one colour there.
 const FADED: f32 = 0.6;
 const DARKEST: f32 = 16.;
 /// The rest is the pixel's own brightness, in grey, so what's there still shows through.
