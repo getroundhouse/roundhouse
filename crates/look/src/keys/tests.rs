@@ -11,7 +11,6 @@ fn the_specs_table_has_every_kind_of_key_in_order() {
     assert_eq!(table, kinds, "docs/spec/components.md's table of kinds of key, against crates/look/src/keys/mod.rs");
 }
 
-/// A key is written as the system it's drawn on writes it: Cmd on a Mac and Ctrl elsewhere, for `secondary`.
 #[test]
 fn a_key_is_written_as_this_system_writes_it() {
     let (os, says) = if cfg!(target_os = "macos") {
@@ -23,7 +22,6 @@ fn a_key_is_written_as_this_system_writes_it() {
     assert_eq!(Key::parts("secondary-f", os), says);
 }
 
-/// On a Mac, each held key is a part of its own, and the key pressed is one, however many letters it's written in.
 #[test]
 fn a_key_pressed_is_one_part_after_each_held() {
     if !cfg!(target_os = "macos") {
@@ -34,7 +32,6 @@ fn a_key_pressed_is_one_part_after_each_held() {
     assert_eq!(Key::parts("enter", OperatingSystem::Mac), ["⏎"]);
 }
 
-/// Escape is written in words everywhere, since the Mac's symbol for it reads as undo.
 #[test]
 fn escape_is_written_esc() {
     let os = if cfg!(target_os = "macos") { OperatingSystem::Mac } else { OperatingSystem::Linux };

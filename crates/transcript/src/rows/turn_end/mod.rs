@@ -1,5 +1,3 @@
-//! The line a turn ends with.
-
 mod cache;
 mod card;
 mod words;

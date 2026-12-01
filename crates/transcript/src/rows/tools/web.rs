@@ -1,8 +1,5 @@
-//! Reading the web. A search shows what it looked for and how many pages it found, and opens to them, each a link
-//! to open in the browser, then what was made of them. One whose agent says only words says no count and opens to the
-//! words. One whose agent completed without sharing its results says `Results not available` and doesn't open, as one
-//! with `Nothing found` doesn't. A fetch shows the site, and opens to the page's address, what was asked of it, and
-//! the answer.
+//! A web search whose agent completed without sharing its results says `Results not available` and doesn't open, as one
+//! with `Nothing found` doesn't.
 
 use client_core::calls::web::{Link, Results, site};
 use client_core::calls::{Fetch, WebSearch};
@@ -30,7 +27,6 @@ pub(super) fn fetch(fetch: &Fetch, answer: Option<&Answer>, toggle: &Toggle, cx:
     line::drawn(line, answer, opened, toggle, cx)
 }
 
-/// What a fetch opens to: the address, what was asked of the page, if anything was, and what the model made of it.
 fn fetched(fetch: &Fetch, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> Div {
     let answer = answer.and_then(Answer::success).filter(|text| !text.trim().is_empty());
     let asked = fetch.prompt.map(|prompt| {
@@ -49,7 +45,6 @@ fn fetched(fetch: &Fetch, answer: Option<&Answer>, toggle: &Toggle, cx: &App) ->
         .when_some(answer, |d, answer| d.child(block::separator()).child(block::prose(toggle, Text::Answer, answer)))
 }
 
-/// What [`fetch`] shows open, for finding.
 pub(super) fn shown_fetch(fetch: &Fetch, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     line::shown_failure(answer, false, key, gather);
     gather.inside(key, Fold::Output, |gather| {
@@ -63,7 +58,6 @@ pub(super) fn shown_fetch(fetch: &Fetch, answer: Option<&Answer>, key: &ItemKey,
     });
 }
 
-/// What [`search`] shows open, for finding.
 pub(super) fn shown_search(search: &WebSearch, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     gather.plain(key, Text::Pill, search.query);
     line::shown_failure(answer, false, key, gather);
@@ -90,8 +84,7 @@ pub(super) fn search(search: &WebSearch, answer: Option<&Answer>, toggle: &Toggl
     line::drawn(line, answer, opened, toggle, cx)
 }
 
-/// What a search opens to: the pages it found, each a link, then what was made of them. Returns `None` when there are
-/// neither pages nor findings to show.
+/// `None` when there are neither pages nor findings to show.
 fn pages(results: &Results, toggle: &Toggle, cx: &App) -> Option<AnyElement> {
     if results.is_empty() {
         return None;
@@ -126,14 +119,11 @@ fn pages(results: &Results, toggle: &Toggle, cx: &App) -> Option<AnyElement> {
     )
 }
 
-/// What it found, once it ran.
 fn results(answer: Option<&Answer>) -> Option<Results<'_>> {
     let answer = answer?;
     Some(Results::of(answer.success()?, &answer.output))
 }
 
-/// A page it found: its title, with its matches, then its site, faint and smaller, on the title's baseline. Clicking
-/// it opens the page.
 fn link_row(id: ElementId, link: &Link, marks: &Marks, area: &ElementId, line_text: &LineText, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let (url, title): (SharedString, SharedString) = (link.url.clone().into(), link.title.clone().into());

@@ -1,7 +1,5 @@
-//! The card a finished turn's line shows while the pointer rests on it: which models the agent's replies came from and
-//! which agent it is, when the turn started and ended and how long it took, and what the agent's own requests asked
-//! of the models, in tokens. Its subagents' are left out. It says only what the turn's end recorded, so a part it
-//! doesn't say is left out. The newest turn's card also says how long the cache has left.
+//! A turn's card says only what the turn's end recorded, so a part it doesn't say is left out, and it leaves out the
+//! subagents' tokens.
 
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
@@ -14,25 +12,18 @@ use protocol::model::{ModelName, PromptCache};
 
 use super::words::{self, Moment};
 
-/// What a finished turn's end recorded, for its card.
 pub(super) struct TurnCard {
-    /// What the agent is called, if the hub has said.
     pub(super) agent: Option<SharedString>,
     pub(super) models: Vec<ModelName>,
     /// By the hub's clock. `None` where the turn's end doesn't say, as one recorded before the hub added it doesn't.
     pub(super) started_at_ms: Option<i64>,
     pub(super) ended_at_ms: i64,
-    /// How long the turn took, as its line says it.
     pub(super) took: Option<String>,
     pub(super) tokens: Option<TokenUsage>,
-    /// What the cache holds of the conversation, for the newest turn's, while it can expire.
     pub(super) cache: Option<PromptCache>,
 }
 
 impl TurnCard {
-    /// A card over the rest. What answered is the heading, in medium weight, with the day under it, then
-    /// a table of when the turn started and ended and how long it took, then one of what it asked of the models, then
-    /// what the cache holds, each under a rule.
     pub(super) fn card(&self, cx: &App) -> AnyElement {
         let heading = words::heading(&self.models, self.agent.as_deref());
         let times = Moment::at(self.ended_at_ms, cx).map(|ended| {
@@ -58,8 +49,7 @@ impl TurnCard {
     }
 }
 
-/// What the agent's own requests asked of the models: what they read fresh, what the models wrote, and what they
-/// read from the cache and wrote to it. Counted as the context's card counts.
+/// Counted as the context's card counts.
 fn counts(tokens: TokenUsage) -> Vec<(&'static str, String)> {
     let counts = [
         ("Input", tokens.input_tokens),
@@ -70,12 +60,11 @@ fn counts(tokens: TokenUsage) -> Vec<(&'static str, String)> {
     counts.into_iter().map(|(name, count)| (name, written_counts::shortened(count))).collect()
 }
 
-/// Rows, each a name and what it says.
 fn table(rows: Vec<(&'static str, String)>, cx: &App) -> Div {
     v_flex().gap(look::Space::XSmall).children(rows.into_iter().map(|(name, said)| row(name, said, None, cx)))
 }
 
-/// A name and what it says, after `mark` if there is one, at either end of a line, said together to assistive apps.
+/// Said together to assistive apps.
 pub(super) fn row(name: &'static str, said: String, mark: Option<AnyElement>, cx: &App) -> impl IntoElement {
     h_flex()
         .id(name)

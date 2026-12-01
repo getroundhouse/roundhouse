@@ -12,7 +12,6 @@ fn the_specs_table_has_every_kind_of_badge_in_order() {
     assert_eq!(table, kinds, "docs/spec/components.md's table of kinds of badge, against crates/look/src/badges");
 }
 
-/// A pale label and a dark one read alike, at the lightness their words are drawn at, in their own hue.
 #[test]
 fn a_labels_words_are_as_light_whatever_its_colour() {
     let pale = readable(hsla(0.15, 0.97, 0.5, 1.));

@@ -6,12 +6,10 @@ use std::ops::Range;
 
 use crate::parser_panics::unless_it_panics;
 
-/// How many columns apart Markdown's tab stops are.
 const TAB_STOP: usize = 4;
 
-/// `text`, with what's between each two images in a paragraph that's only images made a blank line, and the line
-/// after it started as the paragraph's first line is, so the image on it stays in the same list items, quotes and
-/// footnotes. `text` itself when there's none.
+/// The line after it starts as the paragraph's first line does, so the image on it stays in the same list items, quotes
+/// and footnotes. `text` itself when there's none.
 pub(crate) fn images_apart(text: &str) -> Cow<'_, str> {
     // This is asked of every text that's drawn, and of the one the agent is writing each time it grows.
     if !an_image_may_follow_another(text) {
@@ -37,9 +35,8 @@ pub(crate) fn images_apart(text: &str) -> Cow<'_, str> {
     Cow::Owned(apart)
 }
 
-/// Whether some image may follow another with nothing but spaces, line breaks and quote markers between them, which
-/// a text needs before it's worth parsing. It's one pass over the text, where parsing a long reply takes milliseconds,
-/// and code such as Rust's `vec![` and `#![` doesn't pass, since what's before those isn't the end of an image.
+/// It's one pass over the text, where parsing a long reply takes milliseconds, and code such as Rust's `vec![` and
+/// `#![` doesn't pass.
 pub(super) fn an_image_may_follow_another(text: &str) -> bool {
     text.match_indices("![").any(|(at, _)| {
         let before = &text[..at];
@@ -52,23 +49,19 @@ pub(super) fn an_image_may_follow_another(text: &str) -> bool {
     })
 }
 
-/// What's between two images of a paragraph that's only images, and the blank line and start of a line that take its
-/// place.
 struct Gap {
     pub(super) between: Range<usize>,
     pub(super) instead: String,
 }
 
-/// A footnote's label or a task's box, which is on its first line after any list marker and quote marker, and isn't
-/// on the lines after it.
+/// On its first line after any list marker and quote marker, and not on the lines after it.
 struct Label {
     pub(super) at: Range<usize>,
     /// What a line after the first has where the label is: four spaces for a footnote, and nothing for a task.
     pub(super) instead: &'static str,
 }
 
-/// The gaps between the images of each paragraph under `node` that's only images, in order. `labels` are those of the
-/// footnotes and tasks `node` is in.
+/// `labels` are those of the footnotes and tasks `node` is in.
 fn find_gaps(node: &Node, labels: &mut Vec<Label>, text: &str, gaps: &mut Vec<Gap>) {
     if let Node::Paragraph(paragraph) = node {
         paragraph_gaps(paragraph, labels, text, gaps);
@@ -99,10 +92,9 @@ fn paragraph_gaps(paragraph: &Paragraph, labels: &[Label], text: &str, gaps: &mu
     }
 }
 
-/// What a line starts with to be in the same list items, quotes and footnotes as the paragraph that starts at
-/// `start`, from what's before it on its first line: quote markers as they are, anything else, such as a list marker
-/// or a tab, as spaces as wide, and each of `labels` on that line as its `instead`. A line after the first can go on a
-/// paragraph without starting as the first does, so only the first says which items and quotes the paragraph is in.
+/// Quote markers as they are, anything else as spaces as wide, and each of `labels` as its `instead`. A line after the
+/// first can go on a paragraph without starting as the first does, so only the first says which items and quotes the
+/// paragraph is in.
 fn line_start(start: &Point, labels: &[Label], text: &str) -> Option<String> {
     let before = text.get(..start.offset)?;
     let line = before.rfind(['\n', '\r']).map_or(0, |end| end + 1);
@@ -125,7 +117,7 @@ fn line_start(start: &Point, labels: &[Label], text: &str) -> Option<String> {
     Some(starts)
 }
 
-/// Where `node`'s label is, if it's a footnote or a task: from its start, or its box's, to its first child.
+/// From its start, or its box's, to its first child.
 fn label(node: &Node, text: &str) -> Option<Label> {
     let start = node.position()?.start.offset;
     let first = node.children()?.first()?.position()?.start.offset;
@@ -141,7 +133,6 @@ fn label(node: &Node, text: &str) -> Option<Label> {
     None
 }
 
-/// An image, or a link that's only an image.
 pub(super) fn is_image(node: &Node) -> bool {
     if let Node::Link(Link { children, .. }) | Node::LinkReference(LinkReference { children, .. }) = node {
         return matches!(children.as_slice(), [only] if is_image(only));
@@ -149,7 +140,6 @@ pub(super) fn is_image(node: &Node) -> bool {
     matches!(node, Node::Image(_) | Node::ImageReference(_))
 }
 
-/// A line break, or spaces.
 pub(super) fn is_space(node: &Node) -> bool {
     matches!(node, Node::Break(_)) || matches!(node, Node::Text(text) if text.value.trim().is_empty())
 }

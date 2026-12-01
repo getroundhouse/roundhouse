@@ -1,31 +1,23 @@
-//! The fan: a half circle of rows of dots around a turntable, like a roundhouse seen from above. The status marks,
-//! the brand and the app icon all draw it. Where a mark is small, at a desk, it's `small_fan`'s drawing instead, with
-//! fewer and bigger dots.
-
 use std::f32::consts::PI;
 
 use gpui_kit::{
     BorderStyle, Bounds, Corners, Edges, Hsla, Pixels, Point, Window, point, px, quad, size, transparent_black,
 };
 
-/// How tall a fan's box is, for its width: a half circle, with room under it for the turntable. The fan sits in the
-/// middle of it, top to bottom.
+/// A half circle, with room under it for the turntable.
 pub(crate) const ASPECT: f32 = 0.62;
-/// How many more dots each row has than the one inside it. A row one dot's spacing further out would fit π more, so
-/// with four the rows sit a little further apart than the dots in them. Four is even, so every row keeps the inner
-/// row's odd count, with a dot on the middle line.
+/// A row one dot's spacing further out would fit π more, so with four the rows sit a little further apart than the dots
+/// in them. Even, so every row keeps a dot on the middle line.
 pub(crate) const MORE: usize = 4;
 /// The inner row's radius is at least this share of the outer row's, 2/5, which leaves the turntable its hole.
 const HOLE: (usize, usize) = (2, 5);
 /// A dot's radius, as a share of the space between dots along a row.
 const DOT: f32 = 0.32;
-/// The space outside the outer row's dots, to the fan's edge, in dot radii.
+/// Outside the outer row's dots, in dot radii.
 const MARGIN: f32 = 1.25;
-/// The turntable's ring, to its outer edge, as a share of the fan's width, whatever its rows.
+/// To the ring's outer edge, as a share of the fan's width.
 const TURNTABLE: f32 = 0.07;
 
-/// How many rows of dots a fan `width` wide has: more as it grows, so its dots stay fine. A handheld's status marks,
-/// 22 and 26 wide, have four, and the empty state's, 72 wide, has five.
 fn rows_for(width: Pixels) -> usize {
     match width / px(1.) {
         w if w <= 32. => 4,
@@ -35,24 +27,21 @@ fn rows_for(width: Pixels) -> usize {
     }
 }
 
-/// One dot: where it is, how far along the fan from left to right, from 0 to 1, and which row, from the inside.
+/// `along` the fan from left to right, from 0 to 1, and `row` from the inside.
 pub(crate) struct Dot {
     pub(crate) at: Point<Pixels>,
     pub(crate) along: f32,
     pub(crate) row: usize,
 }
 
-/// The turntable, at the fan's centre: a ring, and a hub inside it.
 pub(crate) struct Turntable {
-    /// To the ring's outer edge.
     pub(crate) radius: Pixels,
-    /// How thick the ring's line is. `None` where the turntable has no ring, and is its hub alone.
+    /// `None` where the turntable is its hub alone.
     pub(crate) line: Option<Pixels>,
     pub(crate) hub: Pixels,
 }
 
 impl Turntable {
-    /// Paints it around `center`, all in `color`.
     pub(crate) fn paint(&self, window: &mut Window, center: Point<Pixels>, color: Hsla) {
         if let Some(line) = self.line {
             ring(window, center, self.radius, line, color);
@@ -61,29 +50,22 @@ impl Turntable {
     }
 }
 
-/// Where everything sits inside a fan's bounds.
 pub(crate) struct Fan {
     pub(crate) center: Point<Pixels>,
-    /// Between neighbouring dots along a row, the same in every row.
     spacing: Pixels,
     pub(crate) rows: usize,
-    /// Every dot's radius.
     pub(crate) dot: Pixels,
-    /// The turntable's radius, which comes from the fan's width alone, so a fan with more rows has finer dots and
-    /// nothing else changes.
+    /// From the fan's width alone, so a fan with more rows has finer dots and nothing else changes.
     turntable: Pixels,
 }
 
 impl Fan {
-    /// With as many rows as its width calls for.
     pub(crate) fn within(bounds: Bounds<Pixels>) -> Self {
         Fan::with_rows(bounds, rows_for(bounds.size.width))
     }
 
-    /// The outer row is as big as fits, with `MARGIN` outside it, and every other row follows from it. What's drawn
-    /// sits in the middle of the box, top to bottom, from the top of the outer row to the bottom of the turntable, so
-    /// a fan centred beside a line of text looks level with it. The bottom dots of every row sit on the line through
-    /// the centre, and the turntable's ring dips below it.
+    /// What's drawn sits in the middle of the box, from the top of the outer row to the bottom of the turntable, so a
+    /// fan centred beside a line of text looks level with it.
     pub(crate) fn with_rows(bounds: Bounds<Pixels>, rows: usize) -> Self {
         let width = bounds.size.width;
         let spaces = as_f32(first_row(rows) - 1 + MORE * (rows - 1));
@@ -112,29 +94,24 @@ impl Fan {
         Turntable { radius, line: Some(line), hub: self.dot.max(radius * 0.28) }
     }
 
-    /// How far the fan reaches above its centre, to the outer row's edge, and below it, to the turntable's.
+    /// Above its centre, to the outer row's edge, and below it, to the turntable's.
     pub(crate) fn reach(&self) -> (Pixels, Pixels) {
         let outer = row_radius(self.spacing, first_row(self.rows) + MORE * (self.rows - 1));
         (outer + self.dot, self.turntable)
     }
 }
 
-/// How many dots the inner row of a fan of `rows` has: the fewest that keep its radius at least `HOLE` of the outer
-/// row's, and odd. A row's radius is in proportion to the spaces between its dots, its count less one.
+/// The fewest that keep its radius at least `HOLE` of the outer row's, and odd.
 pub(crate) fn first_row(rows: usize) -> usize {
     let (part, whole) = HOLE;
     let spaces = (part * MORE * (rows - 1)).div_ceil(whole - part);
     spaces + spaces % 2 + 1
 }
 
-/// The radius of a half circle of `count` dots `spacing` apart, its first and last on the line through its centre.
 fn row_radius(spacing: Pixels, count: usize) -> Pixels {
     spacing * as_f32(count - 1) / PI
 }
 
-/// Rows of dots in a half circle over `center`, `spacing` apart along every row, with `first` in the inner row and
-/// `MORE` more in each row out. Each row is as far out as its dots need, so the rows are `MORE` spacings over π apart,
-/// a little more than the dots in them, and the fan keeps the same pattern with any number of rows.
 pub(crate) fn rows_of_dots(
     center: Point<Pixels>,
     spacing: Pixels,
@@ -151,16 +128,14 @@ pub(crate) fn rows_of_dots(
     })
 }
 
-/// The point `along` the half circle of `radius` over `center`, from 0 at its left end, over the top, to 1 at its
-/// right end.
+/// From 0 at its left end, over the top, to 1 at its right end.
 pub(crate) fn on_half_circle(center: Point<Pixels>, radius: Pixels, along: f32) -> Point<Pixels> {
     let angle = PI * (along - 1.0);
     point(center.x + radius * angle.cos(), center.y + radius * angle.sin())
 }
 
-/// Paints the dots and rings `paint` lays down as one layer. Outside one, GPUI orders each of them by searching what's
-/// been painted under it, which for the dozens of dots in a mark cost more than painting them, on every frame of the
-/// display while it moves. Inside one they take its order, in the order they're painted.
+/// Outside one, GPUI orders each dot by searching what's been painted under it, which for a mark's dozens costs more
+/// than painting them, on every frame while it moves.
 pub(crate) fn in_one_layer(window: &mut Window, paint: impl FnOnce(&mut Window)) {
     window.paint_layer(paint);
 }

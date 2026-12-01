@@ -1,19 +1,14 @@
-//! How an image is fitted to the room there is, wherever it's drawn whole, such as the file tab and a prompt's image
-//! opened over the window: both ways, at its own shape, inside a thin edge, and never bigger than it is.
-
 use gpui_kit::{Pixels, Size};
 
 use crate::shape::EDGE;
 
-/// The scale that fits something `width` by `height` pixels, inside its edge, into `room`, both ways, at most its own
-/// size, so images drawn at the same scale keep the sizes they have beside each other.
+/// At most its own size, so images drawn at the same scale keep the sizes they have beside each other.
 pub fn fit((width, height): (u32, u32), room: Size<Pixels>) -> f32 {
     let across = (f32::from(room.width) - 2. * f32::from(EDGE)) / pixels(width.max(1));
     let down = (f32::from(room.height) - 2. * f32::from(EDGE)) / pixels(height.max(1));
     across.min(down).clamp(0., 1.)
 }
 
-/// An image's side in pixels, to draw with.
 #[expect(clippy::cast_precision_loss, reason = "an image's side is far below where an f32 loses whole pixels")]
 pub fn pixels(side: u32) -> f32 {
     side as f32

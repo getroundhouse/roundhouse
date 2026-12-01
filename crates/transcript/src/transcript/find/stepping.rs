@@ -1,6 +1,3 @@
-//! Going from one match to the next: loading its row if it isn't, opening what it's in, and having it brought into
-//! view, which what scrolls the chat does, as `crate::reveal` says.
-
 use std::rc::Rc;
 
 use client_core::session_log::Row;
@@ -15,8 +12,8 @@ use crate::texts::Of;
 use crate::transcript::Transcript;
 
 impl Transcript {
-    /// Shows the next match, or the previous one, going round from the last to the first. With the bar closed, it
-    /// opens it. With typing not yet looked for, it looks for it now, and shows the first match.
+    /// With the bar closed, it opens it. With typing not yet looked for, it looks for it now, and shows the first
+    /// match.
     pub fn find_next(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.finding.is_none() {
             return self.open_find(window, cx);
@@ -33,7 +30,6 @@ impl Transcript {
         }
     }
 
-    /// Makes `at` the match shown, once its row is loaded.
     pub(super) fn select(&mut self, at: At, cx: &mut Context<Self>) {
         let Some(query) = self.query_mut() else { return };
         query.at = Some(at);
@@ -47,7 +43,6 @@ impl Transcript {
         cx.notify();
     }
 
-    /// Shows the match being gone to, if its row has loaded.
     pub(crate) fn go_on(&mut self, cx: &mut Context<Self>) {
         let Some(at) = self.query().and_then(|query| query.going_to) else { return };
         if is_loaded(&self.log, at.row) {
@@ -55,8 +50,6 @@ impl Transcript {
         }
     }
 
-    /// Shows `at`, in a row that's loaded: opens what it's in, has it drawn as the match being shown, and brings it into
-    /// view.
     fn show(&mut self, at: At, cx: &mut Context<Self>) {
         let Some(finding) = &mut self.finding else { return };
         let Some(query) = &mut finding.query else { return };
@@ -101,8 +94,7 @@ impl Transcript {
     }
 }
 
-/// What of `visible`, where the chat shows its rows, is in view: what's below Find's bar while it's `open`, since the
-/// bar hides the chat's top, but at most half of it, and all of it otherwise.
+/// What's below Find's bar while it's `open`, since the bar hides the chat's top, but at most half of it.
 pub(in crate::transcript) fn in_view(open: bool, visible: Bounds<Pixels>) -> Bounds<Pixels> {
     if !open {
         return visible;

@@ -1,13 +1,10 @@
-//! What a finished turn's card says in words and numbers.
-
 use gpui_kit::App;
 use protocol::model::ModelName;
 
 use crate::model_names::model_name;
 
-/// What answered: the models the agent's replies came from, in the order they first did, and the agent, as its
-/// description calls it, as "Opus 5.5 via Claude Code". Only the agent, from a turn whose end doesn't say which models,
-/// and only the models with an agent the hub hasn't described. `None` with neither.
+/// As "Opus 5.5 via Claude Code". Only the agent, from a turn whose end doesn't say which models, and only the models
+/// with an agent the hub hasn't described. `None` with neither.
 pub(super) fn heading(models: &[ModelName], agent: Option<&str>) -> Option<String> {
     let models = names(models);
     match (models, agent) {
@@ -16,7 +13,7 @@ pub(super) fn heading(models: &[ModelName], agent: Option<&str>) -> Option<Strin
     }
 }
 
-/// The models by name, each once: "Opus 5.5", "Sonnet 5.5 and Haiku 5.5". `None` for none.
+/// Each once: "Opus 5.5", "Sonnet 5.5 and Haiku 5.5".
 fn names(models: &[ModelName]) -> Option<String> {
     let mut names: Vec<String> = Vec::new();
     for name in models.iter().map(model_name) {
@@ -28,7 +25,6 @@ fn names(models: &[ModelName]) -> Option<String> {
     Some(if names.is_empty() { last } else { format!("{} and {last}", names.join(", ")) })
 }
 
-/// A moment as the card says it: its day, with its year, its time of day, and both together.
 pub(super) struct Moment {
     date: String,
     time: String,
@@ -43,17 +39,14 @@ impl Moment {
     }
 }
 
-/// When a turn started and ended, and how long it took.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Times {
-    /// The day the turn was on, once, when it started and ended on one. Each row says its own otherwise.
+    /// Once, when it started and ended on one day. Each row says its own otherwise.
     pub(super) day: Option<String>,
-    /// Each name and what it says, in order: "Started", "Ended" and "Duration".
     pub(super) rows: Vec<(&'static str, String)>,
 }
 
-/// When the turn `started`, if its hub said, and `ended`, and how long it `took`, as its line says. On one day, the
-/// day is said once and the rows say times, and across midnight each row says its whole date.
+/// On one day, the day is said once and the rows say times, and across midnight each row says its whole date.
 pub(super) fn times(started: Option<&Moment>, ended: &Moment, took: Option<String>) -> Times {
     let one_day = started.is_none_or(|started| started.date == ended.date);
     let said = |at: &Moment| if one_day { at.time.clone() } else { at.whole.clone() };
@@ -82,7 +75,6 @@ mod tests {
         assert_eq!(heading(&[], None), None);
     }
 
-    /// Said together as look says them.
     fn moment(date: &str, time: &str) -> Moment {
         Moment { date: date.to_string(), time: time.to_string(), whole: format!("{date}, {time}") }
     }

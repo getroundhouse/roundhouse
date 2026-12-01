@@ -1,5 +1,4 @@
-//! Finding events near another in the log, for what drawing it needs from other rows, such as a call's result. An
-//! event's row is the log's to say, since a log of the agent's own events or one subagent's holds only some `seq`s.
+//! An event's row is the log's to say, since a log of the agent's own events or one subagent's holds only some `seq`s.
 
 use client_core::session_log::{Row, SessionLog};
 use protocol::capability::approvals::ApprovalMode;
@@ -8,25 +7,23 @@ use protocol::model::{Seq, ToolUseId};
 
 use super::NEAR;
 
-/// The events after the one at `seq`, in order, as far as `reach` rows on. A row that isn't loaded is skipped.
+/// A row that isn't loaded is skipped.
 pub(super) fn events_after(log: &SessionLog, seq: Seq, reach: usize) -> impl Iterator<Item = &SessionEvent> {
     let after = log.row_of(seq).map_or(log.row_count(), |row| row + 1);
     (after..after.saturating_add(reach).min(log.row_count())).filter_map(|ix| event_in(log, ix))
 }
 
-/// Whether a prompt is recorded after the event at `seq`, among the rows loaded after it.
 pub(super) fn prompted_after(log: &SessionLog, seq: Seq) -> bool {
     log.row_of(seq).is_some()
         && events_after(log, seq, usize::MAX).any(|event| matches!(event.body, EventBody::UserPrompt { .. }))
 }
 
-/// The events before the one at `seq`, nearest first, as far as `reach` rows back.
 pub(super) fn events_before(log: &SessionLog, seq: Seq, reach: usize) -> impl Iterator<Item = &SessionEvent> {
     let row = log.row_of(seq).unwrap_or(0);
     (row.saturating_sub(reach)..row).rev().filter_map(|ix| event_in(log, ix))
 }
 
-/// The call `id`, among the events as far as `reach` rows before the one at `seq`: the seq of the event it's in.
+/// The seq of the event it's in.
 pub(super) fn call_before(log: &SessionLog, seq: Seq, id: &ToolUseId, reach: usize) -> Option<Seq> {
     events_before(log, seq, reach).find_map(|event| {
         let EventBody::Assistant { blocks, .. } = &event.body else { return None };
@@ -35,14 +32,14 @@ pub(super) fn call_before(log: &SessionLog, seq: Seq, id: &ToolUseId, reach: usi
     })
 }
 
-/// The events before the one at `seq`, nearest first, back to the start of the log or to a row that isn't loaded.
+/// Back to the start of the log or to a row that isn't loaded.
 pub(super) fn loaded_before(log: &SessionLog, seq: Seq) -> impl Iterator<Item = &SessionEvent> {
     let row = log.row_of(seq).unwrap_or(0);
     (0..row).rev().map_while(|ix| event_in(log, ix))
 }
 
-/// The mode the agent was in before the event at `seq`: the last one it reported, as a change or at the start of a
-/// turn. `None` if it hadn't reported one, or that part of the log isn't loaded, so it isn't guessed past what isn't.
+/// The last one it reported, as a change or at the start of a turn. `None` if that part of the log isn't loaded, so it
+/// isn't guessed past what isn't.
 pub(super) fn mode_before(log: &SessionLog, seq: Seq) -> Option<ApprovalMode> {
     loaded_before(log, seq).find_map(|event| {
         if let EventBody::AgentMode { mode } = &event.body {
@@ -53,7 +50,6 @@ pub(super) fn mode_before(log: &SessionLog, seq: Seq) -> Option<ApprovalMode> {
     })
 }
 
-/// The event at `seq`, if it's loaded.
 pub(super) fn event_at(log: &SessionLog, seq: Seq) -> Option<&SessionEvent> {
     log.row_of(seq).and_then(|row| event_in(log, row))
 }
@@ -65,8 +61,7 @@ fn event_in(log: &SessionLog, ix: usize) -> Option<&SessionEvent> {
     }
 }
 
-/// The agent's own failed request that the turn ending at `end` ended on, if that turn's end says it did and both are
-/// loaded: the newest since the turn before it ended, or a prompt was recorded.
+/// The newest since the turn before it ended, or a prompt was recorded.
 pub(super) fn failed_request_ending(log: &SessionLog, end: Seq) -> Option<Seq> {
     let ended = log.row_of(end).and_then(|row| event_in(log, row))?;
     if !matches!(ended.body, EventBody::TurnEnded { request_failed: true, .. }) {

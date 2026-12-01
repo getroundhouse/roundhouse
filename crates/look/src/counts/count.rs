@@ -10,12 +10,10 @@ use crate::baseline::Placed;
 use crate::colors::colors;
 use crate::typography::{Type, Typeset};
 
-/// A count of `kind` that says `how_many`, whole, in a detail's text.
 pub fn count(kind: CountKind, how_many: usize) -> Count {
     Count { kind, how_many, said: None, placed: None }
 }
 
-/// How many, which [`count`] makes.
 #[derive(IntoElement)]
 #[must_use]
 pub struct Count {
@@ -26,14 +24,13 @@ pub struct Count {
 }
 
 impl Count {
-    /// Says what it counts to assistive apps, as `said`, such as `3 workspaces need a look`, since the number alone
-    /// says nothing, with `id`, which a test finds it by.
+    /// `said` is what it counts, to assistive apps, such as `3 workspaces need a look`, since the number alone says
+    /// nothing.
     pub fn said(mut self, id: impl Into<ElementId>, said: impl Into<SharedString>) -> Self {
         self.said = Some((id.into(), said.into()));
         self
     }
 
-    /// On the baseline of the line it's in, beside text of another size, such as a tab's name.
     pub fn placed(mut self, placed: &Placed) -> Self {
         self.placed = Some(placed.clone());
         self
@@ -41,7 +38,6 @@ impl Count {
 }
 
 impl Count {
-    /// What it says, as it's written: whole, with a comma between each three figures.
     pub(super) fn written(&self) -> String {
         whole(self.how_many)
     }

@@ -8,8 +8,6 @@ use crate::selection::Way;
 use crate::step_keys::Steps as _;
 use crate::texts::{Of, TopBlock};
 
-/// A file the agent changed is read again when its turn ends, and shown again under its name, keeping where it's
-/// scrolled to, while another starts at its top.
 #[gpui_kit::test]
 fn a_text_shown_again_under_its_name_keeps_where_it_s_scrolled_to(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
@@ -32,8 +30,6 @@ fn a_text_shown_again_under_its_name_keeps_where_it_s_scrolled_to(cx: &mut TestA
     assert_eq!(scrolled_to(cx), (0, px(0.)), "and another starts at its top");
 }
 
-/// A step to a heading takes over from what was being brought into view, such as the end of what's selected that a
-/// key moved, which would scroll back to it after.
 #[gpui_kit::test]
 fn a_step_takes_over_from_what_was_being_brought_into_view(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
@@ -49,9 +45,7 @@ fn a_step_takes_over_from_what_was_being_brought_into_view(cx: &mut TestAppConte
     assert!(!wanted, "it isn't brought into view after");
 }
 
-/// A changed text shows each block either version has once, in order: one both have as it is, and where they differ,
-/// what was removed, then what was added, a table with nothing to be drawn as one with included. A list differs item
-/// by item, since one changed item shouldn't mark the rest.
+/// A list differs item by item, since one changed item shouldn't mark the rest.
 #[test]
 fn what_changed_shows_block_by_block_and_a_list_item_by_item() {
     let was = "# Notes\n\nOne.\n\n- x\n- y\n\n1. first\n2. second\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nThe end.\n";
@@ -81,9 +75,6 @@ fn what_changed_shows_block_by_block_and_a_list_item_by_item() {
     assert_eq!(shown, expected);
 }
 
-/// A table's changes, from [`TABLE`] to `is`, as a case of
-/// [`a_table_that_changed_is_drawn_once_with_its_rows_and_columns_marked`]: the table the two are drawn as, and its
-/// rows, columns and words marked.
 struct TableCase {
     what: &'static str,
     is: &'static str,
@@ -93,7 +84,6 @@ struct TableCase {
     words: Vec<&'static str>,
 }
 
-/// The table each [`TableCase`] changes.
 const TABLE: &str = "| Key | Does |\n|---|---|\n| a | One |\n| b | Opens the `one` above |\n| c | Three |\n";
 
 fn table_cases() -> [TableCase; 6] {
@@ -150,14 +140,6 @@ fn table_cases() -> [TableCase; 6] {
     ]
 }
 
-/// A table both versions have is drawn as one, with a row or a column only one has marked as removed or added, and in
-/// a row that changed, the words removed and added in its cells, rather than drawn twice. Rows are compared by how
-/// their cells in the columns both have are written, so one written again with other spacing or aligned otherwise
-/// changes nothing, and a link that goes elsewhere changes its cell, which is drawn as it was, then as it is, though it
-/// shows the same or a word beside it changed. A row removed and one added are one row changed only with a cell in
-/// common, so a one-column table's row that changed is removed and added. One whose only column in common is gone is
-/// drawn twice, as any other block is. Tables changed in one stretch of a text are drawn as one in order, after the
-/// blocks before them, and one that refers to a footnote is too.
 #[test]
 fn a_table_that_changed_is_drawn_once_with_its_rows_and_columns_marked() {
     let words_of = |block: &TopBlock, marks: &TableMarks| -> Vec<String> {
@@ -230,8 +212,7 @@ mod tables {
     use super::super::tables::{Mark, TableMarks};
     use crate::texts::{TopBlock, top_blocks};
 
-    /// A table with the column `A`, and some of `B` to `D`, in order, and rows of a few words, some marked up, so what
-    /// a cell shows differs from how it's written.
+    /// Some marked up, so what a cell shows differs from how it's written.
     fn table() -> impl Strategy<Value = String> {
         let columns =
             proptest::sample::subsequence(vec!["B", "C", "D"], 0..=3).prop_map(|more| [vec!["A"], more].concat());
@@ -247,8 +228,6 @@ mod tables {
         })
     }
 
-    /// What each body row of `block`, a table, shows in each of the columns `keep` says, row by row, without the
-    /// words `marks` marks as `out`, if it's given, with its space between words as one space.
     fn shown(
         block: &TopBlock,
         rows: impl Fn(usize) -> bool,
@@ -282,9 +261,6 @@ mod tables {
     proptest! {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-        /// Two versions of a table with a column in common are drawn as one, which shows each as it was: without the
-        /// rows, columns and words added, what's left shows what the table before did, and without those removed,
-        /// what the table after does, but for the space between words. Each word marked is within its cell.
         #[test]
         fn a_table_drawn_as_one_shows_each_version_as_it_was(was in table(), is in table()) {
             let blocks = changed(&was, &is);

@@ -1,14 +1,10 @@
 use super::*;
 
-/// A window 300 tall.
 const TALL: Pixels = px(300.);
 
-/// A session whose rows are each as tall as `heights` says, which notes each row it's asked to draw.
 struct Session {
     heights: Vec<f32>,
-    /// Whether each row's height is known without drawing it.
     known: bool,
-    /// The rows whose heights aren't known even so, such as ones that have changed.
     changed: Vec<usize>,
     /// The rows before this one haven't been fetched, and are taken to be 40 tall.
     fetched_from: usize,
@@ -16,12 +12,10 @@ struct Session {
 }
 
 impl Session {
-    /// One with no height known, so every row laid out is drawn.
     fn of(heights: &[f32]) -> Self {
         Self { heights: heights.to_vec(), known: false, changed: Vec::new(), fetched_from: 0, drew: Vec::new() }
     }
 
-    /// One with every height known, as after its rows have all been measured.
     fn measured(heights: &[f32]) -> Self {
         Self { known: true, ..Self::of(heights) }
     }
@@ -53,13 +47,10 @@ fn top(row: usize, offset: f32) -> Start {
     Start::Top { at: Place { row, offset: px(offset) }, moved: px(0.) }
 }
 
-/// The top having moved `moved` down the session from the start of `row`.
 fn moved(row: usize, moved: f32) -> Start {
     Start::Top { at: Place { row, offset: px(0.) }, moved: px(moved) }
 }
 
-/// Row `row` kept where its top was `top` below the window's, with the top having moved `moved` down the session
-/// since.
 fn anchored(row: usize, top: f32, moved: f32) -> Start {
     Start::Anchored { at: Anchor { row, top: px(top) }, moved: px(moved) }
 }
@@ -68,12 +59,10 @@ fn at(row: usize, offset: f32) -> Place {
     Place { row, offset: px(offset) }
 }
 
-/// Where each laid row's top is.
 fn tops(layout: &Layout<()>) -> Vec<(usize, Pixels)> {
     layout.rows.iter().map(|row| (row.row, row.top)).collect()
 }
 
-/// The rows left drawn, which are the ones to show.
 fn shown(layout: &Layout<()>) -> Vec<usize> {
     layout.rows.iter().filter(|row| row.drawn.is_some()).map(|row| row.row).collect()
 }
@@ -126,7 +115,6 @@ fn a_top_the_wheel_moved_is_found_by_the_rows_it_passed() {
     assert_eq!(uneven.top, at(3, 100.));
 }
 
-/// Such as a block of thinking that someone closes while the window is part way down it.
 #[test]
 fn a_place_further_into_its_row_than_the_row_is_now_tall_is_the_rows_end() {
     let mut heights = [50.; 100];
@@ -139,8 +127,6 @@ fn a_place_further_into_its_row_than_the_row_is_now_tall_is_the_rows_end() {
     assert_eq!(and_moved.top, at(10, 20.), "and what the wheel has moved since is from there");
 }
 
-/// Such as a long text at the top of the window that's parsed once it's there, with the row after it 100 px down the
-/// window.
 #[test]
 fn the_rows_above_the_row_kept_still_grow_up_past_the_windows_top() {
     let mut heights = [50.; 100];
@@ -153,7 +139,6 @@ fn the_rows_above_the_row_kept_still_grow_up_past_the_windows_top() {
     assert_eq!(layout.anchor, Some(Anchor { row: 10, top: px(100.) }), "and the same row is kept still next");
 }
 
-/// Such as a block someone closes while the window is part way down it, as for a place at the top.
 #[test]
 fn a_row_kept_still_too_short_to_reach_the_window_from_where_it_was_ends_at_the_windows_top() {
     let mut heights = [50.; 100];
@@ -165,7 +150,6 @@ fn a_row_kept_still_too_short_to_reach_the_window_from_where_it_was_ends_at_the_
     assert_eq!(layout.anchor, Some(Anchor { row: 11, top: px(0.) }), "the row it ends at is kept still next");
 }
 
-/// Ten rows of 100 keep to the latest with row 9 at 200, and something opened in it leaves it 400 tall.
 #[test]
 fn a_row_kept_still_that_grows_stays_where_it_was_though_it_then_ends_below_the_bottom() {
     let mut heights = [100.; 10];
@@ -178,7 +162,6 @@ fn a_row_kept_still_that_grows_stays_where_it_was_though_it_then_ends_below_the_
     assert_eq!(layout.anchor, Some(Anchor { row: 9, top: px(200.) }), "and it's the row to keep still next");
 }
 
-/// The same row, with something closed in it that leaves it 40 tall.
 #[test]
 fn a_row_kept_still_that_shrinks_comes_down_with_the_rows_above_it_to_end_at_the_bottom() {
     let mut heights = [100.; 10];
@@ -278,8 +261,6 @@ fn a_row_out_of_the_window_whose_height_is_known_isnt_drawn() {
     assert_eq!(shown(&following), drew_following);
 }
 
-/// Most of a session's rows show nothing, such as the events of a call that its first row draws, and a run of
-/// hundreds of them fits in a window.
 #[test]
 fn a_row_known_to_show_nothing_isnt_drawn_wherever_it_is() {
     let mut heights = [0.; 500];
@@ -302,8 +283,6 @@ fn a_row_whose_height_isnt_known_is_drawn_to_find_it_and_shown_only_in_the_windo
     assert_eq!(shown(&layout), [10, 11, 12, 13, 14, 15]);
 }
 
-/// The rows are given their places from the top, stop short of the window's bottom at the end of the session, and
-/// all move down. Those that were above the window when they were placed are in it now.
 #[test]
 fn rows_that_move_into_the_window_at_an_end_of_the_session_are_drawn() {
     let (at_the_end, drew_at_the_end) = Session::measured(&[50.; 100]).from(top(98, 0.));
@@ -315,7 +294,6 @@ fn rows_that_move_into_the_window_at_an_end_of_the_session_are_drawn() {
     assert_eq!(drew_at_the_start, [0, 1, 2, 3, 4, 5]);
 }
 
-/// Such as a prompt jumped to from the outline, with the reply it answered above it.
 #[test]
 fn a_row_sent_to_the_bottom_ends_there_with_the_rows_before_it_above() {
     let (layout, _) = Session::of(&[50.; 100]).from(Start::AtBottom { row: 40 });

@@ -1,7 +1,5 @@
-//! The small fan: a status mark's fan where it's small, up to 32 wide at a desk. It has two rows, of 7 and 11 dots,
-//! around a turntable heavier than the big fan's, since four rows' dots are too fine to tell apart there, and it's
-//! laid out on the display's own pixels, so every dot is the same size and the pivot is in the middle of its ring.
-//! `design/Components/Mark` draws it.
+//! A status mark's fan where it's small, with two rows around a heavier turntable, since four rows' dots are too fine
+//! to tell apart there.
 
 #[cfg(test)]
 mod approved;

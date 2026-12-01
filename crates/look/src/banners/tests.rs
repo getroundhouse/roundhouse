@@ -10,7 +10,6 @@ fn the_specs_table_has_every_kind_of_banner_in_order() {
     assert_eq!(table, kinds, "docs/spec/components.md's table of kinds of banner, against crates/look/src/banners");
 }
 
-/// Each kind is washed in a colour of its own, so an error, a warning and a note are told apart at a glance.
 #[test]
 fn each_kind_of_banner_has_a_colour_of_its_own() {
     let colors = Colors::dark();

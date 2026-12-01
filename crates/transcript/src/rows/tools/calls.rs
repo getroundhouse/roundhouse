@@ -14,30 +14,25 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement};
 use protocol::model::Seq;
 
-/// Where a call is drawn and whether it's open, which its line needs to open and close it, and what every row is drawn
-/// with, which a subagent's work, drawn in its call, needs too.
 pub(in super::super) struct Toggle<'a> {
     pub(in super::super) seq: Seq,
     pub(in super::super) key: &'a ItemKey,
     pub(in super::super) fold: Fold,
     pub(in super::super) open: bool,
     pub(in super::super) shared: &'a Shared,
-    /// What's being found, which the call draws the matches of.
     pub(in super::super) find: &'a FindLook,
-    /// The row it's drawn in, which says where its texts are placed among those that row draws.
+    /// Which says where its texts are placed among those that row draws.
     pub(in super::super) in_row: InRow,
 }
 
 impl Toggle<'_> {
-    /// Where the matches are in `text`, which is the call's `part` as it's drawn.
     pub(in super::super) fn marks(&self, part: Text, text: &str) -> Marks {
         self.find.marks(&(self.key.clone(), part), text)
     }
 }
 
-/// A call's line, with its result under it once it's back, as its kind draws it, from what's been read around it,
-/// `drawing`. Only a tool the API runs itself is ever recorded as dropped, and the advisor is the one such tool drawn
-/// in a way of its own, so only it says so. Any other draws as it does while it waits.
+/// Only a tool the API runs itself is ever recorded as dropped, and the advisor is the one such tool drawn in a way of
+/// its own, so only it says so.
 pub(in super::super) fn call(toggle: &Toggle, recorded: Recorded<'_>, drawing: &BlockAround, cx: &App) -> AnyElement {
     let (reply, subagent) = (&drawing.reply, drawing.subagent.as_ref());
     let (answer, input) = (reply.result(), recorded.input());
@@ -68,7 +63,6 @@ pub(in super::super) fn call(toggle: &Toggle, recorded: Recorded<'_>, drawing: &
     }
 }
 
-/// What a call shows, as [`call`] draws it open, for finding.
 pub(in super::super) fn shown(key: &ItemKey, recorded: Recorded<'_>, drawing: &BlockAround, gather: &mut Gather) {
     let (reply, subagent) = (&drawing.reply, drawing.subagent.as_ref());
     let (answer, input) = (reply.result(), recorded.input());
@@ -96,13 +90,12 @@ pub(in super::super) fn shown(key: &ItemKey, recorded: Recorded<'_>, drawing: &B
     line::shown_denial(answer, key, gather);
 }
 
-/// All a command does, where it's drawn as that kind of call: reading a file, or searching. One that went on in the
-/// background is drawn as a command, since only a command's row says that.
+/// One that went on in the background is drawn as a command, since only a command's row says that.
 fn only<'a>(command: &Command<'a>, answer: Option<&Answer>) -> Option<Only<'a>> {
     command.only.filter(|_| !answer.is_some_and(Answer::in_the_background))
 }
 
-/// How much came back, such as `10 lines`, `1 image`, or both, or `None` for nothing.
+/// Such as `10 lines`, `1 image`, or both, or `None` for nothing.
 pub(in super::super) fn amount(lines: usize, images: usize) -> Option<String> {
     let lines = (lines > 0).then(|| count(lines, "line", "lines"));
     let images = (images > 0).then(|| count(images, "image", "images"));
@@ -112,7 +105,7 @@ pub(in super::super) fn amount(lines: usize, images: usize) -> Option<String> {
     }
 }
 
-/// A result drawn on its own, because its call isn't near it: a line saying how much came back, which opens to it.
+/// Because its call isn't near it.
 pub(in super::super) fn result(toggle: &Toggle, answer: &Answer, cx: &App) -> AnyElement {
     let (text, images) = (answer.text_beside_images(), answer.images());
     let lines = text.map_or(0, |text| text.lines().count());
@@ -128,7 +121,6 @@ pub(in super::super) fn result(toggle: &Toggle, answer: &Answer, cx: &App) -> An
     line::drawn(line, Some(answer), opened, toggle, cx)
 }
 
-/// What [`result`] shows open, for finding.
 pub(in super::super) fn shown_result(key: &ItemKey, answer: &Answer, gather: &mut Gather) {
     if let Some(text) = answer.text_beside_images() {
         gather.inside(key, Fold::Output, |gather| gather.plain(key, Text::Output, &block::output_text(text)));

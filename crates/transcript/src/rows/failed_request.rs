@@ -1,6 +1,4 @@
-//! The card that says the agent's requests to its model failed, and why, with a way to try again. The agent's own
-//! failures in a row, the same failure each time, as the hub says of each, are one card: it says how many times, and
-//! what started each try.
+//! The agent's own failures in a row, the same failure each time, as the hub says of each, are one card.
 
 use client_core::tool_servers::ToolServerNames;
 use gpui_kit::assets::IconName;
@@ -22,11 +20,7 @@ use crate::item_key::ItemKey;
 use crate::texts::{TextAt, Written};
 use crate::transcript::Transcript;
 
-/// The card for the failed request recorded at `seq`: what kind of failure it was, how many times in a row, when the
-/// limit that refused it starts again, for a limit, and the CLI's own words, which say what to do, with their matches,
-/// then what started each try, as `around` reads them. Red, since it's where the agent stopped short, as an approval's
-/// card is amber since it waits on the person. With Retry at its bottom right when `around` offers it, which asks the
-/// agent to carry on.
+/// Red, since it's where the agent stopped short, as an approval's card is amber since it waits on the person.
 pub(super) fn card(
     seq: Seq,
     failure: &RequestFailure,
@@ -78,7 +72,7 @@ pub(super) fn card(
     row().child(card).into_any_element()
 }
 
-/// What the card is titled, by what would get past the failure, in words that fit any agent.
+/// By what would get past the failure, in words that fit any agent.
 fn title(kind: FailureKind) -> &'static str {
     match kind {
         FailureKind::Limit => "Usage limit reached",
@@ -91,13 +85,11 @@ fn title(kind: FailureKind) -> &'static str {
     }
 }
 
-/// How many times in a row the request failed, on a badge beside the title, when it's more than once.
 fn count(times: u32) -> Option<AnyElement> {
     Some(look::badge(look::BadgeKind::Failure, how_many(times)?).into_any_element())
 }
 
-/// How many times in a row, in words: twice reads better than a number, and once says nothing, since one card is one
-/// failure.
+/// Twice reads better than a number, and once says nothing, since one card is one failure.
 fn how_many(times: u32) -> Option<String> {
     match times {
         0 | 1 => None,
@@ -106,9 +98,8 @@ fn how_many(times: u32) -> Option<String> {
     }
 }
 
-/// The card's lines, under the CLI's words: the fold of the earlier tries, when there are more than it shows, then a
-/// line for what started each try it shows, oldest first, as the agent's line for a turn it started by itself says it:
-/// what it was, then how it ended, and when.
+/// The fold of the earlier tries, when there are more than it shows, then a line for what started each try it shows,
+/// oldest first.
 fn lines(seq: Seq, tries: &Tries, names: &ToolServerNames, shared: &Shared, cx: &App) -> Vec<AnyElement> {
     let earlier = tries.earlier();
     let fold = (earlier > 0).then(|| fold(seq, tries, earlier, shared, cx));
@@ -118,8 +109,7 @@ fn lines(seq: Seq, tries: &Tries, names: &ToolServerNames, shared: &Shared, cx: 
     fold.into_iter().chain(each).collect()
 }
 
-/// The lines that say what started `one`, with what each says to a screen reader: one for each task a turn the agent
-/// started by itself heard had ended, or one for the rest. A subagent's has no Open button, which its call's line has.
+/// A subagent's has no Open button, which its call's line has.
 fn lines_of(one: &Try, names: &ToolServerNames, cx: &App) -> Vec<(Line, String)> {
     let at = look::day_and_time(one.at_ms, cx);
     let (icon, title) = match &one.started {
@@ -136,7 +126,6 @@ fn lines_of(one: &Try, names: &ToolServerNames, cx: &App) -> Vec<(Line, String)>
     vec![(line.part(LinePart::Note(at.into())), label)]
 }
 
-/// The line that opens and closes the card's earlier tries, `earlier` of them, for the card the failure at `seq` hosts.
 fn fold(seq: Seq, tries: &Tries, earlier: usize, shared: &Shared, cx: &App) -> AnyElement {
     let (open, key) = (tries.open, tries.fold.clone());
     let chevron = if open { IconName::ChevronDown } else { IconName::ChevronRight };
@@ -154,7 +143,7 @@ fn fold(seq: Seq, tries: &Tries, earlier: usize, shared: &Shared, cx: &App) -> A
         .into_any_element()
 }
 
-/// Asks the agent to carry on from where its request failed, with whatever model the chat runs now.
+/// With whatever model the chat runs now.
 fn retry_button(seq: Seq, shared: &Shared) -> look::Button {
     let this = shared.this.clone();
     look::button(

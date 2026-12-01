@@ -1,5 +1,3 @@
-//! How long a turn has taken so far, or took, as the transcript says them.
-
 use std::time::Duration;
 
 /// While the agent works, to a tenth of a second, so the count moving says it's still at it: "4m, 59.9s".

@@ -9,12 +9,11 @@ use super::*;
 use crate::list::Reading;
 use crate::selection::Way;
 
-/// Prompts drawn in these rows.
 fn at_rows(rows: &[usize]) -> Vec<Line> {
     rows.iter().zip(1..).map(|(row, number)| prompt_at(*row, number)).collect()
 }
 
-/// The `seq` of the event in `row`, in a chat no subagent has worked in, where each event's place is its `seq`.
+/// In a chat no subagent has worked in, where each event's place is its `seq`.
 fn seq_in(row: usize) -> Seq {
     Seq::new(u64::try_from(row).unwrap() + 1)
 }
@@ -23,7 +22,6 @@ fn prompt_at(row: usize, number: usize) -> Line {
     prompt_saying(row, number, "", 0)
 }
 
-/// A prompt drawn in `row` that says `text` and carries `files` files.
 fn prompt_saying(row: usize, number: usize, text: &str, files: u32) -> Line {
     Line { kind: Kind::Prompt { line: PromptLine::new(seq_in(row), text, files), number }, row }
 }
@@ -39,7 +37,6 @@ fn compaction_at(row: usize) -> Line {
     Line { kind: Kind::Compaction(line), row }
 }
 
-/// The outline's lines, where the chat is read from, and which line is being read.
 fn readings() -> Vec<(&'static str, Vec<Line>, Reading, usize)> {
     let three = at_rows(&[0, 10, 20]);
     let compacted = vec![prompt_at(0, 1), compaction_at(10), prompt_at(20, 2), compaction_at(30)];
@@ -107,8 +104,8 @@ fn a_tick_at_the_chats_own_end_is_not_faded() {
     assert_eq!(look(0, 3, &(0..5), 5), Tick::Plain, "every one shows");
 }
 
-/// What the outline says of a response's prompt, in the order a feed can bring them: the prompt's line before its
-/// proposal's record says what was said to it, so the outline reads it again when only a record changed.
+/// The prompt's line can come before its proposal's record says what was said to it, so the outline reads it again when
+/// only a record changed.
 #[test]
 fn a_responses_mark_follows_its_proposals_record() {
     let from = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };
@@ -133,8 +130,8 @@ fn a_responses_mark_follows_its_proposals_record() {
     assert_eq!((before.as_str(), after.as_str()), ("Answered Search", "Replied Search"));
 }
 
-/// Where a step goes, with the outline's lines in rows 0, 10, 20 and 30, the third a compaction, which a step stops at
-/// as it does at a prompt.
+/// With the outline's lines in rows 0, 10, 20 and 30, the third a compaction, which a step stops at as it does at a
+/// prompt.
 #[test]
 fn a_step_goes_from_the_line_at_the_bottom_or_the_end_to_the_line_beside_it() {
     let lines = vec![prompt_at(0, 1), prompt_at(10, 2), compaction_at(20), prompt_at(30, 3)];
@@ -158,9 +155,8 @@ fn a_step_goes_from_the_line_at_the_bottom_or_the_end_to_the_line_beside_it() {
     }
 }
 
-/// Which prompts a step with Shift stops at: those in the run of rows loaded around where it goes from, and of those,
-/// the ones with words, with the outline's lines in rows 0, 10, 15, 20 and 30, the third a compaction and the fourth
-/// a prompt that only carries a file, rows 12 to 17 not loaded, and the list's tail in row 40.
+/// With the outline's lines in rows 0, 10, 15, 20 and 30, the third a compaction and the fourth a prompt that only
+/// carries a file, rows 12 to 17 not loaded, and the list's tail in row 40.
 #[test]
 fn a_step_with_shift_stops_at_the_prompts_with_words_loaded_around_it() {
     let lines = vec![

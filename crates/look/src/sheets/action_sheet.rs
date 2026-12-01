@@ -17,14 +17,10 @@ use crate::typography::{Type, Typeset as _};
 
 use super::dimmed::OnTap as OnClick;
 
-/// The ID of what an action sheet dims, which a tap on cancels.
 const BEHIND: &str = "action-sheet-behind";
-/// The ID of its Cancel.
 const CANCEL: &str = "action-sheet-cancel";
 
-/// What a handheld asks before doing something that can't be had back from where it's asked, such as archiving from a
-/// menu, as an iPhone's action sheet does: `asks` over the choices, along the screen's bottom, over what it dims. It
-/// fills what it's put in, as [`crate::sheet`] does, so whatever owns what's open draws it last.
+/// It fills what it's put in, as [`crate::sheet`] does, so whatever owns what's open draws it last.
 pub fn action_sheet(asks: impl Into<SharedString>) -> ActionSheet {
     ActionSheet {
         asks: asks.into(),
@@ -36,7 +32,6 @@ pub fn action_sheet(asks: impl Into<SharedString>) -> ActionSheet {
     }
 }
 
-/// A handheld's action sheet, which [`action_sheet`] makes.
 #[derive(IntoElement)]
 #[must_use]
 pub struct ActionSheet {
@@ -45,7 +40,6 @@ pub struct ActionSheet {
     choices: Vec<Choice>,
     clear: Pixels,
     on_cancel: Option<OnClick>,
-    /// What the last choice, which puts it away, says.
     cancel_says: SharedString,
 }
 
@@ -57,13 +51,11 @@ struct Choice {
 }
 
 impl ActionSheet {
-    /// More about what's asked, under it, such as why it asks.
     pub fn says(mut self, says: impl Into<SharedString>) -> Self {
         self.says = Some(says.into());
         self
     }
 
-    /// A choice that removes something, such as Archive, in the error's colour, first, where it's seen first.
     pub fn removes(
         mut self,
         id: impl Into<ElementId>,
@@ -75,7 +67,6 @@ impl ActionSheet {
         self
     }
 
-    /// Another choice, after the one that removes.
     pub fn choice(
         mut self,
         id: impl Into<ElementId>,
@@ -93,13 +84,13 @@ impl ActionSheet {
         self
     }
 
-    /// What Cancel says, when putting it away leaves something as it was asked, such as Wait for Wi-Fi.
+    /// When putting it away leaves something as it was asked, such as Wait for Wi-Fi.
     pub fn cancel_says(mut self, words: impl Into<SharedString>) -> Self {
         self.cancel_says = words.into();
         self
     }
 
-    /// What Cancel, or a tap on what it dims, does, which is to put it away without doing anything.
+    /// Also what a tap on what it dims does.
     pub fn on_cancel(mut self, on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_cancel = Some(Rc::new(on_cancel));
         self

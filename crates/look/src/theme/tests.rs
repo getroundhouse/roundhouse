@@ -7,8 +7,8 @@ use super::{Colors, UNDER_POINTER, config, hex, kit_colors};
 use crate::colors::colors;
 use crate::shape::Corner;
 
-/// So a key the kit doesn't know, or a value it can't read, which it would pass over for one of its own when the theme
-/// is applied, fails here.
+/// A key the kit doesn't know, or a value it can't read, would be passed over for one of its own when the theme is
+/// applied.
 #[test]
 fn the_kit_reads_every_colour_its_given_as_its_given() {
     let colors = Colors::dark();
@@ -29,7 +29,6 @@ fn the_kit_reads_every_colour_its_given_as_its_given() {
     }
 }
 
-/// What the kit draws its own parts with is the app's colour, including the selection, which the kit holds to 30%.
 #[gpui_kit::test]
 fn the_kits_theme_draws_with_the_apps_colours(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
@@ -56,8 +55,7 @@ fn the_kits_theme_draws_with_the_apps_colours(cx: &mut TestAppContext) {
     });
 }
 
-/// The kit picks code's font for the platform from those installed, so the theme leaves it to the kit. One named here
-/// would be missing on some platforms, where code would be set in a font that isn't monospaced.
+/// One named here would be missing on some platforms, where code would be set in a font that isn't monospaced.
 #[test]
 fn the_theme_leaves_codes_font_to_the_kit() {
     assert_eq!(config(&Colors::dark()).mono_font_family, None);

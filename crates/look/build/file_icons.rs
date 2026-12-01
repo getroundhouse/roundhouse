@@ -1,7 +1,5 @@
-//! Builds the tables the file icons are found in, from `file-icons/`, which `tools/file-icons/update.py` writes: every
-//! icon there, embedded with its colours filled in from `palette.json` and at the size it's drawn, and the file names
-//! and extensions Catppuccin's manifest gives an icon, lowercased and sorted, so the app finds each by a binary search
-//! and never reads the manifest itself.
+//! Builds the tables the file icons are found in, sorted, so the app finds each by a binary search and never reads
+//! Catppuccin's manifest itself.
 
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -10,15 +8,12 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// How big an icon is drawn, in points, which is a large icon's in `look::IconSize`, as a test holds it. Each is
-/// embedded with this size set on it, since GPUI draws an SVG picture at the size it says it is, and a few of
-/// Catppuccin's are a point or two taller.
+/// A large icon's size in `look::IconSize`, as a test holds it. Each icon is embedded at it, since GPUI draws an SVG
+/// at the size it says it is, and a few of Catppuccin's are a point or two taller.
 const SIZE: u32 = 16;
-/// How an icon names a colour, which `palette.json` says the value of.
 const COLOUR: &str = "var(--vscode-ctp-";
-/// The elements an icon may be made of, and how big it may be, as `tools/file-icons/update.py` checks before it writes
-/// one, so an icon changed by hand since can't be embedded with more than a drawing in it either: no script, text, style
-/// sheet, picture from elsewhere, or `<use>`, which can repeat a part of the drawing until it takes minutes to draw.
+/// As `tools/file-icons/update.py` checks, so an icon changed by hand since can't hold more than a drawing either. No
+/// `<use>`, which can repeat a part of the drawing until it takes minutes to draw.
 const DRAWING: [&str; 17] = [
     "svg",
     "g",
@@ -41,8 +36,6 @@ const DRAWING: [&str; 17] = [
 const MAX_ICON_BYTES: usize = 16 * 1024;
 const MAX_ELEMENTS: usize = 64;
 
-/// Writes `file_icons.rs` to `out_dir`, with each icon beside it in `file-icons/`, from the icons and the manifest in
-/// `dir`.
 pub(crate) fn write(dir: &Path, out_dir: &Path) -> Result<(), Box<dyn Error>> {
     println!("cargo::rerun-if-changed={}", dir.display());
     let manifest: Value = serde_json::from_slice(&fs::read(dir.join("theme.json"))?)?;
@@ -119,7 +112,6 @@ fn more_than_a_drawing(svg: &str) -> Option<String> {
         return Some(format!("has {elements} elements, more than {MAX_ELEMENTS}"));
     }
     let lower = svg.to_ascii_lowercase();
-    // A link or a reference only to a part of the drawing, such as `url(#a)` for a gradient.
     let local = |after: &str| after.trim_start().trim_start_matches(['"', '\'']).trim_start().starts_with('#');
     if lower.match_indices("href=").any(|(at, _)| !local(&lower[at + 5..])) {
         return Some("links to something outside it".into());
@@ -136,7 +128,6 @@ fn more_than_a_drawing(svg: &str) -> Option<String> {
     handler.then(|| "has an event handler".into())
 }
 
-/// The icon with each colour it names filled in, failing on one the palette doesn't have.
 fn fill(svg: &str, palette: &BTreeMap<String, String>) -> Result<String, String> {
     let mut filled = String::with_capacity(svg.len());
     let mut rest = svg;
@@ -155,8 +146,7 @@ fn fill(svg: &str, palette: &BTreeMap<String, String>) -> Result<String, String>
     Ok(filled)
 }
 
-/// The icon with the size it's drawn at on its root element, in place of the one it says, or `None` if its root
-/// doesn't start it, or doesn't say both how wide and how tall it is.
+/// `None` if its root doesn't start it, or doesn't say both how wide and how tall it is.
 fn with_size(svg: &str) -> Option<String> {
     let svg = svg.trim_start();
     let end = svg.find('>')?;
@@ -166,15 +156,13 @@ fn with_size(svg: &str) -> Option<String> {
     Some(format!("<svg{root}{rest}"))
 }
 
-/// The attributes of a root element with `name` set to the drawn size.
 fn set(root: &str, name: &str) -> Option<String> {
     let start = root.find(&format!(" {name}=\""))? + name.len() + 3;
     let end = start + root[start..].find('"')?;
     Some(format!("{}{SIZE}{}", &root[..start], &root[end..]))
 }
 
-/// One of the manifest's tables, from a name to an icon, with the names lowercased, since editors match them whatever
-/// their case. Two names that differ only in case would have to give the same icon, since editors don't say which wins.
+/// Lowercased, since editors match names whatever their case, and don't say which of two that differ only in case wins.
 fn write_table(out: &mut String, table: &str, entries: &Value) -> Result<(), Box<dyn Error>> {
     let entries = entries.as_object().ok_or_else(|| format!("the manifest's {table} isn't a table"))?;
     let mut lowered: BTreeMap<String, &str> = BTreeMap::new();

@@ -3,34 +3,27 @@ use gpui_kit::{Pixels, px};
 use std::collections::VecDeque;
 use std::ops::Range;
 
-/// How far past each end of the window rows are laid out, so one that hasn't been fetched is asked for before it's in
-/// sight, and one whose height is out of date has it before it scrolls in.
+/// So a row that hasn't been fetched is asked for before it's in sight, and one whose height is out of date has it
+/// before it scrolls in.
 pub(in super::super) const OVERDRAW: Pixels = px(400.);
-/// Less of a row than this at the window's bottom doesn't count, since rounding can leave a fraction of a pixel there:
-/// of the latest row, past it, or of the row after one put at the bottom, in it.
+/// Less of a row than this at the window's bottom doesn't count, since rounding can leave a fraction of a pixel there.
 const SLIVER: Pixels = px(1.);
 
-/// What laying rows out asks of them.
 pub(in super::super) trait Rows<T> {
-    /// How tall the row is known to be, as the list is now. `None` for a row that has to be drawn to find out:
-    /// one never measured, or not since it changed or the list did.
+    /// `None` for a row that has to be drawn to find out: one never measured, or not since it changed or the list did.
     fn kept(&self, row: usize) -> Option<Pixels>;
-    /// Draws the row, and says how tall it came out. `None` for a row that hasn't been fetched.
+    /// `None` for a row that hasn't been fetched.
     fn draw(&mut self, row: usize) -> Option<(Pixels, T)>;
-    /// How tall a row that hasn't been fetched is taken to be.
     fn guess(&self, row: usize) -> Pixels;
 }
 
-/// A row with a place in the window.
 pub(in super::super) struct LaidRow<T> {
     pub(in super::super) row: usize,
-    /// How far below the window's top its own top is.
     pub(in super::super) top: Pixels,
     pub(in super::super) height: Pixels,
-    /// The row as drawn, for each row that shows in the window. Any other has none: one out of the window, one of
-    /// no height, and one that hasn't been fetched.
+    /// Only for a row that shows in the window. One out of it, of no height, or not fetched has none.
     pub(in super::super) drawn: Option<T>,
-    /// Whether it's been fetched. One that hasn't takes the room it's guessed to.
+    /// One that hasn't takes the room it's guessed to.
     pub(in super::super) fetched: bool,
 }
 
@@ -39,7 +32,6 @@ impl<T> LaidRow<T> {
         self.top + self.height
     }
 
-    /// Whether any of it would show in a window `tall`.
     pub(super) fn shows(&self, tall: Pixels) -> bool {
         shows(self.top, self.height, tall)
     }
@@ -49,53 +41,40 @@ fn shows(top: Pixels, height: Pixels, tall: Pixels) -> bool {
     height > px(0.) && top < tall && top + height > px(0.)
 }
 
-/// Where to lay the rows out from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in super::super) enum Start {
     /// The latest row, with its end at the window's bottom.
     Latest,
-    /// The place that was at the window's top, and how far down the session the top has moved from it since. The
-    /// wheel moves it without knowing how tall the rows it passes are, and laying them out finds which row that
-    /// comes to. If the row is no longer as tall as the place is far into it, the place is the row's end.
+    /// The wheel moves `moved` without knowing how tall the rows it passes are, and laying them out finds which row
+    /// that comes to. If the row is no longer as tall as the place is far into it, the place is the row's end.
     Top { at: Place, moved: Pixels },
-    /// A row that stays where it was in the window, and how far down the session the window has moved since, as
-    /// for [`Start::Top`]. The rows above it are laid out up from it, so one that's changed height grows or shrinks
-    /// up, past the window's top, and moves nothing below. If the row is now too short to reach down into the window
-    /// from where its top was, its end is at the window's top. If the session now ends above the window's bottom,
-    /// as closing something in its last rows can leave it, the rows come down to put its end there, since nothing
-    /// is further down and the room would show nothing.
+    /// The rows above it are laid out up from it, so one that's changed height grows or shrinks up and moves nothing
+    /// below. If the session now ends above the window's bottom, the rows come down to put its end there.
     Anchored { at: Anchor, moved: Pixels },
-    /// A row with its end at the window's bottom and the rows before it above, so what led up to it is in sight. A
-    /// row taller than the window has its top at the window's top instead, so it reads from its start. Near the start
-    /// of the session, where the rows before it don't fill the window, the first row is at the window's top.
+    /// With the rows before it above. A row taller than the window has its top at the window's top instead, so it reads
+    /// from its start. Near the start of the session, the first row is at the window's top.
     AtBottom { row: usize },
 }
 
-/// The row the list keeps where it is in the window from one frame to the next, so what's on screen stays still
-/// when a row in sight changes height by itself, as a long text does when it's read or an image when it's decoded.
+/// Keeps what's on screen still when a row in sight changes height by itself, as a long text does when it's read or an
+/// image when it's decoded.
 ///
 /// It's the first row that shows whose top is in the window. A row that reaches up past the window's top can be
-/// changing at either end, so it's the anchor only when no other row starts in the window, which is when it fills
-/// it, and then the list stays as far into it as it was. Someone who opens or closes something in a row makes that
-/// row the anchor, as `State::keep_still` says, so the line they clicked stays under the pointer while what it opened
-/// to grows under it. The wheel, or anything else that moves the list, chooses again.
+/// changing at either end, so it's the anchor only when it fills the window. Someone who opens or closes something in a
+/// row makes that row the anchor, as `State::keep_still` says.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in super::super) struct Anchor {
     pub(in super::super) row: usize,
-    /// How far below the window's top the row's top is, which is less than nothing for one reaching up past it.
+    /// Less than nothing for one reaching up past it.
     pub(in super::super) top: Pixels,
 }
 
-/// The rows in the window, and a little past each end of it, in order.
 pub(in super::super) struct Layout<T> {
     pub(in super::super) rows: VecDeque<LaidRow<T>>,
-    /// The row that came out at the window's top, and how far into it.
     pub(in super::super) top: Place,
-    /// The row to keep where it is in the next frame, and where it came out.
     pub(in super::super) anchor: Option<Anchor>,
-    /// The last row with more than a pixel of it in the window, fetched or not, or the row at the top if none has.
+    /// With more than a pixel of it in the window, fetched or not, or the row at the top if none has.
     pub(in super::super) last_in_sight: usize,
-    /// Whether the latest row ends in the window, so there's nothing further down to scroll to.
     pub(in super::super) end_in_sight: bool,
 }
 
@@ -107,7 +86,6 @@ impl<T> Layout<T> {
     }
 }
 
-/// Lays out a session of `rows` rows in a window `tall`.
 pub(in super::super) fn lay_out<T>(rows: usize, start: Start, tall: Pixels, of: &mut impl Rows<T>) -> Layout<T> {
     let mut laid: VecDeque<LaidRow<T>> = VecDeque::new();
     let Some(last) = rows.checked_sub(1) else {
@@ -150,9 +128,8 @@ pub(in super::super) fn lay_out<T>(rows: usize, start: Start, tall: Pixels, of: 
     Layout { rows: laid, top, anchor, last_in_sight, end_in_sight }
 }
 
-/// The row to keep where it is in the next frame, as [`Anchor`] says: the one this frame kept, while nothing has
-/// moved the list and it's still in sight, or else the first row that shows whose top is in the window, or else the
-/// row at the top.
+/// The one this frame kept, while nothing has moved the list and it's still in sight, or else the first row that shows
+/// whose top is in the window, or else the row at the top.
 fn anchor<T>(laid: &VecDeque<LaidRow<T>>, start: Start, top: Place, tall: Pixels) -> Option<Anchor> {
     let at = |row: &LaidRow<T>| Anchor { row: row.row, top: row.top };
     let kept = match start {
@@ -166,11 +143,9 @@ fn anchor<T>(laid: &VecDeque<LaidRow<T>>, start: Start, top: Place, tall: Pixels
     kept.or_else(first_in_sight).or_else(at_the_top)
 }
 
-/// Gives a row its place, which is its top, given how tall it is.
 type PlaceRow<'a, T> = dyn FnMut(usize, &dyn Fn(Pixels) -> Pixels) -> LaidRow<T> + 'a;
 
-/// Lays out the rows before the first until one reaches up to `to`, or there are no more. If the first row of the
-/// session then starts below the window's top, everything moves up to put it there.
+/// If the first row of the session then starts below the window's top, everything moves up to put it there.
 fn fill_up<T>(laid: &mut VecDeque<LaidRow<T>>, to: Pixels, place: &mut PlaceRow<'_, T>) {
     while let Some(first) = laid.front().filter(|first| first.top > to && first.row > 0) {
         let (row, below) = (first.row - 1, first.top);
@@ -184,7 +159,6 @@ fn fill_up<T>(laid: &mut VecDeque<LaidRow<T>>, to: Pixels, place: &mut PlaceRow<
     }
 }
 
-/// Lays out the rows after the last until one reaches down to `to`, or there are no more.
 fn fill_down<T>(laid: &mut VecDeque<LaidRow<T>>, last: usize, to: Pixels, place: &mut PlaceRow<'_, T>) {
     while let Some(end) = laid.back().filter(|end| end.bottom() < to && end.row < last) {
         let (row, top) = (end.row + 1, end.bottom());
@@ -192,9 +166,8 @@ fn fill_down<T>(laid: &mut VecDeque<LaidRow<T>>, last: usize, to: Pixels, place:
     }
 }
 
-/// Leaves each row that shows in the window drawn, and no other. A row can have been given its place out of the
-/// window and then moved into it, when the rows stopped at an end of the session. If it comes out another height
-/// than was known, the rows after it move by the difference.
+/// A row can have been given its place out of the window and then moved into it, when the rows stopped at an end of the
+/// session. If it comes out another height than was known, the rows after it move by the difference.
 fn show<T>(laid: &mut VecDeque<LaidRow<T>>, tall: Pixels, of: &mut impl Rows<T>) {
     let mut moved = px(0.);
     for row in laid.iter_mut() {

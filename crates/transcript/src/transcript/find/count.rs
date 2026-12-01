@@ -1,23 +1,21 @@
-//! How many matches each row has, and moving from one match to the next, in the order they're drawn: row by row, and
-//! within a row from its top.
+//! In the order they're drawn: row by row, and within a row from its top.
 
 use std::collections::BTreeMap;
 
-/// A match, by the row it's drawn in and which of that row's matches it is, counting from 0.
+/// Which of its row's matches it is, counting from 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct At {
     pub(crate) row: usize,
     pub(crate) nth: usize,
 }
 
-/// The rows with matches, and how many each has.
 #[derive(Debug, Default)]
 pub(crate) struct Counts {
     rows: BTreeMap<usize, usize>,
 }
 
 impl Counts {
-    /// Says `row` has `count` matches. None takes it out.
+    /// None takes it out.
     pub(crate) fn set(&mut self, row: usize, count: usize) {
         if count == 0 {
             self.rows.remove(&row);
@@ -26,7 +24,6 @@ impl Counts {
         }
     }
 
-    /// How many matches `row` has.
     pub(crate) fn of(&self, row: usize) -> usize {
         self.rows.get(&row).copied().unwrap_or(0)
     }
@@ -39,18 +36,17 @@ impl Counts {
         self.rows.keys().copied()
     }
 
-    /// The rows in `range` with matches.
     pub(crate) fn rows_in(&self, range: std::ops::Range<usize>) -> impl Iterator<Item = usize> + '_ {
         self.rows.range(range).map(|(row, _)| *row)
     }
 
-    /// Where `at` is among all the matches, counting from 0.
+    /// Counting from 0.
     pub(crate) fn place(&self, at: At) -> Option<usize> {
         let count = *self.rows.get(&at.row)?;
         (at.nth < count).then(|| self.rows.range(..at.row).map(|(_, count)| count).sum::<usize>() + at.nth)
     }
 
-    /// The match after `from`, or the first after the last, or the first if there's nowhere to go from.
+    /// Or the first after the last, or the first if there's nowhere to go from.
     pub(crate) fn next(&self, from: Option<At>) -> Option<At> {
         let Some(from) = from else { return self.first() };
         match self.rows.get(&from.row) {
@@ -61,7 +57,7 @@ impl Counts {
         }
     }
 
-    /// The match before `from`, or the last before the first, or the last if there's nowhere to go from.
+    /// Or the last before the first, or the last if there's nowhere to go from.
     pub(crate) fn previous(&self, from: Option<At>) -> Option<At> {
         let Some(from) = from else { return self.last() };
         match self.rows.get(&from.row) {
@@ -71,13 +67,13 @@ impl Counts {
         .or(self.last())
     }
 
-    /// The first match in `row` or after it, or the first of all if there's none from there.
+    /// Or the first of all if there's none from there.
     pub(crate) fn first_from(&self, row: usize) -> Option<At> {
         self.rows.range(row..).next().map(|(&row, _)| At { row, nth: 0 }).or(self.first())
     }
 
-    /// `at` once the rows' counts have changed: the same match if it's still there, the row's last if the row has
-    /// fewer now, and the next one on if the row has none.
+    /// The same match if it's still there, the row's last if the row has fewer now, and the next one on if the row has
+    /// none.
     pub(crate) fn kept(&self, at: At) -> Option<At> {
         match self.rows.get(&at.row) {
             Some(&count) => Some(At { row: at.row, nth: at.nth.min(count - 1) }),

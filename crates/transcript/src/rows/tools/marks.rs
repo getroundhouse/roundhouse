@@ -9,7 +9,6 @@ use std::rc::Rc;
 use crate::calls::diff;
 use crate::calls::lines::{Mark, NumberedLine, Section};
 
-/// How many diffs' marks are kept.
 const KEPT: usize = 128;
 
 thread_local! {
@@ -17,8 +16,7 @@ thread_local! {
     static KEPT_MARKS: RefCell<HashMap<u64, Rc<Vec<Section>>>> = RefCell::new(HashMap::new());
 }
 
-/// `sections` with the words that changed in them marked. Sections with nothing to compare, as a new file has, are
-/// given back as they are.
+/// Sections with nothing to compare, as a new file has, are given back as they are.
 pub(super) fn marked(sections: &Rc<Vec<Section>>) -> Rc<Vec<Section>> {
     let replaced = |section: &Section| {
         let has = |mark| section.iter().any(|line| line.mark == mark);
@@ -43,7 +41,6 @@ pub(super) fn marked(sections: &Rc<Vec<Section>>) -> Rc<Vec<Section>> {
     })
 }
 
-/// Whether `marked` is `sections` with its words marked.
 fn same_lines(marked: &[Section], sections: &[Section]) -> bool {
     marked.len() == sections.len()
         && marked.iter().zip(sections).all(|(a, b)| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b)))
@@ -58,7 +55,6 @@ mod tests {
     use super::*;
     use crate::calls::diff::from_text;
 
-    /// What's marked of the added line of a one-line change.
     fn marked_on_added(sections: &[Section]) -> Vec<&str> {
         let line = &sections[0][1];
         line.changed.iter().map(|range| &line.text[range.clone()]).collect()

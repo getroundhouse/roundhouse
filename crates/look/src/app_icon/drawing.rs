@@ -8,13 +8,10 @@ use gpui_kit::{
 };
 use pixels::{Layout, OnPixels};
 
-/// The two ways the icon can look. The app's own is `Working`.
+/// The app's own is `Working`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AppIconStyle {
-    /// The fan at rest, as the brand is drawn in an empty state.
     Idle,
-    /// The fan caught working, with the agent's white light partway across it, held still where a working mark has
-    /// it moving.
     Working,
 }
 
@@ -58,10 +55,8 @@ impl AppIconSize {
         }
     }
 
-    /// Each is tuned by eye at its size, with fewer rows as it shrinks so the dots stay big enough to see: the Dock
-    /// shrinks the 256 to under half. Only the biggest have the pixels for nine rows of fine dots. Below 128 the fan's
-    /// own shape would blur, so it's drawn on whole pixels instead, with the dots as far apart as keeps a pixel clear
-    /// around each.
+    /// Each is tuned by eye at its size, with fewer rows as it shrinks so the dots stay big enough to see. Below 128
+    /// the fan's own shape would blur, so it's drawn on whole pixels instead.
     pub(super) fn drawing(self) -> Drawing {
         match self {
             AppIconSize::Px16 => {
@@ -89,7 +84,6 @@ pub(super) enum Drawing {
     OnPixels(OnPixels),
 }
 
-/// How the biggest sizes draw the fan, which the phone's icon draws too.
 const LARGEST_ROWS: usize = 9;
 const LARGEST_FAN: f32 = 0.62;
 
@@ -99,14 +93,11 @@ const INSET: f32 = 100. / 1024.;
 const CORNER: f32 = 0.225;
 /// The tile's edge, as a share of the canvas.
 const EDGE: f32 = 0.003;
-/// How much a turntable's hub and ring show, against the dots.
 const TURNTABLE: f32 = 0.6;
-/// Where a working icon has the agent's white light, as a working mark draws it: just right of the middle on the inner
-/// row, with the outer row trailing as far behind as a mark's, whatever the rows.
+/// Along the inner row, just right of its middle.
 const SWEEP: f32 = 0.66;
 
-/// The icon in `style` at `size`, drawn for a Retina display, so it's half as many points wide as its drawing has
-/// pixels.
+/// Drawn for a Retina display, so it's half as many points wide as its drawing has pixels.
 pub fn app_icon(style: AppIconStyle, size: AppIconSize, cx: &App) -> impl IntoElement {
     let colors = colors(cx);
     let width = px(f32::from(size.pixels()) / 2.0);
@@ -116,9 +107,8 @@ pub fn app_icon(style: AppIconStyle, size: AppIconSize, cx: &App) -> impl IntoEl
         .h(width)
 }
 
-/// The iOS app's icon, at the 1024 pixels iOS draws every size from, so 512 points wide. iOS rounds an app's icon to
-/// its own shape and wants it opaque, so this is the working icon's tile filling the canvas, with no edge, and the fan
-/// as big against it as the 1024 drawing's is against its tile. iOS's corners are about macOS's, so it looks the same.
+/// At the 1024 pixels iOS draws every size from. iOS rounds an app's icon to its own shape and wants it opaque, so the
+/// tile fills the canvas, with no edge.
 pub fn phone_icon(cx: &App) -> impl IntoElement {
     let colors = colors(cx);
     canvas(|_, _, _| {}, move |bounds, (), window, _| paint_phone(bounds, &colors, window)).flex_none().size(px(512.))
@@ -129,8 +119,6 @@ fn colors(cx: &App) -> Colors {
     Colors { copper: app.brand, light: app.text, top: app.icon_tile_top, bottom: app.pane, edge: app.edge }
 }
 
-/// Copper is the theme's focus ring, as for the brand, the light is the mark's, and the tile fades down to the pane's
-/// colour.
 struct Colors {
     pub(super) copper: Hsla,
     pub(super) light: Hsla,
@@ -170,7 +158,6 @@ fn tile_fill(colors: &Colors) -> Background {
     linear_gradient(180., linear_color_stop(colors.top, 0.), linear_color_stop(colors.bottom, 1.))
 }
 
-/// In the middle of the tile, as a fan is in the middle of its box.
 #[expect(clippy::disallowed_methods, reason = "the app icon's own drawing, as the mark's")]
 fn scaled(
     bounds: Bounds<Pixels>,
@@ -191,7 +178,7 @@ fn scaled(
     fan.turntable().paint(window, fan.center, colors.copper.opacity(TURNTABLE));
 }
 
-/// Each dot is a square of whole pixels, which at this size is sharper than a circle's soft edge.
+/// Squares of whole pixels, which at this size are sharper than a circle's soft edge.
 #[expect(clippy::disallowed_methods, reason = "the app icon's own drawing, as the mark's")]
 fn on_pixels(bounds: Bounds<Pixels>, style: AppIconStyle, fan: &OnPixels, colors: &Colors, window: &mut Window) {
     let scale = window.scale_factor();
@@ -214,7 +201,6 @@ fn on_pixels(bounds: Bounds<Pixels>, style: AppIconStyle, fan: &OnPixels, colors
     fan::disc(window, at(layout.center), px(fan.hub / 2.0 / scale), turntable);
 }
 
-/// How much of the agent's light is on a dot `along` the fan in `row`, of `rows`, in an icon in `style`.
 fn light(style: AppIconStyle, along: f32, row: usize, rows: usize) -> f32 {
     match style {
         AppIconStyle::Idle => 0.0,

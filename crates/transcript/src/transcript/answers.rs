@@ -1,6 +1,3 @@
-//! Answering the agent: its questions and its requests to use a tool, asked in the composer's place by a
-//! `QuestionPanel`, and its plans, on their cards in the transcript.
-
 use client_core::Approval;
 use client_core::session_log::RecordedApprovals;
 use gpui_kit::{AppContext as _, Context, Entity, Focusable as _};
@@ -12,26 +9,23 @@ use protocol::model::{ApprovalId, Seq, Session, SubagentId};
 use super::{Model, Transcript, TranscriptEvent};
 use crate::questions::{AroundRequest, Asks, QuestionPanel};
 
-/// A request waiting to be asked in the composer's place.
 struct Waiting {
     seq: Seq,
     approval_id: ApprovalId,
     asks: Asks,
-    /// The subagent that asks.
     asked_by: Option<SubagentId>,
 }
 
-/// What a subagent that asks is called where its record doesn't say what it's for, or hasn't come.
+/// Where its record doesn't say what it's for, or hasn't come.
 const A_SUBAGENT: &str = "Subagent";
 
 impl Transcript {
-    /// What to ask in the composer's place, while a question or a tool's use waits on an answer.
     pub fn question(&self) -> Option<&Entity<QuestionPanel>> {
         self.asking.as_ref()
     }
 
-    /// Follows what the session's record says of the approvals its agent is waiting on. A plan's card whose approval
-    /// opens or closes with it changes height, and so may what's asked in the composer's place.
+    /// A plan's card whose approval opens or closes with it changes height, and so may what's asked in the composer's
+    /// place.
     pub(super) fn follow_approvals(&mut self, session: &Session, cx: &mut Context<Self>) {
         let recorded = RecordedApprovals::of(session);
         if self.model.borrow().approvals == recorded {
@@ -56,10 +50,8 @@ impl Transcript {
         self.follow_question(cx);
     }
 
-    /// Asks the oldest question or tool's use that's waiting, in place of whatever was asked before, and says how many
-    /// wait behind it. The transcript draws a question only once it's no longer waiting, so each row a question leaves
-    /// changes height. Several waiting at once are asked in turn. A plan isn't asked here: its card is in the
-    /// transcript, with the plan.
+    /// The transcript draws a question only once it's no longer waiting, so each row a question leaves changes height.
+    /// A plan isn't asked here: its card is in the transcript.
     pub(super) fn follow_question(&mut self, cx: &mut Context<Self>) {
         let waiting = self.waiting_to_be_asked();
         let answered: Vec<Seq> =
@@ -82,9 +74,8 @@ impl Transcript {
         self.tell_the_panel(cx);
     }
 
-    /// Tells the panel what's around its request: what the person calls the MCP server its tool is from, what the
-    /// subagent that asks is for, by its record, and how many more requests wait behind it. Each can change while the
-    /// request waits, as a server is added, renamed or removed, a record comes or another agent asks.
+    /// Each can change while the request waits, as a server is added, renamed or removed, a record comes or another
+    /// agent asks.
     pub(super) fn tell_the_panel(&self, cx: &mut Context<Self>) {
         let Some(panel) = &self.asking else { return };
         let around = {
@@ -98,7 +89,7 @@ impl Transcript {
         panel.update(cx, |panel, cx| panel.set_around(around, cx));
     }
 
-    /// The requests waiting that are asked in the composer's place, oldest first: every one but a plan.
+    /// Oldest first: every one but a plan.
     fn waiting_to_be_asked(&self) -> Vec<Waiting> {
         let m = self.model.borrow();
         self.log
@@ -113,7 +104,6 @@ impl Transcript {
             .collect()
     }
 
-    /// Approves the plan that waits under `approval_id`, or keeps planning, as `approve` says.
     pub(crate) fn answer_plan(&mut self, approval_id: ApprovalId, approve: bool, cx: &mut Context<Self>) {
         let decision = {
             let m = self.model.borrow();
@@ -152,8 +142,6 @@ impl Transcript {
 }
 
 impl Model {
-    /// What `subagent` is called, to say who asks: what it's for, or its kind, or `Subagent` where its record says
-    /// neither or hasn't come.
     pub(crate) fn subagent_called(&self, subagent: &SubagentId) -> String {
         self.subagents.called(subagent).unwrap_or_else(|| A_SUBAGENT.to_string())
     }

@@ -1,9 +1,3 @@
-//! Following the session's record: whether the agent is working on a turn and since when, what it's running in the
-//! background, and the wait it has open on the pull request, which the transcript's last row draws, and what the cache
-//! holds of the conversation, which the newest turn's line and card say. Also its subagents' records, which their calls
-//! are drawn from, and in the subagent tab, the one it shows, which says whether that one is at work, and what the hub
-//! says of the chat's agent.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,45 +15,38 @@ use crate::rows::Opens;
 use crate::task_lines;
 use crate::texts::Of;
 
-/// How often the time a turn has taken is drawn again while the agent works, for its tenths.
+/// For its tenths.
 const TICK: Duration = Duration::from_millis(100);
 
-/// What the agent is at, as the session's record says.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AtWork {
-    /// Working on a turn, which the transcript ends with the working line for. While the agent waits on someone, its
-    /// card says so instead.
+    /// Which the transcript ends with the working line for. While the agent waits on someone, its card says so instead.
     pub(crate) working: bool,
-    /// When the newest turn started, by the hub's clock. `None` until one has.
+    /// By the hub's clock. `None` until one has.
     pub(crate) turn_started_at_ms: Option<i64>,
-    /// What it's running in the background, in the order it started them, but for what's part of the work of a subagent
-    /// at work, which that subagent's tab shows. Its waits on the pull request are among them, and have no line, since
-    /// `wait` is the hub's own of the one it has open.
+    /// In the order it started them, but for what's part of the work of a subagent at work, which that subagent's tab
+    /// shows. Its waits on the pull request are among them, and have no line, since `wait` is the hub's own.
     pub(crate) background: Vec<AgentTask>,
-    /// The wait it has open on the pull request, as the hub keeps it, which the CLI's list of tasks only has a copy of,
-    /// which can still list one that has ended.
+    /// As the hub keeps it. The CLI's list of tasks only has a copy, which can still list one that has ended.
     pub(crate) waits: Vec<OpenWait>,
-    /// The event that ended the newest turn, whose line and card say how long the cache has left. 0 until one has.
+    /// 0 until one has.
     pub(crate) reply_seq: Seq,
-    /// Whether that turn failed and no turn has started since, so the agent is stopped short on it, and the request it
-    /// failed on can be tried again.
+    /// So the agent is stopped short on it, and the request it failed on can be tried again.
     pub(crate) failed: bool,
-    /// What the cache holds of the conversation while it can expire, once the newest turn has ended. While the agent
-    /// waits on the person mid-turn, the newest turn's line is an earlier turn's, and says nothing of it.
+    /// While the agent waits on the person mid-turn, the newest turn's line is an earlier turn's, and says nothing of
+    /// it.
     pub(crate) cache: Option<IdleCache>,
 }
 
-/// What the cache holds of the conversation while it can expire, as [`client_core::prompt_cache::idle_cache`] says.
+/// As [`client_core::prompt_cache::idle_cache`] says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct IdleCache {
     pub(crate) cache: PromptCache,
-    /// Whether it's worth telling the person of beyond the turn's card, as
-    /// [`client_core::prompt_cache::cache_worth_telling`] says.
+    /// As [`client_core::prompt_cache::cache_worth_telling`] says.
     pub(crate) worth_telling: bool,
 }
 
-/// A wait the agent has open, and what it last read of the pull requests it watches, as
-/// [`Snapshot::wait_read`] says.
+/// As [`Snapshot::wait_read`] says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OpenWait {
     pub(crate) wait: Wait,
@@ -67,7 +54,6 @@ pub(crate) struct OpenWait {
 }
 
 impl AtWork {
-    /// What `session`'s record says, as `records`, the copy it's from, reads it.
     pub(crate) fn of(records: &Snapshot, session: &Session) -> Self {
         let cache = records.conversation_cache(session);
         let open = |wait: &Wait| OpenWait { wait: wait.clone(), read: records.wait_read(wait) };
@@ -85,8 +71,7 @@ impl AtWork {
         }
     }
 
-    /// A subagent at work, for the subagent tab, which ends with the working line while it is, then what's part of its
-    /// work in the background, as `session`'s record says.
+    /// Ends with the working line while it is, then what's part of its work in the background.
     fn of_subagent(subagent: &Subagent, session: Option<&Session>) -> Self {
         AtWork {
             working: subagent.status == SubagentStatus::Working,
@@ -100,14 +85,13 @@ impl AtWork {
     }
 }
 
-/// What `session` has in the background that's part of `subagent`'s work, or of no subagent's, as the chat's own is.
+/// Or of no subagent's, as the chat's own is.
 fn part_of(subagent: Option<&SubagentId>, session: &Session) -> Vec<AgentTask> {
     session.background_tasks.iter().filter(|task| task.part_of.as_ref() == subagent).cloned().collect()
 }
 
 impl Transcript {
-    /// Takes what the hub says of the agent the chat runs, which a turn's card names, and what a run of its kind
-    /// claims, which rows are drawn by, and draws every row again if either changed, which only a new connection does.
+    /// Draws every row again if either changed, which only a new connection does.
     pub fn set_agent(&mut self, agent: Option<&AgentDescription>, cx: &mut Context<Self>) {
         let named = agent.map(|agent| SharedString::from(agent.name.clone()));
         let claims = agent.map(|agent| agent.capabilities.clone());
@@ -123,11 +107,8 @@ impl Transcript {
         }
     }
 
-    /// Takes what the client holds now of the chat's records, its session's, its subagents', its proposals' and how its
-    /// replies read out loud ended, of the hub's tool servers, and what the hub says of the issues and pull requests its
-    /// chips name. Each is taken only if it changed, so a client can call this whenever its records do. The client has
-    /// all but the session's and the hub's only while it follows the chat's. The subagent tab's transcript takes
-    /// whether it's at work from its subagent's record, not the chat's, and what that has in the background from the
+    /// Each is taken only if it changed, so a client can call this whenever its records do. The subagent tab's
+    /// transcript takes whether it's at work from its subagent's record, and what that has in the background from the
     /// chat's.
     pub fn records_changed(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
         self.caught_up_again(cx);
@@ -146,8 +127,7 @@ impl Transcript {
         self.references.records_changed(records, cx);
     }
 
-    /// Takes what the person calls each of the hub's tool servers, and draws every row again if that changed, which only
-    /// adding, renaming or removing one does, and the agent saying which it has.
+    /// Which only adding, renaming or removing one does, and the agent saying which it has.
     fn set_tool_servers(&mut self, names: &ToolServerNames, cx: &mut Context<Self>) {
         if self.model.borrow().tool_servers == *names {
             return;
@@ -159,7 +139,6 @@ impl Transcript {
         cx.notify();
     }
 
-    /// Follows the session's record, as `records`, the copy it's from, reads it.
     pub fn set_session(&mut self, records: &Snapshot, session: &Session, cx: &mut Context<Self>) {
         // What the run claims, which rows are drawn by, changes as a run starts.
         if self.model.borrow().claims != session.agent_capabilities {
@@ -193,22 +172,21 @@ impl Transcript {
         cx.notify();
     }
 
-    /// Measures the last row again, which draws the chat's end.
+    /// Which draws the chat's end.
     pub(super) fn redraw_end(&self) {
         let rows = self.list.row_count();
         self.list.out_of_date(rows.saturating_sub(1)..rows);
     }
 
-    /// Draws the end of the turn `reply` again, for what it says of the cache. Not loaded, so not drawn either.
+    /// Not loaded, so not drawn either.
     fn redraw_reply(&self, reply: Seq) {
         if let Some(row) = self.log.row_of(reply) {
             self.list.out_of_date(row..row + 1);
         }
     }
 
-    /// Works out again which failed request's card offers Retry, and measures again the card that gains it and the one
-    /// that loses it, since Retry makes a card taller. The record, the events and what's sent each change it, and the
-    /// first two arrive apart in either order, so it's followed as each changes rather than as a card is drawn.
+    /// Retry makes a card taller. The record, the events and what's sent each change it, and the first two arrive apart
+    /// in either order, so it's followed as each changes rather than as a card is drawn.
     pub(super) fn follow_retry(&self) {
         let now = crate::rows::retry_at(&self.log, &self.model.borrow().at_work);
         let before = std::mem::replace(&mut self.model.borrow_mut().retry_at, now);
@@ -221,7 +199,7 @@ impl Transcript {
         }
     }
 
-    /// Asks for the work of the subagent `opens` names in the subagent tab, named `title` until its record comes.
+    /// Named `title` until its record comes.
     pub(crate) fn open_subagent(&self, opens: &Opens, title: String, cx: &mut Context<Self>) {
         let subagent = match opens {
             Opens::Subagent(subagent) => subagent.clone(),
@@ -230,8 +208,7 @@ impl Transcript {
         cx.emit(TranscriptEvent::OpenSubagent { subagent, title });
     }
 
-    /// Follows the records of the session's subagents, as client-core's snapshot shares them, and measures again each
-    /// row that draws one that changed. A copy that's shared already is the one held.
+    /// A copy that's shared already is the one held.
     fn set_subagents(&mut self, subagents: &[Arc<Subagent>], cx: &mut Context<Self>) {
         let (rows, shown) = {
             let mut m = self.model.borrow_mut();
@@ -281,8 +258,6 @@ impl Transcript {
         cx.notify();
     }
 
-    /// In the subagent tab, follows whether its subagent is at work, as that one's record says, and what it has in the
-    /// background, as `session`'s does.
     fn follow_the_subagent(&mut self, session: Option<&Session>, cx: &mut Context<Self>) {
         {
             let mut m = self.model.borrow_mut();
@@ -302,9 +277,8 @@ impl Transcript {
     }
 }
 
-/// Draws again what says how long something has taken or has left, as that changes. While the agent works, that's the
-/// time so far, every [`TICK`]. A moving mark draws it on every frame anyway, and this keeps the time going when Reduce
-/// Motion holds the mark still. Otherwise it's how long the cache has left, as each minute goes, until it has expired.
+/// While the agent works, that's the time so far, every [`TICK`], which keeps the time going when Reduce Motion holds
+/// the mark still. Otherwise it's how long the cache has left, as each minute goes.
 pub(super) fn tick(at_work: &AtWork, cx: &mut Context<Transcript>) -> Option<Task<()>> {
     if at_work.working {
         return Some(cx.spawn(async move |this, cx| {

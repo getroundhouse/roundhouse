@@ -3,10 +3,9 @@ use similar::{Algorithm, DiffOp, DiffTag, capture_diff_slices};
 use split::Split;
 use std::ops::Range;
 
-/// What's marked on each of a run's lines, as byte ranges of its text, in order.
+/// As byte ranges of its text, in order.
 type Marked = Vec<Vec<Range<usize>>>;
 
-/// How a line of a diff changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineChange {
     Same,
@@ -14,9 +13,8 @@ pub enum LineChange {
     Added,
 }
 
-/// The words that changed within each of `lines`, a diff's lines in order, as byte ranges of its text, in order. Each
-/// run of removed lines is compared with the run of added lines straight after it, which took its place, so a line
-/// that's the same on both sides, or in a run with none to compare with, has none.
+/// Each run of removed lines is compared with the run of added lines straight after it, which took its place, so a line
+/// in a run with none to compare with has none.
 pub fn word_changes(lines: &[(LineChange, &str)]) -> Vec<Vec<Range<usize>>> {
     let mut marks = vec![Vec::new(); lines.len()];
     let mut at = 0;
@@ -38,9 +36,8 @@ fn texts<'a>(lines: &[(LineChange, &'a str)]) -> Vec<&'a str> {
     lines.iter().map(|(_, text)| *text).collect()
 }
 
-/// What changed within `removed`, a run of removed lines, and `added`, the run of added lines that took its place,
-/// line by line. Nothing is marked when either is empty or too long to compare, or when they have nothing in common
-/// but space, since then every word changed.
+/// Nothing is marked when either is empty or too long to compare, or when they have nothing in common but space, since
+/// then every word changed.
 pub(super) fn compared(removed: &[&str], added: &[&str]) -> (Marked, Marked) {
     let mut marks = (vec![Vec::new(); removed.len()], vec![Vec::new(); added.len()]);
     let Some(Diff { old, new, stretches, .. }) = diff(removed, added) else { return marks };
@@ -59,8 +56,6 @@ pub(super) fn compared(removed: &[&str], added: &[&str]) -> (Marked, Marked) {
     marks
 }
 
-/// A stretch of two texts, one line each, as [`word_stretches`] cuts them: one they share, or one where what was
-/// changed, by its bytes in each, either of which may be none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WordStretch {
     pub diffed: Diffed,
@@ -68,10 +63,7 @@ pub struct WordStretch {
     pub new: Range<usize>,
 }
 
-/// How `old` became `new`, each one line, stretch by stretch, in order: those the two share, and between them each
-/// where what was changed, as [`word_changes`] compares them, so a stretch changed holds what it would mark and the
-/// space around it. Together they cover both. `None` when it would mark nothing, such as when the two share nothing
-/// but space, since then every word changed.
+/// A changed stretch holds what it would mark and the space around it. `None` when it would mark nothing.
 pub fn word_stretches(old: &str, new: &str) -> Option<Vec<WordStretch>> {
     let diff = diff(&[old], &[new])?;
     let bytes =
@@ -86,8 +78,7 @@ pub fn word_stretches(old: &str, new: &str) -> Option<Vec<WordStretch>> {
     Some(shared.into_iter().chain(stretches).collect())
 }
 
-/// Two runs of lines cut into words, and the stretches the diff of their words keeps and changes, after the words
-/// every line starts with, `start` bytes.
+/// After the words every line starts with, `start` bytes.
 struct Diff<'a> {
     old: Split<'a>,
     new: Split<'a>,
@@ -95,8 +86,6 @@ struct Diff<'a> {
     start: usize,
 }
 
-/// `removed` and `added` diffed, or `None` when nothing in them would be marked: when either is empty or too long to
-/// compare, or when they have nothing in common but space.
 fn diff<'a>(removed: &[&'a str], added: &[&'a str]) -> Option<Diff<'a>> {
     if removed.is_empty() || added.is_empty() {
         return None;
@@ -111,23 +100,20 @@ fn diff<'a>(removed: &[&'a str], added: &[&'a str]) -> Option<Diff<'a>> {
     shares.then_some(Diff { old, new, stretches, start })
 }
 
-/// Whether the diff kept or changed a stretch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Diffed {
     Kept,
     Changed,
 }
 
-/// A stretch of a run's words that the diff kept on both sides, or changed, by which words it covers on each side.
 struct Stretch {
     pub(super) diffed: Diffed,
     pub(super) old: Range<usize>,
     pub(super) new: Range<usize>,
 }
 
-/// The diff's stretches, with what it removed and added between two kept stretches as one changed stretch. Where each
-/// starts is counted from the lengths, since similar can give the wrong place on the empty side of what it removes or
-/// adds: `["b", "a"]` into `["a", "a"]` adds at old word 1 rather than 2.
+/// Where each starts is counted from the lengths, since similar can give the wrong place on the empty side of what it
+/// removes or adds: `["b", "a"]` into `["a", "a"]` adds at old word 1 rather than 2.
 fn stretches(ops: &[DiffOp]) -> Vec<Stretch> {
     let mut stretches: Vec<Stretch> = Vec::new();
     let (mut old_at, mut new_at) = (0, 0);
@@ -146,10 +132,9 @@ fn stretches(ops: &[DiffOp]) -> Vec<Stretch> {
     stretches
 }
 
-/// `stretches`, with each kept one that weighs no more than what changed on either side of it changed too, as
-/// diff-match-patch's semantic cleanup does. Otherwise a word two texts share by chance, such as `the` between two
-/// rewritten clauses, breaks what changed into pieces. What's still kept is what the change didn't touch. Weight is
-/// in characters other than space, so a tab weighs what the spaces it's drawn as do.
+/// Each kept one that weighs no more than what changed on either side of it changes too, as diff-match-patch's semantic
+/// cleanup does, or a word two texts share by chance, such as `the`, breaks what changed into pieces. Weight is in
+/// characters other than space, so a tab weighs what the spaces it's drawn as do.
 fn cleaned(mut stretches: Vec<Stretch>, old: &Split, new: &Split) -> Vec<Stretch> {
     let changed = |stretch: &Stretch| old.weight(&stretch.old).max(new.weight(&stretch.new));
     let mut i = 1;
@@ -169,9 +154,8 @@ fn cleaned(mut stretches: Vec<Stretch>, old: &Split, new: &Split) -> Vec<Stretch
     stretches
 }
 
-/// Which lines on each side start with a word kept at the start of a line on the other side, which are the only lines
-/// whose indentation is marked when it changed. A line whose first word went to the middle of one, as when lines are
-/// joined, only lost a line break.
+/// The only lines whose indentation is marked when it changed. A line whose first word went to the middle of one, as
+/// when lines are joined, only lost a line break.
 fn realigned(stretches: &[Stretch], old: &Split, new: &Split) -> (Vec<bool>, Vec<bool>) {
     let (mut old_lines, mut new_lines) = (vec![false; old.lines()], vec![false; new.lines()]);
     for stretch in stretches.iter().filter(|stretch| stretch.diffed == Diffed::Kept) {
@@ -184,10 +168,8 @@ fn realigned(stretches: &[Stretch], old: &Split, new: &Split) -> (Vec<bool>, Vec
     (old_lines, new_lines)
 }
 
-/// How many bytes every line starts with that are its indentation and comment marks, such as `    // `, which are
-/// left out of what's compared, since they'd match across lines, and a run with fewer lines would mark one line's.
-/// Only what isn't part of a word counts, so a word is never cut. A line that's no more than the start, such as an
-/// empty comment line or an empty line, doesn't shorten it.
+/// Left out of what's compared, since they'd match across lines, and a run with fewer lines would mark one line's. Only
+/// what isn't part of a word counts, so a word is never cut.
 pub(super) fn shared_start(lines: &[&str]) -> usize {
     let Some(first) = lines.iter().find(|line| line.contains(split::in_a_word)) else { return 0 };
     let marks = first.len() - first.trim_start_matches(|c: char| !split::in_a_word(c)).len();
@@ -197,10 +179,8 @@ pub(super) fn shared_start(lines: &[&str]) -> usize {
     })
 }
 
-/// `ranges` of `text`, made easier to read: marks with only space between them are joined, and each is trimmed of
-/// space at its ends. A mark of nothing but space is kept only as indentation that changed, on a line `realigned`
-/// says starts on both sides, or as space at the end of the line. Between words, it's where one run broke a line and
-/// the other didn't.
+/// A mark of nothing but space is kept only as indentation that changed, on a line `realigned` says starts on both
+/// sides, or as space at the end of the line.
 fn tidied(text: &str, ranges: Vec<Range<usize>>, realigned: bool) -> Vec<Range<usize>> {
     let mut joined: Vec<Range<usize>> = Vec::new();
     for range in ranges {

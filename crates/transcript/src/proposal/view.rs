@@ -23,48 +23,39 @@ use crate::texts::{Of, TextAt, Texts};
 use client_core::records::Snapshot;
 use client_core::{Hub, RecordsFeed};
 
-/// What a proposal's line in the chat starts with, and its tab: a way that splits in two, for the options it offers.
+/// A way that splits in two, for the options it offers.
 pub const ICON: gpui_kit::assets::IconName = gpui_kit::assets::IconName::Split;
-/// How wide the outline is, which is as wide as an option's label needs to be read at a glance.
+/// As wide as an option's label needs to be read at a glance.
 const OUTLINE_WIDTH: f32 = 220.;
 
-/// How much further in a part under its question is set than the question, so it reads as the question's.
+/// So it reads as the question's.
 const UNDER: look::Space = look::Space::Medium;
-/// How wide the page's column is at most, as the chat's is, so its lines are as easy to read.
+/// As the chat's is, so its lines are as easy to read.
 pub(super) const COLUMN: f32 = 848.;
 
-/// One proposal's page, which the app shows in its tab.
 pub struct ProposalView {
-    /// The record whose newest revision the page shows.
     pub(super) proposal: Arc<Proposal>,
-    /// The record as the hub has it now, while the page stays on a revision the agent has since replaced, as `held`
-    /// says.
+    /// While the page stays on a revision the agent has since replaced.
     pub(super) newest: Option<Arc<Proposal>>,
     pub(super) answering: Answering,
     texts: Texts,
-    /// The images what the agent wrote points to, which the hub kept with each revision, and the page is drawn again
-    /// as each comes.
+    /// The page is drawn again as each comes.
     linked: LinkedImages<()>,
-    /// The issues and pull requests what the agent wrote links to, which a chip names by its number alone in the
-    /// proposal's workspace's repository.
+    /// A chip names one by its number alone in the proposal's workspace's repository.
     references: References<()>,
-    /// What answers are sent to the hub through.
     pub(super) hub: Hub,
     pub(super) selection: Selection,
-    /// The selection's, which a press on the page's text takes, so a copy and a select all come to it.
+    /// Which a press on the page's text takes, so a copy and a select all come to it.
     focus: FocusHandle,
     scroll: ScrollHandle,
-    /// Where each part's first text is among the page's, as it was last drawn, for the keys that move the end of
-    /// what's selected to a part's start.
+    /// As it was last drawn, for the keys that move the end of what's selected to a part's start.
     starts: Vec<usize>,
-    /// The tab's in front, in a workspace that's showing, so the person may be reading it: the note can be dictated
-    /// into, and a revision the agent writes doesn't take the page.
+    /// The tab's in front, in a workspace that's showing, so the person may be reading it.
     pub(super) in_sight: bool,
     pub(super) dictation_hints: Option<DictationHints>,
 }
 
 impl ProposalView {
-    /// Shows `proposal`, reading the images it points to from `hub`, and sending its answer there.
     pub fn new(proposal: Arc<Proposal>, hub: Hub, cx: &mut Context<Self>) -> Self {
         let this = cx.weak_entity();
         // A long text parsed on another thread is drawn once it's in.
@@ -107,40 +98,32 @@ impl ProposalView {
         }
     }
 
-    /// Reads which workspace a pull request the page names is in, and what the hub says of it, from `records` from now
-    /// on.
     pub fn follow_records(&self, records: RecordsFeed) {
         self.references.follow_records(records);
     }
 
-    /// Takes what the client holds now of what the hub says of the issues and pull requests the page's chips name,
-    /// drawing again those it changed, and asks again for the images it couldn't read, once a new connection has caught
-    /// up. A client calls this whenever its records change, which they do once a new connection has caught up.
+    /// A client calls this whenever its records change, which they do once a new connection has caught up.
     pub fn records_changed(&self, records: &Snapshot, cx: &mut App) {
         self.linked.caught_up_again(cx);
         self.references.records_changed(records, cx);
     }
 
-    /// The record whose newest revision the page shows, which isn't the hub's newest while that's held back.
+    /// Which isn't the hub's newest while that's held back.
     pub fn proposal(&self) -> &Arc<Proposal> {
         &self.proposal
     }
 
-    /// Scrolls the page back to its top, where another revision starts with what changed.
     pub(super) fn scroll_to_top(&self) {
         self.scroll.set_offset(point(px(0.), px(0.)));
     }
 
-    /// Scrolls the page to the top of its `part`, as pressing it in the outline and a step do. What was being brought
-    /// into view gives way, as it does to the keys that scroll a page, rather than scroll back to it after.
+    /// What was being brought into view gives way, rather than scroll back to it after.
     fn go_to_part(&self, part: usize, cx: &mut Context<Self>) {
         self.selection.reveal().done();
         self.scroll.scroll_to_top_of_item(part);
         cx.notify();
     }
 
-    /// The outline: each part, set in under its question when there are several, and the one at the top of the page
-    /// marked. Pressing one scrolls the page to it.
     fn outline(&self, parts: &[Part], cx: &mut Context<Self>) -> AnyElement {
         let colors = look::colors(cx);
         let at_top = self.scroll.top_item();
@@ -171,7 +154,7 @@ impl ProposalView {
             .into_any_element()
     }
 
-    /// The page, which scrolls, with each part a child of what scrolls, so the outline finds it by its place.
+    /// Each part is a child of what scrolls, so the outline finds it by its place.
     fn page(&self, parts: Vec<Part>, area: ElementId, cx: &App) -> AnyElement {
         let column = |part: Part| {
             div()
@@ -205,8 +188,6 @@ impl ProposalView {
 }
 
 impl Steps for ProposalView {
-    /// Steps the page `way` to the part of its outline before the top or after it, with that at the top, as pressing
-    /// that part in the outline does. Each part is a child of what scrolls.
     fn step(&mut self, way: Way, cx: &mut Context<Self>) {
         // Where the top part's top is, from the page's, which is above it once the page is scrolled into it.
         let (top, starts) = self.scroll.logical_scroll_top();
@@ -215,7 +196,6 @@ impl Steps for ProposalView {
         }
     }
 
-    /// Moves the end of what's selected `way` to the start of a part of the outline.
     fn select_step(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
         // Every text on the page is placed by where it's drawn among them, so a part's start is its first text's.
         let Some((end, within)) = self.selection.far_end() else { return };
@@ -259,7 +239,6 @@ impl Render for ProposalView {
         let outline = (look::Reach::now() == look::Reach::Desk).then(|| self.outline(&parts, cx));
         let page = self.page(parts, area, cx);
         let foot = self.foot(window, cx);
-        // Across the top of the page, as a banner is across a pane.
         let banner = self.banner(cx);
         let beside = v_flex().flex_1().min_w_0().h_full().children(banner).child(page).children(foot);
         let page = div().flex().size_full().min_h_0().children(outline).child(beside);

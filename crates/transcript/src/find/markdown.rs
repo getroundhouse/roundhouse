@@ -1,14 +1,11 @@
-//! How many times the needle is in Markdown, as the chat shows it: in the text the kit renders of it, so `**parser** is` holds
-//! `parser is`, and a link's address holds nothing, so a link to an issue or a pull request is its words, such as
-//! `#12`, though it's drawn as a chip, whose words `crate::texts` has as the kit draws them. That's read leaf by leaf, from the kit's own parse as
-//! `crate::texts` keys it, so a match never runs from one leaf into the next. Counting parses a text again rather than
-//! asking `crate::texts` for it, since it runs on another thread too.
+//! In the text the kit renders, so `**parser** is` holds `parser is`, read leaf by leaf, so a match never runs from one
+//! leaf into the next. Counting parses a text again rather than asking `crate::texts` for it, since it runs on another
+//! thread too.
 
 use protocol::find::Needle;
 
 use crate::texts::leaves;
 
-/// How many matches `source` shows, rendered.
 pub(crate) fn count(needle: &Needle, source: &str) -> usize {
     if !needle.may_be_in_markdown(source) {
         return 0;

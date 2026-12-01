@@ -1,8 +1,5 @@
-//! The chat's images that a click opens over the window, for a closer look at one drawn small, or fitted to its
-//! column or its line: one a prompt carried, one a tool sent back, or one the agent's text points to. What draws one
-//! is [`opening`], and one drawn whole in the chat is [`whole`]. Opened, it's in a plain dialog, as big as it is, up
-//! to what fits in the window at its own shape, so the chat doesn't move under it however far from the bottom its row
-//! is. Escape or a click closes it, on the image or around it.
+//! Opened, an image is in a plain dialog, as big as it is up to what fits in the window, so the chat doesn't move under
+//! it however far from the bottom its row is.
 
 use gpui_kit::component::{TITLE_BAR_HEIGHT, h_flex, window_paddings};
 use gpui_kit::{
@@ -12,15 +9,13 @@ use gpui_kit::{
 };
 use look::{Hand as _, Shaped as _, fit, pixels};
 
-/// `frame`, for an image that a click on it opens over the window, with the hand over it. `covers` is the image's
-/// pixels, turned as its orientation says. What it draws the image at, and the image, are the caller's.
+/// `covers` is the image's pixels, turned as its orientation says. What it draws the image at is the caller's.
 pub(crate) fn opening(frame: Stateful<Div>, image: impl Into<ImageSource>, covers: (u32, u32)) -> Stateful<Div> {
     let image = image.into();
     frame.hand().on_click(move |_: &ClickEvent, window, cx| open(image.clone(), covers, window, cx))
 }
 
-/// `image`, which `covers` this many pixels, whole in `frame`, in the chat: as wide as it is, up to what it's in, at
-/// its own shape, and [`opening`], so one made smaller to fit is as big as it is opened, if the window has room.
+/// So one made smaller to fit is as big as it is opened, if the window has room.
 pub(crate) fn whole(frame: Stateful<Div>, image: impl Into<ImageSource>, covers: (u32, u32)) -> AnyElement {
     let image = image.into();
     let (width, height) = (pixels(covers.0), pixels(covers.1));
@@ -35,8 +30,7 @@ pub(crate) fn whole(frame: Stateful<Div>, image: impl Into<ImageSource>, covers:
     h_flex().w_full().child(shown).into_any_element()
 }
 
-/// `image`, to draw. It's known by a name, which is what GPUI keeps an animated one's place by from one frame to the
-/// next, so a GIF moves.
+/// Known by a name, which is what GPUI keeps an animated one's place by from one frame to the next, so a GIF moves.
 pub(crate) fn picture(image: impl Into<ImageSource>) -> Stateful<Img> {
     img(image).id("image")
 }
@@ -65,8 +59,8 @@ fn open(image: ImageSource, covers: (u32, u32), window: &mut Window, cx: &mut Ap
     });
 }
 
-/// The room in the window for an opened image: all of it but the window's own frame, where it draws one, and as much
-/// around it as the strip along the top that the kit's dialogs leave to the window's buttons and to dragging it.
+/// All of the window but its own frame, and the strip along the top that the kit's dialogs leave to the window's
+/// buttons and to dragging it.
 pub(crate) fn room(window: &Window) -> Size<Pixels> {
     let frame = window_paddings(window);
     let clear = TITLE_BAR_HEIGHT * 2.;
@@ -74,7 +68,6 @@ pub(crate) fn room(window: &Window) -> Size<Pixels> {
     size(viewport.width - frame.left - frame.right - clear, viewport.height - frame.top - frame.bottom - clear)
 }
 
-/// How big an image `covers` pixels is drawn, inside its edge, to fit in `room`.
 pub(crate) fn fitted((width, height): (u32, u32), room: Size<Pixels>) -> Size<Pixels> {
     let scale = fit((width, height), room);
     size(px(pixels(width) * scale), px(pixels(height) * scale))

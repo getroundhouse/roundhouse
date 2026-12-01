@@ -6,37 +6,33 @@ use crate::named::named;
 use crate::work::Work;
 
 named! {
-    /// Where an issue stands on GitHub, which its chip's mark shows, as GitHub draws it, in the colour of the pull
-    /// request's state it's most like.
+    /// Where an issue stands on GitHub, in the colour of the pull request's state it's most like.
     IssueState {
-        /// Open: a dot in a circle, in an open pull request's green.
+        /// Open.
         Open,
-        /// Closed as done: a tick in a circle, in a merged pull request's purple, as GitHub draws it.
+        /// Closed as done.
         Done,
-        /// Closed as not planned, or as a duplicate: a slashed circle, in a draft's grey.
+        /// Closed as not planned, or as a duplicate.
         NotPlanned,
     }
 }
 
 named! {
-    /// Where a pull request stands on GitHub, which its chip's mark shows, as GitHub draws it, in the colour the
-    /// sidebar's fan gives it.
+    /// Where a pull request stands on GitHub, in the colour the sidebar's fan gives it.
     PullRequestState {
-        /// Open, ready or not: its branch's mark, in green.
+        /// Open, ready or not.
         Open,
-        /// A draft: a dotted branch, in grey.
+        /// A draft.
         Draft,
-        /// In the merge queue: its branch's mark, as it's still open, in the queue's yellow, as the bar is.
+        /// In the merge queue.
         Queued,
-        /// Merged: the merge's mark, in purple.
+        /// Merged.
         Merged,
-        /// Closed without merging: a struck branch, in red.
+        /// Closed without merging.
         Closed,
     }
 }
 
-/// Where an issue or a pull request stands, which [`crate::Chip::state`] takes: an issue's state for an issue's
-/// chip, and a pull request's for a pull request's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GithubState {
     Issue(IssueState),
@@ -44,7 +40,6 @@ pub enum GithubState {
 }
 
 impl IssueState {
-    /// The icon its chip's mark is, which a card's heading about it starts with too.
     pub const fn icon(self) -> IconName {
         match self {
             IssueState::Open => IconName::CircleDot,
@@ -53,7 +48,6 @@ impl IssueState {
         }
     }
 
-    /// The pull request's state whose colour it takes.
     const fn colored_as(self) -> PullRequestState {
         match self {
             IssueState::Open => PullRequestState::Open,
@@ -62,12 +56,10 @@ impl IssueState {
         }
     }
 
-    /// Its colour, which its chip's mark and the word for it on a card share.
     pub fn color(self, cx: &App) -> Hsla {
         self.colored_as().color(cx)
     }
 
-    /// How the spec's table writes it: its name, its mark, and the pull request's state whose colour it takes.
     #[cfg(any(test, feature = "testing"))]
     pub fn written(self) -> [String; 3] {
         [format!("{self:?}"), format!("{:?}", self.icon()), format!("{:?}", self.colored_as())]
@@ -75,7 +67,6 @@ impl IssueState {
 }
 
 impl PullRequestState {
-    /// The icon its chip's mark is, which a card's heading about it starts with too.
     pub const fn icon(self) -> IconName {
         match self {
             PullRequestState::Open | PullRequestState::Queued => IconName::GitPullRequest,
@@ -85,7 +76,6 @@ impl PullRequestState {
         }
     }
 
-    /// The pull request's work, as the sidebar's fan colours it.
     const fn work(self) -> Work {
         match self {
             PullRequestState::Open => Work::Open,
@@ -96,12 +86,10 @@ impl PullRequestState {
         }
     }
 
-    /// Its colour, the sidebar's fan's for it, which its chip's mark and the word for it on a card share.
     pub fn color(self, cx: &App) -> Hsla {
         self.work().fan(colors(cx))
     }
 
-    /// How the spec's table writes it: its name, its mark, and the work whose colour it takes.
     #[cfg(any(test, feature = "testing"))]
     pub fn written(self) -> [String; 3] {
         [format!("{self:?}"), format!("{:?}", self.icon()), format!("{:?}", self.work())]
@@ -109,7 +97,6 @@ impl PullRequestState {
 }
 
 impl GithubState {
-    /// The icon its chip's mark is.
     pub const fn icon(self) -> IconName {
         match self {
             GithubState::Issue(state) => state.icon(),
@@ -117,7 +104,6 @@ impl GithubState {
         }
     }
 
-    /// Its colour.
     pub fn color(self, cx: &App) -> Hsla {
         match self {
             GithubState::Issue(state) => state.color(cx),

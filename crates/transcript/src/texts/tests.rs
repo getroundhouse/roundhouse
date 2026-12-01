@@ -10,7 +10,6 @@ fn at(seq: u64) -> TextAt {
     TextAt::only(Seq::new(seq), 0)
 }
 
-/// A reply, for a log whose row is loaded.
 fn words() -> EventBody {
     let blocks = vec![ContentBlock::Text { text: "words".into(), images: Vec::new() }];
     EventBody::Assistant { message_id: None, subagent: None, model: None, blocks, first_index: None }
@@ -54,8 +53,6 @@ fn the_subagent_tab_s_head_and_foot_are_kept_whatever_the_log_lets_go_of() {
     assert!(texts.keeps(&TextKey::of(head)) && texts.keeps(&TextKey::of(foot)));
 }
 
-/// Draws each of `names` as the next text the `block`th block of the event at 1 nests, in one drawing of its row, in
-/// a frame of its own.
 fn nests(texts: &Texts, selection: &Selection, block: usize, names: &[&'static str]) {
     texts.new_frame();
     texts.drawing(Of::Event(Seq::new(1)), || {
@@ -78,8 +75,7 @@ fn nested(block: usize, n: usize) -> TextAt {
     TextAt { of: Of::Event(Seq::new(1)), block, among: Among::Nested(n) }
 }
 
-/// A nested text is placed after those its block has drawn so far in this drawing of the row, block by block, and from
-/// the first again each time the row is drawn.
+/// Block by block, and from the first again each time the row is drawn.
 #[gpui_kit::test]
 fn a_nested_text_is_placed_after_those_its_block_has_drawn_so_far(cx: &mut TestAppContext) {
     let texts = Texts::alone();
@@ -104,8 +100,8 @@ fn a_nested_text_is_placed_after_those_its_block_has_drawn_so_far(cx: &mut TestA
     assert_eq!(again, [nested(2, 0), nested(2, 1)].map(Some), "and from the first again each time the row is drawn");
 }
 
-/// A nested text's place is its turn among those drawn, so one that's no longer drawn has none, rather than staying
-/// hidden at a place after one that came after it, where a selection ending in it would take in the other.
+/// Rather than staying hidden at a place after one that came after it, where a selection ending in it would take in the
+/// other.
 #[gpui_kit::test]
 fn a_nested_text_that_is_no_longer_drawn_has_no_place(cx: &mut TestAppContext) {
     let texts = Texts::alone();

@@ -1,6 +1,3 @@
-//! When the app's hover card shows and goes, by the pointer and the keyboard's focus, and while something opened from
-//! it holds it open.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -15,9 +12,8 @@ use super::{HoldOpen, HoverCard};
 pub(super) const OPENS: Duration = Duration::from_millis(100);
 pub(super) const CLOSES: Duration = Duration::from_millis(50);
 
-/// A 20 px square 200 px in from the window's corner, so the pointer can be off it on every side, with a card over it
-/// that holds a 10 px square. It keeps the card's hold, as a menu opened from the card would. Its card shows on the
-/// keyboard's focus too when it `focuses`.
+/// 200 px in from the window's corner, so the pointer can be off it on every side. It keeps the card's hold, as a menu
+/// opened from the card would.
 struct Harness {
     hold: Rc<RefCell<Option<HoldOpen>>>,
     changes: Rc<RefCell<Vec<bool>>>,
@@ -40,7 +36,6 @@ impl Render for Harness {
     }
 }
 
-/// What holds a card open in these tests, as a menu does, until it's dismissed or dropped.
 struct Menu;
 
 impl EventEmitter<DismissEvent> for Menu {}
@@ -68,15 +63,13 @@ fn harness_that(
     (cx, hold, changes)
 }
 
-/// Moves the keyboard's focus on to the next of Tab's stops, as a press of Tab does, after a key, which tells the
-/// window the keyboard is in use.
+/// After a key, which tells the window the keyboard is in use.
 pub(super) fn tab(cx: &mut VisualTestContext) {
     cx.simulate_keystrokes("a");
     cx.update(Window::focus_next);
     settle(cx, Duration::ZERO);
 }
 
-/// Lets `after` go by, and draws what that left.
 pub(super) fn settle(cx: &mut VisualTestContext, after: Duration) {
     cx.executor().advance_clock(after);
     cx.run_until_parked();
@@ -86,7 +79,6 @@ pub(super) fn settle(cx: &mut VisualTestContext, after: Duration) {
     });
 }
 
-/// Moves the pointer to `(x, y)`, then lets `after` go by.
 pub(super) fn move_to(cx: &mut VisualTestContext, x: f32, y: f32, after: Duration) {
     cx.simulate_mouse_move(point(px(x), px(y)), None, Modifiers::default());
     settle(cx, after);
@@ -96,7 +88,6 @@ pub(super) fn showing(cx: &mut VisualTestContext) -> bool {
     cx.debug_bounds("card").is_some()
 }
 
-/// Opens the card, and holds it open with a menu of its own.
 fn held_open(cx: &mut VisualTestContext, hold: &Kept<Option<HoldOpen>>) -> Entity<Menu> {
     move_to(cx, 210., 210., OPENS);
     let hold = hold.borrow().clone().expect("the card was drawn, with its hold");
@@ -262,7 +253,6 @@ fn a_card_whose_trigger_a_click_focused_shows_and_goes_by_the_pointer(cx: &mut T
     assert!(!showing(cx), "gone with the pointer, though the focus stayed");
 }
 
-/// A 20 px square with a card under it that flips to fit, in the top or the bottom of the window as `low` says.
 struct Placed {
     low: bool,
 }
@@ -279,7 +269,6 @@ impl Render for Placed {
     }
 }
 
-/// Whether the card over a square, in the top or the bottom of the window as `low` says, opens under it.
 fn opens_under(cx: &mut TestAppContext, low: bool) -> bool {
     let (_, cx) = cx.add_window_view(move |_, _| Placed { low });
     cx.update(|window, cx| window.draw(cx).clear(cx));

@@ -1,5 +1,3 @@
-//! How far a character and a word go, and which end a key moves, and where to.
-
 use gpui_kit::TestAppContext;
 use protocol::model::Seq;
 
@@ -34,8 +32,7 @@ fn a_word_at_a_time_goes_to_the_end_of_the_word_after_or_the_start_of_the_one_be
     assert_eq!(word_beside("  ", 0, Way::On), Some(2), "and the edge, with no word that way");
 }
 
-/// The end moved last is the one a key moves, and the other stays: here from a selection made backwards, which a key
-/// makes longer at its start.
+/// Here from a selection made backwards, which a key makes longer at its start.
 #[gpui_kit::test]
 fn a_key_moves_the_end_that_moved_last(cx: &mut TestAppContext) {
     let texts = Texts::alone();
@@ -52,8 +49,6 @@ fn a_key_moves_the_end_that_moved_last(cx: &mut TestAppContext) {
     assert_eq!(selection.text(), "ignals clear", "and a character back from there");
 }
 
-/// Past the end of a paragraph, or any other leaf, a character is the start of the next, and a word the end of its
-/// first word, whether the text's drawn or not.
 #[gpui_kit::test]
 fn past_the_end_of_a_leaf_is_the_start_of_the_next(cx: &mut TestAppContext) {
     let texts = Texts::alone();
@@ -71,7 +66,6 @@ fn past_the_end_of_a_leaf_is_the_start_of_the_next(cx: &mut TestAppContext) {
     assert_eq!(far(), Some(place(&reply, 1, 6)), "and the end of its first word");
 }
 
-/// Everything ends past the end of the last text, which a key takes as the end of what it shows.
 #[gpui_kit::test]
 fn a_key_after_selecting_everything_moves_from_the_end_of_what_the_last_text_shows(cx: &mut TestAppContext) {
     let texts = Texts::alone();

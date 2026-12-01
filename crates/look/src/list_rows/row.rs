@@ -22,10 +22,9 @@ use gpui_kit::component::{Icon, h_flex};
 
 use crate::icon_sizes::{IconSize, IconSizing as _};
 
-/// How far in from its list's edge a row sits, on every side of the list, so its rounded corners don't meet the edge.
+/// On every side of the list, so its rounded corners don't meet the edge.
 pub const ROWS_INSET: Space = Space::XSmall;
 
-/// A row of `size`, found by `id`, with nothing in it yet.
 pub fn list_row(id: impl Into<ElementId>, size: RowSize) -> ListRow {
     ListRow {
         id: id.into(),
@@ -53,15 +52,12 @@ type OnPress = Box<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
 type OnLetGo = Box<dyn Fn(&MouseUpEvent, &mut Window, &mut App)>;
 type BuildMenu = Rc<dyn Fn(Menu, &mut Window, &mut App) -> Menu>;
 
-/// What a row draws at its end, after what it holds.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum End {
     Nothing,
-    /// A chevron, which says a press shows what the row names in the list's place.
     Chevron,
 }
 
-/// One of what a list holds, which [`list_row`] makes. What's put in it is laid out in a line, from its start.
 #[derive(IntoElement)]
 #[must_use]
 pub struct ListRow {
@@ -84,96 +80,85 @@ pub struct ListRow {
 }
 
 impl ListRow {
-    /// Washed as what's chosen, such as the file showing or the page of Settings that's open.
     pub fn chosen(mut self, chosen: bool) -> Self {
         self.chosen = chosen;
         self
     }
 
-    /// Can't be pressed for now, such as Create while there's no project to create in: it isn't washed under the
-    /// pointer, has the arrow, a click on it does nothing, and assistive apps say it's off.
     pub fn off(mut self, off: bool) -> Self {
         self.off = off;
         self
     }
 
-    /// As tall as what it holds, at least its size's height, with its room above and below what it holds as well as
-    /// at its ends, and what it holds at its top, such as a prompt of two lines in the outline.
+    /// At least its size's height, with its room above and below what it holds, and what it holds at its top.
     pub fn wraps(mut self) -> Self {
         self.wraps = true;
         self
     }
 
-    /// Set in by `indent` after its start, such as a file in a folder.
     pub fn indent(mut self, indent: Pixels) -> Self {
         self.indent = indent;
         self
     }
 
-    /// A chevron at its end, which says a press shows what it names in the list's place, as on a handheld, where a
-    /// row is the way to another screen. What it holds before that takes the room that's left.
+    /// What it holds before the chevron takes the room that's left.
     pub fn opens(mut self) -> Self {
         self.end = End::Chevron;
         self
     }
 
-    /// One option of a list to choose from, called `label` to assistive apps, which say whether it's chosen, such as a
-    /// page of Settings.
+    /// `label` is what assistive apps call it, and they say whether it's chosen.
     pub fn listed(mut self, label: impl Into<SharedString>) -> Self {
         self.role = Some((Role::ListBoxOption, label.into()));
         self
     }
 
-    /// A link, called `label` to assistive apps, such as a page a web search found.
+    /// `label` is what assistive apps call it.
     pub fn link(mut self, label: impl Into<SharedString>) -> Self {
         self.role = Some((Role::Link, label.into()));
         self
     }
 
-    /// A button, called `label` to assistive apps, such as a workspace in the sidebar, which opens it.
+    /// `label` is what assistive apps call it.
     pub fn button(mut self, label: impl Into<SharedString>) -> Self {
         self.role = Some((Role::Button, label.into()));
         self
     }
 
-    /// What it names, while the pointer rests on it, where its words are cut short.
+    /// Where its words are cut short.
     pub fn tooltip(mut self, words: impl Into<SharedString>) -> Self {
         self.tooltip = Some(words.into());
         self
     }
 
-    /// What a click on it does.
     pub fn on_click(mut self, on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(on_click));
         self
     }
 
-    /// What the pointer coming onto it, `true`, and leaving it, `false`, does, such as showing a button that's there
-    /// only under the pointer.
+    /// `true` as the pointer comes onto it, and `false` as it leaves.
     pub fn on_hover(mut self, on_hover: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_hover = Some(Box::new(on_hover));
         self
     }
 
-    /// What a left press on it does as it goes down, before it's let go.
+    /// As it goes down, before it's let go.
     pub fn on_press(mut self, on_press: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_press = Some(Box::new(on_press));
         self
     }
 
-    /// What letting a left press go over it does, wherever the press started.
+    /// Wherever the press started.
     pub fn on_let_go(mut self, on_let_go: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_let_go = Some(Box::new(on_let_go));
         self
     }
 
-    /// What letting a left press go anywhere but over it does, such as forgetting a press that started on it.
     pub fn on_let_go_outside(mut self, on_let_go: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_let_go_outside = Some(Box::new(on_let_go));
         self
     }
 
-    /// The menu `build` fills, where it's right-clicked.
     pub fn right_click_menu(mut self, build: impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static) -> Self {
         self.menu = Some(Rc::new(build));
         self
@@ -186,8 +171,7 @@ impl ParentElement for ListRow {
     }
 }
 
-/// The room at a row's ends and between what's in it, by how tall it is: a little more in a large row, which is a
-/// table's, so its parts read apart across a wide pane.
+/// A little more in a large row, which is a table's, so its parts read apart across a wide pane.
 fn room(size: RowSize) -> Space {
     match size {
         RowSize::Small | RowSize::Regular => Space::Small,

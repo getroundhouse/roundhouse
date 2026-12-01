@@ -7,16 +7,12 @@ use crate::colors::colors;
 use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
-/// How far in from the sides of what it's in a line saying there's nothing to show keeps, wherever it is.
 pub(super) const ROOM: Space = Space::XLarge;
 
-/// A line saying there's nothing to show, such as `No changes yet`.
 pub fn nothing_to_show(words: impl Into<SharedString>) -> NothingToShow {
     NothingToShow { words: words.into(), id: None }
 }
 
-/// One muted line in the middle of what it fills, saying there's nothing to show, or not yet, where nothing needs
-/// doing about it, which [`nothing_to_show`] makes, such as a search that matched nothing or a file that's empty.
 #[derive(IntoElement)]
 #[must_use]
 pub struct NothingToShow {
@@ -25,7 +21,6 @@ pub struct NothingToShow {
 }
 
 impl NothingToShow {
-    /// Found by a test as `id`.
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = Some(id.into());
         self

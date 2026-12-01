@@ -12,40 +12,33 @@ use crate::{
     ButtonKind, ControlSize, Corner, EDGE, Hand as _, Shaped as _, Space, Type, Typeset as _, colors, icon_button,
 };
 
-/// How tall the track under a playing video is, which a click goes along.
+/// The track under a playing video, which a click goes along.
 const TRACK: Pixels = px(4.);
 
-/// The least a video is drawn across, a small one's picture made bigger to fill it, so its bar has room for all it
-/// holds.
+/// A small video's picture is made bigger to fill it, so its bar has room for all it holds.
 pub const VIDEO_LEAST_WIDTH: Pixels = px(240.);
 
-/// How much taller a video is than its picture: its bar, and its edge at the top and the bottom, which fitting a video
-/// in some room leaves room for.
+/// Its bar, and its edge at the top and the bottom, which fitting a video in some room leaves room for.
 pub fn video_bar_height() -> Pixels {
     ControlSize::Small.height() + Space::XSmall.size() * 2. + EDGE * 2.
 }
 
-/// What a handler is given.
 type Handler<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
 
-/// Where a video is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VideoShows {
-    /// Its first frame, before it's been played, with the play mark over it.
+    /// Before it's been played, with the play mark over it.
     Still,
-    /// Playing, this far in.
     Playing(Duration),
-    /// Stopped this far in, by a pause or at its end.
+    /// By a pause or at its end.
     Paused(Duration),
 }
 
-/// A video, found by `id`, showing `picture` where it is, of `length` if the file says how long it is. What
-/// [`Video::on_play`] and the rest are given say what each press does, and whatever holds the video draws it again.
+/// `length` is `None` where the file doesn't say. Whatever holds the video draws it again after each press.
 pub fn video(id: impl Into<ElementId>, picture: AnyElement, shows: VideoShows, length: Option<Duration>) -> Video {
     Video { id: id.into(), picture, shows, length, says: None, play: None, pause: None, seek: None, expand: None }
 }
 
-/// A picture of a video, with a bar under it, which [`video`] makes.
 #[derive(IntoElement)]
 pub struct Video {
     id: ElementId,
@@ -60,42 +53,39 @@ pub struct Video {
 }
 
 impl Video {
-    /// A line over the picture, in place of the play mark, such as why it couldn't be played.
+    /// In place of the play mark, such as why it couldn't be played.
     #[must_use]
     pub fn says(mut self, says: impl Into<SharedString>) -> Self {
         self.says = Some(says.into());
         self
     }
 
-    /// What a press on the play mark or the bar's play does.
     #[must_use]
     pub fn on_play(mut self, play: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.play = Some(Rc::new(move |(), window, cx| play(window, cx)));
         self
     }
 
-    /// What a press on the bar's pause does.
     #[must_use]
     pub fn on_pause(mut self, pause: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.pause = Some(Rc::new(move |(), window, cx| pause(window, cx)));
         self
     }
 
-    /// What a press on the track does, given how far along it the press was, from 0 at its start to 1 at its end.
+    /// Given how far along it the press was, from 0 at its start to 1 at its end.
     #[must_use]
     pub fn on_seek(mut self, seek: impl Fn(f32, &mut Window, &mut App) + 'static) -> Self {
         self.seek = Some(Rc::new(seek));
         self
     }
 
-    /// What Expand does. Without it, the bar has no Expand, as a video already as big as the window can show it.
+    /// Without it, the bar has no Expand, as a video already as big as the window can show it.
     #[must_use]
     pub fn on_expand(mut self, expand: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.expand = Some(Rc::new(move |(), window, cx| expand(window, cx)));
         self
     }
 
-    /// The bar under the picture: play or pause, where it is of how long, the track, and Expand.
     fn bar(&self, cx: &App) -> AnyElement {
         let colors = colors(cx);
         let (playing, at) = match self.shows {
@@ -150,8 +140,7 @@ impl Video {
     }
 }
 
-/// The line along the bar, `shown` of it filled in, which a press goes along, as far as it's pressed, unless what's
-/// pressed is drawn over it, such as a dialog.
+/// A press goes as far along it as it's pressed, unless what's pressed is drawn over it, such as a dialog.
 fn track(shown: f32, empty: Hsla, filled: Hsla, seek: Option<Handler<f32>>) -> AnyElement {
     let line = canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),

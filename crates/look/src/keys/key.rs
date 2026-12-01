@@ -8,18 +8,15 @@ use gpui_kit::{
 use super::KeyKind;
 use crate::{Corner, EDGE, Input, Shaped as _, Space, Type, Typeset as _, colors};
 
-/// A key to press, as `binding` names it, such as `secondary-f` or `enter`, shown as `kind`. It's read for the system
-/// it's drawn on, so `secondary` is Cmd on a Mac and Ctrl elsewhere, and written as that system writes keys. It shows
-/// only with a pointer, as `docs/spec/components.md` says of every key, and under touch takes no room.
+/// Read for the system it's drawn on, so `secondary` is Cmd on a Mac and Ctrl elsewhere. It shows only with a pointer,
+/// and under touch takes no room.
 pub fn key(kind: KeyKind, binding: impl Into<SharedString>) -> Key {
     Key { kind, binding: binding.into() }
 }
 
-/// The symbols the kit writes on a Mac for the keys that are held, in the order it writes them: Control, Option, Shift
-/// and Command.
+/// In the order the kit writes them on a Mac.
 const HELD: [char; 4] = ['⌃', '⌥', '⇧', '⌘'];
 
-/// A key to press, which [`key`] makes.
 #[derive(IntoElement)]
 pub struct Key {
     kind: KeyKind,
@@ -27,10 +24,8 @@ pub struct Key {
 }
 
 impl Key {
-    /// The parts `binding` is written in on `os`, with what's held first. On a Mac each held key is a symbol of its
-    /// own, so it can be smaller than the key pressed, as they are on its keys, and the key pressed is the last part,
-    /// such as `Tab`. Elsewhere the parts are words, and come as one, with what goes between them. A binding that isn't
-    /// a key has none.
+    /// On a Mac each held key is a part of its own, so it can be smaller than the key pressed, as on its keys.
+    /// Elsewhere the parts come as one. A binding that isn't a key has none.
     pub fn parts(binding: &str, os: OperatingSystem) -> Vec<String> {
         let Ok(keystroke) = Keystroke::parse_with_os(binding, os) else { return Vec::new() };
         // Escape in words, as it's written elsewhere, since the Mac's symbol for it, a circle with an arrow, reads as
@@ -83,7 +78,6 @@ impl RenderOnce for Key {
     }
 }
 
-/// The kit's key for `binding`, as a tooltip shown for a sheet is given it, or none where it isn't a key.
 #[cfg(any(test, feature = "testing"))]
 pub(crate) fn kit_key(binding: &'static str) -> Option<Kbd> {
     Keystroke::parse(binding).ok().map(Kbd::new)

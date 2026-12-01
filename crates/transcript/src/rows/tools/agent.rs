@@ -1,12 +1,6 @@
-//! A call that handed work to a subagent: what it's for, what kind of agent unless it's the default, the model it runs
-//! on, and how many calls it's made.
-//!
-//! The subagent's work is kept apart, in the subagent tab, so it's drawn from the subagent's record. Opened, it shows the
-//! blocks the subagent tab starts and ends with: what it was asked, and its report once it's done, with its newest call
-//! between them while it works. A button at the line's end opens the tab.
-//!
-//! For an agent that doesn't record its subagents' work, as Antigravity's doesn't, opened, it shows what it was asked,
-//! then what its call sent back, under a rule.
+//! The subagent's work is kept apart, in the subagent tab, so it's drawn from the subagent's record. For an agent that
+//! doesn't record its subagents' work, as Antigravity's doesn't, opened, it shows what it was asked, then what its call
+//! sent back, under a rule.
 
 use client_core::calls::agent::{self, Agent};
 use client_core::calls::count;
@@ -35,7 +29,6 @@ use crate::rows::{render_block, written};
 use crate::selection::Selection;
 use crate::transcript::Transcript;
 
-/// What a subagent's call starts with, and what any line about a subagent does.
 pub(in crate::rows) const ICON: IconName = IconName::Bot;
 
 pub(super) fn draw(
@@ -70,8 +63,7 @@ pub(super) fn draw(
     line::drawn(line, answer, opened, toggle, cx)
 }
 
-/// What [`draw`] shows open, for finding: what it was asked, and its report. While its work is kept apart, what it's
-/// done lately, which changes as it works, isn't found.
+/// While its work is kept apart, what it's done lately, which changes as it works, isn't found.
 pub(super) fn shown(
     call: &Agent,
     answer: Option<&Answer>,
@@ -97,7 +89,6 @@ pub(super) fn shown(
     });
 }
 
-/// How it ended if that wasn't by finishing, the model it runs on, and how many calls it's made.
 fn standing(subagent: Option<&Subagent>) -> Option<String> {
     let subagent = subagent?;
     let calls = (subagent.calls > 0).then(|| count(subagent.calls, "call", "calls"));
@@ -112,19 +103,15 @@ fn standing(subagent: Option<&Subagent>) -> Option<String> {
     (!words.is_empty()).then(|| words.join(" · "))
 }
 
-/// Which subagent an Open button opens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Opens {
-    /// The one named so.
     Subagent(SubagentId),
-    /// The one a call started, as its record names it once that's come, found as the button's clicked, since its row
-    /// may not be drawn again when the record comes.
+    /// Found as the button's clicked, since its row may not be drawn again when the record comes.
     StartedBy(ToolUseId),
 }
 
 impl Opens {
-    /// The subagent the task `task` is, if it's one, as its agent names it, or else as the one its call started, once
-    /// the agent has said either.
+    /// As its agent names it, or else as the one its call started, once the agent has said either.
     pub(in crate::rows) fn task(task: &AgentTask) -> Option<Opens> {
         if task.kind != TaskKind::Subagent {
             return None;
@@ -133,16 +120,13 @@ impl Opens {
     }
 }
 
-/// What the subagent tab is named for the subagent the task `task` is, until its record comes.
+/// Until its record comes.
 pub(in crate::rows) fn tab_title(task: &AgentTask, servers: &ToolServerNames) -> String {
     Says::of(task, servers).map_or_else(|| agent::UNTITLED.to_string(), Says::into_words)
 }
 
-/// The button that asks for the work of the subagent `opens` names in the subagent tab, which is named `title` until
-/// its record comes. It says Open, and it's outlined, as a button that opens something is, so it reads as the way in,
-/// apart from the call's line, whose click opens the call where it is. A subagent's line in the background has it
-/// too, so the way to its tab is at the chat's end wherever its call is, and so does a call that messages it or stops
-/// it.
+/// Outlined, as a button that opens something is, so it reads as the way in, apart from the call's line, whose click
+/// opens the call where it is.
 pub(in crate::rows) fn open_tab(id: ElementId, opens: Opens, title: &str, this: &WeakEntity<Transcript>) -> AnyElement {
     let (this, title) = (this.clone(), title.to_string());
     look::button(id, look::ButtonKind::Outlined, look::ControlSize::Small, "Open")
@@ -156,10 +140,8 @@ pub(in crate::rows) fn open_tab(id: ElementId, opens: Opens, title: &str, this: 
         .into_any_element()
 }
 
-/// What it was asked, as the item `key`'s, quieter than what it reported, which is the outcome: a quote, with a rule
-/// at its left and its text fainter, under the word Asked, since a prompt is what a person sends. It scrolls past a
-/// dozen lines or so, as a block's prose does, and under a drag of `drags`. `text` draws it, with its matches, in the
-/// area that scrolls it. The call and the subagent tab both start with it.
+/// Quieter than what it reported, which is the outcome, under the word Asked, since a prompt is what a person sends.
+/// The call and the subagent tab both start with it.
 pub(in crate::rows) fn prompt_block(
     key: &ItemKey,
     text: impl FnOnce(ElementId) -> AnyElement,
@@ -181,15 +163,14 @@ pub(in crate::rows) fn prompt_block(
         .into_any_element()
 }
 
-/// What the call was asked, with its matches, first of what the call draws.
+/// First of what the call draws.
 fn asked(call: &Agent, toggle: &Toggle, cx: &App) -> Option<AnyElement> {
     let prompt = call.prompt?;
     let text = |area| written(toggle, Text::Asked, prompt, Some(area), crate::texts::Draws::default());
     Some(prompt_block(toggle.key, text, &toggle.shared.selection, cx))
 }
 
-/// What it reported, `text`, once it's done, as the subagent's answer, as the item `key`'s: the agent's own prose, in
-/// full, under a rule and a heading, so it carries more weight than what it was asked.
+/// Under a rule and a heading, so it carries more weight than what it was asked.
 pub(in crate::rows) fn report_block(key: &ItemKey, text: impl IntoElement, cx: &App) -> Div {
     let colors = look::colors(cx);
     let heading = div().typeset(look::Type::Body).emphasis().text_color(colors.text).child("Report");
@@ -202,8 +183,7 @@ pub(in crate::rows) fn report_block(key: &ItemKey, text: impl IntoElement, cx: &
         .child(div().id(key.element("report")).child(text).test_support())
 }
 
-/// The report of a subagent whose work is kept apart: its record's, once it's done. A subagent run in the foreground
-/// reports in its call's result too, which is all there is until its record comes.
+/// A subagent run in the foreground reports in its call's result too, which is all there is until its record comes.
 fn apart_report<'a>(answer: Option<&'a Answer>, subagent: &'a Subagent) -> Option<&'a str> {
     match &subagent.record {
         Some(record) if record.status == SubagentStatus::Working => None,
@@ -212,19 +192,15 @@ fn apart_report<'a>(answer: Option<&'a Answer>, subagent: &'a Subagent) -> Optio
     }
 }
 
-/// What a subagent run in the foreground reported in its call's result, if it says anything.
 fn answered(answer: Option<&Answer>) -> Option<&str> {
     answer.and_then(Answer::success).filter(|text| says_something(text))
 }
 
-/// Whether what a subagent's call sent back says anything to report: not nothing, as one started in the background
-/// sends back.
+/// Not nothing, as one started in the background sends back.
 fn says_something(text: &str) -> bool {
     !text.trim().is_empty()
 }
 
-/// Kept apart: the blocks the subagent tab starts and ends with, and between them, while it works, what it's done lately:
-/// its newest few calls, each after what it wrote just before it, then what it's written since.
 fn page(call: &Agent, answer: Option<&Answer>, subagent: &Subagent, toggle: &Toggle, cx: &App) -> AnyElement {
     // Made in the order they're shown, which is the order a call nested in another's row has its texts placed in.
     let asked = asked(call, toggle, cx);
@@ -254,7 +230,7 @@ fn page(call: &Agent, answer: Option<&Answer>, subagent: &Subagent, toggle: &Tog
         .into_any_element()
 }
 
-/// The report, as Markdown, with its matches, last of what the call draws.
+/// Last of what the call draws.
 fn report_text(report: &str, toggle: &Toggle) -> AnyElement {
     let draws = crate::texts::Draws::default()
         .images(&toggle.shared.linked, toggle.seq, &[])
@@ -262,8 +238,6 @@ fn report_text(report: &str, toggle: &Toggle) -> AnyElement {
     written(toggle, Text::Report, report, None, draws)
 }
 
-/// Of a subagent whose work isn't kept apart: what it was asked, then what its call sent back, under a rule like a
-/// thread.
 fn unrecorded(call: &Agent, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
     // Made in the order they're shown, which is the order a call nested in another's row has its texts placed in.
     let asked = asked(call, toggle, cx);
@@ -291,7 +265,6 @@ mod tests {
     use super::{Opens, Subagent, standing};
     use crate::fixtures::record;
 
-    /// A subagent as its call's line has it, from its record, from a hub that keeps its work apart.
     fn kept(record: Record) -> Subagent {
         let calls = usize::try_from(record.calls).unwrap();
         Subagent { call: record.call.clone(), calls, apart: true, record: Some(Arc::new(record)), lately: Vec::new() }
@@ -313,9 +286,7 @@ mod tests {
         assert_eq!(standing(None), None, "no record");
     }
 
-    /// A subagent's task opens the subagent it names, which outlives the call that started it, as when the agent
-    /// carries on with it by another call. One whose agent names only the call opens the one that started, and a task
-    /// of another kind opens none.
+    /// It outlives the call that started it, as when the agent carries on with it by another call.
     #[test]
     fn a_subagent_s_task_opens_the_subagent_it_names_or_else_the_one_its_call_started() {
         let task = |kind, call: Option<&str>, subagent: Option<&str>| AgentTask {

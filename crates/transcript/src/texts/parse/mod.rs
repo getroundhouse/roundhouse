@@ -1,7 +1,3 @@
-//! A text parsed by the kit's own Markdown parser, as its text view would, with each leaf keyed by its place in the
-//! text: each paragraph, heading, code block and table cell. The kit reports where it drew each keyed leaf, and paints
-//! the ranges it's given for one behind it.
-
 #[cfg(test)]
 mod tests;
 

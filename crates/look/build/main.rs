@@ -1,5 +1,3 @@
-//! look's build script. It builds the tables the file icons are found in.
-
 mod file_icons;
 
 use std::env;

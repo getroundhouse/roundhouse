@@ -1,9 +1,7 @@
 use super::*;
 
-/// Every table a name is looked up in.
 const TABLES: [&[(&str, &str)]; 2] = [FILE_NAMES, FILE_EXTENSIONS];
 
-/// Every icon a name can get.
 fn named() -> Vec<&'static str> {
     let mut named: Vec<&str> = TABLES
         .iter()
@@ -42,7 +40,6 @@ fn every_table_is_in_order_of_name() {
 
 #[test]
 fn every_icon_is_in_its_colours_and_of_the_size_it_s_drawn_at() {
-    // GPUI draws an SVG picture at the size it says it is, so one that says it's taller would be drawn taller.
     let sized = format!(" width=\"{ICON_SIZE}\" height=\"{ICON_SIZE}\"");
     let wrong_size: Vec<&str> = ICONS
         .iter()

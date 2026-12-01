@@ -1,6 +1,5 @@
-//! A tool's output of any size. Its height comes from its line count, and only the lines on screen get
-//! shaped, so a 2 MB result costs a line table and about 50 lines of text. It draws the matches of what's being found
-//! on the lines it shapes.
+//! A log block's height comes from its line count, and only the lines on screen get shaped, so a 2 MB result costs a
+//! line table and about 50 lines of text.
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -13,14 +12,12 @@ use gpui_kit::{
 use crate::find::Marks;
 use crate::reveal::Wanted;
 
-/// How far apart its lines are, as code's are among the chat's prose.
 fn line_height() -> Pixels {
     look::CodeLines::Chat.height()
 }
 
 /// Keeps one very long line from costing more than the screen can show.
 const MAX_LINE_BYTES: usize = 2000;
-/// What a tab is drawn as in monospace, here and in a file's lines.
 pub(crate) const TAB: &str = "    ";
 
 #[derive(Clone)]
@@ -35,7 +32,6 @@ fn line_top(line: usize) -> Pixels {
     line_height() * line as f32
 }
 
-/// The line at a position measured in lines.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -45,8 +41,7 @@ fn line_at(lines: f32) -> usize {
     lines as usize
 }
 
-/// What's drawn of `text`: each line cut short at [`MAX_LINE_BYTES`], on a character boundary. Borrowed when no line
-/// is that long, which is almost always.
+/// Borrowed when no line is that long, which is almost always.
 pub(crate) fn shown(text: &str) -> Cow<'_, str> {
     if text.split('\n').all(|line| line.len() <= MAX_LINE_BYTES) {
         return Cow::Borrowed(text);
@@ -54,7 +49,6 @@ pub(crate) fn shown(text: &str) -> Cow<'_, str> {
     Cow::Owned(text.split('\n').map(cut).collect::<Vec<_>>().join("\n"))
 }
 
-/// What's drawn of a line: as much as [`MAX_LINE_BYTES`] holds, on a character boundary.
 fn cut(line: &str) -> &str {
     let mut end = line.len().min(MAX_LINE_BYTES);
     while !line.is_char_boundary(end) {
@@ -70,7 +64,6 @@ pub(crate) fn tabbed(text: &str, offset: usize) -> usize {
 }
 
 impl LogText {
-    /// `text`, as [`shown`] has it.
     pub(crate) fn new(text: &str) -> Self {
         let mut lines = vec![0u32];
         lines.extend(
@@ -82,7 +75,6 @@ impl LogText {
         Self { text: SharedString::from(text.to_string()), lines: Arc::new(lines) }
     }
 
-    /// Where line `index` starts and ends in the text.
     fn span(&self, index: usize) -> (usize, usize) {
         let start = self.lines[index] as usize;
         let end = self.lines.get(index + 1).map_or(self.text.len(), |next| *next as usize - 1);
@@ -100,9 +92,7 @@ pub(crate) struct LogBlock {
     pub log: LogText,
     pub color: Hsla,
     pub font: SharedString,
-    /// Where the matches are in the text.
     pub marks: Marks,
-    /// The area it's in that scrolls, which the match being shown says it's in.
     pub area: Option<ElementId>,
 }
 
@@ -187,8 +177,7 @@ impl Element for LogBlock {
 }
 
 impl LogBlock {
-    /// Says where the match being shown is, if it's in this, by its line. Its line may be far from what's on screen,
-    /// and isn't shaped, so it says where the line starts.
+    /// Its line may be far from what's on screen, and isn't shaped, so it says where the line starts.
     fn say_where_the_match_is(&self, bounds: Bounds<Pixels>) {
         let (Some(here), Some(reveal)) = (self.marks.here(), self.marks.reveal()) else { return };
         let line = self.log.lines.partition_point(|start| *start as usize <= here.start).saturating_sub(1);

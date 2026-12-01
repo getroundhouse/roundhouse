@@ -31,22 +31,19 @@ const LATEST_BUTTON_ROOM: look::Space = look::Space::Small;
 /// How far the button back to the latest row rises to where it rests as it fades in.
 const LATEST_BUTTON_RISE: Pixels = px(4.);
 
-/// The rows a [`TranscriptList`] draws, as [`TranscriptList::render`] takes them.
 pub(crate) struct Rows<D, W, O> {
-    /// Draws the row at an index, giving `None` for one that hasn't been fetched.
+    /// `None` for a row that hasn't been fetched.
     pub(crate) draw: D,
     /// Is told the whole range in and near the window to keep, and the lowest unfetched row to fetch around, if any.
     pub(crate) want: W,
-    /// The row that draws what an `Of` says, if one does, for the list to go to it.
     pub(crate) row_of: O,
 }
 
 #[derive(Clone)]
 pub struct TranscriptList {
     pub(super) state: Rc<RefCell<State>>,
-    /// The transcript, which is drawn again when the list moves.
+    /// Drawn again when the list moves.
     pub(super) view: EntityId,
-    /// What's selected of the rows' text, which a press in the list starts and a drag past its edge scrolls on.
     pub(super) selection: Selection,
 }
 
@@ -55,35 +52,31 @@ impl TranscriptList {
         Self { state: Rc::new(RefCell::new(State::new())), view: cx.entity_id(), selection }
     }
 
-    /// How many rows there are, loaded or not.
     pub fn row_count(&self) -> usize {
         self.state.borrow().heights.rows()
     }
 
-    /// The row at the top of the list, and how far into it the list is, as the last frame laid them out. After the
-    /// wheel has turned or the list has been sent to a row, it's where the list was until the next frame.
+    /// As the last frame laid them out. After the wheel has turned or the list has been sent to a row, it's where the
+    /// list was until the next frame.
     pub fn top(&self) -> Place {
         self.state.borrow().top()
     }
 
-    /// Makes it `rows` rows, of which the runs in `loaded` are loaded. Rows only come and go at the end.
+    /// Rows only come and go at the end.
     pub(crate) fn set_rows(&self, rows: usize, loaded: Vec<Range<usize>>) {
         self.state.borrow_mut().set_rows(rows, loaded);
     }
 
-    /// These rows have changed, so each is to be measured again: when it's next drawn, or with the few measured in
-    /// each frame if it's out of sight.
+    /// When it's next drawn, or with the few measured in each frame if it's out of sight.
     pub(crate) fn out_of_date(&self, rows: Range<usize>) {
         self.state.borrow_mut().out_of_date(rows);
     }
 
-    /// Every row may have changed height.
     pub(crate) fn all_out_of_date(&self) {
         self.state.borrow_mut().all_out_of_date();
     }
 
-    /// Someone opened something in `row`, or closed something if not `open`, so the list keeps that row where it is,
-    /// and what they clicked stays under the pointer, as far as the session's end lets it.
+    /// So what they clicked stays under the pointer, as far as the session's end lets it.
     pub(crate) fn keep_still(&self, row: usize, open: bool) {
         self.state.borrow_mut().keep_still(row, open);
     }
@@ -92,60 +85,50 @@ impl TranscriptList {
         self.state.borrow_mut().go_to_row(row);
     }
 
-    /// Shows `row` with its end at the bottom of the list, and the rows before it above, until something else moves
-    /// the list. A row taller than the list shows from its start, and one near the start of the session, with less
-    /// than the list's height above it, shows where it is with the first row at the top.
+    /// Until something else moves the list. A row taller than the list shows from its start, and one near the start of
+    /// the session shows where it is with the first row at the top.
     pub(crate) fn go_to_row_at_bottom(&self, row: usize) {
         self.state.borrow_mut().go_to_row_at_bottom(row);
     }
 
-    /// Where the list is read from: the row [`TranscriptList::go_to_row_at_bottom`] sent to its bottom, until
-    /// something else moves it, or else its end, or the last row with more than a pixel of it in the list, as the last
-    /// frame laid them out, once someone has scrolled away from the end.
+    /// The row [`TranscriptList::go_to_row_at_bottom`] sent to its bottom, until something else moves it, or else its
+    /// end, or once someone has scrolled away from that, the last row with more than a pixel in the list.
     pub(crate) fn reading(&self) -> Reading {
         self.state.borrow().reading()
     }
 
-    /// Whether any of the row at `row` showed in the last frame.
     pub(crate) fn shows(&self, row: usize) -> bool {
         self.state.borrow().shown.contains(&row)
     }
 
-    /// Where the rows were drawn in the last frame, in the window, for a test of what shows.
     #[cfg(any(test, feature = "testing"))]
     pub fn viewport(&self) -> Bounds<Pixels> {
         self.state.borrow().viewport
     }
 
-    /// Scrolls down by `by`, or up for less than nothing, as the wheel would.
     pub(crate) fn scroll_down(&self, by: Pixels) {
         self.state.borrow_mut().scroll_by(-by);
     }
 
-    /// How far down the session the top of what's shown is, by the heights the list has for its rows, as it was last
-    /// laid out.
+    /// By the heights the list has for its rows, as it was last laid out.
     pub fn scrolled(&self) -> Pixels {
         self.state.borrow().scrolled()
     }
 
-    /// Goes to the latest row, and keeps to it as more arrives.
     pub fn go_to_latest(&self) {
         self.state.borrow_mut().go_to_latest();
     }
 
-    /// Scrolls down to the latest row over [`look::motion::SCROLL`], by `scrolling`, and keeps to it as more arrives.
     /// Under Reduce Motion it's there in the next frame.
     pub(super) fn scroll_to_latest(&self, scrolling: Scrolling) {
         self.state.borrow_mut().head_to_latest(scrolling);
     }
 
-    /// The first row of the run of loaded rows the top of the list is in, or of the last run above it, which is as far
-    /// up as the list goes without loading more.
+    /// Which is as far up as the list goes without loading more.
     pub(super) fn first_loaded(&self) -> usize {
         self.state.borrow().first_loaded()
     }
 
-    /// How far down the scrollbar its thumb is, from 0 to 1, and how tall the list takes the session to be.
     #[cfg(any(test, feature = "testing"))]
     pub fn thumb(&self) -> (f32, Pixels) {
         let state = self.state.borrow();
@@ -154,46 +137,39 @@ impl TranscriptList {
         (fraction, furthest + state.tall())
     }
 
-    /// How many rows are loaded, as the list was last told, which is what it has measured or will. The session's log
-    /// can be a page ahead of that, since pages arrive on another thread.
+    /// The session's log can be a page ahead of that, since pages arrive on another thread.
     #[cfg(any(test, feature = "testing"))]
     pub fn loaded_rows(&self) -> usize {
         self.state.borrow().loaded_rows()
     }
 
-    /// How many times a row has been drawn since the transcript was opened, whether to show it or to measure it.
     #[cfg(any(test, feature = "testing"))]
     pub fn rows_drawn(&self) -> u64 {
         self.state.borrow().rows_drawn
     }
 
-    /// How many loaded rows have a height that's out of date, and are still to be measured.
     #[cfg(any(test, feature = "testing"))]
     pub fn rows_to_measure(&self) -> usize {
         self.state.borrow().out_of_date_near_the_top(usize::MAX).len()
     }
 
-    /// Each height `row` has been measured at, in turn.
     #[cfg(any(test, feature = "testing"))]
     pub fn heights_measured(&self, row: usize) -> Vec<Pixels> {
         self.state.borrow().measures.get(&row).cloned().unwrap_or_default()
     }
 
-    /// How tall the row at `row` was when it was last measured, or `None` if it never has been.
     #[cfg(any(test, feature = "testing"))]
     pub fn row_height(&self, row: usize) -> Option<Pixels> {
         self.state.borrow().heights.measured(row)
     }
 
-    /// Whether someone has scrolled away from the latest row.
     pub(crate) fn is_scrolled_up(&self) -> bool {
         self.state.borrow().is_scrolled_up()
     }
 
-    /// The list, drawing `rows`. `in_view` says what of where it shows them is in view, which is less where something
-    /// lies over it, such as Find's bar, which the keys keep the end of what's selected out from under. `room_under` is
-    /// what's left between the list and what's under it, such as the composer, which the button back to the latest
-    /// row counts as part of its own room.
+    /// `in_view` is less than where it shows the rows where something lies over it, such as Find's bar. `room_under` is
+    /// what's left between the list and what's under it, such as the composer, which the button back to the latest row
+    /// counts as part of its own room.
     pub(crate) fn render(
         &self,
         id: ElementId,
@@ -250,10 +226,8 @@ impl TranscriptList {
             .into_any_element()
     }
 
-    /// The button back to the latest row, which fades in once someone has scrolled away from it, and out as soon as
-    /// it's clicked. It sits on the composer's left edge, which reaches a little past the column's, so it's over the
-    /// edge of the chat, and out of the way of a prompt, at the column's right. The composer reaches less far in a
-    /// narrow pane, so there the button covers more of the column's start.
+    /// It sits on the composer's left edge, which reaches a little past the column's, so it's over the edge of the chat
+    /// and out of the way of a prompt at the column's right.
     pub(super) fn jump_button(
         &self,
         id: ElementId,
@@ -316,7 +290,6 @@ impl TranscriptList {
     }
 }
 
-/// What the kit's scrollbar and its bounce at the ends go by.
 impl ScrollbarHandle for TranscriptList {
     fn viewport_bounds(&self) -> Bounds<Pixels> {
         self.state.borrow().viewport
@@ -344,8 +317,6 @@ impl ScrollbarHandle for TranscriptList {
     }
 }
 
-/// The chat's list as it scrolls its texts, for what's selected of them, with `row_of` saying which row draws what an
-/// `Of` says, and `in_view` what of where it shows them is in view.
 struct ScrollingTexts {
     list: TranscriptList,
     row_of: Box<dyn Fn(Of) -> Option<usize>>,
@@ -365,17 +336,16 @@ impl Scroller for ScrollingTexts {
         self.list.scrolled()
     }
 
-    /// Goes up to the first row that's loaded, as the key does, where more of the chat loads above it, if there's more.
+    /// Where more of the chat loads above it, if there's more.
     fn to_start(&self) {
         self.list.go_to_row(self.list.first_loaded());
     }
 
-    /// Scrolls down to the latest row, as the button back down does.
     fn to_end(&self, now: Instant) {
         self.list.scroll_to_latest(Scrolling::since(now));
     }
 
-    /// Shows the row that draws `of` at the top if it's above those that showed, and at the bottom if it's below.
+    /// At the top if it's above those that showed, and at the bottom if it's below.
     fn show(&self, of: Of) -> bool {
         let Some(row) = (self.row_of)(of).filter(|row| !self.list.shows(*row)) else { return false };
         if row < self.list.top().row {

@@ -1,5 +1,3 @@
-//! The transcript view: what it's showing, and how it answers.
-
 pub use events::TranscriptEvent;
 
 mod answers;

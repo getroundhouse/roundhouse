@@ -1,6 +1,5 @@
 use super::*;
 
-/// What's marked on each line of each side of a run.
 fn marked<'a>(removed: &[&'a str], added: &[&'a str]) -> (Vec<Vec<&'a str>>, Vec<Vec<&'a str>>) {
     let (lost, gained) = compared(removed, added);
     (texts_of(removed, &lost), texts_of(added, &gained))
@@ -10,7 +9,6 @@ fn texts_of<'a>(lines: &[&'a str], marks: &[Vec<Range<usize>>]) -> Vec<Vec<&'a s
     lines.iter().zip(marks).map(|(line, ranges)| ranges.iter().map(|range| &line[range.clone()]).collect()).collect()
 }
 
-/// Nothing marked on any of `removed` lines and `added` lines.
 fn none(removed: usize, added: usize) -> (Vec<Vec<&'static str>>, Vec<Vec<&'static str>>) {
     (vec![Vec::new(); removed], vec![Vec::new(); added])
 }
@@ -128,8 +126,6 @@ fn each_run_of_removed_lines_is_compared_with_the_added_lines_after_it() {
     assert_eq!(marked, expected);
 }
 
-/// Two lines' stretches cover both, in order, each kept one the same on both sides, and a changed one holds what's
-/// marked, with the space around it.
 #[test]
 fn stretches_cover_both_lines_with_the_changes_between_what_they_share() {
     use Diffed::{Changed, Kept};

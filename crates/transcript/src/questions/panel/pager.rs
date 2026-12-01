@@ -1,7 +1,3 @@
-//! A dot for each question, between arrows to the one before and after. A filled dot has an answer, and a ring
-//! goes round the one showing. In its place, where what's asked is one question, how many more requests wait behind
-//! it.
-
 use gpui_kit::component::{IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -14,8 +10,7 @@ use protocol::capability::asking::QuestionAnswer;
 use super::QuestionPanel;
 use super::heading::said;
 
-/// How many more requests wait to be asked once this one is answered, as a small detail, or nothing with none. It
-/// starts where the rows' numbers do.
+/// It starts where the rows' numbers do.
 pub(super) fn more_waiting(more: usize, cx: &mut Context<QuestionPanel>) -> Option<AnyElement> {
     let muted = look::colors(cx).text_muted;
     let waiting = |more| {
@@ -27,7 +22,6 @@ pub(super) fn more_waiting(more: usize, cx: &mut Context<QuestionPanel>) -> Opti
     (more > 0).then(|| waiting(more).test_support().into_any_element())
 }
 
-/// Nothing when there's only one question, since there's nowhere to go.
 pub(super) fn pager(
     panel: &QuestionPanel,
     answered: &[Option<QuestionAnswer>],

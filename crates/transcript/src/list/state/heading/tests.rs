@@ -1,5 +1,4 @@
-//! The list's own rule: each frame moves it by all but the share of what it finds is left that the scroll says is
-//! still to go. How that share goes down over time is `look::motion`'s, and tested there, so these give the share.
+//! How the share goes down over time is `look::motion`'s, and tested there, so these give the share.
 
 use std::time::Instant;
 
@@ -10,17 +9,14 @@ use super::super::tests::{at, scrolled_to};
 use super::*;
 use crate::list::layout::Start;
 
-/// Sends it down to the latest row.
 fn set_off(state: &mut State) {
     state.head_to_latest(Scrolling::since(Instant::now()));
 }
 
-/// Draws a frame, as far as moving it on goes, with `share` of what's left still to go after it.
 fn frame(state: &mut State, share: f32) {
     state.head_on(|_| share);
 }
 
-/// How far the top of what's shown has still to go to the latest row.
 fn to_go(state: &State) -> f32 {
     (state.furthest() - state.scrolled()).as_f32()
 }

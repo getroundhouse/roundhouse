@@ -1,12 +1,6 @@
-//! How a text drawn from the kit's blocks draws the Mermaid diagrams written in it: each fenced code block written in
-//! `mermaid` is taken as the kit parses the text, and drawn as an image alone on its line is, from what
-//! `crate::diagrams` draws of it, so a click opens it over the window. One still being written, whose fence isn't
-//! closed, is left to the kit, as a code block, since it can't be drawn till it's all there. While it's drawn on
-//! another thread, it's nothing, as an image is while it loads, and one that can't be drawn is the code block it was
-//! written as.
-//!
-//! A diagram is a leaf of its text, holding its code, as the code block it is in a text parsed for the kit, so a text
-//! has the same leaves either way. A selection copies its code, and find finds what it says, as for a code block.
+//! A diagram still being written, whose fence isn't closed, is left to the kit as a code block, since it can't be drawn
+//! till it's all there. A diagram is a leaf of its text holding its code, so a text has the same leaves either way, and
+//! a selection copies its code.
 
 use super::super::LinkedImages;
 use super::super::loading::{Source, Waiter};
@@ -23,11 +17,9 @@ use gpui_kit::{
 use parking_lot::Mutex;
 use std::sync::Arc;
 
-/// The name the kit knows a diagram's node by.
 pub(super) const DIAGRAM: &str = "mermaid-diagram";
 
-/// A diagram written in a text: what it says, where it starts in the text, which no other block in the text shares, so
-/// it names the diagram's element, and which leaf of the text it is, once its leaves are keyed.
+/// Where it starts in the text names the diagram's element, since no other block in the text shares it.
 pub(crate) struct Diagram {
     text: Arc<str>,
     at: usize,
@@ -40,7 +32,6 @@ impl Diagram {
     }
 }
 
-/// What a diagram's leaf holds, if `node` is a diagram, which it's then keyed as `key`.
 pub(crate) fn diagram_leaf(node: &MarkdownNode, key: u64) -> Option<String> {
     let diagram = node.data::<Diagram>()?;
     *diagram.leaf.lock() = Some(key);
@@ -48,7 +39,6 @@ pub(crate) fn diagram_leaf(node: &MarkdownNode, key: u64) -> Option<String> {
 }
 
 impl Reading {
-    /// Takes a fenced code block written in `mermaid`, once its fence is closed.
     pub(super) fn diagram(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
         let Node::Code(code) = node else { return None };
         if !diagrams::is_diagram(code.lang.as_deref()) {
@@ -61,9 +51,8 @@ impl Reading {
     }
 }
 
-/// Whether a fenced code block written as `written` is closed: a line after its first that's only the character its
-/// fence is made of, as many times as the fence has it or more, as `CommonMark` closes one. In a quote, each line after
-/// the first starts with the quote's marks, which aren't the block's.
+/// As `CommonMark` closes one. In a quote, each line after the first starts with the quote's marks, which aren't the
+/// block's.
 fn closed(written: &str) -> bool {
     let mut lines = written.lines();
     let Some(opening) = lines.next().map(|line| line.trim_start_matches(' ')) else { return false };
@@ -74,8 +63,7 @@ fn closed(written: &str) -> bool {
 }
 
 impl<W: Waiter> LinkedImages<W> {
-    /// The diagram `node`, as wide as it's drawn, up to the column's, or nothing while it's drawn, or its code block,
-    /// if it can't be drawn.
+    /// Nothing while it's drawn, or its code block, if it can't be drawn.
     pub(super) fn diagram(&self, node: &MarkdownNode, waiter: W, window: &mut Window, cx: &mut App) -> AnyElement {
         let Some(diagram) = node.data::<Diagram>() else { return div().into_any_element() };
         let source = Source::Diagram(diagram.text.clone(), Palette::of(cx));
@@ -87,7 +75,6 @@ impl<W: Waiter> LinkedImages<W> {
     }
 }
 
-/// `diagram` as the code block it was written as, its text's leaf, as the kit would draw it in a text parsed for it.
 fn as_code(diagram: &Diagram, window: &mut Window, cx: &mut App) -> AnyElement {
     let mut code = CodeBlock::from_code(diagram.text.clone(), Some(diagrams::LANGUAGE));
     if let Some(leaf) = *diagram.leaf.lock() {

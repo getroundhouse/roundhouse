@@ -15,8 +15,8 @@ fn heights(rows: &[Option<f32>]) -> Heights {
     heights
 }
 
-/// Where a row starts, and how tall each counts as, measured or not, is the law below's, as is a place that's inside a
-/// row. This pins what it leaves open, at a row of no height and past the end.
+/// The law below pins where a row starts and a place inside one. This pins what it leaves open, at a row of no height
+/// and past the end.
 #[test]
 fn a_place_down_the_session_is_in_the_row_that_covers_it() {
     let all = heights(&[Some(10.), None, Some(30.), None, Some(0.), Some(50.)]);
@@ -30,14 +30,13 @@ fn a_place_down_the_session_is_in_the_row_that_covers_it() {
     assert_eq!(all.row_at(px(500.)), (5, px(415.)), "past the end, it's the last row");
 }
 
-/// What happens to a session's rows while it's open.
 #[derive(Clone, Debug)]
 enum Change {
-    /// It comes to this many rows, as when the agent adds some or a prompt that was sent is taken back.
+    /// As when the agent adds some or a prompt that was sent is taken back.
     Rows(usize),
-    /// A row is measured. The row is taken modulo how many there are.
+    /// The row is taken modulo how many there are.
     Measured(usize, u16),
-    /// What a row was measured at is forgotten, taken the same way.
+    /// Taken the same way.
     Forgotten(usize),
 }
 
@@ -50,7 +49,6 @@ fn change() -> impl Strategy<Value = Change> {
     ]
 }
 
-/// The heights after `changes`, and the same kept as a plain list of each row's height.
 fn after(changes: &[Change]) -> (Heights, Vec<Option<f32>>) {
     let (mut heights, mut plain) = (Heights::default(), Vec::new());
     for change in changes {
@@ -75,7 +73,6 @@ fn after(changes: &[Change]) -> (Heights, Vec<Option<f32>>) {
     (heights, plain)
 }
 
-/// How tall each row of a plain list counts as: its own height, or the average of the measured ones.
 fn counted(plain: &[Option<f32>]) -> Vec<f64> {
     let measured: Vec<f64> = plain.iter().flatten().map(|height| f64::from(*height)).collect();
     let guess = if measured.is_empty() {
@@ -93,7 +90,6 @@ proptest! {
         ..Config::default()
     })]
 
-    /// However the rows came, went and were measured, each starts where adding up the ones before it says.
     #[test]
     fn a_row_starts_where_the_rows_before_it_add_up_to(changes in vec(change(), 0..200)) {
         let (heights, plain) = after(&changes);
@@ -109,8 +105,6 @@ proptest! {
         prop_assert!((heights.total().to_f64() - above).abs() < 0.01);
     }
 
-    /// A place found in the session is in the row that covers it: the place is where that row starts, and that far
-    /// into it.
     #[test]
     fn a_place_is_in_the_row_it_is_found_in(changes in vec(change(), 1..200), down in 0f32..1.2) {
         let (heights, plain) = after(&changes);

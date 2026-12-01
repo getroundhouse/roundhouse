@@ -1,5 +1,3 @@
-//! Finding the line above or below the end of what's selected, and the place on it nearest across, as `lines` says.
-
 use gpui_kit::{Bounds, Pixels, point, px, size};
 
 use super::super::super::geometry::SAME_ROW;
@@ -7,44 +5,34 @@ use super::super::super::{Drawn, End, Geometry, Selecting, Selection};
 use super::super::{Tried, Way, character_beside};
 use crate::texts::{Leaves, TextKey};
 
-/// A run of moves up and down.
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::selection::keys) struct Run {
-    /// The end it left, which a move from anywhere else starts another run from.
+    /// A move from anywhere else starts another run.
     pub(in crate::selection::keys) end: End,
-    /// Where across it keeps to, which is where the end was when the first of them started.
+    /// Where the end was when the first of them started.
     pub(super) across: Pixels,
-    /// Whether the end is at the start of a row, where the row before wraps onto it, rather than at the end of the
-    /// row before, which is where GPUI draws it.
+    /// Rather than at the end of the row before, which is where GPUI draws it.
     pub(super) wrapped: bool,
 }
 
-/// Where a move up or down starts from.
 struct Start {
-    /// Where the end is drawn, as a caret there would be.
     caret: Bounds<Pixels>,
-    /// Where across it goes to the place nearest.
     across: Pixels,
-    /// The block of rows the end is in, if it's drawn, whose neighbours beside it aren't above or below it.
+    /// Whose neighbours beside it aren't above or below it.
     own: Option<Bounds<Pixels>>,
-    /// The text the end is in, if it's drawn, all of which is laid out to go to.
+    /// All of which is laid out to go to.
     text: Option<TextKey>,
 }
 
-/// What came of a move up or down.
 #[derive(Debug, PartialEq)]
 pub(super) enum Line {
-    /// To the end the run it's in left.
     To(Run),
-    /// Nowhere yet, with no line that way among the texts drawn, and where across the run keeps to, for once there's
-    /// one.
+    /// With no line that way among the texts drawn, and where across the run keeps to, for once there's one.
     Past(Option<Run>),
-    /// Nowhere, since the end isn't drawn.
     NotDrawn,
 }
 
 impl Selection {
-    /// Tries moving `end` to the line `way` of it, in a run of moves up and down, as [`move_a_line`] says.
     pub(in crate::selection::keys) fn line_beside(&self, end: &End, way: Way, past: bool) -> Tried {
         let selecting = self.inner.borrow();
         let run = selecting.keyed.run.as_ref().filter(|run| run.end == *end);
@@ -60,8 +48,7 @@ impl Selection {
         }
     }
 
-    /// Where `end` is drawn in the last frame, as a caret there would be, and the text it's in, if that's drawn: on the
-    /// row a run of moves up and down left it on, where a row wraps.
+    /// On the row a run left it on, where a row wraps.
     pub(in crate::selection::keys) fn end_drawn<'a>(
         &self,
         selecting: &'a Selecting,
@@ -73,9 +60,8 @@ impl Selection {
     }
 }
 
-/// Where a move up or down from `end` goes, `way`, in `run` if it's in one, among the texts `drawn`, which show what
-/// `leaves` says. The end has to be drawn, but once the list has gone `past` it for this move, so it's no longer drawn,
-/// it's before every text drawn, and the line is the first of them that way.
+/// The end has to be drawn, but once the list has gone `past` it for this move, it's before every text drawn, and the
+/// line is the first of them that way.
 pub(super) fn move_a_line(
     drawn: &[Drawn],
     leaves: &dyn Fn(&TextKey) -> Option<Leaves>,
@@ -102,8 +88,7 @@ pub(super) fn move_a_line(
     }
 }
 
-/// Where `end` is drawn among the texts `drawn`, which show what `leaves` says, as a caret there would be, with the
-/// text and the leaf it's in, if it's drawn: at the start of the row after where a row wraps, if it's `wrapped` there.
+/// At the start of the row after where a row wraps, if it's `wrapped` there.
 fn drawn_at<'a>(
     drawn: &'a [Drawn],
     leaves: &dyn Fn(&TextKey) -> Option<Leaves>,
@@ -117,10 +102,8 @@ fn drawn_at<'a>(
     Some((caret, text, geometry))
 }
 
-/// Where a move up or down from `from` goes, `way`, among the texts `drawn`, which show what `leaves` says: the place
-/// nearest across on the row nearest that way, in the end's own text or what shows of another, and whether it's at the
-/// start of a row that the one before wraps onto. Where two rows are as near, as cells in a table's row are, the one
-/// across from it, or the nearest across to it.
+/// The place nearest across on the row nearest that way, in the end's own text or what shows of another. Where two rows
+/// are as near, as cells in a table's row are, the one across from it, or the nearest across to it.
 fn nearest_line(
     drawn: &[Drawn],
     leaves: &dyn Fn(&TextKey) -> Option<Leaves>,
@@ -169,15 +152,13 @@ fn nearest_line(
     Some((End { text: text.text.clone(), leaf: *leaf, byte }, wrapped))
 }
 
-/// What of `block`, a block of rows of `text`, a move can go to: all of it in the end's `own` text, and what shows of
-/// it in another, if any does.
+/// All of it in the end's `own` text, and what shows of it in another.
 fn goes_to(block: Bounds<Pixels>, own: bool, text: &Drawn) -> Option<Bounds<Pixels>> {
     let block = if own { block } else { block.intersect(&text.bounds) };
     (block.size.height > Pixels::ZERO).then_some(block)
 }
 
-/// Where a caret would be just before what shows of every text `drawn`, `way` of them: above it going down, and below
-/// it going up, a row as tall as the first of them has.
+/// Above it going down and below it going up, a row as tall as the first of them has.
 fn before_every(drawn: &[Drawn], way: Way) -> Option<Bounds<Pixels>> {
     let showing = drawn.iter().flat_map(|text| {
         let blocks =
@@ -194,19 +175,15 @@ fn before_every(drawn: &[Drawn], way: Way) -> Option<Bounds<Pixels>> {
     Some(Bounds::new(point(all.left(), top), size(px(1.), row)))
 }
 
-/// Whether `block` is beside `own`, rather than above or below it: another block that's partly as high up, as a cell
-/// beside another in a table's row is.
+/// Partly as high up, as a cell beside another in a table's row is.
 fn beside(own: Bounds<Pixels>, block: Bounds<Pixels>) -> bool {
     block != own && block.top() < own.bottom() && own.top() < block.bottom()
 }
 
-/// Whether `bounds` holds the row `caret` is on.
 fn holds(bounds: Bounds<Pixels>, caret: Bounds<Pixels>) -> bool {
     bounds.top() <= caret.center().y && caret.center().y <= bounds.bottom()
 }
 
-/// Of the place `found` in `text`, which `geometry` lays out, and the places a character either side of it, the one on
-/// the row at `y` nearest `x` across, and whether it's at the start of that row where the row before wraps onto it.
 /// GPUI puts a point anywhere on a row's last character past it, which a press goes by, as the kit does, but a move up
 /// or down is to the place nearest where it was across.
 fn nearest_across(text: &str, geometry: &Geometry, found: usize, y: Pixels, x: Pixels) -> (usize, bool) {
@@ -228,8 +205,7 @@ fn nearest_across(text: &str, geometry: &Geometry, found: usize, y: Pixels, x: P
         .map_or((found, false), |(place, _, wrapped)| (place, wrapped))
 }
 
-/// Where `place` in `text`, which `geometry` lays out, is drawn as the start of the row after the one GPUI draws it on,
-/// if a row wraps there. A line break isn't where a row wraps, so the place before one is only at the end of its row.
+/// A line break isn't where a row wraps, so the place before one is only at the end of its row.
 fn caret_after_wrap(text: &str, geometry: &Geometry, place: usize) -> Option<Bounds<Pixels>> {
     let next = character_beside(text, place, Way::On).filter(|next| !text[place..*next].contains('\n'))?;
     geometry.caret_on_the_next_row(place, next)

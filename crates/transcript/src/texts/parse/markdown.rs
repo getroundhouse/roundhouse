@@ -8,47 +8,38 @@ use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
-/// What an image, or anything else drawn inline that isn't text, is in a leaf's text: one character, as the kit counts
-/// it.
+/// What anything drawn inline that isn't text is in a leaf's text, as the kit counts it.
 pub(crate) const ATOM: char = '\u{FFFC}';
 
-/// A text as the kit parsed it, with its leaves keyed.
 pub(crate) struct Parsed {
-    /// What was parsed: the text as written, with its images apart.
     pub(in super::super) source: String,
     pub(in super::super) blocks: Vec<BlockNode>,
-    /// Each leaf, by its key, which is its place in the text. A selection's bytes, and find's matches, are in what
-    /// each shows.
+    /// By key, which is its place in the text. A selection's bytes, and find's matches, are in what each shows.
     pub(crate) leaves: Arc<[Leaf]>,
-    /// Where each reference link, such as `[the docs][1]`, goes, by what it's defined as. The kit's parser leaves
-    /// these in the blocks for its text view to find, so a text drawn from its blocks is given them itself.
+    /// The kit's parser leaves these in the blocks for its text view to find, so a text drawn from its blocks is given
+    /// them itself.
     pub(in super::super) links: BTreeMap<SharedString, LinkMark>,
-    /// Where each block starts, to parse a text that goes on from it again from there, or `None` when it's to be
-    /// parsed whole, as one that may define a link is, or one with a block the kit's parser didn't say the place of.
+    /// `None` when it's to be parsed whole, as one that may define a link is, or one with a block the kit's parser
+    /// didn't say the place of.
     pub(super) starts: Option<Vec<Start>>,
-    /// Whether it was parsed whole, from its start, rather than joined from what it was parsed as before and what it
-    /// went on to, which can differ, as [`again`] says.
+    /// Rather than joined from what it was parsed as before and what it went on to, which can differ, as [`again`]
+    /// says.
     pub(in super::super) whole: bool,
-    /// Which of its elements the transcript parsed to draw itself.
     pub(in super::super) taken: Taken,
 }
 
-/// Where a block starts: its byte in the text, and its first leaf's key.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Start {
     pub(super) byte: usize,
     pub(super) leaf: usize,
 }
 
-/// Parses `source`, with `taken` elements taken by the transcript, and keys each of its leaves by its place in it. One
-/// the kit's parser can't read is a paragraph, as it's written.
+/// One the kit's parser can't read is a paragraph, as it's written.
 pub(in super::super) fn parse(source: String, taken: Taken) -> Parsed {
     parse_shown(source, taken, None)
 }
 
-/// Parses `source` as [`parse`] does, but where `shown` says its own text ends, it keeps only the blocks that start in
-/// that, and what's after it is only read: definitions from the rest of the text it was cut from, which a reference
-/// or a footnote's mark in it is read by, as a document's block has them, and which another block draws.
+/// What's after `shown` is only read, for the definitions a reference or a footnote's mark in it is read by.
 pub(in super::super) fn parse_shown(source: String, taken: Taken, shown: Option<usize>) -> Parsed {
     let (mut blocks, mut leaves, mut starts, mut links) = (Vec::new(), Vec::new(), Some(Vec::new()), BTreeMap::new());
     if let Some(mut read) = read(&source, 0, taken, HashSet::new()) {
@@ -70,8 +61,6 @@ pub(in super::super) fn parse_shown(source: String, taken: Taken, shown: Option<
     made(source, blocks, leaves, starts, true, taken, links)
 }
 
-/// Where a text that goes on from one parsed is parsed again from: the byte its block starts at, which block that is,
-/// and its first leaf's key.
 #[derive(Clone, Copy, Debug)]
 pub(in super::super) struct Again {
     pub(in super::super) byte: usize,
@@ -79,17 +68,12 @@ pub(in super::super) struct Again {
     pub(super) leaf: usize,
 }
 
-/// Where `source` is parsed again from, if it goes on from what `parsed` was parsed from: the line its last block
-/// starts on that has a blank line before it, and no list just before. The blocks before it are kept. So a block the
-/// new text continues, such as a list or a fenced code block, isn't split in two, as the kit's text view parses a text
-/// it's given more of. Nor is one that ended a paragraph by starting under it, such as a table or a heading, which more
-/// can show isn't one, as a table's second line does, and then it's part of the paragraph again. Nor is a list, which
-/// takes in a block after a blank line that more shows is another of its items. It's parsed from the line's start, not
-/// the block's, since a fence indented by a few spaces takes as many off each of its lines.
+/// From the line its last block starts on that has a blank line before it, and no list just before, so a block the new
+/// text continues isn't split in two, as the kit's text view parses a text it's given more of. From the line's start,
+/// not the block's, since a fence indented by a few spaces takes as many off each of its lines.
 ///
-/// The kit's parser reads a few things in a text by what's far before them, which none of this follows, such as a
-/// table after a quote's lazy line, so what a text that goes on is parsed as can differ from a whole parse, as it can
-/// in the kit's text view.
+/// The kit's parser reads a few things by what's far before them, such as a table after a quote's lazy line, so this
+/// can differ from a whole parse, as it can in the kit's text view.
 pub(in super::super) fn again(parsed: &Parsed, source: &str) -> Option<Again> {
     let starts = parsed.starts.as_ref()?;
     if source.len() <= parsed.source.len() || !source.starts_with(&parsed.source) {
@@ -102,7 +86,6 @@ pub(in super::super) fn again(parsed: &Parsed, source: &str) -> Option<Again> {
     (!may_define(&source[byte..])).then_some(Again { byte, block, leaf })
 }
 
-/// `source`, which goes on from `parsed` as `again` says, parsed again from there.
 pub(in super::super) fn gone_on(parsed: &Parsed, again: Again, source: String) -> Parsed {
     let seen = seen_before(parsed, again);
     match rest(&source, again, parsed.taken, seen) {
@@ -111,13 +94,10 @@ pub(in super::super) fn gone_on(parsed: &Parsed, again: Again, source: String) -
     }
 }
 
-/// The references already linked in the kept prefix of `parsed` before `again`.
 pub(in super::super) fn seen_before(parsed: &Parsed, again: Again) -> HashSet<references::Seen> {
     if parsed.taken.references { references::seen_in(&parsed.blocks[..again.block]) } else { HashSet::new() }
 }
 
-/// The blocks of `source` from where `again` says it's parsed again from on, with `taken` elements taken by the
-/// transcript and `seen` references already linked before `again`.
 pub(in super::super) fn rest(
     source: &str,
     again: Again,
@@ -127,7 +107,6 @@ pub(in super::super) fn rest(
     read(source, again.byte, taken, seen)
 }
 
-/// `source`, which goes on from `parsed` as `again` says, with `rest`, its blocks from there on, as [`rest`] read them.
 pub(in super::super) fn joined(parsed: &Parsed, again: Again, source: String, rest: Vec<BlockNode>) -> Parsed {
     let Again { byte, block, leaf } = again;
     let (mut blocks, mut leaves) = (parsed.blocks[..block].to_vec(), parsed.leaves[..leaf].to_vec());
@@ -139,8 +118,7 @@ pub(in super::super) fn joined(parsed: &Parsed, again: Again, source: String, re
     made(source, blocks, leaves, starts, byte == 0, parsed.taken, links)
 }
 
-/// Whether the block that starts at `byte` of `source` has a blank line before it, or nothing, so no block before it
-/// ended there because it started.
+/// A blank line before it, or nothing, means no block before it ended because it started.
 fn apart(source: &str, byte: usize) -> bool {
     fn blank_end(text: &str) -> &str {
         text.trim_end_matches([' ', '\t', '\r'])
@@ -152,17 +130,13 @@ fn apart(source: &str, byte: usize) -> bool {
     })
 }
 
-/// Whether `text` may define a link, such as `[docs]: https://example.com`, or a footnote, which decides how a
-/// reference to it is read, before it as well as after, so a text with one is parsed whole. A definition starts a line,
-/// after any indent, quote or list marker, with `[`, and its label ends with `]:`, on that line or a later one. Code
-/// such as TypeScript's `[key: string]: T` looks like one too, which costs only the time a whole parse takes.
+/// A text with one is parsed whole, since a definition decides how a reference to it is read, before it as well as
+/// after. Code such as TypeScript's `[key: string]: T` looks like one too, which costs only a whole parse.
 fn may_define(text: &str) -> bool {
     let marker = |c: char| c.is_whitespace() || c.is_ascii_digit() || matches!(c, '>' | '-' | '*' | '+' | '.' | ')');
     text.contains("]:") && text.lines().any(|line| line.trim_start_matches(marker).starts_with('['))
 }
 
-/// Keys `parsed`, parsed from byte `from` of the text on, after `blocks` and their `leaves`, and says where each of
-/// its blocks starts, unless one has no place.
 fn more(
     parsed: Vec<BlockNode>,
     from: usize,
@@ -193,9 +167,7 @@ fn made(
     Parsed { source, blocks, leaves: leaves.into(), links, starts, whole, taken }
 }
 
-/// The blocks of `text` from byte `from` on, as the kit's parser reads them, if it can, on any thread, with `taken`
-/// elements taken by the transcript and `seen` references already linked before `from`. A text it panics on is one it
-/// can't read, as `crate::parser_panics` says.
+/// On any thread. A text the kit's parser panics on is one it can't read, as `crate::parser_panics` says.
 pub(in super::super) fn read(
     text: &str,
     from: usize,
@@ -206,8 +178,8 @@ pub(in super::super) fn read(
     unless_it_panics(|| parse_markdown(source, taken.read_with(from, seen)))
 }
 
-/// Adds where each reference link defined in `blocks` goes to `links`, unless it's there. As the Markdown standard has
-/// it, the first definition of one is the one it goes by, wherever it is, even inside a quote or a list.
+/// As the Markdown standard has it, the first definition of one is the one it goes by, wherever it is, even inside a
+/// quote or a list.
 fn defined(blocks: &[BlockNode], links: &mut BTreeMap<SharedString, LinkMark>) {
     for block in blocks {
         match block {
@@ -233,7 +205,6 @@ fn defined(blocks: &[BlockNode], links: &mut BTreeMap<SharedString, LinkMark>) {
     }
 }
 
-/// Each leaf of `source`, in order, as it's drawn.
 pub(crate) fn leaves(source: &str) -> Arc<[Leaf]> {
     parse(source.to_owned(), Taken::NONE).leaves
 }
@@ -278,10 +249,8 @@ pub(super) fn keyed(block: BlockNode, leaves: &mut Vec<Leaf>) -> BlockNode {
     }
 }
 
-/// `paragraph` as a leaf, unless it's only images, which have no text to select. The kit draws a keyed paragraph
-/// with an image in it as a flow of text, which doesn't grow when an image comes in after it's first laid out, and
-/// one that's only images as images, which do. An [`ATOM`] in it says a reference's link's words, and an
-/// image's says itself, as [`Leaf`] has it.
+/// Unless it's only images. The kit draws a keyed paragraph with an image in it as a flow of text, which doesn't grow
+/// when an image comes in after it's first laid out, and one that's only images as images, which do.
 fn leaf(paragraph: Paragraph, leaves: &mut Vec<Leaf>) -> Paragraph {
     let children = paragraph.children();
     if !children.is_empty() && children.iter().all(|node| node.as_image().is_some()) {
@@ -304,9 +273,7 @@ fn leaf(paragraph: Paragraph, leaves: &mut Vec<Leaf>) -> Paragraph {
     paragraph.with_leaf_key(key)
 }
 
-/// A cell of a table, as the kit's parser reads it, in a block that starts at `from` in what it was parsed from: the
-/// key of its leaf, if it's one, and its paragraph, which knows where each of its words came from. Ranges of its
-/// source are of its block's, and ranges of what it shows are of its leaf's text.
+/// Ranges of its source are of its block's, and ranges of what it shows are of its leaf's text.
 #[derive(Clone, Debug)]
 pub(crate) struct TableCell {
     pub(crate) key: Option<u64>,
@@ -315,8 +282,7 @@ pub(crate) struct TableCell {
 }
 
 impl TableCell {
-    /// Each cell of `table`, which starts at `from` in what it was parsed from, row by row, header first, with the key
-    /// of its leaf that `keys` gives, as [`keyed_table`] numbers them.
+    /// Row by row, header first, keyed as [`keyed_table`] numbers them.
     pub(super) fn of(table: &Table, keys: Vec<Vec<Option<u64>>>, from: usize) -> Vec<Vec<Self>> {
         let rows = table.rows().zip(keys).map(|(cells, keys)| {
             cells.zip(keys).map(|(cell, key)| Self { key, paragraph: cell.clone(), from }).collect()
@@ -324,17 +290,14 @@ impl TableCell {
         rows.collect()
     }
 
-    /// Where what it says is in its block's source, if it says anything.
     pub(crate) fn says(&self) -> Option<Range<usize>> {
         self.paragraph.span().and_then(|span| self.within(span.start..span.end))
     }
 
-    /// Where in its block's source what it shows at `shown` came from.
     pub(crate) fn source_range(&self, shown: Range<usize>) -> Option<Range<usize>> {
         self.paragraph.source_range(shown).and_then(|source| self.within(source))
     }
 
-    /// Where in what it shows `source`, a range of its block's source, is drawn.
     pub(crate) fn shown_range(&self, source: Range<usize>) -> Option<Range<usize>> {
         self.paragraph.rendered_range(source.start + self.from..source.end + self.from)
     }
@@ -344,8 +307,7 @@ impl TableCell {
     }
 }
 
-/// `table` with each of its cells a [`leaf`], and the key of each cell's leaf, if it's one, row by row, header first. A
-/// cell can't be keyed in place, so the table is made again from its cells.
+/// A cell can't be keyed in place, so the table is made again from its cells.
 pub(super) fn keyed_table(table: &Table, leaves: &mut Vec<Leaf>) -> (Table, Vec<Vec<Option<u64>>>) {
     let mut keyed = Vec::new();
     let mut keys = Vec::new();

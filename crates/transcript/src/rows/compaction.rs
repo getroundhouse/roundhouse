@@ -1,6 +1,3 @@
-//! A compaction: a rule across the chat where the agent swapped what it held for a summary, saying how much that
-//! freed, which opens to the summary it carries on from, with what whoever asked for it said to keep under it.
-
 use std::time::Duration;
 
 use gpui_kit::assets::IconName;
@@ -21,11 +18,10 @@ use crate::item_key::ItemKey;
 use crate::scroll_area::ScrollArea;
 use crate::texts::{TextAt, Written};
 
-/// How tall an open summary gets before it scrolls: about fifteen of its lines, a little more than a tool's output, so
-/// a long one doesn't push the rest of the chat out of sight.
+/// About fifteen of its lines, a little more than a tool's output, so a long one doesn't push the rest of the chat out
+/// of sight.
 const SUMMARY_HEIGHT: f32 = 320.0;
 
-/// What a compaction says, and whether it's open to its summary.
 struct Compacted<'a> {
     seq: Seq,
     by: CompactedBy,
@@ -34,13 +30,11 @@ struct Compacted<'a> {
     took_ms: Option<u64>,
     summary: Option<&'a str>,
     open: bool,
-    /// What whoever asked for it said to keep.
     keeping: Option<&'a str>,
 }
 
 impl Compacted<'_> {
-    /// Who compacted, what it freed and how long it took, with `to` between the token counts and `between` between the
-    /// parts.
+    /// With `to` between the token counts and `between` between the parts.
     fn said(&self, to: &str, between: &str) -> String {
         let freed = freed(self.before_tokens, self.after_tokens, to);
         let took = self.took_ms.map(|ms| turn_times::took(Duration::from_millis(ms)));
@@ -48,7 +42,6 @@ impl Compacted<'_> {
     }
 }
 
-/// Who compacted, as a compaction's rule says it, and the outline's list.
 pub(crate) fn who(by: CompactedBy) -> &'static str {
     match by {
         CompactedBy::Agent => "Compacted automatically",
@@ -56,14 +49,12 @@ pub(crate) fn who(by: CompactedBy) -> &'static str {
     }
 }
 
-/// How many tokens the context went from and to, with `to` between them, as a compaction's rule says it, and the
-/// outline's list, if the agent said both.
+/// `None` unless the agent said both.
 pub(crate) fn freed(before_tokens: Option<u64>, after_tokens: Option<u64>, to: &str) -> Option<String> {
     let (before, after) = before_tokens.zip(after_tokens)?;
     Some(format!("{} {to} {} tokens", written_counts::shortened(before), written_counts::shortened(after)))
 }
 
-/// The rule, with what it freed and how long it took in the middle. With a summary, the middle opens it.
 fn line(compacted: &Compacted, shared: &Shared, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let key = ItemKey::Event(compacted.seq, 0);
@@ -97,7 +88,6 @@ fn line(compacted: &Compacted, shared: &Shared, cx: &App) -> AnyElement {
     row().pt(look::Space::Small).child(across).children(keeping).children(summary).into_any_element()
 }
 
-/// The summary, under a heading that stays put while it scrolls. The scrollbar sits in the gap on the right.
 fn opened(seq: Seq, summary: &str, shared: &Shared, cx: &App) -> look::Card {
     let (colors, key) = (look::colors(cx), ItemKey::Event(seq, 0));
     // What a compaction says isn't found. A drag from it scrolls on its area, as the wheel does.
@@ -112,7 +102,6 @@ fn opened(seq: Seq, summary: &str, shared: &Shared, cx: &App) -> look::Card {
         .under_heading(ScrollArea::new(area, px(SUMMARY_HEIGHT), text, &shared.selection))
 }
 
-/// The rule for `body`, if it's a compaction, or a line saying why it couldn't.
 pub(super) fn of(seq: Seq, body: &EventBody, around: &Around, shared: &Shared, cx: &App) -> AnyElement {
     let EventBody::AgentCompacted { keeping, outcome, .. } = body else {
         return super::empty();

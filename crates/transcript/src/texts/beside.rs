@@ -1,14 +1,10 @@
-//! Which text is beside another in the chat's order, for a key that moves the end of what's selected into the next, and
-//! which is first in what one place draws, for a key that moves it to the start of a prompt, a heading or a part.
-
 use std::ops::Bound;
 
 use super::{Leaves, TextAt, TextKey, Texts};
 use crate::selection::Way;
 
 impl Texts {
-    /// The nearest text to `at` that's `way` of it in the chat's order, that isn't hidden and shows something: what
-    /// it's known by and what it shows. One with nothing parsed yet shows nothing, so it isn't it.
+    /// The nearest that isn't hidden and shows something, which one with nothing parsed yet doesn't.
     pub(crate) fn beside(&self, at: TextAt, way: Way) -> Option<(TextKey, Leaves)> {
         let store = self.0.borrow();
         let found = |(_, id): (&TextAt, &TextKey)| {
@@ -21,8 +17,6 @@ impl Texts {
         }
     }
 
-    /// The first text at `at` or after it that what `at` is in draws, that isn't hidden and shows something, if one
-    /// has been drawn there.
     pub(crate) fn first_at(&self, at: TextAt) -> Option<TextKey> {
         let store = self.0.borrow();
         let shows = |id: &TextKey| {

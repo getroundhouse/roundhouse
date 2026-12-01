@@ -1,5 +1,4 @@
-//! What one chat knows of the references its texts name, and which it shows: those drawn in sight in its last frame,
-//! while what draws them is shown.
+//! A chat shows the references drawn in sight in its last frame, while what draws them is shown.
 
 use std::collections::HashMap;
 
@@ -7,24 +6,18 @@ use protocol::model::{ReferenceAsk, ReferenceSaid};
 
 use crate::linked_images::Waiter;
 
-/// What's known of each reference, by what it asks, and which are drawn in the frame being drawn, those of which in
-/// sight are what's shown once it's drawn.
 pub(super) struct Book<W> {
     known: HashMap<ReferenceAsk, Known<W>>,
-    /// Those drawn in this frame, in the order they were, by what drew them.
     this_frame: Vec<(ReferenceAsk, W)>,
-    /// Whether this frame's end is already to be seen to.
     pub(super) settling: bool,
-    /// What it last said it shows.
     pub(super) shown: Vec<ReferenceAsk>,
-    /// Whether what draws them is hidden, as a chat is behind another's tab, so it shows none, whatever it draws.
+    /// As a chat is behind another's tab, so it shows none, whatever it draws.
     pub(super) hidden: bool,
 }
 
 struct Known<W> {
-    /// What the hub said, as it was last drawn, or `None` until it has.
+    /// `None` until the hub has said.
     said: Option<ReferenceSaid>,
-    /// What's drawn it since it was last told it changed.
     drawn_by: Vec<W>,
 }
 
@@ -33,9 +26,8 @@ impl<W: Waiter> Book<W> {
         Self { known: HashMap::new(), this_frame: Vec::new(), settling: false, shown: Vec::new(), hidden: false }
     }
 
-    /// Takes `ask` to be drawn by `drawer` in this frame, with what the hub said of it, `said`, which is kept unless
-    /// it's nothing, since what the hub sent stays until it's no longer shown. Returns what's known of it, and
-    /// whether this frame's end is yet to be seen to.
+    /// `said` is kept unless it's nothing, since what the hub sent stays until it's no longer shown. Returns what's
+    /// known of it, and whether this frame's end is yet to be seen to.
     pub(super) fn drawn(
         &mut self,
         ask: &ReferenceAsk,
@@ -56,8 +48,7 @@ impl<W: Waiter> Book<W> {
         (said, !std::mem::replace(&mut self.settling, true))
     }
 
-    /// Ends this frame: what it drew in sight, as `in_sight` says of what drew each, is what's shown from now on, or
-    /// none while it's hidden. Returns that, if it isn't what was shown, in whatever order.
+    /// Returns what's shown from now on, if it isn't what was shown, in whatever order.
     pub(super) fn settled(&mut self, in_sight: impl Fn(&W) -> bool) -> Option<Vec<ReferenceAsk>> {
         self.settling = false;
         let mut drawn = Vec::new();
@@ -73,7 +64,7 @@ impl<W: Waiter> Book<W> {
         Some(drawn)
     }
 
-    /// Takes in what the hub says of each now, `said`, and returns what drew those that changed, each once.
+    /// Returns what drew those that changed, each once.
     pub(super) fn heard(&mut self, said: impl Fn(&ReferenceAsk) -> Option<ReferenceSaid>) -> Vec<W> {
         let mut drawers = Vec::new();
         for (ask, known) in &mut self.known {
@@ -106,7 +97,6 @@ mod tests {
         ReferenceSaid::of(Some(&protocol::fixtures::issue("o/r", 12, title))).unwrap()
     }
 
-    /// What a frame draws is what's shown once it's drawn, and only when that changes is it said again.
     #[test]
     fn what_a_frame_draws_is_what_is_shown() {
         let mut book = Book::<u32>::new();
@@ -121,8 +111,6 @@ mod tests {
         assert_eq!(book.settled(|_| true), Some(Vec::new()), "a frame that draws none");
     }
 
-    /// What's drawn out of sight, as a row is to be measured, isn't shown, and nor is anything while what draws them
-    /// is hidden, until it's shown again.
     #[test]
     fn only_what_is_drawn_in_sight_while_shown_is_shown() {
         let mut book = Book::<u32>::new();
@@ -141,8 +129,6 @@ mod tests {
         assert_eq!(book.settled(|_| true), Some(vec![ask(12)]));
     }
 
-    /// What drew one is told when the hub's word on it changes, and not when it doesn't, and what the hub said is kept
-    /// once it no longer says, as after it's no longer shown.
     #[test]
     fn what_drew_one_is_told_when_the_hub_word_on_it_changes() {
         let mut book = Book::<u32>::new();

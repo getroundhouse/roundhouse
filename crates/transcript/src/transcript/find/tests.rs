@@ -1,5 +1,3 @@
-//! How what's counted follows what the log holds, and what the bar says of it.
-
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -42,13 +40,11 @@ fn printed(id: &str, text: &str) -> EventBody {
     EventBody::AgentUser { subagent: None, blocks: vec![protocol::fixtures::typed_result(id, output, false)] }
 }
 
-/// `body` at `place` among the agent's own events, with a `seq` far from it, as the agent's are once a subagent has
-/// worked.
+/// With a `seq` far from it, as the agent's are once a subagent has worked.
 fn placed(place: u64, body: EventBody) -> SessionEvent {
     SessionEvent { place: Place::new(place), ..event(Seq::new(place * 3), body) }
 }
 
-/// The record of the subagent the call `call` started, done, with `report`.
 fn reported(call: &str, report: &str) -> SubagentRecords {
     let record = Subagent {
         ended_at_ms: Some(1),
@@ -62,14 +58,12 @@ fn reported(call: &str, report: &str) -> SubagentRecords {
     records
 }
 
-/// Counts `rows` of `log` into `counts`, as the transcript does.
 fn count(log: &SessionLog, m: &Model, needle: &Needle, rows: BTreeSet<usize>, counts: &mut Counts) {
     for (row, count) in count_held(log, m, needle, rows) {
         counts.set(row, count);
     }
 }
 
-/// Counts again what changes when `changed` rows of `log` do, as the transcript does.
 fn follow(
     log: &SessionLog,
     m: &Model,
@@ -155,8 +149,6 @@ fn a_stretch_counts_what_came_back_in_its_call_s_row_by_place() {
     assert_eq!(counted, [(0, 1), (1, 0)]);
 }
 
-/// A stretch puts a prompt where the chat does, which is where it was settled, rather than counting it in its own row,
-/// which draws nothing of it. Settled past the end of the stretch, it's in no row the stretch holds.
 #[test]
 fn a_stretch_counts_a_prompt_where_the_chat_draws_it() {
     let prompt = |place| {
@@ -210,18 +202,15 @@ fn the_bar_says_whether_there_may_be_more() {
     assert_eq!(says(None, 0, More::Unlooked), "No matches loaded");
 }
 
-/// The agent making the typed call `call`, as `id`.
 fn typed(id: &str, call: Call) -> EventBody {
     let blocks = vec![protocol::fixtures::typed_call(id, call)];
     EventBody::Assistant { message_id: None, subagent: None, model: None, blocks, first_index: None }
 }
 
-/// What came back for the typed call `id`.
 fn came_back(id: &str, output: CallOutput) -> EventBody {
     EventBody::AgentUser { subagent: None, blocks: vec![protocol::fixtures::typed_result(id, output, false)] }
 }
 
-/// What came back for the typed call `id`, which failed.
 fn failed_back(id: &str, output: CallOutput) -> EventBody {
     EventBody::AgentUser { subagent: None, blocks: vec![protocol::fixtures::typed_result(id, output, true)] }
 }
@@ -230,9 +219,6 @@ fn added(text: &str) -> Vec<HunkLine> {
     vec![HunkLine { mark: LineMark::Added, text: text.into() }]
 }
 
-/// A typed call of a file is found where its row draws it: a read's lines, each file a patch changed, as what came
-/// back says it changed it once it does, or deleted or moved, what a command that only reads printed, unless it went
-/// on in the background, and what a notebook's cell holds afterwards.
 #[test]
 fn a_typed_file_call_is_found_as_its_row_draws_it() {
     let read = Call::Read(Read { path: "src/signal.rs".into(), lines: None, pages: None });
@@ -290,9 +276,6 @@ fn a_typed_file_call_is_found_as_its_row_draws_it() {
     assert_eq!(counted("tail -f"), [(7, 1)], "one that went on in the background is drawn as a command, which says so");
 }
 
-/// A typed search, a command that only searches, and a call of the web are found where their rows draw them: a
-/// search's files and lines, what a command that only searches printed, without the command, a page's address, what
-/// was asked of it and what came back, and a web search's pages and what was made of them, or its words alone.
 #[test]
 fn a_typed_search_or_call_of_the_web_is_found_as_its_row_draws_it() {
     let search = Call::Search(Search { pattern: "may_pass".into(), path: None, files: None, shows: Shows::Lines });

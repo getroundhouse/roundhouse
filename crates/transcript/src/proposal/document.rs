@@ -1,7 +1,3 @@
-//! The page's parts, from what the agent wrote, in the order they're read: its context, then each question, its
-//! question and what compares its options, each option as a card, and the option the agent recommends, and why. Each
-//! part is one the outline names and scrolls to.
-
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, Div, ElementId, IntoElement, ParentElement as _, SharedString, Styled as _, div};
@@ -16,28 +12,21 @@ use crate::selection::{Pieces, Selection};
 use crate::texts::{Draws, Plain, TextAt, Texts, Written};
 use protocol::event::LinkedImage;
 
-/// One part of the page.
 pub(super) struct Part {
-    /// What the outline calls it.
     pub(super) label: SharedString,
-    /// Whether the outline sets it in, under its question, which it does only when there's more than one question.
+    /// Only when there's more than one question.
     pub(super) under: bool,
     pub(super) element: AnyElement,
-    /// Where its first text is among the page's, for a key that moves the end of what's selected to its start.
+    /// For a key that moves the end of what's selected to its start.
     pub(super) first: usize,
 }
 
-/// What draws the page's texts, each in its place, in the order they're drawn, and selected with the rest.
 pub(super) struct Writing<'a> {
     pub(super) texts: &'a Texts,
     pub(super) selection: &'a Selection,
-    /// Where the images it points to come from, and the copies the hub kept of them.
     pub(super) images: (&'a LinkedImages<()>, &'a [LinkedImage]),
-    /// The issues and pull requests it names.
     pub(super) references: &'a References<()>,
-    /// The page's area, which scrolls every text on it.
     pub(super) area: ElementId,
-    /// How many texts it's drawn so far.
     pub(super) drawn: usize,
 }
 
@@ -47,7 +36,7 @@ impl Writing<'_> {
         TextAt::on_page(self.drawn - 1)
     }
 
-    /// What the agent wrote in Markdown, known by `key`, which stays the same while it's the same text.
+    /// `key` stays the same while it's the same text.
     fn markdown(&mut self, key: &str, text: &str) -> AnyElement {
         let written = Written::unfound(self.next(), ElementId::Name(key.to_string().into()), text);
         let (linked, kept) = self.images;
@@ -55,7 +44,7 @@ impl Writing<'_> {
         self.texts.draw(self.selection, &written.in_area(self.area.clone()), draws)
     }
 
-    /// What the agent wrote as plain text, such as a title, which is selected and copied as its Markdown is.
+    /// Selected and copied as its Markdown is.
     fn plain(&mut self, key: &str, text: &str) -> AnyElement {
         let said: SharedString = text.trim().to_string().into();
         let (drawn, layout) = marked_with_layout(said.clone(), &Marks::default(), &[], Some(self.area.clone()));
@@ -72,7 +61,6 @@ impl Writing<'_> {
     }
 }
 
-/// Every part of the page `revision` makes: what changed in it, when it's one the agent revised, then what it proposes.
 pub(super) fn parts(
     revision: &ProposalRevision,
     writing: &mut Writing<'_>,
@@ -114,7 +102,6 @@ pub(super) fn parts(
     parts
 }
 
-/// What a question asks: its header, its text, and what compares its options, such as a table.
 fn asked(at: usize, question: &ProposalQuestion, writing: &mut Writing<'_>, cx: &App) -> Part {
     let first = writing.drawn;
     let colors = look::colors(cx);
@@ -128,8 +115,6 @@ fn asked(at: usize, question: &ProposalQuestion, writing: &mut Writing<'_>, cx: 
     Part { label, under: false, element: element.into_any_element(), first }
 }
 
-/// An option, as a card: its letter, its label, whether it's recommended, Choose at its end, its description and its
-/// body.
 fn option_card(
     at: usize,
     (place, letter): (OptionPlace, OptionLetter),
@@ -166,7 +151,6 @@ fn option_card(
     spaced(card).into_any_element()
 }
 
-/// The option the agent recommends, by its letter and label, and why, when it recommends one.
 fn recommendation(at: usize, question: &ProposalQuestion, writing: &mut Writing<'_>) -> Option<Part> {
     let recommended = question.recommended.as_ref()?;
     let (letter, option) = question.named(recommended.option)?;
@@ -178,7 +162,6 @@ fn recommendation(at: usize, question: &ProposalQuestion, writing: &mut Writing<
     Some(Part { label: "Recommendation".into(), under: false, element, first })
 }
 
-/// A part with its heading, and the space below it that sets it apart from the next.
 fn section(heading: impl IntoElement) -> Div {
     spaced(v_flex().w_full().gap(look::Space::Small).child(heading))
 }

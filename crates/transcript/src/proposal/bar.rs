@@ -1,8 +1,3 @@
-//! The bar at a proposal's tab's foot, which `answering` keeps the state of, and the banner over its page: the note and
-//! what's chosen, with Another round and Send, while it waits for the person, and otherwise what was said to it. While
-//! a newer revision is held back, as `held` says, the bar stays, with Another round and Send off, and the banner says
-//! why.
-
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
@@ -16,11 +11,7 @@ use super::answering::Sending;
 use super::view::{COLUMN, ProposalView};
 
 impl ProposalView {
-    /// The bar at the tab's foot: the note and what's chosen, with Another round and Send, or once it's answered, what
-    /// was chosen, or that another round was asked for, with the note. While the note's dictated into, its live words
-    /// show under what's typed, the fine line runs along the bar's bottom, as along the composer's, and the recording's
-    /// controls take the place of what's chosen, Another round and Send. Once the agent's withdrawn it, nothing, since
-    /// nothing more can be said to it, and the banner says why.
+    /// Once the agent's withdrawn it, nothing, since nothing more can be said to it, and the banner says why.
     pub(super) fn foot(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (inside, dictation) = match self.proposal.standing() {
             RevisionStanding::Waiting => {
@@ -84,7 +75,6 @@ impl ProposalView {
             .into()
     }
 
-    /// What's chosen for each question, by its letter and label, Another round, and Send.
     fn chosen_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let another =
             look::button("another-round", look::ButtonKind::Edged, look::ControlSize::Regular, "Another round")
@@ -128,7 +118,6 @@ impl ProposalView {
             .into_any_element()
     }
 
-    /// What was chosen, and the note, muted.
     fn chose_bar(&self, choice: &Choice, cx: &mut Context<Self>) -> AnyElement {
         let colors = look::colors(cx);
         let chosen = self.proposal.current.chosen_in_words().unwrap_or_default();
@@ -141,10 +130,8 @@ impl ProposalView {
             .into_any_element()
     }
 
-    /// The banner over the page while nothing can be sent. While a newer revision is held back, that the agent wrote
-    /// it, with a button that shows it. While another round is asked for, that the next revision shows here once the
-    /// agent writes it, which says nothing of whether it's started, since the request may still wait in the queue. Once
-    /// the agent's withdrawn the proposal, that it has, and why.
+    /// While another round is asked for, it says the next revision shows here once the agent writes it, which says
+    /// nothing of whether it's started, since the request may still wait in the queue.
     pub(super) fn banner(&self, cx: &mut Context<Self>) -> Option<look::Banner> {
         if let Some(newest) = self.held_back() {
             let show = format!("Show revision {newest}");
@@ -180,7 +167,6 @@ impl ProposalView {
     }
 }
 
-/// That another round was asked for, and the note that says what to change, muted.
 fn round_bar(round: &Round, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let asked = h_flex()

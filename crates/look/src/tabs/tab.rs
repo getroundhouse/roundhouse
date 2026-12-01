@@ -19,15 +19,12 @@ use crate::space::Space;
 use crate::tooltips::Tooltipped as _;
 use crate::typography::{Type, Typeset as _};
 
-/// How far in from a tab's start its mark or its name starts.
 pub(crate) const TAB_START: Space = Space::Medium;
 /// Each tab's, so what shows while the pointer is over a tab shows only on that tab.
 const GROUP: &str = "look-tab";
-/// How strong the line under a tab is while the pointer is over it, of the line under the tab showing: there, but
-/// quieter than the tab showing. The owner chose 35% from pictures, and this is the step nearest it.
+/// There, but quieter than the tab showing.
 const UNDER_POINTER: Strength = Strength::Strong;
 
-/// A tab of `width` that says `name`, found by `id`, which shows what it names when it's clicked.
 pub fn tab(id: impl Into<SharedString>, name: impl Into<SharedString>, width: TabWidth) -> Tab {
     Tab {
         id: id.into(),
@@ -50,8 +47,6 @@ pub fn tab(id: impl Into<SharedString>, name: impl Into<SharedString>, width: Ta
 type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type Build = Rc<dyn Fn(Menu, &mut Window, &mut App) -> Menu>;
 
-/// One of what a bar of tabs can show, which [`tab`] makes: its mark, its name and what's said after it, underlined
-/// while it's showing.
 #[derive(IntoElement)]
 #[must_use]
 pub struct Tab {
@@ -65,7 +60,7 @@ pub struct Tab {
     replaced: bool,
     needs_a_look: bool,
     showing: bool,
-    /// Its close button, as an element, since a whole button would make a tab too big to build a row of.
+    /// An element, since a whole button would make a tab too big to build a row of.
     closes: Option<AnyElement>,
     tooltip: Option<SharedString>,
     on_click: Option<OnClick>,
@@ -73,67 +68,60 @@ pub struct Tab {
 }
 
 impl Tab {
-    /// What stands for what it names, before its name, such as a chat's mark or a terminal's icon.
     pub fn mark(mut self, mark: impl IntoElement) -> Self {
         self.mark = Some(mark.into_any_element());
         self
     }
 
-    /// How many of what it shows there are, after its name, such as the files Changes lists.
     pub fn count(mut self, how_many: usize) -> Self {
         self.count = Some(how_many);
         self
     }
 
-    /// What's said after its name, such as a chat's cache about to expire.
     pub fn after(mut self, element: impl IntoElement) -> Self {
         self.after.push(element.into_any_element());
         self
     }
 
-    /// What it's called to assistive apps, where that says more than its name, such as a file tab's whole path.
+    /// Where that says more than its name, such as a file tab's whole path.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
 
-    /// Its name in italics, for a tab that's replaced rather than added to, such as the file tab.
+    /// For a tab that's replaced rather than added to, such as the file tab.
     pub fn replaced(mut self) -> Self {
         self.replaced = true;
         self
     }
 
-    /// Its name stronger and in the text's colour, for what needs a look, such as a reply not yet read.
     pub fn needs_a_look(mut self, needs_a_look: bool) -> Self {
         self.needs_a_look = needs_a_look;
         self
     }
 
-    /// Underlined, as what the bar shows.
     pub fn showing(mut self, showing: bool) -> Self {
         self.showing = showing;
         self
     }
 
-    /// `button` at its end, which closes it, shown while the pointer is over it.
+    /// Shown while the pointer is over it.
     pub fn closes(mut self, button: Button) -> Self {
         self.closes = Some(button.into_any_element());
         self
     }
 
-    /// What it names, while the pointer rests on it, where its name is cut short.
+    /// Where its name is cut short.
     pub fn tooltip(mut self, words: impl Into<SharedString>) -> Self {
         self.tooltip = Some(words.into());
         self
     }
 
-    /// What a click on it does: shows what it names.
     pub fn on_click(mut self, on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(on_click));
         self
     }
 
-    /// The menu `build` fills, where it's right-clicked.
     pub fn right_click_menu(mut self, build: impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static) -> Self {
         self.menu = Some(Rc::new(build));
         self
@@ -204,8 +192,6 @@ impl RenderOnce for Tab {
     }
 }
 
-/// The line under a tab, over the bar's bottom edge: the tab showing's, or a quieter one while the pointer's over
-/// another.
 fn line(showing: bool, cx: &App) -> Div {
     let colors = colors(cx);
     let line = div().absolute().left_0().right_0().bottom_0().h(TAB_LINE);

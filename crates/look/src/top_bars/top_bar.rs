@@ -20,17 +20,15 @@ use crate::space::Space;
 use crate::theme::PRESSED;
 use crate::typography::{Type, Typeset as _};
 
-/// How far in from the bar's ends its buttons sit. A button there is a square as tall as the bar, so its icon is
-/// further in than this, about where a phone's own apps draw theirs.
+/// A button there is a square as tall as the bar, so its icon is further in than this, about where a phone's own apps
+/// draw theirs.
 pub(super) const END: Space = Space::XSmall;
-/// How tall a line of the title is, as a share of its text's size: close enough that the title and the line under it
-/// fit in the bar, which a line of body text and one of detail wouldn't at their usual heights.
+/// As a share of its text's size, so the title and the line under it fit in the bar, which they wouldn't at their usual
+/// heights.
 pub(super) const LINE: f32 = 1.2;
 
-/// How the title's menu is built each time it opens.
 type Build = Rc<dyn Fn(Menu, &mut Window, &mut App) -> Menu>;
 
-/// A bar across the top of a handheld's screen, which names the screen `title`, with nothing else in it yet.
 pub fn top_bar(title: impl Into<SharedString>) -> TopBar {
     TopBar {
         title: title.into(),
@@ -44,8 +42,6 @@ pub fn top_bar(title: impl Into<SharedString>) -> TopBar {
     }
 }
 
-/// A handheld's bar across the top of a screen, which [`top_bar`] makes. Its title is in its middle, however many
-/// buttons are at either end, and is cut short only once it would run into them.
 #[derive(IntoElement)]
 #[must_use]
 pub struct TopBar {
@@ -60,41 +56,33 @@ pub struct TopBar {
 }
 
 impl TopBar {
-    /// A line under its title, in a detail's text, saying more of what the screen shows, such as a workspace's
-    /// branch.
     pub fn under(mut self, words: impl Into<SharedString>) -> Self {
         self.under = Some(words.into());
         self
     }
 
-    /// What stands for what the title names, before it, such as a workspace's mark.
     pub fn mark(mut self, mark: impl IntoElement) -> Self {
         self.mark = Some(mark.into_any_element());
         self
     }
 
-    /// A button at its start, such as the one that goes back.
     pub fn start(mut self, button: Button) -> Self {
         self.start.push(button);
         self
     }
 
-    /// A button at its end, after any others there, for what's done on this screen.
     pub fn end(mut self, button: Button) -> Self {
         self.end.push(button);
         self
     }
 
-    /// Taller by `top`, with what it holds under that, clear of what the device draws over the screen's top, such as
-    /// its status bar, which the bar's surface runs up under.
+    /// Clear of what the device draws over the screen's top, such as its status bar, which the bar's surface runs up
+    /// under.
     pub fn clear(mut self, top: Pixels) -> Self {
         self.clear = top;
         self
     }
 
-    /// Has a press on its title open a menu under it, built by `build` each time it opens, and a chevron after the
-    /// title say so, for a title that opens a choice of what the screen shows, such as a workspace's chats. Found by a
-    /// test as `id`.
     pub fn menu(
         mut self,
         id: impl Into<ElementId>,
@@ -104,13 +92,11 @@ impl TopBar {
         self
     }
 
-    /// Found by a test as `region`, the part of the window it is.
     pub fn region(mut self, region: Region) -> Self {
         self.id = Some(region.id().into());
         self
     }
 
-    /// Found by a test as `id`.
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = Some(id.into());
         self

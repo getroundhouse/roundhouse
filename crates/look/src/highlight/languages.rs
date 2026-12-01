@@ -1,6 +1,3 @@
-//! Which grammar highlights a file or a code block: the kit's languages and those `look` adds, each found by its own
-//! name or any other a file's extension or a code fence gives it.
-
 use std::sync::LazyLock;
 
 use gpui_kit::SharedString;
@@ -8,7 +5,6 @@ use gpui_kit::component::highlighter::{LanguageConfig, LanguageRegistry};
 
 use super::grammars::GRAMMARS;
 
-/// The kit's languages, with the grammars `look` adds and every name in [`ALIASES`] registered beside them.
 static LANGUAGES: LazyLock<&'static LanguageRegistry> = LazyLock::new(|| {
     let registry: &'static LanguageRegistry = LanguageRegistry::singleton();
     for grammar in GRAMMARS {
@@ -24,8 +20,7 @@ static LANGUAGES: LazyLock<&'static LanguageRegistry> = LazyLock::new(|| {
     registry
 });
 
-/// The other names of each language, in lower case, beyond those the kit gives its own: the extensions of its files,
-/// the names of files that have none, such as `Dockerfile`, and what a code fence may call it.
+/// In lower case, beyond those the kit gives its own.
 const ALIASES: &[(&str, &[&str])] = &[
     ("bash", &["shell", "zsh", "fish", "console"]),
     ("csharp", &["c#"]),
@@ -77,14 +72,13 @@ const ALIASES: &[(&str, &[&str])] = &[
     ("bicep", &["bicepparam"]),
 ];
 
-/// What to highlight a file as, by its path: its extension, or its whole name for one like `Makefile`.
+/// Its extension, or its whole name for one like `Makefile`.
 pub fn language(path: &str) -> &str {
     let name = path.rsplit('/').find(|part| !part.is_empty()).unwrap_or(path);
     name.rsplit_once('.').map_or(name, |(_, extension)| extension)
 }
 
-/// The canonical registered Tree-sitter language name for `language`, a file's extension or what a code block's fence
-/// names, or `None` when no grammar is registered for it.
+/// `None` when no grammar is registered for it.
 pub(super) fn resolve_language(language: &str) -> Option<SharedString> {
     let registry = *LANGUAGES;
     [language, language.to_ascii_lowercase().as_str()]
@@ -94,7 +88,7 @@ pub(super) fn resolve_language(language: &str) -> Option<SharedString> {
         .map(|config| config.name)
 }
 
-/// Makes sure the grammars `look` adds are registered, so nothing waits on it later.
+/// So nothing waits on it later.
 pub(super) fn register() {
     let _ = *LANGUAGES;
 }

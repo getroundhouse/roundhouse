@@ -1,5 +1,4 @@
-//! The card that asks to approve a plan, with the plan. Anything else the agent waits on the person for is asked in
-//! the composer's place, as `questions` says.
+//! Anything else the agent waits on the person for is asked in the composer's place, as `questions` says.
 
 use client_core::Approval;
 use gpui_kit::assets::IconName;
@@ -14,8 +13,7 @@ use super::{Shared, empty, row};
 use crate::item_key::ItemKey;
 use crate::texts::{Draws, Of, TextAt, Written};
 
-/// The card for the request `body`, recorded at `seq`, where it asks to approve a plan, with its buttons while it's
-/// `open`. Nothing for any other request, which isn't drawn where it was asked.
+/// Nothing for any other request, which isn't drawn where it was asked.
 pub(super) fn plan_card(seq: Seq, body: &EventBody, open: bool, shared: &Shared) -> AnyElement {
     let (EventBody::ApprovalRequested { approval_id, .. }, Some(approval)) = (body, Approval::of(body)) else {
         return empty();

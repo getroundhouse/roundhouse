@@ -14,13 +14,10 @@ use protocol::capability::asking::{Choose, Question, QuestionAnswer, QuestionOpt
 use protocol::capability::setup::ServerName;
 use protocol::event::EventBody;
 
-/// What the typing row says while it's empty.
 pub(in super::super) const INSTEAD: &str = "Deny, and say what to do instead…";
 
-/// What's asked of a use the agent said nothing about, and that has no input of its own to ask it by.
 const RUN_THIS: &str = "Run this command?";
 const MAKE_THIS: &str = "Make this edit?";
-/// What's asked about a patch of several files, as it's several edits.
 const MAKE_THESE: &str = "Make these edits?";
 const WRITE_THIS: &str = "Write this file?";
 const USE_THIS: &str = "Use this tool?";
@@ -28,33 +25,26 @@ const USE_THIS: &str = "Use this tool?";
 /// About seven lines of a command, or of an edit's diff. A longer one scrolls, so the answers stay in sight.
 const GIVEN_MOST_HEIGHT: f32 = 160.;
 
-/// A tool's use the agent asks about.
 pub(crate) struct ToolUse {
-    /// What it asks, which makes the decision that answers it.
     pub(super) approval: Approval<'static>,
     pub(in super::super) can_type: bool,
-    /// The MCP server the tool is from, as its agent calls it, which the header shows after the tool by the name the
-    /// transcript passes on, so it isn't part of the question.
+    /// The header shows it after the tool by the name the transcript passes on, so it isn't part of the question.
     pub(super) server: Option<ServerName>,
-    /// The question it's asked as: the tool as its header, what the use is for as its text, and a row for each of
-    /// [`ToolUseAnswer::ALL`] as its options.
+    /// The tool as its header, what the use is for as its text, and a row for each of [`ToolUseAnswer::ALL`] as its
+    /// options.
     pub(super) question: Question,
-    /// What the tool was given, when the question's text isn't already that.
+    /// When the question's text isn't already that.
     pub(super) given: Option<Shown>,
-    /// Why the agent asks, in its own words.
     pub(super) reason: Option<String>,
 }
 
-/// What a tool was given, as it's shown.
 pub(super) enum Shown {
     /// A command, as it was given, or another tool's whole input, as JSON, or its main one.
     Text(String),
-    /// What an edit or a write would change, under its file.
     Change(ChangeAsked),
 }
 
 impl ToolUse {
-    /// What the request `body` asks, where it asks to use a tool, as `approval` says, or `None` for any other.
     pub(in super::super) fn read(body: &EventBody, approval: Approval<'static>, can_type: bool) -> Option<Self> {
         let asked = ToolUseAsked::of(body)?;
         let runs_a_command = matches!(asked.given, Some(Given::Command(_)));
@@ -94,7 +84,6 @@ impl ToolUse {
         Some(Self { approval, can_type, server, question, given, reason })
     }
 
-    /// The MCP server the tool is from, as its agent calls it.
     pub(in super::super) fn server(&self) -> Option<&ServerName> {
         self.server.as_ref()
     }
@@ -103,13 +92,11 @@ impl ToolUse {
         &self.question
     }
 
-    /// The decision `answer` makes, or `None` for one that chooses neither answer, as `client_core` says.
+    /// `None` for one that chooses neither answer.
     pub(in super::super) fn decision(&self, answer: &QuestionAnswer) -> Option<Decision> {
         self.approval.deciding_tool_use(answer)
     }
 
-    /// What the tool was given, in the code font, in an area that scrolls a long one, then why the agent asks, as a
-    /// small detail. `None` with neither to show.
     pub(in super::super) fn detail(&self, cx: &App) -> Option<AnyElement> {
         if self.given.is_none() && self.reason.is_none() {
             return None;

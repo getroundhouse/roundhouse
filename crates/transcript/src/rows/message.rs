@@ -1,6 +1,3 @@
-//! A message of the agent's, or what came back to it, drawn as its blocks: its words, its thinking, and its calls and
-//! what came back for them, each where the row it's drawn in says.
-
 use client_core::calls::Recorded;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, div};
@@ -13,7 +10,6 @@ use super::tools::{self, Toggle};
 use super::{Shared, empty, reply, row, thinking};
 use crate::find::FindLook;
 
-/// A message of the agent's, or what came back to it, recorded at `seq`: each of its `blocks` as `around` says.
 pub(super) fn draw(
     seq: Seq,
     blocks: &[ContentBlock],
@@ -36,14 +32,12 @@ pub(super) fn draw(
     row().when(only_lines, |d| d.pb(look::Space::Small).gap(look::Space::Small)).children(rendered).into_any_element()
 }
 
-/// A call, its result or thinking, which read as lines of one list.
 fn is_a_line(block: &ContentBlock) -> bool {
     matches!(block, ContentBlock::Call { .. } | ContentBlock::CallResult { .. } | ContentBlock::Thinking { .. })
 }
 
-/// Which row a block is drawn in: its event's own, as the `n`th of the event's blocks, or a call's, as a subagent's
-/// words are, nested in the `n`th block of that row's event. Either way, `n` is the block its texts are placed in. The
-/// questions the agent asked are each drawn as a block of their own, in their order, so each one's texts are together.
+/// Either way, `n` is the block its texts are placed in. The questions the agent asked are each drawn as a block of
+/// their own, in their order, so each one's texts are together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::rows) enum InRow {
     Own(usize),
@@ -51,7 +45,7 @@ pub(in crate::rows) enum InRow {
 }
 
 impl InRow {
-    /// The row what this block nests is drawn in: the same row, nested in the same block of its event, however deep.
+    /// The same row, nested in the same block of its event, however deep.
     pub(in crate::rows) fn nesting(self) -> Self {
         match self {
             InRow::Own(block) | InRow::Nested(block) => InRow::Nested(block),
@@ -59,7 +53,6 @@ impl InRow {
     }
 }
 
-/// A block of the event at `seq`, drawn in the row `in_row` says.
 pub(super) fn render_block(
     seq: Seq,
     in_row: InRow,

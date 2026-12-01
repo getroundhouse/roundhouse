@@ -14,7 +14,6 @@ fn the_specs_table_has_every_kind_of_text_in_order_as_the_app_sets_it() {
     assert_eq!(table, set, "docs/spec/look.md's table of the kinds of text, against crates/look/src/typography/mod.rs");
 }
 
-/// `kind`, set as what's set in it is.
 fn set_as(kind: Type, cx: &App) -> Div {
     match kind {
         Type::Code => div().typeset_code(cx),
@@ -40,8 +39,6 @@ fn each_kind_sets_its_size_its_weight_and_its_lines(cx: &mut TestAppContext) {
     });
 }
 
-/// What's held with a key is smaller than the key, and sits on its line. Body text on a handheld has lines of its own
-/// too, and every other kind takes them from where it's set.
 #[test]
 fn only_a_keys_kinds_and_body_text_on_a_handheld_have_lines_of_their_own() {
     for reach in [Reach::Desk, Reach::Handheld] {
@@ -58,7 +55,6 @@ fn only_a_keys_kinds_and_body_text_on_a_handheld_have_lines_of_their_own() {
     }
 }
 
-/// So none drifts from the rest, or from the kit's own text, if the rem changes.
 #[test]
 fn every_kind_is_in_rems_at_a_desk() {
     for &kind in Type::ALL {
@@ -79,10 +75,6 @@ fn emphasis_is_medium_over_any_kind(cx: &mut TestAppContext) {
     });
 }
 
-/// On a Linux desktop without the font GPUI gives `.SystemUIFont`, text that named it would fall back to a family in
-/// its regular face whatever weight it asked for, where the window's family, which the kit's theme names, keeps its
-/// medium face. Code names the family the kit's theme names, which the kit picks from those installed, since one named
-/// here wouldn't be on every platform.
 #[gpui_kit::test]
 fn only_code_names_a_font_the_one_the_kits_theme_names(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
@@ -99,7 +91,7 @@ fn only_code_names_a_font_the_one_the_kits_theme_names(cx: &mut TestAppContext) 
     });
 }
 
-/// Code set as the system font's kinds are would be in the window's font, as nothing would show until it was drawn.
+/// Code set as the system font's kinds are would be in the window's font.
 #[cfg(debug_assertions)]
 #[test]
 #[should_panic(expected = "typeset_code")]
@@ -107,7 +99,6 @@ fn code_is_only_set_with_typeset_code() {
     let _ = div().typeset(Type::Code);
 }
 
-/// The spec's sizes for Markdown's headings and inline code are `look`'s shares of body text's size at each reach.
 #[test]
 fn the_specs_table_has_every_share_of_markdown_at_each_reach() {
     let table: Vec<[String; 3]> =

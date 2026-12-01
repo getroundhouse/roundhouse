@@ -1,6 +1,4 @@
-//! The lines at the end of the chat for what the agent has in the background: one for each task, with its ring, or a
-//! subagent's robot and the button its call's line has, and past what there's room for, one for each group with
-//! several, which opens to its tasks, as `crate::task_lines` says. Then one for each open wait on pull requests, with Stop.
+//! Past what there's room for, the tasks of a group are one line, which opens to them, as `crate::task_lines` says.
 
 use client_core::calls::UNDESCRIBED;
 use client_core::tasks::Says;
@@ -25,7 +23,6 @@ use crate::task_lines::{TaskGroup, TaskLine, task_lines};
 use crate::transcript::OpenWait;
 use crate::transcript::Transcript;
 
-/// The lines for the tasks the agent runs in the background, as `crate::task_lines` lists them.
 pub(super) fn lines(
     tasks: &[AgentTask],
     folds: &Folds,
@@ -45,8 +42,8 @@ pub(super) fn lines(
     task_lines(tasks, folds).into_iter().map(line).collect()
 }
 
-/// A group's mark, which each of its tasks' lines starts with, and what pointing at one of them says. The ring or
-/// the robot says it's in the background, so a line's words don't. The fan is the agent's, so no task has one.
+/// The ring or the robot says it's in the background, so a line's words don't. The fan is the agent's, so no task has
+/// one.
 fn mark(group: TaskGroup, shared: &Shared, cx: &App) -> (AnyElement, &'static str) {
     match group {
         TaskGroup::Subagents => (shared.moving.room(Moving::Robot).into_any_element(), "Running in the background"),
@@ -57,9 +54,8 @@ fn mark(group: TaskGroup, shared: &Shared, cx: &App) -> (AnyElement, &'static st
     }
 }
 
-/// One line for several tasks of a group: the mark each of them has, so the line says as much as theirs would about
-/// whether anything is running, how many there are, and while it's closed, what each is for, fainter, as far as the
-/// line has room. Clicking it opens it to their own lines, and closes it again, as a call's line does.
+/// Its marks say as much as the tasks' lines would about whether anything is running and how many there are, and while
+/// it's closed, what each is for, fainter.
 fn several(
     group: TaskGroup,
     tasks: &[&AgentTask],
@@ -85,7 +81,7 @@ fn several(
         .into_any_element()
 }
 
-/// What each of `tasks` is for, one after another, as far as a line could have room for.
+/// As far as a line could have room for.
 fn what_for(tasks: &[&AgentTask], names: &ToolServerNames) -> String {
     let mut said = String::new();
     for what in tasks.iter().filter_map(|task| Says::of(task, names)).map(Says::into_words) {
@@ -100,10 +96,8 @@ fn what_for(tasks: &[&AgentTask], names: &ToolServerNames) -> String {
     said
 }
 
-/// A background task's line: its group's mark, and what it's for, or else the command it runs, as that command's own
-/// line says it. A subagent has the robot its call's
-/// line has, so its line reads as that call, and it ends with the button that opens the subagent tab, as its call's
-/// line does, once the agent has said which subagent it is, or which call started it.
+/// A subagent has the robot its call's line has, so its line reads as that call, and the button that opens the subagent
+/// tab once the agent has said which subagent it is.
 fn going(group: TaskGroup, task: &AgentTask, names: &ToolServerNames, shared: &Shared, cx: &App) -> Div {
     let (mark, pointed_at) = mark(group, shared, cx);
     let open = Opens::task(task).map(|opens| {
@@ -114,9 +108,7 @@ fn going(group: TaskGroup, task: &AgentTask, names: &ToolServerNames, shared: &S
     in_the_background(("background", task.id.as_str()), mark, says, pointed_at, open, cx)
 }
 
-/// The agent's wait on pull requests, as the hub keeps it: the ring a monitor has, held still, since nothing runs for
-/// it here, what it waits on, and where its pull requests stand, as the hub last read them, then Stop, which calls it
-/// off. Pointing at it says what ends it.
+/// The ring a monitor has, held still, since nothing runs for it here. Pointing at it says what ends it.
 pub(super) fn wait_line(open: &OpenWait, shared: &Shared, cx: &App) -> Div {
     let (text, pointed_at) = wait_words(open);
     let wait = &open.wait;
@@ -125,10 +117,8 @@ pub(super) fn wait_line(open: &OpenWait, shared: &Shared, cx: &App) -> Div {
     in_the_background(("wait", wait.id.as_str()), mark, Says::For(text), pointed_at, Some(stop), cx)
 }
 
-/// What a wait's line says, and what pointing at it says: what it waits on, and where its pull requests stand, from
-/// the hub's reading of them. A wait with no reading says only what it waits on. That's any wait until the hub has said
-/// what it read, and one the singular tool started, which nothing reads, and which is open only where an earlier hub's
-/// calling it off failed.
+/// A wait with no reading says only what it waits on: any wait until the hub has read it, and one the singular tool
+/// started, which nothing reads, and which is open only where an earlier hub's calling it off failed.
 fn wait_words(OpenWait { wait, read }: &OpenWait) -> (String, &'static str) {
     let pointed_at = match (read, wait.until) {
         (Some(_), _) => {
@@ -144,8 +134,8 @@ fn wait_words(OpenWait { wait, read }: &OpenWait) -> (String, &'static str) {
     (waits::waiting(wait, read.as_ref()), pointed_at)
 }
 
-/// Calls off the wait. Its line goes as the hub records that, and the agent's CLI hears as it next asks after its task,
-/// which then tells the agent, or with no agent running, it hears with the next prompt.
+/// Its line goes as the hub records that. The agent's CLI hears as it next asks after its task, or with no agent
+/// running, with the next prompt.
 fn stop_waiting(wait: &WaitId, this: &WeakEntity<Transcript>) -> AnyElement {
     let (this, wait) = (this.clone(), wait.clone());
     look::button(
@@ -162,9 +152,8 @@ fn stop_waiting(wait: &WaitId, this: &WeakEntity<Transcript>) -> AnyElement {
     .into_any_element()
 }
 
-/// A line for what the agent has in the background, named `kind-key`, and its text `kind-text/key`: what leads it,
-/// what it says, which pointing at it says more of, and the button it ends with. The button says what it does when
-/// pointed at, so the rest of the line says where it runs, and gives way to the button, which stays at the far end.
+/// The button says what it does when pointed at, so the rest of the line says where it runs, and gives way to the
+/// button, which stays at the far end.
 fn in_the_background(
     (kind, key): (&str, &str),
     lead: AnyElement,

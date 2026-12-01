@@ -5,8 +5,8 @@ use gpui_kit::{
 use super::super::test_layouts::{in_pieces, laid_out};
 use super::{Pieces, Span, boxes, highlight};
 
-/// A press in plain text goes to the side of a character it's nearer, as one in Markdown does, so a drag selects the
-/// same characters in either. Past a line's end, or below the last, it goes to the nearest place on the nearest line.
+/// As one in Markdown does, so a drag selects the same characters in either. Past a line's end, or below the last, it
+/// goes to the nearest place on the nearest line.
 #[gpui_kit::test]
 fn a_press_goes_to_the_nearer_side_of_the_character_under_it(cx: &mut TestAppContext) {
     let layout = laid_out(cx.add_empty_window(), &["abc\nde"], 0.).remove(0);
@@ -27,9 +27,8 @@ fn a_press_goes_to_the_nearer_side_of_the_character_under_it(cx: &mut TestAppCon
     assert_eq!(at(start(0) - point(px(5.), px(5.))), 0, "and above and left of it is its start");
 }
 
-/// A text laid out a line a piece, with space between: a place in the second piece counts from the start of the text,
-/// past the line break between. A point in the space between is on the next piece, if it shows, and otherwise on the
-/// one above, so where an area cuts the text short there, no point is taken to be in what's cut off.
+/// A point in the space between is on the next piece, if it shows, and otherwise on the one above, so where an area
+/// cuts the text short there, no point is taken to be in what's cut off.
 #[gpui_kit::test]
 fn a_place_in_a_piece_counts_from_the_start_of_the_text(cx: &mut TestAppContext) {
     let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abc", "de"], 6.);
@@ -51,7 +50,6 @@ fn a_place_in_a_piece_counts_from_the_start_of_the_text(cx: &mut TestAppContext)
     assert_eq!(all.bottom(), layouts[1].bounds().bottom(), "and they're as tall as both");
 }
 
-/// The debug check that a text's pieces lay out what it says, so a place in it is where it's painted.
 #[gpui_kit::test]
 fn pieces_lay_out_only_what_their_text_says(cx: &mut TestAppContext) {
     let (pieces, _) = in_pieces(cx.add_empty_window(), &["abc", "de"], 0.);
@@ -63,8 +61,7 @@ fn pieces_lay_out_only_what_their_text_says(cx: &mut TestAppContext) {
     assert!(!pieces.lay_out("abc\nxy"), "each piece laid out as what it says");
 }
 
-/// Each piece is laid out knowing where it is in the text, so what's found in the text is drawn in the piece it's in.
-/// What a command printed, `one`, a blank line and `three`, in pieces as `rows::tools::block` lays it out.
+/// So what's found in the text is drawn in the piece it's in.
 #[gpui_kit::test]
 fn each_piece_is_laid_out_knowing_where_it_is_in_the_text(cx: &mut TestAppContext) {
     let texts = ["one\n", "three"];
@@ -94,8 +91,6 @@ fn a_selection_within_a_row_is_one_box_and_across_rows_reaches_the_line_s_edges(
     assert_eq!(next.len(), 2, "with no rows between, there's nothing between to fill");
 }
 
-/// Three pieces of one row each, 4 apart: selected from part way into the first to part way into the last, through
-/// the second.
 #[test]
 fn a_selection_across_pieces_reaches_each_one_s_edge_and_fills_the_space_between() {
     let piece = |top: f32| Bounds::new(point(px(0.), px(top)), size(px(100.), px(20.)));
@@ -115,10 +110,7 @@ fn a_selection_across_pieces_reaches_each_one_s_edge_and_fills_the_space_between
     assert_eq!(painted, expected.map(|(left, top, right, bottom)| (px(left), px(top), px(right), px(bottom))));
 }
 
-/// What a command printed, `one`, a blank line and `three`, laid out as `rows::tools::block` lays it out: a piece a
-/// line, each with the blank lines after it. A selection from part way into the first line to the start of the third
-/// is painted to the first's edge, through the blank line, and down to the third, with none of its text. One within a
-/// piece is painted only there.
+/// What a command printed, laid out a piece a line as `rows::tools::block` lays it out.
 #[gpui_kit::test]
 fn what_s_selected_is_painted_on_the_pieces_it_reaches_and_no_others(cx: &mut TestAppContext) {
     let said = "one\n\nthree";
@@ -140,8 +132,6 @@ fn what_s_selected_is_painted_on_the_pieces_it_reaches_and_no_others(cx: &mut Te
     assert!(!within_the_first.is_empty() && within_the_first.iter().all(|bounds| bounds.bottom() <= first.top() + row));
 }
 
-/// A selection from where a line wraps is painted from the start of the row it wraps onto, rather than from the end of
-/// the row before, where GPUI puts that place.
 #[gpui_kit::test]
 fn a_selection_from_where_a_line_wraps_starts_on_the_row_it_wraps_onto(cx: &mut TestAppContext) {
     let text = "aaaa bbbb";

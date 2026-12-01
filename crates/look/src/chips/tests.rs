@@ -34,7 +34,6 @@ fn the_specs_tables_have_every_state_of_an_issue_and_a_pull_request_in_order() {
     );
 }
 
-/// A file or a folder shows the last part of its path, and the rest show what they're named whole.
 #[test]
 fn a_chip_shows_a_paths_last_part() {
     assert_eq!(chip(ChipKind::File, ChipSize::Regular, "crates/protocol/src/model.rs").name(), "model.rs");
@@ -46,7 +45,6 @@ fn a_chip_shows_a_paths_last_part() {
     );
 }
 
-/// The lines a chip is about follow its name as an editor writes a place in a file.
 #[test]
 fn a_chips_lines_are_written_as_a_place_in_a_file() {
     let file = || chip(ChipKind::File, ChipSize::Regular, "model.rs");

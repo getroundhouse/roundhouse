@@ -1,5 +1,3 @@
-//! What a prompt looks like: what was typed, the files it carries, and whether the agent has it yet.
-
 use client_core::session_log::PromptState;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -15,29 +13,23 @@ use crate::find::{FindLook, Part};
 use crate::item_key::ItemKey;
 use crate::texts::{TextAt, Written};
 
-/// The widest a prompt is, as a share of the column. What was asked sits at the right, as wide as it needs, so it
-/// stands apart from the agent's work, which starts at the left.
+/// As a share of the column. What was asked sits at the right, so it stands apart from the agent's work, which starts
+/// at the left.
 const WIDEST_SHARE: f32 = 0.8;
 
-/// What's hovered to show the button that copies a prompt: the prompt's row.
 const GROUP: &str = "prompt";
 
-/// What a prompt says, what's being found in it, and where it's drawn: at the end of the chat while the agent hasn't
-/// read it, and then in the row of the event that settled it, where the agent took it or dropped it.
+/// At the end of the chat while the agent hasn't read it, and then in the row of the event that settled it.
 #[derive(Clone, Copy)]
 pub(super) struct Prompt<'a> {
     pub(super) text: &'a str,
-    /// Whether it was said out loud, in conversation mode, rather than typed.
     pub(super) spoken: bool,
     pub(super) find: &'a FindLook,
     pub(super) at: TextAt,
 }
 
-/// What was sent, on a bubble at the right of the column, with the files it carries above its text, in the order the
-/// agent was given them, and a microphone at its text's start if it was said out loud, and where the agent has it once
-/// it's recorded, `state`, which is `None` while it's being sent. It's faint until the agent has it, so one sent
-/// mid-turn reads as not yet seen until the agent takes it, and one the agent never took says so. While it's hovered,
-/// a button over the bubble's lower right corner copies what it says.
+/// `state` is `None` while it's being sent. It's faint until the agent has it, so one sent mid-turn reads as not yet
+/// seen until the agent takes it.
 pub(super) fn prompt_bubble(
     key: &ItemKey,
     text: Prompt,
@@ -88,7 +80,6 @@ pub(super) fn prompt_bubble(
         .into_any_element()
 }
 
-/// `text`, after a microphone centred on its first line, which says it was said out loud.
 fn said_out_loud(text: AnyElement, cx: &App) -> impl IntoElement {
     let microphone = Icon::new(IconName::Mic).sized(look::IconSize::Regular).text_color(look::colors(cx).text_muted);
     // A line's height, so the microphone is centred on the first line.
@@ -96,10 +87,9 @@ fn said_out_loud(text: AnyElement, cx: &App) -> impl IntoElement {
     h_flex().items_start().gap(look::Space::Small).child(first_line).child(div().flex_1().min_w_0().child(text))
 }
 
-/// A cutout over the bubble's corner, one small step above it, so the whole hit target clears the following row.
-/// Anchored to the bubble, so a note below a prompt the agent dropped doesn't move the button away from it. It shows
-/// while the row or the button is under the pointer, so the half of the hit target past the row's right edge is
-/// usable too, and under touch there's none.
+/// One small step above the bubble's corner, so the whole hit target clears the following row. Anchored to the bubble,
+/// so a note below a prompt the agent dropped doesn't move it, and showing while the row or the button is under the
+/// pointer, so the half past the row's edge is usable too.
 fn copy_button(key: &ItemKey, text: &str, cx: &App) -> Option<impl IntoElement> {
     let copy =
         look::copy_button_shown_while_over(GROUP, key.element("copy-prompt"), text.to_string(), "Copy prompt", cx)?;

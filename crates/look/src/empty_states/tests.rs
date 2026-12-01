@@ -15,7 +15,6 @@ fn the_specs_table_has_every_kind_of_empty_pane_in_order() {
     );
 }
 
-/// What's missing is the brand's, and what failed is an error, so the mark's colour says which.
 #[test]
 fn the_mark_is_copper_over_what_s_missing_and_red_over_what_failed() {
     let colors = Colors::dark();
@@ -24,7 +23,6 @@ fn the_mark_is_copper_over_what_s_missing_and_red_over_what_failed() {
     assert_eq!(EmptyKind::Failed.mark(&colors), colors.error);
 }
 
-/// A line saying there's nothing to show keeps the same room at its sides wherever it is.
 #[test]
 fn nothing_to_show_keeps_24px_at_its_sides() {
     assert_eq!(ROOM, Space::XLarge);

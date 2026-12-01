@@ -1,7 +1,3 @@
-//! Where a prompt found the cache expired: a rule across the chat, drawn as a compaction's is, after the prompt and
-//! before what the agent wrote, saying how long the chat had been idle and how much its request wrote again. Only in a
-//! chat big enough for that to cost something, as the rest of what's said of the cache is.
-
 use gpui_kit::{AnyElement, App, ParentElement, Role, StatefulInteractiveElement as _, TestSupportExt as _};
 use look::CacheMark;
 use protocol::model::{CACHE_WORTH_TELLING_TOKENS, Seq};
@@ -11,8 +7,7 @@ use crate::item_key::ItemKey;
 
 const MINUTE_MS: u64 = 60_000;
 
-/// The rule for the prompt's request at `seq`, which read `read_tokens`, what every chat shares, and wrote
-/// `written_tokens` again, `idle_ms` after the request before it. Nothing in a chat whose request held less than
+/// `read_tokens` is what every chat shares. Nothing in a chat whose request held less than
 /// [`CACHE_WORTH_TELLING_TOKENS`] in all.
 pub(super) fn line(seq: Seq, idle_ms: u64, read_tokens: u64, written_tokens: u64, cx: &App) -> AnyElement {
     if read_tokens.saturating_add(written_tokens) < CACHE_WORTH_TELLING_TOKENS {

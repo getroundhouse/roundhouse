@@ -10,7 +10,6 @@ use super::{Asked, Drag, End, Geometry, Scroller, Selection, Unit, Way};
 use crate::reveal::Wanted;
 use crate::texts::{Of, TextAt, TextKey, Texts};
 
-/// A text that's selected keeps what's selected of it as it moves, and is copied from where it is now.
 #[gpui_kit::test]
 fn a_selection_stays_in_a_text_that_moves(cx: &mut TestAppContext) {
     let texts = Texts::alone();
@@ -29,8 +28,7 @@ fn a_selection_stays_in_a_text_that_moves(cx: &mut TestAppContext) {
     assert_eq!(selection.held(), Some(recorded..=recorded), "and it's where it is now that's kept for a copy");
 }
 
-/// A press on a text selects nothing yet, but its text is kept, so a shift-click can extend from it once its row's
-/// been let go of.
+/// So a shift-click can extend from it once its row's been let go of.
 #[gpui_kit::test]
 fn the_text_a_press_was_on_is_kept_with_nothing_selected(cx: &mut TestAppContext) {
     let texts = Texts::alone();
@@ -46,9 +44,8 @@ fn the_text_a_press_was_on_is_kept_with_nothing_selected(cx: &mut TestAppContext
     assert_eq!(selection.held(), Some(at..=at), "but the text's kept");
 }
 
-/// A plain text that shows only the space between two of its lines, where an area cuts it short or at the list's
-/// edge, shows none of its leaves, though the space is within its bounds, so nothing finds a place in a line of it
-/// that doesn't show. Once a line shows, its leaf does.
+/// Though the space is within its bounds, so nothing finds a place in a line of it that doesn't show. Once a line
+/// shows, its leaf does.
 #[gpui_kit::test]
 fn a_text_that_shows_only_the_space_between_its_lines_shows_none_of_its_leaves(cx: &mut TestAppContext) {
     let selection = Selection::new(Texts::alone(), cx.update(|cx| cx.focus_handle()));
@@ -69,11 +66,9 @@ fn a_text_that_shows_only_the_space_between_its_lines_shows_none_of_its_leaves(c
     assert_eq!(draw(into_the_second), 1, "and its leaf shows once the second line does");
 }
 
-/// What scrolls the texts, which goes where it's asked, and whose end is `END` down.
 #[derive(Default)]
 struct Scrolling(Cell<Pixels>);
 
-/// How far down the end of what [`Scrolling`] scrolls is.
 const END: Pixels = px(1000.);
 
 impl Scroller for Scrolling {
@@ -98,8 +93,7 @@ impl Scroller for Scrolling {
     }
 }
 
-/// A drag held past the edge takes over from what was being brought into view, such as a match whose row loaded as it
-/// went, which would scroll back to it once the drag was done.
+/// Such as a match whose row loaded as it went, which would scroll back to it once the drag was done.
 #[gpui_kit::test]
 fn a_drag_held_past_the_edge_takes_over_from_what_was_being_brought_into_view(cx: &mut TestAppContext) {
     let selection = Selection::new(Texts::alone(), cx.update(|cx| cx.focus_handle()));
@@ -120,9 +114,8 @@ fn a_drag_held_past_the_edge_takes_over_from_what_was_being_brought_into_view(cx
     assert!(!selection.reveal().wants(Wanted::Match), "it isn't brought into view once the drag's done");
 }
 
-/// The keys that scroll a page scroll what scrolls the texts as the next frame starts, once: a line by what a line
-/// is, a screen by most of what's in view, adding up the presses between two frames, and to the start and the end,
-/// which takes the place of a line asked before it.
+/// A line by what a line is, a screen by most of what's in view, adding up the presses between two frames, and to the
+/// start and the end, which takes the place of a line asked before it.
 #[gpui_kit::test]
 fn the_keys_that_scroll_a_page_scroll_once_as_the_next_frame_starts(cx: &mut TestAppContext) {
     let selection = Selection::new(Texts::alone(), cx.update(|cx| cx.focus_handle()));
@@ -150,8 +143,6 @@ fn the_keys_that_scroll_a_page_scroll_once_as_the_next_frame_starts(cx: &mut Tes
     assert_eq!(start, px(0.));
 }
 
-/// The keys that scroll a page take over from what was being brought into view, such as Find's match, which would
-/// scroll back to it.
 #[gpui_kit::test]
 fn the_keys_that_scroll_a_page_take_over_from_what_was_being_brought_into_view(cx: &mut TestAppContext) {
     let selection = Selection::new(Texts::alone(), cx.update(|cx| cx.focus_handle()));

@@ -1,8 +1,3 @@
-//! The app's button: made of a kind and a size, with what it shows, what it does and what state it's in, and nothing
-//! else. It holds the kit's button and draws with it, but gives none of the kit's or GPUI's styling to whoever makes
-//! it, so every button of a kind and a size looks the same. `docs/standards/components.md` says why, and how a component's
-//! API is laid out.
-
 use std::rc::Rc;
 
 use gpui_kit::component::button::{Button as KitButton, ButtonCustomVariant, ButtonVariants as _};
@@ -23,30 +18,25 @@ use crate::shape::{Corner, Shaped as _};
 use crate::traits::Input;
 use crate::work::Work;
 
-/// A button with words, and maybe an icon beside them, of `kind`, as big as `size` has it.
 pub fn button(id: impl Into<ElementId>, kind: ButtonKind, size: ControlSize, words: impl Into<SharedString>) -> Button {
     Button::new(kind.drawn(KitButton::new(id)).sized(size).label(words), kind, Shape::Words(size))
 }
 
-/// A button that's only an icon, of `kind`, as a square of `size`.
 pub fn icon_button(id: impl Into<ElementId>, kind: ButtonKind, size: ControlSize, icon: impl Into<Icon>) -> Button {
     Button::new(kind.drawn(KitButton::new(id)).sized_square(size).icon(icon.into()), kind, Shape::Square(size))
 }
 
-/// A square of `kind` and `size` with something drawn in it that isn't an icon, such as Stop's filled square, in the
-/// middle. It's named by [`Button::accessibility_label`], since it has no words.
+/// It's named by [`Button::accessibility_label`], since it has no words.
 pub fn glyph_button(id: impl Into<ElementId>, kind: ButtonKind, size: ControlSize, glyph: impl IntoElement) -> Button {
     Button::new(kind.drawn(KitButton::new(id)).sized_square(size).child(glyph), kind, Shape::Square(size))
 }
 
-/// Stop, in the main action's place while an agent works: a main square of `size`, with a filled square in it, as
-/// wide as five twelfths of it, which is 10 points on a desk's small button.
+/// Its square is as wide as five twelfths of it.
 pub fn stop_button(id: impl Into<ElementId>, size: ControlSize, cx: &App) -> Button {
     let square = gpui_kit::div().size(size.height() * (5. / 12.)).corners(Corner::Glyph).bg(colors(cx).on_main);
     glyph_button(id, ButtonKind::Main, size, square).accessibility_label("Stop")
 }
 
-/// A side of a button, which it can stand out past.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
     Top,
@@ -55,7 +45,6 @@ pub enum Side {
     Left,
 }
 
-/// Whether a button has words, and how far in they are from its edge, or is a square, and how far in its icon is.
 #[derive(Clone, Copy)]
 enum Shape {
     Words(ControlSize),
@@ -63,7 +52,6 @@ enum Shape {
 }
 
 impl Shape {
-    /// How far its words or icon are in from its edge.
     fn room(self) -> Pixels {
         match self {
             Shape::Words(size) => size.padding(),
@@ -72,7 +60,6 @@ impl Shape {
     }
 }
 
-/// A button, made with [`button`], [`icon_button`] or [`glyph_button`].
 #[derive(IntoElement)]
 #[must_use]
 pub struct Button {
@@ -86,8 +73,7 @@ pub struct Button {
     shown_while_over: Option<SharedString>,
 }
 
-/// What a button says it does while the pointer rests on it, given to the kit as it's drawn, and only with a pointer,
-/// since under touch nothing rests on it.
+/// Given to the kit as it's drawn, and only with a pointer, since under touch nothing rests on it.
 enum Tooltip {
     Words(SharedString),
     WithAction { words: SharedString, action: Box<dyn Action>, context: Option<SharedString> },
@@ -103,24 +89,20 @@ impl Button {
         self
     }
 
-    /// An icon beside its words, before them.
     pub fn icon(self, icon: impl Into<Icon>) -> Self {
         self.kit(|kit| kit.icon(icon.into()))
     }
 
-    /// Something after its words, such as a detail in muted text, an icon that says where it goes, or the key that
-    /// does the same.
     pub fn after(self, element: impl IntoElement) -> Self {
         self.kit(|kit| kit.child(element))
     }
 
-    /// What it says it does while the pointer rests on it. Under touch, it has none.
+    /// Under touch, it has none.
     pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
         self.tooltip = Some(Tooltip::Words(tooltip.into()));
         self
     }
 
-    /// What it says it does while the pointer rests on it, with the keys that do the same.
     pub fn tooltip_with_action(
         mut self,
         tooltip: impl Into<SharedString>,
@@ -132,70 +114,60 @@ impl Button {
         self
     }
 
-    /// What an assistive app calls it, where its words don't say, as for a button that's only an icon.
+    /// Where its words don't say, as for a button that's only an icon.
     pub fn accessibility_label(self, label: impl Into<SharedString>) -> Self {
         self.kit(|kit| kit.accessibility_label(label))
     }
 
-    /// What a click does, or Enter or Space once it has the keyboard.
+    /// Or Enter or Space once it has the keyboard.
     pub fn on_click(self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.kit(|kit| kit.on_click(handler))
     }
 
-    /// What a press does, as it goes down, before it's let go, such as opening the menus as a menu bar does.
+    /// As it goes down, before it's let go, such as opening the menus as a menu bar does.
     pub fn on_press(self, handler: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static) -> Self {
         self.kit(|kit| kit.on_mouse_down(MouseButton::Left, handler))
     }
 
-    /// Keeps a press to itself, for a button in something that takes presses too, such as a row's, so pressing the
-    /// button doesn't also press the row.
+    /// For a button in something that takes presses too, such as a row, so pressing the button doesn't also press the
+    /// row.
     pub fn keeps_its_press(self) -> Self {
         self.on_press(|_, _, cx| cx.stop_propagation())
     }
 
-    /// On, as a view that's chosen is, or as the button that opens something is while it's open.
     pub fn on(self, on: bool) -> Self {
         self.kit(|kit| kit.selected(on))
     }
 
-    /// Greyed out, under the arrow, and pressing it does nothing.
     pub fn off(mut self, off: bool) -> Self {
         self.off = off;
         self
     }
 
-    /// Waiting on what it started, with a spinner for its icon, under the arrow, and pressing it does nothing.
     pub fn waiting(mut self, waiting: bool) -> Self {
         self.waiting = waiting;
         self
     }
 
-    /// As wide as `width`, rather than its words.
     pub fn width(self, width: Pixels) -> Self {
         self.kit(|kit| kit.w(width))
     }
 
-    /// In the colours of where a pull request stands, as the pull request's bar draws its buttons: a main action filled
-    /// with its colour, where it has one of its own, and an outlined one edged and written in it.
     pub fn of_work(mut self, work: Work) -> Self {
         self.work = Some(work);
         self
     }
 
-    /// Takes an even share of the room across what it's in with the others that grow, as the update card's two answers
-    /// do.
     pub fn grows(self) -> Self {
         self.kit(Styled::flex_1)
     }
 
-    /// As wide as what it's in, as the update card's own button is.
     pub fn full_width(self) -> Self {
         self.kit(Styled::w_full)
     }
 
-    /// Stands out past its own room on each of `sides`, so its words or its icon line up with text or marks beside it
-    /// or under it, rather than that room in from them, as `docs/spec/components.md` says. Its fill, as the pointer
-    /// lights it, then reaches past them by that room.
+    /// So its words or its icon line up with text or marks beside it or under it. Its fill, as the pointer lights it,
+    /// then reaches past them by that room.
     pub fn stands_out(self, sides: &[Side]) -> Self {
         let out = -self.shape.room();
         let sides = sides.to_vec();
@@ -209,16 +181,14 @@ impl Button {
         })
     }
 
-    /// Hidden but while the pointer is over `group`, or the keyboard's focus is on it, which keeps its room, such as a
-    /// heading's button that's there only while you're in the heading. Under touch, where nothing rests on the group,
-    /// it always shows.
+    /// Also shown while the keyboard's focus is on it, and it keeps its room. Under touch, where nothing rests on the
+    /// group, it always shows.
     pub fn shown_while_over(mut self, group: impl Into<SharedString>) -> Self {
         self.shown_while_over = Some(group.into());
         self
     }
 
-    /// Opens a menu, built by `build` each time it opens, from its `anchor` corner. A button with words shows that it
-    /// opens a menu of choices with a caret after them, and is on while the menu is open.
+    /// A button with words shows that it opens a menu with a caret after them, and is on while the menu is open.
     pub fn menu(
         self,
         anchor: Anchor,
@@ -229,13 +199,11 @@ impl Button {
         MenuButton { trigger, anchor, build: Rc::new(build), on_open_change: None }
     }
 
-    /// The kit's button, as it's drawn now: its kind's words, and the hand while pressing it does something.
     pub(super) fn drawn(self, cx: &App) -> KitButton {
         let pressable = !self.off && !self.waiting;
         let colors = colors(cx);
         let words = self.kind.words(colors);
         let (off, kind) = (self.off, self.kind);
-        // A fill of its own: the error's for what removes, or where a pull request stands for its main action.
         let fill = match (kind, self.work) {
             (ButtonKind::Removes, _) => Some(colors.error),
             (ButtonKind::Main, Some(work)) => work.hue(colors),
@@ -276,7 +244,7 @@ impl Button {
         kit.disabled(self.off)
             .loading(self.waiting)
             .when(pressable, Hand::hand)
-            // Not while it's off, since the kit lays a button's own style over its greyed-out one.
+            // Not while it's off, as with the fill.
             .when_some(words.filter(|_| !self.off), Styled::text_color)
     }
 }
@@ -306,13 +274,10 @@ impl Selectable for Button {
     }
 }
 
-/// How a menu is built each time it opens.
 type Build = Rc<dyn Fn(crate::Menu, &mut Window, &mut App) -> crate::Menu>;
 
-/// What's done as a menu opens or closes, told whether it's open now.
 type OpenChange = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
-/// A button that opens a menu, made with [`Button::menu`].
 #[derive(IntoElement)]
 #[must_use]
 pub struct MenuButton {
@@ -323,13 +288,12 @@ pub struct MenuButton {
 }
 
 impl MenuButton {
-    /// What's done as the menu opens or closes, told whether it's open now.
+    /// Told whether it's open now.
     pub fn on_open_change(mut self, change: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_open_change = Some(Rc::new(change));
         self
     }
 
-    /// Stands out past its own room on each of `sides`, as [`Button::stands_out`] does.
     pub(crate) fn stands_out(mut self, sides: &[Side]) -> Self {
         self.trigger = Trigger(self.trigger.0.stands_out(sides));
         self
@@ -348,8 +312,8 @@ impl RenderOnce for MenuButton {
     }
 }
 
-/// The button a menu opens from, which the kit's menu needs to be able to style, to mark it on while the menu is open.
-/// It's no one's but [`MenuButton`]'s, so nothing else styles a button.
+/// The kit's menu needs to be able to style it, to mark it on while the menu is open. It's no one's but
+/// [`MenuButton`]'s, so nothing else styles a button.
 #[derive(IntoElement)]
 struct Trigger(Button);
 

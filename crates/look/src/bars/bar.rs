@@ -14,7 +14,6 @@ use crate::shape::EDGE;
 use crate::typography::{Type, Typeset as _};
 use crate::work::Work;
 
-/// A bar of `kind` and `size`, with nothing in it yet.
 pub fn bar(kind: BarKind, size: BarSize) -> Bar {
     Bar {
         kind,
@@ -28,8 +27,6 @@ pub fn bar(kind: BarKind, size: BarSize) -> Bar {
     }
 }
 
-/// A bar along the top of a pane, a sidebar or a card, which [`bar`] makes. What's put in it is laid out in a line
-/// from its start, and what's put at its end with [`Bar::end`] from its end, with its edge under it all.
 #[derive(IntoElement)]
 #[must_use]
 pub struct Bar {
@@ -44,38 +41,33 @@ pub struct Bar {
 }
 
 impl Bar {
-    /// Further in by `start` and `end`, clear of what's drawn over its ends, such as the window's buttons.
+    /// Clear of what's drawn over its ends, such as the window's buttons.
     pub fn clear(mut self, start: Pixels, end: Pixels) -> Self {
         self.clear = (start, end);
         self
     }
 
-    /// Tinted in what `work`'s pull request's colour says, as the pull request's bar is.
     pub fn of_work(mut self, work: Work) -> Self {
         self.work = Some(work);
         self
     }
 
-    /// Found by a test as `region`, the part of the window it is.
     pub fn region(mut self, region: Region) -> Self {
         self.id = Some(region.id().into());
         self
     }
 
-    /// Found by a test as `id`.
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = Some(id.into());
         self
     }
 
-    /// The group what shows only while the pointer's on the bar is shown by, such as a button that copies its path,
-    /// with `look::Button::shown_while_over`.
+    /// For what shows only while the pointer's on the bar, with `look::Button::shown_while_over`.
     pub fn group(mut self, group: impl Into<SharedString>) -> Self {
         self.group = Some(group.into());
         self
     }
 
-    /// `element` at its end, after the rest, such as what's done about what the bar says.
     pub fn end(mut self, element: impl IntoElement) -> Self {
         self.end.push(element.into_any_element());
         self

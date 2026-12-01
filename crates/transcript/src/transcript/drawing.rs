@@ -1,6 +1,3 @@
-//! How the transcript draws itself each frame: its list's rows, from the version of the log it last caught up with,
-//! with what's around them, such as Find's bar and the outline.
-
 use client_core::session_log::SessionLog;
 use gpui_kit::{AnyElement, App, Context, ElementId, IntoElement, ParentElement as _, Render, Window};
 use look::LineText;
@@ -11,8 +8,7 @@ use crate::step_keys::with_step_keys;
 use crate::texts::Of;
 
 impl Transcript {
-    /// What draws each of the list's rows in this frame, by its index, from the version of the log the transcript last
-    /// caught up with, as `rows`' `render_row` says.
+    /// From the version of the log the transcript last caught up with.
     pub(super) fn frame_rows(
         &self,
         line_text: LineText,
@@ -47,8 +43,8 @@ impl Render for Transcript {
         let rows = Rows {
             draw: move |ix, _: &mut Window, cx: &mut App| row(ix, cx),
             want: move |rows: std::ops::Range<usize>, unfetched: Option<usize>| {
-                // This frame's tail isn't a log row. Before the first catch-up it is row 0, even if history has arrived
-                // on the session's thread; asking for it there would fetch the start of a chat opened at its end.
+                // This frame's tail isn't a log row. Before the first catch-up it's row 0, even if history has arrived
+                // on the session's thread, and asking for it there would fetch the start of a chat opened at its end.
                 if recorded > 0 {
                     wanted.want(rows.start..rows.end.min(recorded), unfetched.filter(|row| *row < recorded));
                 }
@@ -64,7 +60,6 @@ impl Render for Transcript {
     }
 }
 
-/// The row of the list's `rows` that draws what `of` says, by the version of the log `log`, if one does.
 pub(super) fn row_of(log: &SessionLog, rows: usize, of: Of) -> Option<usize> {
     match of {
         Of::Event(seq) => log.row_of(seq),

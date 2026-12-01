@@ -1,7 +1,3 @@
-//! Following the chat's proposals, which a `propose` call's line is drawn from, found by the call the hub recorded as
-//! making each, and so is each call that revised or withdrew one, and the line of the prompt that told the agent of
-//! each one's answer, which names it.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -13,9 +9,8 @@ use super::Transcript;
 use super::model::{Did, ProposalCall};
 
 impl Transcript {
-    /// Follows the records of the chat's proposals, as client-core's snapshot shares them, and measures again each
-    /// row that draws one that changed: the call that made it, and the prompt that told the agent of its answer. A
-    /// copy that's shared already is the one held.
+    /// Measures again each row that draws one that changed: the call that made it, and the prompt that told the agent
+    /// of its answer. A copy that's shared already is the one held.
     pub fn set_proposals(&mut self, proposals: &[Arc<Proposal>], cx: &mut Context<Self>) {
         let changed: Vec<ProposalId> = {
             let m = self.model.borrow();
@@ -49,7 +44,6 @@ impl Transcript {
     }
 }
 
-/// What each call did to `proposal`, by the call: each revision it wrote, and its withdrawal.
 fn calls_on(proposal: &Arc<Proposal>) -> Vec<(ToolUseId, ProposalCall)> {
     let did = |did| ProposalCall { proposal: Arc::clone(proposal), did };
     let wrote = |revision: &RevisionSummary| Some((revision.call.clone()?, did(Did::Wrote(revision.number))));
@@ -59,7 +53,6 @@ fn calls_on(proposal: &Arc<Proposal>) -> Vec<(ToolUseId, ProposalCall)> {
     wrote.into_iter().chain(withdrew).collect()
 }
 
-/// Whether `block` is a call that wrote one of the proposals `changed`.
 fn makes(block: &ContentBlock, by_call: &HashMap<ToolUseId, ProposalCall>, changed: &[ProposalId]) -> bool {
     match block {
         ContentBlock::Call { id, .. } => by_call.get(id).is_some_and(|call| changed.contains(&call.proposal.id)),

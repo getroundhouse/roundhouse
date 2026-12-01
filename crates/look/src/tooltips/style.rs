@@ -10,15 +10,11 @@ use crate::shape::{Corner, Shaped as _};
 use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
-/// The widest a tooltip is, past which its words wrap, so one that says more than a few words reads as a line or two
-/// rather than running across the window.
+/// So one that says more than a few words reads as a line or two.
 pub(super) const WIDEST: Pixels = px(320.);
-/// Its corners, a control's, since it's small, while a card or a menu has a card's.
+/// A control's, since it's small.
 pub(super) const CORNER: Corner = Corner::Control;
 
-/// Every tooltip's style: what opens over the rest, raised, with the one edge and the one shadow, a control's corners
-/// and a detail's text, and at most [`WIDEST`] wide, with its key a plain `look` key in the muted text's colour, which
-/// the kit gives what it draws a key in.
 pub(crate) fn style(colors: &Colors) -> TooltipStyle {
     let mut shaped = div()
         .bg(colors.raised)

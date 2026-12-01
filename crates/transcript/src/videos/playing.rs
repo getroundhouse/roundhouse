@@ -11,63 +11,51 @@ use super::still::render_image;
 use super::{Still, VideoSource};
 use crate::images_that_open::{fitted, room};
 
-/// How many frames the player's thread decodes ahead of the one shown, a sixth of a second at 30 frames a second,
-/// enough to ride out a frame that takes long to decode, and few, since each is a whole picture.
+/// A sixth of a second at 30 frames a second, enough to ride out a frame that takes long to decode, and few, since each
+/// is a whole picture.
 const AHEAD: usize = 5;
-/// How long a playing video can go undrawn before it's taken to have gone out of sight, as its row scrolls away, and
-/// stops, which is several frames at the slowest a window draws.
+/// Before it's taken to have gone out of sight, and stops: several frames at the slowest a window draws.
 const OUT_OF_SIGHT: Duration = Duration::from_millis(250);
-/// How long a video that's paused, or sought while it isn't playing, keeps its decoder and the frames decoded ahead,
-/// so it plays on at once if it's played again soon, before it lets them go, since they hold several whole pictures.
+/// So it plays on at once if it's played again soon, and then lets them go, since they hold several whole pictures.
 const KEPT_STOPPED: Duration = Duration::from_secs(10);
 
-/// A video that plays where it's drawn, from its still, keeping its own time by GPUI's clock and taking each frame as
-/// it's due. It's drawn as a view, so what its thread decodes draws it again. Its decoder, on a thread of its own, and
-/// the frames decoded ahead, start when it's first played or sought, and go once it's played to its end, once it's
-/// been stopped for [`KEPT_STOPPED`], or once it's gone undrawn for [`OUT_OF_SIGHT`] as it plays, as when its row's
-/// scrolled out of sight or the window's hidden, when it stops where it was last drawn. Played again, they start again
-/// from where it is.
+/// It's drawn as a view, so what its thread decodes draws it again. Its decoder starts when it's first played or
+/// sought, and goes once it's played to its end, stopped for [`KEPT_STOPPED`], or undrawn for [`OUT_OF_SIGHT`] as it
+/// plays.
 pub struct VideoPlayer {
     source: VideoSource,
     still: Still,
     at: At,
-    /// While it's decoded, which it starts being the first time it's played or sought.
     decoding: Option<Decoding>,
-    /// The last frame taken, and its time, once one has been since it was made.
+    /// Once one has been since it was made.
     frame: Option<(Duration, Arc<RenderImage>)>,
-    /// Why it couldn't be played, until it's played again.
+    /// Until it's played again.
     failed: Option<&'static str>,
-    /// When it was last drawn as it played, or stopped playing, which its decoder goes some time after.
     last_played: Option<Instant>,
-    /// While it's decoded, what lets go of its decoder once it's been stopped, or undrawn, for too long.
     watching: Option<Task<()>>,
     _releasing: gpui_kit::Subscription,
 }
 
-/// Where a video is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum At {
-    /// Its still, not yet played.
+    /// Not yet played.
     Still,
     Paused(Duration),
-    /// Played to its end, where it shows its last frame, and played again from its start.
+    /// Played to its end, where it shows its last frame.
     Ended(Duration),
-    /// Playing from `from`, since `since`, which is `None` until the first frame from there has come, so the time spent
-    /// opening it, or reading where it goes, isn't played past.
+    /// `since` is `None` until the first frame from `from` has come, so the time spent opening it isn't played past.
     Playing {
         from: Duration,
         since: Option<Instant>,
     },
 }
 
-/// A video's frames as its thread decodes them.
 struct Decoding {
     player: Player,
-    /// Hears that the thread has decoded something, and draws the video again.
     _woken: Task<()>,
     /// The seek the frames taken now follow.
     seek: u64,
-    /// Whether one of `seek`'s frames has been taken, before which the first is due whenever it comes.
+    /// Before which the first is due whenever it comes.
     seen: bool,
     /// A frame taken that isn't due yet.
     next: Option<Shown>,
@@ -75,9 +63,7 @@ struct Decoding {
     ended: bool,
 }
 
-/// What's taken of what the thread decoded, as the video's about to be drawn.
 enum Taken {
-    /// The newest frame that's due, if any.
     Frame(Option<Shown>),
     Failed,
 }
@@ -102,12 +88,11 @@ impl VideoPlayer {
         }
     }
 
-    /// Its first frame, how big it is, and how long the file says it is.
     pub fn still(&self) -> &Still {
         &self.still
     }
 
-    /// Plays it from where it is, or from its start if it's at its end.
+    /// Or from its start if it's at its end.
     pub fn play(&mut self, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
         let from = if self.at_the_end(now) { Duration::ZERO } else { self.position(now) };
@@ -130,7 +115,7 @@ impl VideoPlayer {
         cx.notify();
     }
 
-    /// Goes `along` its length, from 0 at its start to 1 at its end, playing on from there if it was playing.
+    /// From 0 at its start to 1 at its end, playing on from there if it was playing.
     pub fn seek(&mut self, along: f32, cx: &mut Context<Self>) {
         let Some(length) = self.length() else { return };
         // Never past its length, however long the file says that is.
@@ -149,7 +134,7 @@ impl VideoPlayer {
         cx.notify();
     }
 
-    /// Stops where it was, since what was being read went with the connection before.
+    /// Since what was being read went with the connection before.
     pub fn stop_for_new_connection(&mut self, cx: &mut Context<Self>) {
         if let At::Playing { .. } = self.at {
             self.at = At::Paused(self.position(cx.background_executor().now()));
@@ -162,7 +147,7 @@ impl VideoPlayer {
         self.still.length
     }
 
-    /// Whether it's played as far as it goes at `now`: its length, if the file says it, or else its last frame.
+    /// Its length, if the file says it, or else its last frame.
     fn at_the_end(&self, now: Instant) -> bool {
         match (self.at, self.length()) {
             (At::Ended(_), _) => true,
@@ -171,9 +156,7 @@ impl VideoPlayer {
         }
     }
 
-    /// Lets go of its decoder once it's gone undrawn for [`OUT_OF_SIGHT`] as it plays, stopping it where it was last
-    /// drawn, or once it's been stopped for [`KEPT_STOPPED`], counting from `now`. A timer looks, since nothing draws a
-    /// video out of sight, or one that's stopped.
+    /// A timer looks, since nothing draws a video out of sight, or one that's stopped.
     fn watch(&mut self, now: Instant, cx: &mut Context<Self>) {
         self.last_played = Some(now);
         self.watching = Some(cx.spawn(async move |this, cx| {
@@ -186,7 +169,6 @@ impl VideoPlayer {
         }));
     }
 
-    /// Whether it still keeps its decoder, letting go of it if it's been undrawn or stopped for too long.
     fn keeps_decoding(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(last_played) = self.last_played.filter(|_| self.decoding.is_some()) else { return false };
         let playing = matches!(self.at, At::Playing { .. });
@@ -202,7 +184,7 @@ impl VideoPlayer {
         false
     }
 
-    /// Where it is at `now`, which is never past its length, if the file says it.
+    /// Never past its length, if the file says it.
     fn position(&self, now: Instant) -> Duration {
         let position = match self.at {
             At::Still => Duration::ZERO,
@@ -212,8 +194,7 @@ impl VideoPlayer {
         self.length().map_or(position, |length| position.min(length))
     }
 
-    /// Has its frames decoded from `time` on, starting its thread if it isn't decoded now, which opens it. Says whether
-    /// it could, which it can't only if the system won't start a thread.
+    /// Says whether it could, which it can't only if the system won't start a thread.
     fn decode_from(&mut self, time: Duration, cx: &mut Context<Self>) -> bool {
         if self.decoding.is_none() {
             let (woke, woken) = flume::unbounded();
@@ -244,8 +225,7 @@ impl VideoPlayer {
         true
     }
 
-    /// Takes what's due of what the thread decoded, as it's about to be drawn, and asks for the next frame while it
-    /// plays, stopping it at its end.
+    /// Asks for the next frame while it plays, stopping it at its end.
     fn advance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
         let position = self.position(now);
@@ -279,8 +259,6 @@ impl VideoPlayer {
         }
     }
 
-    /// It as it's drawn: as wide as it is, up to what it's in, at its own shape, with its bar, and Expand if
-    /// `expandable`.
     fn drawn(&mut self, expandable: bool, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.advance(window, cx);
         let (width, height) = (pixels(self.still.covers.0), pixels(self.still.covers.1));
@@ -311,15 +289,13 @@ impl VideoPlayer {
     }
 }
 
-/// What a test reads of a player, which the window shows only as pixels.
 #[cfg(any(test, feature = "testing"))]
 impl VideoPlayer {
-    /// The time of the frame drawn, or `None` while its still is.
+    /// `None` while its still is.
     pub fn frame_drawn(&self) -> Option<Duration> {
         self.frame.as_ref().map(|(time, _)| *time)
     }
 
-    /// Whether it keeps a decoder.
     pub fn decodes(&self) -> bool {
         self.decoding.is_some()
     }
@@ -332,8 +308,8 @@ impl Render for VideoPlayer {
 }
 
 impl Decoding {
-    /// The newest frame that's due at `position`, taking the rest of what the thread decoded up to the first that
-    /// isn't, which waits in `next`. The first frame after a seek is due whenever it comes.
+    /// Takes the rest of what the thread decoded up to the first that isn't due, which waits in `next`. The first frame
+    /// after a seek is due whenever it comes.
     fn take(&mut self, position: Duration) -> Taken {
         let mut due = None;
         loop {
@@ -363,7 +339,6 @@ impl Decoding {
     }
 }
 
-/// The video over the window, which an [`expand`]ed player is drawn in, with no Expand of its own.
 struct Expanded(Entity<VideoPlayer>);
 
 impl Render for Expanded {
@@ -372,7 +347,7 @@ impl Render for Expanded {
     }
 }
 
-/// Opens `player` over the window, as big as it is, up to what fits with its bar, carrying on from where it is.
+/// Carrying on from where it is.
 pub(crate) fn expand(player: Entity<VideoPlayer>, window: &mut Window, cx: &mut App) {
     let covers = player.read(cx).still.covers;
     let expanded = cx.new(|cx| {

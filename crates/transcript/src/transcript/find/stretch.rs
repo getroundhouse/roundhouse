@@ -1,6 +1,5 @@
-//! Counting the matches in rows the log doesn't hold, from the stretches of the chat client-core's search reads around
-//! each event the hub named. Each is put in a log of its own, by place as the chat's is, counted the way the log's own
-//! rows are, and let go, so the transcript never holds more than it would anyway.
+//! Each stretch is put in a log of its own, counted the way the log's own rows are, and let go, so the transcript never
+//! holds more than it would anyway.
 
 use std::collections::BTreeSet;
 
@@ -16,9 +15,8 @@ use crate::rows::{found_in_row, rows_to_count};
 use crate::transcript::{AtWork, Model, SubagentRecords, Transcript};
 
 impl Transcript {
-    /// Counts the rows that draw the events `stretch` was read for, on another thread, then takes the counts of those
-    /// the log doesn't hold, and goes on to the next stretch. Those the log holds are counted as they're drawn, from the
-    /// log. `known` is what the chat's log knows, so the stretch draws what the chat does.
+    /// Events the log holds are counted as they're drawn, from the log. `known` is what the chat's log knows, so the
+    /// stretch draws what the chat does.
     pub(super) fn count_stretch(stretch: Stretch, needle: Needle, known: Known, cx: &mut Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             let Stretch { events, holding } = stretch;
@@ -44,17 +42,15 @@ impl Transcript {
     }
 }
 
-/// What drawing a stretch of the chat needs from the rest of it, copied to go to the thread that counts: the subagents'
-/// records, which their calls draw, and where each prompt was settled, which is where it's drawn.
+/// Copied to go to the thread that counts.
 #[derive(Default)]
 pub(super) struct Known {
     pub(super) records: SubagentRecords,
     pub(super) settled: Settled,
 }
 
-/// What the rows that draw each of the events at `holding` count to, among `events`, a stretch of the chat read for
-/// them, by place, with what's `known` of the rest. A prompt settled past the end of the stretch is drawn in a row it
-/// doesn't hold, so it counts once that row is loaded.
+/// A prompt settled past the end of the stretch is drawn in a row it doesn't hold, so it counts once that row is
+/// loaded.
 pub(super) fn counted_in(
     events: Vec<SessionEvent>,
     holding: &[Position],

@@ -1,5 +1,5 @@
-//! What a panel asks, which says what it shows and how an answer is sent: the agent's questions, or whether the agent
-//! may use a tool. Each way the two differ is one match here, so the panel itself asks either the same way.
+//! Each way the agent's questions and a tool's use differ is one match here, so the panel itself asks either the same
+//! way.
 
 use client_core::{Approval, ToolUseAnswer};
 use gpui_kit::{AnyElement, App};
@@ -13,18 +13,14 @@ use protocol::model::{AnswerSoFar, SoFar, SubagentId};
 use super::tool_use::{self, ToolUse};
 
 pub(crate) enum Asks {
-    /// The agent's questions, which want answers.
     Questions(Approval<'static>),
-    /// Whether the agent may use a tool, asked as one question that's allowed or denied.
     ToolUse(ToolUse),
 }
 
 impl Asks {
-    /// What the request `body` asks in the composer's place, of a run that claims `claims`, or `None` for a plan,
-    /// whose card is in the transcript with the plan, for what this build can't ask, and for any other event. A
-    /// tool's use can be denied in words only where the run takes them. Claims that aren't known at all, neither the
-    /// run's nor its kind's, as of a kind newer than this build, or before the hub has described its agents, are
-    /// taken to take words, as Claude's runs do.
+    /// `None` for a plan, whose card is in the transcript, for what this build can't ask, and for any other event.
+    /// Claims that aren't known at all, as of a kind newer than this build, or before the hub has described its agents,
+    /// are taken to take words, as Claude's runs do.
     pub(crate) fn of(body: &EventBody, claims: Option<&Capabilities>) -> Option<Self> {
         let approval = Approval::of(body)?.into_owned();
         if approval.questions().is_some() {
@@ -37,13 +33,12 @@ impl Asks {
         ToolUse::read(body, approval, words).map(Asks::ToolUse)
     }
 
-    /// The subagent that asks `body`'s request, whichever it asks.
     pub(crate) fn asked_by(body: &EventBody) -> Option<&SubagentId> {
         let EventBody::ApprovalRequested { asked_by, .. } = body else { return None };
         asked_by.as_ref()
     }
 
-    /// The MCP server the tool asked about is from, as its agent calls it.
+    /// As its agent calls it.
     pub(super) fn server(&self) -> Option<&ServerName> {
         match self {
             Asks::Questions(_) => None,
@@ -62,7 +57,6 @@ impl Asks {
         }
     }
 
-    /// The questions to show, one at a time.
     pub(super) fn questions(&self) -> Vec<Question> {
         match self {
             Asks::Questions(approval) => approval.questions().unwrap_or_default().to_vec(),
@@ -70,8 +64,8 @@ impl Asks {
         }
     }
 
-    /// The decision that `answers` make, one for each question shown, with one that has nothing in it for a question
-    /// left. `None` where they decide nothing, as a tool's use with neither answer chosen does.
+    /// With one that has nothing in it for a question left. `None` where they decide nothing, as a tool's use with
+    /// neither answer chosen does.
     pub(super) fn decision(&self, answers: Vec<QuestionAnswer>) -> Option<Decision> {
         match self {
             Asks::Questions(approval) => Some(approval.answered(answers)),
@@ -79,8 +73,7 @@ impl Asks {
         }
     }
 
-    /// The decision that skips it, for what can be skipped. A tool's use can't, since denying it is one of its
-    /// answers.
+    /// A tool's use can't be skipped, since denying it is one of its answers.
     pub(super) fn skipped(&self) -> Option<Decision> {
         match self {
             Asks::Questions(approval) => Some(approval.refuse(None)),
@@ -88,8 +81,7 @@ impl Asks {
         }
     }
 
-    /// What's chosen and typed on each question shown, as a draft keeps it: answers to questions as they are, and a
-    /// tool's use by the answer chosen, by name, and the words being written to deny it in.
+    /// A tool's use by the answer chosen, by name, and the words being written to deny it in.
     pub(super) fn drafted(&self, so_far: Vec<AnswerSoFar>) -> SoFar {
         match self {
             Asks::Questions(_) => SoFar::Answers { answers: so_far },
@@ -101,8 +93,7 @@ impl Asks {
         }
     }
 
-    /// What a draft, `so_far`, says is chosen and typed on each question shown, as [`Asks::drafted`] keeps it. One of
-    /// another kind, or that this build can't read, says nothing.
+    /// One of another kind, or that this build can't read, says nothing.
     pub(super) fn answers_drafted(&self, so_far: &SoFar) -> Vec<AnswerSoFar> {
         match (self, so_far) {
             (Asks::Questions(_), SoFar::Answers { answers }) => answers.clone(),
@@ -117,7 +108,6 @@ impl Asks {
         }
     }
 
-    /// What the typing row says while it's empty.
     pub(super) fn typing_row_says(&self) -> &'static str {
         match self {
             Asks::Questions(_) => "Other…",
@@ -125,21 +115,18 @@ impl Asks {
         }
     }
 
-    /// Whether a chosen option can be sent from the typing row while nothing's typed there. A question's can, since
-    /// Enter there goes on as it does anywhere in the panel. A tool's use can't: the row says it denies, so Enter there
-    /// mustn't allow.
+    /// A question's can, since Enter there goes on as it does anywhere in the panel. A tool's use can't: the row says
+    /// it denies, so Enter there mustn't allow.
     pub(super) fn sends_a_chosen_option_from_the_typing_row(&self) -> bool {
         matches!(self, Asks::Questions(_))
     }
 
-    /// Whether a key that types something other than a row's number takes back the option that's chosen. For a tool's
-    /// use it does, since such keys are someone typing who hasn't seen the request, and their Enter mustn't allow it.
+    /// For a tool's use it does, since such keys are someone typing who hasn't seen the request, and their Enter
+    /// mustn't allow it.
     pub(super) fn typing_takes_back_what_is_chosen(&self) -> bool {
         matches!(self, Asks::ToolUse(_))
     }
 
-    /// What shows between the question and its answers: for a tool's use, what the tool was given and why the agent
-    /// asks.
     pub(super) fn detail(&self, cx: &App) -> Option<AnyElement> {
         match self {
             Asks::Questions(_) => None,

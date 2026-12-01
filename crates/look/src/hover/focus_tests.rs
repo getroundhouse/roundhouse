@@ -1,5 +1,3 @@
-//! The keyboard's focus in a card that shows on it, where the card has buttons.
-
 use gpui_kit::{
     Context, Entity, FocusHandle, InteractiveElement as _, IntoElement, Modifiers, ParentElement as _, Render, Role,
     Styled as _, TestAppContext, VisualTestContext, Window, div, point, px,
@@ -42,7 +40,6 @@ fn with_buttons(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<With
     (cx, made, buttons)
 }
 
-/// Presses `key`, and says which of `buttons` has the focus then.
 fn focused_by(cx: &mut VisualTestContext, key: &str, buttons: &[FocusHandle; 4]) -> Option<usize> {
     cx.simulate_keystrokes(key);
     settle(cx, CLOSES * 2);

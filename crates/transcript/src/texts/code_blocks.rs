@@ -1,7 +1,5 @@
-//! What a code block in a text has above its code: its language at the top left, and at the top right, while the block
-//! is hovered, a button that copies its code. The kit draws a block's actions in place of its language, so the app
-//! draws the language itself, over the block it wraps. Under touch nothing hovers it, so a long press on the block
-//! copies it instead.
+//! The kit draws a block's actions in place of its language, so the app draws the language itself. Under touch nothing
+//! hovers a block, so a long press on it copies it instead.
 
 use gpui_kit::base::text::editor_host::{CODE_BLOCK_GROUP, CodeBlock, RenderContext};
 use gpui_kit::component::h_flex;
@@ -11,23 +9,19 @@ use gpui_kit::{
 };
 use look::{RightClickMenu as _, Typeset as _};
 
-/// The room above a block's code, which the kit gives a block whose language it draws, and every block has, so the
-/// language and the button sit above the code rather than over it.
+/// The kit gives this room to a block whose language it draws, so the language and the button sit above the code.
 const ROOM: Pixels = px(28.);
 
-/// How tall the line the language and the button are on is, which the button is centred on, over the size of the
-/// language, a detail: 14px at a desk.
+/// Over the size of the language, a detail: 14px at a desk.
 const LINE: f32 = 1.17;
 
-/// How far down that line is from the block's top, where the kit draws a block's actions. With [`LINE`], at a desk its
-/// middle is where the middle of the kit's own line for a language is, which is 2px taller and 1px higher.
+/// Where the kit draws a block's actions, so with [`LINE`] the line's middle is where the kit's own line for a language
+/// has it.
 const LINE_TOP: Pixels = px(8.);
 
-/// How far in the code is from the block's left edge, which is the kit's padding for it, so the language starts where
-/// the code does.
+/// The kit's padding for the code, so the language starts where the code does.
 const CODE_LEFT: Pixels = px(16.);
 
-/// `context`, with each code block's language, its actions and the room above its code for them.
 pub(super) fn with_actions(context: RenderContext) -> RenderContext {
     let style = context.style();
     let code_block = style.code_block().clone().pt(ROOM).line_height(look::CodeLines::Chat.height());
@@ -40,13 +34,12 @@ pub(super) fn with_actions(context: RenderContext) -> RenderContext {
     })
 }
 
-/// What a code block that isn't one of a text's blocks is drawn with, such as a diagram's that couldn't be drawn, as
-/// the text's own are: with its language and the button that copies its code.
+/// For a code block that isn't one of a text's blocks, such as a diagram's that couldn't be drawn.
 pub(crate) fn code_context(cx: &App) -> RenderContext {
     with_actions(RenderContext::from_app(cx))
 }
 
-/// The button that copies `block`'s code, shown while the block is hovered. Under touch, nothing.
+/// Under touch, nothing.
 fn actions(block: &CodeBlock, _: &mut Window, cx: &mut App) -> AnyElement {
     let copy = look::copy_button_shown_while_over(CODE_BLOCK_GROUP, "copy", block.code(), "Copy code", cx);
     // Centred on the line without making it taller, so the line sits where the language's does.
@@ -62,7 +55,6 @@ fn actions(block: &CodeBlock, _: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
-/// The line above a block's code, set as the language is.
 fn line(cx: &App) -> gpui_kit::Div {
     h_flex()
         .line_height(look::Type::Detail.lines(LINE))

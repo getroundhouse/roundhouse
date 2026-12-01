@@ -15,17 +15,15 @@ use crate::shape::{Corner, EDGE, Shaped as _};
 use crate::space::Space;
 use crate::typography::Typeset as _;
 
-/// The room at a chip's start and between its parts, a chip's own rather than a space, as the owner chose from
-/// pictures: more than the smallest space, which crowded its mark and its name, and less than the next.
+/// A chip's own rather than a space: more than the smallest space, which crowded its mark and its name, and less than
+/// the next.
 pub(crate) const INSIDE: Pixels = px(6.);
 
-/// A chip of `kind` and `size` for what `names` names: a file's or a folder's path, of which it shows the last part, a
-/// subagent's words, a server's name, a site's host, a proposal's title, or an issue's or a pull request's number.
+/// For a file or a folder, `names` is its path, of which it shows the last part.
 pub fn chip(kind: ChipKind, size: ChipSize, names: impl Into<SharedString>) -> Chip {
     Chip { kind, size, names: names.into(), lines: None, changed: None, gone: false, state: None, title: None }
 }
 
-/// A thing the app knows, which [`chip`] makes.
 #[derive(IntoElement)]
 #[must_use]
 pub struct Chip {
@@ -39,45 +37,39 @@ pub struct Chip {
     title: Option<SharedString>,
 }
 
-/// How wide an issue's or a pull request's title is at most, after its number, before it ends in an ellipsis.
 const TITLE_WIDTH: Pixels = px(240.);
 
 impl Chip {
-    /// The lines of a file it's about, from `first`, counting from 1, to `last`, or to its end, after its name, such
-    /// as `:12–40`, where whoever named the file named them. A regular chip's only, since code's type doesn't come as
-    /// small as a small chip's words.
+    /// From `first`, counting from 1, to `last`, or to the file's end. A regular chip's only, since code's type doesn't
+    /// come as small as a small chip's words.
     pub fn lines(mut self, first: u32, last: Option<u32>) -> Self {
         self.lines = Some((first, last));
         self
     }
 
-    /// How many lines were added to a file and removed from it, after its name. A regular chip's only, as its lines
-    /// are.
+    /// A regular chip's only, as its lines are.
     pub fn changed(mut self, added: usize, removed: usize) -> Self {
         self.changed = Some((added, removed));
         self
     }
 
-    /// Struck through, as a file that was deleted.
     pub fn gone(mut self, gone: bool) -> Self {
         self.gone = gone;
         self
     }
 
-    /// Where an issue or a pull request stands, which its mark shows, in its state's colour: an issue's state for an
-    /// issue's chip, and a pull request's for a pull request's. Without it, its mark is muted, as what isn't known yet.
+    /// An issue's state for an issue's chip, and a pull request's for a pull request's. Without it, its mark is muted,
+    /// as what isn't known yet.
     pub fn state(mut self, state: impl Into<GithubState>) -> Self {
         self.state = Some(state.into());
         self
     }
 
-    /// An issue's or a pull request's title, after its number, muted, and cut short where it's long.
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
         self
     }
 
-    /// What it shows of what it names: a path's last part, and the rest whole.
     pub(super) fn name(&self) -> SharedString {
         match self.kind {
             ChipKind::File | ChipKind::Folder => {
@@ -93,7 +85,6 @@ impl Chip {
         }
     }
 
-    /// The lines it's about, as they're written after its name: `:12`, `:12–40`, or `:12–` to the end.
     pub(super) fn lines_written(&self) -> Option<String> {
         let (first, last) = self.lines?;
         Some(match last {
@@ -103,8 +94,6 @@ impl Chip {
         })
     }
 
-    /// That it's given only what its size and kind can show: no lines or what changed on a small chip, and no state
-    /// of another kind's.
     fn check(&self) {
         debug_assert!(
             self.size == ChipSize::Regular || (self.lines.is_none() && self.changed.is_none()),
@@ -123,7 +112,6 @@ impl Chip {
         );
     }
 
-    /// Its state's mark, in its state's colour, or `unknown`, muted, until its state is known.
     fn state_mark(&self, unknown: IconName, cx: &App) -> AnyElement {
         let (name, color) = match self.state {
             Some(state) => (state.icon(), state.color(cx)),
@@ -154,8 +142,8 @@ impl RenderOnce for Chip {
         let colors = colors(cx);
         self.check();
         let (name, lines, mark) = (self.name(), self.lines_written(), self.mark(cx));
-        // What's after the name is in code's type, which would ride higher than the name if each were centred, so
-        // both go on body text's baseline. Worked out only for a regular chip that has something after its name.
+        // What's after the name is in code's type, which would ride higher than the name if each were centred, so both
+        // go on body text's baseline.
         let regular = self.size == ChipSize::Regular;
         let text = (regular && (lines.is_some() || self.changed.is_some())).then(|| LineText::new(window, cx));
         let name = div()

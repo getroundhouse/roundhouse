@@ -73,7 +73,6 @@ fn a_request_its_adapter_says_asks_questions_is_drawn_as_one() {
     assert!(Around::read(&log, &m, Seq::new(3), &tool).asked.is_none(), "a tool's use is a card");
 }
 
-/// A command the agent asked to run, as the call `call`, and for the subagent `asked_by` if it's a subagent's.
 fn asked_to_run(id: &str, call: &str, asked_by: Option<&str>) -> EventBody {
     let call_to_run = Call::Command(protocol::fixtures::typed_command("rm -rf build"));
     let mut request = approval_request(id, Asks::Call { call: call_to_run });
@@ -81,7 +80,6 @@ fn asked_to_run(id: &str, call: &str, asked_by: Option<&str>) -> EventBody {
     request.into()
 }
 
-/// The result of the call `id`, which the person denied.
 fn denied(id: &str) -> EventBody {
     EventBody::AgentUser {
         subagent: None,
@@ -144,8 +142,6 @@ fn a_typed_calls_result_says_it_was_denied_too() {
     assert!(matches!(closes, Closes::SaidElsewhere), "{closes:?}");
 }
 
-/// What a typed result holds reaches its call's row as one recorded as the agent's words does: the images that came
-/// back beside it, that it's for the model alone, and that a command went on in the background.
 #[test]
 fn a_typed_result_answers_as_fully_as_any_other() {
     use protocol::capability::calls::CallOutput;
@@ -195,7 +191,6 @@ fn calls_made_at_once_each_get_their_own_result() {
     assert!(Around::read(&log, &m, Seq::new(3), &result("a")).blocks[0].with_call);
 }
 
-/// The result of the call `id`, with an image.
 fn with_an_image(id: &str) -> EventBody {
     let mut shown = result(id);
     if let EventBody::AgentUser { blocks, .. } = &mut shown
@@ -242,8 +237,6 @@ fn a_call_s_images_are_fetched_only_once_it_s_open() {
     assert_eq!(Around::read(&log, &m, Seq::new(1), &calls(&["a"])).images().len(), 1, "open");
 }
 
-/// A chat holds only the agent's own events, so what a working subagent has done lately comes from its record, images
-/// and all.
 #[test]
 fn a_working_subagent_s_latest_images_are_fetched_once_its_call_under_working_on_is_open() {
     let agent = subagents(&["agent"]);
@@ -320,7 +313,6 @@ fn a_result_without_its_call_nearby_is_drawn_where_it_is() {
     );
 }
 
-/// A failed command says how it exited beside what it printed.
 #[test]
 fn a_failed_result_says_how_its_command_exited() {
     let output = protocol::fixtures::command_output("no rule to make it", Some(2), Ended::Exited);
@@ -331,8 +323,7 @@ fn a_failed_result_says_how_its_command_exited() {
     assert_eq!((failure.label().as_str(), failure.output), ("Exit 2", "no rule to make it"));
 }
 
-/// Retry asks the agent to carry on from the turn it stopped short on, so only the card that turn ended on has it, and
-/// only while the agent is still stopped there.
+/// Only the card the turn ended on has it, and only while the agent is still stopped there.
 #[test]
 fn only_the_card_the_newest_turn_ended_on_offers_retry_until_something_is_sent() {
     let taken = |prompt| EventBody::PromptTaken { prompt };

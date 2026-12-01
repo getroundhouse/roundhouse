@@ -13,31 +13,27 @@ use protocol::model::{CompactionLine, PromptLine};
 use std::ops::Range;
 use std::rc::Rc;
 
-/// Room for two lines of most prompts, and narrow enough to leave the chat beside the list: a card's regular width, as
-/// what opens over the chat is.
+/// Room for two lines of most prompts: a card's regular width, as what opens over the chat is.
 const WIDTH: Pixels = px(380.);
-/// Around the rows, inside the edge.
 const INSET: look::Space = look::ROWS_INSET;
-/// The tallest the rows get before they scroll: about eight prompts of two lines.
+/// About eight prompts of two lines.
 const TALLEST: Pixels = px(420.);
 const GAP: look::Space = look::Space::XSmall;
-/// A row's size: its room, and the least it's as tall as.
 const ROW_SIZE: look::RowSize = look::RowSize::Regular;
-/// Room for a prompt's number, up to four digits.
+/// Up to four digits.
 const NUMBER_WIDTH: Pixels = px(28.);
-/// How far past the list's window rows are laid out, so one is ready before it scrolls in.
+/// So one is ready before it scrolls in.
 const OVERDRAW: Pixels = px(200.);
-/// How many prompts show above the one being read when the list opens, so it's seen among those before it.
+/// So it's seen among those before it.
 const LEAD: usize = 2;
 
-/// A row's width: the list's, less [`INSET`] and the edge on each side. It's set rather than left to the list, because
-/// the list measures a row before it knows how wide it is, which would count a long prompt's lines unwrapped.
+/// Set rather than left to the list, because the list measures a row before it knows how wide it is, which would count
+/// a long prompt's lines unwrapped.
 fn row_width() -> Pixels {
     WIDTH - (INSET.size() + look::EDGE) * 2.
 }
 
-/// The list's rows, kept for as long as the chat is, so each is measured once rather than each time the list opens.
-/// They follow the chat's prompts whether or not the list is open.
+/// Kept for as long as the chat is, so each is measured once rather than each time the list opens.
 pub(in super::super) struct Rows {
     pub(super) state: ListState,
     pub(super) lines: Rc<[Line]>,
@@ -50,7 +46,6 @@ impl Default for Rows {
 }
 
 impl Rows {
-    /// Makes the rows those of `lines`, measuring again only the ones that changed.
     pub(in super::super) fn follow(&mut self, lines: &Rc<[Line]>) {
         let (changed, count) = changed(&self.lines, lines);
         if changed.is_empty() && count == 0 {
@@ -61,25 +56,19 @@ impl Rows {
         self.lines = lines.clone();
     }
 
-    /// Scrolls so the prompt at `being_read` shows, with [`LEAD`] before it, as the list opens. It goes by place rather
-    /// than by how tall each row is, since none may have been measured yet. A list that can't go that far stops at its
-    /// end.
+    /// It goes by place rather than by how tall each row is, since none may have been measured yet.
     pub(in super::super) fn open_at(&self, being_read: usize) {
         self.state.scroll_to(ListOffset { item_ix: being_read.saturating_sub(LEAD), offset_in_item: px(0.) });
     }
 }
 
-/// What changed from `was` to `now`, as the rows of `was` to replace and how many rows of `now` replace them: those
-/// between the start and the end the two share. A prompt recorded joins the end, one the hub lists can come anywhere,
-/// and one whose text changed stays where it was.
+/// A prompt recorded joins the end, one the hub lists can come anywhere, and one whose text changed stays where it was.
 pub(super) fn changed(was: &[Line], now: &[Line]) -> (Range<usize>, usize) {
     let start = was.iter().zip(now).take_while(|(was, now)| was == now).count();
     let end = was[start..].iter().rev().zip(now[start..].iter().rev()).take_while(|(was, now)| was == now).count();
     (start..was.len() - end, now.len() - start - end)
 }
 
-/// The list, with the prompt at `being_read` chosen. It's as tall as its rows, up to [`TALLEST`],
-/// and only the rows in view are drawn. The wheel over it scrolls only the list.
 pub(in super::super) fn draw(
     lines: Rc<[Line]>,
     being_read: usize,
@@ -91,7 +80,6 @@ pub(in super::super) fn draw(
 ) -> AnyElement {
     let count = lines.len();
     let rows = list(rows.state.clone(), move |ix, _, cx| {
-        // As wide as a row, which the list doesn't yet know when it measures one.
         div()
             .w(row_width())
             .when(ix + 1 < count, |d| d.pb(GAP))
@@ -127,8 +115,6 @@ pub(in super::super) fn draw(
         .into_any_element()
 }
 
-/// The prompt drawn in the chat's `row`: its number, smaller, on the baseline of its first line, and up to two lines
-/// of it, chosen while it's the one being read.
 fn row(
     row: usize,
     prompt: &PromptLine,
@@ -155,9 +141,7 @@ fn row(
         .into_any_element()
 }
 
-/// The compaction drawn in the chat's `row`: its icon where a prompt's number goes, then what its rule in the chat says,
-/// faint and on one line, so it reads as a mark between the prompts rather than one of them. It's never chosen, since
-/// it's never the one being read.
+/// Faint and on one line, so it reads as a mark between the prompts rather than one of them.
 fn compaction_row(
     row: usize,
     compaction: &CompactionLine,
@@ -186,10 +170,7 @@ fn compaction_row(
         .into_any_element()
 }
 
-/// The answer to a proposal drawn in the chat's `row`, as the chat draws it, as the proposal's rather than as something
-/// the person asked: the proposal's mark where a prompt's number goes, then what was answered, faint and on one line,
-/// as a compaction is, so the row is as tall whether or not the proposal's title has come. It's never chosen, since
-/// it's never the one being read.
+/// Faint and on one line, as a compaction is, so the row is as tall whether or not the proposal's title has come.
 fn answer_row(row: usize, said: &str, jumps: &Jumps, line_text: &LineText, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let said = SharedString::from(said.to_string());
@@ -205,7 +186,7 @@ fn answer_row(row: usize, said: &str, jumps: &Jumps, line_text: &LineText, cx: &
         .into_any_element()
 }
 
-/// What the prompt says, or for one that only carries files, how many.
+/// For one that only carries files, how many.
 pub(super) fn label(line: &PromptLine) -> SharedString {
     if line.text().is_empty() {
         crate::calls::count(usize::try_from(line.files()).unwrap_or(usize::MAX), "file", "files").into()

@@ -1,18 +1,12 @@
-//! A change to a file, as lines to show: from the patch the agent sent back, with the file's own line numbers, or
-//! worked out from the call's text when there's no patch yet, and the words that changed within the lines it removed
-//! and added.
-
 use protocol::event::{Hunk, HunkLine, LineMark};
 use similar::{ChangeTag, TextDiff};
 
 use super::lines::{Counts, Mark, NumberedLine, Section};
 
-/// Past this many lines on a side, a change worked out from text shows as everything removed, then everything added.
 /// It's worked out where it's drawn, and comparing two long texts that share little takes as long as their lengths
 /// multiplied.
 const COMPARED_LINES: usize = 1000;
 
-/// The sections of the patch the agent sent back, one for each hunk.
 pub(crate) fn from_hunks(hunks: &[Hunk]) -> Vec<Section> {
     hunks
         .iter()
@@ -33,8 +27,8 @@ pub(crate) fn from_hunks(hunks: &[Hunk]) -> Vec<Section> {
         .collect()
 }
 
-/// The lines of replacing `old` with `new`, worked out from the text alone. Removed lines come before what replaced
-/// them, so the words that changed in a run of removed lines can be compared with the run that replaced it.
+/// Removed lines come before what replaced them, so the words that changed in a run of removed lines can be compared
+/// with the run that replaced it.
 pub(crate) fn from_text(old: &str, new: &str) -> Section {
     let (old, new): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
     if old.len() > COMPARED_LINES || new.len() > COMPARED_LINES {
@@ -53,22 +47,21 @@ pub(crate) fn from_text(old: &str, new: &str) -> Section {
     lines.collect()
 }
 
-/// The lines of a hunk with no line numbers, such as one of a patch, which finds its place by what's around it.
+/// Such as one of a patch, which finds its place by what's around it.
 pub(crate) fn unnumbered(lines: &[HunkLine]) -> Section {
     lines.iter().filter_map(|line| Some(NumberedLine::new(mark(line.mark)?, None, &line.text))).collect()
 }
 
-/// How many lines a patch added and removed, without copying it.
+/// Without copying it.
 pub(crate) fn change_counts(hunks: &[Hunk]) -> Counts {
     Counts::of(hunks.iter().flat_map(|hunk| &hunk.lines).filter_map(|line| mark(line.mark)))
 }
 
-/// How many lines these sections added and removed.
 pub(crate) fn counts(sections: &[Section]) -> Counts {
     Counts::of(sections.iter().flatten().map(|line| line.mark))
 }
 
-/// A patch's mark for a line. One this build doesn't know is left out, since there's no telling where it goes.
+/// A mark this build doesn't know is left out, since there's no telling where it goes.
 fn mark(mark: LineMark) -> Option<Mark> {
     match mark {
         LineMark::Same => Some(Mark::Same),
@@ -78,8 +71,6 @@ fn mark(mark: LineMark) -> Option<Mark> {
     }
 }
 
-/// `section`, with the words that changed marked in each run of removed lines and the run of added lines after it,
-/// which took its place.
 pub(crate) fn mark_changes(mut section: Section) -> Section {
     let lines: Vec<(look::LineChange, &str)> = (section.iter())
         .map(|line| {

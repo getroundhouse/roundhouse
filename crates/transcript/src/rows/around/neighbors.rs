@@ -22,69 +22,49 @@ use settled::Settled;
 use std::sync::Arc;
 use subagent::{Names, Subagent};
 
-/// How many events apart a call and its result can be and still be drawn together. A result follows its call
-/// within a few events. One further away is drawn where it is.
+/// A result follows its call within a few events. One further away is drawn where it is.
 pub(crate) const NEAR: usize = 64;
 
 pub(in super::super) struct Around {
-    /// What each of the event's blocks needs, by position.
     pub(in super::super) blocks: Vec<BlockAround>,
-    /// For an approval: whether it's still waiting.
     pub(in super::super) approval_open: bool,
-    /// For a question that's no longer waiting, which is drawn as a call's line.
     pub(in super::super) asked: Option<Asked>,
-    /// For the record that closes an approval: what else says what became of it.
     pub(in super::super) closes: Closes,
-    /// For a prompt: the files it carries.
     pub(in super::super) carried: Vec<Carried>,
-    /// For a prompt: whether the agent has it.
     pub(in super::super) prompt: PromptState,
-    /// For a prompt the hub wrote to tell the agent the person's answer to a proposal: which, and its record once it's
-    /// come, since the prompt is drawn as the proposal's line, rather than as something the person said.
+    /// The prompt is drawn as the proposal's line, rather than as something the person said.
     pub(in super::super) answers: Option<Answers>,
-    /// For a turn's end: what the agent the chat runs is called, which its card names, if the hub has said.
+    /// For a turn's end, which its card names, if the hub has said.
     pub(in super::super) agent: Option<SharedString>,
-    /// For the newest turn's end: what the cache holds of the conversation while it can expire, which its line and
-    /// card say. An older turn's say nothing of it, since only the newest can still be warm.
+    /// For the newest turn's end. An older turn's say nothing of it, since only the newest can still be warm.
     pub(in super::super) cache: Option<IdleCache>,
-    /// For a change of mode: the mode before it, when the log says.
     pub(in super::super) mode_before: Option<ApprovalMode>,
-    /// For a compaction: whether it's open to its summary.
     pub(in super::super) open: bool,
-    /// For a failed request: whether its card offers Retry, as [`retry_at`] says.
+    /// As [`retry_at`] says.
     pub(in super::super) retry: bool,
-    /// Whether it's the card of the agent's failures in a row, or said in a later one's.
     pub(in super::super) failures: Failures,
-    /// For the agent's own message: how the reply it's part of was heard, read out loud. For a turn's end: how the
-    /// reply it ended on was, which its line says. `None` for one drawn as written.
+    /// For a turn's end, the reply it ended on, which its line says. `None` for one drawn as written.
     pub(in super::super) heard: Option<Heard>,
-    /// What the person calls each of the hub's tool servers, which a background task that ended says.
     pub(in super::super) tool_servers: ToolServerNames,
 }
 
-/// The proposal a prompt the hub wrote tells the agent the answer to, and which revision of it was answered.
 pub(in super::super) struct Answers {
     pub(in super::super) id: ProposalId,
     pub(in super::super) revision: RevisionNumber,
-    /// Its record, once it's come.
     pub(in super::super) proposal: Option<Arc<Proposal>>,
 }
 
-/// What says what became of an approval, besides the record that closes it.
 #[derive(Debug, PartialEq, Eq)]
 pub(in super::super) enum Closes {
     /// Nothing else does, or the request isn't loaded.
     Unsaid,
-    /// Something drawn already does: a question's line, or, for a denial, the call it asked to make, whose result says
-    /// it was denied.
+    /// A question's line, or for a denial, the call it asked to make, whose result says it was denied.
     SaidElsewhere,
-    /// Nothing in the chat does, since it asked to use a tool for a subagent, whose call is in the subagent's work: the
-    /// tool, and what the subagent is called.
+    /// Its call is in the subagent's work, so nothing in the chat says it.
     ForASubagent { tool: String, subagent: String },
 }
 
 impl Closes {
-    /// For the record at `seq` that closes the approval `id`, which says whether it was `denied`.
     pub(super) fn read(log: &SessionLog, m: &Model, seq: Seq, id: &ApprovalId, denied: bool) -> Self {
         let asked = |event: &&SessionEvent| {
             let EventBody::ApprovalRequested { approval_id, .. } = &event.body else { return false };
@@ -119,53 +99,40 @@ impl Closes {
     }
 }
 
-/// What drawing a question that's no longer waiting needs.
 pub(in super::super) struct Asked {
-    /// The questions it asked, in order.
     pub(in super::super) questions: Vec<Question>,
-    /// What it is, as its event's only item.
     pub(in super::super) key: ItemKey,
     pub(in super::super) open: bool,
     pub(in super::super) settled: Settled,
 }
 
-/// What drawing one block of an event needs.
 pub(in super::super) struct BlockAround {
-    /// What the block is, wherever it's drawn.
     pub(in super::super) key: ItemKey,
-    /// The kind of fold it is, and whether that's open.
     pub(in super::super) fold: Fold,
     pub(in super::super) open: bool,
-    /// For a call: what's come back for it. For a result drawn on its own: itself.
+    /// For a result drawn on its own: itself.
     pub(in super::super) reply: Reply,
-    /// For a call that handed work to a subagent: what the subagent has done.
     pub(in super::super) subagent: Option<Subagent>,
-    /// For a call to subagents at work: the subagents it names.
     pub(in super::super) names: Option<Names>,
-    /// For a call to an MCP server's tool: the server, by the person's own name for it where it's one of the hub's.
+    /// By the person's own name for it where it's one of the hub's.
     pub(in super::super) server: Option<SharedString>,
-    /// For a call that proposed a decision, or revised or withdrew one: what it did, once the record has come.
+    /// Once the record has come.
     pub(in super::super) proposal: Option<ProposalCall>,
-    /// For a result: whether it's drawn with its call instead.
     pub(in super::super) with_call: bool,
-    /// For a reply's text: the byte from which it wasn't heard, read out loud, which is dimmed.
     pub(in super::super) unheard_from: Option<usize>,
 }
 
-/// Which blocks are read as open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) enum Opening {
-    /// As they're drawn: as the person left them, or as their kind starts.
+    /// As the person left them, or as their kind starts.
     AsChosen,
-    /// Every one, as finding reads them, since it opens what a match is in.
+    /// As finding reads them, since it opens what a match is in.
     All,
 }
 
-/// The failed request whose card offers Retry, if one does: the one the newest turn ended on, while the record says
-/// that turn failed and no turn has started since, and while nothing has been sent, which Retry would only repeat.
-/// The record comes apart from the chat's events, and can say the turn failed after the log already has a prompt
-/// recorded past its end, as when Retry's own prompt was taken and its turn ran before the chat's record said so, so
-/// such a prompt takes Retry away too, and a second press can't send it again.
+/// The one the newest turn ended on, while the record says that turn failed, no turn has started since, and nothing has
+/// been sent, which Retry would only repeat. The record comes apart from the chat's events, so a prompt recorded past
+/// the turn's end takes Retry away too, and a second press can't send it again.
 pub(crate) fn retry_at(log: &SessionLog, at_work: &AtWork) -> Option<Seq> {
     if !at_work.failed || log.has_prompts_waiting() || nearby::prompted_after(log, at_work.reply_seq) {
         return None;
@@ -239,9 +206,7 @@ impl Around {
         around
     }
 
-    /// Every image the event draws now, for its row to ask the hub for: a prompt's, and those of each call or result
-    /// that's open, including the calls it shows from its subagent's record. A closed call's images wait until it's
-    /// opened.
+    /// A closed call's images wait until it's opened.
     pub(in super::super) fn images(&self) -> Vec<&Carried> {
         let mut images: Vec<&Carried> = self.carried.iter().collect();
         for block in self.blocks.iter().filter(|block| block.open) {
@@ -289,8 +254,8 @@ impl BlockAround {
     }
 }
 
-/// What the row of `event` draws of the log: the event, or the prompt it settled, which is drawn where the agent took
-/// it, or nothing for a prompt drawn in another row or at the end, as [`PromptAt`] says.
+/// The event, or the prompt it settled, or nothing for a prompt drawn in another row or at the end, as [`PromptAt`]
+/// says.
 pub(crate) fn drawn_in_row<'a>(log: &'a SessionLog, event: &'a SessionEvent) -> Option<&'a SessionEvent> {
     if let Some(prompt) = log.prompt_settled_in(event) {
         return Some(prompt);
@@ -299,32 +264,27 @@ pub(crate) fn drawn_in_row<'a>(log: &'a SessionLog, event: &'a SessionEvent) -> 
     (!elsewhere).then_some(event)
 }
 
-/// Whether the result `tool_use_id`, in the event at `seq`, is drawn with its call, which is close enough before it to
-/// have found it, as [`BlockAround`] says.
+/// The call's seq, if it's close enough before the result to have found it, as [`BlockAround`] says.
 pub(crate) fn drawn_with_its_call(log: &SessionLog, seq: Seq, tool_use_id: &ToolUseId) -> Option<Seq> {
     nearby::call_before(log, seq, tool_use_id, NEAR)
 }
 
-/// Whether `body` is a request for approval that asks the person questions, which is drawn as a call's line once it's
-/// no longer waiting, rather than as a card.
+/// Drawn as a call's line once it's no longer waiting, rather than as a card.
 pub(in super::super) fn asks_questions(body: &EventBody) -> bool {
     Approval::of(body).is_some_and(|approval| approval.questions().is_some())
 }
 
-/// Whether `body` is the record of a request denied, or of a plan the agent is to keep planning, which says so as a
-/// denial does.
+/// Or of a plan the agent is to keep planning, which says so as a denial does.
 pub(in super::super) fn denied(body: &EventBody) -> bool {
     let EventBody::ApprovalResolved { decision: Some(decision), .. } = body else { return false };
     matches!(**decision, Decision::Deny { .. } | Decision::KeepPlanning { .. })
 }
 
-/// The blocks an event holds, if it's one that holds any.
 pub(crate) fn blocks_of(body: &EventBody) -> &[ContentBlock] {
     if let EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. } = body { blocks } else { &[] }
 }
 
-/// What the block at `position` in an event is, wherever it's drawn. One the agent wrote keeps the key it had
-/// while it streamed.
+/// One the agent wrote keeps the key it had while it streamed.
 pub(in super::super) fn block_key(seq: Seq, body: &EventBody, position: usize) -> ItemKey {
     if let EventBody::Assistant { message_id, first_index, .. } = body {
         return ItemKey::recorded_block(seq, position, message_id.as_ref(), *first_index);

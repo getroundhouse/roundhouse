@@ -1,13 +1,5 @@
-//! How the app looks, everywhere it's drawn: every colour it draws with, every kind of text it sets and every corner it
-//! rounds, by what each is for, every step of space, every size a button, a bar, a row and an icon come in, the width
-//! of an edge, the theme over the kit's made from them, code's colours, the words that changed within a diff's lines,
-//! text of different sizes on one baseline, the status mark, the ring for a background task and the robot for a
-//! subagent at work there, how an image is fitted to the room there is, the app icon, plan mode's texture, which is
-//! made from the mark, the pointing hand, the button that copies, the parts of the window tests find by where they're
-//! drawn, how long things take to move, a hover card that waits like a tooltip, a chat's cache, and the time text on
-//! screen reads, which pictures hold still with everything that moves.
-//! `docs/spec/look.md` has the rules these follow, and `docs/spec/components.md` the status mark's and the app icon's.
-//! It's its own crate because the apps and `transcript` both draw with it, and `transcript` can't depend on an app.
+//! How the app looks, everywhere it's drawn, by the rules in `docs/spec/look.md`. It's a crate of its own since the
+//! apps and `transcript` both draw with it, and `transcript` can't depend on an app.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

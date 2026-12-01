@@ -13,7 +13,6 @@ use crate::theme::hex;
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(17), failure_persistence: None, ..Config::default() })]
 
-    /// So the spec's table and the kit's theme are given the colour each role is.
     #[test]
     fn any_colour_is_written_as_the_bytes_it_was_made_from(value: u32) {
         let written = hex(hsla(value));
@@ -24,7 +23,6 @@ proptest! {
         prop_assert_eq!(read, value, "written {}", written);
     }
 
-    /// So a colour planned in Oklab is the one drawn, give or take the byte it's rounded to.
     #[test]
     fn any_colour_comes_back_from_oklab_as_itself(channels: [u8; 3]) {
         let color = Srgb(channels);
@@ -40,7 +38,6 @@ proptest! {
         prop_assert_eq!(over.over(under, 1.0), over);
     }
 
-    /// So text asked for at a contrast has it, and isn't brighter than it needs to be.
     #[test]
     fn text_reaches_the_contrast_it_is_made_for_and_little_more(wanted in 15.0..100.0_f64) {
         let page = DARK.greys.grey(DARK.page);
@@ -52,8 +49,6 @@ proptest! {
         prop_assert!(has < wanted + 2.0, "Lc {has} for {wanted}");
     }
 
-    /// So a tint of the brand asked for at a contrast, from the brand's own to the text's, has it, and keeps as much
-    /// of the brand as it can.
     #[test]
     fn a_tint_reaches_the_contrast_it_is_made_for_and_little_more(wanted in 50.0..90.0_f64) {
         let page = DARK.greys.grey(DARK.page);
@@ -66,7 +61,7 @@ proptest! {
     }
 }
 
-/// As CSS Color 4 gives sRGB's red, green and blue in Oklab, and white, which is all lightness.
+/// As CSS Color 4 gives them.
 #[test]
 fn oklab_is_as_css_gives_it() {
     let given = [
@@ -101,8 +96,7 @@ fn contrast_is_as_apca_gives_it() {
     }
 }
 
-/// So each step between greys looks as far as any other: every stop is within a fifth of a step of the lightness it's
-/// planned at, once it's rounded to bytes.
+/// Within a fifth of a step of the lightness it's planned at, once it's rounded to bytes.
 #[test]
 fn the_greys_are_evenly_spaced_in_lightness() {
     let ramp = DARK.greys;
@@ -143,8 +137,6 @@ fn the_specs_table_has_every_strength_in_order_as_the_app_has_it() {
     assert_eq!(table, stepped, "docs/spec/look.md's table of strengths, against crates/look/src/colors/strength.rs");
 }
 
-/// Each step is stronger than the one before it, so a step's name says how strong it is beside the others, and none is
-/// none of the colour or all of it, which aren't drawn over anything.
 #[test]
 fn every_strength_is_some_of_its_colour_and_more_than_the_one_before_it() {
     for &strength in Strength::ALL {
@@ -155,7 +147,6 @@ fn every_strength_is_some_of_its_colour_and_more_than_the_one_before_it() {
     }
 }
 
-/// A role at a strength is the role with that share of it, and fading it takes the same share of that again.
 #[test]
 fn a_role_at_a_strength_is_that_share_of_it() {
     let added = Colors::dark().added;

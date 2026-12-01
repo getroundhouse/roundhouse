@@ -9,15 +9,13 @@ use crate::shape::{Corner, Shaped as _};
 use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
-/// How tall a badge or a label is: smaller than a pill or a chip, so it reads as said of what it's beside.
+/// Smaller than a pill or a chip, so it reads as said of what it's beside.
 pub(crate) const HEIGHT: Pixels = px(18.);
 
-/// A badge of `kind` that says `words`.
 pub fn badge(kind: BadgeKind, words: impl Into<SharedString>) -> Badge {
     Badge { kind, words: words.into(), id: None }
 }
 
-/// What's true of the thing beside it, which [`badge`] makes.
 #[derive(IntoElement)]
 #[must_use]
 pub struct Badge {

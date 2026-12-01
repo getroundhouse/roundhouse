@@ -2,15 +2,13 @@ use super::super::{Keeping, State};
 use gpui_kit::px;
 use look::motion::Scrolling;
 
-/// How far up the list can be and still slide all the way down, in windows' heights.
+/// In windows' heights.
 const SLIDES_UP_TO: f32 = 2.;
-/// How far above the latest row a list further up than [`SLIDES_UP_TO`] goes straight to, in windows' heights, to
-/// slide the rest. Sliding further would pass rows too quickly to follow, and load pages of history on the way that
-/// nobody would see. A jump is a window or more, so it doesn't look like a stumble at the start of the slide.
+/// In windows' heights above the latest row. Sliding further would pass rows too quickly to follow, and load pages of
+/// history nobody would see. A jump is a window or more, so it doesn't look like a stumble.
 const SLIDES_FROM: f32 = 1.;
 
 impl State {
-    /// Sets off down to the latest row, to keep to it once it's there.
     pub(in crate::list) fn head_to_latest(&mut self, scrolling: Scrolling) {
         if self.is_following() {
             return;
@@ -22,13 +20,12 @@ impl State {
         self.keeping = Keeping::ToLatest(scrolling);
     }
 
-    /// Whether it's on its way down to the latest row by itself.
     pub(in crate::list) fn is_heading_to_latest(&self) -> bool {
         matches!(self.keeping, Keeping::ToLatest(_))
     }
 
-    /// Moves on toward the latest row, by all but the share of what's left that `move_on` says is still to go, given
-    /// the scroll to move on. Once none is, it's there, and keeps to it.
+    /// By all but the share of what's left that `move_on` says is still to go. Once none is, it's there, and keeps to
+    /// it.
     pub(in crate::list) fn head_on(&mut self, move_on: impl FnOnce(&mut Scrolling) -> f32) {
         let Keeping::ToLatest(scrolling) = &mut self.keeping else {
             return;

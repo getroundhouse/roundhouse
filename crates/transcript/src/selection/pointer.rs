@@ -1,8 +1,5 @@
-//! What the pointer does to a selection in a transcript's list: a press starts one, a drag moves its far end, and a
-//! pointer held past the list's top or bottom scrolls the list on, faster the further past it is, as
-//! [`ScrollingOn`](look::motion::ScrollingOn) says. A drag that started in an area that scrolls its text, such as a
-//! compaction's long summary, scrolls that area on the same way while the pointer is past its top or bottom, as the
-//! kit's selection does. Past the list's edge too, both scroll, toward the same end of the chat.
+//! A drag that started in an area that scrolls its text scrolls that area on while the pointer is past its top or
+//! bottom, as the kit's selection does. Past the list's edge too, both scroll, toward the same end of the chat.
 
 use std::time::Instant;
 
@@ -17,13 +14,11 @@ use super::places::{spot_at, text_under};
 use super::{Drag, End, Selection, Unit};
 
 impl Selection {
-    /// Listens for a press in the list at `hitbox`, in `bounds`, to select the text it's on or let go of what's
-    /// selected, and while one's held, for where the pointer goes and for the button coming up.
-    ///
     /// A press is heard after what's drawn over the list, such as the scrollbar, and what's in its rows, so one that
     /// takes a press keeps it, and before the kit's selection, which lets go of what it had selected as a press goes
-    /// down. No text in the transcript is the kit's, but a kit component can draw a text view of its own, such as an
-    /// input's popover, so one on a text has the kit select nothing from there, and the two are never both selecting.
+    /// down. A kit component can draw a text view of its own, such as an input's popover, so a press on a text has the
+    /// kit select nothing, and the two are never both selecting.
+    ///
     /// Where the pointer goes and the button coming up are heard before anything else, so a drag goes on over whatever
     /// it's on.
     pub(crate) fn hear_the_pointer(&self, hitbox: &Hitbox, bounds: Bounds<Pixels>, window: &mut Window) {
@@ -59,14 +54,12 @@ impl Selection {
         });
     }
 
-    /// The button's come up, or the list it was pressed in has gone, so the drag's over, and what it selected stays.
+    /// Or the list it was pressed in has gone. What the drag selected stays.
     pub(super) fn release(&self) {
         self.inner.borrow_mut().drag = None;
     }
 
-    /// Moves the far end of what's being dragged to the place under the pointer, or the nearest in the window to it
-    /// if it's past the window's edge, as the texts drawn in this frame have it. Says whether that changed what's
-    /// selected.
+    /// Or the nearest in the window to it if it's past the window's edge. Says whether that changed what's selected.
     pub(super) fn follow(&self, bounds: Bounds<Pixels>) -> bool {
         let (pointer, unit, chosen) = {
             let selecting = self.inner.borrow();
@@ -96,8 +89,8 @@ impl Selection {
         self.inner.borrow().drag.is_some()
     }
 
-    /// A press of the button at `position`, the `clicks`th in a row. On a text, it starts a selection there, or with
-    /// `extend`, moves the far end of the one there is to there, and says so. Anywhere else, nothing's selected.
+    /// The `clicks`th in a row. With `extend`, moves the far end of what's selected there, and says so. Anywhere but on
+    /// a text, nothing's selected.
     fn press(&self, position: Point<Pixels>, clicks: usize, extend: bool) -> bool {
         let mut selecting = self.inner.borrow_mut();
         let on = text_under(&selecting.drawn, position);
@@ -130,7 +123,6 @@ impl Selection {
         true
     }
 
-    /// The pointer's moved to `position` with the button held, over a list in `bounds`.
     fn drag_to(&self, position: Point<Pixels>, bounds: Bounds<Pixels>) {
         if let Some(drag) = self.inner.borrow_mut().drag.as_mut() {
             drag.pointer = position;
@@ -138,7 +130,6 @@ impl Selection {
         self.follow(bounds);
     }
 
-    /// How far to scroll a list in `bounds` down, at `now`, for a pointer held past its top or bottom, if it is.
     /// Up is less than nothing. It's nothing the first frame the pointer's past it, which only starts the clock.
     pub(super) fn scroll_past_edge(&self, bounds: Bounds<Pixels>, now: Instant) -> Option<Pixels> {
         let mut selecting = self.inner.borrow_mut();
@@ -146,9 +137,8 @@ impl Selection {
         drag.scrolling.by(drag.pointer.y, bounds.top()..bounds.bottom(), now)
     }
 
-    /// How far to scroll the area `area`, which shows what's in `visible` of it, down, at `now`, for a drag that
-    /// started in a text it scrolls and is held past its top or bottom, if it is. Up is less than nothing, and it's
-    /// nothing the first frame, as for the list.
+    /// For a drag that started in a text it scrolls. Up is less than nothing, and it's nothing the first frame, as for
+    /// the list.
     pub(crate) fn scroll_area_past_edge(
         &self,
         area: &ElementId,

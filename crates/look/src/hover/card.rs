@@ -1,8 +1,5 @@
-//! The app's hover card: it shows once the pointer has rested on what it's for, and goes once the pointer has left
-//! both that and the card, as the kit's does. Under touch, where nothing rests, a tap on what it's for shows it, and a
-//! tap anywhere but the card puts it away, as `components.md` says. Unlike the kit's, something opened from it can hold it open, as a menu
-//! opened from a button in it does while the pointer is in the menu, which is drawn outside the card, and one can show
-//! while what it's for has the keyboard's focus too, or anything in it does, which Tab goes on to.
+//! Under touch, a tap on what a card is for shows it, and a tap anywhere but the card puts it away. Unlike the kit's,
+//! something opened from it, such as a menu, can hold it open, and one can show on the keyboard's focus too.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -19,24 +16,17 @@ use super::keys::{KEY_CONTEXT, TabBack, TabOn};
 use super::shown::{HoldOpen, Shown};
 use crate::{Input, Space};
 
-/// How long the pointer rests before a card shows: as long as GPUI waits before any other tooltip in the app shows,
-/// so a card doesn't feel slower than one.
+/// As long as GPUI waits before any other tooltip shows, so a card doesn't feel slower than one.
 const OPENS_AFTER: Duration = Duration::from_millis(500);
-/// A card goes as soon as the pointer does, as a tooltip does.
 const CLOSES_AFTER: Duration = Duration::ZERO;
-/// How long a card with a button in it waits after the pointer leaves what it opened from, so the pointer can cross the
-/// gap to the button.
+/// So the pointer can cross the gap to the button.
 const CROSSING: Duration = Duration::from_millis(300);
 
-/// A hover card with `id`, which shows once the pointer has rested on what it's for as long as before a tooltip, and
-/// goes as soon as the pointer does. It draws no card of its own, so what it shows draws one, such as `look::raised`,
-/// or nothing, as the update's details do, which show elsewhere. Where it opens is the caller's.
+/// It draws no card of its own, so what it shows draws one, such as `look::raised`. Where it opens is the caller's.
 pub fn hover_card(id: impl Into<ElementId>) -> HoverCard {
     HoverCard::new(id, OPENS_AFTER, CLOSES_AFTER)
 }
 
-/// A [`hover_card`] with a button in it, which waits a moment after the pointer leaves what it's for, long enough for
-/// the pointer to cross to the button.
 pub fn hover_card_with_a_button(id: impl Into<ElementId>) -> HoverCard {
     HoverCard::new(id, OPENS_AFTER, CROSSING)
 }
@@ -44,8 +34,6 @@ pub fn hover_card_with_a_button(id: impl Into<ElementId>) -> HoverCard {
 type Content = Box<dyn FnOnce(&HoldOpen, &mut Window, &mut App) -> AnyElement>;
 pub(super) type OpenChange = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
-/// A card that shows over what it's for, its trigger, while the pointer is on either, or while something opened from
-/// it holds it open, as [`hover_card`] makes one.
 #[derive(IntoElement)]
 pub struct HoverCard {
     id: ElementId,
@@ -60,8 +48,7 @@ pub struct HoverCard {
     flips: bool,
 }
 
-/// What's said to assistive apps of what a card that shows on the keyboard's focus is for, since that's what they read
-/// out as it takes the focus.
+/// Since that's what assistive apps read out as it takes the focus.
 struct Focusable {
     role: Role,
     label: SharedString,
@@ -84,17 +71,14 @@ impl HoverCard {
         }
     }
 
-    /// Which corner or side of the trigger the card opens from.
     #[must_use]
     pub fn anchor(mut self, anchor: impl Into<Anchor>) -> Self {
         self.anchor = anchor.into();
         self
     }
 
-    /// Has it open on the other side of what it's for, over it rather than under it, or the other way round, while
-    /// what it's for is in the half of the window that side faces, by where it was last drawn. A card is moved only to
-    /// stay in the window, so one for something near the window's edge would otherwise cover what it's for, as a row's
-    /// near the bottom would.
+    /// While what it's for is in the half of the window that side faces. A card is moved only to stay in the window, so
+    /// one near the window's edge would otherwise cover what it's for.
     #[must_use]
     pub fn flips_to_fit(mut self) -> Self {
         self.flips = true;
@@ -107,15 +91,14 @@ impl HoverCard {
         self
     }
 
-    /// How the box that holds the trigger, and that the card lines up with, is laid out.
     #[must_use]
     pub fn trigger_style(mut self, style: StyleRefinement) -> Self {
         self.trigger_style = style;
         self
     }
 
-    /// What the card shows, made each time it's drawn open. It's given a [`HoldOpen`], for whatever in it opens
-    /// something the card has to stay open for.
+    /// Made each time it's drawn open, and given a [`HoldOpen`] for whatever in it opens something the card has to stay
+    /// open for.
     #[must_use]
     pub fn content<E: IntoElement>(
         mut self,
@@ -125,18 +108,15 @@ impl HoverCard {
         self
     }
 
-    /// Has it show while what it's for has the keyboard's focus too, which makes that one of Tab's stops: at once, since
-    /// the focus was moved there on purpose, and for as long as it stays there or in the card, whose buttons are Tab's
-    /// next stops. A click that puts the focus there shows it no sooner than the pointer resting there does. What it's
-    /// for is said to assistive apps as `role`, named `label`, with what the card says as `said`, whether it shows or
-    /// not, since they can't see it.
+    /// Which makes that one of Tab's stops, and it shows at once, since the focus was moved there on purpose. What it's
+    /// for is said to assistive apps as `role`, named `label`, with what the card says as `said`, since they can't see
+    /// it.
     #[must_use]
     pub fn on_focus(mut self, role: Role, label: impl Into<SharedString>, said: impl Into<SharedString>) -> Self {
         self.on_focus = Some(Focusable { role, label: label.into(), said: said.into() });
         self
     }
 
-    /// Called with whether it's open, each time that changes.
     #[must_use]
     pub fn on_open_change(mut self, changed: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_open_change = Some(Rc::new(changed));
@@ -205,8 +185,8 @@ impl RenderOnce for HoverCard {
     }
 }
 
-/// `anchor`, or the one on the other side of what the card is for, at the same corner or the middle, while what it's
-/// for, last drawn `at`, is in the half of the window that `anchor` opens the card towards.
+/// The anchor on the other side, at the same corner or the middle, while what it's for, last drawn `at`, is in the half
+/// of the window `anchor` opens towards.
 fn fitting(anchor: Anchor, at: Option<Bounds<Pixels>>, window: &Window) -> Anchor {
     let Some(at) = at else { return anchor };
     let lower = at.center().y > window.viewport_size().height.half();
@@ -221,13 +201,12 @@ fn fitting(anchor: Anchor, at: Option<Bounds<Pixels>>, window: &Window) -> Ancho
     }
 }
 
-/// Keeps where what a card is for is drawn, `at`, laid over it, so it takes no room.
+/// Laid over it, so it takes no room.
 fn measuring(at: Rc<Cell<Option<Bounds<Pixels>>>>) -> impl IntoElement {
     canvas(move |bounds, _, _| at.set(Some(bounds)), |_, (), _, _| {}).absolute().top_0().left_0().size_full()
 }
 
-/// The box around what the card shows: a little way off what it's for, as the kit's popovers are, and in front of
-/// what's under it, so the pointer on the card isn't on that too.
+/// In front of what's under it, so the pointer on the card isn't on that too.
 fn around_content(anchor: Anchor) -> gpui_kit::Stateful<Div> {
     let around = v_flex().id("content").occlude().tab_group();
     match anchor {

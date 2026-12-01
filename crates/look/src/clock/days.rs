@@ -1,6 +1,3 @@
-//! Which day something happened, as the app says it, by the calendar: today, yesterday, so many days, weeks or months
-//! ago, and a date from a year on.
-
 use gpui_kit::App;
 
 #[cfg(doc)]
@@ -10,10 +7,8 @@ use super::time::{date, days_apart, months_apart};
 const DAYS_IN_A_WEEK: i64 = 7;
 const MONTHS_IN_A_YEAR: i64 = 12;
 
-/// Which day `then_ms` was, as seen from `now_ms`, by the calendar in the local time zone: "today", "yesterday" and "3
-/// days ago", then by the week, "1 week ago", then by the month, "2 months ago", and from twelve months on, the date,
-/// "on Nov 6, 2025". A time after now, which a hub whose clock runs ahead of this one's can give, is today. What it
-/// says changes as a day starts, at [`next_day_at_ms`]. `None` for a time too far off to say.
+/// By the calendar in the local time zone. A time after now is today. What it says changes as a day starts, at
+/// [`next_day_at_ms`]. `None` for a time too far off to say.
 pub fn day_ago(then_ms: i64, now_ms: i64, cx: &App) -> Option<String> {
     let days = days_apart(then_ms, now_ms, cx)?;
     let months = months_apart(then_ms, now_ms, cx)?;
@@ -23,8 +18,7 @@ pub fn day_ago(then_ms: i64, now_ms: i64, cx: &App) -> Option<String> {
     }
 }
 
-/// `days` days ago, which is `months` whole months by the calendar, in its largest whole unit: days for a week, then
-/// weeks until it's a month, then months. `None` from twelve months on, which is said as a date.
+/// `None` from twelve months on, which is said as a date.
 fn by_the_day(days: i64, months: i64) -> Option<String> {
     let (count, unit) = match (days, months) {
         (..1, _) => return Some("today".to_string()),

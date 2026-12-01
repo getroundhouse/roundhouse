@@ -3,10 +3,9 @@ use serde_json::{Map, Value, json};
 use std::borrow::Cow;
 use std::sync::Arc;
 
-/// The size a diagram's words are drawn at, in its pixels, which is the chat's text's.
+/// The chat's text's.
 const FONT_SIZE: &str = "14px";
 
-/// The palette made last, and the app's colours it was made from.
 struct Kept {
     colors: look::Colors,
     palette: Palette,
@@ -14,18 +13,16 @@ struct Kept {
 
 impl Global for Kept {}
 
-/// The colours a diagram is drawn in, from the app's, as Mermaid's base theme takes them, each by the name it gives it.
-/// The theme works out the rest from these, such as each slice of a pie. Part of what a diagram's picture is kept by,
-/// so a diagram is drawn again when the app's colours change.
+/// Part of what a diagram's picture is kept by, so a diagram is drawn again when the app's colours change.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Palette {
     colors: Arc<[(Cow<'static, str>, String)]>,
-    /// Whether the app's ground is dark, which the theme works out lighter and darker shades by.
+    /// Which the theme works out lighter and darker shades by.
     dark: bool,
 }
 
 impl Palette {
-    /// The app's colours, as a diagram's, made again only when they change, since each diagram drawn asks for them.
+    /// Made again only when they change, since each diagram drawn asks for them.
     pub(crate) fn of(cx: &mut App) -> Self {
         let colors = look::colors(cx);
         if let Some(kept) = cx.try_global::<Kept>().filter(|kept| kept.colors == *colors) {
@@ -44,8 +41,7 @@ impl Palette {
         Self { colors: roles.chain(scales).collect(), dark: colors.pane.l < 0.5 }
     }
 
-    /// What `merman` is told to draw a diagram with: these colours, its words in `family`, as plain text rather than
-    /// HTML, which only a browser draws.
+    /// As plain text rather than HTML, which only a browser draws.
     pub(super) fn config(&self, family: &str) -> Value {
         let mut variables: Map<String, Value> =
             self.colors.iter().map(|(name, color)| (name.to_string(), Value::from(color.as_str()))).collect();
@@ -66,7 +62,6 @@ impl Palette {
     }
 }
 
-/// The colours of a diagram's boxes, lines and words, by the roles of the app's they take.
 fn parts(colors: &look::Colors) -> [(&'static str, Hsla); 35] {
     [
         ("background", colors.pane),
@@ -107,7 +102,6 @@ fn parts(colors: &look::Colors) -> [(&'static str, Hsla); 35] {
     ]
 }
 
-/// The colours of the parts of charts, such as a Gantt chart's sections and tasks and a pie's edges.
 fn charts(colors: &look::Colors) -> [(&'static str, Hsla); 28] {
     [
         ("sectionBkgColor", colors.inset),
@@ -141,13 +135,11 @@ fn charts(colors: &look::Colors) -> [(&'static str, Hsla); 28] {
     ]
 }
 
-/// How many colours the kinds of diagram that colour their parts in turn have, such as a pie's slices, a timeline's
-/// sections and a git graph's branches: Mermaid's most.
+/// Mermaid's most.
 const IN_TURN: u16 = 12;
 
-/// The colours the kinds of diagram that colour their parts in turn take, as Mermaid's theme names them, each by its
-/// place in the turn: hues spread round from `brand`'s, each far from the one before, quiet enough for the app's light
-/// text over them, as fills, and brighter as lines and edges.
+/// Hues spread round from `brand`'s, each far from the one before, quiet enough for the app's light text over them as
+/// fills, and brighter as lines and edges.
 fn scales(brand: Hsla) -> impl Iterator<Item = (String, Hsla)> {
     (0..IN_TURN).flat_map(move |place| {
         let hue = (brand.h + f32::from(place * 150 % 360) / 360.).fract();

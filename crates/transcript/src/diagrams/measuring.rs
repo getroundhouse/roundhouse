@@ -1,7 +1,5 @@
-//! How a diagram's words are measured: with the font they'll be drawn in, which is found once, among the machine's
-//! fonts, as GPUI finds the font an SVG names, and which the diagram names by its family. So each box is as wide as its
-//! words are drawn. Without it, `merman` measures words by a font of its own, and words drawn in another come out wider
-//! than their box, and are cut off.
+//! Without the font a diagram's words will be drawn in, `merman` measures them by a font of its own, and words drawn in
+//! another come out wider than their box, and are cut off.
 
 use crate::linked_images::system_fonts;
 use merman::SvgEnvironment;
@@ -13,20 +11,17 @@ use rustybuzz::Face;
 use std::sync::LazyLock;
 use usvg::fontdb::{Family, Query, Weight};
 
-/// The families a diagram's words are drawn in, the first the machine has: plain ones each platform has one of. One
-/// without any of them draws them in its own sans serif.
+/// Plain ones each platform has one of.
 const FAMILIES: [&str; 6] = ["Helvetica Neue", "Helvetica", "Arial", "Segoe UI", "Noto Sans", "DejaVu Sans"];
 
-/// The font a diagram's words are drawn in, regular and bold, ready to shape words with.
 pub(super) struct Fonts {
-    /// What the diagram names it by, which finds the same font when GPUI draws it.
+    /// Which finds the same font when GPUI draws it.
     pub(super) family: String,
     regular: Face<'static>,
     bold: Face<'static>,
 }
 
-/// The font a diagram's words are drawn in, found the first time one's drawn, among the fonts GPUI finds an SVG's in,
-/// or `None` on a machine with no font, which can't draw a diagram's words.
+/// `None` on a machine with no font, which can't draw a diagram's words.
 pub(super) fn fonts() -> Option<&'static Fonts> {
     static FONTS: LazyLock<Option<Fonts>> = LazyLock::new(find);
     FONTS.as_ref()
@@ -52,7 +47,6 @@ fn find() -> Option<Fonts> {
     Some(Fonts { family, regular: regular_face, bold })
 }
 
-/// What `merman` draws with, which measures words with `fonts`.
 pub(super) fn environment(fonts: &'static Fonts) -> SvgEnvironment {
     let measurer =
         DeterministicTextMeasurer::default().with_width_callback(move |text, style| fonts.width(text, style));
@@ -65,7 +59,7 @@ pub(super) fn environment(fonts: &'static Fonts) -> SvgEnvironment {
 }
 
 impl Fonts {
-    /// How wide `text` is in `style`, in the diagram's pixels.
+    /// In the diagram's pixels.
     fn width(&self, text: &str, style: &TextStyle) -> f64 {
         let bold = matches!(style.font_weight.as_deref(), Some("bold" | "bolder" | "600" | "700" | "800" | "900"));
         let face = if bold { &self.bold } else { &self.regular };
