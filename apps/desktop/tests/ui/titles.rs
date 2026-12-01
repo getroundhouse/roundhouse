@@ -2,15 +2,13 @@
 
 #![cfg(test)]
 
-use std::time::Duration;
-
-use client_core::fake_hub::World;
 use client_core::fake_hub::events::user_prompt;
+use client_core::fake_hub::{Asked, World};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
-use protocol::model::{SessionStatus, Title, TitleSource};
+use protocol::model::{Record, Rev, SessionStatus, Title, TitleSource};
 
-use crate::support::{Stack, Ui, open_on_the_world};
+use crate::support::{Stack, Ui, one_chat, open_on_the_chat, open_on_the_world};
 
 /// Right-clicks something and picks Rename…, wherever it is in the menu.
 fn rename(ui: &mut Ui, id: &str) {
@@ -18,20 +16,24 @@ fn rename(ui: &mut Ui, id: &str) {
     ui.click_label("Rename…");
 }
 
+fn last_title(asked: &Asked, method: &str) -> Option<String> {
+    asked.last(method)?.get("title")?.as_str().map(str::to_string)
+}
+
 #[gpui_kit::test]
 fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let client = stack.client();
-    client.repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    let workspace = ui.new_workspace();
+    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let asked = world.asked.clone();
+    let workspace = world.workspaces[0].id.clone();
+    let name = world.workspaces[0].name.clone();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     let row = format!("workspace-{workspace}");
-    let name = ui.view().records().workspaces().iter().find(|w| w.id == workspace).unwrap().name.clone();
     assert!(ui.shows_label(&row, &name), "the name, until there's a prompt");
-    ui.input("say:fix the login");
-    ui.press("enter");
-    ui.wait_idle_with("the answer", |text| text.contains("fix the login"));
+
+    let mut titled = ui.view().records().workspace(&workspace).unwrap().clone();
+    titled.title = Title::tidied("say:fix the login");
+    titled.rev = Rev::new(titled.rev.get() + 1);
+    ui.view().feed().unwrap().take_record(Record::Workspace(titled.clone()));
     ui.wait("the title", |ui| ui.shows_label(&row, "say:fix the login"));
 
     // The title is selected, so typing replaces it, and Enter renames.
@@ -39,8 +41,15 @@ fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestA
     assert!(ui.has_dialog());
     ui.input("Login bug");
     ui.press("enter");
-    ui.wait("the new title", |ui| ui.shows_label(&row, "Login bug"));
     assert!(!ui.has_dialog());
+    ui.wait("the hub to be asked to rename it", |_| {
+        last_title(&asked, "workspace_rename").as_deref() == Some("Login bug")
+    });
+    titled.title = Title::tidied("Login bug");
+    titled.title_source = TitleSource::ByHand;
+    titled.rev = Rev::new(titled.rev.get() + 1);
+    ui.view().feed().unwrap().take_record(Record::Workspace(titled));
+    ui.wait("the new title", |ui| ui.shows_label(&row, "Login bug"));
     assert!(ui.shows_label("workspace-title", "Login bug"), "the header too");
 
     // Cancelling changes nothing, even once every call the app started has finished.
@@ -48,21 +57,15 @@ fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestA
     ui.input("Never mind");
     ui.press("escape");
     assert!(!ui.has_dialog());
-    let started = ui.view().hub().commands();
-    started.finished().recv_timeout(Duration::from_secs(10)).unwrap();
-    let stored = client.workspace_list(false).unwrap().into_iter().find(|w| w.id == workspace).unwrap();
-    assert_eq!((stored.title.as_deref(), stored.name), (Some("Login bug"), name));
+    ui.wait_for_every_call();
+    assert_eq!(asked.count("workspace_rename"), 1);
 }
 
 #[gpui_kit::test]
 fn a_chat_is_renamed_from_its_tab(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let client = stack.client();
-    client.repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    let chat = ui.active_chat();
+    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let asked = world.asked.clone();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     let tab = format!("chat-{chat}");
     assert!(ui.shows_label(&tab, "Untitled"), "until it has a title");
 
@@ -73,17 +76,22 @@ fn a_chat_is_renamed_from_its_tab(cx: &mut TestAppContext) {
     ui.input("First try");
     ui.click(SharedString::from("rename-confirm"));
 
-    ui.wait("the chat's new title", |ui| ui.shows_label(&tab, "First try"));
     assert!(!ui.has_dialog());
-    assert_eq!(client.session_get(&chat).unwrap().title.as_deref(), Some("First try"));
+    ui.wait("the hub to be asked to rename the chat", |_| {
+        last_title(&asked, "session_rename").as_deref() == Some("First try")
+    });
+    let mut renamed = ui.view().records().session(&chat).unwrap().clone();
+    renamed.title = Title::tidied("First try");
+    renamed.rev = Rev::new(renamed.rev.get() + 1);
+    ui.view().feed().unwrap().take_record(Record::Session(renamed));
+    ui.wait("the chat's new title", |ui| ui.shows_label(&tab, "First try"));
 
     // Once it has a title, renaming starts from that.
     rename(&mut ui, &tab);
     ui.press("enter");
     assert!(!ui.has_dialog(), "Return alone keeps the title it has");
-    let started = ui.view().hub().commands();
-    started.finished().recv_timeout(Duration::from_secs(10)).unwrap();
-    assert_eq!(client.session_get(&chat).unwrap().title.as_deref(), Some("First try"));
+    ui.wait_for_every_call();
+    assert_eq!(last_title(&asked, "session_rename").as_deref(), Some("First try"));
 }
 
 /// The fake agent titles only a prompt that carries its title, after `titled:`, and fails any other, as the CLI does

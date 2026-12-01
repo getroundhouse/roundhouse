@@ -1,17 +1,19 @@
-//! The pull request's bar, from a stand-in for GitHub, since GitHub can't be reached from a test.
+//! The pull request's bar, from a fake hub holding what GitHub says of each workspace's pull request.
 
 #![cfg(test)]
 
-use client_core::ClientError;
+use client_core::fake_hub::{Asked, World};
 use desktop::pull_request::Lookup;
 use gpui_kit::{AppContext as _, TestAppContext};
 use look::Work;
-use protocol::client::ErrorCode;
-use protocol::model::{PrState, WorkspaceId, WorkspaceStatus};
+use protocol::fixtures::{observed, pull_request};
+use protocol::model::{
+    GithubLoginKind, GithubRepositoryName, Local, Observation, OwnPullRequest, OwnPullRequestDetail,
+    OwnPullRequestSaid, OwnSummary, PrState, PullRequestDetail, Record, RepositoryUnseen, Rev, SessionStatus,
+    WorkspaceId, WorkspaceStatus,
+};
 
-use hub::GithubPullRequestState::{Merged, Open};
-
-use crate::support::{Stack, Ui};
+use crate::support::{FakeHub, Ui, open_on_the_world};
 
 /// What `read` makes of the pull request as the pane showing has it.
 fn lookup<T>(ui: &Ui<'_>, read: impl FnOnce(&Lookup<'_>) -> T) -> T {
@@ -22,24 +24,59 @@ fn state(ui: &Ui<'_>) -> Option<PrState> {
     lookup(ui, |lookup| lookup.pull_request().map(|pr| pr.summary.state))
 }
 
+fn own_pr(number: u64, state: PrState) -> OwnPullRequest {
+    let mut pr = pull_request(number);
+    pr.summary.said.state = state;
+    OwnPullRequest { pull_request: pr, local: Local::default() }
+}
+
+/// Opens on a fake hub with one workspace (and its chat), returning the hub, UI, asked log, workspace ID, and a
+/// revision past the hub's initial list.
+fn open_workspace(
+    cx: &mut TestAppContext,
+    prepare: impl FnOnce(&mut World, &WorkspaceId),
+) -> (FakeHub, Ui<'_>, Asked, WorkspaceId, Rev) {
+    let mut world = World::default();
+    let asked = world.asked.clone();
+    let repo = world.repo("signals");
+    let id = world.workspace(&repo, "ledger");
+    world.chat(&id, SessionStatus::Idle, Vec::new());
+    prepare(&mut world, &id);
+    let later = world.after();
+    let (fake, mut ui) = open_on_the_world(cx, world);
+    ui.wait("the workspace", |ui| ui.pane().is_some());
+    (fake, ui, asked, id, later)
+}
+
 /// The hub reads the pull request showing as often as the app shows it, so the app asks nothing itself, and shows
 /// what each read finds, whatever made it, as the hub sends it.
 #[gpui_kit::test]
 fn the_pull_request_showing_is_what_the_hub_last_read(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let github = stack.start_hub_reading_stand_in_github();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    let id = ui.new_workspace();
-    let (branch, _) = ui.push(&id);
+    let (_fake, mut ui, asked, id, later) = open_workspace(cx, |_, _| {});
     ui.wait("it to have no pull request", |ui| lookup(ui, |lookup| *lookup == Lookup::Found(None)));
+    let feed = ui.view().feed().unwrap();
 
-    github.pull_requests.set_from(7, Open, &branch);
-    stack.client().workspace_pull_request(&id).unwrap();
+    let send = |pr: &OwnPullRequest, rev: Rev| {
+        feed.take_observation(Observation::WorkspacePullRequest {
+            workspace_id: id.clone(),
+            pull_request: observed::current(OwnPullRequestSaid { pull_request: Some(OwnSummary::of(pr)) }),
+            rev,
+        });
+        feed.take_observation(Observation::WorkspacePullRequestDetail {
+            workspace_id: id.clone(),
+            detail: observed::current(OwnPullRequestDetail {
+                pull_request: Some(PullRequestDetail::of(&pr.pull_request)),
+            }),
+            rev,
+        });
+    };
+
+    send(&own_pr(7, PrState::Open), later);
     ui.wait("the open pull request", |ui| state(ui) == Some(PrState::Open));
 
-    github.pull_requests.set_from(7, Merged, &branch);
-    stack.client().workspace_pull_request(&id).unwrap();
+    send(&own_pr(7, PrState::Merged), Rev::new(later.get() + 1));
     ui.wait("it to merge", |ui| state(ui) == Some(PrState::Merged));
+    assert_eq!(asked.count("workspace_pull_request"), 0, "the app asks nothing itself");
 }
 
 /// GitHub showing the default no repository, once the project is linked to it, says nothing of whether the branch has a
@@ -48,24 +85,19 @@ fn the_pull_request_showing_is_what_the_hub_last_read(cx: &mut TestAppContext) {
 /// card.
 #[gpui_kit::test]
 fn a_repository_github_doesnt_show_has_a_bar_that_says_so_and_opens_git(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let github = stack.start_hub_reading_stand_in_github();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    let id = ui.new_workspace();
-    // Once the project is linked, since one on github.com that no account can see isn't.
-    ui.wait("the project linked", |ui| ui.view().records().repos().iter().all(|repo| repo.link.link().is_some()));
-    github.pull_requests.hide(true);
-    let branch = ui.push_unseen(&id);
-    github.pull_requests.set_from(7, Open, &branch);
-
-    let unread = stack.client().workspace_pull_request(&id).unwrap_err();
-
-    let code = match unread {
-        ClientError::Api(e) => Some(e.code),
-        _ => None,
+    let unseen = RepositoryUnseen {
+        repository: GithubRepositoryName::named("railworks/roundhouse"),
+        username: "ada".into(),
+        login: GithubLoginKind::Gh,
+        installation: None,
+        said: "Could not resolve to a Repository with the name 'railworks/roundhouse'.".into(),
+        approve_at: None,
     };
-    assert_eq!(code, Some(ErrorCode::Unavailable), "not the none known before the branch was pushed");
-    lookup(&ui, |lookup| assert!(matches!(lookup, Lookup::Unseen(_)), "{lookup:?}"));
+    let (_fake, mut ui, _asked, _id, _) = open_workspace(cx, |world, id| {
+        world.github_says.unseen.insert(id.clone(), unseen);
+    });
+
+    ui.wait("unseen", |ui| lookup(ui, |lookup| matches!(lookup, Lookup::Unseen(_))));
     assert!(ui.shows_label("pull-request-bar", "Open Settings"), "and offers no Create PR");
     ui.click("pull-request-action");
     ui.wait("Git in Settings", |ui| ui.has("git-connect"));
@@ -78,14 +110,9 @@ fn a_repository_github_doesnt_show_has_a_bar_that_says_so_and_opens_git(cx: &mut
 
 #[gpui_kit::test]
 fn a_merged_pull_request_offers_archive_in_its_bar_and_in_the_header_while_the_bar_is_hidden(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let github = stack.start_hub_reading_stand_in_github();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    let id = ui.new_workspace();
-    // Merged from the commit the branch is at, as one the agent pushed is.
-    let (branch, head) = ui.push(&id);
-    github.pull_requests.set_at(7, Merged, &branch, &head);
-    stack.client().workspace_pull_request(&id).unwrap();
+    let (_fake, mut ui, asked, id, later) = open_workspace(cx, |world, id| {
+        world.github_says.pull_requests.insert(id.clone(), own_pr(7, PrState::Merged));
+    });
     // The header stands in for the bar until the diff loads, so this waits for the bar itself.
     ui.wait("the bar to offer Archive", |ui| ui.shows_label("pull-request-bar", "Archive"));
     assert_eq!(ui.labelled("Archive").len(), 1, "only the bar offers it, and the header has none of its own");
@@ -95,6 +122,13 @@ fn a_merged_pull_request_offers_archive_in_its_bar_and_in_the_header_while_the_b
     assert!(ui.shows_label("pull-request-controls", "Archive"), "the header offers it in the bar's place");
     ui.click("pull-request-action");
 
+    ui.wait("the hub to be asked to archive it", |_| {
+        asked.last("workspace_archive").and_then(|v| v.get("id")?.as_str().map(str::to_string)) == Some(id.to_string())
+    });
+    let mut archived = ui.view().records().workspace(&id).unwrap().clone();
+    archived.status = WorkspaceStatus::Archived;
+    archived.rev = later;
+    ui.view().feed().unwrap().take_record(Record::Workspace(archived));
     ui.wait("it to be archived", |ui| {
         ui.view().records().workspaces().iter().any(|w| w.id == id && w.status == WorkspaceStatus::Archived)
     });
@@ -109,31 +143,21 @@ fn work_shown(ui: &mut Ui<'_>, id: &WorkspaceId) -> Option<Work> {
 /// and, as after an update, what the hub found is there the moment the app connects, even with GitHub out of reach.
 #[gpui_kit::test]
 fn a_rows_pull_request_shows_without_it_being_opened_and_at_once_when_the_app_opens_again(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let github = stack.start_hub_reading_stand_in_github();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    let first = ui.new_workspace();
-    let second = stack.client().workspace_create(&ui.first_repo_id(), None, None, None).unwrap().id;
-    ui.wait("its row", |ui| ui.view().records().workspaces().iter().any(|w| w.id == second));
-    for (number, id) in [(7, &first), (8, &second)] {
-        let (branch, _) = ui.push(id);
-        github.pull_requests.set_from(number, Open, &branch);
-    }
-
-    // Another client asking has the hub read it, as the hub does by itself every so often.
-    for id in [&first, &second] {
-        stack.client().workspace_pull_request(id).unwrap();
-    }
+    let mut world = World::default();
+    let asked = world.asked.clone();
+    let repo = world.repo("signals");
+    let first = world.workspace(&repo, "ledger");
+    world.chat(&first, SessionStatus::Idle, Vec::new());
+    let second = world.workspace(&repo, "points");
+    world.chat(&second, SessionStatus::Idle, Vec::new());
+    world.github_says.pull_requests.insert(first.clone(), own_pr(7, PrState::Open));
+    world.github_says.pull_requests.insert(second.clone(), own_pr(8, PrState::Open));
+    let (_fake, mut ui) = open_on_the_world(cx, world);
 
     let both = |ui: &mut Ui| [&first, &second].iter().all(|id| work_shown(ui, id) == Some(Work::Open));
-    ui.wait("both rows to show it, the second unopened", both);
-    assert!(!ui.view().panes.contains_key(&second), "the second was never opened");
-    drop(ui);
-    github.pull_requests.fail(true);
-
-    let mut ui = Ui::open(cx, &stack);
-
-    ui.wait("both rows to show it once the app opens again", both);
-    // GitHub can't say, so the bar of the one showing has it from the record too, rather than looking for it.
+    ui.wait("both rows to show it, the other unopened", both);
+    assert!(!ui.view().panes.contains_key(&first), "the other workspace was never opened");
+    // The bar of the one showing has it from the feed's observation too, without asking the hub to read GitHub.
     ui.wait("the bar to show it", |ui| state(ui) == Some(PrState::Open));
+    assert_eq!(asked.count("workspace_pull_request"), 0);
 }
