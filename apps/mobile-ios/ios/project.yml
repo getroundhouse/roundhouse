@@ -1,6 +1,5 @@
-# Packaging and signing only. The app is the Rust binary `roundhouse-ios`, which `cargo run -p iphone` builds and this
-# project's last build phase puts in place of the stub, before Xcode signs it. xcodegen makes the Xcode project
-# from this file on each build, and the project isn't kept.
+# Packaging and signing only. The app is the Rust binary `roundhouse-ios`, which the last build phase puts in place of
+# Xcode's stub before Xcode signs it. xcodegen makes the Xcode project from this file on each build.
 name: Roundhouse
 options:
   deploymentTarget:
@@ -25,8 +24,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         ENABLE_DEBUG_DYLIB: NO
-        # No dSYM. Xcode makes one from the executable while the last build phase copies the Rust binary over it,
-        # since nothing orders the two, so `dsymutil` reads the stub, or fails on a binary only partly copied.
+        # Xcode's executable is a stub the last build phase replaces with the Rust binary, so a dSYM it made would be
+        # the stub's.
         DEBUG_INFORMATION_FORMAT: dwarf
         ARCHS: arm64
         ONLY_ACTIVE_ARCH: YES

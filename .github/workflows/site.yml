@@ -1,5 +1,4 @@
 # Publishes the site to GitHub Pages when it changes on main: site/, and the guide in docs/guide as its /docs/ pages.
-# See site/README.md and tools/guide/README.md.
 #
 # The address is the Pages custom domain and this masked secret, so the site can move without editing this file:
 #   SITE_URL   The site's address, for the link-preview tags, which are left out without it.
@@ -21,7 +20,6 @@ on:
 permissions:
   contents: read
 
-# One at a time and never cut short.
 concurrency:
   group: site
   cancel-in-progress: false
@@ -32,7 +30,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      # To list the run's artifacts, as the step before the deploy does.
+      # For the wait before the deploy.
       actions: read
       pages: write
       id-token: write
@@ -42,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The screens, which are in Git LFS, and which the guide publishes.
+          # The guide publishes the screens.
           lfs: true
       - name: Put the site together
         env:
@@ -50,8 +48,6 @@ jobs:
         run: |
           set -euo pipefail
           tools/site/assemble.py "$RUNNER_TEMP/site" ${SITE_URL:+"$SITE_URL"}
-          # The guide, which builds with nothing but Rust, as rust-toolchain.toml pins it. CI's `guide` job has built
-          # it for every change that could break it, so this fails only if what's on main does.
           cargo run --locked -p guide -- "$RUNNER_TEMP/site/docs"
           # The github-pages artifact, by hand, since actions/upload-pages-artifact calls an action the repo can't pin.
           tar --dereference --hard-dereference -cf "$RUNNER_TEMP/artifact.tar" -C "$RUNNER_TEMP/site" .
@@ -61,9 +57,7 @@ jobs:
           path: ${{ runner.temp }}/artifact.tar
           if-no-files-found: error
           retention-days: 1
-      # deploy-pages looks the artifact up by name the moment it starts, and from 2026-11-21 about a third of the runs
-      # found none, though the upload had finished and the run kept it. So it starts once GitHub lists the artifact,
-      # and the log says how many looks that took.
+      # deploy-pages looks the artifact up the moment it starts, and GitHub can list one a while after its upload.
       - name: Wait until GitHub lists the artifact
         env:
           GH_TOKEN: ${{ github.token }}

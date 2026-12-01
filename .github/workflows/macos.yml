@@ -1,5 +1,4 @@
-# What only a Mac catches, mostly after a dependency changes, the copy of gpui-kit included. The queue doesn't wait
-# for it, and the full checks also run on a Mac before each push.
+# What only a Mac catches, run when a dependency changes. The queue doesn't wait for it.
 name: macOS
 
 on:
@@ -33,21 +32,18 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # The test runner, which Renovate raises, as in ci.yml.
   # renovate: datasource=crate depName=cargo-nextest
   NEXTEST_VERSION: 0.9.152
 
 jobs:
-  # Clippy on a runner of its own, with a cache of what only it builds, so the tests' runners restore none of that and a
-  # lint fails within minutes. Mac runners cost nothing on a public repo.
+  # Apart from the tests, so a lint fails within minutes.
   lint:
-    # Apart from ci.yml's lint, which is named the same.
     name: macos lint
     runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The Zig that builds Ghostty's terminal core. The tests' first runner saves Zig's global cache.
+      # The tests' Zig cache, which only their first runner saves.
       - uses: ./.github/actions/zig
         with:
           cache-name: test-macos-arm64-macos-26
@@ -59,13 +55,11 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          # Named as ci.yml's are.
           key: lint-macos-arm64-macos-26-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
-          # As in ci.yml, main rebuilds from nothing when the key changes, so a cache holds one lockfile's build. PRs
-          # take any.
+          # Main starts from nothing when the key changes, so a cache holds one lockfile's build.
           restore-keys: ${{ github.ref != 'refs/heads/main' && 'lint-macos-arm64-macos-26-' || '' }}
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # Only the dependencies are worth keeping, as in ci.yml.
+      # Keeps only the dependencies, since our own crates rebuild after every checkout.
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
@@ -78,9 +72,7 @@ jobs:
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # A quarter of the tests on each of four runners, since the tests take all of a runner's 3 cores: on one, they ran for
-  # 9 to 15 minutes, and on three, for 2.5 to 5 each. Each runner compiles them itself. The first also runs the doc tests
-  # and saves the caches.
+  # Split four ways, since on one runner the tests take up to 15 minutes.
   macos:
     strategy:
       fail-fast: false
@@ -91,7 +83,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: git config --global user.name ci && git config --global user.email ci@example.com
-      # The Zig that builds Ghostty's terminal core, and Zig's global cache, which the last step saves.
       - id: zig
         uses: ./.github/actions/zig
         with:
@@ -109,21 +100,15 @@ jobs:
             target/
           # Named apart from lint's, since a prefix of one would restore the other.
           key: test-macos-arm64-macos-26-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
-          # As in ci.yml, main rebuilds from nothing when the key changes, so a cache holds one lockfile's build. Built
-          # on the last cache, each kept the builds of every lockfile before it, and two thirds of what it held,
-          # compressed, was output no current build used. PRs take any.
           restore-keys: ${{ github.ref != 'refs/heads/main' && 'test-macos-arm64-macos-26-' || '' }}
-      # The gallery's images match the Mac that approved them, pixel for pixel.
+      # Not the gallery, whose images match the Mac that approved them, pixel for pixel.
       - run: >-
           cargo nextest run --profile mac --workspace --locked --partition slice:${{ matrix.part }}/4
           -E 'not test(/^gallery::/)'
-      # Fails the job for each hub or worker the tests left running, as in ci.yml.
       - if: ${{ !cancelled() }}
         run: .github/hubs-left-running.sh
-      # nextest skips doc tests, as in ci.yml.
       - if: matrix.part == 1
         run: cargo test --workspace --doc --locked
-      # Only the dependencies are worth keeping, as in ci.yml.
       - if: matrix.part == 1 && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
       - if: matrix.part == 1 && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
@@ -135,8 +120,7 @@ jobs:
             ~/.cargo/git/db/
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      # Zig's global cache, once Zig has built something, which it hasn't when target/ held Ghostty's build. What it
-      # built is then listed in h/.
+      # Only once Zig has built something, which it hasn't when target/ held Ghostty's build.
       - if: >-
           matrix.part == 1 && github.ref == 'refs/heads/main' && steps.zig.outputs.cache-hit != 'true' &&
           hashFiles('.zig-cache/h/**') != ''
