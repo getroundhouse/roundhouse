@@ -5,10 +5,10 @@
 
 use client_core::fake_hub::World;
 use gpui_kit::{SharedString, SystemNotification, SystemNotificationResponse, TestAppContext};
-use protocol::model::{AgentKind, Record, SessionId, SessionStatus, WorkspaceId};
+use protocol::model::{Record, Rev, Seq, Session, SessionId, SessionStatus, Title, WorkspaceId};
 
 use crate::settings::open_settings;
-use crate::support::{FakeHub, Stack, Ui};
+use crate::support::{FakeHub, Stack, Ui, open_on_the_world};
 
 /// The notifications shown so far whose title is this workspace's name.
 fn told_of(ui: &mut Ui<'_>, workspace: &WorkspaceId) -> Vec<SystemNotification> {
@@ -151,37 +151,58 @@ fn showing_a_chat_that_waits_on_you_takes_its_notification_back(cx: &mut TestApp
     assert_eq!(dock_badge(&mut ui), 1, "showing it doesn't answer it");
 }
 
+/// A window in front on a fake hub, with one workspace holding two chats and another workspace showing in its place.
+fn open_with_two_chats_elsewhere(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId, SessionId, SessionId) {
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let elsewhere = world.workspace(&repo, "ledger");
+    let first = world.chat(&elsewhere, SessionStatus::Idle, Vec::new());
+    let second = world.chat(&elsewhere, SessionStatus::Idle, Vec::new());
+    let showing = world.workspace(&repo, "points");
+    world.chat(&showing, SessionStatus::Idle, Vec::new());
+    let (fake, mut ui) = open_on_the_world(cx, world);
+    ui.bring_to_front();
+    ui.wait("the other workspace to show", |ui| ui.view().selected() == Some(&showing) && ui.transcript().is_some());
+    (fake, ui, elsewhere, first, second)
+}
+
+/// Delivers a session record whose agent has finished a new reply, as the hub sends on the feed.
+fn finished_reply(ui: &mut Ui<'_>, chat: &SessionId, title: &str) {
+    let current = ui.view().records().session(chat).unwrap().clone();
+    let updated = Session {
+        reply_seq: Seq::new(current.reply_seq.get() + 1),
+        title: Title::tidied(title),
+        rev: Rev::new(current.rev.get() + 1),
+        ..current
+    };
+    ui.view().feed().unwrap().take_record(Record::Session(updated));
+}
+
 /// Two chats coming to need you one after another, each told of on its own, sound once while the app's clock stands
 /// still, which it does in a test until it's moved.
 #[gpui_kit::test]
 fn chats_that_need_you_within_two_seconds_sound_once_and_later_sound_again(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, elsewhere, first) = open_with_one_elsewhere(cx, &stack);
-    // Made by the hub alone, so no other workspace needs making to leave it, and nobody is reading it.
-    let settings = protocol::capability::settings::Settings::default();
-    let second = stack.client().session_create(&elsewhere, AgentKind::Claude, settings, None).unwrap().id;
-    ui.wait("the second chat", |ui| ui.view().records().every_session().any(|s| s.id == second));
-    stack.client().session_prompt(&first, "say:one", None).unwrap();
+    let (_fake, mut ui, elsewhere, first, second) = open_with_two_chats_elsewhere(cx);
+    finished_reply(&mut ui, &first, "say:one");
     told_of_saying(&mut ui, &elsewhere, "one");
-    stack.client().session_prompt(&second, "say:two", None).unwrap();
+    finished_reply(&mut ui, &second, "say:two");
     told_of_saying(&mut ui, &elsewhere, "two");
     assert_eq!(sounds_played(&mut ui), ["Chime"]);
 
     ui.cx.executor().advance_clock(desktop::app::SOUNDS_APART);
-    stack.client().session_prompt(&first, "say:again", None).unwrap();
+    finished_reply(&mut ui, &first, "say:again");
 
     ui.wait("it to sound again", |ui| sounds_played(ui) == ["Chime", "Chime"]);
 }
 
 #[gpui_kit::test]
 fn turned_off_nothing_is_told_of_and_the_sound_still_plays(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, elsewhere, chat) = open_with_one_elsewhere(cx, &stack);
+    let (_fake, mut ui, elsewhere, chat, _) = open_with_two_chats_elsewhere(cx);
     open_settings(&mut ui);
     ui.click("settings-page-notifications");
     ui.click_label("Notify when an agent needs you");
 
-    stack.client().session_prompt(&chat, "say:quietly", None).unwrap();
+    finished_reply(&mut ui, &chat, "say:quietly");
 
     ui.wait("the sound", |ui| !sounds_played(ui).is_empty());
     assert!(told_of(&mut ui, &elsewhere).is_empty());

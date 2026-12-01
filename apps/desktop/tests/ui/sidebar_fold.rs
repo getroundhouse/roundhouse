@@ -11,8 +11,8 @@ use gpui_kit::{Pixels, SharedString, TestAppContext, px};
 use protocol::model::{RepoId, SessionStatus, WorkspaceId};
 
 use crate::support::{
-    FakeHub, MORE_THAN_FIT, Stack, Ui, home_row, open_on_the_world, order, project_row, sidebar_row as row, top,
-    two_projects, two_projects_world, with_a_chat,
+    FakeHub, MORE_THAN_FIT, Stack, Ui, archive_elsewhere, home_row, open_on_the_world, order, project_row,
+    sidebar_row as row, top, two_projects_world, with_a_chat,
 };
 
 /// Where the next project's row starts once `project` is collapsed: under its row, as it's drawn, and the 8px between
@@ -128,25 +128,25 @@ fn opening_a_workspace_from_home_brings_back_its_projects_workspaces(cx: &mut Te
 fn once_the_workspace_showing_has_gone_the_first_of_its_project_is_in_its_place_or_else_the_first_of_another(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let (mut ui, [first, second], [upper, lower, third, last]) = two_projects(cx, &stack);
+    let (world, [first, second], [upper, lower, third, last]) = two_projects_world();
+    let (_fake, mut ui) = open_on(cx, world);
     ui.click(row(&third));
 
-    stack.client().workspace_archive(&third, false).unwrap();
+    archive_elsewhere(&mut ui, &third);
 
     ui.wait("the one archived to go", |ui| ui.view().selected() != Some(&third));
     assert_eq!(ui.view().selected(), Some(&last), "the first of its project, not the top of the sidebar");
 
     ui.click(row(&lower));
     ui.click(project_row(&first));
-    stack.client().workspace_archive(&lower, false).unwrap();
+    archive_elsewhere(&mut ui, &lower);
 
     ui.wait("its project collapsed: the one archived to go", |ui| ui.view().selected() != Some(&lower));
     assert_eq!(ui.view().selected(), Some(&upper), "its project collapsed: the first of it all the same");
     assert!(!ui.has(row(&upper)) && ui.has(row(&last)), "its project is still collapsed");
 
     ui.click(project_row(&second));
-    stack.client().workspace_archive(&upper, false).unwrap();
+    archive_elsewhere(&mut ui, &upper);
 
     ui.wait("none left in its project: the one archived to go", |ui| ui.view().selected() != Some(&upper));
     assert_eq!(

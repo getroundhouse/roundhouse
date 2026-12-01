@@ -1,17 +1,18 @@
 //! What's in the dialog, which the hub keeps until the workspace is made, files and all, so it's there when the app
 //! opens again, and in any other client.
 
+use client_core::fake_hub::World;
 use client_core::{FileToSend, FilesFor};
 use gpui_kit::{AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, TestAppContext};
 use protocol::attachment::MediaType;
 use protocol::capability::settings::Effort;
 use protocol::event::EventBody;
 use protocol::fixtures::plan_mode;
-use protocol::model::{ModelName, NewWorkspaceDraft, NewWorkspaceDraftToKeep};
+use protocol::model::{ModelName, NewWorkspaceDraft, NewWorkspaceDraftToKeep, Record, Rev};
 use protocol::prompt::Prompt;
 
 use super::open_with_a_repo;
-use crate::support::{CLAUDE_STARTS_WITH, Frozen, Held, Stack, Ui, wait_until};
+use crate::support::{CLAUDE_STARTS_WITH, Frozen, Held, Stack, Ui, open_on_the_world, wait_until};
 
 /// What the hub keeps of the dialog.
 fn kept(stack: &Stack) -> NewWorkspaceDraft {
@@ -100,30 +101,34 @@ fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(
 
 #[gpui_kit::test]
 fn a_change_made_to_the_dialog_elsewhere_shows_in_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_with_a_repo(cx, &stack);
+    let mut world = World::default();
+    world.repo("signals");
+    let notes = FileToSend::checked("notes.txt", MediaType::Text, b"a line\n".to_vec()).unwrap();
+    world.attachments.insert(notes.attachment.id.clone(), notes.data);
+    let first_rev = world.after();
+    let second_rev = Rev::new(first_rev.get() + 1);
+    let (_fake, mut ui) = open_on_the_world(cx, world);
     ui.open_new_workspace();
     ui.input("typed here");
     ui.view().drafts().flushed().recv().unwrap();
-    let elsewhere = stack.client();
-    let notes = FileToSend::checked("notes.txt", MediaType::Text, b"a line\n".to_vec()).unwrap();
-    let file = notes.attachment.id.clone();
-    elsewhere.new_workspace_draft_file_add(&file, "notes.txt", MediaType::Text, notes.data).unwrap();
-    let changed = NewWorkspaceDraftToKeep {
-        files: vec![file],
+    let changed = NewWorkspaceDraft {
+        text: "typed elsewhere".to_string(),
+        files: vec![notes.attachment],
         model: Some(ModelName::named("sonnet")),
         effort: Some(Effort::High),
         mode: Some(plan_mode()),
-        ..typed_elsewhere("typed elsewhere")
+        rev: first_rev,
+        ..NewWorkspaceDraft::default()
     };
 
-    elsewhere.new_workspace_draft_keep(&changed).unwrap();
+    ui.view().feed().unwrap().take_record(Record::NewWorkspaceDraft(changed));
 
     ui.wait("what was typed elsewhere", |ui| ui.dialog_text() == "typed elsewhere");
     ui.wait("the file attached elsewhere", |ui| ui.dialog_attached() == ["notes.txt"]);
     assert!(ui.dialog_planning());
     assert_eq!(chosen(&ui), (ModelName::named("sonnet"), Effort::High));
-    elsewhere.new_workspace_draft_keep(&typed_elsewhere("")).unwrap();
+    let cleared = NewWorkspaceDraft { rev: second_rev, ..NewWorkspaceDraft::default() };
+    ui.view().feed().unwrap().take_record(Record::NewWorkspaceDraft(cleared));
     ui.wait("the dialog to empty", |ui| ui.dialog_text().is_empty() && ui.dialog_attached().is_empty());
     assert_eq!(ui.cx.read_entity(&ui.dialog(), |d, _| d.mode()), None);
 }

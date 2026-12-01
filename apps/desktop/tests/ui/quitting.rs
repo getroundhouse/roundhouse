@@ -6,15 +6,20 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use client_core::fake_hub::Asked;
 use desktop::app::Quitting;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext, VisualTestContext};
 use protocol::event::EventBody;
-use protocol::model::Seq;
+use protocol::model::{Seq, SessionStatus};
 use protocol::prompt::Prompt;
 
 use crate::menus::{QUIT, choose};
-use crate::support::{Frozen, Stack, Ui};
+use crate::support::{Frozen, Stack, Ui, one_chat, open_on_the_chat};
+
+fn last_draft_text(asked: &Asked) -> Option<String> {
+    asked.last("session_draft")?.get("draft")?.get("text")?.as_str().map(str::to_string)
+}
 
 #[gpui_kit::test]
 fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
@@ -46,23 +51,23 @@ fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn whats_typed_just_before_quitting_is_kept(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    let chat = ui.active_chat();
-    let kept = || stack.client().session_get(&chat).unwrap().draft.text;
+    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let asked = world.asked.clone();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     // The first change is kept at once, so once the hub has answered it, the one after it waits for typing to pause.
     ui.input("half");
     ui.view().drafts().flushed().recv().unwrap();
-    assert_eq!(kept(), "half");
+    assert_eq!(last_draft_text(&asked).as_deref(), Some("half"));
     ui.input(" a thought");
 
     // Straight after, with nothing let run in between.
     ui.cx.update(gpui_kit::App::shutdown);
 
-    assert_eq!(kept(), "half a thought", "quitting didn't wait for what was typed to be kept");
+    assert_eq!(
+        last_draft_text(&asked).as_deref(),
+        Some("half a thought"),
+        "quitting didn't wait for what was typed to be kept"
+    );
 }
 
 /// Leaves something only the app has, which quitting would lose: what's typed in the new-workspace dialog while the
@@ -119,10 +124,9 @@ fn quitting_asks_first_when_something_would_be_lost(cx: &mut TestAppContext) {
 /// rather than asking.
 #[gpui_kit::test]
 fn quitting_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
-    let chat = ui.active_chat();
+    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let asked = world.asked.clone();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     ui.input("half a thought");
     ui.view().drafts().flushed().recv().unwrap();
     // Once the hub has answered a change, the one after it waits for typing to pause. One letter, as typing several
@@ -133,7 +137,7 @@ fn quitting_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppContext) {
 
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
     assert!(ui.asked().is_none());
-    assert_eq!(stack.client().session_get(&chat).unwrap().draft.text, "half a thought?");
+    assert_eq!(last_draft_text(&asked).as_deref(), Some("half a thought?"));
 }
 
 /// What's typed is lost if the hub hasn't got it by the time the app goes, as when the hub doesn't answer, so quitting
