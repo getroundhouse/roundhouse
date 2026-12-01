@@ -260,10 +260,12 @@ fn turns_plan_mode_on_and_off_from_the_plus_menu(cx: &mut TestAppContext) {
     phone.choose("Plan mode");
     // On the phone too, since its menu offers what its record of the chat says, which can come after the hub has it.
     phone.wait("plan mode, as the hub has it", |phone| planning() && phone.has("planning"));
+    assert!(phone.has("plan-texture"), "the composer's field is over plan mode's texture");
 
     phone.tap("composer-menu");
     phone.choose("Plan mode");
     phone.wait("plan mode off again", |phone| !planning() && !phone.has("planning"));
+    assert!(!phone.has("plan-texture"), "the texture went with plan mode");
 }
 
 #[gpui_kit::test]

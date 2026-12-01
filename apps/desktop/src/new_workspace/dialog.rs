@@ -1,9 +1,10 @@
 use super::{Request, keeping};
+use crate::attached;
 use crate::attached::{Attachments, joined};
-use crate::{attached, composing};
 use client_core::hints::Field;
 use client_core::records::Snapshot;
 use client_core::{Agents, FileToSend, FilesFor};
+use client_ui::plan_mode;
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::{
     App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, Hsla, Pixels,
@@ -281,7 +282,7 @@ impl NewWorkspaceDialog {
 
     /// The line under the repository is the edge too. In plan mode a dialog's own line would hardly show on copper.
     pub(super) fn colors(&self, cx: &App) -> (Hsla, Hsla) {
-        composing::colors(self.planning(), look::colors(cx).edge, cx)
+        plan_mode::colors(self.planning(), look::colors(cx).edge, cx)
     }
 
     pub(super) fn toggle_plan_mode(&mut self, cx: &mut Context<Self>) {

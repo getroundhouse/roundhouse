@@ -1,4 +1,4 @@
-use client_ui::{Picked, model_picker};
+use client_ui::{Picked, model_picker, plan_mode};
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -219,7 +219,7 @@ impl WorkspacePane {
         let planning = self.planning();
         let attached = self.attached_tiles(cx);
         let bar = self.bar(cx).into_any_element();
-        let (surface, border) = composing::colors(planning, look::colors(cx).control_edge, cx);
+        let (surface, border) = plan_mode::colors(planning, look::colors(cx).control_edge, cx);
         let this = cx.weak_entity();
         let textarea = Textarea::new(&self.composer)
             .on_paste(move |item, _, cx| this.update(cx, |t, cx| t.paste(item, cx)).unwrap_or(false));

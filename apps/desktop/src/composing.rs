@@ -3,14 +3,15 @@
 
 use std::path::PathBuf;
 
+use client_ui::plan_mode;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::GlobalState;
 use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::component::{IconName, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Anchor, App, Context, Div, Entity, FocusHandle, Focusable as _, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Role, StatefulInteractiveElement as _, Styled, TestSupportExt as _, div,
+    Anchor, App, Context, Div, Entity, FocusHandle, Focusable as _, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Styled, div,
 };
 use look::Shaped as _;
 
@@ -19,7 +20,6 @@ use crate::attached;
 
 /// In place of the text field's own outdent.
 pub(crate) const KEY_CONTEXT: &str = "Composer";
-const PLAN_LABEL: &str = "Plan mode";
 const PLUS_LABEL: &str = "Attachments and plan mode";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,8 +36,7 @@ impl Plan {
     }
 }
 
-/// While `planning`, plan mode's texture lies under everything put in it after this. The texture is named, so assistive
-/// apps can say what it shows.
+/// While `planning`, plan mode's texture lies under everything put in it after this.
 pub(crate) fn place<T: 'static, E: InteractiveElement + IntoElement + ParentElement + Styled>(
     place: E,
     planning: bool,
@@ -45,26 +44,13 @@ pub(crate) fn place<T: 'static, E: InteractiveElement + IntoElement + ParentElem
     cx: &mut Context<T>,
     toggle: fn(&mut T, &mut Context<T>),
 ) -> E {
-    let texture = div()
-        .id("plan-texture")
-        .role(Role::Status)
-        .aria_label(PLAN_LABEL)
-        .absolute()
-        .inset_0()
-        .child(look::plan_texture(cx, corner))
-        .test_support();
+    let texture = plan_mode::texture(corner, cx);
     place
         .key_context(KEY_CONTEXT)
         .relative()
         .corners(corner)
         .on_action(cx.listener(move |t, _: &TogglePlanMode, _, cx| toggle(t, cx)))
         .when(planning, |place| place.child(texture))
-}
-
-/// `edge` is the edge outside plan mode.
-pub(crate) fn colors(planning: bool, edge: Hsla, cx: &App) -> (Hsla, Hsla) {
-    let surface = look::colors(cx).inset;
-    if planning { look::plan_colors(surface, cx) } else { (surface, edge) }
 }
 
 /// The caller chooses the minimum height. Spare room below the lines still focuses the input rather than selecting text
@@ -119,7 +105,7 @@ where
             let files = look::menu_row("Attach files…").icon(Lucide::Paperclip).on_choose(move |_, cx| {
                 let _ = this.update(cx, |_, cx| attached::pick(cx, attach.clone()));
             });
-            let planning = look::menu_row(PLAN_LABEL)
+            let planning = look::menu_row(plan_mode::LABEL)
                 .icon(Lucide::Map)
                 .chosen(plan == Plan::On)
                 .off(plan == Plan::Unavailable)
