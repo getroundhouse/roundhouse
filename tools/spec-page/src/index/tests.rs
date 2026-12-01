@@ -135,8 +135,18 @@ fn the_spec_reads_with_every_area_it_lists() {
     assert_eq!(index.areas.len(), listed(&readme).len());
     assert!(index.areas.iter().all(|area| !area.title.is_empty() && !area.sections.is_empty()));
     let images = index.areas.iter().flat_map(super::Area::screens);
-    let missing: Vec<_> = images.filter(|screen| screen.size.is_none()).map(|screen| &screen.image).collect();
-    assert!(missing.is_empty(), "images the spec shows that aren't PNGs where it says: {missing:?}");
+    let missing = images.filter(|screen| screen.size.is_none() && !lfs_pointer(&spec.join(&screen.image)));
+    let missing: Vec<_> = missing.map(|screen| &screen.image).collect();
+    assert!(
+        missing.is_empty(),
+        "images the spec shows that aren't PNGs, or Git LFS's pointers, where it says: {missing:?}"
+    );
+}
+
+/// Whether the file at `path` is Git LFS's pointer to its image, as a checkout that hasn't fetched the images has it,
+/// such as CI's. The galleries check the images themselves, where they're fetched.
+fn lfs_pointer(path: &Path) -> bool {
+    std::fs::read(path).is_ok_and(|bytes| bytes.starts_with(b"version https://git-lfs.github.com/spec/v1\n"))
 }
 
 #[test]
