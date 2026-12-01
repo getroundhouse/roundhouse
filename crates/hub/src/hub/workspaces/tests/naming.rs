@@ -1,7 +1,3 @@
-//! The name a new workspace takes, which the hub checks and refuses from what its other workspaces have and what the
-//! new one's worker says git has. Which names git has is the worker's to say, as its own tests in `git::tests` have
-//! it, and the daemon's `e2e/workspaces.rs` has a real worker saying so of a real repository.
-
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::WorkspaceId;
 use protocol::worker::{NamesGitHasReply, WorkerRequest, WorkerResponse};
@@ -9,10 +5,8 @@ use protocol::worker::{NamesGitHasReply, WorkerRequest, WorkerResponse};
 use crate::hub::stand_in_workers::hub_whose_stand_ins_answer_first;
 use crate::hub::tests::described;
 
-/// A name that could leave the workspaces' directory, or one another workspace has, is refused, and so is one git has
-/// as a branch, or as a folder of them, as the worker says, and none of them leaves anything behind. A name the hub
-/// picks is a station, and where git has every station, the next it picks is one with a number, in the instance made
-/// for the first, since an instance is known by its ID alone. A stand-in is its instance's worker from when it's made.
+/// Where git has every station, the next the hub picks has a number, in the instance made for the first, since an
+/// instance is known by its ID alone.
 #[tokio::test]
 async fn a_name_that_could_escape_or_that_a_workspace_or_git_has_is_refused_leaving_nothing() {
     let dir = tempfile::tempdir().unwrap();

@@ -9,7 +9,6 @@ pub(super) async fn until<T: Clone>(sets: &mut watch::Receiver<Vec<T>>, done: im
     sets.expect("the stand-in wasn't set what was waited for").unwrap().clone()
 }
 
-/// Once a stand-in has been set `count` times, as [`until`] says.
 pub(super) async fn until_set<T: Clone>(sets: &mut watch::Receiver<Vec<T>>, count: usize) -> Vec<T> {
     until(sets, |sets| sets.len() >= count).await
 }

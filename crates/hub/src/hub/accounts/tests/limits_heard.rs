@@ -1,21 +1,17 @@
-//! What an account's limits are once an agent under it has said some, as each rule of `merged` says.
-
 use protocol::model::{LimitWindow, ModelLabel, UsageLimit};
 
 use super::super::limits_heard::merged;
 
-/// A limit over `window`, of `model` if it's a model's own week, `used_percent` used, as heard at `heard_at_ms`.
 fn limit(window: LimitWindow, model: Option<&str>, used_percent: u8, heard_at_ms: Option<i64>) -> UsageLimit {
     UsageLimit { window, model: model.map(ModelLabel::new), used_percent, resets_at_ms: Some(9_000), heard_at_ms }
 }
 
-/// A limit kept, as its window, its model, how much is used, and when that was heard.
+/// Its window, its model, how much is used, and when that was heard.
 type Kept<'a> = (LimitWindow, Option<&'a str>, u8, Option<i64>);
 
-/// A case: what it's of, what's heard, whether that's every model's week, when it's heard, and what's kept then.
+/// What it's of, what's heard, whether that's every model's week, when it's heard, and what's kept then.
 type Case<'a> = (&'a str, Vec<UsageLimit>, bool, i64, Vec<Kept<'a>>);
 
-/// What's kept, as [`Kept`] says.
 fn kept(limits: &[UsageLimit]) -> Vec<Kept<'_>> {
     let each = limits.iter().map(|limit| {
         (limit.window, limit.model.as_ref().map(ModelLabel::as_str), limit.used_percent, limit.heard_at_ms)

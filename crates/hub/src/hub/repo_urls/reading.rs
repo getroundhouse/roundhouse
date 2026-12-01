@@ -11,33 +11,26 @@ use super::super::Hub;
 use crate::store::{RepoToRead, Store};
 use crate::worker_link::WorkerLink;
 
-/// How long the hub waits for a worker to read a checkout's address, which takes git a moment, so only a worker that's
-/// stuck takes this long. One that hasn't said by then leaves the address to be read by the next worker to link. Not
-/// something a test from outside would sit through, so not one of [`crate::Timers`].
+/// Git reads an address in a moment, so only a stuck worker takes this long. Not one of [`crate::Timers`], since no
+/// test from outside would sit through it.
 pub(super) const READ_WITHIN: Duration = Duration::from_secs(10);
 
 impl Hub {
-    /// Whether `workspace`'s worker runs on the hub's own filesystem, read from its recorded placement without
-    /// contacting its provider's adapter. A workspace whose placement can't be read (e.g. removed meanwhile) is treated
-    /// as not here so background URL reads never fail a link open.
+    /// One whose placement can't be read, as one removed meanwhile, counts as elsewhere, so a read never fails a link
+    /// opening.
     async fn workspace_shares_hub_filesystem(&self, workspace: &WorkspaceId) -> bool {
         self.workspace_placement(workspace)
             .await
             .is_ok_and(|placement| placement.environment.filesystem == WorkerFilesystem::Hub)
     }
 
-    /// As a link to `link`'s worker, of `workspace`, opens: if the worker runs on the hub's machine, has it read the
-    /// address of each repository whose address is to be read, and keeps what it says, as [`Hub::read_repo_urls_by`]
-    /// says.
     pub(crate) async fn read_repo_urls(self: Arc<Self>, workspace: WorkspaceId, link: Arc<WorkerLink>) {
         if self.workspace_shares_hub_filesystem(&workspace).await {
             self.read_repo_urls_by(&link).await;
         }
     }
 
-    /// As a repository is added: has a worker on the hub's machine read its address, and any other to be read, if one
-    /// is running, on a task of its own, so the reply waits for none. None is started for it, nor kept running for it,
-    /// so with none running, the next worker here to link reads them.
+    /// No worker is started for it, so with none running here, the next to link reads the address.
     pub(in super::super) async fn read_repo_urls_here(self: &Arc<Self>) {
         if let Some(link) = self.worker_here().await {
             let hub = Arc::clone(self);
@@ -45,7 +38,6 @@ impl Hub {
         }
     }
 
-    /// An open link to a worker on the hub's machine, of any workspace, if one is running.
     pub(super) async fn worker_here(&self) -> Option<Arc<WorkerLink>> {
         let open: Vec<_> = self
             .workers
@@ -62,10 +54,6 @@ impl Hub {
         None
     }
 
-    /// Has `link`'s worker, which runs on the hub's machine, read the address of each repository whose address is to
-    /// be read, one at a time, and keeps each it says, announcing each record that changes. One the worker can't say,
-    /// or doesn't within [`READ_WITHIN`], is left to be read, so the record stays its checkout until a worker here can
-    /// say.
     async fn read_repo_urls_by(&self, link: &WorkerLink) {
         let to_read = match self.blocking(Store::repos_to_read).await {
             Ok(to_read) => to_read,

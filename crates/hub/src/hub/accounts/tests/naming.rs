@@ -1,6 +1,3 @@
-//! Which account a chat names as its agent launches, as its worker reads the machine's login, and whose limits what
-//! the agent hears are kept as.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -11,9 +8,6 @@ use protocol::model::Seq;
 use super::on_a_machine::{Observed, a_turn_hearing, named, observed, on_a_machine, the_week, without_when};
 use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers, logged_in, logged_in_as, the_agent_says};
 
-/// A chat names whose account its agent launched under once its worker says, before the agent has heard of any limit,
-/// and chats in two workspaces whose machines are logged in to the same account name the one record, since a limit is
-/// the account's, wherever it was heard.
 #[tokio::test]
 async fn a_chat_names_its_account_as_soon_as_its_agent_launches_and_one_login_in_two_workspaces_is_one_account() {
     let dir = tempfile::tempdir().unwrap();
@@ -64,10 +58,7 @@ async fn a_chat_whose_agent_relaunches_under_another_login_names_that_account_an
     assert_eq!(without_when(&observed(&hub, &ada.id.unwrap()).limits), [the_week()]);
 }
 
-/// The worker couldn't say whose the machine's login is, twice, as when the CLI's call timed out, so the hub asks again
-/// after a pause, and again, and what the agent heard meanwhile is kept under the account it then says. Once nothing
-/// can say, what was heard is dropped, and the hub asks again only when the agent next hears of a limit, so this
-/// agent's limits, heard once, are kept only by a hub that asked again by itself.
+/// Once nothing can say, what was heard is dropped, and the hub asks again only when the agent next hears of a limit.
 #[tokio::test(start_paused = true)]
 async fn a_launchs_account_is_asked_again_when_the_worker_couldnt_say_and_what_its_agent_heard_meanwhile_is_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -91,8 +82,6 @@ async fn a_launchs_account_is_asked_again_when_the_worker_couldnt_say_and_what_i
     assert_eq!(hub.store.get_session(&chat.id).unwrap().session.account, ada.id);
 }
 
-/// A worker of a build from before its agents said their account's limits in a report says them in the log, which the
-/// hub takes in as that report and doesn't keep, since the log no longer holds them.
 #[tokio::test]
 async fn limits_an_older_worker_says_in_the_log_are_kept_by_the_account_and_left_out_of_the_log() {
     let dir = tempfile::tempdir().unwrap();

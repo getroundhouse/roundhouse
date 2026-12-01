@@ -11,11 +11,8 @@ use crate::hub::GithubAppSaid as Said;
 use crate::store::now_ms;
 
 impl Hub {
-    /// Makes an app of your own from the code GitHub sent the person back with, as `GithubAppMake` says: the same code
-    /// again finds the app it made, without asking GitHub; otherwise GitHub makes it into the app's key, which the hub
-    /// keeps, and tells every client of the app's record. Then it looks for where the app's installed, as the person
-    /// asked, and answers with the app's record as that left it, or, when that fails, as it was kept, since the app is
-    /// made either way, and every client is told of what the look changed before it failed.
+    /// The same code again finds the app it made, without asking GitHub. Returns the app's record as the look for its
+    /// installations left it, or as it was kept when that fails, since the app is made either way.
     pub(crate) async fn github_app_make(&self, code: GithubManifestCode) -> Result<GithubApp, ApiError> {
         let (logins, asked) = (Arc::clone(&self.github_logins), code.clone());
         if let Some(app) = off_thread(move || logins.made_from(&asked)).await? {
@@ -44,14 +41,10 @@ impl Hub {
         }
     }
 
-    /// Looks for where the app `id` is installed now, and connects each installation, as the person asked, as
-    /// `GithubAppInstallationsConnect` says.
     pub(crate) async fn github_app_installations_connect(&self, id: GithubAppId) -> Result<GithubApp, ApiError> {
         self.look_at_app(id, true).await
     }
 
-    /// Forgets the app `id`, as `GithubAppRemove` says, and tells every client of each of its installations' accounts
-    /// that changed, then of the app's removal.
     pub(crate) async fn github_app_remove(&self, id: GithubAppId) -> Result<GithubApp, ApiError> {
         let logins = Arc::clone(&self.github_logins);
         let AppRemoved { app, rev, accounts } = off_thread(move || logins.remove_app(id, now_ms())).await?;

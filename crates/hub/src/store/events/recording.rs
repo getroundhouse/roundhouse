@@ -14,7 +14,6 @@ use protocol::model::{ApprovalId, ClientMessageId, InteractionMode, Place, RunId
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 impl Appended {
-    /// The event recorded before under the same `client_msg_id`, which recording it again leaves as it was.
     pub(super) fn already_recorded(event: SessionEvent) -> Self {
         let (dequeued, by_the_person, account, untaken, approvals) = (false, false, None, None, None);
         let subagents = Vec::new();
@@ -32,8 +31,8 @@ impl Appended {
     }
 }
 
-/// Which events a read by place takes: the agent's own, or those of the subagent `subagent`, from `from` on,
-/// and none recorded after `through`, if it's set.
+/// The agent's own, or those of the subagent `subagent`, from `from` on, and none recorded after `through`, if it's
+/// set.
 #[derive(Clone, Copy, Debug)]
 pub struct Places<'a> {
     pub subagent: Option<&'a SubagentId>,
@@ -41,8 +40,7 @@ pub struct Places<'a> {
     pub through: Option<Seq>,
 }
 
-/// For a request decided or cancelled, lets go of what was being drafted on it, whoever decided it, since nobody can
-/// send it now.
+/// Whoever decided it, since nobody can send it now.
 fn clear_decision_draft(conn: &Connection, session_id: &SessionId, body: &EventBody) -> Result<(), StoreError> {
     let EventBody::ApprovalResolved { approval_id, .. } = body else { return Ok(()) };
     conn.execute(
@@ -52,12 +50,11 @@ fn clear_decision_draft(conn: &Connection, session_id: &SessionId, body: &EventB
     Ok(())
 }
 
-/// The event that closes an unanswered approval when nobody can answer it any more.
+/// When nobody can answer it any more.
 pub fn cancelled_approval(approval_id: ApprovalId) -> EventBody {
     EventBody::ApprovalResolved { approval_id, decision: None, by_setting: false }
 }
 
-/// An event to record, from the agent of `run` or from the hub, with what it changes on its session's record.
 struct Recording<'a> {
     pub(super) run: Option<RunId>,
     pub(super) body: &'a EventBody,
@@ -66,7 +63,6 @@ struct Recording<'a> {
     pub(super) change: Option<SessionChange>,
 }
 
-/// Records `recording` as part of `tx`, as [`Store::append`] says.
 fn append_in(tx: &Connection, session_id: &SessionId, recording: Recording<'_>) -> Result<Appended, StoreError> {
     let Recording { run, body, raw, client_msg_id, change } = recording;
     let last_seq = tx
@@ -129,10 +125,10 @@ fn append_in(tx: &Connection, session_id: &SessionId, recording: Recording<'_>) 
 }
 
 impl Store {
-    /// `change` commits with the event, so nobody can see one without the other. A client that reads status after an
-    /// event gets at least that event's status, and the reply it made. A prompt recorded under the ID of one in the
-    /// queue comes out of the queue in the same commit, so no prompt is ever both sent and waiting to be. The event
-    /// takes the next place among those from its subagent, or the agent's own, in the same commit, so there's no gap.
+    /// `change` commits with the event, so nobody can see one without the other. A prompt recorded under the ID of one
+    /// in the queue comes out of the queue in the same commit, so no prompt is ever both sent and waiting to be. The
+    /// event takes the next place among those from its subagent, or the agent's own, in the same commit, so there's no
+    /// gap.
     pub fn append(
         &self,
         session_id: &SessionId,
@@ -154,8 +150,7 @@ impl Store {
         Ok(appended)
     }
 
-    /// A request from the agent of `run`, with `change`, and the hub's `answer` to it, in one commit, so nobody can
-    /// see the request waiting, as [`Store::append`] records each.
+    /// In one commit, so nobody can see the request waiting.
     pub fn append_answered(
         &self,
         session_id: &SessionId,
@@ -174,7 +169,6 @@ impl Store {
         Ok([asked, answered])
     }
 
-    /// Always returns at least one event if any exist at or after `from_seq`, however large.
     pub fn read_events(
         &self,
         session_id: &SessionId,
@@ -193,9 +187,8 @@ impl Store {
         events_in(session_id, rows, limit, max_bytes)
     }
 
-    /// The events `places` names, with the place of the newest from the same agent or subagent, recorded after
-    /// `through` or not. Always returns at least one event if any exist there, however large, as
-    /// [`Store::read_events`] does.
+    /// With the place of the newest from the same agent or subagent, recorded after `through` or not. Always returns at
+    /// least one event if any exist there, however large.
     pub fn read_places(
         &self,
         session_id: &SessionId,
@@ -231,7 +224,7 @@ impl Store {
         Ok((events, last))
     }
 
-    /// The agent's own newest failed request, a subagent's left out, if it has had one.
+    /// A subagent's left out.
     pub fn newest_own_failure(&self, session_id: &SessionId) -> Result<Option<SessionEvent>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&newest_own_failure())?;
@@ -240,14 +233,12 @@ impl Store {
         Ok(Some(event_in(session_id, row)?.0))
     }
 
-    /// The next run's ID. It's taken before the launch and never handed out again, so a run is
-    /// unique even if it never records anything.
+    /// Taken before the launch and never handed out again, so a run is unique even if it never records anything.
     pub fn next_run(&self) -> Result<RunId, StoreError> {
         self.bump("run").map(RunId::new)
     }
 }
 
-/// The agent's own newest failed request, as [`EventColumns`] with a NULL raw line.
 pub(super) fn newest_own_failure() -> String {
     format!(
         "SELECT {}, NULL FROM events
@@ -256,7 +247,7 @@ pub(super) fn newest_own_failure() -> String {
     )
 }
 
-/// The place of the newest event from the agent itself, or from the subagent `subagent`, or 0 if there's none.
+/// The newest event's place, or 0 if there's none.
 fn last_place(conn: &Connection, session_id: &SessionId, subagent: Option<&SubagentId>) -> rusqlite::Result<Place> {
     conn.query_row(
         "SELECT ifnull(max(place), 0) FROM events WHERE session_id = ? AND subagent IS ?",
@@ -265,7 +256,6 @@ fn last_place(conn: &Connection, session_id: &SessionId, subagent: Option<&Subag
     )
 }
 
-/// The event already recorded with this `client_msg_id`, if there is one.
 fn recorded_with(
     tx: &rusqlite::Transaction<'_>,
     session_id: &SessionId,
@@ -280,8 +270,7 @@ fn recorded_with(
     Ok(Some(event_in(session_id, row)?.0))
 }
 
-/// The events in `rows` of [`EventColumns`], as far as a read of `limit` of them and
-/// `max_bytes` goes, as [`ReadLimit::cut`] says.
+/// As far as a read of `limit` of them and `max_bytes` goes, as [`ReadLimit::cut`] says.
 fn events_in(
     session_id: &SessionId,
     rows: rusqlite::Rows<'_>,
@@ -292,8 +281,7 @@ fn events_in(
 }
 
 columns! {
-    /// What [`event_in`] reads of an event's row, then its raw line, which a query reads as `raw` or leaves out as
-    /// `NULL`, after [`Columns::ROW`].
+    /// Then its raw line, which a query reads as `raw` or leaves out as `NULL`, after [`Columns::ROW`].
     struct EventColumns {
         seq, ts_ms, run, subagent, place, interaction, body,
     } then {
@@ -301,7 +289,7 @@ columns! {
     }
 }
 
-/// The event in a row of [`EventColumns`], and how many bytes its body and raw line take.
+/// The event, and how many bytes its body and raw line take.
 fn event_in(session_id: &SessionId, row: &rusqlite::Row<'_>) -> Result<(SessionEvent, u64), StoreError> {
     let c = EventColumns::at(0);
     let body: String = row.at(c.body)?;
@@ -321,7 +309,6 @@ fn event_in(session_id: &SessionId, row: &rusqlite::Row<'_>) -> Result<(SessionE
     Ok((event, size))
 }
 
-/// How the person is talking with the agent of `session_id`, as its record says.
 fn interaction_of(tx: &Connection, session_id: &SessionId) -> Result<InteractionMode, StoreError> {
     let on: bool = tx.query_row(
         "SELECT conversation IS NOT NULL FROM sessions WHERE id = ?",
@@ -331,7 +318,7 @@ fn interaction_of(tx: &Connection, session_id: &SessionId) -> Result<Interaction
     Ok(if on { InteractionMode::Conversation } else { InteractionMode::Typing })
 }
 
-/// What the `interaction` column holds for `mode`: NULL for typing, as in every event from before it was recorded.
+/// NULL for typing, as in every event from before it was recorded.
 fn interaction_column(mode: InteractionMode) -> Option<String> {
     (!mode.is_typing()).then(|| text_of(&mode))
 }

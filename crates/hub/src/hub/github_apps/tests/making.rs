@@ -1,7 +1,4 @@
-//! An app of your own, as a client asks and as the hub's check does, against a hub that never starts a worker and a
-//! stand-in for GitHub, on tokio's clock as it runs, since a request to the stand-in races a paused clock. Which
-//! installations are connected, forgotten and due, and what each of GitHub's answers keeps, is tested in
-//! `crate::github_logins`, and what GitHub is asked, and what its answers come to, in the `github` crate.
+//! On tokio's clock as it runs, since a request to the stand-in races a paused clock.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -36,7 +33,6 @@ pub(super) fn on_adalabs() -> Answer {
     Answer::installations(&[(70, 2, "adalabs")])
 }
 
-/// The token `token`, ending `in_ms` from now, as GitHub gives an installation's.
 pub(super) fn token_ending(token: &str, in_ms: i64) -> Answer {
     let ends = jiff::Timestamp::from_millisecond(now_ms() + in_ms).unwrap();
     Answer::installation_token(token, &ends.to_string())
@@ -46,7 +42,6 @@ pub(super) async fn made(hub: &Hub) -> GithubApp {
     hub.github_app_make(GithubManifestCode::new("a-code")).await.unwrap()
 }
 
-/// Every notice in `feed` so far.
 pub(super) fn told(feed: &mut crate::hub::Notices) -> Vec<HubNotice> {
     std::iter::from_fn(|| feed.try_recv().ok().map(std::sync::Arc::unwrap_or_clone)).collect()
 }
@@ -55,7 +50,6 @@ fn sent(hub: &Hub) -> GithubCredential {
     hub.git_credential().borrow().for_workers()
 }
 
-/// What workers are sent while the default is the app's installation on adalabs, whose token is `token`.
 fn bots(token: &str) -> GithubCredential {
     let identity = GitIdentity {
         name: "ada-roundhouse[bot]".into(),
@@ -158,7 +152,6 @@ async fn a_check_makes_an_installations_next_token_before_the_last_ends_and_work
     assert_eq!(minted, 2, "the check made one, and its look connected nothing it held already");
 }
 
-/// GitHub lists only where the app is installed now, so the next check, which looks, forgets the installation.
 #[tokio::test]
 async fn an_app_uninstalled_where_it_was_is_forgotten_by_the_next_check_which_tells_every_client_and_blocks() {
     let github =
@@ -232,8 +225,7 @@ async fn removing_an_app_forgets_it_and_its_installations_logins_and_tells_every
     assert!(blocked(&hub).contains("was disconnected"));
 }
 
-/// GitHub holding back where the app is installed, as the first check looks, until after the stop. A stop that waited
-/// would wait for the call's 15 s, so each wait here fails after 5 s rather than wait on.
+/// A stop that waited would wait for the call's 15 s, so each wait here fails after 5 s rather than wait on.
 #[tokio::test]
 async fn a_stop_while_the_check_looks_for_where_an_app_is_installed_waits_for_no_answer() {
     let gate = Gate::closed();

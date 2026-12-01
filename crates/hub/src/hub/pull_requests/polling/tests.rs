@@ -1,6 +1,5 @@
-//! The reads nobody asks for, as the hub's own loop starts them: workspaces' own pull requests and the waits' from a
-//! stand-in for GitHub, on the real clock, since a call to it would race tokio's, and a read whose token never comes
-//! from a stand-in for its worker, on tokio's clock, which moves on by itself while every task waits for it.
+//! GitHub's stand-in is called on the real clock, since a call to it would race tokio's. A worker's stand-in runs on
+//! tokio's, which moves on by itself while every task waits.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,7 +14,6 @@ use crate::hub::{Followed, Hub};
 use crate::store::tests::idle_session;
 use github::{Answer, PullRequestState, PullRequests, Script, StandIn};
 
-/// Waits until `done`, on the real clock, for the tests that call a stand-in for GitHub.
 async fn soon(what: &str, done: impl Fn() -> bool) {
     waiting::task::until(Duration::from_secs(30), format!("{what} never happened"), done).await;
 }
@@ -24,8 +22,6 @@ fn v() -> WorkspaceId {
     WorkspaceId::from("v")
 }
 
-/// A hub reading GitHub at `api`, with the workspaces `w` and `v`, and a wait in `w` on #7's required checks. `v` has
-/// no worker yet.
 fn waiting_in_w(dir: &std::path::Path, api: String) -> (Arc<Hub>, WaitId) {
     let hub = hub_reading_github(dir, api);
     hub.store
@@ -36,12 +32,10 @@ fn waiting_in_w(dir: &std::path::Path, api: String) -> (Arc<Hub>, WaitId) {
     (hub, wait)
 }
 
-/// A wait in `v` too, by its chat `t`, on the same pull request.
 fn waiting_in_v_too(hub: &Hub) -> WaitId {
     waiting_by(hub, v(), "t")
 }
 
-/// A wait in `workspace`, by its chat `chat`, on #7's required checks.
 fn waiting_by(hub: &Hub, workspace: WorkspaceId, chat: &str) -> WaitId {
     let mut session = idle_session(1);
     (session.session.id, session.session.workspace_id) = (chat.into(), workspace.clone());
@@ -58,8 +52,7 @@ fn ended(hub: &Hub, wait: &WaitId) -> Option<WaitEnd> {
     hub.store.wait(wait).unwrap().ended.map(|ended| ended.how)
 }
 
-/// `w` and `v` are on the same branch, which nothing stops, so both have its pull request, read as this machine's own
-/// login in one read, whose queries ask after both, and with no worker started for it.
+/// `w` and `v` are on the same branch, which nothing stops.
 #[tokio::test]
 async fn workspaces_due_as_one_token_are_read_together_without_a_worker() {
     let dir = tempfile::tempdir().unwrap();
@@ -86,8 +79,6 @@ async fn workspaces_due_as_one_token_are_read_together_without_a_worker() {
     assert!(hub.workers.lock().is_empty(), "no worker was started to read them");
 }
 
-/// `w`'s and `v`'s waits are read as this machine's own login, so in one read, whose queries ask of both, and which
-/// finds #7's checks have passed, as GitHub's part of the cache keeps it, so both end, each record keeping that read.
 #[tokio::test]
 async fn waits_due_as_one_token_are_read_together_and_end_as_the_read_finds() {
     let dir = tempfile::tempdir().unwrap();
@@ -110,8 +101,7 @@ async fn waits_due_as_one_token_are_read_together_and_end_as_the_read_finds() {
     assert!(hub.workers.lock().is_empty(), "no worker was started to read them");
 }
 
-/// More workspaces waiting than the reads nobody is waiting on may spend at once, each in a group of its own, as many as
-/// a hundred open workspaces would bring, which are read together in a query or two rather than put off for good.
+/// As many as a hundred open workspaces would bring.
 #[tokio::test]
 async fn more_groups_of_waits_than_a_burst_of_reads_are_read_together_all_the_same() {
     let dir = tempfile::tempdir().unwrap();
@@ -138,8 +128,6 @@ async fn more_groups_of_waits_than_a_burst_of_reads_are_read_together_all_the_sa
     assert!(queries <= 4, "{queries} queries");
 }
 
-/// GitHub failing, which reading again may get past, so the waits go on waiting, saying it, and are read again later
-/// than they would have been.
 #[tokio::test]
 async fn a_read_of_waits_github_fails_says_so_on_them_and_backs_off() {
     let dir = tempfile::tempdir().unwrap();
@@ -148,7 +136,6 @@ async fn a_read_of_waits_github_fails_says_so_on_them_and_backs_off() {
 
     let watching = tokio::spawn(hub.clone().watch_pull_requests());
     soon("the wait saying it wasn't read", || read_error(&hub, &wait).is_some()).await;
-    // Which is scheduled as it's recorded.
     let schedule = || hub.pull_requests.schedules.lock().get(&WorkspaceId::from("w")).copied();
     soon("its next read being put off", || schedule().is_some_and(|schedule| !schedule.found)).await;
     watching.abort();
@@ -158,7 +145,6 @@ async fn a_read_of_waits_github_fails_says_so_on_them_and_backs_off() {
     assert!(due_at > Instant::now() + Duration::from_mins(3), "twice the two minutes between reads that worked");
 }
 
-/// The next copy the feed tells of how `w`'s pull request stands.
 async fn next_said_of_w(feed: &mut crate::hub::Notices) -> Observed<OwnPullRequestSaid> {
     let next = async {
         loop {
@@ -174,8 +160,6 @@ async fn next_said_of_w(feed: &mut crate::hub::Notices) -> Observed<OwnPullReque
     tokio::time::timeout(Duration::from_secs(30), next).await.expect("told of it")
 }
 
-/// A followed workspace whose read in turn GitHub's limit holds back, at the part of it kept for everything else, is
-/// as of its last read, since nothing reads it while the limit holds.
 #[tokio::test]
 async fn a_read_in_turn_held_back_by_the_limit_has_a_followed_workspace_as_of_its_last_read() {
     let dir = tempfile::tempdir().unwrap();

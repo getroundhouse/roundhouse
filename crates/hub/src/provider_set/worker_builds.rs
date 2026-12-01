@@ -1,6 +1,3 @@
-//! The builds of the worker for machines other than the hub's, which the hub gives a provider's adapter to put on an
-//! instance as it starts, so a worker there runs the hub's build.
-
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{self, Read as _};
@@ -11,7 +8,6 @@ use providers::WorkerBinary;
 use serde::Deserialize;
 use tracing::error;
 
-/// A worker build, as the providers file names it.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct WorkerEntry {
@@ -19,9 +15,8 @@ pub(super) struct WorkerEntry {
     path: PathBuf,
 }
 
-/// Each of `entries` with its file's SHA-256, by which an adapter tells whether an instance holds it already. One whose
-/// file can't be read is left out, and says why, so an adapter that needs it says the hub has no worker for its
-/// target, rather than the hub giving it a path that isn't there.
+/// One whose file can't be read is left out, and says why, so an adapter that needs it says the hub has no worker for
+/// its target rather than get a path that isn't there.
 pub(super) fn with_checksums(entries: Vec<WorkerEntry>) -> Vec<WorkerBinary> {
     let mut builds = Vec::new();
     for WorkerEntry { target, path } in entries {
@@ -43,7 +38,6 @@ pub(super) fn with_checksums(entries: Vec<WorkerEntry>) -> Vec<WorkerBinary> {
     builds
 }
 
-/// The SHA-256 of the file at `path`, in lowercase hex.
 fn sha256(path: &Path) -> io::Result<String> {
     let mut file = File::open(path)?;
     let mut hash = ring::digest::Context::new(&ring::digest::SHA256);

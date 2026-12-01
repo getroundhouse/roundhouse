@@ -1,5 +1,4 @@
-//! What a connection has to do before anything else, and what one from the network may never ask. A device
-//! authenticates first, then every client says hello.
+//! A device authenticates first, then every client says hello.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,11 +16,10 @@ use crate::error::internal;
 use crate::hub::Hub;
 use crate::remote::{DeviceLink, Revoke};
 
-/// Where a connection comes from, which decides what it has to do first and what it may ask.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Origin {
-    /// The Unix socket, which only this user can open, as `run::bind_socket` makes sure, or the hub's loopback endpoint,
-    /// where a client is admitted only if its key is on the list only this user can write, as `dialing::client_list` says.
+    /// The Unix socket, which only this user can open, or the loopback endpoint, where a client is admitted only if its
+    /// key is on the list only this user can write.
     Local,
     /// TLS over TCP, from anything that can reach the port.
     Network,
@@ -30,40 +28,31 @@ enum Origin {
 /// Far more than pairing or authenticating needs, and far less than the usual limit, so a connection that hasn't
 /// authenticated can't make the hub hold much.
 const MAX_FIRST_FRAME_BYTES: usize = 16 * 1024;
-/// How long a connection from the network gets, from when it's accepted, to finish its TLS handshake and pair or
-/// authenticate, so one that never does can't stay open. One deadline covers both, so a connection can't take the
-/// whole of each.
+/// One deadline covers the TLS handshake and pairing or authenticating, so a connection can't take the whole of each.
 pub(super) const AUTHENTICATE_WITHIN: Duration = Duration::from_secs(10);
 
 enum Stage {
-    /// From the network, before pairing or authenticating, which it has to do by `deadline`. Until then it holds a
-    /// place among the connections that haven't authenticated.
+    /// Before pairing or authenticating, which it has to do by `deadline`. Until then it holds a place among the
+    /// connections that haven't authenticated.
     Authenticating { deadline: Instant, _unproven: OwnedSemaphorePermit },
-    /// Counted among the hub's clients, which only a client on the hub's machine, or a device that has
-    /// authenticated, is, so a connection from anyone on the network can't make the count say more than who's using
-    /// it. Saying hello doesn't change the stage, since moving the count to another would need a third stage to leave
-    /// behind meanwhile. `greeted` says whether its hello has found a version of the client protocol both speak.
+    /// Only a client on the hub's machine, or a device that has authenticated, is counted, so anyone on the network
+    /// can't make the count say more than who's using it. `greeted` says whether its hello found a version both speak.
     Admitted { greeted: bool, _counted: Counted },
 }
 
 pub(super) struct Gate {
     origin: Origin,
     stage: Stage,
-    /// The device a connection from the network authenticated as.
     pub(super) device: Option<DeviceLink>,
-    /// The device a client on the hub's machine said in its hello it's on, if it said one the hub can show.
+    /// If it said one the hub can show.
     said: Option<ClientDevice>,
-    /// Set if the device the connection authenticated as is revoked.
     revoke: Revoke,
 }
 
-/// What a connection's hello said, which a request it sends after can depend on.
 pub(super) struct Greeting {
-    /// The device its client is on, as [`Gate::client_device`] says.
     pub(super) device: Option<ClientDevice>,
 }
 
-/// What to do with a request.
 pub(super) enum Admit {
     /// Answer it as usual, alongside whatever comes after it.
     Handle(ClientRequest),
@@ -74,7 +63,7 @@ pub(super) enum Admit {
 }
 
 impl Gate {
-    /// A connection on the Unix socket or from a client admitted by its key on the hub's machine, counted among the hub's clients from the start.
+    /// Counted among the hub's clients from the start.
     pub(super) fn local(hub: &Arc<Hub>) -> Gate {
         Gate {
             origin: Origin::Local,
@@ -85,8 +74,7 @@ impl Gate {
         }
     }
 
-    /// A connection from the network, accepted [`AUTHENTICATE_WITHIN`] before `deadline`, holding `unproven` until it
-    /// authenticates.
+    /// Holding `unproven` until it authenticates.
     pub(super) fn network(deadline: Instant, unproven: OwnedSemaphorePermit) -> Gate {
         Gate {
             origin: Origin::Network,
@@ -97,13 +85,11 @@ impl Gate {
         }
     }
 
-    /// What the connection's hello said, as [`Greeting`] says.
     pub(super) fn greeting(&self) -> Greeting {
         Greeting { device: self.client_device() }
     }
 
-    /// The device the connection's client is on: the one it authenticated as, from the network, and otherwise the one
-    /// it said in its hello, if any.
+    /// The one it authenticated as, from the network, and otherwise the one it said in its hello.
     pub(super) fn client_device(&self) -> Option<ClientDevice> {
         match &self.device {
             Some(link) => Some(ClientDevice { id: link.device_id.clone(), name: link.device_name.clone() }),
@@ -111,7 +97,6 @@ impl Gate {
         }
     }
 
-    /// Becomes true if the device the connection authenticated as is revoked.
     pub(super) fn revoked(&self) -> watch::Receiver<bool> {
         self.revoke.subscribe()
     }
@@ -123,7 +108,7 @@ impl Gate {
         }
     }
 
-    /// When the next request has to have arrived by, if there's a limit.
+    /// `None` where there's no limit.
     pub(super) fn deadline(&self) -> Option<Instant> {
         match self.stage {
             Stage::Authenticating { deadline, .. } => Some(deadline),
@@ -187,9 +172,8 @@ impl Gate {
     }
 }
 
-/// The device a hello says its client is on, if it says one with an ID and a name the hub can show, by the rules a
-/// paired device's name follows. A hello isn't refused for it, since a hello only finds a version both sides speak, so
-/// one the hub can't show is as good as none, and a request that needs a device says so.
+/// A hello isn't refused for one the hub can't show, since a hello only finds a version both sides speak, and a
+/// request that needs a device says so.
 fn said_device(request: &ClientRequest) -> Option<ClientDevice> {
     let ClientRequest::Hello(Hello { device: Some(device), .. }) = request else { return None };
     match device_name_from(&device.name) {
@@ -214,15 +198,13 @@ fn said_device(request: &ClientRequest) -> Option<ClientDevice> {
     }
 }
 
-/// What a client of any version can do, so that a hub it can't otherwise talk to can still be seen and stopped.
-/// Anyone who can reach the socket is this user. Only the socket gets this, because a device on the network may never
-/// stop the hub.
+/// So a hub a client can't otherwise talk to can still be seen and stopped. Only the socket gets this, because a
+/// device on the network may never stop the hub.
 fn works_without_hello(request: &ClientRequest) -> bool {
     matches!(request, ClientRequest::HubStatus | ClientRequest::HubShutdown | ClientRequest::HubRestart)
 }
 
-/// What only a client on the hub's own machine may ask: stopping the hub, and choosing which devices can reach
-/// it. Every request is listed, so a new one has to be decided here.
+/// Every request is listed, so a new one has to be decided here.
 #[expect(
     clippy::too_many_lines,
     reason = "every request is classified explicitly so new requests cannot accidentally expose local administration"

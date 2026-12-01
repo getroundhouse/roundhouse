@@ -1,6 +1,3 @@
-//! Settling a workspace's [`WorkspacePlacement`] at creation and driving setup, launches, terminals, archiving and
-//! restoring from that recorded placement without re-querying the provider.
-
 use protocol::capability::settings::Settings;
 use protocol::client::terminals::TerminalOpen;
 use protocol::client::{ErrorCode, HubNotice};

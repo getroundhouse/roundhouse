@@ -8,8 +8,7 @@ fn vars(vars: &[(&str, &str)]) -> Vec<(String, String)> {
     vars.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect()
 }
 
-/// The login shell's `PATH` comes first, then whatever of the hub's it lacks, as when a profile set it outright. With
-/// nothing read, it's the hub's alone, and with no `PATH` at all, there's none.
+/// Also that with nothing read it's the hub's alone, and with no `PATH` at all there's none.
 #[test]
 fn the_profiles_path_comes_first_and_keeps_what_the_hub_had() {
     let read = vars(&[("LANG", "en_GB.UTF-8"), ("PATH", "/profile/bin:/usr/bin")]);
@@ -22,8 +21,6 @@ fn the_profiles_path_comes_first_and_keeps_what_the_hub_had() {
     assert_eq!(merged(vars(&[("LANG", "C")]), None), vars(&[("LANG", "C")]));
 }
 
-/// As a provider's command for a worker gives variables of its own, which go over the machine's, and it takes nothing
-/// out of what the command inherits.
 #[test]
 fn a_commands_own_variables_go_over_the_machines() {
     let machine = MachineEnvironment::only(&[("LANG", "C"), ("PATH", "/bin")]);
@@ -70,15 +67,11 @@ mod login_shell {
     use super::super::login_shell::deadline;
     use super::super::{LoginShell, MachineEnvironment};
 
-    /// Stands in for the daemon printing what it was started with.
     static PRINTER: Example = Example::new("environment_printer");
 
-    /// What the stand-in for a login shell, [`login_shell`], reads in `home`: a `.profile` that prints, as rc files
-    /// can, adds to `PATH`, exports a variable built on one the hub had, and says where it started.
     const PROFILE: &str = "echo noise\nexport PATH=\"$HOME/profile-bin:$PATH\"\nexport BUILT_ON=\"$SET_FOR_THE_HUB, \
                            then the profile\"\nexport STARTED_IN=\"$(pwd)\"\n";
 
-    /// A home with [`PROFILE`] in it.
     fn home() -> tempfile::TempDir {
         let home = tempfile::tempdir().unwrap();
         std::fs::write(home.path().join(".profile"), PROFILE).unwrap();
@@ -94,14 +87,11 @@ mod login_shell {
         printer
     }
 
-    /// What the hub would have in `home`, which has the test's `PATH` and a variable set for it, and nothing else of
-    /// the test's own.
     fn hubs(home: &Path) -> Environment {
         WholeEnvironment::for_a_test(home).set("SET_FOR_THE_HUB", "the hub's").given()
     }
 
-    /// The login shell reads `.profile` in its home, started there, in the hub's environment, and runs the
-    /// daemon, which prints what it has, but where the daemon is. The profile's `PATH` entry comes before the hub's.
+    /// Also that the profile's `PATH` entry comes before the hub's.
     #[tokio::test]
     async fn the_login_shell_builds_on_the_hubs_environment() {
         let home = home();
@@ -126,8 +116,7 @@ mod login_shell {
         }
     }
 
-    /// A shell that can't run the daemon still says its `PATH`, which goes before the hub's. One that can't start says
-    /// nothing, so only the hub's is given.
+    /// Also that one that can't start says nothing, so only the hub's is given.
     #[tokio::test]
     async fn a_shell_that_cant_run_the_daemon_still_gives_its_path() {
         let home = home();
@@ -147,10 +136,8 @@ mod login_shell {
         assert_eq!(didnt.get("PATH"), Some("/hub/bin"));
     }
 
-    /// Runs the user's own login shell, such as fish on a Mac, which the stand-in doesn't, so this covers how that
-    /// shell runs a program whose path has a space, which fish quotes its own way. It's in a home of the test's own
-    /// and the test's whole environment, so none of the person's own setup runs, and it asks only for what the test
-    /// gave it.
+    /// Fish quotes a path with a space its own way, which the stand-in doesn't cover. It runs in a home of the test's
+    /// own, so none of the person's setup runs.
     #[tokio::test]
     async fn the_users_login_shell_runs_the_daemon_by_a_path_with_a_space() {
         let home = tempfile::tempdir().unwrap();

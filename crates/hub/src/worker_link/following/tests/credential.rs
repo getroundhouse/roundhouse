@@ -1,5 +1,3 @@
-//! Links following the hub's git credential.
-
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,9 +17,6 @@ use crate::worker_link::WorkerLink;
 use github::GithubProfile;
 use github::TokenOwner;
 
-/// A stand-in for a worker, following `credential` as an opened link does, or on a provider whose machines Roundhouse
-/// leaves GitHub to, for `None`, which keeps each credential it's set, in turn, and answers each as `answer` says, or
-/// never, for `None`.
 fn following(
     credential: Option<watch::Receiver<DefaultCredential>>,
     answer: impl Fn() -> Option<Result<WorkerResponse, ApiError>> + Send + 'static,
@@ -36,13 +31,10 @@ fn following(
     (link, sets)
 }
 
-/// The GitHub logins of a hub in `dir`, with none.
 fn logins_in(dir: &Path) -> GithubLogins {
     crate::github_logins::tests::logins_over(&Arc::new(store_with_session(dir)), dir, 0)
 }
 
-/// Connects `token`, as ada's, who has no name and no public email on GitHub, renewing the account `renewing` if it's
-/// given one, and returns the account's ID.
 fn connect(logins: &GithubLogins, token: &str, renewing: Option<&GithubAccountId>) -> GithubAccountId {
     let asked = GithubAccountConnect { token: GithubToken::new(token), id: renewing.cloned() };
     let user = GithubUser { id: GithubUserId::new(7), name: "ada".into() };
@@ -52,19 +44,16 @@ fn connect(logins: &GithubLogins, token: &str, renewing: Option<&GithubAccountId
     account
 }
 
-/// Ada's `token`, which commits as ada, at the address GitHub gives her.
 fn adas(token: &str) -> GitCredential {
     let identity = GitIdentity { name: "ada".to_string(), email: "7+ada@users.noreply.github.com".to_string() };
     GitCredential { username: "ada".into(), token: GithubToken::new(token), identity: Some(identity) }
 }
 
-/// What a worker is sent while the default is ada's `token`.
 fn account(token: &str) -> GithubCredential {
     GithubCredential::Account(adas(token))
 }
 
-/// A set at a time, as fast as the hub can make them, so a link that's applying one when the next comes is sent
-/// only the newest after.
+/// As fast as the hub can make them, so a link applying one when the next comes is sent only the newest after.
 #[tokio::test(start_paused = true)]
 async fn every_link_is_sent_each_change_in_the_order_made_ending_with_the_newest() {
     let ada = |token| DefaultCredential::Account {
@@ -96,8 +85,6 @@ async fn every_link_is_sent_each_change_in_the_order_made_ending_with_the_newest
     }
 }
 
-/// A worker on a provider whose machines Roundhouse leaves GitHub to is set the machine's own as its link opens, and
-/// its link follows nothing after, so no default, nor a block, ever reaches it.
 #[tokio::test(start_paused = true)]
 async fn a_worker_left_to_its_machine_is_set_the_machines_own_once_and_follows_nothing() {
     let (kept, sets) = watch::channel(Vec::new());
@@ -141,8 +128,7 @@ async fn a_worker_that_never_answers_holds_up_no_other_link_nor_a_change_and_is_
     assert!(answering.is_open());
 }
 
-/// A worker that can't apply a set is said each time, with why, and used on. Nothing logs a token, nor who an account is, neither as what
-/// workers are sent changes, nor as a link takes an answer.
+/// Also that nothing logs a token, nor who an account is.
 #[tokio::test(start_paused = true)]
 async fn a_worker_that_doesnt_apply_a_set_is_said_and_used_on_and_no_token_is_logged() {
     let logs = Logs::capture();

@@ -1,5 +1,3 @@
-//! What the agent reports that isn't an event, which the session keeps where each report's keeper says.
-
 use std::sync::Arc;
 
 use protocol::capability::Report;
@@ -11,9 +9,8 @@ use super::LiveSession;
 use crate::hub::{Hub, Keeper, Kind, SessionContext, SessionKey, SessionTodos, SessionToolServers};
 
 impl LiveSession {
-    /// Keeps what the agent of `run` reported, unless the run doesn't claim what it needs. Only the run going speaks
-    /// for the session, as each report's own handling checks. One this hub has nowhere to keep yet is dropped, as one
-    /// it doesn't know is.
+    /// Unless the run doesn't claim what it needs. One this hub has nowhere to keep yet is dropped, as one it doesn't
+    /// know is.
     pub(super) async fn take_report(self: &Arc<Self>, run: RunId, report: Report) {
         if !self.state.lock().run_claims().is_some_and(|claims| report.allowed(claims)) {
             return self.unclaimed(run, &report);
@@ -75,7 +72,6 @@ impl LiveSession {
         }
     }
 
-    /// Says in the log that `report`, which `run` doesn't claim, is dropped, as [`Self::kept_nowhere`] does.
     fn unclaimed(&self, run: RunId, report: &Report) {
         let needs = report.needs();
         debug!(
@@ -87,8 +83,7 @@ impl LiveSession {
         );
     }
 
-    /// Says in the log that `report` is dropped, by what it needs, since the report itself can hold what the agent
-    /// said.
+    /// By what it needs, since the report itself can hold what the agent said.
     fn kept_nowhere(&self, report: &Report) {
         let needs = report.needs();
         debug!(
@@ -99,9 +94,8 @@ impl LiveSession {
         );
     }
 
-    /// Keeps `said`, which the agent of `run` reported, as the session's observation of kind `K`, as of now, by the
-    /// hub's clock. Only the current run speaks for the session, which is asked as it's kept, so what a run said never
-    /// lands after the run was replaced. The store tells clients only of a change, so the feed isn't told what it knows.
+    /// Only the current run speaks for the session, which is asked as it's kept, so what a run said never lands after
+    /// the run was replaced.
     async fn agent_said<K: Kind<Of = SessionKey>>(&self, run: RunId, said: K::Value) {
         let Ok(hub) = self.hub() else { return };
         let speaks = || self.speaks(run);
@@ -109,8 +103,7 @@ impl LiveSession {
         kept.await;
     }
 
-    /// Keeps `said`, as [`Self::agent_said`] does, for what's only true of `run`, as its tool servers are, so `run`
-    /// keeps it, and it goes with the run, as [`Self::run_keeps_its_own`] says.
+    /// So it goes with the run, as [`Self::run_keeps_its_own`] says.
     async fn run_said_its_own<K: Kind<Of = SessionKey>>(&self, run: RunId, said: K::Value) {
         let Ok(hub) = self.hub() else { return };
         let (of, keeper, now) = (self.observed_as(), Keeper::Run(run), crate::store::now_ms());
@@ -118,21 +111,18 @@ impl LiveSession {
         kept.await;
     }
 
-    /// Whether what `run` says speaks for the session now, as [`speaks_for_the_session`] says.
     fn speaks(&self, run: RunId) -> bool {
         speaks_for_the_session(self.state.lock().agent.map(|agent| agent.run), run)
     }
 
-    /// Keeps that `run` keeps what's only true of it, its tool servers, from now on, so they go with it, as
-    /// `docs/principles/keeping-observations.md` says, as its exit is recorded. Those of the run before go now, as it
-    /// starts, rather than once it has, so it's never what it said that goes, and a replaced run's late exit leaves those
-    /// of the run after it.
+    /// So they go with it as its exit is recorded. Those of the run before go now, as it starts, so a replaced run's
+    /// late exit leaves those of the run after it.
     pub(crate) async fn run_keeps_its_own(&self, hub: &Hub, run: RunId) {
         hub.observation_kept_by::<SessionToolServers>(self.observed_as(), Keeper::Run(run)).await;
     }
 
-    /// Clears the session's steps once a new prompt starts and every recorded step is already done or cancelled.
-    /// Unfinished steps stay across a steer prompt so the tray keeps showing the agent's current plan.
+    /// Once a new prompt starts and every recorded step is done or cancelled. Unfinished steps stay across a steer
+    /// prompt so the tray keeps showing the agent's plan.
     pub(crate) async fn clear_finished_todos(&self, hub: &Hub) {
         hub.observation_gone_if::<SessionTodos>(self.observed_as(), |list| list.items.is_empty() || list.is_finished())
             .await;
@@ -140,14 +130,13 @@ impl LiveSession {
 }
 
 impl LiveSession {
-    /// What the hub keeps what it observes of the session by.
     pub(crate) fn observed_as(&self) -> SessionKey {
         SessionKey { workspace_id: self.workspace_id.clone(), session_id: self.id.clone() }
     }
 }
 
-/// Whether what `run` says speaks for the session, whose agent's run is `current`. A run that isn't the one going is
-/// one that's been replaced or has exited, and what it says is of a conversation the session has moved on from.
+/// A run that isn't the one going has been replaced or has exited, and what it says is of a conversation the session
+/// has moved on from.
 pub(super) fn speaks_for_the_session(current: Option<RunId>, run: RunId) -> bool {
     current == Some(run)
 }

@@ -1,6 +1,3 @@
-//! What GitHub calls a GitHub account's user, and what its profile says, which the hub keeps as observations: across a
-//! restart, from a database from before, and forgotten with the account. Asking GitHub again is in `profiles`.
-
 use protocol::model::{GithubAccount, GithubToken, GithubUsername, Observation, Observed};
 use protocol::worker::{GitIdentity, GithubCredential};
 use rusqlite::Connection;
@@ -21,13 +18,11 @@ async fn github_of_ada() -> StandIn {
     StandIn::start(vec![("a-token", ada)]).await
 }
 
-/// Connects ada's token, as a client asks, which makes her account the default, and returns its record.
 async fn connected(hub: &Hub) -> GithubAccount {
     let asked = GithubAccountConnect { token: GithubToken::new("a-token"), id: None };
     hub.github_account_connect(asked).await.unwrap()
 }
 
-/// What `hub` lists of what GitHub calls `account`'s user, and the account's record.
 async fn listed(hub: &Hub, account: &str) -> (Option<Observed<GithubUsername>>, Option<GithubAccount>) {
     let records = hub.records_list().await.unwrap();
     let observed = records.observations.into_iter().find_map(|observation| {
@@ -37,8 +32,6 @@ async fn listed(hub: &Hub, account: &str) -> (Option<Observed<GithubUsername>>, 
     (observed, records.github_accounts.into_iter().find(|record| record.id.as_str() == account))
 }
 
-/// A hub that starts again has what GitHub called the user as of the hub's read, and has workers commit as her profile
-/// said, before it asks GitHub again.
 #[tokio::test]
 async fn a_username_and_a_profile_are_kept_across_a_restart_as_of_their_read() {
     let github = github_of_ada().await;
@@ -59,9 +52,6 @@ async fn a_username_and_a_profile_are_kept_across_a_restart_as_of_their_read() {
     assert_eq!(github.asked().len(), 1, "only as it was connected");
 }
 
-/// A database from before the username left it opens with the column and the profiles' table gone, and the record as
-/// it was but for its user's name, which isn't known until the hub hears what GitHub calls it, as nothing is carried
-/// out of the database.
 #[tokio::test]
 async fn an_account_from_before_opens_with_its_username_not_known() {
     let dir = tempfile::tempdir().unwrap();
@@ -89,8 +79,6 @@ async fn an_account_from_before_opens_with_its_username_not_known() {
     assert_eq!(installed, Some((9, 70, 2)), "where it's installed, by number");
 }
 
-/// What GitHub calls the user goes with the account, as it's disconnected, and a hub that starts again keeps none of
-/// it.
 #[tokio::test]
 async fn a_username_is_forgotten_with_its_account() {
     let github = github_of_ada().await;
@@ -111,8 +99,7 @@ async fn a_username_is_forgotten_with_its_account() {
     assert!(!again.observations.keeps::<crate::hub::GithubProfile>(&account.id), "nor its profile");
 }
 
-/// What's heard of who an account is fails to be kept, as where the database gives no revision, at a new username, and
-/// at a new profile with the same username, and whoever heard it is told, rather than the hub going on as though kept.
+/// As where the database gives no revision, at a new username, and at a new profile with the same username.
 #[tokio::test]
 async fn who_an_account_is_that_the_hub_couldnt_keep_fails() {
     let github = github_of_ada().await;
@@ -135,8 +122,6 @@ async fn who_an_account_is_that_the_hub_couldnt_keep_fails() {
     assert!(reprofiled.is_err(), "a new profile");
 }
 
-/// What's heard of who an account is that lands once the account was removed, as a read that raced its disconnecting
-/// does, keeps nothing, and tells no client of it.
 #[tokio::test]
 async fn who_an_account_is_heard_once_it_was_removed_keeps_nothing() {
     let github = github_of_ada().await;

@@ -25,7 +25,7 @@ pub enum StoreError {
     Database(#[from] rusqlite::Error),
     #[error("a stored value couldn't be read or written")]
     Encoding(#[source] JsonProblem),
-    /// A change to a chat's draft typed before the one the hub has, which stays, as `SessionDraft` says.
+    /// The hub's draft was typed later, and stays, as `SessionDraft` says.
     #[error("the chat's draft was changed after this was typed, and that change is kept")]
     TypedEarlier,
 }
@@ -36,7 +36,6 @@ impl From<serde_json::Error> for StoreError {
     }
 }
 
-/// Why a copy of the database couldn't be saved.
 #[derive(Debug, thiserror::Error)]
 pub enum BackupError {
     /// What it was doing, and what went wrong.
@@ -82,7 +81,6 @@ mod tests {
     use crate::store::columns::OneValue;
     use crate::store::database::json_from;
 
-    /// The API error it becomes, and what that logged.
     fn convert(failure: StoreError) -> (ApiError, String) {
         let logs = Logs::capture();
 

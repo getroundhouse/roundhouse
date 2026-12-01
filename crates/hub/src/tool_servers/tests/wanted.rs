@@ -1,5 +1,3 @@
-//! What's kept of the access a server wants beyond its sign-in's, which here is asked for `read`, and what isn't.
-
 use std::path::Path;
 
 use protocol::client::ErrorCode;
@@ -22,7 +20,6 @@ fn ask(id: &str, refused: TokenNumber, wants: &str) -> AskForToolAccess {
     AskForToolAccess { server: id.into(), refused, wants: scopes(wants) }
 }
 
-/// What came of the server `t` wanting `wants` of its sign-in's token `refused`.
 pub(super) fn wants(servers: &ToolServers, refused: TokenNumber, wants: &str) -> Wanted {
     servers.wants_access(&ask("t", refused, wants)).unwrap()
 }
@@ -31,7 +28,6 @@ pub(super) fn starts(servers: &ToolServers) -> SigningIn {
     servers.signing_in(ToolSignInTo::Again { id: "t".into() }).unwrap()
 }
 
-/// What `to` asks to be allowed beyond what its server says, at the authorization server `issuer`.
 pub(super) fn asks(to: &SigningIn, issuer: &str) -> String {
     let issuer: Issuer = serde_json::from_value(issuer.into()).unwrap();
     to.asked_before(&issuer).to_string()
@@ -39,7 +35,6 @@ pub(super) fn asks(to: &SigningIn, issuer: &str) -> String {
 
 pub(super) const ISSUER: &str = "https://auth.example.com";
 
-/// Finishes `to`, which asks for what it's to.
 fn finishes(servers: &ToolServers, to: &SigningIn) {
     let signed_in = given(&asks(to, ISSUER), ISSUER, granted("made-up-again"));
     servers.keep_sign_in("again".into(), to, signed_in, GIVEN_AT_MS).unwrap();
@@ -167,8 +162,7 @@ fn what_is_wanted_is_kept_as_the_sign_in_is_renewed_and_once_its_gone() {
     assert_eq!(asks(&starts(&servers), ISSUER), "read write");
 }
 
-/// The person may have left it out on the page, or the account may have none of it to give, and signing in again would
-/// ask for no more. From a file a build that asked for it once more wrote, too.
+/// The person may have left it out on the page, or the account may have none of it to give.
 #[test]
 fn a_server_that_wants_only_what_its_sign_in_was_asked_for_isnt_asked_for_it_again() {
     let dir = tempfile::tempdir().unwrap();

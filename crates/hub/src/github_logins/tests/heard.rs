@@ -1,12 +1,7 @@
-//! What the hub does around the logins as it hears who a GitHub account is, which keeps it as observations, for the
-//! tests here, which have no hub.
-
 use super::*;
 use crate::hub::{GithubProfile, GithubUsername, Observations};
 use protocol::model::GithubAppId;
 
-/// What the hub does once the logins have connected `account` as `owner`, at `at_ms`: keeps what GitHub said of the user,
-/// as the hub keeps it as observations, and has workers sent what that makes of the default.
 pub(crate) fn heard(logins: &GithubLogins, account: &GithubAccountId, owner: &TokenOwner, at_ms: i64) {
     let observations = &logins.observations;
     observations.keep_as_read::<GithubUsername>(account.clone(), owner.user.name.clone(), at_ms);
@@ -14,13 +9,11 @@ pub(crate) fn heard(logins: &GithubLogins, account: &GithubAccountId, owner: &To
     logins.heard_of(at_ms).unwrap();
 }
 
-/// The logins of a hub whose data directory is `dir`, started at `now_ms`, over `store`.
 pub(crate) fn logins_over(store: &Arc<Store>, dir: &std::path::Path, now_ms: i64) -> GithubLogins {
     GithubLogins::new(Arc::clone(store), Observations::in_a_test(dir, store), dir, now_ms)
 }
 
 impl GithubLogins {
-    /// Connects as the hub does, keeping what GitHub said of the user, as [`heard`] says.
     pub(crate) fn connected(
         &self,
         connect: &Connect,
@@ -31,7 +24,6 @@ impl GithubLogins {
         Ok(change)
     }
 
-    /// Approves a sign-in as the hub does, keeping what GitHub said of the user, as [`heard`] says.
     pub(crate) fn approved_as(
         &self,
         approved: &Approved,
@@ -44,8 +36,6 @@ impl GithubLogins {
         Ok(change)
     }
 
-    /// Connects an app's installation as the hub does, keeping that its user is the app's bot, `bot`, and what GitHub
-    /// calls what it's on.
     pub(crate) fn installation_connected(
         &self,
         app: GithubAppId,

@@ -12,7 +12,6 @@ use super::{Ended, JobKind, Limits, Progress};
 
 type Boxed = Pin<Box<dyn Future<Output = ()> + Send>>;
 
-/// A job asked for that hasn't begun.
 pub(super) struct Asked {
     kind: JobKind,
     limits: Limits,
@@ -20,13 +19,11 @@ pub(super) struct Asked {
     after: Box<dyn FnOnce(Ended) -> Boxed + Send>,
 }
 
-/// A job whose work has begun, for its supervisor to watch.
 pub(super) struct Run {
     kind: JobKind,
     limits: Limits,
     progress: Progress,
     pub(super) work: JoinHandle<()>,
-    /// Tells the supervisor this run is called off, as [`super::Jobs::call_off`] says.
     pub(super) called_off: Arc<Notify>,
     after: Box<dyn FnOnce(Ended) -> Boxed + Send>,
 }
@@ -45,7 +42,6 @@ impl Asked {
         Self { kind, limits, work: Box::pin(work), after: Box::new(move |ended| Box::pin(after(ended))) }
     }
 
-    /// Begins the work, on a task of its own.
     pub(super) fn begin(self, key: &impl Display) -> Run {
         let progress = Progress::default();
         let span = error_span!(parent: None, "job", kind = %self.kind, %key);
@@ -55,8 +51,7 @@ impl Asked {
     }
 }
 
-/// Watches each run of the job about a key in turn: the one begun, and then each asked for again while the one before
-/// it ran, and takes the key off the table once no more was asked for.
+/// Each run in turn, then takes the key off the table once no more was asked for.
 pub(super) async fn supervise<K: Eq + Hash + Display>(mut leaves: Leaves<K>, first: Run) {
     let mut run = first;
     loop {
@@ -70,14 +65,12 @@ pub(super) async fn supervise<K: Eq + Hash + Display>(mut leaves: Leaves<K>, fir
     }
 }
 
-/// Whether the jobs stopped while a run was watched.
 #[derive(PartialEq, Eq)]
 enum Watched {
     Ended,
     Stopped,
 }
 
-/// Waits for the work within its limit, stopping it there, or once it's called off, and then runs the after-step.
 async fn watch<K: Display>(key: &K, run: Run) -> Watched {
     let Run { kind, limits, progress, mut work, called_off, after } = run;
     // `None` once it's called off.
@@ -132,7 +125,6 @@ async fn watch<K: Display>(key: &K, run: Run) -> Watched {
     Watched::Ended
 }
 
-/// Says in the log how a job's work ended, unless it finished.
 fn log_ended<K: Display>(key: &K, kind: JobKind, limits: Limits, ended: &Ended) {
     match ended {
         Ended::Finished => {}
@@ -153,11 +145,11 @@ fn log_ended<K: Display>(key: &K, kind: JobKind, limits: Limits, ended: &Ended) 
     }
 }
 
-/// Takes a job's key off the table, as its last run ends, however its supervisor ends.
+/// However its supervisor ends.
 pub(super) struct Leaves<K: Eq + Hash> {
     running: Table<K>,
     key: K,
-    /// Whether [`Leaves::next`] took the key off already, after which another job about it may have begun.
+    /// After which another job about it may have begun.
     left: bool,
 }
 
@@ -166,8 +158,7 @@ impl<K: Eq + Hash + Display> Leaves<K> {
         Self { running, key, left: false }
     }
 
-    /// Begins the job asked for again about the key while the last run went, if one was, in that run's place on the
-    /// table, and otherwise takes the key off. `None` once the key is off, or the jobs have stopped.
+    /// `None` once the key is off, or the jobs have stopped.
     fn next(&mut self) -> Option<Run> {
         let mut guard = self.running.lock();
         let entry = guard.as_mut()?.get_mut(&self.key)?;

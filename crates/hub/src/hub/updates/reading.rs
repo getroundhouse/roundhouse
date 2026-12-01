@@ -1,5 +1,4 @@
-//! Reading the update feed over HTTPS, and trusting it only once its signature matches the feed's key, as the app does,
-//! and downloading the archive of a release's hub from beside it, checked against what the feed says of it.
+//! Trusts the update feed only once its signature matches the feed's key, as the app does.
 
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -18,10 +17,8 @@ const SIGNATURE_BYTES: u64 = 64;
 /// depends on the connection, as the app's download of its package has none.
 const ARCHIVE_STALLED: Duration = Duration::from_secs(30);
 
-/// Where a hub installed as a service reads the update feed, and the key its signature has to match.
 #[derive(Clone, Debug)]
 pub struct UpdateFeed {
-    /// Where the feed and the packages beside it are.
     pub base: String,
     pub key: UpdateFeedKey,
     /// Which platform's feed, as `tools/package/publish.py` names it.
@@ -29,15 +26,13 @@ pub struct UpdateFeed {
 }
 
 impl UpdateFeed {
-    /// The feed the release workflow publishes, for this build's platform. `None` where no hub is published, as on
-    /// Windows.
+    /// `None` where no hub is published, as on Windows.
     pub fn published() -> Option<Self> {
         let channel = update_feed::HUB_CHANNEL?;
         Some(Self { base: update_feed::URL.to_owned(), key: update_feed::KEY, channel })
     }
 }
 
-/// Why the feed couldn't be read.
 #[derive(Debug, thiserror::Error)]
 pub(super) enum ReadError {
     #[error(transparent)]
@@ -48,8 +43,8 @@ pub(super) enum ReadError {
     Unreadable(#[from] serde_json::Error),
 }
 
-/// The feed, once its signature matches. The release workflow uploads the feed and its signature one after the other,
-/// so a read can land between them, and one whose signature doesn't match is read again after `retry_after`.
+/// The release workflow uploads the feed and its signature one after the other, so a read can land between them, and
+/// one whose signature doesn't match is read again after `retry_after`.
 #[expect(clippy::disallowed_methods, reason = "the pause before a feed whose signature didn't match is read again")]
 pub(super) fn read(feed: &UpdateFeed, retry_after: Duration) -> Result<Feed, ReadError> {
     let fetcher = Fetcher::new(FEED_TIMEOUT);
@@ -70,7 +65,6 @@ fn read_once(fetcher: &Fetcher, feed: &UpdateFeed) -> Result<Feed, ReadError> {
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-/// Why an archive couldn't be downloaded.
 #[derive(Debug, thiserror::Error)]
 pub(super) enum FetchArchiveError {
     #[error(transparent)]
@@ -85,8 +79,7 @@ pub(super) enum FetchArchiveError {
     Stopped,
 }
 
-/// Downloads `archive`, from beside `feed`, into `downloads`, and gives where it is, once it's the size and has the
-/// SHA-256 the feed's signature covers.
+/// Only once it's the size and has the SHA-256 the feed's signature covers.
 pub(super) fn fetch_archive(
     feed: &UpdateFeed,
     archive: &HubArchive,

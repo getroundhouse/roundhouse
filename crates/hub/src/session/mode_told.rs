@@ -1,5 +1,4 @@
-//! Telling the run how the person talks with the agent: as it launches, and as conversation mode is turned on or off,
-//! which an adapter that says lines for the agent needs, as [`protocol::capability::output::CoverLine`] says.
+//! An adapter that says lines for the agent needs it, as [`protocol::capability::output::CoverLine`] says.
 
 use protocol::capability::Control;
 use protocol::worker::Delivery;
@@ -9,7 +8,7 @@ use super::LiveSession;
 use super::messages::Command;
 
 impl LiveSession {
-    /// Asks for the run to be told the mode, after whatever was asked of it before, as [`Command::TellTheMode`] says.
+    /// After whatever was asked of it before.
     pub(super) fn wake_the_mode(&self) {
         if let Err(e) = self.commands.try_send(Command::TellTheMode) {
             warn!(
@@ -21,8 +20,7 @@ impl LiveSession {
         }
     }
 
-    /// Tells the run how the person talks with the agent, unless it was told already, or doesn't claim to say lines
-    /// for it, or none is running, since a launch says it.
+    /// Unless it was told already, doesn't claim to say lines for it, or none is running, since a launch says it.
     pub(super) async fn tell_the_mode(&self) {
         let Ok(hub) = self.hub() else { return };
         let (run, mode, told) = {

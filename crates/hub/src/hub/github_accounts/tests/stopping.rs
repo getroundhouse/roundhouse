@@ -1,7 +1,3 @@
-//! The hub stopping as it checks its GitHub logins: while GitHub renews a sign-in, and after, against a stand-in for
-//! GitHub on tokio's clock as it runs, since a request to the stand-in races a paused clock, and between checks, on
-//! tokio's paused clock, as nothing there asks GitHub anything.
-
 use std::sync::Arc;
 use std::time::Duration;
 

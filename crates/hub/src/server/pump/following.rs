@@ -10,18 +10,15 @@ use tokio::sync::{broadcast, mpsc};
 
 use tracing::warn;
 
-/// What a subscription follows, and how far it has been sent.
 pub(in super::super) enum Following {
     /// Every event, and the next `seq` to send.
     Log { next: Seq },
-    /// The agent's own events, or those of the subagent `subagent`, and the next place to send. Its tail and
-    /// deltas are only what that one is writing. `unrecorded` while the hub has no record of a subagent so named, as
-    /// when a client names one by the call that started it before the agent has said it started.
+    /// The agent's own events, or those of the subagent `subagent`. `unrecorded` while the hub has no record of a
+    /// subagent so named, as when a client names one by its call before the agent has said it started.
     Places { subagent: Option<SubagentId>, next: Place, unrecorded: bool },
 }
 
 impl Following {
-    /// The agent's own events, or those of the subagent `named` names, as the hub finds it, from `next` on.
     pub(in super::super) async fn places(
         hub: &Hub,
         id: &SessionId,
@@ -33,9 +30,7 @@ impl Following {
         Ok(Following::Places { unrecorded: recorded.is_none(), subagent: Some(recorded.unwrap_or(named)), next })
     }
 
-    /// Whether this now follows another subagent, the one its name names now that the hub has a record of it, as a
-    /// client that named it by its call before the agent said it started means. Only while nothing of it has been
-    /// sent, since then its name was its own.
+    /// Only while nothing of it has been sent, since then its name was its own.
     async fn recorded_now(&mut self, hub: &Hub, id: &SessionId) -> bool {
         let Following::Places { subagent: Some(named), next, unrecorded } = self else { return false };
         if !*unrecorded {
@@ -63,7 +58,6 @@ impl Following {
         }
     }
 
-    /// Whether what the agent, or the subagent `subagent`, records or writes is part of this.
     pub(super) fn takes(&self, subagent: Option<&SubagentId>) -> bool {
         match self {
             Following::Log { .. } => true,
@@ -86,8 +80,8 @@ impl Following {
     }
 }
 
-/// Feeds one subscription. The log is always the source of durable events: live items only say that the log has
-/// moved, so a slow client can fall behind and catch up without losing anything.
+/// The log is always the source of durable events: live items only say that it has moved, so a slow client can fall
+/// behind and catch up without losing anything.
 pub(in super::super) async fn pump(
     hub: Arc<Hub>,
     session: Arc<LiveSession>,
@@ -144,7 +138,6 @@ pub(in super::super) async fn pump(
     }
 }
 
-/// Sends what's followed of the log as far as `through`.
 async fn send_through(
     hub: &Arc<Hub>,
     id: &SessionId,

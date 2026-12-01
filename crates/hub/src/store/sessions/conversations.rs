@@ -1,5 +1,4 @@
-//! Moving a chat's conversation to another device, and turning conversation mode off. Turning it on records the rule
-//! across the chat, so it commits with that event, as `SessionChange::interaction` says.
+//! Turning conversation mode on commits with the event that records the rule, as `SessionChange::interaction` says.
 
 use protocol::model::{ClientDevice, SessionId};
 use rusqlite::params;
@@ -7,7 +6,7 @@ use rusqlite::params;
 use super::super::{Reading, Store, StoreError};
 
 impl Store {
-    /// Moves the chat's conversation to `device`, if conversation mode is on. The hub moves it only to another device.
+    /// If conversation mode is on. The hub moves it only to another device.
     pub fn move_conversation(&self, id: &SessionId, device: &ClientDevice) -> Result<Reading, StoreError> {
         self.change_reading(
             id,
@@ -16,7 +15,7 @@ impl Store {
         )
     }
 
-    /// Turns the chat's conversation mode off, if it's on.
+    /// If it's on.
     pub fn end_conversation(&self, id: &SessionId) -> Result<Reading, StoreError> {
         self.change_reading(
             id,

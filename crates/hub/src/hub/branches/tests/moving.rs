@@ -3,8 +3,7 @@ use protocol::model::{Branch, BranchName, CommitId, RemoteName};
 use super::super::*;
 use crate::hub::tests::{hub_with_worktree, taking_worker};
 
-/// Branches with HEAD on `name`, each with its newest commit, and what the worktree knows of its upstream's, if it has
-/// one, which has the same name.
+/// Each of `had` is a branch, its newest commit, and what the worktree knows of its upstream's, which has its name.
 fn on(name: &str, had: &[(&str, &str, Option<&str>)]) -> Branches {
     let had = had
         .iter()
@@ -50,8 +49,6 @@ fn pushing_is_a_push_and_committing_isnt() {
     assert_eq!(moved(&before, &other_pushed), None, "only the branch checked out has its pull request read");
 }
 
-/// As after `git checkout main && git pull`, which moves the branch and what the worktree knows of its upstream to
-/// the same commit.
 #[test]
 fn a_pull_isnt_a_push() {
     let before = on("main", &[("main", "1", Some("1"))]);
@@ -70,8 +67,7 @@ fn a_first_push_is_a_push() {
     assert_eq!(moved(&before, &pushed), Some(Moved::Pushed));
 }
 
-/// As for a branch made with `git switch -c next origin/main`, which tracks `origin/main`, when any agent in the
-/// repository fetches it.
+/// A branch made with `git switch -c next origin/main`, which tracks `origin/main`.
 #[test]
 fn a_fetch_that_moves_the_upstream_away_from_the_branch_isnt_a_push() {
     let tracking = |local: &str, there: &str| {
@@ -87,7 +83,6 @@ fn a_fetch_that_moves_the_upstream_away_from_the_branch_isnt_a_push() {
     assert_eq!(ahead_and_fetched, None);
 }
 
-/// A worker that's been replaced may still have frames on the way, which say less than the new one's.
 #[tokio::test]
 async fn only_the_worker_the_workspace_has_now_is_heard() {
     let dir = tempfile::tempdir().unwrap();

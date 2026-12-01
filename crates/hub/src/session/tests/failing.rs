@@ -1,5 +1,4 @@
-//! The agent's own failed requests in a row, which the hub says of each as it records it, even when the session is
-//! started again between them, as when the hub starts again.
+//! Said of each as it's recorded, even when the session is started again between them, as when the hub starts again.
 
 use super::super::{Item, LiveSession};
 use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, started_again};
@@ -16,7 +15,6 @@ async fn send(live: &LiveSession, run: RunId, bodies: Vec<EventBody>) {
     flushed(live).await;
 }
 
-/// Each of the agent's own failed requests, by its seq, with what the hub says it repeats.
 async fn failures(hub: &crate::hub::Hub) -> Vec<(Seq, Option<Again>)> {
     let events = hub.blocking(|store| store.read_events(&"s".into(), Seq::FIRST, 1000, u64::MAX, false)).await.unwrap();
     events
@@ -35,8 +33,7 @@ fn more_than_is_read_at_once() -> impl Iterator<Item = EventBody> {
     std::iter::repeat_n(tasks, usize::try_from(at_once).unwrap() + 6)
 }
 
-/// The third failure comes after the session was started again from what the store holds, with more of the agent's
-/// own events between than are read at once, and a subagent's failure, which is no part of the row, after the second.
+/// A subagent's failure is no part of the row.
 #[tokio::test]
 async fn a_failure_after_the_session_starts_again_still_repeats_the_one_before() {
     let dir = tempfile::tempdir().unwrap();

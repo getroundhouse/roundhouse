@@ -3,16 +3,13 @@
 use protocol::model::{GitHubRepository, PullRequestNumber, PullRequestSelection, Wait, WorkspaceId};
 use std::collections::{BTreeSet, HashMap};
 
-/// The pull requests of one repository that some of a workspace's waits watch, every wait whose scope meets another's
-/// together.
+/// Of one repository, every wait whose scope meets another's together.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::hub::pull_requests) struct Waited {
-    /// The repository they're pinned to, as GitHub named it as they started.
     pub(in crate::hub::pull_requests) repository: GitHubRepository,
     pub(in crate::hub::pull_requests) selection: PullRequestSelection,
 }
 
-/// What each workspace's `waits` watch: what each asked for, and what it last saw under that in its stack.
 pub(in crate::hub::pull_requests) fn waited(waits: Vec<Wait>) -> HashMap<WorkspaceId, Vec<Waited>> {
     let mut groups: HashMap<WorkspaceId, Vec<(GitHubRepository, BTreeSet<PullRequestNumber>)>> = HashMap::new();
     for wait in waits {

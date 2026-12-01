@@ -1,5 +1,3 @@
-//! The kinds of what the hub observes of no record but itself: the release the update feed offers it.
-
 use protocol::model::{Observation, ObservationKey, Observed, ReleaseOffer, Rev};
 
 use super::keepers::Unkept;
@@ -7,9 +5,7 @@ use super::kept::Table;
 use super::kinds::{Form, Kind};
 use super::tables::Tables;
 
-/// The release the update feed offers a hub installed as a service, as its last read of the feed found, sent at the
-/// hub's level: current while the hub's reads of the feed work, and as of the last that did otherwise. Kept in memory
-/// alone, since the hub reads the feed again as it starts.
+/// Kept in memory alone, since the hub reads the feed again as it starts.
 pub(crate) struct ReleaseOffered;
 
 impl Kind for ReleaseOffered {

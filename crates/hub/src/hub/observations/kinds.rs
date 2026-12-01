@@ -1,6 +1,3 @@
-//! Each kind of observation the store keeps but GitHub's of the hub's own accounts and repositories: what it's of, what
-//! it says, its table in the cache file and that table's version, as [`Kind`] has a kind say them.
-
 use protocol::capability::output::TodoList;
 use protocol::capability::setup::ToolServerState;
 use protocol::model::{
@@ -15,15 +12,14 @@ pub(crate) use super::kind::{Form, Kind};
 pub(crate) use super::subjects::{GoesWith, SessionKey, WaitKey};
 use super::tables::Tables;
 
-/// How many lines a workspace's changes add and remove against its base, in all.
 pub(crate) struct WorkspaceLines;
 
 impl Kind for WorkspaceLines {
     type Of = WorkspaceId;
     type Value = LineCounts;
     const FORM: Form = Form { table: "workspace_lines", version: 1 };
-    // As of when its worker stopped watching, which would have said of any change until then. That's the owner's
-    // choice: as of the last summary that differed can show an hour-old time for lines right a moment ago.
+    // As of when its worker stopped watching, which would have said of any change until then, rather than as of the
+    // last summary that differed, which can show an hour-old time for lines right a moment ago.
     const UNKEPT: Unkept = Unkept::AsOfThen;
 
     fn observation(workspace_id: &WorkspaceId, lines: Observed<LineCounts>, rev: Rev) -> Option<Observation> {
@@ -38,14 +34,11 @@ impl Kind for WorkspaceLines {
         &mut tables.workspace_lines
     }
 
-    /// Its worktree, whose lines they are, which goes as the workspace is archived.
     fn goes_with(workspace_id: &WorkspaceId) -> Option<GoesWith<'_>> {
         Some(GoesWith::Worktree(workspace_id))
     }
 }
 
-/// Every file a workspace changes against its base, with each file's lines and version, as its worker summed them up,
-/// sent at the workspace's level.
 pub(crate) struct WorkspaceChanges;
 
 impl Kind for WorkspaceChanges {
@@ -66,14 +59,11 @@ impl Kind for WorkspaceChanges {
         &mut tables.workspace_changes
     }
 
-    /// Its worktree, whose changes they are, which goes as the workspace is archived.
     fn goes_with(workspace_id: &WorkspaceId) -> Option<GoesWith<'_>> {
         Some(GoesWith::Worktree(workspace_id))
     }
 }
 
-/// What GitHub says of an issue or a pull request a chip names, by the ask as the client follows it. Worked out from
-/// what GitHub's cache keeps of it, as `crate::hub::github_observed` says.
 pub(crate) struct Referenced;
 
 impl Kind for Referenced {
@@ -95,8 +85,6 @@ impl Kind for Referenced {
     }
 }
 
-/// How a workspace's pull request stands, with its summary and how the worktree stands against it, sent at the hub's
-/// level. Worked out from GitHub's cache and the workspace's record, as `crate::hub::github_observed` says.
 pub(crate) struct WorkspacePullRequest;
 
 impl Kind for WorkspacePullRequest {
@@ -122,8 +110,6 @@ impl Kind for WorkspacePullRequest {
     }
 }
 
-/// A workspace's pull request's checks, history and stack, of the head they were read at, sent at the workspace's
-/// level. Worked out as [`WorkspacePullRequest`] is.
 pub(crate) struct WorkspacePullRequestDetail;
 
 impl Kind for WorkspacePullRequestDetail {
@@ -149,8 +135,6 @@ impl Kind for WorkspacePullRequestDetail {
     }
 }
 
-/// Whether GitHub showed the default GitHub account no repository where a workspace's branch's pull requests are, sent
-/// at the workspace's level. Worked out from what the hub last heard of it.
 pub(crate) struct WorkspaceRepositoryUnseen;
 
 impl Kind for WorkspaceRepositoryUnseen {
@@ -176,7 +160,6 @@ impl Kind for WorkspaceRepositoryUnseen {
     }
 }
 
-/// What an agent offers where a chat would launch, as its CLI last listed it, sent at the hub's level.
 pub(crate) struct ModelCatalog;
 
 impl Kind for ModelCatalog {
@@ -198,7 +181,6 @@ impl Kind for ModelCatalog {
     }
 }
 
-/// Who an agent's account is, as a worker last read it from the agent's login, sent at the hub's level.
 pub(crate) struct AccountIdentity;
 
 impl Kind for AccountIdentity {
@@ -220,9 +202,7 @@ impl Kind for AccountIdentity {
     }
 }
 
-/// What's left of an account's usage limits, as its agents last said them, each with when it was heard, sent at the
-/// hub's level. An agent says only some at a time, so each hearing is merged with what's kept, as
-/// `crate::hub::accounts` merges it.
+/// An agent says only some at a time, so each hearing is merged with what's kept.
 pub(crate) struct AccountLimits;
 
 impl Kind for AccountLimits {
@@ -253,7 +233,6 @@ impl Kind for AccountLimits {
     }
 }
 
-/// How full a session's agent's context is, as the agent of its current run last said, sent at the session's level.
 pub(crate) struct SessionContext;
 
 impl Kind for SessionContext {
@@ -275,7 +254,6 @@ impl Kind for SessionContext {
     }
 }
 
-/// A session's agent's to-do list, as [`SessionContext`] is.
 pub(crate) struct SessionTodos;
 
 impl Kind for SessionTodos {
@@ -297,8 +275,7 @@ impl Kind for SessionTodos {
     }
 }
 
-/// The tool servers a session's agent has, as the agent of its current run last said, sent at the session's level, and
-/// gone as that run ends and as another starts, as `crate::session` sees to.
+/// Gone as its run ends and as another starts.
 pub(crate) struct SessionToolServers;
 
 impl Kind for SessionToolServers {
@@ -320,8 +297,6 @@ impl Kind for SessionToolServers {
     }
 }
 
-/// What the API's cache holds of a session's conversation, and whether its context is big enough to tell of, sent at
-/// the hub's level, as the session worked it out from its agent's requests and its [`SessionContext`].
 pub(crate) struct SessionCache;
 
 impl Kind for SessionCache {
@@ -343,8 +318,6 @@ impl Kind for SessionCache {
     }
 }
 
-/// What an open wait last read of the pull requests it watches, worked out from GitHub's part of the cache as each read
-/// of them ends, sent at its session's level, as `crate::hub::waits` says.
 pub(crate) struct WaitRead;
 
 impl Kind for WaitRead {

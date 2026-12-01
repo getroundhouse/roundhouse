@@ -1,5 +1,3 @@
-//! What a model is asked a title from: which prompts, and which of the images they carried.
-
 use protocol::attachment::MediaType;
 use protocol::model::{PromptFrom, RevisionNumber, Seq};
 
@@ -17,7 +15,6 @@ fn a_model_is_asked_about_every_prompt_in_order_under_what_to_make_of_them() {
     assert_eq!(asked, expected, "a prompt that only carried files says nothing, so it's passed over");
 }
 
-/// What the hub wrote for the person, such as the answer to a proposal, isn't what they asked for.
 #[test]
 fn a_model_is_asked_only_about_what_the_person_wrote() {
     let mut prompts = lines(&["Fix the login", "I chose B, in your proposal", "Now add a test"]);

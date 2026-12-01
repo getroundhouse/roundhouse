@@ -1,6 +1,3 @@
-//! Unpacking the archive of the release a hub updates to, and having that release's build place itself beside the one
-//! the service runs, and point the service at it, as `roundhouse hub install` has a build do.
-
 use std::fs::File;
 use std::io;
 use std::path::{Component, Path};
@@ -8,7 +5,6 @@ use std::process::{Command, Stdio};
 
 use protocol::paths::{cli_file, daemon_file, daemon_version_line, service_programs};
 
-/// Why a release couldn't be placed.
 #[derive(Debug, thiserror::Error)]
 pub(super) enum PlaceError {
     #[error("couldn't unpack the archive: {0}")]
@@ -25,9 +21,7 @@ pub(super) enum PlaceError {
     NotPlaced(String),
 }
 
-/// Unpacks `archive` into `into`, checks that its daemon is `version`'s, and has its command line place that build
-/// where the service runs it, which points the service at it. `into` is made afresh, and holds only the service's
-/// programs, whatever else the archive has.
+/// `into` is made afresh, and holds only the service's programs, whatever else the archive has.
 pub(super) fn place(archive: &Path, version: &str, into: &Path) -> Result<(), PlaceError> {
     unpack(archive, into)?;
     process::check_version(&into.join(daemon_file()), &daemon_version_line(version)).map_err(PlaceError::OtherBuild)?;
@@ -36,7 +30,6 @@ pub(super) fn place(archive: &Path, version: &str, into: &Path) -> Result<(), Pl
     Ok(())
 }
 
-/// What `command` printed, once it has run and succeeded, with nothing for its input.
 fn output_of(command: &mut Command, program: &str) -> Result<String, PlaceError> {
     process::without_window(command);
     // Each was just unpacked.
@@ -49,8 +42,6 @@ fn output_of(command: &mut Command, program: &str) -> Result<String, PlaceError>
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Unpacks each of the service's programs in `archive` into `into`, which it makes afresh, as a file only this user
-/// can open or run.
 fn unpack(archive: &Path, into: &Path) -> Result<(), PlaceError> {
     let _ = std::fs::remove_dir_all(into);
     private_files::create_dir_all(into).map_err(PlaceError::Unpack)?;
@@ -78,7 +69,6 @@ fn unpack(archive: &Path, into: &Path) -> Result<(), PlaceError> {
     }
 }
 
-/// A new file at `path` that this user can run.
 fn executable(path: &Path) -> io::Result<File> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);

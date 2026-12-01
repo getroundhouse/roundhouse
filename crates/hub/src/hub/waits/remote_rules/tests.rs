@@ -136,9 +136,6 @@ fn merged_dependencies_can_disappear_but_new_or_reordered_ones_end_the_wait() {
     assert_eq!(ended(&wait), Some(WaitEnd::StackChanged));
 }
 
-/// A wait an older hub kept, which keeps none of the pull requests it saw, isn't judged done by seeing none, and is
-/// judged by the next read as it would have been, by what it saw as it started: a review asked for before it started
-/// doesn't end it, and checks that pass do.
 #[test]
 fn a_wait_kept_without_the_pull_requests_it_saw_is_judged_by_the_next_read() {
     let mut wait = pull_request_wait("a");

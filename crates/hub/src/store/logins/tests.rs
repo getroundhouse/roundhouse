@@ -4,7 +4,6 @@ use super::*;
 use crate::store::OneValue;
 use crate::store::tests::open_in;
 
-/// A login of `agent`'s kind for `id`, connected at 100.
 fn connecting<'a>(id: &'a AccountId, agent: AgentKind, file: &'a LoginFile) -> Connecting<'a> {
     Connecting { account: id, agent, name: "Work", file, connected_at_ms: 100, ends_at_ms: None }
 }

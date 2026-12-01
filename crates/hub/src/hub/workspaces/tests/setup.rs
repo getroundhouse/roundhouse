@@ -1,7 +1,3 @@
-//! A workspace's setup, as the hub records it, and what waits on it: a chat's prompts, which reach its agent only once
-//! setup has finished, whatever became of it. Running the script, and stopping it, are the worker's, which the daemon's
-//! `e2e/setup.rs` has a real one do.
-
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::Duration;
@@ -20,11 +16,8 @@ use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, a_turn, answering_fir
 /// in a few milliseconds.
 const NOT_LAUNCHED_WITHIN: Duration = Duration::from_millis(300);
 
-/// Runs the workspace's setup again, as the person can, held until the test sends how it ended, and has another
-/// stand-in take over as the workspace's worker for everything asked after it, so what the hub asks meanwhile is seen
-/// as it's asked. The setup holds the first stand-in's task, as a worker's setup holds its script, which only a test
-/// on more than one thread can do, and fails after twice the test's limit, so a test that never ends it fails rather
-/// than hangs.
+/// Holds the first stand-in's task, which only a test on more than one thread can do, and fails after twice the test's
+/// limit, so a test that never ends it fails rather than hangs.
 async fn setup_held(hub: &Arc<Hub>, asked: &Arc<Asked>, workspace: &Workspace) -> Sender<SetupDone> {
     waiting::task::until(TIMEOUT, "the first setup to finish", || hub.setup_gates.lock().is_empty()).await;
     let (end, ended) = std::sync::mpsc::channel();
@@ -46,8 +39,6 @@ fn log(hub: &Hub, chat: &SessionId) -> Vec<EventBody> {
     events.into_iter().map(|event| event.body).collect()
 }
 
-/// It's recorded as it's sent, and answered at once, and its agent is launched only once setup has finished, so the
-/// agent doesn't start in a half-made worktree.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_prompt_sent_during_setup_is_recorded_at_once_and_given_once_setup_has_finished() {
     let dir = tempfile::tempdir().unwrap();
@@ -70,9 +61,7 @@ async fn a_prompt_sent_during_setup_is_recorded_at_once_and_given_once_setup_has
     assert!(!launched, "an agent was launched before setup had finished");
 }
 
-/// Commands run one at a time, so once its prompt is dropped, the chat has dealt with it. Nothing is asked of a worker
-/// for it: the file the prompt carries doesn't go in the worktree, which only an agent would read, and a workspace whose
-/// worker went while setup ran doesn't have one started for it. Its title, which every first prompt has asked for, is.
+/// Nothing is asked of a worker for the prompt, but its title, which every first prompt asks for.
 #[tokio::test(flavor = "multi_thread")]
 async fn closing_a_chat_with_a_prompt_waiting_on_setup_never_starts_its_agent() {
     let mut failed = Vec::new();
@@ -118,8 +107,6 @@ async fn closing_a_chat_with_a_prompt_waiting_on_setup_never_starts_its_agent() 
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
-/// The workspace is left usable, and its chat says once that setup didn't finish, since every prompt after the first
-/// would say the same.
 #[tokio::test]
 async fn a_failed_setup_is_recorded_with_its_code_and_a_chat_is_warned_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -142,8 +129,6 @@ async fn a_failed_setup_is_recorded_with_its_code_and_a_chat_is_warned_once() {
     assert_eq!(asked.prompts_given(&chat.id).len(), 2, "both prompts reached the agent");
 }
 
-/// What setup made went with the worktree, since none of it is committed, so a restored workspace runs it again, once
-/// its worktree is back.
 #[tokio::test]
 async fn restoring_runs_setup_again_once_the_worktree_is_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -169,8 +154,6 @@ async fn restoring_runs_setup_again_once_the_worktree_is_back() {
     assert_eq!(hub.store.get_workspace(&workspace.id).unwrap().setup, SetupStatus::Succeeded);
 }
 
-/// A client reacting as soon as the hub announces setup ended — or polling the store while the hub is still finishing
-/// its write — can rerun setup at once, whereas a rerun while setup is still running is refused with `Conflict`.
 #[tokio::test(flavor = "multi_thread")]
 async fn rerunning_setup_succeeds_from_the_completion_notice_and_while_recording_but_refuses_while_running() {
     let dir = tempfile::tempdir().unwrap();

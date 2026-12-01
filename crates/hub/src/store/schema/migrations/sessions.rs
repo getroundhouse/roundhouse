@@ -1,9 +1,5 @@
-//! What each session's record no longer keeps, since the hub keeps it as an observation.
-
-/// How full each session's agent's context is, and its to-do list, which the hub keeps as observations, in its cache
-/// file, and no longer here. Nothing of either is carried there: each agent says them again as it next works, which is
-/// its chat's next turn. The trigger that moves a session's revision on a change to its columns is made again without
-/// `context`, since SQLite drops no column a trigger names.
+/// Nothing of either is carried to the cache file: each agent says them again at its chat's next turn. The trigger is
+/// made again without `context`, since SQLite drops no column a trigger names.
 pub(super) const CONTEXT_OBSERVED: &str = r"
     DROP TRIGGER sessions_rev_on_todos;
     DROP TRIGGER sessions_rev_on_update;
@@ -20,10 +16,8 @@ pub(super) const CONTEXT_OBSERVED: &str = r"
     ALTER TABLE sessions DROP COLUMN todos;
 ";
 
-/// What the API's cache holds of each session's conversation, which the hub keeps as an observation, in its cache file,
-/// and no longer here. Nothing of it is carried there: the hub hears it again at the chat's next request, which can't
-/// be told to have found the cache expired. The trigger that moves a session's revision on a change to its columns is
-/// made again without `prompt_cache`, as [`CONTEXT_OBSERVED`] makes it without `context`.
+/// Nothing of it is carried to the cache file: the hub hears it again at the chat's next request, which can't be told
+/// to have found the cache expired. The trigger is made again without `prompt_cache`, as for [`CONTEXT_OBSERVED`].
 pub(super) const CACHE_OBSERVED: &str = r"
     DROP TRIGGER sessions_rev_on_update;
     CREATE TRIGGER sessions_rev_on_update

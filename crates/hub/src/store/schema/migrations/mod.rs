@@ -1,5 +1,4 @@
-//! The database's migrations since its floor, whose schema `at_floor.sql` has. `before.rs` has how many there were
-//! before some of them, for tests.
+//! The schema at the floor is in `at_floor.sql`.
 
 mod account_defaults;
 mod accounts;

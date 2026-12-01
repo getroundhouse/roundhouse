@@ -1,5 +1,3 @@
-//! Forgetting observations: every one of a workspace that's gone, whatever its kind, and those a caller picks out.
-
 use std::sync::Arc;
 
 use protocol::client::HubNotice;
@@ -17,7 +15,6 @@ use crate::hub::Hub;
 use crate::hub::tests::hub_in;
 use crate::store::tests::another_workspace;
 
-/// Keeps one observation of each kind of what's of a workspace, of `id`.
 async fn one_of_each(hub: &Hub, id: &str) {
     let id = WorkspaceId::from(id);
     hub.observation_read::<WorkspaceLines>(id.clone(), lines(3, 1), 1_000).await.result().unwrap();
@@ -29,7 +26,6 @@ async fn one_of_each(hub: &Hub, id: &str) {
     hub.observation_read::<WorkspaceRepositoryUnseen>(id, None, 1_000).await.result().unwrap();
 }
 
-/// How many kinds the store keeps an observation of `id` of.
 fn kinds_kept(hub: &Hub, id: &str) -> usize {
     let (id, kept) = (WorkspaceId::from(id), &hub.observations);
     let kinds = [
@@ -42,8 +38,7 @@ fn kinds_kept(hub: &Hub, id: &str) -> usize {
     kinds.into_iter().filter(|kept| *kept).count()
 }
 
-/// A workspace that's gone takes every observation of it, of every kind keyed by a workspace, in one operation under
-/// one revision, and leaves those of another workspace. Forgetting it again tells nothing.
+/// Also that it's one operation under one revision, and forgetting it again tells nothing.
 #[tokio::test]
 async fn a_workspace_that_s_gone_takes_every_kind_of_observation_of_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -86,8 +81,7 @@ async fn a_workspace_that_s_gone_takes_every_kind_of_observation_of_it() {
     assert_eq!(at_its_level, []);
 }
 
-/// Those of a workspace the hub doesn't have go, as a hub that stopped before forgetting them leaves them, and those of
-/// a workspace it has, and of a chip, which is of none, stay.
+/// Also that those of a chip, which is of no workspace, stay.
 #[tokio::test]
 async fn the_observations_of_a_workspace_the_hub_doesn_t_have_are_swept() {
     let dir = tempfile::tempdir().unwrap();
@@ -114,9 +108,8 @@ async fn the_observations_of_a_workspace_the_hub_doesn_t_have_are_swept() {
     assert!(hub.observations.keeps::<Referenced>(&chip), "a chip's");
 }
 
-/// A read that found itself still wanted, and is being kept as the caller stops wanting it and forgets what's kept, is
-/// forgotten with the rest, since what's forgotten is picked out under the lock the read holds, as when the hub lets go
-/// of a list of models while its agent's answer lands.
+/// What's forgotten is picked out under the lock the read holds, as when the hub lets go of a list of models while
+/// its agent's answer lands.
 #[tokio::test]
 async fn a_read_still_landing_as_what_it_s_of_is_forgotten_goes_with_it() {
     let dir = tempfile::tempdir().unwrap();

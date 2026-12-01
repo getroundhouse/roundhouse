@@ -68,7 +68,6 @@ fn an_idle_with_a_prompt_the_agent_has_yet_to_take_is_from_before_it() {
     assert!(watch.idle_is_stale());
 }
 
-/// What recording an event that takes the status `from` one `to` another does to the watch, as `record` does it.
 fn record(watch: &mut QueueWatch, body: &EventBody, from: SessionStatus, to: SessionStatus) {
     if let Some(held) = watch.held_after(body, from, to, false) {
         watch.hold(held);

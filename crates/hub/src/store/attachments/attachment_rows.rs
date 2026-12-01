@@ -5,7 +5,7 @@ use protocol::attachment::{Attachment, MAX_PER_PROMPT};
 use protocol::model::{AttachmentId, SessionId, WorkspaceId};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-/// Who added a file to a session. Only a client's can be in a draft, so only those can a client have the hub let go of.
+/// Only a client's can be in a draft, so only those can a client have the hub let go of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddedBy {
     Client,
@@ -14,8 +14,8 @@ pub enum AddedBy {
 }
 
 impl Store {
-    /// Records `attachment` in the session, unless the session already has one with its ID, and returns the one
-    /// recorded, so adding the same ID again returns the first, as whoever added it first.
+    /// Unless the session has one with its ID already. Returns the one recorded, so adding the same ID again returns
+    /// the first.
     pub fn add_attachment(
         &self,
         session_id: &SessionId,
@@ -45,7 +45,6 @@ impl Store {
         read_attachment(&conn, session_id, &attachment.id)?.ok_or_else(|| not_found(&attachment.id))
     }
 
-    /// What `id` is, if the session has it.
     pub fn attachment(&self, session_id: &SessionId, id: &AttachmentId) -> Result<Option<Attachment>, StoreError> {
         read_attachment(&lock(&self.reader), session_id, id)
     }
@@ -79,8 +78,8 @@ impl Store {
         if changed == 0 { Err(not_found(id)) } else { Ok(()) }
     }
 
-    /// The images made of pixels the prompts of the workspace's chats carried, oldest first whichever chat each was in,
-    /// as [`Store::workspace_prompt_lines`] lists the prompts, and in the order each prompt carried them.
+    /// Oldest first across the workspace's chats, as [`Store::workspace_prompt_lines`] lists the prompts, then in the
+    /// order each prompt carried them.
     pub fn workspace_prompt_images(
         &self,
         workspace_id: &WorkspaceId,
@@ -108,13 +107,12 @@ impl Store {
         Ok(images)
     }
 
-    /// What each of `ids` is, in the same order. Fails on the first the session doesn't have.
+    /// In the same order. Fails on the first the session doesn't have.
     pub fn attachments(&self, session_id: &SessionId, ids: &[AttachmentId]) -> Result<Vec<Attachment>, StoreError> {
         let conn = lock(&self.reader);
         ids.iter().map(|id| read_attachment(&conn, session_id, id)?.ok_or_else(|| not_found(id))).collect()
     }
 
-    /// What `id` is, if the hub has it for what it's kept for.
     pub(crate) fn file(&self, kept_for: &FileFor, id: &AttachmentId) -> Result<Option<Attachment>, StoreError> {
         file_on(&lock(&self.reader), kept_for, id)
     }
@@ -133,8 +131,7 @@ impl Store {
         Ok(by_client == Some(false))
     }
 
-    /// Records `file` for what it's kept for, as a session's or the new-workspace dialog's, whose files only a client
-    /// adds, and returns the one recorded, so adding the same ID again returns the first.
+    /// Returns the one recorded, so adding the same ID again returns the first.
     pub(crate) fn add_file(
         &self,
         kept_for: &FileFor,
@@ -147,8 +144,7 @@ impl Store {
         }
     }
 
-    /// Lets go of a file a client added that nothing will send, as a session's or the new-workspace dialog's. Says
-    /// whether it did, so the caller lets go of its bytes too.
+    /// Only one a client added. Says whether it did, so the caller lets go of its bytes too.
     pub(crate) fn let_go_of_file(&self, kept_for: &FileFor, id: &AttachmentId) -> Result<bool, StoreError> {
         match kept_for {
             FileFor::Session(session_id) => self.let_go_of_attachment(session_id, id),
@@ -179,12 +175,9 @@ pub(in super::super) fn named_on(
 }
 
 columns! {
-    /// What a file added to a composer holds, in the files of a chat's or of the new workspace's, as
-    /// [`file_from_row`] reads it.
     pub(in super::super) struct FileColumns { name, media_type, size_bytes }
 }
 
-/// The file `id` in a row of [`FileColumns`].
 pub(in super::super) fn file_from_row(row: &Row<'_>, id: &AttachmentId) -> rusqlite::Result<Attachment> {
     let c = FileColumns::at(0);
     Ok(Attachment {

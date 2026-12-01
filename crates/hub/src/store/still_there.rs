@@ -1,6 +1,5 @@
-//! Whether one of the hub's records is still there, asked as a change to what goes with it takes its revision, so what
-//! the hub keeps in memory of a record that's gone, such as what a worker said of a workspace removed meanwhile, is
-//! never kept.
+//! Asked as a change to what goes with a record takes its revision, so what the hub keeps in memory of a record that's
+//! gone is never kept.
 
 use std::collections::HashSet;
 use std::hash::Hash;
@@ -14,16 +13,15 @@ use rusqlite::{Connection, OptionalExtension, Params, params};
 use super::database::{bump, lock};
 use super::{OneValue, Store, StoreError, text_of};
 
-/// One of the hub's records, which something the hub keeps in memory goes with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Record {
     Workspace(WorkspaceId),
-    /// A workspace's own worktree, which is there while the workspace is, unless it's archived.
+    /// There while the workspace is, unless it's archived.
     Worktree(WorkspaceId),
-    /// Another worktree made for a workspace's work, whose record stays once it's removed, until its workspace goes.
+    /// Its record stays once it's removed, until its workspace goes.
     ChildWorktree(ChildWorktreeId),
     Session(SessionId),
-    /// A wait, which is there until it ends.
+    /// There until it ends.
     Wait(WaitId),
     Account(AccountId),
     Repo(RepoId),
@@ -32,10 +30,9 @@ pub(crate) enum Record {
 }
 
 impl Store {
-    /// A revision for a change to what goes with `record`, as [`Store::next_rev`] gives, taken only while the record is
-    /// still there, which is asked under the same hold of the writer, so no write removes or archives it in between.
-    /// `None`, with no revision taken, for a record that's gone, and for a workspace's worktree once the workspace is
-    /// archived. With no record, as for what the hub keeps of itself, it's only the revision.
+    /// Asked under the same hold of the writer, so no write removes or archives it in between. `None`, with no revision
+    /// taken, for a record that's gone, and for a workspace's worktree once the workspace is archived. With no record,
+    /// it's only the revision.
     pub(crate) fn next_rev_while_there(&self, record: Option<&Record>) -> Result<Option<Rev>, StoreError> {
         let conn = lock(&self.writer);
         if let Some(record) = record
@@ -47,11 +44,10 @@ impl Store {
     }
 }
 
-/// Every record the database has, of each kind something the hub keeps in memory can go with, as the hub reads them as
-/// it starts, to forget what goes with one that's gone. Each is there as [`Store::next_rev_while_there`] says.
+/// As the hub reads them as it starts, to forget what goes with one that's gone.
 pub(crate) struct RecordsThere {
     workspaces: HashSet<WorkspaceId>,
-    /// The workspaces that aren't archived, whose own worktree is there.
+    /// The workspaces that aren't archived.
     worktrees: HashSet<WorkspaceId>,
     child_worktrees: HashSet<ChildWorktreeId>,
     sessions: HashSet<SessionId>,
@@ -64,7 +60,6 @@ pub(crate) struct RecordsThere {
 }
 
 impl RecordsThere {
-    /// Whether `record` was there as they were read.
     pub(crate) fn has(&self, record: &Record) -> bool {
         match record {
             Record::Workspace(id) => self.workspaces.contains(id),
@@ -81,7 +76,6 @@ impl RecordsThere {
 }
 
 impl Store {
-    /// Every record that's there, as [`RecordsThere`] says.
     pub(crate) fn records_there(&self) -> Result<RecordsThere, StoreError> {
         let conn = lock(&self.reader);
         let archived = text_of(&WorkspaceStatus::Archived);
@@ -103,7 +97,6 @@ impl Store {
     }
 }
 
-/// The ids `query` finds, each as one of the hub's ids.
 fn ids<T: From<String> + Eq + Hash>(
     conn: &Connection,
     query: &str,
@@ -112,7 +105,6 @@ fn ids<T: From<String> + Eq + Hash>(
     conn.prepare(query)?.query_map(params, OneValue::read::<String>)?.map(|id| id.map(T::from)).collect()
 }
 
-/// Whether `record` is there, by one read of its row by its key.
 fn there(conn: &Connection, record: &Record) -> rusqlite::Result<bool> {
     match record {
         Record::Workspace(id) => found(conn, "SELECT 1 FROM workspaces WHERE id = ?", [id.as_str()]),
@@ -130,7 +122,6 @@ fn there(conn: &Connection, record: &Record) -> rusqlite::Result<bool> {
     }
 }
 
-/// Whether `query` finds a row.
 fn found(conn: &Connection, query: &str, params: impl Params) -> rusqlite::Result<bool> {
     Ok(conn.prepare_cached(query)?.query_row(params, |_| Ok(())).optional()?.is_some())
 }

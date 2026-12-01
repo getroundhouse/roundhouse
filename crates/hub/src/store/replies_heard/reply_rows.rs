@@ -3,15 +3,13 @@ use protocol::model::{Ending, MessageId, ReplyHeard, SessionId, SettledBy};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 columns! {
-    /// The columns every read of a reply heard takes, as [`reply_heard_from_row`] reads them.
     struct ReplyHeardColumns { session_id, message, ending, rev, settled_by }
 }
 
 impl Store {
-    /// Keeps how the reply `message` ended, as `by` said it, unless how it ended is kept already, since the first that's
-    /// said of a reply is kept, but for what the hub settled, which what the device says takes the place of. A device
+    /// The first that's said of a reply is kept, but what the hub settled gives way to what the device says. A device
     /// that says none of it was read out can't undo how far it was heard, as one that took the conversation over
-    /// partway through a reply says of it, though another device was reading it. Returns the record if it changed.
+    /// partway through says. Returns the record if it changed.
     pub fn keep_reply_heard(
         &self,
         session_id: &SessionId,
@@ -39,13 +37,12 @@ impl Store {
         Ok(heard)
     }
 
-    /// How the reply `message` ended, if that's kept.
     pub fn reply_heard(&self, session_id: &SessionId, message: &MessageId) -> Result<Option<ReplyHeard>, StoreError> {
         reply_heard_on(&lock(&self.reader), session_id, message)
     }
 
-    /// The agent's own replies with something to read out, recorded in conversation mode, whose ending isn't kept, oldest
-    /// first. A reply recorded in parts is one of them if any part was recorded in the mode and says something.
+    /// Recorded in conversation mode, with something to read out, oldest first. A reply recorded in parts is one of
+    /// them if any part was recorded in the mode and says something.
     pub fn replies_unheard(&self, session_id: &SessionId) -> Result<Vec<MessageId>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(
@@ -65,7 +62,6 @@ impl Store {
     }
 }
 
-/// How the reply `message` ended, if that's kept, on `conn`.
 fn reply_heard_on(
     conn: &Connection,
     session_id: &SessionId,
@@ -98,7 +94,6 @@ fn reply_heard_from_row(row: &Row<'_>) -> rusqlite::Result<ReplyHeard> {
     })
 }
 
-/// How each of the session's replies said out loud ended, as `conn` reads them.
 pub(in crate::store) fn replies_heard_of(
     conn: &Connection,
     session_id: &SessionId,

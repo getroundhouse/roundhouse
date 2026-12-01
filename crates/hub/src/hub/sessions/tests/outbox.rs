@@ -1,7 +1,3 @@
-//! What a chat does with a stop, an approval's answer and what it was sent while its workspace's worker can't be
-//! reached: each is answered at once, and what has to reach the agent does once the worker can be reached, as the
-//! delivery task of [`crate::session`] has it.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,7 +20,6 @@ pub(super) fn log(hub: &Hub, chat: &SessionId) -> Vec<protocol::event::SessionEv
     hub.store.read_events(chat, Seq::FIRST, 1000, u64::MAX, false).unwrap()
 }
 
-/// How often the agent of `chat` was told `control`, by the stand-ins.
 pub(super) fn told(asked: &Asked, chat: &SessionId, wanted: fn(&Control) -> bool) -> usize {
     asked
         .requests(|request| {
@@ -42,8 +37,7 @@ pub(super) fn is_decision(control: &Control) -> bool {
     matches!(control, Control::Decide { .. })
 }
 
-/// A chat with its agent started and idle, whose workspace's worker then can't be reached, as one whose connection
-/// dropped. Giving the link back, and clearing the workspace, is the worker being reached again.
+/// Giving the link back, and clearing the workspace, is the worker being reached again.
 pub(super) struct Cut {
     pub(super) hub: Arc<Hub>,
     pub(super) asked: Arc<Asked>,
@@ -137,8 +131,7 @@ async fn what_waited_for_an_agent_found_gone_goes_to_the_next_agent() {
     assert_eq!(cut.asked.launches(&cut.chat).len(), launches + 1, "a new agent was started for it");
 }
 
-/// Stop holds the queue, since it's for the person to say whether to go on. Here the turn it was to stop ends meanwhile,
-/// as it can while the worker can't be reached, so nothing cancelled it and nothing but the stop says the queue waits.
+/// The turn it was to stop ends meanwhile, so nothing but the stop says the queue waits.
 #[tokio::test]
 async fn a_stop_kept_for_the_worker_holds_the_queue_though_the_turn_ends_by_itself_meanwhile() {
     use protocol::event::{AgentRunState, TurnOutcome};

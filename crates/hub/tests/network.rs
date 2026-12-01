@@ -141,7 +141,6 @@ fn an_unpaired_connection_and_a_different_server_key_are_refused() {
     running.stop();
 }
 
-/// How a test connects to a paired hub, as an app does, with what pairing gave it, which pairing again renews.
 struct Paired(client_core::RemoteHub);
 
 impl client_core::link::Connect for Paired {

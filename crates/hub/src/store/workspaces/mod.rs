@@ -1,5 +1,3 @@
-//! Workspaces.
-
 mod placement;
 #[cfg(test)]
 mod tests;

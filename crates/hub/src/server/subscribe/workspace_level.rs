@@ -1,6 +1,4 @@
-//! A subscription at a workspace's level: every observation of the workspace, then each notice of its level, and every
-//! observation again whenever it has fallen behind. Following a workspace is also what has the hub read what GitHub
-//! says of its pull request closely, as the hub's list of followers says.
+//! Following a workspace is also what has the hub read what GitHub says of its pull request closely.
 
 use std::sync::Arc;
 
@@ -14,10 +12,8 @@ use super::starting::Feeding;
 use crate::hub::Hub;
 use crate::server::{Closer, Outgoing};
 
-/// What feeds a subscription at workspace `id`'s level, and what says once its first list is queued, so one the hub
-/// doesn't have is refused. What feeds it queues the list first, so it goes only to a subscription that has started,
-/// and the `Subscribe` that starts it waits for that before its reply, so a client that has the reply with no list
-/// before it knows the hub refused the workspace, such as one it no longer has.
+/// The list is queued first, and the `Subscribe` that starts it waits for that before its reply, so a client that has
+/// the reply with no list before it knows the hub refused the workspace.
 pub(super) async fn feeding(
     hub: &Arc<Hub>,
     id: WorkspaceId,
@@ -44,7 +40,6 @@ pub(super) async fn feeding(
     Ok((feeding, is_queued))
 }
 
-/// Every observation of workspace `id`'s level, as its subscription is listed them.
 async fn listed(hub: &Hub, id: &WorkspaceId) -> Result<WorkspaceObservations, ApiError> {
     let (observations, rev) = hub.observations_at(&Level::Workspace { id: id.clone() }).await?;
     Ok(WorkspaceObservations { workspace_id: id.clone(), observations, rev })

@@ -1,6 +1,3 @@
-//! A subscription at the hub's level: where every record but a session's own stands, with the hub's observations, then
-//! each notice of the hub's level.
-
 use std::sync::Arc;
 
 use protocol::client::ApiError;
@@ -13,7 +10,7 @@ use super::starting::Feeding;
 use crate::hub::Hub;
 use crate::server::{Closer, Outgoing};
 
-/// What feeds a subscription at the hub's level, once the hub has listed its records, so one it can't list is refused.
+/// Refused where the hub can't list its records.
 pub(super) async fn feeding(
     hub: &Arc<Hub>,
     subscription_id: u64,

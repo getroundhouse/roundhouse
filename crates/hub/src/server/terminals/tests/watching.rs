@@ -1,5 +1,4 @@
-//! Clients watching a terminal, each sent what it lacks of the hub's copy, which pictures from a stand-in for the
-//! terminal's worker make. On a paused clock, as `stand_in::settled` says.
+//! On a paused clock, as `stand_in::settled` says.
 
 use std::sync::Arc;
 
@@ -29,7 +28,6 @@ fn row(text: &str) -> RowJson {
         .unwrap()
 }
 
-/// A screen of `rows`, its first numbered 200.
 fn shown(rows: &[&str]) -> Shown {
     Shown {
         numbering: Numbering::new(1),
@@ -50,8 +48,6 @@ fn texts(picture: &TerminalPicture) -> Vec<(u64, String)> {
     picture.rows.iter().flat_map(each).collect()
 }
 
-/// A hub with `t` open on a stand-in worker, which says what it's told of whether the terminal is watched, and sends
-/// pictures of what the tests say it shows.
 struct Worker {
     hub: Arc<Hub>,
     link: Arc<WorkerLink>,
@@ -92,7 +88,6 @@ impl Worker {
         Self { hub, link, told, sending: PictureSending::default() }
     }
 
-    /// Sends the hub every frame of the next picture of `now`, as the worker's sender would make it.
     fn shows(&mut self, now: Shown) {
         let first = self.sending.next(now, |_| None);
         for frame in first.into_iter().chain(std::iter::from_fn(|| self.sending.rest())) {
@@ -105,10 +100,8 @@ impl Worker {
     }
 }
 
-/// A client watching `t`, and what it's sent, which it takes only when it reads it.
 struct Viewer {
     watching: JoinHandle<()>,
-    /// Its entry in the hub's list of who follows what, as its subscription's is.
     following: Following,
     sent: mpsc::Receiver<Outgoing>,
 }
@@ -132,12 +125,10 @@ impl Viewer {
         picture
     }
 
-    /// How many frames are queued for it that it hasn't read.
     fn queued(&self) -> usize {
         self.sent.len()
     }
 
-    /// Stops watching, as a client that unsubscribes does.
     async fn stop(self) {
         self.watching.abort();
         let _ = self.watching.await;
@@ -146,8 +137,7 @@ impl Viewer {
     }
 }
 
-/// The worker is told only as the first client begins to watch and the last stops, and a client that begins while
-/// another watches is sent the hub's copy, with nothing asked of the worker.
+/// Also that a client that begins while another watches is sent the hub's copy, with nothing asked of the worker.
 #[tokio::test(start_paused = true)]
 async fn the_worker_is_told_as_the_first_client_watches_and_the_last_stops() {
     let dir = tempfile::tempdir().unwrap();
@@ -170,8 +160,7 @@ async fn the_worker_is_told_as_the_first_client_watches_and_the_last_stops() {
     assert_eq!(worker.told(), [true, false]);
 }
 
-/// Once no client watches, the hub lets go of its copy, which the worker stops keeping up, so a client that watches
-/// later is shown nothing until the worker's fresh picture.
+/// The hub lets go of its copy, which the worker stops keeping up.
 #[tokio::test(start_paused = true)]
 async fn a_client_that_watches_after_all_stopped_waits_for_a_fresh_picture() {
     let dir = tempfile::tempdir().unwrap();
@@ -212,8 +201,6 @@ async fn a_client_watching_is_sent_the_screen_whole_and_then_only_what_changes()
     assert_eq!(texts(&changed), [(201, "B".into())]);
 }
 
-/// However many pictures come while a client hasn't read the last frame it was sent, it has one frame queued, and is
-/// sent the newest once it reads it, rather than any that came between.
 #[tokio::test(start_paused = true)]
 async fn a_slow_client_is_sent_one_frame_at_a_time_and_then_the_newest() {
     let dir = tempfile::tempdir().unwrap();
@@ -236,8 +223,6 @@ async fn a_slow_client_is_sent_one_frame_at_a_time_and_then_the_newest() {
     assert_eq!(viewer.queued(), 0, "nothing of what came between");
 }
 
-/// Over a connection to a client that has stopped reading, a reply waits behind only what's being written and a frame
-/// of the terminal, rather than every picture of a flood.
 #[tokio::test(start_paused = true)]
 async fn a_reply_to_a_slow_client_waits_behind_little_of_a_watched_terminal() {
     let dir = tempfile::tempdir().unwrap();
@@ -275,7 +260,6 @@ async fn a_reply_to_a_slow_client_waits_behind_little_of_a_watched_terminal() {
     assert!(before <= 3, "{before} frames of pictures came first");
 }
 
-/// A client watching is told the shell ended, with how, after which nothing more comes.
 #[tokio::test(start_paused = true)]
 async fn a_client_watching_hears_its_shell_end() {
     let dir = tempfile::tempdir().unwrap();
@@ -293,7 +277,6 @@ async fn a_client_watching_hears_its_shell_end() {
     timeout(WAIT, viewer.watching).await.unwrap().unwrap();
 }
 
-/// The shell's end comes after what it last showed, even to a client that hadn't read what came before.
 #[tokio::test(start_paused = true)]
 async fn a_client_watching_is_sent_what_the_shell_last_showed_before_its_end() {
     let dir = tempfile::tempdir().unwrap();
@@ -315,7 +298,6 @@ async fn a_client_watching_is_sent_what_the_shell_last_showed_before_its_end() {
     assert_eq!(update, exited);
 }
 
-/// A client watching a terminal whose worker has gone, and its shell with it, is told it ended, with no code.
 #[tokio::test(start_paused = true)]
 async fn a_client_watching_hears_its_shell_end_with_its_worker() {
     let dir = tempfile::tempdir().unwrap();
@@ -332,8 +314,6 @@ async fn a_client_watching_hears_its_shell_end_with_its_worker() {
     timeout(WAIT, viewer.watching).await.unwrap().unwrap();
 }
 
-/// A picture the hub couldn't take in, as one made against a screen it didn't have, has the worker asked to begin
-/// again, after which a client watching is shown what its fresh picture shows.
 #[tokio::test(start_paused = true)]
 async fn a_picture_the_hub_couldnt_take_in_has_the_worker_begin_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -357,7 +337,6 @@ async fn a_picture_the_hub_couldnt_take_in_has_the_worker_begin_again() {
     assert_eq!(texts(&sent), [(200, "new".into()), (201, "screen".into())]);
 }
 
-/// Rows of history come from the worker, which the hub keeps none of.
 #[tokio::test(start_paused = true)]
 async fn rows_of_history_are_asked_of_the_worker() {
     let dir = tempfile::tempdir().unwrap();

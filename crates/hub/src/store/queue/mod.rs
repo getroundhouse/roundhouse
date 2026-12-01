@@ -1,5 +1,3 @@
-//! Prompts waiting their turn, kept on their session's record.
-
 #[cfg(test)]
 use super::{Reading, Store, lock};
 

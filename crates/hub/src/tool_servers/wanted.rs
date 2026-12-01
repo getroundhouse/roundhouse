@@ -1,6 +1,5 @@
-//! Keeping what access a server wants that its sign-in hasn't, for signing in to it again to ask for. It's beside the
-//! sign-in, in the server's file, since what a server names is its own text, and the record, which every client has, says
-//! only that it wants more. What workers are sent doesn't change, since the access token is good for the rest.
+//! Kept beside the sign-in, in the server's file, since what a server names is its own text, and the record, which
+//! every client has, says only that it wants more.
 
 use protocol::client::ApiError;
 use protocol::worker::{AskForToolAccess, ToolAccess};
@@ -13,7 +12,6 @@ use super::sign_ins::kept_in;
 use super::{ToolServerChange, ToolServers};
 use crate::login_files::Locked;
 
-/// What came of a server wanting more access.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Wanted {
     pub(crate) access: ToolAccess,
@@ -28,10 +26,9 @@ impl Wanted {
 }
 
 impl ToolServers {
-    /// Keeps what the server `asked` of wants, and answers with the server's record, which says so, as
-    /// [`AskForToolAccess`] says. Nothing is kept of a token that isn't the one the hub has, since that one may be allowed
-    /// more. Nor is what the sign-in was asked for already, as [`KeptSignIn::wants_in_vain`] says, so a server that never
-    /// takes its sign-in as enough doesn't have the person sign in without end.
+    /// Nothing is kept of a token that isn't the one the hub has, since that one may be allowed more. Nor of what the
+    /// sign-in was asked for already, so a server that never takes its sign-in as enough doesn't have the person sign
+    /// in without end.
     pub(crate) fn wants_access(&self, asked: &AskForToolAccess) -> Result<Wanted, ApiError> {
         self.changing(|files| self.wants_access_in(files, asked))
     }

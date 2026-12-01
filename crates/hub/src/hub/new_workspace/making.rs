@@ -14,8 +14,8 @@ use std::sync::Arc;
 use tracing::warn;
 
 impl Hub {
-    /// Makes the workspace `made_of` says, as `NewWorkspaceCreate` asks, and empties the dialog once its first chat has
-    /// the prompt, in its log or, if it couldn't be sent, in its composer.
+    /// Empties the dialog only once its first chat has the prompt, in its log or its composer, so a client that stops
+    /// meanwhile loses nothing.
     pub(crate) async fn new_workspace_create(
         self: &Arc<Self>,
         made_of: NewWorkspaceDraftToKeep,
@@ -59,9 +59,8 @@ impl Hub {
         Ok(NewWorkspaceMade { workspace, session, unchosen, unsent })
     }
 
-    /// Each file `made_of` names that the hub keeps for the dialog. One it doesn't is refused, unless the request was
-    /// sent `again`, when the chat may have it already. Each waits as long again for the dialog to name it, so one
-    /// the dialog has had for long isn't let go of while the workspace is made, if the dialog changes meanwhile.
+    /// A file the hub doesn't keep is refused, unless the request was sent `again`, when the chat may have it already.
+    /// Each is renewed, so one the dialog has had for long isn't let go of while the workspace is made.
     pub(super) async fn dialog_files(
         &self,
         made_of: &NewWorkspaceDraftToKeep,
@@ -87,9 +86,8 @@ impl Hub {
         Ok(found)
     }
 
-    /// The workspace's first chat, found or made as a client opening it finds or makes one, so two at once share it,
-    /// and given the model, effort and mode picked, unless it has them. Returns the chat, and why it couldn't be given
-    /// them, if it couldn't.
+    /// Found or made as a client opening the workspace would, so two at once share it. The error says why it couldn't
+    /// be given the model, effort and mode picked.
     pub(super) async fn first_chat(
         self: &Arc<Self>,
         workspace: &WorkspaceId,
@@ -121,12 +119,8 @@ impl Hub {
         }
     }
 
-    /// Copies the dialog's files to the chat and sends it the prompt, if there is one, or puts the prompt in the chat's
-    /// composer if it can't be sent, saying why. It isn't sent to a chat that couldn't be given the model, effort and
-    /// mode picked, which `unchosen` says, so one that's to plan doesn't start on it with full access. It goes to the
-    /// chat only whole, so if a file can't be copied, or the composer can't be given it, it stays only in the dialog,
-    /// which has every file. Returns the chat, the prompt if it wasn't sent, and whether the chat has it now, one way or
-    /// the other, so the dialog can let it go.
+    /// Not sent to a chat that couldn't be given the model, effort and mode picked, so one that's to plan doesn't start
+    /// on it with full access. It goes to the chat only whole, so if a file can't be copied, it stays in the dialog.
     pub(super) async fn first_prompt(
         self: &Arc<Self>,
         session: Session,
@@ -166,7 +160,6 @@ impl Hub {
         }
     }
 
-    /// Copies each of the dialog's files to the chat, as a client adds one, unless the chat has it already.
     pub(super) async fn copy_files(&self, session: &Session, files: &[Attachment]) -> Result<(), ApiError> {
         for file in files {
             let (session_id, id) = (session.id.clone(), file.id.clone());
@@ -183,9 +176,7 @@ impl Hub {
         Ok(())
     }
 
-    /// Empties what's in the dialog, keeping where it makes a workspace and how its chat runs, as Create leaves it, if
-    /// it still says what was made, and lets go of the dialog's files that nothing names now. What's typed in it since,
-    /// such as in another client, stays, with the files it names.
+    /// Keeps what's typed in the dialog since, such as in another client, with the files it names.
     pub(super) async fn done_with_dialog(&self, made_of: &NewWorkspaceDraftToKeep) {
         let now = made_of.clone();
         let emptied = NewWorkspaceDraftToKeep {
@@ -215,7 +206,6 @@ impl Hub {
     }
 }
 
-/// The prompt the dialog sends its workspace's first chat: what's typed, carrying the files it names.
 fn first_prompt_of(made_of: &NewWorkspaceDraftToKeep) -> Prompt<AttachmentId> {
     Prompt::carrying(made_of.text.clone(), made_of.files.clone())
 }

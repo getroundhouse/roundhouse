@@ -1,5 +1,4 @@
-//! What each account reserves of its week, set under the logins' lock, so it never races a login being connected to
-//! an account or disconnected from it.
+//! Set under the logins' lock, so it never races a login being connected or disconnected.
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{AccountId, Reserve};
@@ -7,8 +6,8 @@ use protocol::model::{AccountId, Reserve};
 use super::{AccountChange, Logins};
 
 impl Logins {
-    /// Sets what `id` reserves of its week, as `AccountSetReserve` says. Refused for an account with no record, and for
-    /// one whose login the hub didn't add, since only those are put on automatically.
+    /// Refused for an account with no record, and for one whose login the hub didn't add, since only those are put on
+    /// automatically.
     pub(crate) fn set_reserve(&self, id: &AccountId, reserve: Option<Reserve>) -> Result<AccountChange, ApiError> {
         let _files = self.files.lock();
         let account = self.record(id)?;

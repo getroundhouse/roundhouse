@@ -1,4 +1,3 @@
-//! The tool servers a hub has of its own, as clients check, save, add and remove them on connections of their own.
 //! What's kept, in what order, and what's refused is tested in `crate::tool_servers`, and what a save does, in
 //! `crate::hub`.
 
@@ -28,7 +27,6 @@ async fn client(hub: &Arc<Hub>) -> Connection {
     Connection::greeted(hub, CLIENT_PROTOCOL_VERSION).await
 }
 
-/// One that follows the hub, and the tool servers it was listed.
 async fn following(hub: &Arc<Hub>) -> (Connection, Vec<ToolServer>) {
     let mut client = client(hub).await;
     let start = vec![Subscription::new(1, Follow::Hub)];
@@ -42,7 +40,6 @@ async fn following(hub: &Arc<Hub>) -> (Connection, Vec<ToolServer>) {
     (client, listed)
 }
 
-/// What the hub tells `client` of it, `notice`, among whatever else it sends.
 async fn told(client: &mut Connection, notice: &HubNotice) {
     let told = |frame: &HubFrame| matches!(frame, HubFrame::Notice { notice: told, .. } if told == notice);
     client.until("the notice", |sent| sent.iter().any(told)).await;
@@ -111,20 +108,17 @@ async fn a_client_is_answered_with_what_a_check_comes_to_and_nothing_is_added() 
     assert_eq!(following(&hub).await.1, []);
 }
 
-/// Adding `stand_in` as Linear, as the save `id`, once it has listed its tools.
 fn save(id: &str, stand_in: &StandIn) -> ClientRequest {
     let url = stand_in.server().as_str().to_string();
     let of = ToolServerToCheck::Add(ToolServerAdd { url, ..add("t", "Linear", ToolServerAuthGiven::Neither) });
     ToolServerSave { id: id.into(), of, when: SaveWhen::Listed }.into_request()
 }
 
-/// One that holds its answers back until `gate` opens, which nothing here does.
 async fn held(gate: &Gate) -> StandIn {
     StandIn::with(Script { asks: Asks::Nothing, server_after: Some(gate.clone()), ..Script::default() }).await
 }
 
-/// Sent without waiting for the save's reply, as a client sends one as the person types. The save is under way as the
-/// connection reads it, before the next request, so the cancel finds it.
+/// The save is under way as the connection reads it, before the next request, so the cancel finds it.
 #[tokio::test]
 async fn a_save_cancelled_straight_after_its_sent_is_let_go_of_and_adds_nothing() {
     let dir = tempfile::tempdir().unwrap();

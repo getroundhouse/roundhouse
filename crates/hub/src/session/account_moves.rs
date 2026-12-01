@@ -1,5 +1,5 @@
-//! Moving a chat to another account, as `SessionAssignAccount` says. A running agent can't change its login, so one
-//! under another account is stopped, and the chat's next launch takes the account it was moved to.
+//! A running agent can't change its login, so one under another account is stopped, and the chat's next launch takes
+//! the account it was moved to.
 
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{AccountId, RunId, Session};
@@ -9,7 +9,6 @@ use super::{Live, LiveSession};
 use crate::hub::Hub;
 use crate::store::SessionLogin;
 
-/// What a move does to the agent running, once it has decided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stopping {
     /// None is running, or the one running is under the account the chat is moved to, so it's left alone.
@@ -23,11 +22,9 @@ enum Stopping {
 }
 
 impl LiveSession {
-    /// Moves the chat to `account`, as `SessionAssignAccount` says, and gives back its record.
-    ///
     /// All under the lock a launch holds while it starts the agent, so a launch either starts first, and is stopped
-    /// here, or after, under `account`. The move is saved only once the agent under another account has stopped, so a
-    /// hub that goes in between leaves the chat as it was, rather than moved with its old agent carried on.
+    /// here, or after, under `account`. Saved only once the agent under another account has stopped, so a hub that goes
+    /// in between leaves the chat as it was.
     pub(crate) async fn assign_account(&self, account: AccountId, force: bool) -> Result<Session, ApiError> {
         let hub = self.hub()?;
         hub.can_move_to(self.agent, account.clone()).await?;
@@ -53,10 +50,8 @@ impl LiveSession {
         if let Some(record) = moved.account {
             hub.notify(HubNotice::Account(record));
         }
-        // An agent that only waits is started again at once under the account the chat was moved to, as one that
-        // carried on would: its CLI lists the wait again and asks after it, so it hears however soon the wait ends.
-        // One whose queue is held for the person, as after a turn that failed, isn't, as a wait's end doesn't start
-        // one, and hears how its wait ended once they send something.
+        // An agent that only waits is started again at once under the new account, as one that carried on would, so it
+        // hears however soon the wait ends. One whose queue is held for the person isn't.
         if stopping == Stopping::LetGo && self.state.lock().progress.status.is_active() {
             self.wake_agent();
         }
@@ -66,12 +61,9 @@ impl LiveSession {
         stopped.map(|()| session)
     }
 
-    /// Decides what the move does to the agent running, as [`Stopping`] says, under the lock events are recorded under.
-    /// So a prompt is either recorded first, and finds the agent at work, or after. One recorded after an agent the move
-    /// lets go of finds no agent it can reach, so its launch waits for this move and runs under `target`. One recorded
-    /// after an agent the move cuts short is sent to that agent, which is still the session's until it exits, and is
-    /// cut short with its turn, as a prompt sent just before a stop is. Refused with `NeedsForce`, changing nothing,
-    /// when the agent counts as running under another account and `force` doesn't say to stop it anyway.
+    /// Under the lock events are recorded under, so a prompt is either recorded first, and finds the agent at work, or
+    /// after, and its launch runs under `target`. Refused with `NeedsForce`, changing nothing, when the agent counts as
+    /// running under another account and `force` doesn't say to stop it anyway.
     async fn decide_stopping(&self, hub: &Hub, target: &AccountId, force: bool) -> Result<Stopping, ApiError> {
         let _in_order = self.recording.lock().await;
         let Some(agent) = self.state.lock().agent else {
@@ -99,8 +91,7 @@ impl LiveSession {
         Ok(Stopping::LetGo)
     }
 
-    /// Waits until the run `run` is no longer the session's agent, once its exit is recorded, or its worker has gone,
-    /// which `live` hears of, so everything it said before is recorded too.
+    /// Waits until the run's exit is recorded, or its worker has gone, so everything it said before is recorded too.
     async fn until_gone(&self, run: RunId, mut live: broadcast::Receiver<Live>) {
         while self.state.lock().agent.is_some_and(|agent| agent.run == run) {
             if let Err(broadcast::error::RecvError::Closed) = live.recv().await {
@@ -109,9 +100,8 @@ impl LiveSession {
         }
     }
 
-    /// Which account an agent the move cut short was under is no longer the session's to learn, whether or not its
-    /// stop was answered. Under the lock a lookup of its account files what it learnt under, so one already filing is
-    /// done before the move names the account the chat was moved to, rather than filed over it.
+    /// Under the lock a lookup of its account files what it learnt under, so one already filing is done before the move
+    /// names the new account, rather than filed over it.
     async fn stop_hearing(&self) {
         let _in_order = self.recording.lock().await;
         self.state.lock().hearing = None;

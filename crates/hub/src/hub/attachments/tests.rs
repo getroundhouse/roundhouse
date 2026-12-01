@@ -1,6 +1,3 @@
-//! What the hub keeps of a file added to a chat, what it refuses, and what a prompt that carries one gives the agent,
-//! on a hub whose workspaces have stand-ins for their workers, which put each file a prompt carries in the worktree.
-
 use protocol::attachment::{Attachment, AttachmentBytes, AttachmentFile, MediaType, NewAttachment};
 use protocol::capability::Control;
 use protocol::capability::settings::Settings;
@@ -16,14 +13,13 @@ use crate::hub::stand_in_workers::{Asked, a_chat, a_turn, hub_with_stand_in_work
 use crate::hub::tests::hub_in;
 use crate::store::AddedBy;
 
-/// Enough of a PNG for anything that only looks at how it starts, which is all the hub does.
+/// Only the signature, which is all the hub looks at.
 fn png(len: usize) -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
     bytes.resize(len, 7);
     bytes
 }
 
-/// Adds `data` to the chat for a prompt to carry, as a client does.
 async fn add(
     hub: &Hub,
     chat: &SessionId,
@@ -36,13 +32,11 @@ async fn add(
     hub.file_add(kept_for, id.into(), name.into(), media_type, data, AddedBy::Client).await
 }
 
-/// The bytes of the file the chat has under `id`, as a client reads them, or the code it's refused with.
 async fn read(hub: &Hub, chat: &SessionId, id: &AttachmentId) -> Result<Vec<u8>, ErrorCode> {
     let read = hub.file_read(FileFor::Session(chat.clone()), id.clone()).await;
     read.map(AttachmentBytes::into_vec).map_err(|e| e.code)
 }
 
-/// What the agent was last given of a prompt.
 fn given_last(asked: &Asked, chat: &SessionId) -> Prompt<AttachmentFile> {
     let given = asked.requests(|request| {
         let WorkerRequest::AgentControl(given) = request else { return None };
@@ -93,7 +87,6 @@ async fn adding_the_same_attachment_again_keeps_the_first() {
     assert_eq!(read(&hub, &s(), &first.id).await.unwrap(), b"one");
 }
 
-/// Files are added just before the prompt that carries them, so these are from a prompt that never arrived.
 #[tokio::test]
 async fn closing_a_chat_whose_files_no_prompt_carried_deletes_them_with_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -108,8 +101,6 @@ async fn closing_a_chat_whose_files_no_prompt_carried_deletes_them_with_it() {
     assert_eq!(read(&hub, &s(), &log.id).await, Err(ErrorCode::NotFound));
 }
 
-/// Once a prompt has had the worker put its files in the worktree, the hub keeps the bytes only of an image, since
-/// that's all the transcript draws, and a later prompt that carries another of them carries it from where it went.
 #[tokio::test]
 async fn the_hub_keeps_an_image_once_its_sent_and_lets_go_of_anything_else() {
     let dir = tempfile::tempdir().unwrap();
@@ -141,8 +132,7 @@ async fn the_hub_keeps_an_image_once_its_sent_and_lets_go_of_anything_else() {
     assert_eq!(asked.requests(written).len(), 2, "each was put in the worktree once");
 }
 
-/// A prompt can be only files, but with none it needs text. It carries only files added to its own chat, and no more
-/// than ten, and nothing is recorded of one that's refused.
+/// Also that a prompt carries no more than ten files, and that nothing is recorded of one that's refused.
 #[tokio::test]
 async fn a_prompt_can_be_only_files_and_can_only_carry_what_was_added_to_its_own_chat() {
     let dir = tempfile::tempdir().unwrap();
@@ -174,8 +164,6 @@ async fn a_prompt_can_be_only_files_and_can_only_carry_what_was_added_to_its_own
     assert_eq!(recorded.collect::<Vec<_>>(), [vec![shot]], "only the prompt of only files");
 }
 
-/// What the agent's text points to is kept if the transcript shows it, an image whole, and a video it plays a part at a
-/// time, and anything else a worker sends is left out. A video a person added is read whole, as a draft's files are.
 #[tokio::test]
 async fn the_hub_keeps_what_the_transcript_shows_of_the_agent_s() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,5 +1,3 @@
-//! Making a chat: what it runs with, as its agent offers where it runs, and its record.
-
 use super::super::{Hub, new_id};
 use crate::session::ChatSettings;
 use crate::store::{Made, StoredSession, now_ms};
@@ -23,7 +21,6 @@ impl Hub {
         self.insert_session(workspace_id, agent, settings, client_request_id).await
     }
 
-    /// Records a new chat in `workspace_id` that runs with `settings`, which its agent has been offered.
     async fn insert_session(
         self: &Arc<Self>,
         workspace_id: WorkspaceId,
@@ -99,10 +96,8 @@ impl Hub {
         Ok(named.then(|| id.into()))
     }
 
-    /// The workspace's open chat, or else a new one of `agent`'s, unless the workspace is being made for a chat of
-    /// another's, as `Hub::first_chats` says. So a client that asks as it shows a workspace being made from the
-    /// new-workspace dialog, which it can once the workspace is ready, before the hub has made its chat, makes the one
-    /// chosen there rather than one of its own choosing, which the hub would then find.
+    /// Unless the workspace is being made for a chat of another agent's, so a client that asks as it shows the
+    /// workspace makes the one chosen in the new-workspace dialog.
     pub(crate) async fn session_ensure(
         self: &Arc<Self>,
         workspace_id: WorkspaceId,

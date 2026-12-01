@@ -20,8 +20,7 @@ fn unreadable_reply(error: &serde_json::Error) -> ApiError {
     )
 }
 
-/// Answers what the worker asked on a task of its own, since answering can take a call to the worker, whose reply
-/// comes the way the ask did.
+/// On a task of its own, since answering can take a call to the worker, whose reply comes the way the ask did.
 fn start_answering(
     hub: &Arc<Hub>,
     link: &Arc<WorkerLink>,
@@ -41,7 +40,7 @@ fn start_answering(
     );
 }
 
-/// Refuses an ask, as a call this hub can't read is refused, so the agent that called the tool hears why at once.
+/// So the agent that called the tool hears why at once.
 fn refuse_unreadable(hub: &Hub, link: &Arc<WorkerLink>, id: AskId, error: &serde_json::Error) {
     let outcome = Outcome::Error(hub.unsupported(Some(error)));
     let link = link.clone();
@@ -114,7 +113,7 @@ pub(in super::super) async fn read_frames(
     connection_ended(&hub, provider.as_ref(), &link, &workspace_id, &instance_id).await;
 }
 
-/// A frame from a worker that doesn't parse, which is a newer worker's, as after a rollback.
+/// A newer worker's, as after a rollback.
 fn frame_unread(hub: &Hub, link: &Arc<WorkerLink>, bytes: &[u8], e: &serde_json::Error) {
     // A reply from a newer worker ends its call rather than leaving it to wait until the connection closes.
     if let Some(id) = frame::reply_id(bytes) {
@@ -131,8 +130,6 @@ fn frame_unread(hub: &Hub, link: &Arc<WorkerLink>, bytes: &[u8], e: &serde_json:
     }
 }
 
-/// What becomes of the worker once its stream has ended: nothing, if the hub left it for the next hub, it's waited for,
-/// if its connection dropped, and otherwise it's gone.
 async fn connection_ended(
     hub: &Arc<Hub>,
     provider: &dyn Provider,
@@ -150,12 +147,8 @@ async fn connection_ended(
     } else {
         None
     };
-    // Wakes each waiting call with an error, as for a worker that's gone, and none is sent again over the next
-    // connection: what it asked for may have been done, and no request of the worker's is safe to send twice but the
-    // few the hub already repeats, such as the sets of tool servers and credentials, which the next link greets the
-    // worker with anyway. A prompt that was on its way is dropped, as one sent to an agent that's gone is. Each
-    // caller has handled a worker that's gone, so none needs more. What's sent next waits for the worker instead, as
-    // `LiveSession::deliver` says.
+    // None is sent again over the next connection: what it asked for may have been done, and no request of the worker's
+    // is safe to send twice but the few the next link greets the worker with anyway.
     link.calls.end();
     // A worker the hub left running has gone on to the next hub, and nothing of it has gone.
     if dropped {
@@ -172,7 +165,6 @@ async fn connection_ended(
     link.closed.send_replace(true);
 }
 
-/// Passes one of the agents' frames on to its session, and notes what's numbered to acknowledge once it's recorded.
 pub(in super::super) async fn route(hub: &Arc<Hub>, link: &WorkerLink, frame: WorkerFrame) {
     let (session_id, item, seq) = match frame {
         // Taken where they're read.
@@ -201,8 +193,8 @@ pub(in super::super) async fn route(hub: &Arc<Hub>, link: &WorkerLink, frame: Wo
     }
 }
 
-/// The newest run `frames` name for each session, since a later launch always has a higher ID, whatever order they
-/// came in. A worker sends what each agent is writing after what it kept, which can make a replaced run's come last.
+/// A later launch always has a higher ID. A worker sends what each agent is writing after what it kept, which can make
+/// a replaced run's come last.
 pub(in super::super) fn newest_runs<'a>(
     frames: impl IntoIterator<Item = &'a WorkerFrame>,
 ) -> HashMap<SessionId, RunId> {

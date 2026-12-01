@@ -1,5 +1,3 @@
-//! Signing in to a server: what's kept of it, where, and what's refused as it starts and as it's kept.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,13 +13,10 @@ use super::support::{files_in, holding, named, refused, servers_in, with_key, wi
 use crate::login_files::{LoginSecret as _, Stored};
 use crate::store::Store;
 
-/// When each sign-in here is given its tokens, by the hub's clock.
 pub(super) const GIVEN_AT_MS: i64 = 1_000;
 
-/// How long its access token lasts.
 pub(super) const LASTS: Duration = Duration::from_hours(1);
 
-/// What an authorization server gives, whose access token is `access`, and whose refresh token is that one's.
 pub(super) fn granted(access: &str) -> Granted {
     Granted {
         access: AccessToken::new(access),
@@ -31,7 +26,6 @@ pub(super) fn granted(access: &str) -> Granted {
     }
 }
 
-/// What a person signed in at the authorization server `issuer`, asked to allow `scopes` and given `granted`.
 pub(super) fn given(scopes: &str, issuer: &str, granted: Granted) -> SignedIn {
     let renewable = json!({
         "server": "https://mcp.example.com/mcp",
@@ -44,7 +38,6 @@ pub(super) fn given(scopes: &str, issuer: &str, granted: Granted) -> SignedIn {
     SignedIn { renewable: serde_json::from_value(renewable).unwrap(), granted, registration: None }
 }
 
-/// What a person signed in, asked to allow `read`, as each server here first is.
 pub(super) fn as_first(granted: Granted) -> SignedIn {
     given("read", "https://auth.example.com", granted)
 }
@@ -53,38 +46,32 @@ pub(super) fn new(id: &str, name: &str) -> ToolSignInTo {
     ToolSignInTo::New { id: id.into(), name: name.into(), url: "https://mcp.example.com/mcp".into() }
 }
 
-/// The server `id`, called `name`, signed in to by the sign-in of the same ID, with the access token `made-up-{id}`.
 pub(crate) fn signed_in(servers: &ToolServers, id: &str, name: &str) -> ToolServer {
     signed_in_for(servers, id, name, granted(&format!("made-up-{id}")))
 }
 
-/// The same, given `granted`.
 pub(super) fn signed_in_for(servers: &ToolServers, id: &str, name: &str, granted: Granted) -> ToolServer {
     let to = servers.signing_in(new(id, name)).unwrap();
     servers.keep_sign_in(id.into(), &to, as_first(granted), GIVEN_AT_MS).unwrap().server
 }
 
-/// Signing in to the server `id` again, by the sign-in `again`, with the access token `made-up-again`.
 pub(crate) fn again(servers: &ToolServers, id: &str) -> Result<ToolServerChange, ApiError> {
     let to = servers.signing_in(ToolSignInTo::Again { id: id.into() })?;
     servers.keep_sign_in("again".into(), &to, as_first(granted("made-up-again")), GIVEN_AT_MS)
 }
 
-/// Signing in to the server `id`, by the sign-in `edit`, to have it at `url`.
 pub(crate) fn edited_by_signing_in(servers: &ToolServers, id: &str, url: &str) {
     let to = ToolSignInTo::Edit { id: id.into(), name: None, url: Some(url.into()) };
     let to = servers.signing_in(to).unwrap();
     servers.keep_sign_in("edit".into(), &to, as_first(granted("made-up-edit")), GIVEN_AT_MS).unwrap();
 }
 
-/// The one sign-in there is, renewed as its access token ends.
 pub(crate) fn renewed(servers: &ToolServers) {
     let ends_at_ms = crate::store::later_ms(GIVEN_AT_MS, LASTS);
     let due = servers.check_sign_ins(ends_at_ms).unwrap().due.remove(0);
     servers.renewed(&due, Renewal::Renewed(granted("made-up-renewed")), ends_at_ms).unwrap();
 }
 
-/// What the record of the server `id` says of its sign-in.
 pub(super) fn status_of(store: &Arc<Store>, id: &str) -> ToolSignInStatus {
     let (server, _) = store.tool_server(&id.into()).unwrap().unwrap();
     let ToolServerAuth::SignIn { status } = server.auth else { panic!("{server:?}") };

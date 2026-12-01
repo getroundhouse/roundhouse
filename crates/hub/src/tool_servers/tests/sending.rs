@@ -1,5 +1,3 @@
-//! Which servers workers are sent, and what the log says of the rest.
-
 use logging::testing::Logs;
 use protocol::model::{ToolServerAuth, ToolServerName, ToolServerUrl};
 use protocol::worker::{ServerSignIn, TokenNumber};
@@ -24,8 +22,7 @@ fn a_hub_that_starts_again_has_workers_sent_the_servers_it_had_with_their_keys()
     assert_eq!(sent(&again), expected);
 }
 
-/// Through a change to the sign-in, and to what the hub has of it, as much as to the server. Each token has a higher
-/// number than the last.
+/// Each token has a higher number than the last.
 #[test]
 fn a_signed_in_server_is_sent_with_each_access_token_and_which_it_is_and_with_none_once_it_needs_signing_in_to() {
     let dir = tempfile::tempdir().unwrap();
@@ -54,7 +51,7 @@ fn a_signed_in_server_is_sent_with_each_access_token_and_which_it_is_and_with_no
     assert_eq!(sent(), (vec![("t".to_string(), None)], Some(ServerSignIn::NeedsSignIn)));
 }
 
-/// Each is kept, and the rest are sent, and the log says which and why, with no key, and no name or URL.
+/// The log says which and why, with no key, and no name or URL.
 #[test]
 fn a_server_whose_key_cant_be_read_or_whose_way_of_knowing_the_person_isnt_known_is_left_out() {
     let logs = Logs::capture();

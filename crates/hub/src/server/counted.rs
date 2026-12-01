@@ -1,26 +1,20 @@
-//! The hub's counts of its clients and of the requests under way, which its status, and whether it's idle, are read
-//! from.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::hub::Hub;
 
-/// Counts one among one of the hub's counts for as long as it's held, so the count comes down however what it counts
-/// ends: finished, dropped where it waited, such as a connection's read loop as its device is revoked, or unwinding
-/// from a panic.
+/// So the count comes down however what it counts ends: finished, dropped where it waited, or unwinding from a panic.
 pub(super) struct Counted {
     hub: Arc<Hub>,
     count: fn(&Hub) -> &AtomicU32,
 }
 
 impl Counted {
-    /// A client: a connection admitted to the hub.
     pub(super) fn client(hub: &Arc<Hub>) -> Counted {
         Counted::new(hub, |hub| &hub.clients)
     }
 
-    /// A request, from when it's read until its reply is queued.
+    /// From when it's read until its reply is queued.
     pub(super) fn request(hub: &Arc<Hub>) -> Counted {
         Counted::new(hub, |hub| &hub.requests)
     }

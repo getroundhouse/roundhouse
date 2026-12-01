@@ -1,6 +1,3 @@
-//! A stand-in for `w`'s worker that watches, or refuses to, and what the tests read of what it was asked and of what
-//! the hub's feed says.
-
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -21,7 +18,6 @@ pub(super) fn w() -> WorkspaceId {
     "w".into()
 }
 
-/// A summary of one changed file that adds `added` lines and removes `removed`.
 pub(super) fn summary(added: u64, removed: u64) -> ChangeSummary {
     let lines = Some(LineCounts { added, removed });
     let file = ChangedFile {
@@ -35,8 +31,6 @@ pub(super) fn summary(added: u64, removed: u64) -> ChangeSummary {
     ChangeSummary::new("base".into(), vec![file])
 }
 
-/// How a stand-in worker answers a watch: it watches, refuses, as one from before the request does, or never answers,
-/// as one that's stuck doesn't.
 #[derive(Clone, Copy)]
 pub(super) enum Watch {
     Watching,
@@ -44,8 +38,6 @@ pub(super) enum Watch {
     Stuck,
 }
 
-/// A stand-in for `w`'s worker, serving it, that answers a watch as `watch` says, a summary with `summary(1, 0)`, and
-/// a status with a change that isn't committed, and keeps what it was asked.
 pub(super) fn worker(hub: &Hub, watch: Watch) -> (Arc<WorkerLink>, Arc<Mutex<Vec<WorkerRequest>>>) {
     let asked = Arc::new(Mutex::new(Vec::new()));
     let kept = asked.clone();
@@ -58,8 +50,7 @@ pub(super) fn worker(hub: &Hub, watch: Watch) -> (Arc<WorkerLink>, Arc<Mutex<Vec
     (link, asked)
 }
 
-/// A stand-in for `w`'s worker, as [`worker`] makes one that watches, whose answer to the first watch it's asked for
-/// waits for what the test sends on what this returns, as one that's slow for a while does.
+/// Its answer to the first watch waits for the test to send it on the returned `Reply`.
 pub(super) fn late_worker(hub: &Hub) -> (Arc<WorkerLink>, Arc<Mutex<Vec<WorkerRequest>>>, Reply) {
     let (reply, held) = oneshot::channel();
     let held = Mutex::new(Some(held));
@@ -75,11 +66,8 @@ pub(super) fn late_worker(hub: &Hub) -> (Arc<WorkerLink>, Arc<Mutex<Vec<WorkerRe
     (link, asked, reply)
 }
 
-/// Where a test sends a stand-in's answer it held back.
 pub(super) type Reply = oneshot::Sender<Result<WorkerResponse, ApiError>>;
 
-/// What a stand-in that answers a watch as `watch` says answers `request`: a summary with `summary(1, 0)`, and a status
-/// with a change that isn't committed.
 fn answered(request: &WorkerRequest, watch: Watch) -> Option<Result<WorkerResponse, ApiError>> {
     match (request, watch) {
         (WorkerRequest::WatchChanges(_), Watch::Refusing) => {
@@ -88,18 +76,15 @@ fn answered(request: &WorkerRequest, watch: Watch) -> Option<Result<WorkerRespon
         (WorkerRequest::WatchChanges(_), Watch::Stuck) => None,
         (WorkerRequest::SummarizeChanges(_), _) => Some(Ok(WorkerResponse::ChangeSummary(summary(1, 0)))),
         (WorkerRequest::GitStatus(_), _) => Some(Ok(WorkerResponse::GitStatus(uncommitted()))),
-        // A watch as `Watching` says, and everything else, is done.
         _ => Some(Ok(WorkerResponse::Ok)),
     }
 }
 
-/// A worktree's status with one change that isn't committed, which archiving would lose.
 fn uncommitted() -> GitStatus {
     let file = GitFile { path: "a.rs".into(), orig_path: None, status: ".M".into() };
     GitStatus { files: vec![file], ..GitStatus::default() }
 }
 
-/// Each watch the worker was asked for, in order.
 pub(super) fn watches(asked: &Mutex<Vec<WorkerRequest>>) -> Vec<WatchChanges> {
     let watch = |request: &WorkerRequest| {
         let WorkerRequest::WatchChanges(asked) = request else { return None };
@@ -117,7 +102,6 @@ pub(super) async fn until_watches(asked: &Mutex<Vec<WorkerRequest>>, count: usiz
         .await;
 }
 
-/// The lines of `w` as the feed tells of them next.
 pub(super) async fn next_lines(feed: &mut crate::hub::Notices) -> Observed<LineCounts> {
     let next = async {
         loop {
@@ -131,7 +115,6 @@ pub(super) async fn next_lines(feed: &mut crate::hub::Notices) -> Observed<LineC
     tokio::time::timeout(TIMEOUT, next).await.expect("the feed told of the lines")
 }
 
-/// The changed files of `w` as the feed tells of them next.
 pub(super) async fn next_changes(feed: &mut crate::hub::Notices) -> Observed<ChangeSummary> {
     let next = async {
         loop {

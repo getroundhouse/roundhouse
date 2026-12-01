@@ -1,6 +1,3 @@
-//! The program that keeps the machine awake, started, watched and stopped for real, with a stand-in for it. When it's
-//! started and stopped is [`Timing`]'s, which is tested without one.
-
 use std::path::Path;
 
 use process::testing::is_running;
@@ -8,11 +5,9 @@ use process::testing::is_running;
 use super::*;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
-/// Longer than any test runs, so nothing here happens by the time passing.
 const NEVER: Delays = Delays { linger: Duration::from_secs(3600), retry: Duration::from_secs(3600) };
 const AT_ONCE: Delays = Delays { linger: Duration::ZERO, retry: Duration::ZERO };
 
-/// Something to keep the machine awake with that says which process it is, in `pid_file`, each time it starts.
 fn stand_in(pid_file: &Path) -> Stimulant {
     let script = r#"echo $$ > "$0"; exec sleep 3600"#;
     let args = ["-c", script, &pid_file.display().to_string()].map(str::to_string).to_vec();
@@ -23,7 +18,6 @@ async fn wait_for<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
     waiting::task::until_ok(TIMEOUT, || found().ok_or_else(|| format!("timed out waiting for {what}"))).await
 }
 
-/// The stand-in a keeper runs, and whether there's work for it, as a test says.
 struct Kept {
     awake: Arc<Awake>,
     at_work: Arc<AtomicBool>,
@@ -48,7 +42,6 @@ impl Kept {
         self.awake.work_changed();
     }
 
-    /// The stand-in's PID, once one other than `before` is running and the keeper says it's keeping the machine awake.
     async fn started_after(&self, before: Option<u32>) -> u32 {
         wait_for("it to start", || {
             let pid: u32 = std::fs::read_to_string(&self.pid_file).ok()?.trim().parse().ok()?;

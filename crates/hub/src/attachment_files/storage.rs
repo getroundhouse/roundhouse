@@ -9,12 +9,9 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Where the new-workspace dialog's files wait, which has a `.`, so no session's directory can be it. It keeps the name
-/// it was first made with, since a hub may have files there already.
+/// Has a `.`, so no session's directory can be it. Kept as it was first named, since a hub may have files there.
 pub(super) const NEW_WORKSPACE_DRAFT_DIR: &str = "workspace-draft.files";
 
-/// What a file is kept for, which says where it's kept: a session, for its prompts to carry, or the new-workspace
-/// dialog, before any session exists to add it to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum FileFor {
     Session(SessionId),
@@ -44,7 +41,6 @@ impl AttachmentFiles {
         Ok(self.dir.join(paths::file_name_id("a session's", session_id.as_str())?))
     }
 
-    /// Refuses an ID that couldn't be kept, before anything is written.
     pub(crate) fn check(&self, kept_for: &FileFor, id: &AttachmentId) -> Result<(), ApiError> {
         self.path(kept_for, id).map(drop)
     }
@@ -68,7 +64,7 @@ impl AttachmentFiles {
         }
     }
 
-    /// Part of its bytes, such as a video's, which a player reads as it needs them. `None` as [`Self::read`] says.
+    /// `None` as [`Self::read`] says.
     pub(crate) async fn read_range(
         &self,
         kept_for: &FileFor,
@@ -93,8 +89,6 @@ impl AttachmentFiles {
         }
     }
 
-    /// Lets go of each of the new-workspace dialog's files on disk but those in `kept`, such as one a hub stopping
-    /// mid-write left half of, or one whose row went without it.
     pub(crate) async fn remove_draft_files_except(&self, kept: HashSet<AttachmentId>) -> Result<(), ApiError> {
         let dir = self.dir.join(NEW_WORKSPACE_DRAFT_DIR);
         on_disk(move || {
@@ -115,7 +109,6 @@ impl AttachmentFiles {
         .map_err(|e| internal(format!("couldn't let go of the new-workspace dialog's files: {e}")))
     }
 
-    /// Every file a session had, once it's been deleted.
     pub(crate) async fn remove_session(&self, session_id: &SessionId) -> Result<(), ApiError> {
         let dir = self.session_dir(session_id)?;
         match on_disk(move || std::fs::remove_dir_all(dir)).await {

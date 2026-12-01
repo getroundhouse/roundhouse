@@ -1,5 +1,3 @@
-//! What a chat runs with, as its record keeps it: a model, an approval mode and an effort, each always set.
-
 use protocol::capability::approvals::ApprovalMode;
 use protocol::capability::settings::{Effort, Settings};
 use protocol::client::{ApiError, ErrorCode};
@@ -13,13 +11,11 @@ pub(crate) struct ChatSettings {
 }
 
 impl ChatSettings {
-    /// What `session`'s record says it runs with.
     pub(crate) fn of(session: &Session) -> Self {
         ChatSettings { model: session.model.clone(), mode: session.mode, effort: session.effort.clone() }
     }
 
-    /// `settings`, which name all three, or a refusal of what names fewer, such as a kind's defaults that leave its
-    /// mode to its claims and name no mode its claims give.
+    /// Refused where they name fewer than all three, as a kind's defaults can.
     pub(crate) fn named(settings: Settings) -> Result<Self, ApiError> {
         let left_out = |what| ApiError::new(ErrorCode::InvalidRequest, format!("the chat's settings name no {what}"));
         Ok(ChatSettings {
@@ -29,7 +25,6 @@ impl ChatSettings {
         })
     }
 
-    /// Them, as a launch or a check of what a kind offers takes them.
     pub(crate) fn settings(&self) -> Settings {
         Settings {
             model: Some(self.model.clone()),
@@ -39,8 +34,7 @@ impl ChatSettings {
         }
     }
 
-    /// Them, with what `change` sets in place of what they were. `change` sets nothing else, which
-    /// [`ChatSettings::keeps`] says.
+    /// `change` sets nothing else, which [`ChatSettings::keeps`] says.
     #[must_use]
     pub(crate) fn changed(self, change: &Settings) -> Self {
         ChatSettings {
@@ -50,7 +44,7 @@ impl ChatSettings {
         }
     }
 
-    /// Refuses a change of any setting but the model, the mode and the effort, which a chat's record doesn't keep.
+    /// A chat's record keeps only the model, the mode and the effort.
     pub(crate) fn keeps(change: &Settings) -> Result<(), ApiError> {
         let Settings { model: _, mode: _, effort: _, speed, thinking, persona, style, verbosity, advisor, budget } =
             change;

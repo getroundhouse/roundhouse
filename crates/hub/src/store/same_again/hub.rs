@@ -1,6 +1,3 @@
-//! The rule's rows for what the hub keeps for every workspace: its settings, the accounts agents run under, the
-//! new workspace's draft, and its tool servers.
-
 use protocol::model::{
     HubSettingsChange, NewWorkspaceDraftToKeep, Reserve, Rev, SentCredential, ToolServer, ToolServerAuth,
     ToolServerName, ToolServerUrl, ToolSignInStatus,
@@ -37,7 +34,6 @@ pub(super) fn providers(store: &Store) -> Said {
     Said::Changed(store.record_github_providers(&["local".into()], &["vms".into()]).unwrap().is_some())
 }
 
-/// The account `ada`, which agents ran under.
 pub(super) fn ada(store: &Store) {
     store.account_made(&"ada".into()).unwrap();
 }
@@ -63,7 +59,6 @@ pub(super) fn new_draft(store: &Store) -> Said {
     Said::Changed(store.set_new_workspace_draft(&typed).unwrap().1)
 }
 
-/// The tool server `t`.
 pub(super) fn tool_server(store: &Store) {
     let ToolServer { id, name, url, auth, .. } = protocol::fixtures::tool_server("t");
     let adding = AddingToolServer { id: &id, name: &name, url: &url, auth: &auth, secret: None };
@@ -76,7 +71,6 @@ pub(super) fn edit_name(store: &Store) -> Said {
     Said::Changed(store.edit_tool_server(&"t".into(), &editing).unwrap().is_some())
 }
 
-/// And where it is and what it's known by are, all at once.
 pub(super) fn edit(store: &Store) -> Said {
     let (name, url) = (ToolServerName::stored("Sentry".into()), ToolServerUrl::stored("https://example.com".into()));
     let (auth, file) = (ToolServerAuth::Neither, LoginFile::parse("0b9c7d1e-5a52-4a0e-9d7c-0f6e2f6b8f11").unwrap());

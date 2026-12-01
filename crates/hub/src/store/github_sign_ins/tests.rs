@@ -12,8 +12,6 @@ fn ada() -> GithubUser {
     GithubUser { id: GithubUserId::new(7), name: "ada".into() }
 }
 
-/// The sign-in `sign_in` approved as `user`, with no name or public email on GitHub, kept in `file`, signed in at 100,
-/// its token ending at 900, as the account `new_account` if it's new.
 fn approving<'a>(
     sign_in: &'a GithubSignInId,
     user: &'a GithubUser,

@@ -1,6 +1,3 @@
-//! What workers are to give their processes for github.com in each state of the default GitHub account, as each change
-//! to the logins, and each check by the clock, works it out.
-
 use std::path::{Path, PathBuf};
 
 use protocol::worker::{GitCredential, GitIdentity, GithubCredential};
@@ -10,13 +7,10 @@ use super::super::*;
 use super::sign_ins::{approved, started};
 use super::{ada, connect, logins_in, owner};
 
-/// What a worker's link following `logins` is sent now.
 pub(super) fn sent(logins: &GithubLogins) -> GithubCredential {
     logins.git_credential().borrow().for_workers()
 }
 
-/// Ada's `token`, as she's connected or signed in with no name or public email on GitHub, so she commits as her
-/// username, at the address GitHub gives her.
 pub(super) fn as_ada(token: &str) -> GithubCredential {
     let identity = GitIdentity { name: "ada".to_string(), email: "7+ada@users.noreply.github.com".to_string() };
     GithubCredential::Account(GitCredential {
@@ -26,20 +20,18 @@ pub(super) fn as_ada(token: &str) -> GithubCredential {
     })
 }
 
-/// What a block says, which fails for anything but a block, since nothing but one may take a lost default's place.
+/// Fails for anything but a block, since nothing but one may take a lost default's place.
 pub(super) fn reason(credential: GithubCredential) -> String {
     let GithubCredential::Blocked { reason } = credential else { panic!("not a block: {credential:?}") };
     reason
 }
 
-/// The file that holds `token`, among the GitHub logins' in `dir`.
 fn file_holding(dir: &Path, token: &str) -> PathBuf {
     let mut paths = std::fs::read_dir(dir.join("github-logins")).unwrap().map(|entry| entry.unwrap().path());
     paths.find(|path| std::fs::read_to_string(path).is_ok_and(|held| held == token)).unwrap()
 }
 
-/// With no default, workers on the providers Roundhouse sets up GitHub on are sent a block saying to connect one, rather
-/// than nothing, which would leave them to whatever their machine has, and no account that isn't the default.
+/// Rather than nothing, which would leave them to whatever their machine has.
 #[test]
 fn workers_are_sent_a_block_saying_to_connect_an_account_while_theres_no_default() {
     let dir = tempfile::tempdir().unwrap();
@@ -127,13 +119,10 @@ fn a_default_whose_tokens_file_is_gone_or_cant_be_read_blocks() {
     assert!(unreadable.contains("can't read the token of ada, the default account ("), "{unreadable}");
 }
 
-/// The sign-in `id` approved as ada, with `token`, which ends at 9000, as the account `g` if the hub holds no sign-in as
-/// ada.
 fn signed_in(logins: &GithubLogins, store: &Store, id: &str, token: &str) {
     logins.approved_as(&approved(&started(store, id), token, "g"), &ada()).unwrap();
 }
 
-/// The one file among the GitHub logins' in `dir`.
 fn only_file(dir: &Path) -> PathBuf {
     let mut paths = std::fs::read_dir(dir.join("github-logins")).unwrap().map(|entry| entry.unwrap().path());
     let file = paths.next().unwrap();
@@ -156,8 +145,8 @@ fn workers_are_sent_a_default_signed_in_with_its_access_token_as_its_approved_an
     assert_eq!(renewed, as_ada("renewed-token"), "signing in as ada again renewed it in place");
 }
 
-/// As after a Mac wakes from a sleep past its token's end, before the hub has renewed it. Choosing it as the default
-/// is refused meanwhile, saying the same, and so is it once it needs signing in again.
+/// As after a Mac wakes from a sleep past its token's end. Choosing it as the default is refused meanwhile, saying the
+/// same.
 #[test]
 fn a_default_signed_in_blocks_from_its_tokens_end_saying_its_being_renewed_and_once_what_renews_it_ends_to_sign_in() {
     let dir = tempfile::tempdir().unwrap();
@@ -215,9 +204,6 @@ fn a_default_whose_file_only_a_newer_build_reads_blocks_saying_so() {
     assert!(reason.contains("Update Roundhouse"), "{reason}");
 }
 
-/// Every block's words, for a token's account and an installation's, which git prints in a terminal on any provider
-/// Roundhouse sets up GitHub on, and Git's box shows on any device: each says once what Roundhouse can't do, and never
-/// says where it's read, as "this workspace" or "there" for the hub's machine would.
 #[test]
 fn every_block_says_once_what_roundhouse_cant_do_and_never_where_its_read() {
     let every = || {

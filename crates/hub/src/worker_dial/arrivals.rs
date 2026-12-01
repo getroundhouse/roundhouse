@@ -6,7 +6,7 @@ use parking_lot::Mutex;
 use protocol::model::InstanceId;
 use tokio::sync::watch;
 
-/// A worker the hub admitted, with the stream it said so on, which carries the worker protocol from then on.
+/// The stream carries the worker protocol from then on.
 pub(crate) struct Dialed {
     pub(crate) instance_id: InstanceId,
     pub(crate) connection: Connection,
@@ -14,8 +14,8 @@ pub(crate) struct Dialed {
     pub(crate) recv: RecvStream,
 }
 
-/// The admitted workers nobody has taken yet, one for each instance, the newest. One that dials again replaces what
-/// it left, which is closed, so a worker always has one connection the hub can use.
+/// One for each instance, the newest. One that dials again replaces what it left, which is closed, so a worker always
+/// has one connection the hub can use.
 #[derive(Default)]
 pub(super) struct Arrivals {
     waiting: Mutex<HashMap<InstanceId, Dialed>>,
@@ -31,8 +31,8 @@ impl Arrivals {
         self.arrived.send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    /// Returns once the instance's worker has dialed and nobody has taken it up, which a worker whose hub still holds a
-    /// connection to it does once its own timer says that connection has dropped, before the hub's does.
+    /// A worker whose hub still holds a connection to it dials again once its own timer says that connection has
+    /// dropped, before the hub's does.
     pub(super) async fn dialed_again(&self, instance_id: &InstanceId) {
         let mut arrived = self.arrived.subscribe();
         loop {
@@ -47,7 +47,6 @@ impl Arrivals {
         }
     }
 
-    /// The instance's worker, once it has dialed, if it does within `within`.
     pub(super) async fn take(&self, instance_id: &InstanceId, within: Duration) -> Option<Dialed> {
         let mut arrived = self.arrived.subscribe();
         let waiting = async {

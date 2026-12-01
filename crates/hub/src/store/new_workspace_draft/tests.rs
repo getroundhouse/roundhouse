@@ -36,7 +36,6 @@ fn a_hub_starts_with_nothing_kept_and_a_revision_for_it() {
     assert_eq!(store.list_records().unwrap().new_workspace_draft, Some(draft));
 }
 
-/// The same again changes nothing, as `same_again` has it of every record.
 #[test]
 fn whats_kept_is_there_until_something_else_is() {
     let dir = tempfile::tempdir().unwrap();

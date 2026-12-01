@@ -1,4 +1,4 @@
-//! How each reply said out loud ended for the person hearing it. A record stays as long as its chat does.
+//! A record stays as long as its chat does.
 
 #[cfg(test)]
 mod tests;

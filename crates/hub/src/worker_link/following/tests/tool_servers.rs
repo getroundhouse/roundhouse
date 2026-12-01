@@ -1,4 +1,4 @@
-//! Links following the hub's tool servers. What a link follows is tested where it's the git credential's too.
+//! What a link follows is tested where it's the git credential's too.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -30,8 +30,6 @@ fn a_key() -> ToolServerAuthGiven {
     ToolServerAuthGiven::Key { header: "Authorization".into(), key: ToolServerKey::new("Bearer made-up") }
 }
 
-/// A stand-in for a worker, whose opened link follows `servers`, which keeps each set it's sent, in turn, and answers
-/// each as `answer` says, or never, for `None`.
 fn following(
     servers: &ToolServers,
     answer: impl Fn() -> Option<Result<WorkerResponse, ApiError>> + Send + 'static,
@@ -49,7 +47,6 @@ fn following(
 /// The name agents are given a server by, what the person calls it, and the header each request to it carries.
 type Spelled<'a> = (&'a str, &'a str, Option<(&'a str, &'a str)>);
 
-/// Each server of `set`.
 fn spelled(set: &ToolServersSet) -> Vec<Spelled<'_>> {
     let spelled = set.servers.iter().map(|server| {
         assert_eq!(server.url.as_str(), "https://mcp.example.com/mcp");

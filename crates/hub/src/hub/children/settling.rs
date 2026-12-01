@@ -1,6 +1,3 @@
-//! Settling the records of a workspace's other worktrees when the hub has a worker for the workspace again, as it
-//! settles a workspace an earlier hub left being archived: from what's there.
-
 use std::sync::Arc;
 
 use crate::spans;
@@ -14,22 +11,17 @@ use crate::hub::Hub;
 use crate::worker_link::WorkerLink;
 
 impl Hub {
-    /// Settles the workspace's other worktrees with `link`, on a task of its own, since settling waits for the
-    /// workspace's gate, which archiving holds while it starts a worker.
+    /// On a task of its own, since settling waits for the workspace's gate, which archiving holds while it starts a
+    /// worker.
     pub(in crate::hub) fn settle_children_later(self: &Arc<Self>, id: &WorkspaceId, link: &Arc<WorkerLink>) {
         let (hub, id, link) = (self.clone(), id.clone(), link.clone());
         let span = spans::workspace(&id);
         tokio::spawn(async move { hub.settle_children(&id, &link).await }.instrument(span));
     }
 
-    /// Settles each of the workspace's other worktrees with `link`, the worker the workspace has now, and has it
-    /// watch the branches of those that are there. One recorded as there that has gone, as when the last hub stopped
-    /// before recording its removal, is recorded as removed. One recorded as being made, which the last hub or worker
-    /// went before hearing of, is recorded as there if the worker has it, on its branch, and forgotten if nothing is
-    /// there, or what's there isn't it, so its name is free.
-    ///
-    /// With the workspace's gate held to write, so none is being made meanwhile, and an ask heard again waits and
-    /// finds its record settled.
+    /// One recorded as being made is recorded as there if the worker has it, on its branch, and forgotten if nothing,
+    /// or something else, is there, so its name is free. With the workspace's gate held to write, so none is being
+    /// made meanwhile.
     pub(in crate::hub) async fn settle_children(&self, id: &WorkspaceId, link: &WorkerLink) {
         let _settling = self.child_gate(id).write_owned().await;
         // One that isn't ready has no worktree to make another beside, and is settled once it has.
@@ -77,7 +69,6 @@ impl Hub {
         }
     }
 
-    /// Settles `child`'s record, which its worker says is `there` or isn't.
     async fn settle_child(&self, making: &Making<'_>, child: &ChildWorktree, there: bool) {
         let settled = match (&child.status, there) {
             (ChildStatus::Ready, true) => {

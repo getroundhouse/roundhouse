@@ -1,5 +1,3 @@
-//! The tool servers a session's agent has, which are only ever its current run's.
-
 use std::sync::Arc;
 
 use protocol::capability::setup::{ServerState, ToolServerState};
@@ -19,7 +17,6 @@ fn says_servers() -> Capabilities {
     claims
 }
 
-/// What `run` says of its servers, once the session has taken it in: that it has the one called `name`.
 async fn says(live: &LiveSession, run: RunId, name: &str) {
     let state = ServerState::Connected;
     let server =
@@ -35,7 +32,7 @@ async fn exits(live: &LiveSession, run: RunId) {
     flushed(live).await;
 }
 
-/// The names of the servers `hub` lists at `s`'s level, as of when they were said, or `None` where they aren't known.
+/// As of when they were said, or `None` where they aren't known.
 async fn listed(hub: &Hub) -> Option<Vec<String>> {
     let listed = hub.session_records("s".into()).await.unwrap().observations;
     listed.into_iter().find_map(|observation| {
@@ -45,15 +42,12 @@ async fn listed(hub: &Hub) -> Option<Vec<String>> {
     })
 }
 
-/// Starts the agent, and returns its run.
 async fn started(live: &LiveSession) -> RunId {
     live.ensure_agent().await.unwrap();
     current_run(live)
 }
 
-/// They're listed and told of as the run says them, and go as it ends, which is told too. The next run has none until
-/// it says, and a run that was replaced says nothing more of them, nor does its exit, however late, take the next
-/// one's.
+/// Also that a run that was replaced says nothing more of them, nor does its exit, however late, take the next one's.
 #[tokio::test]
 async fn a_chats_tool_servers_are_what_its_current_run_says_and_go_with_it() {
     let dir = tempfile::tempdir().unwrap();

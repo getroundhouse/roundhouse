@@ -1,7 +1,3 @@
-//! Reading workspaces' pull requests from GitHub, many at once as one token: first which pull requests each branch on
-//! GitHub has, in one query for every workspace, then the one that's each workspace's, together with those its waits
-//! watch, with the reader that reads their checks and stacks and confirms nothing moved while they were read.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,37 +20,27 @@ use crate::hub::pull_requests::unseen::OwnUnread;
 use crate::jobs;
 use github::{Headed, HeadsAsk, HeadsUnread, PullRequestsAsk, RateLimit, Unread};
 
-/// How long a read waits for a worker that's running already to say how many files are uncommitted, which it reads
-/// without asking GitHub anything.
 const STATUS_WITHIN: Duration = Duration::from_secs(10);
 
-/// What reading workspaces' pull requests found, and what GitHub last said of its limit for the token.
 pub(in crate::hub::pull_requests) struct OwnRead {
     pub(in crate::hub::pull_requests) found: Vec<(WorkspaceId, WorkspaceRead)>,
     pub(in crate::hub::pull_requests) rate_limit: Option<RateLimit>,
 }
 
-/// One workspace's read, once GitHub has said which pull request is its own.
 struct Reading {
     workspace: Workspace,
-    /// The branch its worktree has checked out, as its branches said as the read was planned.
     checked_out: Option<Branch>,
-    /// How many files were uncommitted as its pull request was last read, and that pull request's address, for one
-    /// whose worker doesn't say now.
     known_uncommitted: Option<(String, u32)>,
     /// What its own comes to, when that's known without reading it, as for a branch with none.
     settled: Option<Result<Found, OwnUnread>>,
-    /// The repository its own merges into, and the branch it was found on, when it's read.
     own: Option<(GithubRepositoryName, BranchName)>,
     scopes: Vec<Scope>,
     waits: Vec<WaitsRead>,
 }
 
 impl Hub {
-    /// Reads the pull requests of each of `asking`'s workspaces as `token`, together, each to its own answer, so one
-    /// that can't be read holds up no other, for `asked`, leaving what it leaves of GitHub's limit. For one someone
-    /// asked for, asks the worker of each that's running already how many files are uncommitted, and keeps what was
-    /// known for the rest, so a read never starts or keeps a worker.
+    /// Each workspace to its own answer, so one that can't be read holds up no other. Only workers running already are
+    /// asked how many files are uncommitted, so a read never starts or keeps a worker.
     pub(in crate::hub::pull_requests) async fn read_own(
         self: &Arc<Self>,
         token: &GithubToken,
@@ -99,8 +85,6 @@ impl Hub {
         OwnRead { found, rate_limit }
     }
 
-    /// How many files are uncommitted in the worktree of each of `readings` whose own pull request is read and whose
-    /// worker is running already, as it says.
     async fn uncommitted(&self, readings: &[Reading]) -> HashMap<WorkspaceId, u32> {
         let mut counted = HashMap::new();
         for workspace in readings.iter().filter(|reading| reading.own.is_some()).map(|reading| &reading.workspace) {
@@ -111,7 +95,6 @@ impl Hub {
         counted
     }
 
-    /// How many files are uncommitted in `workspace`'s worktree, if its worker is running already and says.
     pub(in crate::hub::pull_requests) async fn uncommitted_in(&self, workspace: &Workspace) -> Option<u32> {
         let running = self.workers.lock().get(&workspace.id).filter(|link| link.is_open()).cloned();
         let (link, path) = (running?, workspace.path.clone()?);
@@ -121,7 +104,6 @@ impl Hub {
     }
 }
 
-/// The branch on GitHub whose pull requests `plan` asks after, if it asks.
 fn heads_of(plan: &Plan) -> Option<&HeadsAsk> {
     match &plan.own {
         Wanted::Heads { ask, .. } => Some(ask),
@@ -129,10 +111,7 @@ fn heads_of(plan: &Plan) -> Option<&HeadsAsk> {
     }
 }
 
-/// What reading `plan` asks of GitHub once `headed`, the answers to every plan's branch in turn, has said which pull
-/// request is its own: that one, read where it merges into, which for a clone of a fork is the repository it was
-/// forked from, together with what its waits watch. `known_uncommitted` is how many files were uncommitted as the
-/// pull request the workspace had was last read, and its address.
+/// Its own is read where it merges into, which for a clone of a fork is the repository it was forked from.
 fn reading(
     plan: Plan,
     known_uncommitted: Option<(String, u32)>,
@@ -168,8 +147,6 @@ fn reading(
 }
 
 impl Reading {
-    /// What it found, from `answers`, the answers to every reading's asks in turn, and `uncommitted`, how many files
-    /// each worktree whose worker said has uncommitted.
     fn answered(
         &mut self,
         answers: &mut impl Iterator<Item = Result<PullRequestsSnapshot, Unread>>,
@@ -189,8 +166,6 @@ impl Reading {
         WorkspaceRead { own: own.unwrap_or_else(|| Err(couldnt_read().into())), waits }
     }
 
-    /// The workspace's own pull request, `number` of `into`, found on `on`, as `answer` has it, with how its worktree
-    /// stands against it.
     fn own_found(
         &self,
         answer: &Result<PullRequestsSnapshot, Unread>,

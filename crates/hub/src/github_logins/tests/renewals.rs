@@ -1,5 +1,4 @@
-//! Which sign-ins a check finds due, and what renewing one comes to, as GitHub answered, under the logins' lock. When,
-//! by the wall clock, is tested with the hub's check, in `crate::hub`.
+//! When, by the wall clock, is tested with the hub's check, in `crate::hub`.
 
 use std::time::Duration;
 
@@ -11,16 +10,14 @@ use github::{GithubRefreshToken, Granted, Renewal};
 
 const HOUR: i64 = 60 * 60 * 1000;
 
-/// When the token of each sign-in here ends, by the hub's clock, which a check within the hour before finds due.
+/// A check within the hour before finds it due.
 const ENDS: i64 = 10 * HOUR;
 
-/// Each renewal a check at `now_ms` finds due, by account and what renews its token.
 fn due_at(logins: &GithubLogins, now_ms: i64) -> Vec<(String, String)> {
     let due = logins.check(now_ms).unwrap().due;
     due.iter().map(|due| (due.account.to_string(), due.refresh.as_str().to_string())).collect()
 }
 
-/// The one renewal a check at `now_ms` finds due.
 fn only_due(logins: &GithubLogins, now_ms: i64) -> Due {
     let mut due = logins.check(now_ms).unwrap().due;
     assert_eq!(due.len(), 1, "{due:?}");
@@ -38,7 +35,6 @@ fn refused() -> Renewal {
     Renewal::Refused("GitHub said bad_refresh_token: Made up.".to_string())
 }
 
-/// The file of the login the account `id` holds, and what it holds, as the logins read it.
 fn held(logins: &GithubLogins, store: &Store, id: &str) -> (LoginFile, Stored<GithubLogin>) {
     let file = store.github_login_file(&id.into()).unwrap().unwrap();
     let held = logins.files.lock().read(&file).unwrap();

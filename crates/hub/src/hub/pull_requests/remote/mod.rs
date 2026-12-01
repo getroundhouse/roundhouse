@@ -1,5 +1,4 @@
-//! The pull requests agents ask for and waits watch, which the hub reads from GitHub itself, as whoever the default
-//! says. Overlapping waits of a workspace share an ask, and are read with the workspace's own pull request.
+//! The pull requests agents ask for and waits watch, read by the hub itself as whoever the default says.
 
 use super::{Asked, Hub, ReadsHeld};
 use protocol::client::{ApiError, ErrorCode};

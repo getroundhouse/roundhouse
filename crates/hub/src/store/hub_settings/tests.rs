@@ -31,7 +31,6 @@ fn a_hub_keeps_its_machine_awake_until_someone_chooses_otherwise_and_then_rememb
     assert_eq!(crate::store::Store::open(&path, &backups).unwrap().hub_settings().unwrap(), off);
 }
 
-/// The same again says nothing new either, as `same_again` has it of every record.
 #[test]
 fn a_change_that_names_no_setting_says_nothing_new() {
     let dir = tempfile::tempdir().unwrap();
@@ -59,9 +58,8 @@ fn a_hub_asks_the_person_about_a_tool_until_someone_chooses_otherwise_and_then_r
     assert_eq!(crate::store::Store::open(&path, &backups).unwrap().hub_settings().unwrap(), on);
 }
 
-/// A hub from before it recorded the providers whose machines Roundhouse leaves GitHub to has none on its settings, so
-/// every client takes every provider as set up, as that hub's were, until the hub that starts records them, the ones
-/// left in order of name, and the ones set up in the order given. Recording the same again moves nothing.
+/// A hub from before it recorded them has none, so every client takes every provider as set up until the hub that
+/// starts records them.
 #[test]
 fn the_providers_left_to_their_machines_and_set_up_are_on_the_settings_once_recorded() {
     let dir = tempfile::tempdir().unwrap();

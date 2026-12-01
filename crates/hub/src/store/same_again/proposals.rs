@@ -1,6 +1,3 @@
-//! The rule's rows for a chat's proposals: made again and revised again by the same ask, answered again by the same
-//! request, and withdrawn again.
-
 use protocol::fixtures;
 use protocol::model::{Choice, ClientRequestId, OptionPlace, Proposal, Response, Rev, RevisionNumber, Withdrawal};
 use protocol::prompt::Prompt;

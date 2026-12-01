@@ -21,7 +21,6 @@ use std::sync::Arc;
 use tokio::sync::oneshot;
 use tracing::warn;
 
-/// The sessions the hub has in memory, and the ones it has deleted since it started.
 #[derive(Default)]
 pub(in super::super) struct Sessions {
     pub(in super::super) live: HashMap<SessionId, Arc<LiveSession>>,
@@ -30,8 +29,7 @@ pub(in super::super) struct Sessions {
 }
 
 impl Sessions {
-    /// The one in memory, or else the one `start` makes from a copy just read from the store, unless the session has
-    /// been deleted since.
+    /// Unless the session has been deleted since.
     pub(in super::super) fn keep(
         &mut self,
         id: &SessionId,
@@ -43,7 +41,6 @@ impl Sessions {
         Ok(self.live.entry(id.clone()).or_insert_with(start).clone())
     }
 
-    /// Lets go of a session that's been deleted, and gives back what was in memory of it, if anything was.
     pub(super) fn forget(&mut self, id: &SessionId) -> Option<Arc<LiveSession>> {
         self.deleted.insert(id.clone());
         self.live.remove(id)
@@ -76,7 +73,6 @@ impl Hub {
         .await
     }
 
-    /// Every prompt in the session, as a line each. A session that isn't there is refused, as a read is.
     pub(crate) async fn session_prompt_list(&self, id: SessionId) -> Result<Vec<PromptLine>, ApiError> {
         self.blocking(move |store| {
             store.get_session(&id)?;
@@ -85,8 +81,6 @@ impl Hub {
         .await
     }
 
-    /// Every compaction of the agent's own conversation that compacted, as a line each. A session that isn't there is
-    /// refused, as a read is.
     pub(crate) async fn session_compaction_list(&self, id: SessionId) -> Result<Vec<CompactionLine>, ApiError> {
         self.blocking(move |store| {
             store.get_session(&id)?;
@@ -95,8 +89,6 @@ impl Hub {
         .await
     }
 
-    /// Which of the agent's own events, or the subagent `subagent`'s, hold `query`. A session that isn't there is
-    /// refused, as a read is, and so is a query with nothing to look for or too much.
     pub(crate) async fn session_find(
         &self,
         id: SessionId,
@@ -112,8 +104,6 @@ impl Hub {
         .await
     }
 
-    /// The subagent `named` names in the session `id`, as [`Store::recorded_subagent`] finds it, if there's a record
-    /// of it.
     pub(crate) async fn recorded_subagent(
         &self,
         id: SessionId,
@@ -134,8 +124,6 @@ impl Hub {
         self.blocking(move |store| store.read_events(&id, from_seq, limit, ReadLimit::BYTES, false)).await
     }
 
-    /// Reads the agent's own events, or the subagent `subagent`'s, by place, as [`Hub::session_read`] reads every event
-    /// by `seq`.
     pub(crate) async fn session_read_places(
         &self,
         id: SessionId,
@@ -156,7 +144,7 @@ impl Hub {
         .await
     }
 
-    /// Reads by place for a subscriber, as [`Hub::read_page`] does by `seq`, never past `through`.
+    /// Never past `through`.
     pub(crate) async fn read_places_page(
         &self,
         id: SessionId,
@@ -172,9 +160,7 @@ impl Hub {
         .await
     }
 
-    /// The session's subagents, oldest first, with the revision they're as of.
-    /// The records of session `id`, with every observation of its level, read under the lock a change to one takes, so
-    /// the list's revision takes in none it lacks.
+    /// Read under the lock a change to one takes, so the list's revision takes in none it lacks.
     pub(crate) async fn session_records(&self, id: SessionId) -> Result<SessionRecords, ApiError> {
         let level = Level::Session { id: id.clone() };
         let list = self.blocking(move |store| {
@@ -223,9 +209,8 @@ impl Hub {
         session.configure(change).await
     }
 
-    /// A chat nothing has been sent in has nothing to go back to, so closing it deletes it, along with any files added
-    /// to it, which no prompt carried. The reply is then the session as it was, and the feed says it's gone. It's
-    /// deleted before anything else, so nothing of it is brought into memory only to be let go.
+    /// A chat nothing has been sent in has nothing to go back to, so closing it deletes it, before anything else, so
+    /// nothing of it is brought into memory only to be let go.
     pub(crate) async fn session_close(self: &Arc<Self>, id: SessionId) -> Result<Session, ApiError> {
         let owned = id.clone();
         let Some((was, rev)) = self.blocking(move |store| store.delete_unused_session(&owned)).await? else {
@@ -250,7 +235,6 @@ impl Hub {
         self.live_session(&id).await?.reopen().await
     }
 
-    /// Turns conversation mode on in the chat `id`, with the conversation on `device`, or moves it there.
     pub(crate) async fn session_conversation_start(
         self: &Arc<Self>,
         id: SessionId,
@@ -291,7 +275,7 @@ impl Hub {
         self.change_session(move |store| store.mark_unread(&id)).await
     }
 
-    /// Keeps `draft` in the session's composer, unless what's there was typed after it, as `SessionDraft` says.
+    /// Unless what's there was typed after it.
     pub(crate) async fn session_draft(
         &self,
         id: SessionId,
@@ -309,10 +293,8 @@ impl Hub {
         self.change_session(move |store| store.set_decision_draft(&id, draft.as_ref())).await
     }
 
-    /// Changes something kept on a session that its agent doesn't need to hear of, such as how far it's read. Only
-    /// the store's lock orders this against an agent's events, so this can announce its copy after one of theirs that's
-    /// newer, which the feed then leaves out, as `Feed::send` says. Nothing is announced when nothing changed, since the
-    /// revision didn't move.
+    /// Only the store's lock orders this against an agent's events, so this can announce its copy after a newer one of
+    /// theirs, which the feed then leaves out.
     pub(super) async fn change_session(
         &self,
         change: impl FnOnce(&Store) -> Result<Reading, StoreError> + Send + 'static,

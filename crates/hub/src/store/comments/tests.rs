@@ -11,7 +11,6 @@ fn writing(text: &str) -> CommentDraft {
     CommentDraft { path: "src/lib.rs".into(), side: DiffSide::New, line: 12, editing: None, text: text.to_string() }
 }
 
-/// A comment saved from `from`, as a client saves the box.
 fn saved(from: &CommentDraft) -> DiffComment {
     DiffComment {
         id: "c1".into(),
@@ -29,8 +28,7 @@ fn being_written(store: &Store) -> Option<CommentDraft> {
     store.get_workspace(&workspace()).unwrap().comment_draft
 }
 
-/// The hub lets go of it in the same commit, so a client never sees the comment saved with the box still open, and
-/// one that stops between saving and clearing doesn't bring it back to be saved twice.
+/// In the same commit, so one that stops between saving and clearing doesn't bring it back to be saved twice.
 #[test]
 fn saving_a_comment_takes_the_one_being_written_with_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -47,7 +45,6 @@ fn saving_a_comment_takes_the_one_being_written_with_it() {
     assert!(comment.rev <= told.rev, "both are in one commit");
 }
 
-/// What's typed since the save was sent, or a comment written elsewhere, isn't what's being saved, so it isn't lost.
 #[test]
 fn a_comment_being_written_that_isnt_the_one_saved_stays() {
     let dir = tempfile::tempdir().unwrap();
@@ -92,7 +89,7 @@ fn saving_a_change_to_a_comment_takes_the_one_being_written_with_it_if_it_says_w
     assert_eq!(being_written(&store), None);
 }
 
-/// Saving it would fail with the comment gone, so what's typed in it becomes a new comment on the same line.
+/// Saving it would fail with the comment gone.
 #[test]
 fn deleting_the_comment_being_changed_leaves_what_was_typed_as_a_new_one() {
     let dir = tempfile::tempdir().unwrap();

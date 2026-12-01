@@ -22,8 +22,7 @@ fn open(at: &[(u64, &str)]) -> Vec<OpenApproval> {
     at.iter().map(|&(seq, id)| OpenApproval { seq: Seq::new(seq), approval_id: ApprovalId::from(id) }).collect()
 }
 
-/// In the same commit as the event, so a client reading the record after it can't see an older answer. A list the hub
-/// can't read fails the chat's row, rather than say nothing waits.
+/// In the same commit as the event. A list the hub can't read fails the chat's row, rather than say nothing waits.
 #[test]
 fn an_approval_is_open_on_the_record_from_its_request_until_its_resolved() {
     let dir = tempfile::tempdir().unwrap();

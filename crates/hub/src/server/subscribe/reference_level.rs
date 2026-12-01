@@ -1,5 +1,3 @@
-//! A subscription at the level of an issue or a pull request, as a chip draws it: what GitHub says of it.
-
 use std::sync::Arc;
 
 use protocol::client::ApiError;
@@ -12,8 +10,7 @@ use super::starting::Feeding;
 use crate::hub::Hub;
 use crate::server::{Closer, Outgoing};
 
-/// What feeds a subscription that follows `reference`: its observations, listed first and then each change. Refused
-/// only where the hub's revision can't be read, as its observations are listed.
+/// Refused only where the hub's revision can't be read.
 pub(super) async fn feeding(
     hub: &Arc<Hub>,
     reference: ReferenceAsk,
@@ -35,7 +32,6 @@ pub(super) async fn feeding(
     }))
 }
 
-/// Every observation of `reference`'s level, as a chip that follows it draws them.
 async fn listed(hub: &Hub, reference: &ReferenceAsk) -> Result<ReferenceObservations, ApiError> {
     let (observations, rev) = hub.observations_at(&Level::Reference { reference: reference.clone() }).await?;
     Ok(ReferenceObservations { reference: reference.clone(), observations, rev })

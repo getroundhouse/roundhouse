@@ -4,16 +4,14 @@ use protocol::model::{AskKey, ChildStatus, ChildWorktree, ChildWorktreeId, MadeB
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 columns! {
-    /// The columns every read of a child worktree's row takes, as [`child_from_row`] reads them.
     struct ChildColumns {
         id, workspace_id, path, branch, session_id, made_by, created_at_ms, state, removed_at_ms, rev,
     }
 }
 
-/// How `state` spells a record that isn't removed.
 const THERE: &str = "state != 'removed'";
 
-/// The record a session's ask made, by its key, which is unique within the session.
+/// By its key, which is unique within the session.
 const BY_ASK: &str = "WHERE session_id = ? AND ask_key = ?";
 
 fn child_from_row(row: &Row<'_>) -> rusqlite::Result<ChildWorktree> {
@@ -39,7 +37,7 @@ fn child_from_row(row: &Row<'_>) -> rusqlite::Result<ChildWorktree> {
     })
 }
 
-/// The record as `conn` reads it, such as the writer inside a change, so its revision is that change's.
+/// As `conn` reads it, so inside a change its revision is that change's.
 fn child_on(conn: &Connection, id: &ChildWorktreeId) -> Result<ChildWorktree, StoreError> {
     conn.query_row(
         &format!("SELECT {} FROM child_worktrees WHERE id = ?", ChildColumns::LIST),
@@ -51,9 +49,8 @@ fn child_on(conn: &Connection, id: &ChildWorktreeId) -> Result<ChildWorktree, St
 }
 
 impl Store {
-    /// Records `child` as being made, before its worker is asked for it, unless its session's ask with `key` made one
-    /// already, which it returns instead. `None` if another of the workspace's worktrees that isn't removed has its
-    /// path.
+    /// Before its worker is asked for it, unless the session's ask with `key` made one already, which it returns
+    /// instead. `None` if another of the workspace's worktrees that isn't removed has its path.
     pub fn insert_child(&self, child: &ChildWorktree, key: &AskKey) -> Result<Option<Made<ChildWorktree>>, StoreError> {
         let conn = lock(&self.writer);
         let select = format!("SELECT {} FROM child_worktrees {BY_ASK}", ChildColumns::LIST);
@@ -83,15 +80,13 @@ impl Store {
         child_on(&conn, &child.id).map(|made| Some(Made::New(made)))
     }
 
-    /// The record the session's ask with `key` made, if it made one.
     pub fn child_for_ask(&self, session_id: &SessionId, key: &AskKey) -> Result<Option<ChildWorktree>, StoreError> {
         let select = format!("SELECT {} FROM child_worktrees {BY_ASK}", ChildColumns::LIST);
         let asked = params![session_id.as_str(), key.as_str()];
         Ok(lock(&self.reader).query_row(&select, asked, child_from_row).optional()?)
     }
 
-    /// Records one being made as there. `None` if it isn't being made, as when it was removed meanwhile, which then
-    /// stays removed.
+    /// `None` if it isn't being made, as when it was removed meanwhile, which then stays removed.
     pub fn child_ready(&self, id: &ChildWorktreeId) -> Result<Option<ChildWorktree>, StoreError> {
         let conn = lock(&self.writer);
         let made = conn
@@ -99,13 +94,13 @@ impl Store {
         (made > 0).then(|| child_on(&conn, id)).transpose()
     }
 
-    /// Forgets one being made that its worker didn't make, so its path is free for the next name.
+    /// So its path is free for the next name.
     pub fn discard_child(&self, id: &ChildWorktreeId) -> Result<(), StoreError> {
         lock(&self.writer).execute("DELETE FROM child_worktrees WHERE id = ? AND state = 'creating'", [id.as_str()])?;
         Ok(())
     }
 
-    /// Records it removed, keeping the record, with its branch.
+    /// Keeping the record, with its branch.
     pub fn child_removed(&self, id: &ChildWorktreeId) -> Result<ChildWorktree, StoreError> {
         let conn = lock(&self.writer);
         conn.execute(
@@ -115,12 +110,12 @@ impl Store {
         child_on(&conn, id)
     }
 
-    /// The workspace's other worktrees that are there or being made, oldest first.
+    /// Oldest first.
     pub fn children_of(&self, workspace_id: &WorkspaceId) -> Result<Vec<ChildWorktree>, StoreError> {
         self.children_where(workspace_id, THERE)
     }
 
-    /// Every one the workspace has had, those removed too, oldest first.
+    /// Those removed too, oldest first.
     pub fn every_child_of(&self, workspace_id: &WorkspaceId) -> Result<Vec<ChildWorktree>, StoreError> {
         self.children_where(workspace_id, "1")
     }
@@ -141,7 +136,7 @@ impl Store {
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }
 
-    /// The one of the workspace's other worktrees at `path` that's there or being made.
+    /// That's there or being made.
     pub fn child_at(&self, workspace_id: &WorkspaceId, path: &str) -> Result<Option<ChildWorktree>, StoreError> {
         let select = format!(
             "SELECT {} FROM child_worktrees WHERE workspace_id = ? AND path = ? AND {THERE}",

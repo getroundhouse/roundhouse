@@ -11,8 +11,7 @@ use crate::hub::tests::{hub_in, hub_in_again};
 use crate::store::columns::OneValue;
 use crate::store::tests::another_workspace;
 
-/// A hub that starts again lists each observation as of its last read, under a revision newer than any the hub before
-/// gave, so a client of that hub takes it, and nothing loaded is current, since nothing keeps it up to date yet.
+/// Also that nothing loaded is current, since nothing keeps it up to date yet.
 #[tokio::test]
 async fn an_observation_is_kept_across_a_restart_as_of_its_last_read_under_a_newer_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -32,9 +31,7 @@ async fn an_observation_is_kept_across_a_restart_as_of_its_last_read_under_a_new
     assert!(rev >= observation.rev());
 }
 
-/// A read that finds what the file keeps writes only when it was read, and not what it says again, which for a
-/// workspace's changed files can be large. What the file keeps is changed behind the store's back here, so a hub that
-/// starts again shows which was written.
+/// What the file keeps is changed behind the store's back, so a hub that starts again shows which was written.
 #[tokio::test]
 async fn a_read_that_finds_the_same_writes_only_when_it_was_read() {
     let dir = tempfile::tempdir().unwrap();
@@ -55,9 +52,7 @@ async fn a_read_that_finds_the_same_writes_only_when_it_was_read() {
     assert_eq!(kept, Observation::WorkspaceChanges { workspace_id: "w".into(), changes: read_then, rev: kept.rev() });
 }
 
-/// A hub that starts on a file whose version for one kind isn't its own, as a build that changed that kind's form
-/// left it, empties that kind alone, and keeps the others, GitHub's included, each under a version of its own. One
-/// whose table of versions is of another form empties the observations, and keeps GitHub's.
+/// Also that a table of versions of another form empties the observations and keeps GitHub's.
 #[tokio::test]
 async fn a_kind_of_another_form_is_emptied_and_the_others_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -97,7 +92,6 @@ async fn a_kind_of_another_form_is_emptied_and_the_others_kept() {
     assert_eq!(made, WorkspaceLines::FORM.version, "made again");
 }
 
-/// Keeps a summary of a pull request in `hub`'s cache of GitHub, as a read of it does, and returns which it is.
 fn read_a_pull_request(hub: &Hub) -> Item {
     let read = protocol::fixtures::pull_request(7);
     let summary = PullRequest { history: None, stack: None, checks: None, ..read };
@@ -106,9 +100,7 @@ fn read_a_pull_request(hub: &Hub) -> Item {
     item
 }
 
-/// Each kind's table is emptied only when its own version isn't this build's, or it can't be made, as where something
-/// else has its name, and one of a kind this build doesn't know, as a newer build left it, is left as it is, for
-/// whichever kinds there are.
+/// Also that one whose name something else has is emptied, and one of a kind this build doesn't know is left.
 #[test]
 fn each_kind_s_table_is_emptied_only_when_its_own_version_changes_or_it_can_t_be_made() {
     let dir = tempfile::tempdir().unwrap();
@@ -137,20 +129,15 @@ fn each_kind_s_table_is_emptied_only_when_its_own_version_changes_or_it_can_t_be
     assert_eq!((rows(&conn, "a"), rows(&conn, "b")), (1, 0), "b made again in place of what had its name");
 }
 
-/// Keeps an observation in `table`.
 fn keep_one(conn: &Connection, table: &str) {
     conn.execute(&format!(r#"INSERT INTO observed_{table} (of, said, read_at_ms) VALUES ('"x"', '1', 1)"#), [])
         .unwrap();
 }
 
-/// How many observations `table` keeps.
 fn rows(conn: &Connection, table: &str) -> i64 {
     conn.query_row(&format!("SELECT count(*) FROM observed_{table}"), [], OneValue::read).unwrap()
 }
 
-/// A hub that starts again forgets what the file keeps of a workspace its database doesn't have, from the file too, as
-/// a hub that stopped between removing the workspace and forgetting its observations leaves it, or a file that refused
-/// the removal, so no client is listed it.
 #[tokio::test]
 async fn a_hub_that_starts_again_forgets_the_observations_of_a_workspace_that_s_gone() {
     let dir = tempfile::tempdir().unwrap();

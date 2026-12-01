@@ -1,5 +1,3 @@
-//! The client side of the hub: connections, requests and subscriptions.
-
 mod in_order;
 mod pump;
 mod subscribe;

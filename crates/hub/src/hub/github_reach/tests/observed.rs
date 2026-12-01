@@ -1,7 +1,3 @@
-//! Whether the default can push to a repository, which the hub keeps as an observation: across a restart, from a
-//! database from before, in a form from before in the cache file, as the checks start with nothing known, and
-//! forgotten with the repository.
-
 use protocol::model::{Observation, Observed, Reach, RepoUrl};
 use protocol::worker::{RepoUrlReply, WorkerRequest, WorkerResponse};
 use rusqlite::Connection;
@@ -18,7 +14,7 @@ use crate::store::older::store_from_before;
 use crate::worker_link::WorkerLink;
 use github::{Answer, Repositories, Script, StandIn};
 
-/// GitHub, refusing every push to `cli/cli`, which it has as `R_cli`.
+/// Refuses every push to `cli/cli`, which it has as `R_cli`.
 async fn refusing() -> StandIn {
     let refused = Answer::git_says(403, "Permission to cli/cli.git denied.");
     let repositories = Repositories::default();
@@ -28,13 +24,11 @@ async fn refusing() -> StandIn {
     StandIn::with(script).await
 }
 
-/// What GitHub says of a push to `cli/cli` as ada.
 fn refused() -> Reach {
     let reason = "Permission to cli/cli.git denied.".into();
     Reach::Refused { repository: CLI, username: "ada".into(), reason, installation: None }
 }
 
-/// What `hub` lists of `repo`'s reach.
 async fn listed(hub: &Hub, repo: &str) -> Option<Observed<Reach>> {
     let records = hub.records_list().await.unwrap();
     records.observations.into_iter().find_map(|observation| {
@@ -47,14 +41,11 @@ fn cli() -> RepoUrl {
     RepoUrl::try_from("https://github.com/cli/cli.git".to_string()).unwrap()
 }
 
-/// Has the hub's repository, `r`, fetch from `cli/cli`, as a worker read it, linked to it, as the hub links it once
-/// GitHub says which repository that is.
 fn on_cli(hub: &Hub) {
     hub.store.read_repo_url(&"r".into(), "/repo", Some(&cli())).unwrap();
     linked_on_github(hub, &cli());
 }
 
-/// A hub that starts again has each repository's reach as of GitHub's answer, until it's checked again.
 #[tokio::test]
 async fn a_reach_is_kept_across_a_restart_as_of_githubs_answer() {
     let github = refusing().await;
@@ -78,8 +69,6 @@ async fn a_reach_is_kept_across_a_restart_as_of_githubs_answer() {
     assert_eq!(answered.observed, Observed::Current { value: refused() }, "it was this run's as it was answered");
 }
 
-/// A database from before reach left it opens with its table gone, the repository as it was, and its reach not known,
-/// so none is listed, and the first check as the hub starts reads it, once the repository is linked.
 #[tokio::test]
 async fn a_repository_from_before_opens_with_its_reach_not_known_until_the_first_check() {
     let dir = tempfile::tempdir().unwrap();
@@ -114,10 +103,7 @@ async fn a_repository_from_before_opens_with_its_reach_not_known_until_the_first
     assert_eq!(checked.reach(), refused());
 }
 
-/// A repository whose address is still to be read, as one just added, or added again, with no reach known, as on the
-/// first start after reach left the database, can't be told which repository on GitHub it is, so the checks have a
-/// worker on the hub's machine read its address as they start, and check it once the hub has linked it by that
-/// address, rather than once a worker next links.
+/// The checks have a worker on the hub's machine read the address as they start, rather than once a worker next links.
 #[tokio::test]
 async fn as_the_checks_start_a_repository_whose_reach_and_address_arent_known_has_its_address_read_and_is_checked() {
     let github = refusing().await;
@@ -140,7 +126,6 @@ async fn as_the_checks_start_a_repository_whose_reach_and_address_arent_known_ha
     assert_eq!(checked.reach(), refused());
 }
 
-/// A repository's reach goes with it: a hub that starts on a database without the repository keeps none of it.
 #[tokio::test]
 async fn a_reach_is_forgotten_with_its_repository() {
     let dir = tempfile::tempdir().unwrap();
@@ -162,9 +147,6 @@ async fn a_reach_is_forgotten_with_its_repository() {
     assert!(!again.observations.keeps::<RepositoryReach>(&"gone".into()));
 }
 
-/// A reach that says each machine's own login is the default, or that pushes went round the default, as hubs from before
-/// Settings' Providers said, reads as one from a newer hub, which says nothing, where the cache file holds it, until the
-/// next check.
 #[tokio::test]
 async fn a_reach_of_the_machines_own_login_from_a_cache_file_reads_as_unknown() {
     for said in [

@@ -1,5 +1,3 @@
-//! The repository source and worker environment settled when a workspace is created.
-
 use protocol::model::WorkspaceId;
 use protocol::provider::WorkerEnvironment;
 use protocol::worker::RepoSource;
@@ -7,9 +5,8 @@ use rusqlite::OptionalExtension;
 
 use super::super::{At, Column, Columns, Store, StoreError, columns, json_at, lock};
 
-/// The repository source and worker environment settled when a workspace is created. Stored on the workspace row so
-/// later operations (launches, terminals, setup, archiving, restoring, child worktrees) never query the provider's
-/// adapter or flip between a checkout and a clone if the repository or adapter changes.
+/// Settled when a workspace is created, so later operations never ask the provider's adapter again or flip between a
+/// checkout and a clone if the repository or adapter changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkspacePlacement {
     pub source: RepoSource,
@@ -17,14 +14,12 @@ pub struct WorkspacePlacement {
 }
 
 impl WorkspacePlacement {
-    /// A workspace made from a local checkout at `path` on the hub's machine.
     pub fn local_checkout(path: impl Into<String>) -> Self {
         Self { source: RepoSource::Checkout { path: path.into() }, environment: WorkerEnvironment::HUB_MACHINE }
     }
 }
 
 impl Store {
-    /// The repository source and worker environment settled when workspace `id` was created.
     pub fn workspace_placement(&self, id: &WorkspaceId) -> Result<WorkspacePlacement, StoreError> {
         columns! {
             struct PlacementColumns { repo_source, worker_environment }

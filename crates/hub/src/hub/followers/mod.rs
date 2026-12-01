@@ -1,6 +1,4 @@
-//! Who follows what: every subscription of every connection, by what it follows. It's the hub's one signal for what to
-//! keep current, whichever request a subscription came by, as "What the hub keeps current" in
-//! `docs/principles/serving.md` says.
+//! Who follows what, the hub's one signal for what to keep current, whichever request a subscription came by.
 
 mod followed;
 mod list;

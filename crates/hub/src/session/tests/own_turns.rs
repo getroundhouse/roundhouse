@@ -1,5 +1,3 @@
-//! A turn the agent started by itself, which the hub records with what it keeps of each wait the agent heard had ended.
-
 use super::super::Item;
 use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker};
 use protocol::capability::turns::OwnTurn;
@@ -11,9 +9,8 @@ fn ended(id: &str, kind: TaskKind, call: &str) -> EndedTask {
     EndedTask { task, outcome: TaskOutcome::Finished, wait: None }
 }
 
-/// The agent heard only the tool's answer, so a wait it names by its call carries what the hub keeps of it, which is
-/// what it watched and how it ended. Any other kind of task, and a wait the hub has no record of, carry none, whatever
-/// the agent said.
+/// The agent heard only the tool's answer, so a wait it names by its call carries what the hub keeps of it. Any other
+/// kind of task, and a wait the hub has no record of, carry none.
 #[tokio::test]
 async fn a_turn_the_agent_started_by_itself_carries_the_hubs_record_of_each_wait_that_ended() {
     let dir = tempfile::tempdir().unwrap();

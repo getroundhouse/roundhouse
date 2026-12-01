@@ -1,6 +1,3 @@
-//! Each subagent's record, changed in the transaction that records the event that changes it, as `protocol`'s
-//! `Subagent::note` says.
-
 #[cfg(test)]
 use super::Store;
 #[cfg(test)]

@@ -1,7 +1,4 @@
-//! Looking for where an app of your own is installed, connecting each installation with a token made from the app's
-//! key, and making each installation's token again before its last ends. GitHub is asked between turns at the logins'
-//! lock, never under it. What it answers is the `github` crate's to read, and what's kept of it, and in what order, is
-//! `crate::github_logins`'s.
+//! GitHub is asked between turns at the logins' lock, never under it.
 
 use std::sync::Arc;
 
@@ -16,14 +13,8 @@ use crate::store::{StoreError, now_ms};
 use github::{GithubAppKey, Installation, Minted};
 
 impl Hub {
-    /// Looks for where the app `id` is installed, and connects each installation [`GithubLogins::installations_found`]
-    /// says to, as `by_person` asked or as the hub does by itself, telling every client of each record that changed,
-    /// and answers with the app's record. GitHub is asked first what it says of the app, as [`Hub::read_app`] says,
-    /// then for the app's bot, until it has said, then for its installations, whose user or organization each is on
-    /// the hub keeps, then for a token for each to connect, each within its time limit. Refused with what GitHub's
-    /// first failure was, which leaves what was connected before it, and when the app's key is gone or can't be read.
-    ///
-    /// [`GithubLogins::installations_found`]: crate::github_logins::GithubLogins::installations_found
+    /// Refused with GitHub's first failure, which leaves what was connected before it, and when the app's key is gone
+    /// or can't be read.
     pub(super) async fn look_at_app(&self, id: GithubAppId, by_person: bool) -> Result<GithubApp, ApiError> {
         let logins = Arc::clone(&self.github_logins);
         let (_, key) = off_thread(move || logins.app_key(id)).await?;
@@ -60,11 +51,9 @@ impl Hub {
         self.app_record(id).await
     }
 
-    /// Asks GitHub, as the app `id`, with its `key`, what it says of the app, its slug, name and owner, and keeps it, at
-    /// once when the hub doesn't know it, as on the first start after it stopped keeping it in its database, and a day
-    /// after it last asked, as it does a GitHub account's user, so an app renamed or moved to another owner on GitHub
-    /// shows as it is. A failure is only said while the hub knows what GitHub said before, which stands, and refuses
-    /// the look while it knows nothing, since it can't tell which installation is on the app's owner, nor its bot.
+    /// Asked at once when the hub doesn't know it, and a day after it last asked, so an app renamed or moved on GitHub
+    /// shows as it is. A failure refuses the look only while the hub knows nothing, since it can't tell which
+    /// installation is on the app's owner, nor its bot.
     async fn read_app(&self, id: GithubAppId, key: &GithubAppKey) -> Result<(), ApiError> {
         let asked_at_ms = now_ms();
         let every = i64::try_from(PROFILE_READ_EVERY.as_millis()).unwrap_or(i64::MAX);
@@ -87,8 +76,6 @@ impl Hub {
         }
     }
 
-    /// The app `id`'s bot, as the hub holds it, or else as GitHub says it, asked as nobody by the app's slug, which it
-    /// keeps. Refused while the hub knows neither, as when GitHub hasn't said what it calls the app.
     async fn app_bot(&self, id: GithubAppId) -> Result<GithubUser, ApiError> {
         if let Some(bot) = self.observations.value_of::<GithubAppBot>(&id) {
             return Ok(bot);
@@ -102,8 +89,6 @@ impl Hub {
         Ok(bot)
     }
 
-    /// Keeps what GitHub calls the user or organization each installation of the app `id` that `found` lists is on, for
-    /// the GitHub account that's that installation, by the number of what it's on, which links the two.
     async fn installations_named(&self, id: GithubAppId, found: &[Installation]) {
         let accounts = match self.blocking(move |store| store.installation_accounts(id)).await {
             Ok(accounts) => accounts,
@@ -125,8 +110,7 @@ impl Hub {
         self.workers_sent_again(id).await;
     }
 
-    /// Works out what workers are sent again, once the hub has kept where an installation of the app `id` is, since what
-    /// they're sent, and the check of reach, say where the default's installation is.
+    /// Since what workers are sent, and the check of reach, say where the default's installation is.
     async fn workers_sent_again(&self, id: GithubAppId) {
         let logins = Arc::clone(&self.github_logins);
         if let Err(e) = off_thread(move || logins.heard_of(now_ms())).await {
@@ -139,17 +123,13 @@ impl Hub {
         }
     }
 
-    /// The app `id`'s record. Refused once it's gone.
     pub(super) async fn app_record(&self, id: GithubAppId) -> Result<GithubApp, ApiError> {
         let found = self.blocking(move |store| store.github_app(id)).await?;
         Ok(found.ok_or_else(|| StoreError::NotFound { kind: "app of your own", id: id.to_string() })?)
     }
 
-    /// Makes `due`'s installation a new token, within GitHub's time limit, and has
-    /// [`GithubLogins::minted`](crate::github_logins::GithubLogins::minted) keep it, or forget the installation's login
-    /// when GitHub has no such installation, telling every client of what that changed. One GitHub doesn't make is
-    /// said in the log and left for the next check, so a default whose token ends meanwhile blocks, saying the next is
-    /// being made.
+    /// One GitHub doesn't make is said in the log and left for the next check, so a default whose token ends meanwhile
+    /// blocks, saying the next is being made.
     pub(in super::super) async fn mint(&self, due: MintDue) {
         let minted = match self.github.installation_token(due.app, &due.key, due.installation).await {
             Ok(minted) => minted,
@@ -179,9 +159,8 @@ impl Hub {
         }
     }
 
-    /// Looks for where the app `id` is installed, as the hub does by itself as it checks its GitHub logins, saying in
-    /// the log what failed, for the next check to try again. *Unconfirmed:* looking at every check, as well as when a
-    /// client asks.
+    /// Says in the log what failed, for the next check to try again. *Unconfirmed:* looking at every check, as well as
+    /// when a client asks.
     pub(in super::super) async fn look_by_itself(&self, id: GithubAppId) {
         if let Err(e) = self.look_at_app(id, false).await {
             warn!(

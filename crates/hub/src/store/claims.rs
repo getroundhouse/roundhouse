@@ -1,4 +1,4 @@
-//! What the run that's running claims, which the session's record holds only while it runs.
+//! The session's record holds what the run that's running claims only while it runs.
 
 use protocol::event::EventBody;
 use protocol::model::{RunCapabilities, RunId, SessionId};
@@ -6,10 +6,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{OneValue, Store, StoreError, lock};
 
-/// For a run's exit, takes its claims off the session's record, which holds those of the run that's running and nothing
-/// once it's gone, so a client offers a chat with no agent its kind's. An exit the hub records with no run is of
-/// whichever ran, as at a start after the agent went with the machine. Returns the run whose claims it took off, which
-/// the session announces. *Unconfirmed.*
+/// So a client offers a chat with no agent its kind's. An exit the hub records with no run is of whichever ran, as at a
+/// start after the agent went with the machine. Returns the run whose claims it took off. *Unconfirmed.*
 pub(super) fn clear_claims(
     conn: &Connection,
     session_id: &SessionId,
@@ -32,8 +30,7 @@ pub(super) fn clear_claims(
     Ok(Some(RunId::new(held.cast_unsigned())))
 }
 
-/// Puts `claims` on the session's record, as those of the run that's running. Returns whether the record didn't hold
-/// them already.
+/// Returns whether the record didn't hold them already.
 pub(super) fn set_claims(
     conn: &Connection,
     session_id: &SessionId,
@@ -47,14 +44,13 @@ pub(super) fn set_claims(
 }
 
 impl Store {
-    /// Puts `claims` on the session's record, for a run that's found running without a start to record them with,
-    /// such as one a hub carries on with. Returns whether the record didn't hold them already.
+    /// For a run found running without a start to record them with, such as one a hub carries on with. Returns whether
+    /// the record didn't hold them already.
     pub fn set_claims(&self, session_id: &SessionId, claims: &RunCapabilities) -> Result<bool, StoreError> {
         set_claims(&lock(&self.writer), session_id, claims)
     }
 
-    /// Takes the claims off the record of every session but `running`'s, whose agents are the only ones running, as
-    /// a hub learns as it starts, since an agent that went while no hub was there left no exit to take them off.
+    /// As a hub learns as it starts, since an agent that went while no hub was there left no exit to take them off.
     pub fn clear_claims_but(&self, running: &[SessionId]) -> Result<(), StoreError> {
         let running = serde_json::to_string(running)?;
         lock(&self.writer).execute(

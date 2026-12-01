@@ -1,5 +1,3 @@
-//! Telling a worker to watch as subscriptions follow its workspace and stop, and what it sends.
-
 use protocol::model::{LineCounts, Observed};
 use protocol::worker::{WatchChanges, WorkerFrame};
 
@@ -11,9 +9,6 @@ use crate::hub::tests::hub_with_worktree;
 use crate::hub::workspace_lines;
 use crate::store::now_ms;
 
-/// A workspace that a subscription follows has its running worker watch its worktree, so the lines and the changed
-/// files it sends are current, both, and once nothing follows it the worker is told to stop, and both are as of then.
-/// The hub then keeps nothing of what it told.
 #[tokio::test]
 async fn a_followed_workspace_s_worker_watches_its_worktree_until_nothing_follows_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -50,8 +45,7 @@ async fn a_followed_workspace_s_worker_watches_its_worktree_until_nothing_follow
     assert_eq!(hub.changes_watches.kept(), 0, "it kept what it told a worker that watches nothing");
 }
 
-/// A worker from before the request refuses it, and has the summary read once instead, as of the read, and isn't
-/// asked again however many follow the workspace, nor once they've all gone and one follows it again.
+/// Also that it isn't asked again, however many follow the workspace, nor once one follows it again.
 #[tokio::test]
 async fn a_worker_from_before_the_watch_has_the_summary_read_once_instead() {
     let dir = tempfile::tempdir().unwrap();
@@ -73,8 +67,6 @@ async fn a_worker_from_before_the_watch_has_the_summary_read_once_instead() {
     assert_eq!((watches(&asked).len(), summed_up(&asked)), (1, 1));
 }
 
-/// The hub doesn't start a worker so that it can watch, as the owner decided, and tells the one it takes on later, as
-/// a prompt's or a diff's starts one, and a replacement too.
 #[tokio::test]
 async fn only_a_worker_something_else_started_is_told_and_each_taken_on_is() {
     let dir = tempfile::tempdir().unwrap();
@@ -94,8 +86,6 @@ async fn only_a_worker_something_else_started_is_told_and_each_taken_on_is() {
     until_watches(&asked_second, 1).await;
 }
 
-/// What a worker that's been replaced still sends is dropped, and so is a summary of another worktree than the
-/// workspace's own.
 #[tokio::test]
 async fn a_summary_from_a_replaced_worker_or_of_another_worktree_is_dropped() {
     let dir = tempfile::tempdir().unwrap();
@@ -113,7 +103,6 @@ async fn a_summary_from_a_replaced_worker_or_of_another_worktree_is_dropped() {
     assert_eq!(value, LineCounts { added: 2, removed: 0 });
 }
 
-/// While its worker watches, a workspace's lines aren't read as a turn ends, since the watch sends what changes.
 #[tokio::test]
 async fn a_watched_workspace_isn_t_read_at_a_turn_s_end() {
     let dir = tempfile::tempdir().unwrap();

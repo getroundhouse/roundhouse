@@ -14,56 +14,46 @@ use protocol::model::{
 use protocol::prompt::{Prompt, PromptFrom};
 use rusqlite::{Connection, OptionalExtension, params};
 
-/// What answering a proposal did.
 pub enum Answering {
     /// It's answered now, and the prompt that tells its agent is queued.
     Kept { proposal: Proposal, queued: Queued },
-    /// The same request answered it before, so nothing changed, and nothing more is queued.
+    /// The same request answered it before, so nothing more is queued.
     Again(Proposal),
-    /// Another request answered it, so it's left as it was.
+    /// Another request answered it.
     Otherwise(Proposal),
-    /// The agent has revised it since the revision answered, so it's left as it was.
+    /// The agent has revised it since the revision answered.
     Revised(Proposal),
-    /// The agent has withdrawn it, so it's left as it was.
+    /// The agent has withdrawn it.
     Withdrawn(Proposal),
-    /// The answer doesn't fit the revision, as [`Proposed::check_response`](protocol::model::Proposed::check_response)
-    /// says, so it's left as it was.
+    /// It doesn't fit the revision, as [`Proposed::check_response`](protocol::model::Proposed::check_response) says.
     Refused(AnswerProblem),
 }
 
-/// The answer the hub keeps for a proposal's revision, from a request, with the prompt that tells its agent: a choice,
-/// or a request for another round.
 pub struct AnswerToKeep<'a> {
-    /// The revision the person answered.
     pub revision: RevisionNumber,
     pub response: &'a Response,
     /// The request that gave it, which the same request sent again is known by.
     pub request: &'a ClientRequestId,
-    /// The ID the hub gave the prompt, which keeps it from queued to recorded.
+    /// The prompt's ID, which keeps it from queued to recorded.
     pub message: ClientMessageId,
-    /// What the prompt says, written from the proposal as the commit that keeps the answer reads it.
+    /// Written from the proposal as the commit that keeps the answer reads it.
     pub told: &'a dyn Fn(&Proposal, &Response) -> Prompt<Attachment>,
 }
 
-/// What revising a proposal did.
 pub enum Revising {
-    /// Wrote the revision, or found the one the same ask wrote before.
+    /// Wrote it, or found the one the same ask wrote before.
     Wrote(Made<Proposal>),
-    /// The agent has withdrawn it, so it's left as it was.
     Withdrawn(Proposal),
 }
 
-/// What withdrawing a proposal did.
 pub enum Withdrawing {
-    /// It's withdrawn now.
     Withdrew(Proposal),
-    /// It was withdrawn already, so it's left as it was.
     Already(Proposal),
-    /// The person has responded to its newest revision in a way that settles it, by choosing, so it's left as it was.
+    /// The person has chosen in its newest revision.
     Settled(Proposal),
 }
 
-/// A revision the agent wrote of a proposal it made, which the store numbers, one past the newest.
+/// The store numbers it, one past the newest.
 pub struct NewRevision {
     pub changed: String,
     pub call: Option<ToolUseId>,
@@ -72,9 +62,8 @@ pub struct NewRevision {
     pub images: Vec<LinkedImage>,
 }
 
-/// Takes back the answer to the revision `revision` of the proposal `id`, on `conn`, as the prompt that would tell its
-/// agent is taken out of the queue in the same commit, so it waits for the person again, and the request that answered
-/// it can answer it afresh.
+/// On `conn`, as the prompt that would tell its agent is taken out of the queue in the same commit, so it waits for the
+/// person again, and the request that answered it can answer it afresh.
 pub(in super::super) fn take_back_answer_on(
     conn: &Connection,
     id: &ProposalId,
@@ -88,7 +77,6 @@ pub(in super::super) fn take_back_answer_on(
 }
 
 impl Store {
-    /// The proposal its session's ask with `key` made, if one did.
     pub fn proposal_asked(&self, session_id: &SessionId, key: &AskKey) -> Result<Option<Proposal>, StoreError> {
         let conn = lock(&self.reader);
         let made = conn
@@ -101,8 +89,7 @@ impl Store {
         made.map(|id| proposal_on(&conn, &id.into())).transpose()
     }
 
-    /// Keeps `proposal`, with its revision, unless its session's ask with `key` made one already, which it returns
-    /// instead.
+    /// Unless its session's ask with `key` made one already, which it returns instead.
     pub fn insert_proposal(&self, proposal: &Proposal, key: &AskKey) -> Result<Made<Proposal>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
@@ -144,13 +131,9 @@ impl Store {
         Ok(Made::New(made))
     }
 
-    /// Keeps the answer to the revision of the proposal `id` that `answer` names, and puts the prompt that tells its
-    /// agent in its chat's queue, written by the hub for that revision, both or neither, so no answer is kept without
-    /// the prompt that tells its agent. Answered already by the same request, nothing changes and nothing more is
-    /// queued, since the first did both. Answered by another, or revised since the revision it names, nothing changes
-    /// either, and the proposal is returned as it is. The answer is checked against the revision in the same commit,
-    /// so one checked against a copy read before isn't kept once that copy's out of date, such as when an answer is
-    /// taken back.
+    /// Puts the prompt that tells its agent in its chat's queue in the same commit, so no answer is kept without it.
+    /// The answer is checked against the revision in that commit too, so one checked against a copy read before isn't
+    /// kept once that copy's out of date, such as when an answer is taken back.
     pub fn answer_proposal(&self, id: &ProposalId, answer: AnswerToKeep<'_>) -> Result<Answering, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
@@ -194,8 +177,8 @@ impl Store {
         Ok(Answering::Kept { proposal, queued })
     }
 
-    /// Writes `revision` as the newest of the proposal `id`, numbered one past the newest it has, unless its session's
-    /// ask with `key` wrote one already, which leaves the proposal as it is, or the agent has withdrawn it.
+    /// Numbered one past the newest it has, unless its session's ask with `key` wrote one already, or the agent has
+    /// withdrawn it.
     pub fn revise_proposal(
         &self,
         id: &ProposalId,
@@ -237,9 +220,8 @@ impl Store {
         Ok(Revising::Wrote(Made::New(made)))
     }
 
-    /// Withdraws the proposal `id`, as `withdrawal` says, unless it's withdrawn already, or the person has chosen in
-    /// its newest revision, which leave it as it was. Checked in the commit that withdraws it, so an answer given
-    /// meanwhile is never withdrawn under.
+    /// Unless it's withdrawn already, or the person has chosen in its newest revision. Checked in the commit that
+    /// withdraws it, so an answer given meanwhile is never withdrawn under.
     pub fn withdraw_proposal(&self, id: &ProposalId, withdrawal: &Withdrawal) -> Result<Withdrawing, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
@@ -262,8 +244,7 @@ impl Store {
         proposal_on(&lock(&self.reader), id)
     }
 
-    /// The revisions of the proposal `id` from `from` on, oldest first, at most `limit` of them, read in one
-    /// transaction with the number of its newest.
+    /// Oldest first, at most `limit` of them, read in one transaction with the number of its newest.
     pub fn proposal_revisions(
         &self,
         id: &ProposalId,
@@ -286,7 +267,7 @@ impl Store {
     }
 }
 
-/// The session's proposals, oldest first, each with its newest revision, as `conn` reads them.
+/// Oldest first, each with its newest revision.
 pub(in crate::store) fn proposals_of(conn: &Connection, session_id: &SessionId) -> Result<Vec<Proposal>, StoreError> {
     let proposals = conn
         .prepare_cached(&format!(

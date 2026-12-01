@@ -7,7 +7,6 @@ use super::*;
 use crate::store::events::tests::prompt;
 use crate::store::tests::{idle_session, notice, store_with_session, workspace_w};
 
-/// A message from a subagent, which isn't among the agent's own events, so what follows it isn't placed at its `seq`.
 fn subagents_message() -> EventBody {
     EventBody::Assistant {
         message_id: None,
@@ -41,8 +40,6 @@ fn every_prompt_is_listed_in_order_as_a_line_and_nothing_else_is() {
     assert!(store.prompt_lines(&"other".into()).unwrap().is_empty());
 }
 
-/// A chat draws a prompt where it was settled, and its outline jumps there, so the list says where for the prompts
-/// whose events aren't loaded.
 #[test]
 fn each_prompt_is_listed_with_the_last_event_that_settled_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -76,8 +73,7 @@ fn compaction(by: CompactedBy, tokens: Option<(u64, u64)>) -> EventBody {
     EventBody::AgentCompacted { asked: None, keeping: None, outcome }
 }
 
-/// The hub reads a compaction's line straight from what's stored, and a client makes its line from the event, so the
-/// two must agree, or a client would mark the same compaction twice.
+/// A client makes its line from the event, so the two must agree, or it would mark the same compaction twice.
 #[test]
 fn every_compaction_that_compacted_is_listed_in_order_as_its_event_makes_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -100,8 +96,6 @@ fn every_compaction_that_compacted_is_listed_in_order_as_its_event_makes_it() {
     assert!(store.compaction_lines(&"other".into()).unwrap().is_empty());
 }
 
-/// Two chats in a workspace are worked in by turns, so their prompts are read in the order they were sent, not chat by
-/// chat.
 #[test]
 fn a_workspaces_prompts_are_listed_oldest_first_across_its_chats() {
     let dir = tempfile::tempdir().unwrap();
@@ -140,8 +134,8 @@ fn a_workspaces_prompts_are_listed_oldest_first_across_its_chats() {
     assert!(store.workspace_prompt_lines(&"missing".into()).unwrap().is_empty());
 }
 
-/// The hub reads a prompt's text and who wrote it straight from what's stored, and a client makes its line from the
-/// event, so the two must agree, or a client would count the same prompt as changed, or as the person's.
+/// A client makes its line from the event, so the two must agree, or it would count the same prompt as changed, or as
+/// the person's.
 #[test]
 fn a_listed_line_is_the_line_its_event_makes() {
     let dir = tempfile::tempdir().unwrap();

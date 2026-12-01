@@ -1,5 +1,4 @@
-//! Of two changes to a chat's composer draft, the one typed last is kept, by when each says it was typed, as
-//! `SessionDraft` says.
+//! Of two changes to a chat's composer draft, the one typed last is kept, as `SessionDraft` says.
 
 use protocol::model::{Draft, DraftToKeep};
 
@@ -7,7 +6,6 @@ use super::id;
 use crate::store::tests::store_with_session;
 use crate::store::{Store, StoreError, lock, now_ms};
 
-/// What the session's composer has now.
 fn kept(store: &Store) -> Draft {
     store.get_session(&id()).unwrap().session.draft
 }

@@ -1,5 +1,3 @@
-//! Whether a run is asked to connect again to a server that's changed, by each thing that decides it.
-
 use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};
 use protocol::capability::{Capabilities, Claimed};
 use protocol::client::tool_servers::ToolServerEdit;
@@ -14,7 +12,6 @@ const RUN: RunId = RunId::new(1);
 const URL: &str = "https://mcp.example.com/mcp";
 const ELSEWHERE: &str = "https://eu.mcp.example.com/mcp";
 
-/// What a hub has, and each way its one server is as it's changed.
 struct Servers {
     servers: ToolServers,
     _dir: tempfile::TempDir,
@@ -33,7 +30,6 @@ impl Servers {
         self.servers.sent().borrow().as_sent().clone()
     }
 
-    /// The servers as they are once `asked` of `t` is kept.
     fn after(&self, asked: ToolServerEdit) -> ServersAsSent {
         self.servers.edit(asked).unwrap();
         self.now()
@@ -84,7 +80,6 @@ fn says(state: ServerState) -> Vec<ToolServerState> {
     vec![ToolServerState { name, hubs, state, error: None, tools: None, connects_again: None }]
 }
 
-/// How many `running` is asked to connect to, as `had` it, and as it has them from now on, where each ask is delivered.
 fn asks(had: &mut HadServers, now: &ServersAsSent, said: &[ToolServerState], running: &Running) -> usize {
     let due = undelivered(had, now, said, running);
     for (id, _) in &due {
@@ -93,7 +88,6 @@ fn asks(had: &mut HadServers, now: &ServersAsSent, said: &[ToolServerState], run
     due.len()
 }
 
-/// What it's asked to connect to, where no ask is delivered.
 fn undelivered(
     had: &mut HadServers,
     now: &ServersAsSent,
@@ -104,7 +98,6 @@ fn undelivered(
     had.take(looked)
 }
 
-/// How many it's to connect to once its turn ends, whatever was said of that before.
 fn waits(had: &HadServers, now: &ServersAsSent, said: &[ToolServerState], running: &Running) -> usize {
     let (mut said, looked) = (said.to_vec(), had.look(now, said, running));
     for said in &mut said {
@@ -121,8 +114,8 @@ fn a_run_is_asked_now_unless_its_on_a_turn() {
     }
 }
 
-/// Of a run that had it as it was added, and a server that's edited as `edit` says: whether it's asked once it's on no
-/// turn, which is what it waits for while it's on one.
+/// Of a run that had it as it was added: whether it's asked once it's on no turn, which is what it waits for while
+/// it's on one.
 #[test]
 fn what_changed_how_the_run_stands_and_what_it_claims_decide_whether_its_asked() {
     const CLAUDE: (bool, bool) = (true, true);

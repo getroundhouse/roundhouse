@@ -1,6 +1,3 @@
-//! A workspace whose worker the hub can't reach: how often its provider is asked whether the worker is gone, what a
-//! request for a worker does until it's known, and the moment a connection drops.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,8 +10,6 @@ use crate::hub::Hub;
 use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers};
 use crate::worker_link::dial_unless_gone;
 
-/// Looks for the worker of `instance` as the wait for it does, which looks again each `within` for as long as it takes,
-/// for `for_how_long`.
 async fn looking_for(hub: &Arc<Hub>, workspace: &protocol::model::Workspace, for_how_long: Duration) {
     let provider = hub.provider(&workspace.provider).unwrap();
     let (within, until) = (Duration::from_secs(5), Instant::now() + for_how_long);
@@ -24,8 +19,6 @@ async fn looking_for(hub: &Arc<Hub>, workspace: &protocol::model::Workspace, for
     }
 }
 
-/// So a provider isn't asked every look, which is every five seconds however long the worker has been gone, but less
-/// and less often, and at most every half a minute: an hour is about 150 asks, where one at every look would be 720.
 #[tokio::test(start_paused = true)]
 async fn a_provider_is_asked_less_often_the_longer_a_worker_has_been_disconnected_however_often_the_wait_looks() {
     let dir = tempfile::tempdir().unwrap();
@@ -40,7 +33,6 @@ async fn a_provider_is_asked_less_often_the_longer_a_worker_has_been_disconnecte
     assert!((100..=200).contains(&asks), "{asks} asks in an hour");
 }
 
-/// So an adapter that said it can't tell isn't asked again at the next look, or any after it.
 #[tokio::test(start_paused = true)]
 async fn a_provider_that_cant_say_is_asked_once_however_often_the_wait_looks() {
     let dir = tempfile::tempdir().unwrap();
@@ -53,8 +45,6 @@ async fn a_provider_that_cant_say_is_asked_once_however_often_the_wait_looks() {
     assert_eq!(asked.state_asks(), 1);
 }
 
-/// A request for a worker mustn't fail only because the provider hasn't been asked yet, so a worker that's gone, which
-/// its provider says as soon as it's asked, is replaced as it was when a lost connection meant a lost worker.
 #[tokio::test(start_paused = true)]
 async fn a_request_for_a_worker_waits_for_its_provider_to_say_whether_it_is_gone() {
     let dir = tempfile::tempdir().unwrap();
@@ -78,8 +68,6 @@ async fn a_request_for_a_worker_waits_for_its_provider_to_say_whether_it_is_gone
     assert!(!error.message.contains("waited for"), "refused: {}", error.message);
 }
 
-/// And a worker its provider says nothing of, or that it says may be running, is waited for, as is one it never answers
-/// about.
 #[tokio::test(start_paused = true)]
 async fn a_request_for_a_worker_that_isnt_said_to_be_gone_is_refused_once_that_is_known_or_isnt_in_time() {
     let dir = tempfile::tempdir().unwrap();
@@ -102,8 +90,6 @@ async fn a_request_for_a_worker_that_isnt_said_to_be_gone_is_refused_once_that_i
     assert_eq!((refused, unasked), (ErrorCode::Unavailable, ErrorCode::Unavailable));
 }
 
-/// So a request that was waiting for its turn as the connection dropped isn't let in after it: the worker that had it
-/// is still there.
 #[tokio::test(start_paused = true)]
 async fn a_request_waiting_for_its_turn_as_the_connection_drops_is_refused_when_it_gets_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -125,8 +111,6 @@ async fn a_request_waiting_for_its_turn_as_the_connection_drops_is_refused_when_
     assert!(refused.message.contains("waited for"), "it tried to start a worker: {}", refused.message);
 }
 
-/// So the workspace is marked as the link is seen to end, while the link still looks open, and one that's been replaced
-/// is no concern of it.
 #[tokio::test]
 async fn the_workspace_is_marked_disconnected_while_the_link_still_looks_open() {
     let dir = tempfile::tempdir().unwrap();

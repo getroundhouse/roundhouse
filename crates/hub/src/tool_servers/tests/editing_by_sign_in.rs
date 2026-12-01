@@ -1,5 +1,4 @@
-//! Editing a server by signing in to it: nothing changes until it's approved, and then all of it does at once. How it's
-//! approved is tested in `crate::hub`.
+//! How it's approved is tested in `crate::hub`.
 
 use protocol::client::ErrorCode;
 use protocol::client::tool_servers::ToolServerEdit;
@@ -23,7 +22,6 @@ const ELSEWHERE: &str = "https://eu.mcp.example.com/mcp";
 
 const WORKS: ToolServerAuth = ToolServerAuth::SignIn { status: ToolSignInStatus::Works };
 
-/// Signing in to the server `id` to have it at `url`, called `name`.
 fn to(id: &str, name: Option<&str>, url: Option<&str>) -> ToolSignInTo {
     let given = |text: Option<&str>| text.map(str::to_string);
     ToolSignInTo::Edit { id: id.into(), name: given(name), url: given(url) }

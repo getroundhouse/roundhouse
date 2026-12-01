@@ -1,7 +1,3 @@
-//! The kinds of what GitHub says of what the hub holds of GitHub: whether its default account can push to each
-//! repository, what each repository on GitHub a repository is linked to is called now, why one isn't linked, who each
-//! GitHub account it holds a login for is, and what each app of your own is, and where each of its installations is.
-
 use protocol::model::{
     GithubAccountId, GithubAppId, GithubRepositoryId, GithubRepositorySaid, GithubUser, Observation, ObservationKey,
     Observed, Reach, RepoId, Rev, Unlinked,
@@ -12,8 +8,6 @@ use super::kept::Table;
 use super::kinds::{Form, Kind};
 use super::tables::Tables;
 
-/// Whether the default GitHub account can push to a repository's repository on GitHub, as GitHub last answered the
-/// hub's check, or as the hub says without asking, sent at the hub's level.
 pub(crate) struct RepositoryReach;
 
 impl Kind for RepositoryReach {
@@ -35,9 +29,8 @@ impl Kind for RepositoryReach {
     }
 }
 
-/// What GitHub says of a repository on GitHub a repository is linked to, by GitHub's ID for it, as the hub last read it
-/// by that ID, sent at the hub's level. Of no record, since two repositories can be linked to one on GitHub, so the hub
-/// lets go of each that no repository is linked to, as it reads them all again.
+/// Of no record, since two repositories can be linked to one on GitHub, so the hub lets go of each that none is linked
+/// to.
 pub(crate) struct GithubRepository;
 
 impl Kind for GithubRepository {
@@ -59,8 +52,7 @@ impl Kind for GithubRepository {
     }
 }
 
-/// Why a repository whose address names one on github.com isn't linked to it, as the hub last asked GitHub which
-/// repository that is, sent at the hub's level. Forgotten once it's linked.
+/// Forgotten once it's linked.
 pub(crate) struct RepositoryUnlinked;
 
 impl Kind for RepositoryUnlinked {
@@ -82,9 +74,6 @@ impl Kind for RepositoryUnlinked {
     }
 }
 
-/// What GitHub calls a GitHub account's user now, as the hub last asked GitHub, sent at the hub's level: as the account
-/// is connected, and again each day, or for an app's installation, whose user is the app's bot, as its app's record
-/// says.
 pub(crate) struct GithubUsername;
 
 impl Kind for GithubUsername {
@@ -106,8 +95,6 @@ impl Kind for GithubUsername {
     }
 }
 
-/// What GitHub says of an app of your own, its slug, name and owner, as the app last asked GitHub with its key, or as
-/// GitHub said as it made it, sent at the hub's level.
 pub(crate) struct GithubAppSaid;
 
 impl Kind for GithubAppSaid {
@@ -129,8 +116,7 @@ impl Kind for GithubAppSaid {
     }
 }
 
-/// An app of your own's bot, as GitHub said it, asked as nobody by the app's slug, sent at the hub's level. Apart from
-/// [`GithubAppSaid`], since GitHub says it in another call, as of another time.
+/// Apart from [`GithubAppSaid`], since GitHub says it in another call, as of another time.
 pub(crate) struct GithubAppBot;
 
 impl Kind for GithubAppBot {
@@ -152,8 +138,6 @@ impl Kind for GithubAppBot {
     }
 }
 
-/// What GitHub calls the user or organization an app's installation, a GitHub account, is on, as the hub last listed
-/// the app's installations, sent at the hub's level.
 pub(crate) struct InstalledOn;
 
 impl Kind for InstalledOn {
@@ -175,9 +159,8 @@ impl Kind for InstalledOn {
     }
 }
 
-/// What GitHub's profile of a GitHub account's user says, its name and public email, as the hub last asked GitHub with
-/// the account's token, which its commit identity is made from. Kept by the hub, which sends it only to workers, in
-/// what they give git, and to no client. An app's installation has none, since its bot has no profile.
+/// Sent only to workers, in what they give git, and to no client. An app's installation has none, since its bot has no
+/// profile.
 pub(crate) struct GithubProfile;
 
 impl Kind for GithubProfile {

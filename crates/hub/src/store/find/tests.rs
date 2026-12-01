@@ -10,7 +10,6 @@ fn prompt(text: &str) -> EventBody {
     EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new(text), from: PromptFrom::Person }
 }
 
-/// What the subagent `call` started says.
 fn subagent_says(call: &str, text: &str) -> EventBody {
     EventBody::Assistant {
         message_id: None,
@@ -45,7 +44,6 @@ fn the_events_that_hold_the_text_are_found_by_place_oldest_first_as_of_the_newes
     assert_eq!(store.find_events(&"other".into(), None, &needle).unwrap(), none, "a chat with no events has none");
 }
 
-/// The find doesn't share the connection reads use, so neither waits for the other.
 #[test]
 fn a_chat_is_looked_through_on_a_connection_of_its_own() {
     let dir = tempfile::tempdir().unwrap();

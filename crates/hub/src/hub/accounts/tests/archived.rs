@@ -1,13 +1,9 @@
-//! Asking whose account an agent runs under in a workspace that's archived, which only a worker can say.
-
 use protocol::client::ErrorCode;
 use protocol::worker::WorkerRequest;
 
 use super::on_a_machine::{a_turn_hearing, named, on_a_machine, the_week};
 use crate::hub::stand_in_workers::{a_chat, hub_with_stand_in_workers, logged_in_as};
 
-/// A workspace that's archived can't be asked whose account its agents run under, even once a chat in it names the
-/// account its agent last launched under, so asking starts no worker.
 #[tokio::test]
 async fn an_archived_workspace_cant_be_asked_its_account_so_asking_starts_no_worker() {
     let dir = tempfile::tempdir().unwrap();

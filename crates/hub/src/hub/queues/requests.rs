@@ -1,5 +1,3 @@
-//! What a client asks of a session's queue, and the queues a hub sends as it starts.
-
 use std::sync::Arc;
 
 use protocol::client::ApiError;
@@ -52,8 +50,7 @@ impl Hub {
         sent.await.map_err(|_| internal("the session has stopped"))?
     }
 
-    /// At startup, starts each session with a queue, so a queue that was ready to send when the last hub went away is
-    /// sent now, rather than once someone opens its chat.
+    /// So a queue that was ready to send when the last hub went away is sent now, rather than once its chat is opened.
     pub(crate) async fn start_queues(self: &Arc<Self>) {
         let ids = match self.blocking(Store::sessions_with_queues).await {
             Ok(ids) => ids,

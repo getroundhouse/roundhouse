@@ -1,6 +1,4 @@
-//! The accounts agents run under, each a record: who it is, as the worker last read it, and what agents under it have
-//! heard of its limits. A limit is the account's rather than a session's, so it's kept by account, whichever session's
-//! agent heard it.
+//! A limit is the account's rather than a session's, so it's kept by account, whichever session's agent heard it.
 
 #[cfg(test)]
 use super::{Store, lock};

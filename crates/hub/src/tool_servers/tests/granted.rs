@@ -1,6 +1,3 @@
-//! What's kept of what a sign-in was granted, which signing in again asks for too, and what it changes of the rules for
-//! what a server wants, which is nothing but what's asked for.
-
 use protocol::model::{ToolScopes, ToolSignInStatus};
 use protocol::worker::{ServerSignIn, ToolAccess};
 use tool_sign_in::{Granted, OauthError, Renewal};
@@ -10,26 +7,22 @@ use super::sign_ins::{FILE, GIVEN_AT_MS, given, granted, new, signed_in, status_
 use super::support::{files_in, holding, path, servers_in};
 use super::wanted::{FIRST, ISSUER, asks, starts, wants};
 
-/// What an authorization server gives, with the access token `access`, and says it's allowed `said`, or doesn't say.
 fn allowed(access: &str, said: Option<&str>) -> Granted {
     let scopes = said.map(|said| ToolScopes::from(said.to_string()));
     Granted { scopes, ..granted(access) }
 }
 
-/// Signs in to the new server `t`, asked to allow `asked`, and given `granted`.
 fn first(servers: &ToolServers, asked: &str, granted: Granted) {
     let to = servers.signing_in(new("t", "Linear")).unwrap();
     servers.keep_sign_in("t".into(), &to, given(asked, ISSUER, granted), GIVEN_AT_MS).unwrap();
 }
 
-/// Signs in to it again, asked to allow what that asks for, with the answer saying `said`.
 fn again(servers: &ToolServers, said: Option<&str>) {
     let to = starts(servers);
     let signed_in = given(&asks(&to, ISSUER), ISSUER, allowed("made-up-again", said));
     servers.keep_sign_in("again".into(), &to, signed_in, GIVEN_AT_MS).unwrap();
 }
 
-/// Renews its sign-in, with `renewal` what that comes to.
 fn renews(servers: &ToolServers, renewal: Renewal) {
     let mut due = servers.check_sign_ins(i64::MAX).unwrap().due;
     servers.renewed(&due.remove(0), renewal, GIVEN_AT_MS).unwrap().unwrap();
@@ -123,8 +116,7 @@ fn signing_in_again_keeps_what_its_own_answer_says_and_has_asked_for_the_rest() 
 }
 
 /// Asking by name for what was granted without being asked for may change something, as where a server doesn't take
-/// it as enough. Once it's asked for, it isn't again, as when the person leaves it out on the page, whatever else is
-/// granted.
+/// it as enough.
 #[test]
 fn a_scope_granted_without_being_asked_for_is_asked_for_by_name_once() {
     let dir = tempfile::tempdir().unwrap();

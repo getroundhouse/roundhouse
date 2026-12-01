@@ -1,5 +1,5 @@
-//! Following through `Subscribe`, on connections served as one on the hub's socket is, with a stand-in for the workspace
-//! `w`'s worker, which has the terminal `t` open, and runs the agent of the session `s`.
+//! On connections served as one on the hub's socket is, with a stand-in for `w`'s worker, which has the terminal `t`
+//! open, and runs the agent of the session `s`.
 
 mod every_kind;
 mod falling_behind;

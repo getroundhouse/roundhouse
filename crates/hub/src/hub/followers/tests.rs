@@ -8,8 +8,7 @@ fn chip(repository: &'static str, number: u64) -> Followed {
     Followed::Reference(ReferenceAsk { repository, number: IssueNumber::try_from(number).unwrap() })
 }
 
-/// Something is followed while any subscription follows it, and a subscription that says it follows something else
-/// follows only that from then on.
+/// Also that a subscription that says it follows something else follows only that from then on.
 #[tokio::test]
 async fn something_is_followed_until_the_last_subscription_that_follows_it_lets_go() {
     let dir = tempfile::tempdir().unwrap();
@@ -29,8 +28,7 @@ async fn something_is_followed_until_the_last_subscription_that_follows_it_lets_
     assert!(!hub.followed(&v));
 }
 
-/// The issues and pull requests followed are each read once, however many follow them, and however each names its
-/// repository, since GitHub's names ignore case.
+/// Twice, under names in different case, since GitHub's names ignore case.
 #[tokio::test]
 async fn an_issue_followed_twice_is_read_once() {
     let dir = tempfile::tempdir().unwrap();

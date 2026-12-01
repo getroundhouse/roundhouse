@@ -12,7 +12,6 @@ use protocol::fixtures::{approval_request, asking, deny, question, started_claim
 use protocol::model::{RunCapabilities, RunId};
 use std::sync::Arc;
 
-/// `run` starts, claiming `claims`, and opens the conversation `conversation`.
 async fn initialized(live: &Arc<LiveSession>, run: RunId, conversation: &str, claims: Capabilities) {
     let init = EventBody::AgentInit {
         agent_session_id: Some(conversation.into()),
@@ -106,7 +105,6 @@ async fn a_secret_answer_goes_to_the_agent_and_not_the_log() {
     assert!(sent.contains("synthetic-secret"), "the agent gets it");
 }
 
-/// A run that says what it claims takes what they allow, and one that has said nothing takes nothing.
 #[test]
 fn a_decision_goes_only_to_a_run_that_takes_it() {
     let rule = Rule {
@@ -154,8 +152,7 @@ fn a_decision_that_doesnt_answer_what_was_asked_is_refused() {
     }
 }
 
-/// Once the agent that asked has exited, an answer to what it asked is refused as too late, even to a request that
-/// only the claims of a run that's running could say how to answer.
+/// Even to a request that only the claims of a run that's running could say how to answer.
 #[tokio::test]
 async fn an_answer_once_the_agent_that_asked_has_exited_is_refused_as_too_late() {
     let dir = tempfile::tempdir().unwrap();

@@ -12,8 +12,7 @@ use super::file::Row;
 use super::kept::{KEPT_FOR, millis};
 use super::keys::{Facet, Item, Subject};
 
-/// What the cache keeps of each pull request's facets past its summary, as a read of pull requests found them, each
-/// with the time it was read. A read of them that fails says why to whoever asked, so nothing's kept of why.
+/// A read of them that fails says why to whoever asked, so nothing's kept of why.
 #[derive(Default)]
 pub(super) struct KeptPulls(Mutex<HashMap<Item, Pull>>);
 
@@ -21,24 +20,21 @@ pub(super) struct KeptPulls(Mutex<HashMap<Item, Pull>>);
 struct Pull {
     history: Option<Read<History>>,
     stack: Option<Read<Stack>>,
-    /// The checks of the head they were last read at, which are another commit's than those its next head has.
+    /// Of the head they were last read at, which are another commit's than those its next head has.
     checks: Option<Read<Checks>>,
     asked_at_ms: i64,
 }
 
-/// A pull request's facets past its summary, as the cache has them.
 pub(super) struct PastSummary {
     pub(super) history: Option<Read<History>>,
     pub(super) stack: Option<Read<Stack>>,
     pub(super) checks: Option<Read<Checks>>,
 }
 
-/// Whether `read` was read within `fresh_for` by `now_ms`.
 fn fresh<T>(read: &Read<T>, fresh_for: Duration, now_ms: i64) -> bool {
     now_ms - read.read_at_ms < millis(fresh_for)
 }
 
-/// `facet` of `item`, `said`, read at `read_at_ms`, as the file keeps it.
 fn row<T: Serialize>(item: &Item, facet: Facet, said: &T, read_at_ms: i64) -> Option<Row> {
     let said = serde_json::to_string(said)
         .inspect_err(|error| {
@@ -52,13 +48,12 @@ fn row<T: Serialize>(item: &Item, facet: Facet, said: &T, read_at_ms: i64) -> Op
     Some(Row { subject: Subject::Item(item.clone()), facet, said, read_at_ms })
 }
 
-/// What the file keeps of a facet, read at `read_at_ms`, or `None` for what this build can't read.
+/// `None` for what this build can't read.
 fn read<T: DeserializeOwned>(said: &str, read_at_ms: i64) -> Option<Read<T>> {
     Some(Read { said: serde_json::from_str(said).ok()?, read_at_ms })
 }
 
 impl KeptPulls {
-    /// Takes in `row`, as the file kept it, if it's a pull request's facet.
     pub(super) fn load(&self, row: &Row) {
         let Subject::Item(item) = &row.subject else { return };
         let mut kept = self.0.lock();
@@ -76,8 +71,7 @@ impl KeptPulls {
         }
     }
 
-    /// `item`'s facets past its summary, where every one was read within `fresh_for` by `now_ms`, and its checks are of
-    /// `head`, which counts as its being asked about. They're kept from one read, so they're of one moment.
+    /// Counts as its being asked about. Kept from one read, so they're of one moment.
     pub(super) fn fresh(&self, item: &Item, head: &CommitId, fresh_for: Duration, now_ms: i64) -> Option<PastSummary> {
         let mut kept = self.0.lock();
         let pull = kept.get_mut(item)?;
@@ -92,8 +86,7 @@ impl KeptPulls {
         })
     }
 
-    /// `item`'s facets past its summary, however old, but for checks of another head than `head`, which counts as its
-    /// being asked about.
+    /// Counts as its being asked about.
     pub(super) fn known(&self, item: &Item, head: &CommitId, now_ms: i64) -> PastSummary {
         let mut kept = self.0.lock();
         let Some(pull) = kept.get_mut(item) else { return PastSummary { history: None, stack: None, checks: None } };
@@ -105,8 +98,7 @@ impl KeptPulls {
         }
     }
 
-    /// Keeps `read`, each pull request's facets past its summary as a read that began at the time beside them found
-    /// them, but for those a read begun since has kept, and returns the rows the file keeps them as.
+    /// Keeps what `read` found, but for those a read begun since has kept.
     pub(super) fn keep(&self, read: Vec<(Item, History, Stack, Checks, i64)>) -> Vec<Row> {
         let mut kept = self.0.lock();
         let mut rows = Vec::new();
@@ -130,7 +122,6 @@ impl KeptPulls {
         rows
     }
 
-    /// Forgets what nothing has asked for in [`KEPT_FOR`] by `now_ms`, and returns it, as the file keeps it.
     pub(super) fn forget_unasked(&self, now_ms: i64) -> Vec<(Subject, Facet)> {
         let mut forgotten = Vec::new();
         self.0.lock().retain(|item, pull| {
@@ -144,7 +135,6 @@ impl KeptPulls {
         forgotten
     }
 
-    /// Makes what's kept as old as if `by` had gone by, for a test.
     #[cfg(test)]
     pub(super) fn age(&self, by: Duration) {
         for pull in self.0.lock().values_mut() {

@@ -1,6 +1,3 @@
-//! Adding a project by its link alone, with no checkout on the hub's machine: one GitHub's list gave, by its ID, or an
-//! address a person typed, which is linked as a checkout's `origin` is.
-
 use github::{Leaving, RepositoryAnswer, RepositoryAsk, RepositoryFound};
 use protocol::client::records::RepoToAdd;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
@@ -10,9 +7,7 @@ use crate::hub::{GithubRepository, Hub, new_id, off_thread};
 use crate::store::now_ms;
 
 impl Hub {
-    /// Adds the project `asked` names, linked at once, as `RepoAddLinked` says, and tells every client of it. One on
-    /// github.com is found as each connected account in turn, the default's first. Adding the same again returns the
-    /// first record.
+    /// Adding the same again returns the first record.
     pub(crate) async fn repo_add_linked(&self, asked: RepoToAdd) -> Result<Repo, ApiError> {
         let (ask, typed) = match asked {
             RepoToAdd::Github { id } => (RepositoryAsk::Id(id), None),
@@ -42,8 +37,6 @@ impl Hub {
         self.add_linked(name, url, link).await
     }
 
-    /// Adds the project `name`, found by `url`, linked by `link`, tells every client, and has the check of reach look
-    /// at it.
     async fn add_linked(&self, name: String, url: RepoUrl, link: RepoLink) -> Result<Repo, ApiError> {
         let id = RepoId::from(new_id());
         let repo = self.blocking(move |store| store.add_linked_repo(&id, &name, &url, &link, now_ms())).await?;
@@ -52,9 +45,8 @@ impl Hub {
         Ok(repo)
     }
 
-    /// The repository `ask` names, as the first connected account that sees it says. Refused with `NotFound` when GitHub
-    /// says none of them can see it, and with `Unavailable` when there's no account to ask as, or GitHub failed for one
-    /// and none found it.
+    /// `NotFound` when no account can see it, and `Unavailable` with no account to ask as, or when GitHub failed for
+    /// one and none found it.
     async fn found_as_any(&self, ask: &RepositoryAsk) -> Result<RepositoryFound, ApiError> {
         let logins = std::sync::Arc::clone(&self.github_logins);
         let readers = off_thread(move || logins.readers(now_ms())).await?;
@@ -89,7 +81,6 @@ fn name_in(url: &RepoUrl) -> String {
     last.strip_suffix(".git").unwrap_or(last).to_owned()
 }
 
-/// What [`name_in`] names a project added by `url`, for a test.
 #[cfg(test)]
 pub(super) fn named_for(url: &str) -> String {
     name_in(&RepoUrl::try_from(url.to_owned()).unwrap_or_else(|_| panic!("{url}")))

@@ -1,5 +1,3 @@
-//! What changes a server as an agent has to have it, whichever way it's changed, and what leaves it as it was.
-
 use protocol::client::tool_servers::ToolServerEdit;
 use protocol::model::{ToolServerAuthEdit, ToolServerKey};
 use tool_sign_in::{OauthError, Renewal};
@@ -34,8 +32,6 @@ fn anyway(edit: ToolServerEdit) -> ToolServerEdit {
     ToolServerEdit { saved_anyway: true, ..edit }
 }
 
-/// Each edit after the one before it: whether it leaves the server as it was, and whether an agent connected to it has
-/// its tools to list again.
 #[test]
 fn an_edit_changes_a_server_but_where_it_leaves_it_as_it_was_and_its_tools_by_where_it_is_its_query_or_saved_anyway() {
     const SAME: (bool, bool) = (false, false);
@@ -79,7 +75,7 @@ fn an_edit_changes_a_server_but_where_it_leaves_it_as_it_was_and_its_tools_by_wh
     assert_eq!(holding(dir.path(), "fifth"), ["tool-servers"]);
 }
 
-/// So a server that's refused as it's edited is as it was, however that was saved.
+/// However it was saved.
 #[test]
 fn an_edit_thats_refused_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();

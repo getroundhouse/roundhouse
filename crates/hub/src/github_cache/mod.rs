@@ -1,7 +1,5 @@
-//! What the hub last read from GitHub, kept for every part of the hub that reads it, so the same issue or pull request
-//! is read once however many ask, by what it describes and in facets that each have the time they were read, as
-//! `docs/principles/outside-systems.md` says. It's in memory, and in the cache file, [`crate::cache_file`], so a hub
-//! that starts again has it, under a version of its own: everything in it can be read from GitHub again.
+//! So the same issue or pull request is read once however many ask, in facets that each have the time they were read,
+//! as `docs/principles/outside-systems.md` says. Kept in the cache file too, under a version of its own.
 
 mod file;
 mod kept;

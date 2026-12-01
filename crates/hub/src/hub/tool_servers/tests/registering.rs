@@ -1,6 +1,3 @@
-//! Signing in to a server whose authorization server takes no client document: when the hub registers with it, and when
-//! it uses the registration it has. What's sent and what's made of the answer is tested in the `tool-sign-in` crate.
-
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,7 +16,6 @@ fn registers(registers: Registers) -> Script {
     Script { client_documents: false, registers, ..Script::default() }
 }
 
-/// A hub, and a stand-in that registers any client, which its server `t` is signed in to at.
 async fn hub_signed_in(dir: &Path) -> (Arc<Hub>, StandIn) {
     let (hub, stand_in) = (hub_in(dir), StandIn::with(registers(Registers::Anyone)).await);
     signed_in(&hub, &stand_in).await;
@@ -30,7 +26,6 @@ fn again(id: &str) -> ToolSignInStart {
     start(id, ToolSignInTo::Again { id: "t".into() })
 }
 
-/// The client that's registered, in the hub's file, if one is.
 fn client(dir: &Path) -> Option<String> {
     kept(dir)["registration"]["client_id"].as_str().map(str::to_string)
 }
@@ -39,14 +34,12 @@ fn times_asked(stand_in: &StandIn) -> usize {
     stand_in.asked_for("POST /register").len()
 }
 
-/// Starts signing in again as `id`, and says whether the page would send the person back, which is as far as they get
-/// on one that shows an error.
+/// Whether the page would send the person back, which is as far as they get on one that shows an error.
 async fn would_be_sent_back(hub: &Hub, stand_in: &StandIn, id: &str) -> bool {
     let page = page(hub, again(id)).await;
     stand_in.sends_back(&AuthorizationPage::new(page.as_str()))
 }
 
-/// Checks once the stand-in's tokens, which last an hour, are due, and waits for the renewal.
 async fn renew(hub: &Arc<Hub>) {
     hub.check_tool_sign_ins(now_ms() + 3_500_000).await;
     hub.tool_sign_ins.renewing.ended().await;
@@ -73,8 +66,6 @@ async fn a_registration_is_kept_with_its_sign_in_and_used_to_renew_it_and_to_sig
     assert!(!text.contains("made-up-secret") && !text.contains("made-up-registration-token"), "{text}");
 }
 
-/// Such as for a redirect the kept one wasn't registered with. That it registers anew then, and for another issuer, is
-/// tested in the `tool-sign-in` crate.
 #[tokio::test]
 async fn a_start_that_registered_anew_and_wasnt_finished_puts_the_kept_registration_in_no_doubt() {
     let dir = tempfile::tempdir().unwrap();
@@ -115,7 +106,6 @@ async fn a_sign_in_made_with_the_document_stays_so_and_its_taken_once_its_taken_
     assert_eq!(times_asked(&stand_in), 1);
 }
 
-/// The service shows the person an error on its own page, so nothing comes back to say it has forgotten.
 #[tokio::test]
 async fn a_registration_its_service_has_forgotten_is_got_past_at_the_next_try() {
     let dir = tempfile::tempdir().unwrap();
@@ -154,7 +144,6 @@ async fn a_forgotten_registration_is_got_past_with_one_more_try_where_the_hub_st
     assert_eq!(times_asked(&stand_in), 2);
 }
 
-/// Having registered in vain, as where nobody finishes that either, isn't a reason to go back to the one it was for.
 #[tokio::test]
 async fn a_registration_in_doubt_stays_so_until_the_server_is_signed_in_to() {
     let dir = tempfile::tempdir().unwrap();
@@ -181,9 +170,8 @@ async fn a_registration_in_doubt_stays_so_until_the_server_is_signed_in_to() {
     assert_eq!(times_asked(&stand_in), 3, "so it's used again");
 }
 
-/// A page that sends the person back with the sign-in's own state knows the client, whatever it sends back with, but
-/// not where what comes back says it's from another authorization server, which isn't the one asked. A server that's
-/// removed is signed in to again by nothing.
+/// Not where what comes back says it's from another authorization server. A removed server is signed in to again by
+/// nothing.
 #[tokio::test]
 async fn a_registration_is_out_of_doubt_once_its_page_sends_the_person_back_or_its_server_is_removed() {
     let dir = tempfile::tempdir().unwrap();
@@ -266,7 +254,6 @@ async fn one_cancelled_as_its_server_is_asked_registers_nothing() {
     assert_eq!(times_asked(&stand_in), 0);
 }
 
-/// One of the refusals the `tool-sign-in` crate tests, which says why with OAuth's name for it.
 #[tokio::test]
 async fn one_that_wont_register_roundhouse_says_why_and_waits_for_nothing_and_one_that_cant_now_may_be_asked_again() {
     let refusal = Registers::Says(400, json!({"error": "invalid_redirect_uri", "error_description": "made up"}));

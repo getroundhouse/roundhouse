@@ -1,7 +1,3 @@
-//! What GitHub says of an app of your own, its bot, and where each installation is, which the hub keeps as
-//! observations: as GitHub is asked again, across a restart, from a database from before, with the app's key gone, and
-//! forgotten with the app.
-
 use protocol::model::{GithubAppSaid, GithubUser, GithubUserId, GithubUsername, Observation};
 use rusqlite::Connection;
 
@@ -15,7 +11,6 @@ use crate::store::now_ms;
 use crate::store::older::store_from_before;
 use github::{Answer, Script, StandIn};
 
-/// A stand-in as `making` has it, which answers `GET /app`, asked as the app, as `said` says, in turn.
 async fn github_saying(said: Vec<Answer>) -> StandIn {
     StandIn::with(Script {
         conversions: vec![("a-code", Answer::app_made(9, "ada-roundhouse", (2, "adalabs")))],
@@ -32,22 +27,18 @@ fn adalabs() -> GithubUser {
     GithubUser { id: GithubUserId::new(2), name: "adalabs".into() }
 }
 
-/// What the hub holds of what GitHub says of the app, and of its bot, and of where its only installation is.
 async fn observed(hub: &Hub) -> (Option<GithubAppSaid>, Option<GithubUser>, Option<GithubUsername>) {
     let installation = installation(hub).await.id;
     let on = hub.observations.value_of::<InstalledOn>(&installation);
     (hub.observations.value_of::<Said>(&APP), hub.observations.value_of::<GithubAppBot>(&APP), on)
 }
 
-/// The only installation's account, as the hub sends it.
 async fn installation(hub: &Hub) -> protocol::model::GithubAccount {
     let accounts = hub.records_list().await.unwrap().github_accounts;
     let [account] = accounts.as_slice() else { panic!("{accounts:?}") };
     account.clone()
 }
 
-/// Has the hub know nothing GitHub says of the app, nor where its installation is, as on the first start after it
-/// stopped keeping them in its database.
 async fn knowing_nothing(hub: &Hub) {
     let account = installation(hub).await.id;
     hub.observations.forget_for_a_test::<Said>(&APP);
@@ -55,8 +46,6 @@ async fn knowing_nothing(hub: &Hub) {
     hub.observations.forget_for_a_test::<InstalledOn>(&account);
 }
 
-/// The first look at an app the hub knows nothing of asks GitHub as the app, then for its bot by the slug GitHub said,
-/// and keeps where its installation is.
 #[tokio::test]
 async fn a_look_at_an_app_known_nothing_of_asks_github_what_it_is_its_bot_and_where_its_installed() {
     let github = github_saying(vec![Answer::app_said(9, "ada-roundhouse", "Ada's Roundhouse", (2, "adalabs"))]).await;
@@ -80,8 +69,6 @@ async fn a_look_at_an_app_known_nothing_of_asks_github_what_it_is_its_bot_and_wh
     assert_eq!(github.asked().iter().filter(|asked| asked.starts_with("get /app ")).count(), 1);
 }
 
-/// What GitHub says of the app is asked again a day after it was last, so an app renamed, or moved to another owner,
-/// on GitHub shows as it is, where it never did while it was kept in the database.
 #[tokio::test]
 async fn an_app_renamed_on_github_shows_as_it_is_once_its_asked_again_a_day_on() {
     let github =
@@ -101,8 +88,7 @@ async fn an_app_renamed_on_github_shows_as_it_is_once_its_asked_again_a_day_on()
     assert_eq!((renamed.name.as_str(), renamed.owner.name.as_str()), ("Ada's renamed", "adalabs-moved"));
 }
 
-/// A look a person asks for at an app the hub knows nothing of is refused with why, where what GitHub says of it
-/// couldn't be kept, as where the database gives no revision, rather than going on as though GitHub hadn't said.
+/// What GitHub says of it couldn't be kept, as where the database gives no revision.
 #[tokio::test]
 async fn a_look_at_an_app_whose_name_the_hub_couldnt_keep_is_refused_with_why() {
     let github = github_saying(vec![Answer::app_said(9, "ada-roundhouse", "Ada's Roundhouse", (2, "adalabs"))]).await;
@@ -120,8 +106,7 @@ async fn a_look_at_an_app_whose_name_the_hub_couldnt_keep_is_refused_with_why() 
     assert_eq!(observed(&hub).await.0, None, "nothing kept");
 }
 
-/// A look a person asks for at an app whose bot the hub doesn't know is refused, where the bot GitHub names couldn't be
-/// kept, as where the database gives no revision, before it asks GitHub for the app's installations.
+/// The bot GitHub names couldn't be kept, as where the database gives no revision.
 #[tokio::test]
 async fn a_look_at_an_app_whose_bot_the_hub_couldnt_keep_is_refused() {
     let github = github_saying(Vec::new()).await;
@@ -140,8 +125,6 @@ async fn a_look_at_an_app_whose_bot_the_hub_couldnt_keep_is_refused() {
     assert!(!asked.iter().any(|asked| asked.contains("installations")), "{asked:?}");
 }
 
-/// A hub that starts again has what GitHub said of the app, its bot and where its installation is, as of when it was
-/// said, before it asks GitHub again.
 #[tokio::test]
 async fn what_github_says_of_an_app_is_kept_across_a_restart() {
     let github = github_saying(Vec::new()).await;
@@ -158,8 +141,6 @@ async fn what_github_says_of_an_app_is_kept_across_a_restart() {
     assert_eq!(observed(&again).await, before);
 }
 
-/// A database from before what GitHub says of an app left it opens with the columns gone, the app's and its
-/// installation's records as they were but for those, and nothing of them known.
 #[tokio::test]
 async fn an_app_from_before_opens_with_what_github_says_of_it_not_known() {
     let dir = tempfile::tempdir().unwrap();
@@ -183,8 +164,6 @@ async fn an_app_from_before_opens_with_what_github_says_of_it_not_known() {
     assert_eq!(observed(&hub).await, (None, None, None), "not known");
 }
 
-/// An app whose key is gone can't be asked anything, so nothing of it is known, and it can only be removed, which
-/// works with nothing of it known.
 #[tokio::test]
 async fn an_app_known_nothing_of_whose_key_is_gone_is_named_by_its_number_and_can_be_removed() {
     let github = github_saying(Vec::new()).await;
@@ -206,7 +185,6 @@ async fn an_app_known_nothing_of_whose_key_is_gone_is_named_by_its_number_and_ca
     assert!(!records.observations.iter().any(|observation| matches!(observation, Observation::GithubAppSaid { .. })));
 }
 
-/// What GitHub says of an app goes with it: a hub that starts on a database without the app keeps none of it.
 #[tokio::test]
 async fn what_github_says_of_an_app_is_forgotten_with_the_app() {
     let dir = tempfile::tempdir().unwrap();

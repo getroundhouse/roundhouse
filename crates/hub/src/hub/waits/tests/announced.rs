@@ -1,9 +1,6 @@
-//! The feed announcing a chat as its wait starts or ends, since its record shows the wait it has open.
-
 use super::*;
 use crate::store::StoreError;
 
-/// The wait each copy of chat `s` the feed has announced since this was last asked shows, by its ID.
 fn announced(feed: &mut crate::hub::Notices) -> Vec<Option<WaitId>> {
     let mut copies = Vec::new();
     while let Ok(notice) = feed.try_recv().map(std::sync::Arc::unwrap_or_clone) {
@@ -49,8 +46,6 @@ async fn the_feed_announces_the_chat_with_its_open_wait_as_one_starts_and_with_n
     assert_eq!(ended, [Some(None), Some(None), Some(None)]);
 }
 
-/// An agent still running as the archive script runs can ask for a wait, which is refused, since the workspace's record
-/// says it's being archived, so archiving leaves none that ends with nobody told.
 #[tokio::test(start_paused = true)]
 async fn a_wait_asked_for_as_the_archive_script_runs_is_refused_and_none_is_left_open() {
     let dir = tempfile::tempdir().unwrap();

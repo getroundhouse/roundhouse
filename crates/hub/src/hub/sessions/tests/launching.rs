@@ -1,5 +1,3 @@
-//! What a launch tells the agent of its workspace, on a hub whose workspaces have stand-ins for their workers.
-
 use protocol::model::{GithubRepositoryName, RepoUrl};
 use protocol::prompt::Prompt;
 

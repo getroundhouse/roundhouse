@@ -1,5 +1,3 @@
-//! How the session's newest turn ended, which its record says with its reply.
-
 use protocol::event::TurnOutcome;
 use protocol::model::SessionStatus::{Idle, Running};
 

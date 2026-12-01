@@ -11,9 +11,7 @@ use crate::jobs::{JobKind, NotStarted};
 use crate::store::{StartedSignIn, later_ms, now_ms};
 
 impl Hub {
-    /// Starts a sign-in with GitHub, as `GithubSignInStart` says, and tells every client of its record, and of the
-    /// removal of each that had ended. GitHub is asked for its code before anything is kept, so one it won't give
-    /// changes nothing, and then a job of the hub's asks after it, as [`Hub::wait_for_sign_in`] says.
+    /// GitHub is asked for its code before anything is kept, so one it won't give changes nothing.
     pub(crate) async fn github_sign_in_start(
         self: &Arc<Self>,
         asked: GithubSignInStart,
@@ -54,9 +52,7 @@ impl Hub {
         Ok(sign_in)
     }
 
-    /// Cancels a sign-in, as `GithubSignInCancel` says, so its job stops asking GitHub, and tells every client when
-    /// that changed its record. Its record is ended first, under the logins' lock, so a token GitHub gives meanwhile
-    /// is never kept.
+    /// Its record is ended first, under the logins' lock, so a token GitHub gives meanwhile is never kept.
     pub(crate) async fn github_sign_in_cancel(&self, id: GithubSignInId) -> Result<GithubSignIn, ApiError> {
         let change = self.end_sign_in(id.clone(), SignInEnd::Cancelled).await?;
         if change.changed {
@@ -65,14 +61,11 @@ impl Hub {
         Ok(self.announce_sign_in(change))
     }
 
-    /// Ends the sign-in `id` as `end` says, unless it has ended, as `GithubLogins::end_sign_in` says.
     pub(super) async fn end_sign_in(&self, id: GithubSignInId, end: SignInEnd) -> Result<SignInChange, ApiError> {
         let logins = Arc::clone(&self.github_logins);
         off_thread(move || logins.end_sign_in(&id, end)).await
     }
 
-    /// The same, for the sign-in's own job, which no request waits on, so what fails is only said, and what changed
-    /// told every client.
     pub(super) async fn end_sign_in_alone(&self, id: GithubSignInId, end: SignInEnd) {
         match self.end_sign_in(id.clone(), end).await {
             Ok(change) => {
@@ -89,8 +82,7 @@ impl Hub {
         }
     }
 
-    /// Tells every client what changed of a sign-in's record, and first of the account approving it made or renewed,
-    /// so a client that hears it's approved holds its account.
+    /// Tells of the account approving it made or renewed first, so a client that hears it's approved has the account.
     pub(super) fn announce_sign_in(&self, change: SignInChange) -> GithubSignIn {
         let SignInChange { sign_in, changed, account } = change;
         if let Some(account) = account {
@@ -103,7 +95,6 @@ impl Hub {
     }
 }
 
-/// Why a sign-in couldn't wait for GitHub, as a person reads it.
 fn why_not(not: NotStarted) -> &'static str {
     match not {
         NotStarted::KindBusy => "as many sign-ins with GitHub as may wait at once are waiting; finish or cancel one",

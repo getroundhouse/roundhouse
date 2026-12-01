@@ -24,8 +24,6 @@ fn revising(id: &protocol::model::ProposalId, key: &str) -> Revise {
     }
 }
 
-/// The agent revises a proposal the person has answered, or not, as a new revision, which says what changed, and the
-/// record sums up each revision, so every client draws each one's line. Asked again, it writes nothing more.
 #[tokio::test]
 async fn a_revision_is_written_once_after_the_newest_and_the_record_sums_up_each() {
     let dir = tempfile::tempdir().unwrap();
@@ -61,7 +59,6 @@ async fn a_revision_is_written_once_after_the_newest_and_the_record_sums_up_each
     assert_eq!(hub.session_records("s".into()).await.unwrap().proposals, [revised], "and it's read back so");
 }
 
-/// An answer to a revision the agent has since revised is refused, since the person hasn't read the newest.
 #[tokio::test]
 async fn an_answer_to_a_revision_since_revised_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -81,7 +78,6 @@ async fn an_answer_to_a_revision_since_revised_is_refused() {
     assert_eq!(refused.message, AnswerProblem::Revised { newest: RevisionNumber(2) }.to_string());
 }
 
-/// The agent says what changed, which the new revision shows first, and revises only what it proposed in its chat.
 #[tokio::test]
 async fn a_revision_without_what_changed_or_of_another_chats_proposal_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -100,7 +96,6 @@ async fn a_revision_without_what_changed_or_of_another_chats_proposal_is_refused
     assert_eq!(listed[0].current.number, RevisionNumber::FIRST, "nothing written");
 }
 
-/// Once there are several, the agent is told which revision the person answered, since it may have revised since.
 #[tokio::test]
 async fn the_answer_to_a_revision_names_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -116,7 +111,6 @@ async fn the_answer_to_a_revision_names_it() {
     assert_eq!(said, format!("I chose C, In each client, in revision 2 of your proposal \"Search\" ({}).", made.id));
 }
 
-/// The agent reads the revision an answer's prompt names in full, such as its note, after it's revised since.
 #[tokio::test]
 async fn the_agent_reads_an_earlier_revision_in_full() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,7 +1,3 @@
-//! Connecting, disconnecting and choosing the default as a client asks, against a hub that never starts a worker, and a
-//! stand-in for GitHub. What's kept, and in what order, and what's refused, is tested in `crate::github_logins`, and
-//! what GitHub's answers come to in the `github` crate.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,8 +13,6 @@ fn asking(token: &str) -> GithubAccountConnect {
     GithubAccountConnect { token: GithubToken::new(token), id: None }
 }
 
-/// Each notice in `feed` so far of a record, once each, leaving out the observation of what GitHub calls the account's
-/// user, and the copy of its record told for that alone, as `usernames` has them.
 fn records_told(feed: &mut crate::hub::Notices) -> Vec<HubNotice> {
     let mut told: Vec<HubNotice> = std::iter::from_fn(|| feed.try_recv().ok().map(std::sync::Arc::unwrap_or_clone))
         .filter(|notice| !matches!(notice, HubNotice::Observation(_) | HubNotice::ObservationRemoved { .. }))
@@ -83,7 +77,6 @@ async fn disconnecting_the_default_tells_every_client_its_gone_and_then_that_the
     assert_eq!(hub.records_list().await.unwrap().github_accounts, []);
 }
 
-/// As `GET /user` says, when the hub asks whose the token is.
 #[tokio::test]
 async fn a_connected_default_commits_as_its_users_name_and_public_email_on_github() {
     let ada = Answer::user_with_profile(7, "ada", Some("Ada Lovelace"), Some("ada@example.com"));

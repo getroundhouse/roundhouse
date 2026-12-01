@@ -1,5 +1,3 @@
-//! Editing a server without signing in to it: what changes, what's kept and forgotten, and what's refused.
-
 use std::path::Path;
 
 use protocol::client::tool_servers::ToolServerEdit;
@@ -16,19 +14,15 @@ use super::support::{
 };
 use crate::store::{AddingToolServer, Store, later_ms};
 
-/// Where each server here is as it's added.
 const URL: &str = "https://mcp.example.com/mcp";
 /// The same, asked for some of its tools.
 const QUERIED: &str = "https://MCP.example.com:443/mcp?tools=some";
-/// Another's.
 const ELSEWHERE: &str = "https://eu.mcp.example.com/mcp";
 
-/// Having the server `id` be at `url`.
 fn at(id: &str, url: &str) -> ToolServerEdit {
     ToolServerEdit { url: Some(url.into()), ..edit(id) }
 }
 
-/// Having the server `id` know the person by a key, or by the one it has, given for `url`.
 fn keyed(id: &str, header: &str, key: Option<&str>, url: &str) -> ToolServerEdit {
     let auth = ToolServerAuthEdit::Key { header: header.into(), key: key.map(ToolServerKey::new), url: url.into() };
     ToolServerEdit { auth: Some(auth), ..edit(id) }
@@ -42,22 +36,18 @@ fn key_in(header: &str) -> ToolServerAuth {
     ToolServerAuth::Key { header: ToolServerHeader::typed(header).unwrap() }
 }
 
-/// Where workers are sent the server `t`.
 fn sent_url(servers: &ToolServers) -> String {
     servers.sent_server(&"t".into()).unwrap().url.as_str().to_string()
 }
 
-/// What each request to it carries.
 fn carries(servers: &ToolServers) -> Option<String> {
     sent(servers).remove(0).1
 }
 
-/// Every record the hub has, and every file, which a refusal leaves as they were.
 fn everything(dir: &Path, store: &Store) -> (Vec<ToolServer>, Vec<String>) {
     (store.list_records().unwrap().tool_servers, files_in(dir))
 }
 
-/// That `asked` is refused with `code`, whatever's refused of it, and leaves everything as it was.
 fn refuses(dir: &Path, servers: &ToolServers, store: &Store, asked: ToolServerEdit) -> ApiError {
     let before = (everything(dir, store), sent(servers));
     let e = servers.edit(asked).unwrap_err();

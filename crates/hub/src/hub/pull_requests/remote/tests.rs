@@ -17,8 +17,6 @@ fn wait(id: &str, numbers: &[u64]) -> Wait {
     wait
 }
 
-/// `c` joins `a` and `b` through what each shares with it, and `d` shares nothing, so it's asked apart, as is `e`, in
-/// another workspace.
 #[test]
 fn overlapping_scopes_coalesce_transitively_and_unrelated_ones_stay_apart() {
     let elsewhere = Wait { workspace_id: "v".into(), ..wait("e", &[1]) };
@@ -31,7 +29,6 @@ fn overlapping_scopes_coalesce_transitively_and_unrelated_ones_stay_apart() {
     assert_eq!(waited.remove(&"v".into()).unwrap().iter().map(numbers).collect::<Vec<_>>(), [vec![1]]);
 }
 
-/// What `asked` says a stand-in for GitHub was asked to read with, a token for each query.
 fn read_with(asked: &[String]) -> Vec<String> {
     asked
         .iter()
@@ -41,7 +38,6 @@ fn read_with(asked: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// As nobody while the hub has no GitHub account, then as the default once one is connected.
 #[tokio::test]
 async fn an_agents_read_goes_as_the_default_account_and_fails_without_one() {
     let dir = tempfile::tempdir().unwrap();
@@ -67,7 +63,6 @@ async fn an_agents_read_goes_as_the_default_account_and_fails_without_one() {
     assert_eq!(read_with(&github.asked()), ["an-accounts", "an-accounts"]);
 }
 
-/// GitHub refusing the default's token, which renewing it or connecting it again may get past.
 #[tokio::test]
 async fn a_read_github_refuses_the_defaults_token_for_may_work_later() {
     let dir = tempfile::tempdir().unwrap();

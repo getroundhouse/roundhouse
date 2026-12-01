@@ -22,15 +22,10 @@ use super::super::Hub;
 use super::super::tests::{claimed, described, hub_provided_by};
 use crate::worker_link::WorkerLink;
 
-/// A hub as [`hub_in`](super::super::tests::hub_in) makes one, which gives each workspace it makes a stand-in for its
-/// worker, and what those are asked. Each answers as [`answer`] says.
 pub(in super::super) fn hub_with_stand_in_workers(dir: &Path) -> (Arc<Hub>, Arc<Asked>) {
     hub_whose_stand_ins_answer_first(dir, vec![described()], |_| None)
 }
 
-/// The same, whose agents are as `agents` says, and whose every stand-in answers what `first` answers, from the moment
-/// its workspace's instance is made, and everything else as [`answer`] says, as [`answering_first`](super::answering_first)
-/// has a workspace's do once it's made. So a test can have git have a name, or a worktree not be made.
 pub(in super::super) fn hub_whose_stand_ins_answer_first(
     dir: &Path,
     agents: Vec<protocol::model::AgentDescription>,
@@ -39,7 +34,6 @@ pub(in super::super) fn hub_whose_stand_ins_answer_first(
     hub_with_environment(dir, WorkerEnvironment::HUB_MACHINE, agents, first)
 }
 
-/// The same, whose provider declares `environment` for its workers.
 pub(in super::super) fn hub_with_environment(
     dir: &Path,
     environment: WorkerEnvironment,
@@ -56,8 +50,6 @@ pub(in super::super) fn hub_with_environment(
 
 type DestroyHook = Box<dyn Fn(&InstanceId) + Send + Sync>;
 
-/// What a hub's stand-ins for its workspaces' workers have been asked, and how often their provider was asked to
-/// create an instance or start a worker, plus a switch to make `Provider::environment` fail on demand.
 #[derive(Default)]
 pub(in super::super) struct Asked {
     pub(super) requests: Mutex<Vec<WorkerRequest>>,
@@ -67,68 +59,52 @@ pub(in super::super) struct Asked {
     fail_environment: AtomicBool,
     fail_destroy: AtomicBool,
     state_asks: AtomicUsize,
-    /// What the provider says of a worker, or that it can't, which is `None`.
+    /// `None` says it can't.
     state_answer: Mutex<Option<WorkerLiveness>>,
     on_destroy: Mutex<Option<DestroyHook>>,
 }
 
 impl Asked {
-    /// What `picked` makes of each request it picks, in the order each worker took them, which is the order the hub
-    /// sent them in. A worker has taken a request by the time the hub has its answer. One the hub doesn't wait for,
-    /// such as an agent's launch, it takes some time after, so a test waits for it.
+    /// A request the hub doesn't wait for, such as an agent's launch, is taken some time after, so a test waits for it.
     pub(in super::super) fn requests<T>(&self, picked: impl Fn(&WorkerRequest) -> Option<T>) -> Vec<T> {
         self.requests.lock().iter().filter_map(picked).collect()
     }
 
-    /// How often the provider was asked to start a worker.
     pub(in super::super) fn workers_started(&self) -> usize {
         self.starts.load(Ordering::SeqCst)
     }
 
-    /// How often the provider was asked to create an instance.
     pub(in super::super) fn instances_created(&self) -> usize {
         self.creates.load(Ordering::SeqCst)
     }
 
-    /// How often the provider was asked to destroy an instance.
     pub(in super::super) fn instances_destroyed(&self) -> usize {
         self.destroys.load(Ordering::SeqCst)
     }
 
-    /// Makes subsequent `Provider::environment` calls fail, so a test can verify operations after creation don't call
-    /// the provider's adapter.
     pub(in super::super) fn fail_environment_reads(&self) {
         self.fail_environment.store(true, Ordering::SeqCst);
     }
 
-    /// How often the provider was asked whether a worker is running.
     pub(in super::super) fn state_asks(&self) -> usize {
         self.state_asks.load(Ordering::SeqCst)
     }
 
-    /// Has the provider say a worker is `state` from now on, rather than that it can't say.
     pub(in super::super) fn say_workers_are(&self, state: WorkerLiveness) {
         *self.state_answer.lock() = Some(state);
     }
 
-    /// Controls whether subsequent `Provider::destroy` calls fail.
     pub(in super::super) fn fail_destroys(&self, fail: bool) {
         self.fail_destroy.store(fail, Ordering::SeqCst);
     }
 
-    /// Runs `hook` at the start of every `Provider::destroy`, so a test can assert state (such as a saved archive
-    /// bundle on disk) is durable before destruction begins.
     pub(in super::super) fn on_destroy(&self, hook: impl Fn(&InstanceId) + Send + Sync + 'static) {
         *self.on_destroy.lock() = Some(Box::new(hook));
     }
 }
 
-/// What a stand-in worker answers, which refuses nothing. Git has no name a workspace might take, so each worktree
-/// asked for is made, in `/ws`, on the branch asked for, with nothing in it to lose and nothing changed, its setup
-/// script passes, a file a prompt carries is written to it, its tools are served on the port asked for, or else on
-/// 4100, and an agent starts there and takes what it's sent. Nobody
-/// is logged in to an agent's CLI on its machine, so the account it's asked an agent runs under is nobody's. Anything
-/// else is answered as done, with nothing to say.
+/// Refuses nothing: each worktree is made in `/ws` with nothing to lose, tools are served on the port asked for or
+/// else 4100, and nobody is logged in to an agent's CLI. Anything else is answered as done.
 pub(super) fn answer(request: WorkerRequest) -> WorkerResponse {
     if let WorkerRequest::NamesGitHas(_) = request {
         return WorkerResponse::NamesGitHas(NamesGitHasReply { names: Vec::new() });
@@ -180,10 +156,8 @@ pub(super) fn answer(request: WorkerRequest) -> WorkerResponse {
     WorkerResponse::Ok
 }
 
-/// What a stand-in's agent claims as it starts: what Claude claims as the hub's tests describe it, as [`claimed`] says,
-/// cancelling a turn and taking a change of its model, mode and effort as it runs, the prompt cache it marks, and its
-/// account's limits, as Claude's CLI claims them, so a test can stop a turn, or change a chat's settings, as the person
-/// does, or have its agent ask its model, or report what it heard of its limits.
+/// What Claude claims, and what lets a test stop a turn, change a chat's settings, mark the prompt cache, or report its
+/// account's limits.
 fn claims() -> protocol::capability::Capabilities {
     let mut claims = claimed();
     let ttls = vec![CacheTtl::FiveMinutes, CacheTtl::OneHour];
@@ -196,9 +170,7 @@ fn claims() -> protocol::capability::Capabilities {
     claims
 }
 
-/// A provider whose every instance comes with a stand-in for its worker, which the hub has from the moment the
-/// instance is made. It goes by the local provider's name, so `w`, which a test's store has as the local provider's,
-/// is its too.
+/// Goes by the local provider's name, so `w`, which a test's store has as the local provider's, is its too.
 struct WithWorkers {
     hub: Weak<Hub>,
     asked: Arc<Asked>,
@@ -206,7 +178,6 @@ struct WithWorkers {
     environment: WorkerEnvironment,
 }
 
-/// What a test has a stand-in answer before anything else, if it's what the stand-in is asked.
 type First = dyn Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + Sync;
 
 #[async_trait]
@@ -230,7 +201,6 @@ impl Provider for WithWorkers {
         Duration::from_secs(1)
     }
 
-    /// Has a stand-in be the worker of the workspace whose instance this is, in place of any it had.
     async fn create(
         &self,
         instance_id: &InstanceId,
@@ -251,7 +221,6 @@ impl Provider for WithWorkers {
         Ok(())
     }
 
-    /// Reached by a command, which it refuses, since a stand-in neither dials nor has one.
     fn workers_reach(&self) -> WorkerReach {
         WorkerReach::Command
     }
@@ -284,13 +253,11 @@ impl Provider for WithWorkers {
         Ok(Vec::new())
     }
 
-    /// As a test has it say, or that it can't.
     async fn worker_state(&self, _: &InstanceId) -> Result<WorkerLiveness, ProviderError> {
         self.asked.state_asks.fetch_add(1, Ordering::SeqCst);
         (*self.asked.state_answer.lock()).ok_or(ProviderError::Unsupported("say whether a worker runs"))
     }
 
-    /// Refused, since a stand-in has no command to reach it by: once one has gone, its workspace has no worker.
     async fn connect(&self, _: &InstanceId) -> Result<WorkerCommand, ProviderError> {
         Err(ProviderError::Unsupported("run a worker"))
     }

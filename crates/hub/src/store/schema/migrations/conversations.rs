@@ -1,5 +1,4 @@
-/// Which device has each chat's conversation while conversation mode is on, as JSON, which its record shows, so it
-/// moves the revision. NULL while the mode is off, as it is in every chat from before.
+/// As JSON, which its record shows, so it moves the revision. NULL while the mode is off.
 pub(super) const CONVERSATION: &str = r"
     ALTER TABLE sessions ADD COLUMN conversation TEXT;
     CREATE TRIGGER sessions_rev_on_conversation
@@ -10,15 +9,13 @@ pub(super) const CONVERSATION: &str = r"
     END;
 ";
 
-/// How the person was talking with the agent as each event was recorded, as the event says: NULL for typing, and
-/// `conversation` in conversation mode. NULL in every event from before, as most were typed, and the mode's ends weren't
-/// recorded to stamp the rest by.
+/// NULL for typing, and `conversation` in conversation mode. NULL in every event from before, since the mode's ends
+/// weren't recorded to stamp the rest by.
 pub(super) const INTERACTION: &str = r"
     ALTER TABLE events ADD COLUMN interaction TEXT;
 ";
 
-/// How each reply said out loud ended for the person hearing it, by the reply's message, which every device draws the
-/// reply from, so it moves the revision.
+/// By the reply's message, which every device draws the reply from, so it moves the revision.
 pub(super) const REPLIES_HEARD: &str = r"
     CREATE TABLE replies_heard (
         session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -40,8 +37,7 @@ pub(super) const REPLIES_HEARD: &str = r"
     END;
 ";
 
-/// Who said how each reply ended: NULL for the device that read it out, and `hub` for what the hub settled, which what
-/// the device says takes the place of.
+/// NULL for the device that read it out, and `hub` for what the hub settled, which what the device says replaces.
 pub(super) const SETTLED_BY: &str = r"
     ALTER TABLE replies_heard ADD COLUMN settled_by TEXT;
 ";

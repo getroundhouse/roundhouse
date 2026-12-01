@@ -1,5 +1,3 @@
-//! That clients are told what an agent is to connect to once its turn ends, for as long as it's to.
-
 use protocol::capability::setup::{ConnectsAgain, ServerState};
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::event::AgentRunState;
@@ -13,15 +11,13 @@ use super::reloading::{Running, claims_reloading};
 use crate::hub::SessionToolServers;
 
 impl Running {
-    /// Whether clients are told it's to connect to the server once its turn ends.
     pub(super) fn waits(&self) -> bool {
         let said = self.hub.observation_value::<SessionToolServers>(&self.live.observed_as()).unwrap();
         said.iter().any(|said| said.connects_again == Some(ConnectsAgain::WhenItsTurnEnds))
     }
 }
 
-/// As it says how it stands in the turn too. Which servers wait, by what changed, how the run stands and what it claims,
-/// is `crate::session::had_servers`' to say, in
+/// Which servers wait is `crate::session::had_servers`' to say, in
 /// `what_changed_how_the_run_stands_and_what_it_claims_decide_whether_its_asked`.
 #[tokio::test(start_paused = true)]
 async fn clients_are_told_what_waits_for_the_turn_to_end_until_its_asked_for() {
@@ -91,8 +87,8 @@ async fn what_waits_still_does_where_a_reload_is_refused() {
     assert!(!running.waits());
 }
 
-/// It counts only once it reaches the agent, as a person's Reload does, so Claude isn't left with the tools of where the
-/// server was. Here the worker says the agent is on a turn, as where its turn started as it was asked.
+/// It counts only once it reaches the agent, as a person's Reload does, so Claude isn't left with the tools of where
+/// the server was. Here the worker says the agent is on a turn, as where its turn started as it was asked.
 #[tokio::test(start_paused = true)]
 async fn a_moved_server_whose_ask_doesnt_reach_the_agent_is_asked_for_again_the_next_time() {
     let running = connected().await;

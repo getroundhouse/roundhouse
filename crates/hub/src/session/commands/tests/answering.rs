@@ -1,5 +1,3 @@
-//! When an answer to an approval is taken, as it's recorded.
-
 use std::future::Future as _;
 use std::task::{Context, Waker};
 
@@ -13,8 +11,7 @@ use crate::session::progress::Step;
 use crate::session::{Item, Origin};
 
 /// The store has each event before the session takes it in, so a client can read a request in the log first, and an
-/// answer it sends then is taken once the session has, rather than refused as answering nothing. It catches whether
-/// it's waiting being asked as the answer arrives, before the answer waits its turn to be recorded.
+/// answer it sends then is taken once the session has, rather than refused as answering nothing.
 #[tokio::test]
 async fn an_answer_to_a_request_in_the_log_is_taken_however_soon_it_comes() {
     let dir = tempfile::tempdir().unwrap();

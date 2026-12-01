@@ -1,5 +1,4 @@
-//! Why the default's login can't be used, and what the block workers are sent then says, in the words git prints as it
-//! refuses a push, which every client shows too, as Git's box says it.
+//! In the words git prints as it refuses a push, which every client shows too.
 
 use std::io;
 
@@ -7,34 +6,29 @@ use protocol::model::{GithubUsername, UnusableLogin};
 
 use super::gh_login::{HUB_MACHINE, NoGhLogin};
 
-/// Why the login the hub holds for an account can't be used now.
 pub(super) enum Unusable {
     /// It holds none, as once it was disconnected.
     Disconnected,
     /// Its token has ended, by GitHub's word.
     Ended,
-    /// It's a sign-in's, whose token has ended, by GitHub's word, or that needs signing in again, as when GitHub has
-    /// refused what renews it, so only signing in again gives it a login that works.
+    /// A sign-in's whose token has ended, or that needs signing in again, as when GitHub refused what renews it.
     SignInAgain,
-    /// It's a sign-in's whose token has ended, by GitHub's word, which what renews it still can, as the hub tries to at
-    /// each check, so it works again once that's done, as after a Mac wakes from a sleep past the token's end. Or an
-    /// installation's whose token has ended, which the hub is making the next of.
+    /// A sign-in's whose token has ended, which what renews it still can, as after a Mac wakes from a sleep past the
+    /// token's end. Or an installation's whose token has ended, which the hub is making the next of.
     Renewing,
     /// Its file holds a login in a form only a newer build reads, so this one can't use it, and keeps it for that one.
     Newer,
     /// Its file holds no token, or, with the error, can't be read.
     Unreadable(Option<io::Error>),
-    /// It's the login `gh` has on the hub's machine, and `gh` there has no login that works, as the reason says: it's
-    /// logged out, there's no `gh`, or GitHub refused its token.
+    /// `gh`'s login on the hub's machine, which has no login that works.
     GhLoggedOut(NoGhLogin),
-    /// It's the login `gh` has on the hub's machine, which is logged in as this other GitHub user now.
+    /// `gh`'s login on the hub's machine, which is logged in as another user now.
     GhOtherUser(GithubUsername),
-    /// It's the login `gh` has on the hub's machine, which the hub hasn't read lately, with why, if a read failed.
+    /// `gh`'s login on the hub's machine, which the hub hasn't read lately, with why, if a read failed.
     GhUnread(Option<String>),
 }
 
 impl Unusable {
-    /// Why, as the hub's settings say it of a default that blocks.
     pub(super) fn said(&self) -> UnusableLogin {
         match self {
             Unusable::Disconnected => UnusableLogin::Disconnected,
@@ -50,10 +44,9 @@ impl Unusable {
     }
 }
 
-/// What a block says: `what` is wrong, what can't be done `until` it's put right, and `to_do` about it, each said once.
-/// Git says it as it refuses to push, in a terminal or an agent's output on any provider Roundhouse sets up GitHub on,
-/// and Git's box says it on whichever device the person is, so it names Roundhouse, and never says where they are, as
-/// "this workspace" or "there" for the hub's machine would. *Unconfirmed:* the words.
+/// `what` is wrong, what can't be done `until` it's put right, and `to_do` about it, each said once. Git says it in a
+/// terminal or an agent's output on any provider, and Git's box on any device, so it names Roundhouse and never says
+/// where. *Unconfirmed:* the words.
 pub(super) fn reason(what: &str, until: &str, to_do: &str) -> String {
     format!(
         "{what}. Until {until}, Roundhouse can't read pull requests, and agents on the providers it sets up can't push. \
@@ -61,9 +54,8 @@ pub(super) fn reason(what: &str, until: &str, to_do: &str) -> String {
     )
 }
 
-/// What the block while the hub has no default says: that Roundhouse has no GitHub account, and to connect one, or,
-/// while it has accounts, as once the default was disconnected, that none is the default, and to choose one.
-/// *Unconfirmed:* the words.
+/// That Roundhouse has no GitHub account, or, while it has accounts, that none is the default. *Unconfirmed:* the
+/// words.
 pub(super) fn no_account(has_accounts: bool) -> String {
     if has_accounts {
         return reason(
@@ -79,8 +71,7 @@ pub(super) fn no_account(has_accounts: bool) -> String {
     )
 }
 
-/// What the block for a default whose login can be used, but whose username the hub doesn't know yet, says, as
-/// [`DefaultCredential::Unnamed`](super::DefaultCredential::Unnamed) does. *Unconfirmed:* the words.
+/// For a default whose username the hub doesn't know yet. *Unconfirmed:* the words.
 pub(super) fn unnamed() -> String {
     reason(
         "Roundhouse is asking GitHub who its default GitHub account is",
@@ -89,8 +80,7 @@ pub(super) fn unnamed() -> String {
     )
 }
 
-/// What the block for a default, `name`, whose login can't be used, as `unusable` says, says. An app's installation
-/// is named with where it's installed, `on`, and is connected again, and renewed, with the app.
+/// An app's installation is named with where it's installed, `on`, and is connected again, and renewed, with the app.
 pub(super) fn lost(name: &GithubUsername, on: Option<&GithubUsername>, unusable: &Unusable) -> String {
     let Some(on) = on else { return lost_login(name, unusable) };
     match unusable {
@@ -120,7 +110,6 @@ pub(super) fn lost(name: &GithubUsername, on: Option<&GithubUsername>, unusable:
     }
 }
 
-/// What the block for a default, `name`, whose login can't be used, as `unusable` says, says.
 fn lost_login(name: &GithubUsername, unusable: &Unusable) -> String {
     let connect_again = "Connect it again, or choose another default.";
     match unusable {
@@ -171,8 +160,6 @@ fn lost_login(name: &GithubUsername, unusable: &Unusable) -> String {
     }
 }
 
-/// Why a default, `name`, that's `gh`'s login can't be used while the hub hasn't read `gh` lately, for the reason `why`
-/// a read failed, if one did.
 fn gh_unread(name: &GithubUsername, why: Option<&str>) -> String {
     let unread = format!("{name}, the default account, is gh's login on {HUB_MACHINE}");
     match why {

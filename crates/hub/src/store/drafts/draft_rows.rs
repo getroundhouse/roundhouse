@@ -10,15 +10,12 @@ use protocol::model::{
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 impl Store {
-    /// Keeps `draft` as what's in the session's composer, in place of what was, unless what was is from a change typed
-    /// after it, as `SessionDraft` says of `typed_at_ms`, when it's refused. Each file is named as the session has it,
-    /// and one it hasn't been given is left out, as are any past what a prompt can carry. A closed session keeps none,
-    /// since its composer went with it. Keeping what's kept already changes nothing, so the session's revision only
-    /// moves when the draft does, and nor is it refused, however long ago it was typed.
+    /// Refused if what's kept is from a change typed after it, as `SessionDraft` says of `typed_at_ms`. Files the
+    /// session hasn't been given are left out, as are any past what a prompt can carry. A closed session keeps none.
+    /// Keeping what's kept already changes nothing, so the revision only moves when the draft does.
     ///
-    /// It lets go of no file, even one the draft stops naming. A client empties the draft as it sends a prompt, and
-    /// the prompt that carries the draft's files may not be recorded yet. So a client asks for each file to be let go
-    /// of, with `AttachmentRemove`, and one it never asks about, such as when it stops first, stays with the session.
+    /// It lets go of no file, even one the draft stops naming, since the prompt that carries the draft's files may not
+    /// be recorded yet. A client asks for each with `AttachmentRemove`.
     pub fn set_draft(
         &self,
         id: &SessionId,
@@ -59,12 +56,9 @@ impl Store {
         Ok(Reading { session: session_on(&conn, id)?, changed })
     }
 
-    /// Keeps `draft` as what's decided so far on the request the session's agent is waiting on, in place of what was,
-    /// or clears it with `None`, as one that says nothing does. What's typed in answer to a question whose answer is
-    /// secret isn't kept, as `DecisionDraft::without_secrets` says. A closed session keeps none, since its request went
-    /// with it, and nor does a request that's been decided or cancelled, as one typed in another client as it was can
-    /// arrive after. Keeping what's kept already changes nothing, so the session's revision only moves when the draft
-    /// does.
+    /// `None` clears it. What's typed in answer to a secret question isn't kept. A closed session keeps none, nor does
+    /// a request that's been decided or cancelled, since one typed in another client can arrive after. Keeping what's
+    /// kept already doesn't move the revision.
     pub fn set_decision_draft(&self, id: &SessionId, draft: Option<&DecisionDraft>) -> Result<Reading, StoreError> {
         let conn = lock(&self.writer);
         let mut draft = draft.cloned();
@@ -85,9 +79,7 @@ impl Store {
         Ok(Reading { session: session_on(&conn, id)?, changed })
     }
 
-    /// Keeps `draft` as the comment being written on the workspace's diff, in place of what was, or clears it with
-    /// `None`. Keeping what's kept already changes nothing, so the workspace's revision only moves when the draft does.
-    /// Returns the workspace, and whether it changed.
+    /// `None` clears it. Keeping what's kept already doesn't move the workspace's revision.
     pub fn set_comment_draft(
         &self,
         id: &WorkspaceId,
@@ -102,16 +94,14 @@ impl Store {
         Ok((workspace_on(&conn, id)?, changed))
     }
 
-    /// Lets go of a file a client added, as [`let_go`] says. Says whether it did, so the caller lets go of its bytes
-    /// too.
+    /// As [`let_go`] says. Says whether it did, so the caller lets go of its bytes too.
     pub fn let_go_of_attachment(&self, session_id: &SessionId, id: &AttachmentId) -> Result<bool, StoreError> {
         let_go(&lock(&self.writer), session_id, id)
     }
 }
 
-/// For a session being closed, inside the change that closes it: lets go of each file its draft named, as [`let_go`]
-/// says, once the draft has gone with its composer, and of any decision being drafted on its request. Returns the files
-/// let go of.
+/// Inside the change that closes the session, once its draft has gone with its composer, with any decision being
+/// drafted on its request. Returns the files let go of.
 pub(in super::super) fn forget_drafts(conn: &Connection, id: &SessionId) -> Result<Vec<AttachmentId>, StoreError> {
     let mut named = conn.prepare(
         "SELECT json_extract(named.value, '$.id') FROM sessions, json_each(sessions.draft, '$.files') AS named
@@ -131,10 +121,9 @@ pub(in super::super) fn forget_drafts(conn: &Connection, id: &SessionId) -> Resu
     Ok(let_go_of)
 }
 
-/// Lets go of a file a client added that nothing will send: it isn't in the worktree, and neither the session's draft,
-/// a prompt waiting in its queue, nor a prompt it was sent names it. Those are all that can name a client's file, so
-/// the log's other events aren't read. An image from the agent is never let go of, and nor is a file from before the
-/// hub knew who added it, since every one of those was a prompt's or an agent's.
+/// One nothing will send: it isn't in the worktree, and neither the draft, a queued prompt, nor a sent prompt names it.
+/// Those are all that can name a client's file, so the log's other events aren't read. An image from the agent is never
+/// let go of, nor is a file from before the hub knew who added it.
 fn let_go(conn: &Connection, session_id: &SessionId, id: &AttachmentId) -> Result<bool, StoreError> {
     let removed = conn.execute(
         "DELETE FROM attachments WHERE session_id = ?1 AND id = ?2 AND by_client AND placed_at IS NULL

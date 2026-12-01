@@ -1,5 +1,3 @@
-//! What a hub that starts makes of what one that stopped partway left.
-
 use protocol::model::{ToolScopes, ToolSignInStatus};
 use protocol::worker::{AskForToolAccess, TokenNumber};
 
@@ -7,9 +5,6 @@ use super::sign_ins::{signed_in, status_of};
 use super::support::{KEY_FILE, files_in, path, servers_in, with_key, with_neither};
 use crate::login_files::LoginFile;
 
-/// A server with neither, one whose key is there, and one whose key is in a form only a newer build reads are kept,
-/// with their files. One whose key is gone, as removing it leaves it when the hub stops between, goes, and so does a
-/// file no server names, as adding one leaves it.
 #[test]
 fn tidying_removes_a_server_whose_key_is_gone_and_a_file_no_server_names_and_keeps_the_rest() {
     let dir = tempfile::tempdir().unwrap();
@@ -29,8 +24,7 @@ fn tidying_removes_a_server_whose_key_is_gone_and_a_file_no_server_names_and_kee
     assert_eq!(files_in(dir.path()), [KEY_FILE, newer_form]);
 }
 
-/// As a hub that stopped once it had written a sign-in's file, and not its server's record, left them: one signed in to
-/// again, one of those that had wanted more access, one that wants more now, and one whose sign-in is gone.
+/// As a hub that stopped once it had written a sign-in's file, and not its server's record, left them.
 #[test]
 fn tidying_has_a_sign_ins_record_say_what_its_file_does() {
     let dir = tempfile::tempdir().unwrap();
@@ -61,9 +55,7 @@ fn tidying_has_a_sign_ins_record_say_what_its_file_does() {
     assert_eq!(store.tool_server(&same.id).unwrap().unwrap().0, same, "one that agrees is left as it is");
 }
 
-/// What an earlier build finds of a newer one's, and what a file cut short leaves. A whole sign-in that this build
-/// refuses a value of, as one with a server's URL that `tool-sign-in` no longer takes, or a registration's redirect, is
-/// kept as one that can't be read is, since a newer build may take it.
+/// A whole sign-in this build refuses a value of is kept as one that can't be read is, since a newer build may take it.
 #[test]
 fn tidying_keeps_a_sign_in_in_a_form_only_a_newer_build_reads_and_removes_one_whose_file_isnt_whole() {
     let dir = tempfile::tempdir().unwrap();

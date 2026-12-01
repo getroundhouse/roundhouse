@@ -12,16 +12,13 @@ use super::Dialed;
 use super::arrivals::Arrivals;
 use crate::store::Store;
 
-/// How long a worker that has connected has to say what admits it, after which the hub closes the connection, so one
-/// that never says doesn't hold it open.
+/// So a worker that never says what admits it doesn't hold the connection open.
 const ADMISSION_WITHIN: Duration = Duration::from_secs(10);
 
-/// What the hub closes a connection it refused with, as QUIC's application error code.
 const REFUSED: u32 = 1;
 
-/// Admits each worker that dials, each on a task of its own, so a slow one holds up no other, until the endpoint
-/// closes, or refuses it once `refusing` is set. A client of the hub's machine, which the endpoint's hook has admitted by
-/// its key already, is passed to `clients`, if the endpoint has any, as `dialing::client_list` says.
+/// Each on a task of its own, so a slow one holds up no other. A client of the hub's machine, which the endpoint's
+/// hook has admitted by its key already, is passed to `clients`.
 pub(super) async fn admit(
     endpoint: Arc<HubEndpoint>,
     store: Arc<Store>,

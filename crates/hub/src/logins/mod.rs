@@ -1,6 +1,5 @@
-//! The logins the hub holds for agents' accounts. Each token is a file of its own, which `crate::login_files` keeps,
-//! in the order it says, and everything else about the login is on its account's row in the database. The token stays
-//! out of the database since the copies of it from before each migration would keep a token once it was disconnected.
+//! The token stays out of the database, in a file each, since the database's copies from before each migration would
+//! keep a token once it was disconnected.
 
 #[cfg(test)]
 use crate::login_files::LoginFile;

@@ -13,20 +13,17 @@ use protocol::model::{
 };
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
-/// What moving a session to another account changed besides it, as [`Store::move_session`] says.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Moved {
-    /// The record of the account it names now, when naming it brought when the account was last used up to the
-    /// session's last send, which is a change to the account's record to announce.
+    /// When naming it brought when the account was last used up to the session's last send.
     pub(crate) account: Option<Account>,
-    /// Whether what the cache holds of the conversation is to be forgotten, as [`forgets_cache`] says.
+    /// As [`forgets_cache`] says.
     pub(crate) forgot_cache: bool,
 }
 
 columns! {
-    /// What a session's row holds, as it's written, then what a read adds: the waits it has open, as JSON, which are in
-    /// the waits table, since a session's waits outlive each other, and its revision, which the waits' triggers move
-    /// too.
+    /// Then what a read adds: the waits it has open, as JSON, from the waits table, since a session's waits outlive
+    /// each other, and its revision, which the waits' triggers move too.
     pub(in super::super) struct SessionColumns {
         id, workspace_id, agent, model, mode, status, last_seq, created_at_ms, updated_at_ms, agent_session_id,
         agent_opened, title, closed_at_ms, reply_seq, read_seq, background_tasks, title_source, queued, queue_held,
@@ -42,12 +39,11 @@ columns! {
     written as SessionValues with { client_request_id }
 }
 
-/// A draft for its column: NULL when nothing is typed.
+/// NULL when nothing is typed.
 pub(in super::super) fn draft_column(draft: &Draft) -> serde_json::Result<Option<String>> {
     (!draft.is_empty()).then(|| serde_json::to_string(draft)).transpose()
 }
 
-/// The session in a row of [`SessionColumns`].
 pub(in super::super) fn session_from_row(row: &Row) -> rusqlite::Result<StoredSession> {
     let c = SessionColumns::at(0);
     // Written by the query, from the waits table, so one it can't read is a query that doesn't match `Wait`.
@@ -89,8 +85,8 @@ pub(in super::super) fn session_from_row(row: &Row) -> rusqlite::Result<StoredSe
             draft: json_at(row, c.draft)?.unwrap_or_default(),
             // The same.
             decision_draft: json_at(row, c.decision_draft)?,
-            // Written only by this hub, as JSON. One it can't read says nothing, which leaves whether a compaction waits
-            // to the hub.
+            // Written only by this hub, as JSON. One it can't read says nothing, which leaves whether a compaction
+            // waits to the hub.
             untaken: json_at(row, c.untaken)?,
             // Written only by this hub, as JSON, which a chat can't do without, so one it can't read fails the row, as
             // the queue does.
@@ -106,8 +102,8 @@ pub(in super::super) fn session_from_row(row: &Row) -> rusqlite::Result<StoredSe
 }
 
 impl Store {
-    /// Returns the session as stored, with its revision. Making it is when the person last did something in its
-    /// workspace, which moves in the same commit.
+    /// Returns the session as stored, with its revision. Making it moves when the person last did something in its
+    /// workspace, in the same commit.
     pub fn insert_session(
         &self,
         stored: &StoredSession,
@@ -177,7 +173,7 @@ impl Store {
             .ok_or_else(|| StoreError::NotFound { kind: "session", id: id.to_string() })
     }
 
-    /// The run whose worker the session last recorded something from that the worker numbered, and its number.
+    /// The run that last recorded what its worker numbered, and its number.
     pub fn recorded_from_worker(&self, id: &SessionId) -> Result<Option<(RunId, u64)>, StoreError> {
         columns! {
             struct Recorded { recorded_run, recorded_through }
@@ -194,7 +190,7 @@ impl Store {
         })
     }
 
-    /// The workspace's sessions, as [`Session::oldest_first`] orders them.
+    /// As [`Session::oldest_first`] orders them.
     pub fn list_sessions(&self, workspace_id: &WorkspaceId) -> Result<Vec<Session>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&format!(
@@ -206,15 +202,14 @@ impl Store {
         Ok(sessions.into_iter().map(|s| s.session).collect())
     }
 
-    /// Keeps the model, mode and effort `change` sets, as [`set_settings`] says, where no event says it changed.
+    /// As [`set_settings`] says, where no event says it changed.
     pub fn set_session_settings(&self, id: &SessionId, change: &Settings) -> Result<(), StoreError> {
         set_settings(&lock(&self.writer), id, change)
     }
 
-    /// Moves the session to `account`: puts it on the hub's login for it, which its record names, since no agent under
-    /// another is left and its next launch runs under it, so the limits shown, and what the person sends from here, are
-    /// that account's, and says whether another account's cache is to be forgotten, as [`forgets_cache`] says. One transaction, so
-    /// a hub that stops partway leaves the session as it was.
+    /// No agent under another login is left and its next launch runs under it, so the limits shown and what the person
+    /// sends from here are that account's. Says whether another account's cache is to be forgotten, as
+    /// [`forgets_cache`] says. One transaction, so a hub that stops partway leaves the session as it was.
     pub(crate) fn move_session(&self, id: &SessionId, account: &AccountId) -> Result<Moved, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
@@ -235,9 +230,8 @@ impl Store {
         Ok(Moved { account: named.account, forgot_cache })
     }
 
-    /// Holds the session's queue for the person, as a turn that's stopped does, without an event to say so, since what
-    /// holds it is a stop kept for an agent the hub can't reach, which the turn's own end may then outrun. Whether it
-    /// wasn't held already.
+    /// Without an event to say so, since what holds it is a stop kept for an agent the hub can't reach, which the
+    /// turn's own end may then outrun. Whether it wasn't held already.
     pub fn hold_queue(&self, id: &SessionId) -> Result<bool, StoreError> {
         self.lasting(|tx| {
             let held = "UPDATE sessions SET queue_held = 1 WHERE id = ? AND NOT queue_held";
@@ -245,10 +239,9 @@ impl Store {
         })
     }
 
-    /// Closes the session, or opens it again with `None`. Its draft goes as it closes, with its composer, and so do any
-    /// answer being typed to its question, and each file the draft named that nothing else will send, which this
-    /// returns, so the caller lets go of their bytes too. One transaction, so a draft kept meanwhile either comes first
-    /// and goes too, or finds the session closed.
+    /// Closes the session, or opens it again with `None`. Its draft goes as it closes, with any answer being typed, and
+    /// each file the draft named that nothing else will send, which this returns, so the caller lets go of their bytes
+    /// too. One transaction, so a draft kept meanwhile either comes first and goes too, or finds the session closed.
     pub fn set_session_closed(
         &self,
         id: &SessionId,
@@ -262,10 +255,8 @@ impl Store {
         Ok(let_go_of)
     }
 
-    /// Deletes a session nothing has been sent in, with nothing in its log and nothing queued, along with what it
-    /// knows of any files added to it, which no prompt carried. Returns it as it was, and the revision deleting it
-    /// made, or `None`, leaving it be, once anything has been sent. One transaction, so a prompt being recorded either
-    /// comes first and keeps the session, or finds it gone.
+    /// With what it knows of any files added to it. `None`, leaving it be, once anything has been sent. One
+    /// transaction, so a prompt being recorded either comes first and keeps the session, or finds it gone.
     pub fn delete_unused_session(&self, id: &SessionId) -> Result<Option<(Session, Rev)>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -291,7 +282,7 @@ impl Store {
         Ok(Some((stored.session, rev)))
     }
 
-    /// Sessions whose agent was at work when the hub last stopped, in a turn or in the background.
+    /// In a turn or in the background.
     pub fn active_session_ids(&self) -> Result<Vec<SessionId>, StoreError> {
         let conn = lock(&self.reader);
         columns! {
@@ -313,17 +304,14 @@ impl Store {
     }
 }
 
-/// Whether what the API's cache holds of `session`'s conversation, which goes on under `account` from here, where its
-/// record named `before`, is to be forgotten. Another account's cache may not hold it, as one in another organization
-/// doesn't, so after one, or after a record that named none, which can't say whose the cache was, nothing is cached,
-/// and the first request under `account` isn't taken for one that found the cache expired. The hub keeps what the
-/// cache holds, as an observation, so it forgets it, and the record doesn't change.
+/// Another account's cache may not hold it, as one in another organization doesn't, so after one, or after a record
+/// that named none, nothing is cached, and the first request under `account` isn't taken for one that found the cache
+/// expired.
 pub(in super::super) fn forgets_cache(before: Option<&AccountId>, account: &AccountId) -> bool {
     before != Some(account)
 }
 
-/// Keeps the model, mode and effort `change` sets, in one statement. One that's `None` is left as it is, and a chat
-/// keeps no other.
+/// In one statement. One that's `None` is left as it is.
 pub(in super::super) fn set_settings(conn: &Connection, id: &SessionId, change: &Settings) -> Result<(), StoreError> {
     let Settings { model, mode, effort, .. } = change;
     conn.execute(

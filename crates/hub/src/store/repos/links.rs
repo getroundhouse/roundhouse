@@ -1,5 +1,3 @@
-//! Each repository's link to its repository on a host.
-
 use std::collections::BTreeSet;
 
 use protocol::model::{GithubRepositoryId, GithubRepositoryName, Repo, RepoId, RepoLink, RepoUrl};
@@ -8,17 +6,14 @@ use rusqlite::params;
 use super::super::{ByColumn, Columns, OneValue, Store, StoreError, columns, json_at, lock};
 use super::rows::{RepoColumns, repo_from_row};
 
-/// A repository whose address is on github.com and that isn't linked, as [`Store::repos_to_link`] lists them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RepoToLink {
     pub id: RepoId,
-    /// The address it's to be linked by, which names `repository`.
     pub url: RepoUrl,
     pub repository: GithubRepositoryName,
 }
 
 impl Store {
-    /// Each repository whose address is on github.com and that isn't linked, by name.
     pub fn repos_to_link(&self) -> Result<Vec<RepoToLink>, StoreError> {
         let conn = lock(&self.reader);
         columns! {
@@ -37,9 +32,8 @@ impl Store {
         Ok(to_link.collect())
     }
 
-    /// Links the repository `id` by `link`, if it isn't linked and its address is still `url`, the one it was found by,
-    /// and returns its record if that changed it, for the feed to tell of. So a link found as the checkout is added
-    /// again, and read from another address, is dropped.
+    /// Only if it isn't linked and its address is still `url`, the one it was found by, so a link found as the checkout
+    /// is added again from another address is dropped. Returns its record if that changed it.
     pub fn link_repo(&self, id: &RepoId, url: &RepoUrl, link: &RepoLink) -> Result<Option<Repo>, StoreError> {
         let conn = lock(&self.writer);
         let linked = conn.execute(
@@ -49,7 +43,7 @@ impl Store {
         changed_repo(&conn, id, linked)
     }
 
-    /// GitHub's ID for each repository on GitHub a repository is linked to, each once.
+    /// Each once.
     pub fn github_links(&self) -> Result<BTreeSet<GithubRepositoryId>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached("SELECT link FROM repos WHERE link IS NOT NULL")?;
@@ -65,10 +59,8 @@ impl Store {
 }
 
 impl Store {
-    /// Adds the repository `name`, with no checkout on the hub's machine, linked by `link`, found by `url`, the address
-    /// a person typed or GitHub's for one they picked, and returns its record. Adding one already linked the same way,
-    /// to the same repository on GitHub, or by the same address on another host, with no checkout, returns the first
-    /// record, unchanged.
+    /// With no checkout on the hub's machine. Adding one already linked the same way, with no checkout, returns the
+    /// first record, unchanged.
     pub fn add_linked_repo(
         &self,
         id: &RepoId,
@@ -95,7 +87,7 @@ impl Store {
     }
 }
 
-/// Whether `held` and `link` link to the same repository, which for GitHub is its ID, however it was found.
+/// For GitHub that's its ID, however it was found.
 fn same(held: &RepoLink, link: &RepoLink) -> bool {
     match (held, link) {
         (RepoLink::Github { id: held, .. }, RepoLink::Github { id, .. }) => held == id,
@@ -104,7 +96,6 @@ fn same(held: &RepoLink, link: &RepoLink) -> bool {
     }
 }
 
-/// The record of `id`, when `changed` rows say it changed.
 fn changed_repo(conn: &rusqlite::Connection, id: &RepoId, changed: usize) -> Result<Option<Repo>, StoreError> {
     if changed == 0 {
         return Ok(None);

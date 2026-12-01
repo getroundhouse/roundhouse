@@ -1,7 +1,3 @@
-//! The pull request of an archived workspace, which nothing reads in turn, read again by the hub's timed look while a
-//! client follows the hub, once the cache has forgotten it, and worked out into the workspace's observations, and when
-//! one that couldn't be read is tried again.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,11 +9,8 @@ use crate::hub::observations::{WorkspacePullRequest, WorkspacePullRequestDetail}
 use crate::hub::tests::{archived, forget_github, forget_github_but_a_summary, hub_on_github_with};
 use crate::hub::{Followed, Hub};
 
-/// Long enough for anything here on a busy machine, many times the test timers' pace.
 const WAIT: Duration = Duration::from_secs(10);
 
-/// A hub whose workspace `w` has pull request 7, read while it was open, and is archived, with the pull request merged
-/// since. It works out what's sent of GitHub, and looks at what clients follow on the test timers' pace.
 async fn archived_with_a_merged_pull_request(
     dir: &std::path::Path,
 ) -> (Arc<Hub>, github::PullRequests, github::StandIn) {
@@ -30,26 +23,22 @@ async fn archived_with_a_merged_pull_request(
     (hub, pull_requests, github)
 }
 
-/// Where `w`'s observation says its pull request stands, if it says.
 fn stands(hub: &Hub) -> Option<PrState> {
     let said: OwnPullRequestSaid = hub.observation_value::<WorkspacePullRequest>(&"w".into())?;
     Some(said.pull_request?.pull_request.summary.state)
 }
 
-/// Whether `w`'s observation of its pull request's detail has its checks.
 fn has_checks(hub: &Hub) -> bool {
     let detail: Option<OwnPullRequestDetail> = hub.observation_value::<WorkspacePullRequestDetail>(&"w".into());
     detail.and_then(|detail| detail.pull_request).is_some_and(|pull_request| pull_request.checks.is_some())
 }
 
-/// The number of the pull request the record of the workspace `w` links to.
 async fn linked_to(hub: &Hub) -> Option<u64> {
     let workspace = hub.workspace(&"w".into()).await.unwrap();
     workspace.pull_request_linked().map(|link| link.number.get())
 }
 
-/// One the cache has forgotten, as after it was emptied, is read by the number its record links to while a client
-/// follows the hub, and the workspace's observation says it as GitHub does now. The record keeps its link.
+/// Also that the record keeps its link.
 #[tokio::test]
 async fn an_archived_workspaces_pull_request_the_cache_forgot_is_read_again_while_the_hub_is_followed() {
     let dir = tempfile::tempdir().unwrap();
@@ -63,8 +52,6 @@ async fn an_archived_workspaces_pull_request_the_cache_forgot_is_read_again_whil
     assert_eq!(linked_to(&hub).await, Some(7), "the record keeps its link");
 }
 
-/// One the cache has only the summary of, as a chip's read keeps it, is read again too, since what the bar shows needs
-/// its checks, and the workspace's observations say it whole.
 #[tokio::test]
 async fn an_archived_workspaces_pull_request_the_cache_has_only_the_summary_of_is_read_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -78,8 +65,6 @@ async fn an_archived_workspaces_pull_request_the_cache_has_only_the_summary_of_i
     waiting::task::until(WAIT, "the pull request, merged, with its checks", whole).await;
 }
 
-/// One whose first read fails, as while GitHub is down, is tried again while a client follows the hub, until it's
-/// read.
 #[tokio::test]
 async fn an_archived_workspaces_pull_request_that_couldnt_be_read_again_is_tried_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -97,8 +82,6 @@ async fn an_archived_workspaces_pull_request_that_couldnt_be_read_again_is_tried
     assert_eq!(linked_to(&hub).await, Some(7), "the record keeps its link");
 }
 
-/// A pull request the cache forgot is tried again only once the wait since it was last tried has passed, however many
-/// ask, while another is tried at once, and the wait is twice as long after each try, up to the longest.
 #[test]
 fn a_forgotten_pull_request_is_tried_again_only_once_its_due_and_less_often_each_time() {
     let link = |n: u64| protocol::model::PullRequestLink {

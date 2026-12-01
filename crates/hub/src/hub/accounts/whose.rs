@@ -1,5 +1,3 @@
-//! Whose account a session's agent runs under, and what agents have heard of each account's limits.
-
 use std::sync::Arc;
 
 use protocol::client::{ApiError, HubNotice};
@@ -13,12 +11,7 @@ use crate::hub::observations::{AccountIdentity, AccountLimits};
 use crate::store::Launched;
 
 impl Hub {
-    /// The account an agent of this kind runs under in the workspace, as the workspace's worker reads it, when the
-    /// login is on the worker's machine. It's how the hub learns which account that is for a launch it gave no login,
-    /// so what an agent hears of its limits is kept under the same account they're then read by.
-    ///
-    /// Only for a workspace that's ready, as every read from a worker is, so asking never starts a worker for one
-    /// that's archived or still being made.
+    /// Only for a workspace that's ready, so asking never starts a worker for one that's archived or still being made.
     pub(crate) async fn account_of(
         self: &Arc<Self>,
         workspace_id: &WorkspaceId,
@@ -28,11 +21,7 @@ impl Hub {
         worktree.link().call(AccountFor { agent, login: None }).await
     }
 
-    /// Keeps what an agent under `account` heard of its limits at `heard_at_ms`, which holds every model's own week the
-    /// account has when `every_models_week` says so, merged with what's kept, as [`merged`] says, as an observation,
-    /// and tells every client, since every session under the account shows it. An account nobody has launched an agent
-    /// under since the hub's database was made gets a record first, which what's heard of it goes with, as the store
-    /// keeps nothing of an account without one.
+    /// An account with no record gets one first, since the store keeps nothing of an account without one.
     pub(crate) async fn hear_limits(
         &self,
         account: AccountId,
@@ -58,10 +47,7 @@ impl Hub {
         self.observation_updated::<AccountLimits>(account, heard_at_ms, merge).await;
     }
 
-    /// Files that `session`'s agent launched under `under`, as its worker read it at `read_at_ms`, and tells every
-    /// client what that changed of the account's record, and then of who the account is, which is an observation.
-    /// What it changed of the session's record is returned, for the session to follow and announce itself, since only
-    /// it knows how.
+    /// Returns what it changed of the session's record, for the session to announce, since only it knows how.
     pub(crate) async fn launched_under(
         &self,
         session: &SessionId,

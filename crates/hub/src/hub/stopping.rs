@@ -1,6 +1,3 @@
-//! Stopping the hub, and what becomes of its workers and their agents as it stops: they stop with it, or carry on for
-//! the next hub.
-
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -19,17 +16,13 @@ impl Hub {
         self.shutdown.notify_one();
     }
 
-    /// Stops the hub and its workers, with their agents, even once it was asked to restart, since a stop says nothing
-    /// carries on with them.
+    /// Even once it was asked to restart, since a stop says nothing carries on with the workers.
     pub(crate) fn request_stop(&self) {
         self.stopping.store(true, Ordering::SeqCst);
         self.request_shutdown();
     }
 
-    /// Stops once no setup script is running, and no request under way but the caller's `own`, leaving the workers
-    /// running for the next hub, so their agents carry on. A request counts as under way until its reply has gone, so
-    /// a request that restarts the hub has one of its own, and work that goes on after its request was answered has
-    /// none.
+    /// Waits for no request but the caller's `own`, since a request counts as under way until its reply has gone.
     #[expect(
         clippy::disallowed_methods,
         reason = "the pace a restart looks again whether the setup scripts and requests it waits for have ended"
@@ -47,16 +40,12 @@ impl Hub {
         });
     }
 
-    /// Whether the hub is going to restart, which leaves its workers running: it was asked to, and not to stop since.
     pub(crate) fn restarting(&self) -> bool {
         self.restarting.load(Ordering::SeqCst) && !self.stopping.load(Ordering::SeqCst)
     }
 
-    /// Stops if that cuts nothing off, as [`HubStatus::is_idle`] says of the one asking, and refuses otherwise. What
-    /// that client sent before this either still counts as a request or has left its mark, such as an agent at work,
-    /// since a prompt's agent is at work from when the prompt is recorded.
-    ///
-    /// [`HubStatus::is_idle`]: protocol::client::HubStatus::is_idle
+    /// What the client sent before this either still counts as a request or has left its mark, such as an agent at
+    /// work, since a prompt's agent is at work from when the prompt is recorded.
     pub(crate) fn shutdown_if_idle(&self) -> Result<(), ApiError> {
         // A workspace whose worker can't be reached is at work, since the agents it runs may be, and stopping ends it.
         if !self.status().is_idle() || self.disconnected.any() {
@@ -66,7 +55,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Stops every worker and waits until what they said is recorded.
     pub(crate) async fn stop_all_workers(self: &Arc<Self>) {
         // Refuse new workers first, so a client still connected can't start one behind this, and refuse any that dials.
         self.shutting_down.store(true, Ordering::SeqCst);
@@ -102,9 +90,7 @@ impl Hub {
         self.flush_sessions().await;
     }
 
-    /// Leaves every worker running for the next hub, once it has let go of what this hub recorded, and waits until what
-    /// they sent is recorded, and each has let this hub go, so the next hub, which may start at once, isn't refused as
-    /// a second hub.
+    /// Waits until each has let this hub go, so the next hub, which may start at once, isn't refused as a second hub.
     pub(crate) async fn leave_workers(self: &Arc<Self>) {
         self.shutting_down.store(true, Ordering::SeqCst);
         // Before any is left, so one that dials again at once dials the next hub, not this one.

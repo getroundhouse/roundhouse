@@ -1,5 +1,3 @@
-//! Settling a workspace an earlier hub left part way through being archived or restored, by what its worker finds.
-
 use std::sync::Arc;
 
 use protocol::client::ApiError;
@@ -15,10 +13,7 @@ use crate::hub::ready::ReadyWorkspace;
 use crate::store::Move;
 
 impl Hub {
-    /// Settles each workspace an earlier hub left part way through being archived or restored, once this one is
-    /// serving, so a worker that's slow to answer keeps no client waiting. Until then its record says it's being
-    /// archived or restored, as it did, and nothing else can be asked of it. Once every move has settled, tidies any
-    /// stale archive bundles.
+    /// Once the hub is serving, so a worker that's slow to answer keeps no client waiting.
     pub(crate) async fn settle_moves(self: Arc<Self>, left: Vec<(WorkspaceId, Move)>) {
         for (id, moving) in left {
             match self.settle_move(&id, moving).await {
@@ -47,10 +42,7 @@ impl Hub {
         self.tidy_bundles().await;
     }
 
-    /// What becomes of the worker the workspace was settled with, which the hub kept as it started, or started to
-    /// ask: an archived workspace has none, and a ready one's is as any the hub carries on with, its branches watched
-    /// from now, and replaced once it's idle if it's another build. A restore ends ready only by being recorded as done,
-    /// which has the worker watch the branches as it's recorded, as one that wasn't cut short does, so it isn't asked
+    /// A restore ends ready only by being recorded as done, which has the worker watch the branches, so it isn't asked
     /// again here.
     async fn worker_once_settled(self: &Arc<Self>, id: &WorkspaceId, moving: Move) {
         let Some(link) = self.existing_worker(id) else { return };
@@ -91,9 +83,6 @@ impl Hub {
         }
     }
 
-    /// Records what the workspace's worker finds: a worktree that's there is a ready workspace's, and one that isn't
-    /// is an archived one's, whichever the earlier hub was doing. Fails if the worker can't say, such as one that's
-    /// gone.
     async fn settle_move(self: &Arc<Self>, id: &WorkspaceId, moving: Move) -> Result<Workspace, ApiError> {
         let workspace = self.workspace(id).await?;
         let path = workspace.path.clone().ok_or_else(|| internal("a workspace being moved has no path"))?;

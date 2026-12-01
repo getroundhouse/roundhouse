@@ -16,7 +16,6 @@ pub(in super::super) fn wait() -> Wait {
     Wait { call: None, ..protocol::fixtures::pull_request_wait("a") }
 }
 
-/// What the hub answers the worker of `w` asking `ask` for the session `s`.
 pub(super) async fn ask(
     hub: &Arc<Hub>,
     link: &WorkerLink,
@@ -27,7 +26,6 @@ pub(super) async fn ask(
     Ok((answer.wait, answer.pull_request))
 }
 
-/// Starts a wait until #7 has merged, for the agent's call `call`.
 pub(super) fn start(call: &str) -> WorkerAsk {
     WorkerAsk::StartPullRequestWait(StartPullRequestWait {
         pull_requests: protocol::fixtures::pull_request_wait("a").watch.unwrap().requested,
@@ -41,8 +39,7 @@ pub(super) fn how(wait: &Wait) -> Option<WaitEnd> {
     wait.ended.map(|ended| ended.how)
 }
 
-/// A wait on the pull requests it watches carries them in its watch, as last read, apart from any worktree, so it comes
-/// with no pull request of the workspace's own.
+/// It comes with no pull request of the workspace's own, since it carries what it watches.
 #[tokio::test]
 async fn a_worker_reads_a_wait_with_the_pull_requests_as_last_read_and_only_for_its_own_chat() {
     let dir = tempfile::tempdir().unwrap();
@@ -76,7 +73,6 @@ async fn cancelling_a_wait_ends_it_once_and_a_wait_that_had_ended_stays_as_it_en
     assert_eq!(again.ended, cancelled.ended, "ended once");
 }
 
-/// Before its archive script runs, so a wait that ends meanwhile doesn't start an agent in a worktree that's going.
 #[tokio::test]
 async fn archiving_a_workspace_calls_off_its_waits_before_its_archive_script_runs() {
     let dir = tempfile::tempdir().unwrap();
@@ -101,8 +97,7 @@ async fn archiving_a_workspace_calls_off_its_waits_before_its_archive_script_run
     assert_eq!(*waiting_as_the_script_ran.lock(), Some(false));
 }
 
-/// As after the hub started again: its agent is started for a chat waiting on nothing else, which says so when it
-/// can't be, and isn't for one that was cut off or is held for the person.
+/// Also that it says so when it can't be started, and isn't started for a chat that was cut off or is held.
 #[tokio::test]
 async fn a_wait_ending_starts_the_agent_of_a_chat_waiting_on_nothing_else() {
     let cases = [
@@ -148,8 +143,6 @@ async fn a_wait_ending_starts_the_agent_of_a_chat_waiting_on_nothing_else() {
     }
 }
 
-/// As after a hub started again, before the agent has listed anything: what the chat has in the background is what
-/// its record lists, so one whose only work is a wait isn't counted as running, and one with a command still is.
 #[tokio::test]
 async fn a_chat_whose_record_lists_only_a_wait_isnt_counted_as_running() {
     for (kind, running) in [(TaskKind::Wait, 0), (TaskKind::Command, 1)] {

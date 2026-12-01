@@ -1,6 +1,3 @@
-//! Archiving a workspace, on a hub whose workspaces have stand-ins for their workers: what it refuses before anything
-//! changes.
-
 use protocol::client::{ApiError, ErrorCode};
 use protocol::fixtures;
 use protocol::model::{ChildWorktree, WorkspaceStatus};
@@ -10,13 +7,10 @@ use protocol::worker::{GitStatus, WorkerRequest};
 use crate::hub::stand_in_workers::{TIMEOUT, a_chat, a_turn, answering_first, hub_with_stand_in_workers};
 use crate::hub::workspace_lines;
 
-/// Where the workspace's other worktree is.
 const OTHER: &str = "/ws/.children/try";
 
-/// A worktree whose status can't be read, such as one whose folder was deleted by hand or whose index is damaged,
-/// can't say that archiving it would lose nothing, so archiving is refused there, with `NeedsForce`, before setup is
-/// stopped, the archive script runs, the agents are stopped or anything is removed. That holds for the workspace's own
-/// worktree and for another made for it, which the refusal names. Forced, it's archived.
+/// Refused before anything changes, for the workspace's own worktree and for another made for it, which the refusal
+/// names.
 #[tokio::test]
 async fn a_worktree_whose_status_cant_be_read_is_archived_only_when_forced() {
     for (case, its_own) in [("its own worktree", true), ("another of its worktrees", false)] {

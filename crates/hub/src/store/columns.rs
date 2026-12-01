@@ -1,19 +1,13 @@
-//! What a query reads, declared once for each kind of row, so the list a statement selects and the name each reader
-//! takes a value by come from the same declaration. Removing or renaming a column there fails to compile where it's
-//! read, and an error from reading one names it. Every name is a place in the row, fixed as the crate compiles, so
-//! nothing looks a column up by its name as the hub runs. A statement that writes the row gives each value by its
-//! column's name too, so the order of the declaration's columns changes nothing that's stored. `clippy.toml` refuses
-//! rusqlite's reads of a column by its number. [`ByColumn`] makes the only ones of a query the hub writes itself, so a
-//! query of several values has a declaration, and a query of one value is read with [`OneValue::read`]. A reply whose
-//! columns SQLite fixes, such as a `PRAGMA`'s, or a test's read of a table in its own order, is read by number where
-//! it's made, with an `#[expect]` that says which it is.
+//! A statement's list and each reader's name for a column come from one declaration, so removing or renaming a column
+//! fails to compile where it's read. `clippy.toml` refuses rusqlite's reads by number: a query of one value is read
+//! with [`OneValue::read`], and a reply whose columns SQLite fixes, such as a `PRAGMA`'s, is read by number with an
+//! `#[expect]` that says which it is.
 
 use rusqlite::Row;
 use rusqlite::types::{FromSql, Type, ValueRef};
 use std::error::Error;
 use std::fmt;
 
-/// A column of what a query reads: its place in the row, which its declaration gives, and its name there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Column {
     index: usize,
@@ -26,27 +20,21 @@ impl Column {
         Self { index, name }
     }
 
-    /// Its name, as its declaration spells it.
     pub(super) fn name(self) -> &'static str {
         self.name
     }
 }
 
-/// What a declaration of columns gives, besides a [`Column`] for each, as [`columns!`] makes it.
 pub(crate) trait Columns {
-    /// Every column, as a statement selects them, in their order.
     const LIST: &'static str;
-    /// The row's own columns, before those a read adds after them, such as an event's raw line, for a statement that
-    /// reads the row and then adds its own.
+    /// Before those a read adds after them, such as an event's raw line.
     const ROW: &'static str;
-    /// How many columns [`Columns::LIST`] has, which is where a list read after it starts.
+    /// Where a list read after it starts.
     const COUNT: usize;
 }
 
-/// Where a reader finds the value it reads: a declared [`Column`], or [`OneValue`].
 pub(crate) trait At: Copy {
     fn index(self) -> usize;
-    /// The error for what this column holds that its reader can't read.
     fn unreadable(self, kind: Type, error: Box<dyn Error + Send + Sync>) -> rusqlite::Error;
 }
 
@@ -82,10 +70,9 @@ impl At for OneValue {
     }
 }
 
-/// Reads a row's values by their declared [`Column`], or its [`OneValue`].
 pub(crate) trait ByColumn {
     fn at<T: FromSql>(&self, column: impl At) -> rusqlite::Result<T>;
-    /// What `column` holds, borrowed from the row rather than copied.
+    /// Borrowed from the row rather than copied.
     fn borrowed_at(&self, column: Column) -> rusqlite::Result<ValueRef<'_>>;
 }
 
@@ -103,7 +90,6 @@ impl ByColumn for Row<'_> {
     }
 }
 
-/// What a column held that its reader couldn't read, with the column's declared name.
 #[derive(Debug)]
 pub(super) struct Unreadable {
     pub(super) column: &'static str,
@@ -122,16 +108,13 @@ impl Error for Unreadable {
     }
 }
 
-/// Declares the columns of what a query reads, in their order, as a struct with a [`Column`] for each, and
-/// [`Columns`] for its list. A column is its name, or its name and the SQL that selects it, for one a query qualifies
-/// or computes, such as `id = "p.id"`. A second group, after `then`, is what a read adds after the row's own columns,
-/// such as a subquery or `rev`. `at(first)` gives the columns where the list starts at `first` in a query's, for a list
-/// read after another, as an account's login is.
+/// A column is its name, or its name and the SQL that selects it, such as `id = "p.id"`. A second group, after `then`,
+/// is what a read adds after the row's own columns. `at(first)` gives the columns where the list starts at `first`, for
+/// a list read after another.
 ///
-/// `written as` names a second struct, for a statement that writes the row's own columns, which are the first group,
-/// and those after `with`, which the row has and this declaration doesn't read, such as a session's
-/// `client_request_id`. It has a field for each, so a write gives every value by its column's name, and binds them in
-/// the declaration's order.
+/// `written as` names a second struct for a statement that writes the row's own columns and those after `with`, which
+/// the row has and this doesn't read. A write gives every value by its column's name, and binds them in the
+/// declaration's order.
 macro_rules! columns {
     (
         $(#[$meta:meta])*
@@ -162,7 +145,6 @@ macro_rules! columns {
         }
 
         impl $name {
-            /// The columns where the list starts at `first` in the query's.
             $vis const fn at(first: usize) -> Self {
                 use $crate::store::columns::Column;
                 #[expect(non_camel_case_types, reason = "each is a column's name, as the declaration spells it")]
@@ -188,7 +170,7 @@ macro_rules! columns {
         }
 
         impl<'a> $values<'a> {
-            /// What a statement that inserts the row says after the table's name: the columns, then a `?` for each.
+            /// The columns, then a `?` for each.
             $vis const INSERT: &'static str = concat!(
                 "(",
                 $crate::store::columns::columns!(@join $(stringify!($column)),+ $(, stringify!($with))*),
@@ -200,7 +182,6 @@ macro_rules! columns {
                 ")",
             );
 
-            /// Each value, in its column's place.
             $vis fn params(self) -> impl rusqlite::Params {
                 rusqlite::params_from_iter([$(self.$column,)+ $(self.$with,)*])
             }

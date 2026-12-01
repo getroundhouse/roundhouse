@@ -7,7 +7,6 @@ use protocol::model::{ClientRequestId, CommentDraft, CommentId, DiffComment, Rev
 use rusqlite::{Connection, OptionalExtension as _, Row, params};
 
 columns! {
-    /// What a comment's row holds, as it's written, then its revision.
     pub(in super::super) struct CommentColumns {
         id, workspace_id, path, side, line, text, created_at_ms,
     } then {
@@ -16,7 +15,6 @@ columns! {
     written as CommentValues with { client_request_id }
 }
 
-/// The comment in a row of [`CommentColumns`].
 pub(in super::super) fn comment_from_row(row: &Row) -> rusqlite::Result<DiffComment> {
     let c = CommentColumns::at(0);
     Ok(DiffComment {
@@ -31,8 +29,7 @@ pub(in super::super) fn comment_from_row(row: &Row) -> rusqlite::Result<DiffComm
     })
 }
 
-/// What a change to a comment made, and its workspace if the comment being written on the diff changed with it, in
-/// the same commit, so the feed tells of both and no client sees one without the other.
+/// In the same commit as the change to the comment being written, so no client sees one without the other.
 #[derive(Debug, PartialEq)]
 pub struct Commented<T> {
     pub made: T,
@@ -40,9 +37,8 @@ pub struct Commented<T> {
 }
 
 impl Store {
-    /// Returns the comment as stored, with its revision. The comment being written on its line goes with it, if it says
-    /// what's saved and adds a comment rather than changing one, since this is it saved. One that says anything else
-    /// has been typed in since, so it stays.
+    /// The comment being written on its line goes with it if it says what's saved, since this is it saved. One that
+    /// says anything else has been typed in since, so it stays.
     pub fn add_comment(
         &self,
         comment: &DiffComment,
@@ -85,9 +81,7 @@ impl Store {
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }
 
-    /// Replaces a comment's text, and returns it as stored: with a newer revision, or as it was if it held that text
-    /// already. The comment being written goes with it, if it changes this comment and says what's saved, as adding one
-    /// does.
+    /// As it was if it held that text already. The comment being written goes with it, as adding one does.
     pub fn edit_comment(&self, id: &CommentId, text: &str) -> Result<Commented<DiffComment>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
@@ -102,8 +96,8 @@ impl Store {
         Ok(Commented { made: edited, workspace })
     }
 
-    /// Returns the revision of the removal, or `None` if there was nothing to remove. A comment being changed as it's
-    /// deleted, such as from another client, becomes a new one, so what's typed in it isn't lost.
+    /// `None` if there was nothing to remove. A comment being changed as it's deleted, such as from another client,
+    /// becomes a new one, so what's typed in it isn't lost.
     pub fn delete_comment(&self, id: &CommentId) -> Result<Commented<Option<Rev>>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
@@ -123,9 +117,7 @@ impl Store {
     }
 }
 
-/// Replaces the comment being written on the workspace's diff with what `change` makes of it, inside a change to its
-/// comments. Returns the workspace if that changed it, and `None` if nothing was being written or `change` left it as
-/// it was.
+/// Inside a change to its comments. `None` if nothing was being written or `change` left it as it was.
 fn change_writing(
     conn: &Connection,
     id: &WorkspaceId,

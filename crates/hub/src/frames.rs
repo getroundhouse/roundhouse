@@ -1,11 +1,8 @@
-//! Reading frames from a stream, as the hub reads them from its clients, its workers and providers' adapters.
-
 use std::io;
 
 use protocol::frame::{MAX_FRAME_BYTES, clear_buffer};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 
-/// Reads a frame at a time, refusing one larger than [`MAX_FRAME_BYTES`].
 pub(crate) struct FrameReader<R> {
     reader: BufReader<R>,
     line: Vec<u8>,
@@ -24,8 +21,8 @@ impl<R: AsyncRead + Unpin> FrameReader<R> {
         Self { reader: BufReader::new(reader), line: Vec::new() }
     }
 
-    /// The next frame, as its line, or `None` once the stream has ended. A stream that ends partway through a line
-    /// gives what it had of it. Nothing more can be read after an error, since the stream has lost its place.
+    /// `None` once the stream has ended. A stream that ends partway through a line gives what it had of it. Nothing
+    /// more can be read after an error.
     pub(crate) async fn next(&mut self) -> Result<Option<&[u8]>, ReadError> {
         clear_buffer(&mut self.line);
         let limit = u64::try_from(MAX_FRAME_BYTES).unwrap_or(u64::MAX).saturating_add(1);

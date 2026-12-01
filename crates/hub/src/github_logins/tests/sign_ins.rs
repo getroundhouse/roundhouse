@@ -1,5 +1,3 @@
-//! Approving and ending sign-ins with GitHub, under the logins' lock, and tidying what they kept.
-
 use std::path::Path;
 
 use protocol::model::{GithubLoginKind, GithubSignInId};
@@ -7,15 +5,12 @@ use protocol::model::{GithubLoginKind, GithubSignInId};
 use super::*;
 use crate::login_files::{LoginFile, Stored};
 
-/// The sign-in `id`, started on `store`, waiting.
 pub(super) fn started(store: &Store, id: &str) -> GithubSignInId {
     let id = GithubSignInId::from(id);
     store.start_github_sign_in(&id, &protocol::fixtures::github_sign_in("s").status).unwrap();
     id
 }
 
-/// What GitHub gave the sign-in `id`, the token `token`, signed in at 1000 and ending at 9000, as the account `new_id`
-/// if it's new.
 pub(super) fn approved(id: &GithubSignInId, token: &str, new_id: &str) -> Approved {
     let login = SignedIn {
         token: GithubToken::new(token),
@@ -26,8 +21,6 @@ pub(super) fn approved(id: &GithubSignInId, token: &str, new_id: &str) -> Approv
     Approved { sign_in: id.clone(), login, new_id: new_id.into(), signed_in_at_ms: 1000 }
 }
 
-/// Has `logins` keep `login` as what a sign-in approved at 1000 as `owner` gave, as the account `new_id` if the hub
-/// holds no sign-in as that user, and answers with the account whose login it is.
 pub(super) fn sign_in_kept(
     logins: &GithubLogins,
     store: &Store,
@@ -40,7 +33,6 @@ pub(super) fn sign_in_kept(
     logins.approved_as(&approved, owner).unwrap().account.unwrap().account.id
 }
 
-/// The same, as ada, as the account `g` if the hub holds no sign-in as ada, which is the default as the first account.
 pub(crate) fn ada_signed_in(logins: &GithubLogins, store: &Store, login: SignedIn) -> GithubAccountId {
     sign_in_kept(logins, store, &ada(), "g", login)
 }
@@ -55,7 +47,6 @@ pub(crate) fn login_ending(token: &str, ends_at_ms: i64) -> SignedIn {
     }
 }
 
-/// The sign-in the login file of the account `id` holds, as the logins read it.
 pub(crate) fn sign_in_held(logins: &GithubLogins, store: &Store, id: &GithubAccountId) -> SignedIn {
     let file = store.github_login_file(id).unwrap().unwrap();
     let Stored::Secret(GithubLogin::SignIn(held)) = logins.files.lock().read(&file).unwrap() else {
@@ -64,7 +55,6 @@ pub(crate) fn sign_in_held(logins: &GithubLogins, store: &Store, id: &GithubAcco
     held
 }
 
-/// What's in every file in the GitHub logins' directory, as the logins read it.
 fn logins_kept(logins: &GithubLogins, dir: &Path) -> Vec<Stored<GithubLogin>> {
     let Ok(entries) = std::fs::read_dir(dir.join("github-logins")) else { return Vec::new() };
     let files = logins.files.lock();

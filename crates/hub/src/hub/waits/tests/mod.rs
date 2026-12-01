@@ -1,6 +1,3 @@
-//! Waits through the hub, as a worker asks for them, with a stand-in for GitHub whose pull requests each test sets, and
-//! what the hub keeps of what each read.
-
 use super::*;
 use crate::hub::tests::{hub_on_github, hub_with_worktree, taking_worker};
 use crate::store::{SessionChange, StatusChange};

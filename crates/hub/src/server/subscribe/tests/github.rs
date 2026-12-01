@@ -1,5 +1,3 @@
-//! What GitHub says of an issue or a pull request a chip follows.
-
 use std::sync::Arc;
 
 use github::References;
@@ -16,7 +14,6 @@ use crate::hub::Hub;
 use crate::hub::tests::hub_on_github_with;
 use crate::server::tests::Connection;
 
-/// The issue numbered 12 in `example/project`, the repository the hub's test workspace is on.
 fn twelve() -> ReferenceAsk {
     ReferenceAsk {
         repository: GithubRepositoryName::named("example/project"),
@@ -24,8 +21,6 @@ fn twelve() -> ReferenceAsk {
     }
 }
 
-/// A hub on GitHub's stand-in, where issue 12 is open and titled `Decide`, working out what's sent of GitHub as it
-/// serves.
 async fn hub_with_an_issue(dir: &std::path::Path) -> Arc<Hub> {
     let about = About {
         url: "https://github.com/example/project/issues/12".into(),
@@ -47,7 +42,6 @@ async fn hub_with_an_issue(dir: &std::path::Path) -> Arc<Hub> {
     hub
 }
 
-/// What GitHub says of issue 12, if `frame` is a notice of its observation.
 fn said_of_twelve(frame: &HubFrame) -> Option<&Observed<ReferenceSaid>> {
     let HubFrame::Notice { notice: HubNotice::Observation(Observation::Reference { reference, said, .. }), .. } = frame
     else {
@@ -56,19 +50,13 @@ fn said_of_twelve(frame: &HubFrame) -> Option<&Observed<ReferenceSaid>> {
     (*reference == twelve()).then_some(said)
 }
 
-/// What GitHub says of issue 12, if `frame` is a notice of its observation as current.
 fn current_of_twelve(frame: &HubFrame) -> Option<&ReferenceSaid> {
     let Observed::Current { value } = said_of_twelve(frame)? else { return None };
     Some(value)
 }
 
-/// A chip followed is listed first, as not known before the hub has read it, and then sent what GitHub says of it,
-/// current from that read.
-///
-/// What the hub holds of a chip newly followed is sent at once, as of when it was read, and is current from the next
-/// read the hub keeps. So where the read the start asked for is kept before the hub has taken in that the start follows
-/// the chip, which a busy machine can make happen, the start is sent that read as of when it was made, and then as
-/// current.
+/// Where the read the start asked for is kept before the hub has taken in that the start follows the chip, which a
+/// busy machine can make happen, the start is sent that read as of when it was made, and then as current.
 #[tokio::test]
 async fn a_chip_is_listed_and_then_sent_what_github_says_of_it() {
     let dir = tempfile::tempdir().unwrap();

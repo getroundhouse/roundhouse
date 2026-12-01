@@ -1,6 +1,3 @@
-//! The run is told how the person talks with the agent: as it launches, and as conversation mode is turned on or off,
-//! if it claims to say lines for the agent.
-
 use std::sync::Arc;
 
 use protocol::capability::{Capabilities, Claimed, Control};
@@ -15,7 +12,6 @@ fn device(id: &str) -> ClientDevice {
     ClientDevice { id: id.into(), name: format!("Mac {id}") }
 }
 
-/// Each mode the stand-ins were asked to tell the agent of `chat`, in order.
 fn told(asked: &Asked, chat: &SessionId) -> Vec<InteractionMode> {
     asked.requests(|request| {
         let WorkerRequest::AgentControl(asked) = request else { return None };
@@ -24,13 +20,11 @@ fn told(asked: &Asked, chat: &SessionId) -> Vec<InteractionMode> {
     })
 }
 
-/// Once the stand-ins have been asked to tell the agent of `chat` as many modes as `modes` has, which they are in.
 async fn told_as(asked: &Asked, chat: &SessionId, modes: &[InteractionMode]) -> Vec<InteractionMode> {
     waiting::task::until(TIMEOUT, "the agent told the mode", || told(asked, chat).len() >= modes.len()).await;
     told(asked, chat)
 }
 
-/// The agent of `chat` says it can say lines for itself, as Claude's will.
 async fn claims_cover_lines(hub: &Arc<Hub>, asked: &Asked, chat: &SessionId) {
     let mut claims = Capabilities::default();
     claims.output.cover_lines = Some(Claimed {});
@@ -38,8 +32,6 @@ async fn claims_cover_lines(hub: &Arc<Hub>, asked: &Asked, chat: &SessionId) {
     the_agent_says(hub, asked, chat, [init]).await;
 }
 
-/// The mode is told only as it's turned on or off, however that happens, and not as the conversation moves, which
-/// leaves it on, or to a run that doesn't claim to say lines, which has no use for it.
 #[tokio::test]
 async fn the_run_is_told_as_the_mode_is_turned_on_or_off_if_it_says_lines() {
     let dir = tempfile::tempdir().unwrap();
@@ -66,7 +58,6 @@ async fn the_run_is_told_as_the_mode_is_turned_on_or_off_if_it_says_lines() {
     assert_eq!(told_as(&asked, &id, &[on, off, on, off]).await, [on, off, on, off], "typing turns it off");
 }
 
-/// An agent launched while the mode is on is told so as it starts.
 #[tokio::test]
 async fn an_agent_launched_in_the_mode_is_told_so_as_it_starts() {
     let dir = tempfile::tempdir().unwrap();

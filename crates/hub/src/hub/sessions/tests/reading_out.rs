@@ -1,7 +1,3 @@
-//! How far the device that has the conversation has read a reply out, live, and what the hub settles of the replies it
-//! won't say the end of: the one being read once its connection closes, and every one left once the mode ends or
-//! moves.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -32,7 +28,6 @@ fn at(message: &str, block: u32, through: u32) -> SpokenThrough {
     SpokenThrough { message: message.into(), through: place(block, through) }
 }
 
-/// A connection that can be closed, as a device's is when it goes.
 struct Connection {
     id: u64,
     closed: watch::Sender<bool>,
@@ -48,12 +43,10 @@ impl Connection {
     }
 }
 
-/// Where the chat's tail says its reply has been read to.
 async fn speaking(hub: &Arc<Hub>, chat: &SessionId) -> Option<SpokenThrough> {
     hub.live_session(chat).await.unwrap().snapshot().tail.speaking
 }
 
-/// How many times the chat's followers have been told to read its tail again since `following` was last asked.
 fn told_to_read_again(following: &mut broadcast::Receiver<Live>) -> usize {
     std::iter::from_fn(|| following.try_recv().ok()).filter(|live| matches!(live.item, LiveItem::Rewritten)).count()
 }
@@ -62,7 +55,6 @@ fn heard(hub: &Hub, chat: &SessionId, message: &str) -> Option<ReplyHeard> {
     hub.store.reply_heard(chat, &MessageId::from(message)).unwrap()
 }
 
-/// The agent's own reply `message`, saying something, or thinking only.
 fn reply(message: &str, says: bool) -> EventBody {
     let block = if says {
         ContentBlock::Text { text: format!("{message} says"), images: Vec::new() }
@@ -78,8 +70,7 @@ fn reply(message: &str, says: bool) -> EventBody {
     }
 }
 
-/// The place moves only forward, and goes once the device says how the reply ended. A place in a reply whose ending is
-/// kept is too late, since the device's requests can land out of order. Only the device that has the conversation says.
+/// A place in a reply whose ending is kept is too late, since the device's requests can land out of order.
 #[tokio::test]
 async fn the_place_being_read_moves_only_forward_and_goes_with_its_replys_end() {
     let dir = tempfile::tempdir().unwrap();
@@ -106,9 +97,8 @@ async fn the_place_being_read_moves_only_forward_and_goes_with_its_replys_end() 
     assert_eq!(speaking(&hub, &chat.id).await, None, "too late for a reply that has ended");
 }
 
-/// The reply being read on a connection that closes is settled as stopped where it had got to, and the device, which
-/// knows, can go on reading it on another and put that right while it has the conversation, once. A connection that closes after the device has gone on
-/// reading on another settles nothing, and the other settles its reply when it closes.
+/// The device, which knows, can go on reading it on another connection and put that right once. A connection that
+/// closes after the device has gone on reading elsewhere settles nothing.
 #[tokio::test]
 async fn a_closed_connection_settles_its_reply_as_stopped_and_the_device_can_put_it_right() {
     let dir = tempfile::tempdir().unwrap();
@@ -148,7 +138,6 @@ async fn a_closed_connection_settles_its_reply_as_stopped_and_the_device_can_put
     assert_eq!(heard(&hub, &chat.id, "m2").unwrap().ending, Ending::Stopped { through: place(0, 9) });
 }
 
-/// How the conversation leaves the device that had it.
 #[derive(Clone, Copy, Debug)]
 enum Leaving {
     TurnedOff,
@@ -156,8 +145,7 @@ enum Leaving {
     TakenOver,
 }
 
-/// A chat whose agent answered something said out loud with three replies, the first being read out, after a reply it
-/// wrote before the mode was on. Returns the chat, and the connection it's read on, which is closed once dropped.
+/// Three replies, the first being read out, after a reply written before the mode was on.
 async fn three_replies_in_the_mode(hub: &Arc<Hub>, asked: &Asked) -> (SessionId, Connection) {
     let (_, chat) = a_chat(hub).await;
     a_turn(hub, asked, &chat.id, Prompt::new("typed"), None).await;
@@ -180,9 +168,7 @@ async fn three_replies_in_the_mode(hub: &Arc<Hub>, asked: &Asked) -> (SessionId,
     (chat.id, reading)
 }
 
-/// However the conversation leaves the device, by turning the mode off, by typing, or by another device taking it
-/// over, the reply being read is settled as stopped where it had got to, and every other the agent wrote in the mode
-/// with something to say, as not read out. A reply from before the mode, and one with nothing to say, are left.
+/// A reply from before the mode, and one with nothing to say, are left.
 #[tokio::test]
 async fn leaving_the_conversation_settles_the_reply_being_read_and_every_other_not_read_out() {
     for leaving in [Leaving::TurnedOff, Leaving::Typed, Leaving::TakenOver] {

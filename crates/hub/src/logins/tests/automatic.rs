@@ -5,7 +5,6 @@ use protocol::model::{Account, AccountId, AgentKind, HeldLogin, LimitWindow, Res
 const NOW: i64 = 1_000_000_000;
 const HOUR: i64 = 60 * 60 * 1000;
 
-/// An account's record, and what's been heard of its limits.
 #[derive(Clone)]
 struct Login {
     account: Account,
@@ -13,20 +12,17 @@ struct Login {
 }
 
 impl Login {
-    /// It, with its record changed by `change`.
     fn with(self, change: impl FnOnce(Account) -> Account) -> Self {
         Self { account: change(self.account), ..self }
     }
 }
 
-/// A login added for Claude, called `id`, that works, with `limits` heard.
 fn added(id: &str, limits: Vec<UsageLimit>) -> Login {
     let held = HeldLogin { connected_at_ms: 0, ends_at_ms: None };
     let account = Account { login_agent: Some(AgentKind::Claude), held_login: Some(held), ..account(id) };
     Login { account, limits }
 }
 
-/// A limit over `window` with `left` percent left, which starts again `hours` from now.
 fn limit(window: LimitWindow, left: u8, hours: i64) -> UsageLimit {
     UsageLimit {
         window,
@@ -41,7 +37,6 @@ fn week(left: u8, hours: i64) -> UsageLimit {
     limit(LimitWindow::SevenDays, left, hours)
 }
 
-/// Which of `accounts`, each with the chats at work on it, Automatic chooses.
 fn chosen(accounts: &[(Login, usize)]) -> Option<AccountId> {
     let candidates: Vec<Candidate<'_>> = accounts
         .iter()

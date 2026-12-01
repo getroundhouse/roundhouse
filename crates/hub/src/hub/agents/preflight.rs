@@ -1,5 +1,3 @@
-//! Ask about a prospective launch. A preflight command answers once, with no workspace or session to manage.
-
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode, Outcome};
 use protocol::model::{AgentKind, AgentLogin, RepoOrigin};
@@ -14,7 +12,6 @@ use super::super::Hub;
 use crate::child_process::{self, Stderr};
 use crate::error::provider_failed;
 
-/// Bounds the agent's CLI starting and giving every page of what it offers, together.
 const PREFLIGHT_TIMEOUT: Duration = Duration::from_secs(45);
 
 impl Hub {

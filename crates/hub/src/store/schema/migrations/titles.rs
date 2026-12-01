@@ -1,5 +1,3 @@
-//! Workspaces' and chats' titles, as they're stored.
-
 use protocol::model::Title;
 use rusqlite::{Transaction, params};
 use tracing::warn;
@@ -7,16 +5,12 @@ use tracing::warn;
 use crate::store::{ByColumn, Columns, StoreError, columns};
 
 columns! {
-    /// The columns [`tidied`] reads of each workspace and chat.
     struct TitleColumns { rowid, title }
 }
 
-/// Each workspace's and chat's title as [`Title::tidied`] leaves it, which is how every build since before the floor
-/// writes one, so the hub reads a title as it's stored. An older build wrote some as it found them, such as a chat's
-/// first prompt's line, and its reads tidied them. One with nothing left once tidied is NULL, which a record read as no
-/// title already. Where it came from stays, so each record reads as it did. Only a title that changes is written, and
-/// that moves its record's revision, as any change to it does. What isn't text, which no build wrote, is left as it
-/// is, and the log says how many.
+/// As [`Title::tidied`] leaves it, which is how every build since before the floor writes one. One with nothing left
+/// once tidied is NULL, which a record read as no title already. Only a title that changes is written. What isn't text,
+/// which no build wrote, is left as it is, and the log says how many.
 pub(super) fn tidied(tx: &Transaction<'_>) -> Result<(), StoreError> {
     for table in ["workspaces", "sessions"] {
         let left = tidy(tx, table)?;
@@ -32,7 +26,7 @@ pub(super) fn tidied(tx: &Transaction<'_>) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Tidies every title in `table`, and returns how many it left since they aren't text.
+/// Returns how many it left since they aren't text.
 fn tidy(tx: &Transaction<'_>, table: &str) -> Result<usize, StoreError> {
     let c = TitleColumns::at(0);
     let (mut changed, mut left) = (Vec::new(), 0);

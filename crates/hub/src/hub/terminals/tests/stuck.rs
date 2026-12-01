@@ -1,6 +1,3 @@
-//! A worker that never answers what the hub asks of its terminals, which holds up only the call it doesn't answer, and
-//! only for as long as one that answers at once is given, or nothing, where the hub doesn't wait for its answer.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,8 +12,6 @@ use crate::hub::Followed;
 use crate::hub::tests::{hub_with_worktree, serving, store_of, terminal_in_w};
 use crate::worker_link::{ANSWERED_WITHIN, WorkerLink};
 
-/// A worker an earlier hub left that never says which terminals it runs leaves every list of the hub's records to be
-/// made meanwhile, and is taken to run none once it has had as long as one that answers at once.
 #[tokio::test(start_paused = true)]
 async fn a_worker_that_never_says_which_terminals_it_runs_holds_up_no_list() {
     let dir = tempfile::tempdir().unwrap();
@@ -41,8 +36,7 @@ async fn a_worker_that_never_says_which_terminals_it_runs_holds_up_no_list() {
     assert!(waited >= ANSWERED_WITHIN && waited < ANSWERED_WITHIN + Duration::from_secs(1), "{waited:?}");
 }
 
-/// A worker an earlier hub left that never ends a shell the hub can't give a record, as where the database gives no
-/// revision, is told to end it, and holds up neither a list of the hub's records nor the hub carrying on with it.
+/// The hub can't give the shell a record, as where the database gives no revision.
 #[tokio::test(start_paused = true)]
 async fn a_worker_that_never_ends_a_shell_given_no_record_holds_up_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -76,9 +70,8 @@ async fn a_worker_that_never_ends_a_shell_given_no_record_holds_up_nothing() {
     assert_eq!(*stopped.lock(), [TerminalId::from("t")]);
 }
 
-/// A worker that never ends a shell it's told to holds up neither a client that closes its terminal nor one whose
-/// terminal can't be given a record as it opens, as where the database gives no revision once the shell has started.
-/// The closed terminal is listed until its shell's end reaches the hub.
+/// The open's terminal can't be given a record once its shell has started. The closed terminal is listed until its
+/// shell's end reaches the hub.
 #[tokio::test]
 async fn a_worker_that_never_ends_a_shell_holds_up_neither_a_close_nor_an_open() {
     let dir = tempfile::tempdir().unwrap();
@@ -116,9 +109,6 @@ async fn a_worker_that_never_ends_a_shell_holds_up_neither_a_close_nor_an_open()
     assert_eq!(hub.records_list().await.unwrap().terminals, [opened], "the closed one's shell hasn't ended");
 }
 
-/// A worker that never answers whether a client watches its terminal holds each telling only until the limit, and
-/// clients that come and go meanwhile leave one telling waiting for its turn, which tells it what's so once it has it,
-/// rather than one for each.
 #[tokio::test(start_paused = true)]
 #[expect(clippy::disallowed_methods, reason = "tokio's clock is paused, so sleeping moves it past every limit")]
 async fn a_worker_that_never_answers_whether_a_terminal_is_watched_leaves_one_telling_waiting() {

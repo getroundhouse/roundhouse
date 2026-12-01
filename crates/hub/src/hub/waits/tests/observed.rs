@@ -1,6 +1,3 @@
-//! What an open wait last read, which the hub keeps as an observation apart from the wait's record, and fills the wait's
-//! watch with for the agent, and which the wait's record keeps, frozen, once it has ended.
-
 use protocol::model::{Observation, Observed, PullRequestWatch};
 use rusqlite::Connection;
 
@@ -12,19 +9,15 @@ use crate::store::columns::OneValue;
 use crate::store::older::store_from_before;
 use crate::store::tests::idle_session;
 
-/// What `hub` lists at `s`'s level of what its waits read.
 async fn reads_listed(hub: &Hub) -> Vec<Observation> {
     let listed = hub.session_records("s".into()).await.unwrap().observations;
     listed.into_iter().filter(|observation| matches!(observation, Observation::WaitRead { .. })).collect()
 }
 
-/// The watch of the wait `a` as its record keeps it.
 fn recorded(hub: &Hub) -> PullRequestWatch {
     *hub.store.wait(&"a".into()).unwrap().watch.unwrap()
 }
 
-/// A hub that starts again has what an open wait read as of its read, at the wait's session's level, and decides by it,
-/// while the record keeps none of it.
 #[tokio::test]
 async fn what_an_open_wait_read_is_kept_across_a_restart_as_of_its_read() {
     let dir = tempfile::tempdir().unwrap();
@@ -46,8 +39,6 @@ async fn what_an_open_wait_read_is_kept_across_a_restart_as_of_its_read() {
     assert_eq!(as_read, wait().watch, "what the hub decides by");
 }
 
-/// A wait that ends otherwise than by a judging, as the agent cancelling it, keeps in its record what it last read, and
-/// the hub forgets it, as it does one of a wait a hub that starts finds has ended.
 #[tokio::test]
 async fn an_ended_waits_record_keeps_its_last_read_and_the_hub_forgets_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -69,9 +60,6 @@ async fn an_ended_waits_record_keeps_its_last_read_and_the_hub_forgets_it() {
     assert_eq!(reads_listed(&again).await, [], "one of a wait that ended while no hub kept it");
 }
 
-/// A database from before what a wait reads left its record opens with an open wait's record keeping none of what it
-/// read, and nothing known of that, and an ended wait's as it ended. The open one is read again as it was asked for,
-/// and no failure is taken for one.
 #[tokio::test]
 async fn a_wait_from_before_opens_with_what_it_read_not_known() {
     let dir = tempfile::tempdir().unwrap();

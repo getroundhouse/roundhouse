@@ -1,7 +1,4 @@
-//! Reading again the pull requests of archived workspaces that clients show, once the cache has forgotten them, as
-//! after it was emptied, since nothing reads an archived workspace's in turn. By the number each one's record links to,
-//! and into the cache alone, which tells what shows them, recording nothing, so the record keeps its link whatever's
-//! read.
+//! Into the cache alone, recording nothing, so an archived workspace's record keeps its link whatever's read.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -15,8 +12,7 @@ use protocol::model::{PullRequestLink, PullRequestNumber, PullRequestSelection, 
 use super::super::{Followed, Hub};
 use crate::github_cache::Item;
 
-/// When the hub last tried to read each of them, and how long it waits from then before it tries again, so one that
-/// couldn't be read, or that GitHub no longer has, is tried less often each time, however many clients show it.
+/// So one that couldn't be read, or that GitHub no longer has, is tried less often each time, however many show it.
 #[derive(Default)]
 pub(crate) struct Forgotten(Mutex<HashMap<Item, Tried>>);
 
@@ -31,9 +27,7 @@ struct Tried {
 const LONGEST: u32 = 30;
 
 impl Forgotten {
-    /// Those of `links` that are due, which are taken to be tried at `now`: each the first time, then `again` after
-    /// that, and twice as long after each try, up to [`LONGEST`] times as long. One not tried for twice that is
-    /// forgotten, as one that has been read is.
+    /// One not tried for twice the longest wait is forgotten, as one that has been read is.
     pub(super) fn due(&self, links: Vec<PullRequestLink>, again: Duration, now: Instant) -> Vec<PullRequestLink> {
         let longest = again.saturating_mul(LONGEST);
         let mut tried = self.0.lock();
@@ -54,8 +48,6 @@ impl Forgotten {
 }
 
 impl Hub {
-    /// The link to `workspace`'s pull request where only this reads it: where it's archived, and the cache is missing
-    /// any of its facets, as it is of one only a chip's read has found, which has only its summary.
     pub(crate) fn forgotten_link(&self, workspace: &Workspace) -> Option<PullRequestLink> {
         if workspace.status != WorkspaceStatus::Archived {
             return None;
@@ -68,8 +60,6 @@ impl Hub {
         workspace.pull_request_linked().filter(|_| !whole).cloned()
     }
 
-    /// Reads each pull request of `links` that's due, as [`Forgotten`] says, as a read nobody waits on, in the
-    /// background.
     pub(crate) fn read_forgotten(self: &Arc<Self>, links: Vec<PullRequestLink>) {
         let links = self.github_forgotten.due(links, self.timers.read_forgotten_again, Instant::now());
         if links.is_empty() {
@@ -87,9 +77,8 @@ impl Hub {
         });
     }
 
-    /// Reads those of every archived workspace, as [`Hub::read_forgotten`] does, while a client follows the hub. A
-    /// client that follows the hub draws each workspace it lists with its pull request, as the desktop app's sidebar
-    /// and Home do, and the hub's list of who follows what doesn't say which workspaces it lists.
+    /// Every archived workspace's, since a client that follows the hub draws each with its pull request, and the list
+    /// of who follows what doesn't say which it lists.
     pub(super) async fn read_forgotten_followed(self: &Arc<Self>) {
         if !self.followers.follows(&Followed::Hub) {
             return;

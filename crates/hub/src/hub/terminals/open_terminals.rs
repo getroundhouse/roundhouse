@@ -1,5 +1,3 @@
-//! What the hub keeps of each terminal open, or being opened, in memory.
-
 use std::collections::{HashMap, HashSet};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -12,7 +10,6 @@ use tokio::sync::{Mutex as AsyncMutex, watch};
 use super::watching::Watch;
 use crate::worker_link::WorkerLinkId;
 
-/// The reply to a request the worker has been sent already, to wait for.
 pub(crate) type Queued = Pin<Box<dyn Future<Output = Result<ClientResponse, ApiError>> + Send>>;
 
 #[derive(Default)]
@@ -28,19 +25,16 @@ pub(crate) struct Terminals {
     pub(super) asked_what_runs: Mutex<HashMap<WorkerLinkId, HashSet<TerminalId>>>,
 }
 
-/// A terminal being opened, or one open.
 pub(super) struct Open {
     pub(super) workspace_id: WorkspaceId,
-    /// The ID of the link to the worker that runs its shell, once the open knows which that is.
     pub(super) link: Option<WorkerLinkId>,
     pub(super) stage: Stage,
     pub(super) watch: Arc<Watch>,
 }
 
 pub(super) enum Stage {
-    /// Being opened by the request that noted it, which says on `outcome` how that ended, for any other request to open
-    /// it, which waits for that rather than starting it too. `ended` once its shell has ended, before it had a record,
-    /// which the open refuses.
+    /// Another open of it waits on `outcome` rather than starting it too. `ended` once its shell has ended before it
+    /// had a record, which the open refuses.
     Opening {
         outcome: Outcome,
         ended: bool,
@@ -48,7 +42,6 @@ pub(super) enum Stage {
     Open(Terminal),
 }
 
-/// How an open ended, once it has.
 pub(super) type Outcome = watch::Receiver<Option<Result<Terminal, ApiError>>>;
 
 impl Open {
@@ -65,7 +58,6 @@ impl Open {
         self.link == Some(link)
     }
 
-    /// Whether its shell has ended, if it's still being opened by the open that noted it with `noted`.
     pub(super) fn opening_by(&self, noted: &Outcome) -> Option<bool> {
         match &self.stage {
             Stage::Opening { outcome, ended } if outcome.same_channel(noted) => Some(*ended),
@@ -75,18 +67,14 @@ impl Open {
 }
 
 impl Terminals {
-    /// How many terminals are open, or being opened, which stopping the hub's workers would end.
     pub(crate) fn count(&self) -> usize {
         self.open.lock().len()
     }
 
-    /// Whether a terminal is open in the workspace, or being opened, which stopping its worker would end.
     pub(crate) fn open_in(&self, workspace_id: &WorkspaceId) -> bool {
         self.open.lock().values().any(|open| open.workspace_id == *workspace_id)
     }
 
-    /// Lists the records along with `list`, under the lock a terminal's change takes, so the list's revision takes in
-    /// none it lacks.
     pub(crate) async fn listed_with<T>(&self, list: impl Future<Output = T>) -> (T, Vec<Terminal>) {
         let _changing = self.changing.lock().await;
         let listed = list.await;

@@ -16,8 +16,6 @@ fn answer(request: &str, chosen: u8, note: &str) -> ProposalAnswer {
     }
 }
 
-/// So every client of the chat shows what was chosen, and a request sent again after a lost reply answers once. That
-/// the agent is told, once, is what the end-to-end tests check, with an agent to tell.
 #[tokio::test]
 async fn an_answer_is_kept_once_and_the_feed_is_told() {
     let dir = tempfile::tempdir().unwrap();
@@ -59,7 +57,6 @@ async fn an_answer_that_doesnt_choose_one_of_the_options_is_refused_and_nothing_
     assert_eq!(hub.session_records("s".into()).await.unwrap().proposals[0].current.response, None);
 }
 
-/// The agent is told what was chosen, and reads the note with its tool, so a long note isn't in its prompt.
 #[tokio::test]
 async fn the_agent_is_told_what_was_chosen_and_where_the_note_is() {
     let dir = tempfile::tempdir().unwrap();

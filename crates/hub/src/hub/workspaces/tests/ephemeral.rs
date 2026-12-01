@@ -1,5 +1,3 @@
-//! Archiving, restoring, bundle persistence, and crash settling on `ClonePersistence::Ephemeral` compute.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -84,7 +82,7 @@ async fn restoring_an_older_builds_archived_ephemeral_workspace_without_bundle_r
     let (hub, asked) = hub_ephemeral(dir.path(), |_| None);
 
     let made = hub.workspace_create("r".into(), Some("birch".into()), None, None).await.unwrap();
-    // Simulate a workspace archived by an older build (PR 1): Archived in SQLite, instance still Ready, no bundle.
+    // As a workspace archived by an older build: Archived in SQLite, instance still Ready, no bundle.
     hub.store.start_move(&made.id, Move::Archive).unwrap();
     hub.store.end_move(&made.id, Move::Archive, crate::store::Ended::Done).unwrap();
     assert_eq!(hub.store.recorded_instance(&made.instance_id).unwrap().unwrap().stage, InstanceStage::Ready);

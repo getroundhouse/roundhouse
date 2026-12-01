@@ -1,6 +1,4 @@
-//! Reading who `gh` is logged in as, and the token it uses, against a stand-in for it on the `PATH`, which prints what
-//! `gh` 2.103 prints in each case: a token's value only for `gh auth token`, as `gh auth status` prints none without
-//! `--show-token`.
+//! The stand-in prints what `gh` 2.103 prints in each case.
 
 use std::path::Path;
 
@@ -19,7 +17,6 @@ const ADA_RENEWED_BY_GH: &str = r#"{"hosts":{"github.com":[{"state":"success","a
 /// A token in its environment, whose owner GitHub didn't say, as for a token it refused.
 const NOBODY_BY_TOKEN: &str = r#"{"hosts":{"github.com":[{"state":"error","error":"HTTP 401: Bad credentials","active":true,"host":"github.com","login":"","tokenSource":"GH_TOKEN","gitProtocol":"https"}]}}"#;
 
-/// What `gh auth token` prints for a login whose token is `token`.
 fn token_is(token: &str) -> String {
     format!("echo '{token}'")
 }
@@ -27,9 +24,7 @@ fn token_is(token: &str) -> String {
 /// What `gh auth token` prints when it has none, as for a login whose token was taken out of its keyring.
 const NO_TOKEN: &str = "echo 'no oauth token found for github.com' >&2\nexit 1";
 
-/// A stand-in for `gh` in `dir`, alone on the `PATH` it's given, that adds what it's asked to `asked`, then runs
-/// `status` for `gh auth status` and `token` for `gh auth token`, which use only what the shell has built in. Anything
-/// else fails.
+/// Alone on the `PATH` it's given, using only what the shell has built in. Anything else it's asked fails.
 fn gh(dir: &Path, status: &str, token: &str) -> MachineEnvironment {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -41,7 +36,6 @@ fn gh(dir: &Path, status: &str, token: &str) -> MachineEnvironment {
     MachineEnvironment::only(&[("PATH", &bin.display().to_string())])
 }
 
-/// What [`read`] makes of a stand-in that runs `status` and `token`, and what the stand-in was asked, a line a run.
 async fn found(status: &str, token: &str) -> (Result<GhRead, GhUnread>, String) {
     let dir = tempfile::tempdir().unwrap();
     let path = gh(dir.path(), status, token);
@@ -153,9 +147,8 @@ async fn what_cant_be_read_is_refused_rather_than_taken_for_logged_out() {
     }
 }
 
-/// `gh`'s own login, and not a token the hub was started with or the profile exports, which `gh` would use over it,
-/// and which `gh auth login` or `gh auth switch`, as a block says to run, wouldn't change. Read as agents have it, the
-/// profile's token stays.
+/// Not a token the hub was started with or the profile exports, which `gh` would use over its own login. Read as
+/// agents have it, the profile's token stays.
 #[tokio::test]
 async fn gh_is_read_without_the_tokens_the_hub_was_started_with() {
     let dir = tempfile::tempdir().unwrap();

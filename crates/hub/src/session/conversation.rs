@@ -9,22 +9,17 @@ use protocol::prompt::Prompt;
 use super::record::Admitted;
 use super::{LiveSession, LiveState, Origin};
 
-/// How a prompt came to be recorded, which decides what it does to conversation mode.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Sending<'a> {
-    /// The person sent it from `device`, the one their client said in its hello, if it said one. Typed, it turns
-    /// conversation mode off, so every prompt sent while it's on was said out loud. Said out loud, it has to come from
-    /// the device that has the conversation.
+    /// Typed, it turns conversation mode off, so every prompt sent while it's on was said out loud. Said out loud, it
+    /// has to come from the device that has the conversation.
     Sent { device: Option<&'a ClientDevice> },
-    /// From the queue, or written by the hub, which leaves the mode as it is, since nobody sent it just now. One said
-    /// out loud that waited until the mode was off goes as typed, so it gets a written reply, since nobody's listening
-    /// for one.
+    /// From the queue, or written by the hub, which leaves the mode as it is. One said out loud that waited until the
+    /// mode was off goes as typed, since nobody's listening for a reply.
     Queued,
 }
 
 impl Sending<'_> {
-    /// The prompt as it's recorded when sent this way, while the person talks with the agent as `interaction` says,
-    /// and what recording it does to that, or why it can't be recorded.
     pub(super) fn admit<F>(
         self,
         interaction: &Interaction,
@@ -43,8 +38,8 @@ impl Sending<'_> {
     }
 }
 
-/// Whether `device` has the conversation, which only it can say anything out loud in, or say how a reply was heard,
-/// while conversation mode is on. Devices are the same by their IDs, so a device that's been renamed still has it.
+/// Only it can say anything out loud, or say how a reply was heard, while conversation mode is on. Devices are the same
+/// by their IDs, so a renamed one still has it.
 pub(super) fn has_the_conversation(interaction: &Interaction, device: Option<&ClientDevice>) -> Result<(), ApiError> {
     let why = match (interaction.device(), device) {
         (Some(has_it), Some(asking)) if has_it.id == asking.id => return Ok(()),
@@ -55,15 +50,12 @@ pub(super) fn has_the_conversation(interaction: &Interaction, device: Option<&Cl
     Err(ApiError::new(ErrorCode::Conflict, why))
 }
 
-/// Whether the conversation has left the device `had`, the one that had it, now that the person talks with the agent
-/// as `now` says: the mode ended, or another device took it over. What `had` was reading out is settled then, since it
-/// won't say.
+/// The mode ended, or another device took it over. What `had` was reading out is settled then, since it won't say.
 pub(super) fn left_conversation(had: Option<&DeviceId>, now: &Interaction) -> bool {
     had.is_some_and(|had| now.device().is_none_or(|has| has.id != *had))
 }
 
-/// Puts `now` on the live session, and says whether the conversation left the device that had it, as
-/// [`left_conversation`] says. A line said for the agent goes with the mode, and stays when the conversation moves.
+/// A line said for the agent goes with the mode, and stays when the conversation moves.
 pub(super) fn set_interaction(state: &mut LiveState, now: Interaction) -> bool {
     let left = left_conversation(state.interaction.device().map(|had| &had.id), &now);
     state.interaction = now;
@@ -74,9 +66,8 @@ pub(super) fn set_interaction(state: &mut LiveState, now: Interaction) -> bool {
 }
 
 impl LiveSession {
-    /// Turns conversation mode on, with the conversation on `device`, which records the rule across the chat, or moves
-    /// the conversation to `device` if the mode is on already. It's decided in order with everything the chat records,
-    /// so two devices turning it on at once record the rule once, and the second takes the conversation over.
+    /// Records the rule across the chat, or moves the conversation to `device` if the mode is on already. Decided in
+    /// order with everything the chat records, so two devices turning it on at once record the rule once.
     pub(crate) async fn start_conversation(&self, device: ClientDevice) -> Result<Session, ApiError> {
         let hub = self.hub()?;
         {
@@ -108,7 +99,7 @@ impl LiveSession {
         self.announce(&hub).await
     }
 
-    /// Turns conversation mode off, from whichever device asks.
+    /// From whichever device asks.
     pub(crate) async fn end_conversation(&self) -> Result<Session, ApiError> {
         let hub = self.hub()?;
         {

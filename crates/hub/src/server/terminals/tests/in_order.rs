@@ -1,5 +1,3 @@
-//! What's pressed and new sizes, passed on to a terminal's worker in the order a client sent them.
-
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -21,9 +19,7 @@ use crate::server::connection::Connection;
 use crate::server::dispatch;
 use crate::worker_link::WorkerLink;
 
-/// Typing in a burst sends a request for each key, which the connection reads in order, and has to pass on in order,
-/// along with new sizes, so the last a client gives is the one the terminal keeps, though each other request runs on a
-/// task of its own. On several threads, where those tasks run in any order.
+/// Each other request runs on a task of its own, so this runs on several threads, where those tasks run in any order.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn whats_typed_and_new_sizes_reach_the_worker_in_the_order_they_were_sent() {
     let dir = tempfile::tempdir().unwrap();
@@ -51,8 +47,7 @@ async fn whats_typed_and_new_sizes_reach_the_worker_in_the_order_they_were_sent(
     assert_eq!(*reached.lock(), sent);
 }
 
-/// The dispatch never gets what's pressed or a new size, since the connection sends each on as it reads it. If it
-/// did, it would send it on all the same, out of order with the rest, and answer it, rather than leave it unanswered.
+/// The connection sends each on as it reads it, so the dispatch never gets one.
 #[tokio::test]
 async fn the_dispatch_sends_on_and_answers_whats_typed_and_a_new_size() {
     let dir = tempfile::tempdir().unwrap();
@@ -67,7 +62,7 @@ async fn the_dispatch_sends_on_and_answers_whats_typed_and_a_new_size() {
     assert_eq!(*reached.lock(), "a100x,");
 }
 
-/// A hub with terminal `t` open, on a worker that writes down what's typed in it, and each new size as `{cols}x,`.
+/// The worker writes down what's typed, and each new size as `{cols}x,`.
 async fn open_terminal_t(dir: &Path) -> (Arc<Hub>, Arc<Mutex<String>>) {
     let hub = hub_with_worktree(dir);
     let reached = Arc::new(Mutex::new(String::new()));
@@ -89,12 +84,10 @@ async fn open_terminal_t(dir: &Path) -> (Arc<Hub>, Arc<Mutex<String>>) {
     (hub, reached)
 }
 
-/// `text` typed in terminal `t`.
 fn typed(text: &str) -> ClientRequest {
     ClientRequest::TerminalTyped(client::TerminalTyped { id: "t".into(), typed: Typed::Text { text: text.into() } })
 }
 
-/// Terminal `t` made `cols` wide.
 fn fit(cols: u16) -> ClientRequest {
     let size = TerminalSize { cols, rows: 24 };
     ClientRequest::TerminalFit(client::TerminalFit {
@@ -105,7 +98,6 @@ fn fit(cols: u16) -> ClientRequest {
     })
 }
 
-/// A connection for the dispatch to answer on, with nothing reading it.
 fn unread_connection() -> Arc<Connection> {
     Arc::new(Connection {
         id: 0,
@@ -116,7 +108,6 @@ fn unread_connection() -> Arc<Connection> {
     })
 }
 
-/// What a hello from a client of this build, on no device, says.
 fn greeting() -> Greeting {
     Greeting { device: None }
 }

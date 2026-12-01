@@ -23,53 +23,41 @@ use tokio::task::JoinSet;
 use tracing::{info, warn};
 
 pub struct HubConfig {
-    /// Which build this hub is, which it tells clients, workers and provider adapters.
     pub build: Build,
-    /// Where paired devices can reach this hub, once pairing is enabled.
     pub network_address: std::net::SocketAddr,
-    /// Which relays the endpoint that workers dial uses.
     pub relays: dialing::Relays,
-    /// Which ports its endpoints bind where they have no relays, which a test's hub is given apart from every other's.
+    /// Where they have no relays. A test's hub is given ports apart from every other's.
     pub endpoint_ports: crate::EndpointPorts,
     pub paths: Paths,
-    /// The binary that runs a worker, which the local provider starts, and which the login shell runs to print the
-    /// environment the profile gives, as [`process::PRINTS_ENVIRONMENT`] asks.
+    /// The login shell runs it too, to print the environment the profile gives.
     pub worker_exe: PathBuf,
-    /// The user's login shell, which the hub asks for the environment their profile gives, or `None` for none to ask.
+    /// `None` for none to ask.
     pub shell: Option<String>,
-    /// The user's home, where the login shell starts.
+    /// Where the login shell starts.
     pub home: Option<PathBuf>,
-    /// This process's own `PATH`.
     pub path: Option<String>,
-    /// What started this hub, which its status says, so a client knows whether it may restart it.
+    /// How it was started, which its status says, so a client knows whether it may restart it.
     pub start: HubStart,
-    /// What each kind of agent this hub runs is called and offers, as its adapter describes it. A kind with none is one
-    /// the hub doesn't run.
+    /// A kind with none is one the hub doesn't run.
     pub agents: Vec<AgentDescription>,
     pub timers: Timers,
-    /// Which background watchers this hub starts while it serves. [`Watchers::ALL`] in the product; only a test's
-    /// daemon leaves unrelated watchers off so they don't race a test that isn't about them.
+    /// Only a test's daemon leaves unrelated watchers off, so they don't race a test that isn't about them.
     pub watchers: Watchers,
-    /// Where a hub installed as a service reads the update feed, for the release it would update to. `None` for any
-    /// other hub, which updates as whoever runs it says.
+    /// For a hub installed as a service. `None` for any other hub, which updates as whoever runs it says.
     pub update_feed: Option<UpdateFeed>,
-    /// Where the hub calls GitHub, and as which app it signs people in. Given rather than known
-    /// here, so a hub can be pointed at a stand-in, as the hub's own tests point theirs.
+    /// Given, so a hub can be pointed at a stand-in.
     pub github: GithubConfig,
 }
 
-/// What the last run left half done, for this one to finish once it's serving.
 pub(super) struct LeftHalfDone {
-    /// The instances it left part way, to be destroyed, taken before anything new is made.
+    /// Destroyed before anything new is made.
     pub(super) instances: Vec<RecordedInstance>,
-    /// The workspaces it was archiving or restoring, which stay recorded as that until each is settled.
+    /// Stay recorded as that until each is settled.
     pub(super) moves: Vec<(WorkspaceId, Move)>,
 }
 
-/// Clears up what the last run left half done: setups that were running, which its workers can't report on to this hub,
-/// sign-ins with GitHub left waiting, which only it could ask GitHub after, and workspaces half-made. It forgets the
-/// GitHub login found on each provider's machines, too, since each is asked again. Returns what's left for the
-/// hub to finish once it's serving. What it left at work, the hub carries on with as it starts.
+/// Setups that were running, sign-ins with GitHub left waiting, and workspaces half-made, which only the last run could
+/// finish. What it left at work, the hub carries on with as it starts.
 pub(super) fn recover(store: &Store) -> Result<LeftHalfDone, StoreError> {
     store.fail_interrupted_setups()?;
     store.end_waiting_github_sign_ins()?;
@@ -84,11 +72,8 @@ pub(super) fn recover(store: &Store) -> Result<LeftHalfDone, StoreError> {
     Ok(LeftHalfDone { instances: store.take_unfinished_instances()?, moves })
 }
 
-/// The hub's lock, once the store it keeps to this hub is open. Letting go of it stops the store writing first, for the
-/// rest of this process: what this hub started can still be running until the daemon's runtime lets it go, and a new
-/// hub can take the lock as soon as it's free, so a write from then on would land under the new hub as it copies the
-/// database and migrates it. Letting go waits for a write under way, on whatever thread drops this, which in `run` is
-/// the one `block_on` runs it on, not one of the runtime's.
+/// Letting go of it stops the store writing first, since a new hub can take the lock at once and copy and migrate the
+/// database while what this hub started still runs. Letting go waits for a write under way.
 pub(super) struct HubLock {
     pub(super) store: Arc<Store>,
     /// Let go of once [`Drop::drop`] has run, as a field is.
@@ -101,21 +86,17 @@ impl Drop for HubLock {
     }
 }
 
-/// How long a starting hub looks again when its lock is held before giving up with [`HubError::AlreadyRunning`].
-/// A client checking whether a hub holds the lock takes a shared lock for a moment, and a dying hub's lock can linger
-/// briefly while the system closes its files; a second hub started while one is really running waits this long.
+/// A client checking for a hub takes a shared lock for a moment, and a dying hub's lock can linger while the system
+/// closes its files.
 const LOCK_LOOK_AGAIN_FOR: Duration = Duration::from_millis(500);
 
-/// One hub at a time per data directory. It holds what's returned for as long as it runs, and has its process ID in it,
-/// as [`take_lock_at`] says.
 async fn take_lock(paths: &Paths) -> Result<std::fs::File, HubError> {
     take_lock_at(&paths.lock, &paths.socket).await
 }
 
-/// Takes the exclusive hub lock at `lock_path`, retrying briefly for [`LOCK_LOOK_AGAIN_FOR`] if it's held. Once it has it,
-/// the hub empties the file and writes its process ID in it, which a client reads to tell this hub from the next, since
-/// the lock alone says only that a hub runs, and the app starts the next as soon as it finds one gone. The file isn't
-/// truncated as it's opened, so a hub that's refused leaves the first's ID there.
+/// Retries for [`LOCK_LOOK_AGAIN_FOR`] if it's held. The process ID it writes is how a client tells this hub from the
+/// next, since the app starts the next as soon as it finds one gone. Not truncated as it's opened, so a hub that's
+/// refused leaves the first's ID there.
 #[expect(
     clippy::disallowed_methods,
     reason = "the pace a held hub lock is looked at again, in case a client is probing it or a dying hub is releasing it"
@@ -149,8 +130,6 @@ pub(super) async fn take_lock_at(lock_path: &Path, socket_path: &Path) -> Result
     }
 }
 
-/// The local provider, whose workers run `worker_exe` and dial the hub, and the others this hub's data directory names,
-/// whose adapters have as long to say hello as `timers` says.
 fn load_providers(
     build: Build,
     paths: &Paths,
@@ -178,18 +157,15 @@ fn load_providers(
     Ok(providers)
 }
 
-/// How a hub's run ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ended {
     /// It stopped its workers, and their agents with them.
     Stopped,
-    /// It left its workers running for the next hub, which it was asked to restart for, and which whatever started
-    /// this one starts.
+    /// It left its workers running for the next hub, which whatever started this one starts.
     Restarting,
 }
 
-/// Runs until asked to stop or signalled, or until `stops_with` returns, and says whether another hub is to start. Returns an error if another hub
-/// is using these paths.
+/// Says whether another hub is to start. Fails if another hub is using these paths.
 pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Result<Ended, HubError> {
     let (update_feed, relays, watchers) = (config.update_feed, config.relays, config.watchers);
     let endpoint_ports = config.endpoint_ports;
@@ -266,8 +242,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     Ok(ended)
 }
 
-/// Binds the hub's loopback endpoint, which the clients on its machine dial and its list admits, and serves them. The
-/// socket serves clients as well, so a hub that can't bind it goes on without.
+/// The socket serves clients as well, so a hub that can't bind it goes on without.
 async fn serve_clients_that_dial(hub: &Arc<Hub>) -> Option<tokio::task::JoinHandle<()>> {
     if let Err(e) = hub.dial.listen(crate::worker_dial::Endpoint::Loopback).await {
         warn!(name: "endpoint.clients_unserved", error = %e.message, "Couldn't bind the endpoint clients dial, so only the socket serves them");
@@ -277,16 +252,13 @@ async fn serve_clients_that_dial(hub: &Arc<Hub>) -> Option<tokio::task::JoinHand
     Some(tokio::spawn(crate::server::accept_dialed_clients(hub.clone(), arrived)))
 }
 
-/// Lets go of the hub's lock once every observation the hub changed is written to the cache file, so the next hub,
-/// which can take the lock at once, starts with every observation this one kept, those its workers' last reports
-/// changed included.
+/// Once every observation the hub changed is written to the cache file, so the next hub, which can take the lock at
+/// once, starts with them all.
 pub(super) async fn let_go(hub: &Hub, lock: HubLock) {
     hub.observations_written().await;
     drop(lock);
 }
 
-/// What everything the hub starts on its machine is given, as `shell`, started in `home`, has it once it has read the
-/// profile, with `printer`, the daemon, printing it, over the hub's own environment, whose `PATH` is `path`.
 async fn read_machine_environment(
     shell: Option<&str>,
     home: Option<&Path>,
@@ -299,8 +271,7 @@ async fn read_machine_environment(
     MachineEnvironment::read(login.as_ref(), printer, path).await
 }
 
-/// Leaves `hub`'s workers running for the next hub, if it was asked to restart and no signal asked it to go, and stops
-/// them otherwise, with their agents.
+/// Stops them, with their agents, unless it was asked to restart and no signal asked it to go.
 async fn end_workers(hub: &Arc<Hub>, signalled: bool) -> Ended {
     let ended = if hub.restarting() && !signalled {
         hub.leave_workers().await;
@@ -314,8 +285,6 @@ async fn end_workers(hub: &Arc<Hub>, signalled: bool) -> Ended {
     ended
 }
 
-/// What `hub` watches while it serves, each a task of `serving`: its waits' deadlines, its pull requests, what's sent
-/// of GitHub as observations, its reach on GitHub, its sign-ins to tool servers, and the update feed, if it reads one.
 fn watch_while_serving(hub: &Arc<Hub>, watchers: Watchers, serving: &mut JoinSet<()>) {
     if watchers.wait_deadlines {
         serving.spawn(Arc::clone(hub).watch_wait_deadlines());
@@ -342,8 +311,7 @@ async fn stop_github_logins(hub: &Hub, watching: Option<tokio::task::JoinHandle<
     }
 }
 
-/// Gives `hub` the update feed, if it has one and this build is a release, since a build of a commit has no version
-/// to compare with the feed's.
+/// Only for a release, since a build of a commit has no version to compare with the feed's.
 fn read_update_feed(hub: &Hub, update_feed: Option<UpdateFeed>, build: Build) {
     match update_feed {
         Some(feed) if update_feed::is_release(build.version()) => hub.updates.read_from(feed, build.version()),
@@ -358,9 +326,8 @@ fn read_update_feed(hub: &Hub, update_feed: Option<UpdateFeed>, build: Build) {
     }
 }
 
-/// Waits until the hub is asked to go, and says whether a signal asked, or `stops_with` has returned, which no next hub
-/// follows. Whoever sends a signal, such as systemd, can't say whether another hub is coming, so a signal
-/// stops the agents, even once the hub was asked to restart. *Unconfirmed:* that a signal stops them.
+/// Whoever sends a signal, such as systemd, can't say whether another hub is coming, so a signal stops the agents,
+/// even once the hub was asked to restart. *Unconfirmed:* that a signal stops them.
 async fn asked_to_go(hub: &Hub, terminate: &mut Terminate, stops_with: impl Future<Output = ()>) -> bool {
     tokio::select! {
         () = hub.shutdown.notified() => {

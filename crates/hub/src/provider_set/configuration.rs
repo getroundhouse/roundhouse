@@ -19,13 +19,9 @@ use super::worker_builds::{WorkerEntry, with_checksums};
 
 pub(crate) struct ProviderSet {
     pub(super) by_name: HashMap<ProviderName, Arc<dyn Provider>>,
-    /// The same as their entries in `by_name`, for what only an adapter does.
     pub(super) adapters: Vec<Arc<AdapterProvider>>,
-    /// The one new workspaces go to, or why there's none.
     pub(super) default: Result<ProviderName, String>,
-    /// The providers whose machines Roundhouse leaves GitHub to, as [`ProviderSet::leaves_github_to_machine`] says.
     pub(super) left_to_machine: BTreeSet<ProviderName>,
-    /// The builds of the worker for other machines than the hub's, as [`ProviderSet::workers`] says.
     pub(super) workers: Vec<WorkerBinary>,
 }
 
@@ -47,8 +43,7 @@ struct Entry {
     pub(super) program: String,
     #[serde(default)]
     pub(super) args: Vec<String>,
-    /// Whether Roundhouse sets up GitHub on the provider's machines, as [`ProviderSet::leaves_github_to_machine`]
-    /// says. On unless the entry says otherwise, since a machine made for a workspace rarely has a login for GitHub.
+    /// On unless the entry says otherwise, since a machine made for a workspace rarely has a login for GitHub.
     #[serde(default = "sets_up_github")]
     pub(super) set_up_github: bool,
 }
@@ -58,7 +53,6 @@ fn sets_up_github() -> bool {
 }
 
 impl ProviderSet {
-    /// Just `provider`, which new workspaces go to, and on whose machines Roundhouse sets up GitHub.
     pub(crate) fn only(provider: Arc<dyn Provider>) -> Self {
         let default = ProviderName::from(provider.name());
         Self {
@@ -70,28 +64,22 @@ impl ProviderSet {
         }
     }
 
-    /// The builds of the worker for other machines than the hub's, which the hub gives an adapter as it starts an
-    /// instance, so the worker there is the hub's build. The local provider runs the hub's own executable, so it takes
-    /// none of them.
+    /// So the worker on an instance is the hub's build. The local provider runs the hub's own executable, so it takes
+    /// none.
     pub(crate) fn workers(&self) -> &[WorkerBinary] {
         &self.workers
     }
 
-    /// Whether Roundhouse leaves GitHub on `name`'s machines to the machine, so its workers are given none of the
-    /// default GitHub account, and git and `gh` there are as the machine has them. So it is for the local provider,
-    /// whose machine is the person's own, and for a provider whose entry says `"set_up_github": false`, as one whose
-    /// machines come with their own login for GitHub would. Not for any other, nor for a name the hub doesn't know.
-    /// `docs/decisions/github-on-provisioned-machines.md` says why.
+    /// For the local provider, whose machine is the person's own, and one whose entry says `"set_up_github": false`.
+    /// Its workers are given no GitHub account, and git and `gh` there are as the machine has them.
     pub(crate) fn leaves_github_to_machine(&self, name: &ProviderName) -> bool {
         self.left_to_machine.contains(name)
     }
 
-    /// Every provider [`ProviderSet::leaves_github_to_machine`] is true of, in order of name.
     pub(crate) fn left_to_machine(&self) -> Vec<ProviderName> {
         self.left_to_machine.iter().cloned().collect()
     }
 
-    /// Every other provider, whose machines Roundhouse sets up GitHub on, in order of name.
     pub(crate) fn set_up_github(&self) -> Vec<ProviderName> {
         let mut set_up: Vec<_> =
             self.by_name.keys().filter(|name| !self.leaves_github_to_machine(name)).cloned().collect();
@@ -103,7 +91,6 @@ impl ProviderSet {
         self.by_name.get(name).cloned()
     }
 
-    /// The one new workspaces go to, and its name.
     pub(crate) fn for_new_workspace(&self) -> Result<(&ProviderName, Arc<dyn Provider>), ApiError> {
         let unavailable = |why: String| ApiError::new(ErrorCode::Unavailable, why);
         let name = self.default.as_ref().map_err(|why| unavailable(why.clone()))?;
@@ -111,10 +98,8 @@ impl ProviderSet {
         Ok((name, provider))
     }
 
-    /// `local`, and each provider `file` names, whose adapters start when they're first needed and have
-    /// `adapter_hello_within` to answer each hello. One that can't be read or doesn't parse leaves only `local`, and
-    /// no provider for new workspaces, so they fail with why rather than quietly go somewhere else. Neither keeps the
-    /// hub from starting.
+    /// Adapters start when first needed. A file that can't be read or parsed leaves only `local` and no provider for
+    /// new workspaces, so they fail with why rather than quietly go somewhere else.
     pub(crate) fn load(
         local: Arc<dyn Provider>,
         file: &Path,
@@ -179,7 +164,7 @@ impl ProviderSet {
         set
     }
 
-    /// Says hello to each adapter, so a problem with one is logged before anything needs it.
+    /// So a problem with an adapter is logged before anything needs it.
     pub(crate) async fn say_hello(&self) {
         let mut hellos = JoinSet::new();
         for adapter in &self.adapters {
@@ -198,7 +183,6 @@ impl ProviderSet {
         hellos.join_all().await;
     }
 
-    /// Ends each adapter, once it has had [`ADAPTER_GRACE`] to exit by itself.
     pub(crate) async fn shut_down(&self) {
         let mut ending = JoinSet::new();
         for adapter in &self.adapters {

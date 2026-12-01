@@ -1,6 +1,4 @@
-//! The logins the hub holds for agents' accounts, as each account's row has them: whose ID the account has, which file
-//! the token is in, and when the login was connected and ends. The token is never in the database, as `crate::logins`
-//! says.
+//! The token is never in the database, as `crate::logins` says.
 
 #[cfg(test)]
 use super::lock;

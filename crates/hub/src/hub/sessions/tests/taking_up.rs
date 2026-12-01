@@ -1,6 +1,3 @@
-//! What a hub that has restarted does with what its agent's worker says it holds of the agent's line: it hands over the
-//! untaken prompts the worker doesn't hold, once each, and gives the agent the answers the log has to what it waits on.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -61,8 +58,6 @@ async fn a_worker_that_says_nothing_of_what_it_holds_is_given_none_of_what_was_w
     assert!(!cut.asked.prompts_given(&cut.chat).contains(&waiting));
 }
 
-/// An agent asks, the person answers and the hub records it, and then the hub restarts, so the next one finds the answer in
-/// the log and the agent still waiting.
 async fn answered_then_restarted(secret: bool) -> (Cut, tempfile::TempDir) {
     let (cut, dir) = Cut::new().await;
     let mut claims = Capabilities::default();
@@ -93,8 +88,7 @@ async fn an_answer_the_log_has_is_given_again_to_an_agent_that_still_waits_on_it
     assert_eq!((given, told(&cut.asked, &cut.chat, is_decision)), (1, 2), "the answer went to the agent again");
 }
 
-/// What was typed in answer to a secret question isn't in the log, so it can't be given again. The question is asked
-/// again, as the agent's own, so the chat doesn't show it answered while the agent waits, and says why.
+/// The question is asked again as the agent's own, so the chat doesn't show it answered while the agent waits.
 #[tokio::test]
 async fn an_answer_with_a_secret_in_it_is_asked_for_again_rather_than_left_as_answered() {
     let (cut, _dir) = answered_then_restarted(true).await;
@@ -112,9 +106,8 @@ async fn an_answer_with_a_secret_in_it_is_asked_for_again_rather_than_left_as_an
     assert_eq!(open, ["q".into()], "so the person can answer it");
 }
 
-/// A prompt the run refused mid-turn is kept by the hub for the turn's end, and the worker gave it back, so it holds
-/// nothing of it. A connection that dropped and came back within the same hub takes the line up too, and mustn't hand the
-/// kept prompt over a second time, or the turn's end sends it twice.
+/// A connection that dropped and came back within the same hub takes the line up too, and mustn't hand the kept prompt
+/// over a second time.
 #[tokio::test]
 async fn a_prompt_kept_for_the_turns_end_isnt_handed_over_again_by_taking_up_a_worker_that_dropped_and_came_back() {
     let (cut, _dir) = Cut::new().await;
@@ -137,7 +130,8 @@ async fn a_prompt_kept_for_the_turns_end_isnt_handed_over_again_by_taking_up_a_w
         .await;
     let given = cut.asked.prompts_given(&cut.chat).len();
 
-    // The connection drops and comes back, and the worker holds nothing: the agent took one, and the run refused the other.
+    // The connection drops and comes back, and the worker holds nothing: the agent took one, and the run refused the
+    // other.
     cut.cut(None);
     let live = cut.hub.live_session(&cut.chat).await.unwrap();
     live.take_up_line(Some(Vec::new()), None).await;
@@ -155,20 +149,16 @@ async fn a_prompt_kept_for_the_turns_end_isnt_handed_over_again_by_taking_up_a_w
     assert_eq!(after[given..], [kept], "once: {after:?}");
 }
 
-/// What a stand-in worker does with the next prompt it's asked to give its agent, which it's then given as usual.
 #[derive(Default)]
 enum Next {
     #[default]
     Given,
-    /// The run takes prompts only at a turn's end, and its turn runs.
     AfterTheTurn,
-    /// The worker's connection ends with the prompt on its way: the workspace is disconnected, by a worker that says
-    /// what it holds, before the call fails, which is the order a connection that ends leaves them in.
+    /// The workspace is disconnected, by a worker that says what it holds, before the call fails, which is the order a
+    /// connection that ends leaves them in.
     ConnectionEnds,
 }
 
-/// A chat whose agent is idle on a stand-in worker that does with each prompt what the test last said. Its link is the
-/// stand-in's, so reaching it again finds the agent on it.
 async fn saying_what_becomes_of_the_next_prompt() -> (Cut, Arc<Mutex<Next>>, tempfile::TempDir) {
     let (mut cut, dir) = Cut::new().await;
     let next: Arc<Mutex<Next>> = Arc::default();
@@ -197,7 +187,6 @@ async fn saying_what_becomes_of_the_next_prompt() -> (Cut, Arc<Mutex<Next>>, tem
     (cut, next, dir)
 }
 
-/// Sends a prompt, which starts a turn once the agent says it took it.
 async fn given_and_taken(cut: &Cut, text: &str) -> Seq {
     let (sent, _) = cut.hub.session_prompt(cut.chat.clone(), None, Prompt::new(text), None).await.unwrap();
     waiting::task::until(TIMEOUT, "the prompt to be given", || cut.asked.prompts_given(&cut.chat).ends_with(&[sent]))
@@ -206,8 +195,6 @@ async fn given_and_taken(cut: &Cut, text: &str) -> Seq {
     sent
 }
 
-/// Waits for the agent to have been asked to take `times` prompts, and no more, and says whether `prompt` is recorded
-/// as dropped.
 async fn dropped_once_given(cut: &Cut, times: usize, prompt: Seq) -> bool {
     waiting::task::until(TIMEOUT, "the prompt to go", || cut.asked.prompts_given(&cut.chat).len() >= times).await;
     waiting::task::for_what_mustnt_happen(Duration::from_millis(300)).await;
@@ -217,9 +204,7 @@ async fn dropped_once_given(cut: &Cut, times: usize, prompt: Seq) -> bool {
         .any(|e| matches!(e.body, EventBody::PromptDropped { prompt: dropped } if dropped == prompt))
 }
 
-/// A connection that ends as a prompt is on its way fails the call, and says nothing of whether the agent has the
-/// prompt. Only its worker can say, so nothing is recorded as dropped, and once the worker is back the prompt is handed
-/// over again only if the worker doesn't hold it.
+/// Only the worker can say whether the agent has it, so nothing is recorded as dropped.
 #[tokio::test]
 async fn a_prompt_on_its_way_as_the_connection_drops_is_left_for_the_worker_to_say_whether_its_agent_has_it() {
     for (worker_holds_it, handed_again) in [(false, 1), (true, 0)] {
@@ -239,8 +224,7 @@ async fn a_prompt_on_its_way_as_the_connection_drops_is_left_for_the_worker_to_s
     }
 }
 
-/// The same for a prompt the hub kept for the turn's end, which is on its way once the turn has ended. What was kept
-/// behind it follows it once the line is taken up, since no turn's end is left to send it.
+/// What was kept behind it follows it once the line is taken up, since no turn's end is left to send it.
 #[tokio::test]
 async fn a_prompt_kept_for_the_turns_end_and_on_its_way_as_the_connection_drops_is_left_for_the_worker_too() {
     let (cut, next, _dir) = saying_what_becomes_of_the_next_prompt().await;
@@ -268,9 +252,7 @@ fn idle() -> EventBody {
     EventBody::AgentState { state: AgentRunState::Idle }
 }
 
-/// The hub answers a prompt once it's recorded, and that it wasn't sent, for a worker that can't be sent one to keep,
-/// goes in the log a moment after. The agent is never given it, and what a worker that dropped before said of itself
-/// doesn't matter: the entry says what the worker that dropped last said.
+/// The entry says what the worker that dropped last said.
 #[tokio::test]
 async fn a_prompt_for_a_worker_that_says_nothing_of_what_it_holds_is_recorded_as_dropped_whichever_dropped_before_it() {
     let (cut, _dir) = Cut::new().await;
@@ -293,9 +275,6 @@ async fn a_prompt_for_a_worker_that_says_nothing_of_what_it_holds_is_recorded_as
     assert_eq!(cut.asked.prompts_given(&cut.chat).len(), given, "never given to the agent");
 }
 
-/// The question asked again is the agent's own to the person, who answers it as they did the first time: the hub takes the
-/// answer, the log holds a second resolution of the same approval without the secret, and the agent is given it, with the
-/// secret, once.
 #[tokio::test]
 async fn a_secret_question_asked_again_after_a_restart_can_be_answered_and_the_agent_gets_the_answer_once() {
     let (cut, _dir) = answered_then_restarted(true).await;
@@ -333,9 +312,8 @@ async fn a_secret_question_asked_again_after_a_restart_can_be_answered_and_the_a
     assert!(cut.hub.store.open_approvals(&cut.chat).unwrap().is_empty(), "so nothing's open");
 }
 
-/// An answer kept for a worker the hub can't reach is lost if the hub restarts before the worker is back, and a worker
-/// that says nothing of what it holds can't be asked afterwards whether the agent still waits. So such an answer is
-/// refused, and the approval stays open for when the worker can be reached.
+/// Such an answer would be lost if the hub restarted before the worker was back, and a worker that says nothing of what
+/// it holds can't be asked afterwards whether the agent still waits.
 #[tokio::test]
 async fn an_answer_for_a_worker_that_says_nothing_of_what_it_holds_is_refused_and_the_approval_stays_open() {
     let (cut, _dir) = Cut::new().await;

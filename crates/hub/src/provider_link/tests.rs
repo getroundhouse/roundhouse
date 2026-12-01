@@ -12,10 +12,8 @@ use super::*;
 use crate::Timers;
 use crate::machine_environment::MachineEnvironment;
 
-/// The product's limit for a hello, for the tests that aren't about it.
 const HELLO_WITHIN: Duration = Timers::DEFAULT.adapter_hello_within;
 
-/// Opens an in-process adapter for each connection, numbered from 0, with `adapter` on its end of the stdio.
 fn opening<F, Fut>(opens: Arc<AtomicUsize>, adapter: F) -> Open
 where
     F: Fn(usize, DuplexStream) -> Fut + Send + Sync + 'static,
@@ -42,7 +40,6 @@ fn local(dir: &Path) -> Arc<dyn Provider> {
     }))
 }
 
-/// The local provider's adapter, as `providers::serve` runs it.
 fn serving_local(dir: &Path) -> Open {
     let made = local(dir);
     opening(Arc::default(), move |_, stdio| {
@@ -54,9 +51,8 @@ fn serving_local(dir: &Path) -> Open {
     })
 }
 
-/// An adapter that answers each request in turn with the next of `answers`, and exits on reading one it has `None`
-/// for. Once they're used up it stays, as an adapter does until its stdin closes. It writes what it's asked to
-/// `asked`.
+/// Exits on reading a request it has `None` for. Once the answers are used up it stays, as an adapter does until its
+/// stdin closes.
 async fn scripted(stdio: DuplexStream, answers: Vec<Option<ProviderOutcome>>, asked: Arc<Mutex<Vec<Value>>>) {
     let (reader, mut writer) = tokio::io::split(stdio);
     let mut lines = BufReader::new(reader).lines();
@@ -85,7 +81,6 @@ fn ok() -> ProviderOutcome {
     ProviderOutcome::Response(ProviderResponse::Ok)
 }
 
-/// One that's said hello.
 async fn started(open: Open) -> AdapterProvider {
     let provider = AdapterProvider::new("elsewhere".into(), "h".into(), Build::UNSTAMPED, HELLO_WITHIN, open);
     provider.say_hello().await.unwrap();
@@ -170,8 +165,7 @@ async fn it_gives_up_on_an_adapter_that_exits_again() {
     assert_eq!(opens.load(Ordering::SeqCst), 2, "the first, and one it was asked again of");
 }
 
-/// On tokio's paused clock, which waiting for the hello moves on to its limit. The limit isn't the product's, so a hello
-/// that went by another than it was given moves the clock elsewhere.
+/// On tokio's paused clock. The limit isn't the product's, so a hello that went by another moves the clock elsewhere.
 #[tokio::test(start_paused = true)]
 async fn an_adapter_that_doesnt_say_hello_within_its_limit_isnt_used() {
     let open = opening(Arc::default(), |_, stdio| async move {
@@ -201,7 +195,6 @@ async fn a_hello_that_the_adapter_refuses_fails_whatever_needed_it_as_io() {
     assert_eq!(source.to_string(), "serving hub g");
 }
 
-/// One that chose a version this hub doesn't speak, which no adapter should, since an adapter chooses one both speak.
 #[tokio::test]
 async fn an_adapter_that_chose_another_version_is_not_used() {
     let chose_another = ProviderOutcome::Response(ProviderResponse::Hello(HelloReply {
@@ -250,7 +243,6 @@ async fn a_request_an_adapter_never_answers_is_given_up_on() {
     assert_eq!(asked.elapsed(), ANSWERED_WITHIN);
 }
 
-/// A script that says hello as an adapter would, writes its PID to `pid`, and then runs `then`.
 fn script(dir: &Path, then: &str) -> Open {
     let reply = frame::encode(&ProviderFrame::Reply { id: 1, outcome: hello() }).unwrap();
     let reply = String::from_utf8(reply).unwrap();
@@ -357,7 +349,6 @@ async fn a_reply_this_hub_cant_read_fails_its_request_rather_than_leaving_it_wai
     assert!(asked.elapsed() < ANSWERED_WITHIN, "it waited for the time limit");
 }
 
-/// What these adapters are given at a start, which they pass on to the local provider, whose workers don't dial yet.
 fn a_ticket() -> protocol::dialing::WorkerTicket {
     String::new().into()
 }

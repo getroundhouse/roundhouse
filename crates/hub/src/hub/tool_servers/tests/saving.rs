@@ -1,8 +1,3 @@
-//! Saving a server once it has listed its tools: what's saved, what's let go of while its server is asked, and what's
-//! refused once it has been asked, when another client has changed it meanwhile. What a save that has been asked does
-//! with each change meanwhile is tested in `crate::tool_servers`, and how many may be asked at once beside checks, in
-//! `checking`.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,21 +21,18 @@ fn with_key(key: &str) -> ToolServerAuthGiven {
     ToolServerAuthGiven::Key { header: "Authorization".into(), key: ToolServerKey::new(key) }
 }
 
-/// Having the server `t`, at `url`, know the person by `key`.
 fn keyed(key: &str, url: &str) -> ToolServerEdit {
     let auth =
         ToolServerAuthEdit::Key { header: "Authorization".into(), key: Some(ToolServerKey::new(key)), url: url.into() };
     ToolServerEdit { id: "t".into(), name: None, url: None, auth: Some(auth), saved_anyway: false }
 }
 
-/// One anyone can use, whose URL has `query`, which holds its answers back until `gate` opens, if it's given one.
 async fn open(query: &'static str, gate: Option<&Gate>) -> StandIn {
     let server_after = gate.cloned();
     StandIn::with(Script { asks: Asks::Nothing, query: Query::Repeated(query), server_after, ..Script::default() })
         .await
 }
 
-/// Adding `stand_in` as Docs, once it has listed its tools, as `id`.
 fn docs(hub: &Arc<Hub>, id: &str, stand_in: &StandIn) -> Saving {
     let add = ToolServerAdd {
         id: "docs".into(),
@@ -80,8 +72,7 @@ async fn a_server_is_saved_once_it_lists_its_tools_and_one_that_doesnt_only_anyw
     assert_eq!((stand_in.asked().len(), kept(dir.path())["key"].as_str()), (asked, Some("second")));
 }
 
-/// Each of as many saves as may be asked at once: one cancelled, one whose connection closes, and two let be, which add
-/// the same server. Nothing else lets go of one: not another ID, nor the server's own, which every client knows.
+/// Nothing else lets go of one: not another ID, nor the server's own, which every client knows.
 #[tokio::test]
 async fn a_save_is_let_go_of_by_its_own_id_or_as_its_connection_closes_and_its_place_is_free_at_once() {
     let dir = tempfile::tempdir().unwrap();

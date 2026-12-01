@@ -16,8 +16,7 @@ use crate::store::tests::another_workspace;
 /// How long a test gives a change, or a list, to finish while what it waits for is held, which it mustn't.
 const HELD_FOR: Duration = Duration::from_millis(200);
 
-/// A change asked for while the records are being listed waits for the list, which has the copy from before it, and
-/// clients are told of the change after, under a newer revision than the list's, so a client keeps the new copy.
+/// Also that it's told under a newer revision than the list's, so a client keeps the new copy.
 #[tokio::test]
 async fn a_change_made_while_the_records_are_listed_is_told_after_the_list() {
     let dir = tempfile::tempdir().unwrap();
@@ -54,9 +53,8 @@ async fn a_change_made_while_the_records_are_listed_is_told_after_the_list() {
     assert_eq!(changed, of_w(as_of(lines(4, 0), 2_000), changed.rev()));
 }
 
-/// A list asked for while a change is being made, before it's kept, waits for it, and has the new copy, so no list's
-/// revision takes in a change the list lacks: the hub's, with the records, and a workspace's. The change is held where
-/// it takes its revision, by holding the database's writer.
+/// For the hub's list, with the records, and a workspace's. The change is held where it takes its revision, by
+/// holding the database's writer.
 #[tokio::test]
 async fn a_list_asked_for_while_a_change_is_made_has_the_new_copy() {
     let of_the_hub = |hub: Arc<Hub>| async move {
@@ -70,8 +68,6 @@ async fn a_list_asked_for_while_a_change_is_made_has_the_new_copy() {
     a_list_waits_for_a_change_made::<WorkspaceChanges, _>([changes(3, 1), changes(4, 0)], of_w).await;
 }
 
-/// What [`a_list_asked_for_while_a_change_is_made_has_the_new_copy`] does for one kind, `K`, which it reads as
-/// `values` in turn, and the list `list` reads, which has it.
 #[expect(
     clippy::await_holding_lock,
     reason = "it holds the database's writer while the change waits for it, and nothing here writes the database"
@@ -107,10 +103,7 @@ async fn a_list_waits_for_a_change_made<K: Kind, F: Future<Output = (Vec<Observa
     assert_eq!(Some(changed.clone()), K::observation(&"w".into(), read_then, changed.rev()));
 }
 
-/// A change made while another process holds the cache file, which can hold up its write for seconds, is kept and told
-/// at once, and a list asked for then has it, since nothing waits on the file under the lock lists take. Its writes
-/// land once the file is let go, in the order the changes were made, and dropping the hub waits for them, so a hub
-/// that starts again has the last.
+/// Also that its writes land in order once the file is let go, and dropping the hub waits for them.
 #[tokio::test]
 async fn a_list_waits_for_no_write_to_the_cache_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -140,9 +133,6 @@ async fn a_list_waits_for_no_write_to_the_cache_file() {
     assert_eq!(kept, of_w(as_of(lines(4, 0), 2_000), kept.rev()), "the last write lands last");
 }
 
-/// Each observation's list, at its own level, sends only the observations of that level: the hub's has a workspace's
-/// lines, the workspace's has its changed files and nothing of another workspace, and a chip's has what GitHub says of
-/// its issue alone, under the revision the hub was at as it listed them.
 #[tokio::test]
 async fn each_level_is_listed_only_its_own_observations() {
     use protocol::model::{GithubRepositoryName, IssueNumber, Level, ReferenceAsk, ReferenceSaid};

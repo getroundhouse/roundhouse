@@ -5,12 +5,11 @@ use rusqlite::{OptionalExtension, Row, params};
 use super::super::{At, ByColumn, Column, Columns, Store, StoreError, columns, json_at, lock, rev_of};
 
 columns! {
-    /// The columns every read of a repository's record takes, as [`repo_from_row`] reads them.
     pub(in super::super) struct RepoColumns { id, name, path, url, link, created_at_ms, rev }
 }
 
-/// A row's record: its checkout, with the address a worker read from it, where one has, or the address it was added
-/// by, for one added by its link alone, and its link.
+/// Its checkout, with the address a worker read from it where one has, or the address it was added by, for one added by
+/// its link alone.
 pub(in super::super) fn repo_from_row(row: &Row) -> rusqlite::Result<Repo> {
     let c = RepoColumns::at(0);
     let path = row.at::<Option<String>>(c.path)?;
@@ -33,10 +32,8 @@ pub(in super::super) fn repo_from_row(row: &Row) -> rusqlite::Result<Repo> {
     })
 }
 
-/// Whether a repository whose address is `url` is linked, by its `link`, as its row keeps it. One whose address is on
-/// github.com and that has no link is linked once GitHub says which repository it is, and one whose address is
-/// anywhere else is linked by it as it's read, so a row with an address and neither is one changed by hand, which has
-/// no address to link by.
+/// One on github.com with no link is linked once GitHub says which repository it is, and one anywhere else is linked by
+/// its address as it's read, so a row with an address and neither was changed by hand.
 fn linking(url: Option<&RepoUrl>, link: Option<RepoLink>) -> Linking {
     if let Some(link) = link {
         return Linking::Linked { link };
@@ -47,13 +44,12 @@ fn linking(url: Option<&RepoUrl>, link: Option<RepoLink>) -> Linking {
     }
 }
 
-/// The address in `column`, which is refused as a row that can't be read if it holds a credential, though only a
-/// database changed by hand could hold one, since none is ever written.
+/// One holding a credential is refused as a row that can't be read, though only a database changed by hand could hold
+/// one.
 fn url_at(column: Column, url: String) -> rusqlite::Result<RepoUrl> {
     RepoUrl::try_from(url).map_err(|e| column.unreadable(Type::Text, Box::new(e)))
 }
 
-/// A repository whose checkout's address is to be read, as [`Store::repos_to_read`] lists them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RepoToRead {
     pub id: RepoId,
@@ -62,9 +58,7 @@ pub struct RepoToRead {
 }
 
 impl Store {
-    /// Adds the repository whose checkout on the hub's machine is `checkout`, with its address to be read, and returns
-    /// its record. Adding one whose checkout is there already returns the first record, whose address is then to be
-    /// read again, which doesn't change the record.
+    /// Adding one whose checkout is there already returns the first record, whose address is then to be read again.
     pub fn add_repo(&self, id: &RepoId, name: &str, checkout: &str, created_at_ms: i64) -> Result<Repo, StoreError> {
         let conn = lock(&self.writer);
         conn.execute(
@@ -76,7 +70,7 @@ impl Store {
             .map_err(StoreError::from)
     }
 
-    /// Every repository, as [`Repo::by_name`] orders them.
+    /// As [`Repo::by_name`] orders them.
     pub fn list_repos(&self) -> Result<Vec<Repo>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement =
@@ -92,7 +86,7 @@ impl Store {
             .ok_or_else(|| StoreError::NotFound { kind: "repository", id: id.to_string() })
     }
 
-    /// Each repository whose checkout's address is to be read, by name.
+    /// By name.
     pub fn repos_to_read(&self) -> Result<Vec<RepoToRead>, StoreError> {
         let conn = lock(&self.reader);
         columns! {
@@ -107,11 +101,9 @@ impl Store {
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }
 
-    /// Keeps `url` as the address of the repository `id`, as a worker read it from `checkout`, if its address is to be
-    /// read and that's its checkout, and returns the record if that changed it, for the feed to tell of. Either way its
-    /// address isn't to be read once that's what it is, so a second answer to the same ask changes nothing. An address
-    /// other than the one it had takes the link with it, as adding the checkout again links it to what `origin` says
-    /// then: one that isn't on github.com is its link at once, and one on github.com is linked once GitHub says which
+    /// Only if its address is to be read and that's its checkout. Returns the record if that changed it. Either way its
+    /// address isn't to be read again, so a second answer to the same ask changes nothing. Another address than it had
+    /// takes the link with it: one off github.com is its link at once, and one on it is linked once GitHub says which
     /// repository it names.
     pub fn read_repo_url(
         &self,

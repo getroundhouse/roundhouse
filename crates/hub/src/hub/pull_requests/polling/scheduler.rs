@@ -23,15 +23,11 @@ use github::BRANCHES_A_QUERY;
 const QUERIES_AT_MOST: u32 = 13;
 
 impl Hub {
-    /// Reads what nobody asks for: workspaces' pull requests, and what clients show as chips, each as it's due. Runs
-    /// until the hub stops.
     pub(crate) async fn watch_pull_requests(self: Arc<Self>) {
         tokio::join!(self.clone().watch_own_pull_requests(), self.watch_followed_references());
     }
 
-    /// Starts reading workspaces' pull requests nobody asks for, as jobs, every one that's due as one token together,
-    /// as GitHub's limit for each token can spare. It waits on no read, so one that hangs holds up only what's read as
-    /// its token, and that only until its limit.
+    /// Waits on no read, so one that hangs holds up only what's read as its token, and that only until its limit.
     #[expect(clippy::disallowed_methods, reason = "the pace the pull requests nobody asks for are read at")]
     async fn watch_own_pull_requests(self: Arc<Self>) {
         let pace = self.timers.read_pace;
@@ -41,10 +37,7 @@ impl Hub {
         }
     }
 
-    /// The workspaces whose pull requests are due to be read now that nobody has asked, as [`schedule::due`] says,
-    /// those first that are due first, of those no read is under way for. While no client follows the hub or a
-    /// workspace, only those an agent waits on, since nobody would see the rest, as what's followed says what the hub
-    /// keeps current. Once one follows again, whatever has come due meanwhile is read.
+    /// While no client follows the hub or a workspace, only those an agent waits on, since nobody would see the rest.
     pub(in crate::hub) async fn to_read_in_turn(&self) -> Vec<Workspace> {
         // A store that fails says why as it does, and those waited on wait their turn with the rest meanwhile.
         let waited = self.blocking(Store::workspaces_waited_on).await.unwrap_or_default();
@@ -71,7 +64,6 @@ impl Hub {
         due.into_iter().cloned().collect()
     }
 
-    /// How many pull requests the waits in `workspaces` watch, as they're asked of GitHub.
     async fn waited_in(&self, workspaces: &[Workspace]) -> usize {
         let waits = self.blocking(Store::remote_waits).await.unwrap_or_default();
         let mut waited = waited(waits.into_iter().map(|wait| self.as_read(wait)).collect());
@@ -79,9 +71,8 @@ impl Hub {
         theirs.by_ref().flatten().map(|waited| waited.selection.numbers().len()).sum()
     }
 
-    /// Starts reading the workspaces that are due, a job for each token they're read as, but for a token whose read
-    /// is under way, or whose GitHub limit is down to the part kept for everything else. A read held back by that
-    /// limit, or by there being no login, is told as its end, so what's worked out of it isn't said to be current.
+    /// Not for a token whose read is under way, or whose limit is down to the part kept for everything else. A read
+    /// held back is told as its end, so what's worked out of it isn't said to be current.
     async fn start_due_own_reads(self: &Arc<Self>) {
         let listed_at = Instant::now();
         let mut by_token: Vec<(ReadsAs, Vec<Workspace>)> = Vec::new();
@@ -112,9 +103,7 @@ impl Hub {
         }
     }
 
-    /// Starts reading `workspaces`, as they were at `listed_at`, as `reads_as`, as a job, within the limits of a read
-    /// that makes [`QUERIES_AT_MOST`], as it says. Once it ends, however it ended, each one it didn't finish waits
-    /// longer for its next, and says so on its waits, and as its read's end.
+    /// Once it ends, each workspace it didn't finish waits longer for its next, and says so on its waits.
     async fn start_own_read(self: &Arc<Self>, reads_as: ReadsAs, workspaces: Vec<Workspace>, listed_at: Instant) {
         if workspaces.is_empty() {
             return;
@@ -130,7 +119,6 @@ impl Hub {
         let work = async move { hub.read_own_in_turn(&token_of, workspaces, listed_at).await };
         let hub = self.clone();
         let after = move |ended: Ended| async move {
-            // So those it didn't finish don't come up again soon, ahead of the rest.
             if let Some(error) = unfinished(&ended, limits) {
                 for (id, before) in before {
                     hub.pull_requests.wait_longer_than(&id, before);
@@ -144,9 +132,7 @@ impl Hub {
         }
     }
 
-    /// Reads `workspaces`, as they were at `listed_at`, as `reads_as`, together, and records what each found, but for
-    /// one whose read someone asked for has begun since, which records its own. Takes the token first, if any of them
-    /// needs GitHub, then each workspace's turn, reading what its record says then.
+    /// Records what each read found, but for one whose read someone asked for has begun since, which records its own.
     async fn read_own_in_turn(self: &Arc<Self>, reads_as: &ReadsAs, workspaces: Vec<Workspace>, listed_at: Instant) {
         let token = self.asking(workspaces.clone()).await.first_asked().map(|_| self.token_of(reads_as));
         let reading = self.turns_of(workspaces, listed_at).await;
@@ -200,8 +186,6 @@ impl Hub {
         .await;
     }
 
-    /// Takes each workspace's turn to be read, but for one being read, or read since `listed_at`, with what's known of
-    /// it and what its record says now.
     async fn turns_of(
         &self,
         workspaces: Vec<Workspace>,
@@ -216,7 +200,6 @@ impl Hub {
                 continue;
             }
             match self.workspace(&listed.id).await {
-                // What's known before the read, which keeps what it finds where that's known.
                 Ok(workspace) => reading.push((self.known_of(&workspace), workspace, held)),
                 Err(e) => {
                     debug!(
@@ -232,17 +215,14 @@ impl Hub {
     }
 }
 
-/// `error`, said of a workspace's own pull request where there's no login to read it as: no default account, or one
-/// that's blocked. Asking again won't help until someone logs in, so it can't be read at
-/// all, and one with nothing known is recorded as none, so the app offers to create one rather than look for ever.
-/// A read of waits takes the same as one that may work later instead, so the waits go on waiting.
+/// Asking again won't help until someone logs in, so one with nothing known is recorded as none, and the app offers to
+/// create one. A read of waits takes it as one that may work later, so the waits go on waiting.
 pub(in crate::hub::pull_requests) fn no_login(error: &ApiError) -> ApiError {
     ApiError::new(ErrorCode::Unavailable, error.message.clone())
 }
 
-/// What a read that didn't finish is recorded as on its workspaces' waits, like a read that failed, or `None` for one
-/// that did, or that got as far as recording what it read. Their agents read it, so it says what happened in their
-/// terms, and the log says where the read had got to.
+/// `None` for a read that finished, or got as far as recording. Agents read it, so it says what happened in their
+/// terms.
 fn unfinished(ended: &Ended, limits: Limits) -> Option<ApiError> {
     if ended.finished_or_ran_uncut() {
         return None;

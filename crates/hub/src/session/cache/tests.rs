@@ -10,7 +10,6 @@ fn before() -> PromptCache {
     PromptCache { used_at_ms: 1_000, ttl: CacheTtl::OneHour, model: Some(OPUS), tokens: 252_800 }
 }
 
-/// What a request to `model` that read `read_tokens` and wrote `written_tokens`, sent at 1 s, left in the cache.
 fn asked(model: ModelName, read_tokens: u64, written_tokens: u64) -> PromptCache {
     let request = CacheRequest { model: Some(model), ..request(read_tokens, written_tokens) };
     after(None, &request, 1_000).unwrap()

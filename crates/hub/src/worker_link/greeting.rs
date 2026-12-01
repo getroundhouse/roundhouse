@@ -1,5 +1,3 @@
-//! Saying hello to a worker as its link opens, with what the hub has it use right behind it.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,14 +13,12 @@ use super::following::{Credential, Following, SET_WITHIN, Servers};
 use crate::hub::Hub;
 use crate::versions;
 
-/// What a link follows, from its greeting on.
 pub(super) struct Followings {
     pub(super) credential: Following<Credential>,
     pub(super) tool_servers: Following<Servers>,
 }
 
 impl Followings {
-    /// What `link`, to a worker of `provider`, follows of `hub`.
     pub(super) fn of(link: &Arc<WorkerLink>, hub: &Hub, provider: &dyn Provider) -> Self {
         let left_to_machine = hub.leaves_github_to_machine(&ProviderName::from(provider.name()));
         let credential = Credential((!left_to_machine).then(|| hub.git_credential()));
@@ -32,8 +28,7 @@ impl Followings {
         }
     }
 
-    /// Follows each from now on, and has `hub` look at its agents again each time `link`, to `workspace_id`'s worker, has a
-    /// tool server as it wasn't before.
+    /// Has `hub` look at its agents again each time `link` has a tool server as it wasn't before.
     pub(super) fn follow(self, hub: &Arc<Hub>, link: &Arc<WorkerLink>, workspace_id: &WorkspaceId, span: &Span) {
         tokio::spawn(self.credential.follow().instrument(span.clone()));
         // Before the servers are followed, so it misses none.
@@ -44,12 +39,9 @@ impl Followings {
 }
 
 impl WorkerLink {
-    /// Says hello, and sets what `followings` follow, the git credential and then the tool servers, queued right behind
-    /// the hello, before its answer, so nothing reaches the worker before them, not even what answers the worker's first
-    /// ask, which can come with the hello's answer. So an agent the worker starts has both. The hello's answer has
-    /// `within`, and both sets share [`SET_WITHIN`] after that. Returns `followings` once all are answered, for the link
-    /// to follow from then on. A worker whose hello then fails has been sent the credential and the servers' keys too.
-    /// *Unconfirmed:* queueing the sets before the hello's answer.
+    /// The sets are queued right behind the hello, before its answer, so nothing reaches the worker before them, not
+    /// even what answers its first ask. A worker whose hello then fails has been sent the credential and the servers'
+    /// keys too. *Unconfirmed:* queueing the sets before the hello's answer.
     pub(super) async fn greet(&self, within: Duration, mut followings: Followings) -> Result<Followings, ApiError> {
         let hello = Hello {
             protocol_version: versions::WORKERS.newest,

@@ -1,9 +1,3 @@
-//! Files a person adds to a session, for its prompts to carry, or to the new-workspace dialog, before any session
-//! exists, and the images and videos an agent's tools send it or its text points to. Each is added, read and let go of
-//! the same way, whatever it's for. What each is goes in the database, and its bytes in `attachment_files`. Before a
-//! prompt reaches its agent, the worker puts each of its files in the worktree, and then the hub keeps the bytes only
-//! of an image made of pixels, since that's all the transcript draws of a prompt's files.
-
 use std::sync::Arc;
 
 use protocol::attachment::{
@@ -20,8 +14,6 @@ use crate::hub::Hub;
 use crate::store::AddedBy;
 use crate::worker_link::WorkerLink;
 
-/// Why a file the hub has on record can't be read: it let go of its bytes, as it does a client's file in a session once
-/// it's been sent, unless it's an image the transcript draws.
 fn gone(file: &OnRecord) -> ApiError {
     let OnRecord { file, from_agent, kept_for } = file;
     let why = if *from_agent || file.media_type.is_bitmap() || kept_for == &FileFor::NewWorkspace {
@@ -32,16 +24,13 @@ fn gone(file: &OnRecord) -> ApiError {
     ApiError::new(ErrorCode::NotFound, format!("{} can't be read: {why}", file.name))
 }
 
-/// What the hub has on record of a file it's asked for.
 struct OnRecord {
     file: Attachment,
-    /// Whether the agent added it, as an image or a video its text points to, which the hub keeps.
     from_agent: bool,
     kept_for: FileFor,
 }
 
-/// Refuses a file that isn't what it says, or that's empty or too large. A kind from a newer client is refused as
-/// unsupported, so it can fall back to sending the file as `Other`.
+/// A kind from a newer client is refused as unsupported, so it can fall back to sending the file as `Other`.
 pub(super) fn checked(media_type: MediaType, data: &AttachmentBytes) -> Result<(), ApiError> {
     let Err(problem) = media_type.check(data.as_slice()) else { return Ok(()) };
     let code = match problem {
@@ -54,8 +43,7 @@ pub(super) fn checked(media_type: MediaType, data: &AttachmentBytes) -> Result<(
 }
 
 impl Hub {
-    /// Keeps a file for what it's for. Sent again with the same ID, it returns what the first one added without looking
-    /// at the rest, the way a prompt is recorded once.
+    /// Sent again with the same ID, it returns what the first one added without looking at the rest.
     pub(crate) async fn file_add(
         &self,
         kept_for: FileFor,
@@ -88,15 +76,12 @@ impl Hub {
             self.blocking(move |store| store.add_file(&kept_for, &file, by)).await
         };
         if added.is_err() {
-            // Such as because its session was deleted meanwhile, which takes the session's files with it.
             let _ = self.attachment_files.remove(&kept_for, &id).await;
         }
         added
     }
 
-    /// Keeps the images and videos an event from the agent names, before the event is recorded, so a client never asks
-    /// for one before the hub has it. Each is added as a client's file is, with the same checks, and only what the
-    /// transcript shows is kept. One that can't be is logged, and the transcript says it couldn't show it.
+    /// Runs before the event is recorded, so a client never asks for a file the hub doesn't have yet.
     pub(crate) async fn keep_from_agent(&self, session_id: &SessionId, attachments: Vec<NewAttachment>) {
         for NewAttachment { attachment: Attachment { id, name, media_type, .. }, data } in attachments {
             if !media_type.is_shown_in_transcript() {
@@ -124,11 +109,8 @@ impl Hub {
         }
     }
 
-    /// A file's bytes, such as an image's, for drawing it, or one of the new-workspace dialog's, to send with the first
-    /// prompt. A session's other files' are gone once a prompt has put them in the worktree. A video the agent's text
-    /// points to is refused: a client reads one a part at a time as it plays, with [`Self::file_read_range`], and this
-    /// keeps any from reading one whole, up to 100 MB, in one reply. A video a person added still reads whole, as a client
-    /// reads back a draft's files to put them back with what's typed.
+    /// A video the agent's text points to is refused, so no reply holds one whole, up to 100 MB. A client reads one in
+    /// parts with [`Self::file_read_range`].
     pub(crate) async fn file_read(&self, kept_for: FileFor, id: AttachmentId) -> Result<AttachmentBytes, ApiError> {
         let on_record = self.kept_file(kept_for, &id).await?;
         if on_record.from_agent && on_record.file.media_type.is_video() {
@@ -141,8 +123,6 @@ impl Hub {
         }
     }
 
-    /// Part of a file's bytes, such as a video's an agent's text points to, which a player reads as it needs them.
-    /// Refused as [`Self::file_read`] is.
     pub(crate) async fn file_read_range(
         &self,
         kept_for: FileFor,
@@ -156,7 +136,6 @@ impl Hub {
         }
     }
 
-    /// What the hub has on record of a file, or `NotFound`.
     async fn kept_file(&self, kept_for: FileFor, id: &AttachmentId) -> Result<OnRecord, ApiError> {
         let kept = {
             let id = id.clone();
@@ -169,8 +148,6 @@ impl Hub {
         kept.ok_or_else(|| ApiError::new(ErrorCode::NotFound, format!("no attachment {id}")))
     }
 
-    /// Lets go of a file a client added that nothing will send, as [`crate::store::Store::let_go_of_file`] decides,
-    /// and of its bytes.
     pub(crate) async fn file_remove(&self, kept_for: FileFor, id: AttachmentId) -> Result<(), ApiError> {
         self.attachment_files.check(&kept_for, &id)?;
         let removed = {
@@ -183,7 +160,6 @@ impl Hub {
         Ok(())
     }
 
-    /// The bytes of files the store has let go of. One that can't be is only left on disk, so it's logged.
     pub(crate) async fn let_go_of_bytes(&self, kept_for: &FileFor, files: &[AttachmentId]) {
         for id in files {
             if let Err(e) = self.attachment_files.remove(kept_for, id).await {
@@ -198,8 +174,8 @@ impl Hub {
         }
     }
 
-    /// Has the worker put each file in the worktree, unless a prompt already has, and lets go of the hub's copy of any
-    /// that isn't an image. Where each went is kept before the copy goes, so failing part way only leaves a copy behind.
+    /// Where each file went is recorded before the hub's copy goes, so failing partway only leaves a copy behind. Only
+    /// images are kept, since that's all the transcript draws of a prompt's files.
     pub(crate) async fn place_attachments(
         self: &Arc<Self>,
         session_id: &SessionId,
@@ -224,7 +200,6 @@ impl Hub {
         Ok(placed)
     }
 
-    /// Returns where the worker put it.
     async fn place(
         &self,
         session_id: &SessionId,

@@ -1,5 +1,3 @@
-//! Sessions.
-
 #[cfg(test)]
 use super::{Store, StoreError, lock};
 #[cfg(test)]

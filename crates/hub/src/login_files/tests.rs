@@ -4,12 +4,10 @@ use protocol::client::{ApiError, ErrorCode};
 
 use super::*;
 
-/// A secret of a kind no login has, of two parts with a byte between them that no text has, so a file of one is read
-/// back only by its own kind, and not as text. One that starts with [`NEWER`] is in a form only a newer build reads.
+/// A byte between its parts that no text has, so a file of one is read back only by its own kind.
 #[derive(Debug, PartialEq, Eq)]
 struct TwoParts(String, String);
 
-/// What a file of [`TwoParts`] in a form from a newer build starts with.
 const NEWER: &str = "newer:";
 
 impl LoginSecret for TwoParts {
@@ -35,23 +33,19 @@ fn two_parts(first: &str) -> TwoParts {
     TwoParts(first.to_string(), "a-refresh-token".to_string())
 }
 
-/// Where the files of the kind [`TwoParts`] are kept, in the data directory `data`.
 fn dir_in(data: &Path) -> PathBuf {
     data.join(TwoParts::DIR)
 }
 
-/// Keeps `secret` as a login whose row is written without fail, and answers with its file.
 fn connected(files: &Locked<'_, TwoParts>, secret: &TwoParts) -> LoginFile {
     files.connect(secret, |file| Ok((file.clone(), None))).unwrap()
 }
 
-/// Writes `bytes` as `file` in the directory of [`TwoParts`] in `data`, as something other than the hub would.
 fn write_by_hand(data: &Path, file: &LoginFile, bytes: &str) {
     std::fs::create_dir_all(dir_in(data)).unwrap();
     std::fs::write(dir_in(data).join(file.as_str()), bytes).unwrap();
 }
 
-/// The name of everything in the directory of [`TwoParts`] in `data`, sorted.
 fn names_in(data: &Path) -> Vec<String> {
     let entries = std::fs::read_dir(dir_in(data)).unwrap();
     let mut names: Vec<String> = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
@@ -279,7 +273,6 @@ fn tidying_a_kind_that_has_never_had_a_file_makes_no_directory() {
     assert!(!dir_in(dir.path()).exists());
 }
 
-/// A row that keeps the rest of what it says isn't cleared for a file that's gone, so it's written first.
 #[test]
 fn a_row_that_no_longer_names_a_file_is_written_before_the_file_goes() {
     let data = tempfile::tempdir().unwrap();

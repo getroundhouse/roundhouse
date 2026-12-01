@@ -12,7 +12,6 @@ use protocol::prompt::Prompt;
 use protocol::prompt::PromptFrom;
 use std::collections::HashMap;
 
-/// Appends an event that changes the session's status.
 pub(super) fn change(store: &Store, status: SessionStatus, turn: TurnEdge) -> SessionEvent {
     let change = Some(StatusChange { status, turn, background_tasks: None }.into());
     store.append(&"s".into(), None, &notice("x"), None, None, change).unwrap().event
@@ -36,7 +35,6 @@ fn a_turn_starts_when_the_event_that_starts_it_was_recorded() {
     assert_eq!(session(&store).turn_started_at_ms, Some(prompt.ts_ms), "it stays the newest turn's once it's over");
 }
 
-/// Each event, whether it was from a run, and whether recording it is when the person was last active.
 #[test]
 fn a_prompt_or_an_answer_from_the_person_is_when_they_were_last_active_and_nothing_else_is() {
     let dir = tempfile::tempdir().unwrap();
@@ -73,7 +71,7 @@ fn a_prompt_or_an_answer_from_the_person_is_when_they_were_last_active_and_nothi
     }
 }
 
-/// A request the hub answers itself, recorded with its answer, as the hub's settings may have it.
+/// As the hub's settings may have it.
 #[test]
 fn a_request_and_the_hubs_answer_are_recorded_one_after_the_other_and_leave_the_record_as_it_was() {
     let dir = tempfile::tempdir().unwrap();
@@ -119,7 +117,6 @@ fn the_next_turn_moves_it_and_its_revision() {
     assert!(after.rev > before.rev, "a client only takes a newer copy");
 }
 
-/// A prompt saying `text`, carrying `files` screenshots.
 pub(crate) fn prompt(text: &str, files: usize) -> EventBody {
     let shot = |n| Attachment {
         id: AttachmentId::from(format!("a{n}")),
@@ -134,7 +131,6 @@ pub(crate) fn prompt(text: &str, files: usize) -> EventBody {
     }
 }
 
-/// An event someone sent: the hub, the agent, or one of a few subagents, by the number of the call that started it.
 #[derive(Clone, Copy, Debug)]
 enum Sent {
     Hub,
@@ -185,8 +181,6 @@ fn sent() -> impl Strategy<Value = Sent> {
     ]
 }
 
-/// Checks that each of `events`, which `sent` are in order, names its subagent, and takes the next place among the
-/// events from the same one.
 fn assert_placed(events: &[SessionEvent], sent: &[Sent]) -> Result<(), TestCaseError> {
     prop_assert_eq!(events.len(), sent.len());
     let mut counts = HashMap::new();
@@ -243,8 +237,7 @@ fn a_read_by_place_takes_one_agent_or_subagents_events_up_to_a_seq_and_says_how_
     assert_eq!(read(4, None, 10), (vec![], 3));
 }
 
-/// A client can ask to read from any number, and one past the furthest a column holds is past every event, rather than
-/// wrapping round to before the first.
+/// One past the furthest a column holds is past every event, rather than wrapping round to before the first.
 #[test]
 fn a_read_from_past_the_furthest_a_column_holds_reads_nothing() {
     let dir = tempfile::tempdir().unwrap();

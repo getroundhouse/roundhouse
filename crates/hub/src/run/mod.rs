@@ -1,5 +1,3 @@
-//! Starting a hub, and running it until it's asked to stop.
-
 #[cfg(test)]
 use std::sync::Arc;
 

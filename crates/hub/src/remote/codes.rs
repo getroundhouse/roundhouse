@@ -1,5 +1,4 @@
-//! Pairing codes. Each pairs one device, once, until it expires, and they're only ever in memory, so a hub that
-//! restarts forgets them.
+//! Only ever in memory, so a hub that restarts forgets them.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -25,7 +24,6 @@ enum State {
     Paired(Device),
 }
 
-/// Where a code someone is waiting on has got to.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Waiting {
     Paired(Device),
@@ -41,12 +39,11 @@ impl Codes {
         expires_at
     }
 
-    /// Whether a device could pair with this code now.
     pub(crate) fn is_live(&self, code: &PairingCode, now: Instant) -> bool {
         matches!(self.codes.get(code), Some(Code { expires_at, state: State::Live }) if now < *expires_at)
     }
 
-    /// Takes a code for a device to pair with. Only once, and only before it expires.
+    /// Only once, and only before it expires.
     pub(crate) fn claim(&mut self, code: &PairingCode, now: Instant) -> bool {
         let live = self.is_live(code, now);
         if let Some(claimed) = self.codes.get_mut(code).filter(|_| live) {
@@ -71,8 +68,8 @@ impl Codes {
         }
     }
 
-    /// Whether a device could still pair with one. One that's being paired counts until it expires, so the hub
-    /// doesn't stop listening before the device it's pairing is saved.
+    /// One being paired counts until it expires, so the hub doesn't stop listening before the device it's pairing is
+    /// saved.
     pub(crate) fn any_open(&self, now: Instant) -> bool {
         self.codes.values().any(|code| now < code.expires_at && !matches!(code.state, State::Paired(_)))
     }

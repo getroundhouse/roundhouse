@@ -16,7 +16,6 @@ use crate::hub::tests::{archived, hub_with_worktree, serving};
 use crate::store::now_ms;
 use crate::worker_link::{Answer, WorkerLink};
 
-/// A summary of a worktree whose one changed file adds `added` lines and removes `removed`.
 fn changes(added: u64, removed: u64) -> ChangeSummary {
     let lines = Some(LineCounts { added, removed });
     let file = ChangedFile {
@@ -30,24 +29,20 @@ fn changes(added: u64, removed: u64) -> ChangeSummary {
     ChangeSummary::new("base".into(), vec![file])
 }
 
-/// What a worker answers of a worktree whose one changed file adds `added` lines and removes `removed`.
 fn summary(added: u64, removed: u64) -> WorkerResponse {
     WorkerResponse::ChangeSummary(changes(added, removed))
 }
 
-/// Every observation the hub holds at the workspace's own level.
 async fn of_its_own_level(hub: &Hub, id: &WorkspaceId) -> Vec<Observation> {
     hub.observations_at(&protocol::model::Level::Workspace { id: id.clone() }).await.unwrap().0
 }
 
-/// What a stand-in answers when asked to sum up its worktree's changes, as [`answering_first`] has it.
 fn summing_up(
     answer: impl Fn() -> Result<WorkerResponse, ApiError> + Send + 'static,
 ) -> impl Fn(&WorkerRequest) -> Option<Result<WorkerResponse, ApiError>> + Send + 'static {
     move |request| matches!(request, WorkerRequest::SummarizeChanges(_)).then(&answer)
 }
 
-/// The next notice the feed tells of an observation.
 async fn next_observation(feed: &mut crate::hub::Notices) -> ObservationNotice {
     let next = async {
         loop {
@@ -60,31 +55,24 @@ async fn next_observation(feed: &mut crate::hub::Notices) -> ObservationNotice {
     tokio::time::timeout(TIMEOUT, next).await.expect("the feed told of an observation")
 }
 
-/// Each notice of an observation the feed has told since it was last read.
 fn observations_told(feed: &mut crate::hub::Notices) -> Vec<ObservationNotice> {
     let told = std::iter::from_fn(|| feed.try_recv().ok().map(std::sync::Arc::unwrap_or_clone));
     told.filter_map(|notice| ObservationNotice::try_from(notice).ok()).collect()
 }
 
-/// Once the hub has finished reading the workspace's lines, for a test that counts what its worker is asked.
 pub(in crate::hub) async fn read(hub: &Hub, id: &WorkspaceId) {
     waiting::task::until(TIMEOUT, "the hub to finish reading the lines", || !hub.line_reads.busy().contains(id)).await;
 }
 
-/// Each time a worker that kept what it was asked in `requests` was asked to sum up its changes.
 fn summed_up(requests: &Mutex<Vec<WorkerRequest>>) -> Vec<SummarizeChanges> {
     requests.lock().iter().filter_map(summing_up_asked).collect()
 }
 
-/// What `request` asked, if it's to sum up a worktree's changes.
 fn summing_up_asked(request: &WorkerRequest) -> Option<SummarizeChanges> {
     let WorkerRequest::SummarizeChanges(asked) = request else { return None };
     Some(asked.clone())
 }
 
-/// A turn that ends tells every client that follows the hub how many lines the workspace adds and removes, as of the
-/// read, though no client has the workspace open, and has it listed for one that connects after. The files it changes
-/// are kept from the same read at the workspace's own level, and listed only there.
 #[tokio::test]
 async fn a_turn_that_ends_keeps_its_workspace_s_lines_for_every_client_and_its_files_at_its_own_level() {
     let dir = tempfile::tempdir().unwrap();
@@ -114,8 +102,7 @@ async fn a_turn_that_ends_keeps_its_workspace_s_lines_for_every_client_and_its_f
     assert_eq!(asked.requests(summing_up_asked), [wanted]);
 }
 
-/// Archiving a workspace forgets its lines, the files it changes and its branches, which no client draws once its
-/// worktree is gone, as does a read that lands once it's archived.
+/// Also a read that lands once it's archived.
 #[tokio::test]
 async fn an_archived_workspace_forgets_its_lines_its_files_and_its_branches() {
     let dir = tempfile::tempdir().unwrap();
@@ -140,7 +127,6 @@ async fn an_archived_workspace_forgets_its_lines_its_files_and_its_branches() {
     assert_eq!(hub.records_list().await.unwrap().observations, [], "a read that lands after");
 }
 
-/// A worker from before the request refuses it, which leaves the lines and files not known and tells clients nothing.
 #[tokio::test]
 async fn a_worker_from_before_the_request_leaves_the_lines_not_known() {
     let dir = tempfile::tempdir().unwrap();
@@ -159,7 +145,6 @@ async fn a_worker_from_before_the_request_leaves_the_lines_not_known() {
     assert_eq!(of_its_own_level(&hub, &workspace.id).await, []);
 }
 
-/// Once a workspace is removed, as one that couldn't be made is, the feed says its lines and its files are gone.
 #[tokio::test]
 async fn a_workspace_removed_has_its_lines_and_files_gone() {
     let dir = tempfile::tempdir().unwrap();
@@ -190,9 +175,6 @@ async fn a_workspace_removed_has_its_lines_and_files_gone() {
     assert_eq!(of_its_own_level(&hub, &id).await, []);
 }
 
-/// What the worker says of its branches, which it says first as the hub takes it on, has the lines read, so a workspace
-/// made before the hub read them has them without waiting for a turn. Not while it's archived, since its worktree is
-/// gone.
 #[tokio::test]
 async fn the_worker_s_word_of_its_branches_has_the_lines_read_while_the_workspace_is_ready() {
     let dir = tempfile::tempdir().unwrap();
@@ -229,8 +211,6 @@ async fn the_worker_s_word_of_its_branches_has_the_lines_read_while_the_workspac
     assert_eq!(summed_up(&requests).len(), 1, "an archived one's worktree is gone");
 }
 
-/// A workspace is read once at a time, and something that says its lines may have changed while a read is under way
-/// has them read once more after it, however often it says so, since that read may have begun before the change.
 #[tokio::test]
 async fn what_says_the_lines_changed_during_a_read_has_them_read_once_more_after_it() {
     let dir = tempfile::tempdir().unwrap();

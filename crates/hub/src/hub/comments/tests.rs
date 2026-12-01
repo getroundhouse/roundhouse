@@ -9,8 +9,6 @@ fn writing(side: DiffSide) -> CommentDraft {
     CommentDraft { path: "src/lib.rs".into(), side, line: 12, editing: None, text: "why?".into() }
 }
 
-/// As from a newer client, which knows a side of a diff this hub doesn't. Refused as it would be saved, rather than as
-/// a request the hub doesn't know, which would say it keeps no comment being written at all.
 #[tokio::test]
 async fn a_comment_or_one_being_written_on_a_side_of_a_diff_the_hub_doesnt_know_is_refused_and_not_saved() {
     let dir = tempfile::tempdir().unwrap();
@@ -26,7 +24,6 @@ async fn a_comment_or_one_being_written_on_a_side_of_a_diff_the_hub_doesnt_know_
     assert!(hub.comment_list("w".into()).await.unwrap().is_empty(), "no comment was saved");
 }
 
-/// So every client puts the box away as the comment shows, rather than waiting on the client that saved it.
 #[tokio::test]
 async fn saving_the_comment_being_written_tells_the_feed_it_has_gone() {
     let dir = tempfile::tempdir().unwrap();
@@ -48,7 +45,7 @@ async fn saving_the_comment_being_written_tells_the_feed_it_has_gone() {
     assert_eq!(workspace.comment_draft, None);
 }
 
-/// Its copy is newer, so clients can tell which is, and an empty one, or one for a comment that's gone, is refused.
+/// Also that the edited copy is newer, and that an empty edit is refused.
 #[tokio::test]
 async fn a_comment_is_edited_in_place_and_not_once_its_gone() {
     let dir = tempfile::tempdir().unwrap();
@@ -70,9 +67,6 @@ async fn a_comment_is_edited_in_place_and_not_once_its_gone() {
     assert!(hub.comment_list("w".into()).await.unwrap().is_empty(), "editing doesn't bring it back");
 }
 
-/// Each change since a list is newer than it, as the feed tells of it, and a list after is at least as new, so a
-/// client that follows the feed from a list keeps the newer copy of each record: a chat's, as its turn moves it, and
-/// a comment's, as it's added and removed.
 #[tokio::test]
 async fn a_list_and_the_feed_agree_on_which_copy_is_newer() {
     let dir = tempfile::tempdir().unwrap();

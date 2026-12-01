@@ -1,6 +1,3 @@
-//! What a worker is answered whose server wants more access, and signing in to it again. What's kept, what signing in
-//! again asks for, and how often, is tested in `crate::tool_servers`.
-
 use std::sync::Arc;
 
 use protocol::client::tool_sign_ins::ToolSignInTo;

@@ -1,5 +1,3 @@
-//! What a subscription that has fallen behind the feed is sent.
-
 use protocol::client::listed::{Listed, SessionRecords};
 use protocol::client::subscriptions::{Follow, Subscribe};
 use protocol::client::{CLIENT_PROTOCOL_VERSION, HubFrame, HubNotice};
@@ -16,8 +14,7 @@ use crate::server::tests::{Connection, WAIT};
 /// More notices of one level than a connection's queue, the room in its stream and the feed hold together.
 const ROOM_ON_A_CONNECTION: u64 = 4_000;
 
-/// A subscription that falls behind the feed is sent where its level stands again, in place of the notices it missed,
-/// and then each notice after, rather than `Resync`.
+/// Rather than `Resync`.
 #[tokio::test]
 async fn a_subscription_that_falls_behind_is_sent_where_its_level_stands_again() {
     let (feed, behind) = broadcast::channel(2);
@@ -52,9 +49,7 @@ async fn a_subscription_that_falls_behind_is_sent_where_its_level_stands_again()
     assert_eq!(frames, expected);
 }
 
-/// A subscription that falls behind and whose level can't be listed again, as a session deleted meanwhile can't, has
-/// its connection closed, since no frame tells a client one subscription has ended, and the connection's other
-/// subscriptions end with it, so its client follows everything again.
+/// No frame tells a client one subscription has ended, so its client follows everything again.
 #[tokio::test]
 async fn a_subscription_that_cant_be_listed_again_has_its_connection_closed() {
     let dir = tempfile::tempdir().unwrap();

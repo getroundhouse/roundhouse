@@ -1,6 +1,3 @@
-//! What a hub does with the first frames on a connection from its own machine, over a stream in memory rather than
-//! its socket.
-
 use protocol::client::{
     CLIENT_PROTOCOL_VERSION, ClientResponse, ErrorCode, HUB_SPEAKS, HelloReply, HubFrame, ReplyOutcome,
 };
@@ -9,7 +6,6 @@ use protocol::versions::Versions;
 use super::connection::{Connection, call};
 use crate::hub::tests::hub_in;
 
-/// A hello from a client that speaks `newest`, and from `oldest` if it names a range.
 fn hello(newest: impl std::fmt::Display, oldest: Option<u32>) -> String {
     let oldest = oldest.map_or_default(|oldest| format!(r#","oldest_protocol_version":{oldest}"#));
     format!(r#"{{"method":"hello","client":"test","protocol_version":{newest}{oldest}}}"#)
@@ -17,16 +13,12 @@ fn hello(newest: impl std::fmt::Display, oldest: Option<u32>) -> String {
 
 const STATUS: &str = r#"{"method":"hub_status"}"#;
 
-/// What the hub does with a frame.
 #[derive(Clone)]
 enum Then {
-    /// Takes a hello, at this version.
     Greets(u32),
-    /// Says its status.
     ShowsStatus,
     /// Takes it as a request, whatever it answers, rather than refusing it for want of a hello.
     Handles,
-    /// Refuses it with this code, saying this in its message.
     Refuses(ErrorCode, String),
     /// Refuses a hello that names no version it speaks, saying which it does.
     RefusesVersions,
@@ -63,16 +55,14 @@ impl Then {
     }
 }
 
-/// One step of a case: the line sent, the call it makes, and what the hub does with it.
 type Step = (String, u64, Then);
 
-/// Each of `requests` as a call, numbered from 1, and what the hub does with it.
 fn calls(requests: Vec<(&str, Then)>) -> Vec<Step> {
     (1..).zip(requests).map(|(id, (request, then))| (call(id, request), id, then)).collect()
 }
 
-/// Hellos at versions spelled out, whatever this hub speaks next, each from a client that says only its own: 3 and 4,
-/// which it stopped speaking, 6, which its clients speak, and 7, which it doesn't speak.
+/// Each from a client that says only its own: 3 and 4, which it stopped speaking, 6, which its clients speak, and 7,
+/// which it doesn't.
 fn spelled_out() -> Vec<(&'static str, Vec<Step>)> {
     vec![
         ("a hello at version 3", calls(vec![(&hello(3, None), Then::RefusesVersions), (STATUS, Then::Closes)])),
@@ -82,8 +72,7 @@ fn spelled_out() -> Vec<(&'static str, Vec<Step>)> {
     ]
 }
 
-/// What a connection sends first, and what the hub does with each frame. A refusal that closes the connection is
-/// followed by a request for the hub's status, which goes unanswered.
+/// A refusal that closes the connection is followed by a request for the hub's status, which goes unanswered.
 fn cases() -> Vec<(&'static str, Vec<Step>)> {
     let (ours, newest) = (CLIENT_PROTOCOL_VERSION, HUB_SPEAKS.newest);
     let (hello_ours, hello_oldest, newer_range) =
@@ -161,8 +150,7 @@ async fn a_hub_greets_refuses_or_closes_a_connection_by_its_first_frames() {
     }
 }
 
-/// A client on the hub's machine says in its hello which device it's on, which a request that needs one reads. One
-/// that says none, or one the hub can't show, is greeted all the same, and refused what needs a device.
+/// One that says none, or one the hub can't show, is greeted all the same, and refused what needs a device.
 #[tokio::test]
 async fn a_request_that_needs_a_device_takes_the_one_its_hello_said() {
     let dir = tempfile::tempdir().unwrap();
@@ -191,11 +179,7 @@ async fn a_request_that_needs_a_device_takes_the_one_its_hello_said() {
     }
 }
 
-/// The requests this hub no longer knows, which followed a session's log, the hub's records, a terminal and what it
-/// showed of GitHub, listed every record, a session's subagents, proposals and how its replies were heard, or asked
-/// whose account a session's agent runs under, and the read of a page of a workspace's changed files, are refused as
-/// unsupported at every version this hub speaks, as any request it doesn't know is, such as a newer client's, and the
-/// connection carries on. Spelled out, since the protocol no longer has them.
+/// Spelled out, since the protocol no longer has them.
 #[tokio::test]
 async fn a_request_this_hub_no_longer_answers_is_refused_as_unsupported() {
     let dir = tempfile::tempdir().unwrap();

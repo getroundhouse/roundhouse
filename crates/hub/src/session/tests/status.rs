@@ -53,7 +53,6 @@ fn notified() -> EventBody {
     EventBody::TaskChanged { task: "t1".into(), change: TaskChange::Ended }
 }
 
-/// The status after each event in turn, with what's open after each.
 fn after(from: SessionStatus, events: &[(EventBody, Open)]) -> SessionStatus {
     events.iter().fold(from, |current, (body, open)| next_status(current, body, *open, NOTHING_KNOWN))
 }
@@ -131,8 +130,8 @@ fn a_turn_that_leaves_work_in_the_background_keeps_the_agent_at_work() {
     assert_eq!(turn_edge(Background, Idle, &state(AgentRunState::Idle)), TurnEdge::Neither);
 }
 
-/// It picks up again by itself once that work is done, so it's still at work until it does, as the real CLI showed
-/// for a command that finished or failed, a monitor whose command ended, and a subagent that reported.
+/// It picks up again by itself once that work is done, as the real CLI showed for a command that finished or failed, a
+/// monitor whose command ended, and a subagent that reported.
 #[test]
 fn background_work_finishing_between_turns_leaves_the_agent_at_work_until_it_picks_up_again() {
     assert_eq!(next_status(Background, &tasks(0), NOTHING, NOTHING_KNOWN), Background);

@@ -1,5 +1,3 @@
-//! The model lists the hub holds, in memory, and the lookups that fill them, one at a time for each.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -20,12 +18,10 @@ use crate::store::{Store, now_ms};
 /// since whoever looks after that machine can update the CLI at any time, and nothing tells the hub. *Unconfirmed.*
 const ASK_AGAIN_AFTER: Duration = Duration::from_hours(1);
 
-/// A lookup's limits. Its work is past the preflight's own limit and the grace its process has to end, so the preflight
-/// ends its process itself, and this bounds what comes before it, which is the provider's answer to `OpenPreflight`.
-/// Its after-step only records that it failed.
+/// Its work is past the preflight's own limit and the grace its process has to end, so the preflight ends its process
+/// itself, and this bounds the provider's answer to `OpenPreflight` before it.
 const LOOKUP: Limits = Limits { work: Duration::from_secs(60), after: Duration::from_secs(5) };
 
-/// How long a check waits for a lookup: as long as the lookup can take, and a moment beyond, as the hub stops.
 const WAIT_FOR_LOOKUP: Duration = LOOKUP.work.saturating_add(LOOKUP.after).saturating_add(Duration::from_secs(1));
 
 pub(crate) struct ModelLists {
@@ -38,11 +34,9 @@ pub(crate) struct ModelLists {
 
 struct Held {
     list: watch::Sender<ModelList>,
-    /// When the agent last answered, for asking again once the list is old.
     answered_at: Option<Instant>,
 }
 
-/// Where a list's lookup asks: the project's checkout, on the list's provider.
 #[derive(Clone)]
 pub(super) struct Lookup {
     pub(super) key: ModelListKey,
@@ -56,21 +50,17 @@ impl Default for ModelLists {
 }
 
 impl ModelLists {
-    /// Lists the records along with `list`, under the lock a list's change takes, so the list's revision takes in
-    /// none it lacks.
     pub(crate) async fn listed_with<T>(&self, list: impl Future<Output = T>) -> (T, Vec<ModelList>) {
         let _changing = self.changing.lock().await;
         let listed = list.await;
         (listed, self.held.lock().values().map(|held| held.list.borrow().clone()).collect())
     }
 
-    /// Stops every lookup where it is, as the hub stops.
     pub(crate) fn stop(&self) {
         self.lookups.stop();
     }
 
-    /// Whether the agent is due to be asked for the list at `key`, as [`Hub::ensure_model_list`] says, where the hub
-    /// knows a catalog there if `known`, as the cache file can keep one that no list held now has.
+    /// `known` says the hub knows a catalog there, as the cache file can keep one that no list held now has.
     fn due(&self, key: &ModelListKey, again: bool, known: bool) -> Due {
         let held = self.held.lock();
         let Some(held) = held.get(key) else {
@@ -88,8 +78,8 @@ impl ModelLists {
         if due { Due::Yes } else { Due::No(Box::new(list)) }
     }
 
-    /// Whether the list at `key` is still the one a lookup began asking for under revision `asked`. Nothing but that
-    /// lookup's answer gives it another while it asks, so a list let go of, or one made in its place since, isn't.
+    /// Nothing but the lookup's answer gives the list another revision while it asks, so a list let go of, or one made
+    /// in its place since, isn't the one asked for.
     fn asking_for(&self, key: &ModelListKey, asked: Rev) -> bool {
         self.held.lock().get(key).is_some_and(|held| {
             let list = held.list.borrow();
@@ -109,21 +99,15 @@ impl ModelLists {
     }
 }
 
-/// Whether to ask the agent for a list.
 #[derive(Debug, PartialEq)]
 enum Due {
-    /// Not now, so the list as it is stands.
     No(Box<ModelList>),
-    /// Not now, with no list held, since the hub knows what it offers, as answered.
     Known,
-    /// Yes, keeping the last catalog it gave meanwhile, if it gave one, which the hub keeps as an observation.
     Yes,
 }
 
 impl Hub {
-    /// The list `lookup` is for, as it is now, having started asking the agent if the hub has no list there, or if
-    /// `again`, or if the machine's own CLI gave it long enough ago, unless it's asking already. A list that failed is
-    /// asked again only when asked to, so a client's Retry does it rather than every read.
+    /// A list that failed is asked again only when asked to, so a client's Retry does it rather than every read.
     pub(super) async fn ensure_model_list(
         self: &Arc<Self>,
         lookup: Lookup,
@@ -165,12 +149,9 @@ impl Hub {
         Ok(list)
     }
 
-    /// What the agent offers where `lookup` is, once it has said, or has failed to, starting it as
-    /// [`Hub::ensure_model_list`] does. The catalog is the last the agent gave, which a failure since keeps, from the
-    /// hub's observations. One that failed with none is asked for again, since what checks it is something asked for,
-    /// such as a chat, rather than a read, and a client with no Retry, such as the command line, would otherwise be
-    /// refused until another asked. One the cache file kept, which no list holds yet, as after the hub starts again,
-    /// serves at once, while the agent is asked again where that's due.
+    /// One that failed with no catalog is asked for again, since a client with no Retry, such as the command line,
+    /// would otherwise be refused until another asked. One the cache file kept serves at once, while the agent is asked
+    /// again.
     pub(super) async fn model_catalog(self: &Arc<Self>, lookup: Lookup) -> Result<ModelCatalog, ApiError> {
         let key = lookup.key.clone();
         let known = self.observations.value_of::<observations::ModelCatalog>(&key);
@@ -199,9 +180,6 @@ impl Hub {
         }
     }
 
-    /// Lets go of every list whose key is `gone`, as when which login a launch is handed changes, so a client asks
-    /// again for the list where it is, under the login it would be handed now. A lookup still running is called off,
-    /// and finds its list gone.
     pub(crate) async fn forget_model_lists(&self, is_gone: impl Fn(&ModelListKey) -> bool) {
         let lists = &self.model_lists;
         let changing = lists.changing.lock().await;
@@ -234,7 +212,6 @@ impl Hub {
         self.observations_gone_where::<observations::ModelCatalog>(&is_gone).await;
     }
 
-    /// Starts asking the agent for the list `lookup` is for, which is held as asking under revision `asked`.
     fn start_lookup(self: &Arc<Self>, lookup: Lookup, asked: Rev) -> Result<(), NotStarted> {
         let key = lookup.key.clone();
         let hub = Arc::clone(self);
@@ -254,15 +231,10 @@ impl Hub {
         self.model_lists.lookups.start(JobKind::LookUpModels, key, LOOKUP, work, after)
     }
 
-    /// Records what the agent answered, or that it failed, keeping the last catalog it gave, on the list the lookup
-    /// began asking for under revision `asked`, unless the hub has let go of that list meanwhile, as when which login a
-    /// launch is handed changes, where the answer is another login's. What it answered is kept as an observation
-    /// first, so a client told the list answered has what it offers.
-    /// That's before the lock a list's change takes, since listing every record takes that lock under the one an
-    /// observation's change takes. So whether the list is still held is asked under the observation's lock, under
-    /// which [`Hub::forget_model_lists`] picks out what it lets go of. An answer the hub couldn't keep, as when its
-    /// database gives no revision, records the list as failed, with why, rather than answered with no catalog to come,
-    /// so a client offers Retry.
+    /// The answer is kept as an observation first, so a client told the list answered has what it offers. That's before
+    /// the lock a list's change takes, since listing every record takes that lock under the observation's, so whether
+    /// the list is still held is asked under the observation's lock. An answer the hub couldn't keep records the list
+    /// as failed, so a client offers Retry.
     async fn settle_model_list(&self, key: &ModelListKey, asked: Rev, answer: Result<ModelCatalog, ApiError>) {
         let lists = &self.model_lists;
         let answer = match answer {
@@ -305,30 +277,24 @@ impl Hub {
     }
 }
 
-/// Lists of models as a lookup the hub started would leave them, for a test that runs none.
 #[cfg(test)]
 impl Hub {
-    /// Has the list at `key` answered `catalog`.
     pub(crate) async fn model_list_answered(&self, key: &ModelListKey, catalog: ModelCatalog) {
         let asked = self.model_list_asking(key).await;
         self.model_list_settled(key, asked, Ok(catalog)).await;
     }
 
-    /// Holds the list at `key` as asking, as a lookup begins, under the revision this returns.
     pub(crate) async fn model_list_asking(&self, key: &ModelListKey) -> Rev {
         let rev = self.blocking(Store::next_rev).await.unwrap();
         self.model_lists.set(ModelList { key: key.clone(), lookup: ModelLookup::Asking, rev }, false);
         rev
     }
 
-    /// Has the lookup that began asking for the list at `key` under revision `asked` answer `catalog`, or fail.
     pub(crate) async fn model_list_settled(&self, key: &ModelListKey, asked: Rev, catalog: Result<ModelCatalog, &str>) {
         let answer = catalog.map_err(|message| ApiError::new(ErrorCode::Unavailable, message));
         self.settle_model_list(key, asked, answer).await;
     }
 
-    /// Has a lookup's job about the list at `key` run until the sender this returns is used or dropped, as a lookup's
-    /// job does for a moment after the lookup has said what it found.
     pub(crate) fn model_lookup_ending(&self, key: &ModelListKey) -> tokio::sync::oneshot::Sender<()> {
         let (end, ended) = tokio::sync::oneshot::channel::<()>();
         let work = async move { drop(ended.await) };
@@ -337,7 +303,6 @@ impl Hub {
         end
     }
 
-    /// The list the hub holds at `key`, if it holds one.
     pub(crate) fn model_list_held(&self, key: &ModelListKey) -> Option<ModelList> {
         self.model_lists.held.lock().get(key).map(|held| held.list.borrow().clone())
     }
@@ -357,9 +322,6 @@ mod tests {
         lists.set(ModelList { key: key.clone(), lookup, rev: Rev::new(1) }, answered);
     }
 
-    /// The machine's own CLI can be updated at any time, so its list is asked for again once it's old, and a failure
-    /// waits for a person to ask again, so not every read starts the agent. A catalog the cache file kept, which no
-    /// list holds, is asked for again only for the machine's own CLI, or when asked to.
     #[tokio::test(start_paused = true)]
     async fn the_agent_is_asked_for_a_list_it_hasnt_given_one_asked_for_again_or_an_old_one_of_its_own_cli() {
         let (own, installed) = (key(None), key(Some("0.170.0")));

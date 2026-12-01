@@ -1,5 +1,3 @@
-//! What the hub's own tests share.
-
 use std::path::Path;
 use std::sync::Arc;
 use tracing::Instrument as _;
@@ -28,9 +26,8 @@ use crate::timers::Timers;
 use crate::worker_link::WorkerLink;
 use github::{Github, GithubConfig, PullRequests, References, Script, StandIn};
 
-/// Claude as a hub's tests describe it, which a chat nobody has chosen for runs on Sonnet at High, so a test can tell
-/// what the description gave a chat from what anything else would have, and whose token lasts [`A_TOKEN_LASTS_MS`].
-/// Its claims say the rest: Sonnet at Low or High, full access and plan mode, and compacting when asked.
+/// A chat nobody has chosen for runs on Sonnet at High, so a test can tell what the description gave it. Its token
+/// lasts [`A_TOKEN_LASTS_MS`].
 pub(super) fn described() -> AgentDescription {
     AgentDescription {
         capabilities: claimed(),
@@ -44,7 +41,6 @@ pub(super) fn described() -> AgentDescription {
     }
 }
 
-/// What Claude claims as a hub's tests describe it, as [`described`] says.
 pub(crate) fn claimed() -> Capabilities {
     use protocol::capability::approvals;
     use protocol::capability::{Claimed, context, settings};
@@ -63,49 +59,39 @@ pub(crate) fn claimed() -> Capabilities {
 /// How long a token lasts as the hub's tests describe Claude, a day, which no real CLI's is.
 pub(crate) const A_TOKEN_LASTS_MS: i64 = 24 * 60 * 60 * 1000;
 
-/// A hub whose store has the workspace `w` and its session `s`, with nothing sent in it, and that never starts a
-/// worker, so it can't make a workspace, which a hub with
-/// [stand-ins for its workers](super::stand_in_workers::hub_with_stand_in_workers) can. Its agents are as
-/// [`described`] says.
+/// Has `w` and its session `s`, with nothing sent in it. It never starts a worker, so it can't make a workspace.
 pub(crate) fn hub_in(dir: &Path) -> Arc<Hub> {
     hub_describing(dir, vec![described()])
 }
 
-/// The same, whose agents are as `agents` says.
 pub(super) fn hub_describing(dir: &Path, agents: Vec<AgentDescription>) -> Arc<Hub> {
     hub_of(dir, agents, Github::new(GithubConfig::at(NO_GITHUB.to_string())))
 }
 
-/// The same, started again on the store and the files a hub left in `dir`, as a hub that restarts is.
 pub(crate) fn hub_in_again(dir: &Path) -> Arc<Hub> {
     let github = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
     Arc::new(hub_on(open_in(dir), dir, local(dir), vec![described()], github, Timers::DEFAULT, &[]))
 }
 
-/// The same, which calls GitHub's API at `api`, such as a stand-in's, and asks after a sign-in's token as often as a
-/// test's hub does, as [`Timers::FOR_TESTS`] has it, since a test that calls a stand-in can't pause tokio's clock,
-/// which a request to the stand-in would race.
+/// Asks after a sign-in's token as often as a test's hub does, since a test that calls a stand-in can't pause tokio's
+/// clock.
 pub(crate) fn hub_calling_github(dir: &Path, api: String) -> Arc<Hub> {
     hub_timed(dir, vec![described()], Github::new(GithubConfig::at(api)), CALLING_GITHUB)
 }
 
-/// The same, whose machine's environment, as the profile would give it, has `given` too.
 pub(crate) fn hub_calling_github_given(dir: &Path, api: String, given: &[(&str, &str)]) -> Arc<Hub> {
     let github = Github::new(GithubConfig::at(api));
     Arc::new(hub_on(store_with_session(dir), dir, local(dir), vec![described()], github, CALLING_GITHUB, given))
 }
 
-/// The same, started again on the store and the files a hub left in `dir`, as a hub that restarts is.
 pub(crate) fn hub_calling_github_again(dir: &Path, api: String) -> Arc<Hub> {
     let github = Github::new(GithubConfig::at(api));
     Arc::new(hub_on(open_in(dir), dir, local(dir), vec![described()], github, CALLING_GITHUB, &[]))
 }
 
-/// How [`hub_calling_github`] times what it does.
 const CALLING_GITHUB: Timers = Timers { sign_in_pace: Timers::FOR_TESTS.sign_in_pace, ..Timers::DEFAULT };
 
-/// The same as [`hub_in`], which looks at a worker of another build as often as a test's hub does, as
-/// [`Timers::FOR_TESTS`] has it, so a test sees it replaced within a few looks rather than seconds.
+/// Looks at a worker of another build as often as a test's hub does, so a test sees it replaced within a few looks.
 pub(crate) fn hub_looking_often(dir: &Path) -> Arc<Hub> {
     let timers = Timers { look_every: Timers::FOR_TESTS.look_every, ..Timers::DEFAULT };
     hub_timed(dir, vec![described()], Github::new(GithubConfig::at(NO_GITHUB.to_string())), timers)
@@ -123,7 +109,6 @@ fn hub_timed(dir: &Path, agents: Vec<AgentDescription>, github: Github, timers: 
     Arc::new(hub_on(store_with_session(dir), dir, local(dir), agents, github, timers, &[]))
 }
 
-/// The local provider, with no worker to start.
 fn local(dir: &Path) -> Arc<dyn Provider> {
     let config = LocalConfig {
         worker_exe: dir.join("no-worker"),
@@ -165,7 +150,6 @@ fn hub_on(
     )
 }
 
-/// A hub as [`hub_describing`] makes one, before anything shares it, whose workspaces are all `provider`'s.
 pub(super) fn hub_provided_by(dir: &Path, provider: Arc<dyn Provider>, agents: Vec<AgentDescription>) -> Hub {
     let github = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
     hub_on(store_with_session(dir), dir, provider, agents, github, Timers::DEFAULT, &[])
@@ -178,17 +162,14 @@ pub(crate) fn stand_in_worker(hub: &Hub) -> Arc<WorkerLink> {
     link
 }
 
-/// The hub's store, for a test outside the hub's own module.
 pub(crate) fn store_of(hub: &Hub) -> &Arc<Store> {
     &hub.store
 }
 
-/// The hub's tool servers, for a test outside the hub's own module.
 pub(crate) fn tool_servers_of(hub: &Hub) -> &crate::tool_servers::ToolServers {
     &hub.tool_servers
 }
 
-/// Has `link` be `w`'s worker.
 pub(crate) fn serving(hub: &Hub, link: &Arc<WorkerLink>) {
     hub.workers.lock().insert("w".into(), link.clone());
 }
@@ -203,7 +184,6 @@ pub(crate) fn taken(request: &protocol::worker::WorkerRequest) -> protocol::work
     WorkerResponse::Ok
 }
 
-/// A stand-in for `w`'s worker that takes everything it's asked, and what it was asked, in order, as JSON.
 pub(crate) fn taking_worker(hub: &Hub) -> (Arc<WorkerLink>, Arc<parking_lot::Mutex<Vec<String>>>) {
     let asked = Arc::new(parking_lot::Mutex::new(Vec::new()));
     let kept = asked.clone();
@@ -215,14 +195,11 @@ pub(crate) fn taking_worker(hub: &Hub) -> (Arc<WorkerLink>, Arc<parking_lot::Mut
     (link, asked)
 }
 
-/// Asks to open terminal `id` in `w`, at 80 by 24.
 pub(crate) fn terminal_in_w(id: &str) -> protocol::client::terminals::TerminalOpen {
     let size = protocol::terminal::TerminalSize { cols: 80, rows: 24 };
     protocol::client::terminals::TerminalOpen { workspace_id: "w".into(), id: id.into(), size }
 }
 
-/// The session `s` of a hub [`hub_in`] made, carried on with from an earlier hub whose agent of `run` is still running
-/// on `link`.
 pub(crate) fn carried_on(hub: &Arc<Hub>, link: &WorkerLink, run: RunId) -> Arc<LiveSession> {
     let id: SessionId = "s".into();
     let starting = Starting::read(&hub.store, &id).unwrap();
@@ -230,21 +207,17 @@ pub(crate) fn carried_on(hub: &Arc<Hub>, link: &WorkerLink, run: RunId) -> Arc<L
     hub.sessions.lock().keep(&id, || LiveSession::start(hub, starting, Some(carried))).unwrap()
 }
 
-/// The session `s` started again, as when a hub starts again, from what the store holds, as [`carried_on`] starts it,
-/// carrying on with the same agent.
 pub(crate) fn started_again(hub: &Arc<Hub>, link: &WorkerLink, run: RunId) -> Arc<LiveSession> {
     hub.sessions.lock().live.remove(&SessionId::from("s"));
     carried_on(hub, link, run)
 }
 
-/// Once everything the session has been sent is dealt with.
 pub(crate) async fn flushed(live: &LiveSession) {
     let (done, taken) = oneshot::channel();
     live.send_item(Item::Flush(done)).await;
     taken.await.unwrap();
 }
 
-/// A worker's tail of `run`, with one message, named for `text`, that has `text` in it.
 pub(crate) fn writing(run: RunId, text: &str) -> Tail {
     let mut tail = Tail::default();
     let change = DeltaChange::Thinking { index: 0, text: text.into() };
@@ -253,30 +226,25 @@ pub(crate) fn writing(run: RunId, text: &str) -> Tail {
     tail
 }
 
-/// The same, with `w`'s worktree at `/w`, so what needs it, such as reading its pull request or opening a terminal, can
-/// go through a stand-in for its worker.
+/// With `w`'s worktree at `/w`, so what needs it can go through a stand-in for its worker.
 pub(crate) fn hub_with_worktree(dir: &Path) -> Arc<Hub> {
     let hub = hub_in(dir);
     hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
     hub
 }
 
-/// A hub as [`hub_with_worktree`] makes one, which calls GitHub's API at `api`, such as a stand-in's, whose repository
-/// `r` is example/project on github.com, and whose default GitHub account, which it reads GitHub as, is `ada`, whose
-/// token is `a-token`. It runs with a test's timers, so a test that calls a stand-in, and can't pause tokio's clock,
-/// waits out no spacing or pace.
+/// Its repository `r` is example/project on github.com, and its default GitHub account is `ada`, whose token is
+/// `a-token`. It runs with a test's timers, since a test that calls a stand-in can't pause tokio's clock.
 pub(crate) fn hub_reading_github(dir: &Path, api: String) -> Arc<Hub> {
     hub_reading_github_timed(dir, api, Timers::FOR_TESTS)
 }
 
-/// The same, with `timers`.
 pub(crate) fn hub_reading_github_timed(dir: &Path, api: String, timers: Timers) -> Arc<Hub> {
     let hub = hub_without_account(dir, api, timers);
     reading_as_ada(&hub);
     hub
 }
 
-/// The same, with no GitHub account, so it reads nothing of GitHub.
 pub(crate) fn hub_without_account(dir: &Path, api: String, timers: Timers) -> Arc<Hub> {
     let hub = hub_timed(dir, vec![described()], Github::new(GithubConfig::at(api)), timers);
     hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
@@ -285,8 +253,7 @@ pub(crate) fn hub_without_account(dir: &Path, api: String, timers: Timers) -> Ar
     hub
 }
 
-/// Has the hub hold `ada`'s token, `a-token`, as its first GitHub account, so its default, as connecting it would,
-/// without asking GitHub whose it is, and know who she is on GitHub.
+/// As connecting it would, without asking GitHub whose it is.
 pub(crate) fn reading_as_ada(hub: &Hub) {
     let asked = GithubAccountConnect { token: protocol::model::GithubToken::new("a-token"), id: None };
     let connect = Connect::new(asked, crate::store::now_ms()).unwrap();
@@ -303,12 +270,10 @@ pub(crate) async fn hub_on_github(dir: &Path) -> (Arc<Hub>, PullRequests, StandI
     hub_on_github_timed(dir, Timers::FOR_TESTS).await
 }
 
-/// The same, with `timers`.
 pub(crate) async fn hub_on_github_timed(dir: &Path, timers: Timers) -> (Arc<Hub>, PullRequests, StandIn) {
     hub_on_github_answering(dir, timers, None).await
 }
 
-/// The same, where GitHub answers for `references` too, as its issues and pull requests by their numbers.
 pub(crate) async fn hub_on_github_with(dir: &Path, references: &References) -> (Arc<Hub>, PullRequests, StandIn) {
     hub_on_github_answering(dir, Timers::FOR_TESTS, Some(references.clone())).await
 }
@@ -341,20 +306,18 @@ pub(crate) fn pushed(tip: &str, pushed: &str, apart: (u32, u32)) -> Branches {
     Branches { head: Head::Branch { name }, had: vec![branch] }
 }
 
-/// Records the workspace `w` as archived, as archiving it does once it's done, with nothing else archiving does.
+/// With nothing else archiving does.
 pub(crate) fn archived(hub: &Hub) {
     use crate::store::{Ended, Move};
     hub.store.start_move(&"w".into(), Move::Archive).unwrap().unwrap();
     hub.store.end_move(&"w".into(), Move::Archive, Ended::Done).unwrap();
 }
 
-/// Has the hub's cache forget all it has of GitHub, as it does what's too old, or as after its file was deleted.
 pub(crate) fn forget_github(hub: &Hub) {
     hub.github_cache.age(std::time::Duration::from_hours(24 * 8));
     hub.github_cache.keep(Vec::new(), crate::store::now_ms());
 }
 
-/// The same, but for the summary of `w`'s pull request, which the hub has read, as a chip's read of it keeps it then.
 pub(crate) fn forget_github_but_a_summary(hub: &Hub) {
     let workspace = hub.store.get_workspace(&"w".into()).unwrap();
     let own = hub.known_of(&workspace).and_then(|found| found.pull_request).expect("w's pull request, read");
@@ -366,13 +329,11 @@ pub(crate) fn forget_github_but_a_summary(hub: &Hub) {
     hub.github_cache.keep(vec![(item, Ok(Some(kept)))], crate::store::now_ms());
 }
 
-/// Has the hub's cache keep `reference`, which a chip asks for as `ask`, as read now, as a read of it would.
 pub(crate) fn github_kept(hub: &Hub, ask: &protocol::model::ReferenceAsk, reference: protocol::model::Reference) {
     let item = crate::github_cache::Item::new(&ask.repository, ask.number);
     hub.github_cache.keep(vec![(item, Ok(Some(reference)))], crate::store::now_ms());
 }
 
-/// A summary of a worktree whose one changed file, `a.rs`, adds `added` lines and removes `removed`.
 pub(crate) fn changes(added: u64, removed: u64) -> protocol::model::ChangeSummary {
     use protocol::model::{ChangeStatus, ChangeSummary, ChangedFile, LineCounts};
 
@@ -388,7 +349,6 @@ pub(crate) fn changes(added: u64, removed: u64) -> protocol::model::ChangeSummar
     ChangeSummary::new("base".into(), vec![file])
 }
 
-/// On a thread of its own, which has none of the spans of the task it's for unless it's given them.
 #[tokio::test]
 async fn what_runs_off_the_async_threads_is_in_the_spans_its_asked_for_in() {
     let _logs = logging::testing::Logs::capture();

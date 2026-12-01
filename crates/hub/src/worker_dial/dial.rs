@@ -22,18 +22,16 @@ use super::arrivals::Arrivals;
 use crate::remote::random_text;
 use crate::store::Store;
 
-/// Which of the hub's endpoints a worker dials.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Endpoint {
-    /// The one on loopback alone, with no relay and no port mapping, which the workers on the hub's own machine dial.
-    /// So a hub whose workers are all there reaches nothing beyond loopback.
+    /// With no relay and no port mapping, so a hub whose workers are all on its machine reaches nothing beyond
+    /// loopback.
     Loopback,
-    /// The one on the hub's relays, which a worker on any machine can reach.
     Relayed,
 }
 
 impl Endpoint {
-    /// The one a provider's workers dial, as `reach` says, or `None` for workers that don't.
+    /// `None` for workers that don't dial.
     pub(crate) fn dialed_by(reach: WorkerReach) -> Option<Self> {
         match reach {
             WorkerReach::Loopback => Some(Self::Loopback),
@@ -43,8 +41,7 @@ impl Endpoint {
     }
 }
 
-/// Which UDP ports each of the hub's endpoints binds, where it has no relays, as the loopback one never has, and a
-/// test's relayed one hasn't either. Each has at least one, as [`Ports`] holds.
+/// Where it has no relays, as the loopback one never has, and a test's relayed one hasn't either.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EndpointPorts {
     pub loopback: Ports,
@@ -52,18 +49,14 @@ pub struct EndpointPorts {
 }
 
 impl EndpointPorts {
-    /// What a hub binds: both from [`LOOPBACK_PORTS`].
     pub const PRODUCT: Self = Self { loopback: LOOPBACK_PORTS, relayed: LOOPBACK_PORTS };
 
-    /// How many ports a test's hub is given, as [`EndpointPorts::for_a_test`] says.
     #[cfg(any(test, feature = "testing"))]
     pub const FOR_A_TEST: u16 = 4;
 
-    /// A test's hub's, the [`EndpointPorts::FOR_A_TEST`] ports from `first`, two for each endpoint, which no other hub
-    /// of the same run is given, since the run hands each its own. Drawn from the same range as other hubs, a test's
-    /// could take the port another test's hub kept while it restarts, and an adapter's worker, which isn't given the
-    /// loopback endpoint's address file and has no relay in a test, would then never find that hub again. Two each, so
-    /// a hub binds the other if one is taken by something outside the run. `None` if they'd run past the last port.
+    /// Ports no other hub of the run is given, since a test's hub could otherwise take the port another's kept while it
+    /// restarts, and an adapter's worker, with no address file and no relay in a test, would never find that hub again.
+    /// Two each, so one taken by something outside the run leaves the other. `None` past the last port.
     #[cfg(any(test, feature = "testing"))]
     #[must_use]
     pub fn for_a_test(first: u16) -> Option<Self> {
@@ -73,40 +66,28 @@ impl EndpointPorts {
     }
 }
 
-/// The hub's two endpoints, each bound the first time it's wanted, so a hub that has made no ticket for a worker on
-/// another machine never reaches a relay. The loopback one is wanted as the hub starts, for the clients on its machine
-/// that dial it. Binding one leaves the other's connections as they are. Both admit workers to the same instances, by
-/// the same tickets and keys, and the workers they've admitted wait in one place. The loopback one also admits clients
-/// by the keys on its list, which wait in another.
+/// Each bound the first time it's wanted, so a hub that has made no ticket for a worker on another machine never
+/// reaches a relay. Both admit workers by the same tickets and keys.
 pub(crate) struct WorkerDial {
     loopback: OneEndpoint,
     relayed: OneEndpoint,
-    /// Whose instances' records say which worker to admit.
     store: Arc<Store>,
     arrivals: Arc<Arrivals>,
-    /// Set once the hub is letting go of its workers, as it stops, from when it refuses every worker that dials.
     refusing: Arc<AtomicBool>,
-    /// The clients on the hub's machine the loopback endpoint admitted, which whoever serves them takes from
-    /// [`WorkerDial::take_clients`].
     clients: mpsc::UnboundedSender<Connection>,
     arrived: Mutex<Option<mpsc::UnboundedReceiver<Connection>>>,
 }
 
-/// One of the hub's endpoints, and where its key is kept.
 struct OneEndpoint {
     key_file: PathBuf,
     relays: Relays,
     ports: Ports,
-    /// Where it writes its address each time it binds, for the loopback one, as `dialing::address_file` says.
     address_file: Option<PathBuf>,
-    /// The list of clients it admits, if it admits any, as `dialing::client_list` says.
     client_list: Option<PathBuf>,
     bound: OnceCell<Arc<HubEndpoint>>,
 }
 
 impl WorkerDial {
-    /// With the keys in `dir`, each made the first time its endpoint binds, and the loopback one's address there too,
-    /// the relayed one on `relays`, and each on `ports` where it has no relays.
     pub(crate) fn new(dir: &Path, relays: Relays, ports: EndpointPorts, store: Arc<Store>) -> Self {
         let one = |file: &str, relays, ports, address_file: Option<&str>, client_list: Option<&str>| OneEndpoint {
             key_file: dir.join(file),
@@ -141,7 +122,6 @@ impl WorkerDial {
         }
     }
 
-    /// Binds `endpoint`, if it isn't yet, and from then on admits the workers that dial it, until it's closed.
     pub(crate) async fn listen(&self, endpoint: Endpoint) -> Result<&Arc<HubEndpoint>, ApiError> {
         let one = self.one(endpoint);
         one.bound
@@ -165,21 +145,18 @@ impl WorkerDial {
             .map_err(|e| ApiError::new(ErrorCode::Unavailable, format!("the hub's endpoint for workers: {e}")))
     }
 
-    /// The clients on the hub's machine that the loopback endpoint admits from now on, each with the connection it
-    /// dialed, which carries the client protocol on the first stream it opens. Given once, to whoever serves them.
+    /// Given once, to whoever serves them.
     pub(crate) fn take_clients(&self) -> Option<mpsc::UnboundedReceiver<Connection>> {
         self.arrived.lock().take()
     }
 
-    /// Whether `endpoint` is bound.
     #[cfg(test)]
     pub(crate) fn is_bound(&self, endpoint: Endpoint) -> bool {
         self.one(endpoint).bound.initialized()
     }
 
-    /// A ticket for the instance's next worker, which dials `endpoint`, recorded on its record first, so the hub admits
-    /// a worker that dials with it, after a restart too, and none with any earlier ticket of the instance's that went
-    /// unused.
+    /// Recorded on its record first, so the hub admits a worker that dials with it after a restart too, and none with
+    /// an earlier ticket of the instance's that went unused.
     pub(crate) async fn ticket(&self, instance_id: &InstanceId, endpoint: Endpoint) -> Result<WorkerTicket, ApiError> {
         let hub = self.listen(endpoint).await?.address().await;
         let secret = TicketSecret::from(random_text::<32>()?);
@@ -193,24 +170,20 @@ impl WorkerDial {
         Ok(WorkerTicket::from(&Ticket { hub, secret }))
     }
 
-    /// The instance's worker, once it has dialed and been admitted, if it does within `within`.
     pub(crate) async fn worker(&self, instance_id: &InstanceId, within: Duration) -> Option<Dialed> {
         self.arrivals.take(instance_id, within).await
     }
 
-    /// Returns once the instance's worker has dialed and nobody has taken it up, as [`Arrivals::dialed_again`] says.
     pub(crate) async fn dialed_again(&self, instance_id: &InstanceId) {
         self.arrivals.dialed_again(instance_id).await;
     }
 
-    /// Refuses every worker that dials from now on, as the hub stops, before it leaves or stops its workers. A worker
-    /// the hub leaves for the next dials again as soon as its connection ends, and one admitted then would be cut off
-    /// as the hub goes, and dial the next hub only after that. Refused, it dials until the next hub is there.
+    /// A worker the hub leaves for the next dials again as soon as its connection ends, and one admitted then would be
+    /// cut off as the hub goes. Refused, it dials until the next hub is there.
     pub(crate) fn refuse_more(&self) {
         self.refusing.store(true, Ordering::SeqCst);
     }
 
-    /// Closes every worker's connection, as the hub stops, telling each so.
     pub(crate) async fn close(&self) {
         for one in [&self.loopback, &self.relayed] {
             if let Some(bound) = one.bound.get() {

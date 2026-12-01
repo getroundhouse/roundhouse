@@ -1,5 +1,3 @@
-//! How full a session's agent's context is, and its to-do list, which the hub keeps as observations.
-
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use protocol::model::{ContextUsage, Observation, Observed, Rev, Session, SessionId};
 use rusqlite::Connection;
@@ -11,12 +9,10 @@ use crate::store::columns::OneValue;
 use crate::store::older::store_from_before;
 use crate::store::tests::idle_session;
 
-/// What `s`'s agent says of its context, with `used_tokens` in it.
 fn context(used_tokens: u64) -> ContextUsage {
     ContextUsage { used_tokens, max_tokens: 200_000, model_tokens: None, max_set_by: None, parts: Vec::new() }
 }
 
-/// A to-do list of one item.
 fn todos() -> TodoList {
     let todo = Todo {
         id: None,
@@ -29,19 +25,16 @@ fn todos() -> TodoList {
     TodoList { items: vec![todo], note: None }
 }
 
-/// What the hub keeps `s`'s observations by.
 fn s() -> SessionKey {
     SessionKey { workspace_id: "w".into(), session_id: "s".into() }
 }
 
-/// What `hub` lists at `s`'s level, and its record.
 async fn listed(hub: &Hub) -> (Vec<Observation>, Session) {
     let observations = hub.session_records("s".into()).await.unwrap().observations;
     let session = hub.blocking(|store| store.get_session(&"s".into())).await.unwrap().session;
     (observations, session)
 }
 
-/// A hub that starts again has both as of the agent's report.
 #[tokio::test]
 async fn a_sessions_context_and_todos_are_kept_across_a_restart_as_of_the_report() {
     let dir = tempfile::tempdir().unwrap();
@@ -65,7 +58,6 @@ async fn a_sessions_context_and_todos_are_kept_across_a_restart_as_of_the_report
     );
 }
 
-/// `observations`, each at no revision, which a test doesn't fix, context first.
 fn unrevised(observations: Vec<Observation>) -> Vec<Observation> {
     let mut unrevised: Vec<Observation> = observations
         .into_iter()
@@ -81,8 +73,6 @@ fn unrevised(observations: Vec<Observation>) -> Vec<Observation> {
     unrevised
 }
 
-/// A database from before both left it opens with the columns gone and the session as it was but for them, and both not
-/// known, as nothing is carried out of the database, until the agent next says.
 #[tokio::test]
 async fn a_session_from_before_opens_with_its_context_and_todos_not_known() {
     let dir = tempfile::tempdir().unwrap();
@@ -114,8 +104,6 @@ async fn a_session_from_before_opens_with_its_context_and_todos_not_known() {
     assert_eq!(session.title.as_deref(), Some("Kept"));
 }
 
-/// Both go with the session: a hub that starts on a database without it doesn't keep them, and a session closed with
-/// nothing sent in it, which is deleted, takes them with it.
 #[tokio::test]
 async fn a_sessions_context_and_todos_are_forgotten_with_it() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,7 +1,4 @@
-//! The to-do list each chat's agent keeps.
-
-/// The newest to-do list each session's agent reported, as JSON, which its record shows, so it moves the revision. A
-/// session from before has none, until its agent next says.
+/// As JSON, which its record shows, so it moves the revision.
 pub(super) const TODOS: &str = r"
     ALTER TABLE sessions ADD COLUMN todos TEXT;
     CREATE TRIGGER sessions_rev_on_todos

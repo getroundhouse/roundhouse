@@ -1,5 +1,4 @@
-//! Reading a workspace's own pull request for an agent and for a client, from a stand-in for GitHub, by the branch on
-//! GitHub that the branch checked out pushes to, on the real clock, since a call to the stand-in would race tokio's.
+//! On the real clock, since a call to the stand-in for GitHub would race tokio's.
 
 use protocol::model::{
     Branches, CheckCounts, GitFile, GitStatus, Head, Local, OwnPullRequest, PrState, PullRequestFound,
@@ -12,7 +11,6 @@ use crate::hub::tests::{hub_on_github, hub_on_github_timed, hub_without_account,
 use crate::timers::Timers;
 use github::PullRequestState;
 
-/// The GraphQL queries the stand-in was asked.
 pub(super) fn queries(github: &github::StandIn) -> Vec<String> {
     github.asked().into_iter().filter(|asked| asked.starts_with("post /graphql ")).collect()
 }
@@ -21,21 +19,17 @@ pub(super) fn queries(github: &github::StandIn) -> Vec<String> {
 /// can be told from one that's slow.
 const SPACED: Timers = Timers { agent_spacing: Duration::from_secs(1), ..Timers::FOR_TESTS };
 
-/// A client's ask taking what a read began within the product's time found, for the tests about it.
 pub(super) const CLIENTS_TAKE_A_READ: Timers =
     Timers { fresh_for_clients: Timers::DEFAULT.fresh_for_clients, ..Timers::FOR_TESTS };
 
-/// The workspace's pull request as the hub knows it, from its record's link and the cache.
 pub(super) fn known(hub: &Hub) -> Option<OwnPullRequest> {
     hub.known_of(&hub.store.get_workspace(&"w".into()).unwrap()).and_then(|found| found.pull_request)
 }
 
-/// Its number, and whether it's open, merged or closed.
 pub(super) fn numbered(own: &OwnPullRequest) -> (u64, PrState) {
     (own.pull_request.number.get(), own.pull_request.said().state)
 }
 
-/// How many of its checks passed, failed and are still running, which were read.
 fn counts(own: &OwnPullRequest) -> CheckCounts {
     own.pull_request.checks_said().expect("its checks were read").counts()
 }
@@ -70,7 +64,6 @@ async fn an_agent_hears_that_a_read_failed_where_a_client_is_shown_what_was_know
     assert_eq!(client.unwrap().map(|pr| numbered(&pr).0), Some(7));
 }
 
-/// GitHub's answer to a client's read said little is left, which an agent's read leaves for everything else.
 #[tokio::test]
 async fn an_agent_is_refused_the_part_of_githubs_limit_kept_for_everything_else() {
     let dir = tempfile::tempdir().unwrap();
@@ -86,7 +79,6 @@ async fn an_agent_is_refused_the_part_of_githubs_limit_kept_for_everything_else(
     assert_eq!(queries(&github).len(), asked, "GitHub wasn't asked");
 }
 
-/// A branch that's moved is the agent's doing, so the read it brings waits as one an agent asks for does.
 #[tokio::test]
 async fn a_branch_moving_reads_again_no_sooner_than_an_agent_asking_would() {
     let dir = tempfile::tempdir().unwrap();
@@ -107,8 +99,6 @@ async fn a_branch_moving_reads_again_no_sooner_than_an_agent_asking_would() {
     assert!(moved_at.elapsed() >= hub.timers.agent_spacing, "after {:?}", moved_at.elapsed());
 }
 
-/// A read that began once the worktree had checked out another branch may have found that branch's already, and then
-/// the read the switch asked for doesn't read again.
 #[tokio::test]
 async fn a_switch_reads_only_while_what_is_known_is_another_branchs() {
     let dir = tempfile::tempdir().unwrap();
@@ -129,8 +119,7 @@ async fn a_switch_reads_only_while_what_is_known_is_another_branchs() {
     assert_eq!(known(&hub).map(|pr| pr.pull_request.said().about.title.clone()), Some("Change 7".into()));
 }
 
-/// The branch's pull request is the one GitHub has from the branch it's pushed to, and with none there, it has none,
-/// which is recorded, so the app offers to make one.
+/// Also that none there is recorded, so the app offers to make one.
 #[tokio::test]
 async fn a_workspace_has_the_pull_request_from_the_branch_its_branch_is_pushed_to() {
     let dir = tempfile::tempdir().unwrap();
@@ -150,8 +139,6 @@ async fn a_workspace_has_the_pull_request_from_the_branch_its_branch_is_pushed_t
     assert!(asked[0].contains(r#"headRefName:\"branch\""#), "{asked:?}");
 }
 
-/// The repository cloned is ada/project, a fork, and its branch's pull request merges into example/project, which it
-/// was forked from, so it's asked after by the branch in the fork and read in example/project.
 #[tokio::test]
 async fn a_clone_of_a_forks_pull_request_is_read_where_it_merges_into() {
     let dir = tempfile::tempdir().unwrap();
@@ -179,9 +166,6 @@ async fn a_clone_of_a_forks_pull_request_is_read_where_it_merges_into() {
     );
 }
 
-/// The hub has no GitHub account, so there's no login to read the pull request as, which asking again won't change
-/// until one is connected, so with nothing known it's recorded as none, and the app offers to create one rather than
-/// look for one for ever.
 #[tokio::test]
 async fn with_no_account_to_read_as_a_workspace_with_nothing_known_has_none() {
     let dir = tempfile::tempdir().unwrap();
@@ -200,8 +184,6 @@ async fn with_no_account_to_read_as_a_workspace_with_nothing_known_has_none() {
     assert!(queries(&github).is_empty(), "nothing to ask GitHub as");
 }
 
-/// How the worktree stands against it: the commits its branch has that GitHub's doesn't, those GitHub's has that it
-/// hasn't fetched, and, from its worker, already running, the files it hasn't committed.
 #[tokio::test]
 async fn a_pull_request_read_says_how_the_worktree_stands_against_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -226,7 +208,6 @@ async fn a_pull_request_read_says_how_the_worktree_stands_against_it() {
     assert_eq!(unfetched, Local { uncommitted: 2, ahead: 0, behind: 1 }, "GitHub's has a commit it hasn't fetched");
 }
 
-/// With HEAD detached there's no branch, so nothing is asked of GitHub.
 #[tokio::test]
 async fn a_detached_head_has_no_pull_request_and_asks_github_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -241,8 +222,7 @@ async fn a_detached_head_has_no_pull_request_and_asks_github_nothing() {
     assert!(queries(&github).is_empty(), "{:?}", queries(&github));
 }
 
-/// GitHub deleted the branch as its pull request merged, so the branch has none of its own to list, and the one the
-/// workspace had is found by the branch's name.
+/// Found by the branch's name, since GitHub deleted the branch as it merged.
 #[tokio::test]
 async fn a_pull_request_whose_branch_github_deleted_as_it_merged_is_still_the_workspaces() {
     let dir = tempfile::tempdir().unwrap();
@@ -257,7 +237,6 @@ async fn a_pull_request_whose_branch_github_deleted_as_it_merged_is_still_the_wo
     assert_eq!(merged.as_ref().map(numbered), Some((7, PrState::Merged)));
 }
 
-/// An agent's wait on `numbers` of `w`'s repository until they've merged, started as the tool starts one.
 async fn waiting_until_merged(hub: &std::sync::Arc<Hub>, numbers: &[u64]) -> protocol::model::WaitId {
     use protocol::worker::{PullRequestWaitUntil, StartPullRequestWait};
     let numbers: Vec<_> = numbers.iter().map(|n| protocol::model::PullRequestNumber::try_from(*n).unwrap()).collect();
@@ -276,8 +255,6 @@ fn ended(hub: &Hub, wait: &protocol::model::WaitId) -> Option<protocol::model::W
     hub.store.wait(wait).unwrap().ended.map(|ended| ended.how)
 }
 
-/// The read of `w`'s own #7, for its bar, is the read of what the wait on it watches, so it ends as the bar shows #7
-/// merged, rather than at a read of its own minutes later.
 #[tokio::test]
 async fn a_wait_on_the_workspaces_own_pull_request_ends_as_its_read_finds_it_merged() {
     let dir = tempfile::tempdir().unwrap();
@@ -294,8 +271,7 @@ async fn a_wait_on_the_workspaces_own_pull_request_ends_as_its_read_finds_it_mer
     assert_eq!(queries(&github).len() - before, 3, "which branches have which, then one read of #7 for both");
 }
 
-/// A wait on #6, below `w`'s own #7 in its stack and merged already, as well as #7: the read of #7 for the bar takes in
-/// #6 too, so the wait can tell that #6 merged rather than left the stack, and ends with the bar.
+/// #6, below #7 and merged already, is read with #7, so the wait can tell that #6 merged rather than left the stack.
 #[tokio::test]
 async fn a_wait_on_a_stack_under_the_workspaces_pull_request_ends_with_its_read() {
     let dir = tempfile::tempdir().unwrap();
@@ -310,8 +286,6 @@ async fn a_wait_on_a_stack_under_the_workspaces_pull_request_ends_with_its_read(
     assert_eq!(ended(&hub, &wait), Some(protocol::model::WaitEnd::Merged));
 }
 
-/// A client asking just after a read, as a pane shown as its turn ends, or a second client, is answered with what
-/// that read found, without asking GitHub again, until that's as old as a client's ask takes.
 #[tokio::test]
 async fn a_client_asking_just_after_a_read_is_answered_from_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -331,7 +305,6 @@ async fn a_client_asking_just_after_a_read_is_answered_from_it() {
     assert_eq!(queries(&github).len(), 2 * a_read);
 }
 
-/// A turn that ends reads the pull request again even just after a read, since the agent may have pushed meanwhile.
 #[tokio::test]
 async fn a_turn_ending_just_after_a_read_reads_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -350,8 +323,7 @@ async fn a_turn_ending_just_after_a_read_reads_again() {
     .await;
 }
 
-/// One read in turn that finds what the last read did waits twice as long before the next, though each read is newer
-/// than the last, so what's compared is what GitHub said, not when it said it.
+/// Each read is newer than the last, so what's compared is what GitHub said, not when.
 #[tokio::test]
 async fn a_pull_request_that_comes_back_the_same_waits_longer_each_time() {
     let dir = tempfile::tempdir().unwrap();

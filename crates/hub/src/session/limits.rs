@@ -1,7 +1,5 @@
-//! Which account the session's agent runs under, and filing what it hears of that account's limits under it. The line
-//! an agent hears them in doesn't name the account, so the session learns which it is as each launch of the agent
-//! starts, and its record names it from then on. A launch the hub gave a login it holds is under that login's account,
-//! as the hub's own record says. The session asks the worker about any other.
+//! The line an agent hears its limits in doesn't name the account, so the session learns which it is as each launch
+//! starts: from the hub's record of a login it gave, or else from the worker.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,43 +11,36 @@ use super::LiveSession;
 use crate::hub::Hub;
 use crate::store::SessionLogin;
 
-/// How long the session waits before asking the worker again, each time it couldn't say, as when the CLI's call timed
-/// out. Until it can, the session goes on naming the account the last launch ran under, which is nearly always the
-/// same one, unless the hub gave the last launch a login and this one none, and then it names none.
+/// Until the worker can say, the session goes on naming the account the last launch ran under, which is nearly always
+/// the same one.
 const RETRIES: [Duration; 4] =
     [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8)];
 
-/// What the agent heard of its limits while its account was being learnt: only the newest, with whether it's every
-/// model's own week the account has and when it was heard.
+/// Only the newest.
 type Waiting = Option<Heard>;
 
-/// What the agent heard of its account's limits, as the hub keeps it.
 pub(super) struct Heard {
     limits: Vec<UsageLimit>,
-    /// Whether `limits` holds every model's own week the account has, so any other the hub knows of has gone.
+    /// So any other the hub knows of has gone.
     every_models_week: bool,
     at_ms: i64,
 }
 
 impl Heard {
-    /// Keeps it under `account`.
     async fn keep(self, hub: &Hub, account: AccountId) {
         hub.hear_limits(account, self.limits, self.every_models_week, self.at_ms).await;
     }
 }
 
-/// Which account the agent going runs under, as far as the session knows.
 pub(super) enum Hearing {
-    /// It's being learnt, from the hub's record of the login it gave the run, or from the worker. What the agent hears
-    /// meanwhile waits here.
+    /// What the agent hears meanwhile waits here.
     Asking(Waiting),
     /// `None` for a login that can't be told from another, whose limits aren't kept.
     Known(Option<AccountId>),
 }
 
 impl LiveSession {
-    /// The agent of `run` has launched. Which account it runs under is learnt now, off this task, so the session's
-    /// record says whose account it is before the agent has heard of any limit, and it's known by the time it has.
+    /// Off this task, so the session's record says whose account it is before the agent has heard of any limit.
     pub(super) fn launched(self: &Arc<Self>, run: RunId) {
         {
             let mut state = self.state.lock();
@@ -62,10 +53,8 @@ impl LiveSession {
         tokio::spawn(self.clone().learn_account(run).instrument(self.span()));
     }
 
-    /// The agent of `run` heard of its account's limits, at `heard_at_ms`. Only the agent going speaks for the
-    /// session. Once the account is known they're filed under it. While it's being learnt they wait, and if the
-    /// worker couldn't say, it's asked again now, off this task, since the answer takes a call to the agent's CLI and
-    /// the agent's events mustn't wait on it.
+    /// Only the agent going speaks for the session. While the account is being learnt they wait, and if the worker
+    /// couldn't say, it's asked again now, off this task, since the answer takes a call to the agent's CLI.
     pub(super) fn heard_limits(
         self: &Arc<Self>,
         run: RunId,
@@ -97,9 +86,8 @@ impl LiveSession {
         tokio::spawn(async move { heard.keep(&hub, account).await }.instrument(self.span()));
     }
 
-    /// Learns which account the agent of `run` runs under, files it on the account's record and the session's, and
-    /// then what the agent heard meanwhile. A worker that can't say is asked again a few times. If it still can't,
-    /// nothing is known, and it's asked again when the agent next hears of a limit.
+    /// A worker that can't say is asked again a few times. If it still can't, it's asked again when the agent next
+    /// hears of a limit.
     #[expect(
         clippy::disallowed_methods,
         reason = "the pause before a worker that couldn't say which account the agent runs under is asked again"
@@ -144,12 +132,8 @@ impl LiveSession {
         }
     }
 
-    /// Learns the account of a run the hub gave a login it holds, from the hub's own record of that, since the worker
-    /// isn't told whose a token is, and its machine's own login, if it has one, is another account. Recording the
-    /// launch named it on the session's record, if the session was on none. A run it gave none has its worker asked,
-    /// once a session that isn't on the hub's login no longer names the account of a login an earlier launch was given,
-    /// as [`Store::file_run_login`](crate::store::Store::file_run_login) says. Under the lock events are recorded
-    /// under, as filing what the worker says is.
+    /// From the hub's own record, since the worker isn't told whose a token is, and its machine's own login is another
+    /// account. Under the lock events are recorded under.
     async fn file_given_login(&self, hub: &Hub, run: RunId) -> Filing {
         let (account, waiting) = {
             let _in_order = self.recording.lock().await;
@@ -190,8 +174,7 @@ impl LiveSession {
         Filing::Done
     }
 
-    /// Has the session know that `run` is under `account`, and gives back what the agent heard meanwhile. `None` once
-    /// another launch has taken its place.
+    /// `None` once another launch has taken its place.
     fn known(&self, run: RunId, account: Option<AccountId>) -> Option<Waiting> {
         let mut state = self.state.lock();
         let waiting = match &mut state.hearing {
@@ -202,8 +185,7 @@ impl LiveSession {
         Some(waiting)
     }
 
-    /// Stops learning which account `run` is under, when nothing could say, so it's learnt again when the agent next
-    /// hears of a limit, unless another launch has taken its place.
+    /// So it's learnt again when the agent next hears of a limit, unless another launch has taken its place.
     fn stop_asking(&self, run: RunId) {
         let mut state = self.state.lock();
         if asking_for(state.hearing.as_ref(), run) {
@@ -211,9 +193,8 @@ impl LiveSession {
         }
     }
 
-    /// Files that the agent going launched under `account`, as its worker read it at `read_at_ms`, on the account's
-    /// record and the session's, and announces the session's if that changed it. The session's copy follows the record onto the ambient login, as the store
-    /// puts a session on none there once the worker says whose login it is.
+    /// The session's copy follows the record onto the ambient login, as the store puts a session on none there once the
+    /// worker says whose login it is.
     async fn file_account(&self, hub: &Hub, account: AgentAccount, read_at_ms: i64) {
         match hub.launched_under(&self.id, account, read_at_ms).await {
             Ok(launched) => {
@@ -243,7 +224,6 @@ impl LiveSession {
     }
 }
 
-/// Whether learning a run's account from the hub's own record is all there is to do.
 enum Filing {
     /// It's filed, or another launch has taken its place, or the record couldn't be read, and then it's learnt again
     /// when the agent next hears of a limit.
@@ -252,8 +232,6 @@ enum Filing {
     AskTheWorker,
 }
 
-/// Whether the session is still asking which account `run` runs under, rather than another launch having taken its
-/// place.
 fn asking_for(hearing: Option<&(RunId, Hearing)>, run: RunId) -> bool {
     matches!(hearing, Some((of, Hearing::Asking(_))) if *of == run)
 }

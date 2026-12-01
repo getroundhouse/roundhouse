@@ -11,7 +11,6 @@ use tracing::{error, info, warn};
 pub(super) const START_WITHIN: Duration = Duration::from_secs(40);
 
 impl Hub {
-    /// The wait `call` started in the session, if it started one.
     pub(crate) async fn started_by(
         &self,
         session_id: &SessionId,
@@ -22,13 +21,11 @@ impl Hub {
         self.blocking(move |store| store.wait_of_call(&session_id, &call)).await
     }
 
-    /// One of the session's waits, and the pull request as it was last read, which costs no call to GitHub.
     pub(crate) async fn wait_of(&self, session_id: &SessionId, id: WaitId) -> Result<WaitAnswer, ApiError> {
         let wait = self.own_wait(session_id, id).await?;
         self.with_pull_request(wait).await
     }
 
-    /// Ends one of the session's waits as cancelled, unless it has ended already, and says how it stands.
     pub(crate) async fn cancel_wait(&self, session_id: &SessionId, id: WaitId) -> Result<WaitAnswer, ApiError> {
         let mut wait = self.own_wait(session_id, id).await?;
         if wait.ended.is_none() {
@@ -47,8 +44,6 @@ impl Hub {
         self.with_pull_request(wait).await
     }
 
-    /// Calls off the chat's wait `wait`, for the person, as [`crate::session::LiveSession::call_off_wait`] says, and
-    /// answers with the chat.
     pub(crate) async fn session_call_off_wait(
         self: &Arc<Self>,
         id: SessionId,
@@ -57,8 +52,7 @@ impl Hub {
         self.live_session(&id).await?.call_off_wait(wait).await
     }
 
-    /// Calls off the workspace's waits as it starts being archived, so none ending meanwhile starts an agent in a
-    /// worktree that's about to go.
+    /// So none ending meanwhile starts an agent in a worktree that's about to go.
     pub(crate) async fn call_off_waits_of(&self, workspace_id: &WorkspaceId) -> Result<(), ApiError> {
         let (id, at_ms) = (workspace_id.clone(), now_ms());
         let called_off = self.blocking(move |store| store.call_off_workspace_waits(&id, at_ms)).await?;
@@ -83,8 +77,6 @@ impl Hub {
         Ok(wait)
     }
 
-    /// Tells everyone following the feed what the wait's chat is now, read back from the store, once the wait has
-    /// started or ended, which the chat's record shows. A failure is only logged, since the wait has started or ended.
     pub(super) async fn announce_chat_of(&self, wait: &Wait) {
         let id = wait.session_id.clone();
         match self.blocking(move |store| store.get_session(&id)).await {
@@ -100,8 +92,6 @@ impl Hub {
         }
     }
 
-    /// `wait`, with the workspace's own pull request where it's a wait on that. A wait on pull requests it watches
-    /// carries what it read of them in its watch, apart from any worktree, so it has none.
     pub(super) async fn with_pull_request(&self, wait: Wait) -> Result<WaitAnswer, ApiError> {
         let wait = self.as_read(wait);
         let pull_request = match &wait.watch {
@@ -111,10 +101,8 @@ impl Hub {
         Ok(WaitAnswer { wait, pull_request })
     }
 
-    /// Has the session's agent started, if it isn't running, as after the hub started again, so its CLI asks after its
-    /// task and hears how the wait ended. The worker that read the pull request is kept for it, rather than stopped as
-    /// one started only for a read is, since the agent can only pick its task up again where its tools were.
-    /// *Unconfirmed:* without asking.
+    /// The worker that read the pull request is kept for it, rather than stopped as one started only for a read is,
+    /// since the agent can only pick its task up again where its tools were. *Unconfirmed:* without asking.
     pub(super) async fn wake_for(self: &Arc<Self>, wait: &Wait) {
         let _kept = self.existing_worker(&wait.workspace_id);
         match self.live_session(&wait.session_id).await {

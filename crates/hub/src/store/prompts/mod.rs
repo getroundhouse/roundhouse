@@ -1,5 +1,3 @@
-//! The prompts each session's agent has yet to take or drop, kept on the session's record.
-
 #[cfg(test)]
 use super::Store;
 

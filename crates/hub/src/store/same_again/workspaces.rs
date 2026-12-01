@@ -1,5 +1,3 @@
-//! The rule's rows for a repository, a workspace, the comments on its diff, and its child worktrees.
-
 use protocol::fixtures;
 use protocol::model::{BranchName, ChildStatus, ChildWorktree, DiffComment, DiffSide, RepoUrl, Rev, SetupStatus};
 

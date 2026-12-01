@@ -6,7 +6,7 @@ use tracing::error;
 
 use crate::store::StoreError;
 
-/// Why a hub couldn't start or keep running. Failures of a single request are [`ApiError`]s.
+/// Failures of a single request are [`ApiError`]s.
 #[derive(Debug, thiserror::Error)]
 pub enum HubError {
     #[error("another hub is already running on {0}")]
@@ -26,8 +26,8 @@ impl HubError {
     }
 }
 
-/// What's wrong with JSON that can't be read or written, without `serde_json`'s own words, which quote what the JSON
-/// holds, such as a prompt. The log takes the error it's in, and no log holds what a person or an agent wrote.
+/// Without `serde_json`'s own words, which quote what the JSON holds, such as a prompt, so no log holds what a person
+/// or an agent wrote.
 #[derive(Debug, thiserror::Error)]
 #[error("{:?} error at line {line}, column {column}", .category)]
 pub struct JsonProblem {
@@ -48,16 +48,15 @@ impl From<&serde_json::Error> for JsonProblem {
     }
 }
 
-/// Something that shouldn't happen. The client only gets text, so it's logged here.
+/// The client only gets text, so it's logged here.
 pub(crate) fn internal(message: impl Into<String>) -> ApiError {
     let message = message.into();
     error!(name: "hub.internal_error", error = message, "Something happened that shouldn't");
     ApiError::new(ErrorCode::Internal, message)
 }
 
-/// What a client gets for a provider's failure, whatever code the provider gave: `Unavailable` for what it can't do
-/// or has no room for, and `Worker` for the rest. A client would read the provider protocol's `NotFound` as a file that
-/// has gone, and its `Unsupported` as a hub older than the client.
+/// A client would read the provider protocol's `NotFound` as a file that has gone, and its `Unsupported` as a hub
+/// older than the client.
 pub(crate) fn provider_failed(error: &ProviderError) -> ApiError {
     let ApiError { code, message, .. } = error.to_api_error();
     let unavailable = matches!(code, ErrorCode::Unsupported | ErrorCode::Unavailable);

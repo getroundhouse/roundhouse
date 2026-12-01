@@ -1,6 +1,5 @@
-//! What workspaces and chats are called: titled from the first prompt, then by a generated title, or renamed by hand,
-//! and a workspace titled again when someone asks. A title is generated from what was typed and the images that came
-//! with it, since a prompt such as "how do we fix this?" can be about a screenshot.
+//! A title is generated from what was typed and the images that came with it, since a prompt such as "how do we fix
+//! this?" can be about a screenshot.
 
 #[cfg(test)]
 use protocol::attachment::Attachment;

@@ -2,7 +2,6 @@ use super::super::*;
 use crate::store::tests::store_with_session;
 use protocol::model::Rev;
 
-/// Logged in as `email`, under an account named for it.
 pub(super) fn logged_in(email: &str, plan: &str) -> AgentAccount {
     AgentAccount {
         id: Some(format!("claude-{email}").into()),
@@ -14,13 +13,11 @@ pub(super) fn logged_in(email: &str, plan: &str) -> AgentAccount {
     }
 }
 
-/// The account the session `s` names.
 pub(super) fn named(store: &Store) -> Option<AccountId> {
     store.get_session(&"s".into()).unwrap().session.account
 }
 
-/// The record says nothing of who the account is, which the hub keeps as an observation, as
-/// `crate::hub::observations::AccountIdentity` says.
+/// Also that the record says nothing of who the account is, which is an observation.
 #[test]
 fn a_launch_names_its_account_on_the_session_and_makes_its_record() {
     let dir = tempfile::tempdir().unwrap();

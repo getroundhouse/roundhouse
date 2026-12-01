@@ -9,12 +9,10 @@ use tokio::time::Instant;
 
 use super::{Asked, LATEST, SHOWN, SOONEST, Schedule, Went, due};
 
-/// Open #7, with a check still running, as the hub read it.
 fn running() -> OwnPullRequest {
     OwnPullRequest { pull_request: protocol::fixtures::pull_request(7), local: Local::default() }
 }
 
-/// A workspace whose pull request the hub found to be #7, beside its state as the hub knows it, or that has none.
 fn workspace(
     id: &str,
     status: WorkspaceStatus,
@@ -32,7 +30,6 @@ fn workspace(
     )
 }
 
-/// Each workspace read at this long ago, waiting the soonest.
 fn read(ago: &[(&str, Duration)], now: Instant) -> HashMap<WorkspaceId, Schedule> {
     ago.iter().map(|(id, ago)| (WorkspaceId::from(*id), Schedule::starting(now.checked_sub(*ago).unwrap()))).collect()
 }
@@ -45,7 +42,6 @@ fn next(
     due(workspaces, schedules, &HashSet::new(), &HashSet::new(), now).first().map(|w| w.id.to_string())
 }
 
-/// One an agent waits on is read at the soonest, however long it has come back the same, when others are due later.
 #[test]
 fn one_an_agent_waits_on_is_due_at_the_soonest_however_long_it_has_come_back_the_same() {
     let now = Instant::now();
@@ -69,7 +65,6 @@ fn one_an_agent_waits_on_is_due_at_the_soonest_however_long_it_has_come_back_the
     );
 }
 
-/// One an agent waits on that GitHub couldn't be reached for waits longer each time, as any does.
 #[test]
 fn one_an_agent_waits_on_that_failed_waits_longer_each_time() {
     let now = Instant::now();
@@ -141,7 +136,6 @@ fn nothing_is_read_before_its_wait_is_up() {
     assert_eq!(next(&workspaces, &read(&[("a", SOONEST)], now), now).as_deref(), Some("a"));
 }
 
-/// Merged and closed are done, and only a ready workspace has a worktree to read in.
 #[test]
 fn only_a_ready_workspace_whose_pull_request_can_still_change_is_read() {
     let workspaces = [
@@ -173,7 +167,6 @@ fn the_wait_doubles_while_nothing_changes_and_is_the_soonest_again_once_somethin
     assert_eq!(shown.every, SOONEST, "someone wanted to see it");
 }
 
-/// Checks running, the merge queue, and GitHub working out whether it can merge each finish by themselves.
 #[test]
 fn a_pull_request_still_moving_on_github_is_read_at_the_soonest_even_when_unchanged() {
     let now = Instant::now();
@@ -191,7 +184,6 @@ fn a_pull_request_still_moving_on_github_is_read_at_the_soonest_even_when_unchan
     assert_eq!(Schedule::after(Some(long), now, Asked::InTurn, Went::Same(Some(&settled))).every, SOONEST * 8);
 }
 
-/// Such as while GitHub can't be reached, when trying every workspace at the soonest would only fail as often.
 #[test]
 fn a_read_that_fails_waits_longer_each_time_however_it_was_asked_for() {
     let now = Instant::now();
@@ -202,9 +194,7 @@ fn a_read_that_fails_waits_longer_each_time_however_it_was_asked_for() {
     assert_eq!(Schedule::after(Some(first), now, Asked::Waiting, Went::Failed).every, SOONEST * 4);
 }
 
-/// One found on another branch than the one checked out isn't the workspace's now, merged or not, as when the read
-/// that should have followed a switch failed, or the workspace's row was stored before the hub kept which branch it
-/// found it on.
+/// Also where the workspace's row was stored before the hub kept which branch it found it on.
 #[test]
 fn a_merged_pull_request_found_on_another_branch_is_read_again_in_turn() {
     let now = Instant::now();
@@ -228,8 +218,6 @@ fn a_merged_pull_request_found_on_another_branch_is_read_again_in_turn() {
     assert_eq!(not_known, None, "branches not known say nothing of another branch, so it's done");
 }
 
-/// One a client shows in full is due every 30 seconds however long it has come back the same, while it's open, and
-/// left once it's done, as any is.
 #[test]
 fn one_a_client_shows_in_full_is_read_every_30_seconds_until_its_done() {
     let now = Instant::now();

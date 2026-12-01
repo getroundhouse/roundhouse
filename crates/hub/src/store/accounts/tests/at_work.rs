@@ -1,10 +1,7 @@
-//! How many chats are at work on each account, which Automatic shares an account's usage among.
-
 use super::*;
 use crate::store::tests::idle_session;
 use protocol::model::{AccountSource, SessionStatus};
 
-/// Adds the chat `id` on `account`, through `source`, with `status`, and closed if `closed`.
 fn chat(store: &Store, id: &str, account: &str, source: AccountSource, status: SessionStatus, closed: bool) {
     let mut stored = idle_session(0);
     stored.agent_session_id = Some(id.into());

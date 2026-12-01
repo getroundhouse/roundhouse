@@ -1,5 +1,3 @@
-//! Telling a worker to watch as workers go, and as one doesn't answer.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,15 +14,12 @@ use crate::hub::{Followed, Hub};
 use crate::store::now_ms;
 use crate::worker_link::{ANSWERED_WITHIN, WorkerLink};
 
-/// Has the hub take in that `link`, a worker of `w`, has gone, as it does once the worker's stream ends.
 async fn gone(hub: &Hub, link: &Arc<WorkerLink>) {
     let workspace = hub.workspace(&w()).await.unwrap();
     let provider = hub.provider(&workspace.provider).unwrap();
     hub.worker_gone(&w(), link, provider.as_ref(), &workspace.instance_id).await;
 }
 
-/// Once the worker watching a followed workspace's worktree has gone, its lines and its changed files are as of then,
-/// both, since nothing watches them.
 #[tokio::test]
 async fn a_watched_workspace_s_changes_are_as_of_when_its_worker_went() {
     let dir = tempfile::tempdir().unwrap();
@@ -46,8 +41,7 @@ async fn a_watched_workspace_s_changes_are_as_of_when_its_worker_went() {
     assert_eq!(changes, Observed::AsOf { value: summary(3, 1), as_of_ms }, "as of when the lines are");
 }
 
-/// A worker that takes a watch and never answers holds its workspace's telling only until the limit, which then lets
-/// both kinds go, as a watch that failed does, and keeps that it was asked. Meanwhile the worker before it can go, without keeping the next worker from starting.
+/// Meanwhile the worker before it can go without keeping the next worker from starting.
 #[tokio::test(start_paused = true)]
 #[expect(clippy::disallowed_methods, reason = "tokio's clock is paused, so sleeping moves it to before the limit")]
 async fn a_worker_that_never_answers_a_watch_holds_its_telling_only_until_the_limit() {
@@ -77,9 +71,6 @@ async fn a_worker_that_never_answers_a_watch_holds_its_telling_only_until_the_li
     assert_eq!(hub.changes_watches.kept(), 1, "that it was asked, for it to be told to stop once nothing follows");
 }
 
-/// A worker that never answers a watch holds each telling only until the limit, and a client that stops following the
-/// workspace and follows it again meanwhile leaves one telling waiting for its turn, which tells the worker what's so
-/// once it has it, rather than one for each.
 #[tokio::test(start_paused = true)]
 #[expect(clippy::disallowed_methods, reason = "tokio's clock is paused, so sleeping moves it past every limit")]
 async fn a_worker_that_never_answers_a_watch_leaves_one_telling_waiting() {
@@ -100,8 +91,6 @@ async fn a_worker_that_never_answers_a_watch_leaves_one_telling_waiting() {
     drop(following);
 }
 
-/// A worker that answers a watch only once the limit has run out has been asked all the same, and can be watching, so
-/// it's told to stop once nothing follows the workspace, and asked again while something does.
 #[tokio::test(start_paused = true)]
 async fn a_worker_that_answers_a_watch_late_is_told_to_stop_once_nothing_follows() {
     for followed_still in [false, true] {
@@ -125,7 +114,6 @@ async fn a_worker_that_answers_a_watch_late_is_told_to_stop_once_nothing_follows
     }
 }
 
-/// Moves tokio's paused clock past the time a worker has to answer.
 #[expect(clippy::disallowed_methods, reason = "tokio's clock is paused, so sleeping moves it past the limit")]
 async fn past_the_limit() {
     tokio::time::sleep(ANSWERED_WITHIN + Duration::from_secs(1)).await;

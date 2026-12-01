@@ -1,6 +1,3 @@
-//! Conversation mode: which device has a chat's conversation, as starting, taking over and ending it leave the chat's
-//! record and log.
-
 use protocol::client::{ErrorCode, HubNotice};
 use protocol::event::{AgentRunState, EventBody, TurnOutcome};
 use protocol::fixtures::turn_ended;
@@ -13,8 +10,7 @@ fn device(id: &str, name: &str) -> ClientDevice {
     ClientDevice { id: id.into(), name: name.into() }
 }
 
-/// Turning it on records the rule once, on whichever device turned it on. Starting it from another device takes it
-/// over, recording nothing, and from the same one changes nothing. Turning it on again after it's off records another.
+/// Starting it from the same device changes nothing, and turning it on again after it's off records another rule.
 #[tokio::test]
 async fn turning_it_on_records_the_rule_once_and_another_device_takes_it_over_without_one() {
     let dir = tempfile::tempdir().unwrap();
@@ -70,8 +66,6 @@ async fn a_closed_chat_cant_have_it_turned_on() {
     assert_eq!(hub.store.get_session(&chat.id).unwrap().session.interaction, Interaction::Typing);
 }
 
-/// The same device by its ID, under another name, as when the computer's been renamed, has the conversation still, so
-/// it changes nothing.
 #[tokio::test]
 async fn a_device_renamed_still_has_the_conversation() {
     let dir = tempfile::tempdir().unwrap();
@@ -86,9 +80,7 @@ async fn a_device_renamed_still_has_the_conversation() {
     hub.session_prompt(chat.id.clone(), None, said, Some(device("d1", "Studio"))).await.unwrap();
 }
 
-/// Every event says how the person was talking as it was recorded. The rule that turns the mode on is the first of the
-/// conversation, what the agent does while it's on is in it, and a prompt typed while it's on turns it off in the same
-/// commit, so it's typed, as the record is once it's recorded.
+/// The rule that turns the mode on is the first event of the conversation.
 #[tokio::test]
 async fn every_event_is_recorded_under_the_mode_and_a_typed_prompt_turns_it_off() {
     let dir = tempfile::tempdir().unwrap();
@@ -133,8 +125,7 @@ async fn every_event_is_recorded_under_the_mode_and_a_typed_prompt_turns_it_off(
     assert_eq!(after.map_err(|e| e.code).err(), Some(ErrorCode::Conflict), "nothing can be said once it's off");
 }
 
-/// Only the device that has the conversation can say anything out loud, sent or queued, so a spoken prompt is always
-/// one the conversation heard. Nothing's recorded or queued for one refused.
+/// Nothing's recorded or queued for one refused.
 #[tokio::test]
 async fn only_the_device_with_the_conversation_can_say_a_prompt() {
     let dir = tempfile::tempdir().unwrap();
@@ -159,9 +150,7 @@ async fn only_the_device_with_the_conversation_can_say_a_prompt() {
     assert_eq!(record.interaction.device(), Some(&studio), "a refusal leaves the mode on");
 }
 
-/// The device that has the conversation says how each reply it read out ended, which every device following the feed
-/// is told and can list. The first it says of a reply is kept, and another device, or one in a chat whose mode is off,
-/// is refused, with nothing kept.
+/// Another device, or one in a chat whose mode is off, is refused, with nothing kept.
 #[tokio::test]
 async fn the_device_with_the_conversation_says_how_each_reply_ended_once() {
     let dir = tempfile::tempdir().unwrap();

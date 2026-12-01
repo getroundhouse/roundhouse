@@ -15,8 +15,6 @@ pub(crate) const MOST_ASKED: usize = 200;
 pub(super) const FRESH_FOR: Duration = Duration::from_secs(60);
 
 impl Hub {
-    /// What GitHub says of each of `asks`, named in a chat of the workspace `id`, in the order asked, from the cache
-    /// where it's no older than [`FRESH_FOR`], and otherwise read now.
     pub(crate) async fn references_read(
         &self,
         id: &WorkspaceId,

@@ -38,9 +38,7 @@ async fn explicit_waits_follow_remote_reads_and_failed_starts_leave_existing_wai
     assert!(asked.iter().all(|asked| asked.contains("authorization: bearer a-token\r\n")), "{asked:?}");
 }
 
-/// A run of a workflow that GitHub cancelled for another run of it on the same commit, as it does when a stack's
-/// branches are pushed together, says nothing of the pull request, so its failed `checks` neither ends a wait on the
-/// required checks nor shows the pull request failing while the other run's `checks` hasn't started.
+/// GitHub cancels a run of a workflow for another on the same commit, as when a stack's branches are pushed together.
 #[tokio::test]
 async fn a_cancelled_runs_failed_checks_leave_the_required_ones_waiting() {
     let dir = tempfile::tempdir().unwrap();
@@ -92,8 +90,6 @@ async fn outages_keep_the_last_snapshot_and_access_loss_ends_with_it() {
     assert_eq!(ended.watch.as_ref().unwrap().read_error.as_deref(), Some("access lost"));
 }
 
-/// A read that can't reach a pull request ends each wait that watches it, one that has read nothing yet included, and no
-/// other.
 #[tokio::test]
 async fn a_shared_reads_pr_access_failure_ends_each_wait_on_it_and_no_unrelated_one() {
     let dir = tempfile::tempdir().unwrap();

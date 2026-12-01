@@ -9,9 +9,8 @@ use std::sync::Arc;
 use tracing::error;
 
 impl Hub {
-    /// Has the hub hold a GitHub token, as `GithubAccountConnect` says, and tells every client what that changed of the
-    /// account's record, and of the settings when it made the account the default. GitHub is asked whose the token is
-    /// between two turns at the logins' lock, never under it, so a GitHub that doesn't answer holds up only this.
+    /// GitHub is asked between two turns at the logins' lock, never under it, so a GitHub that doesn't answer holds up
+    /// only this.
     pub(crate) async fn github_account_connect(&self, asked: GithubAccountConnect) -> Result<GithubAccount, ApiError> {
         let connect = Arc::new(Connect::new(asked, now_ms())?);
         let (logins, before) = (Arc::clone(&self.github_logins), Arc::clone(&connect));
@@ -26,10 +25,7 @@ impl Hub {
         Ok(self.announce_github_account(change))
     }
 
-    /// Has the hub forget the login it holds for the GitHub account, and the account with it but for an app's
-    /// installation, as `GithubAccountDisconnect` says, and tells every client what that changed: the installation's
-    /// record, or the account's removal, and the settings when it was the default. A removed account's reply is its
-    /// record as it last was, as a removal's always is.
+    /// A removed account's reply is its record as it last was, as a removal's always is.
     pub(crate) async fn github_account_disconnect(&self, id: GithubAccountId) -> Result<GithubAccount, ApiError> {
         let logins = Arc::clone(&self.github_logins);
         match off_thread(move || logins.disconnect(&id, now_ms())).await? {
@@ -45,7 +41,6 @@ impl Hub {
         }
     }
 
-    /// Chooses the default GitHub account, as `GithubAccountSetDefault` says, and tells every client of the settings.
     pub(crate) async fn github_account_set_default(
         &self,
         asked: GithubAccountSetDefault,
@@ -56,9 +51,8 @@ impl Hub {
         Ok(settings)
     }
 
-    /// Makes the GitHub logins' files and the GitHub accounts' rows agree, as the hub starts, as
-    /// [`Hub::tidy_logins`] says. Then reads `gh` while an account holds its login, since its token is kept only in
-    /// memory, so the agents an earlier hub left aren't blocked until the first check.
+    /// Then reads `gh` while an account holds its login, since its token is kept only in memory, so the agents an
+    /// earlier hub left aren't blocked until the first check.
     pub(in super::super) async fn tidy_github_logins(&self) {
         let logins = Arc::clone(&self.github_logins);
         if let Err(e) = off_thread(move || logins.tidy(now_ms())).await {
@@ -84,8 +78,6 @@ impl Hub {
         }
     }
 
-    /// Tells every client what changed of a GitHub account's record, and of the settings when it changed the default,
-    /// and returns the record.
     pub(in super::super) fn announce_github_account(&self, change: GithubAccountChange) -> GithubAccount {
         let GithubAccountChange { account, changed, settings } = change;
         if changed {

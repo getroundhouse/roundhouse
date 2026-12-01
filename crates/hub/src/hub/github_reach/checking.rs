@@ -14,41 +14,23 @@ use crate::github_logins::DefaultCredential;
 use crate::hub::{RepositoryReach, RepositoryUnlinked};
 use crate::store::{Store, now_ms};
 
-/// How often every repository is checked again, though nothing the hub knows of has changed, since what an account can
-/// do changes on GitHub, as when an organization approves Roundhouse, or someone is given write access, and GitHub says
-/// so to nobody. So a workspace says the new answer within half an hour of it, at the cost of one call to GitHub a
-/// repository each time. By tokio's clock, which doesn't count a Mac's sleep, so a check due while it sleeps comes as
-/// late again, which only holds back an answer. *Unconfirmed.*
+/// GitHub tells nobody when what an account can do changes, as when an organization approves Roundhouse. By tokio's
+/// clock, which doesn't count a Mac's sleep, so a check due while it sleeps comes as late again. *Unconfirmed.*
 pub(super) const CHECKED_AGAIN_EVERY: Duration = Duration::from_mins(30);
 
 impl Hub {
-    /// Checks whether the default GitHub account can push to each repository's repository on GitHub, and keeps each
-    /// answer as the repository's observation, `RepositoryReach`, until the hub stops: as it starts, as the hub has
-    /// looked for its repositories' links, as `Hub::watch_repo_links` says, for one that's then another repository on
-    /// GitHub, as what workers give their processes for github.com changes, which it does as the default, its login or
-    /// its commit identity changes, and every [`CHECKED_AGAIN_EVERY`]. Once a repository and login, not a workspace,
-    /// and each repository's checks side by side, each within GitHub's time limit, never under the logins' lock.
-    ///
-    /// Which repository on GitHub a repository is, is what GitHub last called the one it's linked to, as
-    /// `Hub::github_name_of` says. One on github.com that isn't linked is the one its address names, which GitHub isn't
-    /// asked of, as [`PushesTo::Unlinked`] says, and any other isn't on GitHub. Its link was found by where its
-    /// checkout fetches from, and a `pushurl` of the checkout's can send its pushes elsewhere, which this doesn't see.
-    /// *Unconfirmed.* What it finds is what a push meets on a provider where Roundhouse sets up GitHub. A workspace on one where it leaves
-    /// GitHub to the machine says nothing of it, as `GithubSettings::left_to_machine` says.
+    /// Once a repository and login, not a workspace, and each repository's checks side by side, never under the logins'
+    /// lock. A `pushurl` of the checkout's can send its pushes elsewhere, which this doesn't see. *Unconfirmed.*
     pub(crate) async fn watch_github_reach(self: Arc<Self>) {
         let credential = self.git_credential();
         Checks::new(self, credential).run().await;
     }
 }
 
-/// The checks of reach, as one task runs them, which alone records them, so no answer can be recorded after a newer
-/// one.
+/// One task runs and alone records the checks, so no answer can be recorded after a newer one.
 pub(super) struct Checks {
     hub: Arc<Hub>,
-    /// What workers give their processes for github.com, which a push meets, and who GitHub knows that as, as the
-    /// logins work it out.
     credential: watch::Receiver<DefaultCredential>,
-    /// Which repository on GitHub each repository's pushes went to when it was last checked.
     pushes_to: HashMap<RepoId, PushesTo>,
     under_way: JoinSet<Checked>,
     /// The number of each repository's newest check, whose answer alone is recorded.
@@ -56,14 +38,11 @@ pub(super) struct Checks {
     started: u64,
 }
 
-/// What a check found.
 struct Checked {
     repo: RepoId,
     number: u64,
     reach: Reach,
-    /// When GitHub answered, if `reach` is its answer.
     answered_at_ms: Option<i64>,
-    /// Who GitHub knows the account it asked with as, if any.
     asked_as: Option<GithubUsername>,
 }
 
@@ -79,15 +58,12 @@ impl Checks {
         }
     }
 
-    /// Until what workers are given can't change, as once the logins are gone, with the hub, keeping every
-    /// repository's reach current meanwhile, since each is checked again each half hour.
     pub(super) async fn run(mut self) {
         self.hub.observations_kept_current::<RepositoryReach>().await;
         self.checking().await;
         self.hub.observations_no_longer_kept::<RepositoryReach>().await;
     }
 
-    /// What [`Checks::run`] does while it runs.
     async fn checking(&mut self) {
         self.pushes_to = self.recorded().await.unwrap_or_default();
         self.read_addresses_left().await;
@@ -125,14 +101,9 @@ impl Checks {
         }
     }
 
-    /// Which repository on GitHub each repository is, as GitHub last called the one it's linked to, or, for one on
-    /// github.com that isn't linked, as its address names it, with why it isn't, so the hub checks them as it starts
-    /// and as the hub has looked for the links, which can change why. One with no address whose address a worker is
-    /// still to read, as each is once the hub that added it is upgraded to keep addresses, is checked for the one its
-    /// last check was of, as the hub holds it, if any, so it isn't left unchecked until a worker on the hub's machine
-    /// links. *Unconfirmed.* One whose last check the hub doesn't hold, or names no repository, isn't checked, since
-    /// which repository it is can't be told, and isn't taken to be on none, as [`Checks::read_addresses_left`] says.
-    /// `None` if the store can't say.
+    /// One whose address a worker is still to read is checked for the one its last check was of, so it isn't left
+    /// unchecked until a worker on the hub's machine links. *Unconfirmed.* One whose last check the hub doesn't hold
+    /// isn't checked, since which repository it is can't be told. `None` if the store can't say.
     async fn recorded(&self) -> Option<HashMap<RepoId, PushesTo>> {
         let read = |store: &Store| Ok((store.list_repos()?, store.repos_to_read()?));
         let (repos, to_read) = match self.hub.blocking(read).await {
@@ -170,10 +141,8 @@ impl Checks {
         Some(named.collect())
     }
 
-    /// Has a worker on the hub's machine read the address of each repository whose address is to be read, if one is
-    /// running, as the checks start, when any is one [`Checks::recorded`] can't tell which repository on GitHub it is,
-    /// as every one is on the first start after the hub stopped keeping reach in its database. So it's checked once
-    /// its address is read, as [`Checks::newly_read`] says, rather than once a worker next links.
+    /// So a repository [`Checks::recorded`] can't tell is checked once its address is read, rather than once a worker
+    /// next links.
     async fn read_addresses_left(&self) {
         let to_read = match self.hub.blocking(Store::repos_to_read).await {
             Ok(to_read) => to_read,
@@ -190,8 +159,6 @@ impl Checks {
         }
     }
 
-    /// The repositories whose records say their pushes go somewhere other than they were last checked for, as once a
-    /// worker reads an address, which from then on they're checked for. One removed since isn't checked again.
     async fn newly_read(&mut self) -> Vec<RepoId> {
         let Some(recorded) = self.recorded().await else { return Vec::new() };
         let read = recorded.iter().filter(|&(repo, pushes_to)| self.pushes_to.get(repo) != Some(pushes_to));
@@ -200,10 +167,8 @@ impl Checks {
         read
     }
 
-    /// Starts checking each of `repos` with `credential`, each on a task of its own, so a GitHub that doesn't answer
-    /// for one holds up none of the others. None while the hub doesn't know the default's username, which each
-    /// answer names, so each repository's reach stays as it was until the credential names it, when every repository
-    /// is checked.
+    /// Each on a task of its own, so a GitHub that doesn't answer for one holds up none of the others. None while the
+    /// hub doesn't know the default's username, which each answer names.
     fn check(&mut self, credential: &DefaultCredential, repos: Vec<RepoId>) {
         if matches!(credential, DefaultCredential::Unnamed { .. }) {
             return;
@@ -228,13 +193,9 @@ impl Checks {
         }
     }
 
-    /// Keeps what `checked` found as its repository's reach, as GitHub answered it, or as the hub worked it out now
-    /// where it isn't GitHub's answer, and so tells every client, unless a newer check of its repository has started
-    /// since, or what workers are given has changed, as when the default's login changes, since then it's of another
-    /// login. Not when GitHub didn't answer and what the hub holds is GitHub's answer for the same repository and
-    /// account, which stays as it was, as of when GitHub gave it, since what GitHub says is a cache of GitHub's, and an
-    /// ask that failed says nothing of it, as when GitHub can't be reached. With none held, it's that the hub couldn't
-    /// tell, never that it can't push. *Unconfirmed.*
+    /// Not after a newer check of its repository has started, or what workers are given has changed. Not when GitHub
+    /// didn't answer and the hub holds GitHub's answer for the same repository and account, since a failed ask says
+    /// nothing of it. With none held, it's that the hub couldn't tell, never that it can't push. *Unconfirmed.*
     async fn keep(&self, checked: Checked) {
         let changed = self.credential.has_changed().unwrap_or(true);
         if changed || self.newest.get(&checked.repo) != Some(&checked.number) {

@@ -28,7 +28,6 @@ async fn a_worker_is_refused_what_it_asks_for_a_chat_in_another_workspace() {
     assert_eq!(refused.code, ErrorCode::NotFound, "{refused:?}");
 }
 
-/// What an agent reads with the tool is what the person sees on the diff, and nothing of another workspace's.
 #[tokio::test]
 async fn a_worker_asking_for_the_diffs_comments_hears_its_own_workspaces_oldest_first() {
     let dir = tempfile::tempdir().unwrap();
@@ -72,10 +71,8 @@ async fn an_ask_from_a_newer_worker_is_refused_as_unsupported() {
     assert_eq!(refused.code, ErrorCode::Unsupported);
 }
 
-/// The ports a stand-in worker was asked to serve its tools on, in order.
 type AskedFor = Arc<Mutex<Vec<Option<u16>>>>;
 
-/// A stand-in worker that serves its tools on `port`, whatever it's asked for, and keeps the ports it's asked for.
 fn serving_on(port: u16) -> (Arc<WorkerLink>, AskedFor) {
     let asked = Arc::new(Mutex::new(Vec::new()));
     let kept = asked.clone();
@@ -104,8 +101,6 @@ async fn a_worker_is_asked_for_the_port_its_tools_were_last_on_and_a_session_kee
     assert_eq!(again, token);
 }
 
-/// A worker that never answers, or that refuses, fails each launch it's asked to serve its tools for, and is asked again
-/// for the next, since nothing of a failure is kept from one launch to the next.
 #[tokio::test(start_paused = true)]
 async fn a_worker_that_doesnt_serve_its_tools_fails_each_launch_and_is_asked_again_for_the_next() {
     let dir = tempfile::tempdir().unwrap();
@@ -130,8 +125,7 @@ async fn a_worker_that_doesnt_serve_its_tools_fails_each_launch_and_is_asked_aga
     }
 }
 
-/// The launch that a worker doesn't serve its tools for doesn't start an agent, and the chat says why, as of any launch
-/// that fails, with the prompt that asked for it never reaching an agent. The next prompt asks the worker again.
+/// Also that the prompt never reaches an agent, and the next prompt asks the worker again.
 #[tokio::test]
 async fn a_chat_whose_worker_doesnt_serve_its_tools_says_why_its_agent_didnt_start() {
     let dir = tempfile::tempdir().unwrap();

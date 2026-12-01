@@ -1,5 +1,3 @@
-//! The line said for the agent while it can't answer what was said out loud, and the mode it goes with.
-
 use protocol::capability::output::{CoverLine, CoverWait};
 use protocol::capability::{Capabilities, Claimed, Report};
 use protocol::model::{ClientDevice, SessionId};
@@ -16,7 +14,6 @@ fn device(id: &str) -> ClientDevice {
     ClientDevice { id: id.into(), name: format!("Mac {id}") }
 }
 
-/// How the mode leaves the device that had the conversation.
 #[derive(Clone, Copy, Debug)]
 enum Leaving {
     TurnedOff,
@@ -24,15 +21,12 @@ enum Leaving {
     TakenOver,
 }
 
-/// The line the chat's tail has.
 async fn said(hub: &Arc<Hub>, chat: &SessionId) -> Option<CoverLine> {
     let live = hub.live_session(chat).await.unwrap();
     flushed(&live).await;
     live.snapshot().tail.covering.map(|covering| covering.line)
 }
 
-/// The line goes with the mode, however it ends, since nobody is listening for it, and stays when another device takes
-/// the conversation over, which says it from then on.
 #[tokio::test]
 async fn the_line_goes_with_the_mode_and_stays_when_the_conversation_moves() {
     for leaving in [Leaving::TurnedOff, Leaving::Typed, Leaving::TakenOver] {

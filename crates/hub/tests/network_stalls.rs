@@ -77,9 +77,8 @@ impl Peer {
     }
 }
 
-/// A listener whose connections take little before a peer that doesn't read stops the writer: Linux holds 2.8 MB on a
-/// loopback connection by default, and 1.2 MB with this. A Mac keeps its own size, which holds at most 1.4 MB on CI's
-/// runners, as rustls writes. Set before listening, so connections take it as they're accepted.
+/// Linux holds 2.8 MB on a loopback connection by default, and 1.2 MB with this, and a Mac keeps its own size, at most
+/// 1.4 MB on CI's runners. Set before listening, so connections take it as they're accepted.
 fn small_window_listener() -> TcpListener {
     let socket = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).unwrap();
     socket.set_recv_buffer_size(4096).unwrap();
@@ -135,9 +134,8 @@ fn a_peer_that_stops_reading_disconnects_all_pending_calls() {
     finishes(Peer::silent(false), |hub| {
         let client = Connection::open_remote_with_timeout(&hub.hosts, &hub.fingerprint, OPERATION_TIMEOUT).unwrap();
         let waiting = client.start(Connection::records);
-        // About three times what the connection holds while the peer reads no application data. No more, since the
-        // deadline counts encoding it, which a test build does slowly: on a Mac runner busy with other tests, 16 MB
-        // took 4.8 s, and on an idle Mac 0.2 s.
+        // About three times what the connection holds while the peer reads nothing. No more, since the deadline counts
+        // encoding it, which a test build does slowly.
         let error = client
             .call(devices::Pair { code: PairingCode::from("test-code"), device_name: "x".repeat(4 * 1024 * 1024) })
             .unwrap_err();

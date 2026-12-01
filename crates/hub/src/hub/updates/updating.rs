@@ -1,6 +1,3 @@
-//! A hub installed as a service updating itself to a release, as a client asks: downloading its archive, placing it
-//! beside the build it runs, and restarting, which the service starts the new build after.
-
 use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode};
@@ -15,10 +12,7 @@ use crate::hub::Hub;
 use crate::hub::observations::ReleaseOffered;
 
 impl Hub {
-    /// Starts updating to `version`, as [`HubUpdateTo`] says, and answers once it has: the update itself goes on after,
-    /// and the hub's record says how it's going.
-    ///
-    /// [`HubUpdateTo`]: protocol::client::admin::HubUpdateTo
+    /// Answers once the update has started. It goes on after, and the hub's record says how it's going.
     pub(crate) async fn update_to(self: &Arc<Self>, version: String) -> Result<(), ApiError> {
         let Some(source) = self.updates.source().cloned() else {
             let why = "this hub doesn't read the update feed, so it isn't updated from here. Only a release of a hub \
@@ -36,8 +30,7 @@ impl Hub {
         Ok(())
     }
 
-    /// Downloads and places `archive`, `version`'s, and restarts, or says why it couldn't. What it downloaded goes
-    /// either way, and what an update cut short left goes as the next hub starts.
+    /// What it downloaded goes either way, and what an update cut short left goes as the next hub starts.
     async fn update(self: Arc<Self>, source: Source, version: String, archive: HubArchive) {
         let downloads = self.updates.service_builds.join(SERVICE_UPDATE_DIR);
         let placed = tokio::task::spawn_blocking(move || {

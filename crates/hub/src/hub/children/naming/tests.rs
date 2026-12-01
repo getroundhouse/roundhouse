@@ -3,12 +3,10 @@ use protocol::model::{Branch, BranchName, Branches, ChildWorktree, Head, WorkNam
 
 use super::{Had, NotKnown, Try, child_path, new_branches, places_of_its};
 
-/// The workspace `alder`, on `branch`.
 fn alder(branch: &str) -> Workspace {
     Workspace { name: "alder".into(), branch: branch.into(), ..fixtures::workspace("w") }
 }
 
-/// Branches whose worktree is on the first of `names` and has had them all.
 fn has_had(names: &[&str]) -> Branches {
     let had = |name: &&str| Branch { name: BranchName::from(*name), tip: "abc".into(), upstream: None };
     Branches { head: Head::Branch { name: BranchName::from(names[0]) }, had: names.iter().map(had).collect() }
@@ -43,9 +41,7 @@ fn a_new_branch_goes_in_the_workspace_s_folder_and_a_taken_name_s_next_has_a_num
     );
 }
 
-/// A workspace made before its branches went in a folder, beside whose branch `alder` git can't have `alder/…`, names
-/// its branches beside it, while it has that branch or has had it. Its worktrees go in the same folder either way.
-/// Where its record is on another branch, and what its worktree has had isn't known, which can't be told.
+/// Also while it has had that branch, and where what its worktree has had isn't known, which can't be told.
 #[test]
 fn an_old_workspace_names_its_branches_beside_it() {
     let name = WorkName::try_from("try".to_string()).unwrap();
@@ -59,8 +55,6 @@ fn an_old_workspace_names_its_branches_beside_it() {
     assert_eq!(not_known, Err(NotKnown));
 }
 
-/// Each way a branch that exists is one of the workspace's, and its directory is one name, so it can't be inside
-/// another worktree's.
 #[test]
 fn a_branch_that_exists_is_the_workspace_s_by_its_folder_or_by_a_worktree_having_had_it() {
     let workspace = alder("renamed");
@@ -82,8 +76,6 @@ fn a_branch_that_exists_is_the_workspace_s_by_its_folder_or_by_a_worktree_having
     assert_eq!(place("alder--x"), None, "beside it is only an older workspace's, and may be another workspace's");
 }
 
-/// What isn't known of a worktree's branches is never taken for none: a branch that's the workspace's by what's known
-/// is still its, and one that isn't can't be told to be nobody's.
 #[test]
 fn a_branch_is_the_workspace_s_only_by_what_s_known_and_otherwise_cant_be_told() {
     let workspace = alder("renamed");

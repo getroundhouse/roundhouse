@@ -3,9 +3,8 @@ use protocol::event::EventBody;
 use protocol::model::{Seq, SessionId};
 use rusqlite::{Connection, params};
 
-/// Notes what the event recorded at `seq` does to the prompts the agent has yet to take, as part of the transaction
-/// that records it, and returns them if it changed them. A prompt waits until a `PromptTaken` or `PromptDropped` names
-/// it.
+/// In the transaction that records it, and returns them if it changed them. A prompt waits until a `PromptTaken` or
+/// `PromptDropped` names it.
 pub(in super::super) fn note_prompts(
     conn: &Connection,
     id: &SessionId,
@@ -35,7 +34,7 @@ pub(in super::super) fn note_prompts(
 }
 
 impl Store {
-    /// Every session with prompts its agent has yet to take, and those prompts, oldest first.
+    /// Oldest first.
     pub fn untaken_prompts(&self) -> Result<Vec<(SessionId, Vec<Seq>)>, StoreError> {
         let conn = lock(&self.reader);
         columns! {

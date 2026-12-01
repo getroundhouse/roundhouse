@@ -1,6 +1,3 @@
-//! Chats put on accounts automatically: on the one with usage to spare, and, with none to spare, stopped until the
-//! person puts the chat on one.
-
 use protocol::client::accounts::{AccountSetAutomatic, AccountSetReserve};
 use protocol::model::{AccountId, AgentKind, LimitWindow, Reserve, UsageLimit};
 
@@ -39,8 +36,7 @@ async fn a_new_chat_goes_on_the_account_with_usage_to_spare_and_with_none_stops_
     assert!(!chats.record(&stopped).placed_automatically, "the person chose it");
 }
 
-/// Automatic decides by what's been heard of each account's limits, which the hub keeps in memory: one whose week is
-/// used up has none to spare, and one whose limits nobody has heard has all of its week, as a new one has.
+/// One whose limits nobody has heard has all of its week, as a new one has.
 #[tokio::test]
 async fn a_new_chat_goes_on_an_account_by_what_was_heard_of_its_limits() {
     let dir = tempfile::tempdir().unwrap();

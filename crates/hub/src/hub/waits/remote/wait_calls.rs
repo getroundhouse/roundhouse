@@ -88,9 +88,8 @@ impl Hub {
         self.announce_remote_changes(changed).await;
     }
 
-    /// Records on the workspace's waits that what they watch in `repository`, or in any repository, couldn't be read,
-    /// as `error` says, of `affected`, or of every pull request when that's empty. One that may work later leaves them
-    /// waiting, and one that says they're gone ends them.
+    /// Of every pull request when `affected` is empty. An error that may pass leaves them waiting, and one that says
+    /// they're gone ends them.
     pub(in crate::hub) async fn remote_waits_failed(
         self: &Arc<Self>,
         id: &WorkspaceId,
@@ -128,8 +127,6 @@ impl Hub {
         self.announce_remote_changes(changed).await;
     }
 
-    /// Tells clients of each of `waits` that ended, since its chat's record shows only open waits, and wakes its agent.
-    /// What a wait that goes on last read isn't on its chat's record, and the observation's change told clients of it.
     async fn announce_remote_changes(self: &Arc<Self>, waits: Vec<Wait>) {
         let mut announced = HashSet::new();
         let mut woken = HashSet::new();

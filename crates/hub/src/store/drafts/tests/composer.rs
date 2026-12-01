@@ -1,5 +1,3 @@
-//! A chat's composer draft: kept, replaced and cleared, on a session that's there.
-
 use protocol::model::{Draft, DraftToKeep};
 
 use super::id;

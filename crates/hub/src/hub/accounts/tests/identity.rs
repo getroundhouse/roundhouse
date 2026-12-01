@@ -1,5 +1,3 @@
-//! Who an agent's account is, which the hub keeps as an observation.
-
 use protocol::model::{AccountId, AccountIdentity, AgentAccount, Observation, Observed};
 use rusqlite::Connection;
 
@@ -10,7 +8,6 @@ use crate::store::BEFORE_ACCOUNT_IDENTITY_OBSERVED;
 use crate::store::columns::OneValue;
 use crate::store::older::store_from_before;
 
-/// The account a worker says the machine's login is, as Ada's on the Max plan.
 pub(crate) fn ada(plan: &str) -> AgentAccount {
     AgentAccount {
         id: Some("claude-ada".into()),
@@ -22,7 +19,6 @@ pub(crate) fn ada(plan: &str) -> AgentAccount {
     }
 }
 
-/// Who `ada` says the account is.
 fn ada_is(plan: &str) -> AccountIdentity {
     AccountIdentity {
         model_provider: Some("Anthropic".into()),
@@ -32,7 +28,6 @@ fn ada_is(plan: &str) -> AccountIdentity {
     }
 }
 
-/// What `hub` lists of who `account` is, and its record.
 async fn listed(hub: &Hub, account: &str) -> (Option<Observed<AccountIdentity>>, Option<protocol::model::Account>) {
     let records = hub.records_list().await.unwrap();
     let observed = records.observations.into_iter().find_map(|observation| {
@@ -42,7 +37,6 @@ async fn listed(hub: &Hub, account: &str) -> (Option<Observed<AccountIdentity>>,
     (observed, records.accounts.into_iter().find(|record| record.id.as_str() == account))
 }
 
-/// A hub that starts again has who an account is as of the worker's read.
 #[tokio::test]
 async fn who_an_account_is_is_kept_across_a_restart_as_of_its_read() {
     let dir = tempfile::tempdir().unwrap();
@@ -58,8 +52,8 @@ async fn who_an_account_is_is_kept_across_a_restart_as_of_its_read() {
     assert!(record.is_some());
 }
 
-/// A launch whose account's record is as it was, but who the account is couldn't be kept, as where the database gives
-/// no revision, fails, so the session doesn't take it as filed, and who the account is stays as it was.
+/// Who the account is can't be kept, as where the database gives no revision, so the session doesn't take the launch
+/// as filed.
 #[tokio::test]
 async fn a_launch_whose_account_the_hub_couldnt_keep_fails() {
     let dir = tempfile::tempdir().unwrap();
@@ -75,8 +69,6 @@ async fn a_launch_whose_account_the_hub_couldnt_keep_fails() {
     assert_eq!(observed, Some(Observed::AsOf { value: ada_is("Max"), as_of_ms: 1_000 }));
 }
 
-/// A database from before who an account is left it opens with the columns gone and the record as it was but for
-/// them, and who the account is not known, as nothing is carried out of the database, until a worker next says.
 #[tokio::test]
 async fn an_account_from_before_opens_with_who_it_is_not_known() {
     let dir = tempfile::tempdir().unwrap();
@@ -103,8 +95,6 @@ async fn an_account_from_before_opens_with_who_it_is_not_known() {
     assert_eq!(record.name.as_deref(), Some("Work"));
 }
 
-/// Who an account is and what's left of its limits go with the account: a hub that starts on a database without the
-/// account keeps neither.
 #[tokio::test]
 async fn what_s_observed_of_an_account_is_forgotten_with_it() {
     let dir = tempfile::tempdir().unwrap();

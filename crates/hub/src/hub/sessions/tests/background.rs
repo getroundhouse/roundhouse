@@ -1,7 +1,3 @@
-//! What a chat's record says of its agent's work in the background, on a hub whose workspaces have stand-ins for their
-//! workers, whose agents say what a test has them say. Turning the CLI's lines into those lists is its adapter's, as
-//! `agents`' `claude::normalize::tasks::tests` say, and the daemon's `e2e/background.rs` has a real one do it.
-
 use protocol::event::{AgentTask, EventBody, TaskKind};
 use protocol::model::{SessionId, SessionStatus, ToolUseId};
 use protocol::prompt::Prompt;
@@ -9,7 +5,6 @@ use protocol::prompt::Prompt;
 use crate::hub::Hub;
 use crate::hub::stand_in_workers::{a_chat, a_turn, hub_with_stand_in_workers, the_agent_says};
 
-/// A task of the kind `kind`, named `id`, and the call that started it, once the agent has said.
 fn task(id: &str, kind: TaskKind, call: Option<&str>) -> AgentTask {
     AgentTask { call: call.map(ToolUseId::from), ..AgentTask::new(id, kind) }
 }
@@ -18,7 +13,6 @@ fn listed(tasks: Vec<AgentTask>) -> EventBody {
     EventBody::AgentTasks { tasks, stopped: Vec::new() }
 }
 
-/// Each task the record of `chat` lists, by its ID, its kind and the call that started it, and the chat's status.
 async fn recorded(hub: &Hub, chat: &SessionId) -> (Vec<(String, TaskKind, Option<String>)>, SessionStatus) {
     let session = hub.session_get(chat.clone()).await.unwrap();
     let tasks = session.background_tasks.into_iter();
@@ -26,9 +20,7 @@ async fn recorded(hub: &Hub, chat: &SessionId) -> (Vec<(String, TaskKind, Option
     (each, session.status)
 }
 
-/// The agent says what a task is, such as that a monitor's call started it, or which call started a subagent, only a
-/// line after it first lists it, so it lists the same tasks again. The record takes each list whole, so what a client
-/// shows of each, and opens from its line, is what the agent said last, though nothing but that changed.
+/// The agent says what a task is only a line after it first lists it, so it lists the same tasks again.
 #[tokio::test]
 async fn the_record_takes_each_list_whole_though_only_what_a_task_is_has_changed() {
     let dir = tempfile::tempdir().unwrap();

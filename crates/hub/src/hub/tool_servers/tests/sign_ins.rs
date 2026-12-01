@@ -124,7 +124,6 @@ async fn a_server_with_no_sign_in_or_no_way_roundhouse_could_says_so_and_waits_f
     }
 }
 
-/// Once it answers again, the same start is answered as it's found then.
 #[tokio::test]
 async fn a_server_that_cant_be_asked_now_may_be_asked_again() {
     let dir = tempfile::tempdir().unwrap();

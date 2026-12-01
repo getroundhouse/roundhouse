@@ -6,17 +6,15 @@ use protocol::model::GithubToken;
 
 use super::running::run_gh;
 
-/// What `gh` is asked: the token it uses for github.com's login it uses, and not to renew one it renews by itself, as it
-/// would if its time is up, which rotates what renews it, and forgets the login when GitHub refuses that, so reading it
+/// `--no-refresh`, since renewing rotates what renews it and forgets the login when GitHub refuses that, so reading it
 /// changes nothing of the person's `gh`.
 const ASKED: [&str; 5] = ["auth", "token", "--hostname", "github.com", "--no-refresh"];
 
-/// [`ASKED`] without `--no-refresh`, for a `gh` older than the one that has it, which has nothing to renew, and to have
-/// `gh` renew a token whose time is up, as any run of `gh` the person makes would.
+/// For a `gh` older than the one that has `--no-refresh`, and to have `gh` renew a token whose time is up, as any run
+/// of `gh` the person makes would.
 const RENEWING: [&str; 4] = ["auth", "token", "--hostname", "github.com"];
 
-/// The token `gh` uses for github.com, asked within `within`, or `None` when it didn't print one, as when it failed or
-/// ran out of time. With `renewing`, `gh` renews a token it renews by itself whose time is up, as it would for the person.
+/// `None` when it didn't print one, as when it failed or ran out of time.
 pub(super) async fn token(within: Duration, given: &Environment, dir: &Path, renewing: bool) -> Option<GithubToken> {
     let until = tokio::time::Instant::now() + within;
     let run = |args: &'static [&'static str]| {

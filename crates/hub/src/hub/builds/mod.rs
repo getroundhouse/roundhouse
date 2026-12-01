@@ -1,6 +1,5 @@
-//! Moving each workspace's worker onto this hub's build. A worker an earlier hub left running can be another build,
-//! as after an update, and this hub carries on with it while anything in its workspace is at work, so an update never
-//! cuts an agent short. Once nothing is, it stops that worker, and the next request for the workspace starts its own.
+//! A worker an earlier hub left running can be another build. It's kept while anything in its workspace is at work, so
+//! an update never cuts an agent short.
 
 #[cfg(test)]
 use super::Hub;

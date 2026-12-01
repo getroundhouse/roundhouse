@@ -16,9 +16,8 @@ use tracing::{Instrument as _, warn};
 /// to ask about.
 pub(super) const MOST_PROMPT_CHARS: usize = 4000;
 
-/// The most images a title is asked from, and the most bytes of them. A few say what the work is about as well as
-/// more would. The CLI shrinks a big one first: a full screenshot, 18 MB, took Haiku about three seconds and
-/// 4,000 tokens, so this keeps a call well inside its timeout.
+/// A few images say what the work is about as well as more would. The CLI shrinks a big one first, so this keeps a
+/// call well inside its timeout.
 pub(super) const MOST_IMAGES: usize = 3;
 pub(super) const MOST_IMAGE_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -45,10 +44,8 @@ impl Hub {
         Ok(renamed)
     }
 
-    /// Titles the workspace again from what its chats have been asked and the images they were sent, and waits for the
-    /// title, so whoever asked hears why there's none. The newest chat's agent is the one asked. Only for a workspace
-    /// that's ready, as every read from a worker is, so asking never starts a worker for one that's archived or still
-    /// being made.
+    /// Waits for the title, so whoever asked hears why there's none. Only for a workspace that's ready, so asking never
+    /// starts a worker for one that's archived or still being made.
     pub(crate) async fn workspace_regenerate_title(self: &Arc<Self>, id: WorkspaceId) -> Result<Workspace, ApiError> {
         let read = id.clone();
         let (workspace, chat, prompts, carried) = self
@@ -80,11 +77,8 @@ impl Hub {
         Ok(retitled.record)
     }
 
-    /// Titles a chat from a prompt just recorded in it, if the chat has no title yet, and its workspace too on the
-    /// same terms, so a workspace takes its first prompt's title. Then asks for a generated title for whichever it
-    /// titled, without waiting. A prompt of only images has no first line, so a chat or workspace with no title stays
-    /// untitled until the generated title comes, or if none does, until a prompt with words. A failure is only logged,
-    /// because the prompt matters more than what it's called.
+    /// Doesn't wait for the generated title. A failure is only logged, since the prompt matters more than what it's
+    /// called.
     pub(crate) async fn title_from_prompt(
         self: &Arc<Self>,
         session: &SessionId,
@@ -110,7 +104,6 @@ impl Hub {
         }
     }
 
-    /// Gives the chat and its workspace the prompt's first line wherever they have no title, and says so.
     pub(super) async fn title_from_first_line(
         &self,
         session: &SessionId,
@@ -139,7 +132,6 @@ impl Hub {
         Ok(titled)
     }
 
-    /// Which of the chat and its workspace have no title, for a prompt with no first line to give them.
     pub(super) async fn untitled(&self, session: &SessionId, workspace: &WorkspaceId) -> Result<Titled, ApiError> {
         let (session, workspace) = (session.clone(), workspace.clone());
         self.blocking(move |store| {
@@ -155,8 +147,7 @@ impl Hub {
         .await
     }
 
-    /// Puts a generated title wherever the prompt's first line still is, or where there's still none, so one typed
-    /// meanwhile stays. A failure is only logged, and leaves the first line.
+    /// Only where the prompt's first line still is, or there's still none, so a title typed meanwhile stays.
     pub(super) async fn generate_title(
         self: Arc<Self>,
         workspace: WorkspaceId,
@@ -209,9 +200,8 @@ impl Hub {
         }
     }
 
-    /// Asks the workspace's worker, under the login a launch of the chat it's for would get, as it's `on` a login, as
-    /// [`Hub::login_for`] says, and keeps the answer only as a [`Title`], since a model can answer anything. A title
-    /// call puts the chat on no login, which only its launches, and what its worker says of them, do.
+    /// The answer is kept only as a [`Title`], since a model can answer anything. A title call puts the chat on no
+    /// login, which only its launches do.
     pub(super) async fn title_for(
         self: &Arc<Self>,
         workspace: &WorkspaceId,
@@ -226,8 +216,7 @@ impl Hub {
         Title::from_first_line(&title).ok_or_else(|| ApiError::new(ErrorCode::Worker, "the worker gave an empty title"))
     }
 
-    /// The bytes of each image, as the hub keeps them. One it no longer has, or can't read, is left out, since a
-    /// title from the words alone is better than none.
+    /// One the hub no longer has, or can't read, is left out, since a title from the words alone is better than none.
     pub(super) async fn read_images(&self, chosen: Vec<(SessionId, Attachment)>) -> Vec<NewAttachment> {
         let mut images = Vec::with_capacity(chosen.len());
         for (session, attachment) in chosen {
@@ -249,9 +238,7 @@ impl Hub {
     }
 }
 
-/// Which of the images that prompts carried, oldest first, a title is asked from: the first ones, as many as
-/// [`MOST_IMAGES`] and [`MOST_IMAGE_BYTES`] allow, passing over one too big for the bytes left. So the first prompt's,
-/// which set the task, go first.
+/// Oldest first, passing over one too big for the bytes left, so the first prompt's, which set the task, go first.
 pub(super) fn chosen_images(
     carried: impl IntoIterator<Item = (SessionId, Attachment)>,
 ) -> Vec<(SessionId, Attachment)> {
@@ -266,11 +253,8 @@ pub(super) fn chosen_images(
     carried.into_iter().filter(fits).take(MOST_IMAGES).collect()
 }
 
-/// What a model is asked to title a workspace's work from: what the person asked its chats, oldest first and
-/// numbered, under [`WORK_SO_FAR`], leaving out what the hub wrote for them, such as the answer to a proposal. `None`
-/// if nothing was typed in any of them. When they'd come to more than [`MOST_PROMPT_CHARS`],
-/// it's the first, which set the task, and the newest that fit, which say where it went, with a line of its own for
-/// the gap.
+/// Leaves out what the hub wrote for the person, such as the answer to a proposal. `None` if nothing was typed. Past
+/// [`MOST_PROMPT_CHARS`], it's the first prompt, which set the task, and the newest that fit, which say where it went.
 pub(super) fn work_so_far(prompts: &[PromptLine]) -> Option<String> {
     let theirs = prompts.iter().filter(|line| line.author().is_person());
     let typed: Vec<&str> = theirs.map(PromptLine::text).filter(|text| !text.is_empty()).collect();
@@ -294,11 +278,8 @@ pub(super) fn work_so_far(prompts: &[PromptLine]) -> Option<String> {
     Some(asked)
 }
 
-/// What a prompt titled from its first line, so its generated title goes to the same places, and whose agent to ask,
-/// under which account.
 pub(super) struct Titled {
     pub(super) agent: AgentKind,
-    /// Which login the chat is on.
     pub(super) on: SessionLogin,
     pub(super) session: Option<SessionId>,
     pub(super) workspace: Option<WorkspaceId>,

@@ -5,7 +5,6 @@ use protocol::model::{BranchName, ChildStatus, ChildWorktree};
 use crate::store::tests::{idle_session, store_with_session};
 use crate::store::{Made, Record, current_rev, lock};
 
-/// One of `w`'s, made by `s`'s agent, as the hub records it before asking for it.
 fn child(id: &str, path: &str) -> ChildWorktree {
     ChildWorktree {
         path: path.into(),
@@ -16,8 +15,6 @@ fn child(id: &str, path: &str) -> ChildWorktree {
     }
 }
 
-/// So a hub that hears the ask again, as each new hub does, makes the worktree once, and two worktrees there never
-/// share a path, though one removed keeps its record beside the next made there.
 #[test]
 fn an_ask_makes_one_record_and_a_path_is_one_worktree_s_until_it_s_removed() {
     let dir = tempfile::tempdir().unwrap();
@@ -51,8 +48,7 @@ fn an_ask_makes_one_record_and_a_path_is_one_worktree_s_until_it_s_removed() {
     assert_eq!(["a", "b", "d", "e"].map(is_there), [true, false, true, true], "those removed too");
 }
 
-/// One discarded moves the revision, as a removed record does, so a client following the records hears it's gone.
-/// One removed while it was being made stays removed when its worker answers.
+/// Also that one removed while it was being made stays removed when its worker answers.
 #[test]
 fn a_record_made_ready_is_there_and_one_discarded_frees_its_path() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,6 +1,3 @@
-//! A workspace whose worker the hub can't reach, because an earlier hub left it and it hasn't dialed this one, or because
-//! its connection to this one dropped: waited for, not replaced, and taken up when it dials.
-
 use super::super::Hub;
 use super::super::observations::Keeper;
 use super::LeftAtWork;
@@ -25,13 +22,9 @@ pub(in super::super) fn not_connected() -> ApiError {
 }
 
 impl Hub {
-    /// Waits for the worker of a disconnected workspace to dial this hub, for as long as it takes, and then carries on
-    /// with it as [`Hub::carry_on`] does one that dialed within `before_serving`. It stops once the worker is carried on
-    /// with, or its provider says it's gone, as for one that never came, or the hub stops. Nothing here ends the worker
-    /// because it's quiet, so it isn't replaced meanwhile, as [`Hub::ensure_worker`] says. Each look waits
-    /// `before_serving` for the dial, which only paces how often the hub's stopping is noticed: how often the provider is
-    /// asked is the workspace's [`Disconnected`](super::Disconnected) entry's to say. A worker that dials and drops
-    /// again as it's taken up is waited for again.
+    /// Nothing here ends the worker because it's quiet, so it isn't replaced meanwhile. Each look waits
+    /// `before_serving` for the dial, which only paces how often the hub's stopping is noticed. A worker that dials and
+    /// drops again as it's taken up is waited for again.
     pub(super) async fn wait_for_worker(self: Arc<Self>, workspace_id: WorkspaceId) {
         loop {
             if self.shutting_down.load(Ordering::SeqCst) {
@@ -59,10 +52,8 @@ impl Hub {
         self.disconnected.clear(&workspace_id);
     }
 
-    /// Says that a dialed worker's connection ended with no goodbye, before anything else sees it ended, if the link is
-    /// still its workspace's. Whether the workspace is newly disconnected by it, or `None` if the link has been replaced,
-    /// which has nothing to do with it. One that was disconnected already, since its worker was being taken up, is told
-    /// that it dropped again, so that isn't the end of waiting for it.
+    /// Before anything else sees the connection ended. `None` if the link has been replaced. One that was disconnected
+    /// already, as its worker was being taken up, is told that it dropped again, so waiting for it doesn't end.
     pub(crate) fn begin_disconnect(
         &self,
         workspace_id: &WorkspaceId,
@@ -82,13 +73,8 @@ impl Hub {
         Some(newly)
     }
 
-    /// Called when a dialed worker's connection ends with no goodbye, once [`Hub::begin_disconnect`] has said so. The
-    /// worker may be running yet, with its agents, so it isn't ended, and its sessions aren't told their agents are
-    /// lost. The workspace is disconnected until the worker dials again, as for one an earlier hub left, which is then
-    /// carried on with, or its provider says it's gone. What was bound to the connection goes, and the next one gives
-    /// it back. `newly` is whether this disconnected the workspace, which then has a wait started for its worker.
-    ///
-    /// Boxed, since waiting opens a link, whose reading may end in a worker disconnected again.
+    /// The worker may be running yet, with its agents, so it isn't ended, and its sessions aren't told their agents
+    /// are lost. Boxed, since waiting opens a link, whose reading may end in a worker disconnected again.
     pub(crate) fn worker_disconnected<'a>(
         self: &'a Arc<Self>,
         workspace_id: &'a WorkspaceId,
@@ -140,10 +126,8 @@ impl Hub {
         }
     }
 
-    /// Refuses a request for a worker while the workspace's is disconnected, since starting one would end it, and it may
-    /// be at work. First waits for its provider to say whether it's gone, within what a starting hub gives one, since a
-    /// worker that's gone is replaced, as it was before a lost connection was waited for, and a request mustn't fail
-    /// only because that hasn't been asked yet.
+    /// Starting a worker would end the disconnected one, which may be at work. First waits for its provider to say
+    /// whether it's gone, within what a starting hub gives one, so a request doesn't fail only because it wasn't asked.
     pub(in super::super) async fn refuse_while_disconnected(&self, workspace_id: &WorkspaceId) -> Result<(), ApiError> {
         if !self.disconnected.contains(workspace_id) {
             return Ok(());
@@ -152,19 +136,15 @@ impl Hub {
         if self.disconnected.contains(workspace_id) { Err(not_connected()) } else { Ok(()) }
     }
 
-    /// Whether the workspace's worker is one the hub can't reach.
     pub(crate) fn is_disconnected(&self, workspace_id: &WorkspaceId) -> bool {
         self.disconnected.contains(workspace_id)
     }
 
-    /// Returns once the workspace's worker can be reached, which is at once if it can be, for what's to be sent to its
-    /// agent.
     pub(crate) async fn wait_until_connected(&self, workspace_id: &WorkspaceId) {
         self.disconnected.until_connected(workspace_id).await;
     }
 
-    /// Tells each live session of the workspace whose agent was on a connection that dropped that it's lost, as it's told
-    /// when a worker is found gone as the hub runs. Which sessions did record it, so none is interrupted a second time.
+    /// Returns which sessions recorded it, so none is interrupted a second time.
     pub(in super::super) async fn tell_agents_lost(&self, workspace_id: &WorkspaceId) -> HashSet<SessionId> {
         let links = self.disconnected.dropped_links(workspace_id);
         let sessions: Vec<_> = self
@@ -186,9 +166,8 @@ impl Hub {
         told
     }
 
-    /// Interrupts the session `id`, whose agent isn't on the worker, with `untaken` the prompts its agent hadn't taken.
-    /// Written to the store as the hub starts, when no session is live, and through the session once it is, as for a
-    /// worker that dials late, since a client following the session makes it.
+    /// Through the store as the hub starts, when no session is live, and through the session once a client following it
+    /// has made it live.
     pub(super) async fn interrupt_session(&self, id: SessionId, untaken: Vec<Seq>) {
         let live = self.sessions.lock().live.get(&id).cloned();
         let Some(live) = live else {
@@ -205,8 +184,8 @@ impl Hub {
         live.interrupted_with_no_agent(waiting, reason).await;
     }
 
-    /// Ends the worker of each workspace that was waited for, as the hub stops for good, since a stop says nothing
-    /// carries on with them. The hub has no connection to them, so its providers end them.
+    /// As the hub stops for good, since nothing carries on with them. The hub has no connection to them, so their
+    /// providers end them.
     pub(in super::super) async fn end_disconnected_workers(&self) {
         let waiting = self.disconnected.ids();
         for workspace_id in waiting {

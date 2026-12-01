@@ -1,5 +1,3 @@
-//! What's typed in answer to a chat's question, and in a comment on a workspace's diff.
-
 use protocol::event::EventBody;
 use protocol::model::{AnswerSoFar, CommentDraft, DecisionDraft, DiffSide, SoFar, WorkspaceId};
 
@@ -7,7 +5,6 @@ use super::id;
 use crate::store::tests::{open_in, store_with_session};
 use crate::store::{StoreError, cancelled_approval};
 
-/// Answers to the request `q`'s two questions, with `typed` for the first, being written.
 fn answer(typed: &str) -> DecisionDraft {
     let so_far = AnswerSoFar { picked: vec![1], typed: typed.to_string(), other: true };
     DecisionDraft { approval_id: "q".into(), so_far: SoFar::Answers { answers: vec![so_far, AnswerSoFar::default()] } }

@@ -6,11 +6,8 @@ use super::renewing::Renewing;
 use super::saves::Saves;
 use super::waiting::Waiting;
 
-/// Signing in to tool servers, renewing that, checking them and saving them, in the hub's memory.
 pub(in super::super) struct ToolSignIns {
-    /// What the hub asks tool servers and their authorization servers as.
     pub(super) client: ToolSignIn,
-    /// Those that aren't finished.
     pub(super) waiting: Waiting,
     pub(super) renewing: Renewing,
     pub(super) in_doubt: InDoubt,

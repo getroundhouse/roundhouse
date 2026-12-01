@@ -1,5 +1,3 @@
-//! The rules of the request itself: what it refuses, what it does sent again, and its order.
-
 use protocol::client::admin::HubStatus;
 use protocol::client::listed::Listed;
 use protocol::client::subscriptions::{Follow, LogFrom, Refused, Subscribe, Subscribed};
@@ -13,8 +11,7 @@ use crate::hub::tests::flushed;
 use crate::server::tests::Connection;
 use crate::session::Item;
 
-/// A start sent again changes nothing and sends nothing again, one under an ID that follows something else is refused
-/// alone, and one whose ID a stop in the same request lets go of is made.
+/// Also that one whose ID a stop in the same request lets go of is made.
 #[tokio::test]
 async fn a_start_sent_again_changes_nothing_and_one_under_a_taken_id_is_refused_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -53,8 +50,7 @@ async fn a_start_sent_again_changes_nothing_and_one_under_a_taken_id_is_refused_
     assert!(given.hub.followed(&Followed::Workspace("w".into())));
 }
 
-/// What the hub doesn't know, or doesn't have, is refused for that start alone, and the rest are made. So is an issue
-/// or a pull request past the most one connection may follow.
+/// So is an issue or a pull request past the most one connection may follow.
 #[tokio::test]
 async fn what_the_hub_doesnt_know_or_have_is_refused_and_the_rest_are_made() {
     use protocol::client::github::MOST_REFERENCES_SHOWN;
@@ -100,8 +96,6 @@ async fn what_the_hub_doesnt_know_or_have_is_refused_and_the_rest_are_made() {
     assert!(given.hub.followed(&Followed::Terminal("t".into())));
 }
 
-/// A connection's `Subscribe` requests are taken in the order they were sent, so a stop sent straight after its start,
-/// before the start's reply, leaves nothing followed.
 #[tokio::test]
 async fn a_stop_sent_straight_after_its_start_leaves_nothing_followed() {
     let dir = tempfile::tempdir().unwrap();
@@ -119,8 +113,7 @@ async fn a_stop_sent_straight_after_its_start_leaves_nothing_followed() {
     }
 }
 
-/// A `Subscribe` whose start waits for its list holds back only the connection's next `Subscribe`, so another kind of
-/// request sent after it is answered meanwhile. A workspace's list still goes before the reply.
+/// A workspace's list still goes before the reply.
 #[tokio::test]
 async fn a_subscribe_whose_start_waits_holds_back_no_other_kind_of_request() {
     let dir = tempfile::tempdir().unwrap();
@@ -143,7 +136,6 @@ async fn a_subscribe_whose_start_waits_holds_back_no_other_kind_of_request() {
     assert!(one.sent.iter().any(listed), "the list goes before the reply: {:?}", one.sent);
 }
 
-/// A session followed from a `seq`, or from the agent's own place, is sent only its events from there.
 /// A subagent's event comes before the agent's last, so the agent's places aren't its `seq`s.
 #[tokio::test]
 async fn a_session_followed_from_where_a_client_got_to_is_sent_its_events_from_there() {

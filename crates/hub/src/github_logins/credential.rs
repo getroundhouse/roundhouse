@@ -1,6 +1,4 @@
-//! What every worker gives the processes it starts for github.com, worked out from the default GitHub account in one
-//! place, under the logins' lock, and kept as it changes for each worker's link and the check of reach to follow, and
-//! recorded without its token on the hub's settings, for every client to show.
+//! Worked out from the default GitHub account in one place, under the logins' lock.
 //! `docs/decisions/git-credential-set-by-hub.md` says why the hub sets it, and `docs/principles/outside-systems.md`
 //! why a default that can't be used blocks.
 
@@ -19,27 +17,23 @@ use crate::hub::{GithubProfile, GithubUsername as Username};
 use crate::login_files::{Locked, Stored};
 use crate::store::StoreError;
 
-/// Who git says it is as it gives GitHub an installation's token, as GitHub's docs give.
+/// As GitHub's docs give.
 const INSTALLATION_USERNAME: &str = "x-access-token";
 
 impl GithubLogins {
-    /// What workers are to give their processes for github.com, from now on, as it changes, with who GitHub knows the
-    /// default as, as [`DefaultCredential`] says. It changes under the logins' lock, as each change to the logins is
-    /// made, so it changes in the order they were made. Each worker's link follows it on a task of its own, so nothing
-    /// is sent to a worker under the lock, and no change to the logins waits on a worker. *Unconfirmed:* a `watch`.
+    /// It changes under the logins' lock, in the order the changes were made. Each worker's link follows it on a task
+    /// of its own, so no change to the logins waits on a worker. *Unconfirmed:* a `watch`.
     pub(crate) fn git_credential(&self) -> watch::Receiver<DefaultCredential> {
         self.credential.subscribe()
     }
 
-    /// The hub's settings each time what workers are sent was recorded anew on them, for the hub to tell every client
-    /// of, from now on. Only the newest is kept, which is all a client takes, as a copy no newer than its own is
-    /// dropped. `None` until it's first recorded after this is called.
+    /// Only the newest is kept, which is all a client takes. `None` until it's first recorded after this is called.
     pub(crate) fn recorded_settings(&self) -> watch::Receiver<Option<HubSettings>> {
         self.recorded.subscribe()
     }
 
-    /// Runs `change` under the logins' lock, then, still under it, works out what workers are to be sent at `now_ms`,
-    /// whether `change` worked or not, since one that failed part way can have changed something.
+    /// Works out what workers are sent whether `change` worked or not, since one that failed part way can have changed
+    /// something.
     pub(super) fn changing<T>(
         &self,
         now_ms: i64,
@@ -51,9 +45,8 @@ impl GithubLogins {
         changed
     }
 
-    /// Every connected account whose login can be used at `now_ms`, by its ID, with its token: the default's first,
-    /// then the others oldest first. So the hub can read what any of them can see, as it does to link a project to its
-    /// repository. One whose login can't be used now is left out, as GitHub would refuse it.
+    /// The default's first, then the others oldest first. One whose login can't be used now is left out, as GitHub
+    /// would refuse it.
     pub(crate) fn readers(&self, now_ms: i64) -> Result<Vec<(GithubAccountId, GithubToken)>, ApiError> {
         let files = self.files.lock();
         let default = self.store.hub_settings()?.github.and_then(|github| github.account);
@@ -68,9 +61,7 @@ impl GithubLogins {
         Ok(readers)
     }
 
-    /// The token the hub holds for `account`, a token's, a sign-in's or an installation's, or why it can't be used at
-    /// `now_ms`. An installation's record doesn't say when its token ends, as
-    /// [`HeldGithubLogin::ends_at_ms`](protocol::model::HeldGithubLogin::ends_at_ms) says, so its file does.
+    /// An installation's record doesn't say when its token ends, so its file does.
     pub(super) fn token_of(
         &self,
         files: &Locked<'_, GithubLogin>,
@@ -101,8 +92,7 @@ impl GithubLogins {
         })
     }
 
-    /// Why `account`, a sign-in whose token has ended, can't be used at `now_ms`: it's being renewed while what renews
-    /// it still can, and otherwise only signing in again gives it a login that works.
+    /// Being renewed while what renews it still can, and otherwise only signing in again gives it a login that works.
     fn ended_sign_in(
         &self,
         files: &Locked<'_, GithubLogin>,
@@ -117,8 +107,6 @@ impl GithubLogins {
         Ok(if renewable { Unusable::Renewing } else { Unusable::SignInAgain })
     }
 
-    /// Has workers sent what they're to give their processes at `now_ms`, and records it, without its token, on the
-    /// hub's settings, each if that has changed.
     pub(super) fn publish(&self, files: &Locked<'_, GithubLogin>, now_ms: i64) {
         let credential = self.worked_out(files, now_ms);
         if let Some(sent) = credential.recorded() {
@@ -139,9 +127,7 @@ impl GithubLogins {
         });
     }
 
-    /// Records `sent` on the hub's settings, and has them told of as [`GithubLogins::recorded_settings`] says, when
-    /// that changed them. One that can't be recorded leaves the last, until the next change, or the next check within a
-    /// minute, records it, and workers are sent it all the same.
+    /// One that can't be recorded leaves the last until the next change or check, and workers are sent it all the same.
     fn record_sent(&self, sent: &SentCredential) {
         match self.store.record_github_sent(sent) {
             Ok(Some(settings)) => {
@@ -158,15 +144,9 @@ impl GithubLogins {
         }
     }
 
-    /// What workers are to give their processes for github.com at `now_ms`, with who GitHub knows the default as, as
-    /// [`DefaultCredential`] says: a block saying to connect an account while there's no default, the default's username and
-    /// token while its login can be used, with its commit identity, an installation's bot, or as GitHub's profile of a
-    /// token's or a sign-in's user says, or the address GitHub gives the user while the hub doesn't know what it says,
-    /// and otherwise a block that says what to do, and why, never the machine's own in its place. So is a default the
-    /// hub can't read, and an installation whose app's record it can't read. *Unconfirmed:* blocking for what the hub
-    /// can't read. A default whose login can be used, but whose username the hub doesn't know yet, as on the first
-    /// start after the hub stopped keeping usernames in its database, is [`DefaultCredential::Unnamed`] until the hub
-    /// has asked GitHub, which it does as it starts.
+    /// Never the machine's own in place of a block. So is a default the hub can't read, and an installation whose app's
+    /// record it can't read. *Unconfirmed:* blocking for what the hub can't read. A default whose username the hub
+    /// doesn't know yet is [`DefaultCredential::Unnamed`] until the hub has asked GitHub, which it does as it starts.
     fn worked_out(&self, files: &Locked<'_, GithubLogin>, now_ms: i64) -> DefaultCredential {
         let unread = |e: &dyn std::fmt::Display| {
             reason(
@@ -234,9 +214,7 @@ impl GithubLogins {
         DefaultCredential::Account { account: account.id, credential, username: user.name, installation: None }
     }
 
-    /// Where `installation`, `account`'s, is installed, as a reach says of it, unless the hub has no record of its
-    /// app, as GitHub last said them, or named by their numbers while it hasn't, since they're only words a person
-    /// reads.
+    /// Named by their numbers while the hub hasn't heard GitHub's names, since they're only words a person reads.
     fn installed_app(
         &self,
         account: &GithubAccount,
@@ -249,11 +227,8 @@ impl GithubLogins {
     }
 }
 
-/// What git and `gh` are given for an app's installation, `account`, whose user is the app's `bot`, installed as
-/// `installed` says, and whose login's token is `token`: `x-access-token` as its username, as GitHub's docs give git
-/// for an installation's token, and the bot as the commit identity, so commits, pushes and pull requests all say the
-/// bot. A bot has no profile, so it's its name and the address GitHub links to it. GitHub knows the installation as the
-/// bot.
+/// `x-access-token` as its username, as GitHub's docs give, and the bot as the commit identity, so commits, pushes and
+/// pull requests all say the bot. A bot has no profile, so it's its name and the address GitHub links to it.
 fn installation_credential(
     account: GithubAccountId,
     bot: GithubUser,
@@ -265,11 +240,9 @@ fn installation_credential(
     DefaultCredential::Account { account, credential, username: bot.name, installation: Some(installed) }
 }
 
-/// Who commits are by as `user`, as its `profile` says: the name it goes by, or its username when it has none, or one
-/// git won't commit as, as [`git_commits_as`] says, and the email it shows everyone, or else the address GitHub gives
-/// it, `<number>+<username>@users.noreply.github.com`, which GitHub links to the user whatever it's named later, and
-/// which no one can mail, as the owner decided. Never the primary email a sign-in can read, since GitHub refuses a push
-/// of commits by one the person keeps private when they've asked it to.
+/// The name it goes by, or its username where git won't commit as that, and the email it shows everyone, or else
+/// `<number>+<username>@users.noreply.github.com`, which GitHub links to the user whatever it's named later. Never the
+/// primary email a sign-in can read, since GitHub refuses a push of commits by one the person keeps private.
 fn identity_of(user: &GithubUser, profile: github::GithubProfile) -> GitIdentity {
     let GithubUser { id, name: username } = user;
     GitIdentity {
@@ -278,11 +251,9 @@ fn identity_of(user: &GithubUser, profile: github::GithubProfile) -> GitIdentity
     }
 }
 
-/// Whether git commits as `name` as its `user.name`. Git takes `<`, `>` and line ends out of a name, trims what it
-/// calls crud from both ends, and refuses to commit as one with nothing left, which is one with nothing but crud: each
-/// byte up to a space, and `.`, `,`, `:`, `;`, `<`, `>`, `"`, `\` and `'`, as git 2.31, the oldest the worker uses,
-/// has it. Later gits, such as 2.54, keep `.`, so a name of only dots, which they'd commit as, is the username on
-/// every git.
+/// Git takes `<`, `>` and line ends out of a name, trims crud from both ends, and refuses a name with nothing left.
+/// Crud is each byte up to a space, and `.`, `,`, `:`, `;`, `<`, `>`, `"`, `\` and `'`, as of git 2.31, the oldest the
+/// worker uses. Later gits keep `.`, so a name of only dots is the username on every git.
 fn git_commits_as(name: &str) -> bool {
     name.chars().any(|c| c > ' ' && !".,:;<>\"\\'".contains(c))
 }

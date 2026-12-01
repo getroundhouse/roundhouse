@@ -19,7 +19,6 @@ fn url(url: &str) -> RepoUrl {
     RepoUrl::try_from(url.to_string()).unwrap()
 }
 
-/// `birch` at `tip`, pushed to `remote`'s `birch`, at `pushed`, whose address is `address`, one commit ahead.
 fn birch(tip: &str, upstream: Option<(&str, Option<&str>, &str)>) -> Branch {
     let upstream = upstream.map(|(remote, address, pushed)| Upstream {
         remote: RemoteName::from(remote),
@@ -31,7 +30,6 @@ fn birch(tip: &str, upstream: Option<(&str, Option<&str>, &str)>) -> Branch {
     Branch { name: BranchName::from("birch"), tip: CommitId::from(tip), upstream }
 }
 
-/// A worktree's branches with `birch` checked out, as `branch` says it is.
 fn on(branch: Branch) -> Branches {
     Branches { head: Head::Branch { name: branch.name.clone() }, had: vec![branch] }
 }
@@ -82,8 +80,7 @@ fn a_branch_pushed_to_github_is_asked_after_in_the_repository_its_work_merges_in
     assert_eq!(after_a_rename, Wanted::Heads { on: BranchName::from("birch"), ask: as_renamed }, "by its name now");
 }
 
-/// One linked to none on GitHub, as one elsewhere is, or one pushed elsewhere. One that isn't linked since GitHub
-/// showed the default none of it is unseen, once its branch is pushed, as GitHub said.
+/// Also that one not linked since GitHub showed the default none of it is unseen once its branch is pushed.
 #[test]
 fn a_repository_or_a_remote_elsewhere_than_github_has_none_to_read() {
     let pushed = on(birch("a", Some(("origin", None, "b"))));
@@ -105,8 +102,6 @@ fn a_repository_or_a_remote_elsewhere_than_github_has_none_to_read() {
     assert_eq!(unpushed_unseen, Wanted::Nothing { on: Some(on) }, "pushed nowhere, so nothing to see");
 }
 
-/// One found on a branch other than the one checked out isn't the workspace's now, but none found on no branch, as
-/// where `gh` can't work at all, says nothing of any branch, and nor do branches that aren't known.
 #[test]
 fn only_what_was_found_on_a_branch_can_be_another_branchs() {
     let link = PullRequestLink {
@@ -140,7 +135,6 @@ fn headed(number: u64, state: PrState, head: &str) -> Headed {
     }
 }
 
-/// The address of pull request `number` of `example/project`, as the workspace's record links to it.
 fn known(number: u64) -> String {
     format!("https://github.com/example/project/pull/{number}")
 }
@@ -178,7 +172,6 @@ fn the_worktree_stands_against_its_upstream_once_the_pull_requests_head_is_there
     assert_eq!(counts(local(&CommitId::from("someone-elses"), &branch, 0)), (0, 1, 1), "a commit not fetched");
 }
 
-/// What waits watch of example/project, on `host`.
 fn waited(host: &str, numbers: &[u64]) -> Waited {
     let numbers: Vec<_> = numbers.iter().map(|n| PullRequestNumber::try_from(*n).unwrap()).collect();
     let url = format!("https://{host}/example/project");
@@ -186,8 +179,7 @@ fn waited(host: &str, numbers: &[u64]) -> Waited {
     Waited { repository, selection: PullRequestSelection::try_from(numbers).unwrap() }
 }
 
-/// The workspace's own #7 is read in the ask of the waits that watch it, however its name is written, so the bar and
-/// those waits go by one reading of it, and the waits on #9, and those of a repository elsewhere, go apart.
+/// Also however its name is written, while the waits on #9, and those of a repository elsewhere, go apart.
 #[test]
 fn the_workspaces_own_pull_request_is_read_with_the_waits_that_watch_it() {
     let seven = PullRequestNumber::try_from(7).unwrap();

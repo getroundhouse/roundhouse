@@ -1,5 +1,3 @@
-//! Starting a worker, against the local provider with a script in place of the worker.
-
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 
@@ -23,7 +21,6 @@ use crate::store::tests::store_with_session;
 use crate::timers::Timers;
 use github::{Github, PullRequestState, PullRequests, Script, StandIn};
 
-/// A local provider whose worker is `script`.
 fn provider_running(dir: &Path, script: &str) -> Arc<dyn Provider> {
     let exe = dir.join("worker");
     process::testing::write_program(&exe, format!("#!/bin/sh\n{script}\n")).unwrap();
@@ -39,16 +36,11 @@ fn provider_running(dir: &Path, script: &str) -> Arc<dyn Provider> {
     }))
 }
 
-/// A hub whose store has the workspace `w`, ready at `/w`, and its session `s`, and whose workers `provider` starts.
-/// Its repository's address has been read, so a worker isn't asked for it, which would come between the calls these
-/// tests spell out, in no order of their own.
+/// Its repository's address has been read, so a worker isn't asked for it between the calls these tests spell out.
 fn hub_using(dir: &Path, provider: &Arc<dyn Provider>) -> Arc<Hub> {
     hub_timed(dir, provider, Timers::DEFAULT)
 }
 
-/// A hub as [`hub_using`] makes one, which reads pull requests from GitHub's API at `api`, whose repository is
-/// example/project on github.com, and whose workspace `w` is on `branch`, pushed there, as a stand-in's pull requests
-/// are from.
 fn hub_reading(dir: &Path, provider: &Arc<dyn Provider>, api: String) -> Arc<Hub> {
     let store = Arc::new(store_with_session(dir));
     store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
@@ -74,7 +66,6 @@ fn hub_reading(dir: &Path, provider: &Arc<dyn Provider>, api: String) -> Arc<Hub
     hub
 }
 
-/// The same, with `timers`.
 fn hub_timed(dir: &Path, provider: &Arc<dyn Provider>, timers: Timers) -> Arc<Hub> {
     let store = Arc::new(store_with_session(dir));
     store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
@@ -94,7 +85,6 @@ fn hub_timed(dir: &Path, provider: &Arc<dyn Provider>, timers: Timers) -> Arc<Hu
     ))
 }
 
-/// Writes each frame to a file in `dir` by its name, for a script to send.
 fn frames_in(dir: &Path, frames: &[(&str, WorkerFrame)]) {
     for (name, frame) in frames {
         std::fs::write(dir.join(name), frame::encode(frame).unwrap()).unwrap();
@@ -148,8 +138,6 @@ async fn a_reply_this_hub_cant_read_fails_its_call_rather_than_leaving_it_waitin
     assert_eq!(e.code, ErrorCode::Worker, "{e:?}");
 }
 
-/// A call reads its reply as what its request is answered with, so one of another kind fails it here, rather than in
-/// each caller.
 #[tokio::test]
 async fn a_reply_of_another_kind_than_its_request_is_answered_with_fails_its_call() {
     let link = WorkerLink::answering(|_| Some(Ok(WorkerResponse::Ok)));
@@ -161,7 +149,6 @@ async fn a_reply_of_another_kind_than_its_request_is_answered_with_fails_its_cal
     assert_eq!(cancelled, Ok(()));
 }
 
-/// One that chose a version this hub doesn't speak, which no worker should, since a worker chooses one both speak.
 #[tokio::test]
 async fn a_worker_that_chose_another_version_is_not_used() {
     let dir = tempfile::tempdir().unwrap();
@@ -179,8 +166,7 @@ async fn a_worker_that_chose_another_version_is_not_used() {
     assert_eq!(e.code, ErrorCode::VersionMismatch, "{e:?}");
 }
 
-/// The hub reads it from GitHub, then asks the worker that asked, which is running, how many files are uncommitted,
-/// so its answer waits on the worker answering that.
+/// The hub then asks the worker how many files are uncommitted, so its answer waits on the worker answering that.
 #[tokio::test]
 async fn a_worker_asking_for_its_pull_request_is_answered_once_it_has_answered_the_calls_that_takes() {
     let dir = tempfile::tempdir().unwrap();
@@ -229,8 +215,7 @@ async fn a_worker_asking_for_its_pull_request_is_answered_once_it_has_answered_t
     link.kill();
 }
 
-/// As from a newer worker, after a rollback, so the agent's call is refused at once rather than left for the worker
-/// to give up on.
+/// As from a newer worker, after a rollback.
 #[tokio::test]
 async fn an_ask_this_hub_cant_read_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -252,8 +237,8 @@ async fn an_ask_this_hub_cant_read_is_refused() {
     link.kill();
 }
 
-/// The worker answers the hello only once it has read both sets too, so a hub that waited for the hello's answer before
-/// it queued them would fail, and the hub's next call, as a launch would be, comes after them, with nothing between.
+/// The worker answers the hello only once it has read both sets, so a hub that waited for the hello's answer before
+/// it queued them would fail.
 #[tokio::test]
 async fn a_worker_is_set_the_hubs_git_credential_and_tool_servers_right_behind_its_hello_before_anything_else() {
     let dir = tempfile::tempdir().unwrap();
@@ -274,8 +259,6 @@ async fn a_worker_is_set_the_hubs_git_credential_and_tool_servers_right_behind_i
     link.kill();
 }
 
-/// A link to a worker that answers the hub's set of its git credential with `set_answer`, and the call after it, which
-/// it keeps in `next` in `dir`, as done, and what the hub had to set as it opened.
 async fn greeted_link(dir: &Path, set_answer: WorkerOutcome) -> (Arc<WorkerLink>, GithubCredential) {
     let done = WorkerFrame::Reply { id: 4, outcome: WorkerOutcome::Response(WorkerResponse::Ok) };
     frames_in(dir, &[("done", done)]);
@@ -299,9 +282,6 @@ async fn greeted_link(dir: &Path, set_answer: WorkerOutcome) -> (Arc<WorkerLink>
     (opened.unwrap(), credential)
 }
 
-/// For a script: reads the hub's hello and the git credential and tool servers it sets behind it, keeping the sets in
-/// `set` and `servers` in `dir`, then answers the hello, the credential with `set`, and the servers as done, as its
-/// first three calls.
 fn greeted(dir: &Path, set: WorkerOutcome) -> String {
     let hello = WorkerResponse::Hello(HelloReply {
         protocol_version: versions::WORKERS.newest,
@@ -325,7 +305,6 @@ fn greeted(dir: &Path, set: WorkerOutcome) -> String {
     )
 }
 
-/// For a script: reads the hub's next line, an answer, into `answered` in `dir`, all at once, then waits.
 fn answer_to_file(dir: &Path) -> String {
     let d = dir.display();
     format!(
@@ -333,7 +312,6 @@ fn answer_to_file(dir: &Path) -> String {
     )
 }
 
-/// The answer a script with [`answer_to_file`] in `dir` was given.
 async fn answered(dir: &Path) -> AskAnswer {
     let answered = dir.join("answered");
     waiting::task::until(Duration::from_secs(10), "no answer came", || answered.exists()).await;

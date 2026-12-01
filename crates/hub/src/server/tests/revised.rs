@@ -1,14 +1,11 @@
-//! That everything a hub sends that a client keeps by revision has one: each record and observation a reply or a frame
-//! carries, each removal, and each list. A client of version 5 takes a copy at no revision for one older than any it
-//! holds, so a hub that sent one would leave it showing what it held. Every frame a test's [`super::Connection`] reads
-//! goes through [`checked`], so every test of what a connection is sent checks this too.
+//! A client of version 5 takes a copy at no revision for one older than any it holds, so a hub that sent one would
+//! leave it showing what it held. Every frame a test's [`super::Connection`] reads goes through [`checked`].
 
 use protocol::client::listed::Listed;
 use protocol::client::tool_server_saves::ToolServerSaved;
 use protocol::client::{ClientResponse, HubFrame, HubNotice, ObservationNotice, RecordNotice, ReplyOutcome};
 use protocol::model::{Observation, Record, Records, Rev};
 
-/// `frame`, once it's found to carry no record, observation, removal or list at no revision.
 pub(super) fn checked(frame: HubFrame) -> HubFrame {
     let unrevised: Vec<String> =
         revisions(&frame).into_iter().filter(|(_, rev)| *rev == Rev::default()).map(|(what, _)| what).collect();
@@ -16,7 +13,6 @@ pub(super) fn checked(frame: HubFrame) -> HubFrame {
     frame
 }
 
-/// Each revision `frame` carries, with what it's of.
 fn revisions(frame: &HubFrame) -> Vec<(String, Rev)> {
     match frame {
         HubFrame::Reply { outcome: ReplyOutcome::Response(response), .. } => of_reply(response),
@@ -92,12 +88,10 @@ fn of_listed(listed: &Listed) -> Vec<(String, Rev)> {
     }
 }
 
-/// Each revision a reply carries, of the records in it and of a list it is.
 fn of_reply(response: &ClientResponse) -> Vec<(String, Rev)> {
     records_in(response).iter().map(record).collect()
 }
 
-/// The records a reply is, or holds.
 #[expect(clippy::too_many_lines, reason = "a flat match over every reply, so a new one has to have an arm")]
 fn records_in(response: &ClientResponse) -> Vec<Record> {
     use ClientResponse as C;

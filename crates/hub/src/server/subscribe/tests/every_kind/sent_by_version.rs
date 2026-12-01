@@ -1,6 +1,3 @@
-//! What a client that says hello at version 5 is sent of every kind of observation, and what one at version 6 is sent
-//! beside it on the same hub, which is the same, as each follows the hub, a workspace, a session and a chip.
-
 use std::collections::BTreeMap;
 
 use protocol::client::listed::Listed;
@@ -14,8 +11,6 @@ use crate::hub::Hub;
 use crate::server::subscribe::tests::given::{mark, ok, start};
 use crate::server::tests::Connection;
 
-/// A client of version 5 and one of version 6 are each listed every kind of observation at its level, and then told
-/// of it as it changes, and end holding the same records, each as the hub holds it.
 #[tokio::test]
 async fn a_client_of_version_5_and_one_of_version_6_are_each_sent_every_observation_the_same() {
     let dir = tempfile::tempdir().unwrap();
@@ -48,9 +43,7 @@ async fn a_client_of_version_5_and_one_of_version_6_are_each_sent_every_observat
     assert_eq!(records(&five), records(&six), "the same records");
 }
 
-/// Waits until each client has been sent what the hub told before, at each level it follows, since each subscription is
-/// sent its own on its own: a notice at the hub's level, as [`mark`] waits, a subagent of `s` at its session's, what
-/// [`v`] changes read again at its own, and the chip's observation as it is now.
+/// Each subscription is sent its own on its own, so each is waited for.
 async fn caught_up(hub: &Hub, five: &mut Connection, six: &mut Connection) {
     let changes = ObservationKey::WorkspaceChanges { workspace_id: v() };
     make(hub, &changes, 3).await;
@@ -66,20 +59,16 @@ async fn caught_up(hub: &Hub, five: &mut Connection, six: &mut Connection) {
     }
 }
 
-/// The observation `kind` as the hub holds it now.
 async fn held(hub: &Hub, kind: &ObservationKey) -> Observation {
     let (now, _) = hub.observations_at(&kind.level().unwrap()).await.unwrap();
     now.into_iter().find(|observation| observation.key() == *kind).unwrap()
 }
 
-/// Whether `sent` tells of `observation` at subscription `at`.
 fn told_in(sent: &[HubFrame], at: u64, observation: &Observation) -> bool {
     let of = |(to, notice): (u64, &HubNotice)| to == at && *notice == HubNotice::Observation(observation.clone());
     notices_in(sent).any(of)
 }
 
-/// `client` is listed each kind at the subscription of its level, and told of it there, last as the hub holds it now,
-/// and is sent no observation anywhere else.
 async fn sent_every_observation(hub: &Hub, client: &Connection) {
     for kind in every_kind() {
         let Some(at) = sent_at(&kind) else {
@@ -95,7 +84,6 @@ async fn sent_every_observation(hub: &Hub, client: &Connection) {
     }
 }
 
-/// Each notice in `sent`, with the subscription it was sent on.
 fn notices_in(sent: &[HubFrame]) -> impl Iterator<Item = (u64, &HubNotice)> {
     sent.iter().filter_map(|frame| {
         let HubFrame::Notice { subscription_id, notice } = frame else { return None };
@@ -103,8 +91,8 @@ fn notices_in(sent: &[HubFrame]) -> impl Iterator<Item = (u64, &HubNotice)> {
     })
 }
 
-/// Each record `client` holds once it has taken in what it was sent, listed and then told, in order, by its key, but
-/// for the marker, which [`mark`] tells each client in turn under a revision of its own.
+/// Every record the client was sent, but for the marker, which [`mark`] tells each client in turn under a revision of
+/// its own.
 fn records(client: &Connection) -> BTreeMap<String, Record> {
     let mut held = BTreeMap::new();
     for frame in &client.sent {
@@ -136,7 +124,6 @@ fn records(client: &Connection) -> BTreeMap<String, Record> {
     held
 }
 
-/// Each observation `client` was listed at subscription `at`.
 fn listed(client: &Connection, at: u64) -> impl Iterator<Item = &Observation> {
     client.sent.iter().flat_map(move |frame| -> &[Observation] {
         let HubFrame::Listed { subscription_id, listed } = frame else { return &[] };
@@ -153,7 +140,6 @@ fn listed(client: &Connection, at: u64) -> impl Iterator<Item = &Observation> {
     })
 }
 
-/// Each copy of the observation `kind` `client` was told of at subscription `at`, in order.
 fn told<'a>(client: &'a Connection, at: u64, kind: &ObservationKey) -> Vec<&'a Observation> {
     let of_kind = notices_in(&client.sent).filter_map(|(subscription_id, notice)| {
         let HubNotice::Observation(observation) = notice else { return None };
@@ -162,7 +148,6 @@ fn told<'a>(client: &'a Connection, at: u64, kind: &ObservationKey) -> Vec<&'a O
     of_kind.collect()
 }
 
-/// Each observation `client` was sent, listed or told, with the subscription it was sent on.
 fn observations(client: &Connection) -> impl Iterator<Item = (u64, &Observation)> {
     let listed = [HUB, WORKSPACE, SESSION, CHIP].into_iter().flat_map(|at| listed(client, at).map(move |o| (at, o)));
     let told = notices_in(&client.sent).filter_map(|(at, notice)| {

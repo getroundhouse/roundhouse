@@ -1,7 +1,3 @@
-//! A workspace's branches, which the hub keeps as an observation: current while its worker watches them, and as of when
-//! it went after, across a restart as of their read, not known from a database from before, and forgotten with the
-//! workspace, as it's archived, and with what the database lacks.
-
 use std::sync::Arc;
 
 use protocol::fixtures;
@@ -23,7 +19,6 @@ fn on(name: &str) -> Branches {
     Branches { head: Head::Branch { name: name.into() }, had: Vec::new() }
 }
 
-/// What the workspace `w`'s level lists of its branches.
 async fn listed(hub: &Hub) -> Option<Observed<Branches>> {
     let (listed, _) = hub.observations_at(&Level::Workspace { id: "w".into() }).await.unwrap();
     listed.into_iter().find_map(|observation| {
@@ -32,14 +27,12 @@ async fn listed(hub: &Hub) -> Option<Observed<Branches>> {
     })
 }
 
-/// Has the hub take in that `link`, `w`'s worker, has gone, as it does once the worker's stream ends.
 async fn gone(hub: &Hub, link: &Arc<WorkerLink>) {
     let workspace = hub.workspace(&"w".into()).await.unwrap();
     let provider = hub.provider(&workspace.provider).unwrap();
     hub.worker_gone(&"w".into(), link, provider.as_ref(), &workspace.instance_id).await;
 }
 
-/// Its worker says every change while it watches them, so they're current until it goes, and as of then after.
 #[tokio::test]
 async fn branches_are_current_while_the_worker_watches_and_as_of_when_it_went() {
     let dir = tempfile::tempdir().unwrap();
@@ -60,7 +53,6 @@ async fn branches_are_current_while_the_worker_watches_and_as_of_when_it_went() 
     assert!(as_of_ms >= before, "as of when the worker went, not of the read");
 }
 
-/// A hub that starts again has them as of their read, until a worker says them again.
 #[tokio::test]
 async fn branches_are_kept_across_a_restart_as_of_their_read() {
     let dir = tempfile::tempdir().unwrap();
@@ -77,8 +69,6 @@ async fn branches_are_kept_across_a_restart_as_of_their_read() {
     assert!(as_of_ms >= before);
 }
 
-/// A database from before keeps its workspaces and their links, with their branches gone and not known, and with no
-/// count of uncommitted files on a link, so no hub reads either from it.
 #[tokio::test]
 async fn a_workspace_from_before_opens_with_its_branches_not_known_and_its_link_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -107,9 +97,7 @@ async fn a_workspace_from_before_opens_with_its_branches_not_known_and_its_link_
     assert_eq!(hub.branches_of(&"w".into()), None);
 }
 
-/// Archiving forgets the workspace's own, as `crate::hub::workspace_lines`' tests show, and its other worktrees' stay,
-/// since a branch one had is still the workspace's. Removing it forgets both, and a hub that starts on a database
-/// without a workspace or a worktree forgets theirs.
+/// Archiving forgets only the workspace's own, since a branch another worktree had is still the workspace's.
 #[tokio::test]
 async fn branches_are_forgotten_as_the_workspace_is_removed_and_with_what_the_database_lacks() {
     let dir = tempfile::tempdir().unwrap();

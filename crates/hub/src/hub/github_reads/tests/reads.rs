@@ -1,5 +1,3 @@
-//! What the hub reads of GitHub for what clients ask for and follow, with a stand-in for GitHub.
-
 use std::time::Duration;
 
 use github::{References, Script, StandIn};
@@ -17,7 +15,6 @@ fn number(number: u64) -> IssueNumber {
     IssueNumber::try_from(number).unwrap()
 }
 
-/// Issue `n` in `repository`, titled `title`, where `state` says, read at 1.
 fn titled(repository: &'static str, n: u64, title: &str, state: IssueState) -> Reference {
     let about = About {
         url: format!("https://github.com/{repository}/issues/{n}"),
@@ -35,12 +32,11 @@ fn titled(repository: &'static str, n: u64, title: &str, state: IssueState) -> R
     })
 }
 
-/// An open issue numbered `n` in `repository`, read at 1.
 fn issue(repository: &'static str, n: u64) -> Reference {
     titled(repository, n, &format!("Issue {n}"), IssueState::Open)
 }
 
-/// `read` as if what it found was read at 1, as [`issue`]'s are, since a read takes the time it began.
+/// As [`issue`]'s are, since a read takes the time it began.
 fn at_one(read: ReferenceRead) -> ReferenceRead {
     let ReferenceRead::Found { mut reference } = read else { return read };
     match &mut *reference {
@@ -51,12 +47,11 @@ fn at_one(read: ReferenceRead) -> ReferenceRead {
     ReferenceRead::Found { reference }
 }
 
-/// Each of `reads`, as [`at_one`] has it.
 fn all_at_one(reads: Vec<ReferenceRead>) -> Vec<ReferenceRead> {
     reads.into_iter().map(at_one).collect()
 }
 
-/// The issue or pull request numbered `n` in `example/project`, the repository the hub's test workspace is on.
+/// In `example/project`, the repository the hub's test workspace is on.
 fn own(n: u64) -> ReferenceAsk {
     ReferenceAsk { repository: GithubRepositoryName::named("example/project"), number: number(n) }
 }
@@ -69,8 +64,6 @@ async fn on_github(references: &References) -> StandIn {
     StandIn::with(Script { references: Some(references.clone()), ..Script::default() }).await
 }
 
-/// A second client showing the same chat, or the same client asking again, is answered from what the hub kept, so
-/// GitHub is asked once, and what's missing is kept as missing.
 #[tokio::test]
 async fn what_a_chat_names_is_read_from_github_once_while_what_was_found_is_fresh() {
     let dir = tempfile::tempdir().unwrap();
@@ -87,8 +80,6 @@ async fn what_a_chat_names_is_read_from_github_once_while_what_was_found_is_fres
     assert_eq!(references.queries(), 1);
 }
 
-/// A reference is read in the repository it names, which needn't be the workspace's, and the same one named in
-/// another case is the same issue to the hub, since GitHub's names ignore case.
 #[tokio::test]
 async fn a_reference_is_read_in_the_repository_it_names_whatever_its_case() {
     let dir = tempfile::tempdir().unwrap();
@@ -110,8 +101,6 @@ async fn a_reference_is_read_in_the_repository_it_names_whatever_its_case() {
     assert_eq!(references.queries(), 1);
 }
 
-/// One read longer ago than it stays fresh is read again, so a pull request that merges while its chip is in view
-/// says so, and one that couldn't be read says why while nothing was known of it, and what was known after.
 #[tokio::test]
 async fn what_was_found_is_read_again_once_its_stale_and_kept_when_github_fails() {
     let dir = tempfile::tempdir().unwrap();
@@ -136,8 +125,6 @@ async fn what_was_found_is_read_again_once_its_stale_and_kept_when_github_fails(
     assert_eq!(references.queries(), 3);
 }
 
-/// A read that failed isn't tried again until it would have been read again had it worked, so a GitHub that's down
-/// is asked no more often than one that answers, and every client is told why meanwhile.
 #[tokio::test]
 async fn a_read_that_failed_is_tried_again_only_once_it_would_be_read_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -160,8 +147,6 @@ async fn a_read_that_failed_is_tried_again_only_once_it_would_be_read_again() {
     assert_eq!(references.queries(), 2);
 }
 
-/// An ask for what another is reading waits for that read rather than asking GitHub again, and one for something
-/// else isn't held up by it.
 #[tokio::test]
 async fn an_ask_waits_only_for_the_reads_of_what_it_asks_for() {
     let dir = tempfile::tempdir().unwrap();
@@ -203,8 +188,6 @@ async fn an_ask_waits_only_for_the_reads_of_what_it_asks_for() {
     assert_eq!(references.queries(), 2, "one for #1, and one for #2 while #1 was held");
 }
 
-/// A chip of the workspace's own pull request says what the bar's read of it found, without GitHub being asked again,
-/// so the two agree.
 #[tokio::test]
 async fn a_chip_of_a_pull_request_read_for_the_bar_is_what_that_read_found() {
     let dir = tempfile::tempdir().unwrap();
@@ -222,8 +205,6 @@ async fn a_chip_of_a_pull_request_read_for_the_bar_is_what_that_read_found() {
     assert_eq!(github.asked().len(), asked, "GitHub wasn't asked again");
 }
 
-/// A branch's rules for required checks are read with the first read of a pull request into it, and taken as they were
-/// for the reads after, until they're as old as they're kept for.
 #[tokio::test]
 async fn a_branchs_rules_are_read_again_only_once_theyre_stale() {
     let dir = tempfile::tempdir().unwrap();
@@ -242,8 +223,6 @@ async fn a_branchs_rules_are_read_again_only_once_theyre_stale() {
     assert_eq!(rules_read(), 2);
 }
 
-/// What a client shows as a chip is read again once it's as old as a client's ask takes, without the client asking,
-/// for as long as it's shown.
 #[tokio::test]
 async fn what_a_client_shows_is_read_again_once_its_stale() {
     let dir = tempfile::tempdir().unwrap();

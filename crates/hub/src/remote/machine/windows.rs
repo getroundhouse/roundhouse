@@ -1,5 +1,3 @@
-//! The computer name and the IPv4 addresses Windows assigns to its active adapters.
-
 use std::net::Ipv4Addr;
 use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, NO_ERROR};
 use windows_sys::Win32::NetworkManagement::IpHelper::{GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH};

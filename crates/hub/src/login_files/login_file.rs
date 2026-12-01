@@ -1,5 +1,4 @@
-/// The name of the file a login's secret is in, which the hub makes as the login is connected and keeps on its row: a
-/// UUID, lowercase and with its hyphens.
+/// A UUID, lowercase and with its hyphens.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct LoginFile(String);
 

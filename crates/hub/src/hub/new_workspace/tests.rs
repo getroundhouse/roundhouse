@@ -24,14 +24,12 @@ fn in_the_repo(files: &[&str]) -> NewWorkspaceDraftToKeep {
     }
 }
 
-/// Keeps `name` for the dialog as the file `id`, which says `said`.
 async fn added_to_the_dialog(hub: &Hub, id: &str, name: &str, said: &[u8]) {
     let data = AttachmentBytes::new(said.to_vec());
     hub.file_add(FileFor::NewWorkspace, id.into(), name.into(), MediaType::Text, data, AddedBy::Client).await.unwrap();
 }
 
-/// Keeps a task in the dialog, with the file `notes`, for the repository `r`, planning on Sonnet at low effort, which
-/// isn't how a chat nobody has chosen for runs.
+/// Planning on Sonnet at low effort, which isn't how a chat nobody has chosen for runs.
 async fn kept_in_the_dialog(hub: &Hub) -> NewWorkspaceDraftToKeep {
     added_to_the_dialog(hub, "notes", "notes.txt", b"one\n").await;
     let draft = NewWorkspaceDraftToKeep {
@@ -44,24 +42,21 @@ async fn kept_in_the_dialog(hub: &Hub) -> NewWorkspaceDraftToKeep {
     draft
 }
 
-/// Each prompt the chat has been sent: what it said, and the files it carried.
 fn prompts(hub: &Hub, session: &SessionId) -> Vec<Prompt<Attachment>> {
     let events = hub.store.read_events(session, Seq::FIRST, 100, u64::MAX, false).unwrap();
     let prompt = |body| if let EventBody::UserPrompt { prompt, .. } = body { Some(prompt) } else { None };
     events.into_iter().filter_map(|event| prompt(event.body)).collect()
 }
 
-/// What's in the dialog, as the hub keeps it.
 async fn in_the_dialog(hub: &Hub) -> NewWorkspaceDraft {
     hub.records_list().await.unwrap().new_workspace_draft.unwrap()
 }
 
-/// The dialog's file `id`, or why the hub can't read it.
 async fn dialogs_file(hub: &Hub, id: &str) -> Result<Vec<u8>, ErrorCode> {
     hub.file_read(FileFor::NewWorkspace, id.into()).await.map(AttachmentBytes::into_vec).map_err(|e| e.code)
 }
 
-/// Its agent starts in the worktree its worker made, once the worker has put the prompt's file there.
+/// Also that its agent starts only once the worker has put the prompt's file in the worktree.
 #[tokio::test]
 async fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emptied() {
     let dir = tempfile::tempdir().unwrap();
@@ -97,19 +92,16 @@ async fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emp
     assert_eq!(asked.requests(written_to), [(worktree, "notes.txt".to_string(), b"one\n".to_vec())]);
 }
 
-/// Where a worker was asked to start an agent.
 fn started_in(request: &WorkerRequest) -> Option<String> {
     let WorkerRequest::AgentStart(spec) = request else { return None };
     Some(spec.cwd.clone())
 }
 
-/// Where a worker was asked to write a file a prompt carries, the file's name, and what it says.
 fn written_to(request: &WorkerRequest) -> Option<(String, String, Vec<u8>)> {
     let WorkerRequest::AttachmentWrite(write) = request else { return None };
     Some((write.path.clone(), write.name.clone(), write.data.as_slice().to_vec()))
 }
 
-/// Such as in another client, as the workspace was being made.
 #[tokio::test]
 async fn whats_typed_in_the_dialog_since_is_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -158,8 +150,7 @@ async fn with_nothing_typed_the_workspace_and_its_chat_are_made_and_nothing_is_s
     assert_eq!(in_the_dialog(&hub).await.mode, None, "the dialog is emptied, plan mode too");
 }
 
-/// So a chat that's to plan doesn't start on it with full access. Here the effort is one Claude doesn't offer, as this
-/// hub describes it.
+/// The effort picked is one Claude doesn't offer, as this hub describes it.
 #[tokio::test]
 async fn a_prompt_for_a_chat_that_couldnt_be_given_what_was_picked_goes_to_its_composer_with_its_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -180,8 +171,7 @@ async fn a_prompt_for_a_chat_that_couldnt_be_given_what_was_picked_goes_to_its_c
     assert_eq!(in_the_dialog(&hub).await.text, "", "the chat has it now");
 }
 
-/// The prompt goes to the chat only whole. Here the hub has lost a file's bytes, so it can't be copied, and the prompt
-/// stays in the dialog, which keeps every file, rather than going to the composer without the one that couldn't.
+/// The hub has lost the file's bytes, so it can't be copied.
 #[tokio::test]
 async fn a_prompt_whose_file_cant_be_copied_stays_in_the_dialog_with_every_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -204,8 +194,6 @@ async fn a_prompt_whose_file_cant_be_copied_stays_in_the_dialog_with_every_file(
     assert_eq!(dialogs_file(&hub, "notes").await.as_deref(), Ok(b"one\n".as_slice()));
 }
 
-/// Each is refused before a workspace is made, so a client can give it back to the dialog, which loses nothing, and
-/// leaves no workspace behind without its prompt.
 #[tokio::test]
 async fn what_cant_be_made_is_refused_before_anything_is() {
     let dir = tempfile::tempdir().unwrap();
@@ -228,9 +216,7 @@ async fn what_cant_be_made_is_refused_before_anything_is() {
     assert_eq!(hub.workspace_list(true).await.unwrap(), before, "no workspace was made");
 }
 
-/// A file the dialog has had for long isn't let go of while a workspace is made from it, should the dialog stop naming
-/// it meanwhile. It waits as long again once the hub has found it, even if making the workspace then fails, as it does
-/// here, since this hub never starts a worker.
+/// Making the workspace fails here, since this hub never starts a worker, and the file waits all the same.
 #[tokio::test]
 async fn the_dialogs_files_wait_as_long_again_once_a_workspace_is_made_from_them() {
     let dir = tempfile::tempdir().unwrap();
@@ -245,8 +231,6 @@ async fn the_dialogs_files_wait_as_long_again_once_a_workspace_is_made_from_them
     assert_eq!(let_go_of.unwrap(), Vec::<AttachmentId>::new(), "added before it was asked for, and renewed since");
 }
 
-/// Such as by a client showing the workspace once it's ready, before the hub has made the chat itself, which it then
-/// finds, as it would one of the agent asked for.
 #[tokio::test]
 async fn a_first_chat_asked_for_as_the_workspace_is_made_is_the_one_chosen() {
     let dir = tempfile::tempdir().unwrap();
