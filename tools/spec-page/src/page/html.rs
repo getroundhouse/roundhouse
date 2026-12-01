@@ -5,10 +5,8 @@ use std::path::{Path, PathBuf};
 
 const STYLE: &str = include_str!("../page.css");
 
-/// From the page to the spec's files, which it links to.
 const TO_THE_SPEC: &str = "../../docs/spec/";
 
-/// Copies what's in `from` into `to`, and what's in its folders, such as each client's screens in a folder of its own.
 fn copy_all(from: &Path, to: &Path) -> Result<()> {
     std::fs::create_dir_all(to).with_context(|| format!("making {}", to.display()))?;
     for entry in std::fs::read_dir(from).with_context(|| format!("reading {}", from.display()))? {
@@ -23,8 +21,6 @@ fn copy_all(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Writes the page into `out`, with the index it's drawn from as `index.json` and a copy of the screens in `spec`,
-/// and gives the page's path.
 pub(crate) fn write(index: &Index, spec: &Path, out: &Path) -> Result<PathBuf> {
     let screens = out.join("screens");
     // So a screen the spec has dropped goes too.
@@ -114,8 +110,6 @@ fn draw_section(section: &Section) -> Markup {
     }
 }
 
-/// A row: a rule, or whatever else the spec says, beside the screens that show it. A rule shows the words it starts
-/// with in bold, and the rest of it a click away. Screens on their own have their caption where a rule's words go.
 fn draw_block(block: &Block) -> Markup {
     let to_confirm =
         block.unconfirmed > 0 || block.screens.iter().any(|screen| screen.confirmation != Confirmation::Confirmed);
@@ -147,7 +141,6 @@ fn draw_block(block: &Block) -> Markup {
     }
 }
 
-/// A screen, with its status, its name and, if `captioned`, its caption.
 fn draw_screen(screen: &Screen, captioned: bool) -> Markup {
     let (class, status) = match screen.confirmation {
         Confirmation::Confirmed => ("confirmed", "Confirmed"),
@@ -174,15 +167,14 @@ fn draw_screen(screen: &Screen, captioned: bool) -> Markup {
     }
 }
 
-/// How many screens the area has, and how many of them are confirmed.
+/// All the area's screens, and those confirmed.
 fn counts(area: &Area) -> (usize, usize) {
     area.screens().fold((0, 0), |(all, confirmed), screen| {
         (all + 1, confirmed + usize::from(screen.confirmation == Confirmation::Confirmed))
     })
 }
 
-/// HTML the spec's Markdown was drawn as, which is the spec's own and so isn't escaped again, with its marks picked
-/// out so the stylesheet can colour them.
+/// Not escaped again, since the HTML is the spec's own.
 pub(crate) fn marked(html: &str) -> PreEscaped<String> {
     let marked = html
         .replace(UNCONFIRMED, "<em class=\"mark unconfirmed\">Unconfirmed")

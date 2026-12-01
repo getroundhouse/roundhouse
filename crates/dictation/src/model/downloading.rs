@@ -1,5 +1,3 @@
-//! The model's download, on a thread of its own, which says how far it has got as it goes.
-
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
@@ -11,9 +9,8 @@ use super::readiness::Failure;
 /// How much more has to come before progress is told again, so telling doesn't cost more than reading.
 const TELL_EVERY_BYTES: u64 = 4 << 20;
 
-/// Downloads the model's files that aren't here, on a thread of its own, for `attempt`. It stops at its next read once
-/// another attempt has begun, or every clone of the model has gone, keeping what's come of a file for next time. Once
-/// every file is here it loads the model, or says the download failed.
+/// It stops at its next read once another attempt has begun, or every clone of the model has gone, keeping what's come
+/// of a file for next time. Once every file is here it loads the model.
 pub(super) fn start(shared: &Arc<Shared>, attempt: u64) -> std::io::Result<()> {
     let setup = &shared.setup;
     let (files, dir, from) = (setup.files, setup.dir.clone(), setup.from.clone());

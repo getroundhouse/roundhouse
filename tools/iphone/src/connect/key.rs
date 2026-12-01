@@ -1,5 +1,3 @@
-//! An App Store Connect key, and the token each request carries, which the key signs.
-
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, bail};
@@ -11,7 +9,6 @@ use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 /// How long a token is good for. App Store Connect takes up to 20 minutes, and each request makes a new one.
 const TOKEN_LASTS_S: i64 = 10 * 60;
 
-/// The key's ID, which App Store Connect lists beside it.
 pub(crate) struct KeyId(String);
 
 impl KeyId {
@@ -24,7 +21,7 @@ impl KeyId {
     }
 }
 
-/// Who issued the key: the team's ID in App Store Connect, which it lists above its keys.
+/// The team's ID in App Store Connect, which it lists above its keys.
 pub(crate) struct IssuerId(String);
 
 impl IssuerId {
@@ -45,7 +42,7 @@ pub(crate) struct Key {
 }
 
 impl Key {
-    /// The key in the .p8 file at `path`, which Xcode reads too.
+    /// Xcode reads the file at `path` too.
     pub(crate) fn read(path: PathBuf, id: KeyId, issuer: IssuerId) -> anyhow::Result<Self> {
         let pem = std::fs::read_to_string(&path).with_context(|| format!("couldn't read {}", path.display()))?;
         let pair = pair(&pem).with_context(|| format!("{} isn't an App Store Connect key", path.display()))?;
@@ -64,7 +61,7 @@ impl Key {
         &self.issuer
     }
 
-    /// A token for App Store Connect's API, from `now_s`, in seconds since 1970.
+    /// `now_s` is in seconds since 1970.
     pub(crate) fn token(&self, now_s: i64) -> anyhow::Result<String> {
         let header = serde_json::json!({ "alg": "ES256", "kid": self.id.0, "typ": "JWT" });
         let claims = serde_json::json!({
@@ -79,7 +76,7 @@ impl Key {
     }
 }
 
-/// The key pair in a .p8 file, a P-256 private key as PKCS#8 in PEM.
+/// A P-256 private key as PKCS#8 in PEM.
 fn pair(pem: &str) -> anyhow::Result<EcdsaKeyPair> {
     let body: String = pem.lines().filter(|line| !line.starts_with("-----")).collect();
     if !pem.contains("-----BEGIN PRIVATE KEY-----") {

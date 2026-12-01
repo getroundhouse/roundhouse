@@ -1,5 +1,4 @@
-//! How sentences join, through the whole loop: where the live text ends one, and how one too long to hear whole is cut
-//! and carries on. `joins.rs` tests the rules alone.
+//! How sentences join, through the whole loop. `joins.rs` tests the rules alone.
 
 use std::sync::Arc;
 
@@ -10,10 +9,8 @@ use crate::dictation::{Dictation, Update};
 use crate::fake::FakeEngine;
 use crate::{AudioIn, Engine, EngineError, Heard, Listening, Samples};
 
-/// How long after a word is said a scripted engine gives it.
 const HELD_BACK: Samples = Samples::from_millis(500);
 
-/// Live text a scripted engine gives, and where in the recording it was said.
 #[derive(Clone, Copy)]
 struct Said {
     text: &'static str,
@@ -24,7 +21,7 @@ fn said(text: &'static str, at_ms: usize) -> Said {
     Said { text, at: Samples::from_millis(at_ms) }
 }
 
-/// An engine whose live text, given in order, and each final text in turn, the test scripts, whatever the audio.
+/// An engine whose live text and final texts are scripted, whatever the audio.
 #[derive(Clone)]
 struct Scripted {
     live: Vec<Said>,
@@ -79,7 +76,6 @@ fn scripted(live: &[Said], finals: &[&'static str], longest: Samples) -> Dictati
     Dictation::start(move || Ok(Box::new(engine.clone()) as Box<dyn Engine>), KEEP).unwrap()
 }
 
-/// What's heard of `audio`, a recording, by an engine scripted with `live` and `finals`: the final text.
 fn finals_of(audio: &[f32], live: &[Said], finals: &[&'static str], longest: Samples) -> Vec<String> {
     let dictation = scripted(live, finals, longest);
     let (recording, updates) = dictation.record(AudioIn::Fed, crate::Hints::default(), crate::Language::Auto);

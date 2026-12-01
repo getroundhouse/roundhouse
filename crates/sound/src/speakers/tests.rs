@@ -1,5 +1,3 @@
-//! What the speakers' device thread plays, and when it says each mark is reached, without a device.
-
 use super::queue::Queue;
 
 /// What one callback of `frames` frames in `channels` channels plays, and the marks it reaches.
@@ -10,7 +8,6 @@ fn play(queue: &mut Queue, frames: usize, channels: usize) -> (Vec<f32>, Vec<u64
     (out, reached)
 }
 
-/// Each sample goes to every channel of its frame, in order, and silence follows once there's nothing left.
 #[test]
 fn each_sample_plays_in_every_channel_and_silence_follows() {
     let mut queue = Queue::default();
@@ -22,7 +19,6 @@ fn each_sample_plays_in_every_channel_and_silence_follows() {
     assert_eq!(play(&mut queue, 1, 2).0, [0.0, 0.0]);
 }
 
-/// A mark is reached only once everything given before it has been played, and marks come in order, each once.
 #[test]
 fn a_mark_is_reached_once_everything_before_it_has_played() {
     let mut queue = Queue::default();
@@ -42,8 +38,6 @@ fn a_mark_is_reached_once_everything_before_it_has_played() {
     assert_eq!(play(&mut queue, 1, 1).1, [4], "nothing was given before it that hasn't played");
 }
 
-/// Stopping drops what's still to play and its marks, which are never reached, and what's given after plays as
-/// before.
 #[test]
 fn stopping_drops_whats_left_and_its_marks() {
     let mut queue = Queue::default();

@@ -1,9 +1,9 @@
-//! What the decoder calls of libvpx, declared as its headers in `vpx/` declare it, at the commit
-//! `third_party/libvpx/COMMIT` pins. A field or a constant that changes in a new release changes here with it.
+//! Declared as libvpx's headers at the commit `third_party/libvpx/COMMIT` pins declare it, so a field or a constant
+//! that changes in a new release changes here with it.
 
 use std::ffi::{c_char, c_int, c_long, c_uint, c_void};
 
-/// `vpx_codec_ctx_t`, which libvpx fills in as it starts a decoder. Only libvpx writes it.
+/// `vpx_codec_ctx_t`.
 #[repr(C)]
 pub(super) struct CodecContext {
     name: *const c_char,
@@ -16,7 +16,6 @@ pub(super) struct CodecContext {
 }
 
 impl CodecContext {
-    /// One for libvpx to fill in, as `vpx_codec_dec_init_ver` expects.
     pub(super) fn empty() -> Self {
         CodecContext {
             name: std::ptr::null(),
@@ -38,7 +37,7 @@ pub(super) struct DecoderConfig {
     pub(super) height: c_uint,
 }
 
-/// `vpx_image_t`, a decoded frame, which the decoder owns.
+/// `vpx_image_t`.
 #[repr(C)]
 pub(super) struct Image {
     pub(super) format: c_int,
@@ -47,7 +46,7 @@ pub(super) struct Image {
     width: c_uint,
     height: c_uint,
     pub(super) bit_depth: c_uint,
-    /// The size it's shown at, which `width` and `height`, the size it's stored at, can be bigger than.
+    /// `width` and `height`, the size it's stored at, can be bigger.
     pub(super) display_width: c_uint,
     pub(super) display_height: c_uint,
     render_width: c_uint,
@@ -67,9 +66,8 @@ pub(super) struct Image {
 /// `VPX_DECODER_ABI_VERSION`, which is `3 + VPX_CODEC_ABI_VERSION`, which is `4 + VPX_IMAGE_ABI_VERSION`, which is 5.
 /// libvpx refuses a decoder started with another, so a release that changes a struct above fails at once.
 pub(super) const DECODER_ABI_VERSION: c_int = 3 + 4 + 5;
-/// `VPX_IMG_FMT_I420`, `VPX_IMG_FMT_I422`, `VPX_IMG_FMT_I444` and `VPX_IMG_FMT_I440`: 8-bit planes of Y, U and V, U
-/// and V at half the width and height, half the width, the whole of each, and half the height, as the image's chroma
-/// shifts say too. Other formats are 16-bit planes, or U and V in one plane, which VP9 doesn't decode to.
+/// `VPX_IMG_FMT_I420`, `VPX_IMG_FMT_I422`, `VPX_IMG_FMT_I444` and `VPX_IMG_FMT_I440`: 8-bit planes of Y, U and V.
+/// Other formats are 16-bit planes, or U and V in one plane, which VP9 doesn't decode to.
 pub(super) const PLANAR_FORMATS: [c_int; 4] = [0x100 | 2, 0x100 | 5, 0x100 | 6, 0x100 | 7];
 /// `VPX_CODEC_OK`.
 pub(super) const OK: c_int = 0;

@@ -1,22 +1,18 @@
-//! A file read a part at a time, as a player reads one from a hub, asking for each part as it needs it. A WebM's reader
-//! goes back and forth, to the file's index at its end and back, so the parts read last are kept. One whose start
-//! doesn't say where its tracks and index are, in a `SeekHead`, is read through as it's opened, part after part, since
-//! the reader finds them by passing over every cluster.
+//! A WebM's reader goes back and forth, to the file's index at its end and back, so the parts read last are kept. One
+//! without a `SeekHead` is read through as it's opened, since the reader finds its tracks and index by passing over
+//! every cluster.
 
 use std::collections::VecDeque;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::num::NonZeroU32;
 
-/// Part of a file, as whatever fetches it gives it.
 pub struct Part {
-    /// As many bytes as were asked for, or fewer where the file ends.
+    /// Fewer than were asked for where the file ends.
     pub data: Vec<u8>,
-    /// How many bytes the whole file had as it was read.
+    /// The whole file's, as it was read.
     pub file_bytes: u64,
 }
 
-/// What reads part of a file, such as from a hub: `length` bytes of it from `start`, or fewer where it ends. A closure
-/// that does is one.
 pub trait Fetch {
     fn fetch(&mut self, start: u64, length: u32) -> io::Result<Part>;
 }
@@ -27,8 +23,6 @@ impl<F: FnMut(u64, u32) -> io::Result<Part>> Fetch for F {
     }
 }
 
-/// A file read through `fetch`, which gives `length` bytes of it from `start`, as [`Part`]s of `part_bytes`, keeping
-/// the last `kept` it read.
 pub struct Parts<F> {
     fetch: F,
     part_bytes: u64,
@@ -52,7 +46,6 @@ impl<F: Fetch> Parts<F> {
         self.file_bytes
     }
 
-    /// Part `index`, kept or read now, put first among those kept.
     fn part(&mut self, index: u64) -> io::Result<&[u8]> {
         if let Some(at) = self.read.iter().position(|(kept, _)| *kept == index) {
             let part = self.read.remove(at).unwrap_or_default();

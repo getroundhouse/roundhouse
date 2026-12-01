@@ -1,43 +1,28 @@
-//! Converting audio between the device's rate and its caller's: the microphone's to one channel at the rate its caller
-//! asks for, such as the 16 kHz dictation's model takes, and what's played from its caller's rate to the speakers'.
-//!
 //! The device is heard and played at its own rate rather than asked for another, since on a Mac asking changes the
-//! device's rate for every app using it. Each sample out is the samples in around where it falls, weighed by a windowed sinc
-//! that passes what's under 87.5% of the slower rate's highest frequency and stops what's over 97.5% of it, which
-//! would otherwise fold back as noise: down to 16 kHz, what's under 7 kHz is passed and what's over 7.8 kHz stopped.
-//! The weights are worked out once, for 256 places between two samples in, so hearing is a few multiplications a
-//! sample.
+//! device's rate for every app using it.
 
-/// How many samples out's worth of samples in, on each side of where a sample out falls, it's made from. More makes
-/// the step from passing to stopping narrower.
+/// Samples out's worth of samples in, on each side of where a sample out falls. More makes the step from passing to
+/// stopping narrower.
 const HALF_WIDTH: usize = 48;
 
-/// How many places between two samples in the weights are worked out for. A sample out takes the nearest, which is
-/// at most 1/512 of a sample off, well under what the models hear.
+/// A sample out takes the nearest, which is at most 1/512 of a sample off, well under what the models hear.
 const PLACES: usize = 256;
 
-/// Where the filter is half way from passing to stopping, as a share of the slower rate's highest frequency: 7.36 kHz
-/// down to 16 kHz, with what's under 7 kHz passed whole and what's over 7.8 kHz stopped.
+/// Where the filter is half way from passing to stopping, as a share of the slower rate's highest frequency.
 const PASSED: f64 = 0.92;
 
-/// Converts audio as it comes, a buffer at a time, keeping what the next samples out still need. The microphone's
-/// audio is converted with it, and so can a recording's, such as the speech eval's, to be heard as the microphone's is.
 pub struct Resampler {
     channels: u16,
-    /// How many samples in each sample out moves on by.
     step: f64,
-    /// How many samples in, on each side of where a sample out falls, it's made from: `HALF_WIDTH` samples out's worth.
     half: usize,
     /// `PLACES` rows of `2 * half` weights, for where a sample out falls between two samples in.
     weights: Vec<f32>,
-    /// The audio in, mixed to one channel, from the first sample a sample out still needs.
     kept: Vec<f32>,
-    /// Where in `kept` the next sample out falls.
     next: f64,
 }
 
 impl Resampler {
-    /// Converts audio in at `rate` in `channels`, to one channel at `to`.
+    /// To one channel at `to`.
     pub fn new(rate: u32, channels: u16, to: u32) -> Self {
         let step = f64::from(rate) / f64::from(to);
         // In cycles a sample in: half of the slower rate's, less the room to stop.
@@ -54,7 +39,6 @@ impl Resampler {
         Self { channels: channels.max(1), step, half, weights, kept, next: real(half) }
     }
 
-    /// Takes `interleaved` audio at the rate and channels this was made for, and gives what's ready at the rate out.
     pub fn push(&mut self, interleaved: &[f32]) -> Vec<f32> {
         let share = 1.0 / f32::from(self.channels);
         let mixed = interleaved.chunks(usize::from(self.channels)).map(|frame| frame.iter().sum::<f32>() * share);
@@ -71,13 +55,12 @@ impl Resampler {
         out
     }
 
-    /// What's kept back of the audio pushed so far, which the samples out near its end need what follows it to make,
-    /// as if silence followed. What's pushed after it follows that silence, a few milliseconds of it.
+    /// What's kept back of the audio pushed so far, as if silence followed. What's pushed after it follows a few
+    /// milliseconds of that silence.
     pub fn finish(&mut self) -> Vec<f32> {
         self.push(&vec![0.0; (self.half + 1) * usize::from(self.channels)])
     }
 
-    /// The sample out that falls at `at` in `kept`.
     fn sample_at(&self, at: f64) -> f32 {
         let nearest = whole(at * real(PLACES) + 0.5);
         let (sample, place) = (nearest / PLACES, nearest % PLACES);
@@ -87,8 +70,7 @@ impl Resampler {
     }
 }
 
-/// The weight of a sample in `distance` samples from where a sample out falls: a sinc that passes up to `cutoff`
-/// cycles a sample, under a Blackman window that ends `half` samples out.
+/// `cutoff` is in cycles a sample, and the Blackman window ends `half` samples out.
 fn weight(distance: f64, cutoff: f64, half: usize) -> f32 {
     use std::f64::consts::PI;
     let width = real(half);
@@ -128,10 +110,8 @@ mod tests {
 
     use super::{HALF_WIDTH, Resampler};
 
-    /// The rate out the tests convert to, dictation's.
     const SAMPLE_RATE: u32 = 16_000;
 
-    /// `seconds` of a sine at `hz` and `level`, at `rate`, on each of `channels`.
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -148,8 +128,6 @@ mod tests {
             .collect()
     }
 
-    /// `audio` through a resampler from `rate`, given in buffers of 10 ms as a microphone gives them, without the
-    /// first and last tenth of a second, where it starts and stops.
     fn resampled(audio: &[f32], rate: u32, channels: u16) -> Vec<f32> {
         let mut resampler = Resampler::new(rate, channels, SAMPLE_RATE);
         let buffer = (rate / 100) as usize * usize::from(channels);
@@ -163,7 +141,6 @@ mod tests {
         (audio.iter().map(|x| x * x).sum::<f32>() / audio.len() as f32).sqrt()
     }
 
-    /// How many times a second `audio`, at `rate`, crosses zero going up.
     #[expect(clippy::cast_precision_loss, reason = "a second of samples")]
     fn frequency(audio: &[f32], rate: u32) -> f64 {
         let ups = audio.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
@@ -183,7 +160,6 @@ mod tests {
         }
     }
 
-    /// Phonon's 24 kHz, up to the rates speakers play at, keeps a voice's pitch and level.
     #[test]
     fn a_voice_keeps_its_pitch_and_level_up_to_every_common_rate() {
         for to in [44_100, 48_000, 96_000] {
@@ -200,7 +176,6 @@ mod tests {
         }
     }
 
-    /// Finishing gives the rest of what was pushed, so all of it is played, and nothing comes twice.
     #[test]
     fn finishing_gives_the_rest_of_what_was_pushed() {
         for (rate, to) in [(24_000, 48_000), (24_000, 44_100), (48_000, SAMPLE_RATE)] {

@@ -1,8 +1,5 @@
-//! Desktop UI test rules from `docs/standards/testing.md` and `docs/standards/test-levels.md`:
-//! - A desktop UI test never waits on bare `ui.session_status() == Some(SessionStatus::Idle)`, which races the
-//!   separate transcript feed and can match an earlier turn's `Idle` status.
-//! - A desktop UI test file starts a real hub (`Stack::*`) only when listed in [`REAL_HUB_UI_TESTS`] with why it needs
-//!   a real hub, worker, or agent; everything else runs on `FakeHub`.
+//! A desktop UI test never waits on bare `ui.session_status() == Some(SessionStatus::Idle)`, which races the separate
+//! transcript feed and can match an earlier turn's `Idle` status.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -12,10 +9,8 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use super::rust_standards::add_rust_files;
 use super::workspace::workspace;
 
-/// Desktop UI test files under `apps/desktop/tests/ui/` (outside `support/`) allowed to construct a real `Stack`, as
-/// `(path relative to apps/desktop/tests/ui/, why)`. Add a new file here only when it genuinely exercises real hub,
-/// worker, or agent behavior that `FakeHub` (`take_record`, `take_observation`, `world.asked`) cannot cover; remove an
-/// entry once a file moves completely onto `FakeHub`.
+/// The desktop UI test files allowed a real `Stack`, as `(path relative to apps/desktop/tests/ui/, why)`. A file goes
+/// here only when it needs a real hub, worker or agent that `FakeHub` can't stand in for, and comes off once it can.
 const REAL_HUB_UI_TESTS: &[(&str, &str)] = &[
     ("account_moves.rs", "switches accounts across real hub sessions"),
     (
@@ -85,7 +80,7 @@ const REAL_HUB_UI_TESTS: &[(&str, &str)] = &[
     ("waits.rs", "waits on background tasks and deadlines on the hub"),
 ];
 
-/// Every desktop UI test file outside `apps/desktop/tests/ui/support/`, as `(relative path, full path)`.
+/// As `(relative path, full path)`.
 fn ui_test_files() -> BTreeMap<String, std::path::PathBuf> {
     let metadata = workspace();
     let root = Path::new(metadata["workspace_root"].as_str().unwrap());
@@ -106,7 +101,6 @@ fn ui_test_files() -> BTreeMap<String, std::path::PathBuf> {
         .collect()
 }
 
-/// Whether `code` constructs or calls an associated item on `Stack` (`Stack::…`).
 fn uses_stack_constructor(code: TokenStream) -> bool {
     let tokens: Vec<TokenTree> = code.into_iter().collect();
     for (at, token) in tokens.iter().enumerate() {
@@ -130,7 +124,6 @@ fn uses_stack_constructor(code: TokenStream) -> bool {
     false
 }
 
-/// Whether `tokens` is solely `<ident>.session_status() == Some([…::]SessionStatus::Idle)`.
 fn is_bare_idle_expr(tokens: &[TokenTree]) -> bool {
     let tokens = match tokens {
         [rest @ .., TokenTree::Punct(comma)] if comma.as_char() == ',' => rest,
@@ -171,7 +164,6 @@ fn is_bare_idle_expr(tokens: &[TokenTree]) -> bool {
     false
 }
 
-/// Collects every `.wait(…, |ui| ui.session_status() == Some(SessionStatus::Idle))` call in `code`.
 fn bare_idle_waits(code: TokenStream) -> usize {
     let tokens: Vec<TokenTree> = code.into_iter().collect();
     let mut found = 0;

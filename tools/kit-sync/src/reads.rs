@@ -1,5 +1,3 @@
-//! The files the copy's code reads by a path from itself, which the copy has to keep for that code to build.
-
 use std::fmt;
 use std::fs;
 use std::path::Path;
@@ -7,10 +5,9 @@ use std::path::Path;
 use crate::error::{At, Error};
 use crate::files::{CopyPath, files_under, lexical};
 
-/// A file the copy's code reads that the copy doesn't have.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Read {
-    /// The file read, from the root of the copy, or as the code names it when that's outside the copy.
+    /// From the root of the copy, or as the code names it when that's outside the copy.
     pub file: String,
     pub by: CopyPath,
 }
@@ -21,8 +18,7 @@ impl fmt::Display for Read {
     }
 }
 
-/// Each file the Rust code in `dir` reads by a path from itself, with `include_str!`, `include_bytes!` or `#[path]`,
-/// that isn't in `dir`.
+/// Read with `include_str!`, `include_bytes!` or `#[path]`.
 pub(crate) fn unkept(dir: &Path) -> Result<Vec<Read>, Error> {
     let mut unread = Vec::new();
     for path in files_under(dir)? {
@@ -46,7 +42,6 @@ pub(crate) fn unkept(dir: &Path) -> Result<Vec<Read>, Error> {
     Ok(unread)
 }
 
-/// The paths `code` reads from, as it writes them.
 fn reads(code: &str) -> Vec<&str> {
     let mut found = Vec::new();
     for (marker, assigned) in [("include_str!(", false), ("include_bytes!(", false), ("#[path", true)] {

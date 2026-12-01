@@ -1,11 +1,9 @@
-//! A case: what's around a field someone dictates into, what they then say, and the terms in it they'd want spelled
-//! right. It holds what the person could see, even what no field hints yet, such as the lines a comment is on, so
-//! a change that starts hinting it shows in the scores.
+//! A case holds what the person could see, even what no field hints yet, such as the lines a comment is on, so a
+//! change that starts hinting it shows in the scores.
 
 use protocol::capability::calls::Call;
 use serde::Deserialize;
 
-/// The kind of field a case dictates into, as `client_core::hints::Field` has them.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldKind {
@@ -136,11 +134,9 @@ pub struct ProposalOptionCase {
     pub body: String,
 }
 
-/// The comment being written on a line of the diff.
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct CommentCase {
-    /// The path of the file it's on.
     pub path: String,
     /// The lines it's on, and a few either side.
     #[serde(default)]
@@ -150,7 +146,6 @@ pub struct CommentCase {
     pub added: Vec<String>,
 }
 
-/// The repositories a new workspace can be made in.
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct ReposCase {
@@ -159,7 +154,6 @@ pub struct ReposCase {
     pub offered: Vec<String>,
 }
 
-/// Why a case can't be scored.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Invalid {
     #[error("a {0:?} case needs a [{1}] table")]

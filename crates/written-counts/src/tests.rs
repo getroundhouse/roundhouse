@@ -18,7 +18,6 @@ fn a_whole_count_has_a_comma_between_each_three_figures_from_a_thousand() {
     }
 }
 
-/// A count of any width is written the same, so a `usize` of lines reads as a `u64` of tokens the hub sent does.
 #[test]
 fn a_count_is_written_the_same_whatever_its_width() {
     assert_eq!([whole(1_212_u16), whole(1_212_u32), whole(1_212_usize), whole(1_212_u128)], ["1,212"; 4]);

@@ -137,7 +137,6 @@ def capture(cwd):
         cli.wait_for(is_result)
     time.sleep(0.3)
 
-    # A question, answered the way the app answers one.
     cli.send(user("Use the AskUserQuestion tool to ask me whether I prefer red or blue (one question, two options). Then say which I chose."))
     request = cli.wait_for(is_approval)
     question = request["request"]["input"]["questions"][0]

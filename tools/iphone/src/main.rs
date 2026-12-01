@@ -1,7 +1,5 @@
-//! `iphone` builds the iPhone app, installs it on a phone connected to this Mac, and uploads it to `TestFlight`, then
-//! waits for App Store Connect to process the upload, as `apps/mobile-ios/README.md` says. The `TestFlight` workflow
-//! runs it: the job with no keys builds the app and this tool, and the job with the keys runs what that job built, so
-//! no dependency compiles beside the keys.
+//! The `TestFlight` workflow's job with no keys builds the app and this tool, and the job with the keys runs what that
+//! job built, so no dependency compiles beside the keys.
 
 mod args;
 mod cargo;

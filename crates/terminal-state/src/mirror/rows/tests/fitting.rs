@@ -1,12 +1,9 @@
-//! Cells kept through a new size, which must still be the same text after the terminal rewraps its rows.
-
 use protocol::terminal::{Numbering, RowNumber, TerminalPoint, TerminalRange, TerminalSize};
 
 use crate::Mirror;
 
 const SIZE: TerminalSize = TerminalSize { cols: 20, rows: 5 };
 
-/// The character in a cell, as the copy copies it.
 fn char_at(mirror: &mut Mirror, numbering: Numbering, at: TerminalPoint) -> String {
     mirror.text(numbering, TerminalRange { from: at, to: at }, false).unwrap().text
 }
@@ -43,8 +40,7 @@ fn a_kept_cell_is_the_same_character_after_a_new_size() {
     }
 }
 
-/// The same size again keeps the numbering and every cell where it was, so a client that sends it twice loses
-/// nothing, and a cell in another numbering, or past what the terminal keeps, isn't kept.
+/// A cell in another numbering, or past what the terminal keeps, isn't kept.
 #[test]
 fn the_same_size_again_keeps_everything_where_it_was() {
     let mut mirror = Mirror::new(SIZE).unwrap();

@@ -6,10 +6,8 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// Why a fetch failed. Each says what it was fetching, or saving to.
 #[derive(Debug, thiserror::Error)]
 pub enum FetchError {
-    /// It couldn't be asked, or didn't answer in time.
     #[error("couldn't fetch {url}: {source}")]
     Request { url: String, source: ureq::Error },
     /// It answered with something other than the file, such as 404, or a redirect that isn't followed.
@@ -26,7 +24,6 @@ pub enum FetchError {
 }
 
 impl FetchError {
-    /// Whether it failed because the server didn't answer, or stopped sending, within the time it had.
     pub fn timed_out(&self) -> bool {
         match self {
             Self::Request { source, .. } => matches!(source, ureq::Error::Timeout(_)),
@@ -40,32 +37,30 @@ impl FetchError {
     }
 }
 
-/// Fetches files over HTTP(S). A fetch that starts on HTTPS stays on it, wherever a redirect sends it.
+/// A fetch that starts on HTTPS stays on it, wherever a redirect sends it.
 pub struct Fetcher {
     agent: ureq::Agent,
 }
 
 impl Fetcher {
-    /// For a small file that should come at once, from exactly where it's asked for: each request has `timeout` for
-    /// the whole of it, and a redirect isn't followed, so it's an answer like any other.
+    /// For a small file, from exactly where it's asked for: `timeout` is for the whole of each request, and a redirect
+    /// isn't followed, so it's an answer like any other.
     pub fn new(timeout: Duration) -> Self {
         let config = ureq::Agent::config_builder().timeout_global(Some(timeout)).max_redirects(0);
         Self { agent: config.http_status_as_error(false).build().into() }
     }
 
-    /// For a big file, from a host that may send it from elsewhere, as Hugging Face does from its storage: a request
-    /// goes on for as long as each read comes within `stalled`, and follows redirects.
+    /// For a big file, from a host that may redirect to its storage, as Hugging Face does: a request goes on for as
+    /// long as each read comes within `stalled`.
     pub fn for_big_files(stalled: Duration) -> Self {
         let config = ureq::Agent::config_builder().timeout_connect(Some(stalled)).timeout_per_read(Some(stalled));
         Self { agent: config.http_status_as_error(false).build().into() }
     }
 
-    /// A request for `url`, which stays on HTTPS if it starts there.
     pub(crate) fn get(&self, url: &str) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
         self.agent.get(url).config().https_only(url.starts_with("https://")).build()
     }
 
-    /// `url`'s body, once decompressed, refused if it's longer than `limit_bytes`.
     pub fn bytes(&self, url: &str, limit_bytes: u64) -> Result<Vec<u8>, FetchError> {
         let mut body = Vec::new();
         let ControlFlow::Continue(_) = read_at_most(url, self.call(url)?, limit_bytes, |chunk| {
@@ -75,9 +70,7 @@ impl Fetcher {
         Ok(body)
     }
 
-    /// `length` bytes of the file at `url`, from `start`, as it's stored, from a server that answers ranges, such as
-    /// one recording from a dataset's archive of them. A server that sends the whole file, or less than was asked
-    /// for, is refused.
+    /// From a server that answers ranges. A server that sends the whole file, or less than was asked for, is refused.
     pub fn range(&self, url: &str, start: u64, length: u64) -> Result<Vec<u8>, FetchError> {
         let Some(last) = length.checked_sub(1).map(|rest| start + rest) else { return Ok(Vec::new()) };
         // As it's stored, since a range of a compressed answer isn't a range of the file.
@@ -95,8 +88,7 @@ impl Fetcher {
         Ok(body)
     }
 
-    /// `url`'s body, once decompressed, written to `to`, which has to be exactly `size_bytes` long. What's written of a
-    /// body that isn't is left for the caller to remove.
+    /// What's written of a body that isn't `size_bytes` long is left for the caller to remove.
     pub fn to_file(&self, url: &str, to: &Path, size_bytes: u64) -> Result<(), FetchError> {
         let response = self.call(url)?;
         let saving = |source| FetchError::Save { path: to.to_path_buf(), source };
@@ -111,13 +103,11 @@ impl Fetcher {
         Ok(())
     }
 
-    /// The response, if it's the file.
     fn call(&self, url: &str) -> Result<ureq::http::Response<ureq::Body>, FetchError> {
         answer(url, self.get(url), |status| status == 200)
     }
 }
 
-/// What `request`, for `url`, is answered with, if its status is one `takes`.
 pub(crate) fn answer(
     url: &str,
     request: ureq::RequestBuilder<ureq::typestate::WithoutBody>,
@@ -130,9 +120,7 @@ pub(crate) fn answer(
     }
 }
 
-/// Hands the body to `write` as it arrives, once decompressed, and gives its length, unless `write` says to stop. It
-/// reads one byte past `limit_bytes` at most, so a longer body is refused, rather than cut to fit or read whole, and
-/// `write` is given none of what's past it.
+/// Reads one byte past `limit_bytes` at most, so a longer body is refused, rather than cut to fit or read whole.
 pub(crate) fn read_at_most<B>(
     url: &str,
     response: ureq::http::Response<ureq::Body>,

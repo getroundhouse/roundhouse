@@ -9,8 +9,8 @@ use super::words::written_forms;
 /// What starts a word in `SentencePiece` vocabularies.
 const WORD_START: char = '\u{2581}';
 
-/// Where a candidate transcript stands in [`HintGraph`], and how many matched tokens haven't been banked at a word
-/// boundary yet. Integer counts avoid floating-point drift when rolling a partial match back.
+/// How many matched tokens haven't been banked at a word boundary yet is a count, rather than a score, so rolling a
+/// partial match back has no floating-point drift.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct HintState {
     node: u32,
@@ -26,19 +26,17 @@ struct Node {
     is_end: bool,
 }
 
-/// Tokenized hint phrases with failure links, built from any subword vocabulary whose word starts begin with `▁`.
 #[derive(Debug)]
 pub(crate) struct HintGraph {
     nodes: Vec<Node>,
-    /// Whether each token ID can end the word before it: either starts a new word (`▁…`) or is punctuation.
+    /// Whether each token ID starts a new word (`▁…`) or is punctuation.
     word_boundary: Vec<bool>,
-    /// Whether each token ID is a control piece such as `<unk>`.
     ignored: Vec<bool>,
     boost: f32,
 }
 
 impl HintGraph {
-    /// Builds the graph for `hints` over `pieces` (indexed by token ID), awarding `boost` per matched token.
+    /// `pieces` is indexed by token ID, and `boost` is given for each matched token.
     pub(crate) fn new(pieces: &[String], hints: &Hints, boost: f32) -> Self {
         let word_boundary = pieces.iter().map(|piece| is_word_boundary(piece)).collect();
         let ignored = pieces.iter().map(|piece| is_control(piece)).collect();
@@ -64,7 +62,7 @@ impl HintGraph {
         self.nodes.len() <= 1 || self.boost <= 0.0
     }
 
-    /// Advances from `state` on `token`, returning the next state and the score change to add to the beam.
+    /// Returns the next state and the score change to add to the beam.
     pub(crate) fn step(&self, state: HintState, token: usize) -> (HintState, f32) {
         if self.is_empty() {
             return (state, 0.0);
@@ -153,13 +151,12 @@ fn index_pieces(pieces: &[String]) -> HashMap<&str, usize> {
     map
 }
 
-/// Each way `phrase` can be written, as the vocabulary's pieces spell it, with a word start before each word.
 fn cased_forms(phrase: &str) -> impl Iterator<Item = String> {
     written_forms(phrase).map(|form| format!("{WORD_START}{}", form.replace(' ', &WORD_START.to_string())))
 }
 
-/// Tokenizes `text` into subword IDs by `SentencePiece` BPE merge rank (lowest token ID merges first, breaking ties
-/// left-to-right), returning `None` if `text` contains a character absent from the vocabulary.
+/// By `SentencePiece` BPE merge rank: the lowest token ID merges first, ties left to right. `None` if `text` has a
+/// character the vocabulary doesn't.
 fn tokenize(text: &str, by_piece: &HashMap<&str, usize>) -> Option<Vec<usize>> {
     let mut parts: Vec<String> = text.chars().map(|ch| ch.to_string()).collect();
     if !parts.iter().all(|part| by_piece.contains_key(part.as_str())) {

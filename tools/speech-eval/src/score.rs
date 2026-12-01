@@ -1,31 +1,23 @@
-//! What's written of a clip, scored against what was said: the terms spelled right, the hinted words written that
-//! weren't said, and the errors in everything else, as raw counts so they add up across clips.
-//!
-//! Terms and hinted words are found in the text as written, so a term is right only spelled as it is, with its own
-//! capitals where the set has them. Only at a sentence's start can its first letter be a capital it doesn't have.
-//! Everything else is compared as Le et al.'s scorer compares it, after making both lower case and leaving out marks:
-//! aligned word by word, each word said that isn't in a term is the same, swapped for another or left out, and a word
-//! written that's in no term or hinted word is put in. Their U-WER is those errors over those words.
+//! Raw counts, so they add up across clips. Terms and hinted words are found as written, so a term is right only
+//! spelled as it is, with its own capitals where the set has them. Everything else is compared as Le et al.'s scorer
+//! compares it, in lower case and without marks.
 
 use serde::{Deserialize, Serialize};
 
 use crate::clip::Clip;
 
-/// One text's counts, or many added up.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Counts {
     /// How many times terms are said.
     pub(crate) terms: usize,
-    /// How many of those are written as they should be.
+    /// Of those, how many are written as they should be.
     pub(crate) right: usize,
     /// How many times a hinted word that isn't said is written.
     pub(crate) unsaid: usize,
     /// The words said outside the terms.
     pub(crate) words: usize,
-    /// Of those, how many were written as another word.
     pub(crate) swapped: usize,
-    /// How many were left out.
     pub(crate) left_out: usize,
     /// The words written that weren't said and are in no term or hinted word.
     pub(crate) put_in: usize,
@@ -42,17 +34,14 @@ impl Counts {
         self.put_in += other.put_in;
     }
 
-    /// The errors outside the terms.
     pub(crate) fn errors(&self) -> usize {
         self.swapped + self.left_out + self.put_in
     }
 }
 
-/// The version of the scoring here, which a baseline records, so `compare` can say when a baseline's counts are from
-/// another. It goes up with each change to how a text is counted.
+/// Goes up with each change to how a text is counted, so `compare` can say when a baseline's counts are from another.
 pub(crate) const SCORER: u32 = 2;
 
-/// `written`'s counts, for what's said in `clip`.
 pub(crate) fn score(clip: &Clip, written: &str) -> Counts {
     let cased = clip.set.is_cased();
     let (said, written) = (apostrophes(&clip.text), apostrophes(written));
@@ -85,13 +74,11 @@ pub(crate) fn score(clip: &Clip, written: &str) -> Counts {
     counts
 }
 
-/// Whether `text` says `phrase` as `score` finds it, as a set that's `cased` has it.
 pub(crate) fn says(text: &str, phrase: &str, cased: bool) -> bool {
     !occurrences(&apostrophes(text), &apostrophes(phrase), cased).is_empty()
 }
 
-/// How `written` differs from `said`, word by word, with both made lower case and marks left out: `[said→written]`
-/// for a word swapped, `[-said]` for one left out and `[+written]` for one put in.
+/// `[said→written]` for a word swapped, `[-said]` for one left out and `[+written]` for one put in.
 pub(crate) fn diff(said: &str, written: &str) -> String {
     let (said_words, written_words) = (words(&apostrophes(said)), words(&apostrophes(written)));
     let parts: Vec<String> = align(&said_words, &written_words)
@@ -106,7 +93,7 @@ pub(crate) fn diff(said: &str, written: &str) -> String {
     parts.join(" ")
 }
 
-/// Where something is in a text, in bytes.
+/// In bytes.
 pub(crate) type Span = std::ops::Range<usize>;
 
 fn distinct<'a>(words: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
@@ -116,8 +103,8 @@ fn distinct<'a>(words: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
     seen
 }
 
-/// Where each of `terms` is in `text`, by its place in `terms`. A term inside a longer one found there, as `React` is
-/// in `React Native`, isn't found again, so a term said once counts once.
+/// A term inside a longer one found there, as `React` is in `React Native`, isn't found again, so a term said once
+/// counts once.
 fn in_terms(text: &str, terms: &[&str], cased: bool) -> Vec<(usize, Span)> {
     let mut found: Vec<(usize, Span)> = terms
         .iter()
@@ -134,8 +121,7 @@ fn in_terms(text: &str, terms: &[&str], cased: bool) -> Vec<(usize, Span)> {
     kept
 }
 
-/// Where `phrase` is in `text` as words of its own. Where `cased`, it has to have its own capitals, but at a
-/// sentence's start its first letter can be a capital; elsewhere, case doesn't count.
+/// Where `cased`, it has to have its own capitals, but at a sentence's start its first letter can be a capital.
 fn occurrences(text: &str, phrase: &str, cased: bool) -> Vec<Span> {
     if !cased {
         return found(text, phrase, false, |_| true);
@@ -150,9 +136,8 @@ fn occurrences(text: &str, phrase: &str, cased: bool) -> Vec<Span> {
     spans
 }
 
-/// Where `word`, which isn't said, is written in `text`. At a sentence's start, where any word has a capital, a word
-/// that's only a capital away from one said in `said`, as `Photos` is from "photos", isn't counted, since it can't be
-/// told from that word.
+/// At a sentence's start, a word that's only a capital away from one in `said`, as `Photos` is from "photos", isn't
+/// counted, since it can't be told from that word.
 fn unsaid(text: &str, said: &str, word: &str, cased: bool) -> Vec<Span> {
     if !cased {
         return found(text, word, false, |_| true);
@@ -163,8 +148,7 @@ fn unsaid(text: &str, said: &str, word: &str, cased: bool) -> Vec<Span> {
     found(text, word, true, |at| !alike || !starts_a_sentence(text, at))
 }
 
-/// Where `phrase` is in `text` with no letter or digit either side, with its own case where `cased`, and where `counts`
-/// takes where it begins.
+/// With no letter or digit either side, and where `counts` takes where it begins.
 pub(crate) fn found(text: &str, phrase: &str, cased: bool, counts: impl Fn(usize) -> bool) -> Vec<Span> {
     if phrase.is_empty() {
         return Vec::new();
@@ -179,7 +163,6 @@ pub(crate) fn found(text: &str, phrase: &str, cased: bool, counts: impl Fn(usize
         .collect()
 }
 
-/// How many bytes of `text`'s start are `phrase`, with its own case where `cased`, or in any case.
 fn length_at(text: &str, phrase: &str, cased: bool) -> Option<usize> {
     let mut chars = text.char_indices();
     for wanted in phrase.chars() {
@@ -192,8 +175,7 @@ fn length_at(text: &str, phrase: &str, cased: bool) -> Option<usize> {
     Some(chars.next().map_or(text.len(), |(at, _)| at))
 }
 
-/// Whether `at` in `text` starts a sentence: nothing but spaces and quotes before it, or those after a sentence's
-/// end.
+/// Nothing but spaces and quotes before it, or those after a sentence's end.
 fn starts_a_sentence(text: &str, at: usize) -> bool {
     let before = text[..at].trim_end_matches(|c: char| c.is_whitespace() || "\"'(“‘".contains(c));
     before.is_empty() || before.ends_with(['.', '?', '!', ':'])
@@ -203,18 +185,18 @@ fn is_word_char(c: char) -> bool {
     c.is_alphanumeric()
 }
 
-/// `text` with curly apostrophes made straight, since the model writes either.
+/// The model writes either.
 pub(crate) fn apostrophes(text: &str) -> String {
     text.replace('’', "'")
 }
 
-/// A word of a text, made lower case, and where it is.
+/// Made lower case.
 pub(crate) struct Word {
     pub(crate) text: String,
     pub(crate) span: Span,
 }
 
-/// `text`'s words, with marks left out but for apostrophes inside a word.
+/// With marks left out but for apostrophes inside a word.
 pub(crate) fn words(text: &str) -> Vec<Word> {
     let mut words = Vec::new();
     let mut start = None;
@@ -237,12 +219,11 @@ pub(crate) fn words(text: &str) -> Vec<Word> {
     words
 }
 
-/// Whether `span` is inside one of `spans`.
 fn within(span: &Span, spans: &[Span]) -> bool {
     spans.iter().any(|outer| outer.start <= span.start && span.end <= outer.end)
 }
 
-/// One step of an alignment, by where the words are in what was said and what was written.
+/// By where the words are in what was said and what was written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
     Same(usize, usize),

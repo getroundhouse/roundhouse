@@ -21,7 +21,6 @@ fn reply(status: u16, location: Option<&str>, body: &'static str) -> Response<Fu
     reply.body(Full::from(body)).unwrap()
 }
 
-/// Sends `server` a message, with `headers`, as the hub's check does, and gives what came of it, with its body.
 async fn sent(server: &Server, headers: &[(&'static str, &str)]) -> Result<String, Redirected> {
     let headers: HeaderMap =
         headers.iter().map(|(name, value)| (name.parse().unwrap(), HeaderValue::from_str(value).unwrap())).collect();
@@ -36,7 +35,6 @@ async fn sent(server: &Server, headers: &[(&'static str, &str)]) -> Result<Strin
     Ok(String::from_utf8(answer.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap())
 }
 
-/// A server with no header is sent none, and one's own header takes the place of any of its name it would be sent.
 #[tokio::test]
 async fn a_servers_own_header_goes_with_each_request_over_any_of_its_name() {
     let stand_in = StandIn::answering(|_| reply(200, None, "")).await;
@@ -75,7 +73,6 @@ fn a_url_or_a_header_http_cant_carry_makes_no_server() {
     }
 }
 
-/// Only within the origin the key is for, and only one that keeps the method and the body.
 #[tokio::test]
 async fn a_redirect_is_followed_only_within_its_origin() {
     let elsewhere = StandIn::answering(|_| reply(200, None, "elsewhere")).await;

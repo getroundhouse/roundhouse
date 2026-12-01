@@ -45,7 +45,6 @@ fn a_file_restricted_keeps_what_is_in_it() {
     assert_eq!(fs::read_to_string(&path).unwrap(), "kept");
 }
 
-/// The modes, which only Unix has.
 #[cfg(unix)]
 mod modes {
     use std::fs::{self, Permissions};

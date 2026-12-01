@@ -1,36 +1,24 @@
 #!/usr/bin/env bash
-# Packages Windows binaries as Roundhouse's installer and its update package, with Velopack's `vpk`. It runs on a Mac or
-# on Linux, since vpk packages for Windows from either, and it takes the three binaries already built, which
-# `tools/build.sh --package` makes on Windows and stamps with the version. Unsigned. Needs `jq`, `unzip`, Python 3 and
-# the .NET SDK 8, 9 or 10, which runs `vpk`.
+# Packages the binaries `tools/build.sh --package` built on Windows as Roundhouse's installer and update package, with
+# Velopack's `vpk`, unsigned. Runs on a Mac or on Linux, and needs `jq`, `unzip`, Python 3 and the .NET SDK 8, 9 or 10,
+# which runs `vpk`.
 #
 #   tools/package/package-windows.sh --prebuilt DIR              Package the binaries in DIR, built from this commit
 #   tools/package/package-windows.sh --prebuilt DIR --arch arm64 The same, for binaries built for ARM64, not amd64
 #   tools/package/package-windows.sh --prebuilt DIR --out DIR    Write to DIR rather than target/package-windows-ARCH
 #   tools/package/package-windows.sh --print-version             Print the version this commit packages as, and stop
 #
-# Writes `releases/`: the installer people download, a portable zip, the full package and the feed. The default
-# directory's `releases/` starts empty. Another directory's keeps what's there, and a package from an earlier version
-# gets a delta to this one.
-#
-# The version is `0.1.<commits>`, as for the Mac, and each platform publishes to a feed of its own. An app looks for
-# updates in the channel it was packaged for, which is `win-amd64` for amd64 and `win-arm64` for ARM64, so each gets its
-# own processor's. The installer puts the app in `%LOCALAPPDATA%\Roundhouse`, for one user, without asking for an
-# administrator.
+# Writes `releases/`. The default directory's `releases/` starts empty. Another directory's keeps what's there, and a
+# package from an earlier version gets a delta to this one.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-# BINARIES, ROOT, version, stamp and target_dir.
 # shellcheck source=SCRIPTDIR/../build.sh
 source "$HERE/../build.sh"
-# PACK_ID, die, dotnet_tools, dotnet_here, refuse_vpk_variables, check_newer and full_package.
 # shellcheck source=SCRIPTDIR/vpk.sh
 source "$HERE/vpk.sh"
-# The app's icon, with a drawing for each size, which `ico.py` makes and the program has too. `docs/spec/components.md` says
-# which style it is.
 ICON="$ROOT/apps/desktop/icons/AppIcon.ico"
 
-# Which processor a Windows program is built for, as this script names them, from the program's header.
 built_for() {
   python3 - "$1" << 'PYTHON'
 import struct, sys
@@ -43,8 +31,6 @@ print({0x8664: "amd64", 0xAA64: "arm64"}.get(machine, "something else"))
 PYTHON
 }
 
-# Puts the binaries in `bins/`, in a directory of their own, once each binary is this build, for this processor. The
-# binaries can't be run here to ask them, but each holds its build.
 stage() {
   local staging=$1 prebuilt=$2 bin for
   mkdir "$staging/bins"
@@ -103,8 +89,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-# The channel names the feed and what people download, as `publish.py` knows them. Each names its processor, as Linux's
-# do. RUNTIME is the processor as vpk names it.
+# `publish.py` knows the feed and the downloads by the channel.
 case "$ARCH" in
   amd64) CHANNEL=win-amd64 RUNTIME=win-x64 ;;
   arm64) CHANNEL=win-arm64 RUNTIME=win-arm64 ;;

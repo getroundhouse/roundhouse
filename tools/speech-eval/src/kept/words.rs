@@ -1,6 +1,3 @@
-//! The words each recording is heard with: those it was heard with, none, or those today's picker gives, from what its
-//! own were picked from and the chat it was in, which the hub has.
-
 use std::path::Path;
 
 use anyhow::Context as _;
@@ -16,7 +13,6 @@ use tempfile::TempDir;
 use super::hearing::Settings;
 use super::recordings::Recording;
 
-/// The recordings to hear, each with its words.
 pub(super) struct ToHear {
     pub(super) each: Vec<(Recording, Hints)>,
     /// How many have the words they were heard with.
@@ -27,7 +23,6 @@ pub(super) struct ToHear {
 }
 
 impl ToHear {
-    /// `recordings` with the words `settings` say, where today's are picked from what's in `chats`.
     pub(super) fn of(recordings: Vec<Recording>, settings: Settings, chats: Option<&Chats>) -> anyhow::Result<Self> {
         let mut to_hear = Self { each: Vec::new(), same: 0, gone: 0 };
         for recording in recordings {
@@ -49,16 +44,14 @@ impl ToHear {
     }
 }
 
-/// The hub's chats, in a copy of its database, since this build may have to migrate it to read it, and a hub may be
-/// writing it.
+/// A copy of the hub's database, since this build may have to migrate it to read it, and a hub may be writing it.
 pub(crate) struct Chats {
     store: Store,
-    /// Where the copy is, which goes with this.
     _copy: TempDir,
 }
 
 impl Chats {
-    /// Those in the database at `hub`, copied into a folder of its own in `beside` until this is dropped.
+    /// Copied into a folder of its own in `beside` until this is dropped.
     pub(crate) fn open(hub: &Path, beside: &Path) -> anyhow::Result<Self> {
         std::fs::create_dir_all(beside).with_context(|| format!("couldn't make {}", beside.display()))?;
         let dir = TempDir::new_in(beside)?;
@@ -69,7 +62,7 @@ impl Chats {
         Ok(Self { store, _copy: dir })
     }
 
-    /// What the recording `kept` would be heard with today, or `None` if that's gone, as [`ToHear::gone`] says.
+    /// `None` if what they'd be picked from is gone, as [`ToHear::gone`] says.
     fn todays_words(&self, kept: &Kept) -> anyhow::Result<Option<Hints>> {
         let Some(from) = &kept.picked_from else { return Ok(None) };
         let Some(chat) = self.chat(kept.chat.as_deref(), from)? else { return Ok(None) };
@@ -100,7 +93,6 @@ impl Chats {
     }
 }
 
-/// `word` as the engine takes it.
 fn hint(word: &HintWord) -> Hint {
     Hint { text: word.text.clone(), spelled: word.spelled }
 }

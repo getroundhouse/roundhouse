@@ -36,8 +36,8 @@
 //!   -tune stillimage $O recording.mp4
 //! ```
 //!
-//! Each frame's hash is ffmpeg's own decoder's, not libvpx's, of the same frame: VP8 and VP9 decode exactly, so the two
-//! agree, on every platform, whichever of libvpx's paths decodes it, NEON, nasm's assembly or plain C.
+//! Each frame's hash is ffmpeg's own decoder's, not libvpx's: VP8 and VP9 decode exactly, so the two agree on every
+//! platform, whichever of libvpx's paths decodes it.
 
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
@@ -55,8 +55,7 @@ const VP8: &[u8] = include_bytes!("fixtures/vp8.webm");
 /// Two seconds, with a keyframe every half second.
 const VP8_KEYFRAMES: &[u8] = include_bytes!("fixtures/vp8-keyframes.webm");
 const VP9_ODD_SIZE: &[u8] = include_bytes!("fixtures/vp9-odd-size.webm");
-/// The same picture at full chroma, at half the width's, at half the height's, and as green, blue and red, which is
-/// how VP9 stores a video made from RGB frames, such as screenshots.
+/// The same picture at full chroma, at half the width's, at half the height's, and as green, blue and red.
 const VP9_444: &[u8] = include_bytes!("fixtures/vp9-yuv444.webm");
 const VP9_422: &[u8] = include_bytes!("fixtures/vp9-yuv422.webm");
 const VP9_440: &[u8] = include_bytes!("fixtures/vp9-yuv440.webm");
@@ -71,7 +70,7 @@ const UNKNOWN_LENGTH: &[u8] = include_bytes!("fixtures/unknown-length.webm");
 /// More than one, so VP9 decodes on several threads.
 const THREADS: NonZeroU32 = NonZeroU32::new(2).unwrap();
 
-/// A fixture, and what ffmpeg made of it: its size, and the hash of each frame, a tenth of a second apart.
+/// The hash of each frame ffmpeg made of it, a tenth of a second apart.
 struct Fixture {
     name: &'static str,
     bytes: &'static [u8],
@@ -80,7 +79,6 @@ struct Fixture {
     hashes: [u64; 5],
 }
 
-/// Each fixture of a picture that libvpx decodes, in VP8 and in each of the ways VP9 stores colour.
 const FIXTURES: [Fixture; 6] = [
     Fixture {
         name: "VP8",
@@ -228,8 +226,7 @@ fn a_video_in_more_than_8_bits_opens_and_its_frames_don_t_decode() {
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// A file is what an agent wrote, so it can be anything. One with bytes changed or cut short, anywhere, reads to
-    /// its end or an error, and never panics, which would take the player's thread with it.
+        /// A panic would take the player's thread with it.
     #[test]
     fn a_broken_file_reads_to_an_end_or_an_error(
         fixture in 0..4usize,
@@ -254,13 +251,12 @@ proptest! {
     }
 }
 
-/// FNV-1a over the picture's Y, U and V rows, as the fixtures' hashes of ffmpeg's frames were made.
+/// As the fixtures' hashes of ffmpeg's frames were made.
 fn hash(picture: &Picture<'_>) -> u64 {
     let rows = picture.y.rows().chain(picture.u.rows()).chain(picture.v.rows());
     fnv(rows.flatten())
 }
 
-/// FNV-1a over `bytes`.
 fn fnv<'a>(bytes: impl IntoIterator<Item = &'a u8>) -> u64 {
     bytes.into_iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3))
 }

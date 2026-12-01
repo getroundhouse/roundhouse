@@ -1,6 +1,3 @@
-//! The worker's copy of one terminal. Everything the program in it writes goes through it, and it gives back the rows
-//! a client shows, and what the program reads for what's pressed.
-
 #[cfg(test)]
 mod clicking;
 #[cfg(test)]

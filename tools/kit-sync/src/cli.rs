@@ -1,5 +1,3 @@
-//! Runs the command line for `kit-sync`, printing how the copy or its patches were left.
-
 use std::path::Path;
 
 use crate::copy::COPY;
@@ -19,7 +17,7 @@ const USAGE: &str = "usage: kit-sync [patch <name> | drop <name>]
                           putting the change's notice in each file it changes.
     kit-sync drop <name>  Takes third_party/gpui-kit/patches/<name>.patch out of the copy and deletes it.";
 
-/// Runs `args` against the checkout at `root`, and returns whether the command finished cleanly.
+/// Returns whether the command finished cleanly.
 pub fn run(git: &Git, root: &Path, pin: &Pin, args: &[String]) -> Result<bool, Error> {
     match args {
         [] => sync(git, root, pin).map(|synced| say_synced(pin, synced)),

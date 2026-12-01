@@ -1,6 +1,3 @@
-//! The model's vocabulary: the piece of text each of its tokens stands for, as `SentencePiece` makes them, where `▁`
-//! starts a word.
-
 use std::path::Path;
 
 use crate::EngineError;
@@ -9,7 +6,6 @@ use crate::EngineError;
 const WORD_START: char = '\u{2581}';
 
 pub(super) struct Vocabulary {
-    /// Each token's piece, by its number.
     pieces: Vec<String>,
 }
 
@@ -35,7 +31,6 @@ impl Vocabulary {
         Ok(Self { pieces })
     }
 
-    /// Every token's piece, indexed by token ID, for building a [`crate::hints::HintGraph`].
     pub(super) fn pieces(&self) -> &[String] {
         &self.pieces
     }
@@ -51,12 +46,10 @@ impl Vocabulary {
         }
     }
 
-    /// The text of `tokens`, with each word start as a space.
     pub(super) fn join(&self, tokens: impl IntoIterator<Item = usize>) -> String {
         tokens.into_iter().map(|token| self.text(token)).collect::<String>().replace(WORD_START, " ")
     }
 
-    /// `text`, a token's piece, with its word start as a space.
     pub(super) fn spaced(text: &str) -> String {
         text.replace(WORD_START, " ")
     }

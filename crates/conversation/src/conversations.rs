@@ -1,6 +1,5 @@
-//! Every chat's conversation on one hub, on this device, whichever chats an app is showing: each chat in conversation
-//! mode is followed from its record, and read out while its conversation is here, so the conversation goes on while its
-//! chat isn't showing, as `docs/spec/chats.md` says. An app connected to several hubs has one for each.
+//! Every chat's conversation on one hub, on this device, whichever chats an app is showing, so a conversation goes on
+//! while its chat isn't showing. An app connected to several hubs has one for each.
 
 use std::collections::HashMap;
 
@@ -10,25 +9,22 @@ use protocol::model::{Session, SessionId};
 
 use crate::Voices;
 
-/// The conversations on one hub, on this device, over every connection to it.
 pub struct Conversations {
     hub: Hub,
-    /// Each chat in conversation mode, wherever its conversation is, so its bar can say where.
+    /// Wherever its conversation is, so its bar can say where.
     chats: HashMap<SessionId, Conversation>,
     tell: flume::Sender<()>,
     changed: flume::Receiver<()>,
 }
 
 impl Conversations {
-    /// None yet, on `hub`, which carries each on over every connection.
     pub fn new(hub: Hub) -> Self {
         let (tell, changed) = flume::bounded(1);
         Self { hub, chats: HashMap::new(), tell, changed }
     }
 
-    /// Follows `sessions`, every chat's record the hub has sent: each in conversation mode is followed, and read out
-    /// with `voices` while its conversation is here, and a chat whose mode has ended, or that's gone, is let go. Nothing
-    /// is fetched for it: the voice reads once speech is on and ready.
+    /// `sessions` is every chat's record the hub has sent. Nothing is fetched for a chat: the voice reads once speech
+    /// is on and ready.
     pub fn follow<'a>(&mut self, sessions: impl IntoIterator<Item = &'a Session>, voices: &Voices) {
         let mut on = std::collections::HashSet::new();
         for session in sessions.into_iter().filter(|session| session.interaction.device().is_some()) {
@@ -40,21 +36,18 @@ impl Conversations {
         self.chats.retain(|id, _| on.contains(id));
     }
 
-    /// The conversation of the chat `session`, while it's in conversation mode.
     pub fn get(&self, session: &SessionId) -> Option<&Conversation> {
         self.chats.get(session)
     }
 
-    /// Turns the mode off in the chat `session`, as typing, Type and ✕ do, telling the hub how far the voice got
-    /// first. Answers with how the hub took it, or `None` with nothing to end. When it refused, the app says why and
-    /// calls [`Self::refused`].
+    /// As typing, Type and ✕ do, telling the hub how far the voice got first. `None` with nothing to end. When the hub
+    /// refuses, the app says why and calls [`Self::refused`].
     pub fn end(&mut self, session: &SessionId) -> Option<Reply<()>> {
         let conversation = self.chats.get_mut(session)?;
         Some(conversation.end(&self.hub))
     }
 
-    /// The hub refused to turn the mode off in `session`, its record, so the mode is still on: the conversation
-    /// carries on, read out with `voices` again while it's here, as before it was asked.
+    /// The mode is still on, so the conversation carries on, read out with `voices` again while it's here.
     pub fn refused(&mut self, session: &Session, voices: &Voices) {
         let Some(conversation) = self.chats.get_mut(&session.id) else { return };
         conversation.refused();
@@ -88,9 +81,6 @@ mod tests {
         Session { interaction: Interaction::Conversation { device: Box::new(device) }, ..session(id) }
     }
 
-    /// Every chat whose conversation is here is read out, whatever an app shows, and nothing is fetched for the voice
-    /// as one comes, since speech is turned on by itself. A chat in the mode on another device is followed for its bar. Closing a chat whose conversation is here
-    /// ends the mode, and a chat whose mode has ended is let go.
     #[test]
     fn each_conversation_here_is_read_out_and_ends_as_its_chat_closes() {
         let dir = tempfile::tempdir().unwrap();
@@ -123,7 +113,6 @@ mod tests {
         assert!(conversations.get(&here.id).is_none());
     }
 
-    /// A hub that won't turn the mode off leaves it on, so once the app hears so, the conversation carries on.
     #[test]
     fn a_conversation_the_hub_wont_end_carries_on() {
         let dir = tempfile::tempdir().unwrap();

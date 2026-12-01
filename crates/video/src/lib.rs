@@ -1,6 +1,4 @@
-//! Decodes the WebM videos agents make, VP8 or VP9, a frame at a time, with libvpx, which the build script fetches
-//! and compiles, as `third_party/README.md` says, and reads what an MP4 or a QuickTime file says of its video, which
-//! the system's player plays. No UI and no async runtime, as `docs/principles/layers.md` says.
+//! No UI and no async runtime, as `docs/principles/layers.md` says.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

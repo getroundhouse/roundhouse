@@ -6,7 +6,6 @@ use video::WebmVideo;
 
 use super::{THREADS, UNKNOWN_LENGTH, VP8_KEYFRAMES, hash};
 
-/// Each frame of a file, as decoding it from the start gives it: its time and its hash.
 fn from_the_start(bytes: &[u8]) -> Vec<(Duration, u64)> {
     let mut video = WebmVideo::open(Cursor::new(bytes), THREADS).unwrap();
     let mut frames = Vec::new();
@@ -16,8 +15,8 @@ fn from_the_start(bytes: &[u8]) -> Vec<(Duration, u64)> {
     frames
 }
 
-/// A WebM written as it's made, as to a pipe, has no length and no index, since its writer can't go back for them, so
-/// it says none, and a seek finds its keyframe by reading.
+/// A WebM written to a pipe has no length and no index, since its writer can't go back for them, so a seek finds its
+/// keyframe by reading.
 #[test]
 fn a_video_that_doesn_t_say_how_long_it_is_plays_and_seeks() {
     let all = from_the_start(UNKNOWN_LENGTH);
@@ -31,9 +30,9 @@ fn a_video_that_doesn_t_say_how_long_it_is_plays_and_seeks() {
     assert_eq!(next, Some(all[7]));
 }
 
-/// The same file with each unit of its timestamps two seconds, more than any frame is apart, which Matroska allows.
-/// Its Info is rewritten in place, its timestamp scale a byte longer and its duration four bytes shorter, as a float
-/// of four, with a Void of three after them, so nothing after it moves.
+/// Each unit of its timestamps two seconds, more than any frame is apart. Its Info is rewritten in place, its
+/// timestamp scale a byte longer and its duration four bytes shorter, as a float of four, with a Void of three after
+/// them, so nothing after it moves.
 fn in_units_of_two_seconds(bytes: &[u8]) -> Vec<u8> {
     let mut scale = vec![0x2a, 0xd7, 0xb1, 0x84];
     scale.extend(2_000_000_000u32.to_be_bytes());
@@ -52,7 +51,6 @@ fn in_units_of_two_seconds(bytes: &[u8]) -> Vec<u8> {
     changed
 }
 
-/// A seek past the end of a file whose unit is longer than a second ends, finding nothing to read.
 #[test]
 fn a_seek_ends_in_a_file_whose_unit_is_longer_than_a_second() {
     let mut video = WebmVideo::open(Cursor::new(in_units_of_two_seconds(VP8_KEYFRAMES)), THREADS).unwrap();
@@ -66,8 +64,6 @@ fn a_seek_ends_in_a_file_whose_unit_is_longer_than_a_second() {
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// Wherever a seek goes, back or forward, and however often, the next frames are those decoding from the start
-    /// gives from that time on, decoded from the keyframe before it, or none past the end.
     #[test]
     fn a_seek_gives_the_frames_decoding_from_the_start_does_from_there(
         seeks in prop::collection::vec((0u64..2200, 1usize..4), 1..6),

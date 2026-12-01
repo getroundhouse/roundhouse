@@ -1,5 +1,3 @@
-//! Which clips a run hears, and which words each condition hints.
-
 use crate::clip::{Clip, Condition, Set, Source};
 use crate::sets::{spread, unrelated};
 

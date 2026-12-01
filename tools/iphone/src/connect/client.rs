@@ -1,5 +1,3 @@
-//! Requests to App Store Connect's API, each with a fresh token.
-
 use std::time::Duration;
 
 use anyhow::{Context as _, bail};
@@ -22,13 +20,11 @@ impl<'a> Client<'a> {
         Self { agent: config.http_status_as_error(false).build().into(), key }
     }
 
-    /// The JSON App Store Connect answers `path`, such as `/v1/apps?filter[bundleId]=…`, with.
     pub(crate) fn get(&self, path: &str) -> anyhow::Result<Value> {
         let request = self.agent.get(format!("{API}{path}")).header("Authorization", self.authorization()?);
         answer("GET", path, request.call())
     }
 
-    /// Sends `body` to `path` with `method`, `POST` or `PATCH`, and returns the JSON App Store Connect answers with.
     pub(crate) fn send(&self, method: Method, path: &str, body: &Value) -> anyhow::Result<Value> {
         let url = format!("{API}{path}");
         let request = match method {
@@ -59,7 +55,6 @@ impl Method {
     }
 }
 
-/// The body of a response that succeeded, as JSON, or what App Store Connect said was wrong.
 fn answer(
     method: &str,
     path: &str,

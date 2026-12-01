@@ -8,22 +8,17 @@ use hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy::connect::HttpConnector;
 use tower_service::Service;
 
-/// Finding a server, connecting to it and agreeing on TLS, which a server that's there does in well under a second, so
-/// this is only reached by one that isn't, or is stuck. A call has no limit here once it's sent, since a tool can take
-/// long, and an agent's CLI has a limit of its own for it, and ends the call by closing its connection.
+/// A server that's there connects and agrees on TLS in well under a second. A call has no limit once it's sent, since a
+/// tool can take long, and an agent's CLI has a limit of its own.
 pub const CONNECT_WITHIN: Duration = Duration::from_secs(15);
 
-/// How long a connection with nothing on it, such as a stream of events, goes before the system asks whether the other
-/// end is still there, and then how often and how many times, so one that went without a word ends in a minute or two.
+/// So a connection that went without a word, such as a stream of events, ends in a minute or two.
 const KEEPALIVE_AFTER: Duration = Duration::from_secs(60);
 const KEEPALIVE_EVERY: Duration = Duration::from_secs(15);
 const KEEPALIVE_TIMES: u32 = 4;
 
-/// What connects to any server, over TLS where its URL says `https`, as [`Tls::connector`](crate::Tls::connector)
-/// makes it.
 pub type Connector = ConnectsInTime<HttpsConnector<HttpConnector>>;
 
-/// `http` as every connection to a server is made, to whatever its URL's scheme says.
 pub(crate) fn configured<R>(mut http: HttpConnector<R>) -> HttpConnector<R> {
     http.enforce_http(false);
     http.set_nodelay(true);
@@ -33,7 +28,7 @@ pub(crate) fn configured<R>(mut http: HttpConnector<R>) -> HttpConnector<R> {
     http
 }
 
-/// A connector that gives up after [`CONNECT_WITHIN`], TLS and all, where hyper-util's own limit is for TCP alone.
+/// Gives up after [`CONNECT_WITHIN`], TLS and all, where hyper-util's own limit is for TCP alone.
 #[derive(Clone)]
 pub struct ConnectsInTime<C>(pub(crate) C);
 

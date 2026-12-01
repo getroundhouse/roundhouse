@@ -1,11 +1,7 @@
-//! How fast the voice speaks, which Phonon takes as how much less time it gives each sound.
-
-/// How fast the voice speaks. Normal unless chosen. Phonon speaks faster by giving each sound less time, which it
-/// does to about 1.4 times its own pace: past that it slows again, and far past it the speech breaks, so there's
-/// nothing faster.
+/// Phonon speaks faster by giving each sound less time, which it does to about 1.4 times its own pace: past that it
+/// slows again, and far past it the speech breaks, so there's nothing faster.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Speed {
-    /// The model's own pace.
     #[default]
     Normal,
     /// About 1.2 times as fast.
@@ -15,10 +11,9 @@ pub enum Speed {
 }
 
 impl Speed {
-    /// Every speed, slowest first, as a choice of them lists them.
+    /// Slowest first, as a choice of them lists them.
     pub const ALL: [Self; 3] = [Self::Normal, Self::Faster, Self::Fastest];
 
-    /// What it's called, as a choice of them says it.
     pub fn name(self) -> &'static str {
         match self {
             Self::Normal => "Normal",
@@ -27,7 +22,7 @@ impl Speed {
         }
     }
 
-    /// What it's kept as, such as `"faster"`.
+    /// Such as `"faster"`.
     pub fn code(self) -> &'static str {
         match self {
             Self::Normal => "normal",
@@ -36,14 +31,12 @@ impl Speed {
         }
     }
 
-    /// The speed kept as `code`, or `None` for one this build doesn't know.
     pub fn from_code(code: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|speed| speed.code() == code)
     }
 
-    /// Phonon's `duration_delta`, which shortens each sound as it goes below 0. Measured on one sentence: -0.25 took
-    /// 0.81 of its time at 0, and -0.5 took 0.70, while -0.75 took longer again, and -1.25 ran on to the longest the
-    /// model makes.
+    /// Phonon's `duration_delta`, which shortens each sound as it goes below 0, until past about -0.5 it lengthens
+    /// again.
     pub(crate) fn duration_delta(self) -> &'static str {
         match self {
             Self::Normal => "0.0",

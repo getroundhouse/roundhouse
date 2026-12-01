@@ -1,4 +1,4 @@
-//! Counting the rows that scroll into a terminal's history, which Ghostty doesn't, from a tracked reference on the
+//! Ghostty doesn't count the rows that scroll into a terminal's history, so this does, from a tracked reference on the
 //! newest row of history, which follows that row as rows scroll and old ones are dropped.
 
 use libghostty_vt::Terminal;
@@ -9,31 +9,25 @@ use protocol::terminal::{Numbering, RowNumber};
 
 use crate::MirrorError;
 
-/// The numbering the screen showing is in, and where its rows are in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::mirror) struct Numbered {
     pub(in crate::mirror) numbering: Numbering,
     /// The oldest row of history the terminal keeps.
     pub(in crate::mirror) first: RowNumber,
-    /// The screen's first row.
     pub(in crate::mirror) top: RowNumber,
     /// Whether it's the shell's screen, which has the history, rather than a full-screen program's.
     pub(in crate::mirror) shell: bool,
 }
 
-/// The numberings of a terminal's two screens. Made only for the worker's copy, the first time its rows are asked for,
-/// since only the worker's are, and a numbering can start whenever it likes.
+/// Made the first time a copy's rows are asked for, since only the worker's are, and a numbering can start whenever it
+/// likes.
 #[derive(Debug)]
 pub(in crate::mirror) struct Counting {
-    /// The next numbering to start.
     next: Numbering,
-    /// The shell's, while the shell's screen shows or since it last did. None until it first does, since a reference
-    /// is made on the screen showing.
+    /// None until the shell's screen first shows, since a reference is made on the screen showing.
     shell: Option<Count>,
-    /// The program's, while a full-screen program is up. Its screen has no history, so its rows are numbered from its
-    /// first.
+    /// Its screen has no history, so its rows are numbered from its first.
     program: Option<Numbering>,
-    /// The screen showing's, as of the last write.
     now: Numbered,
 }
 
@@ -42,7 +36,6 @@ struct Count {
     numbering: Numbering,
     /// On the newest row of history, or the screen's first row while there's no history.
     mark: TrackedGridRef,
-    /// The number of the row the mark is on.
     marked: RowNumber,
     top: RowNumber,
 }
@@ -56,8 +49,6 @@ impl Counting {
         Ok(counting)
     }
 
-    /// Takes in what was just written, which may have scrolled the shell's screen, cleared its history or switched
-    /// screens.
     pub(in crate::mirror) fn written(&mut self, terminal: &mut Terminal<'_, '_>) -> Result<(), MirrorError> {
         if terminal.active_screen()? == Screen::Alternate {
             let numbering = if let Some(numbering) = self.program {
@@ -87,16 +78,15 @@ impl Counting {
         Ok(())
     }
 
-    /// Starts every numbering again, since a terminal of a new size has wrapped every line again.
+    /// Since a terminal of a new size has wrapped every line again.
     pub(in crate::mirror) fn resized(&mut self, terminal: &mut Terminal<'_, '_>) -> Result<(), MirrorError> {
         self.shell = None;
         self.program = None;
         self.written(terminal)
     }
 
-    /// Lets go of every count, after Ghostty failed partway through taking in a write or a resize, so no number can be
-    /// trusted. The screen showing has a new numbering, with no rows to ask for, until the next write counts again.
-    /// The next numbering is still this one's, so no number names a row it named before.
+    /// After Ghostty failed partway through taking in a write or a resize, so no number can be trusted. The next
+    /// numbering is still this one's, so no number names a row it named before.
     pub(in crate::mirror) fn lost(&mut self) {
         self.shell = None;
         self.program = None;
@@ -104,7 +94,6 @@ impl Counting {
         self.now = Numbered { numbering: self.start(), first: start, top: start, shell: false };
     }
 
-    /// The screen showing's numbering, and where its rows are, as of the last write.
     pub(in crate::mirror) fn now(&self) -> Numbered {
         self.now
     }
@@ -117,7 +106,6 @@ impl Counting {
 }
 
 impl Count {
-    /// From the rows the terminal has now, the oldest of its history numbered 0.
     fn start(terminal: &mut Terminal<'_, '_>, numbering: Numbering) -> Result<Self, MirrorError> {
         let mark = terminal.track_grid_ref(Point::Screen(Coordinate { x: 0, y: 0 }))?;
         let mut count = Self { numbering, mark, marked: RowNumber::new(0), top: RowNumber::new(0) };
@@ -127,8 +115,8 @@ impl Count {
         Ok(count)
     }
 
-    /// Moves `top` on by the rows that scrolled into history. False if it can't tell how many, as when the mark's row
-    /// was dropped or cleared, or rows were put above it, after which no number can be trusted.
+    /// False if it can't tell how many rows scrolled into history, as when the mark's row was dropped or cleared, or
+    /// rows were put above it.
     fn written(&mut self, terminal: &mut Terminal<'_, '_>) -> Result<bool, MirrorError> {
         let Some(at) = self.mark.point(Space::Screen)? else { return Ok(false) };
         let history = history(terminal)?;

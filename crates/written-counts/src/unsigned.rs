@@ -1,11 +1,8 @@
 use std::fmt::Display;
 
-/// What can be a count of things: an unsigned integer of any width, so a count of files as a `usize`, and one of
-/// tokens the hub sends as a `u64`, are each written as they are.
 pub trait Unsigned: Copy + Display + sealed::Sealed {}
 
 pub(crate) mod sealed {
-    /// Only the unsigned integers are counts, and each widens to the widest of them, which `shortened` divides.
     pub trait Sealed {
         fn widened(self) -> u128;
     }

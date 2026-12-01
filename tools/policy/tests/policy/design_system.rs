@@ -1,5 +1,5 @@
-//! The design system's boundary: screens draw with its components rather than with the kit's own parts that the
-//! components hold, as `docs/standards/components.md` says.
+//! Screens draw with the design system's components rather than the kit's parts they hold, as
+//! `docs/standards/components.md` says.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -7,28 +7,24 @@ use std::path::Path;
 use super::rust_standards::{add_rust_files, covered_crates};
 use super::workspace::workspace;
 
-/// One of the kit's parts that a component holds: what names it in code, such as its module or the call that makes it,
-/// the component's maker, which the failure says to use, and where it's used other than through the component, as
-/// (path from the repo root, why). A path that ends in `/` is a folder, and covers everything in it.
+/// `allowed` is where it's used other than through the component, as (path from the repo root, why). A path that ends
+/// in `/` is a folder, and covers everything in it.
 struct KitPart {
     named: &'static str,
     instead: &'static str,
     allowed: &'static [(&'static str, &'static str)],
 }
 
-/// The kit's button, which `look::Button` holds.
 const KIT_BUTTON: KitPart =
     KitPart { named: "component::button", instead: "look::button", allowed: KIT_BUTTON_ALLOWED };
 
-/// The kit's key, which `look::Key` holds.
 const KIT_KEY: KitPart = KitPart {
     named: "component::kbd",
     instead: "look::key",
     allowed: &[("crates/look/src/keys/", "the component library's key, which writes a key as the kit does")],
 };
 
-/// The kit's single-line input, which `look::Field` holds, named by the call that makes it, since what it holds, the
-/// kit's `InputState`, is made where it's kept, such as by the composer, whose text area is the kit's own.
+/// Named by the call that makes it, since the kit's `InputState` is made where it's kept, such as by the composer.
 const KIT_INPUT: KitPart = KitPart {
     named: "Input::new(",
     instead: "look::field",
@@ -41,17 +37,15 @@ const KIT_INPUT: KitPart = KitPart {
     ],
 };
 
-/// The kit's switch, which `look::Toggle` holds.
 const KIT_SWITCH: KitPart = KitPart {
     named: "component::switch",
     instead: "look::toggle",
     allowed: &[("crates/look/src/toggles/", "the component library's toggle, which holds the kit's switch")],
 };
 
-/// The kit's radio, which nothing draws, since choosing one of a few is a `look::Switch`.
+/// Choosing one of a few is a `look::Switch`.
 const KIT_RADIO: KitPart = KitPart { named: "component::radio", instead: "look::switch", allowed: &[] };
 
-/// The kit's dialog, which `look::Dialog` and `look::PlainDialog` hold.
 const KIT_DIALOG: KitPart = KitPart {
     named: "component::dialog",
     instead: "look::dialog",
@@ -64,25 +58,22 @@ const KIT_DIALOG: KitPart = KitPart {
     ],
 };
 
-/// Opening the kit's dialog over a window, which `look::open_dialog` and `look::open_plain_dialog` do.
 const KIT_OPEN_DIALOG: KitPart = KitPart {
     named: ".open_dialog(",
     instead: "look::open_dialog",
     allowed: &[("crates/look/src/dialogs/", "the component library's dialogs, which open the kit's")],
 };
 
-/// The system's alert, which the app never asks or tells in, since its own dialogs look and answer like the rest of it,
-/// as the owner decided. A prompt to the system takes how urgent it is, so that's what names it.
+/// The app's own dialogs look and answer like the rest of it. A prompt to the system takes how urgent it is, so that's
+/// what names it.
 const SYSTEM_ALERT: KitPart = KitPart { named: "PromptLevel", instead: "crate::asking::ask", allowed: &[] };
 
-/// The kit's tooltip, which `look` styles for every one, and `look::tooltip` makes for what isn't a component of its own.
 const KIT_TOOLTIP: KitPart = KitPart {
     named: "component::tooltip",
     instead: "look::tooltip",
     allowed: &[("crates/look/src/tooltips/", "the component library's tooltips, which style the kit's and make them")],
 };
 
-/// The kit's menu, which `look::Menu` fills, and which opens from a `look::Button` or a right-click through `look`.
 const KIT_MENU: KitPart = KitPart {
     named: "component::menu",
     instead: "look::menu_row",
@@ -119,12 +110,11 @@ const KIT_BUTTON_ALLOWED: &[(&str, &str)] = &[
     ),
 ];
 
-/// Whether `line` names `path` in its code, rather than in a string, such as a made-up file a test shows.
+/// Rather than in a string, such as a made-up file a test shows.
 fn names_in_code(line: &str, path: &str) -> bool {
     line.match_indices(path).any(|(at, _)| line[..at].matches('"').count().is_multiple_of(2))
 }
 
-/// Every file of the crates the checks cover that names `part` in its code, by its path from the repo root.
 fn using(part: &KitPart) -> BTreeSet<String> {
     let metadata = workspace();
     let root = Path::new(metadata["workspace_root"].as_str().unwrap());
@@ -139,8 +129,7 @@ fn using(part: &KitPart) -> BTreeSet<String> {
         .collect()
 }
 
-/// That `part` is used only through its component, but in the places its list names, and that each of those still uses
-/// it.
+/// Each place `part`'s list names still has to use it.
 fn only_the_component_library_uses(part: &KitPart) {
     let using = using(part);
     // A part nothing may use but its component is found there, so finding none means the search went wrong.

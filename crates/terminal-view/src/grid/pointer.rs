@@ -1,5 +1,3 @@
-//! What the pointer does on the grid: a left press, the drag after it, even past the grid's edges, and the release,
-//! each given to client-core's copy of the terminal in cells, which selects.
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -8,16 +6,14 @@ use gpui_kit::{DispatchPhase, Hitbox, MouseButton, MouseDownEvent, MouseMoveEven
 
 use super::metrics::Metrics;
 
-/// Where a press on the grid, and the drag that follows it, are told.
 #[derive(Clone)]
 pub(crate) struct Pointing {
     pub(crate) open: OpenTerminal,
-    /// Whether the button went down on the grid and hasn't come up, which a drag past its edges goes on from.
+    /// A drag past the grid's edges goes on from it.
     pub(crate) dragging: Rc<Cell<bool>>,
 }
 
-/// Gives client-core's copy of the terminal a left press on the grid, where the pointer goes with the button down after
-/// it, even past the grid's edges, and where the button comes up, each in cells from the grid's top left.
+/// Each in cells from the grid's top left, and the drag even past the grid's edges.
 pub(super) fn follow_the_pointer(
     pointing: Pointing,
     hitbox: Hitbox,

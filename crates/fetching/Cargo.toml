@@ -7,11 +7,9 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# What only tests use: a local server that answers as it's told.
 testing = ["dep:flate2", "dep:parking_lot"]
 
 [dependencies]
-# Checks a big file's SHA-256 as it comes.
 ring.workspace = true
 thiserror.workspace = true
 ureq.workspace = true

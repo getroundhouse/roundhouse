@@ -1,5 +1,3 @@
-//! A copy whose count is checked against one that keeps every row, and the lines they're written.
-
 use std::fmt::Write as _;
 
 use protocol::terminal::{Numbering, TerminalSize};
@@ -10,8 +8,8 @@ use crate::mirror::rows::counting::Numbered;
 
 pub(super) const SIZE: TerminalSize = TerminalSize { cols: 20, rows: 5 };
 
-/// A copy that never drops a row, against which another's count is checked: the rows that have scrolled into its
-/// history are the screen's first row's number in a numbering that started with none.
+/// The rows that have scrolled into its history are the screen's first row's number in a numbering that started with
+/// none.
 pub(super) fn reference(size: TerminalSize) -> Mirror {
     let mut mirror = Mirror::new(size).unwrap();
     mirror
@@ -23,7 +21,6 @@ pub(super) fn reference(size: TerminalSize) -> Mirror {
     mirror
 }
 
-/// A copy and its reference, written the same, with where the reference's history stood as the copy's numbering began.
 pub(super) struct Pair {
     pub(super) copy: Mirror,
     reference: Mirror,
@@ -31,8 +28,8 @@ pub(super) struct Pair {
 }
 
 impl Pair {
-    /// With the history a terminal keeps. Ghostty drops rows a page at a time, so a smaller cap than a page of rows,
-    /// about 1,300 at 20 columns, would lose the count on every write, and test nothing.
+    /// Ghostty drops rows a page at a time, so a cap smaller than a page of rows would lose the count on every write,
+    /// and test nothing.
     pub(super) fn new(size: TerminalSize) -> Self {
         let mut pair = Self {
             copy: Mirror::new(size).unwrap(),
@@ -43,7 +40,6 @@ impl Pair {
         pair
     }
 
-    /// With its history nearly full, so what's written next drops the oldest rows.
     pub(super) fn nearly_full(size: TerminalSize) -> Self {
         let mut pair = Self::new(size);
         pair.write(&lines(0, HISTORY_LINES - 50));

@@ -1,5 +1,3 @@
-//! Reads the guide from a repository and writes it out as the site's pages.
-
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
@@ -12,7 +10,6 @@ use crate::picture::Pictures;
 use crate::shell::{FIRST_LABEL, Placed, around};
 use crate::source::{GUIDE_DIR, RepoPath, Source};
 
-/// How much was published.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Built {
     pub pages: usize,
@@ -48,7 +45,6 @@ pub fn build(source: &Source, out: &Path) -> Result<Built, Error> {
     Ok(Built { pages: drawn.len(), pictures })
 }
 
-/// Every page in the guide's directory, however deep.
 fn read_pages(source: &Source) -> Result<BTreeMap<PagePath, Page>, Error> {
     let mut files = Vec::new();
     find_files(source, &RepoPath::of(&[GUIDE_DIR]), &mut files)?;
@@ -61,7 +57,6 @@ fn read_pages(source: &Source) -> Result<BTreeMap<PagePath, Page>, Error> {
     Ok(pages)
 }
 
-/// Every file in `dir` and the directories in it.
 fn find_files(source: &Source, dir: &RepoPath, found: &mut Vec<RepoPath>) -> Result<(), Error> {
     let on_disk = source.on_disk(dir);
     for entry in fs::read_dir(&on_disk).map_err(io_error(&on_disk))? {

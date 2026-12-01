@@ -1,10 +1,9 @@
-// The fan: a half circle of rows of dots around a turntable, like a roundhouse seen from above. Its geometry follows
-// crates/look/src/fan.rs, and its colours and motion crates/look/src/mark.rs, so the site and the app draw one mark.
+// The mark's geometry follows crates/look/src/fan.rs, and its colours and motion crates/look/src/mark.rs, so the site
+// and the app draw one mark.
 //
 // <canvas class="fan" data-signal="working" data-work="open"> draws a mark as wide as the canvas is laid out.
 // data-signal is idle, working, setting-up, background or failed. data-work is a pull request's state, or copper for
-// the brand. The fan's colour is the work's alone, the light is the agent's, and the turntable turns red when the
-// agent stopped short. A chat that needs a look isn't on the mark: the name beside it says so. data-rows overrides how many rows it has, and data-sweep-s how long the light takes to cross it.
+// the brand. data-rows overrides how many rows it has, and data-sweep-s how long the light takes to cross it.
 
 const MORE = 4;
 const HOLE = [2, 5];
@@ -14,7 +13,7 @@ const TURNTABLE = 0.07;
 const ASPECT = 0.62;
 
 const LIGHT = 0.92;
-// The light's lag from the inner row to the outer, shared out between the rows, as the app icon has it.
+// The light's lag from the inner row to the outer, as the app icon has it.
 const TRAIL = 0.18;
 const SWEEP_S = 2.4;
 const BUILD_S = 4.8;
@@ -23,8 +22,8 @@ const BACKGROUND_S = 3.6;
 // A still mark is drawn at this moment, as the app's pictures are. A still hero has its light where the icon has it.
 const STILL_S = 0.9;
 const STILL_SWEEP = 0.66;
-// Where a mark's light starts and how far it goes. A big fan's light starts and ends off every row, so it doesn't
-// blink out of the outer row as it comes round again, which a mark is too small to show.
+// A big fan's light starts and ends off every row, so it doesn't blink out of the outer row as it comes round again,
+// which a mark is too small to show.
 const SWEEP = { from: -0.25, span: 1.5 };
 const HERO_SWEEP = { from: -0.3, span: 1.8 };
 
@@ -48,7 +47,7 @@ function firstRow(rows) {
   return spaces + (spaces % 2) + 1;
 }
 
-// The app's rows for its sizes, and beyond them, a row for every 36px or so, so the dots stay as fine.
+// Beyond the app's sizes, a row for every 36px or so, so the dots stay as fine.
 function rowsFor(width) {
   if (width <= 32) return 4;
   if (width <= 76) return 5;
@@ -132,7 +131,6 @@ function paint(mark, t) {
     ctx.arc(dot.x, dot.y, fan.dot, 0, Math.PI * 2);
     ctx.fill();
   }
-  // The turntable is the fan's colour, quieter, unless it has something to say.
   const hub =
     mark.signal === "failed"
       ? COLORS.red
@@ -212,8 +210,7 @@ function middleOf(mark) {
   return (0.5 + TRAIL / 2 - mark.sweep.from) / mark.sweep.span;
 }
 
-// The hero's light says when it starts a sweep, and when it passes the middle of the fan, so whatever changes with it
-// keeps its time. A still hero says nothing.
+// So whatever changes with the hero's light keeps its time. A still hero sends nothing.
 function beat(mark, t) {
   const now = phase(t, mark.sweepS);
   const was = mark.lastPhase;

@@ -1,6 +1,5 @@
-//! Hearing keys pressed in any app, through an event tap that only listens, so every key still reaches the app it was
-//! pressed in. A Mac makes one only for an app the person has let monitor input. It runs on a thread of its own, with
-//! a run loop, and stops itself at the first event after nobody hears it any more.
+//! The tap only listens, so every key still reaches the app it was pressed in. It runs on a thread of its own, with a
+//! run loop, and stops itself at the first event after nobody hears it any more.
 
 use std::cell::OnceCell;
 use std::ffi::c_void;
@@ -16,15 +15,12 @@ use crate::elsewhere::held::mac_event::{
     FLAGS_CHANGED, KEY_DOWN, LEFT_MOUSE_DOWN, OTHER_MOUSE_DOWN, RIGHT_MOUSE_DOWN, key,
 };
 
-/// What the tap's callback reaches, on the tap's own thread.
 struct Tapping {
     keys: flume::Sender<Key>,
-    /// The tap, which a Mac turns off when a callback takes too long, and the callback turns on again.
+    /// A Mac turns the tap off when a callback takes too long, and the callback turns it on again.
     port: OnceCell<CFRetained<CFMachPort>>,
 }
 
-/// Starts hearing keys pressed anywhere, until the receiver is dropped, or `None` where the system won't make the tap,
-/// as for an app not let monitor input.
 pub(crate) fn watch() -> Option<flume::Receiver<Key>> {
     let (keys, heard) = flume::unbounded();
     let (started, starts) = flume::bounded(1);
@@ -36,8 +32,6 @@ pub(crate) fn watch() -> Option<flume::Receiver<Key>> {
     starts.recv().unwrap_or(false).then_some(heard)
 }
 
-/// Makes the tap and runs it on this thread, saying through `started` whether it could be made, until the tap stops
-/// its run loop.
 fn run(keys: flume::Sender<Key>, started: &flume::Sender<bool>) {
     let tapping = Box::into_raw(Box::new(Tapping { keys, port: OnceCell::new() }));
     let mask = [KEY_DOWN, FLAGS_CHANGED, LEFT_MOUSE_DOWN, RIGHT_MOUSE_DOWN, OTHER_MOUSE_DOWN]
@@ -73,8 +67,7 @@ fn run(keys: flume::Sender<Key>, started: &flume::Sender<bool>) {
     drop(unsafe { Box::from_raw(tapping) });
 }
 
-/// Tells of each key the tap hears, and turns the tap on again when a Mac turned it off. Once nobody hears, it stops
-/// the run loop it's called on, which ends the tap's thread.
+/// Once nobody hears, it stops the run loop it's called on, which ends the tap's thread.
 unsafe extern "C-unwind" fn heard(
     _: CGEventTapProxy,
     kind: CGEventType,

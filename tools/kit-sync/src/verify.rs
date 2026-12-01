@@ -1,6 +1,3 @@
-//! Checks offline that the copy is on the pinned release, with only the recorded patches on top and notices on every
-//! file that differs from upstream.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -17,15 +14,14 @@ use crate::pin::Pin;
 use crate::record::Record;
 use crate::scratch::{apply_exact, committed, init, work_dir};
 
-/// The temporary repository [`verify_against_record`] leaves at the unpatched release for the files our patches touch.
+/// Left at the unpatched release for the files our patches touch.
 pub(crate) struct Verified {
     pub(crate) work: TempDir,
     pub(crate) repo: PathBuf,
     pub(crate) touched: BTreeSet<CopyPath>,
 }
 
-/// Checks offline that `root`'s copy of the kit is on `pin`, with no unsettled conflicts, every patch in
-/// [`crate::PATCHES`] matching [`crate::RECORD`], no unpatched edits in the copy, and notices on the changed files.
+/// Offline. Also checks for unsettled conflicts, edits no patch holds, and notices on the changed files.
 pub fn verify(git: &Git, root: &Path, pin: &Pin) -> Result<(), Error> {
     let made = Record::read(root)?.ok_or(Error::NoCopy)?;
     if let Some(settling) = &made.settling {
@@ -37,8 +33,7 @@ pub fn verify(git: &Git, root: &Path, pin: &Pin) -> Result<(), Error> {
     verify_against_record(git, root, &made).map(|_| ())
 }
 
-/// Checks `root`'s copy and patch files against `made`, reversing only the files the patches touch so checking thousands
-/// of untouched files writes almost nothing to disk.
+/// Reverses only the files the patches touch, so checking thousands of untouched files writes almost nothing to disk.
 pub(crate) fn verify_against_record(git: &Git, root: &Path, made: &Record) -> Result<Verified, Error> {
     let copy = root.join(COPY);
     let ours = tracked(git, root)?;

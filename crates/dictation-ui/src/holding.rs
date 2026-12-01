@@ -1,5 +1,5 @@
-//! Plain Space first types, listens after 0.2 s, then dictates after 0.5 s, or talks after 0.2 s where it types
-//! nothing, as in conversation mode's bar. A short press or any other key cancels that preparation. The recording and timer belong to the field that received the press, not wherever focus goes.
+//! A short press or any other key cancels the preparation. The recording and timer belong to the field that
+//! received the press, not wherever focus goes.
 
 use std::time::Duration;
 
@@ -29,7 +29,6 @@ pub(crate) struct SpaceDown {
 }
 
 impl Field {
-    /// Space down starts listening, and dictating once it's been held for `after`.
     pub(crate) fn key_down(
         &mut self,
         event: &KeyDownEvent,

@@ -1,4 +1,4 @@
-//! The app's record in App Store Connect, which an upload is added to, and which has to exist first.
+//! The app's record in App Store Connect has to exist before an upload.
 
 use anyhow::bail;
 use serde_json::Value;
@@ -12,7 +12,6 @@ pub(crate) struct AppRecord {
     pub(crate) primary_locale: String,
 }
 
-/// The record of the app with `bundle` as its identifier.
 pub(crate) fn find_app(client: &Client<'_>, bundle: &BundleId) -> anyhow::Result<AppRecord> {
     let apps = client.get(&format!("/v1/apps?filter%5BbundleId%5D={}", bundle.as_str()))?;
     let Some(record) = the_app(&apps, bundle.as_str()) else {

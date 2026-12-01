@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# The whole stack against the real `claude` CLI: step 1.1's "done when", plus the behaviors the fake
-# agent can only imitate. Makes about 25 small Haiku calls, a few more that title chats, and on Sonnet,
-# three plans and a turn in plan mode, since plan mode runs on Sonnet, and one reply, on your own
-# login, so run it by hand rather than in CI. Uses a throwaway home, repository and worktrees under /tmp.
+# The whole stack against the real `claude` CLI, for the behaviors the fake agent can only imitate. Makes about 25
+# small Haiku calls and a few on Sonnet, on your own login, so run it by hand rather than in CI. Uses a throwaway home,
+# repository and worktrees under /tmp.
 #
 #   cargo build --workspace && tools/smoke/real-claude.sh
 set -u
 
-# For target_dir, since cargo builds wherever `build.target-dir` or CARGO_TARGET_DIR says.
 # shellcheck source=SCRIPTDIR/../build.sh
 source "$(dirname "$0")/../build.sh"
 BIN="${BIN:-$(target_dir)/debug}"
@@ -60,12 +58,10 @@ row = db.execute(\"SELECT prompt_cache FROM sessions WHERE id LIKE ? || '%'\", (
 cache = json.loads(row[0]) if row and row[0] else None
 print($2)" "$ROUNDHOUSE_HOME/hub.db" "$1"
 }
-# How many prompts in a session's log found the cache expired.
 expired_in() { q "$1" "kinds.count('cache_expired')"; }
-# How many plans a session's agent has asked to have approved, as a Python expression over its events, so a wait for
-# the next one isn't met by one before it.
+# So a wait for the next plan isn't met by one before it.
 PLANS_ASKED="sum(e['body']['type'] == 'approval_requested' and e['body']['tool_name'] == 'ExitPlanMode' for e in events)"
-# The hub's pid. Status says more on the lines after the first, such as that it keeps the Mac awake.
+# Status says more on the lines after the first.
 hub_pid() { cli hub status | awk 'NR == 1 {print $2}'; }
 
 wait_for() { # description, session, python expression that's truthy when done, timeout

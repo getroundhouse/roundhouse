@@ -1,5 +1,5 @@
-//! One recording, from its start through the final words delivered after it stops. Dropping it cancels both the
-//! recording and the task that hears it, so a field can never receive a previous recording's late updates.
+//! Dropping a recording cancels both it and the task that hears it, so a field can never receive a previous
+//! recording's late updates.
 
 use dictation::Update;
 use gpui_kit::{Context, Task, Window};
@@ -86,7 +86,6 @@ impl Field {
         }
     }
 
-    /// Starts from the button or stops, independently of whether the input currently has keyboard focus.
     pub fn toggle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.underway.is_some() {
             self.stop(cx);

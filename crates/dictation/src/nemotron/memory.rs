@@ -1,5 +1,4 @@
-//! Whether iOS lets this app use enough memory for the model, since it ends an app that goes past its limit, and sets
-//! that limit by the device.
+//! iOS ends an app that goes past its memory limit, and sets that limit by the device.
 
 use mach2::kern_return::KERN_SUCCESS;
 use mach2::message::mach_msg_type_number_t;
@@ -8,12 +7,11 @@ use mach2::task_info::{TASK_VM_INFO, task_vm_info};
 use mach2::traps::mach_task_self;
 use mach2::vm_types::natural_t;
 
-/// The least memory iOS has to let the app use for the model to run in it: the 1.4 GB its 8-bit encoders took at their
-/// peak on an iPhone Air, as #3027 measured, where iOS counts what the Neural Engine holds for them, and room for the
-/// rest of the app. *Unconfirmed*, in `docs/spec/mobile.md`.
+/// Room for the 1.4 GB the 8-bit encoders took at their peak on an iPhone Air, where iOS counts what the Neural Engine
+/// holds for them, and for the rest of the app. *Unconfirmed*, in `docs/spec/mobile.md`.
 const LEAST_LIMIT_BYTES: u64 = 2_500_000_000;
 
-/// Whether iOS lets the app use at least [`LEAST_LIMIT_BYTES`]. It's `false` if the system doesn't say.
+/// `false` if the system doesn't say.
 pub(super) fn has_room_for_the_model() -> bool {
     limit_bytes().is_some_and(|limit| limit >= LEAST_LIMIT_BYTES)
 }
@@ -31,7 +29,6 @@ fn limit_bytes() -> Option<u64> {
     (result == KERN_SUCCESS && count >= written).then(|| info.phys_footprint + info.limit_bytes_remaining)
 }
 
-/// How many of the kernel's words `bytes` is.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "the structure is a few hundred bytes, so its count of words fits in 32 bits"

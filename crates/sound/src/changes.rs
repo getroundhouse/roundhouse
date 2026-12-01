@@ -1,28 +1,22 @@
-//! Changes made to the system while something is heard, such as muting the sound output, each made and
-//! undone on a thread of its own for its kind, since each waits on another process, which can be slow or wedged, such
-//! as `coreaudiod` while it restarts, and the app's thread mustn't wait on it. One thread makes and undoes every change
-//! of its kind, in the order they're asked for, so a change never overtakes the undoing of the one before it.
+//! Each kind of change, such as muting the sound output, is made and undone on a thread of its own, since each waits
+//! on another process, such as `coreaudiod` while it restarts, which the app's thread mustn't. One thread for each
+//! kind keeps a change from overtaking the undoing of the one before it.
 
 use parking_lot::Mutex;
 
-/// One kind of change, and the thread that makes it, from the first change on. The thread lasts as long as the app
-/// does, since this keeps the sender of its jobs.
 pub(crate) struct Changes<D> {
-    /// Names the thread.
     thread: &'static str,
-    /// Makes the change, and gives what undoes it to `undo`. `None` where there's nothing to undo.
+    /// `None` where there's nothing to undo.
     make: fn() -> Option<D>,
     undo: fn(D),
     jobs: Mutex<Option<flume::Sender<Job>>>,
 }
 
-/// A change [`Changes::hold`] asked for, undone once this is dropped, if it was made.
+/// Undoes the change once dropped, if it was made.
 pub(crate) struct Held {
-    /// Never sent on. Dropping it tells the thread to undo the change.
     _release: flume::Sender<()>,
 }
 
-/// What a thread is asked to do.
 enum Job {
     /// Make the change, and undo it once `released` disconnects, before any later job.
     Hold { released: flume::Receiver<()> },
@@ -35,7 +29,7 @@ impl<D: 'static> Changes<D> {
         Self { thread, make, undo, jobs: Mutex::new(None) }
     }
 
-    /// Has the change made, without waiting for it. `None` where the thread couldn't start, so it won't be.
+    /// Doesn't wait for the change. `None` where the thread couldn't start.
     pub(crate) fn hold(&self) -> Option<Held> {
         let (release, released) = flume::bounded(0);
         let mut jobs = self.jobs.lock();
@@ -50,8 +44,8 @@ impl<D: 'static> Changes<D> {
         sent.then_some(Held { _release: release })
     }
 
-    /// Answers once every change made before it, and let go of, is undone, for the app to wait for as it quits, since
-    /// the thread ends with the app. Disconnects instead where the thread has gone, which ends the wait as well.
+    /// Answers once every change let go of is undone, for the app to wait for as it quits, since the thread ends with
+    /// the app. Disconnects instead where the thread has gone.
     pub(crate) fn restored(&self) -> flume::Receiver<()> {
         let (answer, answered) = flume::bounded(1);
         let jobs = self.jobs.lock().clone();
@@ -59,7 +53,6 @@ impl<D: 'static> Changes<D> {
             Some(jobs) => {
                 let _ = jobs.send(Job::Restored(answer));
             }
-            // Nothing has been changed.
             None => {
                 let _ = answer.send(());
             }
@@ -68,7 +61,6 @@ impl<D: 'static> Changes<D> {
     }
 }
 
-/// Does each job in turn: makes the change with `make`, and once that's let go of, undoes with `undo` what it changed.
 fn work<D>(jobs: &flume::Receiver<Job>, make: impl Fn() -> Option<D>, undo: impl Fn(D)) {
     for job in jobs {
         match job {
@@ -145,7 +137,6 @@ mod tests {
         assert_eq!(*done.lock(), ["make"]);
     }
 
-    /// What [`CHANGES`] has undone.
     static UNDONE: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
     static CHANGES: Changes<u32> = Changes::new("test-changes", || Some(3), |change| UNDONE.lock().push(change));

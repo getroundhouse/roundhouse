@@ -1,6 +1,3 @@
-//! A chat whose agent proposed a decision too large for a question: where a train held at a signal keeps its wait. The
-//! same made-up railway as the other chats.
-
 use client_core::fake_hub::events::{first_turn, mcp, mcp_said, replied, text, user_prompt};
 use protocol::event::EventBody;
 use protocol::model::{
@@ -9,11 +6,10 @@ use protocol::model::{
 };
 use serde_json::json;
 
-/// The call that proposed, which the proposal's record names.
 pub const CALL: &str = "toolu-p1";
 pub const ID: &str = "8d0c6a5e-proposal";
 
-/// The proposal of the chat `session`, whose revisions are `revisions`, oldest first, each made as the chat was.
+/// `revisions` are oldest first.
 pub fn proposal(session: &Session, mut revisions: Vec<ProposalRevision>) -> Proposal {
     for revision in &mut revisions {
         revision.made_at_ms = session.created_at_ms;
@@ -30,7 +26,6 @@ pub fn proposal(session: &Session, mut revisions: Vec<ProposalRevision>) -> Prop
     }
 }
 
-/// The first revision, which the person responded to with `response`, if they did.
 pub fn first(response: Option<Response>) -> ProposalRevision {
     ProposalRevision {
         number: RevisionNumber::FIRST,
@@ -43,7 +38,6 @@ pub fn first(response: Option<Response>) -> ProposalRevision {
     }
 }
 
-/// The chat up to the agent's word on what it proposed.
 pub fn events() -> Vec<EventBody> {
     first_turn(
         user_prompt("Trains should be able to wait at a signal for longer than a minute. Work out how first."),
@@ -58,7 +52,6 @@ pub fn events() -> Vec<EventBody> {
     )
 }
 
-/// What the agent proposed: three places a held train's wait could live.
 pub fn proposed() -> Proposed {
     let option = |label: &str, description: &str, body: &str| ProposalOption {
         label: label.into(),

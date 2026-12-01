@@ -1,8 +1,7 @@
-//! [LibriSpeech](https://www.openslr.org/12)'s test-clean, under CC BY 4.0: passages of books read by many voices,
-//! with [Le et al. 2021](https://arxiv.org/abs/2104.02194)'s lists of 100 words for each, under MIT: the rare words
-//! said in it, among others that aren't, as published scores are measured. They aren't quite comparable: the model
-//! writes numbers as digits and hyphens where the references spell them out, and nothing here makes the two agree.
-//! Its archive is downloaded once and its recordings kept in the cache.
+//! [LibriSpeech](https://www.openslr.org/12)'s test-clean, under CC BY 4.0, with
+//! [Le et al. 2021](https://arxiv.org/abs/2104.02194)'s lists of 100 words for each, under MIT. Scores aren't quite
+//! comparable with published ones, since the model writes numbers as digits and hyphens where the references spell
+//! them out.
 
 use std::io::Read as _;
 use std::path::Path;
@@ -34,13 +33,11 @@ const LISTS: Pinned = Pinned {
     ),
 };
 
-/// Where the recordings are kept, each by its name, once they're out of the archive.
 const RECORDINGS: &str = "librispeech/test-clean";
 
 /// What's there once every recording is.
 const ALL_OUT: &str = "librispeech/test-clean/.all-out";
 
-/// Every clip in test-clean, with its list.
 pub(super) fn test_clean(cache: &Cache) -> anyhow::Result<Vec<Clip>> {
     let lists = cache.file(&LISTS)?;
     take_out_recordings(cache)?;
@@ -51,7 +48,7 @@ pub(super) fn test_clean(cache: &Cache) -> anyhow::Result<Vec<Clip>> {
         .collect()
 }
 
-/// A clip from a line of the lists: its name, what's said, the rare words said, and the list they're among.
+/// A line of the lists: its name, what's said, the rare words said, and the list they're among.
 fn clip(line: &str) -> anyhow::Result<Clip> {
     let columns: Vec<&str> = line.split('\t').collect();
     let [id, text, said, list] = columns[..] else { anyhow::bail!("not four columns") };
@@ -69,8 +66,7 @@ fn clip(line: &str) -> anyhow::Result<Clip> {
     })
 }
 
-/// Takes every recording out of the archive, downloading it first, unless they're out already, and then lets go of
-/// the archive, since only the recordings are heard.
+/// Then deletes the archive, since only the recordings are heard.
 fn take_out_recordings(cache: &Cache) -> anyhow::Result<()> {
     let dir = cache.dir();
     if dir.join(ALL_OUT).exists() {
@@ -98,7 +94,6 @@ fn take_out_recordings(cache: &Cache) -> anyhow::Result<()> {
     std::fs::remove_file(&archive).with_context(|| format!("couldn't remove {}", archive.display()))
 }
 
-/// A recording's name, if `path` in the archive is one.
 fn flac_name(path: &Path) -> Option<String> {
     let name = path.file_name()?.to_str()?;
     std::path::Path::new(name).extension().is_some_and(|ext| ext == "flac").then(|| name.to_string())

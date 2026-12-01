@@ -1,16 +1,14 @@
-//! A recording's file, as the samples the model hears: one channel at 16 kHz. Tech-Sentences has 48 kHz FLAC and
-//! 16 kHz WAV, and `LibriSpeech` 16 kHz FLAC, and the app keeps 16 kHz WAV of floats, as the model took them. Audio at another rate is converted as the microphone's is, so it reaches
-//! the model as a recording in the app does.
+//! Audio at another rate than 16 kHz is converted as the microphone's is, so it reaches the model as a recording in
+//! the app does.
 
 use anyhow::{Context as _, bail, ensure};
 use dictation::SAMPLE_RATE;
 use sound::Resampler;
 
-/// A WAV's formats: whole numbers, and floats, which the app keeps its recordings as.
 const PCM: u16 = 1;
 const IEEE_FLOAT: u16 = 3;
 
-/// The samples of a FLAC or WAV file, at [`SAMPLE_RATE`] in one channel.
+/// At [`SAMPLE_RATE`] in one channel.
 pub(crate) fn decode(bytes: &[u8]) -> anyhow::Result<Vec<f32>> {
     let (interleaved, rate, channels) = match bytes.get(..4) {
         Some(b"fLaC") => flac(bytes)?,
@@ -86,7 +84,6 @@ fn little_endian(sample: &[u8]) -> i32 {
     i32::from_le_bytes(word) >> (8 * (4 - sample.len()))
 }
 
-/// The value a sample's loudest is, at `bits` bits.
 fn full_scale(bits: u32) -> anyhow::Result<f32> {
     ensure!((8..=32).contains(&bits) && bits.is_multiple_of(8), "samples of {bits} bits");
     Ok(2f32.powi(i32::try_from(bits)? - 1))

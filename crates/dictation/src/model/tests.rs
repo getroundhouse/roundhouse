@@ -16,7 +16,6 @@ use crate::{AudioIn, Engine, EngineError, Hints, Language};
 /// Long enough for a thread to load a stand-in engine, or a download from a server on this computer to fail.
 const LIMIT: Duration = Duration::from_secs(10);
 
-/// A file of a model, made up, and what's in it.
 const VOCAB: ModelFile = ModelFile { path: "coreml/vocab.json", size_bytes: 5, sha256: WORDS_SHA256 };
 const WORDS: &[u8] = b"words";
 const WORDS_SHA256: [u8; 32] = [
@@ -24,7 +23,6 @@ const WORDS_SHA256: [u8; 32] = [
     0xdf, 0x40, 0xb3, 0x23, 0xe1, 0xb1, 0x47, 0x14, 0x02, 0x84, 0x8c, 0x8a, 0x3e,
 ];
 
-/// A model of `files`, kept in `dir`, downloaded from `from`, which loads with `load`.
 fn model(dir: &Path, files: &'static [ModelFile], from: &str, load: Load) -> Model {
     let files = ModelFiles { repository: "test", revision: "one", files };
     let setup = Setup { files, dir: dir.to_path_buf(), from: from.to_string(), load, runs_here: || true };

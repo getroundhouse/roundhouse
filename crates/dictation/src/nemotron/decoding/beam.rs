@@ -1,6 +1,3 @@
-//! Beam search across encoded steps, keeping alternative tokenizations alive until acoustic evidence and hint boundaries
-//! settle them.
-
 use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
@@ -15,21 +12,19 @@ use crate::hints::{HintGraph, HintState};
 /// The most tokens one step can give, so a model that never says a step is done can't hang the loop.
 pub(super) const MOST_A_STEP: usize = 10;
 
-/// How many candidate transcripts beam search keeps per step.
 const BEAM_WIDTH: usize = 4;
 
-/// How close a token's log-probability must be to the step's likeliest choice (`e^-10 ≈ 1/22,000`) to enter a beam, so
-/// hint boosts only tip acoustically plausible sounds rather than inventing words out of silence.
+/// How close a token's log-probability must be to the step's likeliest to enter a beam, so hint boosts only tip
+/// acoustically plausible sounds rather than inventing words out of silence.
 const ACOUSTIC_BEAM: f32 = 10.0;
 
-/// Drop beams whose settled score has fallen more than `e^-8 ≈ 1/3,000` behind the best settled beam, so dead
-/// branches don't hold back live streaming's agreed prefix.
+/// How far behind the best settled beam a beam's settled score can fall, so dead branches don't hold back live
+/// streaming's agreed prefix.
 const BEAM_FLOOR: f32 = 8.0;
 
 /// The longest live streaming holds back an undecided word (~0.96 s) before committing the best settled beam.
 pub(super) const MAX_LIVE_LAG: Steps = Steps(12);
 
-/// A token heard, and the step it was heard in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) struct Token {
     pub(in super::super) id: usize,
@@ -53,8 +48,7 @@ struct Candidate {
     settled: f32,
 }
 
-/// Carries active beams and cached prediction states across windows of a recording, which is never heard as a piece
-/// in another alphabet than its language's.
+/// A recording is never heard as a piece in another alphabet than its language's.
 pub(in super::super) struct Decoder<'a> {
     other_alphabets: &'a OtherAlphabets,
     beams: Vec<Beam>,
@@ -68,7 +62,6 @@ impl<'a> Decoder<'a> {
         Self { other_alphabets, beams: Vec::new(), cache: HashMap::new(), next_state_id: 1, emitted: 0 }
     }
 
-    /// Decodes a whole piece from start to end, settling hint boundaries at the end and returning the winning tokens.
     pub(in super::super) fn decode_all(
         &mut self,
         transducer: &dyn Transducer,
@@ -90,7 +83,6 @@ impl<'a> Decoder<'a> {
         Ok(self.beams.first().map_or_else(Vec::new, |best| best.tokens.clone()))
     }
 
-    /// Advances live decoding across `steps`, returning the newly agreed prefix of tokens.
     pub(in super::super) fn decode_live(
         &mut self,
         transducer: &dyn Transducer,
@@ -108,7 +100,6 @@ impl<'a> Decoder<'a> {
         Ok(self.commit_live_prefix(hints, upto))
     }
 
-    /// Settles any undecided tail at the end of a live recording and emits the winning beam's remaining tokens.
     pub(in super::super) fn finish_live(&mut self, hints: &HintGraph) -> Vec<Token> {
         for beam in &mut self.beams {
             beam.score += hints.finish(beam.hint);
@@ -122,7 +113,6 @@ impl<'a> Decoder<'a> {
         rest
     }
 
-    /// The earliest step where an active beam still holds an un-emitted token, if any.
     pub(in super::super) fn pending_from(&self) -> Option<Steps> {
         self.beams.iter().filter_map(|beam| beam.tokens.get(self.emitted).map(|t| t.at)).min()
     }

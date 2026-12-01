@@ -1,8 +1,6 @@
-//! What a config compiles, from its `sources.txt`.
-
 use std::path::Path;
 
-/// The files a config compiles, as paths in libvpx's source, in the order its `sources.txt` has them.
+/// Paths in libvpx's source, in the order `sources.txt` has them.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Sources<'a> {
     pub c: Vec<&'a str>,
@@ -10,7 +8,6 @@ pub struct Sources<'a> {
     pub assembly: Vec<&'a str>,
 }
 
-/// The files in `list`, a config's `sources.txt`, which has a path a line, each a C file or assembly.
 pub fn sources(list: &str) -> Sources<'_> {
     let paths = list.lines().map(str::trim).filter(|line| !line.is_empty());
     let (assembly, c) = paths.partition(|path| Path::new(path).extension().is_some_and(|extension| extension == "asm"));

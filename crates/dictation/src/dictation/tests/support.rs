@@ -1,5 +1,3 @@
-//! What every test of the dictation thread uses: a fake engine on it, and reading what's heard.
-
 use std::time::Duration;
 
 use crate::Engine;
@@ -43,7 +41,6 @@ pub(super) fn until(updates: &flume::Receiver<Update>, wanted: &Update) -> Vec<U
     seen
 }
 
-/// Gives `recording` its audio as a microphone does, 10 ms at a time.
 pub(super) fn feed(recording: &Recording, audio: &[f32]) {
     for buffer in audio.chunks(160) {
         recording.feed(buffer.to_vec());

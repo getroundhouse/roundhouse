@@ -1,5 +1,3 @@
-//! Why the guide couldn't be built.
-
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -43,8 +41,7 @@ pub enum Error {
     NotAPng { page: PagePath, picture: RepoPath },
 }
 
-/// What a page can hold that the guide's pages aren't drawn with. Each is refused rather than left out, so a page
-/// reads the same on the site as it does on GitHub.
+/// Each is refused rather than left out, so a page reads the same on the site as it does on GitHub.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotDrawn {
     Html,
@@ -53,13 +50,11 @@ pub enum NotDrawn {
     Footnote,
     /// A list's item with a box to tick.
     Task,
-    /// A second `# ` heading, when a page has one title.
     SecondTitle,
     /// A heading that makes no slug, such as one of only punctuation, so nothing could link to it.
     HeadingWithoutWords,
     /// A link in a heading, which links to itself already.
     LinkInHeading,
-    /// A picture that isn't a file in the repository, such as one on the web.
     PictureElsewhere,
     /// An address that's neither a path nor on the web, such as `javascript:`.
     AddressKind,
@@ -85,7 +80,6 @@ impl fmt::Display for NotDrawn {
     }
 }
 
-/// What turns an I/O error into one that says which file it was about.
 pub(crate) fn io_error(path: &Path) -> impl FnOnce(io::Error) -> Error {
     let path = path.to_path_buf();
     move |source| Error::Io { path, source }

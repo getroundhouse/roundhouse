@@ -1,15 +1,13 @@
-/* The guide's pages, under /docs/. They load style.css first, for the palette, the header, the buttons and the
-   footer, so the guide and the page before it are one site. tools/guide draws the pages this styles. */
+/* The guide's pages load style.css first, so the guide and the page before it are one site. */
 
 .guide {
   --prose: #d3cdc7;
   --amber: #d9a441;
-  /* Wider than the page before it, for three columns. The header and the footer keep to it too. */
+  /* Wider than the page before it, for three columns. */
   --page: 1320px;
 }
 
-/* The header always has the edge the page before it gains once it scrolls, from `scrolled` in the page itself, since
-   there's no hero for it to sit over. It's a little more solid here, over words rather than a picture. */
+/* The edge the page before it gains once it scrolls, always, since there's no hero for it to sit over. */
 .guide .nav {
   background: rgb(21 19 18 / 0.86);
 }
@@ -18,7 +16,6 @@
   color: var(--fg);
 }
 
-/* Three columns: every page, this page, and this page's headings. */
 .guide-page {
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr) 196px;
@@ -28,8 +25,6 @@
   margin: 0 auto;
   padding: 0 var(--gutter);
 }
-
-/* Every page, as the contents list them */
 
 .guide-side,
 .guide-headings {
@@ -67,7 +62,6 @@
   list-style: none;
 }
 
-/* The pages that are parts of a page sit a step in from it, under a line, as what a folder holds does in the app. */
 .guide-nav ul ul {
   margin: 2px 0 6px 12px;
   border-left: 1px solid var(--edge);
@@ -88,14 +82,11 @@
   background: #1a1512;
 }
 
-/* The page showing is the one row that's filled, as the row showing is in the app's Settings. */
 .guide-nav a[aria-current] {
   color: var(--fg);
   font-weight: 500;
   background: var(--raised);
 }
-
-/* This page */
 
 .guide-doc {
   max-width: 760px;
@@ -113,7 +104,6 @@
   color: var(--fg);
 }
 
-/* What a page is for, said once under its title. */
 .guide-doc h1 + p {
   font-size: 19px;
   line-height: 1.55;
@@ -142,7 +132,6 @@
   color: var(--fg);
 }
 
-/* A heading links to itself, so its address can be copied from it, and looks like a heading until it's pointed at. */
 .guide-doc :is(h2, h3, h4) a:hover::after {
   content: " #";
   color: var(--copper);
@@ -190,7 +179,6 @@
   overflow-wrap: break-word;
 }
 
-/* A block of code is on the surface the app's code blocks have. */
 .guide-doc pre {
   padding: 14px 16px;
   border: 1px solid var(--edge);
@@ -224,7 +212,6 @@
   margin-bottom: 0;
 }
 
-/* A note set apart, in copper. One that warns is amber, the app's colour for what needs you. */
 .guide-doc .callout {
   --tone: var(--copper);
   padding: 14px 18px 16px;
@@ -246,7 +233,6 @@
   color: var(--tone);
 }
 
-/* A wide table scrolls in its own box, so it doesn't widen a phone's page. */
 .guide-doc .table {
   overflow-x: auto;
 }
@@ -278,7 +264,6 @@
   color: var(--fg);
 }
 
-/* One of the app's own screens. It's drawn at its own size, or smaller to fit, and opens whole when clicked. */
 .guide-doc figure.screen {
   margin: 26px 0 30px;
 }
@@ -303,8 +288,6 @@
   max-width: 100%;
   height: auto;
 }
-
-/* The pages before and after */
 
 .guide-pager {
   display: grid;
@@ -358,8 +341,6 @@
   color: var(--fg);
 }
 
-/* This page's headings */
-
 .guide-headings {
   padding-top: 52px;
   font-size: 13.5px;
@@ -388,7 +369,6 @@
   margin-top: clamp(72px, 12vh, 120px);
 }
 
-/* Without room for the headings, they go, and the page keeps its width. */
 @media (max-width: 1180px) {
   .guide-page {
     grid-template-columns: 236px minmax(0, 1fr);
@@ -399,7 +379,6 @@
   }
 }
 
-/* On a narrow screen, every page is behind one row above this page. */
 @media (max-width: 860px) {
   .guide-page {
     display: block;

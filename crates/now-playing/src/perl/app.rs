@@ -1,11 +1,8 @@
-//! How `MediaRemote` names the Now Playing app: by the ID of its process.
-
-/// An app, by the ID of its process.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct App(i32);
 
 impl App {
-    /// The app `MediaRemote` names with `pid`, which is 0 when it names none.
+    /// `MediaRemote` gives 0 where no app is the Now Playing app.
     pub(crate) fn from_pid(pid: i32) -> Option<Self> {
         (pid > 0).then_some(Self(pid))
     }

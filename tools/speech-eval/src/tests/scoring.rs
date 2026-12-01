@@ -1,5 +1,3 @@
-//! Scoring what was written against what was said.
-
 use crate::clip::{Clip, Set, Source};
 use crate::score::{Counts, diff, score};
 

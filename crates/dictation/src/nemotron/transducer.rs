@@ -1,6 +1,5 @@
-//! Running the model's prediction network (embedding and two-layer LSTM) and joint network directly in Rust, from the
-//! `fp16` weights inside the Core ML bundles on disk, so beam search sees all 4,096 token log-probabilities with no
-//! per-step Core ML call overhead.
+//! The model's prediction and joint networks, run in Rust from the `fp16` weights in the Core ML bundles, so beam
+//! search sees all 4,096 token log-probabilities with no Core ML call for each step.
 
 use std::path::Path;
 
@@ -16,7 +15,6 @@ pub(super) const HIDDEN: usize = 640;
 const GATES: usize = 4 * HIDDEN;
 const ZERO_GATES: [f32; GATES] = [0.0; GATES];
 
-/// What the prediction network carries after the tokens emitted so far, plus its cached joint projection.
 #[derive(Clone)]
 pub(super) struct PredState {
     pub(super) joint_pred: Vec<f32>,
@@ -24,7 +22,6 @@ pub(super) struct PredState {
     pub(super) cell: Vec<f32>,
 }
 
-/// Scores candidate tokens from an encoded audio step and a prediction state: the real weights, or a stand-in in tests.
 pub(super) trait Transducer {
     fn start(&self) -> Result<PredState, EngineError>;
     fn advance(&self, state: &PredState, token: usize) -> Result<PredState, EngineError>;

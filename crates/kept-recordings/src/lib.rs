@@ -1,6 +1,5 @@
-//! The files a dictation someone chose to keep is written as, in a folder of its own named by its ID: its audio, and
-//! what was hinted, what was written and how it ended. Beside them is what was sent from where something was dictated.
-//! The app writes them, and `speech-eval` reads them.
+//! The files a kept dictation is written as, in a folder named by its ID. The app writes them, and `speech-eval` reads
+//! them.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

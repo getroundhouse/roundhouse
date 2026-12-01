@@ -1,5 +1,5 @@
-//! A quiet, voice-reactive boundary. Its own entity receives levels and redraws, leaving the host's text and controls
-//! out of the animation. Silence and Reduce Motion leave a still line and request no frames.
+//! Its own entity receives levels and redraws, leaving the host's text and controls out of the animation. Silence
+//! and Reduce Motion leave a still line and request no frames.
 
 use std::f32::consts::PI;
 use std::time::Instant;
@@ -30,7 +30,6 @@ impl FineLine {
         }
     }
 
-    /// A line already shown, and flat, as it is in a pause, for a picture of it.
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn still(corner: look::Corner, cx: &App) -> Self {
         Self { visibility: Sliding::at(1.), ..Self::new(corner, cx) }

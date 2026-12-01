@@ -19,7 +19,6 @@ fn foundations(text: &str, places: &[(&str, Place)]) -> Area {
     area
 }
 
-/// The components, with a section of rules and no names.
 fn components() -> Area {
     let text = "# Components\n\nThe pieces screens are built from.\n\n## Buttons\n\n- **One main action an area.**\n";
     area("components.md", "Components", text).unwrap()
@@ -129,7 +128,6 @@ fn the_page_is_in_the_colours_the_spec_names() {
     assert!(page.contains(":root {\n  --pane: #151312;\n}"), "{page}");
 }
 
-/// The spec's file as it is, and its sheets' places, which the gallery keeps.
 fn as_it_is(file: &str) -> Area {
     let spec = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec");
     let mut index = read(&spec).unwrap();
@@ -150,7 +148,6 @@ fn every_name_in_the_spec_has_a_piece_of_its_sheet_and_every_piece_is_a_name() {
     assert!(shown.len() >= 8, "the spec's tables of names: {shown:?}");
 }
 
-/// Each name in `area`'s tables against its piece of its sheet, and each piece of a sheet in `area` against a name.
 fn check_names(area: &Area, problems: &mut Vec<String>, shown: &mut Vec<String>) {
     let start = shown.len();
     for (_, named) in all_named(area) {

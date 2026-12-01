@@ -1,4 +1,3 @@
-//! A stand-in for an MCP server over HTTP, for this crate's tests, the worker's and the hub's.
 #![expect(clippy::unwrap_used, reason = "only tests use it, so failing loudly is what it should do")]
 
 use std::convert::Infallible;
@@ -20,22 +19,20 @@ use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::task::JoinSet;
 
-/// The value of the header a stand-in's key is sent in, which nothing but the stand-in may be given.
 pub const KEY: &str = "Bearer made-up-key";
 
-/// A request as it reached a stand-in.
 #[derive(Clone, Debug)]
 pub struct Heard {
     pub method: Method,
     pub path: String,
     pub headers: HeaderMap,
     pub body: Bytes,
-    /// The JSON-RPC message its body is, or `null` where it's none.
+    /// `null` where the body isn't JSON-RPC.
     pub message: Value,
 }
 
 impl Heard {
-    /// What it asks: its message's method, or its own where it has none.
+    /// Its message's method, or its own where it has none.
     pub fn asks(&self) -> &str {
         self.message["method"].as_str().unwrap_or(self.method.as_str())
     }
@@ -45,7 +42,6 @@ impl Heard {
     }
 }
 
-/// An MCP server over HTTP on this machine, which answers each request as it's told to, and goes when it's dropped.
 pub struct StandIn {
     pub port: u16,
     heard: Arc<Mutex<Vec<Heard>>>,
@@ -91,17 +87,15 @@ impl StandIn {
         self.heard.lock().clone()
     }
 
-    /// What it was asked, in order, as [`Heard::asks`] says.
     pub fn asked(&self) -> Vec<String> {
         self.heard().iter().map(|heard| heard.asks().to_string()).collect()
     }
 
-    /// Where it is, with a query that's no one's to see but the server's.
+    /// With a query that's no one's to see but the server's.
     pub fn url(&self) -> ToolServerUrl {
         ToolServerUrl::typed(&format!("http://127.0.0.1:{}/mcp?query=made-up-query", self.port)).unwrap()
     }
 
-    /// The header that has [`KEY`].
     pub fn key() -> ServerHeader {
         ServerHeader { name: ToolServerHeader::typed("Authorization").unwrap(), value: ServerHeaderValue::new(KEY) }
     }

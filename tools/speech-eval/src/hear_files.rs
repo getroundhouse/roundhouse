@@ -1,6 +1,3 @@
-//! Hearing recordings given by hand, to look into one: through dictation, as a run hears its clips, or with the
-//! engine alone, live and then whole.
-
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, ensure};
@@ -9,10 +6,9 @@ use dictation::{Hints, Language};
 use crate::audio::decode;
 use crate::hearing::Hearer;
 
-/// How much audio the engine takes at a time, as the microphone gives it: 10 ms.
+/// As the microphone gives it.
 const BUFFER: usize = dictation::Samples::from_millis(10).0;
 
-/// Hears each of `files` biased toward `hints`, in `language` or the model's choice, and prints a JSON line for each.
 pub(crate) fn hear(
     files: &[PathBuf],
     hints: Vec<String>,

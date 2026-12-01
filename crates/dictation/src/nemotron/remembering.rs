@@ -1,6 +1,5 @@
-//! An encoder that remembers what it made of the inputs it has been given, so the speech eval can hear one recording
-//! with several sets of hint words and encode it once. An encoder never sees the hint words, which only its decoding
-//! is biased by, and gives the same outputs for the same inputs, so what's remembered is what it would make again.
+//! An encoder that remembers what it made of its inputs, so the speech eval can encode a recording once for several
+//! sets of hint words. The encoders never see the hint words, and give the same outputs for the same inputs.
 
 use std::collections::{HashMap, VecDeque};
 use std::hash::{Hash, Hasher};
@@ -10,11 +9,10 @@ use parking_lot::Mutex;
 use super::parts::{Input, Part, Tensor};
 use crate::EngineError;
 
-/// How many bytes of outputs are remembered, at most: a few recordings' worth, since a live window's encoding is
-/// about a third of a megabyte, and the eval hears each recording's conditions one after another.
+/// A few recordings' worth, since a live window's encoding is about a third of a megabyte, and the eval hears each
+/// recording's conditions one after another.
 const REMEMBERED_BYTES: usize = 256 << 20;
 
-/// `part`, with what it made of its latest inputs remembered.
 pub(super) struct Remembering {
     part: Box<dyn Part>,
     remembered: Mutex<Remembered>,

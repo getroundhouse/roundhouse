@@ -1,5 +1,3 @@
-//! The engine, loaded: its parts, the features its encoders take, and its vocabulary.
-
 use std::path::Path;
 
 use super::decoding::{Decoder, Encoded};
@@ -12,10 +10,9 @@ use super::windows::Steps;
 use crate::hints::HintGraph;
 use crate::{Engine, EngineError, Hints, Language, Listening, Samples};
 
-/// Where the vocabulary is, in the directory the engine loads from.
 pub(super) const VOCABULARY: &str = "coreml/vocab.json";
 
-/// The longest piece the offline encoder takes: 15 s, as it was exported.
+/// 15 s, as the offline encoder was exported.
 pub(super) const LONGEST: Samples = Samples::from_secs(15);
 
 /// Per-token log-probability boost awarded to hint matches during beam search, unless a test sets another with
@@ -25,7 +22,6 @@ pub const HINT_BOOST: f32 = 2.0;
 /// The oldest macOS that runs the model, since the export is Core ML's specification 8.
 pub const OLDEST_MACOS: u8 = 14;
 
-/// Whether this computer can run the model: a Mac with [`OLDEST_MACOS`] or later.
 #[cfg(target_os = "macos")]
 pub fn runs_here() -> bool {
     use objc2_foundation::{NSOperatingSystemVersion, NSProcessInfo};
@@ -33,22 +29,20 @@ pub fn runs_here() -> bool {
     NSProcessInfo::processInfo().isOperatingSystemAtLeastVersion(oldest)
 }
 
-/// Whether this iPhone or iPad can run the model: one where iOS lets the app use the memory it needs. Every iOS the app
-/// runs on, 17 or later, takes Core ML's specification 8.
+/// One where iOS lets the app use the memory it needs. Every iOS the app runs on, 17 or later, takes Core ML's
+/// specification 8.
 #[cfg(target_os = "ios")]
 pub fn runs_here() -> bool {
     super::memory::has_room_for_the_model()
 }
 
-/// Whether this computer can run the model: only a Mac, an iPhone or an iPad can.
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
 pub fn runs_here() -> bool {
     false
 }
 
-/// NVIDIA's nemotron-labs-unified-asr-0.6b: encoders on Core ML, and beam-search RNN-T decoding with hint words in
-/// Rust. Live text comes from its live encoder, 0.4 s or so after each word is said, and each piece's final text from
-/// its offline encoder, which hears the piece whole.
+/// NVIDIA's nemotron-labs-unified-asr-0.6b. Live text comes from its live encoder, 0.4 s or so after each word is said,
+/// and each piece's final text from its offline encoder, which hears the piece whole.
 pub struct Nemotron {
     pub(super) parts: Parts,
     mel: Mel,
@@ -59,15 +53,13 @@ pub struct Nemotron {
 }
 
 impl Nemotron {
-    /// The engine, from its files in `dir`, as [`super::MODEL`] lists them. The first load after the files are
-    /// downloaded has Core ML compile the encoders for the Neural Engine, which takes tens of seconds, and a lot of
-    /// memory while it does. Core ML keeps what it compiled, so later loads take a fraction of a second, until it
+    /// The first load after the files are downloaded has Core ML compile the encoders, which takes tens of seconds
+    /// and a lot of memory. Core ML keeps what it compiled, so later loads take a fraction of a second, until it
     /// compiles them again.
     pub fn load(dir: &Path) -> Result<Self, EngineError> {
         Ok(Self::with(Parts::load(dir)?, Vocabulary::read(&dir.join(VOCABULARY))?))
     }
 
-    /// The engine, with stand-ins for its parts.
     #[cfg(test)]
     pub(super) fn standing_in(parts: Parts, vocabulary: Vocabulary) -> Self {
         Self::with(parts, vocabulary)
@@ -78,17 +70,15 @@ impl Nemotron {
         Self { parts, mel: Mel::new(), vocabulary, left_out, hint_boost: HINT_BOOST }
     }
 
-    /// The engine, boosting each token of a hint match by `boost` rather than the boost the app uses, so the speech
-    /// eval can compare boosts.
+    /// So the speech eval can compare boosts.
     #[cfg(any(test, feature = "testing"))]
     #[must_use]
     pub fn with_hint_boost(self, boost: f32) -> Self {
         Self { hint_boost: boost, ..self }
     }
 
-    /// The engine, with each encoder remembering what it made of its latest inputs, so a recording heard again, as
-    /// the speech eval hears each with several sets of hint words, is encoded once. Its text is the same, since the
-    /// encoders never see the hints.
+    /// So a recording heard again, as the speech eval hears each with several sets of hint words, is encoded once. Its
+    /// text is the same, since the encoders never see the hints.
     #[cfg(any(test, feature = "testing"))]
     #[must_use]
     pub fn remembering_encodings(self) -> Self {
@@ -216,7 +206,6 @@ mod tests {
         assert_eq!(heard(Some(0.0)), "bat");
     }
 
-    /// Live and whole, as the speech eval hears a recording under each set of hint words.
     fn heard(engine: &Nemotron, audio: &[f32], hints: &Hints) -> (String, String) {
         let mut listening = engine.listen(hints, Language::Auto);
         let mut live: Vec<_> = audio.chunks(160).flat_map(|buffer| listening.hear(buffer).unwrap()).collect();

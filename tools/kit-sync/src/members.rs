@@ -1,4 +1,4 @@
-//! Upstream's workspace manifest, cut down to list only the packages the copy keeps, since Cargo looks for every
+//! Upstream's workspace manifest is cut down to list only the packages the copy keeps, since Cargo looks for every
 //! member.
 
 use toml::{Table, Value};
@@ -6,12 +6,10 @@ use toml::{Table, Value};
 use crate::error::Error;
 use crate::files::CopyPath;
 
-/// The keys whose lists of packages are cut.
 const LISTS: [&str; 2] = ["members", "default-members"];
 
-/// `manifest`, which reads as `parsed`, listing only the packages in `crates` but for those in `left_out`. It's cut as
-/// text, so the rest of it stays as upstream wrote it, and refused unless it then reads as `parsed` with only those
-/// lists changed.
+/// It's cut as text, so the rest of it stays as upstream wrote it, and refused unless it then reads as `parsed` with
+/// only those lists changed.
 pub(crate) fn members_cut(
     manifest: &str,
     parsed: &Table,
@@ -49,8 +47,7 @@ pub(crate) fn members_cut(
     Ok(cut_down)
 }
 
-/// `manifest` with each list of packages holding only those `kept` says to keep, written one to a line, as upstream
-/// writes them, and gone when none is kept.
+/// One to a line, as upstream writes them, and a list goes when none of it is kept.
 fn cut_lists(manifest: &str, kept: &impl Fn(&str) -> bool) -> String {
     let mut cut = String::new();
     let mut rest = manifest;
@@ -82,7 +79,6 @@ fn list_at(text: &str) -> Option<(&'static str, &str, usize)> {
     Some((key, list, text.len() - after.len() + line))
 }
 
-/// The strings in quotes in `list`.
 fn quoted(list: &str) -> Vec<&str> {
     list.split('"').skip(1).step_by(2).collect()
 }

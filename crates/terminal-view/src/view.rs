@@ -1,5 +1,3 @@
-//! A terminal someone has open, as a view: its grid, which takes the keys while it's focused, pastes, turns the wheel
-//! through its history, and selects with the pointer, and copies what's selected.
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -18,13 +16,10 @@ use crate::fitting::{Fitting, Room};
 use crate::grid::{Glyphs, Grid, Metrics, Pointing};
 use crate::keys::key_press;
 
-/// Binds a terminal's own keys: copy, paste and select all, with Command on a Mac, and with Control and Shift
-/// elsewhere, as terminal apps there have them, since a terminal's Control keys are its program's. They're the kit's
-/// actions, which the text boxes take too, so the Edit menu's items work in a terminal as well. And keeps the kit's
-/// from keys that are the program's: Tab and Shift-Tab, which it has move the keys to what's next on screen, Shift-F10,
-/// which it has open a context menu, and Ctrl-C off the Mac, which it has copy. On a Mac, it gives the keys Ghostty gives a meaning there that meaning: Command with
-/// Left, Right or Backspace, which would otherwise be the app's, and Option with Left or Right, which would otherwise be
-/// sent as a key few shells read.
+/// Copy, paste and select all take Command on a Mac, and Control and Shift elsewhere, as terminal apps there have them,
+/// since a terminal's Control keys are its program's. They're the kit's actions, so the Edit menu's items work in a
+/// terminal too. Keys the kit takes for itself, such as Tab, and Ctrl-C off the Mac, are left to the program. On a Mac,
+/// Command and Option with the arrows, and Command-Backspace, mean what they do in Ghostty.
 pub fn bind_keys(cx: &mut App) {
     let mac = cx.platform_info().is_mac();
     let [copy, paste, select_all] =
@@ -56,42 +51,35 @@ pub fn bind_keys(cx: &mut App) {
     }
 }
 
-/// Sends its text to the program as it is, whatever modes the program set, for a key bound to it.
+/// Sent as it is, whatever modes the program set.
 #[derive(Clone, PartialEq, Debug, gpui_kit::Action)]
 #[action(namespace = terminal, no_json)]
 struct SendText(&'static str);
 
-/// The context a terminal's keys are bound in, which the app leaves some of its own shortcuts out of.
+/// The app leaves some of its own shortcuts out of it.
 pub const KEY_CONTEXT: &str = "Terminal";
 /// The view's ID once it has drawn what its terminal shows.
 pub const SHOWN_ID: &str = "terminal-shown";
 
-/// A terminal someone has open, drawn from client-core's copy of what it shows.
 pub struct TerminalView {
     open: OpenTerminal,
     frame: Option<Arc<Frame>>,
     background: Rgb,
-    /// The theme's, for what's selected.
     selection: Hsla,
     metrics: Metrics,
     glyphs: Glyphs,
     focus: FocusHandle,
-    /// The size the view last gave its terminal.
     fitting: Rc<Cell<Fitting>>,
-    /// Whether the room the view has is still changing, read as each frame is drawn.
     room: Box<dyn Fn(&App) -> Room>,
     /// The part of a line the wheel has turned that hasn't scrolled a line yet.
     wheel: Pixels,
-    /// Draws the view again as client-core's copy changes, until the view has gone.
     _changes: Task<()>,
-    /// Whether the pointer's button went down on the grid and hasn't come up.
     dragging: Rc<Cell<bool>>,
     os: OperatingSystem,
 }
 
 impl TerminalView {
-    /// A view of `open`, in the code font, in the app's text colour on its pane's, which gives the terminal the size it
-    /// has room for once `room` says the room has stopped changing.
+    /// Gives the terminal the size it has room for once `room` says the room has stopped changing.
     pub fn new(
         open: OpenTerminal,
         room: impl Fn(&App) -> Room + 'static,
@@ -160,9 +148,8 @@ impl TerminalView {
         self.copy_selection(cx);
     }
 
-    /// Copies what's selected, which only the thread client-core keeps the terminal's copy on can read, so it goes on
-    /// the clipboard once that thread has said what it is. Nothing selected copies nothing, and leaves the clipboard as
-    /// it was.
+    /// Only the thread client-core keeps the terminal's copy on can read what's selected, so it goes on the clipboard
+    /// once that thread has said. Nothing selected leaves the clipboard as it was.
     pub fn copy_selection(&self, cx: &mut Context<Self>) {
         let selected = self.open.selected_text();
         cx.spawn(async move |_, cx| {
@@ -191,8 +178,8 @@ impl TerminalView {
     }
 }
 
-/// How many whole lines a turn of the wheel by `delta_y` scrolls, up through the history for fewer than none, with
-/// `rest` the part of a line the turns before it left, which keeps what this one leaves.
+/// Fewer than none is up through the history. `rest` is the part of a line the turns before left, and keeps what this
+/// one leaves.
 fn turned(rest: &mut Pixels, delta_y: Pixels, line: Pixels) -> isize {
     // GPUI's wheel goes down the page for more than none, which is up through the history.
     *rest -= delta_y;
@@ -203,23 +190,21 @@ fn turned(rest: &mut Pixels, delta_y: Pixels, line: Pixels) -> isize {
 
 #[cfg(any(test, feature = "testing"))]
 impl TerminalView {
-    /// Each row it last drew, as text, with a space for each cell that draws nothing.
+    /// As text, with a space for each cell that draws nothing.
     pub fn rows(&self) -> Vec<String> {
         let Some(frame) = &self.frame else { return Vec::new() };
         frame.rows.iter().map(|row| row.text()).collect()
     }
 
-    /// Whether what it last drew has anything selected.
     pub fn shows_a_selection(&self) -> bool {
         self.frame.as_ref().is_some_and(|frame| frame.rows.iter().any(|row| row.selected.is_some()))
     }
 
-    /// The size it last gave its terminal.
     pub fn given_size(&self) -> Option<protocol::terminal::TerminalSize> {
         self.fitting.get().given()
     }
 
-    /// How big each cell is, so a test can point at one. The grid's top left is the view's.
+    /// The grid's top left is the view's.
     pub fn cell_size(&self) -> gpui_kit::Size<Pixels> {
         gpui_kit::size(self.metrics.cell_width, self.metrics.line_height)
     }

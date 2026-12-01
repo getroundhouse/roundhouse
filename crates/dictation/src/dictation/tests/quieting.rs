@@ -1,6 +1,4 @@
-//! A recording quiets what's playing, in each way it's asked to, from when it's asked until it's stopped, so what's
-//! playing is heard again while its last words go in. These recordings are fed, so they say whether they'd quiet it
-//! rather than quieting it.
+//! These recordings are fed, so they say whether they'd quiet what's playing rather than quieting it.
 
 use sound::Quieting;
 

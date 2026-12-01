@@ -1,10 +1,6 @@
-//! Putting text into another app's field on a Mac, in the order `inserting` decides, through Accessibility and the
-//! clipboard.
-
 use super::{accessibility, clipboard};
 use crate::elsewhere::inserting::{self, Apps, Changes, Held, Insertion, PutBack};
 
-/// This Mac's Accessibility and clipboard.
 struct Mac;
 
 impl Apps for Mac {
@@ -47,12 +43,10 @@ impl Apps for Mac {
     }
 }
 
-/// Puts `text` into the field that has focus, as `inserting::insert` says.
 pub(crate) fn insert(text: &str) -> Insertion {
     inserting::insert(&Mac, text)
 }
 
-/// Puts back what the clipboard held, as `inserting::put_back` says.
 pub(crate) fn put_back(put_back: PutBack) {
     inserting::put_back(&Mac, put_back);
 }

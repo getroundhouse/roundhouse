@@ -7,8 +7,7 @@ use serde_json::Value;
 
 use super::workspace::{metadata_for, workspace};
 
-/// Licenses that are fine in anything that ships, App Store apps included. `docs/decisions/no-strong-copyleft.md` has
-/// why these, and why not GPL, AGPL or LGPL.
+/// Fine in anything that ships, App Store apps included, as `docs/decisions/no-strong-copyleft.md` says.
 const ALLOWED: &[&str] = &[
     "0BSD",
     "Apache-2.0",
@@ -17,8 +16,7 @@ const ALLOWED: &[&str] = &[
     "BSD-3-Clause",
     "BSL-1.0",
     "CC0-1.0",
-    // A license for data, not code, which only `webpki-roots` uses here: Mozilla's root certificates, which the
-    // update feed's HTTPS client trusts. Its one condition is shipping the license's text with the data.
+    // A license for data, which only `webpki-roots` uses here. Its one condition is shipping its text with the data.
     "CDLA-Permissive-2.0",
     "ISC",
     "MIT",
@@ -28,35 +26,25 @@ const ALLOWED: &[&str] = &[
     "Zlib",
 ];
 
-/// File-level copyleft. Only the crate's own files stay under it, and shipping them unchanged just means
-/// saying where their source is. A changed copy would have to be published, so these are only allowed
-/// straight from crates.io, where a patched or vendored copy shows up as a different source.
+/// File-level copyleft. A changed copy would have to be published, so these are only allowed straight from
+/// crates.io, where a patched or vendored copy shows up as a different source.
 const ALLOWED_UNCHANGED: &[&str] = &["MPL-2.0"];
 
-/// How `cargo metadata` names crates.io as a package's source.
 const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
 /// Someone else's files kept in this repo, as (the folder, its license's file, its SPDX license expression, words that
-/// file has to hold). Not all of them are crates, so the license check of what ships can't see them all unless they're
-/// listed here.
+/// file has to hold). Not all of them are crates, so the check of what ships can't see them all.
 const VENDORED: &[(&str, &str, &str, &[&str])] = &[
-    // Catppuccin's icons, manifest and colours, which `tools/file-icons/update.py` writes.
     ("crates/look/file-icons", "LICENSE", "MIT", &["Permission is hereby granted, free of charge"]),
-    // nvim-treesitter's highlight queries for the grammars whose crates ship none, as `queries/`'s files each say.
     ("crates/look/queries", "LICENSE", "Apache-2.0", APACHE),
-    // gpui-kit and the crates under it, which `tools/kit-sync` writes. Each crate's manifest says so too.
-    // `crates/component-macros` has a symbolic link to the copy's own `LICENSE-APACHE`, as upstream has it, which
-    // the search for licenses skips, as it skips every link.
+    // `crates/component-macros` links to the copy's `LICENSE-APACHE`, and the search for licenses skips links.
     ("third_party/gpui-kit/vendor", "LICENSE-APACHE", "Apache-2.0", APACHE),
     ("third_party/gpui-kit/vendor/crates/base", "LICENSE-APACHE", "Apache-2.0", APACHE),
     ("third_party/gpui-kit/vendor/crates/component", "LICENSE-APACHE", "Apache-2.0", APACHE),
-    // GPUI's crates and Zed's font-kit that the apps build from copies, as `third_party/README.md` says.
     ("third_party/gpui-pre-apple", "LICENSE-APACHE", "Apache-2.0", APACHE),
     ("third_party/gpui-pre-ios", "LICENSE-APACHE", "Apache-2.0", APACHE),
     ("third_party/zed-font-kit", "LICENSE-APACHE", "MIT OR Apache-2.0", APACHE),
     ("third_party/zed-font-kit", "LICENSE-MIT", "MIT OR Apache-2.0", &["Permission is hereby granted, free of charge"]),
-    // The licenses of libvpx's decoders, which the `video` crate's build script fetches, and of x264's x86inc, which
-    // their assembly includes, which `tools/libvpx-sync.sh` keeps.
     (
         "third_party/libvpx",
         "LICENSE",
@@ -69,16 +57,14 @@ const VENDORED: &[(&str, &str, &str, &[&str])] = &[
         "ISC",
         &["Permission to use, copy, modify, and/or distribute this software for any"],
     ),
-    // The icons the kit draws, which are Lucide's, but those Lucide took from Feather, which are under MIT.
+    // Lucide's icons, but for those Lucide took from Feather, which are under MIT.
     ("third_party/gpui-kit/vendor/crates/assets", "LICENSE-LUCIDE", "ISC AND MIT", &["ISC License", "The MIT License"]),
 ];
 
-/// What the kit's Apache license file holds: its notice, then the license's terms.
 const APACHE: &[&str] =
     &["Licensed under the Apache License, Version 2.0", "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION"];
 
-/// Whether a package with this SPDX license expression can ship, given where it comes from. `source` is
-/// `None` for a package kept in this repo.
+/// `source` is `None` for a package kept in this repo.
 fn may_ship(expression: &str, source: Option<&str>) -> bool {
     let unchanged = source == Some(CRATES_IO);
     // `/` is the old way of writing OR, and some manifests write lowercase `or`.
@@ -116,8 +102,8 @@ fn the_license_check_itself_works() {
     assert!(!may_ship("MPL-2.0 AND GPL-3.0", Some(CRATES_IO)));
 }
 
-/// What ends up in a binary on one platform: its own package and its dependencies, leaving out build tools and
-/// proc macros, which only run while compiling. Each maps to its license expression and its source.
+/// Leaves out build tools and proc macros, which only run while compiling. Each maps to its license expression and its
+/// source.
 fn shipped_packages(metadata: &Value, root: &str) -> BTreeMap<String, (String, Option<String>)> {
     let packages: HashMap<&str, &Value> =
         metadata["packages"].as_array().unwrap().iter().map(|p| (p["id"].as_str().unwrap(), p)).collect();
@@ -151,17 +137,13 @@ fn shipped_packages(metadata: &Value, root: &str) -> BTreeMap<String, (String, O
     shipped
 }
 
-/// Checks what ships, on the platforms it ships on, rather than everything in `Cargo.lock`, which also
-/// holds build tools, proc macros and other platforms' crates. Add each platform here as it starts
-/// shipping.
+/// Add each platform here as it starts shipping.
 ///
 /// It can't see what ships without being a crate in the graph:
-/// - Velopack's prebuilt programs: `UpdateMac`, `Update.exe` and the installer on Windows, and `UpdateNix` and the
-///   `AppImage` runtime on Linux. Velopack is MIT, and `docs/decisions/linux-appimage.md` has the runtime's libfuse.
-/// - Ghostty's terminal core, in the daemon, the CLI and the desktop app, which the build script of
-///   `libghostty-vt-sys` fetches and builds with Zig, with the libraries built into it. Ghostty's
-///   `deps/libghostty-vt-third-party.json` lists them: Ghostty and translate-c are MIT, simdutf and Wuffs are
-///   Apache-2.0 or MIT, Highway is Apache-2.0 or BSD-3-Clause, and uucode is MIT and Unicode-3.0.
+/// - Velopack's prebuilt programs, which are MIT. `docs/decisions/linux-appimage.md` has the `AppImage` runtime's
+///   libfuse.
+/// - Ghostty's terminal core, which the build script of `libghostty-vt-sys` builds, with the libraries Ghostty's
+///   `deps/libghostty-vt-third-party.json` lists, which are under MIT, Apache-2.0, BSD-3-Clause and Unicode-3.0.
 #[test]
 fn only_allowed_licenses_ship() {
     const MAC: [&str; 2] = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
@@ -174,8 +156,7 @@ fn only_allowed_licenses_ship() {
         ("cli", &[MAC[0], MAC[1], LINUX[0], LINUX[1], WINDOWS[0], WINDOWS[1]][..]),
         ("mobile-ios", &[IOS][..]),
     ];
-    // Each platform's graph is the same for every root, so it's read once. They're read at once, since Cargo does part
-    // of each outside its lock.
+    // Read at once, since Cargo does part of each outside its lock.
     let read: HashMap<&str, Value> = std::thread::scope(|scope| {
         let reading: Vec<_> = (MAC.into_iter().chain(LINUX).chain(WINDOWS).chain([IOS]))
             .map(|target| (target, scope.spawn(move || metadata_for(target))))
@@ -193,12 +174,9 @@ fn only_allowed_licenses_ship() {
     }
 }
 
-/// Folders `.gitignore` leaves out, which can hold what's installed or built, licenses and all. Hidden ones are left
-/// out too.
+/// Folders `.gitignore` leaves out, which can hold what's installed or built, licenses and all.
 const NOT_IN_THE_REPO: &[&str] = &["target", "node_modules", "dist"];
 
-/// Whether a file's name says it's a license, as `LICENSE`, `LICENSE-MIT`, `LICENSE.md`, `COPYING.LESSER` or `NOTICE`
-/// do, and `license.svg`, a picture, doesn't.
 fn is_license(name: &str) -> bool {
     let name = name.to_lowercase();
     let (stem, extension) = name.split_once('.').unwrap_or((&name, ""));
@@ -209,7 +187,6 @@ fn is_license(name: &str) -> bool {
     named && ["", "md", "txt", "rst", "lesser", "lib"].contains(&extension)
 }
 
-/// The folder of every license file under `dir`, from `root`, leaving out links and what isn't in the repo.
 fn license_folders(root: &Path, dir: &Path, found: &mut Vec<PathBuf>) {
     // A folder that's gone by the time it's read, such as one `tools/file-icons/update.py` works in, holds nothing.
     let Ok(entries) = std::fs::read_dir(dir) else { return };

@@ -1,5 +1,3 @@
-//! Recording changes to the copy in [`crate::PATCHES`], and taking a patch out of the copy.
-
 use std::fs;
 use std::path::Path;
 
@@ -14,19 +12,15 @@ use crate::scratch::{CherryPick, apply_exact, cherry_pick, committed, diff_from,
 use crate::upstream::fetch;
 use crate::verify::{Verified, verify_against_record};
 
-/// How recording a patch left [`crate::PATCHES`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Patched {
-    /// Wrote `<name>.patch` and added `<name>` to [`crate::RECORD`].
     Added,
-    /// Updated `<name>.patch` in place.
     Updated,
     /// `<name>.patch` already held what's in the copy.
     Already,
 }
 
-/// Records our changes in `root`'s copy into `<name>.patch`, adding `name` to [`crate::RECORD`] when it's new or
-/// updating it in place when it's already listed, and stamps notices on the changed files.
+/// Adds `name` to [`crate::RECORD`] when it's new, and stamps notices on the changed files.
 pub fn patch(git: &Git, root: &Path, upstream: &str, name: &PatchName) -> Result<Patched, Error> {
     let made = Record::read(root)?.ok_or(Error::NoCopy)?;
     if let Some(settling) = &made.settling {
@@ -54,7 +48,7 @@ pub fn patch(git: &Git, root: &Path, upstream: &str, name: &PatchName) -> Result
     }
 }
 
-/// Takes `name` out of `root`'s copy and [`crate::RECORD`], deletes `<name>.patch`, and refreshes later patches.
+/// Also refreshes the patches after it.
 pub fn drop_patch(git: &Git, root: &Path, name: &PatchName) -> Result<(), Error> {
     let mut made = Record::read(root)?.ok_or(Error::NoCopy)?;
     if let Some(settling) = &made.settling {

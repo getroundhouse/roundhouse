@@ -1,15 +1,13 @@
-//! Words an engine gives late: after their piece was cut off as silence, after pieces that followed it, or only once
-//! the recording ends, said past its end. A model gives its words late when it holds back what it hasn't heard the
-//! end of, and hears words a quiet speaker says where the level says nothing was. Its marks, such as `.`, count as
-//! nothing said.
+//! Words an engine gives late: after their piece was cut off as silence, after pieces that followed it, or once the
+//! recording ends. A model holds back what it hasn't heard the end of, and hears quiet words where the level says
+//! nothing was.
 
 use super::support::{KEEP, feed, final_text, hearing, the_rest, until};
 use crate::dictation::{Dictation, Ending, Update};
 use crate::fake::FakeEngine;
 use crate::{AudioIn, Engine, EngineError, Heard, Listening, Samples};
 
-/// A word an engine gives: what it is, where in the recording it was said, and once how much of it has been heard
-/// it's given, or `None` for when the recording ends.
+/// `given` is how much of the recording has been heard once it's given, or `None` for when the recording ends.
 #[derive(Clone, Copy)]
 struct Word {
     text: &'static str,
@@ -26,7 +24,6 @@ fn word(text: &'static str, said_ms: usize, given_ms: Option<usize>) -> Word {
 struct Telling(Vec<Word>);
 
 struct TellingListening {
-    /// The words still to give.
     words: Vec<Word>,
     heard: usize,
 }

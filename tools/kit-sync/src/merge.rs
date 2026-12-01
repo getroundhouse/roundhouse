@@ -1,5 +1,3 @@
-//! Bringing the copy and its patches onto a release, and continuing once conflicts in a patch are settled.
-
 use std::path::{Path, PathBuf};
 
 use crate::copy::{COPY, ignored, marked_in, replace, replace_stamped, tracked};
@@ -16,7 +14,6 @@ use crate::sync::Synced;
 use crate::upstream::fetch;
 use crate::versions::pin_versions;
 
-/// Makes the copy at `pin`'s release when there's no copy yet.
 pub(crate) fn first_copy(git: &Git, root: &Path, pin: &Pin) -> Result<Synced, Error> {
     let copy = root.join(COPY);
     let theirs = if copy.exists() { tracked(git, root)? } else { Vec::new() };
@@ -42,7 +39,6 @@ pub(crate) fn first_copy(git: &Git, root: &Path, pin: &Pin) -> Result<Synced, Er
     Ok(Synced::Brought { moved: pin_versions(root)?, dropped: Vec::new() })
 }
 
-/// Moves the copy and each patch in `made` onto `pin`'s release.
 pub(crate) fn move_release(git: &Git, root: &Path, pin: &Pin, made: &Record) -> Result<Synced, Error> {
     let work = work_dir()?;
     let new_base = cut_checked(git, root, work.path(), &pin.upstream, &pin.commit, &pin.kept)?;
@@ -74,7 +70,6 @@ pub(crate) fn move_release(git: &Git, root: &Path, pin: &Pin, made: &Record) -> 
     pick_patches(git, root, &repo, step, &old)
 }
 
-/// Saves the settled patch in `settling` and continues cherry-picking any patches after it onto `pin`'s release.
 pub(crate) fn resume_settling(
     git: &Git,
     root: &Path,
@@ -241,7 +236,6 @@ fn check_settled(copy: &Path, ours: &[CopyPath], settled_files: &[CopyPath]) -> 
     Ok(())
 }
 
-/// The release a merge moves from, and the patches on it, as they were then, whose files are in `dir`.
 struct OldRelease<'a> {
     upstream: &'a str,
     commit: &'a Commit,
@@ -250,7 +244,7 @@ struct OldRelease<'a> {
     dir: &'a Path,
 }
 
-/// A commit in `repo` for each of `old`'s patches, each on all those before it, to cherry-pick from.
+/// Each on all those before it, to cherry-pick from.
 fn build_old_commits(
     git: &Git,
     work: &Path,

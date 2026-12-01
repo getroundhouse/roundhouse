@@ -1,7 +1,5 @@
-//! A model part run on Core ML, through objc2's bindings, with no Swift. Each run copies its inputs into new
-//! `MLMultiArray`s, of 32-bit floats or integers, as every part of the pinned export takes, and reads the outputs asked
-//! for by their strides, since the encoders' rows are padded. Making the arrays anew each run cost nothing measurable,
-//! against keeping them.
+//! A model part run on Core ML. Each run makes new input arrays, which costs nothing measurable against keeping them,
+//! and reads the outputs by their strides, since the encoders' rows are padded.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -22,10 +20,9 @@ use objc2_foundation::{NSArray, NSDictionary, NSError, NSInteger, NSNumber, NSSt
 use super::parts::{Input, Part, Tensor};
 use crate::EngineError;
 
-/// A part, loaded by Core ML. Core ML's models aren't `Send`, so it's used on the thread that loaded it.
-///
-/// That thread is the engine's own, which has no autorelease pool, so each call into Core ML is made in one of its own,
-/// and so is letting go of the model: otherwise what Core ML autoreleases, about an object a prediction, is never freed.
+/// Core ML's models aren't `Send`, so it's used on the thread that loaded it. That thread has no autorelease pool, so
+/// each call into Core ML, and letting go of the model, is made in a pool of its own, or what Core ML autoreleases is
+/// never freed.
 pub(super) struct CoreMlPart {
     /// Let go of in a pool, by `drop`.
     model: ManuallyDrop<Retained<MLModel>>,
@@ -40,7 +37,7 @@ impl Drop for CoreMlPart {
 }
 
 impl CoreMlPart {
-    /// The compiled encoder at `path`, a `.mlmodelc` directory, to run on the Neural Engine.
+    /// `path` is a compiled `.mlmodelc` directory.
     pub(super) fn load(path: &Path) -> Result<Self, EngineError> {
         autoreleasepool(|_| {
             let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
@@ -70,7 +67,6 @@ impl Part for CoreMlPart {
     }
 }
 
-/// The inputs, by name, as Core ML takes them.
 fn provider(inputs: &[Input<'_>]) -> Result<Retained<MLDictionaryFeatureProvider>, EngineError> {
     let mut names = Vec::new();
     let mut values: Vec<Retained<AnyObject>> = Vec::new();
@@ -89,8 +85,7 @@ fn provider(inputs: &[Input<'_>]) -> Result<Retained<MLDictionaryFeatureProvider
         .map_err(|e| failed("Core ML couldn't take the inputs", &e))
 }
 
-/// A new array holding `input`'s values: 32-bit floats or integers, as the input has them, and as every part of the
-/// pinned export declares. What Core ML does with a part that declares another type is untried.
+/// Every part of the pinned export takes 32-bit floats or integers. What Core ML does with another type is untried.
 fn array(input: &Input<'_>) -> Result<Retained<MLMultiArray>, EngineError> {
     let (name, shape, kind, count) = match input {
         Input::Floats { name, values, shape } => (*name, *shape, MLMultiArrayDataType::Float32, values.len()),
@@ -123,7 +118,6 @@ fn array(input: &Input<'_>) -> Result<Retained<MLMultiArray>, EngineError> {
     Ok(array)
 }
 
-/// The output `name` of `features`, its values first dimension first, whatever its strides.
 fn read(features: &ProtocolObject<dyn MLFeatureProvider>, name: &str) -> Result<Tensor, EngineError> {
     let missing = || EngineError(format!("the model gave no {name}"));
     // SAFETY: reads an output of a finished prediction, which nothing else holds.
@@ -153,19 +147,16 @@ fn read(features: &ProtocolObject<dyn MLFeatureProvider>, name: &str) -> Result<
     Ok(Tensor { values: read.into_inner()?, shape })
 }
 
-/// An array's buffer, as Core ML hands it to a block, and how its elements are laid out in it.
 struct Buffer<'a> {
     start: NonNull<c_void>,
-    /// How long it is, in bytes.
     bytes: NSInteger,
     shape: &'a [usize],
-    /// How many elements apart the next of each dimension is.
+    /// In elements, not bytes.
     strides: &'a [usize],
 }
 
 impl Buffer<'_> {
-    /// Each element's offset, in elements, first dimension first, once each is checked to be in the buffer for
-    /// elements of `size` bytes.
+    /// Each element's offset, in elements, first dimension first.
     fn offsets(&self, size: usize, name: &str) -> Result<Vec<usize>, EngineError> {
         if self.strides.len() != self.shape.len() {
             return Err(EngineError(format!(
@@ -188,7 +179,6 @@ impl Buffer<'_> {
         let mut index = vec![0; self.shape.len()];
         for _ in 0..count {
             offsets.push(index.iter().zip(self.strides).map(|(i, stride)| i * stride).sum());
-            // The next element, the last dimension first.
             for (dimension, i) in index.iter_mut().enumerate().rev() {
                 *i += 1;
                 if *i < self.shape[dimension] {

@@ -1,5 +1,3 @@
-//! Writing each event as a line of JSON.
-
 use std::io::Write as _;
 
 use serde_json::{Map, Value};
@@ -19,8 +17,7 @@ const UNNAMED: &str = "event ";
 /// What's put before the fields of an event from the `log` crate, which say where in the source it's from.
 const FROM_LOG: &str = "log.";
 
-/// Writes each event as a line of JSON, all of it at once, so lines from several processes appending to one file don't
-/// mix.
+/// Writes each line all at once, so lines from several processes appending to one file don't mix.
 pub(crate) struct JsonLines<W> {
     to: W,
 }
@@ -58,8 +55,7 @@ where
     }
 }
 
-/// `event`'s line: when, its level, the part it's from, its name where it has one, its message, its fields, and the
-/// fields of the spans it's in, where an inner span's stand in place of an outer's.
+/// An inner span's fields stand in place of an outer's.
 fn line<S>(event: &Event<'_>, context: &Context<'_, S>) -> Value
 where
     S: Subscriber + for<'s> LookupSpan<'s>,
@@ -100,12 +96,10 @@ fn now() -> String {
     now
 }
 
-/// The fields of an event or a span, as JSON.
 #[derive(Default)]
 struct Fields(Map<String, Value>);
 
 impl Fields {
-    /// Takes out what's there of where an event from the `log` crate is from, and returns the part it's from.
     fn take_from_log(&mut self) -> Option<Value> {
         let target = self.0.remove("log.target");
         self.0.retain(|name, _| !name.starts_with(FROM_LOG));

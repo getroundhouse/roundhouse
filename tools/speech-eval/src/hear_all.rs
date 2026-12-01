@@ -1,5 +1,3 @@
-//! Hearing each clip under each condition, and noting what was written as it goes.
-
 use anyhow::Context as _;
 use dictation::{Hints, Language, SAMPLE_RATE};
 
@@ -7,8 +5,6 @@ use crate::clip::{Clip, Condition, Source};
 use crate::hearing::Hearer;
 use crate::results::{Hearing, Run};
 
-/// Hears each of `clips` under each condition `run` hasn't heard it under yet, with `audio` giving its samples, and
-/// adds each to `run` as it's heard.
 pub(crate) fn hear_all(
     hearer: &Hearer,
     clips: &[Clip],
@@ -36,7 +32,6 @@ pub(crate) fn hear_all(
     Ok(())
 }
 
-/// A clip's samples, from wherever it is: fetched once and kept in the cache, read from it, or given.
 pub(crate) fn clip_audio(cache: &crate::cache::Cache, clip: &Clip) -> anyhow::Result<Vec<f32>> {
     let bytes = match &clip.audio {
         Source::Range { url, start, length } => cache.range(url, *start, *length, &format!("clips/{}", clip.key()))?,

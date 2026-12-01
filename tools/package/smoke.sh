@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
-# Runs a build's command line and a hub it starts, as the release workflow checks what it packages, since packaging is
-# often for another processor and can't run them: the hub and the CLI say they're BUILD, and the CLI starts a hub, from
-# the copy of the daemon a stamped build makes, finds it, and stops it. The hub keeps its data, and its log, in
-# WORK/home. Whatever fails, no hub is left running.
+# Checks a build's CLI and hub run, for the release workflow, since packaging is often for another processor and can't
+# run them: both say they're BUILD, and the CLI starts a hub, finds it and stops it. The hub keeps its data and log in
+# WORK/home.
 #
 #   tools/package/smoke.sh BINS BUILD WORK
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-# EXE.
 # shellcheck source=SCRIPTDIR/../build.sh
 source "$HERE/../build.sh"
 

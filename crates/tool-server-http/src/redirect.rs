@@ -6,7 +6,6 @@ use http::{StatusCode, Uri};
 /// ends soon.
 pub(crate) const MOST_REDIRECTS_WITHIN: usize = 3;
 
-/// What an answer says of where its request is to go instead.
 pub(crate) enum Redirect {
     Not,
     /// Within its origin, with the same method and body.
@@ -15,8 +14,6 @@ pub(crate) enum Redirect {
     Elsewhere,
 }
 
-/// What an answer of `status`, with `headers`, says of a request sent to `from`. One that keeps the method and the body
-/// is followed within its origin, so the key only ever goes to the origin it was given for.
 pub(crate) fn redirect(from: &Uri, status: StatusCode, headers: &HeaderMap) -> Redirect {
     match status {
         StatusCode::TEMPORARY_REDIRECT | StatusCode::PERMANENT_REDIRECT => {

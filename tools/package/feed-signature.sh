@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# Signs the update feed, or checks its signature, so the app can tell that a feed came from the release workflow.
-# Velopack only checks each package against the checksum the feed gives, so whoever could change the feed could
-# change the app. `crates/update-feed/src/signature.rs` defines the signature, and the form of the public key.
+# Signs the update feed, or checks its signature. Velopack only checks each package against the checksum the feed
+# gives, so whoever could change the feed could change the app. `crates/update-feed/src/signature/` defines the
+# signature, and the form of the public key.
 #
 #   tools/package/feed-signature.sh sign FEED PRIVATE_KEY PUBLIC_KEY   Write FEED.sig, then check it as verify does
 #   tools/package/feed-signature.sh verify FEED PUBLIC_KEY             Check FEED.sig against the key the app holds
 #   tools/package/feed-signature.sh public PRIVATE_KEY                 Print the public key the way the app holds it
 #   tools/package/feed-signature.sh openssl                            Print the OpenSSL this uses
 #
-# PRIVATE_KEY is a PKCS#8 PEM file, and PUBLIC_KEY is in the form the app builds in. It needs OpenSSL 3 or newer.
-# macOS's own `openssl` is LibreSSL, which can't sign raw input with Ed25519. To make a key, or a new one to replace
-# it, run `"$(tools/package/feed-signature.sh openssl)" genpkey -algorithm ed25519 -out KEY.pem`, then `public` on it
-# gives what the app builds in.
+# PRIVATE_KEY is a PKCS#8 PEM file. Needs OpenSSL 3 or newer, since macOS's LibreSSL can't sign raw input with
+# Ed25519. To make a key, run `"$(tools/package/feed-signature.sh openssl)" genpkey -algorithm ed25519 -out KEY.pem`,
+# then `public` on it gives what the app builds in.
 set -euo pipefail
 
 die() { echo "error: $1" >&2; exit 1; }
@@ -30,7 +29,6 @@ find_openssl() {
   die "Ed25519 needs OpenSSL 3 or newer, such as from \`brew install openssl@3\`"
 }
 
-# Writes the app's form of a public key as a PEM file OpenSSL can read.
 public_key_pem() {
   local base64=$1 out=$2
   { printf '%b' "$SPKI_HEADER"; printf '%s' "$base64" | base64 --decode; } > "$out.der"
@@ -38,7 +36,6 @@ public_key_pem() {
   "$OPENSSL" pkey -pubin -inform DER -in "$out.der" -out "$out"
 }
 
-# Prints a private key's public key the way the app holds it, the DER without its header.
 public() {
   local private=$1
   "$OPENSSL" pkey -in "$private" -pubout -outform DER -out "$WORK/public.der"

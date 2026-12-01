@@ -1,15 +1,11 @@
-//! What's said of a phrase: its words, without the Markdown that marks them up, since a reply is read whole, with only
-//! Markdown's marks taken out, as `docs/spec/chats.md` says.
-//!
-//! It reads each phrase alone, rather than parsing the text with the `markdown` crate, since a phrase is cut as the
-//! text comes, often inside emphasis that closes in a phrase not yet come, which a parser would leave as stars to say.
-//! So a mark that would close or open emphasis is taken out whether or not its pair is in the phrase.
+//! Each phrase is read alone, rather than parsed with the `markdown` crate, since a phrase is cut as the text comes,
+//! often inside emphasis that closes in a phrase not yet come, which a parser would leave as stars to say. So a mark
+//! that would close or open emphasis is taken out whether or not its pair is in the phrase.
 
 use crate::phrases::Kind;
 
-/// What to say of `phrase`: for code, its line as it's written; for prose, its words without Markdown's marks; for a
-/// fence, nothing. Empty when nothing in it is a letter or a digit, such as a table's rule, which the voice would
-/// otherwise make a noise of.
+/// Empty when nothing in it is a letter or a digit, such as a table's rule, which the voice would otherwise make a
+/// noise of.
 pub(crate) fn speakable(phrase: &str, kind: Kind) -> String {
     let said = match kind {
         Kind::Fence => return String::new(),
@@ -21,7 +17,6 @@ pub(crate) fn speakable(phrase: &str, kind: Kind) -> String {
     if said.chars().any(char::is_alphanumeric) { said } else { String::new() }
 }
 
-/// A line of prose without the marks that begin it, such as a heading's, a list's or a quote's, and those inside it.
 fn line_without_marks(line: &str) -> String {
     let mut line = line.trim();
     loop {
@@ -48,14 +43,11 @@ fn line_without_marks(line: &str) -> String {
             break;
         }
     }
-    // A table's row is read as its cells, one after another.
     let cells: Vec<&str> = line.split('|').map(str::trim).filter(|cell| !cell.is_empty()).collect();
     let line = if line.contains('|') { cells.join(", ") } else { line.to_string() };
     words(&line)
 }
 
-/// `text` without links' targets, images' addresses, HTML's tags, escapes' backslashes, and the marks around
-/// emphasis, struck text and code. Code inside backticks is kept as it's written.
 fn words(text: &str) -> String {
     let mut said = String::with_capacity(text.len());
     let mut rest = text;
@@ -110,7 +102,6 @@ fn words(text: &str) -> String {
     said.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// How many of `mark` `text` starts with.
 fn run(text: &str, mark: char) -> usize {
     text.len() - text.trim_start_matches(mark).len()
 }
@@ -123,8 +114,7 @@ fn emphasis(mark: char, before: Option<char>, after: Option<char>) -> bool {
     (touches(before) || touches(after)) && !(mark == '_' && word(before) && word(after))
 }
 
-/// A link or an image at the start of `text`, `[shown](target)` or `![shown](target)`: what it shows, and what
-/// follows it.
+/// At the start of `text`: what it shows, and what follows it.
 fn link(text: &str) -> Option<(&str, &str)> {
     let text = text.strip_prefix('!').unwrap_or(text).strip_prefix('[')?;
     let close = text.find("](")?;

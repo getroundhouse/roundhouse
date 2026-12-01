@@ -1,10 +1,9 @@
-//! Whether a packet starts a keyframe, which decodes without the frames before it, as its codec's own header says, for
-//! a WebM whose blocks don't say.
+//! For a WebM whose blocks don't say which packets start a keyframe.
 
 use crate::libvpx::Codec;
 
-/// Whether `packet`, of a stream in `codec`, is a keyframe: VP8's frame tag says so in its lowest bit, and VP9's
-/// uncompressed header in its frame type, after its marker, its profile, and whether it only shows an earlier frame.
+/// VP8's frame tag says so in its lowest bit, and VP9's uncompressed header in its frame type, after its marker, its
+/// profile, and whether it only shows an earlier frame.
 pub(crate) fn starts_keyframe(codec: Codec, packet: &[u8]) -> bool {
     let Some(&first) = packet.first() else { return false };
     match codec {
@@ -28,7 +27,6 @@ mod tests {
     use matroska_demuxer::{Frame, MatroskaFile};
     use std::io::Cursor;
 
-    /// What a packet's own header says agrees with what its block says, in every packet of a file in each codec.
     #[test]
     fn a_packet_s_header_says_what_its_block_says_of_it() {
         let files = [

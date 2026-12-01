@@ -1,5 +1,4 @@
-/* In the app's own colours, each a property named as the spec's table of colours names it, which the page sets
-   above this, so the pieces of the sheets sit on the colour they were drawn on. */
+/* The page sets each colour's property above this, named as the spec's table of colours names it. */
 * { box-sizing: border-box; }
 body {
   margin: 0;
@@ -38,7 +37,6 @@ aside h1 { margin: 0; padding: 0 8px; font-size: 16px; font-weight: 500; }
 nav ul { margin: 0; padding: 0; list-style: none; }
 nav > ul { margin-top: 16px; }
 nav ul ul { padding-left: 12px; }
-/* The foundations and the components, each a small faint heading over its own headings. */
 nav li.half > ul { padding-left: 0; }
 nav li.half + li.half { margin-top: 16px; }
 nav li.half > a { height: 28px; color: var(--text_faint); font-size: 12px; }
@@ -52,7 +50,7 @@ nav a {
   color: var(--text);
   text-decoration: none;
 }
-/* Washed as the app washes a row: the text's colour at XXSoft, 6%, under the pointer, and at XSoft, 9%, chosen. */
+/* As the app washes a row: XXSoft, 6%, under the pointer, and XSoft, 9%, chosen. */
 nav a:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
 nav .count { color: var(--text_faint); font-size: 12px; }
 main { padding: 8px 40px 128px; max-width: 1280px; }
@@ -70,7 +68,6 @@ summary { cursor: pointer; color: var(--text_faint); font-size: 12px; }
 .caption { margin-top: 16px; color: var(--text_muted); max-width: 848px; }
 .caption strong { color: var(--text); font-weight: 500; }
 table { width: 100%; margin-top: 8px; border-collapse: collapse; }
-/* A table that isn't of names, such as the status mark's layers, read as part of what's around it. */
 .words table { margin-bottom: 16px; }
 .words td { padding: 8px 12px; border-bottom: 1px solid var(--edge); vertical-align: top; }
 thead th {
@@ -110,7 +107,6 @@ td code { color: var(--text); }
 .mark.unconfirmed { color: var(--brand); }
 .mark.not-built { color: var(--text_faint); }
 #nothing { padding: 32px 0; color: var(--text_muted); }
-/* While a name is being found, only the names found show, under their headings and captions. */
 .finding .intro, .finding .rules, .finding .rules-folded, .finding .words, .finding .screen, .finding .sheet {
   display: none;
 }

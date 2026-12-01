@@ -72,17 +72,13 @@ if sys.version_info < (3, 9):
 HERE = Path(__file__).resolve().parent
 PACK_ID = "Roundhouse"
 VERSION = re.compile(r"^\d+\.\d+\.\d+$")
-# On a release's full package in the feed, which versions of the worker protocol its hub speaks, as
-# `{"oldest": 3, "newest": 4}`. Velopack reads only the fields it knows, so an app that doesn't read this reads the feed
-# as before.
+# On a release's full package in the feed, as `{"oldest": 3, "newest": 4}`. Velopack ignores fields it doesn't know.
 WORKER_VERSIONS = "WorkerVersions"
-# On a release's full package in the feed, the oldest release it updates from, as `"0.1.300"`, if it says one, since
-# its hub can't migrate the database of a release before it. An app doesn't take a release that doesn't update from its
-# own. Velopack doesn't read it either.
+# On a release's full package in the feed, the oldest release it updates from, as `"0.1.300"`, since its hub can't
+# migrate an older one's database.
 UPDATES_FROM = "UpdatesFrom"
-# On a release's full package in the feed, the archive a hub on a machine of its own is installed and updated from, as
-# `docs/decisions/hub-package.md` says, described as the feed describes a package: `FileName`, `Size`, `SHA1` and
-# `SHA256`. The feed's signature covers it, so a hub can check what it downloads. Velopack doesn't read it either.
+# On a release's full package in the feed, the hub's archive, described as the feed describes a package. The feed's
+# signature covers it, so a hub can check what it downloads.
 HUB = "Hub"
 
 
@@ -97,7 +93,7 @@ def linux(channel: str) -> dict[str, str]:
     return {f"{PACK_ID}-{channel}.AppImage": "application/octet-stream"}
 
 
-# What people download for each channel, which vpk makes anew for each release under the same names.
+# vpk makes these anew for each release under the same names.
 CHANNELS = {
     "macos-arm64": {PACK_ID + "-macos-arm64-Portable.zip": "application/zip"},
     "win-amd64": windows("win-amd64"),
@@ -107,19 +103,14 @@ CHANNELS = {
 }
 
 
-# The channels whose releases publish the hub as an archive of its own, those where `roundhouse hub install` installs it
-# as a service. Each archive is `Roundhouse-<version>-<channel>-hub.tar.gz`, as `hub_archive` in vpk.sh makes it, and
-# the newest is also what people download, without the version.
+# Those where `roundhouse hub install` installs the hub as a service.
 HUBS = {"macos-arm64", "linux-amd64", "linux-arm64"}
 
 
-# The channel each one took over from. An app looks for updates in the channel it was packaged for, and a hub installed
-# as a service in the one it was built for, so one from before the change still reads the older channel's feed. Each
-# release also signs that feed, listing its own full package, which was packaged for the newer channel, so such an app
-# or hub takes it and looks there from then on. It also lists the full packages the newer channel keeps for apps to
-# step to, so one with older workers at work steps as it would have. Those can be the older channel's,
-# since the newer channel's first release starts from that one's feed. amd64 Windows was `win` before 0.1.245, and the
-# Mac was `osx`, Velopack's default, before `macos-arm64`. *Unconfirmed.*
+# The channel each one took over from. An app or hub from before the change still reads the older channel's feed, so
+# each release signs that feed too, listing its own full package, and those the newer channel keeps for apps to step
+# to. amd64 Windows was `win` before 0.1.245, and the Mac was `osx`, Velopack's default, before `macos-arm64`.
+# *Unconfirmed.*
 TAKES_OVER = {"win-amd64": "win", "macos-arm64": "osx"}
 
 
@@ -138,9 +129,6 @@ use_channel("macos-arm64")
 
 class Refused(Exception):
     """Something that publishing mustn't go past."""
-
-
-# Where releases are published.
 
 
 class DirStore:
@@ -173,7 +161,7 @@ class S3Store:
     def __init__(self, bucket: str) -> None:
         self.base = ["aws", "s3api", "--endpoint-url", os.environ["S3_ENDPOINT"], "--region", os.environ["S3_REGION"]]
         self.bucket = bucket
-        # B2's advice for the AWS CLI, whose newer default checksums not every S3-compatible store takes.
+        # Not every S3-compatible store takes the AWS CLI's newer default checksums.
         self.env = dict(os.environ, AWS_REQUEST_CHECKSUM_CALCULATION="when_required",
                         AWS_RESPONSE_CHECKSUM_VALIDATION="when_required")
 
@@ -216,9 +204,6 @@ def open_store(name: str) -> DirStore | S3Store:
     if name.startswith("s3://"):
         return S3Store(name.removeprefix("s3://"))
     return DirStore(name)
-
-
-# The feed.
 
 
 def signed(feed: bytes, signature: bytes, key: str) -> bool:
@@ -330,16 +315,12 @@ def fetch(url: str, method: str = "GET") -> tuple[bytes, int] | None:
         return None
 
 
-# The steps.
-
-
 def prepare(store: DirStore | S3Store, key: str, version: str, work: Path) -> str:
     if any((work / name).exists() for name in ("base", "feed", "releases")):
         raise Refused(f"{work} has files from an earlier run, so start from an empty directory")
     base = published(store, key)
-    # A channel that took over from another and has published nothing starts from that one's feed, so the releases it
-    # keeps for apps to step to carry over, and the older channel's feed can go on listing them. Only once nothing is
-    # published, so a feed that doesn't match its signature is still refused.
+    # A channel that took over from another starts from that one's feed, so the releases it keeps for apps to step to
+    # carry over. Only once nothing is published, so a feed that doesn't match its signature is still refused.
     seeded = base is None and OLDER_FEED is not None and (base := published(store, key, OLDER_FEED)) is not None
     assets = assets_of(base[0]) if base else []
     if not seeded and any(asset["Version"] == version for asset in assets):
@@ -352,8 +333,7 @@ def prepare(store: DirStore | S3Store, key: str, version: str, work: Path) -> st
             if store.size(file["FileName"]) != file["Size"]:
                 raise Refused(f"{file['FileName']} is published in the feed but missing from the bucket")
         return "published"
-    # Publishing's one check that the version is newer, before the job builds anything or sets up a key. package.sh
-    # has its own for a local --out, and vpk checks too, but only after a build.
+    # Before the job builds anything, where vpk checks only after a build.
     if assets and parse_version(version) <= newest(assets):
         raise Refused(f"{version} isn't newer than every published release, so no app would take it")
     releases = work / "releases"
@@ -563,7 +543,6 @@ def upload(store: DirStore | S3Store, key: str, version: str, work: Path) -> Non
         store.put(file["FileName"], path, "application/octet-stream")
     for name, content_type in DOWNLOADS.items():
         store.put(name, work / "releases" / name, content_type)
-    # The archive just checked against the signed feed, under the name that stays the same from release to release.
     for asset in added:
         if HUB in asset:
             store.put(hub_download(), work / "releases" / asset[HUB]["FileName"], "application/gzip")

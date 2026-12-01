@@ -1,6 +1,3 @@
-//! A big file checked against what it should be: fetched into its part, gone on with from there, thrown away when
-//! it isn't the file, stopped, held to its folder's lock, and timed out.
-
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,7 +8,6 @@ use fetching::serving::{Event, Reply, serve};
 use fetching::{CheckError, Expected, FetchError, Fetched, Fetcher, FolderLock};
 use ring::digest::{SHA256, digest};
 
-/// A file made up for a test: `bytes` of a pattern, and what it should be.
 fn made_up(bytes: usize) -> (Vec<u8>, Expected) {
     let body: Vec<u8> = (0..bytes).map(|i| u8::try_from(i % 251).unwrap()).collect();
     let sha256 = digest(&SHA256, &body).as_ref().try_into().unwrap();
@@ -23,7 +19,6 @@ fn part(dir: &Path) -> PathBuf {
     dir.join("model/weights.bin.part")
 }
 
-/// Fetches `url` into `model/weights.bin` in `dir`, going on to the end.
 fn checked(dir: &Path, url: &str, expected: &Expected) -> Result<Fetched, CheckError> {
     let lock = FolderLock::take(dir).unwrap();
     let mut on = |_| ControlFlow::Continue(());
@@ -143,22 +138,17 @@ fn a_fetch_stopped_while_hashing_what_was_there_asks_for_nothing_and_keeps_it() 
     assert_eq!(std::fs::read(part(dir.path())).unwrap(), body[..20_000]);
 }
 
-/// Waits until `done`, failing after a while.
 fn wait_for(what: &str, done: impl Fn() -> bool) {
     waiting::thread::until(Duration::from_secs(10), format!("timed out waiting for {what}"), done);
 }
 
-/// What a fetch on a thread of its own is told, and what it says.
 #[derive(Default)]
 struct Watched {
-    /// Whether it's to stop, which it asks after each part of the file it writes.
     stop: AtomicBool,
     /// How much of the file it had written when it last asked and was told to go on.
     went_on_at: AtomicU64,
 }
 
-/// A fetch of `url` into `dir`'s `model/weights.bin` on a thread of its own, holding `dir`'s lock, until it ends or
-/// it's told to stop.
 fn fetch_on_a_thread(
     dir: &Path,
     url: String,

@@ -1,5 +1,3 @@
-//! Row numbers, which never name another row, however the terminal's rows move.
-
 use std::collections::HashMap;
 
 use libghostty_vt::terminal::CompressionMode;
@@ -49,8 +47,6 @@ fn a_numbering_starts_again_when_its_count_is_lost() {
     assert!(resized > numbering, "a resize kept the numbering");
 }
 
-/// Ghostty failing partway through a write or a resize leaves no count to trust, so the screen has a numbering newer
-/// than any before, and nothing asked in one before is sent, until the next write counts again.
 #[test]
 fn a_count_let_go_after_a_failure_never_names_a_row_again() {
     let mut pair = Pair::new(SIZE);
@@ -69,8 +65,6 @@ fn a_count_let_go_after_a_failure_never_names_a_row_again() {
     assert!(counted.numbering > lost.numbering, "{counted:?}");
 }
 
-/// With no history, the count is on the screen's first row, which a line put above it pushes down. That can't be
-/// counted, so it starts again rather than number rows wrong.
 #[test]
 fn a_line_put_above_the_first_with_no_history_is_never_counted_wrong() {
     let mut pair = Pair::new(SIZE);
@@ -82,8 +76,7 @@ fn a_line_put_above_the_first_with_no_history_is_never_counted_wrong() {
     pair.write(&lines(0, 30));
 }
 
-/// The program's screen has no history, and the shell's count waits while it's up, even when a resize meanwhile starts
-/// the shell's numbering again.
+/// The shell's count waits while it's up, even when a resize meanwhile starts the shell's numbering again.
 #[test]
 fn a_programs_screen_has_a_numbering_of_its_own() {
     let mut pair = Pair::new(SIZE);
@@ -130,7 +123,6 @@ fn op() -> impl Strategy<Value = Op> {
     ]
 }
 
-/// The bytes of `op`, as one or two writes.
 fn bytes(op: &Op, n: &mut usize) -> Vec<Vec<u8>> {
     let mut line = |width: usize| {
         *n += 1;
@@ -162,8 +154,7 @@ fn bytes(op: &Op, n: &mut usize) -> Vec<Vec<u8>> {
 proptest! {
     #![proptest_config(Config { cases: 48, rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// Whatever a program writes, within a numbering the count moves only as the rows that scroll into history do,
-    /// and a row of history read once holds the same under its number for as long as the terminal keeps it.
+    /// A row of history read once holds the same under its number for as long as the terminal keeps it.
     #[test]
     fn a_row_number_never_names_another_row(ops in proptest::collection::vec(op(), 1..40)) {
         let mut pair = Pair::nearly_full(SIZE);

@@ -1,36 +1,26 @@
-//! The part of pausing on a Mac that runs in the app: starting `/usr/bin/perl` with the library the build script makes
-//! from this crate, which pauses the Now Playing app and plays it again itself, in that order, as `src/perl` says. Perl
-//! only loads the library and calls it.
-
 use std::io::Write as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-/// Whether this platform can pause what's playing while it's dictated to. A Mac can, through a private framework, so
-/// it can fail as Apple changes the Mac, and then pauses nothing.
+/// A Mac pauses through a private framework, so it can fail as Apple changes the Mac, and then pauses nothing.
 pub const PAUSES: bool = true;
 
-/// Perl, holding a pause until [`play_again`], whether or not anything was playing to pause.
+/// Holds a pause whether or not anything was playing to pause.
 pub struct Paused(Child);
 
-/// Where the build script made the library, for a build run from a checkout. A package has it beside the binaries
-/// instead, under the same name, where `tools/build.sh` puts it.
+/// For a build run from a checkout. A package has the library beside the binaries instead, under the same name.
 const BUILT: &str = env!("ROUNDHOUSE_NOW_PLAYING");
 
-/// The library's function perl calls.
 const FUNCTION: &str = "roundhouse_pause_while_held";
 
-/// Loads the library its first argument names into perl and calls the function its second names, failing where
-/// either isn't there.
 const LOAD: &str = "use DynaLoader; my ($library, $function) = @ARGV; \
     my $handle = DynaLoader::dl_load_file($library, 0) or die DynaLoader::dl_error(); \
     my $symbol = DynaLoader::dl_find_symbol($handle, $function) or die DynaLoader::dl_error(); \
     DynaLoader::dl_install_xsub('main::pause', $symbol); pause();";
 
-/// Starts perl pausing the Now Playing app, if it's playing, without waiting for it, until [`play_again`]. `None` where
-/// there's no library, or perl didn't start. Perl's own failures, such as once Apple stops it loading the library, end
-/// it, which pauses nothing.
+/// Doesn't wait for perl. `None` where there's no library, or perl didn't start. Perl's own failures, such as once
+/// Apple stops it loading the library, end it, which pauses nothing.
 pub fn pause() -> Option<Paused> {
     Command::new("/usr/bin/perl")
         .arg("-e")
@@ -50,7 +40,7 @@ pub fn pause() -> Option<Paused> {
         .map(Paused)
 }
 
-/// Has perl play again what it paused, if anything, and waits until it has, or has ended.
+/// Waits until perl has played again, or has ended.
 pub fn play_again(Paused(mut perl): Paused) {
     if let Some(mut input) = perl.stdin.take() {
         // A byte says to, as the end of the input does. The end alone could be held up: std on a Mac makes the pipe
@@ -62,7 +52,6 @@ pub fn play_again(Paused(mut perl): Paused) {
     let _ = perl.wait();
 }
 
-/// The library beside this program, as a package has it, or else where this build made it.
 fn library() -> Option<PathBuf> {
     let built = Path::new(BUILT);
     let beside =

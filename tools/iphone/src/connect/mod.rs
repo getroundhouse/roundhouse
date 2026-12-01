@@ -1,6 +1,3 @@
-//! App Store Connect's API, with an App Store Connect key: the app's record there, whether it has processed a build,
-//! and what a build tells testers to try.
-
 mod client;
 mod key;
 mod notes;

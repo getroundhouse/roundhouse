@@ -6,7 +6,6 @@ use crate::levels::Levels;
 use crate::move_aside_if_long;
 use crate::testing::Logs;
 
-/// `event` without what differs from run to run, which is checked to be there.
 fn without_its_time(mut event: Value) -> Value {
     let time = event.as_object_mut().unwrap().remove("time").unwrap();
     assert!(time.as_str().unwrap().ends_with('Z'), "{time}");

@@ -1,5 +1,3 @@
-//! The person's git settings, which change nothing the tool does in its own repositories.
-
 use std::ffi::OsString;
 use std::fs;
 
@@ -7,7 +5,6 @@ use kit_sync::Synced;
 
 use crate::fixture::{Stand, lines, noticed_rs, write};
 
-/// A hook that fails, so a commit that runs it fails.
 fn failing_hook(dir: &std::path::Path) {
     write(dir, &[("pre-commit", "#!/bin/sh\nexit 1\n")]);
     set_runnable(&dir.join("pre-commit"));

@@ -1,26 +1,21 @@
-//! What an MP4 or a QuickTime file says of the video it holds, which the app doesn't play: how big its picture is and
-//! how long it is, from the `moov` box, which a file can have at its start or its end. Only the boxes on the way to it
-//! are read, by their headers, a few bytes each, so a file read a part at a time is read in a few parts. What a file
-//! says is untrusted, so nothing is made as big as a box says it is, and a box that says it's smaller than its header,
-//! or goes on past what holds it, ends the reading there.
+//! Only the boxes on the way to `moov` are read, by their headers, so a file read a part at a time is read in a few
+//! parts. What a file says is untrusted, so nothing is made as big as a box says it is.
 
 use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::Range;
 use std::time::Duration;
 
-/// The most boxes read at one level, far more than a video has, so a file of many tiny ones is read only so far.
+/// Far more than a video has, so a file of many tiny ones is read only so far.
 const MOST_BOXES: usize = 4096;
 
-/// What an MP4 or a QuickTime file says of its video.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct About {
-    /// The size its first track with a picture is shown at, in pixels.
+    /// Of its first track with a picture, in pixels.
     pub size: Option<(u32, u32)>,
     pub duration: Option<Duration>,
 }
 
-/// What `file`, an MP4 or a QuickTime file, says of its video, as much of it as it says. Fails only if it can't be
-/// read.
+/// As much as `file` says. Fails only if it can't be read.
 pub fn about<F: Read + Seek>(file: &mut F) -> io::Result<About> {
     let end = file.seek(SeekFrom::End(0))?;
     let mut about = About::default();
@@ -40,8 +35,7 @@ pub fn about<F: Read + Seek>(file: &mut F) -> io::Result<About> {
     Ok(about)
 }
 
-/// Reads the boxes between `within`'s start and its end in order, giving `each` the kind of each and where what's in it
-/// is, until `each` says it has what it looks for.
+/// Stops once `each` returns true.
 fn each_box<F: Read + Seek>(
     file: &mut F,
     within: Range<u64>,
@@ -70,7 +64,6 @@ fn each_box<F: Read + Seek>(
     Ok(())
 }
 
-/// Where what's in the first box of `kind` between `within`'s start and its end is, reading no box after it.
 fn find<F: Read + Seek>(file: &mut F, within: Range<u64>, kind: [u8; 4]) -> io::Result<Option<Range<u64>>> {
     let mut found = None;
     each_box(file, within, |_, each, inside| {
@@ -82,8 +75,7 @@ fn find<F: Read + Seek>(file: &mut F, within: Range<u64>, kind: [u8; 4]) -> io::
     Ok(found)
 }
 
-/// How long the movie whose header starts at `at` says it is, from its time scale and its duration in it, after its
-/// times, which version 1 of the header has in eight bytes each, and version 0 in four.
+/// Version 1 of the movie's header has its times in eight bytes each, and version 0 in four.
 fn duration(file: &mut (impl Read + Seek), at: u64) -> io::Result<Option<Duration>> {
     file.seek(SeekFrom::Start(at))?;
     let [version, ..] = read::<4>(file)?;
@@ -103,10 +95,9 @@ fn duration(file: &mut (impl Read + Seek), at: u64) -> io::Result<Option<Duratio
     Ok(u64::try_from(nanos).ok().map(Duration::from_nanos))
 }
 
-/// The size the track whose header starts at `at` is shown at, or `None` for one with no picture, such as its sound.
-/// Each side is a fixed-point number, 16 bits whole and 16 a fraction, at the header's end, after its times and its
-/// track's ID, which version 1 has in 32 bytes, and version 0 in 20, and 52 bytes of its layer, its volume and how
-/// it's turned.
+/// `None` for a track with no picture. Each side is a 16.16 fixed-point number at the header's end, after its times
+/// and its track's ID, which version 1 has in 32 bytes and version 0 in 20, and 52 bytes of its layer, its volume and
+/// how it's turned.
 fn size(file: &mut (impl Read + Seek), at: u64) -> io::Result<Option<(u32, u32)>> {
     file.seek(SeekFrom::Start(at))?;
     let [version, ..] = read::<4>(file)?;

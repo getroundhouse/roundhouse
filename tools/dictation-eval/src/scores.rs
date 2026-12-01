@@ -1,5 +1,3 @@
-//! Every case in a folder, scored, and how the scores differ from a baseline's.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -8,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use crate::case::{Case, Invalid};
 use crate::score::Score;
 
-/// Why the cases or a baseline couldn't be read or written.
 #[derive(Debug, thiserror::Error)]
 pub enum EvalError {
     #[error("{}: {source}", path.display())]
@@ -23,14 +20,13 @@ pub enum EvalError {
     Baseline { path: PathBuf, source: serde_json::Error },
 }
 
-/// Every case's score, by its path in the cases' folder without `.toml`, such as `long-chat/relay`, as a baseline
-/// keeps them.
+/// By each case's path in the cases' folder without `.toml`, such as `long-chat/relay`.
 #[derive(Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
 #[serde(transparent)]
 pub struct Scores(BTreeMap<String, Score>);
 
 impl Scores {
-    /// Scores every case in `dir` and the folders in it.
+    /// And the folders in `dir`.
     pub fn load(dir: &Path) -> Result<Self, EvalError> {
         let mut scores = BTreeMap::new();
         score_into(dir, "", &mut scores)?;
@@ -50,8 +46,7 @@ impl Scores {
         std::fs::write(path, text).map_err(|source| EvalError::Io { path: path.to_path_buf(), source })
     }
 
-    /// What's changed since `baseline`, a line for each case that differs, saying which terms it gained, lost, took
-    /// on or left out, and how its hint words changed. Empty when nothing has.
+    /// A line for each case that differs. Empty when nothing has.
     pub fn changes_from(&self, baseline: &Self) -> Vec<String> {
         let mut changes = Vec::new();
         for name in baseline.0.keys().filter(|name| !self.0.contains_key(*name)) {
@@ -67,7 +62,6 @@ impl Scores {
         changes
     }
 
-    /// The scores together: how many terms are hinted, and how many hint words go unused.
     pub fn summary(&self) -> String {
         let hinted: usize = self.0.values().map(|score| score.hinted.len()).sum();
         let terms: usize = self.0.values().map(|score| score.hinted.len() + score.missed.len()).sum();
@@ -81,8 +75,6 @@ impl Scores {
 }
 
 impl Score {
-    /// How this score differs from `then`, the same case's: each term it now hints or no longer does, each it took on
-    /// or left out, then its hint words.
     fn change_from(&self, then: &Self) -> String {
         let terms = |score: &Self| score.hinted.union(&score.missed).cloned().collect::<BTreeSet<_>>();
         let (now_terms, then_terms) = (terms(self), terms(then));

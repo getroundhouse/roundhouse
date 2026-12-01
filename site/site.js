@@ -1,5 +1,3 @@
-// The nav gains its edge once the page scrolls, and things come into view once as they're reached.
-
 const nav = document.querySelector(".nav");
 const onScroll = () => nav.classList.toggle("scrolled", scrollY > 8);
 addEventListener("scroll", onScroll, { passive: true });
@@ -21,8 +19,8 @@ const reveal = new IntersectionObserver(
 
 document.querySelectorAll(".reveal").forEach((el) => reveal.observe(el));
 
-// The page's first script offers someone on Windows the amd64 download, which every Windows runs. Only some browsers
-// say what the processor is, and only when asked, so Windows on ARM gets its own download once they answer.
+// The page's first script offers Windows the amd64 download, which every Windows runs. Only some browsers say what the
+// processor is, and only when asked, so Windows on ARM gets its own download once they answer.
 
 const root = document.documentElement;
 if (root.dataset.os === "win") {
@@ -35,8 +33,8 @@ if (root.dataset.os === "win") {
     .catch(() => {});
 }
 
-// Words that change with the hero fan's light: a slot changes on the sweep event it names, and an item can hold for
-// a few more sweeps with data-rest. Reduce Motion shows the slot's data-still words instead.
+// A slot changes on the sweep event it names, and an item can hold for a few more sweeps with data-rest. Reduce Motion
+// shows the slot's data-still words instead.
 
 const heroFan = document.querySelector("canvas.fan[data-hero]");
 const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");

@@ -1,12 +1,8 @@
-//! Which of a host's fields is dictated to.
-
-/// Which field dictation is attached to, which says how its line is drawn, and which the log says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     Composer,
     NewWorkspace,
     DiffComment,
-    /// What's typed in answer to an agent's question.
     Answer,
     ProposalNote,
     /// Another app's field, held to with the right Command key.
@@ -14,8 +10,8 @@ pub enum Place {
 }
 
 impl Place {
-    /// The corner of what the fine line runs along. A handheld's composer is a field with a control's corners, beside
-    /// the arrow, rather than a card around what's typed and its buttons.
+    /// A handheld's composer is a field with a control's corners, beside the arrow, rather than a card around what's
+    /// typed and its buttons.
     pub(crate) fn corner(self) -> look::Corner {
         match self {
             Place::Composer if look::Reach::now() == look::Reach::Handheld => look::Corner::Control,

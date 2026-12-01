@@ -1,7 +1,4 @@
-//! Which of the copy's configs a target builds with.
-
-/// One of the folders in `third_party/libvpx/config`, each written by libvpx's `configure` for one target, as
-/// `tools/libvpx-sync.sh` says.
+/// A folder in `third_party/libvpx/config`, which `tools/libvpx-sync.sh` writes with libvpx's `configure`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Config {
     /// macOS and iOS, whose arm64 has the same extensions.
@@ -13,7 +10,6 @@ pub enum Config {
     X64Windows,
 }
 
-/// A target the copy has no config for, such as an Intel Mac, which the app isn't built for.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 #[error(
     "libvpx has no config for {arch} on {os}. tools/libvpx-sync.sh writes one for each target the app is built for"
@@ -24,7 +20,7 @@ pub struct UnsupportedTarget {
 }
 
 impl Config {
-    /// The config for the target Cargo names with `CARGO_CFG_TARGET_ARCH` and `CARGO_CFG_TARGET_OS`.
+    /// `arch` and `os` as Cargo's `CARGO_CFG_TARGET_ARCH` and `CARGO_CFG_TARGET_OS` name them.
     pub fn for_target(arch: &str, os: &str) -> Result<Self, UnsupportedTarget> {
         match (arch, os) {
             ("aarch64", "macos" | "ios") => Ok(Config::Arm64Darwin),
@@ -36,7 +32,6 @@ impl Config {
         }
     }
 
-    /// Its folder's name in `third_party/libvpx/config`.
     pub fn folder(self) -> &'static str {
         match self {
             Config::Arm64Darwin => "arm64-darwin",
@@ -47,8 +42,7 @@ impl Config {
         }
     }
 
-    /// The object format nasm assembles x86's assembly into, as its `-f` names it. Arm64's extensions are all in C, so
-    /// it has none.
+    /// nasm's `-f`. Arm64's extensions are all in C, so it has none.
     pub fn assembly_format(self) -> Option<&'static str> {
         match self {
             Config::X64Linux => Some("elf64"),

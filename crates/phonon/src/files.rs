@@ -1,11 +1,8 @@
-//! The model's files: Phonon 31m in English, at a revision of its Hugging Face repository pinned so what's downloaded
-//! is what was measured, the one `ptts` 0.7.1 loads by default. Only what the engine loads: its configuration, the
-//! tokenizer, the weights quantized to 8 bits, which the CPU runs fastest, and its own voice. The weights and the voice
-//! are Gradium's, under Apache-2.0. The app downloads them rather than pass them on.
+//! Phonon 31m in English, at the revision `ptts` 0.7.1 loads by default, and only what the engine loads, with the
+//! weights quantized to 8 bits, which the CPU runs fastest.
 
 use models::{ModelFile, ModelFiles};
 
-/// The files the engine loads.
 pub const MODEL: ModelFiles = ModelFiles {
     repository: "gradium/phonon-31m-en",
     revision: "92741c5b07d085ff840e26fea8ce43110b87852f",

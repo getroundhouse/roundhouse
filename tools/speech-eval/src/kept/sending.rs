@@ -1,5 +1,5 @@
-//! What was sent, set against the recordings it came from: those dictated into the same field, workspace and chat since the
-//! last thing sent from there.
+//! What was sent came from the recordings dictated into the same field, workspace and chat since the last thing sent
+//! from there.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -12,7 +12,6 @@ use super::recordings::{self, Recording};
 use crate::lines;
 use crate::score::diff;
 
-/// Lists what became of each recording in `folder`.
 pub(crate) fn sent(folder: &Path) -> anyhow::Result<String> {
     let recordings = recordings::read(folder)?;
     let mut sent: Vec<Sent> = lines::read_file(&folder.join(SENT))?;
@@ -20,7 +19,6 @@ pub(crate) fn sent(folder: &Path) -> anyhow::Result<String> {
     Ok(Totals::of(&recordings, &sent).text())
 }
 
-/// How many recordings became what, and those whose text wasn't sent as it was written.
 #[derive(Default)]
 struct Totals {
     as_written: usize,

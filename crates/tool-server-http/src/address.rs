@@ -1,7 +1,6 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-/// The IPv4 networks that the IANA's registry of special-purpose addresses has, and multicast's, each with how many
-/// bits name it.
+/// The IANA's registry of special-purpose IPv4 addresses, and multicast, each with how many bits name it.
 const PRIVATE: [(Ipv4Addr, u32); 15] = [
     // This network.
     (Ipv4Addr::UNSPECIFIED, 8),
@@ -31,9 +30,8 @@ const PRIVATE: [(Ipv4Addr, u32); 15] = [
     (Ipv4Addr::new(240, 0, 0, 0), 4),
 ];
 
-/// Whether `address` is anything but one machine's on the internet: this machine's, a private network's, the link's,
-/// or kept for something else. A server's sign-in goes over plain `http` only to such an address, both as the hub signs
-/// in and as a worker passes an agent's call on, since nobody on the internet between can read it there.
+/// Whether `address` is anything but one machine's on the internet. A sign-in goes over plain `http` only to such an
+/// address, since nobody on the internet between can read it there.
 pub fn is_private(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(address) => is_private_v4(address),

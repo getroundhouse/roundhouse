@@ -1,5 +1,3 @@
-//! Upstream's workspace manifest, cut down to the packages the copy keeps.
-
 use kit_sync::{Error, Kept};
 
 use crate::fixture::{CRATES, Stand, kept, workspace, write};

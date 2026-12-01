@@ -1,7 +1,4 @@
-//! Lengths and places in a recording, counted in its samples.
-
-/// The rate every recording is heard at, in samples a second: 16 kHz, the rate the models take. The microphone's own
-/// is converted to it as it's heard.
+/// 16 kHz, the rate the models take. The microphone's own is converted to it as it's heard.
 pub const SAMPLE_RATE: u32 = 16_000;
 
 /// A count of samples at [`SAMPLE_RATE`]: a length, or a place in a recording counted from its start.
@@ -11,7 +8,6 @@ pub struct Samples(pub usize);
 impl Samples {
     pub const SECOND: Self = Self::from_secs(1);
 
-    /// How many samples last `ms` milliseconds.
     pub const fn from_millis(ms: usize) -> Self {
         Self(ms * (SAMPLE_RATE as usize) / 1000)
     }

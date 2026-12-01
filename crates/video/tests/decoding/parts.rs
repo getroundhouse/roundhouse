@@ -7,7 +7,6 @@ use video::{Part, Parts, WebmVideo};
 
 use super::{THREADS, VP8_KEYFRAMES, hash};
 
-/// What a hub gives of `file`: `length` bytes from `start`, or fewer where it ends.
 fn fetching(file: &[u8]) -> impl FnMut(u64, u32) -> io::Result<Part> + '_ {
     move |start, length| {
         let start = usize::try_from(start).unwrap().min(file.len());
@@ -19,7 +18,6 @@ fn fetching(file: &[u8]) -> impl FnMut(u64, u32) -> io::Result<Part> + '_ {
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// Whatever the part's size and however many are kept, seeking and reading give what the whole file would.
     #[test]
     fn a_file_read_in_parts_reads_as_the_whole_file_would(
         file in prop::collection::vec(any::<u8>(), 0..500),
@@ -43,8 +41,7 @@ proptest! {
     }
 }
 
-/// A video read in parts decodes as it does whole, asking for each part once when the parts kept hold its index too,
-/// and a file that changes while it's read fails rather than mixing two files.
+/// Each part is asked for once when the parts kept hold the file's index too.
 #[test]
 fn a_video_reads_in_parts_and_a_changed_file_fails() {
     let asked = Cell::new(0);

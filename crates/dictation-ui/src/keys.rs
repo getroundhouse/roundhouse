@@ -1,6 +1,5 @@
 //! Key release crosses view and dialog boundaries, and reaches the one active field. Repeats are swallowed globally
-//! once Space is held to dictate, even if Option is released first or a dialog takes focus meanwhile. Space held goes
-//! on doing what it was while another app is in front, which hears it let go of, so the system asks then.
+//! once Space is held to dictate, even if Option is released first or a dialog takes focus meanwhile.
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -27,7 +26,6 @@ const ASK_AGAIN_AFTER: Duration = Duration::from_millis(50);
 struct Held(bool);
 impl Global for Held {}
 
-/// Asks the system whether Space is still down while another app is in front, until it isn't or the app comes back.
 #[derive(Default)]
 struct Away(Option<Task<()>>);
 impl Global for Away {}
@@ -58,12 +56,11 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys(bindings);
 }
 
-/// Space held to dictate when another app comes in front goes on dictating, or towards it, as when the system shows
-/// something in front for a moment, until the system says it's been let go of, which only the app in front hears.
-/// Otherwise what's dictated in `window` stops as letting go does, so the microphone isn't left on with nobody looking,
-/// even with Space down for something else, such as ⌘Space. Space held is forgotten as the app comes back if the
-/// system says it's up, since no key reaches the app while it's behind. Where the system won't say, it's kept until
-/// Space's key-up, so its repeats don't type: the cost is one press taken for a release the app never heard.
+/// Space held to dictate goes on as another app comes in front, as when the system shows something for a moment, until
+/// the system says it's been let go of, which only the app in front hears. Otherwise what's dictated in `window`
+/// stops, so the microphone isn't left on with nobody looking. As the app comes back, Space held is forgotten if the
+/// system says it's up, since no key reached the app while it was behind, and kept until its key-up where the system
+/// won't say, so its repeats don't type.
 pub fn window_activation_changed(window: AnyWindowHandle, active: bool, cx: &mut App) {
     cx.default_global::<Away>().0 = None;
     if active {
@@ -90,8 +87,6 @@ pub fn window_activation_changed(window: AnyWindowHandle, active: bool, cx: &mut
     }
 }
 
-/// Whether Space is held to dictate, or towards it, in `window`, as the keys the app heard say and the system says is
-/// still so.
 fn holding_space(window: AnyWindowHandle, cx: &App) -> bool {
     let towards = source::active(cx)
         .and_then(|field| field.upgrade())
@@ -100,7 +95,6 @@ fn holding_space(window: AnyWindowHandle, cx: &App) -> bool {
     (held || towards) && keyboard::space_is_down(cx) == Some(true)
 }
 
-/// Space let go of: what holding it started stops, and it types again.
 fn let_go(cx: &mut App) {
     cx.default_global::<Held>().0 = false;
     if let Some(active) = source::active(cx) {

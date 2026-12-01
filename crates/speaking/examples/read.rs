@@ -1,9 +1,8 @@
-//! Reads a text out through the speakers, a phrase at a time, and prints each update as it comes, with when: to check
-//! reading out by hand, since CI has neither the model nor speakers. `--stop-after <seconds>` stops it partway, to see
-//! where it was cut.
+//! Reads a text out through the speakers and prints each update as it comes, to check reading out by hand, since CI
+//! has neither the model nor speakers. `--stop-after <seconds>` stops it partway.
 //!
 //! `cargo run -p speaking --release --example read -- <model directory> "<text>"`, where the directory holds the files
-//! `phonon::MODEL` lists, as the app keeps them, by revision.
+//! `phonon::MODEL` lists.
 
 #![expect(clippy::unwrap_used, reason = "a tool run by hand, which stops at the first problem")]
 

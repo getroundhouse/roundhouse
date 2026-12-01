@@ -1,5 +1,3 @@
-//! A sync that stops on a conflicting patch, and continuing once it's settled.
-
 use kit_sync::{CopyPath, Error, PatchName, Synced, Versions};
 
 use crate::fixture::{Stand, lines, noticed_rs, workspace, write};

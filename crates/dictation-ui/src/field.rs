@@ -1,5 +1,5 @@
-//! A field's recording and its lifetime. A host retains this beside its input, and tells it when that input is hidden
-//! or reused for different content; being retained by a view does not mean it is still a target.
+//! A host keeps this beside its input, and tells it when that input is hidden or reused for different content;
+//! being kept by a view doesn't mean it's still a target.
 
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::{AnyWindowHandle, App, AppContext as _, Context, Entity, EventEmitter, Subscription, Window};
@@ -27,8 +27,8 @@ pub struct Field {
 
 /// Final text has already emitted the input's change event before an ending asks the host to submit it.
 pub enum Event {
-    /// A recording began to dictate, once held Space has been held long enough, rather than as it starts to listen,
-    /// so a press let go of sooner isn't taken for one.
+    /// Once held Space has been held long enough, rather than as it starts to listen, so a press let go of sooner isn't
+    /// taken for one.
     Started,
     /// The recording is gone. Only a successful finish requested by the host permits its pending action.
     Ended {
@@ -40,10 +40,9 @@ pub enum Event {
 impl EventEmitter<Event> for Field {}
 
 impl Field {
-    /// Dictation over `input`, for the host view `cx` is of, which is drawn again as the field's live words and
-    /// controls change, and which `on_event` tells of what happens to it. `about` gives what's dictated is about, with
-    /// the words to favour, as each recording starts, and `enabled` whether the input shows now, as [`Self::set_enabled`] says. The host keeps
-    /// the subscriptions as long as the field.
+    /// The host view `cx` is of is drawn again as the field's live words and controls change, and `on_event` tells it
+    /// what happens. `about` is asked as each recording starts, and `enabled` is whether the input shows now. The host
+    /// keeps the subscriptions as long as the field.
     pub fn attach<V: 'static>(
         input: &Entity<TextareaState>,
         place: Place,
@@ -106,8 +105,7 @@ impl Field {
         self.enabled && crate::source::ready(cx)
     }
 
-    /// Says that `text` was sent from this field, `within` there, as its host sends it, so it can be kept beside what
-    /// was dictated into it. The host says only what the person wrote here.
+    /// So it can be kept beside what was dictated into it. The host says only what the person wrote here.
     pub fn sent(&self, within: Within, text: String, cx: &mut Context<Self>) {
         crate::source::sent(Sent { place: self.place, within, text }, cx);
     }
@@ -144,7 +142,6 @@ impl Field {
         true
     }
 
-    /// What's being dictated, or listening towards held Space.
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn recording(&self) -> Option<&dictation::Recording> {
         self.underway.as_ref().map(|u| &u.dictating.recording).or_else(|| self.space_listening())

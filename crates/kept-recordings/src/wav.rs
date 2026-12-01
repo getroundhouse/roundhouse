@@ -1,17 +1,13 @@
-//! The audio's file: a WAV of 32-bit floats in one channel, which is how the model takes it.
+//! A WAV of 32-bit floats in one channel, which is how the model takes it.
 
-/// How long the header is, which the samples follow.
 pub const HEADER_BYTES: usize = 44;
 
-/// The most data a WAV file can say it has, which is what one says while it's still being written, so what's there can
-/// be read however the writing ended.
+/// What a WAV says while it's still being written, so what's there can be read however the writing ended.
 pub const MAX_DATA_BYTES: u32 = u32::MAX - 36;
 
-/// A WAV's format for samples that are floats.
 const IEEE_FLOAT: u16 = 3;
 const BYTES_A_SAMPLE: u16 = 4;
 
-/// The header of a file of 32-bit floats at `sample_rate` in one channel, which take `data_bytes`.
 pub fn header(sample_rate: u32, data_bytes: u32) -> [u8; HEADER_BYTES] {
     let data_bytes = data_bytes.min(MAX_DATA_BYTES);
     let mut header = [0; HEADER_BYTES];

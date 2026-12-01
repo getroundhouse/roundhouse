@@ -1,18 +1,13 @@
-//! Decoding recordings to what the model hears, from synthetic tones of 440 Hz at half of full scale, a quarter of a
-//! second long.
-
 use dictation::SAMPLE_RATE;
 
 use crate::audio::decode;
 
-/// A quarter of a second, at the model's rate.
 const QUARTER: usize = SAMPLE_RATE as usize / 4;
 
 fn loudest(samples: &[f32]) -> f32 {
     samples.iter().fold(0.0, |loudest, sample| loudest.max(sample.abs()))
 }
 
-/// A WAV file of 16-bit samples, made here.
 fn wav(rate: u32, channels: u16, samples: &[i16]) -> Vec<u8> {
     let data: Vec<u8> = samples.iter().flat_map(|sample| sample.to_le_bytes()).collect();
     let mut bytes = b"RIFF".to_vec();

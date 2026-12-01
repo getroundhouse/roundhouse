@@ -1,19 +1,14 @@
-//! Waits that block the thread they're called on, by the system's clock.
-
 use std::fmt::Display;
 use std::time::{Duration, Instant};
 
 use crate::pace::Pace;
 
-/// Returns once `done` holds, looking again every few milliseconds, and panics with `failure` once `limit` has passed
-/// without it.
 #[track_caller]
 pub fn until(limit: Duration, failure: impl Display, mut done: impl FnMut() -> bool) {
     until_ok(limit, || if done() { Ok(()) } else { Err(&failure) });
 }
 
-/// What `found` gives once it gives `Ok`, looking again every few milliseconds, and panics with the last `Err` it gave
-/// once `limit` has passed without it, so the failure can say what was found instead.
+/// Panics with the last `Err` it gave once `limit` has passed.
 #[track_caller]
 pub fn until_ok<T, E: Display>(limit: Duration, found: impl FnMut() -> Result<T, E>) -> T {
     match looking(limit, found) {
@@ -22,10 +17,8 @@ pub fn until_ok<T, E: Display>(limit: Duration, found: impl FnMut() -> Result<T,
     }
 }
 
-/// Returns once `done` holds of `on`, looking again every few milliseconds, and once `limit` has passed without it,
-/// panics with `timed out waiting for {what}: ` and what `said` makes of `on`, such as what a window last drew, so the
-/// failure says what there was instead. `said` is called only then, so it can take as long as it likes. Both are given
-/// `on` rather than taking it themselves, since they'd both borrow it.
+/// Once `limit` has passed, panics with `timed out waiting for {what}: ` and what `said` makes of `on`, such as what a
+/// window last drew. `said` is called only then. Both take `on` rather than capturing it, since both would borrow it.
 #[track_caller]
 pub fn until_or_say<S: ?Sized>(
     limit: Duration,
@@ -38,20 +31,16 @@ pub fn until_or_say<S: ?Sized>(
     assert!(held, "timed out waiting for {what}: {}", said(on));
 }
 
-/// Whether `done` holds within `limit`, looking again every few milliseconds, for a caller that goes on either way,
-/// such as one that kills a process that hasn't exited by then.
 pub fn up_to(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
     looking(limit, || if done() { Ok(()) } else { Err(()) }).is_ok()
 }
 
-/// Gives what a test checks doesn't happen `bound` to happen in, before the test checks. A test uses it only when
-/// nothing can be observed instead, such as a reply saying the work it would come from is over: it passes whenever
-/// what it checks for comes later than `bound`, so it can miss a regression, and every run waits all of `bound`.
+/// Only for when nothing can be observed instead, since it passes whenever what it checks for comes later than
+/// `bound`, and every run waits all of `bound`.
 pub fn for_what_mustnt_happen(bound: Duration) {
     pause(bound);
 }
 
-/// What `found` gives once it's `Ok`, or the last `Err` it gave once `limit` has passed.
 fn looking<T, E>(limit: Duration, mut found: impl FnMut() -> Result<T, E>) -> Result<T, E> {
     let deadline = Instant::now() + limit;
     let mut pace = Pace::new();
@@ -76,7 +65,6 @@ mod tests {
 
     use super::*;
 
-    /// Longer than any of these tests waits for what holds.
     const LIMIT: Duration = Duration::from_secs(10);
 
     #[test]

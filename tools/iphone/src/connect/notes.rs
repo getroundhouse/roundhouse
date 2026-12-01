@@ -1,5 +1,3 @@
-//! What a build tells its testers to try, which `TestFlight` shows them as "What to Test".
-
 use serde_json::{Value, json};
 
 use super::Client;
@@ -11,7 +9,7 @@ use super::record::AppRecord;
 const LONGEST: usize = 4000;
 const CUT: &str = "\n…and more, which the repo's history has.";
 
-/// Notes cut short at App Store Connect's limit, at a line's end, with a line that says so.
+/// Cut short at App Store Connect's limit, at a line's end, with a line that says so.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Notes(String);
 

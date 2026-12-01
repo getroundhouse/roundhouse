@@ -1,6 +1,4 @@
-//! A terminal's cells by number, for what a client selects: the ends of a word or a line, by Ghostty's rules, and the
-//! text between two cells, by Ghostty's formatter, as `protocol::terminal::TerminalTextReply` says. Neither sets the
-//! terminal's selection or moves what it shows, since the worker's copy is every client's.
+//! Neither sets the terminal's selection or moves what it shows, since the worker's copy is every client's.
 
 use libghostty_vt::Terminal;
 use libghostty_vt::fmt::{Format, Formatter};
@@ -14,7 +12,6 @@ use super::counting::Numbered;
 use crate::{Mirror, MirrorError};
 
 impl Mirror {
-    /// The ends of the word or the line at `at`, in `numbering`, as a double or a triple click selects them.
     pub fn bounds(
         &mut self,
         numbering: Numbering,
@@ -38,8 +35,7 @@ impl Mirror {
         Ok(reply)
     }
 
-    /// The text of the cells in `range`, in `numbering`, or of the columns between its two cells in each of its rows
-    /// for a `rectangle`, a page at a time.
+    /// For a `rectangle`, the text of the columns between its two cells in each of its rows. A page at a time.
     pub fn text(
         &mut self,
         numbering: Numbering,
@@ -49,7 +45,6 @@ impl Mirror {
         self.paged(numbering, range, rectangle, MOST_TEXT_BYTES)
     }
 
-    /// The text of the cells in `range`, as [`Mirror::text`] says, a page of at most `most_bytes` at a time.
     pub(in crate::mirror) fn paged(
         &mut self,
         numbering: Numbering,
@@ -88,10 +83,9 @@ impl Mirror {
         }
     }
 
-    /// Where a page from `from` to at most `to` ends, at most `most_rows` rows on, and how. It ends where a line with
-    /// something on it does, so the pages joined are the same text as one would be, since Ghostty leaves out the blank
-    /// lines at the end of what it copies, and the spaces at the end of a line, and a page that ended on either would
-    /// lose them. Only a line longer than a page is cut in the middle, and a page of blank rows is those rows alone.
+    /// A page ends where a line with something on it does, since Ghostty leaves out the blank lines and the spaces at
+    /// the end of what it copies, and a page that ended on either would lose them. Only a line longer than a page is
+    /// cut in the middle.
     fn page_end(
         &self,
         now: Numbered,
@@ -128,7 +122,6 @@ impl Mirror {
         Ok(if self.blank_after(now, last, from, to, rectangle)? { (to, Cut::Last) } else { (end(last), Cut::Blank) })
     }
 
-    /// Whether what's in the range on every row after `row`, up to `to`'s, is blank.
     fn blank_after(
         &self,
         now: Numbered,
@@ -147,7 +140,6 @@ impl Mirror {
         Ok(true)
     }
 
-    /// Whether the cells of `row` in the range from `from` to `to` have nothing in them but spaces.
     fn blank(
         &self,
         now: Numbered,
@@ -168,9 +160,8 @@ impl Mirror {
         Ok(self.terminal.grid_ref(at)?.row()?.is_wrapped()?)
     }
 
-    /// The text from `from` to `to`, both in what the terminal keeps, as Ghostty copies it: each row of a rectangle a
-    /// line of its own, and otherwise the rows a line wrapped joined again. The spaces at the end of each line are left
-    /// out if `trims`, which a page that ends in the middle of a line doesn't, since they aren't the line's end.
+    /// As Ghostty copies it: each row of a rectangle a line of its own, and otherwise wrapped rows joined again. A
+    /// line's end spaces are left out if `trims`, which a page cut in the middle of a line isn't.
     fn format(
         &self,
         now: Numbered,
@@ -192,7 +183,7 @@ impl Mirror {
         Ok(String::from_utf8_lossy(&formatter.format_alloc(None)?).into_owned())
     }
 
-    /// Where `at` is in the terminal, if it's in `numbering`, the one it's in now, and among the rows it keeps.
+    /// `None` unless `at` is in `numbering`, the one now, and among the rows the terminal keeps.
     pub(super) fn kept(
         &self,
         now: Numbered,
@@ -206,13 +197,12 @@ impl Mirror {
     }
 }
 
-/// Where a cell the terminal keeps is, counted from the oldest row it keeps, as its rows are numbered from.
+/// Counted from the oldest row the terminal keeps, as its rows are numbered from.
 fn place(now: Numbered, at: TerminalPoint) -> Point {
     let y = u32::try_from(at.row.get() - now.first.get()).unwrap_or(u32::MAX);
     Point::Screen(Coordinate { x: at.col, y })
 }
 
-/// The cell a reference is to, by number.
 pub(super) fn numbered(
     terminal: &Terminal<'_, '_>,
     now: Numbered,
@@ -222,14 +212,10 @@ pub(super) fn numbered(
     Ok(point.map(|point| TerminalPoint { row: now.first.plus(u64::from(point.y)), col: point.x }))
 }
 
-/// How a page ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Cut {
-    /// At the end of what was asked for.
     Last,
-    /// Where a line with something on it ends.
     LineEnd,
-    /// In the middle of a line longer than a page.
     MidLine,
     /// After rows with nothing on them, with something after.
     Blank,

@@ -1,5 +1,3 @@
-// Leaves only the rows whose name, value or use has what's typed in it, under their headings and captions, and says
-// so when there are none.
 const find = document.getElementById('find');
 const nothing = document.getElementById('nothing');
 find.addEventListener('input', () => {
@@ -10,7 +8,6 @@ find.addEventListener('input', () => {
     row.hidden = query !== '' && !row.dataset.find.includes(query);
     found += row.hidden ? 0 : 1;
   }
-  // A group's heading shows while any of its names do.
   for (const group of document.querySelectorAll('tr.group')) {
     let shown = false;
     for (let row = group.nextElementSibling; row && !row.classList.contains('group'); row = row.nextElementSibling) {

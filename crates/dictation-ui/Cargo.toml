@@ -13,16 +13,12 @@ testing = ["dictation/testing"]
 dictation.workspace = true
 flume.workspace = true
 gpui-kit.workspace = true
-# The words a field favours, and what they were picked from, as its host gives them.
 hint-words.workspace = true
 look.workspace = true
-# The microphone's permission, and quieting what's playing.
 sound.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 
-# Whether Space is down, by the system's word, and keys held, the app in front and its field, and the clipboard, for
-# dictating into other apps, and letting clicks through the strip that shows it.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true
 objc2-app-kit.workspace = true

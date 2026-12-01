@@ -1,5 +1,3 @@
-//! Live text as it's said, and each sentence's final text once it has ended.
-
 use super::support::{SCRIPT, dictation, feed, final_text, hearing, the_rest, until};
 use crate::dictation::{Ending, Update};
 use crate::fake::FakeEngine;
@@ -174,7 +172,6 @@ fn a_sentence_too_long_for_the_engine_is_cut_between_words_and_goes_on_as_the_li
     assert!(finals[1..].iter().all(|text| text.starts_with(char::is_lowercase)), "{finals:?}");
 }
 
-/// The final text in `updates`.
 fn finals(updates: &[Update]) -> Vec<String> {
     updates.iter().filter_map(|u| if let Update::Final(text) = u { Some(text.clone()) } else { None }).collect()
 }

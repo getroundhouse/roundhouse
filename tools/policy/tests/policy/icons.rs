@@ -1,6 +1,5 @@
-//! That every icon the code names is embedded where its window loads it, since one that isn't draws nothing and says
-//! nothing. The kit embeds some by default, `look::Assets` the rest of those that the crates every client shares draw,
-//! and each app its own, as `crates/look/src/assets.rs` says.
+//! Every icon the code names is embedded where its window loads it, since one that isn't draws nothing and says
+//! nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -8,20 +7,17 @@ use std::path::Path;
 use super::rust_standards::{add_rust_files, covered_crates};
 use super::workspace::workspace;
 
-/// Where the kit lists the icons it embeds by default, from the repo root.
 const KIT_DEFAULTS: &str = "third_party/gpui-kit/vendor/crates/assets/default-icons.txt";
-/// Where look lists the icons of what every client shares.
 const LOOK: &str = "crates/look/src/assets.rs";
-/// Each app's own list, by the folder its code is in.
+/// By the folder each app's code is in.
 const APPS: &[(&str, &str)] =
     &[("apps/desktop/", "apps/desktop/src/assets.rs"), ("apps/mobile-ios/", "apps/mobile-ios/src/assets.rs")];
 
-/// An icon's name, as code and a file name have it, such as `Columns2` and `columns-2`, made alike to compare.
+/// As code and a file name have it, such as `Columns2` and `columns-2`.
 fn alike(name: &str) -> String {
     name.chars().filter(|c| *c != '-').flat_map(char::to_lowercase).collect()
 }
 
-/// The icons the list in the file at `path` embeds, as `icon_assets!` has them.
 fn listed(root: &Path, path: &str) -> BTreeSet<String> {
     let text = std::fs::read_to_string(root.join(path)).unwrap();
     let start = text.find("icon_assets!(").unwrap_or_else(|| panic!("{path} has no icon_assets!"));
@@ -30,14 +26,12 @@ fn listed(root: &Path, path: &str) -> BTreeSet<String> {
     list.split(',').map(str::trim).filter(|name| !name.is_empty()).map(alike).collect()
 }
 
-/// The icons the kit embeds by default.
 fn kit_defaults(root: &Path) -> BTreeSet<String> {
     let text = std::fs::read_to_string(root.join(KIT_DEFAULTS)).unwrap();
     text.lines().filter_map(|line| line.strip_prefix("icons/")?.strip_suffix(".svg")).map(alike).collect()
 }
 
-/// Each icon a file in the source of the crates the checks cover names in its code, by the files that name it, from
-/// the repo root. An icon is named as `IconName::Name`, or by another name it's imported as, such as `Lucide::Name`.
+/// An icon is named as `IconName::Name`, or by another name it's imported as, such as `Lucide::Name`.
 fn named(root: &Path) -> BTreeMap<String, BTreeSet<String>> {
     let mut files = Vec::new();
     for dir in covered_crates(&workspace()) {

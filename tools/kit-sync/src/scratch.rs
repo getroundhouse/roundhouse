@@ -1,6 +1,3 @@
-//! The tool's own temporary repositories, in which upstream's releases, our patches and the copy are committed,
-//! applied and cherry-picked without the person's git settings.
-
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
@@ -13,26 +10,24 @@ use crate::git::{Git, Settings};
 use crate::notice::without_notices;
 use crate::patches::PatchName;
 
-/// How cherry-picking a patch commit went.
+/// `Clean`'s `diff` is against the commit before it, and empty when upstream already has the change.
 pub(crate) enum CherryPick {
-    /// Applied cleanly, with `diff` against the commit before it (`""` when upstream already has the change).
     Clean { diff: String },
-    /// Stopped with conflicts in these files.
     Conflicted(Vec<CopyPath>),
 }
 
-/// A fresh temporary folder outside the repository, so checking a read-only checkout writes nothing into it.
+/// Outside the repository, so checking a read-only checkout writes nothing into it.
 pub(crate) fn work_dir() -> Result<TempDir, Error> {
     tempfile::Builder::new().prefix("kit-sync-").tempdir().at(&std::env::temp_dir())
 }
 
-/// Initializes an isolated git repository at `repo` on branch `base`.
+/// On branch `base`.
 pub(crate) fn init(git: &Git, repo: &Path) -> Result<(), Error> {
     fs::create_dir_all(repo).at(repo)?;
     git.run(Settings::Isolated, repo, ["init", "-q", "-b", "base"]).map(|_| ())
 }
 
-/// Makes `files` from `source`, stripped of notice lines, all that's on `repo`'s branch, as a commit.
+/// Stripped of notice lines, as all that's on `repo`'s branch.
 pub(crate) fn committed(git: &Git, repo: &Path, source: &Path, files: &[CopyPath], message: &str) -> Result<(), Error> {
     git.run(Settings::Isolated, repo, ["rm", "-rfq", "--ignore-unmatch", "."])?;
     put(source, files, repo)?;
@@ -48,18 +43,16 @@ pub(crate) fn committed(git: &Git, repo: &Path, source: &Path, files: &[CopyPath
     git.run(Settings::Isolated, repo, ["commit", "-q", "--allow-empty", "-m", message]).map(|_| ())
 }
 
-/// The hash of `repo`'s `HEAD` commit.
 pub(crate) fn head(git: &Git, repo: &Path) -> Result<String, Error> {
     Ok(git.run(Settings::Isolated, repo, ["rev-parse", "HEAD"])?.trim().to_string())
 }
 
-/// The patch from `rev` to `HEAD` in `repo`, binary changes included.
+/// Binary changes included.
 pub(crate) fn diff_from(git: &Git, repo: &Path, rev: &str) -> Result<String, Error> {
     git.run(Settings::Isolated, repo, ["diff", "--binary", rev, "HEAD"])
 }
 
-/// Applies `patch_file` (or reverses it when `reverse` is set) onto `repo`'s index and working tree with no fuzz, and
-/// commits it when applying forward.
+/// With no fuzz, and committed only when applied forward.
 pub(crate) fn apply_exact(
     git: &Git,
     repo: &Path,
@@ -82,7 +75,7 @@ pub(crate) fn apply_exact(
     Ok(())
 }
 
-/// Cherry-picks `commit` onto `repo`'s `HEAD`, keeping an empty commit when upstream already made the same change.
+/// Keeps an empty commit when upstream already made the same change.
 pub(crate) fn cherry_pick(git: &Git, repo: &Path, commit: &str) -> Result<CherryPick, Error> {
     let args = ["cherry-pick", "--keep-redundant-commits", commit].map(OsString::from);
     let output = git.output(Settings::Isolated, repo, &args, None)?;

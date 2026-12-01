@@ -1,5 +1,5 @@
-//! Reading `fp16` weight tensors out of a compiled Core ML `.mlmodelc` directory's `model.mil` and `weights/weight.bin`,
-//! on any platform, so the Rust decoder and joint load the exact files the app already downloads.
+//! Reading `fp16` weights out of a compiled Core ML bundle on any platform, so the Rust decoder and joint load the
+//! files the app already downloads.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -15,7 +15,6 @@ const SUBNORMAL_UNIT: f32 = f32::from_bits(0x3380_0000);
 pub(super) const MODEL_MIL: &str = "model.mil";
 pub(super) const WEIGHT_BIN: &str = "weights/weight.bin";
 
-/// A compiled `.mlmodelc` directory's weight file and the byte offsets its `model.mil` names.
 pub(super) struct MlModelWeights {
     dir_name: String,
     bytes: Vec<u8>,
@@ -36,7 +35,6 @@ impl MlModelWeights {
         Ok(Self { dir_name, bytes, offsets })
     }
 
-    /// Reads the `fp16` tensor named `var` in `model.mil`, checking that it holds `expected_len` values.
     pub(super) fn tensor(&self, var: &str, expected_len: usize) -> Result<Vec<f32>, EngineError> {
         let bad = |why: &str| EngineError(format!("{} weight {var}: {why}", self.dir_name));
         let &offset = self.offsets.get(var).ok_or_else(|| bad("not found in model.mil"))?;
@@ -85,7 +83,6 @@ fn parse_mil_offsets(mil: &str, dir_name: &str) -> Result<HashMap<String, usize>
     Ok(offsets)
 }
 
-/// Converts an IEEE-754 binary16 value to `f32`.
 pub(super) fn f16_to_f32(bits: u16) -> f32 {
     let sign = u32::from(bits & 0x8000) << 16;
     let exp = u32::from((bits >> 10) & 0x1f);

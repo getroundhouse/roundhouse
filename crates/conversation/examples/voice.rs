@@ -1,6 +1,5 @@
-//! Gets this device's voice ready, fetching Phonon's files into a folder if they aren't there, then reads a text out
-//! through the join `client-core`'s reading out uses, printing each update with its time: to check the voice by hand,
-//! since CI has neither the files nor speakers.
+//! Reads a text out with this device's voice, fetching Phonon's files first if they aren't there, to check the voice
+//! by hand, since CI has neither the files nor speakers.
 //!
 //! `cargo run -p conversation --release --example voice -- <model directory> "<text>"`
 

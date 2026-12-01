@@ -1,5 +1,3 @@
-//! What's said of a phrase.
-
 use crate::phrases::Kind;
 use crate::speakable::speakable;
 
@@ -7,7 +5,6 @@ fn said(phrase: &str) -> String {
     speakable(phrase, Kind::Prose)
 }
 
-/// Markdown's marks are taken out, and the words around them kept.
 #[test]
 fn markdowns_marks_are_taken_out() {
     assert_eq!(said("## The **plan**, in `parser.rs`\n"), "The plan, in parser.rs");
@@ -29,14 +26,12 @@ fn code_and_what_only_looks_like_a_mark_are_said_as_written() {
     assert_eq!(said("#2152 is open\n"), "#2152 is open");
 }
 
-/// A table's row is read as its cells, and its rule is nothing.
 #[test]
 fn a_table_is_read_by_its_cells() {
     assert_eq!(said("| Target | Builds |\n"), "Target, Builds");
     assert_eq!(said("|---|:---:|\n"), "");
 }
 
-/// Nothing is said of a phrase with no letter or digit in it, which the voice would make a noise of, or of a fence.
 #[test]
 fn nothing_is_said_of_marks_alone_or_a_fence() {
     assert_eq!(said("---\n"), "");

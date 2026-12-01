@@ -1,14 +1,11 @@
-//! A colour both ways between client-core's, which a terminal's cells are drawn in, and GPUI's, which the app's look
-//! and the grid's painting are in.
 use client_core::drawn::Rgb;
 use gpui_kit::{Hsla, rgb};
 
-/// To paint a cell in.
 pub(crate) fn to_hsla(color: Rgb) -> Hsla {
     rgb(color.hex()).into()
 }
 
-/// To paint a cell's faint text in, which a program asks for with SGR 2: at half its colour, as terminals draw it.
+/// SGR 2's faint text, at half its colour, as terminals draw it.
 #[expect(
     clippy::disallowed_methods,
     reason = "a terminal's faint text, as terminals draw it, rather than the app's strengths"
@@ -17,7 +14,7 @@ pub(crate) fn faint(color: Rgb) -> Hsla {
     to_hsla(color).opacity(0.5)
 }
 
-/// One of the app's look's, for the terminal to draw a cell that sets none in, to the nearest of client-core's.
+/// For the terminal to draw a cell that sets no colour in.
 pub(crate) fn to_rgb(color: Hsla) -> Rgb {
     let rgba = color.to_rgb();
     Rgb { r: channel(rgba.r), g: channel(rgba.g), b: channel(rgba.b) }

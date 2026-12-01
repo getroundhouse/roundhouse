@@ -1,5 +1,5 @@
 //! The rules for what's logged, in `docs/principles/observability.md`: an event has a name, a fixed message and its
-//! values as fields, and which crates' events are ours.
+//! values as fields.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -9,10 +9,8 @@ use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 use super::rust_standards::{add_rust_files, covered_crates};
 use super::workspace::workspace;
 
-/// The macros that log an event.
 const LOGGING: &[&str] = &["error", "warn", "info", "debug", "trace"];
 
-/// The events logged in `code`, which is a file's tokens, that don't keep the rule, each as it's written.
 fn loose_events(code: TokenStream) -> Vec<String> {
     let tokens: Vec<TokenTree> = code.into_iter().collect();
     let mut found = Vec::new();
@@ -32,8 +30,6 @@ fn loose_events(code: TokenStream) -> Vec<String> {
     found
 }
 
-/// Whether an event's inside, `event`, starts with its name, and ends with a message that's a string with no value in
-/// it.
 fn keeps_the_rule(event: TokenStream) -> bool {
     let tokens: Vec<TokenTree> = event.into_iter().collect();
     let named = match tokens.as_slice() {
@@ -57,7 +53,7 @@ fn keeps_the_rule(event: TokenStream) -> bool {
     named && said
 }
 
-/// Whether `literal` is a string of parts such as `"github.read.failed"`, which says what happened and to what.
+/// Such as `"github.read.failed"`, which says what happened and to what.
 fn is_a_name(literal: &str) -> bool {
     let Some(name) = literal.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')) else { return false };
     let part = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_lowercase() || c == '_');
@@ -116,13 +112,12 @@ fn every_event_has_a_name_a_fixed_message_and_its_values_as_fields() {
     );
 }
 
-/// Whether the file at `path`, in its crate, is a test's, which can log what it likes.
+/// A test can log what it likes.
 fn is_a_test(path: &Path) -> bool {
     path.components().any(|part| part.as_os_str() == "tests" || part.as_os_str() == "tests.rs")
 }
 
-/// Every crate that logs, by what its events are from, which is its library's or its program's name, is one
-/// `logging::OURS` has at `info`.
+/// A crate's events are from its library's name, or its program's, which `logging::OURS` has to list at `info`.
 #[test]
 fn every_crate_that_logs_is_one_of_ours() {
     let metadata = workspace();
@@ -156,7 +151,7 @@ fn every_crate_that_logs_is_one_of_ours() {
     assert_eq!(ours, from, "`logging::OURS` has each crate that logs, and no other");
 }
 
-/// The strings in the list `OURS` is, in `levels`, the file that has it.
+/// `levels` is the text of the file that has `OURS`.
 fn ours(levels: &str) -> BTreeSet<String> {
     let tokens: Vec<TokenTree> = levels.parse::<TokenStream>().unwrap().into_iter().collect();
     let named = tokens.iter().position(|token| matches!(token, TokenTree::Ident(name) if name == "OURS")).unwrap();

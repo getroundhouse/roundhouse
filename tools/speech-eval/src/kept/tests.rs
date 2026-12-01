@@ -1,5 +1,3 @@
-//! Hearing recordings again with `FakeEngine`, from files written as the app writes them.
-
 use std::path::Path;
 
 use dictation::fake::FakeEngine;
@@ -42,7 +40,6 @@ pub(super) fn kept(id: &str, started_at_ms: u64, finals: &[String]) -> Kept {
     }
 }
 
-/// Writes `kept` and its audio into `folder` as the app does.
 fn write(folder: &Path, kept: &Kept, audio: &[f32]) {
     let dir = folder.join(&kept.id);
     std::fs::create_dir_all(&dir).unwrap();
@@ -52,7 +49,7 @@ fn write(folder: &Path, kept: &Kept, audio: &[f32]) {
     std::fs::write(dir.join(AUDIO), [&header[..], &data].concat()).unwrap();
 }
 
-/// Dictates `said` as the app does, and gives the audio it copies and the final texts.
+/// Gives the audio the app copies and the final texts.
 fn dictate(engine: &FakeEngine, said: &str) -> (Vec<f32>, Vec<String>) {
     let load = engine.clone();
     let hour = std::time::Duration::from_hours(1);
@@ -78,7 +75,7 @@ fn stamp(settings: Settings) -> Stamp {
     Stamp { settings, model: text(MODEL), code: text("a commit"), machine: text("a test") }
 }
 
-/// Hears what's in `folder` into the run in `out`, and gives the boost each hearer was started with.
+/// Gives the boost each hearer was started with.
 fn hear(folder: &Path, out: &Path, settings: Settings, engine: &FakeEngine) -> Vec<f32> {
     let mut run = Run::open(out, stamp(settings)).unwrap();
     let mut boosts = Vec::new();
@@ -208,7 +205,7 @@ fn one_the_app_went_before_the_end_of_is_heard_as_far_as_it_got() {
     assert_eq!(Run::read(&out).unwrap().heard[0].final_text, "Fix the test.");
 }
 
-/// Writes what was sent into `folder` as the app does, each with when, and the chat it was sent from.
+/// Each as when it was sent, the chat it was sent from, and the text.
 fn write_sent(folder: &Path, all: &[(u64, &str, &str)]) {
     let line = |&(sent_at_ms, chat, text): &(u64, &str, &str)| {
         let chat = Some(chat.to_string());

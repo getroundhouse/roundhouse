@@ -1,6 +1,5 @@
-//! The words a dictation is biased toward, and what they were picked from, so one that's kept can be heard again with
-//! the words another way of picking them would give. A kept recording's file has these as they are, so a change to one
-//! changes its form, as `kept_recordings::VERSION` says.
+//! The words a dictation is biased toward, and what they were picked from. A kept recording's file has these as they
+//! are, so a change to one changes its form.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

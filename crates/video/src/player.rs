@@ -1,5 +1,5 @@
-//! A video decoded on a thread of its own, a few frames ahead of what's shown, each turned into BGRA there, so whatever
-//! shows it only draws. Whatever shows it keeps the time, takes each frame when it's due, and says where to go.
+//! Each frame is turned into BGRA on the player's thread, so whatever shows it only draws. That keeps the time, takes
+//! each frame when it's due, and says where to go.
 
 use crate::bgra::Rows;
 use crate::webm::{OpenError, WebmVideo};
@@ -7,23 +7,21 @@ use std::io::{self, Read, Seek};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::time::Duration;
 
-/// What the player's thread has done, in order.
 #[derive(Debug)]
 pub enum Decoded {
     Frame(Shown),
-    /// There are no more frames after the last of `seek`'s.
+    /// No more frames after the last of `seek`'s.
     End {
         seek: u64,
     },
-    /// The file couldn't be opened, after which nothing more comes, whatever's asked.
+    /// Nothing more comes, whatever's asked.
     Unopened,
-    /// The file broke where the next frame of `seek` should be, after which nothing more comes until a seek.
+    /// The file broke where the next frame of `seek` should be. Nothing more comes until a seek.
     Failed {
         seek: u64,
     },
 }
 
-/// A frame, ready to draw.
 #[derive(Debug)]
 pub struct Shown {
     /// Which seek it follows, 0 for none, so a frame decoded before a seek is known and passed over.
@@ -31,7 +29,6 @@ pub struct Shown {
     pub time: Duration,
     pub width: u32,
     pub height: u32,
-    /// Blue, green, red and alpha, a byte each, row after row.
     pub bgra: Vec<u8>,
 }
 
@@ -47,9 +44,8 @@ pub struct Player {
 }
 
 impl Player {
-    /// Opens the video `open` gives, on a thread of its own, which goes on to decode its frames from the start, at most
-    /// `ahead` beyond those taken. `woken` is called each time there's something to take, from that thread. Fails only
-    /// if the system won't start a thread.
+    /// Decodes at most `ahead` frames beyond those taken. `woken` is called from the player's thread each time there's
+    /// something to take. Fails only if the system won't start a thread.
     pub fn start<R: Read + Seek>(
         open: impl FnOnce() -> Result<WebmVideo<R>, OpenError> + Send + 'static,
         ahead: usize,
@@ -68,22 +64,18 @@ impl Player {
         Ok(Player { commands, decoded, seeks: 0 })
     }
 
-    /// Goes to `time`, so the frames that come next are from there on, and returns the seek they follow, which any
-    /// frame taken before them doesn't.
+    /// Returns the seek the frames that come next follow, which any frame taken before them doesn't.
     pub fn seek(&mut self, time: Duration) -> u64 {
         self.seeks += 1;
         let _ = self.commands.send(Command::Seek { time, seek: self.seeks });
         self.seeks
     }
 
-    /// What the thread has done since this was last asked, if anything.
     pub fn take(&self) -> Option<Decoded> {
         self.decoded.try_recv().ok()
     }
 }
 
-/// Decodes frames until the player's dropped, going where it's asked to between them, and resting once there are no
-/// more until it's asked to go somewhere else.
 fn decode<R: Read + Seek>(
     mut video: WebmVideo<R>,
     asked: &Receiver<Command>,

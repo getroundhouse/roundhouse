@@ -1,7 +1,3 @@
-//! A web server on this computer for tests, standing in for where files are published. It answers each path as it's
-//! told, each request on a thread of its own, and keeps what it was asked for. And an address where nothing is, for a
-//! server that isn't there.
-
 use std::io::{self, Read as _, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
@@ -10,15 +6,13 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use parking_lot::{Condvar, Mutex};
 
-/// One answer to a request.
 #[derive(Clone)]
 pub struct Reply {
     status: &'static str,
     headers: Vec<String>,
     body: Vec<u8>,
-    /// What it says its body's length is, if not the body's own: longer, for a body cut off in transit.
+    /// Longer than the body, for a body cut off in transit.
     claimed_bytes: Option<usize>,
-    /// Sent up to this many bytes of the body, then held until the test lets it go.
     held: Option<(usize, Release)>,
 }
 
@@ -27,7 +21,6 @@ impl Reply {
         Self::new("200 OK", Vec::new(), body.into())
     }
 
-    /// The file compressed in transit, which the client decompresses on its own.
     pub fn gzipped(body: &[u8]) -> io::Result<Self> {
         let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
         encoder.write_all(body)?;
@@ -38,17 +31,15 @@ impl Reply {
         Self::new("302 Found", vec![format!("Location: {to}")], Vec::new())
     }
 
-    /// Part of a file, as an answer to a request for a range of it.
     pub fn partial(body: impl Into<Vec<u8>>) -> Self {
         Self::new("206 Partial Content", Vec::new(), body.into())
     }
 
-    /// A file that says it's `claimed_bytes` long, and is cut off after `body`, as a dropped connection would be.
     pub fn cut_off(body: impl Into<Vec<u8>>, claimed_bytes: usize) -> Self {
         Self { claimed_bytes: Some(claimed_bytes), ..Self::file(body) }
     }
 
-    /// This reply, sent up to `after` bytes of its body, then held until the test lets it go with what this returns.
+    /// Held after `after` bytes of its body until the test lets it go with the [`Release`].
     pub fn held_after(mut self, after: usize) -> (Self, Release) {
         let release = Release::default();
         self.held = Some((after, release.clone()));
@@ -60,7 +51,6 @@ impl Reply {
     }
 }
 
-/// Lets a held reply go on.
 #[derive(Clone, Default)]
 pub struct Release(Arc<(Mutex<bool>, Condvar)>);
 
@@ -80,12 +70,9 @@ impl Release {
     }
 }
 
-/// What happened at the server, in the order it did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
-    /// A request for this path came.
     Asked(String),
-    /// The reply to a request for this path was let go, and the rest of it is on its way.
     Released(String),
 }
 
@@ -96,7 +83,6 @@ pub struct Server {
 }
 
 impl Server {
-    /// The paths asked for, in order.
     pub fn asked(&self) -> Vec<String> {
         let asked = |event: &Event| match event {
             Event::Asked(path) => Some(path.clone()),
@@ -105,19 +91,16 @@ impl Server {
         self.events.lock().iter().filter_map(asked).collect()
     }
 
-    /// Each request and each release, in order.
     pub fn events(&self) -> Vec<Event> {
         self.events.lock().clone()
     }
 
-    /// Each request whole, its headers too, in order.
     pub fn requests(&self) -> Vec<String> {
         self.requests.lock().clone()
     }
 }
 
-/// Serves each path's replies in turn, then its last one from then on, and a 404 for any other path, until the test
-/// process ends. A connection it can't read from is left unanswered.
+/// Serves each path's replies in turn, then its last one from then on, and a 404 for any other path.
 pub fn serve(paths: Vec<(String, Vec<Reply>)>) -> io::Result<Server> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let base = format!("http://{}", listener.local_addr()?);
@@ -149,16 +132,10 @@ pub fn serve(paths: Vec<(String, Vec<Reply>)>) -> io::Result<Server> {
     Ok(Server { base, events, requests })
 }
 
-/// Where nothing listens on this computer, so a connection is refused, as one to a server that isn't there is.
-///
-/// Port 1, which nothing serves on, and which the system never gives a test that asks it for a port, as it gives only
-/// those of a range far above. A port bound and let go again would be free for the system to give the next test that
-/// asks for one, and the tests run side by side, each in a process of its own, so a test that asked there for a server
-/// that isn't there could reach another test's server, and each would hear from the other. Nor can the port be held
-/// without listening on it, since a Mac never answers a connection to a port held that way, so it isn't refused.
+/// Port 1, which the system never gives a test that asks for a port, so a connection is refused. A port bound and let
+/// go could be given to another test's server, and one held without listening isn't refused on a Mac.
 pub const NOWHERE: &str = "http://127.0.0.1:1";
 
-/// A request, up to the end of its headers, however many reads that takes.
 fn read_request(stream: &mut TcpStream) -> io::Result<String> {
     let (mut request, mut buffer) = (Vec::new(), [0; 4096]);
     while !request.ends_with(b"\r\n\r\n") {

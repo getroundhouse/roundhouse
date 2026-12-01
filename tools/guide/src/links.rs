@@ -1,5 +1,3 @@
-//! Where a link or a picture in a page points.
-
 use crate::error::{Error, NotDrawn};
 use crate::page::PagePath;
 use crate::source::{RepoPath, Source};
@@ -7,15 +5,13 @@ use crate::source::{RepoPath, Source};
 pub(crate) enum Target {
     /// Somewhere on the web, or an address to write to, published as it's written.
     Elsewhere(String),
-    /// A page of the guide, and a heading in it if the link names one.
+    /// `fragment` is a heading in it.
     Page { page: PagePath, fragment: Option<String> },
-    /// A file or a directory in the repository that isn't a page of the guide, and a place in it if the link names
-    /// one. It's there, since one that isn't is refused.
+    /// Not a page of the guide. It's there, since one that isn't is refused.
     File { file: RepoPath, fragment: Option<String> },
 }
 
-/// Where `url`, written in the page `from`, points. A path is from the page's own directory, as GitHub reads it, so
-/// the same link works there.
+/// A path is from the page's own directory, as GitHub reads it, so the same link works there.
 pub(crate) fn target(source: &Source, from: &PagePath, url: &str) -> Result<Target, Error> {
     if ["https://", "http://", "mailto:"].iter().any(|kind| url.starts_with(kind)) {
         return Ok(Target::Elsewhere(url.to_string()));
@@ -42,8 +38,7 @@ pub(crate) fn target(source: &Source, from: &PagePath, url: &str) -> Result<Targ
     Ok(Target::File { file, fragment })
 }
 
-/// `path`, written in the page `from`, as a path from the repository's root, or `None` if it leaves the repository
-/// or starts from the root of something else.
+/// `None` if it leaves the repository, or starts from the root of something else.
 fn from_the_root(from: &PagePath, path: &str) -> Option<RepoPath> {
     if path.starts_with('/') {
         return None;

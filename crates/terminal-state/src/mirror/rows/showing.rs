@@ -1,6 +1,3 @@
-//! What the worker's copy shows now, for a picture: the screen's rows by number, the cursor, and what the terminal is
-//! doing that isn't in its rows.
-
 use libghostty_vt::color::Rgb;
 use libghostty_vt::mode::Mode;
 use libghostty_vt::render::{CursorVisualStyle, Dirty, RenderState};
@@ -12,15 +9,13 @@ use protocol::terminal::{
 use super::reading::{Place, row};
 use crate::{Mirror, MirrorError};
 
-/// Ghostty's own reading of what it shows, which alone says how the cursor is drawn. Only the worker's copy has one,
-/// and only once it's asked for a picture.
+/// Ghostty's own reading of what it shows, which alone says how the cursor is drawn.
 #[derive(Debug)]
 pub(in crate::mirror) struct Picturing {
     render: RenderState<'static>,
 }
 
 impl Mirror {
-    /// What it shows now, in the numbering the screen showing is in.
     pub fn shown(&mut self) -> Result<Shown, MirrorError> {
         let now = self.numbered()?;
         let size = TerminalSize { cols: self.terminal.cols()?, rows: self.terminal.rows()? };
@@ -34,7 +29,7 @@ impl Mirror {
         Ok(Shown { numbering: now.numbering, size, top: now.top, first: now.first, rows, cursor, state })
     }
 
-    /// The row of the shell's history with `number`, in the numbering it's in now, while it keeps it.
+    /// In the numbering it's in now, while the terminal keeps the row.
     #[must_use]
     pub fn history_row(&self, number: RowNumber) -> Option<RowJson> {
         let now = self.rows.as_ref()?.now();
@@ -44,8 +39,7 @@ impl Mirror {
         RowJson::new(&row(&self.terminal, Place::Kept(number.get() - now.first.get())).ok()?).ok()
     }
 
-    /// Whether the program has asked for what it writes to be shown all at once, which it does for a screen it's
-    /// redrawing.
+    /// Whether the program asked for its output to be shown all at once, as for a screen it's redrawing.
     #[must_use]
     pub fn synchronized(&self) -> bool {
         self.terminal.mode(Mode::SYNC_OUTPUT).unwrap_or(false)
@@ -75,7 +69,7 @@ impl Mirror {
 fn state(mirror: &Mirror) -> Result<ScreenState, MirrorError> {
     let terminal = &mirror.terminal;
     let program = terminal.active_screen()? == Screen::Alternate;
-    // As `Mirror::wheel` does with a turn of the wheel.
+    // As `Mirror::wheel_keys` does with a turn of the wheel.
     let wheel = if terminal.is_mouse_tracking()? {
         Wheel::Program
     } else if program && terminal.mode(Mode::ALT_SCROLL)? {

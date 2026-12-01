@@ -1,5 +1,5 @@
-//! A feed that OpenSSL signed with a throwaway key, as `tools/package/feed-signature.sh` signs the real one, which
-//! `tools/package/test_publish.py` checks too, so the two sides can't disagree on the signature's form or the fields.
+//! A feed signed with a throwaway key, as `tools/package/feed-signature.sh` signs the real one.
+//! `tools/package/test_publish.py` checks it too, so the two sides agree on its form.
 
 use crate::UpdateFeedKey;
 

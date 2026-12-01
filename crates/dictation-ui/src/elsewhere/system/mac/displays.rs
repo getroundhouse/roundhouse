@@ -1,4 +1,4 @@
-//! The displays a Mac has, and where each is, from the top left of the main one, the menu bar's, which comes first.
+//! Places are from the top left of the main display, the menu bar's, which comes first.
 
 use objc2_core_graphics::{CGDirectDisplayID, CGDisplayBounds, CGError, CGGetActiveDisplayList, CGMainDisplayID};
 
@@ -7,7 +7,6 @@ use crate::elsewhere::placing::{Display, Rect};
 /// More than any Mac drives.
 const AT_MOST: usize = 32;
 
-/// Each active display, the main one first.
 pub(crate) fn displays() -> Vec<Display> {
     let mut ids = [0 as CGDirectDisplayID; AT_MOST];
     let mut count = 0_u32;
@@ -30,7 +29,6 @@ pub(crate) fn displays() -> Vec<Display> {
         .collect()
 }
 
-/// A length on a screen, in points.
 #[expect(clippy::cast_possible_truncation, reason = "a place on a screen is far inside what an f32 holds")]
 pub(super) fn points(value: f64) -> f32 {
     value as f32

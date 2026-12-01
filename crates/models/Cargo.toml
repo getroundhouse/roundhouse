@@ -7,15 +7,13 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# Downloading a model and deleting it, which brings in `fetching`, and through it HTTP and TLS. A feature, so a crate
-# that only lists its model's files, as `phonon` does, needn't build them.
+# A feature, so a crate that only lists its model's files, as `phonon` does, needn't build HTTP and TLS.
 download = ["dep:fetching", "dep:objc2-foundation", "dep:thiserror"]
 
 [dependencies]
 fetching = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
 
-# Keeping a model's folder out of backups.
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2-foundation = { workspace = true, optional = true, features = ["NSError", "NSURL", "NSValue"] }
 

@@ -1,14 +1,12 @@
-//! Compiles this crate, on a Mac, into the library `/usr/bin/perl` loads to pause what's playing while something is
-//! dictated, and says where it is in `ROUNDHOUSE_NOW_PLAYING`. With `rustc` alone, since Cargo would build a library in
-//! a folder whose name changes with the build, and tell the crate that depends on it nothing of where, so the app
-//! couldn't find it. `tools/build.sh` puts it beside the binaries it builds.
+//! Compiles this crate, on a Mac, into the library `/usr/bin/perl` loads, with `rustc` alone, since Cargo would build
+//! it in a folder whose name changes with the build, which the app couldn't find.
 
 use std::env;
 use std::error::Error;
 use std::path::PathBuf;
 use std::process::Command;
 
-/// The library's file, which `tools/build.sh` looks for, and `src/mac.rs` takes from `ROUNDHOUSE_NOW_PLAYING`.
+/// `tools/build.sh` looks for it by this name.
 const LIBRARY: &str = "libroundhouse_now_playing.dylib";
 
 /// Set only as the library is compiled, so it takes only the part perl runs.

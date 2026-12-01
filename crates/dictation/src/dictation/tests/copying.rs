@@ -1,5 +1,3 @@
-//! The copy of a recording's audio is all that came, however the recording ended and whatever the engine got to.
-
 use super::support::{KEEP, SCRIPT, TIMEOUT, dictation, feed, the_rest};
 use super::watched::Gate;
 use crate::dictation::buffer::{Buffer, MAX_SAMPLES};
@@ -7,7 +5,6 @@ use crate::dictation::{Copied, Dictation};
 use crate::fake::FakeEngine;
 use crate::{AudioIn, Engine, Hints, Language};
 
-/// Everything copied, once the last of it has come.
 fn all(audio: &flume::Receiver<Vec<f32>>) -> Vec<f32> {
     let mut all = Vec::new();
     while let Ok(buffer) = audio.recv_timeout(TIMEOUT) {

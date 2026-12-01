@@ -1,22 +1,16 @@
-//! The flags a C file of libvpx's takes beyond its target's, for the extension it's written for.
-
-/// Which flags the C compiler takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Compiler {
-    /// MSVC's own `cl.exe`, as Windows is built in CI and for release.
     Msvc,
-    /// Clang as MSVC's `cl.exe`, as `cargo xwin` builds for Windows from a Mac. Unlike `cl.exe`, it compiles an
-    /// extension's intrinsics only with the extension's flag, which it takes as Clang spells it.
+    /// As `cargo xwin` builds for Windows from a Mac. Unlike `cl.exe`, it compiles an extension's intrinsics only with
+    /// the extension's flag, which it takes as Clang spells it.
     ClangCl,
     /// GCC, or Clang, which takes GCC's flags.
     Gnu,
 }
 
-/// The flags `file`, a path in libvpx's source, takes beyond its target's own, for the extension the end of its name
-/// says it's written for, such as `_avx2.c`, as libvpx's own build gives them. Its Makefile gives GCC a flag for each
-/// extension, from `build/make/Makefile`. Its projects for Visual Studio give MSVC only `/arch:AVX`, to a file for AVX
-/// or AVX2, from `build/make/gen_msvs_vcxproj.sh`, since MSVC takes any extension's intrinsics without a flag, and that
-/// one only quiets its warnings.
+/// The flags `file` takes beyond its target's own, for the extension its name ends with, such as `_avx2.c`, as
+/// libvpx's own build gives them. MSVC takes any extension's intrinsics without a flag, so libvpx gives it only
+/// `/arch:AVX`, which quiets its warnings.
 pub fn flags(file: &str, compiler: Compiler) -> &'static [&'static str] {
     let Some(stem) = file.strip_suffix(".c") else { return &[] };
     match compiler {
@@ -26,8 +20,6 @@ pub fn flags(file: &str, compiler: Compiler) -> &'static [&'static str] {
     }
 }
 
-/// GCC's flags for a file whose name, without `.c`, is `stem`. The longest suffix comes first, since `_neon_dotprod`
-/// would otherwise read as no extension and `_sve2` as `_sve`.
 fn gnu(stem: &str) -> &'static [&'static str] {
     const BY_SUFFIX: &[(&str, &[&str])] = &[
         ("_neon_dotprod", &["-march=armv8.2-a+dotprod"]),

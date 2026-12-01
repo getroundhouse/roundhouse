@@ -1,9 +1,7 @@
-//! Where a part of the design stands, as the badge at the top of its canvas says: a copy of one of the masters in
-//! `Board/Status`, by name.
+//! Read from the badge at the top of a canvas: a copy of one of the masters in `Board/Status`, by name.
 
 use std::fmt;
 
-/// Where a part stands, as `docs/standards/design.md` has it under "Deciding".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     /// Being worked on, and not to be built.
@@ -14,13 +12,11 @@ pub enum Status {
     Ready,
 }
 
-/// The name of a canvas's own badge, which no other copy of a status's master on it has.
 pub(crate) const BADGE: &str = "Status";
 
 impl Status {
     pub const ALL: [Status; 3] = [Status::Exploring, Status::ReadyForReview, Status::Ready];
 
-    /// The name of the master in `Board/Status` that a badge of this status is a copy of.
     pub fn master(self) -> &'static str {
         match self {
             Status::Exploring => "Status Exploring",
@@ -29,8 +25,8 @@ impl Status {
         }
     }
 
-    /// The status of `row`, a row of a canvas, if it's the canvas's own badge: a copy of a status's master that's named
-    /// [`BADGE`]. A copy named otherwise, such as one in an open question's option, isn't the canvas's badge.
+    /// A copy of a status's master named otherwise than [`BADGE`], such as one in an open question's option, isn't the
+    /// canvas's badge.
     pub fn of_badge(row: &str) -> Option<Status> {
         let copied = row.trim_end().strip_suffix(&format!(" \"{BADGE}\""))?.split_once("inst(\"")?.1;
         Status::ALL.into_iter().find(|status| copied.starts_with(&format!("{}\"", status.master())))

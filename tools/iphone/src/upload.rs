@@ -1,5 +1,4 @@
-//! Uploading the app to `TestFlight`, and seeing it through App Store Connect's processing. An upload that `xcodebuild`
-//! says succeeded can still be rejected by the processing after it, which only Apple's email would say otherwise.
+//! An upload that `xcodebuild` says succeeded can still be rejected by App Store Connect's processing after it.
 
 use std::fs;
 use std::path::Path;
@@ -12,11 +11,9 @@ use crate::connect::{self, Client, Key, Notes};
 use crate::stamp::{BuildNumber, Version};
 use crate::xcode::{self, App};
 
-/// How long processing may take before the upload counts as failed. It has taken about five minutes.
+/// Processing has taken about five minutes.
 const PROCESSING_WITHIN: Duration = Duration::from_mins(30);
 
-/// Uploads `binary`, or one built now, as this commit's build, waits for App Store Connect to process it, and gives it
-/// `notes`' text as what testers should try.
 pub(crate) fn upload(
     root: &Path,
     app: &App,

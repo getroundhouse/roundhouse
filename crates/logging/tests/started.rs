@@ -1,4 +1,4 @@
-//! A log as a process starts it, in a process of its own, since a process has one.
+//! In a process of its own, since a process has one log.
 
 use std::io::Write;
 use std::sync::Arc;

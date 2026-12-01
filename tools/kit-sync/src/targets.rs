@@ -1,4 +1,4 @@
-//! A kept crate's manifest, cut down to the targets whose files the copy keeps, since Cargo refuses a manifest that
+//! A kept crate's manifest is cut down to the targets whose files the copy keeps, since Cargo refuses a manifest that
 //! names a target whose file isn't there.
 
 use std::path::Path;
@@ -8,13 +8,12 @@ use toml::{Table, Value};
 use crate::error::Error;
 use crate::files::CopyPath;
 
-/// Each kind of target a manifest can name in a list of its own, and the folder its file is in when it doesn't say.
-/// Not a binary, whose file can be `src/main.rs` too, which the copy never leaves out of a crate it keeps.
+/// With the folder a target's file is in when it doesn't say. Not a binary, whose file can be `src/main.rs` too, which
+/// the copy never leaves out of a crate it keeps.
 const KINDS: [(&str, &str); 3] = [("example", "examples"), ("test", "tests"), ("bench", "benches")];
 
-/// `manifest`, which reads as `parsed` and is the manifest of the crate in `folder`, without the targets whose files
-/// aren't in `folder`, or `None` when it names none. It's cut as text, so the rest of it stays as upstream wrote it,
-/// and refused unless it then reads as `parsed` with only those targets taken out.
+/// `None` when the manifest names no target whose file is missing. It's cut as text, so the rest of it stays as
+/// upstream wrote it, and refused unless it then reads as `parsed` with only those targets taken out.
 pub(crate) fn targets_cut(
     krate: &CopyPath,
     folder: &Path,
@@ -48,8 +47,7 @@ pub(crate) fn targets_cut(
     Ok(Some(cut_down))
 }
 
-/// Whether the file of `target`, a table in the list of a kind whose files are in `default` unless it says, is in
-/// `folder`, where Cargo looks for it.
+/// The target's file is in `default` unless it says.
 fn file_there(folder: &Path, default: &str, target: &Value) -> bool {
     if let Some(path) = target.get("path").and_then(Value::as_str) {
         return folder.join(path).is_file();
@@ -59,8 +57,8 @@ fn file_there(folder: &Path, default: &str, target: &Value) -> bool {
     default.join(format!("{name}.rs")).is_file() || default.join(name).join("main.rs").is_file()
 }
 
-/// `manifest` without the tables `gone` names, as (their kind, which of that kind's tables they are, counted from 0).
-/// A table runs from its header to the next, but for the comments just above the next, which are about it.
+/// `gone` names tables as (their kind, which of that kind's tables they are, counted from 0). A table runs from its
+/// header to the next, but for the comments just above the next, which are about it.
 fn cut_tables(manifest: &str, gone: &[(&str, usize)]) -> String {
     let lines: Vec<&str> = manifest.split_inclusive('\n').collect();
     let header = |line: &str| line.trim_start().starts_with('[');
@@ -92,7 +90,6 @@ fn cut_tables(manifest: &str, gone: &[(&str, usize)]) -> String {
     cut
 }
 
-/// The kind of target `line` is the header of a table of, as `[[test]]` is one of a test.
 fn table_of(line: &str) -> Option<&'static str> {
     let inside = line.trim().strip_prefix("[[")?.split("]]").next()?.trim();
     KINDS.into_iter().map(|(kind, _)| kind).find(|kind| *kind == inside)

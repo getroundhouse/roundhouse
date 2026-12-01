@@ -1,5 +1,4 @@
-//! Hashing what [`crate::cut`] kept of an upstream release, without notices, so [`crate::verify`] can check the copy
-//! offline in milliseconds.
+//! So [`crate::verify`] can check the copy offline in milliseconds.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -12,14 +11,14 @@ use crate::files::{CopyPath, files_under};
 use crate::notice::without_notices;
 use crate::record::Tree;
 
-/// The digest of every file and link in `dir`, with any notice lines stripped.
+/// With any notice lines stripped.
 pub(crate) fn tree_of_dir(dir: &Path) -> Result<Tree, Error> {
     let files = files_under(dir)?;
     let sources: BTreeMap<&CopyPath, &Path> = files.iter().map(|path| (path, dir)).collect();
     tree_of_sources(&sources)
 }
 
-/// The digest of `sources`, mapping each sorted [`CopyPath`] to the folder that holds its base version.
+/// `sources` maps each path to the folder that holds its base version.
 pub(crate) fn tree_of_sources(sources: &BTreeMap<&CopyPath, &Path>) -> Result<Tree, Error> {
     let mut context = Context::new(&SHA256);
     for (path, folder) in sources {

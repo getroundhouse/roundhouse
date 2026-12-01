@@ -1,5 +1,3 @@
-//! Building the app's Rust binary for an iPhone, and which of the workspace's crates it's built from.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -28,7 +26,6 @@ impl Profile {
     }
 }
 
-/// Builds `roundhouse-ios` for any iPhone, and returns where Cargo put it.
 pub(crate) fn compile(root: &Path, profile: Profile) -> anyhow::Result<PathBuf> {
     let mut build = cargo(root);
     build
@@ -45,15 +42,14 @@ pub(crate) fn compile(root: &Path, profile: Profile) -> anyhow::Result<PathBuf> 
     Ok(target_dir(root)?.join(TARGET).join(folder).join("roundhouse-ios"))
 }
 
-/// Builds `roundhouse-ios` in release, as an upload packages it, and copies it to `out`.
 pub(crate) fn compile_to(root: &Path, out: &Path) -> anyhow::Result<()> {
     let built = compile(root, Profile::Release)?;
     fs::copy(&built, out).with_context(|| format!("couldn't copy {} to {}", built.display(), out.display()))?;
     Ok(())
 }
 
-/// The folders of the workspace's own crates and copies the app builds for an iPhone, as paths from `root`. A crate
-/// it stopped building changed a `Cargo.toml` or `Cargo.lock`, so whoever compares these compares those too.
+/// As paths from `root`. A crate it stopped building changed a `Cargo.toml` or `Cargo.lock`, so whoever compares these
+/// compares those too.
 pub(crate) fn app_crates(root: &Path) -> anyhow::Result<Vec<String>> {
     let tree = program::output(cargo(root).args([
         "tree",

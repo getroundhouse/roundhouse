@@ -1,13 +1,11 @@
-//! How long a doc and a table cell can be. A doc with room left takes one more rule every time something goes wrong,
-//! so `docs/standards/documentation.md` gives each one a limit, and adding to a full doc means cutting or moving
-//! something.
+//! A doc with room left takes one more rule every time something goes wrong, so `docs/standards/documentation.md` gives
+//! each one a limit.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// The most words a doc can have, by its path or the folder it's in, where the first that fits is the doc's. A reference
-/// doc has no limit, since it's searched rather than read through. The list of decision records is a map, as
-/// `docs/README.md` is, and grows by a row with each record.
+/// The first that fits is the doc's. A reference doc has no limit, since it's searched rather than read through. The
+/// list of decision records grows by a row with each record.
 const LIMITS: &[(&str, usize)] = &[
     ("AGENTS.md", 800),
     ("docs/README.md", 1_500),
@@ -17,28 +15,24 @@ const LIMITS: &[(&str, usize)] = &[
     ("docs/decisions/", 600),
 ];
 
-/// Docs longer than that from before there was a limit, as (path, the most words it can have). A ceiling only comes
-/// down: it stays within [`SLACK`] of the doc as the doc is shortened, and the doc comes off this list once it's within
-/// its kind's limit, or gone.
+/// As (path, the most words it can have). A ceiling only comes down: it stays within [`SLACK`] of the doc as the doc is
+/// shortened, and the doc comes off this list once it's within its kind's limit.
 const OVER: &[(&str, usize)] =
     &[("docs/standards/components.md", 4_500), ("docs/standards/gpui.md", 3_000), ("docs/standards/reviews.md", 3_100)];
 
 /// How far under its ceiling a doc on [`OVER`] can be before the ceiling has to come down to it.
 const SLACK: usize = 300;
 
-/// The most words a table's cell can have. A longer one is prose, which a table can't lay out.
+/// A longer cell is prose, which a table can't lay out.
 const MAX_CELL_WORDS: usize = 60;
 
-/// Docs with longer cells from before there was a limit, as (path, how many). The number only comes down.
+/// As (path, how many). The number only comes down.
 const LONG_CELLS: &[(&str, usize)] = &[("docs/reference/claude-cli.md", 67), ("docs/reference/codex-cli.md", 7)];
 
-/// The folders whose docs these limits cover. The spec and the guide aren't among them.
 const FOLDERS: &[&str] = &["docs/standards", "docs/principles", "docs/decisions", "docs/reference"];
 
-/// The docs outside those folders that the limits cover.
 const FILES: &[&str] = &["AGENTS.md", "docs/README.md"];
 
-/// Each covered doc that exists, as (path from the repo's root, its text).
 fn docs() -> BTreeMap<String, String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut paths: Vec<String> = FILES.iter().map(ToString::to_string).collect();
@@ -57,7 +51,6 @@ fn docs() -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The limit for a doc at `path`, if its kind has one.
 fn limit(path: &str) -> Option<usize> {
     LIMITS
         .iter()
@@ -65,7 +58,7 @@ fn limit(path: &str) -> Option<usize> {
         .map(|(_, most)| *most)
 }
 
-/// How many of `text`'s table cells have more than [`MAX_CELL_WORDS`] words. A `\|` is part of its cell.
+/// A `\|` is part of its cell.
 fn long_cells(text: &str) -> usize {
     text.lines()
         .filter(|line| line.starts_with('|'))

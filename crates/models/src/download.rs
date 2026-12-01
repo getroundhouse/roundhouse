@@ -7,18 +7,15 @@ use fetching::{CheckError, Expected, FetchError, Fetched, Fetcher, FolderLock};
 
 use super::ModelFiles;
 
-/// How long connecting, or a read waiting for the next of a file, can take before the download gives up, so a stalled
-/// connection says so.
+/// For connecting, or a read waiting for more of a file, so a stalled connection says so.
 const STALLED: Duration = Duration::from_secs(60);
 
-/// How much of a model is here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Progress {
     pub done_bytes: u64,
     pub total_bytes: u64,
 }
 
-/// Why a model's download failed.
 #[derive(Debug, thiserror::Error)]
 pub enum DownloadError {
     #[error(transparent)]
@@ -28,8 +25,8 @@ pub enum DownloadError {
 }
 
 impl DownloadError {
-    /// Why the model didn't come, in a few words for a person, finishing a sentence such as "Couldn't download the
-    /// model:", with `here` naming the device, such as "this Mac".
+    /// A few words for a person, finishing a sentence such as "Couldn't download the model:". `here` names the device,
+    /// such as "this Mac".
     pub fn why(&self, here: &str) -> String {
         let fetch = match self {
             DownloadError::Folder(folder) => return not_saved(&folder.source, here),
@@ -51,7 +48,6 @@ impl DownloadError {
     }
 }
 
-/// Why a file couldn't be saved on the device `here`.
 pub(crate) fn not_saved(source: &io::Error, here: &str) -> String {
     if source.kind() == io::ErrorKind::StorageFull {
         return format!("there isn't room for it on {here}.");
@@ -59,7 +55,6 @@ pub(crate) fn not_saved(source: &io::Error, here: &str) -> String {
     format!("it couldn't be saved: {source}.")
 }
 
-/// A folder of the model's that couldn't be used, which is how deleting it fails.
 #[derive(Debug, thiserror::Error)]
 #[error("couldn't use {path}: {source}")]
 pub struct FolderError {
@@ -68,14 +63,11 @@ pub struct FolderError {
 }
 
 impl ModelFiles {
-    /// Downloads into its folder under `model_dir` each of its files that isn't there yet, from `from`, which serves
-    /// each at its path, as [`Self::hugging_face`] does. It holds `model_dir`'s lock meanwhile, so another download
-    /// into it, or [`delete`], in this process or another, waits for it to let go. `model_dir` is kept out of backups,
-    /// since what's in it can be downloaded again. Once every file is here, what isn't one of them goes: other
-    /// revisions' folders, and the files of this one an earlier build listed. The lock stays.
+    /// Downloads into its folder under `model_dir` each file that isn't there yet, from `from`, which serves each at
+    /// its path. It holds `model_dir`'s lock meanwhile, so another download, or [`delete`], waits. Once every file is
+    /// here, other revisions' folders, and files of this one an earlier build listed, go.
     ///
-    /// `progress` is told how much of the model is here, once the lock is taken and as it grows, and stops the
-    /// download by giving `Break`, which keeps what's come of a file for the next download to go on from.
+    /// `progress` stops the download with `Break`, which keeps what's come of a file for the next download.
     pub fn download(
         &self,
         model_dir: &Path,
@@ -105,8 +97,6 @@ impl ModelFiles {
         Ok(Fetched::Done)
     }
 
-    /// Removes what in `lock`'s folder isn't one of these files: other revisions' folders, and what an earlier list of
-    /// this revision had, such as an encoder the engine no longer loads.
     fn remove_unlisted(&self, lock: &FolderLock) -> Result<(), FolderError> {
         remove_revisions(lock, |revision| revision != self.revision)?;
         let listed: Vec<&Path> = self.files.iter().map(|file| Path::new(file.path)).collect();
@@ -114,8 +104,6 @@ impl ModelFiles {
     }
 }
 
-/// Removes from `dir`, which is at `relative` in a revision's folder, each file that `listed` doesn't have, and each
-/// folder that holds none it has.
 fn remove_unlisted_in(dir: &Path, relative: &Path, listed: &[&Path]) -> Result<(), FolderError> {
     for entry in std::fs::read_dir(dir).map_err(folder(dir))? {
         let entry = entry.map_err(folder(dir))?;
@@ -133,14 +121,12 @@ fn remove_unlisted_in(dir: &Path, relative: &Path, listed: &[&Path]) -> Result<(
     Ok(())
 }
 
-/// Removes every revision of the model from `model_dir`, once it holds its lock, so a download that's stopping lets go
-/// first. `model_dir` and its lock stay.
+/// Waits for `model_dir`'s lock, so a download that's stopping lets go first. `model_dir` and its lock stay.
 pub fn delete(model_dir: &Path) -> Result<(), FolderError> {
     let lock = FolderLock::take(model_dir).map_err(folder(model_dir))?;
     remove_revisions(&lock, |_| true)
 }
 
-/// Removes the folders in `lock`'s folder whose revision `remove` says to, and leaves everything else, its lock too.
 fn remove_revisions(lock: &FolderLock, remove: impl Fn(&str) -> bool) -> Result<(), FolderError> {
     for entry in std::fs::read_dir(lock.dir()).map_err(folder(lock.dir()))? {
         let path = entry.map_err(folder(lock.dir()))?.path();
@@ -155,8 +141,8 @@ fn folder(path: &Path) -> impl FnOnce(io::Error) -> FolderError + '_ {
     move |source| FolderError { path: path.to_path_buf(), source }
 }
 
-/// Marks `dir` as not to be backed up, by Time Machine on a Mac and iCloud on an iPhone or iPad, which read the same
-/// key. A failure only means it's backed up.
+/// From Time Machine on a Mac and iCloud on an iPhone or iPad, which read the same key. A failure only means it's
+/// backed up.
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 fn exclude_from_backups(dir: &Path) {
     use objc2_foundation::{NSNumber, NSString, NSURL, NSURLIsExcludedFromBackupKey};

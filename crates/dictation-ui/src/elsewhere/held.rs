@@ -1,13 +1,9 @@
-//! The right Command key held alone, from the keys pressed anywhere: pressed, it listens, let go of, what was said goes
-//! in, and any other key pressed meanwhile makes it a shortcut, which cancels what it heard.
-
 use std::time::Duration;
 
 /// Held this long with no other key, it's taken to dictate rather than to start a shortcut, so what's playing is
 /// quieted and the recording kept only from then. A shortcut's other key comes sooner after Command than this.
 pub const RIGHT_COMMAND_DICTATES_AFTER: Duration = Duration::from_millis(300);
 
-/// A key pressed or let go of anywhere, as the watch tells of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(
     not(any(target_os = "macos", test, feature = "testing")),
@@ -23,30 +19,22 @@ pub(crate) enum Key {
     Other,
 }
 
-/// What holding the key asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Asks {
-    /// It was pressed alone: start hearing what's said.
     Listen,
-    /// It was let go of: what was said goes in.
     Insert,
-    /// Another key made it a shortcut: drop what was heard.
     Cancel,
 }
 
-/// Where the key is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Hold {
     #[default]
     Up,
-    /// Held alone, so far.
     Held,
-    /// Held as part of a shortcut, until it's let go of.
     Shortcut,
 }
 
 impl Hold {
-    /// Follows `key`, and says what it asks for.
     pub(crate) fn pressed(&mut self, key: Key) -> Option<Asks> {
         let (next, asks) = match (*self, key) {
             (Hold::Up, Key::RightCommandDown { alone: true }) => (Hold::Held, Some(Asks::Listen)),
@@ -66,8 +54,7 @@ impl Hold {
     }
 }
 
-/// What a Mac's event says of the keys, from its type, its key code and its flags, as the watch reads them. Only a Mac
-/// watches, and this takes plain numbers, so it's built for tests everywhere.
+/// Only a Mac watches, and this takes plain numbers, so it's built for tests everywhere.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) mod mac_event {
     use super::Key;
@@ -90,8 +77,7 @@ pub(crate) mod mac_event {
     /// `kCGEventFlagMaskAlternate` and `kCGEventFlagMaskSecondaryFn` have them.
     const OTHER_MODIFIERS: u64 = 0x2_0000 | 0x4_0000 | 0x8_0000 | 0x80_0000;
 
-    /// The key an event of `kind` says was pressed or let go of, from its key code and flags, or `None` for an event
-    /// that says neither.
+    /// `None` for an event that says neither.
     pub(crate) fn key(kind: u32, code: i64, flags: u64) -> Option<Key> {
         match kind {
             FLAGS_CHANGED if code == RIGHT_COMMAND => Some(if flags & RIGHT_COMMAND_DOWN == 0 {

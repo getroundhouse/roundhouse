@@ -1,6 +1,4 @@
-//! Draws the spec as a page to open in a browser, in `.context/spec/`: each area's screens beside the rules they go
-//! with, and which the owner has confirmed. Beside it, `index.json` holds what the page was drawn from, and
-//! `design.html` is the design system's page, which lays out the foundations to look one up.
+//! Draws the spec as a page to open in a browser, in `.context/spec/`.
 
 mod design;
 mod index;

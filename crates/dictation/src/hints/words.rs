@@ -1,30 +1,25 @@
-//! Cleaning and bounding the hint words a caller supplies for a recording.
-
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
-/// The most hint phrases kept for one recording, in the order they were given, so the closest context stays sharp.
+/// Earliest first, so the closest context stays sharp.
 const MAX_HINTS: usize = 160;
 
-/// The longest single hint phrase kept, in bytes, so prose sentences or blobs never enter the graph.
+/// In bytes, so prose sentences or blobs never enter the graph.
 const MAX_HINT_BYTES: usize = 48;
 
-/// Words and short phrases a recording is likely to hear, such as the workspace's branch, changed file stems, and
-/// identifiers in the chat. Ordered from most immediate to broadest, deduplicated case-insensitively while keeping
-/// the first spelling given, and bounded so noise cannot drown out real speech.
+/// Words and short phrases a recording is likely to hear, most immediate first, deduplicated case-insensitively.
+/// Bounded, so noise can't drown out real speech.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Hints {
     phrases: Vec<String>,
-    /// The hyphenated phrases that are written as they're hinted, as [`Hint::spelled`] says, by how they're kept.
     spelled: Vec<String>,
 }
 
-/// A word or phrase to favour, as a field gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hint {
     pub text: String,
-    /// Whether, if it's hyphenated, such as a package's name, it's written as it's hinted where the model writes its
-    /// words spaced or joined, as `spelling.rs` says. One a person also says as words, such as a branch's name, isn't.
+    /// Whether a hyphenated one, such as a package's name, is written as it's hinted where the model spaces or joins
+    /// its words. One a person also says as words, such as a branch's name, isn't.
     pub spelled: bool,
 }
 
@@ -47,8 +42,7 @@ impl From<&String> for Hint {
 }
 
 impl Hints {
-    /// Cleans, deduplicates and bounds `words`, keeping the earliest spelling of each phrase, which is written as it's
-    /// hinted if any of the words it came from is.
+    /// Keeps the earliest spelling of each phrase, which is written as it's hinted if any of the words it came from is.
     pub fn new(words: impl IntoIterator<Item = impl Into<Hint>>) -> Self {
         let mut kept = HashMap::new();
         let mut hints = Self::default();
@@ -95,7 +89,7 @@ impl Hints {
         hints
     }
 
-    /// Each phrase, to be kept with a recording, so it can be heard again with the same.
+    /// Kept with a recording, so it can be heard again with the same.
     pub fn kept(&self) -> impl Iterator<Item = Hint> {
         self.phrases.iter().map(|phrase| Hint { text: phrase.clone(), spelled: self.spelled.contains(phrase) })
     }
@@ -105,16 +99,14 @@ impl Hints {
     }
 
     /// Where among these hints is the first that favours writing `text` exactly, as it is or with a capital first
-    /// letter. The engine boosts it only if its vocabulary has every character in it. `tools/dictation-eval` asks it
-    /// of each term a person says.
+    /// letter. The engine boosts it only if its vocabulary has every character in it.
     #[cfg(any(test, feature = "testing"))]
     pub fn favouring(&self, text: &str) -> Option<usize> {
         self.phrases.iter().position(|phrase| written_forms(phrase).any(|form| form == text))
     }
 }
 
-/// How `phrase` can be written once it's heard: as it is, and with a capital first letter when it starts with a
-/// lowercase one, since models start sentences in upper case.
+/// As it is, and with a capital first letter, since models start sentences in upper case.
 pub(super) fn written_forms(phrase: &str) -> impl Iterator<Item = String> {
     let mut chars = phrase.chars();
     let capitalized = chars
@@ -124,10 +116,8 @@ pub(super) fn written_forms(phrase: &str) -> impl Iterator<Item = String> {
     std::iter::once(phrase.to_string()).chain(capitalized)
 }
 
-/// Turns one raw hint into the spoken forms worth matching: trimmed, collapsed to single spaces, with `snake_case`
-/// split into words since speech vocabularies carry spaces rather than underscores, and a `CamelCase` or hyphenated
-/// name followed by its words with spaces between them, as the model often writes them. A hyphenated name heard that
-/// way is written as it's hinted, as `Hints::spell` says.
+/// `snake_case` is split into words, since speech vocabularies carry spaces rather than underscores, and a `CamelCase`
+/// or hyphenated name is followed by its words with spaces between them, as the model often writes them.
 fn expand(raw: &str) -> Vec<String> {
     let trimmed = raw.trim().trim_matches(|c: char| matches!(c, '`' | '"' | '\'' | ',' | ';' | '(' | ')' | '[' | ']'));
     if trimmed.is_empty() || trimmed.len() > MAX_HINT_BYTES {
@@ -156,8 +146,7 @@ fn collapse_spaces(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Splits `WorkspacePane` into `"workspace pane"` so someone saying the two words gets them, while leaving acronyms
-/// such as `SQLite`, `GPUI` and `GitHub` alone when one part would be a single letter.
+/// Leaves acronyms such as `SQLite`, `GPUI` and `GitHub` alone, where one part would be a single letter.
 fn split_camel(word: &str) -> Option<String> {
     if word.contains(' ') || word.contains('-') || word.contains('/') || word.contains('.') {
         return None;

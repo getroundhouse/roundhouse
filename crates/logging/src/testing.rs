@@ -1,5 +1,3 @@
-//! What a test's thread logs, captured.
-
 use std::cell::RefCell;
 use std::io::Write;
 use std::sync::{Arc, Once};
@@ -12,22 +10,19 @@ use tracing_subscriber::{Layer as _, filter};
 use crate::json::JsonLines;
 
 thread_local! {
-    /// Where what this thread logs goes, while a test on it captures it.
     static CAPTURING: RefCell<Option<Written>> = const { RefCell::new(None) };
 }
 
-/// Everything logged on this thread, at every level, from [`Logs::capture`] until it's dropped, as a process's log has
-/// it. On the runtime of a `#[tokio::test]`, which runs every task on the test's thread, that's what its tasks log
-/// too, but not what runs on a blocking thread.
+/// Everything logged on this thread from [`Logs::capture`] until it's dropped. On a `#[tokio::test]`'s runtime that's
+/// what its tasks log too, but not what runs on a blocking thread.
 pub struct Logs {
     written: Written,
 }
 
 impl Logs {
-    /// Through one subscriber for the whole process, which writes what each thread logs where a test on it captures
-    /// it, rather than a subscriber for each test, since with one, tracing asks only the thread that first logs at a
-    /// place whether anything listens there, as tracing-core 0.1.36 does, and a test on another thread, where nothing
-    /// does, would leave that place unheard for this one.
+    /// One subscriber for the whole process, rather than one for each test, since tracing asks only the first thread
+    /// that logs at a place whether anything listens there, and a test on another thread would leave the place unheard
+    /// for this one.
     ///
     /// # Panics
     ///
@@ -47,16 +42,10 @@ impl Logs {
         Self { written }
     }
 
-    /// What's been logged so far, as it's written.
     pub fn text(&self) -> String {
         String::from_utf8_lossy(&self.written.0.lock()).into_owned()
     }
 
-    /// Each event logged so far.
-    ///
-    /// # Panics
-    ///
-    /// If a line isn't JSON, which is what each is written as.
     pub fn events(&self) -> Vec<Value> {
         self.text()
             .lines()
@@ -74,7 +63,6 @@ impl Drop for Logs {
 #[derive(Clone, Default)]
 struct Written(Arc<Mutex<Vec<u8>>>);
 
-/// Writes to where a test on the thread writing captures what's logged.
 struct ThisThread;
 
 impl Write for ThisThread {

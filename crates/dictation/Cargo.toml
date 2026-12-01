@@ -7,34 +7,26 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# What only tests and the speech eval use: an engine that stands in for the model, audio a test feeds a recording
-# itself, and a hint boost other than the one the app uses.
+# What only tests and the speech eval use.
 testing = []
 
 [dependencies]
 flume.workspace = true
-# Nemotron's files, which say what to download, and downloading and deleting them.
 models = { workspace = true, features = ["download"] }
 parking_lot.workspace = true
-# The Fourier transform the model's features are made with.
 realfft.workspace = true
-# The language chosen, kept in an app's settings by its code.
 serde.workspace = true
 serde_json.workspace = true
-# The microphone a recording hears, and quieting what's playing while it does.
 sound.workspace = true
 thiserror.workspace = true
-# Logs how the model was made ready, and how long it took to load.
 tracing.workspace = true
 
-# The model, on Core ML.
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 block2.workspace = true
 objc2.workspace = true
 objc2-core-ml.workspace = true
 objc2-foundation = { workspace = true, features = ["NSDictionary", "NSError", "NSProcessInfo", "NSURL", "NSValue"] }
 
-# How much memory iOS lets the app use, which the model has to fit in.
 [target.'cfg(target_os = "ios")'.dependencies]
 mach2.workspace = true
 
