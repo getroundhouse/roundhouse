@@ -7,6 +7,7 @@ members = [
     "crates/agents",
     "crates/providers",
     "crates/client-dial",
+    "crates/client-endpoint",
     "crates/dialing",
     "crates/worker",
     "crates/github",
@@ -71,6 +72,7 @@ default-members = [
     "crates/agents",
     "crates/providers",
     "crates/client-dial",
+    "crates/client-endpoint",
     "crates/dialing",
     "crates/worker",
     "crates/github",
@@ -141,6 +143,7 @@ protocol = { path = "crates/protocol" }
 agents = { path = "crates/agents" }
 providers = { path = "crates/providers" }
 client-dial = { path = "crates/client-dial" }
+client-endpoint = { path = "crates/client-endpoint" }
 dialing = { path = "crates/dialing" }
 worker = { path = "crates/worker" }
 github = { path = "crates/github" }
@@ -198,7 +201,7 @@ cpal = "0.18.2"
 fastrand = "2.5.0"
 # The QUIC connections workers dial their hub over, which start through a relay and move to a direct path, as
 # docs/decisions/workers-dial-the-hub.md says. MIT or Apache-2.0. Without its metrics.
-iroh = { version = "1.5.0", default-features = false, features = ["tls-ring", "portmapper", "fast-apple-datapath"] }
+iroh = { version = "1.5.0", default-features = false, features = ["tls-ring", "fast-apple-datapath"] }
 # Already under iroh, which it moves with. Its server runs a relay in a test, and only a test, so nothing else builds it.
 iroh-relay = { version = "1.5.0", default-features = false }
 flume = "0.12.0"

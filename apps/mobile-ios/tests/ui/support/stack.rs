@@ -1,7 +1,6 @@
 //! The hub the tests talk to: one of its own for each test, with a repository, and the fake agent in the place of the
 //! real one.
 
-use std::cell::OnceCell;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::OnceLock;
@@ -24,14 +23,11 @@ fn binaries() -> &'static PathBuf {
     })
 }
 
-/// A hub of its own, with a repository, which stops with the test. It keeps one port through restarts, as a hub people
-/// use does, so a paired phone finds it again.
+/// A hub of its own, with a repository, which stops with the test. It keeps its key and its port through restarts, as a
+/// hub people use does, so a paired phone finds it again.
 pub(crate) struct Stack {
     dir: TempDir,
     paths: Paths,
-    /// The port the hub chose as it first listened for devices, for a pairing link. A free port asked for and let go of
-    /// before the hub took it could be given to another test's hub too, which could then take it while this one restarts.
-    port: OnceCell<u16>,
     hub: Option<Child>,
 }
 
@@ -46,7 +42,7 @@ impl Stack {
             other => std::env::var(other).ok(),
         })
         .unwrap();
-        let mut stack = Stack { dir, paths, port: OnceCell::new(), hub: None };
+        let mut stack = Stack { dir, paths, hub: None };
         stack.start_hub();
         stack
     }
@@ -66,14 +62,15 @@ impl Stack {
         self.client().workspace_create(&self.add_repo().id, None, None, None).unwrap()
     }
 
-    /// Starts the hub on the port it chose before, if it has, and otherwise lets it choose one as it first listens.
+    /// Starts the hub, on the port its endpoint kept if it has one.
     pub(crate) fn start_hub(&mut self) {
-        let port = self.port.get().copied().unwrap_or(0);
         let hub = environment(self.dir.path())
             .set(ENV_HOME, &self.paths.data_dir)
             .set(ENV_WORKSPACES, &self.paths.workspaces_root)
-            // Only on loopback, so no firewall asks.
-            .set(ENV_LISTEN, format!("127.0.0.1:{port}"))
+            // Only on loopback, so no firewall asks, at a port the system gives, which nothing here dials.
+            .set(ENV_LISTEN, "127.0.0.1:0")
+            // No relay, so a link names where the hub is on loopback, and the test stays off the internet.
+            .set(protocol::testing::ENV_TEST_NO_RELAYS, "1")
             .command(binaries().join("daemon_for_tests"))
             .arg("hub")
             .stdin(Stdio::null())
@@ -104,15 +101,9 @@ impl Stack {
         Connection::connect(&self.paths.socket, "test").unwrap()
     }
 
-    /// What the hub's QR code holds now, which points only at loopback, where the hub listens, on the port it chose the
-    /// first time.
+    /// What the hub's QR code holds now, which names where the hub is on loopback, since it has no relay.
     pub(crate) fn pairing_link(&self) -> String {
-        let link = self.client().pairing_start().unwrap().link;
-        let [host] = link.hosts.as_slice() else { panic!("the link offers {:?}", link.hosts) };
-        let port = host.strip_prefix("127.0.0.1:").and_then(|port| port.parse().ok());
-        let port = port.unwrap_or_else(|| panic!("the link offers {host}, which isn't on loopback"));
-        assert_eq!(*self.port.get_or_init(|| port), port, "the hub listens on another port than it chose");
-        link.to_string()
+        self.client().pairing_start().unwrap().link.to_string()
     }
 }
 

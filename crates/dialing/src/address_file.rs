@@ -19,9 +19,4 @@ pub fn write(path: &Path, address: &HubAddress) -> Result<(), DialError> {
     crate::private_file::write(path, &json).map_err(|e| failed(e.to_string()))
 }
 
-/// What the hub last wrote to `path`.
-pub fn read(path: &Path) -> Result<HubAddress, DialError> {
-    let failed = |why: String| DialError::AddressFile { path: path.to_path_buf(), why };
-    let json = std::fs::read(path).map_err(|e| failed(e.to_string()))?;
-    serde_json::from_slice(&json).map_err(|e| failed(e.to_string()))
-}
+pub use client_endpoint::address_file::read;

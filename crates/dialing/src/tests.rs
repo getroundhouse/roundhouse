@@ -185,7 +185,7 @@ async fn a_listed_client_dials_the_hub_and_the_hub_sees_its_key() {
     let hub = hub_admitting_clients(dir.path()).await;
     let address = dir.path().join("address.json");
     let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
-    client.list_on(&dir.path().join("list"), "test").unwrap();
+    client_list::add(&dir.path().join("list"), &client.key(), "test").unwrap();
 
     let hub_side = tokio::spawn(async move {
         let connection = hub.accept().await.unwrap().await.unwrap();
@@ -216,7 +216,7 @@ async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
     let hub = hub_admitting_clients(dir.path()).await;
     // Another's key is on the list, so a list that's there is read, not taken for no list.
     let other = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
-    other.list_on(&dir.path().join("list"), "other").unwrap();
+    client_list::add(&dir.path().join("list"), &other.key(), "other").unwrap();
     let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
 
     let (seen, mut hub_saw) = tokio::sync::mpsc::unbounded_channel();
@@ -249,7 +249,7 @@ async fn a_client_finds_a_hub_that_moved_by_its_address_file() {
     let first = hub_admitting_clients(dir.path()).await;
     let moved_from = first.address().await.direct[0];
     let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
-    client.list_on(&dir.path().join("list"), "test").unwrap();
+    client_list::add(&dir.path().join("list"), &client.key(), "test").unwrap();
     // The next hub, with the same key, while the port it kept is held.
     let next = hub_admitting_clients(dir.path()).await;
     first.close().await;

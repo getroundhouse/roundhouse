@@ -4,7 +4,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use client_core::{Ends, Transport};
-use dialing::{ClientEndpoint, Connection as Dialed, ConnectionError, RecvStream, SendStream, client_list};
+use client_endpoint::{ClientEndpoint, Connection as Dialed, ConnectionError, NOT_LISTED, RecvStream, SendStream};
 use tokio::runtime::{Handle, Runtime};
 
 /// How long the endpoint gets to say goodbye to the hub as its link is dropped, which it does so the hub sees the
@@ -70,7 +70,7 @@ pub struct Wire {
 /// this machine, and says whether it's running: a client that asked it to stop waits for that to be false, since the hub
 /// closes its connections before it has finished. A hub elsewhere gives none.
 pub fn wire(
-    dialed: dialing::Dialed,
+    dialed: client_endpoint::Dialed,
     endpoint: Arc<ClientEndpoint>,
     hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
 ) -> Wire {
@@ -122,7 +122,7 @@ impl Drop for Link {
 /// Says why a stream failed: a hub that refused this client's key, or one that has gone.
 fn failed(connection: &Dialed, e: &dyn std::fmt::Display) -> io::Error {
     match connection.close_reason() {
-        Some(ConnectionError::ApplicationClosed(closed)) if closed.error_code == client_list::NOT_LISTED.into() => {
+        Some(ConnectionError::ApplicationClosed(closed)) if closed.error_code == NOT_LISTED.into() => {
             io::Error::new(io::ErrorKind::PermissionDenied, "the hub doesn't list this client's key")
         }
         _ => io::Error::new(io::ErrorKind::ConnectionReset, e.to_string()),

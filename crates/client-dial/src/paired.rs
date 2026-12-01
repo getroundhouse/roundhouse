@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use client_core::{ClientError, Connection, Introduction, Result};
-use dialing::{ClientEndpoint, ClientKey, DialError};
+use client_endpoint::{ClientEndpoint, ClientKey, DialError};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::{HubAddress, PairRequest};
 use protocol::model::DeviceId;
@@ -97,8 +97,8 @@ pub fn connect(hub: &PairedHub, key: &ClientKey, introduction: impl Into<Introdu
     // A hub that doesn't list the key refuses it in the handshake, which the connection says by closing, so the first
     // thing said fails, with whatever it fails with as it's cut off.
     connection.hello(introduction.into()).map_err(|e| match dialed.close_reason() {
-        Some(dialing::ConnectionError::ApplicationClosed(closed))
-            if closed.error_code == dialing::client_list::NOT_LISTED.into() =>
+        Some(client_endpoint::ConnectionError::ApplicationClosed(closed))
+            if closed.error_code == client_endpoint::NOT_LISTED.into() =>
         {
             not_paired()
         }

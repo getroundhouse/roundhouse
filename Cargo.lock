@@ -1771,10 +1771,23 @@ name = "client-dial"
 version = "0.1.0"
 dependencies = [
  "client-core",
- "dialing",
+ "client-endpoint",
  "protocol",
  "serde",
  "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "client-endpoint"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "iroh",
+ "protocol",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
  "tokio",
 ]
 
@@ -2830,6 +2843,7 @@ name = "dialing"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "client-endpoint",
  "iroh",
  "iroh-relay",
  "parking_lot",
@@ -7623,6 +7637,7 @@ dependencies = [
  "anyhow",
  "block2 0.6.2",
  "client-core",
+ "client-dial",
  "client-ui",
  "dictation",
  "flume",

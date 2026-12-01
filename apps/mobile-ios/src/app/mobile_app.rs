@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use client_core::RemoteHub;
 use client_core::this_device::Preferences;
+use client_dial::PairedHub;
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render,
@@ -37,7 +37,8 @@ pub fn open_window(
     cx: &mut App,
 ) -> anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)> {
     settings::hold(settings, cx);
-    open(vault, preferences, links, hub_link::over_the_network(), options, cx)
+    let connect = hub_link::over_the_network(vault.clone());
+    open(vault, preferences, links, connect, options, cx)
 }
 
 /// As [`open_window`], on an app never left anywhere, with nothing chosen in Settings, connecting to the hub it's
@@ -46,7 +47,7 @@ pub fn open_window(
 pub fn open_window_connecting(
     vault: Arc<dyn Vault>,
     links: flume::Receiver<String>,
-    connect: impl Fn(&RemoteHub) -> Result<client_core::Connection, client_core::ClientError> + Send + Sync + 'static,
+    connect: impl Fn(&PairedHub) -> Result<client_core::Connection, client_core::ClientError> + Send + Sync + 'static,
     options: WindowOptions,
     cx: &mut App,
 ) -> anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)> {
@@ -175,14 +176,20 @@ impl MobileApp {
         };
         if let Some(hub) = app.vault.load() {
             app.follow(hub, window, cx);
+        } else if let Some(name) = app.vault.paired_with_a_token() {
+            // From a build before, which the hub no longer takes a token from, so it's paired with again.
+            app.pairing = Pairing::Failed(
+                format!("{name} was paired with a token, which hubs no longer take. Pair with it again: scan its QR code, or paste its pairing link.")
+                    .into(),
+            );
         }
         app
     }
 
     /// Starts following a hub, in place of any before it, with nothing of the last one open, nor kept of where the app
     /// was left on it.
-    pub(super) fn follow(&mut self, hub: RemoteHub, window: &mut Window, cx: &mut Context<Self>) {
-        if self.link().is_some_and(|link| link.read(cx).paired().fingerprint != hub.fingerprint) {
+    pub(super) fn follow(&mut self, hub: PairedHub, window: &mut Window, cx: &mut Context<Self>) {
+        if self.link().is_some_and(|link| link.read(cx).paired().hub_key != hub.hub_key) {
             self.left_on(None, cx);
         }
         let connect = self.connect.clone();

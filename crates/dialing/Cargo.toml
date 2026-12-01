@@ -6,8 +6,14 @@ edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# UPnP and NAT-PMP port mapping, which a hub asks its router for. A client doesn't, so the phone's build, which takes 2.2 MB
+# and a permission iOS may ask for with it, leaves it off: only the hub's crates turn it on.
+portmapper = ["iroh/portmapper"]
+
 [dependencies]
 base64.workspace = true
+client-endpoint.workspace = true
 iroh.workspace = true
 parking_lot.workspace = true
 private-files.workspace = true

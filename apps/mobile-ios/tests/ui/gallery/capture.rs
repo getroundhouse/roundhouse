@@ -8,7 +8,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use client_core::{ClientError, Connection, RemoteHub, fake_hub, stand_in_hub};
+use client_core::{ClientError, Connection, fake_hub, stand_in_hub};
+use client_dial::PairedHub;
 use dictation::empty_model;
 use dictation::fake::FakeEngine;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
@@ -21,7 +22,6 @@ use image::RgbaImage;
 use mobile::{MemoryVault, MobileApp, Vault as _};
 use models::ModelFile;
 use protocol::client::{ApiError, CLIENT_PROTOCOL_VERSION, HubRefusing};
-use protocol::pairing::Fingerprint;
 use protocol::versions::Versions;
 use spec_screens::Picture;
 
@@ -35,7 +35,7 @@ const BETWEEN_PICTURES: Duration = Duration::from_millis(50);
 
 /// What the made-up hub is called, and where a phone would look for it.
 pub(super) const HUB_NAME: &str = "Ada’s Mac mini";
-pub(super) const HUB_HOSTS: [&str; 2] = ["adas-mac-mini.local:7421", "192.168.1.20:7421"];
+pub(super) const HUB_RELAY: &str = "https://usw1.relay.getroundhouse.dev/";
 
 /// The screen's picture, on `device`, of the whole window.
 pub(super) fn take(screen: &Screen, device: Device, text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
@@ -70,7 +70,7 @@ impl Phone {
         let socket = dir.path().join("hub.sock");
         let vault = Arc::new(MemoryVault::default());
         let reachable = Arc::new(AtomicBool::new(true));
-        let mut fails: fn(&RemoteHub) -> ClientError = unreachable;
+        let mut fails: fn(&PairedHub) -> ClientError = unreachable;
         let serving = match hub {
             Hub::Unpaired => None,
             Hub::Holds(world) => {
@@ -321,13 +321,13 @@ fn loaded(transcript: Option<gpui_kit::Entity<transcript::Transcript>>, cx: &gpu
 }
 
 /// What the phone keeps of the hub it paired with.
-fn paired() -> RemoteHub {
-    RemoteHub {
+fn paired() -> PairedHub {
+    PairedHub {
         hub_name: HUB_NAME.to_string(),
-        hosts: HUB_HOSTS.map(str::to_string).to_vec(),
-        fingerprint: Fingerprint::of_sha256([1; 32]),
+        hub_key: "ab".repeat(32),
+        relay: Some(HUB_RELAY.to_string()),
+        direct: Vec::new(),
         device_id: "dev-1".into(),
-        token: "made-up".into(),
     }
 }
 
@@ -336,8 +336,8 @@ fn paired() -> RemoteHub {
 fn connecting_to(
     socket: PathBuf,
     reachable: Arc<AtomicBool>,
-    fails: fn(&RemoteHub) -> ClientError,
-) -> impl Fn(&RemoteHub) -> Result<Connection, ClientError> + Send + Sync + 'static {
+    fails: fn(&PairedHub) -> ClientError,
+) -> impl Fn(&PairedHub) -> Result<Connection, ClientError> + Send + Sync + 'static {
     move |hub| {
         if reachable.load(Ordering::Relaxed) { connect(&socket) } else { Err(fails(hub)) }
     }
@@ -347,13 +347,13 @@ fn connect(socket: &Path) -> Result<Connection, ClientError> {
     Connection::connect(socket, "roundhouse-ios")
 }
 
-fn unreachable(hub: &RemoteHub) -> ClientError {
+fn unreachable(_: &PairedHub) -> ClientError {
     let timed_out = std::io::Error::new(std::io::ErrorKind::TimedOut, "timed out");
-    ClientError::Unreachable { hosts: hub.hosts.clone(), last: Some(timed_out), not_pinned: Vec::new() }
+    ClientError::Io(timed_out)
 }
 
 /// The refusal of a hub that's a protocol break behind the app.
-fn older(_: &RemoteHub) -> ClientError {
+fn older(_: &PairedHub) -> ClientError {
     let speaks = Versions::only(CLIENT_PROTOCOL_VERSION - 1);
     ApiError::versions_differ("refused", HubRefusing { version: "0.9.0".to_string(), speaks }).into()
 }

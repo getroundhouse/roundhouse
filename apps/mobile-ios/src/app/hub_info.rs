@@ -34,14 +34,22 @@ impl MobileApp {
             .child(heading("Connection"))
             .child(div().typeset(Type::Body).child(chrome::connection(link.state())))
             .when_some(why, |d, why| d.child(detail(why)))
-            .child(heading("Looks for it at"))
-            .child(div().typeset_code(cx).child(hub.hosts.join("\n")))
+            .child(heading("Looks for it by its key"))
+            .child(div().typeset_code(cx).child(where_it_is(hub)))
             .child(detail(
-                "The phone needs the hub's network, or a VPN to it such as Tailscale, and the hub's computer awake."
-                    .into(),
+                "The hub's computer needs to be awake and online, and the phone too. It needs no VPN.".into(),
             ))
             .child(div().flex_1())
             .child(forget);
         v_flex().size_full().child(header).children(error).child(body).into_any_element()
+    }
+}
+
+/// The hub's key, which the phone dials it by, and the relay it goes through, one to a line.
+fn where_it_is(hub: &client_dial::PairedHub) -> String {
+    let key = format!("{}…", hub.hub_key.get(..16).unwrap_or(&hub.hub_key));
+    match hub.relay.as_deref().and_then(|relay| relay.split("://").nth(1)) {
+        Some(relay) => format!("{key}\n{}", relay.trim_end_matches('/')),
+        None => key,
     }
 }
