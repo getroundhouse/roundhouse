@@ -14,6 +14,7 @@ mod icons;
 mod licenses;
 mod logs;
 mod rust_standards;
+mod screens_in_lfs;
 mod ui_tests;
 mod waits;
 mod workspace;

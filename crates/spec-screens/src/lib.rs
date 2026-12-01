@@ -127,8 +127,18 @@ pub fn compare_file(path: &Path, drawn: &RgbaImage) -> Verdict {
     if !path.exists() {
         return Verdict::Missing;
     }
-    if image::open(path).unwrap().to_rgba8() == *drawn { Verdict::Matches } else { Verdict::Differs }
+    let bytes = std::fs::read(path).unwrap();
+    assert!(
+        !bytes.starts_with(LFS_POINTER.as_bytes()),
+        "{} is Git LFS's pointer to the image, not the image, since this checkout hasn't fetched it. Install git-lfs, \
+         then run `git lfs install` and `git lfs pull`",
+        path.display()
+    );
+    if image::load_from_memory(&bytes).unwrap().to_rgba8() == *drawn { Verdict::Matches } else { Verdict::Differs }
 }
+
+/// How the file Git LFS checks out in an image's place starts, until the image is fetched.
+const LFS_POINTER: &str = "version https://git-lfs.github.com/spec/v1";
 
 pub fn accept_file(path: &Path, drawn: &RgbaImage) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -148,4 +158,19 @@ pub fn report(problems: &[String]) {
 /// The repo's root.
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[should_panic(expected = "is Git LFS's pointer to the image")]
+    fn an_image_not_fetched_from_lfs_says_how_to_fetch_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("home.png");
+        let pointer = format!("{LFS_POINTER}\noid sha256:{}\nsize 182421\n", "0".repeat(64));
+        std::fs::write(&path, pointer).unwrap();
+        compare_file(&path, &RgbaImage::new(1, 1));
+    }
 }

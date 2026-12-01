@@ -4,6 +4,8 @@ Every command for building, testing, running and packaging Roundhouse from a che
 
 Building needs Zig 0.17 on the PATH, which builds Ghostty's terminal core: `brew install zig` on a Mac. Building for x86, on an Intel or AMD machine or with `cargo xwin` below, needs nasm on the PATH too, which assembles libvpx's fast paths for the `video` crate, and the build fails without it: `brew install nasm` on a Mac, `apt install nasm` on Ubuntu, and on Windows the `win64` zip from nasm's releases at nasm.us, as `.github/actions/nasm` installs it.
 
+The galleries need Git LFS, which holds the spec's screens, as `docs/decisions/screens-in-lfs.md` says: `brew install git-lfs`, then `git lfs install`, before cloning, or `git lfs pull` after. Without it the checkout has LFS's pointers in the images' place, and the gallery says so. A screen accepted on a machine without it is committed as the image itself, which `cargo test -p policy` refuses.
+
 ```sh
 cargo test                        # The backend, with a fake agent. Needs no GPUI, so it runs on Linux too
 cargo test --workspace            # Also the transcript and the desktop app's UI tests

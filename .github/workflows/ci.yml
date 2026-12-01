@@ -258,6 +258,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The screens, which are in Git LFS, and which the guide reads each picture's size from.
+          lfs: true
       - run: cargo run --locked -p guide -- "$RUNNER_TEMP/docs"
 
   # The copy of gpui-kit's own clippy and tests, which our lints and tests don't reach, as third_party/README.md runs
