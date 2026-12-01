@@ -1,91 +1,30 @@
-//! How dictation stands: off, downloading the model, preparing it, ready, failed, or on a macOS too old for it. It
-//! follows the person's choice. Turned on, it downloads the model's files that aren't here, then loads it on the
-//! thread that hears what's dictated. Turned off, it stops a download, keeping what's come, and lets go of the thread.
-//! Each recording belongs to its field attachment, which ends it when the field goes, so model setup keeps none.
+//! How dictation stands, as `dictation::Model` says, which follows the person's choice in Settings: off, downloading
+//! the model, preparing it, ready, failed, or on a macOS too old for it. The app draws it again as it changes, and
+//! logs each failure. Each recording belongs to its field attachment, which ends it when the field goes, so the model
+//! keeps none.
 
-use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
-use dictation::nemotron::{self, Nemotron};
-use dictation::{AudioIn, Dictation, Engine, EngineError};
-use gpui_kit::{App, AsyncApp, Context, Global, Subscription, Task};
-use models::{DownloadError, ModelFiles};
+use dictation::{AudioIn, Failure, Model, Readiness, Setup};
+use gpui_kit::{App, AsyncApp, BorrowAppContext as _, Context, Global, Subscription, Task};
 
-use super::downloading::{self, Downloaded, ModelDownload};
+use super::downloading::{self, ModelDownload};
 use super::keeping;
-use super::loading::{Load, timed};
 use crate::settings::Choice;
 
-/// How long the model stays loaded with nothing dictated, after which the next recording loads it again, which takes
-/// under a second once Core ML has compiled it, as `docs/spec/settings.md` says.
-const KEEP_FOR: Duration = Duration::from_mins(15);
-
-/// How dictation stands.
-pub(super) enum Readiness {
-    /// It isn't on: it asks first, or it's off.
-    Off,
-    /// The model's files are being downloaded, as [`downloading::progress`] says.
-    Downloading,
-    /// The thread that hears what's dictated is loading the model, which Core ML compiles for the Neural Engine the
-    /// first time.
-    Preparing(Hearing),
-    /// Opted-in fields can be dictated to.
-    Ready(Hearing),
-    Failed(Failure),
-    /// This Mac's macOS is older than the model needs.
-    NeedsNewerMacos,
-}
-
-/// The thread that hears what's dictated, which only `source.rs` records with.
-pub(super) struct Hearing(pub(super) Dictation);
-
-/// Why dictation couldn't be made ready, by the step that failed.
-#[derive(Debug)]
-pub(super) enum Failure {
-    Download(DownloadError),
-    /// A thread dictation needs couldn't start.
-    Start(io::Error),
-    Prepare(EngineError),
-}
-
-impl Failure {
-    /// The step that failed, as the log says it.
-    fn step(&self) -> &'static str {
-        match self {
-            Failure::Download(_) => "download",
-            Failure::Start(_) => "start",
-            Failure::Prepare(_) => "prepare",
-        }
-    }
-}
-
-/// Where the model's files are kept, where they come from, and how it's loaded from them: the real model, or a test's.
-pub(super) struct Model {
-    pub(super) files: ModelFiles,
-    /// The folder every revision of it is kept in.
-    pub(super) dir: PathBuf,
-    from: String,
-    load: Load,
-    /// Whether this Mac can run it.
-    runs_here: fn() -> bool,
-}
+/// This device, as what's said of the model names it.
+pub(super) const HERE: &str = "this Mac";
 
 /// What the app holds of dictation.
 pub(super) struct Dictating {
-    readiness: Readiness,
     pub(super) model: Model,
     /// What recordings hear: the microphone, or what a test gives them.
     pub(super) audio: AudioIn,
-    /// Follows what's under way, the download or the loading, until it's done or dictation is turned off. Dropping it
-    /// stops a download.
-    following: Option<Task<()>>,
-    /// Deletes the model, until it's done.
-    pub(super) deleting: Option<Task<()>>,
-    /// How much of the model is on this Mac, as of the last time the app changed that, so nothing reads the disk to
-    /// draw it.
-    bytes_on_disk: u64,
+    /// The last failure logged, so each is logged once.
+    logged: Option<Arc<Failure>>,
+    /// Draw again what shows how the model stands, and how far its download has got, as each changes.
+    _following: [Task<()>; 2],
     _following_the_choice: Subscription,
 }
 
@@ -99,30 +38,47 @@ pub(crate) fn start(data_dir: &Path, build: &'static str, cx: &mut App) {
     }
     keeping::start(data_dir, build, cx);
     super::elsewhere::start(cx);
-    let load: Load = Arc::new(|dir| Ok(Box::new(Nemotron::load(dir)?) as Box<dyn Engine>));
-    let files = nemotron::MODEL;
-    let model_dir = data_dir.join("dictation").join("nemotron");
-    let model = Model { files, dir: model_dir, from: files.hugging_face(), load, runs_here: nemotron::runs_here };
+    let model = Model::new(Setup::nemotron(data_dir.join("dictation").join("nemotron")));
     begin(model, AudioIn::Microphone, cx);
 }
 
 fn begin(model: Model, audio: AudioIn, cx: &mut App) {
     dictation_ui::unavailable(cx);
-    let bytes_on_disk = models::bytes_on_disk(&model.dir);
+    let changed = model.changed().clone();
+    let stands = cx.spawn(async move |cx: &mut AsyncApp| {
+        while changed.recv_async().await.is_ok() {
+            cx.update(|cx| cx.update_global::<Dictating, _>(|dictating, _| dictating.log_a_new_failure()));
+        }
+    });
+    let progressed = model.progressed().clone();
+    let progress = cx.spawn(async move |cx: &mut AsyncApp| {
+        while progressed.recv_async().await.is_ok() {
+            cx.update(|cx| cx.set_global(ModelDownload));
+        }
+    });
     let following_the_choice = crate::settings::observe_in_app(cx, follow_the_choice);
-    let (readiness, following, deleting) = (Readiness::Off, None, None);
-    let dictating = Dictating {
-        readiness,
+    cx.set_global(Dictating {
         model,
         audio,
-        following,
-        deleting,
-        bytes_on_disk,
+        logged: None,
+        _following: [stands, progress],
         _following_the_choice: following_the_choice,
-    };
-    cx.set_global(dictating);
-    cx.set_global(ModelDownload(None));
+    });
+    cx.set_global(ModelDownload);
     follow_the_choice(cx);
+}
+
+impl Dictating {
+    /// Logs why the model couldn't be made ready, once for each time it couldn't.
+    fn log_a_new_failure(&mut self) {
+        let Readiness::Failed(failure) = self.model.readiness() else { return };
+        if self.logged.as_ref().is_some_and(|logged| Arc::ptr_eq(logged, &failure)) {
+            return;
+        }
+        let error = failure.why(HERE);
+        tracing::warn!(name: "dictation.unready", step = failure.step(), error, "Dictation couldn't be made ready");
+        self.logged = Some(failure);
+    }
 }
 
 /// What the app holds of dictation, which [`start`] makes before any window opens, so it's there whenever it's asked
@@ -131,124 +87,22 @@ pub(super) fn dictating(cx: &App) -> &Dictating {
     cx.global::<Dictating>()
 }
 
-pub(super) fn dictating_mut(cx: &mut App) -> &mut Dictating {
-    cx.global_mut::<Dictating>()
-}
-
-/// Turns dictation on or off as the person chose, once that changes, but not while the model is being deleted, which
-/// follows the choice again once it's done.
+/// Turns dictation on or off as the person chose, once that changes. Turning it off ends any recording first.
 pub(super) fn follow_the_choice(cx: &mut App) {
     let on = sound::HEARS && crate::settings::get(cx).dictation == Choice::On;
-    let dictating = dictating(cx);
-    let off = matches!(dictating.readiness, Readiness::Off);
-    if on && off && dictating.deleting.is_none() {
-        prepare(cx);
-    } else if !on && !off {
-        turn_off(cx);
+    let model = dictating(cx).model.clone();
+    if on {
+        return model.turn_on();
     }
+    if !matches!(model.readiness(), Readiness::Off) {
+        dictation_ui::unavailable(cx);
+    }
+    model.turn_off();
 }
 
 /// Tries again after a failure.
 pub(crate) fn retry(cx: &mut App) {
-    if matches!(dictating(cx).readiness, Readiness::Failed(_)) {
-        prepare(cx);
-    }
-}
-
-/// Downloads whatever of the model isn't here, then loads it.
-fn prepare(cx: &mut App) {
-    let model = &dictating(cx).model;
-    if !(model.runs_here)() {
-        return set(Readiness::NeedsNewerMacos, None, cx);
-    }
-    if model.files.is_here(&model.dir) {
-        return load(cx);
-    }
-    let told = match downloading::download(model.files, model.dir.clone(), model.from.clone()) {
-        Ok(told) => told,
-        Err(e) => return set(failed(Failure::Start(e)), None, cx),
-    };
-    let following = cx.spawn(async move |cx: &mut AsyncApp| {
-        while let Ok(said) = told.recv_async().await {
-            cx.update(|cx| downloaded(said, cx));
-        }
-    });
-    set(Readiness::Downloading, Some(following), cx);
-}
-
-/// What the download says. It's only heard while it's followed, so dictation is downloading.
-fn downloaded(said: Downloaded, cx: &mut App) {
-    match said {
-        Downloaded::Progress(progress) => cx.set_global(ModelDownload(Some(progress))),
-        Downloaded::Ended(ended) => {
-            reread_whats_on_disk(cx);
-            match ended {
-                Ok(()) => load(cx),
-                Err(e) => set(failed(Failure::Download(e)), None, cx),
-            }
-        }
-    }
-}
-
-/// Starts the thread that hears what's dictated, which loads the model now, so the first recording doesn't wait.
-fn load(cx: &mut App) {
-    let model = &dictating(cx).model;
-    let (load, dir) = (model.load.clone(), model.files.dir(&model.dir));
-    let dictation = match Dictation::start(move || timed(&load, &dir), KEEP_FOR) {
-        Ok(dictation) => dictation,
-        Err(e) => return set(failed(Failure::Start(e)), None, cx),
-    };
-    let prepared = dictation.prepare();
-    let following = cx.spawn(async move |cx: &mut AsyncApp| {
-        let prepared = prepared.recv_async().await;
-        let stopped = || Err(EngineError("the thread that loads it stopped".to_string()));
-        cx.update(|cx| self::prepared(prepared.unwrap_or_else(|_| stopped()), cx));
-    });
-    set(Readiness::Preparing(Hearing(dictation)), Some(following), cx);
-}
-
-/// The model has loaded, or failed to. It's only heard while it's followed, so dictation is preparing.
-fn prepared(prepared: Result<(), EngineError>, cx: &mut App) {
-    let dictating = dictating_mut(cx);
-    dictating.readiness = match (std::mem::replace(&mut dictating.readiness, Readiness::Off), prepared) {
-        (Readiness::Preparing(hearing), Ok(())) => Readiness::Ready(hearing),
-        (Readiness::Preparing(_), Err(e)) => failed(Failure::Prepare(e)),
-        (readiness, _) => readiness,
-    };
-}
-
-/// Stops a download, keeping what's come, and lets go of the thread that hears what's dictated, and with it the
-/// model. A thread still loading the model finishes first, so turning dictation on again meanwhile loads a second copy
-/// for as long as the first takes, and only for someone who turns it off and on that fast.
-fn turn_off(cx: &mut App) {
-    dictation_ui::unavailable(cx);
-    set(Readiness::Off, None, cx);
-    reread_whats_on_disk(cx);
-}
-
-/// That dictation couldn't be made ready, and why, which the log says.
-fn failed(failure: Failure) -> Readiness {
-    let error = super::words::why(&failure);
-    tracing::warn!(name: "dictation.unready", step = failure.step(), error, "Dictation couldn't be made ready");
-    Readiness::Failed(failure)
-}
-
-/// Changes the readiness, and what follows it: dropping what followed the last one stops a download. How far a
-/// download has got goes with it.
-fn set(readiness: Readiness, following: Option<Task<()>>, cx: &mut App) {
-    let downloading = matches!(readiness, Readiness::Downloading);
-    let dictating = dictating_mut(cx);
-    dictating.readiness = readiness;
-    dictating.following = following;
-    if !downloading && downloading::progress(cx).is_some() {
-        cx.set_global(ModelDownload(None));
-    }
-}
-
-/// Reads again how much of the model is on this Mac, once the app has changed that.
-pub(super) fn reread_whats_on_disk(cx: &mut App) {
-    let dictating = dictating_mut(cx);
-    dictating.bytes_on_disk = models::bytes_on_disk(&dictating.model.dir);
+    dictating(cx).model.retry();
 }
 
 /// Has a view hear whenever how dictation stands changes.
@@ -269,33 +123,33 @@ pub(crate) fn observe_in<V: 'static>(
 }
 
 /// How dictation stands.
-pub(super) fn readiness(cx: &App) -> &Readiness {
-    &dictating(cx).readiness
+pub(super) fn readiness(cx: &App) -> Readiness {
+    dictating(cx).model.readiness()
 }
 
 /// Whether the model is being deleted.
 pub(super) fn deleting(cx: &App) -> bool {
-    dictating(cx).deleting.is_some()
+    dictating(cx).model.is_deleting()
 }
 
 /// How much of the model is on this Mac.
 pub(super) fn bytes_on_disk(cx: &App) -> u64 {
-    dictating(cx).bytes_on_disk
+    dictating(cx).model.bytes_on_disk()
 }
 
 /// How big the model is, whole.
 pub(super) fn model_size_bytes(cx: &App) -> u64 {
-    dictating(cx).model.files.size_bytes()
+    dictating(cx).model.files().size_bytes()
 }
 
 /// Whether this Mac can run the model, so prompts can offer dictation.
 pub(crate) fn runs_here(cx: &App) -> bool {
-    sound::HEARS && (dictating(cx).model.runs_here)()
+    sound::HEARS && dictating(cx).model.runs_here()
 }
 
 /// Whether opted-in fields can be dictated to.
 pub(crate) fn ready(cx: &App) -> bool {
-    matches!(readiness(cx), Readiness::Ready(_))
+    dictating(cx).model.is_ready()
 }
 
 /// How dictation stands, as conversation mode says it on every client, which needs it to hear the person.
@@ -311,10 +165,10 @@ pub(crate) fn for_conversation(cx: &App) -> client_core::conversation::Readiness
             });
             Says::Downloading(done)
         }
-        Readiness::Preparing(_) => Says::Preparing,
-        Readiness::Ready(_) => Says::Ready,
-        Readiness::Failed(failure) => Says::Failed(super::words::why(failure)),
-        Readiness::NeedsNewerMacos => Says::Failed(super::words::needs_newer_macos()),
+        Readiness::Preparing => Says::Preparing,
+        Readiness::Ready => Says::Ready,
+        Readiness::Failed(failure) => Says::Failed(failure.why(HERE)),
+        Readiness::DoesntRunHere => Says::Failed(super::words::needs_newer_macos()),
     }
 }
 
@@ -324,14 +178,15 @@ pub(crate) fn for_conversation(cx: &App) -> client_core::conversation::Readiness
 /// does once the app starts.
 #[cfg(any(test, feature = "testing"))]
 pub fn use_model(
-    model_dir: PathBuf,
-    files: ModelFiles,
+    model_dir: std::path::PathBuf,
+    files: models::ModelFiles,
     from: String,
-    load: impl Fn(&Path) -> Result<dictation::fake::FakeEngine, EngineError> + Send + Sync + 'static,
+    load: impl Fn(&Path) -> Result<dictation::fake::FakeEngine, dictation::EngineError> + Send + Sync + 'static,
     cx: &mut App,
 ) {
-    let load: Load = Arc::new(move |dir| Ok(Box::new(load(dir)?) as Box<dyn Engine>));
-    begin(Model { files, dir: model_dir, from, load, runs_here: || true }, AudioIn::Fed, cx);
+    let load: dictation::Load = Arc::new(move |dir| Ok(Box::new(load(dir)?) as Box<dyn dictation::Engine>));
+    let setup = Setup { files, dir: model_dir, from, load, runs_here: || true };
+    begin(Model::new(setup), AudioIn::Fed, cx);
 }
 
 /// Turns dictation on with `engine` as its model, which has no files, so it's prepared as soon as the thread starts,
@@ -339,8 +194,8 @@ pub fn use_model(
 /// app's, in the test's own data directory.
 #[cfg(any(test, feature = "testing"))]
 pub fn use_engine(engine: dictation::fake::FakeEngine, cx: &mut App) {
-    let files = ModelFiles { repository: "none", revision: "none", files: &[] };
-    let model_dir = dictating(cx).model.dir.clone();
+    let files = models::ModelFiles { repository: "none", revision: "none", files: &[] };
+    let model_dir = dictating(cx).model.dir().to_path_buf();
     use_model(model_dir, files, String::new(), move |_| Ok(engine.clone()), cx);
     crate::settings::change(cx, |settings| settings.dictation = Choice::On);
 }

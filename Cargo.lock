@@ -2824,7 +2824,9 @@ name = "dictation"
 version = "0.1.0"
 dependencies = [
  "block2 0.6.2",
+ "fetching",
  "flume",
+ "logging",
  "mach2",
  "models",
  "objc2 0.6.5",
@@ -2837,6 +2839,8 @@ dependencies = [
  "sound",
  "tempfile",
  "thiserror 2.0.21",
+ "tracing",
+ "waiting",
 ]
 
 [[package]]

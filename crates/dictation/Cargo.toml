@@ -1,6 +1,6 @@
 [package]
 name = "dictation"
-description = "Hearing speech and turning it into text on this device: recordings, cutting them at their pauses, and the engines that hear them. No UI and no async runtime."
+description = "Hearing speech and turning it into text on this device: recordings, cutting them at their pauses, the engines that hear them, and the model's files, downloaded and loaded as it's turned on. No UI and no async runtime."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -13,8 +13,8 @@ testing = []
 
 [dependencies]
 flume.workspace = true
-# Nemotron's files, which say what to download.
-models.workspace = true
+# Nemotron's files, which say what to download, and downloading and deleting them.
+models = { workspace = true, features = ["download"] }
 parking_lot.workspace = true
 # The Fourier transform the model's features are made with.
 realfft.workspace = true
@@ -22,6 +22,8 @@ serde_json.workspace = true
 # The microphone a recording hears, and quieting what's playing while it does.
 sound.workspace = true
 thiserror.workspace = true
+# Logs how the model was made ready, and how long it took to load.
+tracing.workspace = true
 
 # The model, on Core ML.
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
@@ -35,8 +37,11 @@ objc2-foundation = { workspace = true, features = ["NSDictionary", "NSError", "N
 mach2.workspace = true
 
 [dev-dependencies]
+fetching = { workspace = true, features = ["testing"] }
+logging = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 tempfile.workspace = true
+waiting.workspace = true
 
 [lints]
 workspace = true

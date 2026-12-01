@@ -4,7 +4,9 @@
 use gpui_kit::App;
 use gpui_kit::assets::IconName as Lucide;
 
-use super::readiness::{self, Failure, Readiness};
+use dictation::{Failure, Readiness};
+
+use super::readiness::{self, HERE};
 use super::{deleting, downloading};
 use crate::status_box::{Action, StatusBox, Tone};
 
@@ -52,20 +54,20 @@ pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
             let done = done_bytes as f32 / total_bytes.max(1) as f32;
             StatusBox { progress: Some(done), ..box_ }
         }
-        Readiness::Preparing(_) => {
+        Readiness::Preparing => {
             let detail = "The first time, this can take a few minutes.".to_string();
             said(Lucide::LoaderCircle, Tone::Busy, Some("Preparing the model."), detail)
         }
-        Readiness::Ready(_) => {
+        Readiness::Ready => {
             let detail = format!("The model is on this Mac, {} GB.", gigabytes(on_disk_bytes));
             StatusBox { action: Some(delete()), ..said(Lucide::CircleCheck, Tone::Done, Some("Ready."), detail) }
         }
         Readiness::Failed(failure) => {
-            let (lead, detail) = failed(failure);
+            let (lead, detail) = failed(&failure);
             let retry = Action { id: RETRY, label: "Retry", off: false, act: readiness::retry };
             StatusBox { action: Some(retry), ..said(Lucide::TriangleAlert, Tone::Problem, Some(lead), detail) }
         }
-        Readiness::NeedsNewerMacos => {
+        Readiness::DoesntRunHere => {
             said(Lucide::TriangleAlert, Tone::Problem, Some("Dictation can't run on this Mac."), needs_newer_macos())
         }
     })
@@ -78,16 +80,7 @@ fn failed(failure: &Failure) -> (&'static str, String) {
         Failure::Start(_) => "Couldn't start dictation:",
         Failure::Prepare(_) => "Couldn't prepare the model:",
     };
-    (lead, why(failure))
-}
-
-/// Why dictation couldn't be made ready, in a few words.
-pub(super) fn why(failure: &Failure) -> String {
-    match failure {
-        Failure::Download(e) => e.why("this Mac"),
-        Failure::Start(e) => format!("{e}."),
-        Failure::Prepare(e) => format!("{e}."),
-    }
+    (lead, failure.why(HERE))
 }
 
 /// Why dictation can't run on this Mac.
