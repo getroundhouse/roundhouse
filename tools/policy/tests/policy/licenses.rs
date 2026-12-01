@@ -42,6 +42,8 @@ const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 const VENDORED: &[(&str, &str, &str, &[&str])] = &[
     // Catppuccin's icons, manifest and colours, which `tools/file-icons/update.py` writes.
     ("crates/look/file-icons", "LICENSE", "MIT", &["Permission is hereby granted, free of charge"]),
+    // nvim-treesitter's highlight queries for the grammars whose crates ship none, as `queries/`'s files each say.
+    ("crates/look/queries", "LICENSE", "Apache-2.0", APACHE),
     // gpui-kit and the crates under it, which `tools/kit-sync` writes. Each crate's manifest says so too.
     // `crates/component-macros` has a symbolic link to the copy's own `LICENSE-APACHE`, as upstream has it, which
     // the search for licenses skips, as it skips every link.
