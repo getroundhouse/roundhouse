@@ -92,6 +92,14 @@ Find and stopping the agent are for a chat, so they do nothing unless the chat s
 | `Shift-Tab` | Turn plan mode on or off |
 | Escape | Close, keeping what's typed |
 
+## Add project
+
+| Key | Action |
+|---|---|
+| Down, Up | In the search, pick the repository below, and above, in the list. Down picks the first when none is picked |
+| Return | Add the repository picked, or the address typed |
+| Escape | Close |
+
 ## Reviewing
 
 | Key | Action |

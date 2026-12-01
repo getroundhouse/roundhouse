@@ -42,6 +42,28 @@ fn a_repository_picked_is_added_by_its_link_once_and_an_address_typed_by_itself(
     assert!(names.contains(&"elsewhere".to_owned()), "{names:?}");
 }
 
+/// A search typed, then Down and Return, adds what it found, with no pointer.
+#[gpui_kit::test]
+fn down_in_the_search_picks_what_it_found_and_return_adds_it(cx: &mut TestAppContext) {
+    let stack = Stack::new();
+    let github = stack.start_hub_listing_stand_in_github();
+    github.repositories.set("R_notes", "ada/notes");
+    github.repositories.set("R_signals", "ada/signals");
+    let mut ui = Ui::open(cx, &stack);
+    ui.click("add-project");
+    ui.wait("the repositories ada can see", |ui| ui.has("github-repository-R_notes"));
+
+    ui.input("sig");
+    ui.cx.executor().advance_clock(SEARCH_PAUSE);
+    ui.wait("what the search finds", |ui| !ui.has("github-repository-R_notes"));
+    ui.press("down");
+    ui.press("enter");
+    ui.wait("the dialog to close once it's added", |ui| !ui.has_dialog());
+
+    let names: Vec<String> = ui.view().records().repos().iter().map(|repo| repo.name.clone()).collect();
+    assert_eq!(names, ["signals"]);
+}
+
 /// A list longer than the hub's page is read a page at a time, the next once it's scrolled to.
 #[gpui_kit::test]
 fn the_list_reads_the_next_page_as_its_end_is_scrolled_to(cx: &mut TestAppContext) {
