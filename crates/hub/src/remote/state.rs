@@ -1,10 +1,7 @@
-//! Reaching the hub over the network: its certificate, the TCP listener for paired devices, pairing codes, and the
-//! connections each device has open, so revoking one can close them. What a request does with these is in
-//! `hub::devices`.
+//! Pairing codes, and the connections each client the hub admits by its key has open, so revoking one can close them.
+//! What a request does with these is in `hub::devices`.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -12,58 +9,35 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use parking_lot::Mutex;
-use protocol::client::{ApiError, ErrorCode};
+use protocol::client::ApiError;
 use protocol::model::DeviceId;
 use protocol::pairing::Device;
-use protocol::pairing::Fingerprint;
-use protocol::paths::ENV_LISTEN;
 use ring::rand::SecureRandom;
 use tokio::sync::{Mutex as AsyncMutex, Notify, Semaphore, watch};
-use tokio::task::JoinHandle;
-use tracing::info;
 
-use super::certificate::{self, Identity};
 use super::codes::Codes;
 use crate::error::internal;
-use crate::hub::Hub;
 
 /// How long a pairing code works.
 const PAIRING_LIFE: Duration = Duration::from_mins(10);
 
-/// How many connections from the network can be waiting to authenticate at once. A phone authenticates within a
-/// second of connecting, so this leaves room for several at once, and one more is closed straight away.
+/// How many devices can be pairing at once. A phone pairs within a second of connecting, so this leaves room for
+/// several at once, and one more is closed straight away.
 pub(crate) const MAX_UNAUTHENTICATED: usize = 16;
 
-pub(crate) struct RemoteConfig {
-    /// See `HubConfig::network_address`.
-    pub(crate) address: SocketAddr,
-    pub(crate) certificate: PathBuf,
-    pub(crate) certificate_key: PathBuf,
-}
-
 pub(crate) struct Remote {
-    config: RemoteConfig,
     pub(crate) pairing_life: Duration,
-    /// Loaded or made the first time the hub listens, and kept.
-    identity: Mutex<Option<Arc<Identity>>>,
-    /// Held while devices, codes or the listener change, and while a device authenticates, so each sees the
-    /// others' changes whole: a revoke can't miss a connection that's authenticating, and the listener can't stop
-    /// while a device is being saved.
+    /// Held while clients or codes change, and while a client is noted as connected, so each sees the others' changes
+    /// whole: a revoke can't miss a connection that's being noted.
     pub(crate) changing: AsyncMutex<()>,
-    listening: Mutex<Option<Listening>>,
     pub(crate) codes: Mutex<Codes>,
     /// Woken when a device pairs.
     pub(crate) paired: Notify,
-    /// Each device's open connections, and how to close each one.
+    /// Each client's open connections, by its key, and how to close each one.
     connections: Mutex<HashMap<DeviceId, HashMap<u64, Revoke>>>,
     next_connection: AtomicU64,
-    /// A place for each connection from the network that hasn't authenticated yet, up to [`MAX_UNAUTHENTICATED`].
+    /// A place for each device that's pairing, up to [`MAX_UNAUTHENTICATED`].
     pub(crate) unauthenticated: Arc<Semaphore>,
-}
-
-struct Listening {
-    port: u16,
-    accept: JoinHandle<()>,
 }
 
 /// Set when a connection's device is revoked. The connection holds it from when it's accepted, and watches it around
@@ -79,80 +53,16 @@ pub(crate) struct DeviceLink {
 }
 
 impl Remote {
-    pub(crate) fn new(config: RemoteConfig) -> Remote {
+    pub(crate) fn new() -> Remote {
         Remote {
-            config,
             pairing_life: pairing_life(),
-            identity: Mutex::new(None),
             changing: AsyncMutex::new(()),
-            listening: Mutex::new(None),
             codes: Mutex::new(Codes::default()),
             paired: Notify::new(),
             connections: Mutex::new(HashMap::new()),
             next_connection: AtomicU64::new(1),
             unauthenticated: Arc::new(Semaphore::new(MAX_UNAUTHENTICATED)),
         }
-    }
-
-    /// The port it's listening on, while it is.
-    pub(crate) fn port(&self) -> Option<u16> {
-        self.listening.lock().as_ref().map(|listening| listening.port)
-    }
-
-    /// Starts listening, if it isn't, and returns the port. Making the certificate the first time blocks, so it
-    /// runs aside.
-    pub(crate) async fn listen(&self, hub: &Arc<Hub>) -> Result<u16, ApiError> {
-        if let Some(port) = self.port() {
-            return Ok(port);
-        }
-        let identity = self.identity().await?;
-        let address = self.config.address;
-        let listener = tokio::net::TcpListener::bind(address).await.map_err(|e| {
-            let message = format!("couldn't listen for devices at {address}: {e}. {ENV_LISTEN} chooses another port");
-            ApiError::new(ErrorCode::Conflict, message)
-        })?;
-        let port = listener.local_addr().map_err(|e| internal(format!("reading the port listened on: {e}")))?.port();
-        let accept = tokio::spawn(crate::server::accept_devices(hub.clone(), listener, identity.acceptor.clone()));
-        *self.listening.lock() = Some(Listening { port, accept });
-        info!(name: "device.listening", port, "Listening for paired devices");
-        Ok(port)
-    }
-
-    /// Connections already open carry on, but nothing new can connect. Returns once the port is free, so listening
-    /// again straight away can have it.
-    pub(crate) async fn stop_listening(&self) {
-        let listening = self.listening.lock().take();
-        let Some(listening) = listening else { return };
-        listening.accept.abort();
-        // Finishes once the task, and the listener it owns, have been dropped.
-        let _ = listening.accept.await;
-        info!(name: "device.listening_stopped", port = listening.port, "Stopped listening for devices");
-    }
-
-    /// The hosts a pairing link offers, without ports: the one IP the hub listens on, if it was given one, and
-    /// otherwise each of `machine_hosts`.
-    pub(crate) fn hosts(&self, machine_hosts: Vec<String>) -> Vec<String> {
-        match self.config.address.ip() {
-            ip if ip.is_unspecified() => machine_hosts,
-            IpAddr::V4(ip) => vec![ip.to_string()],
-            IpAddr::V6(ip) => vec![format!("[{ip}]")],
-        }
-    }
-
-    pub(crate) async fn fingerprint(&self) -> Result<Fingerprint, ApiError> {
-        Ok(self.identity().await?.fingerprint.clone())
-    }
-
-    async fn identity(&self) -> Result<Arc<Identity>, ApiError> {
-        if let Some(identity) = self.identity.lock().clone() {
-            return Ok(identity);
-        }
-        let (certificate, key) = (self.config.certificate.clone(), self.config.certificate_key.clone());
-        let identity = tokio::task::spawn_blocking(move || certificate::load_or_create(&certificate, &key))
-            .await
-            .map_err(|e| internal(e.to_string()))?
-            .map_err(|e| internal(e.to_string()))?;
-        Ok(self.identity.lock().get_or_insert(Arc::new(identity)).clone())
     }
 
     /// Notes a connection as this device's, so revoking the device sets the connection's `revoke`.

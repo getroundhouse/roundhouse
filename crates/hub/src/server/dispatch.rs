@@ -51,9 +51,6 @@ pub(super) async fn handle(
             hub.device_revoke(id).await?;
             C::Ok
         }
-        R::Pair(_) | R::Authenticate(_) => {
-            return Err(ApiError::new(ErrorCode::InvalidRequest, "already authenticated"));
-        }
         R::HubStatus => C::HubStatus(hub.status()),
         R::HubShutdown => {
             hub.request_stop();

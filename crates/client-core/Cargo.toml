@@ -12,10 +12,6 @@ license.workspace = true
 testing = ["protocol/testing", "dep:terminal-state"]
 
 [dependencies]
-ring.workspace = true
-rustls.workspace = true
-socket2.workspace = true
-webpki.workspace = true
 parking_lot.workspace = true
 protocol.workspace = true
 flume.workspace = true

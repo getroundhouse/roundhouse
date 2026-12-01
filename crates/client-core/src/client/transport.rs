@@ -1,12 +1,12 @@
-//! The byte stream under a connection: a Unix socket, or what another crate supplies, to a hub on this machine, or TLS over TCP to one elsewhere.
+//! The byte stream under a connection: a Unix socket, or what another crate supplies, to a hub on this machine, or what another crate supplies for one elsewhere.
 //! Either way, one thread reads while others write.
 
 use super::stream::Stream;
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpStream};
+use std::net::Shutdown;
 use std::path::Path;
 
-/// What ends a connection that isn't a socket's or TLS's, which another crate supplies when it dials the hub on this
+/// What ends a connection that isn't a socket's, which another crate supplies when it dials the hub on this
 /// machine another way, as `client-dial` does over iroh, since a client everywhere uses this crate and none but those that
 /// dial need what that takes.
 pub trait Ends: Send + Sync {
@@ -61,20 +61,14 @@ pub(super) struct Closer(Socket);
 enum Socket {
     Local(Stream),
     Other(Box<dyn Ends>),
-    Tcp(TcpStream),
 }
 
 impl Closer {
-    pub(super) fn tcp(stream: TcpStream) -> Closer {
-        Closer(Socket::Tcp(stream))
-    }
-
     /// Whether it's the socket of a hub on this machine.
     pub(super) fn is_local(&self) -> bool {
         match &self.0 {
             Socket::Local(_) => true,
             Socket::Other(ends) => ends.on_this_machine(),
-            Socket::Tcp(_) => false,
         }
     }
 
@@ -82,7 +76,7 @@ impl Closer {
     pub(super) fn hub_has_gone(&self, deadline: std::time::Instant) -> bool {
         match &self.0 {
             Socket::Other(ends) => ends.hub_has_gone(deadline),
-            Socket::Local(_) | Socket::Tcp(_) => true,
+            Socket::Local(_) => true,
         }
     }
 
@@ -93,7 +87,6 @@ impl Closer {
                 ends.end();
                 return;
             }
-            Socket::Tcp(stream) => stream.shutdown(Shutdown::Both),
         };
     }
 }

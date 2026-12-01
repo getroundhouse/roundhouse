@@ -361,9 +361,7 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
             })),
             None => Ok(Outcome::Never),
         },
-        R::Pair(_)
-        | R::Authenticate(_)
-        | R::PairingStart
+        R::PairingStart
         | R::PairingWait(_)
         | R::DeviceList
         | R::DeviceRevoke(_)

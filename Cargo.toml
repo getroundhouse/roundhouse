@@ -442,13 +442,10 @@ windows = "0.62.2"
 
 # docs/standards/rust.md says what each of these is for.
 
-# Devices pair directly with a hub over TLS 1.3, using ring as the existing TLS dependencies do.
+# What the tool servers' tests and TLS errors use, which a hub no longer does for devices.
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"] }
-webpki = { package = "rustls-webpki", version = "0.103.17", default-features = false, features = ["std"] }
-# TCP keepalive timings; tokio already uses this crate.
-socket2 = { version = "0.6.5", features = ["all"] }
 # A pairing link can be scanned on a phone as well as pasted on a desktop.
 qrcode = { version = "0.14.1", default-features = false }
 # Refuse control and format characters in device names displayed in terminals.

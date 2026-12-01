@@ -14,7 +14,6 @@ pub fn reason(e: &ClientError) -> String {
     match api.code {
         ErrorCode::Unsupported => "this hub can't do that until it's updated".to_string(),
         ErrorCode::Unauthorized
-        | ErrorCode::LocalOnly
         | ErrorCode::InvalidRequest
         | ErrorCode::VersionMismatch
         | ErrorCode::NeedsForce

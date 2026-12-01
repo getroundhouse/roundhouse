@@ -163,8 +163,8 @@ impl ToolSigningIn {
                 self.under_way.take_if(|under_way| under_way.id == *id);
                 cx.notify();
             }
-            Err(ClientError::Disconnected | ClientError::Io(_) | ClientError::Unreachable { .. }) => {}
-            Err(e @ (ClientError::Api(_) | ClientError::FingerprintMismatch { .. } | ClientError::Unexpected(_))) => {
+            Err(ClientError::Disconnected | ClientError::Io(_)) => {}
+            Err(e @ (ClientError::Api(_) | ClientError::Unexpected(_))) => {
                 self.failed(id, couldnt_finish(&e), cx);
             }
         }

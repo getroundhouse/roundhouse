@@ -97,11 +97,12 @@ fn write_saved_hubs(data_dir: &Path, hubs: &[(&str, &str)]) {
         .enumerate()
         .map(|(ix, (name, host))| {
             let byte = u8::try_from(ix + 1).unwrap_or(1);
-            let fp = protocol::pairing::Fingerprint::of_sha256([byte; 32]);
+            // What a build before kept of a hub it paired with a token: a fingerprint, which nothing reads now but to tell it apart.
+            let fp = format!("{byte:02x}").repeat(21);
             serde_json::json!({
                 "name": name,
                 "hosts": [host],
-                "fingerprint": fp.as_str(),
+                "fingerprint": fp,
                 "device": format!("saved-dev-{}", ix + 1),
             })
         })

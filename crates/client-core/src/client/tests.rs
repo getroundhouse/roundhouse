@@ -120,6 +120,15 @@ impl std::io::Write for Gone {
     }
 }
 
+/// What ends a connection by shutting its stream down.
+struct Shuts(std::net::TcpStream);
+
+impl transport::Ends for Shuts {
+    fn end(&self) {
+        let _ = self.0.shutdown(std::net::Shutdown::Both);
+    }
+}
+
 /// A write fails once the hub has gone, which the reader may not have found yet, as when the hub's machine went away
 /// without a word, so the write ends the connection, as the reader would.
 #[test]
@@ -128,8 +137,8 @@ fn a_write_that_fails_ends_the_connection() {
     let stream = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     // Kept open, so the reader waits on it, and only the write can end the connection.
     let (_hub, _) = listener.accept().unwrap();
-    let reader = Box::new(stream.try_clone().unwrap());
-    let transport = transport::Transport { reader, writer: Box::new(Gone), closer: transport::Closer::tcp(stream) };
+    let reader = stream.try_clone().unwrap();
+    let transport = transport::Transport::new(reader, Gone, Shuts(stream));
     let client = Connection::over(transport).unwrap();
 
     let typed = client.terminal_typed(&"t".into(), Typed::Text { text: "x".into() });
