@@ -11,6 +11,10 @@ pub enum MicrophoneError {
     NotAsked,
     #[error("there's no microphone")]
     Missing,
+    /// The system took the microphone for something else, such as a call, which on an iPhone or an iPad ends what was
+    /// heard with it.
+    #[error("the microphone was taken for something else, such as a call")]
+    Interrupted,
     #[error("the microphone stopped working: {0}")]
     Failed(String),
 }

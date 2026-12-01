@@ -180,8 +180,8 @@ anyhow = "1.0.105"
 async-trait = "0.1.92"
 # Already under ureq. Carries an attachment's bytes as text, the way JSON has to.
 base64 = "0.23.1"
-# Already under objc2's crates. The blocks a Mac calls with whether the app may use the microphone, and with what it
-# allows of notifications.
+# Already under objc2's crates. The blocks a Mac or an iPhone calls with whether the app may use the microphone, and
+# with what it allows of notifications.
 block2 = "0.6.2"
 # Already under the build scripts of several crates. Compiles libvpx, which the `video` crate's build script fetches.
 cc = { version = "1.12.0", features = ["parallel"] }
@@ -309,9 +309,11 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 # From objc2's project, as its other crates are, under Zlib, Apache-2.0 or MIT, as its manifest says.
 # Reads another app's focused field through Accessibility, and puts what's dictated into it.
 objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "AXError", "AXUIElement", "AXValue", "HIServices"] }
-# Asks a Mac whether the app may use the microphone, and has the system ask the person. The gallery writes its clips as
-# videos with it too.
+# Asks a Mac, an iPhone or an iPad whether the app may use the microphone, and has the system ask the person. The
+# gallery writes its clips as videos with it too.
 objc2-av-foundation = { version = "0.3.2", default-features = false, features = ["std", "AVCaptureDevice", "AVMediaFormat", "block2"] }
+# Already under cpal, on iOS. The audio session an iPhone or iPad hears its microphone in, and what interrupts it.
+objc2-avf-audio = { version = "0.3.2", default-features = false, features = ["std"] }
 # Already under cpal. Mutes a Mac's sound output while it's dictated to, if the person has chosen it.
 objc2-core-audio = { version = "0.3.2", default-features = false, features = ["std", "AudioHardware"] }
 # Already under GPUI. Owns the frames of a clip, as the gallery hands them to the video it writes. Runs the tap that
