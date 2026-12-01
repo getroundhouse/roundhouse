@@ -13,7 +13,8 @@ A map for finding your way before reading code: the parts and what connects them
   client-core: each hub's records, open sessions and open terminals, kept in sync
                      │
                      │  client protocol: JSON lines over a Unix socket, a named pipe on
-                     │  Windows, or TLS to a paired hub (a relay for phones, not built)
+                     │  Windows, or TLS to a paired hub. Over iroh alone, with the hub
+                     │  admitting each client by its key (not built)
                      ▼
  HUBS: one client can connect to several
  ┌─────────────────────────────────────┐  ┌────────────────────────────┐

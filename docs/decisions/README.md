@@ -26,6 +26,7 @@ A decision record holds one large, one-off choice among real alternatives, such 
 | [provider-adapters-over-stdio.md](provider-adapters-over-stdio.md) | A provider's adapter is a separate program that the hub runs over stdio |
 | [providers-reach-their-own-machines.md](providers-reach-their-own-machines.md) | The hub runs every provider's adapter itself, and each adapter reaches its machines its own way |
 | [workers-dial-the-hub.md](workers-dial-the-hub.md) | Every worker dials its hub, with a ticket the hub gives it, and no provider sits between them |
+| [clients-dial-the-hub.md](clients-dial-the-hub.md) | Every client dials its hub over iroh, and the hub admits it by its key. Not built |
 | [silence-never-ends-a-worker.md](silence-never-ends-a-worker.md) | A worker the hub can't reach is disconnected until it dials back or is shown to be gone, and silence never ends it. Partly built |
 | [remote-workspace-vm.md](remote-workspace-vm.md) | A remote workspace runs in a VM of its own, not a container. Not built |
 | [base-image-is-an-instance.md](base-image-is-an-instance.md) | A base image is an instance, built through a worker. Not built |
@@ -59,7 +60,6 @@ Each of these is a choice that was written down without an alternative or a reas
 
 - SQLite stores a local hub's data. A hosted hub would use Postgres, and so would a self-hosted one if it grows.
 - The code is one Cargo workspace in one repo.
-- A client reaches a paired hub directly over TLS 1.3, and checks the hub's public key against the fingerprint in the pairing link. No relay and no NAT traversal is built, so the two machines must be able to reach each other, for example over a LAN or a tailnet.
 - NVIDIA's nemotron model, on Core ML, turns speech into text for dictation.
 - Catppuccin's icons are the desktop app's file icons.
 - Signing in with GitHub uses Roundhouse's OAuth App and GitHub's device flow.
