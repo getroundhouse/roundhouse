@@ -24,6 +24,8 @@ impl MobileApp {
     pub(super) fn workspaces_screen(&self, followed: &Followed, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let link = followed.link.read(cx);
         let (name, ready) = (link.paired().hub_name.clone(), link.is_ready());
+        let settings = chrome::icon_button("settings", IconName::Settings, "Settings")
+            .on_click(cx.listener(|app, _, _, cx| app.show_panel(Some(Panel::Settings), cx)));
         let hub = chrome::icon_button("hub", IconName::Server, "Hub")
             .on_click(cx.listener(|app, _, _, cx| app.show_panel(Some(Panel::Hub), cx)));
         let new = chrome::icon_button("new-workspace", IconName::Plus, "New workspace")
@@ -33,7 +35,7 @@ impl MobileApp {
             name.clone().into(),
             Some(chrome::connection(link.state())),
             None,
-            vec![hub, new],
+            vec![settings, hub, new],
             window,
             cx,
         );

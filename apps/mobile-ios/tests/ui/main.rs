@@ -3,6 +3,7 @@
 
 mod catching_up;
 mod chat;
+mod dictation;
 mod flows;
 #[cfg(target_os = "macos")]
 mod gallery;

@@ -26,7 +26,14 @@ const CANCEL: &str = "action-sheet-cancel";
 /// menu, as an iPhone's action sheet does: `asks` over the choices, along the screen's bottom, over what it dims. It
 /// fills what it's put in, as [`crate::sheet`] does, so whatever owns what's open draws it last.
 pub fn action_sheet(asks: impl Into<SharedString>) -> ActionSheet {
-    ActionSheet { asks: asks.into(), says: None, choices: Vec::new(), clear: px(0.), on_cancel: None }
+    ActionSheet {
+        asks: asks.into(),
+        says: None,
+        choices: Vec::new(),
+        clear: px(0.),
+        on_cancel: None,
+        cancel_says: "Cancel".into(),
+    }
 }
 
 /// A handheld's action sheet, which [`action_sheet`] makes.
@@ -38,6 +45,8 @@ pub struct ActionSheet {
     choices: Vec<Choice>,
     clear: Pixels,
     on_cancel: Option<OnClick>,
+    /// What the last choice, which puts it away, says.
+    cancel_says: SharedString,
 }
 
 struct Choice {
@@ -84,6 +93,12 @@ impl ActionSheet {
         self
     }
 
+    /// What Cancel says, when putting it away leaves something as it was asked, such as Wait for Wi-Fi.
+    pub fn cancel_says(mut self, words: impl Into<SharedString>) -> Self {
+        self.cancel_says = words.into();
+        self
+    }
+
     /// What Cancel, or a tap on what it dims, does, which is to put it away without doing anything.
     pub fn on_cancel(mut self, on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_cancel = Some(Rc::new(on_cancel));
@@ -114,7 +129,7 @@ impl RenderOnce for ActionSheet {
         let group = raised(cx).w_full().px(crate::ROWS_INSET).child(asked).children(choices);
         let on_cancel = self.on_cancel;
         let cancel = list_row(CANCEL, RowSize::Large)
-            .child(div().flex_1().text_center().emphasis().child("Cancel"))
+            .child(div().flex_1().text_center().emphasis().child(self.cancel_says))
             .when_some(on_cancel.clone(), |row, on_cancel| {
                 row.on_click(move |event, window, cx| on_cancel(event, window, cx))
             });

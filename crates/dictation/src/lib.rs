@@ -18,6 +18,8 @@
 
 mod audio_in;
 mod dictation;
+#[cfg(any(test, feature = "testing"))]
+pub mod empty_model;
 mod engine;
 #[cfg(any(test, feature = "testing"))]
 pub mod fake;

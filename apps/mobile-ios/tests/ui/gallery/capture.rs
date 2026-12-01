@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use client_core::{ClientError, Connection, RemoteHub, fake_hub, stand_in_hub};
+use dictation::empty_model;
+use dictation::fake::FakeEngine;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
     AnyWindowHandle, Bounds, Edges, ElementId, Entity, GestureTuning, HeadlessAppContext, InputEvent as _, Pixels,
@@ -17,12 +19,13 @@ use gpui_kit::{
 };
 use image::RgbaImage;
 use mobile::{MemoryVault, MobileApp, Vault as _};
+use models::ModelFile;
 use protocol::client::{ApiError, CLIENT_PROTOCOL_VERSION, HubRefusing};
 use protocol::pairing::Fingerprint;
 use protocol::versions::Versions;
 use spec_screens::Picture;
 
-use super::screens::{Device, Hub, Screen, Step};
+use super::screens::{Device, Hub, Model, Screen, Step};
 
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -53,9 +56,11 @@ struct Phone {
     links: flume::Sender<String>,
     /// Whether the hub can still be reached, for a screen that loses it.
     reachable: Arc<AtomicBool>,
+    /// The network the phone is on, which is Wi-Fi until a screen says it's mobile data.
+    network: mobile::Told,
     _serving: Option<fake_hub::Serving>,
     /// The screen's own directory, for its hub's socket, which goes with it.
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 impl Phone {
@@ -119,7 +124,8 @@ impl Phone {
         let connect = connecting_to(socket, reachable.clone(), fails);
         let (handle, app) =
             cx.update(|cx| mobile::open_window_connecting(vault, opened, connect, options, cx)).unwrap();
-        let mut phone = Phone { cx, handle, app, links, reachable, _serving: serving, _dir: dir };
+        let network = mobile::Told::on_wifi();
+        let mut phone = Phone { cx, handle, app, links, reachable, network, _serving: serving, dir };
         if let Hub::Holds(_) = hub {
             phone.until("the app to connect", |phone| phone.cx.update(|cx| phone.app.read(cx).is_connected(cx)));
         }
@@ -163,6 +169,11 @@ impl Phone {
             }
             Step::TapStarting(part) => self.tap_starting(part),
             Step::Choose(label) => self.choose(label),
+            Step::Model(model) => self.give_dictation(model),
+            Step::OnMobileData => self.network.set_on_mobile_data(true),
+            Step::UntilReady => self.until("dictation to be ready", |phone| {
+                phone.cx.update(|cx| matches!(mobile::readiness(cx), dictation::Readiness::Ready))
+            }),
             Step::LoseTheHub => {
                 self.reachable.store(false, Ordering::Relaxed);
                 let app = self.app.clone();
@@ -172,6 +183,23 @@ impl Phone {
                 });
             }
         }
+    }
+
+    /// Gives dictation a made-up model as big as the real one, with as much of it on the phone as `model` says, or one
+    /// the phone can't run. What isn't here can't be downloaded, since there's nowhere to download it from.
+    fn give_dictation(&mut self, model: &Model) {
+        let models = self.dir.path().join("models");
+        let (here, runs_here): (&[ModelFile], fn() -> bool) = match model {
+            Model::Here => (empty_model::MODEL.files, || true),
+            Model::Half => (&[empty_model::HALF], || true),
+            Model::NoneOfIt => (&[], || true),
+            Model::CantRun => (&[], || false),
+        };
+        empty_model::put(&models, here).unwrap();
+        let load: dictation::Load = Arc::new(|_| Ok(Box::new(FakeEngine::new(&[])) as Box<dyn dictation::Engine>));
+        let setup = dictation::Setup { files: empty_model::MODEL, dir: models, from: String::new(), load, runs_here };
+        let network = Arc::new(self.network.clone());
+        self.cx.update(|cx| mobile::use_model(setup, network, cx));
     }
 
     /// Holds a finger on `id` until its menu opens, then lets go.
