@@ -9,6 +9,8 @@ pub enum DialError {
     NotAKey { path: PathBuf },
     #[error("binding the endpoint: {0}")]
     Bind(String),
+    #[error("that isn't a client's secret key")]
+    NotAClientKey,
     #[error("the ticket names no hub iroh can read: {0}")]
     Ticket(String),
     #[error("dialing the hub: {0}")]
@@ -19,6 +21,8 @@ pub enum DialError {
     Refused(String),
     #[error("reading or writing {path}: {why}")]
     AddressFile { path: PathBuf, why: String },
+    #[error("the list of clients at {path}: {why}")]
+    ClientList { path: PathBuf, why: String },
     #[error("the address file names the endpoint {named}, which isn't the hub the ticket names")]
     OtherHub { named: String },
 }

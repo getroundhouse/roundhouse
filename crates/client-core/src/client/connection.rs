@@ -185,8 +185,8 @@ pub struct Connection {
 
 impl Connection {
     /// A connection that hasn't said hello, which a hub only answers a little on. See [`HubAdmin`](super::HubAdmin).
-    pub(super) fn open(socket: &Path) -> Result<Connection> {
-        Self::from_transport(Transport::local(socket)?)
+    pub fn open(socket: &Path) -> Result<Connection> {
+        Self::over(Transport::local(socket)?)
     }
 
     /// Whether its hub is on this machine, which a client reaches by its socket, rather than over the network.
@@ -194,7 +194,8 @@ impl Connection {
         self.closer.is_local()
     }
 
-    pub(super) fn from_transport(transport: Transport) -> Result<Connection> {
+    /// A connection on `transport`, which hasn't said hello.
+    pub fn over(transport: Transport) -> Result<Connection> {
         let Transport { reader, writer, closer } = transport;
         let closer = Arc::new(closer);
         let inner = Arc::new(Inner {

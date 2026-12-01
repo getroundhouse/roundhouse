@@ -1,6 +1,6 @@
 # Every client dials its hub over iroh, and the hub admits it by its key
 
-**Status:** Decided, and not built.
+**Status:** Decided, and built in part: the hub admits a client on its machine by its key on its loopback endpoint, beside its socket. No app dials it yet, and a paired device still uses TLS with a token.
 **First recorded:** 2026-11-30.
 
 A client reaches a hub only over iroh, on the hub's machine or anywhere else, as a worker does. The desktop app, the CLI and the iPhone app each have a key of their own. iroh's handshake makes both ends prove their key, so the hub knows which client dialed it before any stream opens. The hub admits a client whose key is on its list of clients, and refuses any other in the handshake. A key reaches the list in one of two ways:

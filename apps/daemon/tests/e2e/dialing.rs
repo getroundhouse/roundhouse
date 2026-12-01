@@ -83,7 +83,7 @@ impl NextHub {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let key_file = data_dir.join(protocol::paths::LOOPBACK_WORKER_ENDPOINT_FILE);
         let (hub, connection, mut send, mut recv) = runtime.block_on(async {
-            let hub = HubEndpoint::bind(&key_file, Relays::None, LOOPBACK_PORTS).await.unwrap();
+            let hub = HubEndpoint::bind(&key_file, Relays::None, LOOPBACK_PORTS, None).await.unwrap();
             let (connection, send, recv, _, _) = tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap();
             (hub, connection, send, recv)
         });
@@ -136,7 +136,8 @@ fn a_worker_given_a_ticket_dials_its_hub_and_dials_again_once_the_connection_dro
     let dir = tempfile::tempdir().unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async {
-        let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS).await.unwrap();
+        let hub =
+            HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
         let secret = TicketSecret::from("the-secret".to_string());
         let ticket = WorkerTicket::from(&Ticket { hub: hub.address().await, secret: secret.clone() });
         let mut worker = start_worker(dir.path(), &ticket);
@@ -171,7 +172,8 @@ fn a_worker_started_detached_returns_at_once_and_dials_from_its_port() {
     let dir = tempfile::tempdir().unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async {
-        let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS).await.unwrap();
+        let hub =
+            HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
         let ticket = WorkerTicket::from(&Ticket {
             hub: hub.address().await,
             secret: TicketSecret::from("the-secret".to_string()),
@@ -236,8 +238,9 @@ fn detached_worker(dir: &Path, port: u16, ticket_arg: &str) -> tokio::process::C
 fn end_worker_ends_the_worker_serving_its_state_directory() {
     let dir = tempfile::tempdir().unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let hub =
-        runtime.block_on(HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS)).unwrap();
+    let hub = runtime
+        .block_on(HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None))
+        .unwrap();
     let secret = TicketSecret::from("the-secret".to_string());
     let ticket = WorkerTicket::from(&Ticket { hub: runtime.block_on(hub.address()), secret });
     let mut worker = start_worker(dir.path(), &ticket);
