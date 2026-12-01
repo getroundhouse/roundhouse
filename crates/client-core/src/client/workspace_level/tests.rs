@@ -1,5 +1,4 @@
-//! What follows the workspaces a client keeps handles on, driven directly, against a stand-in hub on a Unix socket, for
-//! what depends on what a thread has already taken off its channel.
+//! Driven directly, for what depends on what a thread has already taken off its channel.
 #![cfg(unix)]
 
 use parking_lot::Mutex;
@@ -15,8 +14,8 @@ use crate::client::{Connection, SubscriptionItem};
 use crate::records::HubRecords;
 use crate::stand_in_hub::{self, Does, refusing_every_start, starts};
 
-/// A client of a stand-in hub on `socket` that answers each request as `answers` says, with the source of what follows
-/// its workspaces, the copy of the hub's records it writes into, which no thread follows, and the requests heard.
+/// Returns the source of what follows its workspaces, the copy of the hub's records it writes into, which no thread
+/// follows, and the requests heard.
 fn source_of(
     socket: &std::path::Path,
     answers: impl Fn(&ClientRequest) -> ReplyOutcome + Send + 'static,
@@ -28,8 +27,6 @@ fn source_of(
     (client, source, records, heard)
 }
 
-/// A start the hub refused isn't asked for again each time another handle comes or goes on a workspace already
-/// followed, only once the workspaces followed change.
 #[test]
 fn a_refused_workspace_is_asked_for_again_only_once_the_workspaces_followed_change() {
     let dir = tempfile::tempdir().unwrap();
@@ -51,9 +48,6 @@ fn a_refused_workspace_is_asked_for_again_only_once_the_workspaces_followed_chan
     assert_eq!(starts(&heard), [2], "both, once the workspaces followed changed");
 }
 
-/// What a workspace's level sends goes into the copy of the hub's records, whose readers are told, but for what was
-/// already on its way as the last handle on it went, such as its list after falling behind, which is dropped, so
-/// nothing brings back what letting go of it let go of.
 #[test]
 fn what_s_sent_of_a_workspace_no_longer_followed_is_dropped() {
     let dir = tempfile::tempdir().unwrap();

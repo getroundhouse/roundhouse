@@ -1,6 +1,3 @@
-//! That a window keeps its place and what's selected through a new size it asked for, and goes to the bottom with
-//! nothing selected after one another device gave the terminal.
-
 use protocol::terminal::{PictureSending, TerminalPicture, TerminalSize, Typed};
 use terminal_state::Mirror;
 
@@ -49,7 +46,6 @@ fn scrolled_and_selected() -> (Mirror, PictureSending, Window) {
     (worker, sending, window)
 }
 
-/// What the worker does with a fit, as `TerminalFit` says.
 fn fit(worker: &mut Mirror, ask: &Ask) -> Replied {
     let Ask::Fit { size, numbering, keep } = ask else { panic!("asked for {ask:?}") };
     let tracked = worker.track(*numbering, keep).unwrap();
@@ -112,8 +108,7 @@ fn the_same_size_again_asks_for_nothing() {
     assert!(window.fit(SIZE).is_empty());
 }
 
-/// A worker refuses more, which would leave the terminal at the size it had. The view shows it with the rest of its
-/// room empty.
+/// A worker refuses more, which would leave the terminal at the size it had.
 #[test]
 fn a_view_with_room_for_more_than_a_terminal_has_asks_for_the_most() {
     let mut worker = worker(SIZE, lines().as_bytes());
@@ -129,7 +124,6 @@ fn a_view_with_room_for_more_than_a_terminal_has_asks_for_the_most() {
     assert_eq!(tall, [TerminalSize { cols: 20, rows: TerminalSize::MOST.rows }]);
 }
 
-/// The sizes a window asked for as it took `frames`.
 fn fits_asked(window: &mut Window, frames: Vec<TerminalPicture>) -> Vec<(u16, u16)> {
     let asks: Vec<Ask> = frames.into_iter().flat_map(|frame| window.take(frame).unwrap()).collect();
     asks.iter()
@@ -137,9 +131,6 @@ fn fits_asked(window: &mut Window, frames: Vec<TerminalPicture>) -> Vec<(u16, u1
         .collect()
 }
 
-/// A view that watches again on the same connection, after falling behind, keeps a size another device gave the
-/// terminal meanwhile, as it would had it kept up, so two devices don't take the size from each other each time either
-/// falls behind. On a new connection, it takes the terminal back to its own size.
 #[test]
 fn only_a_fresh_picture_on_a_new_connection_asks_for_the_views_room() {
     let mut worker = worker(SIZE, lines().as_bytes());
@@ -170,7 +161,6 @@ fn typing_takes_the_window_to_the_bottom_and_clears_what_was_selected() {
     assert_eq!(window.selected(), None);
 }
 
-/// A pager's screen has no history, so the wheel is sent, for the worker to turn into the arrow keys.
 #[test]
 fn the_wheel_on_a_programs_screen_is_sent_to_it() {
     let mut worker = worker(SIZE, b"$ less\r\n\x1b[?1049h\x1b[?1007h\x1b[Hpage");
@@ -179,8 +169,6 @@ fn the_wheel_on_a_programs_screen_is_sent_to_it() {
     assert_eq!(window.wheel(-3), [Ask::Typed(Typed::Wheel { lines: -3 })]);
 }
 
-/// Rather than leaving the terminal at the size between, and a reply to the fit before says nothing of where the view
-/// goes.
 #[test]
 fn room_that_goes_back_before_the_new_size_has_come_asks_for_its_size_again() {
     let (mut worker, _sending, mut window) = scrolled_and_selected();
@@ -196,8 +184,7 @@ fn room_that_goes_back_before_the_new_size_has_come_asks_for_its_size_again() {
     assert_eq!(text(&mut window)[0], "line 30", "the view stays until the fit it's waiting for comes");
 }
 
-/// As after the hub restarts: the window watches again, and is sent a picture from nothing in the same numbering, so
-/// the rows it held could have changed, but a place by number holds.
+/// As after the hub restarts, so the rows it held could have changed.
 #[test]
 fn a_picture_from_nothing_in_the_same_numbering_keeps_the_place_and_what_was_selected() {
     let (mut worker, _sending, mut window) = scrolled_and_selected();
@@ -210,7 +197,6 @@ fn a_picture_from_nothing_in_the_same_numbering_keeps_the_place_and_what_was_sel
     assert_eq!(selected_text(&window, &mut worker), "line 31");
 }
 
-/// It can't say where the view goes until then, so it shows what it had.
 #[test]
 fn a_picture_at_the_new_size_before_the_fits_reply_waits_for_it() {
     let (mut worker, mut sending, mut window) = scrolled_and_selected();
@@ -228,7 +214,6 @@ fn a_picture_at_the_new_size_before_the_fits_reply_waits_for_it() {
     assert_eq!(text(&mut window)[0], "line 30");
 }
 
-/// What's typed meanwhile takes the view to the bottom and clears the selection, which the fit's reply doesn't undo.
 #[test]
 fn typing_while_a_fit_is_on_its_way_isnt_undone_by_its_reply() {
     let (mut worker, mut sending, mut window) = scrolled_and_selected();

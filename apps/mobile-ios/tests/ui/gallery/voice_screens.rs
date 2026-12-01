@@ -1,6 +1,3 @@
-//! The screens of what the phone holds for dictation: Settings' Voice section, and the composer's microphone, its
-//! sheet and dictating, each drawn with a made-up model and a stand-in for it.
-
 #![cfg(test)]
 
 use super::screens::{Hub, Model, SPEC, Screen, Step};
@@ -174,7 +171,5 @@ pub(super) const VOICE: &[Screen] = &[
 
 /// Opens Dictation's choices in Settings.
 const TURN_ON: Step = Step::Tap(mobile::DICTATION);
-/// The composer's microphone.
 const MICROPHONE: Step = Step::Tap(mobile::MICROPHONE);
-/// The sheet the microphone opens until dictation is ready.
 const SHEET: &str = "dictation-sheet";

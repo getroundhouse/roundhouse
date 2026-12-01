@@ -7,7 +7,6 @@ use protocol::model::LoginDescription;
 use super::*;
 use crate::stand_in_hub::{self, Does};
 
-/// A kind of agent as a hub describes it.
 fn described(kind: AgentKind) -> AgentDescription {
     AgentDescription {
         kind,
@@ -17,7 +16,6 @@ fn described(kind: AgentKind) -> AgentDescription {
     }
 }
 
-/// What a client holds of the agents of a hub that answers asking for them with `answer`.
 fn read_from(answer: ReplyOutcome) -> Result<Agents> {
     let dir = tempfile::tempdir().unwrap();
     let mut answer = Some(answer);

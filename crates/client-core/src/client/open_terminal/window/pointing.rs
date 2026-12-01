@@ -1,13 +1,10 @@
-//! Selecting with the pointer in a window, by the cell under it.
-
 use protocol::terminal::{Numbering, RowNumber, TerminalPoint, TerminalRange};
 
 use super::selecting::{Pointer, SelectBy};
 use super::viewing::{Ask, Window};
 
 impl Window {
-    /// The cell under the pointer, by number, or the nearest one to it while it's past an edge, and how far across its
-    /// cell it is, in thousandths, as Ghostty measures it.
+    /// The nearest cell while the pointer is past an edge, and how far across its cell it is, in thousandths.
     fn under(&self, at: Pointer) -> Option<(TerminalPoint, u32)> {
         if self.waiting() {
             return None;
@@ -47,7 +44,6 @@ impl Window {
         self.selecting.release();
     }
 
-    /// Selects everything, from the oldest row the terminal keeps to the end of the screen.
     pub(in crate::client::open_terminal) fn select_all(&mut self) {
         if self.waiting() {
             return;
@@ -59,14 +55,12 @@ impl Window {
         self.changed = true;
     }
 
-    /// Whether what's selected is still to be settled, by a word's or a line's ends or a fit's reply on their way, so
-    /// a copy asked now waits for them, as a person who double-clicks and copies at once means the word.
+    /// A copy asked while this is true waits, since a person who double-clicks and copies at once means the word.
     pub(in crate::client::open_terminal) fn selection_coming(&self) -> bool {
         self.waiting() || self.selecting.coming()
     }
 
-    /// What's selected, by number, with the numbering it's in, for its text to be copied.
-    /// None while the view waits for a fit's reply, since its ends are in the numbering before.
+    /// `None` while the view waits for a fit's reply, since its ends are in the numbering before.
     pub(in crate::client::open_terminal) fn selected(&self) -> Option<(Numbering, TerminalRange)> {
         if self.waiting() {
             return None;

@@ -1,5 +1,3 @@
-//! What the bar shows, on the device that has the conversation and on another.
-
 use protocol::capability::output::{CoverLine, CoverWait};
 use protocol::fixtures::session;
 use protocol::model::{ClientDevice, DeviceId, Interaction, ReplyPlace, Session, SessionStatus, SpokenThrough};
@@ -28,7 +26,6 @@ fn covered(line: &str) -> Tail {
     Tail { covering: Some(Box::new(Covering { run: None, line })), ..Tail::default() }
 }
 
-/// What `bar` shows once it has seen `session`, as a chat's record comes in before it's drawn.
 fn shows(bar: &mut Bar, session: &Session, tail: &Tail, this: Option<&DeviceId>, now: &HereNow) -> Shows {
     bar.saw(session, this);
     bar.shows(session, tail, this, now)
@@ -38,7 +35,7 @@ fn here(stage: Stage) -> Shows {
     Shows::Here { stage, needs: Needs::READY }
 }
 
-/// On the device that has it, hearing comes first, then the voice, then the agent at work with its line.
+/// Hearing comes first, then the voice, then the agent at work.
 #[test]
 fn here_the_bar_says_what_the_conversation_is_at() {
     let mut bar = Bar::default();
@@ -67,8 +64,6 @@ fn here_the_bar_says_what_the_conversation_is_at() {
     );
 }
 
-/// Another device says where the conversation is, with what it's at there when the chat says, and the device it
-/// left says where it went, until the mode ends.
 #[test]
 fn elsewhere_the_bar_says_where_the_conversation_is_or_went() {
     let mut bar = Bar::default();
@@ -100,7 +95,6 @@ fn elsewhere_the_bar_says_where_the_conversation_is_or_went() {
     );
 }
 
-/// The words every client says the bar with, and where it says them its own way.
 #[test]
 fn the_bar_says_where_the_conversation_stands_in_the_same_words_everywhere() {
     let says = |shows: Shows| (shows.says(), shows.on());
@@ -129,8 +123,7 @@ fn the_bar_says_where_the_conversation_stands_in_the_same_words_everywhere() {
     assert_eq!(says(Shows::Composer), (None, None));
 }
 
-/// While the conversation is here and dictation or speech isn't ready, the bar says what's missing: what failed, then
-/// what isn't on, then what's getting ready.
+/// What failed comes first, then what isn't on, then what's getting ready.
 #[test]
 fn the_bar_says_what_the_conversation_still_needs() {
     let says = |dictation, speech| Needs { dictation, speech }.says();
@@ -154,7 +147,6 @@ fn the_bar_says_what_the_conversation_still_needs() {
     assert_eq!(failed_first, some("Couldn't get speech ready: Hugging Face answered 404."), "what failed first");
 }
 
-/// The card that sets up the mode lists how each stands, and its button names what it turns on.
 #[test]
 fn the_card_says_how_each_stands_and_what_turning_on_turns_on() {
     let turn_on = |dictation, speech| Needs { dictation, speech }.turn_on();

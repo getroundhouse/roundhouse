@@ -1,8 +1,5 @@
-//! Where a pull request stands, as the bar says it, so a chat's line for a wait on one says it in the same words.
-
 use protocol::model::{CheckCounts, QueueState, Standing};
 
-/// What the bar says. `base` is the branch it merges into, if the hub says.
 pub fn title(standing: Standing, base: Option<&str>) -> String {
     match standing {
         Standing::NoPullRequest => "No pull request".to_string(),
@@ -28,7 +25,6 @@ pub fn title(standing: Standing, base: Option<&str>) -> String {
     }
 }
 
-/// What the bar says of one in the merge queue at `queue`, which a chip's card says too.
 pub fn queued(queue: QueueState) -> &'static str {
     match queue {
         QueueState::AwaitingChecks => "Running checks in the queue",
@@ -38,7 +34,7 @@ pub fn queued(queue: QueueState) -> &'static str {
     }
 }
 
-/// Only how many failed, which is what there is to do, so it fits beside the action.
+/// Only how many failed, so it fits beside the action.
 fn failed(checks: CheckCounts) -> String {
     format!("{} failed", count(checks.failed, "check"))
 }

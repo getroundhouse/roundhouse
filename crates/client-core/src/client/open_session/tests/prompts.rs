@@ -1,6 +1,3 @@
-//! Following a session on a hub that answers the list of its prompts as a test says, for what a real hub can't be made
-//! to do on cue.
-
 use crate::Hub;
 use std::collections::VecDeque;
 use std::path::Path;
@@ -17,11 +14,9 @@ use super::{
 use crate::stand_in_hub::refusing_every_start;
 use crate::{ClientError, Connection};
 
-/// A session the hub has deleted, so it refuses to follow it.
 const GONE: &str = "gone";
 
-/// A hub that answers each ask for the list of prompts with the next of `lists`, following [`GONE`] with `NotFound`,
-/// and anything else as [`answered_simply`], on each connection it's given. It reports every request it's sent.
+/// Answers each ask for the list of prompts with the next of `lists`, and following [`GONE`] with `NotFound`.
 fn start_hub(socket: &Path, lists: Vec<ReplyOutcome>) -> flume::Receiver<ClientRequest> {
     let lists = Mutex::new(VecDeque::from(lists));
     start_hub_answering(socket, move |request| {
@@ -37,7 +32,6 @@ fn start_hub(socket: &Path, lists: Vec<ReplyOutcome>) -> flume::Receiver<ClientR
     })
 }
 
-/// Whether `request` starts following the session `id`.
 fn follows(request: &ClientRequest, id: &str) -> bool {
     let ClientRequest::Subscribe(subscribe) = request else { return false };
     let follows = |start: &subscriptions::Subscription| matches!(&start.follow, subscriptions::Follow::Session { id: followed, .. } if followed.as_str() == id);
@@ -114,7 +108,6 @@ fn a_hub_that_fails_to_list_prompts_goes_on_being_followed_and_is_asked_again_on
     assert_eq!(lists_asked(&requests), 2, "once on each connection: {requests:?}");
 }
 
-/// Such as one another client deleted while this one was reconnecting.
 #[test]
 fn a_session_thats_been_deleted_is_let_go_of_rather_than_reported() {
     let dir = tempfile::tempdir().unwrap();

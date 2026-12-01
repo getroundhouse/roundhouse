@@ -1,6 +1,3 @@
-//! Reading what the hub sends on a connection, on the connection's own thread: each reply goes to whoever is waiting
-//! for it, each subscription's items to its channel, and once the connection ends, everyone waiting hears so.
-
 use std::io::{BufRead, BufReader};
 use std::sync::Arc;
 
@@ -10,7 +7,6 @@ use protocol::frame;
 use super::connection::{ClientError, Inner, SubscriptionItem};
 use super::subscribing::fell_behind;
 
-/// Reads `stream`, the connection's, until it ends, then ends the connection.
 pub(super) fn read_frames(inner: &Arc<Inner>, stream: impl std::io::Read) {
     let mut reader = BufReader::new(stream);
     let mut line = Vec::new();
@@ -85,7 +81,6 @@ fn deliver(inner: &Inner, subscription_id: u64, item: SubscriptionItem) {
         let Some((channel, sender)) = channels.sender(subscription_id) else { return };
         matches!(sender.try_send(item), Err(flume::TrySendError::Full(_))).then_some(channel)
     };
-    // Its reader has fallen behind.
     if let Some(channel) = full {
         fell_behind(inner, channel);
     }

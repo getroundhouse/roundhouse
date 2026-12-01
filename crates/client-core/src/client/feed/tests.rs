@@ -1,4 +1,3 @@
-// Against a stand-in hub on a Unix socket.
 #![cfg(unix)]
 
 use std::path::Path;
@@ -20,8 +19,8 @@ fn claude() -> AgentDescription {
     protocol::fixtures::claude()
 }
 
-/// Connects to a stand-in hub on `socket` with one workspace, listed at revision 1, which answers asking for its
-/// agents with `agents`, and each request `answers` has an answer for with that.
+/// One workspace, listed at revision 1. Asked for its agents, it answers with `agents`, and any other request `answers`
+/// has an answer for, with that.
 fn stand_in(
     socket: &Path,
     agents: ReplyOutcome,
@@ -45,7 +44,6 @@ fn stand_in(
     })
 }
 
-/// Follows a stand-in hub on `socket`, as [`stand_in`] says, and waits until the copy has caught up.
 fn following_on(
     socket: &Path,
     agents: ReplyOutcome,
@@ -57,7 +55,6 @@ fn following_on(
     (client, feed)
 }
 
-/// The same, answering nothing else.
 fn following(dir: &Path, agents: ReplyOutcome) -> RecordsFeed {
     following_on(&dir.join("hub.sock"), agents, |_| None).1
 }
@@ -66,7 +63,6 @@ fn no_agents() -> ReplyOutcome {
     ReplyOutcome::Response(ClientResponse::Agents(admin::Agents { agents: Vec::new() }))
 }
 
-/// The workspace the stand-in lists, renamed since.
 fn renamed() -> Workspace {
     Workspace { title: Some(Title::typed("Renamed").unwrap()), rev: Rev::new(2), ..protocol::fixtures::workspace("w") }
 }

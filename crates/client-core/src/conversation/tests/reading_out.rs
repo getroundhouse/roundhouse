@@ -1,6 +1,3 @@
-//! The thread that reads out, against a hub stood in for: what came before its tail isn't read, what comes after is,
-//! and the hub is told of each reply in order.
-
 use std::time::Duration;
 
 use protocol::client::subscriptions::{Follow, Subscribed};
@@ -17,7 +14,6 @@ use protocol::event::TurnOutcome;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// A voice that tells the test what it's given, and says what the test has it say.
 struct FakeVoice {
     given: flume::Sender<ToVoice>,
     says: flume::Receiver<FromVoice>,
@@ -43,7 +39,6 @@ fn said(seq: u64, message: &str, words: &str) -> SessionEvent {
     said_in_block(seq, message, None, words)
 }
 
-/// The agent's message `message` recording `words` as its block `first_index`, in the mode.
 fn said_in_block(seq: u64, message: &str, first_index: Option<u32>, words: &str) -> SessionEvent {
     let blocks = vec![ContentBlock::Text { text: words.into(), images: Vec::new() }];
     let body =
@@ -57,29 +52,23 @@ fn streaming(message: &str, words: &str) -> Tail {
     Tail { messages: vec![message], ..Tail::default() }
 }
 
-/// What the hub is told of how far a reply has got and how it ended, as the stand-in says it was asked.
 #[derive(Debug, PartialEq, Eq)]
 enum Told {
     Speaking(SpokenThrough),
     Heard(String, Ending),
-    /// Asked to turn the mode off.
     End,
 }
 
-/// The subscription ID `request` starts following a session under, if it does.
 fn session_start(request: &ClientRequest) -> Option<u64> {
     let ClientRequest::Subscribe(subscribe) = request else { return None };
     let start = subscribe.start.iter().find(|start| matches!(start.follow, Follow::Session { .. }))?;
     Some(start.subscription_id)
 }
 
-/// That every start was made.
 fn started() -> Box<ReplyOutcome> {
     Box::new(ReplyOutcome::Response(ClientResponse::Subscribed(Subscribed::default())))
 }
 
-/// A hub whose chat had `m0` begun before the subscription, `m1` streaming when its tail came, and after it the rest
-/// of `m0`, `m1` recorded and `m2` said, then the turn's end.
 fn hub(socket: &std::path::Path) -> (crate::Connection, flume::Receiver<Told>) {
     let (tell, told) = flume::unbounded();
     let client = stand_in_hub::connect(socket, move |request| {
@@ -106,7 +95,7 @@ fn hub(socket: &std::path::Path) -> (crate::Connection, flume::Receiver<Told>) {
         {
             Told::Heard(message.to_string(), ending)
         } else if let ClientRequest::SessionConversationEnd(_) = request {
-            // Refused, as the test needs only to know it was asked, after what came before it.
+            // Refused, since the test needs only to know it was asked.
             let _ = tell.send(Told::End);
             return Does::Answers(Box::new(ReplyOutcome::Error(ApiError::new(ErrorCode::Unsupported, "a stand-in"))));
         } else {
@@ -118,8 +107,6 @@ fn hub(socket: &std::path::Path) -> (crate::Connection, flume::Receiver<Told>) {
     (client, told)
 }
 
-/// Reading out the hub's chat, on a hub caught up on `client`, with a voice the test is given what's given to, and has
-/// say what it says, with the hub.
 fn reading_out(
     client: &crate::Connection,
 ) -> (Hub, ReadingOut, flume::Receiver<ToVoice>, flume::Sender<FromVoice>, flume::Receiver<()>) {
@@ -132,9 +119,6 @@ fn reading_out(
     (hub, reading, voice_was_given, say, changed)
 }
 
-/// What was recorded before the tail came, with what comes after of that reply, and what was under way in the tail,
-/// isn't read, and nothing is said of it. What comes after is, and the hub is told how far it got and how each ended,
-/// in order.
 #[test]
 fn only_what_comes_after_the_tail_is_read_and_the_hub_is_told_in_order() {
     let dir = tempfile::tempdir().unwrap();
@@ -158,8 +142,6 @@ fn only_what_comes_after_the_tail_is_read_and_the_hub_is_told_in_order() {
     assert!(told.recv_timeout(Duration::from_millis(100)).is_err(), "nothing of m0, said before: {told:?}");
 }
 
-/// Leaving stops the voice, tells the hub how the reply being read ended, where the voice says it stopped, and only
-/// then turns the mode off, though the reading out has gone, answering with how the hub took that.
 #[test]
 fn leaving_tells_the_hub_how_the_reply_ended_before_the_mode_ends() {
     let dir = tempfile::tempdir().unwrap();
@@ -183,8 +165,6 @@ fn leaving_tells_the_hub_how_the_reply_ended_before_the_mode_ends() {
     assert!(ending.wait().is_err_and(|e| e.is_unsupported()), "this hub refuses it");
 }
 
-/// How a reply ended, told on a connection that goes as it's told, is told again once the next has caught up, so a
-/// device that read to the end isn't shown as stopped where the hub last heard of it.
 #[test]
 fn how_a_reply_ended_is_told_again_on_a_new_connection() {
     let dir = tempfile::tempdir().unwrap();

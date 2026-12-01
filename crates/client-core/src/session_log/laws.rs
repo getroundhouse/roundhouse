@@ -1,5 +1,3 @@
-//! What has to hold wherever someone scrolls, in any order, in a session of any length.
-
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
@@ -11,7 +9,6 @@ use protocol::model::Place;
 use protocol::prompt::Prompt;
 use protocol::prompt::PromptFrom;
 
-/// A log as a view of an open session holds it once the subscription has delivered what it starts with.
 fn opened(last: Place) -> SessionLog {
     let mut log = SessionLog::new(last);
     for event in page(before_live(log.last()).next().place().get()..last.next().get()) {
@@ -20,13 +17,11 @@ fn opened(last: Place) -> SessionLog {
     log
 }
 
-/// Fetches what the log asks for at this focus, and installs it. The fetch at `fails`, if any, fails, and
-/// so does everything after it, as when the connection goes.
+/// The fetch at `fails`, and every one after it, fails, as when the connection goes.
 fn fetch(log: &mut SessionLog, focus: usize, fails: Option<usize>) {
     fetch_from(log, focus, fails, page);
 }
 
-/// What [`fetch`] does, from a hub that serves `served`.
 fn fetch_from(log: &mut SessionLog, focus: usize, fails: Option<usize>, served: fn(Range<u64>) -> Vec<SessionEvent>) {
     let after_last = log.last().next();
     log.focus_on(focus..focus + 1, Some(focus));
@@ -43,7 +38,6 @@ fn scroll_to(log: &mut SessionLog, focus: usize) {
     fetch(log, focus, None);
 }
 
-/// Any place of those numbered `numbers`.
 fn place_in(numbers: Range<u64>) -> impl Strategy<Value = Place> {
     numbers.prop_map(Place::new)
 }
@@ -55,7 +49,6 @@ proptest! {
         ..Config::default()
     })]
 
-    /// What's on screen is always there, and is the event its row says it is.
     #[test]
     fn the_row_in_focus_is_loaded_and_holds_its_own_event(last in place_in(1u64..30_000), focuses in vec(0usize..30_000, 1..12)) {
         let mut log = opened(last);
@@ -71,7 +64,6 @@ proptest! {
         }
     }
 
-    /// A small viewport leaves room in the cache target, wherever a long session has been scrolled.
     #[test]
     fn one_row_viewports_stay_within_the_cache_target(last in place_in(1u64..30_000), focuses in vec(0usize..30_000, 1..20)) {
         let mut log = opened(last);
@@ -84,7 +76,6 @@ proptest! {
         }
     }
 
-    /// Everything it asks for exists, and starts on a page boundary, so each page has one key.
     #[test]
     fn it_only_asks_for_whole_pages_that_exist(last in place_in(1u64..30_000), focus in 0usize..30_000) {
         let mut log = SessionLog::new(last);
@@ -98,7 +89,6 @@ proptest! {
         }
     }
 
-    /// A page on its way isn't asked for twice.
     #[test]
     fn a_page_on_its_way_is_not_asked_for_again(last in place_in(1u64..30_000), focus in 0usize..30_000) {
         let mut log = SessionLog::new(last);
@@ -108,8 +98,7 @@ proptest! {
         prop_assert_eq!(log.pages_to_fetch(), Vec::new());
     }
 
-    /// A log whose subscription started after `before_live`, and has had every event since, loads any row a
-    /// view scrolls to, so a page part-delivered live is never taken for a whole one.
+    /// A page part-delivered live is never taken for a whole one.
     #[test]
     fn rows_from_live_events_and_from_scrolling_all_load(last in place_in(1u64..3_000), focuses in vec(0usize..3_000, 1..20)) {
         let mut log = opened(last);
@@ -122,8 +111,6 @@ proptest! {
         }
     }
 
-    /// However fetches fail, once retrying is allowed, as on a new connection, every row loads, so nothing
-    /// asked for alongside a failed fetch is left waiting for good.
     #[test]
     fn after_failed_fetches_every_row_still_loads(last in place_in(1u64..3_000), steps in vec((0usize..3_000, 0usize..4), 1..20)) {
         let mut log = opened(last);
@@ -138,8 +125,6 @@ proptest! {
         }
     }
 
-    /// A log read again, as from a hub of another build, reaches as far and still shows every row it held, and once
-    /// the newest pages have come live again, each row a view scrolls to is as the new hub has it.
     #[test]
     fn a_log_read_again_shows_what_it_held_until_each_row_comes_again(
         last in place_in(1u64..6_000),
@@ -173,8 +158,6 @@ proptest! {
         }
     }
 
-    /// The runs of loaded rows name every row there's something to show of, and no other, in order, wherever the
-    /// session has been scrolled and with prompts sent that aren't recorded yet, which the tail shows.
     #[test]
     fn the_loaded_rows_are_the_ones_that_hold_something(
         last in place_in(1u64..6_000),

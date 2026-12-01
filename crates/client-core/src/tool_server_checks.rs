@@ -1,24 +1,18 @@
-//! What adding or saving a tool server comes to, once the hub has asked it for its tools, in words for a person: that
-//! it's being asked, and why it listed no tools. They're of the name and the URL the person typed and of what the hub
-//! says came of it, so never of anything the server said.
+//! Words for a person, made only of what they typed and what the hub says, never of anything the server said.
 
 use protocol::client::tool_server_checks::{NoToolList, ToolServerUnreached};
 use protocol::client::tool_server_saves::ToolServerSaved;
 use protocol::model::{ToolServer, ToolServerUrl};
 
-/// What a save comes to.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Saved {
-    /// It was added, or the edit was saved, and this is its record.
     Saved(ToolServer),
-    /// It wasn't, since it didn't list its tools, as this says, for a person, whose choice it is whether to save it
-    /// anyway.
+    /// Not saved, since it listed no tools, as this says. The person may choose to save it anyway.
     NotListed(String),
-    /// It was let go of before the hub began to save it, so nothing changed.
+    /// Let go of before the hub began to save it, so nothing changed.
     LetGo,
 }
 
-/// What the hub's answer to a save comes to, for the server called `name` at `url`, as the person typed them.
 pub(crate) fn saved(answer: ToolServerSaved, name: &str, url: &str) -> Saved {
     let name = name.trim();
     match answer {
@@ -31,12 +25,11 @@ pub(crate) fn saved(answer: ToolServerSaved, name: &str, url: &str) -> Saved {
     }
 }
 
-/// That the server at `url`, as the person typed it, is being asked.
 pub fn asking(url: &str) -> String {
     format!("Asking {} for its tools", host(url))
 }
 
-/// Where the server at `url` is. One that isn't a URL is refused before it's asked.
+/// One that isn't a URL is refused before it's asked.
 fn host(url: &str) -> String {
     ToolServerUrl::typed(url).map_or_else(|_| "the server".to_string(), |url| url.host().to_string())
 }

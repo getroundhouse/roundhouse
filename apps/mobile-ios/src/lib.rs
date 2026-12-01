@@ -1,7 +1,3 @@
-//! The iOS app: one hub's workspaces and chats, designed for a handheld pressed by touch, as "Each client" in
-//! `docs/spec/look.md` says. Everything here but the start-up in `main.rs` also builds on the Mac, where its tests draw
-//! it.
-
 #![warn(clippy::wildcard_enum_match_arm)]
 
 mod app;

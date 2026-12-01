@@ -1,6 +1,3 @@
-//! Replies that carry a record, taken into the copy of the hub's records as they come, so what's shown needn't wait for
-//! the feed to say the same, and nobody who makes a call has to hand on what it answered.
-
 use parking_lot::Mutex;
 use protocol::client::ClientResponse;
 use protocol::client::tool_server_saves::ToolServerSaved;
@@ -9,15 +6,12 @@ use protocol::model::Record;
 use super::super::follow::{Following, Reach};
 use crate::records::HubRecords;
 
-/// The copies of the hub's records that a connection's replies go into: those of each [`RecordsFeed`](super::RecordsFeed)
-/// that has followed it, for as long as it's kept.
 #[derive(Default)]
 pub(in super::super) struct Folding {
     into: Mutex<Vec<Reach<HubRecords>>>,
 }
 
 impl Folding {
-    /// Takes every reply from here on into what `records` follows too, unless it already does.
     pub(super) fn reach(&self, records: &Following<HubRecords>) {
         let mut into = self.into.lock();
         if !into.iter().any(|reach| reach.reaches(records)) {
@@ -25,8 +19,7 @@ impl Folding {
         }
     }
 
-    /// Takes each record `response` carries into every copy, letting go of those no longer kept. A copy keeps whichever
-    /// of the reply and what the feed tells of is newer, so it doesn't matter which comes first.
+    /// A copy keeps whichever of the reply and what the feed tells of is newer, so it doesn't matter which comes first.
     pub(in super::super) fn fold(&self, response: &ClientResponse) {
         let carried = carried(response);
         if carried.is_empty() {
@@ -44,9 +37,8 @@ impl Folding {
     }
 }
 
-/// The records `response` carries. A list carries none, since it's of every record of a kind, or of a session, and a
-/// record missing from it is gone, which only the feed's own list can say, as only it is read at a revision. A reply
-/// to a list has no revision, so one read on another thread could put an older copy in place of a newer.
+/// A list carries none. A reply to a list has no revision, so one read on another thread could put an older copy in
+/// place of a newer.
 #[expect(clippy::too_many_lines, reason = "a flat match over every reply, so a new one has to have an arm")]
 fn carried(response: &ClientResponse) -> Vec<Record> {
     match response {

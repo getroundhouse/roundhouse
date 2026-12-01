@@ -1,6 +1,3 @@
-//! A hub stood in for on a Unix socket, for a test of what talks to one, here or in a client's. It answers each hello,
-//! wherever it comes, as a hub of this build would unless the test says otherwise, and does with each other request
-//! what the test says, in the order they come, which can be to answer and then send what a subscription sends.
 #![cfg(unix)]
 #![expect(clippy::unwrap_used, reason = "only tests use it, so failing loudly is what it should do")]
 
@@ -19,23 +16,16 @@ use protocol::frame;
 
 use crate::Connection;
 
-/// What the stand-in does with a request.
 pub enum Does {
     Answers(Box<ReplyOutcome>),
-    /// Answers, then sends these, as a hub follows what a client subscribed to.
     AnswersThen(Box<ReplyOutcome>, Vec<HubFrame>),
-    /// Does what the second says once the first is sent something, on a thread of its own, so the requests that come
-    /// meanwhile are done meanwhile, as a hub answers a request that takes a while.
+    /// Does the second once the first is sent something, on a thread of its own, so later requests aren't held up.
     After(flume::Receiver<()>, Box<Does>),
-    /// Writes this line as it is, such as a reply no build of this client can read.
     Writes(String),
-    /// Nothing, as with a request the test isn't about.
     Nothing,
-    /// Goes away, as a hub that's stopped does.
     HangsUp,
 }
 
-/// A stand-in that says it's a hub of build "a", to the first client to connect, unless it's told otherwise.
 pub struct StandIn {
     hello: ReplyOutcome,
     every_connection: bool,
@@ -48,31 +38,26 @@ impl Default for StandIn {
 }
 
 impl StandIn {
-    /// One that says it's a hub of `build` that speaks this build's protocol.
     pub fn of_build(build: &str) -> Self {
         let hello = HelloReply { protocol_version: CLIENT_PROTOCOL_VERSION, hub_version: build.into() };
         Self::greeting(ClientResponse::Hello(hello))
     }
 
-    /// One that answers each hello with `hello`, such as one that speaks a protocol this build doesn't.
     pub fn greeting(hello: ClientResponse) -> Self {
         Self { hello: ReplyOutcome::Response(hello), every_connection: false }
     }
 
-    /// One that refuses each hello with `refused`, as a hub that shares no version of the protocol with this build does.
     pub fn refusing_hello(refused: ApiError) -> Self {
         Self { hello: ReplyOutcome::Error(refused), every_connection: false }
     }
 
-    /// Serves each client that connects, rather than only the first, as a hub a client connects to again does. What
-    /// it's told to do with a request is done for one connection at a time.
+    /// Rather than only the first. What it's told to do with a request is done for one connection at a time.
     #[must_use]
     pub fn to_every_connection(self) -> Self {
         Self { every_connection: true, ..self }
     }
 
-    /// Stands in on `socket`, doing with each request but a hello what `does` says. It says each request it's sent,
-    /// hellos too, as it comes, to the receiver it returns, which nothing need read.
+    /// Sends each request, hellos too, to the receiver it returns, which nothing need read.
     pub fn listen(
         self,
         socket: &Path,
@@ -94,15 +79,13 @@ impl StandIn {
     }
 }
 
-/// What a hub does with a `Subscribe`: starts each start it asks for, answering that it refused none, and then sends
-/// each the frames `then` makes from its subscription ID and what it follows, as a hub sends where each stands.
+/// Refuses no start, then sends the frames `then` makes of each start's subscription ID and follow.
 pub fn subscribed(subscribe: &Subscribe, then: impl Fn(u64, &Follow) -> Vec<HubFrame>) -> Does {
     let frames = subscribe.start.iter().flat_map(|start| then(start.subscription_id, &start.follow)).collect();
     Does::AnswersThen(Box::new(ReplyOutcome::Response(ClientResponse::Subscribed(Subscribed::default()))), frames)
 }
 
-/// A hub's refusal of every start `request` asks for, with `code`, as a hub that doesn't have them refuses them, and of
-/// any other request.
+/// Refuses every start a `Subscribe` asks for, and any other request whole.
 pub fn refusing_every_start(request: &ClientRequest, code: ErrorCode, message: &str) -> ReplyOutcome {
     let ClientRequest::Subscribe(subscribe) = request else {
         return ReplyOutcome::Error(ApiError::new(code, message));
@@ -113,12 +96,11 @@ pub fn refusing_every_start(request: &ClientRequest, code: ErrorCode, message: &
     ReplyOutcome::Response(ClientResponse::Subscribed(Subscribed { refused }))
 }
 
-/// Whether `request` stops following, and starts nothing.
 pub fn stops(request: &ClientRequest) -> bool {
     matches!(request, ClientRequest::Subscribe(subscribe) if subscribe.start.is_empty() && !subscribe.stop.is_empty())
 }
 
-/// How many starts each `Subscribe` that starts any asks for, of those `heard` has had since it was last read.
+/// How many starts each `Subscribe` that starts any asks for. Drains `heard`.
 pub fn starts(heard: &flume::Receiver<ClientRequest>) -> Vec<usize> {
     let started = heard.drain().filter_map(|request| {
         let ClientRequest::Subscribe(subscribe) = request else { return None };
@@ -127,14 +109,12 @@ pub fn starts(heard: &flume::Receiver<ClientRequest>) -> Vec<usize> {
     started.collect()
 }
 
-/// Stands in for a hub on `socket`, doing with each request what `does` says, and connects to it.
 pub fn connect(socket: &Path, does: impl FnMut(ClientRequest) -> Does + Send + 'static) -> Connection {
     listen(socket, does);
     Connection::connect(socket, "test").unwrap()
 }
 
-/// Stands in for a hub on `socket`, doing with each request what `does` says, for the first client to connect, as
-/// [`StandIn::listen`] says.
+/// Serves only the first client to connect.
 pub fn listen(
     socket: &Path,
     does: impl FnMut(ClientRequest) -> Does + Send + 'static,
@@ -169,8 +149,7 @@ impl Hub {
     }
 }
 
-/// Does what's said with request `id`, writing to the client on `writer`. Returns false once the client has gone, or
-/// the stand-in has hung up on it.
+/// False once the client has gone, or the stand-in has hung up on it.
 fn does_it(writer: &Arc<Mutex<UnixStream>>, id: u64, does: Does) -> bool {
     let sent = |frames: &[HubFrame]| {
         // One write at a time, so what's sent after a reply follows it, though another thread writes too.

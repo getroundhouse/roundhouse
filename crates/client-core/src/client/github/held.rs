@@ -1,6 +1,3 @@
-//! Which chips each view shows. What the hub sends of them, as observations, is held with every other observation, in
-//! the copy of the hub's records, which views read through [`crate::Snapshot`].
-
 use std::collections::BTreeMap;
 
 use protocol::client::github::MOST_REFERENCES_SHOWN;
@@ -11,20 +8,17 @@ use protocol::model::{Level, ReferenceAsk};
 use crate::client::at_level::AtLevel;
 use crate::records::HubRecords;
 
-/// Which chips each view shows.
 #[derive(Default)]
 pub(in crate::client) struct GithubHeld {
-    /// By ID, which is in the order they were made, so all they show is said in the same order each time.
+    /// By ID, the order they were made in, so all they show is said in the same order each time.
     views: BTreeMap<u64, Vec<ReferenceAsk>>,
 }
 
 impl GithubHeld {
-    /// Adds the view `view`, which shows nothing yet.
     pub(super) fn add(&mut self, view: u64) {
         self.views.insert(view, Vec::new());
     }
 
-    /// Takes `chips` to be what the view `view` shows.
     pub(super) fn show(&mut self, view: u64, chips: Vec<ReferenceAsk>) {
         if let Some(shown) = self.views.get_mut(&view) {
             *shown = chips;
@@ -51,7 +45,6 @@ impl GithubHeld {
     }
 }
 
-/// An issue or a pull request a chip shows, whose list the hub may send after it answers the request that follows it.
 impl AtLevel for ReferenceAsk {
     type Wanted = GithubHeld;
 
@@ -81,7 +74,6 @@ impl AtLevel for ReferenceAsk {
     fn take_list(records: &mut HubRecords, listed: Listed) -> bool {
         match listed {
             Listed::Reference(observations) => records.apply_reference_list(observations),
-            // Of a level this doesn't follow.
             Listed::Hub(_) | Listed::Workspace(_) | Listed::Session(_) | Listed::Unknown => false,
         }
     }

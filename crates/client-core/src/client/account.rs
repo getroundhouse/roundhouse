@@ -1,26 +1,20 @@
-//! The calls about the accounts agents run under: connecting a login the hub holds for one, disconnecting it, choosing
-//! a kind's default, reserving part of one's week, and moving a chat to another.
-
 use protocol::client::{accounts, sessions};
 use protocol::model::{Account, AccountId, AgentKind, HubSettings, LoginToken, Reserve, Session, SessionId};
 
 use super::{Connection, Result};
 
 impl Connection {
-    /// Chooses the account chats of this agent kind are put on while they're on none. See
-    /// [`accounts::AccountSetDefault`].
+    /// The account chats of this agent kind are put on while they're on none.
     pub fn account_set_default(&self, agent: AgentKind, account: &AccountId) -> Result<HubSettings> {
         self.call(accounts::AccountSetDefault { agent, account: account.clone() })
     }
 
-    /// Puts chats of this agent kind on accounts automatically, by how much of its week each has to spare. See
-    /// [`accounts::AccountSetAutomatic`].
+    /// Puts chats of this agent kind on accounts by how much of its week each has to spare.
     pub fn account_set_automatic(&self, agent: AgentKind) -> Result<HubSettings> {
         self.call(accounts::AccountSetAutomatic { agent })
     }
 
-    /// Gives the hub a login for agents of `agent`'s kind, as a new account called `name`, or in place of the login of
-    /// `account`, as renewing it does, and answers with the account's record. See [`accounts::AccountConnect`].
+    /// A new account called `name`, or with `account`, in place of that account's login, as renewing it does.
     pub fn account_connect(
         &self,
         agent: AgentKind,
@@ -31,20 +25,17 @@ impl Connection {
         self.call(accounts::AccountConnect { agent, name: name.to_string(), token, account })
     }
 
-    /// Has the hub forget the login it holds for `id`, and answers with the account's record, which stays. See
-    /// [`accounts::AccountDisconnect`].
+    /// Forgets the login the hub holds for `id`, and keeps the account's record.
     pub fn account_disconnect(&self, id: &AccountId) -> Result<Account> {
         self.call(accounts::AccountDisconnect { id: id.clone() })
     }
 
-    /// Sets how much of `account`'s week the person keeps for themselves, or none, and answers with its record. See
-    /// [`accounts::AccountSetReserve`].
     pub fn account_set_reserve(&self, account: &AccountId, reserve: Option<Reserve>) -> Result<Account> {
         self.call(accounts::AccountSetReserve { account: account.clone(), reserve })
     }
 
-    /// Moves the chat `id` to `account`, and answers with its record. With `force`, an agent that counts as running
-    /// under another account is stopped rather than refused with `NeedsForce`. See [`sessions::SessionAssignAccount`].
+    /// With `force`, an agent that counts as running under another account is stopped rather than refused with
+    /// `NeedsForce`.
     pub fn session_assign_account(&self, id: &SessionId, account: &AccountId, force: bool) -> Result<Session> {
         self.call(sessions::SessionAssignAccount { id: id.clone(), account: account.clone(), force })
     }

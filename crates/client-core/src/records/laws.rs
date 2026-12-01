@@ -1,5 +1,3 @@
-//! What has to hold however a hub's lists and notices reach a client.
-
 use proptest::collection::vec;
 use proptest::prelude::*;
 use proptest::sample::Index;
@@ -11,12 +9,10 @@ use protocol::model::{
 
 use super::*;
 
-/// A hub, as far as its records go: each change takes the next revision and makes a notice, and a list
-/// can be read between any two changes.
 #[derive(Clone, Debug)]
 struct Hub {
     notices: Vec<HubNotice>,
-    /// What a list would say after each number of changes.
+    /// `lists[n]` is what a list says after `n` changes.
     lists: Vec<Records>,
 }
 
@@ -78,7 +74,6 @@ impl Hub {
     }
 }
 
-/// Every session held, as a view would read them, by ID.
 fn sessions(records: &HubRecords) -> Vec<Session> {
     let mut sessions: Vec<Session> = records.snapshot().every_session().cloned().collect();
     sessions.sort_by(|a, b| a.id.cmp(&b.id));
@@ -89,7 +84,6 @@ fn changes() -> impl Strategy<Value = Vec<(u8, u8)>> {
     vec((0u8..4, 0u8..4), 0..24)
 }
 
-/// Every notice at least once, some twice, and lists read at any point, all in any order.
 fn everything_in_any_order() -> impl Strategy<Value = (Hub, Vec<Delivery>)> {
     (changes(), vec(any::<Index>(), 0..6), vec(any::<Index>(), 0..4)).prop_flat_map(|(changes, again, lists)| {
         let hub = Hub::run(&changes);
@@ -102,7 +96,6 @@ fn everything_in_any_order() -> impl Strategy<Value = (Hub, Vec<Delivery>)> {
     })
 }
 
-/// Some notices lost, as when a client falls behind, then a list read after the last change.
 fn some_lost_then_a_list() -> impl Strategy<Value = (Hub, Vec<Delivery>)> {
     (changes(), vec(any::<Index>(), 0..12), vec(any::<Index>(), 0..4)).prop_flat_map(|(changes, kept, lists)| {
         let hub = Hub::run(&changes);
@@ -122,8 +115,6 @@ proptest! {
         ..Config::default()
     })]
 
-    /// The reason revisions exist: a client ends with what the hub has, whatever order the feed and
-    /// its lists arrive in, and however often.
     #[test]
     fn any_order_ends_with_what_the_hub_has((hub, deliveries) in everything_in_any_order()) {
         let mut records = HubRecords::default();
@@ -135,7 +126,6 @@ proptest! {
         prop_assert_eq!(sessions(&records), hub.now());
     }
 
-    /// A client that missed notices catches up with one list.
     #[test]
     fn a_list_after_the_last_change_makes_up_for_lost_notices((hub, deliveries) in some_lost_then_a_list()) {
         let mut records = HubRecords::default();
@@ -149,14 +139,12 @@ proptest! {
     }
 }
 
-/// A kind of record other than a session, for what the laws above say of sessions, which holds for every kind.
 struct Kind {
     name: &'static str,
-    /// The record of this kind the rule is tried on, as it is at `rev`. Each `version` is a different copy of it.
+    /// Each `version` is a different copy of the same record.
     copy: fn(version: u8, rev: u64) -> Record,
-    /// Another record of the kind, for a kind the hub has more than one of.
+    /// `None` for a kind the hub has only one of.
     other: Option<fn(rev: u64) -> Record>,
-    /// The copy held of the record with this key, read as a view reads it, where a view does.
     shown: fn(&HubRecords, &RecordKey) -> Option<Record>,
 }
 
@@ -205,7 +193,6 @@ fn kinds() -> [Kind; 5] {
     ]
 }
 
-/// A list at `rev` of these records.
 fn listed(records: impl IntoIterator<Item = Record>, rev: u64) -> Records {
     let mut list = Records { rev: Rev::new(rev), ..Records::default() };
     for record in records {
@@ -234,8 +221,6 @@ fn listed(records: impl IntoIterator<Item = Record>, rev: u64) -> Records {
     list
 }
 
-/// Through a list, the feed, and lists from before and after a change, as a reconnect brings, each kind keeps its
-/// newest copy and drops what a newer list leaves out.
 #[test]
 fn every_kind_of_record_keeps_its_newest_copy_as_a_session_does() {
     for Kind { name, copy, other, shown } in kinds() {

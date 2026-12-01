@@ -1,5 +1,3 @@
-//! That a window draws what Ghostty drew, cell for cell, colour for colour, from pictures.
-
 use std::sync::Arc;
 
 use protocol::terminal::{PictureSending, TerminalSize};
@@ -13,15 +11,13 @@ const SIZE: TerminalSize = TerminalSize { cols: 24, rows: 6 };
 /// it, each under its output.
 const DRAWN: &str = include_str!("painted.txt");
 
-/// What Ghostty drew under `heading` in [`DRAWN`], up to the blank line after it, a line at a time, however a checkout
-/// ends its lines.
+/// A line at a time, however a checkout ends its lines.
 fn drawn(heading: &str) -> String {
     let mut lines = DRAWN.lines().skip_while(|line| *line != heading);
     assert!(lines.next().is_some(), "nothing recorded for {heading}");
     lines.take_while(|line| !line.is_empty()).fold(String::new(), |drawn, line| drawn + line + "\n")
 }
 
-/// What a window draws of `output` from a worker's pictures of it, against what Ghostty drew.
 fn both(output: &str) {
     let mut worker = worker(SIZE, output.as_bytes());
     let mut window = watched(&mut worker, &mut PictureSending::default());
@@ -66,7 +62,6 @@ fn colours_the_program_changed_are_drawn_as_ghostty_drew_them() {
     both("\x1b[?5hreversed\x1b[31m red");
 }
 
-/// Before the view says its colours, a cell that sets none is drawn in Ghostty's own.
 #[test]
 fn before_the_view_gives_its_colours_ghosttys_are_used() {
     let output = "plain \x1b[7minverse";
@@ -79,7 +74,6 @@ fn before_the_view_gives_its_colours_ghosttys_are_used() {
     assert_eq!(described(&window.frame().unwrap()), drawn(&format!("own colours {output:?}")));
 }
 
-/// A row that hasn't changed is the same `Arc` in the next frame, so a view can tell it needn't lay it out again.
 #[test]
 fn a_row_that_hasnt_changed_is_the_one_drawn_before() {
     let mut worker = worker(SIZE, b"one\r\ntwo\r\n");

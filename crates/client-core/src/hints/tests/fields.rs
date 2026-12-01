@@ -1,5 +1,3 @@
-//! Each field's hint words, in the order it takes them: what's typed, what it's about, then the workspace and the chat.
-
 use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
 use protocol::fixtures;
 use protocol::model::{ProposalOption, ProposalQuestion, Proposed, PullRequestSaid};

@@ -1,5 +1,3 @@
-//! Starting a workspace in one of the hub's repositories, then opening its chat.
-
 use client_core::ClientError;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, v_flex};
@@ -43,7 +41,6 @@ impl MobileApp {
             .into_any_element()
     }
 
-    /// A repository, which starts a workspace in it, and says so while it does. Each waits while one is being made.
     fn repo_row(repo: &Repo, creating: Option<&RepoId>, cx: &mut Context<Self>) -> AnyElement {
         let muted = look::colors(cx).text_muted;
         let this_one = creating == Some(&repo.id);
@@ -68,9 +65,7 @@ impl MobileApp {
             .into_any_element()
     }
 
-    /// Has the hub make a workspace with its own choice of name and branch, and its first chat on the first agent it
-    /// describes, as the desktop app's does with nothing typed, then opens the chat if this screen is still showing.
-    /// Otherwise the workspace waits in the list. It's the followed hub's, so forgetting or replacing the hub stops it.
+    /// The task is the followed hub's, so forgetting or replacing the hub stops it.
     fn create_workspace(&mut self, repo: RepoId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(followed) = &mut self.followed else { return };
         let link = followed.link.read(cx);

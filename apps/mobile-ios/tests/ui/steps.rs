@@ -1,5 +1,3 @@
-//! The steps strip above the phone's composer: collapsed by default, and tapping opens and closes the step list.
-
 #![cfg(test)]
 
 use client_core::fake_hub::World;

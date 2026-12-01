@@ -1,6 +1,4 @@
-//! What a long press on a workspace's row offers, as a right-click on the desktop's sidebar does: marking its chats
-//! read or unread, renaming it, a new title, and archiving it, which asks first, as a handheld's menu does of a row that
-//! removes something, since the phone can't bring a workspace back.
+//! Archive asks first, since the phone can't bring a workspace back.
 
 use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle};
 use std::rc::Rc;
@@ -20,23 +18,17 @@ use protocol::model::{Session, Title, TitleError, Workspace, WorkspaceId};
 use super::MobileApp;
 use crate::safe_area;
 
-/// What's being asked before it's done, in an action sheet over the screen.
 pub(super) enum Asking {
-    /// Archiving this workspace, from its menu.
     Archive { id: WorkspaceId, named: SharedString },
-    /// Archiving it all the same, when the hub said there's work it would lose.
     ArchiveAnyway { id: WorkspaceId, reason: SharedString },
 }
 
-/// A workspace being renamed, in a sheet with its name in a field.
 pub(super) struct Renaming {
     id: WorkspaceId,
     field: Entity<InputState>,
 }
 
 impl MobileApp {
-    /// The menu a long press on `workspace`'s row opens, from what its chats say now, as every app's workspace menu
-    /// does, with Archive asking first.
     pub(super) fn workspace_menu(
         &self,
         workspace: &Workspace,
@@ -86,8 +78,6 @@ impl MobileApp {
         .detach();
     }
 
-    /// Asks the hub to title the workspace again from what's been asked in it, which waits on a model. Asking again
-    /// before the answer does nothing.
     fn regenerate_title(&mut self, id: WorkspaceId, cx: &mut Context<Self>) {
         let Some(hub) = self.ready_hub(cx) else { return };
         let Some(followed) = &mut self.followed else { return };
@@ -110,7 +100,6 @@ impl MobileApp {
         .detach();
     }
 
-    /// Puts `asking` over the screen, or takes away what was.
     pub(super) fn ask(&mut self, asking: Option<Asking>, cx: &mut Context<Self>) {
         if let Some(followed) = &mut self.followed {
             followed.asking = asking;
@@ -118,8 +107,7 @@ impl MobileApp {
         cx.notify();
     }
 
-    /// Archives, and asks again before losing work the hub says it would. With no connection, the sheet stays, to be
-    /// tried again once the hub's back.
+    /// With no connection the sheet stays, to be tried again once the hub's back.
     fn archive(&mut self, id: WorkspaceId, force: bool, cx: &mut Context<Self>) {
         let Some(hub) = self.ready_hub(cx) else {
             return self.say(client_core::refusals::couldnt("archive", &ClientError::Disconnected), cx);
@@ -148,7 +136,6 @@ impl MobileApp {
         .detach();
     }
 
-    /// What's asked, over everything, along the screen's bottom.
     pub(super) fn asking_sheet(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let asking = self.followed.as_ref()?.asking.as_ref()?;
         let bottom = safe_area::insets(window, cx).safe_area.bottom;
@@ -174,7 +161,6 @@ impl MobileApp {
         Some(sheet.clear(bottom).on_cancel(cancel).into_any_element())
     }
 
-    /// Opens a sheet with the workspace's name in a field, selected, so typing replaces it.
     fn start_renaming(&mut self, id: &WorkspaceId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(records) = self.link().and_then(|link| link.read(cx).snapshot()) else { return };
         let Some(current) = records.workspace(id).map(|w| w.label().to_string()) else { return };
@@ -189,7 +175,6 @@ impl MobileApp {
         cx.notify();
     }
 
-    /// Renames the workspace to what's typed, for the hub to tidy, unless that's nothing, when the sheet stays.
     fn rename(&mut self, cx: &mut Context<Self>) {
         let Some(followed) = &mut self.followed else { return };
         let Some(renaming) = &followed.renaming else { return };
@@ -198,8 +183,6 @@ impl MobileApp {
             return;
         }
         let id = renaming.id.clone();
-        // With no connection that has caught up, the sheet stays, with what's typed, to be tried again once the hub's
-        // back.
         let Some(hub) = self.hub(cx).filter(client_core::Hub::caught_up) else {
             return self.say(client_core::refusals::couldnt("rename the workspace", &ClientError::Disconnected), cx);
         };
@@ -217,7 +200,6 @@ impl MobileApp {
         .detach();
     }
 
-    /// The sheet a workspace is renamed in, over everything, clear of the keyboard.
     pub(super) fn renaming_sheet(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let renaming = self.followed.as_ref()?.renaming.as_ref()?;
         let bottom = safe_area::insets(window, cx).effective().bottom;

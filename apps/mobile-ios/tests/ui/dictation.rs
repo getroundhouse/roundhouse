@@ -1,6 +1,4 @@
-//! Dictation's model on the phone, from Settings: turning it on downloads it on Wi-Fi, and on mobile data asks first,
-//! with Download now and Wait for Wi-Fi, as "The composer has a microphone" in `docs/spec/mobile.md` says. Nothing is
-//! really downloaded: what's missing comes from nowhere, so a download that starts fails at once.
+//! Nothing is really downloaded: what's missing comes from nowhere, so a download that starts fails at once.
 
 #![cfg(test)]
 
@@ -15,10 +13,8 @@ use models::ModelFile;
 
 use crate::support::{FakeHub, Phone, id};
 
-/// The action sheet's last choice, which here waits for Wi-Fi.
 const WAIT_FOR_WIFI: &str = "action-sheet-cancel";
 
-/// A phone on `network`, with Settings open, and as much of a made-up model as `here` says, which it can run.
 fn settings_with<'a>(
     cx: &'a mut TestAppContext,
     here: &[ModelFile],
@@ -27,8 +23,6 @@ fn settings_with<'a>(
     on_a_phone_that(cx, here, || true, network)
 }
 
-/// A phone on `network`, with Settings open, and as much of a made-up model as `here` says, which `runs_here` says
-/// whether it can run.
 fn on_a_phone_that<'a>(
     cx: &'a mut TestAppContext,
     here: &[ModelFile],
@@ -48,7 +42,6 @@ fn on_a_phone_that<'a>(
     (hub, phone, dir)
 }
 
-/// Chooses `choice` for Dictation in Settings.
 fn choose(phone: &mut Phone<'_>, choice: &str) {
     phone.tap(id(mobile::DICTATION));
     phone.choose(choice);
@@ -62,7 +55,6 @@ fn waiting(phone: &Phone<'_>) -> bool {
     phone.cx.update(|cx| mobile::is_waiting(cx))
 }
 
-/// Whether the model has left off, for a download, or its failure, as one from nowhere fails.
 fn downloading(phone: &Phone<'_>) -> bool {
     matches!(readiness(phone), Readiness::Downloading | Readiness::Failed(_))
 }

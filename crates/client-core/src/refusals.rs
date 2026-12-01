@@ -1,14 +1,8 @@
-//! What it means, in words for a person, when the hub didn't do what a client asked: why it refused, as it says it, or
-//! what went wrong on the way. It's the same for every client. A client says only what's particular to what it asked,
-//! such as what a conflict means for a sign-in, and leaves the rest to this.
-
 use protocol::client::ErrorCode;
 
 use crate::ClientError;
 
-/// Why `e` stopped what was asked, to follow "Couldn't …: ". A hub too old to know the request is said to be, since
-/// updating it is what helps. Any other refusal is the hub's own message, which is meant for a person, and a failure
-/// on the way, such as the connection going, says what went wrong.
+/// Worded to follow "Couldn't …: ". A refusal's own message is meant for a person, so it's said as it is.
 pub fn reason(e: &ClientError) -> String {
     let ClientError::Api(api) = e else { return e.to_string() };
     match api.code {
@@ -28,13 +22,10 @@ pub fn reason(e: &ClientError) -> String {
     }
 }
 
-/// What to say when the hub couldn't do `what`, such as "disconnect it", for `e`: `Couldn't disconnect it: …`, with
-/// the [`reason`].
 pub fn couldnt(what: &str, e: &ClientError) -> String {
     format!("Couldn't {what}: {}", reason(e))
 }
 
-/// What to say when the hub no longer has the `thing` asked about, such as "account", as once it's gone elsewhere.
 pub fn gone(thing: &str) -> String {
     format!("The hub no longer has this {thing}.")
 }

@@ -1,17 +1,13 @@
-//! What an app says when it and a paired hub share no version of the protocol: which of the two needs updating.
-
 use client_core::OlderSide;
 
-/// What an app says of a protocol break with a paired hub, as a heading and what's under it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NeedsUpdating {
     pub heading: String,
     pub says: String,
 }
 
-/// Which of the hub called `hub` and this app needs updating. `device` is what the app runs on, after "this", such as
-/// "Mac", and `app` is the app's release, for an app that has one to say. It never says how the hub is updated, which a
-/// paired device can't tell.
+/// `device` follows "this", such as "Mac", and `app` is the app's release, where it has one. It never says how the
+/// hub is updated, which a paired device can't tell.
 pub fn needs_updating(hub: &str, device: &str, app: Option<&str>, older: &OlderSide) -> NeedsUpdating {
     let app = app.map_or_else(|| format!("this {device}"), |app| format!("this {device}’s {app}"));
     match older {

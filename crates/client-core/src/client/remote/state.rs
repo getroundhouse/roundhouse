@@ -1,6 +1,3 @@
-//! Reaching a hub over the network, as a device paired with it, such as a phone. It pairs once with a code from a
-//! pairing link, keeps the [`RemoteHub`] that gives it, and connects with that from then on.
-
 use protocol::model::DeviceId;
 use protocol::pairing::{DeviceToken, Fingerprint, PairingLink};
 use serde::{Deserialize, Serialize};
@@ -11,30 +8,26 @@ use crate::client::transport::Transport;
 use crate::client::{ClientError, Connection, Introduction, Result};
 use protocol::client::devices;
 
-/// Authentication and hello are small exchanges; a connected but unresponsive peer must not leave the UI joining
-/// forever. This is one budget for both, independent of the already bounded address race and TLS handshake.
+/// One budget for authenticating and the hello together, so a peer that connects and then says nothing can't leave
+/// the app joining forever.
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// What a device needs to connect to a hub it paired with. An app keeps it, as JSON with a string for each field,
-/// and `Debug` leaves the token out.
+/// An app keeps it as JSON with a string for each field, and `Debug` leaves the token out.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RemoteHub {
     pub hub_name: String,
     /// Each `host:port`, in the order to try them.
     pub hosts: Vec<String>,
-    /// The hub's pinned key.
     pub fingerprint: Fingerprint,
     pub device_id: DeviceId,
     pub token: DeviceToken,
 }
 
-/// Connects, pairs, and returns what's needed to connect again. A code works once, so if this fails after
-/// reaching the hub, pairing again needs a new link.
+/// A code works once, so if this fails after reaching the hub, pairing again needs a new link.
 pub fn pair(link: &PairingLink, device_name: &str) -> Result<RemoteHub> {
     pair_with(link, device_name, OPERATION_TIMEOUT)
 }
 
-/// Shortens network operation budgets for controlled-peer tests without making them wait the production timeout.
 #[cfg(any(test, feature = "testing"))]
 pub fn pair_with_timeout(link: &PairingLink, device_name: &str, timeout: Duration) -> Result<RemoteHub> {
     pair_with(link, device_name, timeout)
@@ -56,9 +49,8 @@ fn pair_with(link: &PairingLink, device_name: &str, timeout: Duration) -> Result
 }
 
 impl Connection {
-    /// Connects to a hub over the network, as the device that paired with it, and checks the protocol version.
-    /// Tries every host at once, favouring them in order. Once connected, it's like any other `Connection`, except that
-    /// a hub refuses what only its own machine may ask, such as stopping it.
+    /// Tries every host at once, favouring them in order. A hub refuses what only its own machine may ask, such as
+    /// stopping it.
     pub fn connect_remote(hub: &RemoteHub, introduction: impl Into<Introduction>) -> Result<Connection> {
         Self::connect_remote_with(hub, introduction.into(), OPERATION_TIMEOUT)
     }
@@ -72,19 +64,17 @@ impl Connection {
         Ok(connection)
     }
 
-    /// A connection over the network that hasn't authenticated, so a test can see what a hub does with one.
+    /// A connection that hasn't authenticated.
     #[cfg(any(test, feature = "testing"))]
     pub fn open_remote(hosts: &[String], fingerprint: &Fingerprint) -> Result<Connection> {
         open(hosts, fingerprint, OPERATION_TIMEOUT)
     }
 
-    /// The same connection path with short operation budgets for controlled-peer tests.
     #[cfg(any(test, feature = "testing"))]
     pub fn connect_remote_with_timeout(hub: &RemoteHub, client_name: &str, timeout: Duration) -> Result<Connection> {
         Self::connect_remote_with(hub, client_name.into(), timeout)
     }
 
-    /// An unauthenticated test connection whose outgoing frames have the supplied budget.
     #[cfg(any(test, feature = "testing"))]
     pub fn open_remote_with_timeout(
         hosts: &[String],
@@ -99,8 +89,7 @@ fn open(hosts: &[String], fingerprint: &Fingerprint, timeout: Duration) -> Resul
     Connection::over(reach(hosts, fingerprint, timeout)?)
 }
 
-/// A connection to whichever of these hosts first answers with the pinned key. If none does, it says the hub has
-/// another key only if every host answered with one, since that means pairing again. If any host didn't answer, the
+/// It says the hub has another key only if every host answered with one, since that means pairing again. Otherwise the
 /// hub couldn't be reached, as when its machine is asleep and another machine has an address it had.
 fn reach(hosts: &[String], fingerprint: &Fingerprint, timeout: Duration) -> Result<Transport> {
     race::race(hosts, fingerprint, timeout).map_err(|lost| match lost {

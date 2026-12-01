@@ -1,5 +1,3 @@
-//! The gallery's tests: each screen and each sheet is drawn and checked against its approved image.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -12,7 +10,6 @@ use super::components::{self, SHEETS};
 use super::screens::{Device, ON_AN_IPAD, SCREENS};
 use super::voice_screens::VOICE;
 
-/// The name of every picture the gallery takes, of a screen or of a component's sheet.
 fn names() -> impl Iterator<Item = &'static str> {
     let screens = SCREENS.iter().chain(VOICE).chain(ON_AN_IPAD).map(|screen| screen.name);
     screens.chain(SHEETS.iter().map(|sheet| sheet.name))

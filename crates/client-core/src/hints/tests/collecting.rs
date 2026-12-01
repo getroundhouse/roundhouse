@@ -1,5 +1,3 @@
-//! What the collector keeps from each source, and what it leaves out.
-
 use hint_words::PickedFrom;
 use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
 use protocol::event::EventBody;
@@ -58,8 +56,6 @@ fn collects_jargon_and_proper_nouns_across_tool_heavy_turns_while_skipping_commo
     }
 }
 
-/// A hyphenated name in the chat is written as it's hinted wherever its words are heard, but the workspace's own
-/// names aren't, since a person says their words in prose too, unless the chat names one as well.
 #[test]
 fn only_names_from_outside_the_workspace_s_own_are_spelled_as_hinted() {
     let in_ws = sample_workspace();
@@ -81,8 +77,6 @@ fn only_names_from_outside_the_workspace_s_own_are_spelled_as_hinted() {
     }
 }
 
-/// What the person said hints at what they'll say, and what the hub wrote for them, such as an answer's proposal ID,
-/// doesn't.
 #[test]
 fn a_prompt_the_hub_wrote_gives_no_hints() {
     let mut log = SessionLog::new(Place::default());
@@ -99,7 +93,6 @@ fn a_prompt_the_hub_wrote_gives_no_hints() {
     assert!(!hints.iter().any(|h| h.contains("Kesslerbahn")), "not the hub's: {hints:?}");
 }
 
-/// A proposal's note hints at its names, and at the code its Markdown names, but not at its everyday words.
 #[test]
 fn a_proposal_gives_its_names_and_the_code_its_markdown_names() {
     let option = |label: &str, description: &str, body: &str| ProposalOption {
@@ -134,7 +127,6 @@ fn a_proposal_gives_its_names_and_the_code_its_markdown_names() {
     }
 }
 
-/// A long proposal's Markdown gives at most its share, so the names added after it, such as the workspace's, still fit.
 #[test]
 fn a_long_proposal_leaves_room_for_what_comes_after_it() {
     let identifiers: Vec<String> = (0..200).map(|n| format!("`zeta_{n}`")).collect();
@@ -162,8 +154,6 @@ fn a_long_proposal_leaves_room_for_what_comes_after_it() {
     assert!(hints.iter().filter(|h| h.starts_with("zeta_")).count() <= 40, "{hints:?}");
 }
 
-/// A word typed in lower case is hinted when English rarely uses it, as a tool's name is, alone or as a part of one, and
-/// not when it's an everyday word, a contraction, or a compound of everyday words.
 #[test]
 fn prose_hints_a_lowercase_word_english_rarely_uses() {
     let typed = "we'll keep tokio for now, and the long-running jobs don't need kustomize or ingress-nginx, \

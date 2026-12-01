@@ -1,5 +1,3 @@
-//! Trusting a hub by the key it was paired with, rather than by a certificate authority or a name.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 

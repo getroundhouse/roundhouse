@@ -1,6 +1,3 @@
-//! What a client shows once it connects again, to a hub that may be another, or the same one with its revisions started
-//! again, as after its database is replaced from a copy.
-
 use crate::Hub;
 use std::time::Duration;
 
@@ -15,8 +12,7 @@ use crate::{RecordsFeed, View};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The hub `n`: the workspace `elm`, its chat, and issue 12, each saying `n` at every level that has a list, as a hub
-/// whose newest revision is `rev`.
+/// Each level that has a list says `n`, as a hub whose newest revision is `rev`.
 fn world(n: u32, rev: u64) -> (World, WorkspaceId, SessionId) {
     let mut world = World::default();
     let repo = world.repo("aspen");
@@ -44,8 +40,6 @@ fn world(n: u32, rev: u64) -> (World, WorkspaceId, SessionId) {
     (world, elm, chat)
 }
 
-/// What a view reads of each level that has a list: the hub's records and observations, the workspace's own, the
-/// chat's own records, and a chip's.
 #[derive(Debug, PartialEq)]
 struct Read {
     name: Option<String>,
@@ -77,7 +71,6 @@ impl Read {
         }
     }
 
-    /// What the hub `n` of [`world`] says.
     fn said_by(n: u32) -> Read {
         Read {
             name: Some(format!("elm {n}")),
@@ -93,9 +86,7 @@ fn twelve() -> protocol::model::ReferenceAsk {
     protocol::fixtures::issue("example/project", 12, "").asked().unwrap()
 }
 
-/// A client that has taken in a hub's records at revision 50, at every level that has a list, connects to a hub whose
-/// newest revision is 2, as the same hub is after its database is replaced from a copy, and shows what the second says
-/// as soon as it lists each level, rather than once its revisions pass the first's.
+/// As happens to the same hub after its database is replaced from a copy.
 #[test]
 fn a_hub_whose_revisions_are_lower_is_shown_as_soon_as_it_lists_each_level() {
     let (first, elm, chat) = world(1, 50);

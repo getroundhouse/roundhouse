@@ -1,5 +1,3 @@
-//! The chat's own screen: its transcript, and the composer under it.
-
 use client_core::records::Snapshot;
 use client_core::{Agents, Hub, RecordsFeed, Round};
 use gpui_kit::component::input::{InputEvent, TextareaState};
@@ -22,54 +20,38 @@ use super::reading::ChatReading;
 use crate::chrome;
 use crate::hub_link::Ready;
 
-/// How far apart the lines of what's read in the chat are, from one's top to the next's: body text's, where nothing
-/// sets them. The transcript takes them from what it's drawn in, where they'd otherwise be the golden ratio of the
-/// handheld's rem rather than of its body text. *Not built:* the transcript taking its sizes from the foundations, as
-/// `docs/spec/look.md` says, after which the chat needn't set them.
+/// Set here, since the transcript takes them from what it's drawn in, which would give the golden ratio of the
+/// handheld's rem rather than of body text. *Not built:* the transcript taking its sizes from the foundations, as
+/// `docs/spec/look.md` says.
 pub(super) fn prose_lines() -> Pixels {
     look::Type::Body.default_lines()
 }
 
-/// What the chat asks of the screen around it.
 pub(crate) enum ChatEvent {
     Back,
-    /// Show this workspace's chat instead, as the menu of a pull request the chat names asks.
     GoToWorkspace(WorkspaceId),
 }
 
 pub(crate) struct ChatView {
     pub(super) workspace: Workspace,
-    /// What the chat, and what's open over it, are opened from, and what they ask the hub through.
     pub(super) hub: Hub,
-    /// The hub's round when the chat last carried on on a connection, so it knows when the next has caught up.
     round: Round,
-    /// What client-core holds of the hub's records, which follows the shown chat's subagents and proposals.
     pub(super) feed: RecordsFeed,
-    /// What the hub says of each kind of agent, for the chat's to say what it can do.
     pub(super) agents: Agents,
     pub(super) shown: Option<Shown>,
-    /// What a line in the chat opened over it.
     pub(super) over: Over,
     pub(super) composer: Entity<TextareaState>,
-    /// What has the hub keep what's typed in it.
     pub(super) kept: Kept,
-    /// Dictation into it.
     pub(super) dictation: Dictation,
-    /// Whether the chat shown is being read.
     pub(super) read: ChatReading,
-    /// Which list of models the picker offers, for an agent that discovers its models.
     pub(super) models: client_ui::FollowedModels,
     pub(super) error: Option<SharedString>,
-    /// What to put in the composer, which needs a window to change: a draft the hub kept, or what was typed of a
-    /// prompt that wasn't sent.
+    /// Put in the composer at the next draw, since changing it needs a window.
     pub(super) put_back: Option<String>,
-    /// A chat being found, started or reopened, to show once the hub says it is.
     pub(super) opening: Option<Task<()>>,
-    /// Whether anything's typed, which decides between Send and Stop.
     _typing: Subscription,
 }
 
-/// The chat being shown, as its record last said, and the subscription to what it says.
 pub(super) struct Shown {
     pub(super) session: Session,
     pub(super) transcript: Entity<Transcript>,
@@ -81,7 +63,7 @@ pub(super) struct Shown {
 impl EventEmitter<ChatEvent> for ChatView {}
 
 impl ChatView {
-    /// Opens `session`, or with none, joins or starts the workspace's chat, on the agent the hub would start one on.
+    /// With no `session`, joins or starts the workspace's chat.
     pub(crate) fn new(
         workspace: Workspace,
         session: Option<Session>,
@@ -126,10 +108,8 @@ impl ChatView {
         chat
     }
 
-    /// Takes what the hub's records now say of the workspace, such as the title it gives it, of the chat, such as
-    /// whether the agent is working, and of its agents. Once a new connection has caught up, as the hub's round says,
-    /// a chat that couldn't be found or started on the last is asked for again. The transcript, and what's open over
-    /// it, carry on by themselves, from the hub they were opened from.
+    /// Once a new connection has caught up, as the hub's round says, a chat that couldn't be found or started is asked
+    /// for again.
     pub(crate) fn records_changed(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
         let round = self.hub.round();
         if std::mem::replace(&mut self.round, round) != round && self.shown.is_none() {
@@ -156,12 +136,10 @@ impl ChatView {
         self.set_agents(records.agents(), cx);
     }
 
-    /// The chat it shows, once it has one.
     pub(crate) fn session(&self) -> Option<&SessionId> {
         self.shown.as_ref().map(|shown| &shown.session.id)
     }
 
-    /// What the hub says of its agents, which changes only with a new connection.
     fn set_agents(&mut self, agents: &Agents, cx: &mut Context<Self>) {
         if self.agents == *agents {
             return;
@@ -173,17 +151,14 @@ impl ChatView {
         }
     }
 
-    /// The workspace whose chat it is.
     pub(crate) fn workspace(&self) -> &WorkspaceId {
         &self.workspace.id
     }
 
-    /// What its header names it: the workspace, as its record last did.
     pub(crate) fn title(&self) -> &str {
         self.workspace.label()
     }
 
-    /// What it says went wrong, while it says it.
     #[cfg(feature = "testing")]
     pub(crate) fn said(&self) -> Option<String> {
         self.error.as_ref().map(ToString::to_string)
@@ -194,7 +169,6 @@ impl ChatView {
         self.composer.read(cx).value().to_string()
     }
 
-    /// The phone's record of the chat it shows, which it decides whether it's read from.
     #[cfg(feature = "testing")]
     pub(crate) fn shown_record(&self) -> Option<&Session> {
         self.shown.as_ref().map(|shown| &shown.session)
@@ -223,8 +197,6 @@ impl ChatView {
         }));
     }
 
-    /// Shows `session`, with what the hub kept of its composer, but for the first chat shown, which keeps what was
-    /// typed while it was being found, if the hub has nothing for it.
     pub(super) fn show(&mut self, session: Session, cx: &mut Context<Self>) {
         self.end_dictation(cx);
         let typed = !self.composer.read(cx).value().trim().is_empty();
@@ -254,7 +226,6 @@ impl ChatView {
         cx.notify();
     }
 
-    /// Says what went wrong, across the top of whichever screen is in front.
     pub(super) fn say(&mut self, message: &str, cx: &mut Context<Self>) {
         self.error = Some(message.to_string().into());
         cx.notify();
@@ -322,7 +293,6 @@ impl Render for ChatView {
     }
 }
 
-/// A transcript to read, the chat's or a subagent's, with its lines set apart for reading at length.
 pub(super) fn read(transcript: &Entity<Transcript>, cx: &App) -> AnyElement {
     div()
         .flex_1()

@@ -1,6 +1,3 @@
-//! The app in a phone-sized window, driven the way someone would: tapping, pressing long, typing, and reading what it
-//! shows.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,18 +16,13 @@ use protocol::pairing::PairingLink;
 use super::Stack;
 
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
-/// How far the app's own clock moves on each look while a test waits on a real hub.
 const STEP: Duration = Duration::from_millis(10);
-/// How long the phone waits before trying a hub again, first and longest, in place of the second and the thirty
-/// seconds every client waits.
 const RETRY_WAITS: Waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
 
-/// The ID of an element named `name`, as the question panel names its own.
 pub(crate) fn id(name: &str) -> SharedString {
     SharedString::from(name.to_string())
 }
 
-/// What opening the app's window gives.
 pub(super) type Opened = anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)>;
 
 pub(crate) struct Phone<'a> {
@@ -38,13 +30,10 @@ pub(crate) struct Phone<'a> {
     pub(crate) handle: AnyWindowHandle,
     pub(crate) app: Entity<MobileApp>,
     pub(crate) vault: Arc<MemoryVault>,
-    /// Pairing links, as the Camera app opens them.
     pub(crate) links: flume::Sender<String>,
-    /// The approval [`Phone::next_open_approval`] last returned.
     seen_approval: Seq,
 }
 
-/// What a phone already paired with the stack's hub keeps of it.
 pub(crate) fn paired_vault(stack: &Stack) -> Arc<MemoryVault> {
     let vault = Arc::new(MemoryVault::default());
     let link = PairingLink::parse(&stack.pairing_link()).unwrap();
@@ -53,25 +42,20 @@ pub(crate) fn paired_vault(stack: &Stack) -> Arc<MemoryVault> {
 }
 
 impl<'a> Phone<'a> {
-    /// The app on a phone that has never paired.
     pub(crate) fn unpaired(cx: &'a mut TestAppContext) -> Phone<'a> {
         Phone::open(cx, Arc::new(MemoryVault::default()), Preferences::in_memory())
     }
 
-    /// The app on a phone already paired with the stack's hub, and never left anywhere.
     pub(crate) fn paired(cx: &'a mut TestAppContext, stack: &Stack) -> Phone<'a> {
         Phone::open(cx, paired_vault(stack), Preferences::in_memory())
     }
 
-    /// The app as it opens on a phone that keeps the hub it's paired with in `vault`, and where it was left in
-    /// `preferences`.
     pub(crate) fn open(cx: &'a mut TestAppContext, vault: Arc<MemoryVault>, preferences: Preferences) -> Phone<'a> {
         Phone::opening(cx, vault, |vault, opened, options, cx| {
             mobile::open_window(vault, preferences, mobile::Settings::in_memory(), opened, options, cx)
         })
     }
 
-    /// The app as `open` opens its window, on a phone that keeps the hub it's paired with in `vault`.
     pub(super) fn opening(
         cx: &'a mut TestAppContext,
         vault: Arc<MemoryVault>,
@@ -80,7 +64,6 @@ impl<'a> Phone<'a> {
         // A hub answers on real threads, which the scheduler otherwise reports as nondeterminism.
         cx.executor().allow_parking();
         cx.update(gpui_kit::init);
-        // Tried again by the system's clock, which a test can't move, so it would sit through the phone's waits.
         cx.update(|cx| mobile::the_retry_waits_are(RETRY_WAITS, cx));
         let (links, opened) = flume::unbounded();
         // An iPhone's screen, in points.
@@ -97,17 +80,14 @@ impl<'a> Phone<'a> {
         self.cx.read_entity(&self.app, MobileApp::is_connected)
     }
 
-    /// Whether the last frame drew it.
     pub(crate) fn has(&mut self, id: impl Into<ElementId>) -> bool {
         let id = id.into();
         self.frame();
         self.cx.update_window(self.handle, |_, window, _| window.try_find(id).is_some()).unwrap()
     }
 
-    /// Runs the app until `done`, on real time, because a real hub is on the other end of the socket. The app's own
-    /// timers run on the test's clock, so that moves on with it. The wait before connecting again is client-core's, on
-    /// the system's clock, which [`RETRY_WAITS`] shortens. One that times out says how the link to the hub stood, such
-    /// as why its last try to connect failed.
+    /// On real time, since a real hub is on the other end of the socket. The app's own timers run on the test's clock,
+    /// so that moves on with it.
     #[track_caller]
     pub(crate) fn wait(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
         let look = |phone: &mut Self| {
@@ -135,26 +115,22 @@ impl<'a> Phone<'a> {
         self.frame();
     }
 
-    /// Makes another app the one in front, or the phone locked.
     pub(crate) fn send_to_back(&mut self) {
         gpui_kit::VisualTestContext::from_window(self.handle, self.cx).deactivate_window();
         self.frame();
     }
 
-    /// Brings the app to the front again.
     pub(crate) fn bring_to_front(&mut self) {
         self.cx.update_window(self.handle, |_, window, _| window.activate_window()).unwrap();
         self.frame();
     }
 
-    /// Where the last frame drew `id`.
     pub(crate) fn bounds(&mut self, id: impl Into<ElementId>) -> Bounds<Pixels> {
         let id = id.into();
         self.frame();
         self.cx.update_window(self.handle, |_, window, _| window.find(id).bounds()).unwrap()
     }
 
-    /// Holds a finger on `id` until it's a long press, then lets go, as opens its menu.
     pub(crate) fn press_long(&mut self, id: impl Into<ElementId>) {
         let at = self.bounds(id).center();
         self.touch(TouchPhase::Started, at);
@@ -171,7 +147,6 @@ impl<'a> Phone<'a> {
             .unwrap();
     }
 
-    /// Taps the row labelled `label` in the menu that's open, rather than anything else with that label.
     pub(crate) fn choose(&mut self, label: &str) {
         self.frame();
         let menu = ElementId::Name("popup-menu".into());
@@ -189,21 +164,18 @@ impl<'a> Phone<'a> {
         self.frame();
     }
 
-    /// Types where the cursor is, as the on-screen keyboard does.
     pub(crate) fn type_text(&mut self, text: &str) {
         self.cx.update_window(self.handle, |_, window, cx| window.input(text, cx)).unwrap();
         self.frame();
     }
 
-    /// Taps the field, then types into it.
     pub(crate) fn type_into(&mut self, field: &str, text: &str) {
         self.tap(id(field));
         self.type_text(text);
     }
 
-    /// Taps the workspace in the list, once it's there and the phone is connected, and waits for its chat. The list
-    /// draws the records client-core holds, which can be there before the connection is ready, or after it went, and a
-    /// tap opens nothing without a connection.
+    /// The list can draw client-core's records before the connection is ready, or after it went, and a tap opens
+    /// nothing without one.
     pub(crate) fn open_chat(&mut self, workspace: &Workspace) {
         let row = ElementId::Name(format!("workspace-{}", workspace.id).into());
         self.wait("the workspace", |phone| phone.has(row.clone()) && phone.is_connected());
@@ -211,14 +183,12 @@ impl<'a> Phone<'a> {
         self.wait("its chat", |phone| phone.has("composer") && phone.transcript_shown());
     }
 
-    /// Types into the chat's composer and sends it.
     pub(crate) fn send(&mut self, text: &str) {
         self.type_into("composer", text);
         self.tap("send");
     }
 
-    /// The newest open approval, once the transcript has it, and it's newer than the last this returned. Its status
-    /// and its events come apart, so either can arrive first.
+    /// Its status and its events come apart, so either can arrive first.
     pub(crate) fn next_open_approval(&mut self) -> Seq {
         let seen = self.seen_approval;
         let newest = |phone: &Self| {
@@ -239,33 +209,26 @@ impl<'a> Phone<'a> {
         self.cx.read_entity(&self.app, MobileApp::transcript).is_some()
     }
 
-    /// The chat the open chat's screen shows.
     pub(crate) fn chat_shown(&self) -> Option<protocol::model::SessionId> {
         self.cx.read_entity(&self.app, MobileApp::chat_shown)
     }
 
-    /// The phone's own record of the chat shown, which can be behind the hub's.
     pub(crate) fn shown_record(&self) -> Option<protocol::model::Session> {
         self.cx.read_entity(&self.app, MobileApp::shown_record)
     }
 
-    /// What the open chat says went wrong, while it says it.
     pub(crate) fn chat_says(&self) -> Option<String> {
         self.cx.read_entity(&self.app, MobileApp::chat_says)
     }
 
-    /// What's typed in the open chat's composer.
     pub(crate) fn typed(&self) -> String {
         self.cx.read_entity(&self.app, MobileApp::typed).unwrap_or_default()
     }
 
-    /// Whether a subagent's work is shown over the chat.
     pub(crate) fn subagent_shown(&self) -> bool {
         self.cx.read_entity(&self.app, MobileApp::subagent_transcript).is_some()
     }
 
-    /// The first element the last frame drew whose ID starts with `part`, for one a test can't know the whole ID of,
-    /// such as the Open on a subagent's line, which ends with its call's.
     pub(crate) fn found_starting(&mut self, part: &str) -> Option<ElementId> {
         self.frame();
         self.cx
@@ -276,7 +239,6 @@ impl<'a> Phone<'a> {
             .unwrap()
     }
 
-    /// Whether the first thing labelled `label`, such as a call's line, is open, if it's something that opens.
     pub(crate) fn expanded(&mut self, label: &str) -> Option<bool> {
         self.frame();
         self.cx
@@ -286,7 +248,6 @@ impl<'a> Phone<'a> {
             .unwrap()
     }
 
-    /// Taps the first thing labelled `label`, such as a call's line, which is labelled by what the call did.
     pub(crate) fn tap_labelled(&mut self, label: &str) {
         self.frame();
         let found = self
@@ -298,13 +259,10 @@ impl<'a> Phone<'a> {
         self.tap(found.unwrap_or_else(|| panic!("nothing is labelled {label}")));
     }
 
-    /// The text on the clipboard.
     pub(crate) fn copied(&self) -> Option<String> {
         self.cx.read_from_clipboard().and_then(|copied| copied.text())
     }
 
-    /// The first element the last frame drew whose ID is `name` and a number, such as a code block, which the kit
-    /// numbers by where it starts in its text.
     pub(crate) fn found_numbered(&mut self, name: &str) -> Option<ElementId> {
         self.frame();
         self.cx
@@ -315,7 +273,6 @@ impl<'a> Phone<'a> {
             .unwrap()
     }
 
-    /// Waits for an element whose ID starts with `part`, then taps it.
     pub(crate) fn tap_starting(&mut self, part: &str) {
         self.wait(&format!("something whose ID starts {part}"), |phone| phone.found_starting(part).is_some());
         let found = self.found_starting(part).unwrap();
@@ -341,8 +298,7 @@ impl<'a> Phone<'a> {
         text
     }
 
-    /// What each prompt the chat's log holds says, in order, which a prompt sent while the agent works is once it's
-    /// steered it rather than queued.
+    /// A prompt sent while the agent works shows here once it's steered it rather than queued.
     pub(crate) fn prompts(&self) -> Vec<String> {
         let prompt = |event: SessionEvent| match event.body {
             EventBody::UserPrompt { prompt, .. } => Some(prompt.text),
@@ -351,7 +307,6 @@ impl<'a> Phone<'a> {
         self.events().into_iter().filter_map(prompt).collect()
     }
 
-    /// What the agent was told its calls came to, such as the answer to its question.
     pub(crate) fn told_to_agent(&self) -> String {
         let mut told = String::new();
         for event in self.events() {

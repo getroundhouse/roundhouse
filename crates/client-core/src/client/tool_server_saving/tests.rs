@@ -1,6 +1,3 @@
-//! Against a stand-in hub on a Unix socket. What's let go of sends nothing more, and its cancel follows its save. One
-//! that has been answered has nothing to let go of.
-
 #![cfg(unix)]
 
 use std::time::Duration;
@@ -29,7 +26,6 @@ fn add() -> ToolServerToCheck {
     ToolServerToCheck::Add(ToolServerAdd { id: "t".into(), name: "Runbooks".into(), url: URL.into(), auth })
 }
 
-/// What each request but a hello asks, in a few words.
 fn said(request: &ClientRequest) -> Option<String> {
     #[expect(clippy::wildcard_enum_match_arm, reason = "any other request is said as it is")]
     Some(match request {
@@ -40,7 +36,6 @@ fn said(request: &ClientRequest) -> Option<String> {
     })
 }
 
-/// What's been heard so far.
 struct Heard {
     from: flume::Receiver<ClientRequest>,
     so_far: Vec<String>,

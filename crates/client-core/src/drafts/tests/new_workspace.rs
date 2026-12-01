@@ -1,5 +1,3 @@
-//! Keeping what's in the new-workspace dialog, with its files, apart from every chat's draft.
-
 use super::*;
 
 fn dialog(text: &str, files: &[&str]) -> NewWorkspaceDraftToKeep {
@@ -7,7 +5,6 @@ fn dialog(text: &str, files: &[&str]) -> NewWorkspaceDraftToKeep {
     NewWorkspaceDraftToKeep { text: text.to_string(), files, ..NewWorkspaceDraftToKeep::default() }
 }
 
-/// The dialog's record as the hub's feed might tell of it, at `rev`, with `typed` in it.
 fn told(rev: u64, typed: &str) -> NewWorkspaceDraft {
     NewWorkspaceDraft { rev: Rev::new(rev), text: typed.to_string(), ..NewWorkspaceDraft::default() }
 }
@@ -35,7 +32,6 @@ fn the_dialogs_files_go_before_the_draft_that_names_them_and_are_let_go_of_after
     assert_eq!(kept(&drafts, &heard), pairs(&[("dialog", ""), ("dialog", "-f1")]));
 }
 
-/// As one the app knows and its hub doesn't, since the hub refuses that as it would a request it doesn't know.
 #[test]
 fn a_file_of_a_kind_the_hub_doesnt_know_goes_to_the_dialog_as_one_that_goes_as_it_is() {
     let dir = tempfile::tempdir().unwrap();
@@ -95,7 +91,6 @@ fn the_dialog_tells_what_was_made_elsewhere_by_its_own_copy() {
     assert!(!drafts.from_elsewhere(&KeptDraft::new_workspace(&told(7, "fix the login"))), "once it's taken");
 }
 
-/// Each hub counts its revisions from its own, and the dialog is the same draft on every hub.
 #[test]
 fn another_connection_forgets_the_dialogs_copy_agreed_on() {
     let dir = tempfile::tempdir().unwrap();

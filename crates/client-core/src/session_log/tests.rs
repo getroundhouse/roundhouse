@@ -15,19 +15,16 @@ pub(super) fn page(range: Range<u64>) -> Vec<SessionEvent> {
     range.map(Seq::new).map(notice).collect()
 }
 
-/// The events of [`page`], as a hub of another build has them, which a migration rewrote.
 pub(super) fn rewritten(range: Range<u64>) -> Vec<SessionEvent> {
     let rewrite =
         |seq| EventBody::Notice { level: NoticeLevel::Info, message: format!("{seq} rewritten"), subagent: None };
     range.map(Seq::new).map(|seq| event(seq, rewrite(seq))).collect()
 }
 
-/// Whether `event` is one of [`rewritten`].
 pub(super) fn is_rewritten(event: &SessionEvent) -> bool {
     matches!(&event.body, EventBody::Notice { message, .. } if message.ends_with(" rewritten"))
 }
 
-/// The positions of the events at these places, in a log by place.
 fn places(range: Range<u64>) -> Range<Position> {
     Position::of_place(Place::new(range.start))..Position::of_place(Place::new(range.end))
 }
@@ -60,8 +57,6 @@ fn it_asks_for_the_page_in_view_first_and_only_once() {
     assert!(SessionLog::new(Place::default()).pages_to_fetch().is_empty());
 }
 
-/// A view opens a chat at its end, which comes live, so a log asked to fetch before any view has looked fetches nothing,
-/// rather than the start of a chat nobody is reading.
 #[test]
 fn before_a_view_has_looked_nothing_is_fetched() {
     assert!(SessionLog::new(Place::new(1000)).pages_to_fetch().is_empty());
@@ -216,7 +211,6 @@ fn changes_gather_into_one_range_until_a_view_looks() {
     assert_eq!(log.take_changes(), Changes::default(), "nothing since");
 }
 
-/// An event from one agent or subagent at `place`, which the whole log has at `seq`.
 fn placed(seq: Seq, place: u64, body: EventBody) -> SessionEvent {
     SessionEvent { place: Place::new(place), ..event(seq, body) }
 }
@@ -287,7 +281,6 @@ fn a_log_by_place_fetches_and_lets_go_of_whole_pages_of_places() {
     assert_eq!(log.row_of(Seq::new(502)), None, "let go of with its page");
 }
 
-/// A log of 11 rows, which holds rows 5 to 9.
 #[test]
 fn it_holds_the_rows_it_has_loaded_and_any_past_its_end() {
     let mut log = SessionLog::new(Place::new(11));
@@ -299,7 +292,6 @@ fn it_holds_the_rows_it_has_loaded_and_any_past_its_end() {
     assert!(log.holds(20..50), "and past its end there are none to hold");
 }
 
-/// No hub records an event at 0, and one that came at 0 has no row to go in.
 #[test]
 fn an_event_at_0_is_held_neither_live_nor_by_the_page() {
     let at_0 = || placed(Seq::new(5), 0, notice(Seq::new(5)).body);

@@ -1,6 +1,3 @@
-//! Opens the real app on a screen's hub, in a window the size of a phone's or an iPad's screen that's never on screen,
-//! does what the screen says, and takes its picture.
-
 #![cfg(test)]
 
 use std::path::{Path, PathBuf};
@@ -30,15 +27,12 @@ use super::screens::{Device, Hub, Model, SCRIPT, Screen, Step};
 
 /// Long enough for the app to load a screen from a hub on the same machine, many times over.
 const TIMEOUT: Duration = Duration::from_secs(20);
-/// How many pictures in a row have to match before a screen counts as finished drawing.
 const SAME_IN_A_ROW: usize = 3;
 const BETWEEN_PICTURES: Duration = Duration::from_millis(50);
 
-/// What the made-up hub is called, and where a phone would look for it.
 pub(super) const HUB_NAME: &str = "Ada’s Mac mini";
 pub(super) const HUB_HOSTS: [&str; 2] = ["adas-mac-mini.local:7421", "192.168.1.20:7421"];
 
-/// The screen's picture, on `device`, of the whole window.
 pub(super) fn take(screen: &Screen, device: Device, text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     let mut phone = Phone::open(&screen.hub, device, text_system);
     // The app holds dictation, asking first, as it does once it starts, unless the screen gives it a model of its own.
@@ -58,18 +52,13 @@ struct Phone {
     cx: HeadlessAppContext,
     handle: AnyWindowHandle,
     app: Entity<MobileApp>,
-    /// Pairing links, as the Camera app opens them.
     links: flume::Sender<String>,
-    /// Whether the hub can still be reached, for a screen that loses it.
     reachable: Arc<AtomicBool>,
-    /// The network the phone is on, which is Wi-Fi until a screen says it's mobile data.
     network: mobile::Told,
     _serving: Option<fake_hub::Serving>,
-    /// The screen's own directory, for its hub's socket, which goes with it.
     dir: tempfile::TempDir,
 }
 
-/// A window the size of `device`'s screen, which is never on screen.
 fn window_on(device: Device) -> WindowOptions {
     let (width, height) = device.size();
     let screen = Bounds::new(point(px(0.), px(0.)), size(px(width), px(height)));
@@ -197,9 +186,7 @@ impl Phone {
         }
     }
 
-    /// Gives dictation a made-up model as big as the real one, with as much of it on the phone as `model` says, or one
-    /// the phone can't run, which hears [`SCRIPT`]. What isn't here can't be downloaded, since there's nowhere to
-    /// download it from, but for a stalled download, whose server sends none of it.
+    /// What isn't here can't be downloaded, since there's nowhere to download it from, but for a stalled download.
     fn give_dictation(&mut self, model: &Model) {
         let models = self.dir.path().join("models");
         let (here, runs_here): (&[ModelFile], fn() -> bool) = match model {
@@ -224,7 +211,6 @@ impl Phone {
         self.cx.update(|cx| mobile::use_model(setup, network, cx));
     }
 
-    /// Says `said` to what's being dictated, and waits for the line under what's typed to show `shows`.
     fn dictate(&mut self, said: &str, shows: &str) {
         let audio = FakeEngine::new(SCRIPT).saying(said);
         self.cx.update(|cx| dictation_ui::hear(&audio, cx));
@@ -236,7 +222,6 @@ impl Phone {
         });
     }
 
-    /// Holds a finger on `id` until its menu opens, then lets go.
     fn press_long(&mut self, id: ElementId) {
         self.wait_for(&id);
         let at = self.cx.update_window(self.handle, |_, window, _| window.find(id).bounds().center()).unwrap();
@@ -247,7 +232,6 @@ impl Phone {
         self.touch(TouchPhase::Ended, at);
     }
 
-    /// Taps the first element drawn whose ID starts with `part`, once there is one.
     fn tap_starting(&mut self, part: &'static str) {
         let first = |window: &gpui_kit::Window| {
             let ids = window.elements().into_iter().filter_map(|e| e.path().last().cloned());
@@ -260,7 +244,6 @@ impl Phone {
         self.cx.update_window(self.handle, |_, window, cx| window.click(found, cx)).unwrap();
     }
 
-    /// Taps the row labelled `label` in the menu that's open.
     fn choose(&mut self, label: &'static str) {
         let menu = id_of(MENU);
         self.wait_for(&menu);
@@ -299,7 +282,6 @@ impl Phone {
         });
     }
 
-    /// Draws until `done`, and fails once the time's up.
     fn until(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
         waiting::thread::until(TIMEOUT, format!("timed out waiting for {what}"), || {
             self.frame();
@@ -307,12 +289,10 @@ impl Phone {
         });
     }
 
-    /// Draws until [`SAME_IN_A_ROW`] pictures match, or the time's up.
     fn settle(&mut self) -> Picture {
         let deadline = Instant::now() + TIMEOUT;
         let (mut last, mut same) = (self.picture(), 1);
         while same < SAME_IN_A_ROW && Instant::now() < deadline {
-            // What mustn't happen is the screen changing between pictures.
             waiting::thread::for_what_mustnt_happen(BETWEEN_PICTURES);
             let next = self.picture();
             same = if next == last { same + 1 } else { 1 };
@@ -339,14 +319,12 @@ impl Phone {
     }
 }
 
-/// The ID the kit gives the menu that's open.
 const MENU: &str = "popup-menu";
 
 fn id_of(id: &'static str) -> ElementId {
     SharedString::from(id).into()
 }
 
-/// Whether there's a transcript with every row it holds.
 fn loaded(transcript: Option<gpui_kit::Entity<transcript::Transcript>>, cx: &gpui_kit::App) -> bool {
     transcript.is_some_and(|transcript| {
         let transcript = transcript.read(cx);
@@ -354,7 +332,6 @@ fn loaded(transcript: Option<gpui_kit::Entity<transcript::Transcript>>, cx: &gpu
     })
 }
 
-/// What the phone keeps of the hub it paired with.
 fn paired() -> RemoteHub {
     RemoteHub {
         hub_name: HUB_NAME.to_string(),
@@ -365,8 +342,6 @@ fn paired() -> RemoteHub {
     }
 }
 
-/// Connects to the screen's hub on its socket, while it's `reachable`, and fails as `fails` says otherwise, such as a
-/// phone off the hub's network does.
 fn connecting_to(
     socket: PathBuf,
     reachable: Arc<AtomicBool>,
@@ -386,7 +361,6 @@ fn unreachable(hub: &RemoteHub) -> ClientError {
     ClientError::Unreachable { hosts: hub.hosts.clone(), last: Some(timed_out), not_pinned: Vec::new() }
 }
 
-/// The refusal of a hub that's a protocol break behind the app.
 fn older(_: &RemoteHub) -> ClientError {
     let speaks = Versions::only(CLIENT_PROTOCOL_VERSION - 1);
     ApiError::versions_differ("refused", HubRefusing { version: "0.9.0".to_string(), speaks }).into()

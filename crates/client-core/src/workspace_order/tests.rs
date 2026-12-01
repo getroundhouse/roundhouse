@@ -9,7 +9,6 @@ fn workspace(name: &str, created_at_ms: i64) -> Workspace {
 #[test]
 fn each_order_sorts_and_keeps_those_that_come_out_the_same_as_they_were() {
     let mut workspaces = [workspace("cedar", 30), workspace("alder", 10), workspace("Birch", 20), workspace("ash", 10)];
-    // The hub says the person last did something in it after the others were made, which they never were.
     workspaces[1].user_active_at_ms = Some(99);
     let sorted = |sort: Sort| {
         let mut listed: Vec<usize> = (0..workspaces.len()).collect();

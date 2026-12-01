@@ -1,5 +1,3 @@
-//! The kinds a client keeps by revision.
-
 use protocol::model::{Level, Observation, ObservationKey, Record, RecordKey, Rev, SessionId};
 
 use super::Revised;
@@ -16,8 +14,7 @@ impl Revised for Record {
         Record::rev(self)
     }
 
-    /// Every kind kept here is listed at the hub's level. Those listed by session are kept apart, as
-    /// `HubRecords::apply_record` says.
+    /// Those listed by session are kept apart, so every kind here is listed at the hub's level.
     fn level(_: &RecordKey) -> Option<Level> {
         Some(Level::Hub)
     }
@@ -26,7 +23,6 @@ impl Revised for Record {
 impl Revised for Observation {
     type Key = ObservationKey;
 
-    /// Every kind this build knows is kept, of every level.
     fn key(&self) -> Option<ObservationKey> {
         Some(Observation::key(self)).filter(|key| *key != ObservationKey::Unknown)
     }
@@ -35,14 +31,11 @@ impl Revised for Observation {
         Observation::rev(self)
     }
 
-    /// The level it's sent at, as [`ObservationKey::level`] says: those of the hub's level are in the list of
-    /// everything, a workspace's in its own list, and an issue's or a pull request's in its.
     fn level(key: &ObservationKey) -> Option<Level> {
         key.level()
     }
 }
 
-/// A session's own records, kept for each session followed, by the session and which of its they are.
 impl<R: OfSession> Revised for R {
     type Key = (SessionId, R::Id);
 
@@ -54,7 +47,6 @@ impl<R: OfSession> Revised for R {
         OfSession::rev(self)
     }
 
-    /// Its session's, whose subscription lists them.
     fn level((session, _): &Self::Key) -> Option<Level> {
         Some(Level::Session { id: session.clone() })
     }

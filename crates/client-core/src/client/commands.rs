@@ -1,6 +1,3 @@
-//! Calls that change something, each started at once on a thread of its own, so it runs to the end whatever its
-//! caller does next, even quitting. A client about to exit waits for them with [`Commands::finished`].
-
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -9,7 +6,6 @@ use protocol::model::SessionId;
 
 use super::{ClientError, Connection, Lasting, Place, Result};
 
-/// How many started calls are under way, and who's waiting for there to be none.
 #[derive(Default)]
 pub(super) struct Running {
     state: Mutex<State>,
@@ -52,7 +48,7 @@ impl Running {
     }
 }
 
-/// The calls started on one connection, for waiting until none is under way, without keeping the connection open.
+/// Can be waited on after the connection has gone.
 #[derive(Clone)]
 pub struct Commands(Arc<Running>);
 
@@ -72,31 +68,25 @@ impl Drop for Ending {
     }
 }
 
-/// The reply to a call started with [`Connection::start`].
 pub struct Reply<T>(flume::Receiver<Result<T>>);
 
 impl<T> Reply<T> {
-    /// A reply that whatever holds the sender gives, as one to a call sent once something else has been. One whose
-    /// sender goes without giving it counts as the connection lost.
     pub(crate) fn channel() -> (flume::Sender<Result<T>>, Self) {
         let (reply, replied) = flume::bounded(1);
         (reply, Self(replied))
     }
 
-    /// A reply there is already, as to a request that fails before it's sent.
     pub(crate) fn now(result: Result<T>) -> Self {
         let (reply, replied) = Self::channel();
         let _ = reply.send(result);
         replied
     }
 
-    /// Waits for the reply without holding a thread. A call that ended without one, which only a panic does, counts as
-    /// the connection lost.
+    /// A call that ended without a reply, which only a panic does, counts as the connection lost.
     pub async fn recv(self) -> Result<T> {
         self.0.recv_async().await.unwrap_or(Err(ClientError::Disconnected))
     }
 
-    /// The same, blocking, for a test, which has no executor to wait on.
     #[cfg(any(test, feature = "testing"))]
     pub fn wait(self) -> Result<T> {
         self.0.recv().unwrap_or(Err(ClientError::Disconnected))
@@ -104,8 +94,8 @@ impl<T> Reply<T> {
 }
 
 impl Connection {
-    /// Starts a call that changes something, on a thread of its own, and returns at once, so the caller never waits
-    /// on the hub. The call runs to the end whatever the caller does next, and [`Commands::finished`] waits for it.
+    /// Returns at once, so the caller never waits on the hub. The call runs to the end whatever the caller does next,
+    /// even quitting, and [`Commands::finished`] waits for it.
     pub fn start<T: Send + 'static>(&self, call: impl FnOnce(&Connection) -> Result<T> + Send + 'static) -> Reply<T> {
         let (reply, replied) = Reply::channel();
         let failed = reply.clone();
@@ -123,30 +113,27 @@ impl Connection {
         replied
     }
 
-    /// A place in the chat's line of prompts, taken now, on the caller's thread, so it's in the order the prompts were
-    /// written rather than the order their threads start.
+    /// Taken now, on the caller's thread, so it's in the order the prompts were written rather than the order their
+    /// threads start.
     pub(crate) fn line_up(&self, session_id: &SessionId) -> Place {
         self.lasting().lines.join(session_id)
     }
 
-    /// Whether a prompt written in the chat, to send or to queue, is still on its way, so the hub hasn't answered it.
+    /// Whether a prompt written in the chat, to send or to queue, is still on its way.
     pub fn is_sending(&self, session_id: &SessionId) -> bool {
         self.lasting().is_sending(session_id)
     }
 
-    /// The calls started on this connection, which can be waited for after it's gone.
     pub fn commands(&self) -> Commands {
         self.lasting().commands()
     }
 }
 
 impl Lasting {
-    /// As [`Connection::is_sending`] says, whichever connection the prompt went on.
     pub(crate) fn is_sending(&self, session_id: &SessionId) -> bool {
         self.lines.holds(session_id)
     }
 
-    /// The calls started on every connection that shares this, which can be waited for after each has gone.
     pub(crate) fn commands(&self) -> Commands {
         Commands(self.running.clone())
     }
@@ -162,7 +149,6 @@ mod tests {
 
     const TIMEOUT: Duration = Duration::from_secs(10);
 
-    /// A client of a hub that only says hello, which is all these calls need.
     fn connected(socket: &Path) -> Connection {
         stand_in_hub::connect(socket, |_| Does::Nothing)
     }

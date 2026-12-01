@@ -1,5 +1,3 @@
-//! Telling a chat's draft made somewhere else, such as in another client, from one kept from here.
-
 use super::*;
 
 #[test]
@@ -48,9 +46,7 @@ fn a_draft_taken_from_a_record_isnt_from_elsewhere_until_another_is_made_there()
     assert!(drafts.from_elsewhere(&KeptDraft::composer(&told("a", 5, "typed elsewhere again"))));
 }
 
-/// A draft made elsewhere isn't shown while what's typed here is on its way, and the composer shows the newest of that
-/// until the hub has it, as when the chat is shown again first. Once nothing is on its way, a newer record is taken,
-/// and the composer shows it. Which of the two the hub keeps is `typed_last.rs`'s.
+/// Meanwhile the composer shows the newest typed here, and once nothing is on its way, a newer record is taken.
 #[test]
 fn nothing_from_elsewhere_is_taken_while_a_draft_from_here_is_on_its_way() {
     let dir = tempfile::tempdir().unwrap();

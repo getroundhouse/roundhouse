@@ -1,6 +1,3 @@
-//! What GitHub says of each workspace's own pull request and of the issues and pull requests chips name, as views read
-//! it: in the form the hub's observations hold it, each as fresh as the hub said.
-
 use protocol::model::{
     Observation, ObservationKey, Observed, OwnSummary, PullRequestDetail, PullRequestSaid, ReferenceAsk, ReferenceSaid,
     RepositoryUnseen, WorkspaceId,
@@ -9,8 +6,6 @@ use protocol::model::{
 use super::observed::read;
 use super::{Changes, Snapshot};
 
-/// A workspace's own pull request: what its summary says and how the worktree stands against it, as the hub's level
-/// sent them, and its checks, history and stack, as the workspace's own level sent them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkspacePullRequest<'a> {
     pub own: &'a OwnSummary,
@@ -19,15 +14,13 @@ pub struct WorkspacePullRequest<'a> {
     pub detail: Observed<&'a PullRequestDetail>,
 }
 
-/// What a view reads of a repository GitHub showed none of that the client doesn't hold.
 const UNSEEN_NOT_KNOWN: Observed<Option<RepositoryUnseen>> = Observed::NotKnown;
 
-/// The same, of an issue or a pull request a chip names.
 const REFERENCE_NOT_KNOWN: Observed<ReferenceSaid> = Observed::NotKnown;
 
 impl Snapshot {
-    /// `workspace`'s own pull request, as the hub's level sent it, or `None` inside where its branch has none. Not known
-    /// until the hub has sent it, and from a hub whose cache has forgotten it.
+    /// `None` inside where its branch has none. Not known until the hub has sent it, and from a hub whose cache has
+    /// forgotten it.
     pub fn workspace_pull_request(&self, workspace: &WorkspaceId) -> Observed<Option<WorkspacePullRequest<'_>>> {
         let key = ObservationKey::WorkspacePullRequest { workspace_id: workspace.clone() };
         let Some(Observation::WorkspacePullRequest { pull_request, .. }) = self.observation(&key) else {
@@ -39,8 +32,6 @@ impl Snapshot {
         })
     }
 
-    /// The checks, history and stack of `workspace`'s own pull request, as its own level sent them, where they're of
-    /// `said`, at the head it's at.
     fn workspace_pull_request_detail(
         &self,
         workspace: &WorkspaceId,
@@ -63,10 +54,8 @@ impl Snapshot {
         }
     }
 
-    /// The repository GitHub last showed the default GitHub account none of, where `workspace`'s branch's pull requests
-    /// are, as the workspace's own level sent it, or `None` inside where it showed it. While it shows none, what
-    /// [`Snapshot::workspace_pull_request`] says is only what was known before. Not known but while the workspace is
-    /// followed at its own level.
+    /// `None` inside where GitHub showed the repository. While it shows none, [`Snapshot::workspace_pull_request`] is
+    /// only what was known before. Not known but while the workspace is followed at its own level.
     pub fn workspace_repository_unseen(&self, workspace: &WorkspaceId) -> &Observed<Option<RepositoryUnseen>> {
         let key = ObservationKey::WorkspaceRepositoryUnseen { workspace_id: workspace.clone() };
         let Some(Observation::WorkspaceRepositoryUnseen { unseen, .. }) = self.observation(&key) else {
@@ -75,8 +64,7 @@ impl Snapshot {
         unseen
     }
 
-    /// What GitHub says of the issue or pull request `ask` names, as its own level sent it, which it does while a view
-    /// shows it as a chip. Not known otherwise, and until it's sent.
+    /// Sent while a view shows it as a chip. Not known otherwise, and until it's sent.
     pub fn reference_said(&self, ask: &ReferenceAsk) -> &Observed<ReferenceSaid> {
         let key = ObservationKey::Reference { reference: ask.clone() };
         let Some(Observation::Reference { said, .. }) = self.observation(&key) else { return &REFERENCE_NOT_KNOWN };
@@ -85,7 +73,6 @@ impl Snapshot {
 }
 
 impl Changes<'_> {
-    /// Whether what GitHub says of the issue or pull request `ask` names changed, came or went.
     pub fn reference_said(&self, ask: &ReferenceAsk) -> bool {
         self.observation(&ObservationKey::Reference { reference: ask.clone() })
     }

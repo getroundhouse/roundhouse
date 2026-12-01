@@ -5,13 +5,11 @@ use protocol::model::SessionId;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// The records of one kind that the sessions views asked for have, as views read them.
 #[derive(Debug)]
 pub(in super::super) struct SessionsListed<R: OfSession> {
-    /// Each session's, in the order views read them. Each is shared with what client-core holds, since one can hold a
-    /// lot, such as all of a file a subagent's call wrote, and with what each frame draws.
+    /// In the order views read them. Each is shared, since one can hold a lot, such as all of a file a subagent's call
+    /// wrote.
     sessions: HashMap<SessionId, Group<Arc<R>>>,
-    /// Where each is in its session's.
     at: HashMap<SessionId, HashMap<R::Id, usize>>,
 }
 
@@ -22,7 +20,6 @@ impl<R: OfSession> Default for SessionsListed<R> {
 }
 
 impl<R: OfSession> SessionsListed<R> {
-    /// From each session's records held, with when each copy was taken in.
     pub(in super::super) fn of<'a>(held: impl Iterator<Item = (&'a SessionId, Vec<(Arc<R>, Taken)>)>) -> Self {
         let order = |a: &Arc<R>, b: &Arc<R>| R::order(a, b);
         let sessions: HashMap<SessionId, Group<Arc<R>>> =

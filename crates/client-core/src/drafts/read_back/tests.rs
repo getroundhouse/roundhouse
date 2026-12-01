@@ -11,10 +11,9 @@ fn kept(id: &str) -> Attachment {
     Attachment { id: id.into(), name: format!("{id}.txt"), media_type: MediaType::Text, size_bytes: 4 }
 }
 
-/// A hub that keeps a chat's file `chat` and the dialog's file `dialog`, each with its own bytes, and has no other.
+/// Keeps a chat's file `chat` and the dialog's file `dialog`, each with its own bytes, and no other.
 fn hub_that_keeps(dir: &tempfile::TempDir) -> Connection {
     stand_in_hub::connect(&dir.path().join("hub.sock"), |request| {
-        // What each file it keeps is, by the request that reads it.
         let read = if let ClientRequest::AttachmentRead(attachments::AttachmentRead { id, .. }) = &request {
             (id.as_str() == "chat").then_some("the chat's")
         } else if let ClientRequest::NewWorkspaceDraftFileRead(drafts::NewWorkspaceDraftFileRead { id }) = &request {
@@ -32,7 +31,6 @@ fn hub_that_keeps(dir: &tempfile::TempDir) -> Connection {
     })
 }
 
-/// What came back, as each file's name and its bytes as text.
 fn named(came_back: &CameBack) -> Vec<(&str, String)> {
     let files = came_back.files.iter();
     files.map(|file| (file.attachment.name.as_str(), String::from_utf8_lossy(&file.data).into_owned())).collect()
@@ -64,7 +62,6 @@ fn one_the_hub_doesnt_have_is_said_by_name_and_the_rest_come_back_in_order() {
     assert!(unread[0].starts_with("Couldn't bring back gone.txt: "), "{unread:?}");
 }
 
-/// Such as one a change made elsewhere stopped naming, or one a newer read is on its way for.
 #[test]
 fn files_no_longer_waited_for_come_back_as_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -75,7 +72,6 @@ fn files_no_longer_waited_for_come_back_as_nothing() {
     assert!(read().came_back(&[kept("chat"), kept("other")]).is_none(), "others are waited for too");
 }
 
-/// Read again on the next connection.
 #[test]
 fn a_read_the_connection_cut_off_comes_back_as_nothing() {
     let cut_off =

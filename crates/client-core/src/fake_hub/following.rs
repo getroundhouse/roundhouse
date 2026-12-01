@@ -1,7 +1,3 @@
-//! What a fake hub sends a client that follows through `Subscribe`, from what the world holds, as a hub sends it at
-//! each level: where it stands first, then what the world's feed tells of that level, and nothing after, since nothing
-//! here changes. And what clients follow now, for a test to read.
-
 use std::collections::HashMap;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
@@ -19,8 +15,7 @@ use super::serve::{Outcome, write};
 use super::terminals;
 use super::world::World;
 
-/// What each subscription of each connection follows now, which a test shares before the hub is given the world, to
-/// tell what a client follows and when, and to push live session events onto active subscriptions.
+/// Every clone shares it, so a test keeps one before the hub is given the world.
 #[derive(Clone, Default)]
 pub struct Following(Arc<Mutex<FollowingState>>);
 
@@ -31,18 +26,14 @@ struct FollowingState {
 }
 
 impl Following {
-    /// Whether some subscription follows what `of` says.
     pub fn any(&self, of: impl Fn(&Level) -> bool) -> bool {
         self.0.lock().levels.values().any(of)
     }
 
-    /// How many subscriptions follow what `of` says.
     pub fn count(&self, of: impl Fn(&Level) -> bool) -> usize {
         self.0.lock().levels.values().filter(|level| of(level)).count()
     }
 
-    /// Sends `event` on every active subscription following `session`, as the hub does when the agent records a live
-    /// event while a client watches.
     pub fn send_event(&self, session: &SessionId, event: &SessionEvent) {
         let targets: Vec<_> = {
             let state = self.0.lock();
@@ -61,8 +52,6 @@ impl Following {
         }
     }
 
-    /// Sends a live `body` right after `last` on every active subscription following `last.session_id`, advancing
-    /// `last`'s sequence, place, and timestamp, and returns the sent event.
     pub fn send_after(&self, last: &mut SessionEvent, body: protocol::event::EventBody) -> SessionEvent {
         last.seq = Seq::new(last.seq.get() + 1);
         last.place = Place::new(last.place.get() + 1);
@@ -82,12 +71,10 @@ impl Following {
         event
     }
 
-    /// Records the writer of `connection` so live events can be sent on its subscriptions.
     pub(super) fn connected(&self, connection: u64, writer: Arc<Mutex<Arc<UnixStream>>>) {
         self.0.lock().writers.insert(connection, writer);
     }
 
-    /// Lets go of what connection `connection` followed, as it ends.
     pub(super) fn ended(&self, connection: u64) {
         let mut state = self.0.lock();
         state.levels.retain(|(of, _), _| *of != connection);
@@ -95,9 +82,7 @@ impl Following {
     }
 }
 
-/// Stops each subscription `subscribe` stops, then starts each it starts, with where each stands, all after the reply,
-/// as a hub can send them, but for a workspace's list, which a hub queues before its reply, refusing what the world
-/// doesn't have, as a hub does.
+/// Each start's frames go after the reply, but for a workspace's list, which a hub queues before its reply.
 pub(super) fn subscribe(world: &World, connection: u64, subscribe: Subscribe) -> Outcome {
     let Subscribe { stop, start } = subscribe;
     let mut state = world.following.0.lock();
@@ -119,12 +104,10 @@ pub(super) fn subscribe(world: &World, connection: u64, subscribe: Subscribe) ->
     Outcome::Reply { first, response: ClientResponse::Subscribed(Subscribed { refused }), then }
 }
 
-/// Whether `frame` is a workspace's list, which a hub queues before its reply to `Subscribe`.
 fn is_workspace_list(frame: &HubFrame) -> bool {
     matches!(frame, HubFrame::Listed { listed: Listed::Workspace(_), .. })
 }
 
-/// Where what `follow` follows stands, as the frames a hub sends first.
 fn stands(world: &World, subscription_id: u64, follow: &Follow) -> Result<Vec<HubFrame>, ApiError> {
     match follow {
         Follow::Hub => Ok(hub(world, subscription_id)),
@@ -164,8 +147,6 @@ fn stands(world: &World, subscription_id: u64, follow: &Follow) -> Result<Vec<Hu
     }
 }
 
-/// Every record and the hub's observations, with how every workspace's own pull request stands, then what the feed
-/// says of the hub's level.
 fn hub(world: &World, subscription_id: u64) -> Vec<HubFrame> {
     let mut records = world.records();
     records.observations = world.observations_at(&Level::Hub);
@@ -174,8 +155,6 @@ fn hub(world: &World, subscription_id: u64) -> Vec<HubFrame> {
     std::iter::once(listed).chain(told(world, &Level::Hub, subscription_id)).collect()
 }
 
-/// The workspace `id`'s own observations, with what GitHub says of its pull request, then what the feed says of its
-/// level.
 fn workspace(world: &World, id: &WorkspaceId, subscription_id: u64) -> Vec<HubFrame> {
     let level = Level::Workspace { id: id.clone() };
     let mut observations = world.observations_at(&level);
@@ -185,7 +164,6 @@ fn workspace(world: &World, id: &WorkspaceId, subscription_id: u64) -> Vec<HubFr
     std::iter::once(HubFrame::Listed { subscription_id, listed }).chain(told(world, &level, subscription_id)).collect()
 }
 
-/// What the world's feed tells of `level`, as notices on subscription `subscription_id`.
 fn told(world: &World, level: &Level, subscription_id: u64) -> impl Iterator<Item = HubFrame> {
     let of_level =
         (world.feed.iter()).filter(move |notice| HubNotice::from((*notice).clone()).level().as_ref() == Some(level));

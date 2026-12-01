@@ -1,5 +1,5 @@
-//! A session's log from now on, item by item, in the order the hub sends each, for whatever has to see every item
-//! rather than the log as it stands, such as reading replies out as they come.
+//! A session's log item by item, for whatever has to see every item rather than the log as it stands, such as reading
+//! replies out as they come.
 
 use std::collections::VecDeque;
 
@@ -11,7 +11,6 @@ use protocol::tail::{StreamDelta, Tail};
 use super::follow::{Carried, Following, Source};
 use super::{Connection, Result, Subscription, SubscriptionItem};
 
-/// One of what the hub sent, in order.
 #[derive(Clone, Debug, PartialEq)]
 pub enum LiveItem {
     /// An event recorded before the subscription first caught up, which isn't live.
@@ -24,22 +23,21 @@ pub enum LiveItem {
     Delta(Box<StreamDelta>),
 }
 
-/// The items not taken yet, and whether the subscription has caught up.
 #[derive(Default)]
 struct Items {
     items: VecDeque<LiveItem>,
     caught_up: bool,
 }
 
-/// A session's log from when it was made, on a thread of its own, carrying on from where it got to on a new connection.
+/// Carries on from where it got to on a new connection.
 #[derive(Clone)]
 pub struct LiveLog {
     follow: Following<Items>,
 }
 
 impl LiveLog {
-    /// Starts following `session` from the event after its last as it's recorded here,
-    /// on `connection`, or on the first its [`Hub`](crate::Hub) carries it on to if there's none yet.
+    /// From the event after `session`'s last as it's recorded here, on `connection`, or on the first its
+    /// [`Hub`](crate::Hub) carries it on to.
     pub(crate) fn start(connection: Option<&Connection>, session: &Session) -> Self {
         let source = LiveSource { id: session.id.clone(), next: session.last_seq.next() };
         let follow = Following::start(connection, Items::default(), move || source);
@@ -47,17 +45,15 @@ impl LiveLog {
         Self { follow }
     }
 
-    /// Says that there are items to take. It holds one signal at a time.
+    /// It holds one signal at a time.
     pub fn changed(&self) -> &flume::Receiver<()> {
         &self.follow.changed
     }
 
-    /// The items that came since this was last asked, in order.
     pub fn take(&self) -> Vec<LiveItem> {
         self.follow.quietly(|held| held.items.drain(..).collect())
     }
 
-    /// What carries it on to a new connection, from where it got to, for as long as it's held.
     pub(crate) fn carried(&self) -> Box<dyn Carried> {
         Box::new(self.follow.giver())
     }
@@ -65,7 +61,6 @@ impl LiveLog {
 
 struct LiveSource {
     id: SessionId,
-    /// The event to follow from: one past the last received.
     next: Seq,
 }
 

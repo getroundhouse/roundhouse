@@ -1,5 +1,3 @@
-//! The thread that connects, and connects again, by the rule in [the module's docs](super).
-
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -12,17 +10,16 @@ pub(super) struct Linker<C: Connect> {
     shared: Arc<Shared<C>>,
     asks: flume::Receiver<Ask<C>>,
     waits: Waits,
-    /// What the app sees of the feed, which this listens to on its behalf, telling it of each change.
+    /// Listened to on the app's behalf, telling it of each change.
     feed: Option<RecordsFeed>,
-    /// Failures in a row since a connection last caught up, or since the app asked to connect.
+    /// In a row since a connection last caught up, or since the app asked to connect.
     failures: u32,
 }
 
-/// Where the link has got to, between tries.
 enum Stand<F> {
-    /// Connected on `connection`, catching up until `catching_up_until`, or caught up once that's `None`.
+    /// Caught up once `catching_up_until` is `None`.
     Connected { connection: Connection, catching_up_until: Option<Instant> },
-    /// The last try failed with `failure`, and the next is at `until`.
+    /// The next try is at `until`.
     Waiting { until: Instant, failure: F },
     /// The last try failed in a way only a person can fix.
     Stopped,
@@ -30,11 +27,8 @@ enum Stand<F> {
 
 enum Woke<C: Connect> {
     Asked(Ask<C>),
-    /// The feed changed.
     Feed,
-    /// The time the link was waiting for came.
     Due,
-    /// The app let go of the link.
     Gone,
 }
 
@@ -60,8 +54,7 @@ impl<C: Connect> Linker<C> {
                     #[cfg(any(test, feature = "testing"))]
                     self.shared.kept.until_asks_let_go();
                     // Asked to connect again, it doesn't trust the connection it has, which may have gone without a
-                    // word, as a phone's does while it sleeps. One a hub is stopped on goes with the hub, and the
-                    // stopping may need it.
+                    // word, as a phone's does while it sleeps. Stopping a hub may need its connection.
                     if !matches!(ask, Ask::After(_)) {
                         let_go(stand);
                     }
@@ -74,7 +67,6 @@ impl<C: Connect> Linker<C> {
         }
     }
 
-    /// Waits for the app to ask something, for the feed to change, or for `deadline`.
     fn next(&self, deadline: Option<Instant>) -> Woke<C> {
         let selector = flume::Selector::new().recv(&self.asks, |ask| ask.map_or(Woke::Gone, Woke::Asked));
         let selector = match &self.feed {
@@ -113,7 +105,6 @@ impl<C: Connect> Linker<C> {
         }
     }
 
-    /// Tries to connect, saying it's trying again after `after`, if it is.
     fn try_now(&mut self, after: Option<C::Failure>) -> Stand<C::Failure> {
         self.set(LinkState::Connecting(after));
         let tried = self.connect.connect();
@@ -146,14 +137,13 @@ impl<C: Connect> Linker<C> {
         Stand::Waiting { until: Instant::now() + wait, failure: refused.failure }
     }
 
-    /// Gives up on `connection`, closing it, so nothing waits on a reply that may never come, such as the feed, which
-    /// couldn't take the next connection until it had.
+    /// Closes `connection`, so nothing waits on a reply that may never come, such as the feed, which couldn't take
+    /// the next connection until then.
     fn given_up(&mut self, connection: &Connection, lost: &Lost) -> Stand<C::Failure> {
         connection.disconnect();
         self.failed(Refused { failure: self.connect.lost(lost), again: lost.again() })
     }
 
-    /// Tells the app of the change, and goes by what the feed says of the connection.
     fn feed_changed(&mut self, stand: Stand<C::Failure>) -> Stand<C::Failure> {
         let stand = self.connection_says(stand);
         self.shared.tell();
@@ -186,7 +176,7 @@ impl<C: Connect> Linker<C> {
         Stand::Connected { connection, catching_up_until }
     }
 
-    /// The connection that has caught up, or `None` while there isn't one, set before the state that says so.
+    /// Set before the state that says so.
     fn set_caught_up(&self, ready: Option<Connection>) {
         self.shared.kept.set_ready(ready);
     }
@@ -200,7 +190,6 @@ impl<C: Connect> Linker<C> {
     }
 }
 
-/// Closes the connection `stand` has, if it has one.
 fn let_go<F>(stand: Stand<F>) {
     if let Stand::Connected { connection, .. } = stand {
         connection.disconnect();

@@ -3,7 +3,6 @@ use protocol::model::{ToolServer, ToolServerAuth, ToolServerAuthGiven, ToolServe
 
 use super::{Edit, Sent};
 
-/// A way a tool server can know the person.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
     SignIn,
@@ -12,10 +11,10 @@ pub enum Way {
 }
 
 impl Way {
-    /// Every way, in the order a client offers them.
+    /// In the order a client offers them.
     pub const ALL: [Way; 3] = [Way::SignIn, Way::Key, Way::Neither];
 
-    /// The one `auth` is, or `None` for one only a newer hub has.
+    /// `None` for one only a newer hub has.
     pub(super) fn of(auth: &ToolServerAuth) -> Option<Way> {
         match auth {
             ToolServerAuth::SignIn { .. } => Some(Way::SignIn),
@@ -26,8 +25,7 @@ impl Way {
     }
 }
 
-/// A tool server as the person has typed it so far, to add it, or to save an edit of one the hub has. What's typed is
-/// as it was typed, spaces and all, since the hub checks it.
+/// What's typed is as it was typed, spaces and all, since the hub checks it.
 #[derive(Clone, Debug)]
 pub struct Typed {
     pub name: String,
@@ -35,7 +33,6 @@ pub struct Typed {
     pub auth: TypedAuth,
 }
 
-/// How the server is to know the person, as it was chosen, with what's typed for that.
 #[derive(Clone, Debug)]
 pub enum TypedAuth {
     SignIn,
@@ -57,7 +54,6 @@ impl TypedAuth {
     }
 }
 
-/// What a form's main button does, as what's typed has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Does {
     Add,
@@ -67,12 +63,10 @@ pub enum Does {
 }
 
 impl Typed {
-    /// As an edit of `was`, the server the hub has.
     pub fn edit_of(&self, was: &ToolServer) -> Edit {
         Edit::of(was, self)
     }
 
-    /// What the form's main button does, for a server to add, or for an edit of `was`, the one the hub has.
     pub fn does(&self, was: Option<&ToolServer>) -> Does {
         match was.map(|was| self.edit_of(was)) {
             None if self.auth.way() == Way::SignIn => Does::SignIn,
@@ -82,8 +76,6 @@ impl Typed {
         }
     }
 
-    /// Whether it has what adding it takes, or saving it as an edit of `was`: a name, a URL, and for a key, its header
-    /// and a key, or the one the server has where that's kept.
     pub fn is_complete(&self, was: Option<&ToolServer>) -> bool {
         let auth = match &self.auth {
             TypedAuth::Key { header, key } => {
@@ -94,10 +86,8 @@ impl Typed {
         filled(&self.url) && filled(&self.name) && auth
     }
 
-    /// Whether the hub asks the server for its tools before it's added, or saved as an edit of `was`, the one the hub
-    /// has: not one that's signed in to, whose sign-in says whether it works, nor an edit that changes nothing of where
-    /// it is or what it's sent, such as its name alone. The hub decides as it saves, so this is for what a client says
-    /// while it waits.
+    /// Not for a server signed in to, whose sign-in says whether it works, nor an edit that changes nothing of where it
+    /// is or what it's sent. The hub decides as it saves, so this is only for what a client says while it waits.
     pub fn is_asked(&self, was: Option<&ToolServer>) -> bool {
         match (self.auth.way(), was) {
             (Way::SignIn, _) => false,
@@ -109,8 +99,7 @@ impl Typed {
         }
     }
 
-    /// What the hub is asked to add, as the server `id`. `None` for one to sign in to, which is the person's to approve
-    /// first.
+    /// `None` for one to sign in to, which is the person's to approve first.
     pub fn added(&self, id: &ToolServerId) -> Option<ToolServerAdd> {
         let auth = match &self.auth {
             TypedAuth::SignIn => return None,
@@ -121,12 +110,10 @@ impl Typed {
     }
 }
 
-/// Whether anything but spaces is in `typed`.
 fn filled(typed: &str) -> bool {
     !typed.trim().is_empty()
 }
 
-/// The key typed, unless none is.
 pub(super) fn key_typed(key: &ToolServerKey) -> Option<&ToolServerKey> {
     filled(key.as_str()).then_some(key)
 }

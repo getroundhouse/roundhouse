@@ -1,5 +1,3 @@
-//! The hub's workspaces, grouped by repository, each with its mark, and opening one's chat.
-
 use client_core::records::Snapshot;
 use client_core::workspace_order::Sort;
 use gpui_kit::assets::IconName;
@@ -17,7 +15,6 @@ use crate::chat::ChatView;
 use crate::chrome;
 use crate::hub_link::listed;
 
-/// A workspace's row: its mark and its name, as the desktop's sidebar has them, in a list's regular row.
 const ROW: RowSize = RowSize::Regular;
 
 impl MobileApp {
@@ -46,13 +43,10 @@ impl MobileApp {
             }
             Some(records) => self.list(&records, ready, crate::safe_area::insets(window, cx).safe_area.bottom, cx),
         };
-        // Such as the vault failing to keep the hub just paired with.
         let error = self.error.clone().map(chrome::error);
         v_flex().size_full().child(header).children(error).child(body).into_any_element()
     }
 
-    /// The repositories by name, as client-core keeps them, and in each its workspaces in the order the desktop's
-    /// sidebar starts in, last active first.
     fn list(&self, records: &Snapshot, ready: bool, bottom: Pixels, cx: &mut Context<Self>) -> AnyElement {
         let muted = look::colors(cx).text_muted;
         let mut sections = v_flex().w_full().px(look::ROWS_INSET).pb(bottom);
@@ -72,8 +66,6 @@ impl MobileApp {
         div().id("workspaces").flex_1().min_h_0().w_full().overflow_y_scroll().child(sections).into_any_element()
     }
 
-    /// A workspace's row, which opens its chat, and whose menu, on a long press, offers what its row's menu does on the
-    /// desktop. Its name is muted until it needs a look, as in the desktop's sidebar, so the ones that do stand out.
     fn row(&self, workspace: &Workspace, records: &Snapshot, ready: bool, cx: &mut Context<Self>) -> AnyElement {
         let colors = look::colors(cx);
         let work = client_ui::recorded_work(&records.workspace_pull_request(&workspace.id));
@@ -101,8 +93,7 @@ impl MobileApp {
             .into_any_element()
     }
 
-    /// Opens a workspace's chat: the one last worked in, or with none open, the one the hub finds or starts. Needs a
-    /// connection, since the chat reads its history from the hub.
+    /// Needs a connection, since the chat reads its history from the hub.
     pub(super) fn open_workspace(&mut self, id: &WorkspaceId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(link) = self.link() else { return };
         let Some(hub) = link.read(cx).ready() else { return };
@@ -114,7 +105,6 @@ impl MobileApp {
     }
 }
 
-/// A repository's name over its workspaces.
 fn heading(repo: &Repo, muted: gpui_kit::Hsla) -> AnyElement {
     div()
         .h(RowSize::Small.height())

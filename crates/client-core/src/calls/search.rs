@@ -1,7 +1,3 @@
-//! Searching the workspace, by what's in files or by their names, and what the search found. Claude's `Grep` lists
-//! matching files by default, or each matching line as `path:number:text`, and its `Glob` lists paths. A typed search
-//! says what it found, file by file.
-
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::{self, FoundLine};
 
@@ -10,26 +6,19 @@ use super::count;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Search<'a> {
     pub pattern: &'a str,
-    /// Where it looked, when it was told.
     pub path: Option<&'a str>,
     pub looks: Looks,
 }
 
-/// What a search matches its pattern against.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Looks {
-    /// What's in each file, as `Grep` does.
     InFiles,
-    /// Each file's name, as `Glob` does.
     ForNames,
 }
 
-/// What a search found.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Found<'a> {
-    /// Matching lines, by file.
     Lines(Vec<FileLines<'a>>),
-    /// Files, without their lines.
     Files(Vec<&'a str>),
     Nothing,
     /// How many matches, in how many files, without the matches themselves.
@@ -37,7 +26,7 @@ pub enum Found<'a> {
         matches: u64,
         files: u64,
     },
-    /// Something else, such as matches with lines of context around them, kept as it came so nothing is lost.
+    /// Anything else, such as matches with lines of context around them, kept as it came.
     Raw(&'a str),
 }
 
@@ -48,14 +37,12 @@ pub struct FileLines<'a> {
 }
 
 impl Search<'_> {
-    /// What its line says it did.
     pub fn title(&self) -> &'static str {
         self.looks.title()
     }
 }
 
 impl Looks {
-    /// What a search that looks this way is called.
     pub(crate) fn title(self) -> &'static str {
         match self {
             Looks::InFiles => "Search",
@@ -65,8 +52,6 @@ impl Looks {
 }
 
 impl<'a> Found<'a> {
-    /// What a search sent back says it found, as `output` says it, or what a command that only searches printed, which
-    /// `text` is.
     pub fn of(text: &'a str, output: &'a CallOutput) -> Self {
         match output {
             CallOutput::Found(output::Found::Lines { lines, .. }) => Self::lines(lines),
@@ -104,13 +89,11 @@ impl<'a> Found<'a> {
         }
     }
 
-    /// Matching lines, as a typed search says them.
     fn lines(lines: &'a [FoundLine]) -> Self {
         Self::grouped(lines.iter().map(|line| (line.path.as_str(), line.line, line.text.as_str())))
     }
 
-    /// Matching lines, each its file's path, its number and its text, grouped by file in the order they came, or
-    /// nothing.
+    /// Groups consecutive lines of one file, in the order they came.
     fn grouped(matches: impl IntoIterator<Item = (&'a str, u32, &'a str)>) -> Self {
         let mut files: Vec<FileLines> = Vec::new();
         for (path, number, line) in matches {
@@ -122,8 +105,6 @@ impl<'a> Found<'a> {
         if files.is_empty() { Found::Nothing } else { Found::Lines(files) }
     }
 
-    /// What a command that only searches printed: its matching lines, as ripgrep prints them, or else what it printed,
-    /// as it came.
     fn printed(text: &'a str) -> Self {
         let lines = said(text);
         if lines.is_empty() {
@@ -133,7 +114,6 @@ impl<'a> Found<'a> {
         matched.map_or(Found::Raw(text), Self::grouped)
     }
 
-    /// How much it found, in a few words.
     pub fn summary(&self) -> String {
         match self {
             Found::Lines(files) => matches_in(files.iter().map(|file| file.lines.len()).sum(), files.len()),
@@ -148,12 +128,10 @@ impl<'a> Found<'a> {
     }
 }
 
-/// How many matches it found in how many files, such as `3 matches in 2 files`.
 fn matches_in(matches: usize, files: usize) -> String {
     format!("{} in {}", count(matches, "match", "matches"), count(files, "file", "files"))
 }
 
-/// The lines of `text` with anything on them, without what trails them.
 fn said(text: &str) -> Vec<&str> {
     text.lines().map(str::trim_end).filter(|line| !line.is_empty()).collect()
 }
@@ -174,8 +152,6 @@ mod tests {
     use super::super::typed;
     use super::{FileLines, Found};
 
-    /// Whether what a typed search found, read from what came back for it as a client is given it, is `expected`, and
-    /// says `summary` on its line, where that's given.
     fn found(output: &CallOutput, expected: &Found, summary: Option<&str>) {
         let text = typed::output(output);
         let found = Found::of(&text, output);
@@ -224,7 +200,6 @@ mod tests {
         found(&CallOutput::Found(output::Found::Count { matches: 0, files: 0 }), &Found::Nothing, None);
     }
 
-    /// Matches with lines around them are recorded as words, which are kept as they came.
     #[test]
     fn a_typed_search_said_in_words_is_kept_as_it_came() {
         let context = "src/a.rs:10:let a = 1;\nsrc/a.rs-11-let b = 2;";
@@ -233,8 +208,7 @@ mod tests {
         found(&CallOutput::Words { text: "\n".into() }, &Found::Nothing, None);
     }
 
-    /// What a command that only searches printed is its matching lines where it printed them as ripgrep does, and
-    /// otherwise what it printed, as it came, even where Claude's search would have said files or nothing that way.
+    /// Anything else stays as it came, even a list of files or "No matches found".
     #[test]
     fn what_a_command_that_only_searches_printed_is_read_as_ripgrep_prints_it() {
         let printed = |text: &str| fixtures::command_output(text, Some(0), Ended::Exited);

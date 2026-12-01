@@ -1,23 +1,15 @@
-//! What a view says of the API's cache of a chat's conversation: what it holds while it can expire, which the newest
-//! turn's card says, and whether that's worth telling the person of anywhere else, which the tabs, the sidebar, Home
-//! and the line above the composer say. Every client says the same of one.
-
 use protocol::model::{PromptCache, Session, SessionStatus};
 
-/// What the API's cache holds of a chat's conversation, as [`crate::records::Snapshot::conversation_cache`] reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ConversationCache<'a> {
-    /// `None` where it holds none of the conversation, as after a compaction or a change of model, or until the agent
-    /// has said.
+    /// `None` where it holds none of the conversation, as after a compaction, or until the agent has said.
     pub held: Option<&'a PromptCache>,
-    /// The chat's context holds at least [`protocol::model::CACHE_WORTH_TELLING_TOKENS`], so writing it again costs
-    /// something.
+    /// The context holds at least [`protocol::model::CACHE_WORTH_TELLING_TOKENS`].
     pub worth_telling: bool,
 }
 
-/// What `cache`, `session`'s, holds of the conversation while it can expire: the agent isn't working, which keeps it
-/// warm, though it can be waiting on the person. A status this build doesn't know might be working, and claims nothing,
-/// as [`SessionStatus`] says, so this says nothing. The newest turn's card says how long it has left from this.
+/// `None` while the agent works, which keeps the cache warm, or has a status this build doesn't know, which might
+/// be working.
 pub fn idle_cache<'a>(session: &Session, cache: ConversationCache<'a>) -> Option<&'a PromptCache> {
     let can_expire = match session.status {
         SessionStatus::Idle
@@ -29,8 +21,6 @@ pub fn idle_cache<'a>(session: &Session, cache: ConversationCache<'a>) -> Option
     cache.held.filter(|_| can_expire)
 }
 
-/// The same, when it's worth telling the person anywhere else: the chat is open, and its context is big enough that
-/// writing it again costs something. [`PromptCache::state`] says how warm it is at a moment.
 pub fn cache_worth_telling<'a>(session: &Session, cache: ConversationCache<'a>) -> Option<&'a PromptCache> {
     idle_cache(session, cache).filter(|_| cache.worth_telling && session.is_open())
 }
@@ -46,8 +36,6 @@ mod tests {
     use super::{cache_worth_telling, idle_cache};
     use crate::records::HubRecords;
 
-    /// A chat in `status`, as a hub names it, whose agent's context holds `used_tokens`, with what its cache holds as
-    /// the hub's level sends it.
     fn session(status: &str, used_tokens: u64) -> (Session, Observation) {
         let context = ContextUsage {
             used_tokens,
@@ -66,7 +54,6 @@ mod tests {
         (session.clone(), Observation::SessionCache { session_id: session.id, cache, rev: Rev::new(2) })
     }
 
-    /// What `session`'s cache is worth, as a client that holds it, and what its cache holds, reads it.
     fn told((session, cache): &(Session, Observation)) -> (bool, bool) {
         let mut held = HubRecords::default();
         let listed = Records {

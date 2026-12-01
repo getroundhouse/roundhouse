@@ -1,5 +1,3 @@
-//! What an open terminal does, on a stand-in hub.
-
 use std::fmt::Write as _;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -22,7 +20,6 @@ const WAIT: Duration = Duration::from_secs(10);
 const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
 const BLUE: Rgb = Rgb { r: 0, g: 0, b: 255 };
 
-/// The key that types `typed`, with nothing held.
 fn key(typed: char) -> KeyPress {
     KeyPress { key: Key::Char(typed), mods: Mods::default(), text: Some(typed.to_string()), consumed: Mods::default() }
 }
@@ -31,12 +28,10 @@ fn typed(typed: char) -> ClientRequest {
     ClientRequest::TerminalTyped(TerminalTyped { id: "t".into(), typed: Typed::Key(key(typed)) })
 }
 
-/// The pictures a worker sends of a terminal that's written each of `writes` in turn, one after each.
 fn pictures(writes: &[&[u8]]) -> Vec<TerminalPicture> {
     pictures_at(SIZE, writes)
 }
 
-/// As [`pictures`], of a terminal of `size`.
 pub(super) fn pictures_at(size: TerminalSize, writes: &[&[u8]]) -> Vec<TerminalPicture> {
     let mut worker = Mirror::new(size).unwrap();
     let mut sending = PictureSending::default();
@@ -56,7 +51,6 @@ fn text(frame: &Frame) -> Vec<String> {
     frame.rows.iter().map(|row| row.text()).collect()
 }
 
-/// The first frame a view of `open` takes for which `shows` is true, taking each as it comes.
 fn frame_when(open: &OpenTerminal, what: &str, shows: impl Fn(&Frame) -> bool) -> Arc<Frame> {
     let deadline = Instant::now() + WAIT;
     loop {
@@ -70,7 +64,6 @@ fn frame_when(open: &OpenTerminal, what: &str, shows: impl Fn(&Frame) -> bool) -
     }
 }
 
-/// Until its shell has ended.
 fn until_ended(open: &OpenTerminal) {
     let deadline = Instant::now() + WAIT;
     while !open.ended() {
@@ -79,8 +72,7 @@ fn until_ended(open: &OpenTerminal) {
     }
 }
 
-/// A view takes what the terminal shows, then what comes after, in its own colours, and what's pressed goes to the
-/// hub, for the worker to turn into what the program reads. The shell's end ends it.
+/// What's pressed goes to the hub, and the shell's end ends it.
 #[test]
 fn an_open_terminal_keeps_what_it_shows_for_a_view_to_draw() {
     let dir = tempfile::tempdir().unwrap();
@@ -107,8 +99,8 @@ fn an_open_terminal_keeps_what_it_shows_for_a_view_to_draw() {
     until_ended(&open);
 }
 
-/// A terminal starts again from a picture on the new connection. It drops input queued at the handoff, even while
-/// the old connection is open, and sends input after the handoff on the new connection.
+/// Input queued at the handoff is dropped, even while the old connection is open, and input after it goes on the new
+/// connection.
 #[test]
 fn a_terminal_carries_on_on_a_new_connection() {
     let dir = tempfile::tempdir().unwrap();
@@ -133,7 +125,6 @@ fn a_terminal_carries_on_on_a_new_connection() {
     assert!(on_the_first.iter().all(|asked| !matches!(asked, ClientRequest::TerminalTyped(_))), "{on_the_first:?}");
 }
 
-/// An old picture already being applied when a new connection comes also drops input queued at the handoff.
 #[test]
 fn an_old_picture_does_not_send_input_queued_at_the_handoff() {
     let dir = tempfile::tempdir().unwrap();
@@ -167,8 +158,6 @@ fn an_old_picture_does_not_send_input_queued_at_the_handoff() {
     assert!(on_the_first.iter().all(|asked| !matches!(asked, ClientRequest::TerminalTyped(_))), "{on_the_first:?}");
 }
 
-/// The view scrolls through the rows it holds with no connection, but what's typed then is dropped, rather than sent
-/// once there's a connection again, as typing over one that's gone is.
 #[test]
 fn without_a_connection_the_held_history_scrolls_and_what_is_typed_is_dropped() {
     let dir = tempfile::tempdir().unwrap();
@@ -206,7 +195,7 @@ fn without_a_connection_the_held_history_scrolls_and_what_is_typed_is_dropped() 
     assert_eq!(second_asked.recv_timeout(WAIT).unwrap(), typed('c'), "not what was typed while there was no hub");
 }
 
-/// As one does that ended while there was no connection to hear it, which a view has to hear of to say so.
+/// As when its shell ended while there was no connection to hear it.
 #[test]
 fn a_terminal_whose_record_has_gone_has_ended() {
     let dir = tempfile::tempdir().unwrap();
@@ -220,8 +209,6 @@ fn a_terminal_whose_record_has_gone_has_ended() {
     assert!(open.take_errors().is_empty(), "it isn't a failure to hear of");
 }
 
-/// Through the hub, as the app does it: rows a turn of the wheel scrolls back to are fetched and drawn, on the thread
-/// that waits for replies, and what's selected is copied as the worker copies it.
 #[test]
 fn rows_scrolled_back_to_are_fetched_and_what_is_selected_is_copied() {
     let dir = tempfile::tempdir().unwrap();
@@ -254,8 +241,7 @@ fn rows_scrolled_back_to_are_fetched_and_what_is_selected_is_copied() {
     assert_eq!(double_clicked.as_deref(), Ok("line"));
 }
 
-/// What `asked` is sent up to and with the first request `last` is true of, such as what's typed, which comes after
-/// whatever was sent before it on the connection.
+/// Up to and with the first request `last` is true of, which comes after whatever was sent before it.
 fn asked_until(
     asked: &flume::Receiver<ClientRequest>,
     what: &str,
@@ -272,7 +258,6 @@ fn asked_until(
     }
 }
 
-/// The sizes asked for among `requests`.
 fn fits(requests: &[ClientRequest]) -> Vec<(u16, u16)> {
     let fit = |request: &ClientRequest| {
         if let ClientRequest::TerminalFit(TerminalFit { size, .. }) = request {
@@ -284,9 +269,8 @@ fn fits(requests: &[ClientRequest]) -> Vec<(u16, u16)> {
     requests.iter().filter_map(fit).collect()
 }
 
-/// A view that falls so far behind that the app's own buffer of what the hub sends fills watches again on the same
-/// connection, and keeps the size another device gave the terminal meanwhile, so the two don't take it from each
-/// other. On a new connection it asks for its own size again.
+/// The view falls so far behind that the app's buffer fills, and it watches again on the same connection, keeping the
+/// size another device gave the terminal meanwhile.
 #[test]
 fn only_a_new_connection_asks_for_the_views_size_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -333,16 +317,14 @@ fn only_a_new_connection_asks_for_the_views_size_again() {
     );
 }
 
-/// How many of `requests` are watches, and how many stop a subscription.
 fn watches_and_stops(requests: &[ClientRequest]) -> (usize, usize) {
     let watches = requests.iter().filter(|request| watches(request)).count();
     let stops = requests.iter().filter(|request| stops(request)).count();
     (watches, stops)
 }
 
-/// A terminal no view shows for as long as it waits is let go, so the hub sends it nothing, and once it's shown again
-/// it watches again, and shows what the terminal shows now. One shown again sooner is never let go. Either way, room the
-/// view had meanwhile is asked for then, and nothing else is.
+/// One shown again sooner is never let go. Either way, room the view had meanwhile is asked for then, and nothing else
+/// is.
 #[test]
 fn a_terminal_not_shown_for_as_long_as_it_waits_is_let_go_until_it_shows_again() {
     let room = TerminalSize { cols: 100, rows: 30 };

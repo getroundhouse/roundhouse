@@ -1,5 +1,3 @@
-//! What a client says of a background task, on one line, so the app and the command line say the same.
-
 use protocol::event::AgentTask;
 use protocol::short_text::one_line;
 
@@ -9,19 +7,15 @@ use crate::tool_servers::ToolServerNames;
 /// More characters than a line has room for, so a long command isn't copied to be cut off.
 const MOST: usize = 240;
 
-/// What a task's line says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Says {
-    /// What it's for, in words: the agent's, or the app's own, as of a wait or a call to an MCP server's tool.
     For(String),
-    /// The first line of the command it runs, since the agent didn't say what that's for, as a command's own line says.
+    /// The first line of the command, where the agent didn't say what it's for.
     Runs(String),
 }
 
 impl Says {
-    /// What `task`'s line says, or `None` for one its agent said nothing of. A call to an MCP server's tool says the
-    /// server, as `servers` shows it, then the tool's name made readable. One from an agent, or a log, that doesn't say
-    /// which tool it's of says what its agent said, with the name its agent calls the server by.
+    /// `None` for a task its agent said nothing of.
     pub fn of(task: &AgentTask, servers: &ToolServerNames) -> Option<Self> {
         let on_one_line = |text: &str| Some(one_line(text, MOST)).filter(|line| !line.is_empty());
         if let Some(of) = &task.tool {
@@ -32,7 +26,7 @@ impl Says {
         said.or_else(|| task.command.as_deref().map(first_line).and_then(on_one_line).map(Says::Runs))
     }
 
-    /// It in words alone, where the command isn't set apart as code.
+    /// For where the command isn't set apart as code.
     pub fn into_words(self) -> String {
         match self {
             Says::For(what) => what,
@@ -50,7 +44,6 @@ mod tests {
     use super::{MOST, Says};
     use crate::tool_servers::ToolServerNames;
 
-    /// Every description and command a task can have, however many lines it's written on, is one line.
     #[test]
     fn a_task_says_what_its_for_or_else_the_first_line_of_its_command_and_always_on_one_line() {
         let says = |description: Option<&str>, command: Option<&str>| {

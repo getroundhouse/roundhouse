@@ -1,8 +1,4 @@
-//! What a line in the chat opens over it, as a screen of its own with a way back to the chat, where the desktop opens
-//! each in a tab beside the chat: a subagent's work, which nothing is typed into, or a proposal, to answer. Opening
-//! another shows it in place of the one open, as the desktop's tab does, so following subagents leaves no trail of
-//! screens to go back through. Going back to the chat keeps it, as the desktop's tab stays open behind the chat, so an
-//! answer chosen and not sent is there when the proposal's line is tapped again.
+//! Opening a screen over the chat replaces the one open, so following subagents leaves no trail to go back through.
 
 use client_core::records::{Snapshot, subagent_named};
 use gpui_kit::component::v_flex;
@@ -17,7 +13,6 @@ use transcript::{ProposalEvent, ProposalView, Transcript, TranscriptEvent, shown
 use super::view::{ChatEvent, ChatView, prose_lines, read};
 use crate::chrome;
 
-/// The screen a line in the chat last opened, if any, and whether it's in front of the chat.
 #[derive(Default)]
 pub(super) enum Over {
     #[default]
@@ -34,7 +29,6 @@ pub(super) enum Screen {
 
 pub(super) struct SubagentScreen {
     subagent: SubagentId,
-    /// What its call says the subagent is for, until its record comes.
     title: String,
     transcript: Entity<Transcript>,
     _events: Subscription,
@@ -46,12 +40,10 @@ pub(super) struct ProposalScreen {
 }
 
 impl Over {
-    /// Whether a screen is open over the chat, and in front of it.
     pub(super) fn in_front(&self) -> bool {
         matches!(self, Over::InFront(_))
     }
 
-    /// The screen open over the chat, in front of it or behind.
     fn screen(&self) -> Option<&Screen> {
         match self {
             Over::InFront(screen) | Over::Behind(screen) => Some(screen),
@@ -66,7 +58,6 @@ impl Over {
         }
     }
 
-    /// The screen that's open, brought in front of the chat.
     fn bring_in_front(&mut self) {
         *self = match std::mem::take(self) {
             Over::InFront(screen) | Over::Behind(screen) => Over::InFront(screen),
@@ -74,7 +65,6 @@ impl Over {
         };
     }
 
-    /// The screen that's open, put behind the chat.
     fn put_behind(&mut self) {
         *self = match std::mem::take(self) {
             Over::InFront(screen) | Over::Behind(screen) => Over::Behind(screen),
@@ -84,8 +74,6 @@ impl Over {
 }
 
 impl ChatView {
-    /// Shows the work of `subagent`, one of the shown chat's, over the chat. `title` is what its call says the subagent
-    /// is for.
     pub(super) fn open_subagent(&mut self, subagent: SubagentId, title: String, cx: &mut Context<Self>) {
         let Some(shown) = &self.shown else { return };
         let records = self.feed.snapshot();
@@ -103,14 +91,12 @@ impl ChatView {
             });
             let events = cx.subscribe(&transcript, |chat, _, event: &TranscriptEvent, cx| match event {
                 TranscriptEvent::Error(message) => chat.say(message, cx),
-                // A subagent its subagent started shows in its place, as does a proposal it made.
                 TranscriptEvent::OpenSubagent { subagent, title } => {
                     chat.open_subagent(subagent.clone(), title.clone(), cx);
                 }
                 TranscriptEvent::OpenProposal { proposal } => chat.open_proposal(proposal, cx),
                 TranscriptEvent::GoToWorkspace { workspace } => cx.emit(ChatEvent::GoToWorkspace(workspace.clone())),
-                // Nothing is sent from it, a subagent's work has no turns, no question is asked in it, since approvals
-                // are the agent's own, and nothing's found in it.
+                // Nothing is sent from it, it has no turns, approvals are the agent's own, and nothing's found in it.
                 TranscriptEvent::NotSent { .. }
                 | TranscriptEvent::Answering { .. }
                 | TranscriptEvent::TurnEnded
@@ -124,8 +110,6 @@ impl ChatView {
         cx.notify();
     }
 
-    /// Shows `proposal`, one of the shown chat's, over the chat, once its record has come, since until then there's
-    /// nothing to show.
     pub(super) fn open_proposal(&mut self, proposal: &ProposalId, cx: &mut Context<Self>) {
         let Some(shown) = &self.shown else { return };
         let open = matches!(self.over.screen(), Some(Screen::Proposal(screen)) if screen.view.read(cx).proposal().id == *proposal);
@@ -145,8 +129,6 @@ impl ChatView {
         cx.notify();
     }
 
-    /// Passes the chat's subagents and proposals, and what the hub says of what its chips name, on to what's open over
-    /// it.
     pub(super) fn over_records_changed(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
         let Some(session) = self.session().cloned() else { return };
         match self.over.screen_mut() {
@@ -169,8 +151,6 @@ impl ChatView {
         }
     }
 
-    /// The screen over the chat, while one's in front: a bar that says what it is, with a way back to the chat, then
-    /// what it shows.
     pub(super) fn over_screen(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let Over::InFront(screen) = &self.over else { return None };
         let back = chrome::back().on_click(cx.listener(|chat, _, _, cx| {
@@ -183,8 +163,6 @@ impl ChatView {
                 let records = self.feed.snapshot();
                 let record =
                     self.session().and_then(|session| subagent_named(records.subagents(session), &screen.subagent));
-                // What it's for, then its kind unless it's the default, and where it stands, as the desktop's band
-                // says them, once its record has come.
                 let title = record.and_then(|s| s.description.clone()).unwrap_or_else(|| screen.title.clone());
                 let under = record.map(|s| match shown_kind(s.kind.as_deref()) {
                     Some(kind) => format!("{kind} · {}", subagent_standing(s)),
@@ -215,7 +193,6 @@ impl ChatView {
         Some(screen.into_any_element())
     }
 
-    /// The work of the subagent shown over the chat, while it's in front.
     #[cfg(feature = "testing")]
     pub(crate) fn subagent_transcript(&self) -> Option<Entity<Transcript>> {
         match &self.over {

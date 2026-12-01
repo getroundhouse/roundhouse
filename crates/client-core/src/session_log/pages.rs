@@ -1,7 +1,3 @@
-//! Which stretches of a session's log a client fetches, keeps and lets go of, a page of [`PAGE_EVENTS`] at a time,
-//! around the range a view needs and at the end, which a subscription delivers, and what's asked for again after a fetch
-//! fails.
-
 use std::ops::Range;
 
 use protocol::event::{EventBody, SessionEvent};
@@ -16,8 +12,7 @@ impl SessionLog {
         self.focus == *rows && self.unfetched == unfetched
     }
 
-    /// Protects the whole viewport and its buffer, including rows already fetched. Returns whether moving it let
-    /// go of events, which the view must hear about even when no new page needs fetching.
+    /// Returns whether moving it let go of events, which the view must hear about even when no new page needs fetching.
     pub(crate) fn focus_on(&mut self, rows: Range<usize>, unfetched: Option<usize>) -> bool {
         self.focus = rows;
         self.unfetched = unfetched;
@@ -26,25 +21,23 @@ impl SessionLog {
         self.events.len() != before
     }
 
-    /// The next batch for the range a view needs, bottom first, marking it as in flight. A page the subscription has
-    /// yet to deliver isn't one of them. The view wakes the fetcher again while more pages are needed.
+    /// Marks them as in flight. A page the subscription has yet to deliver isn't one of them. The view wakes the
+    /// fetcher again while more pages are needed.
     pub(crate) fn pages_to_fetch(&mut self) -> Vec<Range<Position>> {
         let wanted: Vec<_> = self.wanted_pages().filter(|page| self.needs_page(*page)).collect();
         self.in_flight.extend(&wanted);
         wanted.into_iter().map(page_range).collect()
     }
 
-    /// Whether waking the fetcher can do anything. Reporting a stationary viewport must not copy the log or wake
-    /// its thread on every frame once its pages are loaded, on their way, or waiting for a failed fetch to retry.
+    /// So a stationary viewport doesn't copy the log or wake the fetcher on every frame once its pages are loaded.
     pub(crate) fn wants_pages(&self) -> bool {
         self.wanted_pages().any(|page| self.needs_page(page))
     }
 
     fn wanted_pages(&self) -> impl Iterator<Item = usize> {
         let last = page_of(self.last);
-        // Fetch around the missing row the frame actually drew, not every page its estimates put in sight. The
-        // live tail or a long text can still be arriving. Reconsider after at most three pages, when their real
-        // heights can narrow the viewport. Loaded rows only need protection, except when a new hub made them stale.
+        // Around the row the frame couldn't draw, rather than every page its estimates put in sight, so the real
+        // heights of at most three pages can narrow the viewport first. Loaded rows are fetched again only once stale.
         let asked = self.unfetched.map(|row| page_of(Position::of_row(row).min(self.last)));
         let stale = || self.stale.range(self.focus_pages()).next_back().copied();
         asked.or_else(stale).into_iter().flat_map(move |page| {
@@ -67,7 +60,6 @@ impl SessionLog {
         first..last.max(first) + 1
     }
 
-    /// Puts a fetched range in place.
     pub(crate) fn install_page(&mut self, start: Position, events: Vec<SessionEvent>) {
         let page = page_of(start);
         self.in_flight.remove(&page);
@@ -97,22 +89,19 @@ impl SessionLog {
         }
     }
 
-    /// A fetch failed, so the pages and requests still on their way won't come. They aren't asked for again until
-    /// [`SessionLog::retry_failed`], so a view looking at them doesn't keep asking.
+    /// What was on its way isn't asked for again until [`SessionLog::retry_failed`], so a view looking at it doesn't
+    /// keep asking.
     pub(crate) fn fetch_failed(&mut self) {
         self.failed.append(&mut self.in_flight);
         self.apart.fetch_failed();
     }
 
-    /// Lets failed pages and requests, and a failed list of prompts, be asked for again, such as on a new connection.
     pub(crate) fn retry_failed(&mut self) {
         self.failed.clear();
         self.outline.retry_failed();
         self.apart.retry_failed();
     }
 
-    /// Keeps `event`, which came live at `position`, if it's in the newest page or the one before, which stay loaded
-    /// from live events. Anything older is fetched when it's scrolled to.
     pub(super) fn keep_live(&mut self, position: Position, event: SessionEvent) {
         if page_of(position) + 1 >= page_of(self.last) {
             self.pages.insert(page_of(position));
@@ -122,7 +111,6 @@ impl SessionLog {
         }
     }
 
-    /// Drops whole pages furthest from where a view is looking, keeping the tail for live updates.
     fn evict(&mut self) {
         let focus = self.focus_pages();
         let protected = focus.start.saturating_sub(1)..focus.end.saturating_add(1);
@@ -151,7 +139,6 @@ impl SessionLog {
 
 #[cfg(any(test, feature = "testing"))]
 impl SessionLog {
-    /// What's loaded of the log and what's on its way, for a test whose wait for a row timed out to say.
     pub fn loading(&self) -> String {
         let (last, received) = (self.last.row(), self.received.row());
         let (pages, in_flight, failed, stale) = (&self.pages, &self.in_flight, &self.failed, &self.stale);
@@ -167,8 +154,7 @@ impl SessionLog {
     }
 }
 
-/// The page the event at `position` is in, counting from 0, a page to each [`PAGE_EVENTS`] rows. 0, the end of a log
-/// that reaches nowhere, is in the first.
+/// 0, the end of a log that reaches nowhere, is in the first page.
 fn page_of(position: Position) -> usize {
     position.row().unwrap_or(0) / PAGE_EVENTS
 }
@@ -177,9 +163,8 @@ pub(super) fn page_range(page: usize) -> Range<Position> {
     Position::of_rows(page * PAGE_EVENTS..(page + 1) * PAGE_EVENTS)
 }
 
-/// The position a subscription for a log that reaches `last` starts after: the one before the page before the newest.
-/// Every page after it comes live and whole, with an open approval, which is usually near the end, and the events up to
-/// it come by the page. It's 0 when the subscription starts from the first.
+/// The position before the page before the newest, so the last two pages come live and whole. It's 0 when the
+/// subscription starts from the first.
 pub(super) fn before_live(last: Position) -> Position {
     let first = page_of(last).saturating_sub(1) * PAGE_EVENTS;
     first.checked_sub(1).map_or(Position::default(), Position::of_row)

@@ -1,5 +1,4 @@
-//! The bytes between a client and a hub: a Unix socket, or on Windows a named pipe. One thread reads while others
-//! write, each through a clone of its own, and shutting any clone down ends them all.
+//! One thread reads while others write, each through a clone of its own, and shutting any clone down ends them all.
 
 #[cfg(windows)]
 mod windows;

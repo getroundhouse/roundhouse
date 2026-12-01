@@ -18,25 +18,18 @@ pub struct Snapshot {
     pub(super) subagents: Arc<SessionsListed<Subagent>>,
     pub(super) proposals: Arc<SessionsListed<Proposal>>,
     pub(super) replies_heard: Arc<SessionsListed<ReplyHeard>>,
-    /// Not a record, but read beside them, as [`super::super::HubRecords`] says.
     pub(super) agents: Arc<Agents>,
 }
 
-/// Every record but those listed by session, as views read them.
 #[derive(Debug, Default)]
 pub(in super::super) struct Listed {
-    /// By name.
     pub(super) repos: Vec<Repo>,
     pub(super) repo_at: HashMap<RepoId, usize>,
-    /// Oldest first, archived ones included.
     pub(super) workspaces: Vec<Workspace>,
     pub(super) workspace_at: HashMap<WorkspaceId, (usize, Taken)>,
-    /// Each workspace's, oldest first. A workspace with none has no entry.
     pub(super) sessions: HashMap<WorkspaceId, Group<Session>>,
     pub(super) session_at: HashMap<SessionId, (WorkspaceId, usize)>,
-    /// The same.
     pub(super) comments: HashMap<WorkspaceId, Group<DiffComment>>,
-    /// Each workspace's, in the order they opened.
     pub(super) terminals: HashMap<WorkspaceId, Group<Terminal>>,
     pub(super) accounts: HashMap<AccountId, Account>,
     pub(super) model_lists: HashMap<ModelListKey, ModelList>,
@@ -44,20 +37,17 @@ pub(in super::super) struct Listed {
     pub(super) hub_update: Option<HubUpdate>,
     pub(super) new_workspace_draft: Option<NewWorkspaceDraft>,
     pub(super) github: GithubListed,
-    /// By name.
     pub(super) tool_servers: Vec<ToolServer>,
 }
 
-/// Some records that go together, such as a workspace's sessions, and which copies of them these are.
 #[derive(Debug)]
 pub(super) struct Group<T> {
     pub(super) items: Vec<T>,
     pub(super) copies: Copies,
 }
 
-/// Which copies a group holds, which tells two of its groups apart without comparing their records. Each copy taken in
-/// is newer than every one before it, so if two snapshots' groups hold as many records, the newest of them the same,
-/// every other one in the later group was already held when the earlier was made, and so is in it.
+/// Tells two of a group's copies apart without comparing records. Each copy taken in is newer than every one before
+/// it, so two groups with as many records and the same newest hold the same ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Copies {
     pub(super) count: usize,
@@ -74,7 +64,6 @@ impl<T> Group<T> {
 }
 
 impl Listed {
-    /// From every record held, with when each copy was taken in.
     pub(in super::super) fn of<'a>(held: impl Iterator<Item = (&'a Record, Taken)>) -> Self {
         let mut listed = Listed::default();
         let (mut workspaces, mut sessions, mut comments, mut terminals) =
@@ -108,7 +97,6 @@ impl Listed {
                     let its: &mut Vec<_> = terminals.entry(terminal.workspace_id.clone()).or_default();
                     its.push((terminal.clone(), taken));
                 }
-                // Held apart, as `HubRecords::apply_record` says.
                 Record::Subagent(_) | Record::Proposal(_) | Record::ReplyHeard(_) => {}
             }
         }
@@ -147,7 +135,7 @@ impl Snapshot {
         Snapshot { records, observations, subagents, proposals, replies_heard, agents }
     }
 
-    /// What each kind of agent the hub runs is called and offers. None until the hub has said.
+    /// Empty until the hub has said.
     pub fn agents(&self) -> &Agents {
         &self.agents
     }
@@ -170,7 +158,7 @@ impl Snapshot {
         self.records.workspace_at.get(id).map(|&(at, _)| &self.records.workspaces[at])
     }
 
-    /// The workspace's sessions, oldest first, closed ones included.
+    /// Oldest first, closed ones included.
     pub fn sessions(&self, workspace: &WorkspaceId) -> &[Session] {
         self.records.sessions.get(workspace).map_or(&[], |its| &its.items)
     }
@@ -180,95 +168,86 @@ impl Snapshot {
         self.records.sessions.get(workspace).map(|its| &its.items[*at])
     }
 
-    /// Every session, whatever its workspace, in no order.
+    /// In no order.
     pub fn every_session(&self) -> impl Iterator<Item = &Session> {
         self.records.sessions.values().flat_map(|its| &its.items)
     }
 
-    /// The comments on the workspace's diff, oldest first.
+    /// Oldest first.
     pub fn comments(&self, workspace: &WorkspaceId) -> &[DiffComment] {
         self.records.comments.get(workspace).map_or(&[], |its| &its.items)
     }
 
-    /// The workspace's open terminals, in the order they opened.
+    /// In the order they opened.
     pub fn terminals(&self, workspace: &WorkspaceId) -> &[Terminal] {
         self.records.terminals.get(workspace).map_or(&[], |its| &its.items)
     }
 
-    /// The record of the account `id`. `None` until it's arrived.
+    /// `None` until it's arrived.
     pub fn account(&self, id: &AccountId) -> Option<&Account> {
         self.records.accounts.get(id)
     }
 
-    /// Every account's record, in no order. Empty until they've arrived.
+    /// In no order. Empty until they've arrived.
     pub fn accounts(&self) -> impl Iterator<Item = &Account> {
         self.records.accounts.values()
     }
 
-    /// The hub's own settings. `None` until they've arrived.
+    /// `None` until they've arrived.
     pub fn hub_settings(&self) -> Option<&HubSettings> {
         self.records.hub_settings.as_ref()
     }
 
-    /// The release the hub would update to, as it last found it in the update feed. `None` until it's arrived, and for
-    /// good from a hub that doesn't read the feed, as [`HubUpdate`] says.
+    /// `None` until it's arrived, and for good from a hub that doesn't read the update feed.
     pub fn hub_update(&self) -> Option<&HubUpdate> {
         self.records.hub_update.as_ref()
     }
 
-    /// What's in the new-workspace dialog and not made yet, as the hub keeps it. `None` until it's arrived.
+    /// `None` until it's arrived.
     pub fn new_workspace_draft(&self) -> Option<&NewWorkspaceDraft> {
         self.records.new_workspace_draft.as_ref()
     }
 
-    /// The session's subagents, in the order they started, or last started again, while the client follows the session,
-    /// as an [`crate::OpenSession`] does, once its subscription has listed them.
+    /// In the order they started, or last started again, once a followed session's subscription has listed them.
     pub fn subagents(&self, session: &SessionId) -> &[Arc<Subagent>] {
         self.subagents.of_session(session)
     }
 
-    /// The subagent `subagent`, in `session`.
     pub fn subagent(&self, session: &SessionId, subagent: &SubagentId) -> Option<&Arc<Subagent>> {
         self.subagents.find(session, subagent)
     }
 
-    /// The session's proposals, in the order they were made, while the client follows the session, once its
-    /// subscription has listed them.
+    /// In the order they were made, once a followed session's subscription has listed them.
     pub fn proposals(&self, session: &SessionId) -> &[Arc<Proposal>] {
         self.proposals.of_session(session)
     }
 
-    /// The proposal `proposal`, in `session`.
     pub fn proposal(&self, session: &SessionId, proposal: &ProposalId) -> Option<&Arc<Proposal>> {
         self.proposals.find(session, proposal)
     }
 
-    /// How the reply `message`, in `session`, ended for the person hearing it, while the client follows the session,
-    /// once its subscription has listed the session's records. `None` for a reply that wasn't read out, or hasn't ended.
+    /// Once a followed session's subscription has listed them. `None` for a reply that wasn't read out, or hasn't
+    /// ended.
     pub fn reply_heard(&self, session: &SessionId, message: &MessageId) -> Option<&Arc<ReplyHeard>> {
         self.replies_heard.find(session, message)
     }
 
-    /// How each of the session's replies read out loud ended, as [`Snapshot::reply_heard`] says of one, by reply.
     pub fn replies_heard(&self, session: &SessionId) -> &[Arc<ReplyHeard>] {
         self.replies_heard.of_session(session)
     }
 
-    /// What changed between `earlier`, such as the snapshot a view last looked at, and this one.
     pub fn changes_since<'a>(&'a self, earlier: &'a Snapshot) -> Changes<'a> {
         Changes { now: self, then: earlier }
     }
 }
 
-/// What changed between two snapshots, by which records: each part a view asks about is a copy of its own, or came or
-/// went, in one and not the other. Asking costs the same however many records there are.
+/// Asking costs the same however many records there are.
 pub struct Changes<'a> {
     pub(super) now: &'a Snapshot,
     pub(super) then: &'a Snapshot,
 }
 
 impl Changes<'_> {
-    /// Whether anything changed at all.
     pub fn any(&self) -> bool {
         !Arc::ptr_eq(&self.now.records, &self.then.records)
             || !Arc::ptr_eq(&self.now.observations, &self.then.observations)
@@ -278,54 +257,45 @@ impl Changes<'_> {
             || self.agents()
     }
 
-    /// Whether what the hub says of its agents changed, which only a new connection does.
+    /// Only a new connection changes it.
     pub fn agents(&self) -> bool {
         !Arc::ptr_eq(&self.now.agents, &self.then.agents)
     }
 
-    /// Whether the workspace's own record changed.
     pub fn workspace(&self, id: &WorkspaceId) -> bool {
         let taken = |snapshot: &Snapshot| snapshot.records.workspace_at.get(id).map(|&(_, taken)| taken);
         taken(self.now) != taken(self.then)
     }
 
-    /// Whether any of the workspace's sessions changed, came or went.
     pub fn sessions(&self, workspace: &WorkspaceId) -> bool {
         let copies = |snapshot: &Snapshot| snapshot.records.sessions.get(workspace).map(|its| its.copies);
         copies(self.now) != copies(self.then)
     }
 
-    /// Whether any of the comments on the workspace's diff changed, came or went.
     pub fn comments(&self, workspace: &WorkspaceId) -> bool {
         let copies = |snapshot: &Snapshot| snapshot.records.comments.get(workspace).map(|its| its.copies);
         copies(self.now) != copies(self.then)
     }
 
-    /// Whether any of the workspace's terminals changed, came or went.
     pub fn terminals(&self, workspace: &WorkspaceId) -> bool {
         let copies = |snapshot: &Snapshot| snapshot.records.terminals.get(workspace).map(|its| its.copies);
         copies(self.now) != copies(self.then)
     }
 
-    /// Whether any of the session's subagents changed, came or went.
     pub fn subagents(&self, session: &SessionId) -> bool {
         self.now.subagents.copies(session) != self.then.subagents.copies(session)
     }
 
-    /// Whether any of the session's proposals changed, came or went.
     pub fn proposals(&self, session: &SessionId) -> bool {
         self.now.proposals.copies(session) != self.then.proposals.copies(session)
     }
 
-    /// Whether how any of the session's replies was heard changed, or was recorded.
     pub fn replies_heard(&self, session: &SessionId) -> bool {
         self.now.replies_heard.copies(session) != self.then.replies_heard.copies(session)
     }
 }
 
-/// One workspace's part of a [`Snapshot`], for a view of that workspace: its record, its sessions, the comments on its
-/// diff and its terminals, with the rest of the snapshot behind them. It's only made for a workspace the snapshot has,
-/// so it always has its record.
+/// It's only made for a workspace the snapshot has, so it always has its record.
 #[derive(Clone, Debug)]
 pub struct InWorkspace {
     pub(super) all: Snapshot,
@@ -333,7 +303,6 @@ pub struct InWorkspace {
 }
 
 impl Snapshot {
-    /// The workspace `id`'s part, if this has the workspace.
     pub fn in_workspace(&self, id: &WorkspaceId) -> Option<InWorkspace> {
         let &(at, _) = self.records.workspace_at.get(id)?;
         Some(InWorkspace { all: self.clone(), at })
@@ -345,20 +314,16 @@ impl InWorkspace {
         &self.all.records.workspaces[self.at]
     }
 
-    /// Its sessions, oldest first, closed ones included.
     pub fn sessions(&self) -> &[Session] {
         self.all.sessions(&self.workspace().id)
     }
 
-    /// One of its sessions.
     pub fn session(&self, id: &SessionId) -> Option<&Session> {
         self.all.session(id).filter(|session| session.workspace_id == self.workspace().id)
     }
 
-    /// What a push from it would meet, which is its repository's, as [`Snapshot::github_reach`] says, on a provider
-    /// where Roundhouse sets up GitHub. `None` on one whose machines the hub's settings say it leaves GitHub to, as
-    /// [`GithubSettings::left_to_machine`](protocol::model::GithubSettings::left_to_machine) says, whose pushes go as
-    /// the machine sends them, not as the default.
+    /// `None` where the hub's settings leave GitHub to the workspace's machines, whose pushes go as the machine sends
+    /// them.
     pub fn github_reach(&self) -> Option<&Reach> {
         let workspace = self.workspace();
         let github = self.all.hub_settings().and_then(|settings| settings.github.as_ref());
@@ -368,18 +333,14 @@ impl InWorkspace {
         self.all.github_reach(&workspace.repo_id)
     }
 
-    /// The comments on its diff, oldest first.
     pub fn comments(&self) -> &[DiffComment] {
         self.all.comments(&self.workspace().id)
     }
 
-    /// Its open terminals, in the order they opened.
     pub fn terminals(&self) -> &[Terminal] {
         self.all.terminals(&self.workspace().id)
     }
 
-    /// The whole snapshot it's part of, such as for the accounts its sessions name, their subagents and their
-    /// proposals.
     pub fn all(&self) -> &Snapshot {
         &self.all
     }

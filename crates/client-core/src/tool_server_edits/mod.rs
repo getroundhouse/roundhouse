@@ -1,7 +1,4 @@
-//! What's typed of a tool server, to add one or to edit one the hub has, comes to before it's sent, the same for every
-//! client: what an edit changes, what saving it takes for the server to know the person, what the hub is sent, and what's
-//! said of that. Nothing of it is sent until the person sends it, so it's
-//! worked out here rather than recorded by the hub.
+//! Nothing of it is sent until the person sends it, so it's worked out here rather than recorded by the hub.
 
 #[cfg(test)]
 mod tests;

@@ -1,6 +1,5 @@
-//! A hub as a view holds it, for as long as the pairing lasts: its records, what's asked of it, and what's opened from
-//! it, kept over every connection the hub's [`Link`](crate::link::Link) makes, so no view is handed a connection to
-//! pass on when there's a new one.
+//! A hub as a view holds it, kept over every connection its [`Link`](crate::link::Link) makes, so no view is handed
+//! a connection to pass on when there's a new one.
 
 mod file_diff;
 mod handle;

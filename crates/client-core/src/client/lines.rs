@@ -7,21 +7,17 @@ use std::sync::Arc;
 use parking_lot::{Condvar, Mutex};
 use protocol::model::SessionId;
 
-/// Where each chat's line has got to. A chat with nothing in line has no entry.
+/// A chat with nothing in line has no entry.
 #[derive(Default)]
 pub(super) struct Lines {
     lines: Mutex<HashMap<SessionId, Line>>,
-    /// Told whenever a place leaves, so the next can see whether it's its turn.
     moved: Condvar,
 }
 
 #[derive(Default)]
 struct Line {
-    /// The number the next place gets.
     next: u64,
-    /// The first place still in line, whose turn it is.
     first: u64,
-    /// Places behind the first that left before their turn, such as when adding a file failed.
     left_early: BTreeSet<u64>,
 }
 
@@ -42,14 +38,12 @@ impl Lines {
         Place { lines: self.clone(), session_id: session_id.clone(), number }
     }
 
-    /// Whether any of the chat's places hasn't left yet.
     pub(super) fn holds(&self, session_id: &SessionId) -> bool {
         self.lines.lock().contains_key(session_id)
     }
 }
 
 impl Place {
-    /// Waits until every place before this one has left. It blocks, as every call does.
     pub(crate) fn wait_turn(&self) {
         let mut lines = self.lines.lines.lock();
         while !Self::is_turn_in(&lines, &self.session_id, self.number) {

@@ -57,8 +57,6 @@ fn a_plan_is_approved_in_the_conversation_it_was_planned_in_or_kept_to() {
     assert_eq!(approval.refuse(Some("Smaller".into())), Decision::KeepPlanning { words: Some("Smaller".into()) });
 }
 
-/// The run that asked is the one going, whose claims the session's record has, or one that's gone, whose kind's are as
-/// near as anything says.
 #[test]
 fn a_decision_goes_by_the_claims_of_the_run_that_asked_or_else_its_kinds() {
     let running = RunCapabilities { run: RunId::new(2), claims: Box::new(Capabilities::default()) };

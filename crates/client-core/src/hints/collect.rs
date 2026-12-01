@@ -1,6 +1,3 @@
-//! Extracting domain terms, file stems and code identifiers in order of how close they are to what the person is
-//! writing, budgeting conversation messages apart from tool calls so a tool-heavy turn doesn't push recent chat out.
-
 use std::collections::HashMap;
 
 use hint_words::{Asked, HintWord, PickedFrom, Proposal, Workspace};
@@ -17,8 +14,8 @@ const MAX_PATH_PARENTS: usize = 2;
 /// A proposal's Markdown can be long, so it gives at most this many, leaving room for the names around it.
 const MAX_PROPOSAL_MARKDOWN_HINTS: usize = 40;
 
-/// The words to favour, most immediate first: what's typed, what the field is about, the workspace's, then those of
-/// `chat`, which `from` says what was loaded of. What's kept of a dictation is `from`, so nothing else goes into them.
+/// Most immediate first: what's typed, what the field is about, the workspace's, then `chat`'s, as far as `from` says
+/// it was loaded. What's kept of a dictation is `from`, so nothing else goes into them.
 pub fn pick(from: &PickedFrom, chat: Option<&SessionLog>) -> Vec<HintWord> {
     let mut collector = HintCollector::default();
     collector.add_prose(&from.typed);
@@ -43,13 +40,11 @@ pub fn pick(from: &PickedFrom, chat: Option<&SessionLog>) -> Vec<HintWord> {
     collector.out
 }
 
-/// Accumulates candidate hint phrases, most immediate first, deduplicating case-insensitively, each written as it's
-/// hinted unless only the workspace's own names gave it.
+/// One of each phrase whatever its case, `spelled` unless only the workspace's own names gave it.
 pub(super) struct HintCollector {
-    /// Where each phrase is in `out`, by its lower case.
     seen: HashMap<String, usize>,
     out: Vec<HintWord>,
-    /// How many it holds before it takes no more, which is [`MAX_HINTS`] but while one source is held to a budget.
+    /// [`MAX_HINTS`] but while one source is held to a budget.
     limit: usize,
 }
 
@@ -60,7 +55,7 @@ impl Default for HintCollector {
 }
 
 impl HintCollector {
-    /// Adds one of the workspace's own names, already vetted, such as a repository's.
+    /// Already vetted, such as a repository's.
     fn add_own_name(&mut self, raw: &str) {
         self.insert(raw, true, Whose::Own);
     }
@@ -73,7 +68,6 @@ impl HintCollector {
         self.insert(raw, true, Whose::Named);
     }
 
-    /// Adds a word of one of the workspace's own names, such as a branch's or a file's.
     fn add_own_term(&mut self, raw: &str) {
         self.insert(raw, false, Whose::Own);
     }
@@ -97,8 +91,7 @@ impl HintCollector {
         }
     }
 
-    /// Adds a proposal's title, then each of its questions as [`Self::add_asked`] does, then code spans or identifiers
-    /// in its Markdown, which is longer and less likely said, up to [`MAX_PROPOSAL_MARKDOWN_HINTS`].
+    /// The Markdown's spans and identifiers come last, since it's longer and less likely said.
     fn add_proposal(&mut self, proposal: &Proposal) {
         self.add_prose(&proposal.title);
         for question in &proposal.questions {
@@ -111,7 +104,6 @@ impl HintCollector {
         self.limit = limit;
     }
 
-    /// Adds a question's header, short option labels, and code spans or identifiers in its options, then in its text.
     fn add_asked(&mut self, asked: &Asked) {
         if let Some(header) = &asked.header {
             self.add_short_label(header);
@@ -132,7 +124,6 @@ impl HintCollector {
         }
     }
 
-    /// Adds the leaf file stem and up to [`MAX_PATH_PARENTS`] meaningful parent segments of `path`, leaf first.
     pub(super) fn add_path(&mut self, path: &str) {
         let mut segments: Vec<&str> =
             path.split(['/', '\\']).map(str::trim).filter(|seg| !seg.is_empty() && !seg.starts_with('.')).collect();
@@ -154,7 +145,6 @@ impl HintCollector {
         }
     }
 
-    /// Adds the workspace's name, branches, repository name, commented diff paths and pull request's title.
     fn add_workspace(&mut self, workspace: &Workspace) {
         self.add_own_name(&workspace.name);
         for branch in &workspace.branches {
@@ -169,8 +159,8 @@ impl HintCollector {
         }
     }
 
-    /// Walks `log` newest-first with separate budgets for conversation messages and tool calls, so a turn with dozens
-    /// of tool calls doesn't crowd out the names discussed a turn or two earlier.
+    /// Messages and tool calls have separate budgets, so a turn with dozens of tool calls doesn't crowd out the names
+    /// discussed a turn or two earlier.
     fn add_session_log(&mut self, log: &SessionLog) {
         let mut text_messages = 0;
         let mut tool_events = 0;
@@ -318,8 +308,8 @@ impl HintCollector {
     }
 }
 
-/// Whose a hint is: the workspace's own, such as its branch's words or a file's, which a person also says as words,
-/// or another's, such as a package's.
+/// The workspace's own, such as its branch's words or a file's, which a person also says as words, or another's, such
+/// as a package's.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Whose {
     Own,

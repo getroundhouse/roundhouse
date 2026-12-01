@@ -1,6 +1,3 @@
-//! That a window scrolls through the history as Ghostty did, fetching the rows it lacks near its view, and keeps its
-//! place by row number as output comes.
-
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -18,13 +15,12 @@ fn lines(count: usize) -> String {
     super::feeding::lines(0..count) + "$ "
 }
 
-/// Answers what a window asks for rows from `worker`, until it asks for no more, and the rows each ask was for. It fails
-/// a window that goes on asking long after it could have asked for the whole history.
+/// Returns the rows each ask was for. It fails a window that goes on asking long after it could have asked for the
+/// whole history.
 fn fetched(window: &mut Window, worker: &mut Mirror, asks: Vec<Ask>) -> Vec<Range<u64>> {
     fetched_as(window, worker, asks, |_| {})
 }
 
-/// As [`fetched`], with each reply's rows changed by `change` first.
 fn fetched_as(
     window: &mut Window,
     worker: &mut Mirror,
@@ -44,7 +40,6 @@ fn fetched_as(
     asked
 }
 
-/// The rows an ask is for.
 fn rows(ask: &Ask) -> Range<u64> {
     let Ask::Rows { from, count, .. } = ask else { panic!("asked for {ask:?}") };
     from.get()..from.plus(u64::from(*count)).get()
@@ -95,7 +90,7 @@ fn rows_still_to_come_are_blank_and_those_in_sight_are_asked_for_first() {
     assert_eq!(text(&mut window), ["line 46", "line 47", "line 48", "line 49", "line 50"]);
 }
 
-/// Rows a reply brings in another numbering, after the terminal was resized meanwhile, aren't shown as these.
+/// As after the terminal was resized meanwhile.
 #[test]
 fn rows_in_another_numbering_are_dropped() {
     let mut worker = worker(SIZE, lines(100).as_bytes());
@@ -128,8 +123,6 @@ fn output_while_scrolled_back_leaves_the_view_where_it_was() {
     assert_eq!(text(&mut window), before);
 }
 
-/// The rows that scroll off while the view is at the bottom are held, up to three screens of them, so a turn of the
-/// wheel shows them at once.
 #[test]
 fn at_the_bottom_the_rows_that_last_scrolled_off_are_held() {
     let mut worker = worker(SIZE, b"");
@@ -152,7 +145,6 @@ fn at_the_bottom_the_rows_that_last_scrolled_off_are_held() {
     assert!(far.is_empty(), "and rows asked for aren't asked for again before they come");
 }
 
-/// As the view first shows a terminal, so a small scroll has them.
 #[test]
 fn the_two_screens_above_are_asked_for_as_a_terminal_is_first_shown() {
     let mut worker = worker(SIZE, lines(100).as_bytes());
@@ -167,8 +159,6 @@ fn the_two_screens_above_are_asked_for_as_a_terminal_is_first_shown() {
     assert_eq!((from.get(), *count), (86, 10));
 }
 
-/// Scrolled back, a window asks for the rows in sight, two screens behind the view and 600 ahead of it, in the way it
-/// last moved, four asks at once, nearest first, so a fling finds its rows there.
 #[test]
 fn a_scroll_asks_ahead_in_the_way_it_moved_several_runs_at_once() {
     let mut worker = worker(SIZE, lines(3_000).as_bytes());
@@ -188,8 +178,6 @@ fn a_scroll_asks_ahead_in_the_way_it_moved_several_runs_at_once() {
     assert_eq!(runs(&down), [2295..2495, 2285..2295, 2495..2695, 2695..2895]);
 }
 
-/// A window lets go of the rows furthest from what it wants first, never the lead ahead of the view, even when the lead
-/// and what's behind it come near the most rows it holds, so scrolling one way asks for no row twice.
 #[test]
 fn letting_go_of_rows_keeps_the_lead_so_scrolling_one_way_asks_for_no_row_twice() {
     // A lead of 1,000 rows, the most it can be, with 200 behind it and 100 in sight.
@@ -209,9 +197,7 @@ fn letting_go_of_rows_keeps_the_lead_so_scrolling_one_way_asks_for_no_row_twice(
     assert_eq!(asked_twice(times_asked), 0, "rows asked for again");
 }
 
-/// Rows so large that 2,000 would take more than the most bytes a window holds shorten its lead to what it has room for,
-/// once it holds some, so it lets go of none of the rows it wants, scrolling or held still. Those it asked for before
-/// it knew their size can be let go of, and asked for again.
+/// Rows it asked for before it knew their size can be let go of, and asked for again.
 #[test]
 fn rows_too_large_to_hold_two_thousand_of_shorten_the_lead_so_none_is_asked_for_twice() {
     let mut worker = worker(SIZE, lines(3_000).as_bytes());
@@ -238,8 +224,7 @@ fn rows_too_large_to_hold_two_thousand_of_shorten_the_lead_so_none_is_asked_for_
     assert!(held_still.is_empty(), "held still, it asked for {held_still:?}");
 }
 
-/// A window that wants more rows than it has room for, as one 200 rows tall does with rows that large, holds what it
-/// can nearest the view, and stops asking until something changes, rather than letting go of rows and asking again.
+/// As one 200 rows tall does with rows that large.
 #[test]
 fn a_window_that_wants_more_rows_than_it_has_room_for_stops_asking() {
     let size = TerminalSize { cols: 20, rows: 200 };
@@ -257,7 +242,6 @@ fn a_window_that_wants_more_rows_than_it_has_room_for_stops_asking() {
     assert!((0..200).all(|at| window.rows.has(top.plus(at))), "every row in sight is held");
 }
 
-/// How many rows were asked for more than once.
 fn asked_twice(times_asked: HashMap<u64, usize>) -> usize {
     times_asked.into_values().filter(|times| *times > 1).count()
 }

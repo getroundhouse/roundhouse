@@ -1,7 +1,5 @@
-//! Dictation's model on the phone, held as every app holds it, which follows the person's choice in Settings, as
-//! `docs/spec/mobile.md` says. It's on only while the app is in front, since iOS suspends an app soon after it leaves
-//! the screen, and the model takes 1.4 GB of what iOS lets the app use. And it downloads only on Wi-Fi, unless the
-//! person said to download it on mobile data, which holds until it's off: until then it waits, and says so.
+//! Dictation's model is on only while the app is in front, since iOS soon suspends an app in the background, and the
+//! model takes 1.4 GB of what iOS lets the app use.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -17,25 +15,17 @@ use gpui_kit::{App, AsyncApp, BorrowAppContext as _, Context, Global, SharedStri
 use crate::network::Network;
 use crate::settings;
 
-/// This device, as what's said of the model names it.
 pub(crate) const HERE: &str = "this iPhone";
 
-/// Why the model can't run on a phone whose `runs_here` says no.
 const CANT_RUN: &str = "Its model needs more memory than iOS lets the app use here.";
 
-/// The button under the box that downloads the model while the phone waits for Wi-Fi, for tests to find it by.
 pub const DOWNLOAD_ON_MOBILE_DATA: &str = "dictation-download-on-mobile-data";
 
-/// What the app holds of dictation's model, beside the model.
 struct Following {
     network: Arc<dyn Network>,
-    /// The app is in front, rather than in the background, where iOS soon suspends it.
     in_front: bool,
-    /// What the person said of downloading the model on mobile data.
     mobile_data: MobileData,
-    /// Dictation is on, and its model isn't here, but the phone is on mobile data, so it waits for Wi-Fi.
     waiting: bool,
-    /// Why the model couldn't be deleted, until it's tried again.
     not_deleted: Option<SharedString>,
     _choice: Subscription,
     _network: Task<()>,
@@ -43,19 +33,14 @@ struct Following {
 
 impl Global for Following {}
 
-/// What the person said of downloading the model on mobile data.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MobileData {
-    /// Nothing, so it waits for Wi-Fi.
     NotSaid,
-    /// It's asked, over the screen, since dictation was just turned on.
     Asking,
-    /// To download it, which holds until dictation is off.
     Download,
 }
 
-/// Has dictation follow the person's choice, with the model kept in `data_dir`, downloading it only while `network`
-/// isn't mobile data, unless they say to. Once, as the app starts.
+/// Call once, as the app starts.
 pub fn start(data_dir: &Path, network: Arc<dyn Network>, cx: &mut App) {
     let model = Model::new(Setup::nemotron(data_dir.join("dictation").join("nemotron")));
     begin(model, AudioIn::Microphone, network, cx);
@@ -86,9 +71,8 @@ fn begin(model: Model, audio: AudioIn, network: Arc<dyn Network>, cx: &mut App) 
     follow(cx);
 }
 
-/// What the composer dictates with: the phone's model, as it stands, in the language chosen. The phone keeps nothing
-/// of what's dictated, so there's nothing to keep or say was sent, and iOS quiets what's playing itself, as the
-/// recording's audio session asks, so there's no quieting to choose.
+/// The phone keeps nothing of what's dictated, and iOS quiets what's playing itself, as the recording's audio session
+/// asks.
 fn source() -> dictation_ui::Source {
     dictation_ui::Source {
         ready: |cx| dictating(cx).model.is_ready(),
@@ -100,20 +84,17 @@ fn source() -> dictation_ui::Source {
     }
 }
 
-/// Starts a recording biased toward `hints`, in the language chosen, once the model is ready.
 fn record(hints: dictation::Hints, cx: &App) -> Option<dictation_ui::Listening> {
     let dictation_model::Dictating { model, audio, .. } = dictating(cx);
     let (recording, updates) = model.record(*audio, hints, settings::get(cx).dictation_language)?;
     Some(dictation_ui::Listening { recording, updates, taken: None })
 }
 
-/// Whether the app holds dictation, which a phone running the app holds once it starts, and a test only once it says.
+/// A test's app holds dictation only once the test says.
 pub(crate) fn is_held(cx: &App) -> bool {
     cx.has_global::<Following>()
 }
 
-/// Turns the model on or off as the person chose, while the app is in front, and on Wi-Fi unless they said otherwise
-/// or the model is already here.
 fn follow(cx: &mut App) {
     let on = settings::get(cx).dictation == Choice::On;
     let model = dictating(cx).model.clone();
@@ -135,11 +116,10 @@ fn follow(cx: &mut App) {
         }
         model.turn_off();
     }
-    // What shows whether it's waiting draws again, as what shows the model does once the model changes.
+    // Has views observing `Following` draw again, for whether it's waiting.
     cx.update_global::<Following, _>(|_, _| {});
 }
 
-/// The app has come in front, or gone to the background, where the model is let go of.
 pub(crate) fn in_front(in_front: bool, cx: &mut App) {
     if !is_held(cx) || cx.global::<Following>().in_front == in_front {
         return;
@@ -148,9 +128,6 @@ pub(crate) fn in_front(in_front: bool, cx: &mut App) {
     follow(cx);
 }
 
-/// Turns dictation on, or off, or has it ask first, as the person chose, in Settings or with Turn on or Hide the
-/// microphone. On asks first whether to download the model on mobile data, when it would, and is on, waiting for
-/// Wi-Fi, until they answer.
 pub(crate) fn choose(choice: Choice, cx: &mut App) {
     settings::change(cx, |chosen| chosen.dictation = choice);
     if choice == Choice::On && would_wait_for_wifi(cx) {
@@ -158,13 +135,11 @@ pub(crate) fn choose(choice: Choice, cx: &mut App) {
     }
 }
 
-/// Whether to download the model on mobile data is asked, over whatever screen is in front.
 pub(crate) fn asking(cx: &App) -> bool {
     cx.try_global::<Following>().is_some_and(|following| following.mobile_data == MobileData::Asking)
 }
 
-/// The person's answer to whether to download the model on mobile data: now, or wait for Wi-Fi, which putting the
-/// question away is too.
+/// Putting the question away answers `false`, to wait for Wi-Fi.
 pub(crate) fn answer(download_now: bool, cx: &mut App) {
     if download_now {
         download_on_mobile_data(cx);
@@ -173,8 +148,6 @@ pub(crate) fn answer(download_now: bool, cx: &mut App) {
     }
 }
 
-/// Whether turning dictation on now would wait for Wi-Fi, which the app asks about first. A phone that can't run the
-/// model never downloads it.
 fn would_wait_for_wifi(cx: &App) -> bool {
     let Some(following) = cx.try_global::<Following>() else { return false };
     let model = &dictating(cx).model;
@@ -182,18 +155,15 @@ fn would_wait_for_wifi(cx: &App) -> bool {
     needs_downloading && following.network.on_mobile_data() && following.mobile_data != MobileData::Download
 }
 
-/// Downloads the model now, on mobile data, as the person said to.
 fn download_on_mobile_data(cx: &mut App) {
     cx.global_mut::<Following>().mobile_data = MobileData::Download;
     follow(cx);
 }
 
-/// Whether this phone can run the model, so Settings offers dictation.
 pub(crate) fn runs_here(cx: &App) -> bool {
     is_held(cx) && dictating(cx).model.runs_here()
 }
 
-/// Has a view drawn again whenever how dictation stands changes, or whether it waits for Wi-Fi.
 pub(crate) fn redraw<V: 'static>(cx: &mut Context<V>) -> [Subscription; 3] {
     [
         dictation_model::observe(cx, |_, cx| cx.notify()),
@@ -202,8 +172,7 @@ pub(crate) fn redraw<V: 'static>(cx: &mut Context<V>) -> [Subscription; 3] {
     ]
 }
 
-/// How dictation stands, as a box, when there's something to say, as on every device, or that it waits for Wi-Fi.
-/// A phone that can't run the model says so whatever's chosen, since that's why Settings has nothing else.
+/// A phone that can't run the model says so whatever's chosen, since that's why Settings offers nothing else.
 pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     let model = &dictating(cx).model;
     let here = Here { name: HERE, cant_run: CANT_RUN, retry: dictation_model::retry, delete: delete_the_model };
@@ -216,7 +185,6 @@ pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     dictation_status::status_box(model, &here)
 }
 
-/// That it waits for Wi-Fi, with how much of the model it has so far, and the button that downloads it anyway.
 fn waiting(model: &Model) -> StatusBox {
     let (done_bytes, total_bytes) = (model.bytes_on_disk(), model.files().size_bytes());
     let detail = if done_bytes == 0 {
@@ -243,13 +211,10 @@ fn waiting(model: &Model) -> StatusBox {
     }
 }
 
-/// Why the model couldn't be deleted, the last time it was asked to be.
 pub(crate) fn not_deleted(cx: &App) -> Option<SharedString> {
     cx.try_global::<Following>().and_then(|following| following.not_deleted.clone())
 }
 
-/// Deletes every revision of the model's files, turning dictation off first if it's on, as `dictation::Model::delete`
-/// says. If they can't all be deleted, Settings says why.
 fn delete_the_model(cx: &mut App) {
     if dictating(cx).model.is_deleting() {
         return;
@@ -271,20 +236,16 @@ fn delete_the_model(cx: &mut App) {
     .detach();
 }
 
-/// Has dictation use the model `setup` says, downloading it only while `network` isn't mobile data, unless the person
-/// says to. Each recording hears only what a test gives it.
 #[cfg(feature = "testing")]
 pub fn use_model(setup: Setup, network: Arc<dyn Network>, cx: &mut App) {
     begin(Model::new(setup), AudioIn::Fed, network, cx);
 }
 
-/// How dictation stands, for a test to wait for.
 #[cfg(feature = "testing")]
 pub fn readiness(cx: &App) -> dictation::Readiness {
     dictating(cx).model.readiness()
 }
 
-/// Whether the model is let go of, and dictation waits for Wi-Fi.
 #[cfg(feature = "testing")]
 pub fn is_waiting(cx: &App) -> bool {
     cx.global::<Following>().waiting && matches!(dictating(cx).model.readiness(), dictation::Readiness::Off)
@@ -299,7 +260,6 @@ mod tests {
     use super::*;
     use crate::network::Told;
 
-    /// Dictation on, with a model that has no files, so it's ready as soon as it's loaded.
     fn on(cx: &mut TestAppContext) {
         // The model loads on a thread of its own.
         cx.executor().allow_parking();

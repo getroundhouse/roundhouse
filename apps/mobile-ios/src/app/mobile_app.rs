@@ -20,14 +20,11 @@ use crate::hub_link::{self, ConnectTo, HubLink};
 use crate::settings::{self, Settings};
 use crate::vault::Vault;
 
-/// How long the app can be away before coming back connects again. A phone suspends an app soon after it leaves the
-/// screen, and a connection it held may have gone without a word, but a glance at another app shouldn't drop a working
+/// A suspended app's connection may have gone without a word, but a glance at another app shouldn't drop a working
 /// one.
 const AWAY_BEFORE_RECONNECT: Duration = Duration::from_secs(20);
 
-/// Opens the app's one window, after `gpui_kit::init`, on the hub `vault` keeps, where `preferences` says the app was
-/// left, with what the person chose in `settings`. On a phone the window fills the screen whatever `options` asks.
-/// `links` carries pairing links the phone opens, such as from the Camera app.
+/// Call after `gpui_kit::init`. On a phone the window fills the screen whatever `options` asks.
 pub fn open_window(
     vault: Arc<dyn Vault>,
     preferences: Preferences,
@@ -40,8 +37,6 @@ pub fn open_window(
     open(vault, preferences, links, hub_link::over_the_network(), options, cx)
 }
 
-/// As [`open_window`], on an app never left anywhere, with nothing chosen in Settings, connecting to the hub it's
-/// paired with as `connect` does, such as to a test's own hub on a socket, rather than over the network.
 #[cfg(feature = "testing")]
 pub fn open_window_connecting(
     vault: Arc<dyn Vault>,
@@ -68,18 +63,15 @@ fn open(
     })
 }
 
-/// The app's look, for a device held in the hand and pressed by touch, as "Each client" in `docs/spec/look.md` says.
 fn init(cx: &mut App) {
     look::Reach::Handheld.choose();
     look::apply(cx);
     look::Input::Touch.choose(cx);
 }
 
-/// Where pairing has got to.
 pub(super) enum Pairing {
     Idle,
-    /// A link to another hub, waiting for a yes, since pairing with it replaces the hub this phone has. Any app can
-    /// open a link, so one arriving isn't enough.
+    /// Waiting for a yes, since any app can open a link, and pairing replaces the hub this phone has.
     Confirm(PairingLink),
     Busy {
         hub: SharedString,
@@ -88,25 +80,18 @@ pub(super) enum Pairing {
     Failed(SharedString),
 }
 
-/// The hub being followed: the connection to it, the workspace being made in it, and the subscriptions to the
-/// connection. All of it goes with the hub.
 pub(super) struct Followed {
     pub(super) link: Entity<HubLink>,
-    /// The app is still to open where it was left, once it has the hub's records.
     pub(super) reopens: bool,
     pub(super) creating: Option<Creating>,
-    /// What's asked before it's done to one of its workspaces, over the screen.
     pub(super) asking: Option<Asking>,
-    /// One of its workspaces being renamed, in a sheet over the screen.
     pub(super) renaming: Option<Renaming>,
     /// Its workspaces whose new title is on its way, which aren't asked for another meanwhile.
     pub(super) retitling: HashSet<WorkspaceId>,
-    /// Its workspaces asked to be archived, whose Archive is off until the hub has answered.
     pub(super) archiving: HashSet<WorkspaceId>,
     _events: Subscription,
 }
 
-/// A workspace being made, in this repository.
 pub(super) struct Creating {
     pub(super) repo: RepoId,
     pub(super) _task: Task<()>,
@@ -114,7 +99,6 @@ pub(super) struct Creating {
 
 pub struct MobileApp {
     pub(super) vault: Arc<dyn Vault>,
-    /// What the phone remembers from how it's used, such as the workspace whose chat is open, to open on again.
     pub(super) preferences: Preferences,
     connect: ConnectTo,
     pub(super) followed: Option<Followed>,
@@ -125,7 +109,6 @@ pub struct MobileApp {
     /// By the wall clock, since an `Instant` on Apple's platforms stops while the phone sleeps.
     left_at: Option<SystemTime>,
     _activation: Subscription,
-    /// Lets go of dictation's model while the app is in the background, where iOS soon suspends it.
     _visibility: Subscription,
     _redraw: [Subscription; 4],
     _links: Task<()>,
@@ -176,8 +159,6 @@ impl MobileApp {
         app
     }
 
-    /// Starts following a hub, in place of any before it, with nothing of the last one open, nor kept of where the app
-    /// was left on it.
     pub(super) fn follow(&mut self, hub: RemoteHub, window: &mut Window, cx: &mut Context<Self>) {
         if self.link().is_some_and(|link| link.read(cx).paired().fingerprint != hub.fingerprint) {
             self.left_on(None, cx);
@@ -210,8 +191,7 @@ impl MobileApp {
         cx.notify();
     }
 
-    /// Stops following the hub and forgets it, so the phone can pair again. One the vault couldn't forget would be
-    /// followed again the next time the app starts, so the phone stays with it, and says why.
+    /// A hub the vault couldn't forget would be followed again at the next start, so the phone stays with it.
     pub(super) fn forget(&mut self, cx: &mut Context<Self>) {
         if let Err(e) = self.vault.forget() {
             self.error = Some(format!("Couldn't forget the hub: {e}").into());
@@ -250,24 +230,20 @@ impl MobileApp {
         self.followed.as_ref().map(|followed| &followed.link)
     }
 
-    /// The hub this phone paired with, while it follows one.
     pub(super) fn hub(&self, cx: &App) -> Option<client_core::Hub> {
         self.link().map(|link| link.read(cx).hub().clone())
     }
 
-    /// The hub this phone paired with, while it has a connection to it that has caught up, which is when the phone
-    /// asks it anything.
+    /// Only while its connection has caught up, which is when the phone asks it anything.
     pub(super) fn ready_hub(&self, cx: &App) -> Option<client_core::Hub> {
         self.link().filter(|link| link.read(cx).is_ready()).map(|link| link.read(cx).hub().clone())
     }
 
-    /// Says what went wrong, across the screen under its bar.
     pub(super) fn say(&mut self, error: String, cx: &mut Context<Self>) {
         self.error = Some(error.into());
         cx.notify();
     }
 
-    /// Opens `chat`, in place of any panel.
     pub(super) fn open_chat(&mut self, chat: Entity<ChatView>, window: &mut Window, cx: &mut Context<Self>) {
         let events = cx.subscribe_in(&chat, window, |app, _, event: &ChatEvent, window, cx| match event {
             ChatEvent::Back => {
@@ -278,27 +254,22 @@ impl MobileApp {
             ChatEvent::GoToWorkspace(workspace) => app.open_workspace(workspace, window, cx),
         });
         self.left_on(Some(chat.read(cx).workspace()), cx);
-        // The chat that was open goes, and lets go of what it followed of its session as it does.
         self.open = Open { chat: Some(OpenChat { chat, _events: events }), panel: None };
         self.error = None;
         cx.notify();
     }
 
-    /// Opens a panel over the list, or closes the one that's open.
     pub(super) fn show_panel(&mut self, panel: Option<Panel>, cx: &mut Context<Self>) {
         self.open.panel = panel;
         self.error = None;
         cx.notify();
     }
 
-    /// Whether it's connected to the hub, and caught up.
     #[cfg(any(test, feature = "testing"))]
     pub fn is_connected(&self, cx: &App) -> bool {
         self.link().is_some_and(|link| link.read(cx).is_ready())
     }
 
-    /// How the link to the hub stands, with why its last try to connect failed, if it did, for a test that timed out
-    /// waiting on it to say.
     #[cfg(any(test, feature = "testing"))]
     pub fn link_state(&self, cx: &App) -> String {
         match self.link() {
@@ -307,7 +278,6 @@ impl MobileApp {
         }
     }
 
-    /// Connects to the hub again now, as coming back to the app after a while away does.
     #[cfg(feature = "testing")]
     pub fn connect_again(&mut self, cx: &mut Context<Self>) {
         if let Some(link) = self.link() {
@@ -315,43 +285,37 @@ impl MobileApp {
         }
     }
 
-    /// What the open chat's header names it.
     #[cfg(any(test, feature = "testing"))]
     pub fn chat_title(&self, cx: &App) -> Option<String> {
         self.open.chat.as_ref().map(|open| open.chat.read(cx).title().to_string())
     }
 
-    /// The chat that's open, once it has one showing.
     #[cfg(any(test, feature = "testing"))]
     pub fn transcript(&self, cx: &App) -> Option<Entity<transcript::Transcript>> {
         self.open.chat.as_ref().and_then(|open| open.chat.read(cx).transcript())
     }
 
-    /// The chat the open chat's screen shows, once it shows one.
     #[cfg(feature = "testing")]
     pub fn chat_shown(&self, cx: &App) -> Option<protocol::model::SessionId> {
         self.open.chat.as_ref().and_then(|open| open.chat.read(cx).session().cloned())
     }
 
-    /// The phone's own record of the chat the open chat's screen shows, which can be behind the hub's.
+    /// The phone's own record of the chat shown, which can be behind the hub's.
     #[cfg(feature = "testing")]
     pub fn shown_record(&self, cx: &App) -> Option<protocol::model::Session> {
         self.open.chat.as_ref().and_then(|open| open.chat.read(cx).shown_record().cloned())
     }
 
-    /// What the open chat says went wrong, while it says it.
     #[cfg(feature = "testing")]
     pub fn chat_says(&self, cx: &App) -> Option<String> {
         self.open.chat.as_ref().and_then(|open| open.chat.read(cx).said())
     }
 
-    /// What's typed in the open chat's composer.
     #[cfg(feature = "testing")]
     pub fn typed(&self, cx: &App) -> Option<String> {
         self.open.chat.as_ref().map(|open| open.chat.read(cx).typed(cx))
     }
 
-    /// The work of the subagent shown over the open chat, while it's in front.
     #[cfg(feature = "testing")]
     pub fn subagent_transcript(&self, cx: &App) -> Option<Entity<transcript::Transcript>> {
         self.open.chat.as_ref().and_then(|open| open.chat.read(cx).subagent_transcript())

@@ -1,5 +1,3 @@
-//! A file of a kind the app knows and its hub doesn't, which the hub refuses as it would a request it doesn't know.
-
 use super::*;
 
 #[test]

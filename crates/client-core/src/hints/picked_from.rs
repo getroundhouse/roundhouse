@@ -1,5 +1,3 @@
-//! What hint words are picked from, taken out of the records and the chat it's in, so it can be kept as it was.
-
 use hint_words::{Asked, Choice, PickedFrom, Places, Proposal};
 use protocol::capability::asking::Question;
 use protocol::model::{ProposalQuestion, Proposed};
@@ -61,7 +59,6 @@ fn in_workspace(workspace: &Workspace<'_>) -> hint_words::Workspace {
     }
 }
 
-/// The places of the events `log` has loaded, which are the ones its words are picked from.
 fn loaded(log: &SessionLog) -> Vec<Places> {
     let place = |row| Position::of_row(row).place().get();
     log.loaded_rows().into_iter().map(|rows| Places { first: place(rows.start), last: place(rows.end - 1) }).collect()

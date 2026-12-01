@@ -1,5 +1,3 @@
-//! The paired hub: how the connection stands, where the phone looks for it, and forgetting it.
-
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, Context, IntoElement, ParentElement as _, Styled as _, Window, div};

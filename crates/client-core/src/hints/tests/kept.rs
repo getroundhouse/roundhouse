@@ -1,5 +1,3 @@
-//! What a field's words were picked from, kept as a recording's file keeps it, gives those words again.
-
 use hint_words::{PickedFrom, Places};
 use protocol::capability::asking::{Choose, Question, QuestionOption, TypedAnswer};
 use protocol::client::HubNotice;
@@ -16,8 +14,6 @@ use crate::hints::{Around, Field, Workspace, pick};
 use crate::records::{HubRecords, InWorkspace};
 use crate::session_log::SessionLog;
 
-/// A workspace with everything that gives it a word: its branch, another checked out, one it had, its repository and
-/// comments on two files.
 fn workspace() -> InWorkspace {
     let mut workspace = fixtures::workspace("w1");
     workspace.name = "entrecampos".into();
@@ -87,8 +83,7 @@ fn proposal() -> Proposed {
     }
 }
 
-/// Checks that `field` picks each of `words`, and that what it picked from, read back from a file, gives the same
-/// words with the chat and the words it'd pick without one.
+/// What it picked from, read back from a file, gives the same words with `chat`, and the words it'd pick without one.
 fn gives_its_words_again(field: &Field<'_>, chat: Option<&SessionLog>, words: &[&str]) {
     let picked = field.picked();
     let picks = texts(picked.words.clone());
@@ -149,8 +144,6 @@ fn what_each_field_picked_from_gives_its_words_again() {
     gives_its_words_again(&comment, None, &["Balquhidder", "Peebles", "tunnel"]);
 }
 
-/// The order words are picked in, which is the order they're kept in: the branches from its own, and the newest comment
-/// first.
 #[test]
 fn a_workspaces_names_are_kept_in_the_order_theyre_picked() {
     let (shown, pull_request) = (workspace(), pull_request());
@@ -171,8 +164,8 @@ fn a_workspaces_names_are_kept_in_the_order_theyre_picked() {
     assert_eq!(from.workspace, Some(kept));
 }
 
-/// A chat word can have an earlier word of the workspace's written as it's hinted, so the words are picked again with
-/// the chat rather than added to.
+/// A chat word can have an earlier word of the workspace's spelled, so the words are picked again with the chat
+/// rather than added to.
 #[test]
 fn a_chats_word_still_spells_the_workspaces() {
     let shown = workspace();
@@ -196,7 +189,7 @@ fn a_chats_word_still_spells_the_workspaces() {
     assert_eq!((spelled(None), spelled(Some(&log))), (Some(false), Some(true)));
 }
 
-/// The hub has the chat, so what's kept says only which of it the app had, whose words these are.
+/// The hub has the chat, so what's kept says only which of it the app had.
 #[test]
 fn the_chats_loaded_events_are_kept_by_their_places() {
     let picked_with = |log: &SessionLog| {

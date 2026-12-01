@@ -1,7 +1,3 @@
-//! Pairing, the workspace list and a workspace's menu, starting a workspace, and forgetting the hub. A screen is known
-//! by what only it has: `pair` for pairing, `confirm-pair` for the question before replacing the hub, `hub` for the
-//! workspaces, `forget` for the hub's own screen, and `composer` for a chat. `chat.rs` has what's done in a chat.
-
 #![cfg(test)]
 
 use gpui_kit::{ElementId, TestAppContext};
@@ -36,7 +32,6 @@ fn a_link_opened_while_paired_asks_before_replacing_the_hub(cx: &mut TestAppCont
     phone.wait("the connection", |phone| phone.is_connected());
     let first = phone.vault.load().unwrap().device_id;
 
-    // Any app can open a link, so one arriving changes nothing until it's confirmed.
     phone.links.send(stack.pairing_link()).unwrap();
     phone.wait("the question", |phone| phone.has("confirm-pair"));
     phone.tap("keep-hub");
@@ -80,8 +75,7 @@ fn starts_a_workspace_and_opens_its_chat(cx: &mut TestAppContext) {
     phone.wait("the agent's answer", |phone| phone.assistant_text().contains("started from the phone"));
 }
 
-/// A repository's workspaces are listed last active first, as the desktop's sidebar lists them unless told otherwise,
-/// so making a chat in the older one puts it on top.
+/// Making a chat in the older one puts it on top.
 #[gpui_kit::test]
 fn lists_a_repositorys_workspaces_last_active_first(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -98,8 +92,6 @@ fn lists_a_repositorys_workspaces_last_active_first(cx: &mut TestAppContext) {
     phone.wait("the older one on top", |phone| top(phone, &older) < top(phone, &newer));
 }
 
-/// A hub the phone couldn't forget would be followed again as the app next starts, so the phone stays with it until it
-/// can.
 #[gpui_kit::test]
 fn forgetting_the_hub_goes_back_to_pairing_once_its_forgotten(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -119,8 +111,6 @@ fn forgetting_the_hub_goes_back_to_pairing_once_its_forgotten(cx: &mut TestAppCo
     assert!(phone.vault.load().is_none());
 }
 
-/// A long press on a workspace's row opens its menu, and Archive asks first, in an action sheet, since the phone can't
-/// bring a workspace back.
 #[gpui_kit::test]
 fn archives_a_workspace_from_its_menu_once_asked(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -144,8 +134,6 @@ fn archives_a_workspace_from_its_menu_once_asked(cx: &mut TestAppContext) {
     assert!(matches!(archived.status, WorkspaceStatus::Archiving | WorkspaceStatus::Archived));
 }
 
-/// A workspace with work archiving would lose isn't archived by the first Archive: the phone asks again, saying what
-/// would be lost, and archives only once that's answered.
 #[gpui_kit::test]
 fn archiving_a_workspace_with_uncommitted_work_asks_again_before_losing_it(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -168,7 +156,6 @@ fn archiving_a_workspace_with_uncommitted_work_asks_again_before_losing_it(cx: &
     assert!(matches!(status().status, WorkspaceStatus::Archiving | WorkspaceStatus::Archived));
 }
 
-/// Renaming from a workspace's menu takes what's typed in a sheet.
 #[gpui_kit::test]
 fn renames_a_workspace_from_its_menu(cx: &mut TestAppContext) {
     let stack = Stack::new();

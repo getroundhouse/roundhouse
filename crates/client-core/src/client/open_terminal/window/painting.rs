@@ -1,6 +1,3 @@
-//! A row as the view draws it, from a row of a picture: each cell's colours from the palette and the view's own, and
-//! the glyphs and backgrounds it paints, as Ghostty draws them.
-
 use std::sync::Arc;
 
 use protocol::terminal::{
@@ -9,8 +6,6 @@ use protocol::terminal::{
 
 use crate::drawn::{Background, Cursor, CursorShape, Glyph, GlyphText, Look, Rgb, Row};
 
-/// The colours a row is drawn in: the palette, with what the program changed of it, and the colours of a cell that sets
-/// none, the program's where it set them, and the view's otherwise.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Colors {
     palette: Box<[Rgb; 256]>,
@@ -19,7 +14,6 @@ pub(super) struct Colors {
     cursor: Option<Rgb>,
 }
 
-/// The colours of a cell that sets none until the view says its own, which are Ghostty's.
 pub(super) const GHOSTTYS_COLORS: (Rgb, Rgb) = (Rgb { r: 0xff, g: 0xff, b: 0xff }, Rgb { r: 0, g: 0, b: 0 });
 
 impl Colors {
@@ -43,7 +37,6 @@ impl Colors {
         color.and_then(|color| rgb(&self.palette, color))
     }
 
-    /// The cursor on `row`, its row on the screen, as the view draws it.
     pub(super) fn cursor(&self, cursor: TerminalCursor, row: u16, drawn: &Row) -> Cursor {
         let shape = match cursor.shape {
             protocol::terminal::CursorShape::Bar => CursorShape::Bar,
@@ -57,7 +50,6 @@ impl Colors {
         Cursor { col: cursor.col, row, shape, color: self.cursor, wide: drawn.wide_at(cursor.col) }
     }
 
-    /// What `row` draws, with nothing selected.
     pub(super) fn paint(&self, row: &TerminalRow) -> Arc<Row> {
         let mut painted = Row::default();
         let mut col = 0u16;
@@ -87,7 +79,6 @@ impl Colors {
         Arc::new(painted)
     }
 
-    /// How a cell in `style` is drawn.
     fn cell(&self, style: &CellStyle) -> Cell {
         let attributes = style.attributes;
         let mut color = self.of(style.foreground).unwrap_or(self.foreground);
@@ -106,7 +97,6 @@ impl Colors {
     }
 }
 
-/// How the cells of a span are drawn.
 struct Cell {
     color: Rgb,
     back: Option<Rgb>,
@@ -119,7 +109,6 @@ impl Cell {
         self.look.underline || self.look.strikethrough
     }
 
-    /// Its background over `cells` from `col`, joined to the stretch before where they're one colour side by side.
     fn background(&self, row: &mut Row, col: u16, cells: u16) {
         let Some(color) = self.back else { return };
         match row.backgrounds.last_mut() {
@@ -135,7 +124,7 @@ impl Cell {
     }
 }
 
-/// Draws each character of `span` from `col`, each `width` cells wide, and says the column after them.
+/// Returns the column after them.
 fn chars(painted: &mut Row, span: &Span, cell: &Cell, mut col: u16, width: u16) -> u16 {
     for one in span.text.chars() {
         cell.background(painted, col, width);

@@ -1,5 +1,3 @@
-//! Against a stand-in hub on a Unix socket.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,12 +27,10 @@ fn chips(numbers: &[u64]) -> Vec<ReferenceAsk> {
     numbers.iter().map(|n| ask(*n)).collect()
 }
 
-/// What the copy of the hub's records holds of what the hub said of `ask`.
 fn said(records: &RecordsFeed, ask: &ReferenceAsk) -> Observed<ReferenceSaid> {
     records.snapshot().reference_said(ask).clone()
 }
 
-/// What a stand-in hub has been asked to follow, by subscription ID, and each `Subscribe` it was sent, in order.
 #[derive(Clone, Default)]
 struct Asked {
     followed: Arc<Mutex<BTreeMap<u64, Level>>>,
@@ -49,8 +45,6 @@ impl Asked {
     }
 }
 
-/// A hub on `socket` that keeps what it's asked to follow, lists none of its records, and answers each issue or pull
-/// request it's asked to follow with it missing, as a hub that has read them sends.
 fn hub_that_says_missing(socket: &std::path::Path) -> (crate::Connection, Asked) {
     let asked = Asked::default();
     let heard = asked.clone();
@@ -91,9 +85,6 @@ fn chip(n: u64) -> Level {
     Level::Reference { reference: ask(n) }
 }
 
-/// The chips every view shows are followed together, under one subscription, which each change to what's shown changes
-/// in one request, and what the hub sends of them goes into the copy of the hub's records, whose readers are told. What
-/// a view showed is let go of once it's gone.
 #[test]
 fn what_views_show_is_followed_together_and_what_the_hub_sends_reaches_them() {
     let dir = tempfile::tempdir().unwrap();
@@ -124,8 +115,6 @@ fn what_views_show_is_followed_together_and_what_the_hub_sends_reaches_them() {
     assert_eq!(said(&records, &ask(2)), Observed::Current { value: ReferenceSaid::Missing });
 }
 
-/// Past the most chips a hub takes, those of the views made longest ago are left out, since the newest is likeliest to
-/// be what's in front.
 #[test]
 fn past_the_most_chips_the_newest_views_are_kept() {
     let mut held = GithubHeld::default();
@@ -142,8 +131,6 @@ fn past_the_most_chips_the_newest_views_are_kept() {
     assert!(!shown.contains(&ask(most)), "the oldest view's last");
 }
 
-/// A start the hub refused isn't asked for again each time a view says what it shows, as views do whenever what they
-/// draw from changes, only once what's shown changes.
 #[test]
 fn a_refused_start_is_asked_for_again_only_once_what_s_shown_changes() {
     let dir = tempfile::tempdir().unwrap();
@@ -171,8 +158,6 @@ fn a_refused_start_is_asked_for_again_only_once_what_s_shown_changes() {
     assert_eq!(starts(&heard), [2], "both, once what's shown changed");
 }
 
-/// What a chip's level sends that was already on its way as the chip was let go of, such as its list after falling
-/// behind, is dropped, so nothing brings back what letting go of it let go of.
 #[test]
 fn what_s_sent_of_a_chip_no_longer_followed_is_dropped() {
     let dir = tempfile::tempdir().unwrap();
@@ -202,8 +187,6 @@ fn what_s_sent_of_a_chip_no_longer_followed_is_dropped() {
     assert!(!held_of_it(), "let go of, and not listed again by what came after");
 }
 
-/// What's held of a chip stays through a new connection until its level lists it again, which a hub may do only after
-/// it has answered the request that follows it, so it isn't let go of while its list is on its way.
 #[test]
 fn what_s_held_of_a_chip_stays_through_a_new_connection_until_its_level_lists_it() {
     let dir = tempfile::tempdir().unwrap();

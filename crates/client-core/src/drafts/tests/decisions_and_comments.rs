@@ -1,11 +1,7 @@
-//! Keeping what's decided so far on the request a chat's agent waits on, and the comment being written on a workspace's
-//! diff, each apart from the chat's draft.
-
 use protocol::model::{DiffSide, SoFar};
 
 use super::*;
 
-/// Denying the request `q` in the words `typed`, being written.
 fn denying(typed: &str) -> DecisionDraft {
     DecisionDraft {
         approval_id: "q".into(),
@@ -21,7 +17,7 @@ fn workspace(id: &str) -> WorkspaceId {
     id.into()
 }
 
-/// In the order of the drafts, since the keeper keeps different drafts in no particular order.
+/// The keeper keeps different drafts in no particular order.
 fn sorted(mut said: Vec<(String, String)>) -> Vec<(String, String)> {
     said.sort();
     said
@@ -46,7 +42,6 @@ fn a_decision_and_a_comment_are_each_kept_apart_from_the_chats_draft() {
     assert!(keys.iter().all(|key| !drafts.unkept(key)));
 }
 
-/// The chat's record at `rev`, with its request denied in the words `typed`, being written.
 fn drafted(rev: u64, typed: &str) -> Session {
     Session { decision_draft: Some(denying(typed)), ..told("a", rev, "") }
 }

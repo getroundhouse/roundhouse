@@ -1,7 +1,3 @@
-//! TLS over TCP, blocking. rustls keeps a connection's state in one object, and a client reads on one thread while
-//! writing from others. The reader waits outside the TLS lock; writes under it have one deadline for the entire
-//! frame. Any failed write shuts down the socket, releasing the reader and every pending request.
-
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::sync::Arc;
@@ -18,15 +14,12 @@ use crate::client::transport::{Closer, Transport};
 
 /// TLS records are at most this much plus a little, so one read usually brings a whole one.
 const READ_BUFFER_BYTES: usize = 32 * 1024;
-/// A phone keeps a connection open for minutes while someone watches a chat, and the hub's Mac can go to sleep, or
-/// the phone change networks, without it closing. Nothing is sent while nothing changes, so nothing would notice,
-/// and the chat would just stop moving. Probing after 10 s of quiet, every 5 s, and giving up after 3 unanswered
-/// probes ends the connection within about 25 s of the hub going, so the app can say so and connect again.
+/// The hub's Mac can sleep, or the phone change networks, without the connection closing, and nothing is sent while
+/// nothing changes. These probes end it within about 25 s of the hub going, so the app can say so and connect again.
 const KEEPALIVE: TcpKeepalive =
     TcpKeepalive::new().with_time(Duration::from_secs(10)).with_interval(Duration::from_secs(5)).with_retries(3);
 
 pub(super) enum Failure {
-    /// It answered with a key other than the pinned one.
     NotPinned,
     Io(io::Error),
 }
@@ -37,9 +30,8 @@ impl From<io::Error> for Failure {
     }
 }
 
-/// Connects, and finishes the handshake before handing over the stream, so a key that isn't pinned is refused
-/// before anything is sent. Connecting and the whole handshake have until `deadline`, so something that accepts the
-/// connection but never answers, or answers a byte at a time, can't hold it longer.
+/// Finishes the handshake before handing over the stream, so a key that isn't pinned is refused before anything is
+/// sent. All of it has until `deadline`, so a host that answers a byte at a time can't hold it longer.
 pub(super) fn connect(
     address: SocketAddr,
     fingerprint: &Fingerprint,
@@ -73,7 +65,6 @@ pub(super) fn connect(
     })
 }
 
-/// What's left before `deadline`, or an error once there's nothing.
 fn time_left(deadline: Instant) -> io::Result<Duration> {
     deadline
         .checked_duration_since(Instant::now())
@@ -132,7 +123,7 @@ struct Shared {
 }
 
 impl Shared {
-    /// Sends whatever rustls has ready. Called under the lock, so records go out in the order they were made.
+    /// Called under the lock, so records go out in the order they were made.
     fn send_ready(&self, tls: &mut ClientConnection, deadline: Instant) -> io::Result<()> {
         let result = self.write_ready(tls, deadline);
         if result.is_err() {
@@ -153,7 +144,6 @@ impl Shared {
 
 struct TlsReader {
     shared: Arc<Shared>,
-    /// What came off the socket and hasn't been given to rustls yet.
     raw: Vec<u8>,
     start: usize,
     end: usize,
@@ -227,8 +217,7 @@ mod tests {
 
     use super::*;
 
-    /// What the OS holds for the socket. A hub that's really gone can't be shown without dropping packets, which
-    /// takes root, and then a test would wait the 25 s.
+    /// Checks what the OS holds for the socket, since showing a hub that's really gone takes root to drop packets.
     #[test]
     fn a_connection_to_a_hub_probes_it_while_nothing_is_sent() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -250,8 +239,7 @@ mod tests {
     #[cfg(windows)]
     fn keepalive_timing(_: &SockRef<'_>) {}
 
-    /// Each read waiting its own time would let this one go on for as long as the bytes kept coming, which is far
-    /// longer than the test waits for it to give up, so one that gives up within that gave up at its deadline.
+    /// Each read waiting its own time would go on for as long as the bytes kept coming, far longer than the test waits.
     #[test]
     #[expect(
         clippy::disallowed_methods,

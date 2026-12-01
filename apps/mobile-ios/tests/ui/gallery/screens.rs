@@ -1,17 +1,12 @@
-//! The screens the phone's gallery draws: what the hub holds for each, from `worlds.rs`, and what to do in the app
-//! before its picture is taken.
-
 #![cfg(test)]
 
 use client_core::fake_hub::World;
 
 use super::worlds;
 
-/// What a screen is drawn on: the size of its screen, in points, and what of it the status bar and the home indicator
-/// are drawn over, as iOS 27 gives an app its safe area.
+/// Sizes in points, with the safe area as iOS 27 gives an app.
 #[derive(Clone, Copy)]
 pub(super) enum Device {
-    /// An iPhone, upright.
     Phone,
     /// An 11-inch iPad on its side, as it sits in a keyboard case.
     IpadOnItsSide,
@@ -43,71 +38,45 @@ impl Device {
 pub(super) struct Screen {
     /// Also the image's file name, in `docs/spec/screens/phone/`.
     pub(super) name: &'static str,
-    /// The spec's file for the area it's about, in `docs/spec/`, which shows it beside the rules it goes with.
+    /// The spec's file in `docs/spec/` that shows it.
     pub(super) spec: &'static str,
     pub(super) hub: Hub,
     pub(super) steps: &'static [Step],
 }
 
-/// The hub a screen's phone has, if any.
 pub(super) enum Hub {
-    /// The phone has never paired.
     Unpaired,
-    /// Paired with a hub that holds this.
     Holds(fn() -> World),
-    /// Paired with a hub that takes the connection and says nothing more, so the phone stays connecting.
     NeverAnswers,
-    /// Paired with a hub the phone can't reach, as off its network.
     Unreachable,
-    /// Paired with a hub that's older than the app, across a protocol break.
     Older,
 }
 
-/// Something to do in the app once it has opened, each done once the one before it has finished.
 pub(super) enum Step {
-    /// Taps something, by its ID, once it's drawn.
     Tap(&'static str),
-    /// Taps a workspace's row, by its ID, and waits for its chat to load.
     OpenChat(&'static str),
-    /// Taps the Open on a subagent's line in the chat, by its ID, and waits for the subagent's work to load.
     OpenSubagent(&'static str),
-    /// Types this where focus is, as the on-screen keyboard does.
     Type(&'static str),
-    /// Opens a pairing link, as the Camera app does after scanning a hub's QR code.
     OpenLink(fn() -> String),
-    /// Waits for the element with this ID to be drawn.
     WaitFor(&'static str),
-    /// Holds a finger on something, by its ID, until its menu opens, then lets go.
     PressLong(&'static str),
-    /// Holds a finger on the first thing drawn whose ID is this name and a number, such as a code block, which the
-    /// kit numbers by where it starts in its text, until its menu opens, then lets go.
     PressLongNumbered(&'static str),
-    /// Taps the row with this label in the menu that's open.
     Choose(&'static str),
-    /// Taps the first element whose ID starts with this, for one a screen can't know the whole ID of, such as a part
-    /// of the transcript, whose ID ends with its item's.
     TapStarting(&'static str),
-    /// Has the hub stop being reachable, and the app find that out.
     LoseTheHub,
-    /// Gives dictation a made-up model as big as the real one, with as much of it here as this says.
     Model(Model),
-    /// Has the phone move to mobile data.
     OnMobileData,
-    /// Waits for dictation's model to be ready.
     UntilReady,
-    /// Says `said`, to what's being dictated, which [`SCRIPT`] has every word of, and waits for the line under what's
-    /// typed to show `shows`.
     Dictate { said: &'static str, shows: &'static str },
 }
 
-/// Every word a screen dictates, which dictation's stand-in for the model hears.
+/// Every word a screen dictates, which the stand-in for dictation's model hears.
 pub(super) const SCRIPT: &[&str] = &["let", "the", "name", "shrink", "and", "keep", "badge"];
 
-/// How much of dictation's made-up model is on the phone, or that the phone can't run it.
 pub(super) enum Model {
     Here,
     Half,
-    /// Half of it, with the rest from a server that sends none of it, so its download gets no further.
+    /// The rest from a server that sends none of it, so its download gets no further.
     HalfStalled,
     NoneOfIt,
     CantRun,
@@ -248,7 +217,6 @@ pub(super) const SCREENS: &[Screen] = &[
     Screen { name: "hub", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[Step::Tap("hub")] },
 ];
 
-/// The screens drawn on an iPad, which shows the phone's at its own size.
 pub(super) const ON_AN_IPAD: &[Screen] = &[
     Screen { name: "ipad-workspaces", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[] },
     Screen { name: "ipad-chat", spec: SPEC, hub: Hub::Holds(worlds::hub), steps: &[Step::OpenChat(worlds::FOCUS_ROW)] },

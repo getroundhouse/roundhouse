@@ -1,5 +1,4 @@
-//! A fake hub, which serves a fixed world over the real protocol on a socket, for a test of what the phone does with
-//! what a hub holds or how it answers, with no hub, worker or agent to wait for.
+//! A fake hub serving a fixed world over the real protocol, for a test with no hub, worker or agent to wait for.
 
 use std::sync::Arc;
 
@@ -12,15 +11,13 @@ use tempfile::TempDir;
 
 use super::Phone;
 
-/// A directory of its own, with a fake hub listening there, which goes with it.
 pub(crate) struct FakeHub {
     _serving: Serving,
     _dir: TempDir,
 }
 
 impl<'a> Phone<'a> {
-    /// The app on a phone paired with a fake hub holding `world`, which it reaches on the hub's socket. The hub goes
-    /// with the test, so it's returned to be kept.
+    /// The hub goes with the test, so it's returned to be kept.
     pub(crate) fn on_a_fake_hub(cx: &'a mut TestAppContext, world: World) -> (FakeHub, Phone<'a>) {
         // Under /tmp because of the socket path limit.
         let dir = tempfile::Builder::new().prefix("phone-fake-").tempdir_in("/tmp").unwrap();
@@ -36,7 +33,6 @@ impl<'a> Phone<'a> {
     }
 }
 
-/// What the phone keeps of the fake hub it paired with, which its connecting doesn't read.
 fn paired() -> RemoteHub {
     RemoteHub {
         hub_name: "Studio".to_string(),

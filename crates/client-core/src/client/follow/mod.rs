@@ -1,6 +1,5 @@
 //! What `RecordsFeed`, `OpenSession` and `OpenTerminal` share: following something a hub serves, on a thread of its
-//! own, and telling readers when it changed. When the subscription falls behind, or there's a new connection, it starts
-//! again from where it got to.
+//! own.
 
 mod following;
 mod thread;

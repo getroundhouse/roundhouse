@@ -32,7 +32,6 @@ pub(super) fn said(name: &str, hubs: Option<&str>, state: ServerState) -> ToolSe
     }
 }
 
-/// What a client holds of a hub with `servers`, whose chat's agent has said it has `said`, if it's said.
 pub(super) fn held(servers: Vec<ToolServer>, said: Option<Vec<ToolServerState>>) -> Snapshot {
     let observations = said.map(|said| observed::tool_servers("s", said)).into_iter().collect();
     let mut held = HubRecords::default();
@@ -49,7 +48,6 @@ pub(super) fn held(servers: Vec<ToolServer>, said: Option<Vec<ToolServerState>>)
     held.snapshot()
 }
 
-/// The chat, whose agent's run claims to say which servers it has, or not to.
 fn chat(says: bool) -> Session {
     let mut claims = fixtures::claude_claims();
     claims.setup.tool_servers = says.then_some(Claimed {});
@@ -100,7 +98,6 @@ fn a_chat_has_the_hubs_servers_by_the_persons_names_and_its_clis_by_theirs() {
     assert_eq!(servers.said(), "MCP servers, Notion needs you to sign in");
 }
 
-/// A word of another hub's that this build doesn't know leaves what the agent says, as nothing from the hub does.
 #[test]
 fn one_the_hub_says_nothing_this_build_knows_of_says_what_the_agent_does() {
     let stands = |connects_again| {
@@ -115,7 +112,6 @@ fn one_the_hub_says_nothing_this_build_knows_of_says_what_the_agent_does() {
     assert_eq!(stands(Some(ConnectsAgain::Unknown)), Stands::Tools(2));
 }
 
-/// Whatever the agent says of it. A sign-in is what there is to do first.
 #[test]
 fn one_the_agent_is_to_connect_to_again_once_its_turn_ends_says_so_unless_its_to_be_signed_in_to() {
     let says = |server: ToolServer, said: ToolServerState| {
@@ -148,7 +144,6 @@ fn one_of_the_hubs_that_only_the_agent_says_to_sign_in_to_cant_be_reached_and_on
     assert_eq!(servers.said(), "MCP servers");
 }
 
-/// It works, so the plug's words and its own say what it wants, and whatever its agent says of it waits.
 #[test]
 fn one_that_wants_more_access_is_signed_in_to_again_for_it() {
     let wanting = |id, name: &str| ToolServer {
@@ -188,7 +183,6 @@ fn came_to_nothing() -> SignInStands {
     SignInStands::CameToNothing("It was refused".into())
 }
 
-/// A client offers it again once it has come to nothing, and the plug goes by the record all along.
 #[test]
 fn a_sign_in_is_said_of_the_server_its_to_while_the_hubs_record_says_it_needs_one() {
     let hub =
@@ -217,7 +211,6 @@ fn a_sign_in_is_said_of_the_server_its_to_while_the_hubs_record_says_it_needs_on
     assert_eq!(of("t-9", came_to_nothing()), [nothing(), needs(), needs()]);
 }
 
-/// Not known, rather than none, until the agent has said, and of an agent that never says.
 #[test]
 fn a_chat_whose_agent_hasnt_said_has_the_hubs_with_nothing_said_of_them() {
     let unsaid = |says| {
@@ -272,8 +265,6 @@ fn a_server_is_shown_by_the_persons_name_for_it_as_the_hub_has_it_now() {
     assert_eq!(shown("github"), "github");
 }
 
-/// As its worker says which of the hub's each is, so a call after a rename still shows the person's name, and one of the
-/// CLI's own is itself, whatever the hub's is called. A name the run doesn't say goes by what agents are given now.
 #[test]
 fn a_server_the_run_says_it_has_is_shown_as_the_one_its_worker_says_it_is() {
     let hub = vec![named("t-1", "Linear (Northwind)"), named("t-2", "Docs!")];

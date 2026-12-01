@@ -52,7 +52,6 @@ impl Stream {
                 .security_qos_flags(SECURITY_IDENTIFICATION)
                 .open(path);
             match opened {
-                // Every instance of the pipe has a client, until the hub makes the next.
                 Err(e) if e.raw_os_error() == i32::try_from(ERROR_PIPE_BUSY).ok() => {
                     if Instant::now() >= deadline {
                         // The hub is shutting down, and only its last clients keep the pipe. A socket would be

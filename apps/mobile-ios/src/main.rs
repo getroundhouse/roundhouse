@@ -1,5 +1,3 @@
-//! Starts the app on an iPhone. What it shows is all in the library, which also builds on the Mac.
-
 #[cfg(target_os = "ios")]
 fn main() {
     use std::path::PathBuf;

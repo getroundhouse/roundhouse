@@ -9,15 +9,12 @@ license.workspace = true
 [dependencies]
 protocol.workspace = true
 client-core.workspace = true
-# How dictation's model stands, which every app says the same way.
 dictation.workspace = true
 gpui-kit.workspace = true
 look.workspace = true
-# Why dictation's model couldn't be made ready.
 tracing.workspace = true
 
 [dev-dependencies]
-# The records the tests build, such as a workspace and its chats.
 protocol = { workspace = true, features = ["testing"] }
 
 [lints]

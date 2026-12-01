@@ -11,8 +11,7 @@ pub(in super::super) const LAST_SEQ: Seq = Seq::new(1800);
 /// How far the agent's own events go by place, or a subagent's: a third of the way, as if they were every third event.
 pub(in super::super) const LAST_PLACE: Place = Place::new(600);
 
-/// The stand-in hub on `socket`, for each client that connects, answering each request but its hello as `answer` says,
-/// if it says to. It reports every request it's sent, as it comes.
+/// Answers each request but its hello as `answer` says, on each connection, and none where it says `None`.
 pub(in crate::client) fn start_hub_answering(
     socket: &Path,
     mut answer: impl FnMut(&ClientRequest) -> Option<ReplyOutcome> + Send + 'static,
@@ -20,14 +19,11 @@ pub(in crate::client) fn start_hub_answering(
     StandIn::of_build("scripted").to_every_connection().listen(socket, move |request| answers(answer(&request)))
 }
 
-/// Answers with `outcome`, or doesn't answer for `None`.
 pub(in crate::client) fn answers(outcome: Option<ReplyOutcome>) -> Does {
     outcome.map_or(Does::Nothing, |outcome| Does::Answers(Box::new(outcome)))
 }
 
-/// What the hub answers that a test doesn't say: a read with no events, of a session that goes to [`LAST_SEQ`] by
-/// `seq` and to [`LAST_PLACE`] by place, a start of following that it takes, sending nothing, nothing for letting go of
-/// a subscription, which is sent without waiting for a reply, and Ok for anything else.
+/// Nothing for letting go of a subscription, which is sent without waiting for a reply.
 pub(in super::super) fn answered_simply(request: &ClientRequest) -> Option<ReplyOutcome> {
     if let ClientRequest::Subscribe(subscribe) = request {
         let subscribed = ClientResponse::Subscribed(subscriptions::Subscribed::default());
@@ -44,8 +40,6 @@ pub(in super::super) fn answered_simply(request: &ClientRequest) -> Option<Reply
     }
 }
 
-/// Where in the session's log `request` starts following it, if it starts following a session, which is from its
-/// first `seq` when it doesn't say.
 pub(in crate::client) fn follows_session(request: &ClientRequest) -> Option<subscriptions::LogFrom> {
     let ClientRequest::Subscribe(subscribe) = request else { return None };
     subscribe.start.iter().find_map(|start| {
@@ -66,8 +60,7 @@ pub(in super::super) fn until(what: &str, done: impl FnMut() -> bool) {
     waiting::thread::until(Duration::from_secs(10), format!("never {what}"), done);
 }
 
-/// Every request the hub is sent until the follower's last subscription is let go, which is the last thing the
-/// follower sends once every handle on it has gone.
+/// Letting go of the last subscription is the last thing the follower sends once every handle on it has gone.
 pub(in super::super) fn requests_until_unsubscribed(
     heard: &flume::Receiver<ClientRequest>,
     subscriptions: usize,

@@ -1,28 +1,21 @@
-//! A new size the window asks for, which keeps the view's top and the selection's ends on their cells, and one from
-//! elsewhere, which takes the view to the bottom with nothing selected.
-
 use protocol::terminal::{Numbering, TerminalFitReply, TerminalPoint, TerminalSize};
 
 use super::viewing::{Ask, Window};
 
-/// A fit the window asked for, until its reply and a picture in the numbering it started have both come.
+/// Held until its reply and a picture in the numbering it started have both come.
 #[derive(Debug)]
 pub(super) struct Fitting {
     size: TerminalSize,
-    /// Whether the cells it keeps start with the view's top, and go on with the selection's ends, which typing or
-    /// turning the wheel meanwhile makes them not.
+    /// Whether the cells it keeps start with the view's top, and go on with the selection's ends.
     top: bool,
     selection: bool,
-    /// Its reply's numbering, and where the cells it kept went.
     reply: Option<(Numbering, Vec<Option<TerminalPoint>>)>,
-    /// Whether a picture at its size has come before its reply, which the view waits for before it shows it, since
-    /// until then it can't say where the view goes.
+    /// A picture at its size came before its reply, which the view waits for before it shows it, since until then it
+    /// can't say where the view goes.
     pictured: bool,
 }
 
 impl Window {
-    /// A fit's reply, which puts the view's top and the selection where the cells it kept went, once a picture in
-    /// its numbering has come.
     pub(super) fn fitted(&mut self, size: TerminalSize, asked: &[TerminalPoint], reply: &TerminalFitReply) -> Vec<Ask> {
         // One a later fit has taken the place of says nothing of where that one puts the view.
         let Some(fitting) = self.fitting.as_mut().filter(|fitting| fitting.size == size) else {
@@ -46,9 +39,8 @@ impl Window {
         self.fetch()
     }
 
-    /// A picture in a new numbering, at `size`: the one a fit the window asked for started, whose reply says where
-    /// the view goes, or one from another device, which takes the view to the bottom with nothing selected, since its
-    /// rows have gone.
+    /// The picture a fit the window asked for started, or one from another device, which takes the view to the bottom
+    /// with nothing selected.
     pub(super) fn anew(&mut self, numbering: Numbering, size: TerminalSize) {
         let Some(fitting) = self.fitting.as_mut().filter(|fitting| fitting.size == size) else {
             self.gone();
@@ -65,20 +57,16 @@ impl Window {
         }
     }
 
-    /// Goes to the bottom with nothing selected, and gives up on any fit, as after a new size from elsewhere.
     pub(super) fn gone(&mut self) {
         self.fitting = None;
         self.scrolled = None;
         self.selecting.clear();
     }
 
-    /// Whether it's waiting for a fit's reply to show a picture that has come at its size.
     pub(super) fn waiting(&self) -> bool {
         self.fitting.as_ref().is_some_and(|fitting| fitting.pictured)
     }
 
-    /// Puts the view's top and the selection where a fit's reply says the cells it kept went, as far as they're still
-    /// the view's top and the selection's ends.
     fn keep(&mut self, kept: &[Option<TerminalPoint>], top: bool, selection: bool) {
         let mut kept = kept.iter().copied();
         let top = if top { kept.next().flatten() } else { None };
@@ -88,8 +76,7 @@ impl Window {
         }
     }
 
-    /// The view has room for `room`, which the terminal is asked to take if it isn't that size, or about to be, or the
-    /// most a worker gives a terminal, if that's less, which the view shows with the rest of its room empty.
+    /// Clamped to the most a worker gives a terminal, which the view shows with the rest of its room empty.
     pub(in crate::client::open_terminal) fn fit(&mut self, room: TerminalSize) -> Vec<Ask> {
         let TerminalSize { cols, rows } = TerminalSize::MOST;
         let room = TerminalSize { cols: room.cols.min(cols), rows: room.rows.min(rows) };
@@ -119,8 +106,8 @@ impl Window {
         vec![Ask::Fit { size: room, numbering, keep }]
     }
 
-    /// What's done while a fit is on its way: turning the wheel moves the view's top off the cell it kept, selecting
-    /// makes the selection another, and typing does both.
+    /// While a fit is on its way, turning the wheel moves the view's top off the cell it kept, selecting changes the
+    /// selection, and typing does both.
     pub(super) fn unkept(&mut self, top: bool, selection: bool) {
         if let Some(fitting) = &mut self.fitting {
             fitting.top &= !top;

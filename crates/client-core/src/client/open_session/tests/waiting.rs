@@ -1,6 +1,3 @@
-//! Following a session whose record says a request waits that no page the view loads holds, as one a subagent in the
-//! background asked long before.
-
 use crate::Hub;
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome, log};
 use protocol::model::{OpenApproval, Seq, Session};

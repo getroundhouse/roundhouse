@@ -8,9 +8,8 @@ use protocol::model::ToolServerSaveId;
 use super::super::{Connection, Reply, Result};
 use crate::tool_server_checks::{Saved, saved};
 
-/// A save of a tool server, under way on a thread of its own, as [`ToolServerSaving::start`] starts it. Dropping it
-/// before the hub has answered lets go of it, so nothing is added or saved, unless the hub has begun to save it. Then
-/// it's saved all the same, and its reply is its record.
+/// Dropping it before the hub has answered lets go of it, so nothing is added or saved, unless the hub has begun to
+/// save it. Then it's saved all the same, and its reply is its record.
 pub struct ToolServerSaving {
     saving: Arc<Saving>,
     /// The connection the save went on, which its cancel goes on after it. `None` for one never sent.
@@ -18,11 +17,9 @@ pub struct ToolServerSaving {
 }
 
 impl ToolServerSaving {
-    /// Starts adding `of`, or saving it, as `when` says, and returns the save, with its reply, which says what came of
-    /// it for the server called `name` at `url`, as the person typed them. Once the hub has asked the server for its
-    /// tools, that can take 15 seconds. A hub from before saves refuses it with `Unsupported`.
-    /// It's sent on the connection `hub` has that has caught up, and fails at once without one, as
-    /// [`Hub::ask`](crate::Hub::ask) says.
+    /// The reply says what came of it for the server called `name` at `url`, as the person typed them. Once the hub
+    /// has asked the server for its tools, that can take 15 seconds. Without a connection that has caught up, it fails
+    /// at once.
     pub fn start(
         hub: &crate::Hub,
         of: ToolServerToCheck,
@@ -36,7 +33,6 @@ impl ToolServerSaving {
         }
     }
 
-    /// As [`ToolServerSaving::start`], on `connection`.
     pub(crate) fn on(
         connection: &Connection,
         of: ToolServerToCheck,
@@ -52,8 +48,7 @@ impl ToolServerSaving {
 }
 
 impl Drop for ToolServerSaving {
-    /// Lets go of it on a thread of its own, since that waits for the hub to have had the cancel, and quitting waits
-    /// for it, as for any call that changes something. One that has been answered has nothing to let go of.
+    /// On a thread of its own, since letting go waits for the hub to have had the cancel, and quitting waits for it.
     fn drop(&mut self) {
         if let Some(connection) = self.connection.as_ref().filter(|_| self.saving.is_under_way()) {
             let saving = Arc::clone(&self.saving);
@@ -62,9 +57,8 @@ impl Drop for ToolServerSaving {
     }
 }
 
-/// One save, as its thread and whatever lets go of it share it. The save and its cancel are sent in order on the
-/// client's connection, under a lock that letting go takes too, so the hub has the save before its cancel, and nothing
-/// is sent once it has ended.
+/// The save and its cancel are sent under one lock, which letting go takes too, so the hub has the save before its
+/// cancel, and nothing is sent once it has ended.
 pub(super) struct Saving {
     id: ToolServerSaveId,
     stands: Mutex<Stands>,
@@ -72,10 +66,8 @@ pub(super) struct Saving {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stands {
-    /// Nothing has been sent yet.
     Unsent,
     Sent,
-    /// It has been let go of, or answered, so nothing more is sent.
     Ended,
 }
 
@@ -91,8 +83,7 @@ impl Saving {
         *self.stands.lock() != Stands::Ended
     }
 
-    /// Adds or saves `of`, and answers with what came of it, blocking until the hub has. Nothing is sent once it has
-    /// ended, and it ends as it answers.
+    /// Blocks until the hub has answered.
     pub(super) fn save(
         &self,
         connection: &Connection,
@@ -106,8 +97,7 @@ impl Saving {
         saved
     }
 
-    /// Lets go of it, so nothing is added or saved, unless the hub has begun to save it. Then it's saved all the same,
-    /// and the save answers with its record. It blocks until the hub has had the cancel.
+    /// Blocks until the hub has had the cancel.
     pub(super) fn let_go(&self, connection: &Connection) -> Result<()> {
         let sent = {
             let mut stands = self.stands.lock();

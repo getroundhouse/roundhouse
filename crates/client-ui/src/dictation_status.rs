@@ -1,6 +1,5 @@
-//! How dictation's model stands on this device, in words, as the box Settings draws under the setting and the
-//! microphone opens while dictation isn't ready, as `docs/spec/settings.md` says. Each app says what its device is
-//! called, and what its buttons do.
+//! The box Settings draws under the setting, and the microphone opens while dictation isn't ready, as
+//! `docs/spec/settings.md` says.
 
 use gpui_kit::App;
 use gpui_kit::assets::IconName as Lucide;
@@ -9,25 +8,21 @@ use dictation::{Failure, Model, Readiness};
 
 use crate::{Action, StatusBox, Tone};
 
-/// The box's, and its buttons', for tests and a screen reader to find them by.
+/// IDs for tests and a screen reader to find the box and its buttons by.
 pub const STATUS: &str = "dictation-status";
 pub const RETRY: &str = "dictation-retry";
 pub const DELETE: &str = "dictation-delete";
 
-/// The device dictation runs on, as what's said of its model names it.
 pub struct Here<'a> {
     /// Such as "this Mac".
     pub name: &'static str,
-    /// Why the model can't run here, when it can't, such as the oldest system it runs on.
+    /// Such as the oldest system it runs on.
     pub cant_run: &'a str,
-    /// Tries again after a failure.
     pub retry: fn(&mut App),
-    /// Deletes the model.
     pub delete: fn(&mut App),
 }
 
-/// How `model` stands, as a box, when there's something to say: what's under way, what failed, or that the model is
-/// kept.
+/// `None` unless there's something to say: what's under way, what failed, or that the model is kept.
 pub fn status_box(model: &Model, here: &Here<'_>) -> Option<StatusBox> {
     let on_disk_bytes = model.bytes_on_disk();
     let being_deleted = model.is_deleting();
@@ -85,7 +80,6 @@ pub fn status_box(model: &Model, here: &Here<'_>) -> Option<StatusBox> {
     })
 }
 
-/// That dictation can't run on this device, and why.
 pub fn cant_run(here: &Here<'_>) -> StatusBox {
     StatusBox {
         id: STATUS,
@@ -98,7 +92,6 @@ pub fn cant_run(here: &Here<'_>) -> StatusBox {
     }
 }
 
-/// What failed, as the step that did, in a few words.
 fn failed(failure: &Failure) -> &'static str {
     match failure {
         Failure::Download(_) => "Couldn't download the model:",
@@ -107,7 +100,6 @@ fn failed(failure: &Failure) -> &'static str {
     }
 }
 
-/// How big the model is, as an offer to turn dictation on says it, such as `1.2 GB`.
 pub fn model_size() -> String {
     format!("{} GB", gigabytes(dictation::nemotron::MODEL.size_bytes()))
 }

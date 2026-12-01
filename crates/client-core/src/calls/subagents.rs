@@ -1,21 +1,15 @@
-//! Calls to subagents already at work: telling one something, waiting for them, and stopping one. Each names its
-//! subagents by the IDs their agent gave them, which their records keep, so a client that has the records can say what
-//! each is for.
-
 use protocol::capability::calls::call::{MessageSubagent, StopSubagent, WaitForSubagents};
 use protocol::model::SubagentId;
 
 use super::first_line;
 
-/// A call to subagents the agent started, by the IDs it gave them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToSubagents<'a> {
-    /// Telling `subagent` `message`.
     Message {
         subagent: &'a SubagentId,
         message: &'a str,
     },
-    /// Waiting for `subagents`, or for any of the agent's, where it names none.
+    /// Empty `subagents` waits for any of the agent's.
     Wait {
         subagents: &'a [SubagentId],
     },
@@ -43,8 +37,7 @@ impl<'a> From<&'a StopSubagent> for ToSubagents<'a> {
 }
 
 impl<'a> ToSubagents<'a> {
-    /// What it does, in words, without saying which subagents, as a client says it where it can't, such as
-    /// `Wait for subagents`.
+    /// For where a client can't say which subagents.
     pub fn title(&self) -> &'static str {
         match self {
             Self::Message { .. } => "Message a subagent",
@@ -55,7 +48,7 @@ impl<'a> ToSubagents<'a> {
         }
     }
 
-    /// What it does, in a word or two, for a line that goes on to say which subagents, such as `Wait for`.
+    /// For a line that goes on to say which subagents.
     pub fn verb(&self) -> &'static str {
         match self {
             Self::Message { .. } => "Message",
@@ -64,7 +57,6 @@ impl<'a> ToSubagents<'a> {
         }
     }
 
-    /// The subagents it names, in its order.
     pub fn subagents(&self) -> &'a [SubagentId] {
         match self {
             Self::Message { subagent, .. } | Self::Stop { subagent } => std::slice::from_ref(subagent),
@@ -72,9 +64,7 @@ impl<'a> ToSubagents<'a> {
         }
     }
 
-    /// One line saying what it's about, as [`super::ToolCall::summary`] says: the start of the message, or the IDs of
-    /// the subagents it names, which are all a client without their records has to say which they are. `None` for a
-    /// wait for any of them.
+    /// `None` for a wait for any subagent.
     pub fn summary(&self) -> Option<String> {
         if let Self::Message { message, .. } = self {
             return Some(first_line(message).to_string());
@@ -91,8 +81,6 @@ mod tests {
     use protocol::capability::calls::Call;
     use protocol::capability::calls::call::{MessageSubagent, StopSubagent, WaitForSubagents};
 
-    /// Each call to subagents at work is read as one, and said in words, as the CLI prints it: what it does, then the
-    /// start of a message, or the subagents it names.
     #[test]
     fn a_call_to_subagents_at_work_says_what_it_does_and_to_which() {
         let message = Call::MessageSubagent(MessageSubagent {

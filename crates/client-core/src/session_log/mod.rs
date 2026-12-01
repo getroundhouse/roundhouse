@@ -1,10 +1,5 @@
-//! What a client holds of one session: a window of the events from one agent or subagent in it, never all of them.
-//!
-//! No IO and no UI. A view asks for rows by index, this says what to fetch, and whoever owns the
-//! connection does the fetching. Rows are indexed by each event's [`Position`], as [`Position::row`] says, so an index
-//! means the same thing however much is loaded. An event's position is its place in the events from one agent or
-//! subagent. The tail comes after the rows, with the prompts the agent hasn't read yet, recorded or still on their way,
-//! as [`PromptAt`] says.
+//! A window of one session's events, never all of them. Rows are indexed by each event's [`Position`], so an index
+//! means the same thing however much is loaded.
 
 #[cfg(test)]
 use protocol::event::{EventBody, SessionEvent};

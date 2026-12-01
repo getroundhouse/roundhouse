@@ -1,5 +1,3 @@
-//! Views of typed calls, each read from its call's contract.
-
 use std::fmt::Write as _;
 
 use super::agent::Agent;
@@ -17,7 +15,6 @@ pub(super) fn read(call: &Call) -> ToolCall<'_> {
     match call {
         Call::Command(command) => ToolCall::Command(Command {
             command: &command.command,
-            // What says nothing of what it's for isn't its title.
             description: command.described(),
             only: only(command),
         }),
@@ -46,7 +43,6 @@ pub(super) fn read(call: &Call) -> ToolCall<'_> {
         Call::StopSubagent(stop) => ToolCall::ToSubagents(stop.into()),
         Call::Mcp { tool, input, .. } | Call::Other { tool, input } => ToolCall::Other(Other::typed(tool, input)),
         Call::Advisor => ToolCall::Advisor,
-        // Drawn as any typed call until each is drawn as its kind.
         Call::WriteInput(_)
         | Call::FindInPage(_)
         | Call::Todos(_)
@@ -62,9 +58,7 @@ pub(super) fn read(call: &Call) -> ToolCall<'_> {
     }
 }
 
-/// All a command does, as its agent read the command, where that's one kind of call: reading one file, or one search
-/// of what's in files, for a pattern it says. `None` for one that reads several files or searches several ways, or does
-/// anything else, or whose agent didn't say what it does.
+/// `None` unless every part of the command, as its agent read it, reads the same file or makes the same search.
 fn only(command: &protocol::capability::calls::call::Command) -> Option<Only<'_>> {
     let mut does = command.parts.iter().map(|part| match part {
         CommandPart::Read { path } => Some(Only::Reads(path)),
@@ -77,8 +71,7 @@ fn only(command: &protocol::capability::calls::call::Command) -> Option<Only<'_>
     does.all(|part| part == Some(first)).then_some(first)
 }
 
-/// What a call is, in words, as the CLI prints it and a request to make it is headed. The chat draws some kinds with
-/// titles of their own that say more, such as how many lines a read read.
+/// The chat draws some kinds with titles of their own that say more, such as how many lines a read read.
 pub fn title(call: &Call) -> String {
     let words = match call {
         Call::Command(_) => "Command",
@@ -114,8 +107,6 @@ pub fn title(call: &Call) -> String {
     words.into()
 }
 
-/// What a call read as any typed call is about, on one line, as [`ToolCall::summary`] says: the input that says most
-/// of what it does, as any other tool's is. `None` for one with nothing to say, such as a wait for any subagent.
 pub(super) fn summary(call: &Call) -> Option<String> {
     let about = match call {
         Call::WriteInput(input) => Some(input.text.as_str()),
@@ -128,7 +119,6 @@ pub(super) fn summary(call: &Call) -> Option<String> {
         Call::Schedule(schedule) => Some(schedule.prompt.as_str()),
         Call::Workflow(workflow) => workflow.name.as_deref(),
         Call::Advisor | Call::Questions | Call::Plan | Call::Unknown => None,
-        // Read as kinds of their own, which say what they're about themselves.
         Call::Command(_)
         | Call::Read(_)
         | Call::Write(_)
@@ -151,7 +141,6 @@ pub(super) fn summary(call: &Call) -> Option<String> {
     about.map(first_line).filter(|about| !about.is_empty()).map(str::to_string)
 }
 
-/// What changing a notebook's cell does to it, in words.
 pub fn notebook_title(edit: &NotebookEdit) -> &'static str {
     match edit.does {
         CellEdit::Replace => "Edit a cell",
@@ -161,14 +150,12 @@ pub fn notebook_title(edit: &NotebookEdit) -> &'static str {
     }
 }
 
-/// What came back for the file `file` of a patch, by its path, once what came back says, as `output` does when it's
-/// what the patch changed, file by file.
+/// `None` until what came back says what the patch changed.
 pub fn outcome<'a>(file: &FilePatch, output: Option<&'a CallOutput>) -> Option<&'a FileOutcome> {
     let Some(CallOutput::Changed { files }) = output else { return None };
     files.iter().find(|outcome| outcome.path == file.path)
 }
 
-/// The paths of the files a patch changes, in its order.
 pub(super) fn paths(patch: &Patch) -> String {
     patch.files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>().join(", ")
 }
@@ -246,7 +233,6 @@ fn patch_input(patch: &Patch) -> String {
         .join("\n")
 }
 
-/// Readable output for clients that show a tool's result as text. Rich data stays available alongside this view.
 pub fn output(output: &CallOutput) -> String {
     match output {
         CallOutput::Command(command) => command.output.clone(),
@@ -289,7 +275,7 @@ pub fn output(output: &CallOutput) -> String {
     }
 }
 
-/// What a search found, as ripgrep prints it: each matching line as `path:number:text`, or the files, one to a line.
+/// As ripgrep prints a search.
 fn found_text(found: &Found) -> String {
     match found {
         Found::Lines { lines, .. } => {

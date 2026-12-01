@@ -1,5 +1,3 @@
-//! What an app remembers from how it's used, which nobody chooses in Settings, so it opens as it was left.
-
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -12,14 +10,12 @@ use super::saving::{NotKept, Saver, read_json, write_json};
 
 const FILE: &str = "preferences.json";
 
-/// What an app remembers from how it's used, which it saves as it changes: the workspace it was left on, on each hub it
-/// shows. A hub is the paired one a fingerprint names, or this machine's, with none.
+/// A hub is named by its fingerprint, and `None` is this machine's.
 pub struct Preferences {
     kept: Kept,
     saver: Option<Saver<Kept>>,
 }
 
-/// What's saved.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct Kept {
@@ -54,8 +50,8 @@ impl LastWorkspaces {
 }
 
 impl Preferences {
-    /// Keeps them in `data_dir`, going on from what's saved there. What can't be read counts as nothing saved, and goes
-    /// to `failed`, as what can't be saved does, on the saver's thread.
+    /// What can't be read counts as nothing saved, and goes to `failed`, as what can't be saved does, on the saver's
+    /// thread.
     pub fn in_dir(data_dir: &Path, failed: impl Fn(NotKept) + Send + 'static) -> Self {
         let path = data_dir.join(FILE);
         let kept = read_json(&path).unwrap_or_else(|e| {
@@ -66,17 +62,16 @@ impl Preferences {
         Self { kept: kept.unwrap_or_default(), saver: Some(saver) }
     }
 
-    /// Keeps them only until the app quits, such as for a picture of the app.
     pub fn in_memory() -> Self {
         Self { kept: Kept::default(), saver: None }
     }
 
-    /// The workspace the app was left on, on `hub`, which may have been archived since.
+    /// It may have been archived since.
     pub fn last_workspace(&self, hub: Option<&Fingerprint>) -> Option<&WorkspaceId> {
         self.kept.last_workspaces.on(hub)
     }
 
-    /// Keeps `workspace` as the one the app is on, on `hub`, or with none, forgets the one it was.
+    /// `None` forgets the one it was.
     pub fn left_on(&mut self, hub: Option<&Fingerprint>, workspace: Option<&WorkspaceId>) {
         if self.kept.last_workspaces.on(hub) != workspace {
             self.kept.last_workspaces.set(hub, workspace.cloned());
@@ -90,7 +85,6 @@ impl Preferences {
         }
     }
 
-    /// Hears once every change so far is saved, for an app to wait for as it quits.
     pub fn saved(&self) -> flume::Receiver<()> {
         match &self.saver {
             Some(saver) => saver.saved(),
@@ -108,7 +102,6 @@ mod tests {
 
     const TIMEOUT: Duration = Duration::from_secs(5);
 
-    /// Those kept in `dir`, where nothing can fail.
     fn kept_in(dir: &Path) -> Preferences {
         Preferences::in_dir(dir, |failure| panic!("{failure}"))
     }

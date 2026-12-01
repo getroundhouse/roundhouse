@@ -13,12 +13,10 @@ use crate::calls::{EditFile, WriteFile};
 
 const COMMAND: &str = "rm -rf \"$(cat path)\"\necho done";
 
-/// A request to make `call`.
 fn request(call: Call) -> ApprovalRequest {
     approval_request("a", Asks::Call { call })
 }
 
-/// Running `command`, which the agent said is for `described`, if it said.
 fn command(command: &str, described: Option<&str>) -> Call {
     Call::Command(Command { description: described.map(str::to_string), ..fixtures::typed_command(command) })
 }
@@ -68,7 +66,6 @@ fn an_edit_or_a_write_is_given_what_it_would_change_and_another_tool_its_main_in
     assert_eq!((edit.server, fetch.server), (None, None));
 }
 
-/// What's allowed is all of what it was given, so that's what it's asked about by, whatever the input says it's for.
 #[test]
 fn a_tool_with_no_kind_of_its_own_has_a_readable_name_its_server_and_its_whole_input() {
     let input = json!({ "path": "notes.md", "description": "Post the notes", "labels": ["a"] });
@@ -131,8 +128,6 @@ fn a_draft_keeps_an_answer_by_name() {
     assert_eq!(ToolUseAnswer::of(UseChoice::Unknown), None, "one this build doesn't know");
 }
 
-/// What's asked of a command is whether to run it, so one that only reads a file, which the chat draws as reading it,
-/// is asked about as the command it is.
 #[test]
 fn a_typed_command_that_only_reads_is_asked_about_as_a_command() {
     use protocol::capability::calls::call::CommandPart;
@@ -145,8 +140,6 @@ fn a_typed_command_that_only_reads_is_asked_about_as_a_command() {
     assert_eq!(asked.given, Some(Given::Command("cat secrets.env")));
 }
 
-/// A patch is asked about by the files it changes and how, which is all the person has to go on, and one of one file
-/// by that file.
 #[test]
 fn a_typed_patch_is_asked_about_by_its_changes() {
     use protocol::capability::calls::call::{FilePatch, Patch, PatchChange};
@@ -164,7 +157,6 @@ fn a_typed_patch_is_asked_about_by_its_changes() {
     assert_eq!(Given::Patch(&both).path(), None, "of no one file");
 }
 
-/// A typed call of any other kind is asked about by what its line says, not by its input as JSON.
 #[test]
 fn a_typed_call_of_any_other_kind_is_asked_about_as_its_line_says() {
     use protocol::capability::calls::call::{Schedule, When};

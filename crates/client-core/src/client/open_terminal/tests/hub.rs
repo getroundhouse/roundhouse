@@ -1,5 +1,3 @@
-//! A stand-in hub that answers each watch of a terminal with what a test says it shows.
-
 use std::path::Path;
 
 use protocol::client::subscriptions::{Follow, Subscribed};
@@ -9,15 +7,13 @@ use protocol::terminal::{TerminalExit, TerminalPicture, TerminalSize, TerminalUp
 use super::following::{SIZE, pictures_at};
 use crate::stand_in_hub::{Does, listen, refusing_every_start, subscribed};
 
-/// What a hub sends of a terminal it's watched: pictures, and maybe the shell's end.
 pub(super) struct Watched {
     pub(super) pictures: Vec<TerminalPicture>,
     pub(super) exited: bool,
 }
 
-/// A hub that answers each watch of a terminal by sending what `watched_for` gives for how many watches there have
-/// been, or that there's no such terminal for `None`, and says each other request it's sent, and each watch. It goes
-/// away once it's sent what's typed, if `hangs_up_on_typing`.
+/// Answers each watch with what `watched_for` gives for how many watches there have been, or with no such terminal for
+/// `None`. It goes away once it's sent what's typed, if `hangs_up_on_typing`.
 pub(super) fn start_hub(
     socket: &Path,
     hangs_up_on_typing: bool,
@@ -58,25 +54,20 @@ pub(super) fn start_hub(
     told
 }
 
-/// The subscription ID a request to watch a terminal starts, if it's one: a `Subscribe` that starts following a
-/// terminal.
 pub(super) fn watch_of(request: &ClientRequest) -> Option<u64> {
     let ClientRequest::Subscribe(subscribe) = request else { return None };
     let watch = subscribe.start.iter().find(|start| matches!(start.follow, Follow::Terminal { .. }))?;
     Some(watch.subscription_id)
 }
 
-/// Whether `request` watches a terminal.
 pub(super) fn watches(request: &ClientRequest) -> bool {
     watch_of(request).is_some()
 }
 
-/// A terminal that wrote each of `writes`, with a picture after each, and hasn't ended.
 pub(super) fn showing(writes: &[&[u8]]) -> Watched {
     showing_at(SIZE, writes)
 }
 
-/// As [`showing`], of a terminal of `size`.
 pub(super) fn showing_at(size: TerminalSize, writes: &[&[u8]]) -> Watched {
     Watched { pictures: pictures_at(size, writes), exited: false }
 }

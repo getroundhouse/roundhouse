@@ -9,28 +9,21 @@ use std::time::Duration;
 
 pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// How a fake hub answers each draft, and each file added or let go of.
 #[derive(Clone, Copy)]
 pub(super) enum Answer {
-    /// As a hub that has it does. It takes each file, and says the chat isn't there for each draft and each file let go
-    /// of, which the keeper takes as an answer like any other, so the fake needn't make up a session.
+    /// Takes each file, and says the chat isn't there for the rest, which the keeper takes as an answer like any other.
     Answered,
-    /// As `Answered`, but as a hub that knows no kind of file but one that goes as it is, `Other`, refuses the rest, as
-    /// one older than the app refuses a kind newer than it. It says `refused` before each.
+    /// As `Answered`, but refuses any file but `Other`, as a hub older than the app does, and says `refused` first.
     KnowsNoKindOfFile,
-    /// It goes away instead, as a hub that's stopped does.
     HangsUp,
-    /// As `Answered`, but as a hub whose chats' drafts were each changed after what's sent was typed, it refuses every
-    /// chat's draft with `Conflict`, as `SessionDraft` says.
+    /// As `Answered`, but refuses every chat's draft with `Conflict`, as for one typed later elsewhere.
     TypedLaterElsewhere,
 }
 
-/// What a fake hub was asked to keep, chat by chat, in the order it was asked: each draft's text, followed by the files
-/// it names, and `+` or `-` and a file's ID for one added or let go of. A decision or a comment says which it is, then
-/// what's typed in it, by its chat or its workspace. The new-workspace dialog's are the same as a chat's, by `dialog`.
+/// By chat, workspace or `dialog`: each draft's text then the files it names, or `+` or `-` and a file's ID for one
+/// added or let go of. A decision or a comment starts with which it is.
 type Heard = flume::Receiver<(String, String)>;
 
-/// A hub that answers every draft and file as `answer` says, after saying what it was.
 pub(super) fn hub(socket: &Path, answer: Answer) -> (Connection, Heard) {
     let (said, heard) = flume::unbounded();
     let client = stand_in_hub::connect(socket, move |request| {
@@ -56,7 +49,6 @@ pub(super) fn hub(socket: &Path, answer: Answer) -> (Connection, Heard) {
     (client, heard)
 }
 
-/// The file a request adds, as a hub that takes it answers.
 fn added(request: &ClientRequest) -> Option<Attachment> {
     let (ClientRequest::AttachmentAdd(attachments::AttachmentAdd { id, name, media_type, data, .. })
     | ClientRequest::NewWorkspaceDraftFileAdd(drafts::NewWorkspaceDraftFileAdd { id, name, media_type, data })) =
@@ -115,7 +107,6 @@ pub(super) fn file(id: &str) -> FileToSend {
     file
 }
 
-/// Waits until everything given so far is as kept as it can be, then says what the hub heard, in order.
 pub(super) fn kept(drafts: &Drafts, heard: &Heard) -> Vec<(String, String)> {
     drafts.flushed().recv_timeout(TIMEOUT).unwrap();
     heard.try_iter().collect()
@@ -272,8 +263,7 @@ fn a_file_this_connection_has_given_the_hub_isnt_added_again() {
     assert!(!drafts.unkept(&DraftKey::Composer(chat("a"))), "it counts as having reached the hub");
 }
 
-/// A hub that keeps every draft, decision and comment, and the new-workspace dialog's, and answers with the record it's
-/// kept on, carrying it, at the next of its revisions, from `first`.
+/// Answers with the record each draft is kept on, at the next of its revisions from `first`.
 pub(super) fn keeping_hub(socket: &Path, first: u64) -> Connection {
     let mut next = first;
     stand_in_hub::connect(socket, move |request| {
@@ -297,13 +287,11 @@ pub(super) fn keeping_hub(socket: &Path, first: u64) -> Connection {
     })
 }
 
-/// The chat's record as the hub's feed might tell of it, at `rev`, with `typed` in its composer.
 pub(super) fn told(id: &str, rev: u64, typed: &str) -> Session {
     let draft = Draft { text: typed.to_string(), files: Vec::new() };
     Session { rev: Rev::new(rev), draft, ..protocol::fixtures::session(id) }
 }
 
-/// The workspace's record as the hub's feed might tell of it, at `rev`, with `comment` being written on its diff.
 pub(super) fn writing(id: &str, rev: u64, comment: Option<CommentDraft>) -> Workspace {
     Workspace { rev: Rev::new(rev), comment_draft: comment, ..protocol::fixtures::workspace(id) }
 }

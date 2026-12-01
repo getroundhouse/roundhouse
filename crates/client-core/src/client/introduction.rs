@@ -1,5 +1,3 @@
-//! What a client says of itself in its hello, and saying it.
-
 use std::path::Path;
 use std::time::Instant;
 
@@ -9,8 +7,7 @@ use protocol::versions::Versions;
 
 use super::{Connection, Result};
 
-/// What a client says of itself as it connects: what it is, such as `desktop`, and which device it runs on, if it has
-/// one of its own. A name alone, such as the command line's or a test's, says no device.
+/// What a client says of itself in its hello. A name alone, such as the command line's or a test's, says no device.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Introduction {
     pub client: String,
@@ -18,7 +15,6 @@ pub struct Introduction {
 }
 
 impl Introduction {
-    /// A client called `client`, on `device`.
     pub fn on(client: impl Into<String>, device: ClientDevice) -> Self {
         Self { client: client.into(), device: Some(device) }
     }
@@ -31,14 +27,13 @@ impl From<&str> for Introduction {
 }
 
 impl Connection {
-    /// Connects, saying in its hello what it is and which device it's on, and checks the protocol version.
     pub fn connect(socket: &Path, introduction: impl Into<Introduction>) -> Result<Connection> {
         let connection = Connection::open(socket)?;
         connection.hello(introduction.into())?;
         Ok(connection)
     }
 
-    /// Says hello, as `connect` does, on a connection made with [`Connection::open`] or [`Connection::over`].
+    /// On a connection made with [`Connection::open`] or [`Connection::over`].
     pub fn hello(&self, introduction: Introduction) -> Result<()> {
         self.hello_until(introduction, None)
     }
@@ -59,7 +54,6 @@ impl Connection {
             },
             deadline,
         )?;
-        // A client speaks only its own version, so it can't follow a hub that chose another.
         if protocol_version != CLIENT_PROTOCOL_VERSION {
             let message =
                 format!("the hub chose protocol {protocol_version}, and this client speaks {CLIENT_PROTOCOL_VERSION}");

@@ -1,6 +1,3 @@
-//! One hub's records, kept current by following the hub and by taking in what replies carry, so a client only reads
-//! them.
-
 #[cfg(test)]
 use crate::Agents;
 #[cfg(test)]

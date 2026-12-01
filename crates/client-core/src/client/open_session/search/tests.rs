@@ -1,5 +1,3 @@
-//! Searching a session on a hub that answers as a test says.
-
 use crate::Hub;
 use std::time::Duration;
 
@@ -16,7 +14,6 @@ use super::*;
 use crate::session_log::SessionLog;
 use crate::stand_in_hub::{self, Does};
 
-/// The position of the event at `place`, in a log by place, as a search reads.
 fn at(place: u64) -> Position {
     Position::of_place(Place::new(place))
 }
@@ -25,8 +22,7 @@ fn at_each(places: &[u64]) -> Vec<Position> {
     places.iter().copied().map(at).collect()
 }
 
-/// Long enough for a search that's to be held up to have asked for what it's not to. Nothing it does says it's
-/// holding back, so a test gives it this to go wrong in.
+/// Nothing a search does says it's holding back, so a test gives it this long to go wrong in.
 const A_WHILE: Duration = Duration::from_millis(100);
 
 fn needle(query: &str) -> Needle {
@@ -38,8 +34,7 @@ fn found(places: &[u64]) -> ReplyOutcome {
     ReplyOutcome::Response(ClientResponse::Found(Found { places, through: LAST_PLACE }))
 }
 
-/// The events of the agent or subagent asked for from a read by place, each a notice, to its end, each the third event
-/// after the one before, so its `seq` is far from its place, as a subagent's is.
+/// Each event is the third after the one before, so its `seq` is far from its place, as a subagent's is.
 fn read(request: &ClientRequest) -> Option<ReplyOutcome> {
     let ClientRequest::SessionReadPlaces(log::SessionReadPlaces { subagent, from_place, limit, .. }) = request else {
         return answered_simply(request);
@@ -58,8 +53,7 @@ fn read(request: &ClientRequest) -> Option<ReplyOutcome> {
     Some(ReplyOutcome::Response(ClientResponse::PlacedEvents(log::PlacedEvents { events, last_place: LAST_PLACE })))
 }
 
-/// Where each read the hub has been sent for a stretch so far starts, and whose events it reads, gathering them
-/// into `heard`. The first read, of one event from the first place, asks how far the events go.
+/// Gathers what's sent into `heard`. A read of one event asks how far the events go, rather than reading a stretch.
 fn reads_from(
     requests: &flume::Receiver<ClientRequest>,
     heard: &mut Vec<ClientRequest>,
@@ -91,7 +85,6 @@ fn connect(socket: &std::path::Path) -> Connection {
     Connection::connect(socket, "test").unwrap()
 }
 
-/// The chat's own events, followed by place, as the app follows them.
 fn own(client: &Connection) -> OpenSession {
     let hub = Hub::caught_up_on(client);
     hub.open_session(&session(), View::Own)

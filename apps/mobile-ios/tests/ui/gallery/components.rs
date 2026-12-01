@@ -1,6 +1,3 @@
-//! The design system's handheld components, each drawn as a sheet: every way one is used, at a handheld's sizes, with
-//! no app around it. The desktop's gallery draws the components every client shares, at a desk's sizes.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -23,11 +20,10 @@ pub(super) struct Sheet {
     /// Also the image's file name, in `docs/spec/screens/phone/`.
     pub(super) name: &'static str,
     pub(super) spec: &'static str,
-    /// How tall its picture is, in points.
+    /// In points.
     tall: f32,
-    /// Draws it, around the menus `menus` made.
     draws: fn(&[AnyView], &App) -> AnyElement,
-    /// The menus it shows, made once, since a menu is a view of its own.
+    /// Made once, since a menu is a view of its own.
     menus: fn(&mut Window, &mut App) -> Vec<AnyView>,
 }
 
@@ -46,7 +42,6 @@ fn tap(id: &'static str, icon: IconName) -> look::Button {
     look::icon_button(id, ButtonKind::Borderless, ControlSize::Large, icon)
 }
 
-/// What a part of a sheet shows, over it.
 fn said(says: &'static str, cx: &App) -> impl IntoElement {
     div()
         .px(Space::Medium)
@@ -57,7 +52,6 @@ fn said(says: &'static str, cx: &App) -> impl IntoElement {
         .child(says)
 }
 
-/// Every way a top bar is used, each under what it shows.
 fn top_bars(_: &[AnyView], cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let shown = |says: &'static str, bar: look::TopBar| v_flex().child(said(says, cx)).child(bar);
@@ -91,7 +85,6 @@ fn top_bars(_: &[AnyView], cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// A sheet over a screen, for a task: connecting a GitHub account, with a row for each way, which opens it.
 fn sheet(_: &[AnyView], cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let row = |id: &'static str, words: &'static str| look::list_row(id, RowSize::Regular).child(words);
@@ -117,7 +110,6 @@ fn sheet(_: &[AnyView], cx: &App) -> AnyElement {
     div().relative().size_full().child(under).child(over).into_any_element()
 }
 
-/// A menu with a row that removes something, last, and one to choose from.
 fn menus_shown(window: &mut Window, cx: &mut App) -> Vec<AnyView> {
     let removes = |menu: look::Menu, _: &mut Window, _: &mut App| {
         menu.row(look::menu_row("Mark as unread").icon(IconName::Mail))
@@ -136,7 +128,6 @@ fn menus_shown(window: &mut Window, cx: &mut App) -> Vec<AnyView> {
     vec![look::shown_menu(window, cx, removes), look::shown_menu(window, cx, chooses)]
 }
 
-/// The menus `menus_shown` made, each under what it shows.
 fn menus(menus: &[AnyView], cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let [removes, chooses] = menus else { unreachable!("two menus") };
@@ -154,10 +145,9 @@ fn menus(menus: &[AnyView], cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// How wide a menu is drawn here: a little over half the screen, as an iPhone's own are.
+/// A little over half the screen, as an iPhone's own menus are.
 const MENU: f32 = 250.;
 
-/// What archiving from a menu asks first, over the list it was chosen from.
 fn action_sheet(_: &[AnyView], cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let row = |id: &'static str, words: &'static str| look::list_row(id, RowSize::Large).child(words);
@@ -192,7 +182,6 @@ impl Render for Drawn {
     }
 }
 
-/// The sheet's picture, of all of it.
 pub(super) fn take(sheet: &Sheet, text_system: &Arc<dyn PlatformTextSystem>) -> Picture {
     look::Reach::Handheld.choose();
     let mut cx = HeadlessAppContext::with_platform(

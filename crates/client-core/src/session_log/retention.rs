@@ -1,5 +1,3 @@
-//! A viewport can cover more event positions than the cache target, particularly through hidden events.
-
 use std::collections::BTreeSet;
 use std::ops::Range;
 
@@ -56,7 +54,6 @@ fn the_entire_viewport_survives_loading_and_live_updates_then_can_be_evicted() {
     assert!(log.loaded_events() <= MAX_LOADED_EVENTS);
 }
 
-/// Like a saved Codex transcript: visible rows separated by hundreds of unsupported notifications.
 fn sparse(range: Range<u64>) -> Vec<SessionEvent> {
     range
         .map(|seq| {

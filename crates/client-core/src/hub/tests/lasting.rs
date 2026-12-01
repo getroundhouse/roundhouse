@@ -1,6 +1,3 @@
-//! What outlasts a connection, over a `Hub` that has carried on to another: the calls quitting waits for, the prompts
-//! on their way, and those being queued, each until it's answered or its connection goes.
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -12,8 +9,8 @@ use super::stand_ins::{TIMEOUT, doesnt_know, listing};
 use crate::stand_in_hub::{self, Does};
 use crate::{ClientError, Connection, Hub, View, Written};
 
-/// A stand-in hub on `socket` that holds what a test waits on, a list of its repositories, a prompt and a prompt
-/// queued, until `release` is sent something, then does with it what `then` says, with everything it hears.
+/// Holds a list of its repositories, a prompt and a prompt queued until `release` is sent something, then does what
+/// `then` says.
 fn hub_holding(
     socket: &Path,
     release: flume::Receiver<()>,
@@ -36,8 +33,7 @@ fn answers() -> Does {
     Does::Answers(Box::new(ReplyOutcome::Response(ClientResponse::Repos(Repos { repos: Vec::new() }))))
 }
 
-/// A `Hub` caught up on a stand-in that holds what `asks` asks, as [`hub_holding`] says, and carried on to another
-/// once the first has heard it, with what `asks` returned and what lets the first go on.
+/// A `Hub` carried on to another stand-in once the first has heard what `asks` asked, with what lets the first go on.
 struct CarriedOn<T> {
     hub: Hub,
     asked: T,
@@ -76,8 +72,6 @@ fn queued(request: &ClientRequest) -> bool {
     matches!(request, ClientRequest::SessionQueue(_))
 }
 
-/// Quitting waits for a call started on the connection before, once the `Hub` has carried on to another, until it's
-/// answered.
 #[test]
 fn the_calls_a_hub_waits_for_include_one_started_on_the_connection_before() {
     let on = carried_on_after(answers, |hub| hub.ask(RepoList), repo_list);
@@ -91,8 +85,6 @@ fn the_calls_a_hub_waits_for_include_one_started_on_the_connection_before() {
     assert!(on.asked.wait().is_ok());
 }
 
-/// A prompt sent on the connection before is still on its way once the `Hub` has carried on to another, until it's
-/// answered.
 #[test]
 fn a_prompt_sent_on_the_connection_before_is_on_its_way_until_it_s_answered() {
     let session = protocol::fixtures::session("s");
@@ -110,8 +102,6 @@ fn a_prompt_sent_on_the_connection_before_is_on_its_way_until_it_s_answered() {
     assert!(!on.hub.is_sending(&session.id), "still on its way once answered");
 }
 
-/// A prompt being queued on the connection before shows as being queued once the `Hub` has carried on to another,
-/// until it's answered.
 #[test]
 fn a_prompt_queued_on_the_connection_before_shows_until_it_s_answered() {
     let session = protocol::fixtures::session("s");
@@ -125,7 +115,6 @@ fn a_prompt_queued_on_the_connection_before_shows_until_it_s_answered() {
     assert!(on.hub.queueing(&session).is_empty(), "still shown once answered");
 }
 
-/// A call started on the connection before, which goes with it unanswered, is waited for no more.
 #[test]
 fn a_call_whose_connection_goes_unanswered_is_waited_for_no_more() {
     let on = carried_on_after(|| Does::HangsUp, |hub| hub.ask(RepoList), repo_list);
@@ -136,7 +125,6 @@ fn a_call_whose_connection_goes_unanswered_is_waited_for_no_more() {
     assert!(matches!(on.asked.wait(), Err(ClientError::Disconnected)));
 }
 
-/// A prompt sent on the connection before, which goes with it unanswered, is on its way no more.
 #[test]
 fn a_prompt_whose_connection_goes_unanswered_is_on_its_way_no_more() {
     let session = protocol::fixtures::session("s");
@@ -152,7 +140,6 @@ fn a_prompt_whose_connection_goes_unanswered_is_on_its_way_no_more() {
     assert!(!on.hub.is_sending(&session.id), "still on its way once its connection went");
 }
 
-/// A prompt being queued on the connection before, which goes with it unanswered, shows no more.
 #[test]
 fn a_prompt_queued_whose_connection_goes_unanswered_shows_no_more() {
     let session = protocol::fixtures::session("s");

@@ -3,8 +3,6 @@ use protocol::model::{ToolServer, ToolServerAuth, ToolServerAuthEdit, ToolServer
 use super::typed::key_typed;
 use super::{Typed, TypedAuth, Way};
 
-/// An edit of a server the hub has, as it's typed so far: what it changes, what saving it takes for the server to know
-/// the person, and what the hub is sent to save it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Edit {
     pub(super) url: Url,
@@ -12,8 +10,7 @@ pub struct Edit {
     sent: Sent,
 }
 
-/// What the hub is sent to save an edit, which is only what's changed, so what another client has changed meanwhile
-/// stays. Each is as it was typed.
+/// Only what's changed, so what another client has changed meanwhile stays. Each is as it was typed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sent {
     pub name: Option<String>,
@@ -22,31 +19,23 @@ pub struct Sent {
     pub auth: Option<ToolServerAuthEdit>,
 }
 
-/// What's typed of a server's URL, held against the one it has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Url {
-    /// The same server's, as it was or by another query, or nothing that's a URL yet, as while one is typed. That's
-    /// taken as the one the server has for what the edit takes, since the hub refuses it and so it changes nothing, and
-    /// so what's said of the rest doesn't change with each key. It's still sent, for the hub to say why it's refused.
+    /// The same server's, as it was or by another query, or what isn't a URL yet. The hub refuses that, so it's taken
+    /// as unchanged, and what's said doesn't change with each key. It's still sent, for the hub to say why.
     SameServer,
-    /// Another server's.
     Moved,
 }
 
-/// What saving an edit takes for the server to know the person, by the way that's chosen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Takes {
-    /// Nothing, since it's signed in to, and stays so.
     StayingSignedIn,
     SignIn,
-    /// A key, or none, to keep the one it has.
     KeyOrTheKept,
-    /// What's typed, which for a key is one, and otherwise is nothing.
     WhatsTyped,
 }
 
 impl Edit {
-    /// Of `was`, the server the hub has, to what's `typed`.
     pub(super) fn of(was: &ToolServer, typed: &Typed) -> Edit {
         let url = Url::of(&typed.url, &was.url);
         let changed = |typed: &str, was: &str| (typed.trim() != was).then(|| typed.to_owned());
@@ -58,7 +47,6 @@ impl Edit {
         Edit { url, takes: takes(was, typed.auth.way(), url), sent }
     }
 
-    /// Whether saving it takes signing in to the server.
     pub fn signs_in(&self) -> bool {
         self.takes == Takes::SignIn
     }
@@ -96,8 +84,6 @@ fn is_signed_in(auth: &ToolServerAuth) -> bool {
     matches!(auth, ToolServerAuth::SignIn { status: ToolSignInStatus::Works | ToolSignInStatus::NeedsMoreAccess })
 }
 
-/// How `was` is to know the person from now on, as the hub is given it. `None` where that hasn't changed, and for a
-/// sign-in, which is the person's to approve first.
 fn auth(was: &ToolServer, typed: &Typed) -> Option<ToolServerAuthEdit> {
     match &typed.auth {
         TypedAuth::SignIn => None,

@@ -1,24 +1,18 @@
-//! What a client draws of a workspace's lines added and removed against its base, from the hub's observation of them,
-//! so every client draws the same: nothing while they're not known, each count shortened, as
-//! `written_counts::shortened` writes it, and lines last read some time ago told apart from lines kept current.
 //! `docs/spec/sidebar.md` and `docs/spec/home.md` have the rules.
 
 use protocol::model::{LineCounts, Observed, WorkspaceStatus};
 use written_counts::whole;
 
-/// A workspace's lines added and removed, as a client draws them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Drawn {
     pub added: usize,
     pub removed: usize,
-    /// They're as the hub last read them, at some time, rather than kept current, so they're drawn fainter, and no
-    /// client shows an old reading as current.
+    /// Read at some time rather than kept current, so it's drawn fainter.
     pub as_last_read: bool,
 }
 
 impl Drawn {
-    /// What they say to assistive apps, which read no colour: `12 lines added and 3 removed`, leaving out a side that's
-    /// none, as the lines drawn do, and saying when they're as last read.
+    /// For assistive apps, which read no colour: `12 lines added and 3 removed`, leaving out a side that's none.
     pub fn said(&self) -> String {
         let lines = |count| if count == 1 { "line" } else { "lines" };
         let said = match (self.added, self.removed) {
@@ -30,10 +24,8 @@ impl Drawn {
     }
 }
 
-/// What a workspace with `status` draws of `lines`. Nothing while they're not known, or for a workspace with no
-/// changes, which has no side to draw, since each is left out when it's none. Nothing either for a workspace that isn't
-/// ready to work in: one being made has no worktree to change yet, one being archived or brought back is on its way,
-/// and an archived one's worktree is gone, so what was read of it is of nothing that's there.
+/// `None` while they're not known, with no changes, or for a workspace that isn't ready, whose worktree is on its way
+/// or gone.
 pub fn drawn(status: WorkspaceStatus, lines: &Observed<LineCounts>) -> Option<Drawn> {
     let (counts, as_last_read) = match lines {
         Observed::Current { value } => (value, false),
@@ -52,8 +44,7 @@ pub fn drawn(status: WorkspaceStatus, lines: &Observed<LineCounts>) -> Option<Dr
     (ready && (drawn.added > 0 || drawn.removed > 0)).then_some(drawn)
 }
 
-/// A count the hub sends, of lines or of files, as a client counts them. `usize` is 64 bits on every platform a client
-/// runs on, so it never saturates.
+/// `usize` is 64 bits on every platform a client runs on, so it never saturates.
 pub fn counted(count: u64) -> usize {
     usize::try_from(count).unwrap_or(usize::MAX)
 }

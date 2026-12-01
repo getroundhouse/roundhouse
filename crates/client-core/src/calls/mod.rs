@@ -1,8 +1,4 @@
-//! What a tool call is, and what its result says, for every client alike. The agent's adapter types each call and
-//! what came back for it, so a client draws kinds of call rather than tools, and never reads an agent's names for its
-//! tools or its words for what they sent back. A tool with no kind of its own, such as one from an MCP server, is
-//! `Other`, and still gets a readable line. [`ToolCall::summary`] is the one line every client gives a call to say what
-//! it's about.
+//! A client draws kinds of call, as the agent's adapter typed them, and never reads an agent's names for its tools.
 
 pub mod agent;
 mod command;

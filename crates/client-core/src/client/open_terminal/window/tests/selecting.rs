@@ -1,5 +1,3 @@
-//! That a window selects what Ghostty selected for the same presses and drags.
-
 use std::sync::Arc;
 
 use protocol::terminal::{PictureSending, TerminalSize};
@@ -35,7 +33,6 @@ Lines 6.5,2.5: 0.0-2.8 0.0-2.8 1.0-2.8 1.0-2.8 2.0-2.8 2.0-2.8 2.0-3.2
 Lines 1.5,3.5: 0.0-3.2 0.0-3.2 1.0-3.2 1.0-3.2 2.0-3.2 2.0-3.2 3.0-3.2
 ";
 
-/// A place on each word of [`OUTPUT`].
 const ON_WORDS: [Pointer; 7] = [
     Pointer { col: 0.5, row: 0.5 },
     Pointer { col: 5.5, row: 0.5 },
@@ -67,7 +64,6 @@ fn selected(rows: &[Arc<Row>]) -> String {
     if one_run { format!("{first}.{}-{last}.{}", from.col, to.col + to.cells - 1) } else { format!("{runs:?}") }
 }
 
-/// The line of `recorded` for a press at `press`, after `prefix`.
 fn recorded<'r>(recorded: &'r str, prefix: &str, press: Pointer) -> Vec<&'r str> {
     let heading = format!("{prefix}{},{}:", press.col, press.row);
     let line = recorded.lines().find(|line| line.starts_with(&heading));
@@ -112,7 +108,6 @@ fn a_click_with_no_drag_clears_what_was_selected() {
     assert_eq!(selected(&window.frame().unwrap().rows), "-");
 }
 
-/// Answers what a window asks for a word's or a line's ends from `worker`, as the hub would from the worker.
 fn answered(window: &mut Window, worker: &mut Mirror, asks: Vec<Ask>) {
     for ask in asks {
         let Ask::Bounds { numbering, at, of, step } = ask else { panic!("asked for {ask:?}") };
@@ -146,7 +141,6 @@ fn a_drag_by_words_or_lines_selects_what_ghosttys_selected() {
     }
 }
 
-/// A drag's ends come a round trip after it, so one that a later drag has passed changes nothing.
 #[test]
 fn the_ends_for_a_drag_a_later_one_has_passed_are_dropped() {
     let mut worker = worker(SIZE, OUTPUT.as_bytes());
@@ -163,8 +157,7 @@ fn the_ends_for_a_drag_a_later_one_has_passed_are_dropped() {
     assert_eq!(window.selected(), after_late, "\"one two\", not as far as \"four\"");
 }
 
-/// What's selected is still to come until the newest press or drag by words has its ends, so a copy waits for them, and
-/// not once the ask has failed, so a copy doesn't wait for ends that won't come.
+/// Nor once the ask has failed, so a copy doesn't wait for ends that won't come.
 #[test]
 fn what_is_selected_is_coming_until_the_newest_ends_come() {
     let mut worker = worker(SIZE, OUTPUT.as_bytes());
