@@ -115,7 +115,8 @@ fn only_what_trying_again_cant_fix_needs_a_person() {
     let newer = Versions { oldest: CLIENT_PROTOCOL_VERSION + 1, newest: CLIENT_PROTOCOL_VERSION + 2 };
     let older = Versions { oldest: CLIENT_PROTOCOL_VERSION - 2, newest: CLIENT_PROTOCOL_VERSION - 1 };
     let cases = [
-        ("a revoked token", refused(ErrorCode::Unauthorized), true),
+        ("a revoked device", refused(ErrorCode::Unauthorized), true),
+        ("no key to dial with", ClientError::NoKey("refused".into()), true),
         ("a protocol break from a newer hub", across_a_break(Some(newer)), true),
         ("a protocol break from an older hub", across_a_break(Some(older)), false),
         ("a protocol break from a hub that doesn't say what it speaks", across_a_break(None), false),

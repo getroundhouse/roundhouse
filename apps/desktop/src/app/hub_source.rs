@@ -4,11 +4,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context as _;
 use client_core::link::{Connect, Lost, Refused};
-use client_core::{Connection, IdleStop, Introduction, Restart};
+use client_core::{ClientError, Connection, IdleStop, Introduction, Restart};
+use client_dial::PairedHub;
 use local_hub::{ConnectError, Daemon, Starting};
 use protocol::Build;
 use protocol::client::HubStatus;
-use protocol::pairing::Fingerprint;
+use protocol::model::HubKey;
 use protocol::paths::Paths;
 
 use super::{ConnectionFailure, StoppedHub, Unconnected};
@@ -16,8 +17,8 @@ use super::{ConnectionFailure, StoppedHub, Unconnected};
 #[derive(Clone, Debug)]
 pub struct HubSource {
     pub paths: Paths,
-    /// `None` for this machine's.
-    pub remote: Option<client_core::RemoteHub>,
+    /// A paired hub, or this machine when absent.
+    pub remote: Option<PairedHub>,
     pub daemon: Daemon,
     pub build_number: Option<u64>,
     /// A picture of the app sets its own, so it doesn't change with the version.
@@ -46,8 +47,18 @@ impl Stopped {
     }
 }
 
-/// Only an older hub a client started, so two versions can't keep replacing each other's. A build without a number is
-/// never older by build, and a protocol only counts across a real break.
+/// Connects to a paired hub by this app's key.
+fn connect_remote(hub: &PairedHub) -> Result<Connection, ClientError> {
+    // Waits for the credential store to give the key, since a key kept in a file would be one the hub never listed. One
+    // it refuses is for the person to fix, not for another try.
+    let key = local_hub::paired_key().map_err(|e| ClientError::NoKey(e.to_string()))?;
+    client_dial::connect(hub, &key, "desktop")
+}
+
+/// Whether this app may restart this hub. Only one a client started, and only an older one, so two versions
+/// can't keep replacing each other's. A newer hub may have written what this app's own can't open. Older is by build
+/// number, which a build without one never is, or by protocol, which every build has. A hub only takes a client on
+/// its own protocol, so that only counts across a real break.
 pub(super) fn may_restart(hub: &HubStatus, app_build: Option<u64>) -> bool {
     let older_build = matches!((hub.build_number, app_build), (Some(hub), Some(app)) if hub < app);
     hub.on_demand && (older_build || hub.protocol_version < protocol::client::CLIENT_PROTOCOL_VERSION)
@@ -83,8 +94,9 @@ pub(super) fn runs_older_workers(hub: &HubStatus) -> bool {
 }
 
 impl HubSource {
-    pub(crate) fn fingerprint(&self) -> Option<&Fingerprint> {
-        self.remote.as_ref().map(|hub| &hub.fingerprint)
+    /// Which paired hub it is, or `None` for this machine's.
+    pub(crate) fn hub_key(&self) -> Option<&HubKey> {
+        self.remote.as_ref().map(|hub| &hub.hub_key)
     }
 
     pub fn paths() -> anyhow::Result<Paths> {
@@ -102,7 +114,7 @@ impl HubSource {
     /// still finishing, as with a setup script running, is used until it goes.
     fn connect_or_replace(&self) -> Result<(Connection, Option<HubStatus>), ConnectError> {
         if let Some(remote) = &self.remote {
-            return Ok((Connection::connect_remote(remote, "desktop")?, None));
+            return Ok((connect_remote(remote)?, None));
         }
         let mut client = self.connect_or_start()?;
         let mut status = client.hub_status()?;

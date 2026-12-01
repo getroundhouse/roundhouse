@@ -27,10 +27,11 @@ enum Source {
     Given(Arc<Given>, &'static str),
 }
 
-#[derive(Default)]
 struct Given {
     state: Mutex<Asked>,
-    given: Condvar,
+    said: Condvar,
+    /// How long a client that isn't pairing waits for the app, before it uses a file.
+    waits: Duration,
 }
 
 #[derive(Default)]
@@ -56,7 +57,13 @@ impl ClientKeys {
 
     #[must_use]
     pub fn given_or_in_file(name: &'static str) -> (Self, KeyGiven) {
-        let given = Arc::new(Given::default());
+        Self::given_or_in_file_after(name, WAITS_FOR_THE_APP)
+    }
+
+    /// As [`ClientKeys::given_or_in_file`], where a client that isn't pairing waits `waits` for the app, as a test that
+    /// can't wait as long as the app may.
+    fn given_or_in_file_after(name: &'static str, waits: Duration) -> (Self, KeyGiven) {
+        let given = Arc::new(Given { state: Mutex::default(), said: Condvar::new(), waits });
         (Self(Source::Given(given.clone(), name)), KeyGiven(given))
     }
 
@@ -71,13 +78,29 @@ impl ClientKeys {
         }
     }
 
+    /// The key a hub that isn't on this machine knows this client by, which it lists when the client pairs. A key kept in
+    /// a file would be one the hub never listed, so unlike [`ClientKeys::key`] this waits for as long as the app takes
+    /// to give its key, and is an error if the credential store refuses it.
+    fn paired_key(&self) -> io::Result<ClientKey> {
+        let Source::Given(given, _) = &self.0 else { return self.key() };
+        let mut state = given.state.lock();
+        given.said.wait_while(&mut state, |asked| matches!(asked, Asked::Waiting));
+        match &*state {
+            Asked::Given(key) => Ok(ClientKey::clone(key)),
+            Asked::Waiting | Asked::Refused => Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "the system's credential store didn't give the app's key, which a paired hub knows it by",
+            )),
+        }
+    }
+
     fn key(&self) -> io::Result<ClientKey> {
         match &self.0 {
             Source::File(name) => key_in_file(name),
             Source::At(path) => read_or_make(path),
             Source::Given(given, name) => {
                 let mut state = given.state.lock();
-                given.given.wait_while_for(&mut state, |asked| matches!(asked, Asked::Waiting), WAITS_FOR_THE_APP);
+                given.said.wait_while_for(&mut state, |asked| matches!(asked, Asked::Waiting), given.waits);
                 match &*state {
                     Asked::Given(key) => Ok(ClientKey::clone(key)),
                     Asked::Waiting | Asked::Refused => {
@@ -104,7 +127,7 @@ impl KeyGiven {
         if matches!(*state, Asked::Waiting) {
             *state = asked;
         }
-        self.0.given.notify_all();
+        self.0.said.notify_all();
     }
 }
 
@@ -118,6 +141,13 @@ pub fn use_client_keys(keys: ClientKeys) -> bool {
 pub(crate) fn client_key() -> io::Result<(ClientKey, String)> {
     let keys = KEYS.get_or_init(|| ClientKeys::in_file(CLI));
     Ok((keys.key()?, keys.name()))
+}
+
+/// The key this process pairs with hubs on other machines with, and dials them by: the one it dials its own hub with. The
+/// app's waits for the credential store, and is an error if it refuses, since a key in a file would be unlisted on a paired
+/// hub, and refused.
+pub fn paired_key() -> io::Result<ClientKey> {
+    KEYS.get_or_init(|| ClientKeys::in_file(CLI)).paired_key()
 }
 
 fn key_in_file(name: &str) -> io::Result<ClientKey> {
@@ -175,6 +205,39 @@ mod tests {
             use std::os::unix::fs::PermissionsExt as _;
             assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         }
+    }
+
+    /// A paired hub knows the app by the key the store gives, so it's waited for however long that takes, and a refusal is
+    /// an error, not a file.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the time the store takes to give the key, which is longer than a client that isn't pairing waits"
+    )]
+    fn a_paired_dial_waits_for_the_stores_key_and_never_uses_a_file() {
+        // Short, so the wait that a file would end is over long before the store gives the key.
+        let (keys, given) = ClientKeys::given_or_in_file_after("paired-key-test", Duration::from_millis(50));
+        let key = ClientKey::make();
+        let (asking_now, started) = std::sync::mpsc::channel();
+        let waited = std::thread::scope(|scope| {
+            let asking = scope.spawn(|| {
+                asking_now.send(()).unwrap();
+                keys.paired_key()
+            });
+            started.recv().unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+            given.give(key.clone());
+            asking.join().unwrap()
+        });
+        assert_eq!(
+            waited.unwrap().public(),
+            key.public(),
+            "it gave up on the store, as a client that isn't pairing does"
+        );
+
+        let (refused_keys, refused) = ClientKeys::given_or_in_file("desktop");
+        refused.refuse();
+        assert_eq!(refused_keys.paired_key().unwrap_err().kind(), io::ErrorKind::PermissionDenied);
     }
 
     #[test]

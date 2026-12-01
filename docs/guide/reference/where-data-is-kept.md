@@ -2,7 +2,7 @@
 
 Each hub keeps its workspaces and chats on its machine. A desktop connected to another hub reads and controls that machine's state. There's no Roundhouse account, and nothing is sent to us.
 
-Saved hub names, addresses and the selected hub are in the desktop's `settings.json`. Paired-device tokens are in its operating system's credential store. A hub keeps `hub-cert.der` and `hub-key.der` in its data directory; its database holds only hashes of paired-device tokens.
+Saved hubs, each with its name, its key and the relay it was reached by, and the selected hub are in the desktop's `settings.json`. The app's own key, which every hub it's paired with knows it by, is in its operating system's credential store. A hub keeps `hub-cert.der` and `hub-key.der` in its data directory; its database holds only hashes of paired-device tokens.
 
 ## The hub's data
 

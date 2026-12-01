@@ -132,6 +132,7 @@ pub(super) fn link_to_another_hub() -> String {
         hub_name: "Studio".to_string(),
         hub_key: Some("cd".repeat(32)),
         relay: Some("https://usw1.relay.getroundhouse.dev/".to_string()),
+        direct: Vec::new(),
         hosts: vec!["studio.local:7421".to_string()],
         fingerprint: Fingerprint::of_sha256([2; 32]),
         code: "made-up-code".into(),

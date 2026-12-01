@@ -19,7 +19,7 @@ mod worker_endpoint;
 mod tests;
 
 pub use admission::{read_frame, write_frame};
-pub use client_endpoint::{ClientEndpoint, Dialed, PairedEndpoint};
+pub use client_endpoint::{ClientEndpoint, Closer, Dialed, PairedEndpoint};
 pub use client_key::ClientKey;
 pub use error::DialError;
 pub use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Ports};

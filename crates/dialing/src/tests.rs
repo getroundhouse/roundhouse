@@ -295,3 +295,20 @@ fn a_client_key_is_kept_as_text_and_read_back() {
     assert_eq!(again.public(), key.public());
     assert!(ClientKey::from_text("not a key").is_err());
 }
+
+#[test]
+fn listing_a_key_again_renames_it_in_place_and_leaves_the_rest_of_the_list_as_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let list = dir.path().join("list");
+    client_list::add(&list, "first", "One").unwrap();
+    client_list::add(&list, "second", "Two").unwrap();
+    client_list::add(&list, "third", "Three").unwrap();
+
+    client_list::set_name(&list, "second", "Two, renamed").unwrap();
+    client_list::set_name(&list, "fourth", "Four").unwrap();
+
+    let listed: Vec<_> = client_list::read(&list).unwrap().into_iter().map(|c| (c.key, c.name)).collect();
+    let expected = [("first", "One"), ("second", "Two, renamed"), ("third", "Three"), ("fourth", "Four")];
+    assert_eq!(listed, expected.map(|(key, name)| (key.to_string(), name.to_string())));
+    assert!(client_list::set_name(&list, "fifth", "two\nlines").is_err());
+}
