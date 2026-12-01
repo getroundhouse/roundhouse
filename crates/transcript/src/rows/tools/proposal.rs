@@ -1,14 +1,9 @@
-//! A call that proposed a decision too large for a question, or revised one, drawn from the proposal's record, which
-//! names the call that wrote each revision: `Proposed`, or `Revised`, its title in a chip, which revision it wrote once
-//! there are several, what it asks the person to choose and that it waits for them, or what was said to that
-//! revision, and a button that opens it in the proposal tab. A call that withdrew one is drawn from the record too:
-//! `Withdrew`, the title, and why. What the agent wrote is read in the tab, so the line
-//! doesn't open. A call whose proposal hasn't come, or which the hub refused, is drawn as any other tool's.
+//! The line is drawn from the proposal's record, which names the call that wrote each revision, and doesn't open, since
+//! what the agent wrote is read in the tab. A call whose proposal hasn't come, or which the hub refused, is drawn as
+//! any other tool's.
 //!
-//! The prompt the hub sent the agent to say what was chosen is drawn as a line like it, `Answered`, or `Replied` for
-//! another round, where the agent took it, rather than as something the person said, since they answered in the tab,
-//! with the revision it answered once there are several. It's sent at once, so while the agent works it waits for the
-//! agent's next chance, faint until then, as the person's own prompt does, and one the agent never got says so.
+//! The prompt the hub sent the agent to say what was chosen is drawn as a line like it, where the agent took it, rather
+//! than as something the person said, since they answered in the tab.
 
 use client_core::calls::count;
 use client_core::session_log::PromptState;
@@ -29,8 +24,7 @@ use super::line::{Line, Part};
 use crate::transcript::{Did, ProposalCall};
 use crate::{PROPOSAL_ICON, TranscriptEvent};
 
-/// The line of a call that did something to a proposal, as `call` says: wrote a revision, with what became of it, or
-/// withdrew it, with why. It doesn't open, and has Open at its end.
+/// It doesn't open, and has Open at its end.
 pub(super) fn draw(call: &ProposalCall, toggle: &Toggle, cx: &App) -> AnyElement {
     let ProposalCall { proposal, did } = call;
     let title = proposal.current.proposed.title.trim().to_string();
@@ -61,13 +55,10 @@ pub(super) fn draw(call: &ProposalCall, toggle: &Toggle, cx: &App) -> AnyElement
     line.still(ElementId::Name(id.into()), label, &toggle.shared.line_text, cx)
 }
 
-/// What an answer the agent never got says under its line, and where the agent can still read it.
 const NEVER_GOT: &str = "The agent stopped before it read this, so it never got your answer. Ask it to read the \
     proposal, which keeps it.";
 
-/// The prompt at `seq`, which told the agent what was chosen in answer to the proposal it names: its title and what
-/// was chosen, once its record has come, and until then that it answered a proposal. Faint until the agent has it, in
-/// `state`, and saying so when it never got it.
+/// Faint until the agent has it, in `state`, and saying so when it never got it.
 pub(in super::super) fn answered(
     seq: Seq,
     answers: &Answers,
@@ -99,10 +90,8 @@ pub(in super::super) fn answered(
     row().pb(look::Space::Small).child(line).children(never_got).into_any_element()
 }
 
-/// What became of the revision `revision` of `proposal`, after which it is once there are several: for the newest,
-/// that the agent withdrew it, as the proposal's standing says, as the tab does, and otherwise what was said to it,
-/// or, for the newest, what it asks the person to choose and that it waits for them, or, for an earlier one, that the
-/// next replaced it before they answered.
+/// The newest says the agent withdrew it, as the tab does, if it did. Otherwise a revision says what was said to it, or
+/// else the newest what it asks and that it waits, and an earlier one that the next replaced it before they answered.
 fn standing(proposal: &Proposal, revision: RevisionNumber) -> String {
     let newest = revision == proposal.current.number;
     let withdrawn = newest && matches!(proposal.standing(), RevisionStanding::Withdrawn(_));
@@ -115,20 +104,15 @@ fn standing(proposal: &Proposal, revision: RevisionNumber) -> String {
     if proposal.revised() { format!("Revision {revision} · {said}") } else { said }
 }
 
-/// What a line telling of the person's response to a revision of a proposal says, as the chat's line says it and the
-/// queue above the composer does while the prompt that tells the agent waits there.
+/// As the chat's line says it and the queue above the composer does while the prompt that tells the agent waits there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResponseLine {
-    /// `Replied` for another round, and `Answered` otherwise.
     pub verb: &'static str,
-    /// The proposal's title, for its chip, once its record has come.
     pub title: Option<String>,
-    /// What was said, in which revision once there are several, or only that it answers a proposal, until its record
-    /// has come.
+    /// In which revision once there are several, or only that it answers a proposal, until its record has come.
     pub said: String,
 }
 
-/// What a line telling of the response to the revision `revision` of `proposal` says, as [`ResponseLine`] says.
 pub fn response_line(proposal: Option<&Proposal>, revision: RevisionNumber) -> ResponseLine {
     let Some(proposal) = proposal else {
         return ResponseLine { verb: "Answered", title: None, said: "a proposal".to_string() };
@@ -141,8 +125,7 @@ pub fn response_line(proposal: Option<&Proposal>, revision: RevisionNumber) -> R
     ResponseLine { verb, title: Some(proposal.current.proposed.title.trim().to_string()), said }
 }
 
-/// How the person responded to the revision `revision` of `proposal`, once they have, as its lines say it: what was
-/// chosen, and whether a note went with it, or that they asked for another round.
+/// What was chosen, and whether a note went with it, or that they asked for another round.
 fn responded(proposal: &Proposal, revision: RevisionNumber) -> Option<String> {
     Some(match summary(proposal, revision)?.response? {
         ResponseSummary::Chose { chosen, note, .. } => {
@@ -154,8 +137,7 @@ fn responded(proposal: &Proposal, revision: RevisionNumber) -> Option<String> {
     })
 }
 
-/// The revision `revision` of `proposal` in short: the newest from the record in full, and an earlier one from its
-/// summary.
+/// The newest from the record in full, and an earlier one from its summary.
 fn summary(proposal: &Proposal, revision: RevisionNumber) -> Option<RevisionSummary> {
     if revision == proposal.current.number {
         Some(proposal.current.summary())
@@ -164,7 +146,7 @@ fn summary(proposal: &Proposal, revision: RevisionNumber) -> Option<RevisionSumm
     }
 }
 
-/// What it asks the person to choose: how many options, for one question, or how many questions.
+/// How many options, for one question, or how many questions.
 fn asks(proposal: &Proposal) -> String {
     match proposal.current.proposed.questions.as_slice() {
         [one] => count(one.options.len(), "option", "options"),
@@ -172,8 +154,7 @@ fn asks(proposal: &Proposal) -> String {
     }
 }
 
-/// The Open on the line of the revision `revision` of `proposal`: by the proposal, and on a revision after the first, by
-/// the revision too, since its proposal has a line for each.
+/// On a revision after the first, by the revision too, since its proposal has a line for each.
 fn opens(proposal: &ProposalId, revision: RevisionNumber) -> ElementId {
     let button = match revision {
         RevisionNumber::FIRST => format!("open-proposal/{proposal}"),
@@ -182,7 +163,7 @@ fn opens(proposal: &ProposalId, revision: RevisionNumber) -> ElementId {
     ElementId::Name(button.into())
 }
 
-/// The button `button` that opens `proposal` in the proposal tab. It says Open, and it's outlined, as a subagent's is.
+/// Outlined, as a subagent's is.
 fn open(proposal: &ProposalId, button: ElementId, shared: &Shared) -> AnyElement {
     let (this, id) = (shared.this.clone(), proposal.clone());
     look::button(button, look::ButtonKind::Outlined, look::ControlSize::Small, "Open")

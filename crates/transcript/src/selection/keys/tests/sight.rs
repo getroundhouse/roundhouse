@@ -1,6 +1,3 @@
-//! Tests of what `sight` does: a move that waits for what it goes to to be drawn, while what scrolls the texts
-//! scrolls a line its way or goes to where it is, and an end out of view brought into view.
-
 use gpui_kit::{Bounds, Pixels, TestAppContext, VisualTestContext, point, px, size};
 use protocol::model::Seq;
 
@@ -10,10 +7,8 @@ use super::super::{Step, Way};
 use super::support::{Asked, Scrolling, a_window, frame, place, selecting, step};
 use crate::texts::{Of, TextAt, TextKey, Texts};
 
-/// Into another text, a key goes to the nearest one shown, past a hidden one and one with nothing parsed yet, once
-/// it's drawn. Until then, as with a drag past the window's edge, what scrolls the texts scrolls a line that way, a
-/// line of the end's text, as each frame starts, and a key held down, repeating meanwhile, goes on with that, even once
-/// it's scrolled far enough that the end's text isn't drawn, rather than going back to it.
+/// A key held down, repeating meanwhile, goes on with the scroll even once the end's text isn't drawn, rather than
+/// going back to it.
 #[gpui_kit::test]
 fn into_another_text_a_key_waits_for_it_to_show_and_goes_past_those_not_shown(cx: &mut TestAppContext) {
     let texts = Texts::alone();
@@ -59,8 +54,6 @@ fn into_another_text_a_key_waits_for_it_to_show_and_goes_past_those_not_shown(cx
     assert_eq!(scrolling.asked.borrow().len(), 3, "nor scrolls");
 }
 
-/// A selection to the end of a reply, which is drawn, with a text after it that isn't, which a key moving on waits for.
-/// Gives the selection, its window, and a line of the reply.
 fn at_the_end_of_a_reply(cx: &mut TestAppContext) -> (Selection, &mut VisualTestContext, Pixels) {
     let texts = Texts::alone();
     let (selection, window) = selecting(cx, &texts);
@@ -76,9 +69,6 @@ fn at_the_end_of_a_reply(cx: &mut TestAppContext) -> (Selection, &mut VisualTest
     (selection, window, layouts[0].line_height())
 }
 
-/// A move waits for as long as there's further to scroll, however many lines it takes, as a drag held past the edge
-/// scrolls on for as long as it's held, and a key held down goes on with it rather than going back to the end. Once
-/// there's nowhere further, such as at the chat's end, it stops.
 #[gpui_kit::test]
 fn a_move_waits_for_as_long_as_there_s_further_to_scroll_and_then_stops(cx: &mut TestAppContext) {
     let (selection, window, line) = at_the_end_of_a_reply(cx);
@@ -103,8 +93,6 @@ fn a_move_waits_for_as_long_as_there_s_further_to_scroll_and_then_stops(cx: &mut
     assert_eq!(selection.text(), "clear", "and the end stays");
 }
 
-/// A key pressed once the end is out of view, with its text not drawn, has what scrolls the texts go to where the text
-/// was drawn first, and moves once it is.
 #[gpui_kit::test]
 fn a_key_goes_back_to_an_end_that_isn_t_drawn_first(cx: &mut TestAppContext) {
     let texts = Texts::alone();
@@ -137,8 +125,8 @@ fn a_key_goes_back_to_an_end_that_isn_t_drawn_first(cx: &mut TestAppContext) {
     assert_eq!(selection.text(), "clear\n\nTrains", "and then it moves");
 }
 
-/// Where the row the end's text was drawn in shows without it, as a closed thought's does, a key gives up on it a frame
-/// after, rather than waiting as long as a row could take to load, and the next press goes to it again.
+/// It gives up a frame after, rather than waiting as long as a row could take to load, and the next press goes to it
+/// again.
 #[gpui_kit::test]
 fn a_key_gives_up_on_an_end_whose_row_shows_without_it(cx: &mut TestAppContext) {
     let texts = Texts::alone();
@@ -171,8 +159,7 @@ fn a_key_gives_up_on_an_end_whose_row_shows_without_it(cx: &mut TestAppContext) 
     assert_eq!(selection.text(), "clear", "and the end stays");
 }
 
-/// What scrolls the texts brings the end a key moved into view by as little as it takes, from where it was drawn, as
-/// the next frame starts, however many presses came before it, until anything else moves it, such as a press.
+/// By as little as it takes, from where it was drawn, however many presses came before it.
 #[gpui_kit::test]
 fn the_end_a_key_moved_is_brought_into_view_until_something_else_moves_it(cx: &mut TestAppContext) {
     let texts = Texts::alone();
@@ -208,8 +195,6 @@ fn the_end_a_key_moved_is_brought_into_view_until_something_else_moves_it(cx: &m
     assert!(!after, "and no more frames are asked for");
 }
 
-/// A move that waits for what scrolls the texts to scroll to what it goes to is for the end it was made from, so once
-/// anything else moves that end, such as a click, it's let go of, rather than moving the end the click left.
 #[gpui_kit::test]
 fn a_move_that_waits_is_let_go_of_once_something_else_moves_the_end(cx: &mut TestAppContext) {
     let (selection, window, _) = at_the_end_of_a_reply(cx);
@@ -225,8 +210,6 @@ fn a_move_that_waits_is_let_go_of_once_something_else_moves_the_end(cx: &mut Tes
     assert_eq!(selection.inner.borrow().ends, Some(clicked), "and the click's place stays");
 }
 
-/// A step to the start of a place, as a key that steps a view makes, moves the end to the start of the first text
-/// there at once if that's drawn, and otherwise has what scrolls the texts go there, and moves once it's drawn.
 #[gpui_kit::test]
 fn a_step_to_a_place_moves_the_end_to_its_first_text_once_that_is_drawn(cx: &mut TestAppContext) {
     let texts = Texts::alone();
@@ -250,8 +233,7 @@ fn a_step_to_a_place_moves_the_end_to_its_first_text_once_that_is_drawn(cx: &mut
     assert_eq!(far(), Some(place(&prompt, 0, 0)), "and draws it");
 }
 
-/// While a step waits for what scrolls the texts to go to a place, the end it moves from isn't brought into view, so
-/// a frame that draws that end out of view, before the place's text is drawn, doesn't scroll back to it.
+/// So a frame that draws that end out of view, before the place's text is drawn, doesn't scroll back to it.
 #[gpui_kit::test]
 fn a_step_to_a_place_does_not_bring_back_the_end_it_moves_from(cx: &mut TestAppContext) {
     let texts = Texts::alone();

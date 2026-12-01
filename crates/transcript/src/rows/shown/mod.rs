@@ -1,12 +1,9 @@
-//! What each row shows, for finding text in a chat: each text it draws with a match in it, as it draws it. It walks a
-//! row as [`super::render_row`] draws it, with every block open, since finding opens what a match is in, and each
-//! kind of call says what it shows beside where it draws it, in `tools`.
+//! Finding walks a row as [`super::render_row`] draws it, with every block open, since finding opens what a match is
+//! in.
 //!
-//! What's counted is what's drawn: the person's and the agent's words, what calls were given and sent back, and what
-//! went wrong, but not what the app writes itself, such as how many lines a read sent back, or a closed call's summary
-//! of what it opens to. What asks the person something, a card or a question's line once it's answered, and the end of
-//! the chat, with the text still streaming in and the prompts the agent hasn't read yet, aren't found. A test in the
-//! desktop app's gallery draws every kind of call and checks that what each draws is what's counted here.
+//! What's counted is what's drawn, but not what the app writes itself, such as how many lines a read sent back. What
+//! asks the person something and the end of the chat aren't found. A test in the desktop app's gallery checks that what
+//! each kind of call draws is what's counted here.
 
 #[cfg(test)]
 mod tests;

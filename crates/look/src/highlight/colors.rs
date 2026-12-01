@@ -1,5 +1,3 @@
-//! The colour of each Tree-sitter highlight capture, from the roles in `look::Colors`.
-
 use std::sync::OnceLock;
 
 use gpui_kit::base::input::HighlightStyleResolver;
@@ -22,9 +20,8 @@ pub(super) fn palette() -> &'static Palette {
     PALETTE.get_or_init(|| Palette(Colors::dark()))
 }
 
-/// The role in `look::Colors` for a Tree-sitter highlight capture name, or for the nearest name it's a part of, such as
-/// `constant.numeric` for `constant.numeric.elm`. Grammars name their captures in two conventions, today's, such as
-/// `keyword.conditional`, and an older one some still use, such as `conditional`, so both are here.
+/// Or for the nearest name it's a part of, such as `constant.numeric` for `constant.numeric.elm`. Grammars name
+/// captures in two conventions, such as `keyword.conditional` and an older `conditional`, so both are here.
 fn capture_color(name: &str, c: &Colors) -> Option<Hsla> {
     match name {
         "keyword" | "conditional" | "repeat" | "include" | "exception" => Some(c.code_keyword),

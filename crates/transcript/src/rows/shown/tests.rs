@@ -35,39 +35,31 @@ fn says(text: &str) -> EventBody {
     agent(vec![ContentBlock::Text { text: text.into(), images: Vec::new() }])
 }
 
-/// The agent making `call`, as the call `id`.
 fn call(id: &str, call: Call) -> EventBody {
     agent(vec![typed_call(id, call)])
 }
 
-/// Running `command`, which the agent says is for `described`, if anything.
 fn command(command: &str, described: Option<&str>) -> Call {
     Call::Command(Command { description: described.map(Into::into), ..typed_command(command) })
 }
 
-/// A call to a tool of no kind a client knows, by the agent's name for it, and what it was given.
 fn other(tool: &str, input: Value) -> Call {
     Call::Other { tool: tool.into(), input }
 }
 
-/// `block` as what a call sent back to the agent.
 fn came_back(block: ContentBlock) -> EventBody {
     EventBody::AgentUser { subagent: None, blocks: vec![block] }
 }
 
-/// What the command made as the call `id` printed, and that it exited with `code`, which failed unless it's 0.
 fn printed(id: &str, text: &str, code: i32) -> EventBody {
     came_back(typed_result(id, command_output(text, Some(code), Ended::Exited), code != 0))
 }
 
-/// What's found of `needle` in the row `ix`, by the part each is in.
 fn parts(log: &SessionLog, needle: &str, ix: usize) -> Vec<Part> {
     let needle = Needle::new(needle).unwrap();
     of_row(log, &Model::default(), &needle, ix).into_iter().map(|found| found.id.1).collect()
 }
 
-/// Only the kind of each call can be what draws it: a command by its command, and a tool of no kind a client knows by
-/// what it was given.
 #[test]
 fn a_call_is_drawn_as_its_kind_and_one_of_no_kind_a_client_knows_by_its_input() {
     let unknown = log([event(Seq::new(1), call("c", other("shell", json!({ "command": "cargo test parser" }))))]);
@@ -78,7 +70,7 @@ fn a_call_is_drawn_as_its_kind_and_one_of_no_kind_a_client_knows_by_its_input() 
 }
 
 /// A failed command's result holds what it printed alone, so a line in it that reads like how Claude said a command
-/// exited is something the command printed, and is found.
+/// exited is found.
 #[test]
 fn what_a_failed_command_printed_is_found_as_it_came() {
     let log = log([
@@ -138,8 +130,7 @@ fn a_call_s_result_is_found_in_the_call_s_row_which_draws_it() {
     assert_eq!(rows_drawing(&log, Position::of_row(1)), [0, 1], "but its call's row is counted again");
 }
 
-/// A message to a subagent at work is found as its call shows it open: what it said, as what the subagent was asked,
-/// then what came back. The subagent's ID, which only names it, isn't.
+/// The subagent's ID, which only names it, isn't found.
 #[test]
 fn a_message_to_a_subagent_is_found_as_what_it_was_asked() {
     let message = MessageSubagent { subagent: "thread-1".into(), message: "Look at the parser too".into() };
@@ -153,9 +144,7 @@ fn a_message_to_a_subagent_is_found_as_what_it_was_asked() {
     assert_eq!(parts(&log, "thread-1", 0), [Part::Output], "only where it came back");
 }
 
-/// A call's own prose is found in the row that draws it, in the order that row shows it: what a subagent was asked,
-/// then what it reported in its call's result, as one run in the foreground does, and what an advisor said. An agent
-/// that doesn't record its subagents' work has the same found in its call.
+/// In the order that row shows it: what a subagent was asked, its report, and what an advisor said.
 #[test]
 fn a_call_s_prose_is_found_in_the_row_that_draws_it_in_the_order_it_shows() {
     let report = CallOutput::Report { report: "The parser is sound.".into() };
@@ -178,8 +167,7 @@ fn a_call_s_prose_is_found_in_the_row_that_draws_it_in_the_order_it_shows() {
     assert_eq!(parts(&log, "parser", 2), [Part::Advice]);
 }
 
-/// A call the person denied never ran, so what the agent was told is found once, as what the person said, and not as
-/// what it printed.
+/// It never ran, so what the agent was told is found once, as what the person said.
 #[test]
 fn a_denied_calls_words_are_found_as_what_the_person_said() {
     let denied = typed_denied("run", "Use the full path", Some("Use the full path"));
@@ -194,7 +182,6 @@ fn a_denied_calls_words_are_found_as_what_the_person_said() {
     assert_eq!(parts(&log, "rm -rf", 0), [Part::Command], "the command");
 }
 
-/// Failures in a row are one card, whose words are found once, in the newest, which draws them.
 #[test]
 fn a_failure_said_in_a_later_card_isn_t_found_again() {
     let first = protocol::fixtures::request_failed("You've reached your limit.", None);

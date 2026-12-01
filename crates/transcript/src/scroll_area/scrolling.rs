@@ -9,32 +9,25 @@ use gpui_kit::{
     Window, canvas, div, point, px,
 };
 
-/// Holds `content`, at most `max_height` tall, scrolling it once it's taller, and once it's wider if it scrolls both
-/// ways.
 #[derive(IntoElement)]
 pub(crate) struct ScrollArea {
     pub(super) id: ElementId,
     pub(super) max_height: Pixels,
     pub(super) scrolls: Scrolls,
     pub(super) content: AnyElement,
-    /// The selection of the view it's in, to scroll on under a drag that started in here, and to what it's bringing
-    /// into view, when that's in here.
+    /// To scroll on under a drag that started in here, and to what it's bringing into view, when that's in here.
     pub(super) drags: Selection,
 }
 
-/// Which ways an area scrolls.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Scrolls {
     Down,
-    /// Down, and sideways along its longest line.
     BothWays,
 }
 
 impl ScrollArea {
-    /// `id` keeps the area's place from one frame to the next, so it's the area's alone. It scrolls on under a drag of
-    /// `drags` that started in a text in here, held past its top or bottom, and to what `drags` is bringing into view,
-    /// such as the match Find is showing, once it's drawn in here. The text says it's in here by its area, as
-    /// `crate::texts::Written::in_area` and `crate::texts::Plain::area` say.
+    /// `id` keeps the area's place from one frame to the next, so it's the area's alone. A text says it's in here by
+    /// its area, as `crate::texts::Written::in_area` and `crate::texts::Plain::area` say.
     pub(crate) fn new(
         id: impl Into<ElementId>,
         max_height: Pixels,
@@ -50,7 +43,6 @@ impl ScrollArea {
         self
     }
 
-    /// Lays out what it holds as wide as its widest line, and scrolls sideways along it.
     pub(crate) fn both_ways(mut self) -> Self {
         self.scrolls = Scrolls::BothWays;
         self
@@ -85,18 +77,14 @@ impl RenderOnce for ScrollArea {
     }
 }
 
-/// `area`, holding `content` laid out as wide as its widest line, so the area can scroll sideways along it.
-///
 /// GPUI measures how far an area scrolls by what's directly in it, so `content` goes in a box that wide, and at least
-/// as wide as the area, so a line's colour reaches its edge. The area is a row, so the box can be wider than it, with
-/// the box at the top, since a row would stretch it to the area's height and leave nothing below to scroll to.
+/// as wide as the area, so a line's colour reaches its edge. The box is at the top, since a row would stretch it to the
+/// area's height and leave nothing below to scroll to.
 pub(crate) fn holding_wide<E: ParentElement + Styled>(area: E, content: impl IntoElement) -> E {
     area.flex().items_start().child(div().flex_none().min_w_full().child(content))
 }
 
-/// Draws nothing, and scrolls the area `id` to what `reveal` is bringing into view, if it's in the area and out of its
-/// view, down and, if it `scrolls` both ways, sideways. Until that's drawn where it's scrolled to, what scrolls the
-/// texts leaves them where they are.
+/// Until that's drawn where it's scrolled to, what scrolls the texts leaves them where they are.
 fn follows_the_reveal(id: ElementId, scrolls: Scrolls, handle: ScrollHandle, reveal: Reveal) -> impl IntoElement {
     canvas(
         |_, _, _| {},
@@ -114,8 +102,6 @@ fn follows_the_reveal(id: ElementId, scrolls: Scrolls, handle: ScrollHandle, rev
     .size_0()
 }
 
-/// Draws nothing, and scrolls the area `id` down or up under a drag of `selection` that started in a text in it, for as
-/// long as it's held past the area's bottom or top and the area has further to go.
 fn follows_the_drag(id: ElementId, handle: ScrollHandle, selection: Selection) -> impl IntoElement {
     canvas(
         |_, _, _| {},
@@ -132,8 +118,7 @@ fn follows_the_drag(id: ElementId, handle: ScrollHandle, selection: Selection) -
     .size_0()
 }
 
-/// Scrolls the area `handle` scrolls down by `down`, and right by `across` if it `scrolls` both ways, as far as it
-/// goes each way, up and left being less than nothing. Says whether it moved.
+/// Up and left are less than nothing. Says whether it moved.
 fn scroll(handle: &ScrollHandle, scrolls: Scrolls, down: Option<Pixels>, across: Option<Pixels>) -> bool {
     let (offset, max) = (handle.offset(), handle.max_offset());
     let mut to = offset;
@@ -151,9 +136,7 @@ fn scroll(handle: &ScrollHandle, scrolls: Scrolls, down: Option<Pixels>, across:
     to != offset
 }
 
-/// Lies over the area `id`, and acts on each wheel event over it as [`turn`] says: down or up, and sideways too if it
-/// `scrolls` both ways, along the way the event's gesture goes, as [`Wheel`] heard it. What it scrolls or keeps, the
-/// transcript doesn't see.
+/// What it scrolls or keeps, the transcript doesn't see.
 fn takes_the_wheel(id: ElementId, scrolls: Scrolls, handle: ScrollHandle) -> impl IntoElement {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal).id,
@@ -192,19 +175,14 @@ fn takes_the_wheel(id: ElementId, scrolls: Scrolls, handle: ScrollHandle) -> imp
     .inset_0()
 }
 
-/// What an area does with a wheel event over it.
 #[derive(Debug, PartialEq)]
 enum Turn<T> {
-    /// Scrolls to here, and keeps the event from the transcript.
     Scroll(T),
-    /// Keeps the event from the transcript without scrolling.
     Keep,
-    /// Leaves the event to the transcript.
     Pass,
 }
 
-/// What the area `me` does with a wheel event over it, part of a fling or not, when it would scroll `to` there, as
-/// [`scrolled`] says, given what the gesture has gone to, which it can change.
+/// Given what the gesture has gone to, which it can change.
 fn turn<T>(owner: &mut Owner, me: &ElementId, flinging: bool, to: Option<T>) -> Turn<T> {
     match owner {
         // The gesture's first movement: the area takes the gesture if it can move, and leaves it to the transcript if
@@ -228,9 +206,8 @@ fn turn<T>(owner: &mut Owner, me: &ElementId, flinging: bool, to: Option<T>) -> 
     }
 }
 
-/// Where an area at `offset` along one way, which goes from 0 at its top or left to `-max` at its end, scrolls to for a
-/// wheel's `delta`, toward the end when it's negative. `None` when the area is already at the end the wheel is turning
-/// toward.
+/// The area goes from 0 at its top or left to `-max` at its end. `None` when it's already at the end the wheel is
+/// turning toward.
 fn scrolled(offset: Pixels, max: Pixels, delta: Pixels) -> Option<Pixels> {
     let to = (offset + delta).clamp(-max, px(0.));
     (to != offset).then_some(to)
@@ -261,7 +238,6 @@ mod tests {
         ElementId::Name("output".into())
     }
 
-    /// What the area does with an event, and what the gesture has gone to after it.
     fn turned(mut owner: Owner, flinging: bool, to: Option<Pixels>) -> (Turn<Pixels>, Owner) {
         let turn = turn(&mut owner, &me(), flinging, to);
         (turn, owner)

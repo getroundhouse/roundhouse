@@ -14,10 +14,8 @@ fn at_the_end() -> State {
     state
 }
 
-/// The last row, where it is in the window while the list keeps to it.
 const LAST: Anchor = Anchor { row: 99, top: px(250.) };
 
-/// Laid out from `at`, with nothing moved since.
 fn held(at: Anchor) -> Start {
     Start::Anchored { at, moved: px(0.) }
 }

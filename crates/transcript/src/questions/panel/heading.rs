@@ -1,5 +1,3 @@
-//! The top of the panel: the question's header, a small detail, then its text, at body size.
-
 use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, Context, Div, InteractiveElement as _, IntoElement, ParentElement, Role, SharedString, Stateful,
@@ -10,17 +8,15 @@ use protocol::capability::asking::Question;
 
 use super::{AroundRequest, QuestionPanel};
 
-/// How tall the header's line is, over the size of its text, a detail: 16px at a desk.
+/// Over the size of its text, a detail: 16px at a desk.
 const HEADER_LINE: f32 = 1.33;
 
-/// How far apart the question's lines are, over the size of its text, at body size: 20px at a desk.
+/// Over the size of its text: 20px at a desk.
 const QUESTION_LINES: f32 = 1.43;
 
-/// Between the parts of the header.
 const BETWEEN: &str = " · ";
 
-/// The question's header, as [`header`] says, then its text. Across from the header is the button that skips what's
-/// asked, for what can be skipped.
+/// Across from the header is the button that skips what's asked, for what can be skipped.
 pub(super) fn heading(
     panel: &QuestionPanel,
     question: Option<&Question>,
@@ -67,15 +63,13 @@ pub(super) fn heading(
         .into_any_element()
 }
 
-/// The question's own header, then the MCP server the tool asked about is from, then what the subagent that asks is
-/// for, where there's each.
 fn header(question: Option<&Question>, around: &AroundRequest) -> String {
     let named = question.and_then(|question| question.header.as_deref());
     let parts = [named, around.server.as_deref(), around.asker.as_deref()];
     parts.into_iter().flatten().collect::<Vec<_>>().join(BETWEEN)
 }
 
-/// `text` as words the panel says, which assistive apps read as it's drawn, for the caller to style.
+/// Which assistive apps read as it's drawn.
 pub(super) fn said(id: &'static str, text: impl Into<SharedString>) -> Stateful<Div> {
     let text: SharedString = text.into();
     div().id(id).role(Role::Label).aria_label(text.clone()).child(text)

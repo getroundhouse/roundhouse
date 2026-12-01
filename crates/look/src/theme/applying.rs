@@ -8,22 +8,16 @@ use gpui_kit::{App, Hsla, Pixels, Rgba};
 use serde_json::{Map, Value, json};
 use std::rc::Rc;
 
-/// How much of the text's colour washes what's under the pointer and can be pressed, such as a borderless button or a
-/// menu's row, so it shows on whatever ground it's on.
+/// So it shows on whatever ground it's on.
 pub(crate) const UNDER_POINTER: Strength = Strength::XXSoft;
-/// How much washes it while it's pressed.
 pub(crate) const PRESSED: Strength = Strength::Soft;
-/// How much washes what's on or chosen, such as a borderless button that's on or a list's row that's chosen.
 pub(crate) const CHOSEN: Strength = Strength::XSoft;
 // What's chosen is washed more than what's under the pointer, and less than what's pressed, so a row that's chosen
 // reads as chosen with the pointer on another, as a borderless button that's on does.
 const _: () = assert!(UNDER_POINTER.share() < CHOSEN.share() && CHOSEN.share() < PRESSED.share());
 
-/// Installs the app's colours, and its theme as the kit's dark theme, and switches to it, with the rem and code's size
-/// of the reach the process draws for, which [`Reach::choose`] chooses before this, and starts the clock its marks move
-/// by. Going through the kit,
-/// rather than setting colours on the theme directly, is what lets its other layers, such as rich text, pick the
-/// colours up too.
+/// With the rem and code's size of the reach [`Reach::choose`] chose before this. Going through the kit, rather than
+/// setting colours on the theme directly, lets its other layers, such as rich text, pick the colours up too.
 pub fn apply(cx: &mut App) {
     crate::clock::start(cx);
     let colors = Colors::dark();
@@ -43,8 +37,8 @@ pub fn apply(cx: &mut App) {
     cx.set_global(tooltips);
 }
 
-/// The theme, in the form the kit reads a theme's file in, since that's the only way to give it some of its colours,
-/// such as `base.red`.
+/// In the form the kit reads a theme's file in, since that's the only way to give it some of its colours, such as
+/// `base.red`.
 #[expect(clippy::expect_used, reason = "the theme is made here, and a test checks that the kit reads all of it")]
 pub(super) fn config(colors: &Colors) -> ThemeConfig {
     let kit: Map<String, Value> =
@@ -62,9 +56,8 @@ pub(super) fn config(colors: &Colors) -> ThemeConfig {
     .expect("the kit reads the theme")
 }
 
-/// The kit's name for each of its colours, and the app's colour it takes: the role whose value it had, and of those,
-/// the one nearest what the kit uses it for. A few are drawn only by the kit's own parts, such as the text on its
-/// danger button, and have no role, so they're given here.
+/// The role whose value each had, and of those, the one nearest what the kit uses it for. A few are drawn only by the
+/// kit's own parts, such as the text on its danger button, and have no role, so they're given here.
 pub(crate) fn kit_colors(c: &Colors) -> Vec<(&'static str, String)> {
     [surfaces(c), controls(c), meanings(c)].concat()
 }
@@ -125,21 +118,18 @@ fn controls(c: &Colors) -> Vec<(&'static str, String)> {
         ("button.primary.foreground", hex(c.on_main)),
         ("button.primary.hover.background", hex(c.main_hover)),
         ("button.primary.active.background", hex(c.main_pressed)),
-        // A borderless button: a wash of the text's colour, under the pointer, pressed and on, so it shows on whatever
-        // ground the button is on, as `components.md` says.
         ("button.ghost.hover.background", hex(UNDER_POINTER.of(c.text))),
         ("button.ghost.active.background", hex(PRESSED.of(c.text))),
         ("button.ghost.selected.background", hex(CHOSEN.of(c.text))),
-        // An outlined button: clear at rest, so only its edge shows, then washed as a borderless one is.
+        // An outlined button is clear at rest, so only its edge shows.
         ("button.outline.background", "#00000000".into()),
         ("button.outline.hover.background", hex(UNDER_POINTER.of(c.text))),
         ("button.outline.active.background", hex(PRESSED.of(c.text))),
         ("input.border", hex(c.control_edge)),
-        // A toggle's knob is the pane's while it's on, on the main action's light fill, and muted while it's off, so an
-        // off toggle still reads as one, as `components.md` says.
+        // A toggle's knob is muted while it's off, so an off toggle still reads as one.
         ("switch.thumb.background", hex(c.pane)),
         ("switch.thumb.unchecked.background", hex(c.text_muted)),
-        // A field's placeholder is a hint, so it takes the hints' colour, as `look.md`'s table of colours says.
+        // A placeholder is a hint, so it takes the hints' colour.
         ("input.placeholder", hex(c.text_faint)),
         ("ring", hex(c.brand)),
         ("caret", hex(c.brand)),
@@ -151,8 +141,7 @@ fn controls(c: &Colors) -> Vec<(&'static str, String)> {
     ]
 }
 
-/// The kit's colours for what happened. It has fewer meanings than the app, so its green and yellow take the roles
-/// they had the value of, `added` and `modified`.
+/// The kit has fewer meanings than the app, so its green and yellow take the roles they had the value of.
 fn meanings(c: &Colors) -> Vec<(&'static str, String)> {
     vec![
         ("danger.background", hex(c.error)),
@@ -174,8 +163,7 @@ fn meanings(c: &Colors) -> Vec<(&'static str, String)> {
     ]
 }
 
-/// `#rrggbb`, or `#rrggbbaa` for a colour that isn't opaque, as the kit reads a colour, and back to the same bytes
-/// the colour was made from, as a test checks.
+/// `#rrggbbaa` for a colour that isn't opaque, as the kit reads a colour.
 pub fn hex(color: Hsla) -> String {
     let Rgba { r, g, b, a } = color.into();
     let [r, g, b, a] = [r, g, b, a].map(byte);
@@ -191,7 +179,6 @@ fn byte(channel: f32) -> u8 {
     (channel.clamp(0., 1.) * 255.).round() as u8
 }
 
-/// A corner as the kit's theme takes it, in whole pixels, as every corner it's given is.
 #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a corner is a few whole pixels")]
 fn whole(radius: Pixels) -> usize {
     f32::from(radius) as usize

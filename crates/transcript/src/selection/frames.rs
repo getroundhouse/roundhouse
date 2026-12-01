@@ -1,14 +1,5 @@
-//! The element that holds whatever scrolls a selection's texts, such as the chat's list, a document's list of blocks
-//! or a page, and does for it in each frame what the selection needs, the same for each. Before what it holds lays
-//! the texts out, it ends a drag it wasn't drawn for, and scrolls: on under a pointer held past its top or bottom, as
-//! the keys that scroll it as a page asked, as `paging` says, for the keys that move an end, as `keys` says, a line on
-//! while a move waits for what shows, or toward what the view's `Reveal` is bringing into view, such as the end a key
-//! moved or Find's match. After, once the texts have said where they were drawn, a scroll for the keys that move an end
-//! or the `Reveal` that moved nothing ends what it was for, since it can't go further that way, a drag's far end moves
-//! to what's under the pointer, and a move by a key that waited goes on. It asks for the next frame while any of them
-//! has more to do. It hears the pointer under the texts, for a press to start a
-//! selection.
-//! Only how what it holds scrolls is each one's own, as [`Scroller`] says.
+//! Does what a selection needs in each frame, the same for whatever scrolls its texts, such as the chat's list, a
+//! document's blocks or a page. Only how it scrolls is each one's own, as [`Scroller`] says.
 
 use std::time::Instant;
 
@@ -21,37 +12,32 @@ use super::Selection;
 use crate::reveal::Scroll;
 use crate::texts::Of;
 
-/// What scrolls a selection's texts, as [`Scrolled`] has it scroll for the selection.
 pub(crate) trait Scroller: 'static {
-    /// Scrolls what it shows down by `by`, or up for less than nothing, as far as it goes, once it's laid out.
+    /// Up for less than nothing, as far as it goes, once it's laid out.
     fn scroll_down(&self, by: Pixels);
 
-    /// How far down what it shows starts. Read once it's laid out, that's after a scroll is clamped to how far it goes,
-    /// so it says whether a scroll as the frame started moved it.
+    /// Read once it's laid out, that's after a scroll is clamped, so it says whether a scroll as the frame started
+    /// moved it.
     fn scrolled(&self) -> Pixels;
 
-    /// What of `bounds`, where it shows the texts, is in view, for what the view's `Reveal` brings into view, which is
-    /// less where something lies over it, such as Find's bar over the chat.
+    /// Less than `bounds` where something lies over it, such as Find's bar over the chat.
     fn in_view(&self, bounds: Bounds<Pixels>) -> Bounds<Pixels> {
         bounds
     }
 
-    /// Goes to where what `of` says is drawn, if it didn't show in the last frame, saying whether it went. What draws
-    /// all it holds, as a page does, has nothing to go to.
+    /// Only if it didn't show in the last frame, saying whether it went. What draws all it holds, as a page does, has
+    /// nothing to go to.
     fn show(&self, of: Of) -> bool {
         let _ = of;
         false
     }
 
-    /// Goes to the start of what it shows, for the key that goes there, as far up as it has.
     fn to_start(&self);
 
-    /// Goes on to the end of what it shows, for the key that goes there, setting off `now` if it goes there over a
-    /// while.
+    /// Setting off `now` if it goes there over a while.
     fn to_end(&self, now: Instant);
 }
 
-/// What scrolls by GPUI's own handle, such as a page drawn whole.
 impl Scroller for ScrollHandle {
     fn scroll_down(&self, by: Pixels) {
         let (offset, furthest) = (self.offset(), self.max_offset().y);
@@ -71,7 +57,6 @@ impl Scroller for ScrollHandle {
     }
 }
 
-/// `held`, which draws a selection's texts and scrolls by `scroller`, with what the selection needs done each frame.
 pub(crate) struct Scrolled<S> {
     id: ElementId,
     scroller: S,
@@ -88,7 +73,6 @@ impl<S: Scroller> Scrolled<S> {
 
 impl<S: Scroller> Element for Scrolled<S> {
     type RequestLayoutState = ();
-    /// Where the selection hears the pointer.
     type PrepaintState = Hitbox;
 
     fn id(&self) -> Option<ElementId> {
@@ -154,9 +138,7 @@ impl<S: Scroller> Element for Scrolled<S> {
     }
 }
 
-/// A frame of what scrolls the texts, as it started: what it scrolled for, which a scroll that moved nothing ends, from
-/// how far it was scrolled, and whether it scrolled for a drag, which goes on in the next. What the keys that scroll it
-/// as a page asked is done once, whatever it moves.
+/// What the keys that scroll it as a page asked is done once, whatever it moves.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::selection) struct Frame {
     scrolled_for: Option<ScrolledFor>,
@@ -164,21 +146,18 @@ pub(in crate::selection) struct Frame {
     dragged: bool,
 }
 
-/// What a frame scrolled for as it started, which goes on only if that moved anything. A drag held past the edge
-/// scrolls on for as long as it's held, whatever that moves.
+/// Goes on only if that moved anything. A drag held past the edge scrolls on for as long as it's held, whatever that
+/// moves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum ScrolledFor {
-    /// What the keys left to do: a line on while a move waits for what shows.
+    /// A line on while a move waits for what shows.
     Keys,
-    /// What the view's `Reveal` is bringing into view.
     Reveal,
 }
 
 impl Selection {
-    /// Starts a frame of what scrolls the texts, `scroller`, in `bounds`, at `now`, before it lays them out: forgets
-    /// the texts drawn in the last, before this one's are, and scrolls it for a drag held past its top or bottom, if
-    /// one is, or else as the keys that scroll it as a page asked, or else for the keys that move an end, or else
-    /// toward what the view's `Reveal` is bringing into view, or to its text's row.
+    /// Before the texts are laid out. Scrolls for a drag held past the edge, or else as the paging keys asked, or else
+    /// for the keys that move an end, or else toward what the `Reveal` is bringing into view.
     pub(in crate::selection) fn frame_started(
         &self,
         bounds: Bounds<Pixels>,
@@ -214,11 +193,9 @@ impl Selection {
         Frame { scrolled_for, from, dragged: false }
     }
 
-    /// After the texts in `bounds`, which `scroller` scrolls, are laid out in the `frame` that started, and have said
-    /// where they were drawn: a scroll for the keys or the `Reveal` that moved nothing ends what it was for, a drag's
-    /// far end follows what's under the pointer, so it keeps up as they move under a pointer held still, and the keys
-    /// go on with what they left to do. Says whether to ask for the next frame, which goes on with whatever's left: a
-    /// drag held past the edge, a line the keys are to scroll, or what the `Reveal` is bringing into view.
+    /// A scroll for the keys or the `Reveal` that moved nothing ends what it was for, and a drag's far end follows
+    /// what's under the pointer, so it keeps up as the texts move under a pointer held still. Says whether to ask for
+    /// the next frame.
     pub(in crate::selection) fn texts_laid_out(
         &self,
         bounds: Bounds<Pixels>,
@@ -237,9 +214,8 @@ impl Selection {
     }
 }
 
-/// Whether the element known as `id` was drawn in the last frame, as it wasn't when another tab or workspace was shown,
-/// noting that it's drawn in this one. What hears a button come up only while it's drawn takes one it wasn't drawn
-/// for as having come up.
+/// Noting that it's drawn in this one. What hears a button come up only while it's drawn takes one it wasn't drawn for
+/// as having come up.
 pub(crate) fn drawn_last_frame(id: Option<&GlobalElementId>, window: &mut Window) -> bool {
     id.is_some_and(|id| window.with_element_state(id, |was: Option<()>, _| (was, ())).is_some())
 }

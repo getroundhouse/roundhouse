@@ -16,18 +16,12 @@ use crate::region::Region;
 use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
-/// How big a banner's icon is, beside its words.
 pub(super) const ICON: IconSize = IconSize::Regular;
 
-/// A banner of `kind`, with nothing in it yet.
 pub fn banner(kind: BannerKind) -> Banner {
     Banner { kind, clear: (px(0.), px(0.)), id: None, words: Vec::new(), answers: Vec::new() }
 }
 
-/// A strip across a pane, or the window's top, that says something about all of it, which [`banner`] makes: washed
-/// in its kind's colour, with its kind's icon, what it says, and the buttons that do something about it at its end.
-/// What's in it starts and ends as far in as what's in a bar does, and it's at least as tall as a small bar. Words that
-/// wrap make it taller, with its icon and buttons at their first line.
 #[derive(IntoElement)]
 #[must_use]
 pub struct Banner {
@@ -38,14 +32,12 @@ pub struct Banner {
     answers: Vec<Answer>,
 }
 
-/// A button at a banner's end: one that does something, or one that opens a menu of what to do.
 enum Answer {
     Press(Button),
     Menu(MenuButton),
 }
 
 impl Answer {
-    /// Out past its own room at its end.
     fn stood_out(self) -> Self {
         match self {
             Answer::Press(button) => Answer::Press(button.stands_out(&[Side::Right])),
@@ -62,40 +54,34 @@ impl Answer {
 }
 
 impl Banner {
-    /// A button that does something about what it says, at its end, after the ones before it. The last stands out
-    /// past its own room, so its words end as far in as what the banner says starts.
+    /// The last stands out past its own room, so its words end as far in as what the banner says starts.
     pub fn answer(mut self, button: Button) -> Self {
         self.answers.push(Answer::Press(button));
         self
     }
 
-    /// A button that opens a menu of what to do about what it says, at its end, after the ones before it, standing out
-    /// as [`Self::answer`]'s does.
     pub fn answer_menu(mut self, button: MenuButton) -> Self {
         self.answers.push(Answer::Menu(button));
         self
     }
 
-    /// Further in by `start` and `end`, clear of what's drawn over its ends, such as the window's buttons.
+    /// Clear of what's drawn over its ends, such as the window's buttons.
     pub fn clear(mut self, start: Pixels, end: Pixels) -> Self {
         self.clear = (start, end);
         self
     }
 
-    /// Found by a test as `region`, the part of the window it is.
     pub fn region(mut self, region: Region) -> Self {
         self.id = Some(region.id().into());
         self
     }
 
-    /// Found by a test as `id`.
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = Some(id.into());
         self
     }
 }
 
-/// `answers`, the last out past its own room, so its words end as far in as what the banner says starts.
 fn stood_out(mut answers: Vec<Answer>) -> impl Iterator<Item = AnyElement> {
     if let Some(last) = answers.pop() {
         answers.push(last.stood_out());
@@ -104,7 +90,6 @@ fn stood_out(mut answers: Vec<Answer>) -> impl Iterator<Item = AnyElement> {
 }
 
 impl ParentElement for Banner {
-    /// What it says, after its icon.
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
         self.words.extend(elements);
     }

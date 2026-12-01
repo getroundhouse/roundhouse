@@ -1,37 +1,30 @@
-//! Putting what's drawn on whole pixels of the display. GPUI rounds each edge of what it paints to a whole pixel by
-//! itself, so small shapes that fall between pixels come out different sizes, and one inside another sits off its
-//! middle. What's laid out with these has every edge on a whole pixel already, so nothing is moved.
+//! GPUI rounds each edge of what it paints to a whole pixel by itself, so small shapes that fall between pixels come
+//! out different sizes, and one inside another sits off its middle.
 
 use gpui_kit::{Pixels, px};
 
-/// Whether a whole number of pixels is odd.
 pub(crate) fn odd(pixels: f32) -> bool {
     (pixels / 2.0).rem_euclid(1.0) > 0.25
 }
 
-/// Where the middle of something `across` pixels wide goes, nearest `at`, for it to cover whole pixels: on a pixel's
-/// middle if it's an odd number of pixels across, and on the line between two if even.
+/// On a pixel's middle if it's an odd number of pixels across, and on the line between two if even.
 pub(crate) fn on_whole_pixels(at: f32, across: f32) -> f32 {
     if odd(across) { at.floor() + 0.5 } else { at.round() }
 }
 
-/// The whole number of pixels nearest `pixels` that's odd, or even, as `odd` says, and at least 1, or 2. What's
-/// centred on something else is as odd or as even as it is, so both have the same middle.
+/// At least 1, or 2. What's centred on something else is as odd or as even as it is, so both have the same middle.
 pub(crate) fn of_parity(pixels: f32, odd: bool) -> f32 {
     if odd { (((pixels - 1.0) / 2.0).round() * 2.0 + 1.0).max(1.0) } else { ((pixels / 2.0).round() * 2.0).max(2.0) }
 }
 
-/// How many of the display's pixels `length` is, to the nearest whole one, at `scale` pixels to a point.
 pub(crate) fn in_pixels(length: Pixels, scale: f32) -> f32 {
     (length / px(1.) * scale).round()
 }
 
-/// `pixels` of the display as a length, at `scale` pixels to a point.
 pub(crate) fn in_points(pixels: f32, scale: f32) -> Pixels {
     px(pixels / scale)
 }
 
-/// A whole number of pixels that `f32`'s arithmetic gave, as the integer it is.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "a length across a mark, rounded first, and far inside an i16's range"

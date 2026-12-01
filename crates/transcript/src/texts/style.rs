@@ -4,9 +4,8 @@ use gpui_kit::{HighlightStyle, StyleRefinement, Styled as _};
 
 use crate::find::Part;
 
-/// What's marked strong in Markdown is `look::STRONG`, semibold, as its headings are, where the kit's own is bold. A
-/// thought keeps the surrounding text's weight even where its Markdown asks for bold, so its progress notes stay
-/// quieter than the answer. Both have inline code and a list's items as `look` has them. This changes only how the kit draws it, never its source or parsed blocks.
+/// Strong is `look::STRONG`, semibold, where the kit's own is bold. A thought keeps the surrounding weight even where
+/// its Markdown asks for bold, so its progress notes stay quieter than the answer.
 #[derive(Clone, Copy)]
 pub(crate) enum Style {
     Markdown,
@@ -23,8 +22,6 @@ impl Style {
         context.with_style(style)
     }
 
-    /// `style`, with what's strong, its headings and their sizes, its inline code, its paragraphs and its lists as this
-    /// kind of text has them.
     fn styled(self, style: TextViewStyle) -> TextViewStyle {
         let style = style
             .with_inline_code_scale(look::INLINE_CODE)
@@ -48,8 +45,6 @@ mod tests {
 
     use super::Style;
 
-    /// The agent's bold and its headings stand a step past the app's own emphasis, as `docs/spec/look.md` says, where
-    /// the kit's bold would be heavier still.
     #[test]
     fn what_the_agent_marks_strong_and_its_headings_are_semibold() {
         let style = Style::Markdown.styled(TextViewStyle::default());

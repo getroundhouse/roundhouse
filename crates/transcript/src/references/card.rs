@@ -1,5 +1,3 @@
-//! A reference's card, which tells what it is and where it stands, and its menu, the same on every chip.
-
 use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{Anchor, AnyElement, App, ClipboardItem, IntoElement, ParentElement as _, Styled as _, div, rgb};
@@ -9,9 +7,6 @@ use protocol::model::{About, ChecksRollup, QueueState, ReferenceSaid, Review};
 use super::kept::{References, Tie};
 use crate::linked_images::Waiter;
 
-/// The design system's card over the rest: its title as its heading, with the button that opens its menu, where it
-/// stands under it, who opened it and when, then its labels, where a pull request's checks stand, the workspace it's
-/// in, and the start of what it says.
 pub(super) fn card<W: Waiter>(
     reference: &ReferenceSaid,
     state: GithubState,
@@ -83,8 +78,7 @@ pub(super) fn card<W: Waiter>(
         .into_any_element()
 }
 
-/// What it is, and the word for where it stands, which the card says in its state's colour. One in the merge queue,
-/// at `queue`, says where it is in it as the bar does.
+/// One in the merge queue, at `queue`, says where it is in it as the bar does.
 pub(super) fn said_of(state: GithubState, queue: Option<QueueState>) -> (&'static str, &'static str) {
     match state {
         GithubState::Issue(state) => (
@@ -110,7 +104,6 @@ pub(super) fn said_of(state: GithubState, queue: Option<QueueState>) -> (&'stati
     }
 }
 
-/// Who opened it and when, and how much has been said on it, such as `ada opened this 3 days ago · 6 comments`.
 fn opened(about: &About, cx: &App) -> String {
     let who = about.author.as_deref().unwrap_or("Someone");
     let mut said = format!("{who} opened this");
@@ -142,7 +135,7 @@ fn review_words(review: Review) -> Option<&'static str> {
     }
 }
 
-/// Which workspace it's in, as a line of the card. An archived one is only said, since it's brought back from Home.
+/// An archived one is only said, since it's brought back from Home.
 fn tie_line(tie: &Tie, cx: &App) -> Option<AnyElement> {
     let colors = look::colors(cx);
     let (words, name, after, branch) = match tie {
@@ -169,9 +162,6 @@ fn tie_line(tie: &Tie, cx: &App) -> Option<AnyElement> {
     )
 }
 
-/// The chip's menu, the same rows on every chip, with what doesn't apply to this one off, and Copy link first under
-/// touch, as the menu puts every row that copies. An archived workspace is named but can't be gone to, since it's
-/// brought back from Home.
 pub(super) fn menu<W: Waiter>(
     reference: &ReferenceSaid,
     tie: &Tie,

@@ -1,7 +1,3 @@
-//! What a window loads the icons of what every client shares from: the kit's own, the icons of kinds of file, and the
-//! few more that look's components, the transcript and `client-ui` draw and the kit doesn't bundle by default. An app
-//! puts its own in front, and `tools/policy` checks that every icon named is embedded where its window loads it.
-
 use std::borrow::Cow;
 
 use gpui_kit::{AssetSource, Result, SharedString};

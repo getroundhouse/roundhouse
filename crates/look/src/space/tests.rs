@@ -11,8 +11,6 @@ fn the_specs_table_has_every_step_of_space_in_order_as_the_app_has_it() {
     assert_eq!(table, stepped, "docs/spec/look.md's table of spaces, against crates/look/src/space/steps.rs");
 }
 
-/// Each step is on the 4px grid and more room than the one before it, so a step's name says how much room it is
-/// beside the others.
 #[test]
 fn every_step_is_on_the_grid_and_more_room_than_the_one_before_it() {
     for &space in Space::ALL {
@@ -23,8 +21,6 @@ fn every_step_is_on_the_grid_and_more_room_than_the_one_before_it() {
     }
 }
 
-/// A gap, a padding and a margin that take a step by its name are as much room as the step says, in pixels, rather than
-/// in rems or left to the layout.
 #[test]
 fn a_gap_a_padding_and_a_margin_are_as_much_room_as_their_step() {
     for &space in Space::ALL {

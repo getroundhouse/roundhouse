@@ -1,6 +1,3 @@
-//! A reference among a reply's words, as the design system's small chip, with its card while the pointer rests on it,
-//! and its menu on a right-click, the same on every chip.
-
 use gpui_kit::component::text::MarkdownParseContext;
 use gpui_kit::component::text::markdown_ast::Node;
 use gpui_kit::component::text::{InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode, MarkdownPlugin};
@@ -20,7 +17,6 @@ use crate::linked_images::Waiter;
 /// A chip among a paragraph's words is a small one, shorter than their line.
 const SIZE: look::ChipSize = look::ChipSize::Small;
 
-/// What the drawing of a text by `drawer` takes, as well as `extensions`, to draw what it names from `references`.
 pub(crate) fn drawing<W: Waiter>(
     extensions: MarkdownExtensions,
     references: &References<W>,
@@ -43,7 +39,7 @@ impl<W: Waiter> MarkdownPlugin for DrawsReferences<W> {
         None
     }
 
-    /// The chip, once the hub has found what it names, and otherwise the link as it was written.
+    /// Otherwise the link as it was written.
     fn render_inline(
         &self,
         node: &MarkdownNode,
@@ -61,8 +57,7 @@ impl<W: Waiter> MarkdownPlugin for DrawsReferences<W> {
     }
 }
 
-/// The design system's chip for `reference`, as `named` names it in its text, with its card while the pointer rests on
-/// it, and its menu. `None` for what this version can't draw.
+/// `None` for what this version can't draw.
 fn chip<W: Waiter>(named: &Named, reference: ReferenceSaid, references: References<W>) -> Option<gpui_kit::AnyElement> {
     let (kind, state) = kind_and_state(&reference)?;
     let title = reference.about()?.title.clone();
@@ -92,8 +87,7 @@ fn chip<W: Waiter>(named: &Named, reference: ReferenceSaid, references: Referenc
     )
 }
 
-/// The kind of chip `reference` is drawn as, and its state, or `None` for a kind or a state this version doesn't
-/// know, which is drawn as it was written.
+/// `None` for a kind or a state this version doesn't know, which is drawn as it was written.
 pub(super) fn kind_and_state(reference: &ReferenceSaid) -> Option<(ChipKind, GithubState)> {
     use protocol::model::IssueState as Issue;
     match reference {

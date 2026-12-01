@@ -4,15 +4,13 @@ use crate::colors::{Colors, Strength};
 use crate::named::named;
 
 named! {
-    /// What a badge's tone is, which its colours follow. [`crate::badge`] makes one of a kind.
+    /// What a badge's tone is, which its colours follow.
     BadgeKind {
-        /// Something that's simply so, muted on a faint wash of the text's colour, such as `Default` beside an
-        /// account.
+        /// Something that's simply so, such as `Default` beside an account.
         Plain,
-        /// Something to watch, in the warning's colour on a faint fill of it, such as a login that ends soon.
+        /// Something to watch, such as a login that ends soon.
         Warning,
-        /// Something that went wrong, in the colour of an agent that stopped short on a faint fill of it, such as how
-        /// many times in a row a request to the model failed.
+        /// Something that went wrong, such as how many times in a row a request to the model failed.
         Failure,
     }
 }
@@ -27,7 +25,6 @@ impl BadgeKind {
         }
     }
 
-    /// How the spec's table writes it: its name.
     #[cfg(any(test, feature = "testing"))]
     pub fn written(self) -> [String; 1] {
         [format!("{self:?}")]

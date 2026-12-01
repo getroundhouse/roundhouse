@@ -1,14 +1,10 @@
-//! The icon's smallest drawings, laid out on whole pixels, where the fan's own shape would blur.
-
 use gpui_kit::{point, px};
 
 use crate::fan;
 use crate::whole_pixels::{odd, on_whole_pixels};
 
-/// A fan laid out in the display's pixels, on a tile `inset` from the edge: `rows` rows of dots `dot` across, with
-/// every fan's counts, `spacing` apart along each row before they're moved onto whole pixels. The turntable is a hub
-/// `hub` across, in a ring of one pixel out to `ring`, if any. The tile's middle falls between two pixels, so the hub
-/// and the ring are an even number of pixels across, to centre on it.
+/// The tile's middle falls between two pixels, so the hub and the ring are an even number of pixels across, to centre
+/// on it.
 pub(super) struct OnPixels {
     pub(super) inset: f32,
     pub(super) rows: usize,
@@ -18,13 +14,11 @@ pub(super) struct OnPixels {
     pub(super) ring: Option<f32>,
 }
 
-/// Where a fan on whole pixels goes, in pixels from the canvas's corner: its centre, and its dots.
 pub(super) struct Layout {
     pub(super) center: (f32, f32),
     pub(super) dots: Vec<Square>,
 }
 
-/// A dot on whole pixels: its centre, how far along the fan it is from left to right, and its row.
 pub(super) struct Square {
     pub(super) at: (f32, f32),
     pub(super) along: f32,
@@ -34,9 +28,8 @@ pub(super) struct Square {
 impl Layout {
     /// The left half is placed and the right mirrors it, so rounding can't make the two sides differ.
     pub(super) fn of(fan: &OnPixels, canvas: f32) -> Self {
-        // Every row has a dot on the middle line, as in every fan, except where dots are an odd number of pixels
-        // across: they sit on pixels' middles, so to mirror across the line between the tile's two middle pixels,
-        // none can sit on it, and every row has one dot fewer, with a gap there instead.
+        // Dots an odd number of pixels across sit on pixels' middles, so to mirror across the line between the tile's
+        // two middle pixels none can sit on it, and every row has one dot fewer.
         let first = fan::first_row(fan.rows) - usize::from(odd(fan.dot));
         let around =
             |center: (f32, f32)| fan::rows_of_dots(point(px(center.0), px(center.1)), px(fan.spacing), first, fan.rows);

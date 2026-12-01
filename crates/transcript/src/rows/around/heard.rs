@@ -1,6 +1,5 @@
-//! How a reply of the agent's was heard, read out loud in conversation mode: being read now, cut off where the person
-//! talked over it or stopped it, or never read out. The device reading it says how far it's got in the chat's tail,
-//! and the hub records how each reply ended. A reply drawn from neither, such as one typed for, is drawn as written.
+//! The device reading a reply says how far it's got in the chat's tail, and the hub records how each reply ended. A
+//! reply drawn from neither, such as one typed for, is drawn as written.
 
 use std::sync::Arc;
 
@@ -13,24 +12,18 @@ use super::{NEAR, nearby};
 use crate::item_key::in_message;
 use crate::transcript::Model;
 
-/// How a reply was heard, where it's more than heard to its end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::rows) enum Heard {
-    /// Being read out, as far as this place.
     Speaking(ReplyPlace),
-    /// The person talked over it here.
     TalkedOver(ReplyPlace),
-    /// Stop or typing stopped it here.
     Stopped(ReplyPlace),
-    /// Never read out, as a reply after one the person talked over isn't.
+    /// As a reply after one the person talked over isn't.
     NotReadOut,
 }
 
 impl Heard {
-    /// How the reply `message` was heard, while the device with the conversation is `speaking` some reply, if it is,
-    /// with what the hub `recorded` of how it ended, if it has. While the device says it's reading the reply, it's
-    /// being spoken, whatever was recorded, so a device whose connection dropped for a moment and goes on reading
-    /// isn't shown as stopped.
+    /// While the device says it's reading the reply, it's being spoken, whatever was recorded, so a device whose
+    /// connection dropped for a moment isn't shown as stopped.
     pub(in crate::rows) fn of(
         message: &MessageId,
         speaking: Option<&SpokenThrough>,
@@ -47,13 +40,11 @@ impl Heard {
         }
     }
 
-    /// How the reply `message` was heard, as [`Heard::of`] says, from what the frame's `log` and `m` hold.
     pub(in crate::rows) fn in_chat(log: &SessionLog, m: &Model, message: &MessageId) -> Option<Self> {
         Self::of(message, log.tail().speaking.as_ref(), m.heard.get(message).map(Arc::as_ref))
     }
 
-    /// The byte of `text`, the text of the reply's block numbered `block`, from which it wasn't heard, and is dimmed:
-    /// none of a block before the place it got to, all of one after it, and from the place on in its own. The place
+    /// None of a block before the place it got to, all of one after it, and from the place on in its own. The place
     /// comes from another build, so it's taken no further than the text's end, and back to a character's start. `None`
     /// where all of it was heard.
     pub(in crate::rows) fn unheard_from(self, block: u32, text: &str) -> Option<usize> {
@@ -72,7 +63,6 @@ impl Heard {
         }
     }
 
-    /// What the reply's line says of it.
     pub(in crate::rows) fn words(self) -> &'static str {
         match self {
             Heard::Speaking(_) => "Speaking",
@@ -82,7 +72,6 @@ impl Heard {
         }
     }
 
-    /// The speaker the reply's line shows before what it says: sounding while it's spoken, and struck out otherwise.
     pub(in crate::rows) fn icon(self) -> IconName {
         match self {
             Heard::Speaking(_) => IconName::Volume2,
@@ -91,15 +80,12 @@ impl Heard {
     }
 }
 
-/// For an agent's own message recorded at `seq`, how the reply it's part of was heard. For a turn's end, how the reply
-/// it ended on was, which its line says. `None` for anything else.
+/// For a turn's end, how the reply it ended on was, which its line says.
 pub(super) fn read(log: &SessionLog, m: &Model, seq: Seq, body: &EventBody) -> Option<Heard> {
     let message = if matches!(body, EventBody::TurnEnded { .. }) { ended_on(log, seq)? } else { own_message(body)? };
     Heard::in_chat(log, m, message)
 }
 
-/// Where the block at `position` of `body`, which is `block`, wasn't heard, as [`Heard::unheard_from`] says, if it's
-/// text, which is all that's read out.
 pub(super) fn unheard_in(heard: Heard, body: &EventBody, position: usize, block: &ContentBlock) -> Option<usize> {
     let (EventBody::Assistant { first_index, .. }, ContentBlock::Text { text, .. }) = (body, block) else {
         return None;
@@ -107,13 +93,13 @@ pub(super) fn unheard_in(heard: Heard, body: &EventBody, position: usize, block:
     heard.unheard_from(in_message(position, *first_index)?, text)
 }
 
-/// The message of the agent's own that `body` is part of, which is what's read out, rather than a subagent's.
+/// Only the agent's own is read out, not a subagent's.
 fn own_message(body: &EventBody) -> Option<&MessageId> {
     let EventBody::Assistant { message_id, subagent: None, .. } = body else { return None };
     message_id.as_ref()
 }
 
-/// The agent's own message the turn ending at `seq` ended on: its last before it, unless the turn before ended first.
+/// Its last before it, unless the turn before ended first.
 fn ended_on(log: &SessionLog, seq: Seq) -> Option<&MessageId> {
     for event in nearby::events_before(log, seq, NEAR) {
         if matches!(event.body, EventBody::TurnEnded { .. }) {
@@ -188,7 +174,6 @@ mod tests {
         assert_eq!(Heard::Speaking(place(0, 2)).unheard_from(0, "née"), Some(1), "back to a character's start");
     }
 
-    /// The agent's message `message`, saying each of `texts` in a block of its own, the first numbered `first_index`.
     fn reply(message: &str, first_index: Option<u32>, texts: &[&str]) -> EventBody {
         let text = |text: &&str| ContentBlock::Text { text: (*text).to_string(), images: Vec::new() };
         let blocks = texts.iter().map(text).collect();
@@ -232,7 +217,6 @@ mod tests {
             ..Config::default()
         })]
 
-        /// A place from another build is taken as far into the text as it can, and never past it or into a character.
         #[test]
         fn any_place_is_somewhere_in_the_text(text in "\\PC{0,40}", through in prop_oneof![0u32..200, any::<u32>()]) {
             if let Some(from) = Heard::Stopped(place(0, through)).unheard_from(0, &text) {

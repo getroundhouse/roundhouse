@@ -25,32 +25,27 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// What the end of the chat draws: what the agent is still writing, the prompts it hasn't read yet, what the
-/// session's record says it's at.
 pub(in super::super) struct EndOfChat<'a> {
     pub(in super::super) tail: &'a Tail,
     pub(in super::super) waiting: &'a [Waiting],
     pub(in super::super) at_work: &'a AtWork,
-    /// What's open, which says how a thought still being written shows, and which lines for several background tasks
-    /// have theirs under them.
+    /// Which says how a thought still being written shows, and which lines for several background tasks have theirs
+    /// under them.
     pub(in super::super) folds: &'a Folds,
-    /// How each of the agent's replies read out loud ended, as the hub records it, which dims what of one still being
-    /// written wasn't heard.
+    /// Which dims what of one still being written wasn't heard.
     pub(in super::super) heard: &'a HashMap<MessageId, Arc<ReplyHeard>>,
-    /// What the person calls each of the hub's tool servers, which a background task's line says.
     pub(in super::super) tool_servers: &'a ToolServerNames,
 }
 
-/// A prompt the agent hasn't read yet, which is drawn after what it's still writing, as it will be once it's read.
+/// Drawn after what the agent is still writing, as it will be once it's read.
 #[expect(clippy::large_enum_variant, reason = "made for one frame's tail and drawn straight away, as a row is")]
 pub(in super::super) enum Waiting {
-    /// Recorded, with what drawing it needs.
     Recorded(SessionEvent, Around),
-    /// On its way to the hub, with the files it carries, whose images are already here.
+    /// With the files it carries, whose images are already here.
     Sending(QueuedPrompt, Vec<Carried>),
 }
 
-/// The prompts the agent hasn't read yet, oldest first: those recorded, then those on their way.
+/// Oldest first: those recorded, then those on their way.
 pub(in super::super) fn waiting(log: &SessionLog, m: &Model) -> Vec<Waiting> {
     let recorded = log
         .waiting_prompts()
@@ -61,11 +56,8 @@ pub(in super::super) fn waiting(log: &SessionLog, m: &Model) -> Vec<Waiting> {
     recorded.chain(sending).collect()
 }
 
-/// Text the agent is still writing, then the prompts it hasn't read yet, then the working line while it works, then
-/// what it's running in the background, then its wait on the pull request. A thought shows its latest line, or all of
-/// it when thinking starts open, the way it will once it's recorded. A call shows once it's recorded: until then it isn't
-/// running, and the working line says the agent is at work. A subagent's line opens the subagent tab. Nothing's found
-/// at the end of the chat, since it isn't counted, so nothing's marked there either.
+/// A call shows once it's recorded, since until then it isn't running, and the working line says the agent is at work.
+/// Nothing's found at the end of the chat, so nothing's marked there either.
 pub(in super::super) fn render_tail(end: &EndOfChat, shared: &Shared, cx: &App) -> AnyElement {
     let EndOfChat { tail, waiting, at_work, folds, heard, tool_servers } = *end;
     let (written, placed) = still_writing(tail, heard, shared, folds.thinking_open(), cx);
@@ -95,11 +87,9 @@ pub(in super::super) fn render_tail(end: &EndOfChat, shared: &Shared, cx: &App) 
         .into_any_element()
 }
 
-/// What the agent is still writing, or in the subagent tab, its subagent, block by block, and how many texts that is,
-/// each at the next place at the end of the chat. Each is known as it will be once it's recorded, and the agent's own
-/// text is dimmed where it wasn't heard, read out loud, as it will be, since the device can read a reply as it's
-/// written. The hub sends the chat's tail with only what the agent is writing, and the tab's with only what its
-/// subagent is.
+/// Each is known as it will be once it's recorded, and the agent's own text is dimmed where it wasn't heard, since the
+/// device can read a reply as it's written. The hub sends the chat's tail with only what the agent is writing, and the
+/// tab's with only what its subagent is.
 fn still_writing(
     tail: &Tail,
     heard: &HashMap<MessageId, Arc<ReplyHeard>>,
@@ -144,7 +134,7 @@ fn still_writing(
     (out, placed)
 }
 
-/// A prompt the agent hasn't read yet, at `at`, drawn as it will be once it's read, faint until then.
+/// Drawn as it will be once it's read, faint until then.
 fn waiting_prompt(prompt: &Waiting, at: TextAt, shared: &Shared, cx: &App) -> AnyElement {
     let find = FindLook::default();
     match prompt {
@@ -157,13 +147,12 @@ fn waiting_prompt(prompt: &Waiting, at: TextAt, shared: &Shared, cx: &App) -> An
     }
 }
 
-/// A line as tall as a call's, at body size, so nothing jumps when what's above it is recorded.
+/// As tall as a call's, so nothing jumps when what's above it is recorded.
 pub(super) fn tail_line(cx: &App) -> Div {
     div().flex().items_center().gap(look::Space::Small).h(SIZE.height()).text_color(look::colors(cx).text_muted)
 }
 
-/// What a thought the agent is still writing says, after the icon its line will have once it's recorded. The working
-/// line under it has the mark that says the agent is at work.
+/// The working line under it has the mark that says the agent is at work.
 fn thought(text: String, cx: &App) -> Div {
     tail_line(cx).child(still_icon(thinking::ICON, cx)).child(clipped(text))
 }
@@ -172,11 +161,8 @@ pub(super) fn clipped(text: String) -> Div {
     div().overflow_hidden().whitespace_nowrap().text_ellipsis().child(text)
 }
 
-/// The mark with its light sweeping, and how long the turn has taken so far, in the code font so the digits stay put.
-/// While the agent compacts its conversation, it says so after the time, and how much of the summary it has written
-/// when it says, since that's the only sign a compaction is getting on. While it tries a failed request again, it says
-/// that instead, since that's why nothing comes. The time and the words are on one baseline, as a call's title and its
-/// code are.
+/// In the code font so the digits stay put. While the agent compacts, it says how much of the summary it has written,
+/// since that's the only sign a compaction is getting on.
 fn working_line(started_at_ms: Option<i64>, tail: &Tail, shared: &Shared, cx: &App) -> impl IntoElement {
     let line_text = &shared.line_text;
     let so_far = started_at_ms.map(|started| {
@@ -193,7 +179,6 @@ fn working_line(started_at_ms: Option<i64>, tail: &Tail, shared: &Shared, cx: &A
         .test_support()
 }
 
-/// What the working line says the agent is doing, when it's more than working.
 fn doing(tail: &Tail) -> Option<String> {
     if let Some(retrying) = &tail.retrying {
         return Some(trying_again(retrying));
@@ -206,8 +191,7 @@ fn doing(tail: &Tail) -> Option<String> {
     })
 }
 
-/// A failed request being tried again: which try, of how many when the agent says, and the status the last failed
-/// with, when it got one.
+/// Of how many when the agent says, and the status the last failed with, when it got one.
 fn trying_again(retrying: &Retrying) -> String {
     let which = match retrying.of {
         Some(of) => format!(" · {} of {of}", retrying.attempt),

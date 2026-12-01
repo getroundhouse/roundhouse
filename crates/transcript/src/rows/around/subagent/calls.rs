@@ -7,25 +7,18 @@ use protocol::event::ContentBlock;
 use protocol::model::{Seq, Subagent as Record, SubagentStatus, ToolUseId};
 use std::sync::Arc;
 
-/// What a subagent has done so far.
 pub(in crate::rows) struct Subagent {
-    /// The call that started it.
     pub(in crate::rows) call: ToolUseId,
-    /// How many calls it's made.
     pub(in crate::rows) calls: usize,
-    /// Its work is kept apart from the chat's, in the subagent tab, so it's drawn from its record: for an agent that
-    /// records its subagents' work. Antigravity's adapter can't, since its CLI doesn't send it, so its subagents have
-    /// none kept apart for the tab to show.
+    /// Its work is in the subagent tab, drawn from its record, for an agent that records its subagents' work.
+    /// Antigravity's adapter can't, since its CLI doesn't send it, so its subagents have none kept apart.
     pub(in crate::rows) apart: bool,
-    /// Its record, once the hub has sent it.
     pub(in crate::rows) record: Option<Arc<Record>>,
-    /// From its record, while it works and its call is open: what it's done lately, as blocks, oldest first, each
-    /// with what drawing it needs.
+    /// While it works and its call is open, oldest first.
     pub(in crate::rows) lately: Vec<(ContentBlock, BlockAround)>,
 }
 
 impl Subagent {
-    /// What the subagent started by the call `id`, in the event at `seq`, has done.
     pub(in super::super) fn read(
         log: &SessionLog,
         m: &Model,
@@ -70,7 +63,7 @@ mod tests {
     use crate::transcript::Model;
 
     /// The hub names a subagent as its agent does, which needn't be its call, so its call's row finds its record by the
-    /// call the record keeps, and is measured again by that call when the record changes.
+    /// call the record keeps.
     #[test]
     fn a_call_s_row_finds_the_record_of_the_subagent_it_started_whatever_its_agent_named_it() {
         let log = log([event(Seq::new(1), subagents(&["agent"]))]);
@@ -88,8 +81,6 @@ mod tests {
         assert_eq!(unrecorded, SubagentId::from("other"), "one with no record is named by its call");
     }
 
-    /// An agent that doesn't record its subagents' work, as Antigravity's doesn't, has none apart for the tab, so its
-    /// call's row has no record or button.
     #[test]
     fn a_call_s_row_keeps_no_work_apart_for_an_agent_that_doesn_t_record_its_subagents() {
         let log = log([event(Seq::new(1), subagents(&["agent"]))]);

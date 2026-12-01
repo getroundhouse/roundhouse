@@ -1,7 +1,3 @@
-//! Reading, writing and editing a file: what the call did and to which file, with how many lines where that helps.
-//! Opened, the file's lines with their numbers, and a change as a diff. Hovering an edit shows its diff, which scrolls
-//! both ways.
-
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
@@ -62,7 +58,6 @@ pub(super) fn read(file: &ReadFile, answer: Option<&Answer>, toggle: &Toggle, cx
     line::drawn(line, answer, opened, toggle, cx)
 }
 
-/// What [`read`] shows open, for finding.
 pub(super) fn shown_read(file: &ReadFile, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     let read = Read::of(answer);
     line::shown_failure(answer, false, key, gather);
@@ -79,13 +74,11 @@ pub(super) fn shown_read(file: &ReadFile, answer: Option<&Answer>, key: &ItemKey
     });
 }
 
-/// What a read sent back that it shows.
 struct Read<'a> {
-    /// The file's lines, with their numbers.
     lines: Vec<(u32, &'a str)>,
     images: &'a [crate::attachments::Carried],
-    /// What came back that isn't the file's lines, if it isn't blank. A read with nothing to show opens to nothing, as
-    /// one of an image recorded before the hub kept a tool's images does. A failure is shown under the line.
+    /// A read with nothing to show opens to nothing, as one of an image recorded before the hub kept a tool's images
+    /// does. A failure is shown under the line.
     text: Option<&'a str>,
 }
 
@@ -112,18 +105,15 @@ pub(super) fn write(file: &WriteFile, answer: Option<&Answer>, toggle: &Toggle, 
     line::drawn(line, answer, opened, toggle, cx)
 }
 
-/// What [`write`] shows open, for finding.
 pub(super) fn shown_write(file: &WriteFile, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     shown_lines(file.path, &written(file, answer), answer, key, gather);
 }
 
-/// What a write did: changed a file that was there, or made all of a new one.
 pub(super) fn written(file: &WriteFile, answer: Option<&Answer>) -> Vec<Section> {
     answer.and_then(Answer::hunks).map_or_else(|| vec![whole(file.content)], diff::from_hunks)
 }
 
-/// The line of a write of `lines` lines to `path`. One over a file that was there is a change, counted like an edit,
-/// with what it `replaced`. Otherwise all of it is new.
+/// One over a file that was there is a change, counted like an edit, with what it `replaced`.
 pub(super) fn write_line(path: &str, lines: usize, replaced: Option<Counts>) -> Line {
     let icon = if replaced.is_some() { IconName::FilePen } else { IconName::FilePlus };
     Line::new(icon, format!("Write {}", count(lines, "line", "lines")))
@@ -138,9 +128,7 @@ pub(super) fn edit(file: &EditFile, answer: Option<&Answer>, toggle: &Toggle, cx
     line::drawn(line, answer, opened, toggle, cx)
 }
 
-/// The line of a change, `title` such as `Edit`, to the file at `path`, named by `named`, which is where it went if it
-/// moved, and how many lines `sections` added and removed. Hovering it shows the diff. A change with no lines, as a
-/// file only moved has, has neither.
+/// `named` is where it went if it moved. A change with no lines, as a file only moved has, has no counts or diff.
 pub(super) fn edit_line(title: &'static str, path: &str, named: &str, sections: &Rc<Vec<Section>>) -> Line {
     let line = Line::new(IconName::FilePen, title).copies(named.to_string());
     if sections.iter().all(Vec::is_empty) {
@@ -149,19 +137,17 @@ pub(super) fn edit_line(title: &'static str, path: &str, named: &str, sections: 
     line.part(changed(named, Some(diff::counts(sections)))).preview(preview(language(path), sections.clone()))
 }
 
-/// What [`edit`] shows open, for finding.
 pub(super) fn shown_edit(file: &EditFile, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     shown_lines(file.path, &edited(file, answer), answer, key, gather);
 }
 
-/// What an edit did, from the patch the agent sent back, or worked out from the call before it has.
+/// From the patch the agent sent back, or worked out from the call before it has.
 pub(super) fn edited(file: &EditFile, answer: Option<&Answer>) -> Vec<Section> {
     answer
         .and_then(Answer::hunks)
         .map_or_else(|| file.edits.iter().map(|(old, new)| diff::from_text(old, new)).collect(), diff::from_hunks)
 }
 
-/// A file's lines in a block, under its path.
 pub(super) fn shown_file(toggle: &Toggle, path: &str, sections: &[Section], cx: &App) -> AnyElement {
     block::frame(cx)
         .child(block::found_label(toggle, Text::Label, path, cx))
@@ -169,7 +155,6 @@ pub(super) fn shown_file(toggle: &Toggle, path: &str, sections: &[Section], cx: 
         .into_any_element()
 }
 
-/// What [`shown_file`] shows, under what went wrong, for finding.
 pub(super) fn shown_lines(
     path: &str,
     sections: &[Section],
@@ -184,12 +169,10 @@ pub(super) fn shown_lines(
     });
 }
 
-/// The file at `path`, on its chip.
 pub(super) fn chip(path: &str) -> Part {
     Part::Chip(look::chip(look::ChipKind::File, look::ChipSize::Regular, path.to_string()))
 }
 
-/// The file at `path`, on its chip, with how many lines a change to it added and removed, if it changed one.
 fn changed(path: &str, counts: Option<Counts>) -> Part {
     let file = look::chip(look::ChipKind::File, look::ChipSize::Regular, path.to_string());
     Part::Chip(match counts {
@@ -198,12 +181,10 @@ fn changed(path: &str, counts: Option<Counts>) -> Part {
     })
 }
 
-/// A new file, all of it added, numbered from the top.
 pub(super) fn whole(content: &str) -> Section {
     (1..).zip(content.lines()).map(|(number, text)| NumberedLine::new(Mark::Added, Some(number), text)).collect()
 }
 
-/// A diff of `sections`, shown while the call's line is hovered.
 fn preview(language: &str, sections: Rc<Vec<Section>>) -> Preview {
     let language: SharedString = language.to_string().into();
     Rc::new(move |_, cx: &mut App| {
@@ -212,7 +193,6 @@ fn preview(language: &str, sections: Rc<Vec<Section>>) -> Preview {
     })
 }
 
-/// An edit's diff, shown while its line or the diff itself is hovered.
 struct DiffPreview {
     language: SharedString,
     sections: Rc<Vec<Section>>,

@@ -1,10 +1,7 @@
-//! Lines of a file in a block, each with its number in the file, highlighted for the file's language, and marked
-//! when a change added or removed it, with the words that changed picked out. A line is never cut short or wrapped,
-//! so the block scrolls sideways to the end of its longest, as the file tab does.
+//! A line is never cut short or wrapped, so the block scrolls sideways to the end of its longest, as the file tab does.
 //!
-//! The diff panel draws with the kit's diff view, but that's a view of its own, which keeps its state between frames
-//! and takes a whole diff's files. A call's few lines are drawn here instead, in the transcript's row, from what the
-//! call and its result say.
+//! The kit's diff view keeps its state between frames and takes a whole diff's files, so a call's few lines are drawn
+//! here instead.
 
 use std::ops::Range;
 
@@ -26,25 +23,21 @@ use crate::scroll_area::ScrollArea;
 
 /// More than a block is for. Past this, the rest of a file is left to the diff and the editor.
 const SHOWN_LINES: usize = 300;
-/// How far apart its lines are, as code's are where it's read line by line.
 fn line_height() -> Pixels {
     look::CodeLines::File.height()
 }
 
-/// The room above and below the lines.
 const AROUND_LINES: look::Space = look::Space::XSmall;
 const NUMBERS_WIDTH: f32 = 44.0;
 const BAR_WIDTH: f32 = 3.0;
-/// Colours for parts of a line, by where they are in it.
 type Styles = Vec<(Range<usize>, HighlightStyle)>;
 
-/// How tall a block gets before it scrolls: a dozen lines and half of the next, and the room above the lines, so a
-/// dozen fit whole and anything longer shows that it scrolls.
+/// A dozen lines and half of the next, and the room above the lines, so a dozen fit whole and anything longer shows
+/// that it scrolls.
 fn max_height() -> Pixels {
     line_height() * 12.5 + AROUND_LINES.size()
 }
 
-/// The lines of `sections`, the call's `part`, in a block that scrolls, with a gap between sections.
 pub(super) fn lines(toggle: &Toggle, part: Part, language: &str, sections: &[Section], cx: &App) -> AnyElement {
     let id = part.element(toggle.key);
     let area = block::scroll_id(&id);
@@ -71,24 +64,20 @@ pub(super) fn lines(toggle: &Toggle, part: Part, language: &str, sections: &[Sec
     scrolling(toggle, &id, part).into_any_element()
 }
 
-/// What [`lines`] draws of `sections`, for finding: each line it shows, one after another.
 pub(super) fn shown_text(sections: &[Section]) -> String {
     let (shown, _) = fitted(sections, SHOWN_LINES);
     let lines = sections.iter().zip(shown).flat_map(|(section, shown)| &section[..shown]);
     lines.map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n")
 }
 
-/// What [`rows`] draws of `lines`, for finding.
 pub(super) fn rows_text(lines: &[NumberedLine]) -> String {
     lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n")
 }
 
-/// How long `lines` are, with a line break between each.
 fn joined_len(lines: &[NumberedLine]) -> usize {
     lines.iter().map(|line| line.text.len()).sum::<usize>() + lines.len().saturating_sub(1)
 }
 
-/// How many of each section's lines fit in `room` lines, in order, and how many are left out.
 fn fitted(sections: &[Section], room: usize) -> (Vec<usize>, usize) {
     let mut left = room;
     let shown = sections
@@ -103,14 +92,12 @@ fn fitted(sections: &[Section], room: usize) -> (Vec<usize>, usize) {
     (shown, total - (room - left))
 }
 
-/// A block's numbered lines, `part`, scrolling past a dozen, and sideways along a line too long for it.
 pub(super) fn scrolling(toggle: &Toggle, id: &ElementId, part: impl IntoElement) -> ScrollArea {
     block::scrolling(&toggle.shared.selection, id, part).max_height(max_height()).both_ways()
 }
 
-/// A row for each of these lines, without a block around them, with `marks`, which are where the matches are in
-/// [`rows_text`], in `area` if it's an area that scrolls. A line's text is never cut short, so the rows go in an area
-/// that holds them as wide as the longest, as [`scrolling`] and the edit's preview do.
+/// `marks` are where the matches are in [`rows_text`]. A line's text is never cut short, so the rows go in an area that
+/// holds them as wide as the longest.
 pub(super) fn rows(
     language: &str,
     lines: &[NumberedLine],
@@ -177,8 +164,8 @@ fn row(
         .into_any_element()
 }
 
-/// A line with each tab drawn as spaces, and its colours moved to match. They're worked out on the line as it is, so
-/// without moving they'd fall short of where they belong, and could cut a character in two.
+/// Colours are worked out on the line as it is, so without moving they'd fall short of where they belong, and could cut
+/// a character in two.
 fn expand_tabs(text: &str, styles: &[(Range<usize>, HighlightStyle)]) -> (String, Styles) {
     if !text.contains('\t') {
         return (text.to_string(), styles.to_vec());
@@ -188,7 +175,6 @@ fn expand_tabs(text: &str, styles: &[(Range<usize>, HighlightStyle)]) -> (String
     (text.replace('\t', TAB), styles)
 }
 
-/// The faint mark between two sections of a file that aren't next to each other, where their numbers go.
 fn gap(cx: &App) -> AnyElement {
     h_flex()
         .h(line_height())
@@ -205,7 +191,6 @@ fn gap(cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// The syntax colours that fall within `range` of the joined text, moved to start at the line.
 fn styles_within(spans: &Spans, range: &Range<usize>) -> Vec<(Range<usize>, HighlightStyle)> {
     spans
         .iter()
@@ -215,7 +200,6 @@ fn styles_within(spans: &Spans, range: &Range<usize>) -> Vec<(Range<usize>, High
         .collect()
 }
 
-/// The syntax colours, with a background added over the words that changed.
 fn with_changed(
     syntax: &[(Range<usize>, HighlightStyle)],
     changed: &[Range<usize>],

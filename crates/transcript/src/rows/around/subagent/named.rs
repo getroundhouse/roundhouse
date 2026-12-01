@@ -1,27 +1,20 @@
-//! The subagents a call to subagents at work names: the one it tells something or stops, or those it waits for. Its
-//! line says what each is for, as the subagent's record says.
-
 use crate::transcript::Model;
 use client_core::calls::{Recorded, ToolCall};
 use protocol::model::SubagentId;
 
-/// The subagents a call names, in its order.
 pub(in crate::rows) struct Names {
     pub(in crate::rows) subagents: Vec<Named>,
-    /// Their work is kept apart from the chat's, in the subagent tab, as [`super::Subagent`]'s `apart` says, so the tab
-    /// can be opened on one.
+    /// As [`super::Subagent`]'s `apart` says.
     pub(in crate::rows) apart: bool,
 }
 
 pub(in crate::rows) struct Named {
     pub(in crate::rows) id: SubagentId,
-    /// What it's for, or else its kind, as its record says, once the hub has sent it. An agent that doesn't record its
-    /// subagents has none.
+    /// Or else its kind, once the hub has sent its record. An agent that doesn't record its subagents has none.
     pub(in crate::rows) called: Option<String>,
 }
 
 impl Names {
-    /// The subagents `call` names, if it's a call to subagents at work.
     pub(in crate::rows) fn read(m: &Model, call: Recorded<'_>) -> Option<Self> {
         let ToolCall::ToSubagents(to) = ToolCall::read(call) else { return None };
         let subagents =
@@ -29,8 +22,8 @@ impl Names {
         Some(Self { subagents, apart: m.records_subagents() })
     }
 
-    /// The subagent the tab can be opened on: the one they are, where its work is kept apart for the tab to show. A
-    /// call that names several has none, since no one of them is the way in.
+    /// Where its work is kept apart for the tab to show. A call that names several has none, since no one of them is
+    /// the way in.
     pub(in crate::rows) fn opened(&self) -> Option<&Named> {
         let [named] = self.subagents.as_slice() else { return None };
         self.apart.then_some(named)
@@ -52,8 +45,6 @@ mod tests {
     use crate::fixtures::record;
     use crate::transcript::Model;
 
-    /// A call to subagents at work names each as its record does, by what it's for or else its kind, and one with no
-    /// record, as an agent that keeps none has, by nothing. Its tab opens on them only where their work is kept apart.
     #[test]
     fn a_call_to_subagents_names_each_as_its_record_does() {
         let mut m = Model::default();

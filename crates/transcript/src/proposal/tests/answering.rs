@@ -1,6 +1,3 @@
-//! What the view sends the hub, and how it hears back: an answer, again after a failure, once only, and on the
-//! connection given last, and what the cards and the chat's lines say once it's responded to.
-
 use std::time::Duration;
 
 use gpui_kit::{Entity, TestAppContext};
@@ -10,7 +7,6 @@ use super::super::ProposalView;
 use super::super::answering::Choosing;
 use super::support::{Hub, answered, answers, responded, sent_anything, until_heard, view, view_on};
 
-/// One that couldn't be sent goes again as the same request, so if the hub kept it after all, it's kept once.
 #[gpui_kit::test]
 fn an_answer_sent_again_after_a_failure_is_the_same_request(cx: &mut TestAppContext) {
     let (view, asked) = view(cx);
@@ -29,7 +25,6 @@ fn an_answer_sent_again_after_a_failure_is_the_same_request(cx: &mut TestAppCont
     assert_eq!(asked[1], asked[0], "the same answer, by the same request");
 }
 
-/// One chosen otherwise after a failure is a new request, so a hub that kept the first doesn't take the change for it.
 #[gpui_kit::test]
 fn an_answer_changed_after_a_failure_is_a_new_request(cx: &mut TestAppContext) {
     let (view, asked) = view(cx);
@@ -50,8 +45,6 @@ fn an_answer_changed_after_a_failure_is_a_new_request(cx: &mut TestAppContext) {
     assert_ne!(asked[1].client_request_id, asked[0].client_request_id);
 }
 
-/// Once it's answered, here or in another client, or responded to in a way only a newer hub knows, there's nothing to
-/// send.
 #[gpui_kit::test]
 fn nothing_is_sent_once_its_responded_to(cx: &mut TestAppContext) {
     for response in [answered(), responded(Response::Unknown)] {
@@ -68,7 +61,6 @@ fn nothing_is_sent_once_its_responded_to(cx: &mut TestAppContext) {
     }
 }
 
-/// Its lines say it was responded to, as the tab does, rather than that it waits, though nothing was chosen.
 #[test]
 fn a_response_only_a_newer_hub_knows_is_drawn_as_responded() {
     let newer = responded(Response::Unknown);
@@ -77,7 +69,6 @@ fn a_response_only_a_newer_hub_knows_is_drawn_as_responded() {
     assert_eq!((line.verb, line.title.as_deref(), line.said.as_str()), ("Answered", Some("Search"), "Responded"));
 }
 
-/// Another round is a reply, rather than an answer, which says only that the note went with it, since it always does.
 #[test]
 fn another_round_is_drawn_as_a_reply_with_a_note() {
     let round = protocol::model::Round { note: "Could the board own it?".into(), at_ms: 0 };
@@ -100,7 +91,6 @@ fn an_answer_is_unsent_while_anything_is_chosen_and_not_once_its_answered(cx: &m
     assert!(!unsent(&view, cx));
 }
 
-/// Send pressed again while the answer is on its way sends nothing more, so the hub isn't asked twice at once.
 #[gpui_kit::test]
 fn an_answer_on_its_way_isnt_sent_again(cx: &mut TestAppContext) {
     let (view, asked) = view_on(Hub::Waits, cx);
@@ -117,8 +107,6 @@ fn an_answer_on_its_way_isnt_sent_again(cx: &mut TestAppContext) {
     assert_eq!(asked.len(), 1);
 }
 
-/// Once the person's asked for another round, or responded in a way only a newer hub knows, the cards offer nothing to
-/// choose, as the bar does.
 #[gpui_kit::test]
 fn a_response_other_than_a_choice_leaves_nothing_to_choose(cx: &mut TestAppContext) {
     let (view, _hub) = view(cx);

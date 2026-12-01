@@ -1,8 +1,3 @@
-//! What the agent is waiting on the person for, asked in the composer's place: its questions, one at a time, each
-//! option a numbered row, a row to type another answer into, and under them a dot for each question and the arrow that
-//! sends. A request to use a tool is asked the same way, as one question that's allowed or denied. [`Asks`] says which
-//! it is, and each way they differ.
-
 mod asks;
 mod dictating;
 mod heading;

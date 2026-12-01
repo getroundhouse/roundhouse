@@ -1,8 +1,5 @@
-//! What's been chosen on each question, and the answers that makes. Nothing here draws, so the rules are tested alone.
-
 use protocol::capability::asking::QuestionAnswer;
 
-/// What's been chosen on one question: its options, by position, and whether what's typed in its Other row counts.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Choice {
     /// In the options' order, so the answer reads in the order the agent offered them.
@@ -25,8 +22,7 @@ impl Choice {
         }
     }
 
-    /// Follows the Other row. Text there is chosen, and with one answer allowed it replaces a chosen option. Clearing it
-    /// takes it back.
+    /// Text there is chosen, and with one answer allowed it replaces a chosen option. Clearing it takes it back.
     pub(crate) fn typed(&mut self, has_text: bool, multiple: bool) {
         if has_text && !multiple {
             self.picked.clear();
@@ -34,22 +30,21 @@ impl Choice {
         self.other = has_text;
     }
 
-    /// Takes back every option chosen, and leaves what's typed as it is.
+    /// Leaves what's typed as it is.
     pub(crate) fn take_back_options(&mut self) {
         self.picked.clear();
     }
 
-    /// Where several answers are allowed, takes back what's typed, or chooses it again if there's any.
     pub(crate) fn toggle_typed(&mut self, has_text: bool) {
         self.other = !self.other && has_text;
     }
 
-    /// What's chosen as the hub keeps it: the options, in order, and whether what's typed counts.
+    /// The options, in order, and whether what's typed counts.
     pub(crate) fn kept(&self) -> (&[usize], bool) {
         (&self.picked, self.other)
     }
 
-    /// What was chosen, as the hub kept it, leaving out an option the question doesn't have.
+    /// Leaving out an option the question doesn't have.
     pub(crate) fn from_kept(picked: impl IntoIterator<Item = usize>, other: bool, options: usize) -> Self {
         let mut picked: Vec<usize> = picked.into_iter().filter(|&option| option < options).collect();
         picked.sort_unstable();
@@ -65,7 +60,7 @@ impl Choice {
         self.other
     }
 
-    /// The answer, if anything's chosen: the options, by position, and what's typed, which has to be more than space.
+    /// What's typed has to be more than space.
     pub(crate) fn answer(&self, typed: &str) -> Option<QuestionAnswer> {
         let picked: Vec<u32> = self.picked.iter().filter_map(|&option| u32::try_from(option).ok()).collect();
         let typed = Some(typed.trim()).filter(|typed| self.other && !typed.is_empty()).map(str::to_string);
@@ -74,8 +69,7 @@ impl Choice {
     }
 }
 
-/// The first question after `from` with nothing chosen, going round to the start, or `from` itself if it's the only
-/// one. `None` once everything has an answer.
+/// Going round to the start, or `from` itself if it's the only one. `None` once everything has an answer.
 pub(crate) fn next_unanswered<T>(answered: &[Option<T>], from: usize) -> Option<usize> {
     let count = answered.len();
     (1..=count).map(|step| (from + step) % count).find(|&at| answered[at].is_none())
@@ -94,7 +88,6 @@ mod tests {
         protocol::fixtures::question("Colors?", &["Red", "Green", "Blue"], true)
     }
 
-    /// What `choice` answers, in words, as the transcript says it once it's sent.
     fn said(choice: &Choice, typed: &str) -> Option<String> {
         let answer = choice.answer(typed)?;
         Some(colors().said(&answer).collect::<Vec<_>>().join(", "))
@@ -167,8 +160,6 @@ mod tests {
     proptest! {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-        /// The next question is the first after `from`, going round, that has no answer, and there's none only once
-        /// they all have one.
         #[test]
         fn the_next_is_the_first_without_an_answer_going_round((answered, from) in some_answered()) {
             match next_unanswered(&answered, from) {

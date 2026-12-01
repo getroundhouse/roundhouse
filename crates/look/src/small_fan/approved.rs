@@ -1,26 +1,22 @@
-//! The small fan as `design/Components/Mark` draws it, which the owner marked ready: at each size it's drawn at
-//! there, in the display's pixels, and how the agent's light falls on a mark held still. A layout or a light that
-//! differs from these draws a mark the design doesn't show.
+//! A layout or a light that differs from these draws a mark the design doesn't show.
 
 use super::layout::Turntable;
 
-/// The fan in a mark's box, with its corner at the window's.
 pub(super) struct Approved {
-    /// How wide the mark is, in points, and the display's pixels to a point.
+    /// In points, and the display's pixels to a point.
     pub(super) width: f32,
     pub(super) scale: f32,
-    /// The box, in pixels.
+    /// In pixels.
     pub(super) wide: i16,
     pub(super) tall: i16,
     pub(super) dot: i16,
     pub(super) turntable: Turntable,
-    /// The fan's middle, from the box's corner.
+    /// From the box's corner.
     pub(super) middle: (f32, f32),
-    /// Each row's dots, from the middle, the inner row first.
+    /// From the middle, the inner row first.
     pub(super) rows: &'static [&'static [(i16, i16)]],
 }
 
-/// The sidebar's mark and the one beside text, on a display with two pixels to a point and with one.
 pub(super) const APPROVED: [Approved; 4] = [
     Approved {
         width: 26.,
@@ -109,20 +105,16 @@ pub(super) const APPROVED: [Approved; 4] = [
     },
 ];
 
-/// How a mark held still is lit, row by row from the inner one, each dot from the left.
+/// Row by row from the inner one, each dot from the left.
 pub(crate) struct Still {
-    /// How wide the mark is, in points, and the display's pixels to a point.
+    /// In points, and the display's pixels to a point.
     pub(crate) width: f32,
     pub(crate) scale: f32,
-    /// How strongly the agent's light shows on each dot while it works.
     pub(crate) working: &'static [&'static [f32]],
-    /// The same, with something still running in the background.
     pub(crate) background: &'static [&'static [f32]],
-    /// How many of each row's dots have filled in, while the workspace is set up.
     pub(crate) set_up: &'static [usize],
 }
 
-/// A mark of two rows, as the sidebar's is.
 pub(crate) const TWO_ROWS: Still = Still {
     width: 26.,
     scale: 2.,
@@ -134,7 +126,7 @@ pub(crate) const TWO_ROWS: Still = Still {
     set_up: &[2, 2],
 };
 
-/// A mark of one row, as the one beside text is on a display with one pixel to a point.
+/// As the one beside text is on a display with one pixel to a point.
 pub(crate) const ONE_ROW: Still = Still {
     width: 16.,
     scale: 1.,

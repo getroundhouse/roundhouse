@@ -1,29 +1,18 @@
-//! Text of different sizes or fonts along one row, on one baseline, as type is set.
-
 use gpui_kit::{App, Pixels, ScaledPixels, SharedString, Styled, TextRun, Window, font, px};
 
 use crate::typography::Type;
 
-/// Each kind of text a line can mix, placed on body text's baseline. A row centres what's in it, and a line's baseline
-/// is below the middle of its box by half of how far its font reaches above the baseline less how far below, so
-/// smaller text, or text in a font that reaches less far up, would sit higher than body text beside it. A row that
-/// lines its text up along the top, rather than centring it, puts it on the baseline the same way, since each line's
-/// box then starts at the same place.
-///
-/// Every line is spaced as body text is where nothing sets its lines, so each line's box is as tall as the others, and
-/// body text that had that spacing stays where it was.
+/// Each kind of text a line can mix, placed on body text's baseline, since a row centres what's in it, so smaller text,
+/// or a font that reaches less far up, would sit higher than body text beside it. Every line is spaced as body text is,
+/// so each line's box is as tall as the others.
 #[derive(Clone, Debug)]
 pub struct LineText {
-    /// Body text, as [`Type::Body`] sets it.
     pub body: Placed,
-    /// Details, as [`Type::Detail`] sets them.
     pub detail: Placed,
-    /// Code, as [`Type::Code`] sets it.
     pub code: Placed,
 }
 
 impl LineText {
-    /// Worked out from the window once for each frame, and handed to everything on it that mixes text.
     pub fn new(window: &Window, cx: &App) -> Self {
         let rem = window.rem_size();
         let body_size = Type::Body.size(rem);
@@ -35,7 +24,6 @@ impl LineText {
     }
 }
 
-/// Text placed on a baseline: its font, its size, its line, and how far it moves to sit there.
 #[derive(Clone, Debug)]
 pub struct Placed {
     family: SharedString,
@@ -45,14 +33,12 @@ pub struct Placed {
 }
 
 impl Placed {
-    /// `element` in this text, on its baseline. Its weight is left to it, since a family's weights reach as far above
-    /// and below the baseline as each other.
+    /// Its weight is left to it, since a family's weights reach as far above and below the baseline as each other.
     pub fn set<E: Styled>(&self, element: E) -> E {
         element.font_family(self.family.clone()).text_size(self.size).line_height(self.line_height).top(self.shift)
     }
 }
 
-/// Body text's line, which the rest is placed against.
 #[derive(Clone, Copy)]
 struct Placing {
     line_height: Pixels,
@@ -61,9 +47,8 @@ struct Placing {
 
 impl Placing {
     fn place(self, family: SharedString, size: Pixels, window: &Window) -> Placed {
-        // GPUI rounds the move to whole device pixels, and then each glyph's baseline to the nearest one, so the two
-        // roundings could leave the baselines a pixel apart. The move is worked out instead from the pixel each
-        // baseline lands on, down from the top of its line's box, which GPUI also puts on a whole pixel.
+        // GPUI rounds the move to whole device pixels, and then each glyph's baseline, so the two roundings could leave
+        // the baselines a pixel apart. So the move comes from the pixel each baseline lands on.
         let scale = window.scale_factor();
         let lands = |below_middle: Pixels| nearest_pixel((self.line_height / 2. + below_middle).scale(scale));
         let shift = lands(self.below_middle) - lands(below_middle(&family, size, window));
@@ -71,9 +56,8 @@ impl Placing {
     }
 }
 
-/// How far a line's baseline is below the middle of its box: half of what's left of the line once its ascent and
-/// descent are taken out goes above them. They're read from a line laid out in the font, as the text system lays out
-/// the line it draws, rather than from the font's own figures, which a platform's text system can add to.
+/// Read from a line laid out in the font, as the text system lays out the line it draws, rather than from the font's
+/// own figures, which a platform's text system can add to.
 pub(crate) fn below_middle(family: &SharedString, size: Pixels, window: &Window) -> Pixels {
     const SAMPLE: &str = "Hg";
     let run = TextRun { len: SAMPLE.len(), font: font(family.clone()), ..TextRun::default() };
@@ -81,7 +65,7 @@ pub(crate) fn below_middle(family: &SharedString, size: Pixels, window: &Window)
     (line.ascent - line.descent) / 2.
 }
 
-/// The nearest whole device pixel, and the one above at a tie, as GPUI places a glyph.
+/// The one above at a tie, as GPUI places a glyph.
 pub(crate) fn nearest_pixel(at: ScaledPixels) -> ScaledPixels {
     ScaledPixels((at.0 - 0.5).ceil())
 }

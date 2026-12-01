@@ -1,8 +1,4 @@
-//! What a turn the agent started by itself took in: a line for each of its background tasks it heard had ended, before
-//! what it did about them, so the chat says why the agent picked up with nobody asking. Each says what the task was
-//! for, how it ended and when, after the icon its call has, but for a wait's, which has a pull request's, since its
-//! call's plug says nothing of what it waited on. A subagent's has the button its call's line has, which opens its work
-//! in the subagent tab.
+//! A wait's line has a pull request's icon, since its call's plug says nothing of what it waited on.
 
 use client_core::calls::UNDESCRIBED;
 use client_core::tasks::Says;
@@ -20,9 +16,7 @@ use crate::find::Marks;
 use crate::item_key::ItemKey;
 use crate::task_lines::TaskGroup;
 
-/// The lines for `tasks`, which the turn the agent started by itself at `event` took in, one under another as calls'
-/// lines are, each at the time the turn started, since that's when the agent heard. A task of an MCP server's tool names
-/// the server as `around` says the person does.
+/// Each at the time the turn started, since that's when the agent heard.
 pub(super) fn lines(
     event: &SessionEvent,
     tasks: &[EndedTask],
@@ -51,8 +45,6 @@ pub(super) fn lines(
     row().pb(look::Space::Small).children(lines).into_any_element()
 }
 
-/// The line for `ended`, which says what the task was for, then how it ended, and `at`, when the agent heard, and what
-/// it says to a screen reader.
 pub(super) fn line(ended: &EndedTask, names: &ToolServerNames, at: Option<&str>) -> (Line, String) {
     let (icon, says, how) = words(ended, names);
     let note = at.map_or_else(|| how.to_string(), |at| format!("{how} \u{b7} {at}"));
@@ -67,9 +59,8 @@ pub(super) fn line(ended: &EndedTask, names: &ToolServerNames, at: Option<&str>)
     (line.part(Part::Note(note.into())), label)
 }
 
-/// A task's icon, what it says the task was, and how it ended. A wait says which pull requests it waited on, and why it
-/// ended, from the hub's record of it, since the agent's word for what a wait is for is its tool's name, and for how it
-/// ended, only that its tool answered.
+/// A wait's come from the hub's record of it, since the agent's word for what a wait is for is its tool's name, and for
+/// how it ended, only that its tool answered.
 fn words(ended: &EndedTask, names: &ToolServerNames) -> (IconName, Says, &'static str) {
     let (task, how) = (&ended.task, how_it_ended(ended.outcome));
     let (icon, group) = match task.kind {

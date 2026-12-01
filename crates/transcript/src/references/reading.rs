@@ -1,6 +1,3 @@
-//! A text's references as the kit parses it: each link to an issue or a pull request on github.com, whatever its
-//! words, made a node, which the kit keeps that link, so a click opens it, and draws as the link while it's looked up.
-
 use std::collections::HashSet;
 
 use gpui_kit::base::text::editor_host::{BlockNode, InlineNode, Paragraph};
@@ -11,35 +8,30 @@ use protocol::model::{IssueNumber, ReferenceAsk};
 
 use super::addresses::addressed;
 
-/// The name the kit knows a reference's node by.
 pub(super) const REFERENCE: &str = "reference";
 
-/// What identifies a reference within a text so only its first mention shows its title: repository in lower case, since
-/// GitHub's names ignore case, and issue or pull request number.
+/// Repository in lower case, since GitHub's names ignore case.
 pub(crate) type Seen = (String, IssueNumber);
 
-/// Whether `node` is a link to an issue or a pull request, whose text is the link's words.
 pub(crate) fn named(node: &InlineNode) -> bool {
     node.as_custom().is_some_and(|custom| custom.name() == REFERENCE)
 }
 
-/// One place a text links to an issue or a pull request.
 #[derive(Clone, Debug)]
 pub(super) struct Named {
     pub(super) ask: ReferenceAsk,
-    /// Whether it's the first time its text links to it, which shows its title.
+    /// Which shows its title.
     pub(super) first: bool,
-    /// Where the link starts in the whole text, so repeat mentions in incrementally parsed blocks never share an ID.
+    /// In the whole text, so repeat mentions in incrementally parsed blocks never share an ID.
     pub(super) at: usize,
 }
 
-/// What the parse of a text takes, as well as `extensions`, from byte `from` of the text on, with `seen` already
-/// linked in the blocks before `from`.
+/// With `seen` already linked in the blocks before `from`.
 pub(crate) fn reading(extensions: MarkdownExtensions, from: usize, seen: HashSet<Seen>) -> MarkdownExtensions {
     extensions.plugin(ReadsReferences { from, named: Mutex::new(seen) })
 }
 
-/// The references already linked in `blocks`, so a parse of what follows them knows which mentions are not first.
+/// So a parse of what follows them knows which mentions are not first.
 pub(crate) fn seen_in(blocks: &[BlockNode]) -> HashSet<Seen> {
     let mut seen = HashSet::new();
     collect_blocks(blocks, &mut seen);
@@ -90,7 +82,7 @@ fn seen_key(ask: &ReferenceAsk) -> Seen {
 
 struct ReadsReferences {
     from: usize,
-    /// What the text has linked to so far, as the kit reads it from its start.
+    /// As the kit reads it from its start.
     named: Mutex<HashSet<Seen>>,
 }
 
@@ -112,7 +104,6 @@ impl MarkdownPlugin for ReadsReferences {
     }
 }
 
-/// For tests: where a reference node starts, what it names, and whether it is first.
 #[cfg(test)]
 pub(crate) fn parsed_at(node: &InlineNode) -> Option<(String, bool, usize)> {
     let custom = node.as_custom().filter(|custom| custom.name() == REFERENCE)?;
@@ -128,7 +119,6 @@ mod tests {
 
     use super::*;
 
-    /// Each reference `source` links to: its words, what it's in and its number, and whether it's the first time.
     fn named_in(source: &str) -> Vec<(String, String, bool)> {
         let blocks = parse_markdown(source, Arc::new(reading(MarkdownExtensions::default(), 0, HashSet::new())))
             .expect("parsed");

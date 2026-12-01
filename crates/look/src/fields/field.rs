@@ -9,9 +9,6 @@ use gpui_kit::{
 use super::FieldKind;
 use crate::{ControlSize, Corner, EDGE, IconSizing as _, Shaped as _, Space, Strength, Typeset as _, colors};
 
-/// A field to type a line of text in, which `input` holds, of `kind` and `size`, found by `id`. It's as tall as its
-/// size and leaves its size's room at each end, so it's as tall as the buttons beside it, and what's typed in it is
-/// its size's kind of text. A press anywhere on it, such as on its icon, puts the cursor in it.
 pub fn field(id: impl Into<ElementId>, input: &Entity<InputState>, kind: FieldKind, size: ControlSize) -> Field {
     Field {
         id: id.into(),
@@ -26,7 +23,6 @@ pub fn field(id: impl Into<ElementId>, input: &Entity<InputState>, kind: FieldKi
     }
 }
 
-/// A field to type in, which [`field`] makes.
 #[derive(IntoElement)]
 pub struct Field {
     id: ElementId,
@@ -41,36 +37,32 @@ pub struct Field {
 }
 
 impl Field {
-    /// An icon before what's typed, in the muted text's colour, such as a search's magnifying glass, as big as a
-    /// square's icon of its size.
     #[must_use]
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
         self
     }
 
-    /// Something at its end, after what's typed, such as the key that finds a setting.
     #[must_use]
     pub fn after(mut self, after: impl IntoElement) -> Self {
         self.after = Some(after.into_any_element());
         self
     }
 
-    /// What an assistive app calls it, where nothing beside it says what it's for.
+    /// Where nothing beside it says what it's for.
     #[must_use]
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
 
-    /// Greyed out while `off`, so nothing can be typed in it, such as while what was typed is being used.
     #[must_use]
     pub fn off(mut self, off: bool) -> Self {
         self.off = off;
         self
     }
 
-    /// Grows to take the room its row leaves, beside what else is in the row, rather than filling the width it's in.
+    /// Rather than filling the width it's in.
     #[must_use]
     pub fn grows(mut self) -> Self {
         self.grows = true;

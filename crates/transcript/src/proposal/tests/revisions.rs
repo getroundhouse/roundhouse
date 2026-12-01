@@ -1,6 +1,3 @@
-//! Revisions the agent writes while the person reads or answers the one before: when one takes the page or waits, and
-//! what's chosen that goes on to it, as `held` says.
-
 use std::sync::Arc;
 
 use gpui_kit::TestAppContext;
@@ -10,8 +7,7 @@ use super::super::ProposalView;
 use super::super::held::carried;
 use super::support::{Hub, answered, answers, sent_anything, until_heard, view, view_on};
 
-/// The fixture's proposal once the agent has revised it, with these options for its question, each under the letter
-/// given. The fixture's own are A, On the hub, and B, In each client.
+/// The fixture's own are A, On the hub, and B, In each client.
 fn revised(options: &[(&str, &str)]) -> Arc<Proposal> {
     let first = protocol::fixtures::proposal("p");
     let mut current = ProposalRevision { number: RevisionNumber(2), ..first.current.clone() };
@@ -25,13 +21,10 @@ fn revised(options: &[(&str, &str)]) -> Arc<Proposal> {
     Arc::new(Proposal { current, ..first })
 }
 
-/// The revision with the fixture's own options.
 fn revised_as_it_was() -> Arc<Proposal> {
     revised(&[("On the hub", "A"), ("In each client", "B")])
 }
 
-/// A revision the agent writes while the person may be reading the one shown, or has chosen something in it, doesn't
-/// take the page, and nothing is sent to the one it replaced, which the hub would refuse.
 #[gpui_kit::test]
 fn a_revision_is_held_back_while_the_tab_is_in_sight_or_holds_something_unsent(cx: &mut TestAppContext) {
     for in_sight in [true, false] {
@@ -54,8 +47,6 @@ fn a_revision_is_held_back_while_the_tab_is_in_sight_or_holds_something_unsent(c
     }
 }
 
-/// Behind another tab with nothing unsent, nobody is reading it, and once the one shown is responded to, there's
-/// nothing to keep, so the newest shows at once, with nothing chosen.
 #[gpui_kit::test]
 fn a_revision_takes_the_page_at_once_when_nothing_would_be_lost(cx: &mut TestAppContext) {
     for responded_to in [false, true] {
@@ -76,7 +67,6 @@ fn a_revision_takes_the_page_at_once_when_nothing_would_be_lost(cx: &mut TestApp
     }
 }
 
-/// Showing the newest takes what was chosen along, by its letter, so it's sent as an answer to that revision.
 #[gpui_kit::test]
 fn showing_the_newest_keeps_what_was_chosen_under_its_letter(cx: &mut TestAppContext) {
     let (view, asked) = view(cx);
@@ -95,8 +85,6 @@ fn showing_the_newest_keeps_what_was_chosen_under_its_letter(cx: &mut TestAppCon
     assert_eq!(view.read_with(cx, |view, _| view.held_back()), None);
 }
 
-/// A choice goes on only to the question at the same place with the same header, and only to the option under the
-/// same letter, so one the agent dropped, or another question's, isn't answered for the person.
 #[test]
 fn what_was_chosen_goes_on_only_to_the_same_question_and_letter() {
     let first = protocol::fixtures::proposal("p").current.proposed;
@@ -117,8 +105,6 @@ fn what_was_chosen_goes_on_only_to_the_same_question_and_letter() {
     assert_eq!(carried(&[], &first, &first), [None], "nothing was chosen");
 }
 
-/// An answer the hub kept just before the agent revised was to the revision shown, so the newest shows with nothing
-/// chosen, rather than with what was already sent.
 #[gpui_kit::test]
 fn an_answer_kept_before_the_agent_revised_isnt_carried_on(cx: &mut TestAppContext) {
     let (view, asked) = view_on(Hub::Keeps, cx);

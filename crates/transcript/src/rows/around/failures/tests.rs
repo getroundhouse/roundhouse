@@ -8,7 +8,6 @@ use super::{Failures, SHOWN_TRIES, Started, Tries, redrawn_with};
 use crate::fixtures::{calls, event, failed_request, log, prompt, turn_ended};
 use crate::folds::{Fold, Folds};
 
-/// A turn the agent started by itself as the command `what` finished.
 fn picked_up(what: &str) -> EventBody {
     let task = AgentTask { description: Some(what.into()), ..AgentTask::new(what, TaskKind::Command) };
     EventBody::OwnTurn(OwnTurn::TaskEnded {
@@ -16,7 +15,6 @@ fn picked_up(what: &str) -> EventBody {
     })
 }
 
-/// The agent's own failed request, saying it repeats the one at `previous`, `times` in a row, as the hub does.
 fn again(previous: u64, times: u32) -> EventBody {
     let mut failed = failed_request(None);
     let EventBody::RequestFailed { again, .. } = &mut failed else { unreachable!() };
@@ -24,27 +22,23 @@ fn again(previous: u64, times: u32) -> EventBody {
     failed
 }
 
-/// A turn that ended as a success with nothing said, as the CLI ends one it started by itself while limited.
+/// As the CLI ends a turn it started by itself while limited.
 fn came_to_nothing() -> EventBody {
     protocol::fixtures::turn_ended(TurnOutcome::Success)
 }
 
-/// The events, from `seq` 1, each a second after the one before.
 fn log_of(events: Vec<EventBody>) -> SessionLog {
     log(events.into_iter().zip(1..).map(|(body, seq)| SessionEvent { ts_ms: at(seq), ..event(Seq::new(seq), body) }))
 }
 
-/// When the event at `seq` came, in [`log_of`].
 fn at(seq: u64) -> i64 {
     i64::try_from(seq).unwrap() * 1_000
 }
 
-/// What the agent hears of its tasks, which starts no try.
 fn tasks() -> EventBody {
     EventBody::AgentTasks { tasks: Vec::new(), stopped: Vec::new() }
 }
 
-/// How each event of `log` is drawn: `Card` with how many tries it says, `Later` when a later card says it, and `-`.
 fn drawn(log: &SessionLog, folds: &Folds) -> Vec<String> {
     let seqs = 1..=u64::try_from(log.row_count()).unwrap();
     let events = seqs.filter_map(|seq| nearby::event_at(log, Seq::new(seq)));
@@ -102,8 +96,6 @@ fn failures_in_a_row_are_one_card_hosted_by_the_newest() {
     assert!(tries.says_each());
 }
 
-/// What isn't part of a row is drawn as it is: a turn the agent started by itself that did something, and one that came
-/// to nothing with no failure after it.
 #[test]
 fn what_did_something_or_isnt_between_two_failures_is_drawn_as_it_is() {
     let log = log_of(vec![
@@ -126,8 +118,7 @@ fn what_did_something_or_isnt_between_two_failures_is_drawn_as_it_is() {
     assert!(!tries.says_each(), "the work it was partway through is just above");
 }
 
-/// A turn the agent started by itself that was refused before it did anything has its line in the card, even once,
-/// while one failure after a prompt has none, since the prompt is just above.
+/// While one failure after a prompt has none, since the prompt is just above.
 #[test]
 fn a_turn_refused_before_it_did_anything_has_its_line_in_the_card() {
     let refused = log_of(vec![picked_up("build"), failed_request(None), turn_ended()]);
@@ -138,7 +129,6 @@ fn a_turn_refused_before_it_did_anything_has_its_line_in_the_card() {
     assert!(!card(&after_a_prompt, 2, &Folds::default()).says_each());
 }
 
-/// A subagent's failure is in its tab, so it's no part of a row, and draws as it is.
 #[test]
 fn a_subagents_failure_is_no_part_of_a_card() {
     let log = log_of(vec![prompt("Build it"), failed_request(None), failed_request(Some("toolu-1")), again(2, 2)]);
@@ -146,7 +136,6 @@ fn a_subagents_failure_is_no_part_of_a_card() {
     assert_eq!(drawn(&log, &Folds::default()), ["-", "Later", "-", "Card(2, 2)"]);
 }
 
-/// A prompt refused, then a turn the agent started by itself for each of `times - 1` tasks, each refused the same way.
 fn refused(times: u32) -> SessionLog {
     let mut events = vec![prompt("Build it"), failed_request(None), turn_ended()];
     for times in 2..=times {
@@ -156,13 +145,11 @@ fn refused(times: u32) -> SessionLog {
     log_of(events)
 }
 
-/// The seq of the newest failure in a log from [`refused`].
 fn newest(log: &SessionLog) -> u64 {
     u64::try_from(log.row_count()).unwrap() - 1
 }
 
-/// Past the newest few, the earlier tries fold, and open in place, and stay open as another try joins, since the fold
-/// is the oldest failure's.
+/// They stay open as another try joins, since the fold is the oldest failure's.
 #[test]
 fn the_earlier_tries_fold_past_the_newest_few() {
     let six = refused(6);
@@ -182,7 +169,6 @@ fn the_earlier_tries_fold_past_the_newest_few() {
     assert_eq!(joined.shown().len(), 7, "still open");
 }
 
-/// The count is the hub's, however much of the row is loaded, and the card says the tries that are.
 #[test]
 fn the_count_is_the_hubs_and_the_lines_are_what_is_loaded() {
     let log = log([
@@ -202,7 +188,7 @@ fn the_count_is_the_hubs_and_the_lines_are_what_is_loaded() {
     assert_eq!(tries.earlier(), 0, "nothing loaded to fold");
 }
 
-/// A try whose start isn't loaded, or isn't near enough, has no line, rather than a guess at what started it.
+/// Rather than a guess at what started it.
 #[test]
 fn a_try_whose_start_isnt_loaded_has_no_line() {
     let unloaded = log([event(Seq::new(1), prompt("Build it")), event(Seq::new(3), failed_request(None))]);
@@ -218,8 +204,6 @@ fn a_try_whose_start_isnt_loaded_has_no_line() {
     assert!(far_tries.each.is_empty());
 }
 
-/// A try after the turn before ended, with nothing in its own turn to say why, started by itself, when its turn's first
-/// event came.
 #[test]
 fn a_try_after_a_turns_end_was_picked_up_by_itself_as_its_turn_started() {
     let log = log_of(vec![prompt("Build it"), failed_request(None), turn_ended(), tasks(), again(2, 2)]);
@@ -260,7 +244,6 @@ fn a_card_follows_only_what_goes_back_and_is_near() {
     assert_eq!((drawn_far[1].as_str(), drawn_far[73].as_str()), ("Card(1, 1)", "Card(2, 1)"));
 }
 
-/// A failure arriving draws again the rows before it, as far back as its card reads, and only those.
 #[test]
 fn a_failure_redraws_the_rows_before_it() {
     let mut events: Vec<EventBody> = (0..100).map(|_| picked_up("build")).collect();

@@ -1,6 +1,5 @@
-//! Making an image: what it was asked for, and opened, all of what it was asked for, then the image it made. What it
-//! was asked for is what came back with the image, as the model rewrote it, or else what the call asked, since Codex
-//! says it only once the image is made.
+//! What it was asked for is what came back with the image, as the model rewrote it, or else what the call asked, since
+//! Codex says it only once the image is made.
 
 use client_core::calls::first_line;
 use gpui_kit::assets::IconName;
@@ -49,7 +48,6 @@ pub(super) fn draw(made: &GenerateImage, answer: Option<&Answer>, toggle: &Toggl
     line::drawn(line, answer, opened, toggle, cx)
 }
 
-/// What [`draw`] shows open, for finding.
 pub(super) fn shown(made: &GenerateImage, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     line::shown_failure(answer, false, key, gather);
     if let Some(asked) = asked(made, answer) {
@@ -57,7 +55,6 @@ pub(super) fn shown(made: &GenerateImage, answer: Option<&Answer>, key: &ItemKey
     }
 }
 
-/// What it was asked to make, if anything says: what came back with the image, or else the call.
 fn asked<'a>(made: &'a GenerateImage, answer: Option<&'a Answer>) -> Option<&'a str> {
     let returned = answer.and_then(|answer| {
         let CallOutput::Image { prompt, .. } = &*answer.output else { return None };

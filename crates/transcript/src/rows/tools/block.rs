@@ -1,6 +1,3 @@
-//! What a call opens to: a block under its line, holding code, output, or both, which scrolls once it's taller than
-//! a few lines. Each text in it draws the matches of what's being found.
-
 use std::borrow::Cow;
 
 use gpui_kit::component::v_flex;
@@ -23,15 +20,15 @@ use crate::texts::Plain;
 
 /// Above this, output goes through [`LogBlock`], which can hold anything but has no text selection yet.
 const LOG_BLOCK_ABOVE: usize = 16 * 1024;
-/// How tall a block's output gets before it scrolls: about a dozen lines.
+/// About a dozen lines.
 pub(super) const MAX_HEIGHT: f32 = 236.0;
-/// The space between the lines of what a command printed, so a line that wraps reads as one: about a fifth of a line.
+/// So a line that wraps reads as one: about a fifth of a line.
 const LINE_GAP: look::Space = look::Space::XSmall;
-/// Up to how many lines a command's output is drawn a line at a time, with space between. Each line is a text of its
-/// own, which costs about 3 µs on every frame its row is on screen, so a longer log is drawn as one text, without it.
+/// Each line is a text of its own, which costs about 3 µs on every frame its row is on screen, so a longer log is drawn
+/// as one text.
 const SPACED_UP_TO: usize = 200;
 
-/// The block itself, on the column's left edge with the call's icon, as everything in the transcript is.
+/// On the column's left edge with the call's icon, as everything in the transcript is.
 pub(in crate::rows) fn frame(cx: &App) -> Div {
     let colors = look::colors(cx);
     div()
@@ -46,19 +43,17 @@ pub(in crate::rows) fn frame(cx: &App) -> Div {
         .overflow_hidden()
 }
 
-/// A line between the parts of a block, such as a command and its output.
 pub(in crate::rows) fn separator() -> look::Line {
     look::line()
 }
 
-/// A faint name for the part of a block below it, such as "Input": a word, so a detail rather than code.
+/// A word, so a detail rather than code.
 pub(in crate::rows) fn label(text: impl Into<SharedString>, cx: &App) -> Div {
     let text: SharedString = text.into();
     faint(cx).typeset(look::Type::Detail).child(text)
 }
 
-/// A faint name for the part of a block below it that's the agent's own, such as a file's path, which can be found: in
-/// the code font, since it's what you'd copy or type.
+/// In the code font, since it's what you'd copy or type.
 pub(super) fn found_label(toggle: &Toggle, part: Part, text: &str, cx: &App) -> Div {
     faint(cx).typeset_code(cx).child(marked(text.to_string().into(), &toggle.marks(part, text), &[], None))
 }
@@ -67,13 +62,12 @@ fn faint(cx: &App) -> Div {
     div().px(look::Space::Medium).pt(look::Space::Small).text_color(look::colors(cx).text_faint)
 }
 
-/// What [`output`] and [`lines`] draw of `text`: a short output without the blank lines at its end, and a long one
-/// with every line cut short where [`LogBlock`] cuts it.
+/// A short output without the blank lines at its end, and a long one with every line cut short where [`LogBlock`] cuts
+/// it.
 pub(in crate::rows) fn output_text(text: &str) -> Cow<'_, str> {
     if text.len() > LOG_BLOCK_ABOVE { log_block::shown(text) } else { Cow::Borrowed(text.trim_end()) }
 }
 
-/// Text a tool sent back, the call's `part`, selectable, scrolling past a dozen lines or so.
 pub(in crate::rows) fn output(toggle: &Toggle, part: Part, text: &str, color: Hsla, cx: &App) -> AnyElement {
     let id = part.element(toggle.key);
     let area = scroll_id(&id);
@@ -91,9 +85,8 @@ pub(in crate::rows) fn output(toggle: &Toggle, part: Part, text: &str, color: Hs
     scrolling(drags, &id, selectable).into_any_element()
 }
 
-/// What a command printed, the call's `part`, in the foreground colour, with a little space between its lines, so one
-/// too long for the block reads as one where it wraps. Each line is laid out with any blank lines after it, so a blank
-/// line takes no more room than it did. Past [`SPACED_UP_TO`] lines, it's drawn as any output is.
+/// With a little space between its lines, so one too long for the block reads as one where it wraps. Past
+/// [`SPACED_UP_TO`] lines, it's drawn as any output is.
 pub(super) fn lines(toggle: &Toggle, part: Part, text: &str, cx: &App) -> AnyElement {
     let color = look::colors(cx).text;
     let Some(runs) = spaced(text) else { return output(toggle, part, text, color, cx) };
@@ -115,9 +108,8 @@ pub(super) fn lines(toggle: &Toggle, part: Part, text: &str, cx: &App) -> AnyEle
     scrolling(&toggle.shared.selection, &id, selectable).into_any_element()
 }
 
-/// Plain text, the call's `part`, drawn in the part `id` of its block, which scrolls it: what `drawn` lays out of
-/// `said`, in `pieces`. All of what `drawn` takes up is selectable, such as the space a block gives what came back, so
-/// a press beside a line, or above the first, is on it.
+/// All of what `drawn` takes up is selectable, such as the space a block gives what came back, so a press beside a
+/// line, or above the first, is on it.
 pub(super) fn selectable(
     toggle: &Toggle,
     part: Part,
@@ -130,7 +122,6 @@ pub(super) fn selectable(
     toggle.shared.texts.draw_plain(&toggle.shared.selection, Plain { at, element, area, drawn, said, pieces })
 }
 
-/// Text that came back, `body`, in `color` and the code font, in the space a block gives it.
 fn printed(id: &ElementId, body: AnyElement, color: Hsla, cx: &App) -> AnyElement {
     div()
         .id(id.clone())
@@ -144,8 +135,7 @@ fn printed(id: &ElementId, body: AnyElement, color: Hsla, cx: &App) -> AnyElemen
         .into_any_element()
 }
 
-/// The text's lines, as [`runs`] gives them, if there are few enough to draw one at a time. A text too long for that
-/// is turned away before it's read line by line, since this is asked on every frame its call is open.
+/// A text too long is turned away before it's read line by line, since this is asked on every frame its call is open.
 fn spaced(text: &str) -> Option<Vec<&str>> {
     if text.len() > LOG_BLOCK_ABOVE {
         return None;
@@ -154,8 +144,8 @@ fn spaced(text: &str) -> Option<Vec<&str>> {
     (runs.len() <= SPACED_UP_TO).then_some(runs)
 }
 
-/// The text's lines, each with the blank lines that follow it, and the first with any before it, so only a text
-/// that's all blank has a run with nothing in it.
+/// Each with the blank lines that follow it, and the first with any before it, so only a text that's all blank has a
+/// run with nothing in it.
 fn runs(text: &str) -> Vec<&str> {
     let (mut runs, mut start, mut at) = (Vec::new(), 0, 0);
     for line in text.split_inclusive('\n') {
@@ -170,7 +160,6 @@ fn runs(text: &str) -> Vec<&str> {
     runs
 }
 
-/// Images a tool sent back, each whole, one under another.
 pub(in crate::rows) fn images(images: &[Carried], cx: &App) -> AnyElement {
     v_flex()
         .px(look::Space::Medium)
@@ -180,8 +169,7 @@ pub(in crate::rows) fn images(images: &[Carried], cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// Code in a block, the call's `part`, highlighted as `language`, after `prompt` in faint text. Its matches are found
-/// in the code, not the prompt.
+/// Its matches are found in the code, not the prompt.
 pub(super) fn code(toggle: &Toggle, part: Part, language: &str, prompt: &str, text: &str, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let id = part.element(toggle.key);
@@ -207,13 +195,10 @@ pub(super) fn code(toggle: &Toggle, part: Part, language: &str, prompt: &str, te
     scrolling(&toggle.shared.selection, &id, part).into_any_element()
 }
 
-/// What [`code`] draws of `text`, after its prompt.
 pub(in crate::rows) fn code_text(text: &str) -> &str {
     text.trim_end()
 }
 
-/// Prose in a block, the call's `part`, such as what the advisor said or what a model made of a page, as Markdown,
-/// scrolling past a dozen lines or so, with its matches.
 pub(super) fn prose(toggle: &Toggle, part: Part, text: &str) -> AnyElement {
     let id = part.element(toggle.key);
     let view = written(toggle, part, text, Some(scroll_id(&id)), crate::texts::Draws::default());
@@ -227,16 +212,12 @@ pub(super) fn prose(toggle: &Toggle, part: Part, text: &str) -> AnyElement {
     scrolling(&toggle.shared.selection, &id, shown).into_any_element()
 }
 
-/// A part of a block, such as its output, which keeps its own ID, in an area that scrolls it once it's taller than a
-/// dozen lines or so, scrolls to what `drags` has brought into view in it, such as the match being shown, and scrolls
-/// on under a drag of `drags` that started in a text in it, held past its top or bottom. The area's ID comes from the
-/// part's, so each block keeps its own place, and a text in it says it's in it by [`scroll_id`]. At either end of the
-/// part, and over a part that fits, the wheel scrolls the transcript instead.
+/// The area's ID comes from the part's, so each block keeps its own place. At either end of the part, and over a part
+/// that fits, the wheel scrolls the transcript instead.
 pub(in crate::rows) fn scrolling(drags: &Selection, id: &ElementId, part: impl IntoElement) -> ScrollArea {
     ScrollArea::new(scroll_id(id), px(MAX_HEIGHT), part, drags)
 }
 
-/// The ID of the area that scrolls the part `id`.
 pub(in crate::rows) fn scroll_id(id: &ElementId) -> ElementId {
     ElementId::from((id.clone(), "scroll"))
 }
@@ -256,8 +237,6 @@ mod tests {
     proptest! {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-        /// Output drawn from its runs, a line apart, is the output again, and a run with nothing in it is only ever a
-        /// text that's all blank.
         #[test]
         fn output_drawn_from_its_runs_is_the_output_again(text in "[a \t\r\n]{0,40}") {
             let drawn = runs(&text);

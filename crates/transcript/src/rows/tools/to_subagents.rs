@@ -1,6 +1,4 @@
-//! A call to subagents at work: a message to one, a wait for some, or stopping one. Its line names each by what it's
-//! for, as the subagent's record says, and has the Open button a subagent's call has where it names one whose work
-//! the subagent tab shows. Opened, a message shows what it said, as what the subagent was asked, then what came back.
+//! Opened, a message shows what it said, as what the subagent was asked, then what came back.
 
 use client_core::calls::agent::UNTITLED;
 use client_core::calls::{ToSubagents, count, first_line};
@@ -57,19 +55,16 @@ pub(super) fn draw(
     line::drawn(line, answer, opened, toggle, cx)
 }
 
-/// What a call's line says of what it does, and to which subagents.
 #[derive(Debug, PartialEq)]
 struct Said<'a> {
     title: &'static str,
-    /// What each subagent it names is for, or else its kind, as its record says, in its order.
+    /// As its record says, in its order.
     called: Vec<&'a str>,
-    /// How many more it names that no record says anything of, such as `and 1 other`.
+    /// Such as `and 1 other`.
     others: Option<String>,
 }
 
-/// What the line of `to` says, where `called` is what each subagent it names is for, as those with records say: what
-/// it does to them, then each of those, then how many others, or where no record says, only what it does, such as
-/// `Wait for subagents`.
+/// Where no record says, only what it does, such as `Wait for subagents`.
 fn said<'a>(to: &ToSubagents, called: Vec<&'a str>) -> Said<'a> {
     if called.is_empty() {
         return Said { title: to.title(), called, others: None };
@@ -79,7 +74,6 @@ fn said<'a>(to: &ToSubagents, called: Vec<&'a str>) -> Said<'a> {
     Said { title: to.verb(), called, others }
 }
 
-/// What [`draw`] shows open, for finding: what a message said, and what came back.
 pub(super) fn shown(to: &ToSubagents, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     gather.inside(key, Fold::Output, |gather| {
         if let Some(message) = message(to) {
@@ -91,18 +85,15 @@ pub(super) fn shown(to: &ToSubagents, answer: Option<&Answer>, key: &ItemKey, ga
     });
 }
 
-/// What a message said, which the subagent takes as what it's asked.
 fn message<'a>(to: &ToSubagents<'a>) -> Option<&'a str> {
     if let ToSubagents::Message { message, .. } = to { Some(message) } else { None }
 }
 
-/// What came back, if it says anything: a failure that says nothing of what went wrong shows no more than its line.
+/// A failure that says nothing of what went wrong shows no more than its line.
 fn output(answer: Option<&Answer>) -> Option<&str> {
     answer.and_then(Answer::text_beside_images).filter(|text| !text.trim().is_empty())
 }
 
-/// The button that opens the subagent tab on the subagent the call names, where there's one, as [`Names::opened`]
-/// says.
 fn open_button(names: Option<&Names>, toggle: &Toggle) -> Option<AnyElement> {
     let subagent = names?.opened()?;
     let id = toggle.key.element("open-subagent");
@@ -117,8 +108,6 @@ mod tests {
 
     use super::{Said, said};
 
-    /// A call's line names each subagent a record says what it's for, after what it does to them, and says how many
-    /// others it names. Where no record says, as for an agent that keeps none, the line says only what it does.
     #[test]
     fn a_call_s_line_names_the_subagents_its_records_say_what_they_re_for() {
         let ids: Vec<SubagentId> = ["thread-1", "thread-2", "conv-7"].map(Into::into).to_vec();

@@ -1,14 +1,12 @@
-//! One leaf of a Markdown text: what it shows, as the kit lays it out, where anything drawn inline that isn't text is
-//! one [`ATOM`], and what each of those says, which find looks in, and a copy has, in its place. So a reference drawn
-//! as a chip is found and copied as the words of the link it was, such as `#1021`. An image says the [`ATOM`] itself, which
-//! no needle holds, so a match doesn't run across it, and which a copy leaves out.
+//! Anything drawn inline that isn't text is one [`ATOM`] in what a leaf shows, which says what it stands for to find
+//! and a copy, so a chip is found and copied as its link's words. An image's says the [`ATOM`] itself, which no needle
+//! holds, and which a copy leaves out.
 
 use std::borrow::Cow;
 use std::ops::Range;
 
 use super::markdown::ATOM;
 
-/// What one leaf shows, and what each [`ATOM`] in it says, in order.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Leaf {
     shows: String,
@@ -17,26 +15,23 @@ pub(crate) struct Leaf {
 }
 
 impl Leaf {
-    /// A leaf that shows `shows`, where each [`ATOM`] says what `atoms` has for it, in order, and itself past their
-    /// end.
+    /// An [`ATOM`] past the end of `atoms` says itself.
     pub(crate) fn new(shows: String, atoms: impl IntoIterator<Item = Box<str>>) -> Self {
         let mut atoms = atoms.into_iter();
         let atoms = shows.matches(ATOM).map(|atom| atoms.next().unwrap_or_else(|| Box::from(atom))).collect();
         Self { shows, atoms }
     }
 
-    /// A leaf of only text, such as a code block's, where an [`ATOM`] is one its text has, which says itself.
+    /// An [`ATOM`] in it is one its text has, which says itself.
     pub(crate) fn text(shows: String) -> Self {
         let atoms = shows.matches(ATOM).map(Box::from).collect();
         Self { shows, atoms }
     }
 
-    /// What it shows, as a selection's bytes and find's marks are in it.
     pub(crate) fn shows(&self) -> &str {
         &self.shows
     }
 
-    /// What `range` of what it shows says, if it's in it.
     pub(crate) fn says(&self, range: Range<usize>) -> Option<Cow<'_, str>> {
         let shown = self.shows.get(range.clone())?;
         if !shown.contains(ATOM) {
@@ -53,18 +48,16 @@ impl Leaf {
         Some(Cow::Owned(says))
     }
 
-    /// All it says.
     pub(crate) fn said(&self) -> Cow<'_, str> {
         self.says(0..self.shows.len()).unwrap_or_default()
     }
 
-    /// Where `find` finds what it looks for in all it says, as the ranges of what it shows that [`Leaf::shown`] has.
+    /// As the ranges of what it shows that [`Leaf::shown`] has.
     pub(crate) fn found(&self, find: impl FnOnce(&str) -> Vec<Range<usize>>) -> Vec<Range<usize>> {
         find(&self.said()).into_iter().map(|range| self.shown(range)).collect()
     }
 
-    /// Where `range` of what it says, as [`Leaf::said`] has it, is in what it shows. One that starts or ends inside
-    /// what an [`ATOM`] says takes in all of it.
+    /// A range that starts or ends inside what an [`ATOM`] says takes in all of it.
     pub(crate) fn shown(&self, range: Range<usize>) -> Range<usize> {
         if self.atoms.is_empty() {
             return range;
@@ -72,7 +65,7 @@ impl Leaf {
         self.shown_at(range.start, false)..self.shown_at(range.end, true)
     }
 
-    /// Where `said`, a byte of what it says, is in what it shows, as the start of a range, or its end if `end`.
+    /// As the start of a range, or its end if `end`.
     fn shown_at(&self, said: usize, end: bool) -> usize {
         let (mut shown_from, mut said_from) = (0, 0);
         for ((shown_at, _), atom) in self.shows.match_indices(ATOM).zip(&self.atoms) {

@@ -1,5 +1,3 @@
-//! Where a transcript is scrolled to, and what's known of its rows' heights, between one frame and the next.
-
 #[cfg(test)]
 use super::layout::{Anchor, Start};
 #[cfg(test)]

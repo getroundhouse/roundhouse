@@ -1,13 +1,9 @@
-//! Texts laid out by GPUI for the selection's tests, to find places in and paint what's selected of.
-
 use gpui_kit::{
     IntoElement as _, ParentElement as _, Styled as _, StyledText, TextLayout, VisualTestContext, div, point, px, size,
 };
 
 use super::Pieces;
 
-/// Lays out each of `texts` as a text of its own, one under another, `gap` apart, in a window 200 wide, and gives
-/// their layouts.
 pub(super) fn laid_out(window: &mut VisualTestContext, texts: &[&'static str], gap: f32) -> Vec<TextLayout> {
     let shown: Vec<StyledText> = texts.iter().map(|text| StyledText::new(*text)).collect();
     let layouts = shown.iter().map(|text| text.layout().clone()).collect();
@@ -16,8 +12,6 @@ pub(super) fn laid_out(window: &mut VisualTestContext, texts: &[&'static str], g
     layouts
 }
 
-/// Lays out `texts` as [`laid_out`] does, as the pieces of one text, a line break apart, and gives the pieces and the
-/// layout of each.
 pub(super) fn in_pieces(window: &mut VisualTestContext, texts: &[&'static str], gap: f32) -> (Pieces, Vec<TextLayout>) {
     let layouts = laid_out(window, texts, gap);
     let mut each = layouts.iter().cloned();
@@ -25,8 +19,7 @@ pub(super) fn in_pieces(window: &mut VisualTestContext, texts: &[&'static str], 
     (pieces, layouts)
 }
 
-/// Lays out each row of `cells` side by side, the first of each 60 wide and the second 140, one row under another, in
-/// a window 200 wide, as a table's cells are, and gives each cell's text with its layout.
+/// The first of each row 60 wide and the second 140, as a table's cells are.
 pub(super) fn side_by_side(
     window: &mut VisualTestContext,
     cells: &[[&'static str; 2]],
@@ -43,9 +36,6 @@ pub(super) fn side_by_side(
     layouts
 }
 
-/// Lays out each of `first` and `second` as texts of their own, one under another, 4 apart in `first` and 12 in
-/// `second`, which starts `second_top` down from the top of a window 200 wide, whatever's above, and gives their
-/// layouts, as an area's text and one below it are laid out in a chat.
 pub(super) fn one_above_another(
     window: &mut VisualTestContext,
     first: &[&'static str],

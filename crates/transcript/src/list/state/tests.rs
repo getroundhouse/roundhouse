@@ -104,8 +104,6 @@ fn a_row_sent_to_the_bottom_is_kept_there_frame_after_frame() {
     assert_eq!(lay_from(&state), Start::AtBottom { row: 40 }, "and after, as the rows above it load");
 }
 
-/// The list is read from a row kept at the bottom first, even in a session too short to scroll, which is at its end
-/// too, then from its end, and once someone has scrolled away from that, from the last row in sight.
 #[test]
 fn it_is_read_from_a_row_kept_at_the_bottom_then_its_end_then_the_last_row_in_sight() {
     let mut short = session(4, 50.);
@@ -125,7 +123,6 @@ fn it_is_read_from_a_row_kept_at_the_bottom_then_its_end_then_the_last_row_in_si
     }
 }
 
-/// Something that moves the list, and what it is.
 type Move = (&'static str, fn(&mut State));
 
 #[test]
@@ -242,9 +239,6 @@ fn a_rows_height_is_known_once_its_measured_until_it_changes_or_the_list_does() 
     assert_eq!(state.heights.height_of(3), px(60.), "though it counts as what it was until it's measured again");
 }
 
-/// The last row is the end of the chat, and what it drew goes to the row of the record that takes its place, which
-/// isn't as tall as what the end drew. A chat that has just learned how far it goes has its first row take the end's
-/// place, and that's kept as a guess for as long as the row isn't loaded.
 #[test]
 fn a_row_that_takes_the_last_ones_place_counts_as_a_guess_until_its_measured() {
     let mut state = session(3, 50.);
@@ -278,8 +272,8 @@ fn a_row_that_showed_nothing_shows_nothing_at_another_width() {
     assert_eq!(state.kept(1), None);
 }
 
-/// An event of a call shows nothing while its call's row is loaded to draw it, and is drawn where it is once that
-/// page is let go. Kept as showing nothing, it would never be drawn again.
+/// Kept as showing nothing, an event of a call drawn in its call's row would never be drawn again once that page is let
+/// go.
 #[test]
 fn a_page_that_loads_or_is_let_go_puts_every_height_out_of_date() {
     // As the transcript gives them: the pages of history loaded, and the streaming tail's row after them as a run of
@@ -366,8 +360,6 @@ fn a_row_that_changes_or_a_new_width_puts_heights_out_of_date_but_keeps_them_as_
     assert_eq!(state.out_of_date_near_the_top(10).len(), 6);
 }
 
-/// Home goes up to the first row that's loaded: the first of the run the top is in, or of the last run above it,
-/// rather than past rows that aren't loaded to a run further up.
 #[test]
 fn the_first_row_loaded_is_the_start_of_the_run_the_top_is_in_or_the_last_above_it() {
     let mut state = session(100, 50.);

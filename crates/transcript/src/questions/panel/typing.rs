@@ -1,5 +1,3 @@
-//! The row under the options for typing another answer, which is chosen while there's any text in it.
-
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
@@ -90,9 +88,8 @@ impl QuestionPanel {
         }
     }
 
-    /// Enter in the typing row goes on, as it does anywhere in the panel. With nothing typed there, where [`Asks`]
-    /// says an option chosen before mustn't be sent from the row, it leaves the row instead, as Escape does, and the
-    /// panel ignores keys for a moment.
+    /// With nothing typed there, where [`Asks`] says an option chosen before mustn't be sent from the row, it leaves
+    /// the row instead, as Escape does.
     ///
     /// [`Asks`]: super::Asks
     pub(super) fn enter_in_the_typing_row(&mut self, q: usize, window: &mut Window, cx: &mut Context<Self>) {

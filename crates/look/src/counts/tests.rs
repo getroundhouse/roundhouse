@@ -19,7 +19,6 @@ fn the_specs_table_has_every_kind_of_lines_in_order() {
     assert_eq!(table, kinds, "docs/spec/components.md's table of kinds of lines, against crates/look/src/counts");
 }
 
-/// A minus sign, not a hyphen, and nothing for what's none, whatever the kind.
 #[test]
 fn lines_changed_leave_out_what_is_none() {
     for kind in LinesKind::ALL.iter().copied() {
@@ -30,7 +29,6 @@ fn lines_changed_leave_out_what_is_none() {
     }
 }
 
-/// Whole, with a comma between each three figures from a thousand, whatever the kind, as `1,212` files.
 #[test]
 fn a_count_is_written_whole() {
     for kind in CountKind::ALL.iter().copied() {
@@ -40,7 +38,6 @@ fn a_count_is_written_whole() {
     }
 }
 
-/// Whole, as a count is, unless they're asked to be shortened, as a workspace's are, which stay as they were.
 #[test]
 fn lines_changed_are_written_whole_unless_shortened() {
     for kind in LinesKind::ALL.iter().copied() {

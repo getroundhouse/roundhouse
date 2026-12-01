@@ -1,6 +1,3 @@
-//! A hover card, timed the same as every other in the app and its transcript, which something opened from it can hold
-//! open.
-
 mod card;
 #[cfg(test)]
 mod focus_tests;

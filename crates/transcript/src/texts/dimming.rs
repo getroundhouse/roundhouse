@@ -1,11 +1,8 @@
-//! Dimming a text from one of its bytes on, as what of a reply read out loud wasn't heard is. The kit draws each range
-//! of a leaf it's given in the colour given with it, over what colour its marks and links have, so the dimmed part is
-//! drawn in the same layout as the rest, and a row doesn't change height as the part moves.
+//! The kit draws each range of a leaf it's given in the colour given with it, so a row doesn't change height as the
+//! dimmed part moves.
 //!
-//! The byte is in the text as written, Markdown and all, and a leaf's bytes are in what it shows, without Markdown's
-//! marks, which the kit doesn't say how to match up. So the text before the byte is parsed as the whole text is: it
-//! ends in the leaf the byte's in, as far into it as the byte. A mark that part leaves open, such as `**` whose end is
-//! after the byte, shows there as it's written, and isn't in the whole text's leaf, so it's passed over.
+//! The byte is in the text as written, and a leaf's bytes are in what it shows, which the kit doesn't match up. So the
+//! text before the byte is parsed as the whole text is, and ends in the leaf the byte's in, as far into it as the byte.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -14,8 +11,6 @@ use super::cache::TextKey;
 use super::parse::{Leaf, Parsed, parse_shown};
 use crate::images_apart::images_apart;
 
-/// Where a text is dimmed from: the leaf its byte is drawn in, and how far into what that leaf shows, with every leaf
-/// after it dimmed whole.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Dimmed {
     leaf: usize,
@@ -23,7 +18,6 @@ pub(super) struct Dimmed {
 }
 
 impl Dimmed {
-    /// The range of what each leaf of `leaves` shows that's dimmed, by the leaf's key, for those with any.
     pub(super) fn ranges(self, leaves: &[Leaf]) -> impl Iterator<Item = (u64, Range<usize>)> {
         let shown = leaves.iter().enumerate().skip(self.leaf).map(move |(leaf, shows)| {
             let len = shows.shows().len();
@@ -34,8 +28,7 @@ impl Dimmed {
     }
 }
 
-/// What the text before the byte a text is dimmed from was parsed as, by the text, so it's parsed once for each place,
-/// rather than on every frame the text is drawn: how many leaves it has, and what its last shows.
+/// By the text, so it's parsed once for each place, rather than on every frame.
 #[derive(Default)]
 pub(super) struct Dims(HashMap<TextKey, Before>);
 
@@ -46,8 +39,7 @@ struct Before {
 }
 
 impl Dims {
-    /// Where the text known as `known`, which says `text` and was parsed as `parsed`, is dimmed from, from its byte
-    /// `from`, which is taken back to a character's start within it.
+    /// `from` is taken back to a character's start.
     pub(super) fn at(&mut self, known: &TextKey, text: &str, from: usize, parsed: &Parsed) -> Dimmed {
         let before = &text[..text.floor_char_boundary(from)];
         if self.0.get(known).is_none_or(|held| held.text != before) {
@@ -68,14 +60,12 @@ impl Dims {
         Dimmed { leaf, from }
     }
 
-    /// Lets go of what's held for each text `keep` doesn't keep.
     pub(super) fn keep(&mut self, keep: impl Fn(&TextKey) -> bool) {
         self.0.retain(|known, _| keep(known));
     }
 }
 
-/// How far into `whole` the start of it that `part` shows reaches: each character of `part` in turn, where it's the
-/// next of `whole`, and passed over where it isn't, as a mark left open is.
+/// A character of `part` that isn't the next of `whole` is passed over, as a mark left open is.
 fn matched(part: &str, whole: &str) -> usize {
     let mut rest = whole.char_indices().peekable();
     let mut reached = 0;
@@ -89,7 +79,6 @@ fn matched(part: &str, whole: &str) -> usize {
     reached
 }
 
-/// How many bytes of spaces `text` starts with.
 fn spaces_at(text: &str) -> usize {
     text.len() - text.trim_start().len()
 }
@@ -101,7 +90,6 @@ mod tests {
     use super::super::parse::{Taken, parse};
     use super::*;
 
-    /// What of each leaf of `text` is dimmed from its byte `from` on, by the leaf's key.
     fn dimmed(text: &str, from: usize) -> Vec<(u64, String)> {
         let parsed = parse(text.to_string(), Taken::NONE);
         let known = TextKey(ElementId::Name("reply".into()));

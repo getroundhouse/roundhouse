@@ -1,6 +1,4 @@
-//! A subagent at work in the background: the robot its call's line has, with a white light sweeping across it as the
-//! agent's light sweeps its fan, since a subagent is the agent's own work. So its line reads as the call it came from,
-//! and says plainly that it's at work.
+//! The light sweeps the robot as the agent's light sweeps its fan, since a subagent is the agent's own work.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::{
@@ -13,19 +11,17 @@ use crate::fan::as_f32;
 use crate::icon_sizes::IconSize;
 use crate::mark::{BACKGROUND_S, LIGHT, STILL_S, light_on, phase};
 
-/// How big the robot is: a call's icon on its line in the chat, since it's the icon a subagent's call has.
+/// A call's icon, since it's the icon a subagent's call has.
 const ROBOT: IconSize = IconSize::Large;
-/// How many strips across the robot the light is laid on in, each lit by how near the light is, so it fades at its
-/// edges rather than cutting off. At the robot's size, each is a pixel wide.
+/// Each lit by how near the light is, so it fades at its edges. At the robot's size, each is a pixel wide.
 const STRIPS: usize = 16;
 
-/// The robot, as wide as a task's ring, so what follows it lines up with the other lines'.
+/// As wide as a task's ring, so what follows it lines up with the other lines'.
 pub fn robot_at_work(cx: &App) -> impl IntoElement {
     let t = clock::moving(cx).then(|| clock::elapsed(cx));
     let drawn = canvas(
         |_, _, _| {},
         move |bounds, (), window, cx| {
-            // Drawn again on the display's next frame, for as long as it's on screen and moving.
             if paint_at(t, bounds, window, cx) {
                 window.request_animation_frame();
             }
@@ -34,14 +30,12 @@ pub fn robot_at_work(cx: &App) -> impl IntoElement {
     crate::task_ring::sized(drawn)
 }
 
-/// The robot at work, painted within `bounds`, as [`robot_at_work`] draws it. Returns whether it moves, so what paints
-/// it asks for the next frame.
+/// Returns whether it moves, so the caller asks for the next frame.
 pub(crate) fn paint_robot(bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> bool {
     paint_at(clock::moving(cx).then(|| clock::elapsed(cx)), bounds, window, cx)
 }
 
-/// Paints the robot, in the middle of `bounds`, with the light where it is at `t` seconds, `None` while it holds
-/// still, and returns whether it moves.
+/// `t` is `None` while it holds still. Returns whether it moves.
 fn paint_at(t: Option<f64>, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> bool {
     let colors = colors(cx);
     let inset = (bounds.size.width - ROBOT.size()) * 0.5;
@@ -52,20 +46,17 @@ fn paint_at(t: Option<f64>, bounds: Bounds<Pixels>, window: &mut Window, cx: &Ap
     t.is_some()
 }
 
-/// Where the light is across the robot at `t` seconds, from its left edge at 0 to its right at 1. It starts and ends
-/// a little beyond each, so it comes on and goes off gradually, and it's over the robot's face in pictures.
+/// From its left edge at 0 to its right at 1, starting and ending a little beyond each, so it comes on and goes off
+/// gradually.
 fn sweep(t: f64) -> f32 {
     let from_still = (phase(t, BACKGROUND_S) - phase(STILL_S, BACKGROUND_S) + 0.5).rem_euclid(1.0);
     from_still * 1.5 - 0.25
 }
 
-/// How much of the light is on each strip across the robot, from 0 to 1, when it's at `sweep`, as a dot along the fan
-/// has it.
 fn strips(sweep: f32) -> impl Iterator<Item = f32> {
     (0..STRIPS).map(move |strip| light_on((as_f32(strip) + 0.5) / as_f32(STRIPS), 0, sweep, 0.0))
 }
 
-/// The robot again, in the light, over the one beneath it, each strip as lit as [`strips`] says.
 #[expect(
     clippy::disallowed_methods,
     reason = "the robot's own drawing, each strip as lit as the light passing over it"
@@ -94,7 +85,6 @@ mod tests {
     use super::{STRIPS, strips, sweep};
     use crate::mark::{BACKGROUND_S, STILL_S};
 
-    /// The strip the light is brightest on at `t` seconds, if it's on the robot.
     fn brightest(t: f64) -> Option<usize> {
         let lit: Vec<f32> = strips(sweep(t)).collect();
         let (strip, glow) = lit.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1))?;

@@ -1,10 +1,7 @@
-//! The line a change of approval mode leaves in the log.
-
 use protocol::capability::approvals::ApprovalMode;
 
-/// What a change to `mode` says. Every agent has full access unless it's planning, so going to full access is leaving
-/// plan mode, unless the agent was in a mode of its own, such as one a chat chose before then. `before` is the mode it
-/// changed from, when the log says.
+/// Every agent has full access unless it's planning, so going to full access is leaving plan mode, unless the agent was
+/// in a mode of its own.
 pub(super) fn mode_change(before: Option<ApprovalMode>, mode: ApprovalMode) -> &'static str {
     let of_its_own = before.is_some_and(|before| !before.plan && !before.is_full_access());
     if mode.plan {

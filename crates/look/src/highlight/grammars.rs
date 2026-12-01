@@ -1,19 +1,14 @@
-//! The grammars `look` adds to the kit's, for languages it has none for.
+//! The kit gives a node the first highlight pattern that captures it, where editors such as Neovim give it the last, so
+//! a query copied into `queries/` says what was changed for that.
 //!
-//! Each comes from a crate on crates.io, with the highlight query the crate ships, which the kit reads as Tree-sitter's
-//! own highlighter does, giving a node the first pattern that captures it. For a crate that ships none, the query is a
-//! copy of another project's, in this crate's `queries/`, which says where it came from and what was changed for the
-//! kit to read it as its authors meant, since editors such as Neovim give a node the last pattern instead.
-//!
-//! A grammar's tables go into every app that shows code, the phone's too, from tens of kilobytes to megabytes each, so
-//! a language is added for how often people have it, weighed against what it adds.
+//! A grammar's tables go into every app that shows code, from tens of kilobytes to megabytes each, so a language is
+//! added for how often people have it.
 
 use gpui_kit::component::highlighter::LanguageConfig;
 use tree_sitter_language::LanguageFn;
 
-/// A language's grammar, and the query that colours what it parses.
 pub(super) struct Grammar {
-    /// The name the language is registered by, which `ALIASES` in `languages` adds its other names to.
+    /// `ALIASES` in `languages` adds its other names to this.
     pub(super) name: &'static str,
     language: LanguageFn,
     highlights: &'static str,
@@ -83,7 +78,6 @@ mod tests {
     use super::*;
     use crate::Colors;
 
-    /// A piece of code, and the colour some of its words should be in, by the name of their role in `look::Colors`.
     struct Sample {
         language: &'static str,
         code: &'static str,

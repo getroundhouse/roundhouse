@@ -1,6 +1,3 @@
-//! The question's options, one numbered row each, and the row under them for typing another answer, each a list's row
-//! that wraps. A chosen row is washed as a list's chosen row is, and where several can be chosen, it has a check.
-
 use gpui_kit::component::input::{Escape, Input, Textarea};
 use gpui_kit::component::{Icon, IconName, Sizable as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -16,10 +13,8 @@ use super::QuestionPanel;
 /// About seven options with a line of description each. A longer list scrolls, so the transcript keeps its room.
 const OPTIONS_MOST_HEIGHT: f32 = 360.;
 
-/// A row's size: its room, and the least it's as tall as.
 const ROW_SIZE: look::RowSize = look::RowSize::Regular;
 
-/// The colours a row is drawn in.
 #[derive(Clone, Copy)]
 struct Colors {
     foreground: Hsla,
@@ -54,21 +49,19 @@ pub(super) fn list(
         .into_any_element()
 }
 
-/// How far apart a row's lines are, over the size of its text, at body size: 20px at a desk. Its number and check are
-/// centred on its first.
+/// Over the size of its text: 20px at a desk. Its number and check are centred on its first.
 const LINES: f32 = 1.43;
 
-/// How far apart a description's lines are, over the size of its text, a detail: 16px at a desk.
+/// Over the size of its text: 16px at a desk.
 const DESCRIPTION_LINES: f32 = 1.33;
 
 /// How far the typing row's text sits in from its edge, at its smallest size.
 const TYPING_INSET: f32 = 4.;
 
-/// The typing row's checkbox, with a small check inside it. A chosen option's check is centred in a place as wide, so
-/// the two are in line down the rows' ends.
+/// The typing row's checkbox. A chosen option's check is centred in a place as wide, so the two are in line down the
+/// rows' ends.
 const CHECKBOX: f32 = 16.;
 
-/// A row's number, which is also its key, as a small detail.
 fn number(n: usize, muted: Hsla) -> impl IntoElement {
     div()
         .flex_none()
@@ -85,19 +78,16 @@ fn row(id: impl Into<ElementId>, chosen: bool) -> look::ListRow {
     look::list_row(id, ROW_SIZE).wraps().chosen(chosen)
 }
 
-/// What a row says, beside its number, on lines as tall as its number's.
 fn words() -> gpui_kit::Div {
     v_flex().flex_1().min_w_0().line_height(line())
 }
 
-/// How tall a row's line is, which its number and check are as tall as.
 fn line() -> Pixels {
     look::Type::Body.lines(LINES)
 }
 
 fn check(muted: Hsla) -> impl IntoElement {
     let check = Icon::new(IconName::Check).sized(look::IconSize::Regular).text_color(muted);
-    // As wide as the checkbox of the row to type in, so the two are in line down the rows' ends.
     div().flex_none().w(px(CHECKBOX)).h(line()).flex().items_center().justify_center().child(check)
 }
 
@@ -109,7 +99,6 @@ fn option_row(
     colors: Colors,
     cx: &mut Context<QuestionPanel>,
 ) -> AnyElement {
-    // What the option means, as a small detail under it.
     let description = option.description.clone().map(|description| {
         div()
             .mt(look::Space::XSmall)

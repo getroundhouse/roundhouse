@@ -8,17 +8,13 @@ use crate::shape::{Corner, EDGE};
 use crate::space::Space;
 use crate::theme::UNDER_POINTER;
 
-/// The size of control each row is, as tall as a dialog's buttons, so a menu has room to read and to aim at.
+/// As tall as a dialog's buttons, so a menu has room to read and to aim at.
 pub(super) const ROW: ControlSize = ControlSize::Large;
-/// The room between the menu's edge and its rows.
 pub(super) const AROUND: Space = Space::XSmall;
-/// The menu's corners, which its rows' follow, a step in.
 pub(super) const CORNER: Corner = Corner::Card;
-/// A row's corners, so they sit inside the menu's evenly.
+/// So they sit inside the menu's evenly.
 pub(super) const ROW_CORNER: Corner = Corner::Control;
 
-/// Every menu's style: rows as tall as a large control, a large icon in the muted text's colour, the row under the
-/// pointer washed as a borderless button is, and the surface of what opens over the rest.
 pub(crate) fn style(colors: &Colors) -> PopupMenuStyle {
     PopupMenuStyle {
         item_height: Some(ROW.height()),

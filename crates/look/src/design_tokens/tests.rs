@@ -11,13 +11,10 @@ use crate::{
     BarSize, Colors, ControlSize, Corner, EDGE, IconSize, NamedColor, QUOTE_RULE, RowSize, Space, Strength, TAB_LINE,
 };
 
-/// The film of a card opening, whose change is a line such as `#a to(#b) sec(0.2) ease(out,cubic)`.
 const FILM: &str = include_str!("../../../../design/Screens/Desktop/Chats/Motion/Card opens.bm");
 
-/// One of the kit's icons, as each of them is drawn but for a few, such as `width="24"` and `stroke-width="2"`.
 const ICON: &str = include_str!("../../../../third_party/gpui-kit/vendor/crates/assets/assets/icons/file-text.svg");
 
-/// The groups a test here holds to the app's, each by what its tokens' names start with.
 const HELD: &[&str] = &[
     "color",
     "strength",
@@ -37,9 +34,7 @@ const HELD: &[&str] = &[
 /// wide, which macOS gives the system font.
 const THE_FONTS: &[&str] = &["font.family", "font.letterSpacing"];
 
-/// The names in the design that a test of their own holds, by their group, rather than their group's: what a chip and
-/// a part with an edge have inside, what's between paragraphs and a list's items, inline code's size, and the styles
-/// of text that stands out.
+/// Held by a test of their own rather than their group's.
 const OF_THEIR_OWN: &[(&str, &[&str])] = &[
     (
         "spacing",
@@ -70,7 +65,6 @@ const OF_THEIR_OWN: &[(&str, &[&str])] = &[
     ("typography", &["Emphasis", "Strong", "InlineCode"]),
 ];
 
-/// The tokens in `group` at `reach` that the group's test holds, which is all of them but those [`OF_THEIR_OWN`] names.
 fn the_designs(group: &str, reach: Reach) -> BTreeMap<String, String> {
     let only = OF_THEIR_OWN.iter().find(|(named, _)| *named == group).map_or(&[][..], |(_, names)| names);
     let mut tokens = tokens(group, reach);
@@ -78,8 +72,8 @@ fn the_designs(group: &str, reach: Reach) -> BTreeMap<String, String> {
     tokens
 }
 
-/// What the design calls `role`: the section its group is, which is how Brilliant's page of roles is divided, and its
-/// name, without the section's where it starts with it.
+/// Brilliant's page of roles is divided into sections by group, and a role's name leaves out its section's where it
+/// starts with it.
 fn in_its_section(role: &NamedColor) -> String {
     let section = match role.group {
         "Surfaces" => "surface",
@@ -102,19 +96,15 @@ fn in_its_section(role: &NamedColor) -> String {
     }
 }
 
-/// `length`, as the design writes it.
 fn points(length: Pixels) -> String {
     f32::from(length).to_string()
 }
 
-/// What `named` gives each of the names in the design, by its name, as the app has it.
 fn the_apps(named: impl IntoIterator<Item = (String, String)>) -> BTreeMap<String, String> {
     named.into_iter().collect()
 }
 
-/// A token in a group that nothing here knows isn't held to anything, so it's refused. A name with no dot is a palette,
-/// a colour of its own or a scale, which what's made from it holds, as a palette's pinned step is, on a line such as
-/// `grey.soft { $default: #201b18 }`.
+/// A name with no dot is a palette, a colour of its own or a scale, which what's made from it holds.
 #[test]
 fn every_token_but_the_fonts_is_in_a_group_that_is_held_to_the_apps() {
     let known = |name: &str| {
@@ -152,8 +142,8 @@ fn every_space_in_the_design_is_the_apps_step_in_its_place() {
     }
 }
 
-/// The lengths beside the scale that the app makes of its own: a chip's, and what a part with an edge has inside, which
-/// is its step of space and a pixel more, since its edge takes room in the app and none in the design.
+/// What a part with an edge has inside is its step of space and a pixel more, since its edge takes room in the app and
+/// none in the design.
 #[test]
 fn a_chips_lengths_and_an_edged_parts_are_the_apps() {
     let chip = [("Chip", INSIDE), ("ChipStart", INSIDE + EDGE), ("ChipEnd", Space::Small.size() + EDGE)];
@@ -169,9 +159,8 @@ fn a_chips_lengths_and_an_edged_parts_are_the_apps() {
     }
 }
 
-/// How far apart paragraphs and a list's items are, how big inline code is and how big Markdown's headings are, are set
-/// by the text they're in, as the app sets them: a paragraph's by a rem, which sets the kit's text, and the rest as
-/// shares of the size of the body text they're in.
+/// How far apart paragraphs and a list's items are, and how big inline code and headings are: a paragraph's by a rem,
+/// which sets the kit's text, and the rest as shares of the body text's size.
 #[test]
 fn what_is_set_by_the_text_is_as_the_app_sets_it() {
     for reach in Reach::ALL {
@@ -188,7 +177,6 @@ fn what_is_set_by_the_text_is_as_the_app_sets_it() {
     }
 }
 
-/// How big an icon is, and how tall a control, a bar and a row are.
 #[test]
 fn every_size_in_the_design_is_the_apps_of_the_same_name() {
     for reach in Reach::ALL {
@@ -202,7 +190,6 @@ fn every_size_in_the_design_is_the_apps_of_the_same_name() {
     }
 }
 
-/// Every line's thickness: the app's own, and an icon's at each of its sizes, as the kit's icons are drawn.
 #[test]
 fn every_line_in_the_design_is_as_thick_as_the_apps() {
     let of_the_icon = |named: &str| -> f64 {
@@ -240,9 +227,8 @@ fn every_kind_of_text_in_the_design_is_as_big_as_the_apps() {
     }
 }
 
-/// How far apart the design's lines are, in points, is the app's: a kind's own, where it has them, or else what it takes
-/// where nothing it's in sets them, the golden ratio of its size, drawn to the nearest pixel at two to a point; and
-/// code's by where it's read.
+/// A kind's own, where it has them, or else the golden ratio of its size, drawn to the nearest pixel at two to a point,
+/// and code's by where it's read.
 #[test]
 fn lines_of_text_are_as_far_apart_in_the_design_as_in_the_app() {
     for reach in Reach::ALL {
@@ -265,7 +251,6 @@ fn lines_of_text_are_as_far_apart_in_the_design_as_in_the_app() {
     }
 }
 
-/// Each kind of text's style has the app's font and weight for it, and its size, which is the app's as the sizes are.
 #[test]
 fn every_kind_of_text_has_a_style_in_the_design_as_the_app_sets_it() {
     let kinds: BTreeSet<_> = Type::ALL.iter().map(|kind| format!("{kind:?}")).collect();
@@ -285,8 +270,6 @@ fn every_kind_of_text_has_a_style_in_the_design_as_the_app_sets_it() {
     }
 }
 
-/// What stands out in body text, and inline code, which the app sets as body text in a weight, a font or a size of its
-/// own.
 #[test]
 fn every_style_of_text_that_stands_out_is_set_as_the_app_sets_it() {
     let body = &tokens("typography", Reach::Desk)["Body"];
@@ -311,8 +294,7 @@ fn the_weights_in_the_design_are_the_apps() {
     }
 }
 
-/// The one shadow is the app's, layer by layer: how far below, how far it blurs, which Brilliant has as twice what GPUI
-/// does, and how strong.
+/// Brilliant's blur is twice what GPUI's is.
 #[test]
 fn the_shadow_in_the_design_is_the_apps() {
     let of_the_app = crate::raised::shadow(&Colors::dark()).into_iter().map(|layer| {
@@ -327,7 +309,6 @@ fn the_shadow_in_the_design_is_the_apps() {
     assert_eq!(layers, of_the_app.collect::<Vec<_>>());
 }
 
-/// Each strength a role is drawn at is one of the app's steps, by its name, as `f32` writes its share.
 #[test]
 fn every_strength_in_the_design_is_the_apps_of_the_same_name() {
     let strengths = the_apps(Strength::ALL.iter().map(|step| (format!("{step:?}"), step.share().to_string())));
@@ -347,7 +328,6 @@ fn what_moves_takes_as_long_in_the_design_as_in_the_app() {
     }
 }
 
-/// A film's change takes as long as the app's panel does, and slows toward its end as the app's does.
 #[test]
 fn a_films_change_takes_as_long_as_the_apps_panel_and_is_eased_as_it_is() {
     let change = FILM.lines().find(|line| line.contains(" to(#b) ")).expect("the film's change");

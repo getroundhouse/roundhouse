@@ -52,8 +52,7 @@ fn only_a_mark_up_to_32_wide_at_a_desk_is_drawn_small() {
     }
 }
 
-/// A mark's width in points, to a tenth, the display's pixels to a point, and where the mark's corner is, which a
-/// list scrolled part of a pixel puts between pixels.
+/// With the mark's corner where a list scrolled part of a pixel puts it, between pixels.
 fn marks() -> impl Strategy<Value = (f32, f32, (f32, f32))> {
     let scale = prop_oneof![Just(1.0_f32), Just(1.25), Just(1.5), Just(1.75), Just(2.0), Just(3.0)];
     (120_u16..=320, scale, (0_u16..4000, 0_u16..4000)).prop_map(|(tenths, scale, at)| {

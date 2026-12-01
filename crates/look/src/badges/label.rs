@@ -6,12 +6,11 @@ use crate::shape::EDGE;
 use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
-/// A label that says `words`, tinted in `color`, the one whoever made it gave it, such as a GitHub label's.
+/// `color` is the one whoever made it gave it, such as a GitHub label's.
 pub fn label(words: impl Into<SharedString>, color: Hsla) -> Label {
     Label { words: words.into(), color }
 }
 
-/// A tag someone chose, which [`label`] makes.
 #[derive(IntoElement)]
 #[must_use]
 pub struct Label {
@@ -39,8 +38,8 @@ impl RenderOnce for Label {
     }
 }
 
-/// `color`'s hue, as light as a label's words are on the pane whatever the colour was, so a pale yellow and a dark red
-/// read alike, with its saturation held where a very saturated hue would glare.
+/// As light as a label's words are on the pane whatever the colour, so a pale yellow and a dark red read alike. Its
+/// saturation is held where a very saturated hue would glare.
 pub(super) fn readable(color: Hsla) -> Hsla {
     hsla(color.h, color.s.min(0.75), color.l.clamp(0.72, 0.82), 1.)
 }

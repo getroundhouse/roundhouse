@@ -1,8 +1,5 @@
-//! The rows on screen, as an element: lays them out and draws them. Only these are drawn, however long the session
-//! is, and a few of the loaded rows out of sight are measured with each frame.
-//!
-//! The wheel isn't heard here. The bounce at the ends that this is drawn inside takes it, and scrolls through the
-//! same handle the scrollbar does.
+//! The wheel isn't heard here. The bounce at the ends that this is drawn inside takes it, and scrolls through the same
+//! handle the scrollbar does.
 
 use std::cell::RefCell;
 use std::ops::Range;
@@ -17,15 +14,14 @@ use super::layout::{Layout, Rows, lay_out};
 use super::state::State;
 use crate::selection::drawn_last_frame;
 
-/// How many windows' height a turn of the wheel can move the top by and still have its place found row by row, each
-/// measured as it's passed. Further than that goes by what the rows between are guessed to come to, which is what a
-/// place that far off was found by.
+/// In windows' heights. Further than that goes by what the rows between are guessed to come to, since finding it row by
+/// row measures each row passed.
 const WALKED: f32 = 3.;
-/// How many loaded rows out of sight are measured in a frame, on top of those in it. At about 40 µs a row, that's
-/// 2 ms of a frame, and it gets through a page that's just loaded in six frames.
+/// On top of those in sight. At about 40 µs a row, that's 2 ms of a frame, and it gets through a page that's just
+/// loaded in six frames.
 const OUT_OF_SIGHT: usize = 48;
 
-/// Draws row `ix`, or `None` for one that hasn't been fetched.
+/// `None` for one that hasn't been fetched.
 pub(super) type DrawRow = Box<dyn FnMut(usize, &mut Window, &mut App) -> Option<AnyElement>>;
 
 pub(super) struct ListElement {
@@ -37,7 +33,6 @@ pub(super) struct ListElement {
     pub(super) want: Rc<dyn Fn(Range<usize>, Option<usize>)>,
 }
 
-/// The rows as a frame is laying them out, each drawn as wide as the list.
 struct Measuring<'a> {
     list: &'a mut ListElement,
     width: Pixels,
@@ -50,7 +45,6 @@ impl Rows<AnyElement> for Measuring<'_> {
         self.list.state.borrow().kept(row)
     }
 
-    /// Notes the height it came out, too.
     fn draw(&mut self, row: usize) -> Option<(Pixels, AnyElement)> {
         let mut element = (self.list.row)(row, self.window, self.cx)?;
         let room = size(AvailableSpace::Definite(self.width), AvailableSpace::MinContent);
@@ -64,14 +58,13 @@ impl Rows<AnyElement> for Measuring<'_> {
         Some((height, element))
     }
 
-    /// What it was when it was last here, or what the measured rows come to on average.
+    /// What it was when it was last here, or the measured rows' average.
     fn guess(&self, row: usize) -> Pixels {
         self.list.state.borrow().heights.height_of(row)
     }
 }
 
 impl ListElement {
-    /// Lays out the rows in the window, and leaves the state at the row that came out at the top.
     fn lay_out(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Layout<AnyElement> {
         let tall = bounds.size.height;
         let (rows, start) = {
@@ -95,8 +88,7 @@ impl ListElement {
         layout
     }
 
-    /// Measures a few of the loaded rows that are out of sight and whose heights are out of date, and asks for
-    /// another frame if there are more, so the guesses at them are put right without any frame waiting on it.
+    /// Asks for another frame if there are more, so the guesses are put right without any frame waiting on it.
     fn measure_out_of_sight(&mut self, width: Pixels, window: &mut Window, cx: &mut App) {
         let (rows, more) = self.state.borrow().to_measure_out_of_sight(OUT_OF_SIGHT);
         for row in rows {
@@ -112,7 +104,6 @@ impl ListElement {
 
 impl Element for ListElement {
     type RequestLayoutState = ();
-    /// The rows that show, to paint.
     type PrepaintState = Vec<AnyElement>;
 
     fn id(&self) -> Option<ElementId> {

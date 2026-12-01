@@ -1,6 +1,4 @@
-//! What the newest turn's line and card say of the cache: on the line, a mark once it's about to expire or has, in a
-//! chat big enough for that to cost something, and in the card, how long it has left, when it expires, and how long it
-//! lasts, whatever the chat's size. `docs/spec/chats.md` has the rules.
+//! `docs/spec/chats.md` has the rules for what the newest turn's line and card say of the cache.
 
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
@@ -13,10 +11,8 @@ use protocol::model::{CacheState, CacheTtl, PromptCache};
 use super::card;
 use crate::transcript::IdleCache;
 
-/// The mark the line shows after its time, once the cache is about to expire, or has, in a chat where it's worth
-/// telling: a wedge for what's left, then a clock. Nothing while it's warm, so most lines say nothing of it. It's in
-/// muted text's colour, a step brighter than the line, so a wedge of a quarter or less still shows, and says what it
-/// shows to assistive apps.
+/// Nothing while it's warm, so most lines say nothing of it. It's in muted text's colour, a step brighter than the
+/// line, so a wedge of a quarter or less still shows.
 pub(super) fn on_the_line(cache: &IdleCache, cx: &App) -> Option<impl IntoElement + use<>> {
     let now_ms = look::now_ms(cx);
     let (mark, said) = match cache.cache.state(now_ms).filter(|_| cache.worth_telling)? {
@@ -31,9 +27,7 @@ pub(super) fn on_the_line(cache: &IdleCache, cx: &App) -> Option<impl IntoElemen
     Some(div().id("cache").flex().items_center().h_0().aria_label(said).child(mark))
 }
 
-/// The card's part on the cache: `Cache`, with a wedge for the share of its time it has left and how
-/// long that is, or a clock and `Expired`, and under that when it expires or did, and how long it lasts. `None` for a
-/// TTL this build doesn't know.
+/// `None` for a TTL this build doesn't know.
 pub(super) fn in_the_card(cache: &PromptCache, cx: &App) -> Option<Div> {
     let now_ms = look::now_ms(cx);
     let (state, expires_at_ms) = (cache.state(now_ms)?, cache.expires_at_ms()?);
@@ -56,7 +50,6 @@ pub(super) fn in_the_card(cache: &PromptCache, cx: &App) -> Option<Div> {
     Some(v_flex().gap(look::Space::XSmall).child(left).child(lasts))
 }
 
-/// How long a cache lasts, as "1h".
 fn ttl_words(ttl: CacheTtl) -> Option<&'static str> {
     match ttl {
         CacheTtl::FiveMinutes => Some("5m"),

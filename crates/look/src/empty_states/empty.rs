@@ -12,13 +12,10 @@ use crate::mark::still;
 use crate::space::Space;
 use crate::typography::{Type, Typeset as _};
 
-/// An empty pane of `kind`, under `heading`, which says what's missing or what went wrong, with nothing else yet.
 pub fn empty(kind: EmptyKind, heading: impl Into<SharedString>) -> Empty {
     Empty { kind, heading: heading.into(), says: Vec::new(), answers: Vec::new(), id: None }
 }
 
-/// What fills a pane with nothing in it, which [`empty`] makes: the mark, in its kind's colour, a heading, what's said
-/// under it, muted, and the buttons that do something about it, in a line, all in the pane's middle.
 #[derive(IntoElement)]
 #[must_use]
 pub struct Empty {
@@ -30,19 +27,18 @@ pub struct Empty {
 }
 
 impl Empty {
-    /// A line or two under its heading, muted, such as why. Each is a paragraph of its own.
+    /// Each is a paragraph of its own.
     pub fn says(mut self, words: impl Into<SharedString>) -> Self {
         self.says.push(words.into());
         self
     }
 
-    /// A button that does something about it, after the ones before it, such as the main action, last.
+    /// Such as the main action, last.
     pub fn answer(mut self, button: Button) -> Self {
         self.answers.push(button);
         self
     }
 
-    /// Found by a test as `id`.
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = Some(id.into());
         self

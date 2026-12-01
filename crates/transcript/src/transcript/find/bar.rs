@@ -1,6 +1,3 @@
-//! The bar `Cmd-F` opens at the top right of the chat: what's looked for, how many matches there are and which is
-//! shown, and buttons to go up and down them and to close it.
-
 use std::time::Duration;
 
 use gpui_kit::component::input::{Escape, InputEvent, InputState};
@@ -13,23 +10,21 @@ use look::{InRegion as _, Region, Typeset as _};
 
 use crate::transcript::Transcript;
 
-/// How long typing pauses before what's typed is looked for, so a word isn't looked for a letter at a time.
+/// So a word isn't looked for a letter at a time.
 const PAUSE: Duration = Duration::from_millis(150);
 /// Wide enough for a few words and "999 of 1,000": a card's regular width, as what opens over the chat is.
 const WIDTH: Pixels = px(380.);
-/// In from the pane's right, clear of the outline's ticks, and down from the tabs as they are.
+/// Clear of the outline's ticks.
 const RIGHT: Pixels = px(32.);
 const TOP: look::Space = look::Space::Medium;
 const HEIGHT: Pixels = px(36.);
 
-/// How far down the chat the bar reaches, `TOP` and `HEIGHT`, which hides what's above it.
 pub(super) fn bottom() -> Pixels {
     TOP.size() + HEIGHT
 }
 
 pub(crate) struct Bar {
     input: Entity<InputState>,
-    /// Waiting for typing to pause.
     waiting: Option<Task<()>>,
     _typing: Subscription,
 }
@@ -45,7 +40,7 @@ impl Bar {
         Self { input, waiting: None, _typing: typing }
     }
 
-    /// Puts focus in the bar, with what's in it selected, so typing replaces it.
+    /// With what's in it selected, so typing replaces it.
     pub(crate) fn focus(&self, window: &mut Window, cx: &mut Context<Transcript>) {
         self.input.update(cx, |input, cx| {
             input.focus(window, cx);
@@ -53,14 +48,12 @@ impl Bar {
         });
     }
 
-    /// What's typed in it.
     pub(crate) fn query(&self, cx: &gpui_kit::App) -> String {
         self.input.read(cx).value().to_string()
     }
 }
 
 impl Transcript {
-    /// Looks for what's typed once typing pauses.
     fn typed(&mut self, cx: &mut Context<Self>) {
         let Some(finding) = &mut self.finding else { return };
         finding.bar.waiting = Some(cx.spawn(async move |this, cx| {
@@ -74,14 +67,12 @@ impl Transcript {
         }));
     }
 
-    /// Whether what's typed hasn't been looked for yet, because typing hasn't paused.
     pub(crate) fn typing(&self, cx: &gpui_kit::App) -> bool {
         self.finding.as_ref().is_some_and(|finding| {
             finding.query.as_ref().map_or("", |query| query.needle.query()) != finding.bar.query(cx)
         })
     }
 
-    /// The bar, over the top right of the chat, if it's open.
     pub(crate) fn find_bar(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let finding = self.finding.as_ref()?;
         let colors = look::colors(cx);

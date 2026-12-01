@@ -3,9 +3,6 @@ use super::super::{AT_ONCE, Of, Parsed, Taken, Text, TextKey, Texts, parse};
 use gpui_kit::App;
 use std::rc::Rc;
 
-/// How a text is to be parsed on another thread: `source` whole, with `taken` elements taken by the transcript, and
-/// only its first `shown` bytes drawn, if it says, or again from where `again` says, as it goes on from `was`, which is
-/// what it was parsed as before, if it was, and what it's drawn as until it's in.
 pub(in super::super) struct Apart {
     pub(super) source: String,
     pub(super) taken: Taken,
@@ -15,21 +12,13 @@ pub(in super::super) struct Apart {
 }
 
 impl Texts {
-    /// What the text known as `id` is drawn as now that it says `source`, if it has a parse to draw, and how it's to be
-    /// parsed on another thread, if it is. A text is parsed where it's drawn when what's to be parsed of it is short:
-    /// all of it, or for one that goes on from what it was parsed as, what's parsed again from near its end. A longer
-    /// one is parsed on another thread, and is drawn as it was meanwhile, if it was parsed before, so it doesn't go
-    /// blank between, as a reply would if its record said other than what was written of it. While a parse is on
-    /// another thread, another isn't started for a text that goes on from what that's parsing, so a text that goes on
-    /// faster than a parse ends, such as one the agent is writing, is drawn as each parse comes in.
+    /// A short parse happens where it's drawn. A longer one is on another thread, drawn meanwhile as it was so it
+    /// doesn't go blank, and no other is started for a text that goes on from it, so one going on faster than a parse
+    /// ends is drawn as each comes in.
     ///
-    /// Only a text drawn where it can go on, at the end of the chat, as [`Of::can_go_on`] says, is parsed again from
-    /// near its end, since what that makes of it can differ from a whole parse, as [`parse::again`] says. Drawn
-    /// anywhere else, one joined from such parses is parsed whole, once, as a reply is the first time it's drawn in
-    /// the row of its record, so it's drawn there as it will be whenever it's parsed afresh, such as when its chat is
-    /// next opened. So is one that says more there than it was parsed as, and one whose taken elements differ, as a
-    /// reply's images are in the row of its record, and not while it's written. Only the first `shown` bytes of one
-    /// that says are drawn, as [`parse::parse_shown`] says.
+    /// Only a text at the end of the chat is parsed again from near its end, since that can differ from a whole parse,
+    /// as [`parse::again`] says. Drawn anywhere else, one joined from such parses is parsed whole once, so it's drawn
+    /// as it will be whenever it's parsed afresh.
     pub(in super::super) fn parsed(
         &self,
         id: &TextKey,
@@ -66,9 +55,7 @@ impl Texts {
         (Some(parsed), None)
     }
 
-    /// Parses the text known as `id` on another thread, as `apart` says, unless what it says goes on from what's being
-    /// parsed of it, and measures the row it's in then again once it's in. It says what it said, so there's nothing
-    /// new to find in it.
+    /// Unless what it says goes on from what's being parsed of it.
     pub(in super::super) fn parse_apart(&self, id: TextKey, apart: Apart, cx: &mut App) {
         let Apart { source, taken, shown, was, again } = apart;
         let mut store = self.0.borrow_mut();

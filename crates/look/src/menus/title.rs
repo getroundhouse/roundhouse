@@ -1,5 +1,4 @@
-//! A bar's title that opens a menu under it, such as a workspace's chats, which the kit's dropdown opens from, as it
-//! does from a button. The kit marks it on while the menu is open, and it shows that as it shows a press.
+//! The kit marks a title on while its menu is open, and it shows that as it shows a press.
 
 use gpui_kit::base::ObservedElement;
 use gpui_kit::component::Selectable;
@@ -12,8 +11,7 @@ use gpui_kit::{
 
 use super::Menu;
 
-/// The title `drawn`, which opens the menu `build` makes each time, under it, from its middle, as a phone's own title
-/// menus open, filled with `pressed` while it's pressed and while the menu is open.
+/// From its middle, as a phone's own title menus open.
 pub(crate) fn under_the_title(
     drawn: ObservedElement<Stateful<Div>>,
     pressed: Hsla,
@@ -22,12 +20,10 @@ pub(crate) fn under_the_title(
     Title { drawn, open: false, pressed }.dropdown_menu_with_anchor(Anchor::TopCenter, super::menu(build))
 }
 
-/// The title, and whether its menu is open.
 #[derive(IntoElement)]
 struct Title {
     drawn: ObservedElement<Stateful<Div>>,
     open: bool,
-    /// What it's filled with while it's pressed, and while its menu is open.
     pressed: Hsla,
 }
 

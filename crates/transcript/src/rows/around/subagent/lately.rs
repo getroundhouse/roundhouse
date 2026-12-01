@@ -1,6 +1,3 @@
-//! What a subagent has done lately, which its call shows under `Working on` while it works, as the blocks to draw:
-//! each of its newest calls after what it wrote just before it, then what it's written since, as its record has them.
-
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::CommandOutput;
 use protocol::event::ContentBlock;
@@ -8,16 +5,14 @@ use protocol::model::{LatelyCall, Said, Subagent as Record};
 
 use crate::item_key::ItemKey;
 
-/// One block of what it's done lately.
 #[derive(Debug, PartialEq)]
 pub(super) struct Lately {
     pub(super) block: ContentBlock,
     pub(super) key: ItemKey,
-    /// For a call: what came back for it, as a result block, when that's drawn.
     pub(super) result: Option<ContentBlock>,
 }
 
-/// Oldest first. A subagent that hasn't done anything yet, or has ended, has nothing it reads.
+/// Oldest first. A subagent that hasn't done anything yet, or has ended, has nothing.
 pub(super) fn lately(record: &Record) -> Vec<Lately> {
     let Some(work) = &record.lately else { return Vec::new() };
     let mut blocks = Vec::new();
@@ -32,9 +27,8 @@ pub(super) fn lately(record: &Record) -> Vec<Lately> {
     blocks
 }
 
-/// A call, with what came back for it when that's whole, or says what went wrong. Its line counts what came back,
-/// such as a read's lines, so the start of a long one would say it read fewer than it did, and the call is drawn as
-/// one still waiting instead.
+/// Its line counts what came back, such as a read's lines, so a call whose result is only a start is drawn as one still
+/// waiting, rather than saying it read fewer than it did.
 fn called(made: &LatelyCall) -> Lately {
     let block = ContentBlock::Call { id: made.id.clone(), call: made.call.clone() };
     let result = made.result.as_ref().filter(|result| !result.cut || result.is_error).map(|result| {
@@ -50,8 +44,7 @@ fn called(made: &LatelyCall) -> Lately {
     Lately { block, key: ItemKey::Call(made.id.clone()), result }
 }
 
-/// What went wrong, of which `output` holds only the start, saying so where it's words, which are all a failure
-/// shows, as [`ContentBlock::CallResult`] says.
+/// `output` holds only the start, so it says so where it's words, which are all a failure shows.
 fn started(output: CallOutput) -> CallOutput {
     let more = |text: String| format!("{}…", text.trim_end());
     match output {
@@ -93,7 +86,6 @@ mod tests {
         Said { text: text.into(), cut }
     }
 
-    /// Reading the file named `id`, with what came back for it, if anything has.
     fn read(id: &str, before: Option<Said>, result: Option<LatelyResult>) -> LatelyCall {
         let call = Call::Read(Read { path: format!("{id}.rs"), lines: None, pages: None });
         LatelyCall { before, id: id.into(), call, result }
@@ -111,7 +103,6 @@ mod tests {
         Subagent { calls: 4, lately: work, ..crate::fixtures::record("agent", SubagentStatus::Working) }
     }
 
-    /// Each block as `(what it is, its key, what came back)`, to compare.
     fn shown(record: &Subagent) -> Vec<(String, ItemKey, Option<String>)> {
         let text_of = |block: &ContentBlock| match block {
             ContentBlock::Text { text, .. } => format!("text {text}"),
@@ -146,7 +137,6 @@ mod tests {
         );
     }
 
-    /// What went wrong is cut short saying so, as words or what a command printed.
     #[test]
     fn only_what_came_back_whole_or_went_wrong_is_drawn() {
         let failed = protocol::fixtures::command_output("No such file", Some(1), Ended::Exited);

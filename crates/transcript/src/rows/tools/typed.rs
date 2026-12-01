@@ -1,5 +1,3 @@
-//! A typed call that has no specialized row yet, with its contract's readable input and result.
-
 use super::line::{Line, Part};
 use super::{Answer, Toggle, block, line};
 use crate::find::Part as Text;
@@ -12,7 +10,6 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement};
 use protocol::capability::calls::Call;
 
-/// What a typed call starts with, a monitor's among them, and any line about a monitor.
 pub(in crate::rows) const ICON: IconName = IconName::Wrench;
 
 pub(super) fn draw(call: &Call, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
@@ -33,8 +30,7 @@ pub(super) fn draw(call: &Call, answer: Option<&Answer>, toggle: &Toggle, cx: &A
     line::drawn(line, answer, opened, toggle, cx)
 }
 
-/// What [`draw`] shows open, for finding: its input and what came back. Its title is the app's words for its kind, so
-/// it isn't found, as any other tool's name isn't.
+/// Its title is the app's words for its kind, so it isn't found, as any other tool's name isn't.
 pub(super) fn shown(call: &Call, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     gather.inside(key, Fold::Output, |gather| {
         gather.plain(key, Text::Input, &typed::input(call));

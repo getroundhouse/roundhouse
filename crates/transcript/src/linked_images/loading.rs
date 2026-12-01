@@ -16,8 +16,7 @@ use protocol::model::{AttachmentId, Seq, SessionId};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// The images one chat's texts point to, by where each comes from, whether its transcript's or a proposal's. `W` is
-/// what waits for one, such as the row of a transcript, which is told when it comes. Cheap to clone.
+/// `W` is what waits for one, such as the row of a transcript, which is told when it comes. Cheap to clone.
 pub(crate) struct LinkedImages<W>(pub(super) Arc<Shared<W>>);
 
 impl<W> Clone for LinkedImages<W> {
@@ -26,57 +25,44 @@ impl<W> Clone for LinkedImages<W> {
     }
 }
 
-/// What waits for an image, which is told when it comes: a transcript's row, by its event's seq, or a page drawn whole.
 pub(crate) trait Waiter: Copy + PartialEq + Send + Sync + 'static {}
 
 impl<W: Copy + PartialEq + Send + Sync + 'static> Waiter for W {}
 
 pub(super) struct Shared<W> {
     pub(super) session: SessionId,
-    /// What the images are read from.
     pub(super) hub: Hub,
-    /// The hub's round when what couldn't be read was last let go of, so it's asked for again once on each new one.
+    /// So it's asked for again once on each new one.
     pub(super) round: Mutex<Round>,
     pub(super) images: Mutex<HashMap<Source, Linked<W>>>,
-    /// Tells what waited for an image that it has come, so each draws it at its size.
     pub(super) arrived: Arrived<W>,
 }
 
-/// What tells what waited for an image that it came.
 type Arrived<W> = Box<dyn Fn(Vec<W>, &mut App) + Send + Sync>;
 
 pub(super) enum Linked<W> {
-    /// With what's waiting for it.
     Loading(Vec<W>),
-    /// With how many pixels it covers as it's drawn, as [`drawable`] and [`pixels`] say.
     Ready(Arc<RenderImage>, (u32, u32)),
-    /// A video, which plays where it's drawn alone, and whose still is drawn anywhere else, with how many pixels it
-    /// covers.
+    /// Plays where it's drawn alone, and its still is drawn anywhere else.
     Video(Entity<VideoPlayer>, Drawn),
-    /// The hub couldn't give it, or it isn't an image, so it's not asked for again until a new connection has caught
-    /// up.
+    /// So it's not asked for again until a new connection has caught up.
     Unreadable,
 }
 
-/// An image as it's drawn, with how many pixels it covers, as [`drawable`] and [`pixels`] say.
 pub(super) type Drawn = (Arc<RenderImage>, (u32, u32));
 
-/// Where an image a text points to comes from, if it's drawn.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Source {
     /// The copy the hub kept when the text came.
     Kept(AttachmentId),
-    /// The copy the hub kept of a video, which is read a part at a time as it plays, rather than whole.
+    /// Read a part at a time as it plays, rather than whole.
     Video(AttachmentId),
-    /// Written into the text, by its whole address.
     Embedded(String),
-    /// A diagram written into the text, by what it says, drawn in a palette, as `crate::diagrams` draws it.
     Diagram(Arc<str>, Palette),
 }
 
 impl LinkedImages<Seq> {
-    /// The images the texts of the transcript `transcript` point to, each of whose rows is measured again when one it
-    /// waited for comes.
+    /// Each of whose rows is measured again when one it waited for comes.
     pub(crate) fn of_transcript(hub: Hub, session: SessionId, transcript: WeakEntity<Transcript>) -> Self {
         Self::new(hub, session, move |waiting, cx| {
             let _ = transcript.update(cx, |transcript, cx| {
@@ -89,7 +75,6 @@ impl LinkedImages<Seq> {
 }
 
 impl<W: Waiter> LinkedImages<W> {
-    /// The images the texts of the chat `session` point to, where `arrived` tells what waited for one that it came.
     pub(crate) fn new(
         hub: Hub,
         session: SessionId,
@@ -99,10 +84,8 @@ impl<W: Waiter> LinkedImages<W> {
         Self(Arc::new(Shared { session, hub, round, images, arrived: Box::new(arrived) }))
     }
 
-    /// Once a new connection has caught up, as the hub's round says, asks again for what couldn't be read, in case the
-    /// connection was why, and stops each video playing, since what it was reading went with the last. A diagram that
-    /// couldn't be drawn isn't drawn again, since nothing it's drawn from has changed. Its owner calls this whenever
-    /// it's told something changed.
+    /// Asks again for what couldn't be read, in case the connection was why, and stops each video playing, since what
+    /// it was reading went with the last. Its owner calls this whenever it's told something changed.
     pub(crate) fn caught_up_again(&self, cx: &mut App) {
         let round = self.0.hub.round();
         if std::mem::replace(&mut *self.0.round.lock(), round) == round {
@@ -122,8 +105,6 @@ impl<W: Waiter> LinkedImages<W> {
         }
     }
 
-    /// Adds what the kit draws the images and diagrams this text points to with, naming `kept`, for `waiter`, onto
-    /// `extensions`.
     pub(crate) fn drawing(
         &self,
         waiter: W,
@@ -133,14 +114,12 @@ impl<W: Waiter> LinkedImages<W> {
         drawn::to_draw(self, waiter, kept, extensions)
     }
 
-    /// The image at `uri` in a text that names `kept`, for `waiter`, and how many pixels it covers as it's drawn, once
-    /// it's here, or `None` while it loads, if it can't be shown, or if it isn't one that's drawn.
+    /// `None` while it loads, if it can't be shown, or if it isn't one that's drawn.
     pub(super) fn ready(&self, uri: &str, kept: &[LinkedImage], waiter: W, cx: &mut App) -> Option<Drawn> {
         self.drawn(&source(uri, kept)?, waiter, cx)?.ok()
     }
 
-    /// The image from `source`, for `waiter`, and how many pixels it covers as it's drawn, once it's here, an error if
-    /// it can't be shown, or `None` while it loads, which it starts doing the first time it's asked for.
+    /// An error if it can't be shown, or `None` while it loads, which it starts doing the first time it's asked for.
     pub(super) fn drawn(&self, source: &Source, waiter: W, cx: &mut App) -> Option<Result<Drawn, ImageCacheError>> {
         if let Err(e) = self.image(source, waiter, cx)? {
             return Some(Err(e));
@@ -152,8 +131,7 @@ impl<W: Waiter> LinkedImages<W> {
         }
     }
 
-    /// What plays the video at `uri` in a text that names `kept`, once its still is here, or `None` while it loads,
-    /// if it can't be played, or if it isn't a video.
+    /// `None` while it loads, if it can't be played, or if it isn't a video.
     pub(super) fn player(&self, uri: &str, kept: &[LinkedImage]) -> Option<Entity<VideoPlayer>> {
         match self.0.images.lock().get(&source(uri, kept)?) {
             Some(Linked::Video(player, _)) => Some(player.clone()),
@@ -161,7 +139,6 @@ impl<W: Waiter> LinkedImages<W> {
         }
     }
 
-    /// What the kit draws for the image at an address in a text that names `kept`, for `waiter`.
     pub(crate) fn resolver(
         &self,
         waiter: W,
@@ -177,8 +154,7 @@ impl<W: Waiter> LinkedImages<W> {
         }
     }
 
-    /// The image from `source` if it's here, an error if it can't be shown, or `None` while it loads, which it starts
-    /// doing the first time it's asked for.
+    /// An error if it can't be shown, or `None` while it loads, which it starts doing the first time it's asked for.
     pub(super) fn image(
         &self,
         source: &Source,
@@ -253,23 +229,19 @@ impl<W: Waiter> LinkedImages<W> {
     }
 }
 
-/// What's read off the main thread of what a text points to, for the main thread to keep: an image, with how many
-/// pixels it covers, or a video's still, with where the rest of it comes from.
 enum Read {
     Image(Arc<RenderImage>, (u32, u32)),
     Video(VideoSource, Still),
 }
 
-/// An image's bytes as they're safe to draw, and the size it says it is, if it's a drawing, since GPUI keeps that to
-/// itself: it draws one at twice that, to be sharp on a screen of twice the pixels, and smaller than that when it's
-/// very large.
+/// The size it says it is, if it's a drawing, since GPUI keeps that to itself: it draws one at twice that, and smaller
+/// when it's very large.
 struct Drawable {
     bytes: Vec<u8>,
     says: Option<(u32, u32)>,
 }
 
-/// `bytes`, an image of `format`, as they're safe to draw. A drawing is made safe first, as `drawings` says, and is
-/// `None` if it can't be.
+/// `None` for a drawing that can't be made safe, as `drawings` says.
 fn drawable(format: ImageFormat, bytes: Vec<u8>) -> Option<Drawable> {
     if format != ImageFormat::Svg {
         return Some(Drawable { bytes, says: None });
@@ -278,17 +250,15 @@ fn drawable(format: ImageFormat, bytes: Vec<u8>) -> Option<Drawable> {
     Some(Drawable { bytes: drawing.svg, says: Some(drawing.size) })
 }
 
-/// How many pixels a bitmap covers as it's drawn, which is as many as it has, or `None` for one with none, which has
-/// no shape to draw it at.
+/// `None` for one with none, which has no shape to draw it at.
 fn pixels(image: &RenderImage) -> Option<(u32, u32)> {
     let pixels = image.size(0);
     let side = |pixels: i32| u32::try_from(pixels).ok().filter(|side| *side > 0);
     Some((side(pixels.width.0)?, side(pixels.height.0)?))
 }
 
-/// Where the image or the video at `uri` comes from, from a Markdown image's address and what its text's block names,
-/// or `None` if it isn't drawn: on the web, elsewhere on the machine, in the workspace without a copy the hub kept, or
-/// a copy of a kind this build doesn't know, which a newer hub may keep, and which isn't read to find out what it is.
+/// `None` if it isn't drawn: on the web, elsewhere on the machine, in the workspace without a copy the hub kept, or a
+/// copy of a kind this build doesn't know.
 fn source(uri: &str, kept: &[LinkedImage]) -> Option<Source> {
     if uri.starts_with("data:") {
         return Some(Source::Embedded(uri.to_string()));
@@ -298,7 +268,7 @@ fn source(uri: &str, kept: &[LinkedImage]) -> Option<Source> {
     if media_type.is_video() { Some(Source::Video(id)) } else { media_type.is_image().then_some(Source::Kept(id)) }
 }
 
-/// The bytes a `data:` URL holds, if it's written as base64, as an image has to be.
+/// If it's written as base64, as an image has to be.
 fn embedded(uri: &str) -> Option<Vec<u8>> {
     let (meta, base64) = uri.strip_prefix("data:")?.split_once(',')?;
     meta.ends_with(";base64").then(|| AttachmentBytes::from_base64(base64)).flatten().map(AttachmentBytes::into_vec)
@@ -327,8 +297,7 @@ mod tests {
         assert_eq!(source("docs/other.png", &kept), None, "one with no copy isn't drawn");
     }
 
-    /// A copy of a kind this build doesn't know isn't read, since a newer hub may keep something big, such as a video
-    /// it has a new kind for.
+    /// Since a newer hub may keep something big, such as a video it has a new kind for.
     #[test]
     fn a_copy_of_a_kind_this_build_doesn_t_know_isn_t_read() {
         let attachment = Attachment {

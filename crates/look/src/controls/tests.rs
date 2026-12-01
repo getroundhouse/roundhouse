@@ -44,8 +44,6 @@ fn the_specs_table_has_every_kind_of_button_in_order() {
     );
 }
 
-/// The hand is the button's own, so none is left with the arrow where a press does something, or with the hand where it
-/// does nothing.
 #[gpui_kit::test]
 fn a_button_has_the_hand_only_while_a_press_does_something(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
@@ -65,8 +63,6 @@ fn a_button_has_the_hand_only_while_a_press_does_something(cx: &mut TestAppConte
     });
 }
 
-/// A quiet or faint button's words are its kind's colour, but while it's off, when they're the kit's greyed-out
-/// colour, which a colour of the button's own would cover.
 #[gpui_kit::test]
 fn a_quiet_buttons_words_are_muted_but_while_its_off(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
@@ -83,7 +79,7 @@ fn a_quiet_buttons_words_are_muted_but_while_its_off(cx: &mut TestAppContext) {
     });
 }
 
-/// A button the pointer can rest on, alone in a window, so the only raised fill painted is its tooltip's.
+/// Alone in a window, so the only raised fill painted is its tooltip's.
 struct Resting;
 
 impl gpui_kit::Render for Resting {
@@ -95,7 +91,6 @@ impl gpui_kit::Render for Resting {
     }
 }
 
-/// Nothing rests on what's touched, so a button under touch has no tooltip, and one with a pointer says what it does.
 #[gpui_kit::test]
 fn a_button_says_what_it_does_while_the_pointer_rests_on_it_and_not_under_touch(cx: &mut TestAppContext) {
     use gpui_kit::{AppContext as _, VisualTestContext};

@@ -6,8 +6,6 @@ use video::{Rows, Shown};
 
 use super::VideoSource;
 
-/// A video's first frame, which is drawn until it's played, how many pixels that covers, and how long the file says
-/// the video is.
 #[derive(Clone)]
 pub struct Still {
     pub image: Arc<RenderImage>,
@@ -15,8 +13,7 @@ pub struct Still {
     pub length: Option<Duration>,
 }
 
-/// The still of the video from `source`, or `None` if it isn't one the app plays, or it couldn't be read. It waits on
-/// the hub, so it's for a background thread.
+/// `None` if it isn't one the app plays, or it couldn't be read. It waits on the hub, so it's for a background thread.
 pub fn still(source: &VideoSource) -> Option<Still> {
     let mut video = source.open().ok()?;
     let length = video.duration();
@@ -28,8 +25,8 @@ pub fn still(source: &VideoSource) -> Option<Still> {
     Some(Still { image: Arc::new(image), covers: (width, height), length })
 }
 
-/// A frame as GPUI draws it, or `None` for one with no pixels. GPUI takes an image's pixels as blue, green, red and
-/// alpha, which is how a frame has them, though the image crate's type for them says red first.
+/// `None` for one with no pixels. GPUI takes an image's pixels as blue, green, red and alpha, which is how a frame has
+/// them, though the image crate's type for them says red first.
 pub(super) fn render_image(shown: Shown) -> Option<RenderImage> {
     let pixels =
         RgbaImage::from_raw(shown.width, shown.height, shown.bgra).filter(|_| shown.width > 0 && shown.height > 0)?;

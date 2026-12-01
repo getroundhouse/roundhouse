@@ -1,6 +1,3 @@
-//! The outline's list: every prompt in the chat, numbered, up to two lines each, and every compaction among them, over
-//! the ticks.
-
 #[cfg(test)]
 use super::{Kind, Line};
 #[cfg(test)]

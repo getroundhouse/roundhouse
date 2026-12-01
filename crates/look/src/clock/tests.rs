@@ -7,8 +7,7 @@ use jiff::{Timestamp, ZonedDateTime};
 
 use super::*;
 
-/// A time, `text`, in RFC 9557's form, with the zone it's in after it: `[UTC]`, or an offset such as `[-08:00]` that
-/// holds all year.
+/// In RFC 9557's form, with the zone after it: `[UTC]`, or an offset such as `[-08:00]` that holds all year.
 fn at(text: &str) -> ZonedDateTime {
     text.parse().unwrap()
 }
@@ -17,7 +16,6 @@ fn day(text: &str) -> Date {
     text.parse().unwrap()
 }
 
-/// So a test or a clip moves a mark as it moves everything else, and a moment of it is the same on every run.
 #[gpui_kit::test]
 fn marks_move_by_the_app_s_clock_from_when_it_started_theirs(cx: &mut TestAppContext) {
     let before = cx.update(|cx| elapsed(cx));
@@ -87,7 +85,6 @@ fn a_month_goes_by_the_calendar_from_a_day_to_the_same_day_of_another() {
     assert_eq!(months_between(day("2026-11-15"), day("2026-10-15")), -1, "a day before");
 }
 
-/// When `day_text` starts in `zone`.
 fn starts(day_text: &str, zone: &TimeZone) -> Timestamp {
     Timestamp::from_millisecond(start_of(day(day_text), zone).unwrap()).unwrap()
 }

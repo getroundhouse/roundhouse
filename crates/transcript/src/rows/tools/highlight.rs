@@ -10,7 +10,6 @@ use gpui_kit::{HighlightStyle, SharedString};
 
 /// Above this, code isn't highlighted, since it's highlighted where it's drawn.
 const UP_TO: usize = 16 * 1024;
-/// How many highlighted pieces of code are kept.
 const KEPT: usize = 256;
 
 pub(super) type Spans = Rc<[(Range<usize>, HighlightStyle)]>;
@@ -19,8 +18,8 @@ thread_local! {
     static KEPT_SPANS: RefCell<HashMap<(SharedString, SharedString), Spans>> = RefCell::new(HashMap::new());
 }
 
-/// The colours for `text` as `language`. Until the highlighter has loaded, which it does at launch, there are none,
-/// and nothing's kept, so the code is coloured once it has.
+/// Until the highlighter has loaded, which it does at launch, there are none, and nothing's kept, so the code is
+/// coloured once it has.
 pub(super) fn spans(language: &str, text: &SharedString) -> Spans {
     if text.len() > UP_TO {
         return Rc::from(Vec::new());

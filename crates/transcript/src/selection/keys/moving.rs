@@ -1,6 +1,3 @@
-//! Moving the end of what's selected that moved last by a key: a character, a word or a line, as the key bound to it
-//! says, from one text into the next as a drag goes, and what's kept for the end it moved.
-
 use gpui_kit::base::actions::{SelectDown, SelectLeft, SelectRight, SelectUp};
 use gpui_kit::base::input::{SelectToNextWordEnd, SelectToPreviousWordStart};
 use gpui_kit::{Action, App, Div, InteractiveElement as _, Window};
@@ -13,59 +10,46 @@ use super::sight::ToDo;
 use crate::stops::Within;
 use crate::texts::{Leaves, Of, TextAt, TextKey};
 
-/// Which way a key goes, moving the end of what's selected or stepping a view: back, which is left or up, or on, which
-/// is right or down.
+/// Back is left or up, and on is right or down.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
     Back,
     On,
 }
 
-/// How far a key moves the end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Step {
-    /// A character, as a person sees one.
+    /// As a person sees one.
     Character(Way),
-    /// To the start of the word before, or the end of the word after.
     Word(Way),
-    /// To the line above or below.
     Line(Way),
-    /// To the start of the first text at this place, or after it in what draws it, as the keys that step a view go to
-    /// the start of a prompt, a heading or a part.
+    /// To the start of the first text at this place, or after it in what draws it.
     Start(TextAt),
 }
 
-/// What the keys that move an end keep: each thing for the end it was for, so once anything else moves that end, it's
-/// left behind, and nothing else has to let go of it.
+/// Each thing is for the end it was for, so once anything else moves that end, it's left behind, and nothing else has
+/// to let go of it.
 #[derive(Default)]
 pub(in crate::selection) struct Keyed {
-    /// The run of moves up and down that left the end where it is.
     pub(super) run: Option<Run>,
-    /// What's still to do for the end the keys moved last.
     pub(super) to_do: Option<ToDo>,
-    /// The end the view's `Reveal` is bringing into view, once a key has moved it, which the selection says where it's
-    /// drawn.
+    /// Once a key has moved it.
     pub(super) revealing: Option<End>,
 }
 
-/// What came of trying a move.
 #[derive(Debug, PartialEq)]
 pub(super) enum Tried {
-    /// It moved the end here, in a run of moves up and down if it was one.
+    /// In a run of moves up and down if it was one.
     Moved(End, Option<Run>),
-    /// What it goes to is past the texts drawn, this way.
     Past(Way),
-    /// The end isn't drawn, and has to be, to know where it goes.
     NotDrawn,
-    /// What it goes to isn't drawn, and has to be, in what this says.
+    /// What it goes to isn't drawn, in what this says.
     Elsewhere(Of),
-    /// There's nowhere to go.
     Nowhere,
 }
 
 impl Selection {
-    /// `view`, with the keys that move the end of what's selected that moved last, which are the actions a text box
-    /// takes to move the end of what's selected in it.
+    /// Which are the actions a text box takes to move the end of what's selected in it.
     pub(in crate::selection) fn with_moving_keys(&self, view: Div) -> Div {
         (view.on_action(self.moving::<SelectLeft>(Step::Character(Way::Back))))
             .on_action(self.moving::<SelectRight>(Step::Character(Way::On)))
@@ -75,29 +59,25 @@ impl Selection {
             .on_action(self.moving::<SelectDown>(Step::Line(Way::On)))
     }
 
-    /// Where the end of what's selected that moved last is, and whether it's at the start of its text or into it, if
-    /// anything's selected, or a press has left a place to start from, for a view to say where a step from it goes.
+    /// If anything's selected, or a press has left a place to start from, for a view to say where a step from it goes.
     pub(crate) fn far_end(&self) -> Option<(TextAt, Within)> {
         let far = self.inner.borrow().ends.as_ref()?.1.clone();
         let within = if far.leaf == 0 && far.byte == 0 { Within::Start } else { Within::Into };
         Some((self.texts.place_of(&far.text)?, within))
     }
 
-    /// Moves the end of what's selected that moved last to the start of the first text at `at`, or after it in what
-    /// draws it, as a key that steps a view does, once that's drawn.
+    /// To the start of the first text at `at`, or after it in what draws it, once that's drawn.
     pub(crate) fn move_to_start_of(&self, at: TextAt, window: &mut Window, cx: &mut App) {
         self.step(Step::Start(at), window, cx);
     }
 
-    /// What the key bound to `A` does, which is to move the end by `step`.
     fn moving<A: Action>(&self, step: Step) -> impl Fn(&A, &mut Window, &mut App) + 'static {
         let selection = self.clone();
         move |_, window, cx| selection.step(step, window, cx)
     }
 
-    /// Moves the end of what's selected that moved last by `step`, if anything's selected, or a press has left a place
-    /// to start from, and otherwise leaves the key to whatever else takes it. What it moves to is brought into view,
-    /// and a move that has to wait for what's drawn goes on once it has been, as `sight` says.
+    /// Otherwise it leaves the key to whatever else takes it. A move that has to wait for what's drawn goes on once it
+    /// has been, as `sight` says.
     pub(super) fn step(&self, step: Step, window: &mut Window, cx: &mut App) {
         let ends = self.inner.borrow().ends.clone();
         let Some((anchor, far)) = ends.and_then(|(anchor, far)| Some((anchor, self.in_its_text(&far)?))) else {
@@ -120,8 +100,8 @@ impl Selection {
         window.refresh();
     }
 
-    /// Tries moving `end` by `step`, by what's drawn and the texts held now, with `past` saying whether what scrolls
-    /// the texts has scrolled past those that were drawn when it was first tried, which can leave the end undrawn.
+    /// `past` says whether what scrolls the texts has scrolled past those drawn when it was first tried, which can
+    /// leave the end undrawn.
     pub(super) fn try_move(&self, end: &End, step: Step, past: bool) -> Tried {
         let Some(leaves) = self.texts.leaves_of(&end.text) else { return Tried::Nowhere };
         let Some(text) = leaves.leaf(end.leaf) else { return Tried::Nowhere };
@@ -149,13 +129,8 @@ impl Selection {
         Tried::Moved(word.flatten().map_or(edge.clone(), |byte| End { byte, ..edge }), None)
     }
 
-    /// The edge of the leaf beside the one `end` is at the edge of, `way`, in a text that shows `leaves`: the start of
-    /// the next leaf, or the end of the one before, in its text or the text beside it, with what that text shows.
-    ///
-    /// Into another text, it goes only from a text that's drawn to one that's drawn, since the rows between two that
-    /// are drawn are drawn too, so it doesn't pass a text in a row that's never been drawn, which isn't held. With the
-    /// other not drawn, it's past what's drawn, and with the end's not drawn, the end has to be first, unless what
-    /// scrolls the texts has gone `past` it for this move.
+    /// Into another text, it goes only from a text that's drawn to one that's drawn, since the rows between two drawn
+    /// are drawn too, so it doesn't pass a text in a row never drawn, which isn't held.
     fn across_the_edge(&self, end: &End, leaves: &Leaves, way: Way, past: bool) -> Result<(End, Leaves), Tried> {
         let last = leaves.last_leaf().ok_or(Tried::Nowhere)?;
         let in_this = match way {
@@ -184,8 +159,6 @@ impl Selection {
         Ok((End { text, leaf, byte }, leaves))
     }
 
-    /// Moves the end that moved last to `end`, in `run` if a run of moves up and down took it there, and has it
-    /// brought into view.
     pub(super) fn moved_to(&self, end: End, run: Option<Run>) {
         {
             let mut selecting = self.inner.borrow_mut();
@@ -196,9 +169,8 @@ impl Selection {
         self.bring_into_view(end);
     }
 
-    /// `end`, as a place in what its text shows now, if it's known. A text can show less than it did when the end was
-    /// put there, once it's been parsed again, and an end can be past the end of its text, as selecting everything puts
-    /// it.
+    /// A text can show less than it did when the end was put there, once it's parsed again, and an end can be past its
+    /// text's end, as selecting everything puts it.
     fn in_its_text(&self, end: &End) -> Option<End> {
         let leaves = self.texts.leaves_of(&end.text)?;
         let last = leaves.last_leaf()?;
@@ -209,8 +181,7 @@ impl Selection {
     }
 }
 
-/// The place a character `way` of `byte` in `text`, a character being what a person sees as one, such as a letter
-/// with its accent, or `None` at its edge.
+/// A character being what a person sees as one, such as a letter with its accent.
 pub(super) fn character_beside(text: &str, byte: usize, way: Way) -> Option<usize> {
     match way {
         Way::Back => text[..byte].graphemes(true).next_back().map(|before| byte - before.len()),
@@ -218,9 +189,8 @@ pub(super) fn character_beside(text: &str, byte: usize, way: Way) -> Option<usiz
     }
 }
 
-/// The place at the start of the word before `byte` in `text`, or the end of the word after it, past what isn't in a
-/// word between, or `None` at its edge. A place in a word goes to that word's start or end. With no word that way, it's
-/// the text's edge.
+/// Past what isn't in a word between. A place in a word goes to that word's start or end, and with no word that way,
+/// it's the text's edge.
 pub(super) fn word_beside(text: &str, byte: usize, way: Way) -> Option<usize> {
     let moved = match way {
         Way::Back => {

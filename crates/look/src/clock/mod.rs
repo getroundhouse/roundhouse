@@ -1,7 +1,3 @@
-//! Where the marks are in their motion, and what time it is for text on screen. A moving mark is redrawn on every frame
-//! of the display, for the smoothest motion it can show. Reduce Motion holds every mark still, as it skips everything
-//! else that moves. Pictures turn it on, and hold the time at one moment too.
-
 #[cfg(test)]
 mod tests;
 

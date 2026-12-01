@@ -9,7 +9,6 @@ use proptest::test_runner::{Config, RngSeed};
 
 use super::{an_image_may_follow_another, images_apart, is_image, is_space};
 
-/// How [`outline`] writes a paragraph that's only images.
 #[derive(Clone, Copy)]
 enum Paragraphs {
     /// As it is: `Paragraph[A B]`.
@@ -18,8 +17,8 @@ enum Paragraphs {
     Apart,
 }
 
-/// The blocks the kit's parser reads `text` as, each by its kind with what's in it in brackets, and each image by its alt
-/// text, so `Blockquote[Paragraph[A] Paragraph[B]]` is a quote of two paragraphs that are an image each.
+/// Each image by its alt text, so `Blockquote[Paragraph[A] Paragraph[B]]` is a quote of two paragraphs that are an
+/// image each.
 fn blocks(text: &str) -> String {
     blocks_with(text, Paragraphs::AsTheyAre)
 }
@@ -57,9 +56,7 @@ fn outline(node: &Node, paragraphs: Paragraphs) -> String {
     format!("{kind}[{}]", inside.join(" "))
 }
 
-/// A few lines, each starting with what puts it in list items, quotes and footnotes, or with nothing or spaces, and
-/// holding a few images, as links or references too, with spaces or a word between them. Each image's alt text is
-/// its own, such as `I0`, so [`blocks`] tells them apart.
+/// Each image's alt text is its own, such as `I0`, so [`blocks`] tells them apart.
 fn text() -> impl Strategy<Value = String> {
     let start = select(vec![
         "",
@@ -112,8 +109,6 @@ proptest! {
         ..Config::default()
     })]
 
-    /// However images are written, each paragraph that's only images becomes a paragraph for each, in the same list
-    /// items, quotes and footnotes, and nothing else changes.
     #[test]
     fn each_image_is_a_paragraph_where_it_was(text in text()) {
         let apart = images_apart(&text);
@@ -122,9 +117,7 @@ proptest! {
     }
 }
 
-/// Texts with images one after another, what each is made, and the blocks the kit's parser reads that as. The blank
-/// line and the line after it start as the paragraph's first line does, so the images stay in their list items, quotes
-/// and footnotes.
+/// Texts with images one after another, what each is made, and the blocks the kit's parser reads that as.
 const APART: &[(&str, &str, &str, &str)] = &[
     (
         "images on lines of their own",
@@ -235,8 +228,6 @@ fn images_among_words_or_in_code_are_left_as_they_are() {
     }
 }
 
-/// Only a text where an image may follow another is parsed, so a reply full of code, where Rust writes `vec![` and
-/// `#![`, isn't parsed on every frame.
 #[test]
 fn only_a_text_with_an_image_after_another_is_parsed() {
     let parsed = [

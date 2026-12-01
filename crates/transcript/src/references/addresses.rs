@@ -1,19 +1,14 @@
-//! Where a text links to an issue or a pull request: its address on github.com, such as
-//! `https://github.com/owner/name/pull/12`, which names its repository and its number, so nothing's guessed.
+//! An address on github.com names its repository and its number, so nothing's guessed.
 
 use protocol::model::{GithubRepositoryName, IssueNumber, ReferenceAsk};
 
-/// What starts an address on github.com.
 const GITHUB: [&str; 2] = ["https://github.com/", "http://github.com/"];
 
-/// Whether `source` may link to an issue or a pull request, which it can only if it has an address on github.com.
 pub(crate) fn may_link(source: &str) -> bool {
     GITHUB.iter().any(|github| source.contains(github))
 }
 
-/// What an address on github.com of an issue or a pull request names, such as
-/// `https://github.com/owner/name/issues/12`, with or without a comment's anchor after it, or `None` for any other
-/// address.
+/// With or without a comment's anchor after it. `None` for any other address.
 pub(crate) fn addressed(url: &str) -> Option<ReferenceAsk> {
     let path = GITHUB.iter().find_map(|github| url.strip_prefix(github))?;
     let path = path.split(['#', '?']).next()?.trim_end_matches('/');

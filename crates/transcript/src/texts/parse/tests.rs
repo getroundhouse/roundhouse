@@ -12,15 +12,12 @@ const NONE: Taken = Taken::NONE;
 const BOTH: Taken = Taken { images: true, references: true };
 const REFS: Taken = Taken { images: false, references: true };
 
-/// What each of `leaves` shows.
 fn shows(leaves: &[Leaf]) -> Vec<&str> {
     leaves.iter().map(Leaf::shows).collect()
 }
 
-/// Bits of Markdown whose blocks a text that goes on can change: a paragraph a line of `=` makes a heading, lists,
-/// fences that are open, some of them indented, a definition before its use, a footnote and words beyond ASCII. With
-/// [`TABLES`] or [`QUOTES`], but not both, since the kit's parser reads a table after a quote's lazy line differently
-/// in a whole text, as [`super::again`] says.
+/// Markdown whose blocks a text that goes on can change. With [`TABLES`] or [`QUOTES`], but not both, since the kit's
+/// parser reads a table after a quote's lazy line differently in a whole text.
 const BITS: &[&str] = &[
     "Some **bold** and `code` text",
     "Café, naïve and ✓ ",
@@ -57,8 +54,6 @@ const TABLES: &[&str] = &["| a | b |\n", "|---|---|\n", "| c | d |\n"];
 
 const QUOTES: &[&str] = &["> quoted\n", ">\n", "> > nested\n"];
 
-/// Images the transcript draws when it can, and some it leaves to the kit, beside what a paragraph can hold, and the
-/// diagrams it draws, open and closed.
 const IMAGES: &[&str] = &[
     "**![b](b.png)**",
     "[![e](e.png)](https://example.com)",
@@ -71,13 +66,12 @@ const IMAGES: &[&str] = &[
     "~~~\n",
 ];
 
-/// `bits` and `more`, each as likely as the other.
 fn with(more: &'static [&'static str]) -> Vec<&'static str> {
     BITS.iter().chain(more).copied().collect()
 }
 
-/// What `parsed` would draw, but for where the kit's parser says each block and its words are in what it parsed,
-/// which, for a text parsed again from its last block, is from there.
+/// But for where the kit's parser says each block and its words are, which for a text parsed again from its last block
+/// is from there.
 fn drawn(parsed: &Parsed) -> String {
     let mut out = format!("{:?} {:?} {:?}", parsed.blocks, parsed.leaves, parsed.links);
     for (place, ends) in [("span: Some(", ")"), ("source: ", " ")] {
@@ -92,7 +86,6 @@ fn drawn(parsed: &Parsed) -> String {
     out
 }
 
-/// What `was` parsed and then gone on to `source` is drawn as, and what `source` parsed whole is.
 fn going_on(was: &str, source: &str) -> (String, String) {
     let was = parse(was.to_owned(), NONE);
     let gone = match again(&was, source) {
@@ -102,8 +95,8 @@ fn going_on(was: &str, source: &str) -> (String, String) {
     (drawn(&gone), drawn(&parse(source.to_owned(), NONE)))
 }
 
-/// A text as it was parsed, and what it went on to, for each rule of where [`again`] parses it from. At the cases they
-/// run, the laws below come on few of these, so each rule has a row of its own.
+/// For each rule of where [`again`] parses from. The laws below come on few of these at the cases they run, so each
+/// rule has a row of its own.
 const GOING_ON: &[(&str, &str, &str)] = &[
     ("a list takes in an item after a blank line", "1. first\n\n\n1", "1. first\n\n\n1. second\n"),
     ("a paragraph takes back what turns out not to be a heading", "Some text\n#", "Some text\n#2 isn't a heading"),
@@ -145,8 +138,6 @@ proptest! {
         ..Config::default()
     })]
 
-    /// However a text with tables comes in, parsing it again from near its end each time it goes on draws what
-    /// parsing it whole would.
     #[test]
     fn a_text_with_tables_parsed_as_it_goes_on_is_drawn_as_it_would_be_parsed_whole(
         bits in vec(select(with(TABLES)), 1..24),
@@ -156,7 +147,6 @@ proptest! {
         prop_assert_eq!(gone, whole, "{:?}", text);
     }
 
-    /// The same for a text with quotes.
     #[test]
     fn a_text_with_quotes_parsed_as_it_goes_on_is_drawn_as_it_would_be_parsed_whole(
         bits in vec(select(with(QUOTES)), 1..24),
@@ -166,26 +156,21 @@ proptest! {
         prop_assert_eq!(gone, whole, "{:?}", text);
     }
 
-    /// Find counts what a text shows from its leaves as parsed for the kit to draw its images, and the selection
-    /// keeps them, whoever draws them.
     #[test]
     fn a_text_has_the_same_leaves_whoever_draws_its_images(bits in vec(select(with(IMAGES)), 1..24)) {
         let text = bits.concat();
         prop_assert_eq!(parse(text.clone(), BOTH).leaves, parse(text.clone(), NONE).leaves, "{:?}", text);
     }
 
-    /// A document copies a block out of sight from what the whole text's parse says it shows, and draws it from its
-    /// own parse, so each block alone shows what it shows in the whole text, and together they show all of it, for a
-    /// text whose blocks are a blank line apart, as a written document's are. `top_blocks` says where they differ.
+    /// For a text whose blocks are a blank line apart, as a written document's are. `top_blocks` says where they
+    /// differ.
     #[test]
     fn a_text_cut_into_its_top_blocks_shows_in_them_what_it_shows_whole(blocks in vec(select(BLOCKS), 1..24)) {
         shown_in_top_blocks_as_whole(&blocks.concat())?;
     }
 }
 
-/// Whole blocks, each with a blank line after it, as a document's are: one of each kind, a definition and what refers
-/// to it, footnotes and their marks, which may come in any order, one defined in a quote, which has the text drawn
-/// whole, and a fence left open, which takes in what's after it.
+/// Whole blocks, each with a blank line after it, as a document's are.
 const BLOCKS: &[&str] = &[
     "# A heading\n\n",
     "Some **bold** and `code` text,\nand Café, naïve and ✓\n\n",
@@ -211,8 +196,6 @@ const BLOCKS: &[&str] = &[
     "```sh\nleft open\n",
 ];
 
-/// A text with footnotes is cut into its blocks like any other, so a long one draws only what's in sight, but for one
-/// defined in a list or a quote, which is drawn as part of it.
 #[test]
 fn a_text_is_cut_into_its_blocks_with_footnotes_defined_at_its_top() {
     let defined = |at: &str| format!("A note[^1].\n\nMore.\n\n{at}[^1]: The note.\n");
@@ -228,7 +211,6 @@ fn a_text_is_cut_into_its_blocks_with_footnotes_defined_at_its_top() {
     assert_eq!(top_blocks(shown).len(), 3, "but one in code is only words");
 }
 
-/// A block is parsed with only the definitions it refers to, since a text such as a changelog can define hundreds.
 #[test]
 fn a_block_is_parsed_with_only_the_definitions_it_refers_to() {
     let text = "See [the docs][Docs].\n\n[docs]: https://example.com/docs\n\n[other]: https://example.com/other\n";
@@ -236,8 +218,6 @@ fn a_block_is_parsed_with_only_the_definitions_it_refers_to() {
     assert_eq!(sources, ["See [the docs][Docs].\n\n[docs]: https://example.com/docs"]);
 }
 
-/// That each of `text`'s blocks at its top shows alone what it shows in the whole text, and together they show all of
-/// it.
 fn shown_in_top_blocks_as_whole(text: &str) -> Result<(), TestCaseError> {
     let blocks = top_blocks(text);
     for block in &blocks {
@@ -249,8 +229,6 @@ fn shown_in_top_blocks_as_whole(text: &str) -> Result<(), TestCaseError> {
     Ok(())
 }
 
-/// What `bits`, together, are drawn as when they come in cut where `cuts` say, parsed again from near the end each time
-/// they go on, and when they're parsed whole, and what they say.
 fn in_pieces(bits: &[&str], cuts: &[usize]) -> (String, String, String) {
     let text = bits.concat();
     let cuts = cuts.iter().map(|cut| cut % text.len()).filter(|&cut| text.is_char_boundary(cut));
@@ -313,9 +291,6 @@ fn what_a_text_points_to_is_the_transcripts_to_draw_only_if_it_has_any_and_it_ca
     assert_eq!(Taken::of("![The board](board.png)", false, false), NONE, "none to look up");
 }
 
-/// In the transcript's parse, a link to an issue or a pull request is one [`ATOM`], which says the link's words, so
-/// it's found and copied as them. In the kit's, which is what the person's prompts and the agent's thoughts are parsed
-/// as, it's a link like any other.
 #[test]
 fn a_link_to_an_issue_is_one_atom_that_says_its_words_only_in_the_transcripts_parse() {
     let source = "Fixed in [the\nfix](https://github.com/o/r/pull/12), and [#3](https://github.com/o/r/issues/3).";
@@ -326,8 +301,6 @@ fn a_link_to_an_issue_is_one_atom_that_says_its_words_only_in_the_transcripts_pa
     assert_eq!(theirs.leaves[0].said(), kits.leaves[0].shows(), "so find counts what it marks");
 }
 
-/// A text that goes on is parsed again from near its end, and the images taken from what's parsed again are known by
-/// where they start in all of it, as a whole parse knows them, so no two share a name.
 #[test]
 fn a_text_parsed_again_from_near_its_end_knows_its_images_by_where_they_start_in_all_of_it() {
     let was = "The board, before the fix.\n\nAnd";
@@ -342,8 +315,6 @@ fn a_text_parsed_again_from_near_its_end_knows_its_images_by_where_they_start_in
     assert_eq!(taken(&gone), taken(&parse(source, BOTH)), "as a whole parse has them");
 }
 
-/// A streaming reply that goes on past a blank line is parsed again from its last block, and remembers references
-/// linked earlier so repeat mentions stay non-first and keep their whole-text byte offsets.
 #[test]
 fn a_text_parsed_again_from_near_its_end_keeps_reference_first_mentions_and_offsets() {
     let was = "First mention: [#12](https://github.com/o/r/pull/12).\n\nSecond";
@@ -372,7 +343,6 @@ fn a_text_parsed_again_from_near_its_end_keeps_reference_first_mentions_and_offs
     assert_eq!(refs_of(&gone), refs_of(&parse(source, REFS)), "as a whole parse has them");
 }
 
-/// Where each image the transcript took from `parsed` starts in its text, in order.
 fn taken(parsed: &Parsed) -> Vec<Option<usize>> {
     let mut taken = Vec::new();
     for block in &parsed.blocks {

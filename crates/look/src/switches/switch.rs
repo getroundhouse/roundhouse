@@ -4,12 +4,11 @@ use gpui_kit::{App, ElementId, IntoElement, ParentElement as _, RenderOnce, Shar
 use super::SwitchKind;
 use crate::{Button, ButtonKind, ControlSize, Corner, Shaped as _, Space, button, colors, icon_button};
 
-/// A switch of `kind`, with no segments yet, which [`Switch::words`] and [`Switch::icon`] add, in order.
+/// [`Switch::words`] and [`Switch::icon`] add its segments, in order.
 pub fn switch(kind: SwitchKind) -> Switch {
     Switch { kind, segments: Vec::new() }
 }
 
-/// A choice of one of a few, which [`switch`] makes.
 #[derive(IntoElement)]
 pub struct Switch {
     kind: SwitchKind,
@@ -17,7 +16,6 @@ pub struct Switch {
 }
 
 impl Switch {
-    /// The size of its segments: small on a track, so the track is as tall as a regular button, and regular without.
     fn segment_size(&self) -> ControlSize {
         match self.kind {
             SwitchKind::Tracked => ControlSize::Small,
@@ -25,7 +23,6 @@ impl Switch {
         }
     }
 
-    /// A segment that says `words`, found by `id`, on while `chosen`, which does `choose` as it's pressed.
     #[must_use]
     pub fn words(
         mut self,
@@ -39,8 +36,7 @@ impl Switch {
         self
     }
 
-    /// A segment that's only `icon`, found by `id`, that says what it is, `called`, while the pointer rests on it and
-    /// to assistive apps, on while `chosen`, which does `choose` as it's pressed.
+    /// `called` is what it says while the pointer rests on it, and to assistive apps.
     #[must_use]
     pub fn icon(
         mut self,
@@ -57,7 +53,7 @@ impl Switch {
 }
 
 impl Switch {
-    /// What the segment added last does, while the pointer rests on it, such as a key that does the same.
+    /// For the segment added last.
     #[must_use]
     pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
         if let Some(segment) = self.segments.pop() {

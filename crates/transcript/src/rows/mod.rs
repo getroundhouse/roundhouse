@@ -1,5 +1,3 @@
-//! What each row of the log looks like.
-
 mod alone;
 mod around;
 mod asked;

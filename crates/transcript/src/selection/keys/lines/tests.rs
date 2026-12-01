@@ -7,8 +7,6 @@ use super::super::Way;
 use super::{Line, Run, move_a_line};
 use crate::texts::{Leaves, TextAt, TextKey};
 
-/// A text drawn whole, as the selection sees it once it's drawn: `pieces`, at `at` in the chat, with what shows of it
-/// `shows`, or all of it.
 fn drawn(text: &str, at: u64, pieces: Pieces, shows: Option<Bounds<Pixels>>) -> Drawn {
     let bounds = shows.unwrap_or_else(|| Geometry::Plain(pieces.clone()).bounds());
     Drawn {
@@ -20,7 +18,6 @@ fn drawn(text: &str, at: u64, pieces: Pieces, shows: Option<Bounds<Pixels>>) -> 
     }
 }
 
-/// What the texts in a test show: each one the same, `said`.
 fn showing(said: &'static str) -> impl Fn(&TextKey) -> Option<Leaves> {
     move |_| Some(Leaves::Plain(said.into()))
 }
@@ -29,7 +26,6 @@ fn end(text: &str, byte: usize) -> End {
     End { text: TextKey::named(text.to_string()), leaf: 0, byte }
 }
 
-/// Where a move from `from` goes, `way`, in the run `run`, among `texts`, which each show `shows`, as a run.
 fn moved(texts: &[Drawn], shows: &'static str, from: &End, run: Option<&Run>, way: Way) -> Run {
     match move_a_line(texts, &showing(shows), from, run, way, false) {
         Line::To(run) => run,
@@ -37,14 +33,11 @@ fn moved(texts: &[Drawn], shows: &'static str, from: &End, run: Option<&Run>, wa
     }
 }
 
-/// Each place in `layout`, which lays out `text`, that a row wraps at, which GPUI draws at the end of the row before.
 fn wraps(layout: &TextLayout, text: &str) -> Vec<usize> {
     let y = |index| layout.position_for_index(index).map(|at| at.y);
     (0..text.len()).filter(|index| y(*index) < y(index + 1)).collect()
 }
 
-/// A move up or down goes to the row above or below, through the space between two lines of a text, to the place
-/// nearest across from where the end was, which a run of them keeps to, and a place on a shorter row is its end.
 #[gpui_kit::test]
 fn a_line_above_or_below_is_found_across_from_where_the_end_was(cx: &mut TestAppContext) {
     let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abcdef", "ab", "abcdef"], 6.);
@@ -70,9 +63,8 @@ fn a_line_above_or_below_is_found_across_from_where_the_end_was(cx: &mut TestApp
     assert_eq!(elsewhere, Line::NotDrawn, "and an end that isn't drawn has to be first");
 }
 
-/// GPUI draws the place where a row wraps at the end of the row before, so a move down from a line's start, which is
-/// across from that place, is at the start of the next row, and the next move goes on from there, rather than finding
-/// the same row again. Up from the start of the line below a wrapped one is at the start of its last row.
+/// GPUI draws the place where a row wraps at the end of the row before, so each move goes on from the row it moved to
+/// rather than finding the same row again.
 #[gpui_kit::test]
 fn a_move_down_from_the_start_of_a_line_that_wraps_goes_to_the_start_of_each_row_in_turn(cx: &mut TestAppContext) {
     let long = "trains wait at a stop signal until it clears and the line ahead is free of other trains";
@@ -91,8 +83,6 @@ fn a_move_down_from_the_start_of_a_line_that_wraps_goes_to_the_start_of_each_row
     assert_eq!((up.end.byte, up.wrapped), (*rows.last().unwrap(), true), "and up, the start of the last");
 }
 
-/// What an area that scrolls a text has moved out of sight is laid out, and is the line to move to, which the area
-/// then scrolls into view, rather than the next text that shows.
 #[gpui_kit::test]
 fn a_line_that_an_area_has_moved_out_of_sight_is_one_to_move_to(cx: &mut TestAppContext) {
     let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["one", "two", "three"], 6.);
@@ -106,8 +96,7 @@ fn a_line_that_an_area_has_moved_out_of_sight_is_one_to_move_to(cx: &mut TestApp
     assert_eq!(down.end, end("cut", 5), "its second line, which doesn't show");
 }
 
-/// A table's cells sit side by side in its rows, so a line below one in a cell is in the cell under it, even where
-/// the cell beside it goes on onto a line that's nearer.
+/// Even where the cell beside it goes on onto a line that's nearer.
 #[gpui_kit::test]
 fn a_move_down_in_a_table_goes_to_the_cell_under_rather_than_the_one_beside(cx: &mut TestAppContext) {
     let long = "what each signal says to a driver who sees it";
@@ -129,8 +118,6 @@ fn a_move_down_in_a_table_goes_to_the_cell_under_rather_than_the_one_beside(cx: 
     assert_eq!(down.text, TextKey::named("Next"), "the cell under it");
 }
 
-/// Once the list has drawn the rows past the end for a move, and the end's text is no longer drawn, the line that way
-/// is the first of the texts drawn, at where across the run keeps to.
 #[gpui_kit::test]
 fn past_the_end_the_line_is_the_first_of_the_texts_drawn(cx: &mut TestAppContext) {
     let (pieces, layouts) = in_pieces(cx.add_empty_window(), &["abcdef", "ab"], 6.);
@@ -143,9 +130,8 @@ fn past_the_end_the_line_is_the_first_of_the_texts_drawn(cx: &mut TestAppContext
     assert_eq!(moved, Line::To(Run { end: end("below", 2), across, wrapped: false }));
 }
 
-/// What an area hides of another text is laid out where the texts below the area are drawn, so it isn't a line to go
-/// to, as it isn't one to drag to: from a text below an area, a move goes through that text's own lines, and up from
-/// its first, to the last line the area shows.
+/// From a text below an area, a move goes up through its own lines, and from its first, to the last line the area
+/// shows.
 #[gpui_kit::test]
 fn what_an_area_hides_of_another_text_is_not_a_line_to_go_to(cx: &mut TestAppContext) {
     const OUTPUT: [&str; 10] = ["101", "102", "103", "104", "105", "106", "107", "108", "109", "110"];
@@ -180,7 +166,6 @@ fn what_an_area_hides_of_another_text_is_not_a_line_to_go_to(cx: &mut TestAppCon
     assert!((8..=11).contains(&up.byte), "on the last line the area shows, 103: {up:?}");
 }
 
-/// The pieces of one text, `texts`, laid out in `layouts`.
 fn pieces(texts: &[&'static str], layouts: &[TextLayout]) -> Pieces {
     let mut each = layouts.iter().cloned();
     Pieces::lines(texts.iter().copied(), |_, _| each.next().expect("a layout for each piece"))

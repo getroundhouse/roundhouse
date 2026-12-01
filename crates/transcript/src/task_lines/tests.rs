@@ -70,8 +70,6 @@ fn an_open_group_has_its_tasks_lines_under_its_own() {
     );
 }
 
-/// The hub keeps the wait, and its line is drawn from the hub's, so the task the agent's CLI lists for it has none,
-/// and takes no room from the others.
 #[test]
 fn a_wait_on_the_pull_request_has_no_line_and_takes_no_room() {
     let with_a_wait = tasks(&[Command, Wait, Command, Command, Command]);
@@ -113,8 +111,6 @@ proptest! {
         ..Config::default()
     })]
 
-    /// Whatever is running and whatever is open, every task but a wait is reached by exactly one line: its own, or
-    /// its group's.
     #[test]
     fn every_task_but_a_wait_is_in_exactly_one_line(kinds in vec(kind(), 0..40), open in open_groups()) {
         let tasks = tasks(&kinds);
@@ -134,7 +130,6 @@ proptest! {
         prop_assert_eq!(reached, with_lines);
     }
 
-    /// The lines under an open group are its tasks' own, in order, and a closed one has none.
     #[test]
     fn only_an_open_group_has_lines_under_it_one_for_each_task(kinds in vec(kind(), 0..40), open in open_groups()) {
         let tasks = tasks(&kinds);
@@ -154,7 +149,6 @@ proptest! {
         prop_assert_eq!(under.collect::<Vec<_>>(), expected);
     }
 
-    /// With nothing open, there are never more lines than there's room for or than there are groups.
     #[test]
     fn closed_the_lines_are_no_more_than_theres_room_for(kinds in vec(kind(), 0..40)) {
         let tasks = tasks(&kinds);

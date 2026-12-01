@@ -1,21 +1,18 @@
-//! The SVG drawings a text points to, made safe to draw before GPUI sees them. GPUI draws an SVG with `usvg`'s default
-//! options, which read any file an `<image>` in it names, by its path anywhere on the machine, and read on and on
-//! from one such as `/dev/zero`, until the app runs out of memory. What an agent writes can't be trusted to point only
-//! where it should, as `crate::linked_images` says, so each drawing is read here first, with any image it names by a
-//! path or an address left out, and an image it holds as a `data:` address kept, and written out again as the SVG
-//! GPUI draws. That also gives the size the drawing says it is, which GPUI keeps to itself.
+//! GPUI draws an SVG with `usvg`'s default options, which read any file an `<image>` in it names, and read on and on
+//! from one such as `/dev/zero`. So each drawing is read here first, with any image it names by a path or an address
+//! left out, and written out again as the SVG GPUI draws.
 
 use std::sync::{Arc, LazyLock};
 use usvg::{ImageHrefResolver, Options, Tree, WriteOptions, fontdb};
 
-/// A drawing as it's safe to draw: its SVG, which holds every image it shows, and the size it says it is, in pixels.
+/// With the size it says it is, in pixels, which GPUI keeps to itself.
 pub(super) struct Drawing {
     pub(super) svg: Vec<u8>,
     pub(super) size: (u32, u32),
 }
 
-/// The drawing `bytes` describe, safe to draw, or `None` if they aren't one, or it has no size. Slow, since its text
-/// is laid out with the machine's fonts, so it's for another thread.
+/// `None` if they aren't one, or it has no size. Slow, since its text is laid out with the machine's fonts, so it's for
+/// another thread.
 pub(super) fn safe(bytes: &[u8]) -> Option<Drawing> {
     let resolver = ImageHrefResolver {
         resolve_data: ImageHrefResolver::default_data_resolver(),
@@ -32,8 +29,7 @@ pub(super) fn safe(bytes: &[u8]) -> Option<Drawing> {
     Some(Drawing { svg: written.into_bytes(), size })
 }
 
-/// The machine's fonts, found the first time they're needed, which a drawing's words are laid out with, as GPUI lays
-/// them out.
+/// Which a drawing's words are laid out with, as GPUI lays them out.
 pub(crate) fn system_fonts() -> Arc<fontdb::Database> {
     static FONTS: LazyLock<Arc<fontdb::Database>> = LazyLock::new(|| {
         let mut fonts = fontdb::Database::new();
@@ -48,7 +44,6 @@ mod tests {
     use super::safe;
     use protocol::attachment::AttachmentBytes;
 
-    /// An image a drawing names by its path, anywhere on the machine, isn't read, and one it holds is kept.
     #[test]
     fn a_drawing_shows_no_file_it_names_by_its_path() {
         let dir = tempfile::tempdir().unwrap();

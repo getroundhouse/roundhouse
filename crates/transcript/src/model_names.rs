@@ -1,10 +1,7 @@
-//! Models by name, as people say them.
-
 use protocol::model::ModelName;
 
-/// A model's name as people say it, from the ID its agent gives it: "Opus 5.5" for `claude-opus-5-5`, and
-/// "Haiku 4.5" for `claude-haiku-4-5-20251001`, whose date says nothing a person needs. An ID in any other form is
-/// shown as it is, since a guess at it could name the wrong model.
+/// "Opus 5.5" for `claude-opus-5-5`. An ID in any other form is shown as it is, since a guess at it could name the
+/// wrong model.
 pub(crate) fn model_name(model: &ModelName) -> String {
     let id = model.as_str();
     said(id).unwrap_or_else(|| id.to_string())

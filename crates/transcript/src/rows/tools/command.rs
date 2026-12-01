@@ -1,7 +1,4 @@
-//! A shell command: what the agent said it's for, with the command beside it. Opened, the command and then its
-//! output, in one block. The command is faded, since the call's title has said what it does and what it printed is
-//! what's read, and whole, since opening the call is what shows it. It's text to select, and a button at its top right
-//! copies all of it, to run elsewhere, or a long press on it under touch.
+//! The command is faded, since the call's title has said what it does and what it printed is what's read.
 
 use client_core::calls::Command;
 use gpui_kit::assets::IconName;
@@ -20,12 +17,10 @@ use crate::item_key::ItemKey;
 use crate::rows::shown::Gather;
 use crate::selection::Pieces;
 
-/// How strongly the command is drawn, so it reads as a caption to what it printed.
+/// So it reads as a caption to what it printed.
 const STRENGTH: look::Strength = look::Strength::XXStrong;
-/// What the command's area is called for hovering, which shows the button that copies it.
 const GROUP: &str = "command";
 
-/// What a command's call starts with, and any line about a command.
 pub(in crate::rows) const ICON: IconName = IconName::Terminal;
 
 pub(super) fn draw(command: &Command, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> AnyElement {
@@ -40,7 +35,6 @@ pub(super) fn draw(command: &Command, answer: Option<&Answer>, toggle: &Toggle, 
     line::drawn(line, answer, opened, toggle, cx)
 }
 
-/// What [`draw`] shows open, for finding: the command, and what it printed.
 pub(super) fn shown(command: &Command, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     if let Some(title) = command.described() {
         gather.plain(key, Text::Title, title);
@@ -53,8 +47,7 @@ pub(super) fn shown(command: &Command, answer: Option<&Answer>, key: &ItemKey, g
     });
 }
 
-/// What the command printed, or what went wrong, once it's back. One the person denied never ran, so it printed
-/// nothing, and its line says it was denied.
+/// One the person denied never ran, so it printed nothing, and its line says it was denied.
 fn output(answer: Option<&Answer>) -> Option<&str> {
     match answer?.outcome() {
         Outcome::Ran(text) => Some(text),
@@ -63,9 +56,8 @@ fn output(answer: Option<&Answer>) -> Option<&str> {
     }
 }
 
-/// The command, and under it what it printed, or a faint line saying it printed nothing, so a command that's done
-/// doesn't look as if it's still waiting. One that went on in the background says so last, since what it prints from
-/// then on goes to its task rather than here. While it runs, there's only the command.
+/// A faint line when it printed nothing, so a command that's done doesn't look as if it's still waiting. One that went
+/// on in the background says so last, since what it prints from then on goes to its task.
 fn opened(command: &Command, answer: Option<&Answer>, toggle: &Toggle, cx: &App) -> Div {
     // In the order they're shown, since a command nested in another call's row has its texts placed in the order
     // they're made.
@@ -82,7 +74,6 @@ fn opened(command: &Command, answer: Option<&Answer>, toggle: &Toggle, cx: &App)
         .children(printed.into_iter().chain(went_on).flat_map(|part| [block::separator().into_any_element(), part]))
 }
 
-/// A faint line under a command that isn't what it printed: why it printed nothing, or where what it prints next goes.
 /// It isn't selectable, so a copy never takes it for output.
 fn aside(toggle: &Toggle, id: &'static str, says: &'static str, cx: &App) -> AnyElement {
     div()
@@ -96,8 +87,7 @@ fn aside(toggle: &Toggle, id: &'static str, says: &'static str, cx: &App) -> Any
         .into_any_element()
 }
 
-/// The command whole, after a faint `$`, wrapping under itself rather than under the `$`. It's text to select, and a
-/// button pinned at its top right, shown while it's hovered, copies all of it. It draws the matches in it.
+/// Wrapping under itself rather than under the `$`.
 fn command_part(command: &Command, toggle: &Toggle, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let full: SharedString = command.command.trim().to_string().into();
@@ -142,9 +132,7 @@ fn command_part(command: &Command, toggle: &Toggle, cx: &App) -> AnyElement {
     area.copied_by_a_long_press(full, cx)
 }
 
-/// The button that copies the command, shown while the command is hovered, and under touch none. It's pinned at the
-/// command's top right, over what scrolls, so it stays beside the first line's place however far a long command is
-/// scrolled.
+/// Pinned over what scrolls, so it stays beside the first line's place however far a long command is scrolled.
 fn copy_button(id: &ElementId, full: SharedString, cx: &App) -> Option<impl IntoElement> {
     let copy = look::copy_button_shown_while_over(GROUP, (id.clone(), "copy"), full, "Copy command", cx)?;
     let pinned = div()

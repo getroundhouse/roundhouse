@@ -1,5 +1,5 @@
-//! Question answers opt into shared shortcuts and live text, with no microphone button. Each input keeps its own
-//! attachment; navigation and hiding explicitly end it because the panel retains its answers while out of sight.
+//! Each input keeps its own attachment. Moving between questions and hiding the panel end it, since the panel keeps its
+//! answers while out of sight.
 
 use client_core::hints::{Around, Field};
 use gpui_kit::component::input::TextareaState;
@@ -43,8 +43,7 @@ impl QuestionPanel {
         self.after_dictation.wait(&field, content, then, cx)
     }
 
-    /// What's dictated into question `q`'s typed answer, `typed`, is about, with the words to favour: what's typed
-    /// there, the question, then the workspace's and the chat's.
+    /// With the words to favour: what's typed there, the question, then the workspace's and the chat's.
     pub(super) fn answer_about(&self, q: usize, typed: &Entity<TextareaState>, cx: &App) -> dictation_ui::About {
         let Some(asked) = self.asked.get(q) else { return dictation_ui::About::default() };
         let typed = typed.read(cx).text().to_string();
@@ -55,8 +54,7 @@ impl QuestionPanel {
         dictation_ui::About::new(within, picked)
     }
 
-    /// Says that what's typed in `answers` was sent, for what's kept of dictation. The questions are answered at once,
-    /// so it's one thing sent.
+    /// The questions are answered at once, so it's one thing sent.
     pub(super) fn typed_sent(&self, answers: &[QuestionAnswer], cx: &mut Context<Self>) {
         let Some(field) = self.asked.iter().find_map(|asked| asked.other.as_ref()?.dictation.clone()) else { return };
         let typed: Vec<&str> = answers.iter().filter_map(|answer| answer.typed.as_deref()).collect();
@@ -95,7 +93,6 @@ impl QuestionPanel {
     }
 }
 
-/// Where an answer in `transcript`, with `around` it, is.
 fn within(transcript: Option<&Entity<Transcript>>, around: &Around<'_>, cx: &App) -> dictation_ui::Within {
     dictation_ui::Within {
         workspace: around.workspace.as_ref().map(|workspace| workspace.shown.workspace().id.to_string()),

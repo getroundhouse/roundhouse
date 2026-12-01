@@ -1,5 +1,5 @@
-//! The app's theme, over the kit's dark one, made from the app's colours, so the kit's own parts, such as its
-//! buttons, menus and rich text, draw with the same ones.
+//! Over the kit's dark theme, so the kit's own parts, such as its buttons, menus and rich text, draw with the app's
+//! colours.
 
 #[cfg(test)]
 use crate::colors::Colors;

@@ -1,6 +1,3 @@
-//! What the app says of a session in a line of its own: that its agent stopped, with what it last printed, and what
-//! the hub or the agent's CLI wanted said.
-
 use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _, Styled as _, div};
 use look::Typeset as _;
 use protocol::event::{ExitReason, NoticeLevel};
@@ -11,7 +8,6 @@ use crate::find::{FindLook, Part};
 use crate::item_key::ItemKey;
 use crate::texts::{TextAt, Written};
 
-/// What the app says when the agent stopped, and why, with what it last printed, if it stopped unexpectedly.
 pub(super) fn agent_exited(
     seq: Seq,
     reason: ExitReason,
@@ -33,7 +29,6 @@ pub(super) fn agent_exited(
     }
 }
 
-/// What the agent last printed, which the app says when it stopped unexpectedly.
 pub(super) fn exit_output(reason: ExitReason, stderr_tail: &[String]) -> Option<&str> {
     match reason {
         ExitReason::Requested | ExitReason::HubRestart => None,
@@ -43,8 +38,7 @@ pub(super) fn exit_output(reason: ExitReason, stderr_tail: &[String]) -> Option<
     }
 }
 
-/// Something the hub or the agent's CLI wanted said, in the colour of how much it matters, with its matches. It's
-/// Markdown, as what the CLI says can be, such as the model it was set to, in code.
+/// It's Markdown, as what the CLI says can be, such as the model it was set to, in code.
 pub(super) fn notice(
     seq: Seq,
     level: NoticeLevel,

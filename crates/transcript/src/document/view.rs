@@ -18,25 +18,20 @@ use crate::step_keys::{Steps, with_step_keys};
 use crate::stops::{Within, stop_beside};
 use crate::texts::{Marked, Of, TextAt, Texts, TopBlock, Written, top_blocks};
 
-/// How far past the window the list draws blocks, so one scrolled into sight is drawn already.
+/// So one scrolled into sight is drawn already.
 const OVERDRAW: f32 = 400.;
 
-/// A Markdown text, scrolled in the chat's column, with what's selected of it, which a copy takes. It's cut into the
-/// blocks at its top, and only those in sight are drawn, each as a text of its own, since a document drawn whole costs
-/// every frame what all its blocks do. Drawn whole, a 14 KB README took about 21 ms a frame and a 228 KB one 110 ms.
-/// Drawn a block at a time, the 228 KB one took about 1.3 ms.
+/// Only the blocks in sight are drawn, each as a text of its own, since a document drawn whole costs every frame what
+/// all its blocks do.
 pub struct Document {
     texts: Texts,
     pub(super) selection: Selection,
     focus: FocusHandle,
     pub(super) list: ListState,
     shown: Option<Shown>,
-    /// Cutting the text it's to show next into its blocks, on another thread.
     cutting: Option<Task<()>>,
 }
 
-/// The text a document shows, by its blocks, each with how it changed if it shows a change, and what it's known by,
-/// such as a file's path.
 struct Shown {
     name: SharedString,
     blocks: Rc<[(TopBlock, Change)]>,
@@ -56,21 +51,17 @@ impl Document {
         Self { texts, selection, focus, list, shown: None, cutting: None }
     }
 
-    /// Shows `text`, known as `name`, such as the path of the file it's read from, once it's cut into its blocks. Another
-    /// name starts it at its top, and the same one, read again, keeps where it's scrolled to. What was selected goes,
-    /// since the blocks it was in may not be there now.
+    /// Another name starts it at its top, and the same one, read again, keeps where it's scrolled to. What was selected
+    /// goes, since the blocks it was in may not be there now.
     pub fn show(&mut self, name: SharedString, text: SharedString, cx: &mut Context<Self>) {
         self.cut(name, cx, move || top_blocks(&text).into_iter().map(|block| (block, Change::Kept)).collect());
     }
 
-    /// Shows what changed from `was` to `is`, two versions of the text known as `name`, as [`show`](Self::show) shows
-    /// one: the blocks both have, and each that only one has, where it has it, with what was removed struck through
-    /// on red, and what was added on green. A block that changed shows as it was, then as it is.
+    /// A block that changed shows as it was, then as it is.
     pub fn show_changes(&mut self, name: SharedString, was: SharedString, is: SharedString, cx: &mut Context<Self>) {
         self.cut(name, cx, move || changed(&was, &is));
     }
 
-    /// Shows the blocks `cut` makes on another thread, known as `name`, once it's made them.
     fn cut(
         &mut self,
         name: SharedString,
@@ -106,20 +97,16 @@ impl Document {
         cx.notify();
     }
 
-    /// The blocks that are headings, in order, which the keys that step it go between.
     fn headings(&self) -> Vec<usize> {
         let blocks = self.shown.as_ref().map(|shown| shown.blocks.iter());
         blocks.into_iter().flatten().enumerate().filter(|(_, (block, _))| block.heading).map(|(ix, _)| ix).collect()
     }
 
-    /// What a copy of all of it has, as it's drawn.
     #[cfg(any(test, feature = "testing"))]
     pub fn copied_whole(&self) -> String {
         self.selection.all_as_copied()
     }
 
-    /// The `ix`th block, in the chat's column, marked with how it changed, with room above the first and below the
-    /// last.
     fn block(&self, ix: usize, cx: &App) -> AnyElement {
         let Some(shown) = &self.shown else { return div().into_any_element() };
         let Some((block, change)) = shown.blocks.get(ix) else { return div().into_any_element() };
@@ -143,8 +130,8 @@ impl Document {
 }
 
 impl Steps for Document {
-    /// Steps it `way` to the heading before the top or after it, with that at the top. What was being brought into
-    /// view gives way, as it does to the keys that scroll a page, rather than scroll back to it after.
+    /// What was being brought into view gives way, as it does to the keys that scroll a page, rather than scroll back
+    /// to it after.
     fn step(&mut self, way: Way, cx: &mut Context<Self>) {
         let top = self.list.logical_scroll_top();
         if let Some(heading) = stop_beside(self.headings(), top.item_ix, Within::scrolled(top.offset_in_item), way) {
@@ -154,7 +141,6 @@ impl Steps for Document {
         }
     }
 
-    /// Moves the end of what's selected `way` to the start of a heading.
     fn select_step(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
         let Some((end, within)) = self.selection.far_end() else { return };
         let Of::Document(block) = end.of else { return };
@@ -172,7 +158,6 @@ impl Render for Document {
     }
 }
 
-/// The list of a document's blocks, as what scrolls its texts, each of which says it's in its block.
 struct Blocks(ListState);
 
 impl Scroller for Blocks {
@@ -204,8 +189,7 @@ impl Scroller for Blocks {
     }
 }
 
-/// A block, marked with how it changed: one removed struck through on red, and one added on green, each with a bar
-/// down its left edge, and a paragraph's gap below if `kept_next`, a block that didn't change, is after it.
+/// With a paragraph's gap below if `kept_next`, a block that didn't change, is after it.
 fn marked(text: AnyElement, change: &Change, kept_next: bool, cx: &App) -> AnyElement {
     let mark = match change {
         Change::Kept | Change::Table(_) => return text,
@@ -226,13 +210,11 @@ fn marked(text: AnyElement, change: &Change, kept_next: bool, cx: &App) -> AnyEl
     tinted(block, mark, colors).child(text).into_any_element()
 }
 
-/// `element` tinted as what a change removed or added is: struck through on red, or on green.
 fn tinted<E: Styled>(element: E, mark: Mark, colors: &look::Colors) -> E {
     let element = element.bg(look::Strength::Soft.of(color(mark, colors)));
     if mark == Mark::Removed { element.text_color(colors.text_muted).line_through() } else { element }
 }
 
-/// The colour of what a change removed or added, as the bar down its edge is: red or green.
 fn color(mark: Mark, colors: &look::Colors) -> Hsla {
     match mark {
         Mark::Removed => colors.removed,
@@ -240,17 +222,12 @@ fn color(mark: Mark, colors: &look::Colors) -> Hsla {
     }
 }
 
-/// Whether a block that changed as `change` says is drawn without a mark of its own around it, as one both have is,
-/// and a table that changed, whose marks are in it.
 fn unmarked(change: &Change) -> bool {
     matches!(change, Change::Kept | Change::Table(_))
 }
 
-/// What a table that changed as `marks` says is drawn marked with: a row or a column only one version has tinted as a
-/// block is, and in a row that changed, the words removed struck through on red and the words added on green. A row
-/// has a bar down its left edge, as a block does, and every row has room for one, clear where there's none, so the
-/// columns stay lined up. A column has none, since the room beside its cells, which the kit fills with their tint, has
-/// no edge of its own to draw one on without drawing its divider in it too. A row's tint is over a column's.
+/// Every row has room for a bar, clear where there's none, so the columns stay lined up. A column has none, since the
+/// room beside its cells, which the kit fills with their tint, has no edge of its own to draw one on.
 fn table_marked(marks: &Arc<TableMarks>, cx: &App) -> Marked {
     let colors = look::colors(cx);
     let behind = (marks.words.iter())
@@ -288,7 +265,6 @@ fn table_marked(marks: &Arc<TableMarks>, cx: &App) -> Marked {
     Marked { rows: Arc::new(rows), cells: Arc::new(cells), styles, behind }
 }
 
-/// Texts of a document's own, and their selection, which takes the keys while `focus` has them.
 fn texts(focus: &FocusHandle, cx: &mut Context<Document>) -> (Texts, Selection) {
     let this = cx.weak_entity();
     // A long block is parsed on another thread, and drawn once it's in, at its own height.
@@ -304,12 +280,10 @@ fn texts(focus: &FocusHandle, cx: &mut Context<Document>) -> (Texts, Selection) 
     (texts.clone(), Selection::new(texts, focus.clone()))
 }
 
-/// Where the `ix`th block is, among a document's.
 fn at(ix: usize) -> TextAt {
     TextAt::first_of(Of::Document(ix))
 }
 
-/// What the `ix`th block of the document known as `name` is known by.
 fn element(name: &SharedString, ix: usize) -> ElementId {
     ElementId::NamedInteger(name.clone(), u64::try_from(ix).unwrap_or(u64::MAX))
 }

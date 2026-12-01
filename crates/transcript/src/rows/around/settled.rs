@@ -1,6 +1,3 @@
-//! What became of a question the agent asked once it stopped waiting, from the record that closed it, which keeps what
-//! was answered.
-
 use client_core::Answered;
 use client_core::session_log::SessionLog;
 use protocol::capability::approvals::Decision;
@@ -10,21 +7,18 @@ use protocol::model::{ApprovalId, Seq};
 
 use super::{NEAR, nearby};
 
-/// What became of a question that's no longer waiting.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::rows) enum Settled {
-    /// What was answered, as the record keeps it. A question it says nothing of wasn't answered.
+    /// A question it says nothing of wasn't answered.
     Answered(Answered),
     /// Skipped, or closed with nobody left to answer it, such as when the turn was stopped.
     NotAnswered,
-    /// Decided in a way this build can't read, or closed by a record that isn't near or isn't loaded, so what was
-    /// answered isn't known.
+    /// Decided in a way this build can't read, or closed by a record that isn't near or loaded.
     Unknown,
 }
 
 impl Settled {
-    /// From the record that closed the approval `id`, asked for at `seq`, among the events near after it. The agent
-    /// waits on a question, so little else is recorded before it's closed.
+    /// The agent waits on a question, so little else is recorded before it's closed.
     pub(super) fn read(log: &SessionLog, seq: Seq, id: &ApprovalId) -> Self {
         let closed = nearby::events_after(log, seq, NEAR).find_map(|event| {
             let EventBody::ApprovalResolved { approval_id, decision, .. } = &event.body else { return None };
@@ -45,7 +39,6 @@ impl Settled {
         }
     }
 
-    /// What was answered to `question`, asked at `at` among its questions.
     pub(in crate::rows) fn answer_to(&self, at: usize, question: &Question) -> AnswerTo {
         match self {
             Settled::Answered(answered) => answered.to(at, question).map_or(AnswerTo::NotAnswered, AnswerTo::Said),
@@ -55,12 +48,10 @@ impl Settled {
     }
 }
 
-/// What was answered to one question.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::rows) enum AnswerTo {
     Said(String),
     NotAnswered,
-    /// What was answered isn't known, as [`Settled::Unknown`] says.
     Unknown,
 }
 
@@ -79,7 +70,6 @@ mod tests {
         asked_as(text, &[], false)
     }
 
-    /// What became of the question `a`, asked first, with another's record and then `closing` after it.
     fn settled(closing: EventBody) -> Settled {
         let log = log([
             event(Seq::new(1), asked("a")),

@@ -22,22 +22,17 @@ use std::sync::Arc;
 pub(super) const ALONE: &str = "linked-image-alone";
 pub(super) const AMONG_WORDS: &str = "linked-image-among-words";
 
-/// How tall an image among words is, for a line: what the kit's `inline_image_size_for_line` leaves for one.
+/// What the kit's `inline_image_size_for_line` leaves for one.
 const AMONG_WORDS_SHARE: f32 = 0.75;
 
-/// Whether parsing `source` with [`to_read`] can take anything, which it can only if it has an image in Markdown, and
-/// each of those starts `![`, or a diagram, whose block says `mermaid`, in any case. One with neither is parsed the
+/// Only if it has an image, which starts `![`, or a diagram, whose block says `mermaid`. One with neither is parsed the
 /// same with it as without it.
 pub(crate) fn may_take(source: &str) -> bool {
     let language = crate::diagrams::LANGUAGE.as_bytes();
     source.contains("![") || source.as_bytes().windows(language.len()).any(|word| word.eq_ignore_ascii_case(language))
 }
 
-/// What the kit parses a text with, from byte `from` of it on, for the transcript to draw the images it points to. It's
-/// made for each parse, since what reads a paragraph and what reads its images share what's noted of that one. Only
-/// the end of the chat parses a text again from near its end, and it has no images to look up, so every text parsed
-/// with this is parsed from its start, but a parse of the rest of one is right too, so the parse doesn't depend on
-/// who asks for it.
+/// Made for each parse, since what reads a paragraph and what reads its images share what's noted of that one.
 pub(crate) fn to_read(from: usize) -> MarkdownExtensions {
     let reading = Arc::new(Reading { from, among_words: Mutex::default() });
     let paragraphs = Arc::clone(&reading);
@@ -48,13 +43,11 @@ pub(crate) fn to_read(from: usize) -> MarkdownExtensions {
         .plugin(ReadsAmongWords(reading))
 }
 
-/// Where the image `node` is starts in its text, if it's one [`to_read`] took, for a test of what a text was parsed as.
 #[cfg(test)]
 pub(crate) fn taken_at(node: &MarkdownNode) -> Option<usize> {
     node.data::<Pointed>().map(|image| image.at)
 }
 
-/// Adds what the kit draws a text read that way with, which names `kept`, for `waiter`, onto `extensions`.
 pub(in super::super) fn to_draw<W: Waiter>(
     linked: &LinkedImages<W>,
     waiter: W,
@@ -71,17 +64,14 @@ pub(in super::super) fn to_draw<W: Waiter>(
         .plugin(DrawsAmongWords(lookup))
 }
 
-/// One parse of a text, from byte `from` of it on, which is where a text that goes on is parsed again from.
 pub(super) struct Reading {
     pub(super) from: usize,
-    /// Where each image among a paragraph's words starts in the text, noted as its paragraph is read, for the image to
-    /// be taken when it's read. That relies on the kit offering a paragraph before anything in it. If it didn't, none
-    /// would be noted, and each would be left to the kit, which opens nothing.
+    /// Noted as a paragraph is read, which relies on the kit offering a paragraph before anything in it. If it didn't,
+    /// none would be noted, and each image would be left to the kit, which opens nothing.
     pub(super) among_words: Mutex<HashSet<usize>>,
 }
 
-/// An image the text points to, by the address it gives, and where it starts in the text, which no other image in the
-/// text shares, so it names the image's element.
+/// Where it starts in the text names the image's element, since no other image in the text shares it.
 pub(super) struct Pointed {
     pub(super) address: String,
     pub(super) at: usize,
@@ -94,7 +84,6 @@ impl Pointed {
 }
 
 impl Reading {
-    /// Takes a paragraph that's only an image, and notes the images among another's words.
     pub(super) fn paragraph(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
         let Node::Paragraph(paragraph) = node else { return None };
         match Holds::of(&paragraph.children) {
@@ -107,7 +96,6 @@ impl Reading {
         }
     }
 
-    /// Takes an image noted as among its paragraph's words.
     pub(super) fn among_words(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
         let Node::Image(image) = node else { return None };
         let pointed = self.pointed(image, cx).filter(|pointed| self.among_words.lock().contains(&pointed.at))?;
@@ -121,7 +109,6 @@ impl Reading {
         Some(Pointed { address: image.url.clone(), at: self.starts_at(image, cx)? })
     }
 
-    /// Where `image` starts in the whole text.
     pub(super) fn starts_at(&self, image: &Image, cx: &MarkdownParseContext<'_>) -> Option<usize> {
         Some(self.from + cx.offset() + image.position.as_ref()?.start.offset)
     }
@@ -170,7 +157,6 @@ impl<W: Waiter> MarkdownPlugin for DrawsAmongWords<W> {
     }
 }
 
-/// Where a text's images are looked up, to draw them.
 #[derive(Clone)]
 struct Lookup<W> {
     pub(super) linked: LinkedImages<W>,
@@ -179,8 +165,6 @@ struct Lookup<W> {
 }
 
 impl<W: Waiter> Lookup<W> {
-    /// The image that's all its paragraph holds, as wide as it is, up to the column's, or the video, which plays
-    /// there.
     pub(super) fn alone(&self, node: &MarkdownNode, cx: &mut App) -> AnyElement {
         let drawn = node.data::<Pointed>().and_then(|image| {
             let (ready, covers) = self.ready(image, cx)?;
@@ -194,8 +178,7 @@ impl<W: Waiter> Lookup<W> {
         drawn.unwrap_or_else(|| div().into_any_element())
     }
 
-    /// An image among words, `height` tall, or the room the kit leaves one while it loads or if it can't be shown. A
-    /// video among words is its still, which a click opens over the window, to play there.
+    /// A video among words is its still, which a click opens over the window, to play there.
     pub(super) fn among_words(&self, image: &Pointed, height: Pixels, cx: &mut App) -> AnyElement {
         let Some((ready, covers)) = self.ready(image, cx) else { return div().size(height).into_any_element() };
         let frame = div().id(image.element());
@@ -211,36 +194,29 @@ impl<W: Waiter> Lookup<W> {
             .into_any_element()
     }
 
-    /// What plays the video at `image`'s address, once its still is here, if it's a video.
     fn player(&self, image: &Pointed) -> Option<Entity<VideoPlayer>> {
         self.linked.player(&image.address, &self.kept)
     }
 
-    /// The image, or a video's still, and how many pixels it covers, once it's here, which starts it loading the first
-    /// time it's asked for.
+    /// Starts it loading the first time it's asked for.
     pub(super) fn ready(&self, image: &Pointed, cx: &mut App) -> Option<(Arc<RenderImage>, (u32, u32))> {
         self.linked.ready(&image.address, &self.kept, self.waiter, cx)
     }
 }
 
-/// What a paragraph holds, for how its images are drawn: whole, as wide as it is, when it holds one image alone, and
-/// at the height of the text when it holds words too. Bold, italics and struck text are looked past, as the kit does
-/// for a standalone image, so `**![The board](board.png)**` is an image alone.
+/// Bold, italics and struck text are looked past, as the kit does for a standalone image, so `**![The
+/// board](board.png)**` is an image alone.
 pub(super) enum Holds<'a> {
-    /// One image and nothing else.
     OnlyAnImage(&'a Image),
-    /// Words, and these images among them. One in a link isn't among them.
+    /// One in a link isn't among them.
     Words(Vec<&'a Image>),
-    /// Anything else, left to the kit: several images and no words, as in one mark or in marks side by side, which
-    /// `crate::images_apart` doesn't set apart, any that's a link or refers to its address, and any beside a tag of
-    /// HTML, which only the kit can say the words of.
+    /// Several images and no words, which `crate::images_apart` doesn't set apart, any that's a link or refers to its
+    /// address, and any beside a tag of HTML, which only the kit can say the words of.
     TheKits,
 }
 
-/// What's in a paragraph, past its marks and its links.
 #[derive(Default)]
 struct Inside<'a> {
-    /// The images that aren't in a link.
     pub(super) images: Vec<&'a Image>,
     pub(super) words: bool,
     /// An image in a link or one that refers to its address, which is the kit's, or a tag of HTML.
@@ -248,7 +224,6 @@ struct Inside<'a> {
 }
 
 impl<'a> Holds<'a> {
-    /// What a paragraph of `children` holds.
     pub(super) fn of(children: &'a [Node]) -> Self {
         let mut inside = Inside::default();
         inside.read(children, false);
@@ -283,11 +258,9 @@ impl<'a> Inside<'a> {
     }
 }
 
-/// Where the baseline of something `height` tall is, for it to sit in the middle of a line of text with this ascent
-/// and descent, which is where the kit's `inline_flow` sets an image: as far above the text's baseline as the middle
-/// of the text's own height is. Each platform's text system gives a descent as a size, and the one headless tests
-/// draw with gives it below zero, so it's read as a size either way. With a baseline outside it, the kit would draw
-/// what the element says in its place.
+/// Where the kit's `inline_flow` sets an image. Each platform's text system gives a descent as a size, and the one
+/// headless tests draw with gives it below zero, so it's read as a size either way. With a baseline outside it, the kit
+/// would draw what the element says in its place.
 pub(super) fn in_the_middle(height: Pixels, ascent: Pixels, descent: Pixels) -> Pixels {
     ((height + ascent - descent.abs()) / 2.).clamp(px(0.), height)
 }

@@ -1,6 +1,3 @@
-//! When the outline's list shows: once the pointer has rested on the ticks, and until it has left the list, which
-//! opens over them, for long enough.
-
 use std::time::Duration;
 
 use gpui_kit::{Context, Task};
@@ -11,9 +8,8 @@ const OPEN_DELAY: Duration = Duration::from_millis(150);
 /// the list has covered the ticks but not yet heard the pointer is over it doesn't either.
 const CLOSE_DELAY: Duration = Duration::from_millis(200);
 
-/// Whether the list shows, and what the pointer is over. It's the outline's element state, which GPUI keeps only while
-/// the outline is drawn, so a chat that stops showing without the pointer leaving, such as one another client closes,
-/// forgets an open list rather than showing it again with the pointer long gone.
+/// It's the outline's element state, which GPUI keeps only while the outline is drawn, so a chat that stops showing
+/// without the pointer leaving forgets an open list rather than showing it again with the pointer long gone.
 #[derive(Default)]
 pub(super) struct Hover {
     showing: Showing,
@@ -22,21 +18,18 @@ pub(super) struct Hover {
     /// The pointer is over the ticks without having moved to them: a prompt was picked from the list that covered
     /// them, or the wheel is scrolling the chat, which doesn't move the pointer. They open the list only once it moves.
     needs_move: bool,
-    /// Opens or closes the list once the pointer has stayed, or stayed away, long enough.
     waiting: Option<Task<()>>,
 }
 
-/// Whether the list shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Showing {
     #[default]
     Closed,
-    /// Opened since the last frame, so this one scrolls it to the prompt being read.
+    /// So this frame scrolls it to the prompt being read.
     Opened,
     Open,
 }
 
-/// Which part of the outline the pointer is over.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Part {
     Ticks,
@@ -44,7 +37,7 @@ pub(super) enum Part {
 }
 
 impl Hover {
-    /// Whether the list shows this frame. Only the first frame it's open is [`Showing::Opened`].
+    /// Only the first frame it's open is [`Showing::Opened`].
     pub(super) fn frame(&mut self) -> Showing {
         let showing = self.showing;
         if showing == Showing::Opened {
@@ -64,7 +57,7 @@ impl Hover {
         self.want(cx);
     }
 
-    /// The pointer moved over the ticks, so it isn't only resting where a picked prompt or the wheel left it.
+    /// So it isn't only resting where a picked prompt or the wheel left it.
     pub(super) fn moved_over_ticks(&mut self, cx: &mut Context<Self>) {
         if self.needs_move {
             self.needs_move = false;
@@ -72,8 +65,8 @@ impl Hover {
         }
     }
 
-    /// The wheel turned. Over the ticks, it scrolls the chat under them, so the pointer resting there while it does
-    /// isn't asking for the list.
+    /// Over the ticks, it scrolls the chat under them, so the pointer resting there while it does isn't asking for the
+    /// list.
     pub(super) fn wheeled(&mut self, cx: &mut Context<Self>) {
         if self.over_ticks && !self.needs_move {
             self.needs_move = true;
@@ -81,7 +74,6 @@ impl Hover {
         }
     }
 
-    /// Opens or closes the list, once it's waited, to match where the pointer is.
     fn want(&mut self, cx: &mut Context<Self>) {
         let wanted = (self.over_ticks && !self.needs_move) || self.over_list;
         if wanted == (self.showing != Showing::Closed) {
@@ -95,8 +87,7 @@ impl Hover {
         }));
     }
 
-    /// The list goes once a prompt is picked, and the pointer it was under is no longer over the list. It doesn't open
-    /// again until the pointer moves over the ticks.
+    /// It doesn't open again until the pointer moves over the ticks.
     pub(super) fn jumped(&mut self, cx: &mut Context<Self>) {
         self.over_list = false;
         self.needs_move = true;

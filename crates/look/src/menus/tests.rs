@@ -75,10 +75,8 @@ fn a_copy_button_shown_under_the_pointer_isnt_drawn_under_touch(cx: &mut gpui_ki
 
 actions!(menus_tests, [Archive]);
 
-/// Whether each row of the menus `build` fills shows its key, in the order they're filled.
 type Shown = Rc<RefCell<Vec<bool>>>;
 
-/// Fills a menu with a row that has a key, and notes whether it kept it.
 fn archiving(shown: &Shown) -> impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static {
     let shown = shown.clone();
     move |menu, _, _| {
@@ -92,7 +90,6 @@ fn archiving(shown: &Shown) -> impl Fn(Menu, &mut Window, &mut App) -> Menu + 's
     }
 }
 
-/// Something to right-click, whose menu has a row with a key.
 struct Archivable(Shown);
 
 impl Render for Archivable {
@@ -101,8 +98,6 @@ impl Render for Archivable {
     }
 }
 
-/// A right-click menu is a shortcut of its own, so its rows show no keys, as `docs/spec/components.md` says. A menu
-/// that drops from a button shows a row's key, but only with a pointer, as every key shows.
 #[gpui_kit::test]
 fn a_right_click_menus_rows_show_no_keys_and_a_buttons_show_them_with_a_pointer(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);

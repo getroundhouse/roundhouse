@@ -1,6 +1,3 @@
-//! A step on the page, as `Option-Up` and `Option-Down` take, and a press in its outline, which goes there the same
-//! way.
-
 use std::sync::Arc;
 
 use gpui_kit::TestAppContext;
@@ -12,8 +9,6 @@ use crate::selection::Way;
 use crate::step_keys::Steps as _;
 use crate::texts::Of;
 
-/// A step to a part of the page takes over from what was being brought into view, such as the end of what's selected
-/// that a key moved, which would scroll back to it after. Pressing a part in the outline goes there the same way.
 #[gpui_kit::test]
 fn a_step_takes_over_from_what_was_being_brought_into_view(cx: &mut TestAppContext) {
     cx.update(|cx| {

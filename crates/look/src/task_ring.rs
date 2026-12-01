@@ -1,6 +1,4 @@
-//! A background task's ring: a small circle of dots around a hub, beside what the agent said it's for. It's the
-//! fan's turntable on its own, so the fan stays the agent's, one to a chat. The app's own work in the background, such
-//! as a check for updates, has one too.
+//! A background task's ring is the fan's turntable on its own, so the fan stays the agent's, one to a chat.
 
 use std::f32::consts::TAU;
 
@@ -12,12 +10,11 @@ use crate::fan::{self, as_f32};
 use crate::mark::{BACKGROUND_S, LIGHT, STILL_S, Size, phase, unlit};
 use crate::whole_pixels::{in_pixels, in_points, odd, of_parity, on_whole_pixels};
 
-/// Whether a background task, or the app's own work in the background, is doing something.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TaskRing {
-    /// Running, such as a command or a subagent. A white light goes round the ring.
+    /// Such as a command or a subagent.
     Running,
-    /// Watching for something, as a monitor does. The ring holds still with its hub lit, since nothing is being done.
+    /// Watching for something, as a monitor does.
     Watching,
 }
 
@@ -27,23 +24,20 @@ const DOTS: usize = 10;
 const RADIUS: f32 = 0.3;
 const DOT: f32 = 0.053;
 const LIT_HUB: f32 = 0.082;
-/// How much of the ring the light's tail takes, behind the dot it's on.
 const TAIL: f32 = 1.0 / 3.0;
-/// How strongly a watching ring's dots show, so its hub is what's seen.
+/// So its hub is what's seen.
 const WATCHING: f32 = 0.75;
-/// How far past its share of the width a ring's radius may go for its dots to stay apart, in pixels, and in what steps
-/// it's tried.
+/// In pixels, how far past its share of the width a ring's radius may go for its dots to stay apart, and the steps it's
+/// tried in.
 const FURTHER: u8 = 40;
 const STEP: f32 = 0.05;
 
-/// The ring for one background task, or a piece of the app's own work, as wide as a mark beside text, so what follows
-/// lines up with the working line's.
+/// As wide as a mark beside text, so what follows lines up with the working line's.
 pub fn task_ring(ring: TaskRing, cx: &App) -> impl IntoElement {
     let t = (ring == TaskRing::Running && clock::moving(cx)).then(|| clock::elapsed(cx));
     let drawn = canvas(
         |_, _, _| {},
         move |bounds, (), window, cx| {
-            // Drawn again on the display's next frame, for as long as it's on screen and moving.
             if paint_at(ring, t, bounds, window, cx) {
                 window.request_animation_frame();
             }
@@ -52,19 +46,17 @@ pub fn task_ring(ring: TaskRing, cx: &App) -> impl IntoElement {
     sized(drawn)
 }
 
-/// A task's ring, painted within `bounds`, as [`task_ring`] draws it. Returns whether it moves, so what paints it asks
-/// for the next frame.
+/// Returns whether it moves, so the caller asks for the next frame.
 pub(crate) fn paint_task_ring(ring: TaskRing, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> bool {
     let t = (ring == TaskRing::Running && clock::moving(cx)).then(|| clock::elapsed(cx));
     paint_at(ring, t, bounds, window, cx)
 }
 
-/// How big a ring is, for `room`, which holds it.
 pub(crate) fn sized<E: Styled>(room: E) -> E {
     room.flex_none().size(Size::Inline.width())
 }
 
-/// Paints the ring at `t` seconds, `None` while it holds still, and returns whether it moves.
+/// `t` is `None` while it holds still. Returns whether it moves.
 fn paint_at(ring: TaskRing, t: Option<f64>, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> bool {
     let colors = colors(cx);
     let turned = phase(t.unwrap_or(STILL_S), BACKGROUND_S);
@@ -98,24 +90,20 @@ fn paint(bounds: Bounds<Pixels>, ring: TaskRing, color: Hsla, light: Hsla, turne
     }
 }
 
-/// A ring in a window, laid out on the display's own pixels, so every dot is the same size and the hub is in the
-/// ring's middle. Painted where its shares of the width put it, each dot and the hub would have its edges rounded to
-/// whole pixels one at a time, and come out different sizes and off the middle.
+/// Laid out on the display's own pixels, since painted at its shares of the width, each dot and the hub would be
+/// rounded to whole pixels one at a time, and come out different sizes and off the middle.
 struct Placed {
-    /// The ring's middle, in the display's pixels from the window's corner: on a pixel's middle where a dot is an odd
-    /// number of pixels wide, and on the corner of four where it's even.
+    /// On a pixel's middle where a dot is an odd number of pixels wide, and on the corner of four where it's even.
     middle: (f32, f32),
-    /// How wide a dot is, and a lit hub, which is as odd or as even as a dot, in pixels.
+    /// And a lit hub's, which is as odd or as even, in pixels.
     dot: f32,
     lit_hub: f32,
-    /// How far out the dots' middles are, before each is moved onto a whole pixel.
+    /// Before each is moved onto a whole pixel.
     radius: f32,
-    /// The display's pixels to a point.
     scale: f32,
 }
 
 impl Placed {
-    /// The ring in the middle of `bounds`, to within half a pixel, in a window with `scale` pixels to a point.
     fn within(bounds: Bounds<Pixels>, scale: f32) -> Self {
         let (wide, tall) = (in_pixels(bounds.size.width, scale), in_pixels(bounds.size.height, scale));
         let (left, top) = (in_pixels(bounds.origin.x, scale), in_pixels(bounds.origin.y, scale));
@@ -132,12 +120,11 @@ impl Placed {
         }
     }
 
-    /// How far the middle of dot `index` is from the ring's, right and down, counting clockwise from the top.
+    /// Right and down, counting clockwise from the top.
     fn dot_from_middle(&self, index: usize) -> (f32, f32) {
         from_middle(self.radius, index)
     }
 
-    /// The place `from_middle` pixels from the ring's middle, right and down, in the window.
     fn at(&self, from_middle: (f32, f32)) -> Point<Pixels> {
         point(
             in_points(self.middle.0 + from_middle.0, self.scale),
@@ -145,15 +132,13 @@ impl Placed {
         )
     }
 
-    /// Half of `across` pixels, as a length: the radius of something that far across.
     fn half(&self, across: f32) -> Pixels {
         in_points(across / 2.0, self.scale)
     }
 }
 
-/// How far the middle of dot `index` of a ring `radius` out is from the ring's, right and down, in whole pixels,
-/// counting clockwise from the top. A quarter of the ring is placed and the rest mirrors it, so rounding can't make its
-/// sides differ.
+/// In whole pixels, right and down, counting clockwise from the top. A quarter of the ring is placed and the rest
+/// mirrors it, so rounding can't make its sides differ.
 fn from_middle(radius: f32, index: usize) -> (f32, f32) {
     let half = DOTS / 2;
     let (index, on_the_left) = if index > half { (DOTS - index, true) } else { (index, false) };
@@ -164,9 +149,8 @@ fn from_middle(radius: f32, index: usize) -> (f32, f32) {
     (if on_the_left { -right } else { right }, if below { -down } else { down })
 }
 
-/// A ring's radius, for dots `dot` pixels wide: its `share` of the width, or the nearest to it further out at which
-/// every dot has a clear pixel between it and the next. At their share they touch only where a ring is at its
-/// smallest, at a desk on a display with one pixel to a point.
+/// Its `share` of the width, or the nearest to it further out at which every dot has a clear pixel between it and the
+/// next.
 fn radius_for(share: f32, dot: f32) -> f32 {
     let apart = |radius: f32| {
         let between = |index: usize| {
@@ -180,8 +164,7 @@ fn radius_for(share: f32, dot: f32) -> f32 {
     further.into_iter().find(|radius| apart(*radius) >= dot + 1.0).unwrap_or(share)
 }
 
-/// How much of the light is on the dot `around` the ring, from 0 to 1, when the light has `turned` that far: full on
-/// the dot under it, fading out behind it, and none ahead.
+/// From 0 to 1: full on the dot under the light, fading out behind it, and none ahead.
 fn light_on(around: f32, turned: f32) -> f32 {
     let behind = (turned - around).rem_euclid(1.0);
     (1.0 - behind / TAIL).clamp(0.0, 1.0)
@@ -194,8 +177,7 @@ mod tests {
     use super::{DOTS, Placed, light_on};
     use crate::fan::as_f32;
 
-    /// A ring as wide as a mark beside text at a desk and on a handheld, at each of a display's usual scales, with its
-    /// corner between pixels, as a list scrolled part of a pixel puts it.
+    /// With the corner between pixels, as a list scrolled part of a pixel puts it.
     fn rings() -> impl Iterator<Item = (f32, f32, Placed)> {
         let scales = [1.0_f32, 1.25, 1.5, 1.75, 2.0, 3.0];
         [16.0_f32, 22.0].into_iter().flat_map(move |width| {

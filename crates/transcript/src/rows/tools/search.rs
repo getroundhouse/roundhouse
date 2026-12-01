@@ -1,6 +1,3 @@
-//! Searching the workspace, with a search of its own or a command that only searches: the pattern, where, and how much
-//! it found. Opened, matching lines grouped by file, or the files it found.
-
 use client_core::calls::files::file_name;
 use client_core::calls::{FileLines, Found, Search};
 use gpui_kit::assets::IconName;
@@ -15,8 +12,8 @@ use crate::folds::Fold;
 use crate::item_key::ItemKey;
 use crate::rows::shown::Gather;
 
-/// What a search looked in, by its path. The call doesn't say whether that's a folder or a file, and it's a folder more
-/// often, so it's taken for a file only where its name has an extension.
+/// The call doesn't say whether that's a folder or a file, and it's a folder more often, so it's taken for a file only
+/// where its name has an extension.
 fn looked_in(path: &str) -> look::ChipKind {
     if file_name(path).contains('.') { look::ChipKind::File } else { look::ChipKind::Folder }
 }
@@ -43,7 +40,6 @@ pub(super) fn draw(search: &Search, answer: Option<&Answer>, toggle: &Toggle, cx
     line::drawn(line, answer, opened, toggle, cx)
 }
 
-/// What [`draw`] shows open, for finding.
 pub(super) fn shown(search: &Search, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     gather.plain(key, Text::Pill, search.pattern);
     line::shown_failure(answer, false, key, gather);
@@ -64,7 +60,6 @@ pub(super) fn shown(search: &Search, answer: Option<&Answer>, key: &ItemKey, gat
     });
 }
 
-/// What it found, once it ran.
 fn found(answer: Option<&Answer>) -> Option<Found<'_>> {
     let answer = answer?;
     Some(Found::of(answer.success()?, &answer.output))
@@ -95,12 +90,10 @@ fn opened(found: &Found, toggle: &Toggle, cx: &App) -> Option<AnyElement> {
     Some(block::frame(cx).typeset_code(cx).child(shown).into_any_element())
 }
 
-/// A file's matching lines, with their numbers.
 fn lines(file: &FileLines) -> Vec<NumberedLine> {
     file.lines.iter().map(|(number, text)| NumberedLine::same(*number, text)).collect()
 }
 
-/// What a search that found files, or something else, shows: the files, one to a line, or what came.
 fn listed(found: &Found) -> Option<String> {
     match found {
         Found::Files(files) => Some(files.iter().take(LISTED_FILES).copied().collect::<Vec<_>>().join("\n")),

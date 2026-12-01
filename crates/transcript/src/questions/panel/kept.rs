@@ -1,5 +1,5 @@
-//! What's chosen and typed in the panel and not sent, which the hub keeps as a draft of the decision until what's
-//! asked is decided, so it's there when the app opens again and in any other client.
+//! The hub keeps what's chosen and typed as a draft of the decision, so it's there when the app opens again and in any
+//! other client.
 
 use gpui_kit::{App, Context, Window};
 use protocol::model::{AnswerSoFar, DecisionDraft};
@@ -9,13 +9,13 @@ use crate::questions::choice::Choice;
 use crate::transcript::TranscriptEvent;
 
 impl QuestionPanel {
-    /// Something's typed in a row for another answer, which would be lost with what's asked.
+    /// Which would be lost with what's asked.
     pub fn has_typed(&self, cx: &App) -> bool {
         self.asked.iter().any(|asked| !asked.typed(cx).trim().is_empty())
     }
 
-    /// What's chosen and typed so far, as the hub keeps it, or `None` with nothing, or once it's answered. A tool's use
-    /// keeps the answer chosen by name, as `client_core::ToolUseAnswer` says, so each client reads it alike.
+    /// `None` with nothing, or once it's answered. A tool's use keeps the answer chosen by name, so each client reads
+    /// it alike.
     pub fn so_far(&self, cx: &App) -> Option<DecisionDraft> {
         if self.answered {
             return None;
@@ -37,10 +37,9 @@ impl QuestionPanel {
         draft.says_anything().then_some(draft)
     }
 
-    /// Takes what was chosen and typed as the hub kept it, from before the app last stopped or from another client, in
-    /// place of what's here, or clears it for `None`. The hub has it already, so it isn't kept again, and the focus
-    /// stays where it is. A choice that changes ignores keys for the half second the panel does when it's just come,
-    /// so an Enter meant for what was chosen here can't send what was chosen elsewhere.
+    /// The hub has it already, so it isn't kept again, and the focus stays where it is. A choice that changes ignores
+    /// keys for the half second the panel does when it's just come, so an Enter meant for what was chosen here can't
+    /// send what was chosen elsewhere.
     pub fn take_so_far(&mut self, kept: Option<&DecisionDraft>, window: &mut Window, cx: &mut Context<Self>) {
         let kept = kept.map_or_default(|kept| self.asks.answers_drafted(&kept.so_far));
         for q in 0..self.asked.len() {
@@ -64,7 +63,6 @@ impl QuestionPanel {
         cx.notify();
     }
 
-    /// Asks for what's chosen and typed to be kept, as [`TranscriptEvent::Answering`] says.
     pub(super) fn answering(&self, at_once: bool, cx: &mut Context<Self>) {
         let _ = self.transcript.update(cx, |_, cx| cx.emit(TranscriptEvent::Answering { at_once }));
     }

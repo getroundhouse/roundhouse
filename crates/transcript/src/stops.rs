@@ -1,14 +1,10 @@
-//! Where `Option-Up` and `Option-Down` step a page that isn't a chat: a rendered Markdown file between its headings,
-//! and a proposal between the parts of its outline. Each step puts what it stops at at the top, as pressing a part in a
-//! proposal's outline does. A step back goes first to the top of what's at the top, if the page is scrolled into it,
-//! and then to the stop before, as a step back in a chat goes first to the prompt being read. With Shift, they move the
-//! end of what's selected the same way, from what it's in, which a chat's prompts go by too.
+//! A step back goes first to the top of what's at the top, if the page is scrolled into it, and then to the stop
+//! before, as a step back in a chat does.
 
 use gpui_kit::{Pixels, px};
 
 use crate::selection::Way;
 
-/// Where in the item it's in a step goes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Within {
     /// At its start, so a step back passes over it to the stop before.
@@ -18,14 +14,12 @@ pub(crate) enum Within {
 }
 
 impl Within {
-    /// Where a page's top is in the item at the top, `by` this far into it. Less than a pixel in is where a scroll to
-    /// its top leaves it, which is its start.
+    /// Less than a pixel in is where a scroll to its top leaves it, which is its start.
     pub(crate) fn scrolled(by: Pixels) -> Self {
         if by >= px(1.) { Self::Into } else { Self::Start }
     }
 }
 
-/// The stop a step `way` goes to, of `stops`, the items it stops at, in order, from `within` the item `at`.
 pub(crate) fn stop_beside(
     stops: impl IntoIterator<Item = usize>,
     at: usize,

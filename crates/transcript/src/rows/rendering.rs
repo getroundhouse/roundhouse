@@ -28,32 +28,25 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use tail::{EndOfChat, Waiting, render_tail};
 
-/// Which of the list's items is drawn, and which is the tail, the list's last.
 #[derive(Clone, Copy)]
 pub(crate) struct Item {
     pub(crate) ix: usize,
     pub(crate) tail: usize,
 }
 
-/// What every row is drawn with: the transcript it's in, the images its text can point to, and where each kind of
-/// text on a line goes. Made once for each frame, since it's the same for every row.
+/// Made once for each frame, since it's the same for every row.
 pub(crate) struct Shared {
     pub(crate) this: WeakEntity<Transcript>,
     pub(crate) linked: LinkedImages<Seq>,
-    /// The issues and pull requests its text can name.
     pub(crate) references: References<Of>,
     pub(crate) line_text: LineText,
-    /// The texts the rows draw from the kit's blocks, and what's selected of them.
     pub(crate) texts: Texts,
     pub(crate) selection: Selection,
-    /// Where the marks that move are painted, over the transcript rather than in it.
     pub(crate) moving: MovingMarks,
 }
 
-/// Draws the list's row `item` from `log`, the version of the log whose rows the list was last told of, which every
-/// row of a frame is drawn from. So a frame draws each of the log's events in one place, however much the log takes
-/// while it's drawn: a prompt where it waits or where the agent took it, and a reply at the end of the chat as it's
-/// written or from its record. The list's last row is the end of the chat.
+/// `log` is the version whose rows the list was last told of, which every row of a frame is drawn from, so a frame
+/// draws each event in one place however much the log takes while it's drawn.
 pub(crate) fn render_row(
     model: &Rc<RefCell<Model>>,
     log: &SessionLog,
@@ -74,9 +67,8 @@ pub(crate) fn render_row(
     Some(column(v_flex().w_full().children(head).child(drawn).children(foot)).into_any_element())
 }
 
-/// The list's row that draws what `of` says, but for an event's, which is where the log has it, when the list's tail,
-/// its last row, is `tail`. The tail is the end of the chat, and in the subagent tab, its first row draws the tab's
-/// head above what else it draws, and the tail its foot below.
+/// But for an event's, which is where the log has it. In the subagent tab, its first row draws the tab's head above
+/// what else it draws, and the tail its foot below.
 pub(crate) fn list_row_of(of: Of, tail: usize) -> Option<usize> {
     match of {
         Of::Head => Some(0),
@@ -85,21 +77,17 @@ pub(crate) fn list_row_of(of: Of, tail: usize) -> Option<usize> {
     }
 }
 
-/// What a row shows, from the version of the log the frame is drawn from.
 #[expect(clippy::large_enum_variant, reason = "made for a row, and drawn at once")]
 enum Shown<'a> {
-    /// With the prompts the agent hasn't read yet.
     Tail(&'a Tail, Vec<Waiting>),
-    /// The place in the log of the row's own event, which its texts are placed by, and the event it draws, which for a
-    /// prompt is the one the row's event settled.
+    /// The event it draws, for a prompt, is the one the row's event settled.
     Event(Seq, &'a SessionEvent, Around),
     Unloaded,
-    /// Drawn elsewhere, so its own row is empty: in the subagent tab, its last words, which its report says, or a
-    /// prompt, drawn where the agent took it or at the end.
+    /// Such as the subagent's last words, which its report says, or a prompt, drawn where the agent took it or at the
+    /// end.
     Elsewhere(Seq),
 }
 
-/// Draws the list's row `item`, as [`render_row`] says.
 fn render_row_inner(
     model: &Rc<RefCell<Model>>,
     log: &SessionLog,
@@ -117,7 +105,6 @@ fn render_row_inner(
 }
 
 impl<'a> Shown<'a> {
-    /// What the log's row `row` shows: its event, with what's around it, or nothing, for an event drawn elsewhere.
     fn of(log: &'a SessionLog, m: &Model, row: usize) -> Self {
         match log.row(row) {
             Row::Event(event) if alone::repeats_report(log, m, row) => Shown::Elsewhere(event.seq),
@@ -130,7 +117,6 @@ impl<'a> Shown<'a> {
     }
 }
 
-/// Draws what `shown` says, if it's loaded.
 fn render_shown(
     model: &Rc<RefCell<Model>>,
     shared: &Shared,
@@ -170,21 +156,16 @@ pub(super) fn empty() -> AnyElement {
     div().into_any_element()
 }
 
-/// How big an icon in the middle of a rule across the chat is, among its detail's text.
 pub(crate) const RULE_ICON: look::IconSize = look::IconSize::Small;
 
-/// The row of a rule across the chat, with `middle` in its middle and nothing under it.
 pub(super) fn rule_row(middle: impl IntoElement) -> AnyElement {
     row().pt(look::Space::Small).child(rule_across(middle)).into_any_element()
 }
 
-/// A rule across the chat with `middle` in its middle, as a compaction, a cache that had expired and an update are
-/// drawn.
 pub(super) fn rule_across(middle: impl IntoElement) -> look::Line {
     look::line().middle(middle)
 }
 
-/// What's said in the middle of a rule across the chat, small and faint.
 pub(super) fn rule_middle(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
     h_flex()
         .id(id)
@@ -202,8 +183,7 @@ pub(super) fn muted_line(text: impl Into<SharedString>, cx: &App) -> AnyElement 
         .into_any_element()
 }
 
-/// `event`, drawn in the row of an event, which is its own but for a prompt drawn where the agent took it, or at the
-/// end of the chat. A prompt's text goes at `prompt_at`, and the texts of any other event by its place in the log.
+/// A prompt's text goes at `prompt_at`, and the texts of any other event by its place in the log.
 pub(super) fn render_event(
     event: &SessionEvent,
     around: &Around,
@@ -283,12 +263,10 @@ pub(super) fn render_event(
     }
 }
 
-/// A line of `text` in `color`, where nothing's found.
 pub(super) fn colored_line(text: String, color: Hsla) -> AnyElement {
     row().child(div().typeset(look::Type::Body).text_color(color).child(text)).into_any_element()
 }
 
-/// A line of `text` in `color`, with its matches.
 pub(super) fn marked_line(text: String, marks: &Marks, color: Hsla) -> AnyElement {
     row()
         .child(div().typeset(look::Type::Body).text_color(color).child(find::marked(text.into(), marks, &[], None)))

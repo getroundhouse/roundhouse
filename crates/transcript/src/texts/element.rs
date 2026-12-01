@@ -1,7 +1,3 @@
-//! One of the chat's texts that `crate::texts` draws, from its parsed blocks, with what's selected and what's found
-//! painted behind it. Once it's laid out, it tells the selection where its leaves are, and the match being shown where
-//! it is.
-
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -22,23 +18,16 @@ use crate::reveal::Wanted;
 use crate::selection::{Geometry, Selection};
 
 pub(super) struct ProseElement {
-    /// What the text is known by, which its element is too.
     pub(super) known: TextKey,
     pub(super) at: TextAt,
-    /// The area that scrolls it, if it's in one.
     pub(super) area: Option<ElementId>,
     pub(super) style: Style,
-    /// Where it stands among the blocks of a text it's one of, if it is one.
     pub(super) flow: Option<FlowPosition>,
-    /// What it was parsed as, whose blocks it draws, or nothing until it's parsed on another thread.
+    /// `None` until it's parsed on another thread.
     pub(super) text: Option<Rc<Parsed>>,
-    /// How it's to be parsed on another thread, if it is, which it's drawn as `text` until it's in.
     pub(super) apart: Option<Apart>,
-    /// What's found in each leaf, by key.
     pub(super) marks: Vec<Marks>,
-    /// What else it's marked with, if anything.
     pub(super) marked: Option<super::Marked>,
-    /// Where it's drawn dimmed from, if it is.
     pub(super) dimmed: Option<Dimmed>,
     pub(super) draws: Option<Draws>,
     pub(super) texts: Texts,
@@ -46,9 +35,7 @@ pub(super) struct ProseElement {
 }
 
 impl Element for ProseElement {
-    /// The blocks, laid out, and the colour a selection is drawn in.
     type RequestLayoutState = (AnyElement, Hsla);
-    /// Where the pointer is over it, which shows it's text to select.
     type PrepaintState = Hitbox;
 
     fn id(&self) -> Option<ElementId> {
@@ -106,7 +93,6 @@ impl Element for ProseElement {
             }
         }
         let style = context.style();
-        // As the kit's text view lays its blocks out, in its text's colour.
         let mut element = match &self.text {
             Some(parsed) => div()
                 .w_full()
@@ -172,7 +158,6 @@ impl Element for ProseElement {
 }
 
 impl ProseElement {
-    /// Says where the match being shown was drawn, if it's here.
     fn reveal(&self, leaves: &HashMap<u64, LeafGeometry>) {
         let here = (0u64..).zip(&self.marks).find_map(|(leaf, marks)| Some((leaf, marks.here()?, marks.reveal()?)));
         let Some((leaf, range, reveal)) = here else { return };
@@ -183,10 +168,8 @@ impl ProseElement {
     }
 }
 
-/// `blocks`, each laid out as the kit's text view lays it out among the others, or for a text that's one block of
-/// another, where `flow` says it stands among that one's. Each is known by its place among them, since where the
-/// kit's parser says a block is in a text that went on counts from where it was parsed again from, and the kit would
-/// know blocks by that.
+/// Each is known by its place among them, since where the kit's parser says a block is in a text that went on counts
+/// from where it was parsed again from.
 fn blocks(
     blocks: &[BlockNode],
     flow: Option<FlowPosition>,

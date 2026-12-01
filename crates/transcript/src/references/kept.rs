@@ -1,7 +1,3 @@
-//! What a chat knows of the issues and pull requests its texts name, as the hub sends them: those drawn in sight in its
-//! last frame are what it shows, while it's shown, which the hub reads and sends again as they change, and those it drew
-//! are drawn again.
-
 use std::sync::Arc;
 
 use client_core::records::Snapshot;
@@ -15,9 +11,7 @@ use crate::linked_images::Waiter;
 use crate::texts::Of;
 use crate::transcript::{Transcript, TranscriptEvent};
 
-/// The references one chat's texts name, by what each asks, and the workspaces of the hub it's on, to say which a pull
-/// request is in. `W` is what draws one, such as a transcript's row, which is told when what's known of it changes.
-/// Cheap to clone.
+/// `W` is what draws one, such as a transcript's row, which is told when what's known of it changes. Cheap to clone.
 pub(crate) struct References<W>(Arc<Shared<W>>);
 
 impl<W> Clone for References<W> {
@@ -27,22 +21,15 @@ impl<W> Clone for References<W> {
 }
 
 struct Shared<W> {
-    /// The chat's workspace, whose repository a chip names a reference in by its number alone.
+    /// Whose repository a chip names a reference in by its number alone.
     workspace: WorkspaceId,
     known: Mutex<Book<W>>,
-    /// Client-core's copy of the hub's records, whose workspaces say which a pull request is in, and whose part of
-    /// what the hub says of GitHub has what's drawn, once it's given one.
     records: Mutex<Option<RecordsFeed>>,
-    /// What this shows of GitHub, once it's drawn with the records followed.
     github: Mutex<Option<GithubView>>,
-    /// The records last heard from, against which [`References::records_changed`] tells what the hub's word changed
-    /// on.
     heard_from: Mutex<Option<Snapshot>>,
-    /// Tells what drew one that what's known of it changed.
     changed: Changed<W>,
-    /// Whether what drew one is in sight, as a row out of sight is when it's drawn only to be measured.
+    /// As a row out of sight is when it's drawn only to be measured.
     in_sight: InSight<W>,
-    /// Shows a workspace, as its menu's Go to asks.
     go_to: GoTo,
 }
 
@@ -50,20 +37,18 @@ type Changed<W> = Box<dyn Fn(Vec<W>, &mut App) + Send + Sync>;
 type InSight<W> = Box<dyn Fn(&W, &App) -> bool + Send + Sync>;
 type GoTo = Box<dyn Fn(WorkspaceId, &mut App) + Send + Sync>;
 
-/// Which workspace a pull request is in, as the hub's records say.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Tie {
     /// In none of the hub's workspaces, or an issue.
     None,
-    /// The chat's own workspace's, on `branch`.
+    /// The chat's own workspace's.
     ThisOne { branch: String },
-    /// Another workspace's, by its ID, what it's called and its branch, and whether it's archived.
+    /// Another workspace's.
     Elsewhere { id: WorkspaceId, name: String, branch: String, archived: bool },
 }
 
 impl References<Of> {
-    /// The references the texts of the transcript `transcript`, of a chat in `workspace`, name, each of whose rows is
-    /// measured again when what's known of one it draws changes, and which asks the app to show a workspace.
+    /// Each of whose rows is measured again when what's known of one it draws changes.
     pub(crate) fn of_transcript(workspace: WorkspaceId, transcript: WeakEntity<Transcript>) -> Self {
         let (changed, go_to, in_sight) = (transcript.clone(), transcript.clone(), transcript);
         Self::new(
@@ -88,9 +73,6 @@ impl References<Of> {
 }
 
 impl<W: Waiter> References<W> {
-    /// The references the texts of a chat in `workspace` name, where `changed` tells what drew one that what's known
-    /// of it changed, which is measured again, `go_to` shows a workspace, and `in_sight` says whether what drew one is
-    /// in sight.
     pub(crate) fn new(
         workspace: WorkspaceId,
         changed: impl Fn(Vec<W>, &mut App) + Send + Sync + 'static,
@@ -109,14 +91,11 @@ impl<W: Waiter> References<W> {
         }))
     }
 
-    /// Reads which workspace a pull request is in, which repository the chat's is on, and what the hub says of what's
-    /// drawn, from `records` from now on.
     pub(crate) fn follow_records(&self, records: RecordsFeed) {
         *self.0.records.lock() = Some(records);
     }
 
-    /// What the hub said of `ask`, which `drawer` draws, or `None` until it has. What's drawn in a frame is what's
-    /// shown once it's drawn, which the hub reads, and sends again as it changes.
+    /// `None` until the hub has said. What's drawn in a frame is what's shown once it's drawn.
     pub(crate) fn read(&self, ask: &ReferenceAsk, drawer: W, cx: &mut App) -> Option<ReferenceSaid> {
         let records = self.0.records.lock().as_ref().map(RecordsFeed::snapshot);
         let said = records.and_then(|records| said(&records, ask));
@@ -127,8 +106,7 @@ impl<W: Waiter> References<W> {
         said
     }
 
-    /// Takes in what the hub says of what's drawn, as `records` has it, telling what drew each whose hub's word changed
-    /// since the records last taken in, once the update this is called in is done, since what drew it may be in it.
+    /// Tells what drew each that changed once the update this is called in is done, since what drew it may be in it.
     pub(crate) fn records_changed(&self, records: &Snapshot, cx: &mut App) {
         let earlier = self.0.heard_from.lock().replace(records.clone());
         let since = earlier.as_ref().map(|earlier| records.changes_since(earlier));
@@ -141,7 +119,7 @@ impl<W: Waiter> References<W> {
         cx.defer(move |cx| (shared.changed)(drawers, cx));
     }
 
-    /// Says a frame is being drawn, so what's shown once it's drawn is what it draws, even when that's none.
+    /// So what's shown once it's drawn is what it draws, even when that's none.
     pub(crate) fn drawing(&self, cx: &mut App) {
         let first = !std::mem::replace(&mut self.0.known.lock().settling, true);
         if first {
@@ -149,8 +127,7 @@ impl<W: Waiter> References<W> {
         }
     }
 
-    /// Says whether what draws them is shown, as a chat's transcript is while its tab is, so it shows none while it's
-    /// not, and what it draws next once it is again. Returns whether it's shown again after it wasn't.
+    /// So it shows none while it's not. Returns whether it's shown again after it wasn't.
     pub(crate) fn set_shown(&self, shown: bool) -> bool {
         let (again, hides) = {
             let mut known = self.0.known.lock();
@@ -169,7 +146,6 @@ impl<W: Waiter> References<W> {
         again
     }
 
-    /// Once this frame is drawn, takes what it drew in sight to be what's shown, and tells the hub if that changed.
     fn settle_after(&self, cx: &mut App) {
         let references = self.clone();
         cx.defer(move |cx| {
@@ -185,8 +161,8 @@ impl<W: Waiter> References<W> {
         });
     }
 
-    /// How a chip names what `ask` asks for: `#1021` in the repository the chat's workspace is on, as GitHub last called
-    /// the one its project is linked to, and `owner/name#41` in another, as GitHub writes them.
+    /// `#1021` in the repository the chat's workspace is on, as GitHub last called the one its project is linked to,
+    /// and `owner/name#41` in another.
     pub(crate) fn label(&self, ask: &ReferenceAsk) -> String {
         let own = self.0.records.lock().as_ref().and_then(|records| {
             let snapshot = records.snapshot();
@@ -202,7 +178,6 @@ impl<W: Waiter> References<W> {
         }
     }
 
-    /// Which workspace `reference` is in, if it's a pull request one of the hub's workspaces is on.
     pub(crate) fn tie(&self, reference: &ReferenceSaid) -> Tie {
         let Some(records) = self.0.records.lock().clone() else { return Tie::None };
         let Some(about) = reference.about() else { return Tie::None };
@@ -224,15 +199,13 @@ impl<W: Waiter> References<W> {
         Tie::Elsewhere { id: workspace.id.clone(), name, branch, archived: workspace.archived_at_ms.is_some() }
     }
 
-    /// Shows the workspace `id`.
     pub(crate) fn go_to(&self, id: WorkspaceId, cx: &mut App) {
         (self.0.go_to)(id, cx);
     }
 }
 
-/// What `records` says the hub said of `ask`, however long ago, or `None` while that isn't known. One of a kind this
-/// build doesn't know is drawn as one that isn't known, as [`ReferenceSaid::Unknown`] says, so it's `None` too, and
-/// what's drawn keeps what was known before.
+/// One of a kind this build doesn't know is `None` too, as [`ReferenceSaid::Unknown`] says, and what's drawn keeps what
+/// was known before.
 fn said(records: &Snapshot, ask: &ReferenceAsk) -> Option<ReferenceSaid> {
     match records.reference_said(ask) {
         Observed::Current { value: ReferenceSaid::Unknown }

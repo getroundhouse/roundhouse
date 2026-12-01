@@ -1,6 +1,4 @@
-//! How a chat's prompt cache is drawn and said wherever it shows: a wedge for the share of its time it has left, which
-//! isn't a bar or a ring so it can't be taken for the context's, a clock once its time is up or nearly, and how long
-//! it has left, in minutes. `docs/spec/chats.md` says where each shows.
+//! A cache's mark is a wedge, rather than a bar or a ring, so it can't be taken for the context's.
 
 use std::f32::consts::TAU;
 
@@ -15,20 +13,16 @@ use crate::fan;
 
 const MINUTE_MS: i64 = 60_000;
 
-/// What a cache's mark shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CacheMark {
-    /// A wedge filled clockwise from the top by the share of its time it has left, from 0 to 1, over a fainter disc.
+    /// The share of its time it has left, from 0 to 1.
     Left(f32),
-    /// A clock, for one whose time is up, or nearly.
     Clock,
 }
 
-/// How wide and high a cache's mark is wherever it shows: as small text is tall, so a wedge of a quarter or less can
-/// still be seen.
+/// As small text is tall, so a wedge of a quarter or less can still be seen.
 const ACROSS: Pixels = px(11.);
 
-/// `mark` drawn in `color`, still, since nothing about a cache moves but the time.
 pub fn cache_mark(mark: CacheMark, color: Hsla) -> impl IntoElement {
     let drawn = canvas(
         |bounds: Bounds<Pixels>, _: &mut Window, _: &mut App| bounds,
@@ -52,7 +46,6 @@ pub fn cache_mark(mark: CacheMark, color: Hsla) -> impl IntoElement {
     div().flex_none().size(ACROSS).child(drawn)
 }
 
-/// A clock face with its hands at three o'clock.
 fn clock(window: &mut Window, center: Point<Pixels>, radius: Pixels, color: Hsla) {
     let line = (radius / 5.).max(px(1.));
     fan::ring(window, center, radius, line, color);
@@ -74,19 +67,17 @@ fn clock(window: &mut Window, center: Point<Pixels>, radius: Pixels, color: Hsla
     window.paint_quad(hand(point(center.x - half, center.y - half), point(center.x + across, center.y + half)));
 }
 
-/// How long a cache has left, as "42 min", in whole minutes rounded up, so it never says a minute it hasn't got left
-/// is gone, and never "0 min" while it's warm.
+/// In whole minutes rounded up, so it never says a minute it hasn't got left is gone, and never "0 min" while it's
+/// warm.
 pub fn minutes_left(left_ms: i64) -> String {
     format!("{} min", (left_ms.max(1) + MINUTE_MS - 1) / MINUTE_MS)
 }
 
-/// What's said of a cache about to expire with `left_ms` left, wherever it's said: "Cache expires in 9 min".
 pub fn expires_in(left_ms: i64) -> String {
     format!("Cache expires in {}", minutes_left(left_ms))
 }
 
-/// How long it is until what's said of a cache that has `left_ms` changes, in minutes, so whatever says it can be
-/// drawn again then and not before. Once it has expired, nothing changes.
+/// When what's said of a cache next changes, so it's drawn again then and not before. `None` once it has expired.
 pub fn next_minute_in_ms(left_ms: i64) -> Option<i64> {
     let part = left_ms % MINUTE_MS;
     (left_ms > 0).then_some(if part == 0 { MINUTE_MS } else { part })

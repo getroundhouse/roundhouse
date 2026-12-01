@@ -1,6 +1,5 @@
-//! A question the agent asked, once it's no longer waiting, drawn as a call's line: `Asked`, each question's header on
-//! a badge, and what was answered, faint. Opened, a block with each question under its header, and what was
-//! answered under it. While it waits it's asked in the composer's place instead, by `questions::QuestionPanel`.
+//! A question the agent asked, once it's no longer waiting, drawn as a call's line. While it waits it's asked in the
+//! composer's place, by `questions::QuestionPanel`.
 
 use gpui_kit::assets::IconName;
 
@@ -26,9 +25,7 @@ use crate::selection::Pieces;
 use crate::texts::Plain;
 
 const ICON: IconName = IconName::MessageCircleQuestionMark;
-/// What's said for a question nobody answered.
 const NOT_ANSWERED: &str = "Not answered";
-/// Between the answers to several questions, on the line.
 const BETWEEN: &str = " · ";
 /// Puts the arrow beside the first line of an answer at body size.
 const ARROW_DROP: f32 = 3.0;
@@ -54,8 +51,8 @@ pub(super) fn draw(seq: Seq, asked: &Asked, shared: &Shared, cx: &App) -> AnyEle
     row().pb(look::Space::Small).child(line::drawn(line, None, opened, &toggle, cx)).into_any_element()
 }
 
-/// What the line says was answered, in the questions' order, or `None` where that isn't known. A typed answer of
-/// several lines shows its first, since that's all a call's line has room for.
+/// `None` where that isn't known. A typed answer of several lines shows its first, since that's all a call's line has
+/// room for.
 fn summary(questions: &[Question], settled: &Settled) -> Option<String> {
     if *settled == Settled::Unknown {
         return None;
@@ -68,8 +65,6 @@ fn summary(questions: &[Question], settled: &Settled) -> Option<String> {
     Some(if answered.is_empty() { NOT_ANSWERED.to_string() } else { answered.join(BETWEEN) })
 }
 
-/// Each question under its header, and what was answered under it, after an arrow. One nobody answered says so, and
-/// nothing is said where what was answered isn't known.
 fn answers(questions: &[Question], asked: &Asked, toggle: &Toggle, cx: &App) -> AnyElement {
     let (key, colors) = (toggle.key, look::colors(cx));
     let id = key.element("asked");
@@ -105,8 +100,6 @@ fn answers(questions: &[Question], asked: &Asked, toggle: &Toggle, cx: &App) -> 
     block::frame(cx).child(scrolling).into_any_element()
 }
 
-/// What was answered to the question at `i`, after an arrow, or that nobody answered it, or nothing if that isn't
-/// known.
 fn answered(toggle: &Toggle, area: &ElementId, i: usize, answer: AnswerTo, cx: &App) -> Option<AnyElement> {
     let (key, colors) = (toggle.key, look::colors(cx));
     let answer = match answer {
@@ -136,8 +129,6 @@ fn answered(toggle: &Toggle, area: &ElementId, i: usize, answer: AnswerTo, cx: &
     Some(row)
 }
 
-/// Text at body size that can be selected and copied, as a call's output can, the question's `part`, known as `id`, in
-/// the area `area`, which scrolls it.
 fn text(toggle: &Toggle, part: Text, id: ElementId, text: &str, color: Hsla, area: &ElementId) -> Div {
     let said: SharedString = text.to_string().into();
     let (drawn, layout) = find::marked_with_layout(said.clone(), &toggle.marks(part, &said), &[], Some(area.clone()));

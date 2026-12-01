@@ -1,32 +1,26 @@
-//! Scrolling on under a pointer held past the edge of what scrolls with its button down, as while selecting a chat's
-//! text past its top, or dragging a project to the bottom of the sidebar: faster the further past the edge it's held,
-//! for as long as it's held there. It goes by the pointer, rather than by a time it's set to take, so it's the same
-//! under Reduce Motion.
+//! Scrolling on under a pointer held past the edge goes by the pointer, rather than by a time it's set to take, so it's
+//! the same under Reduce Motion.
 
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use gpui_kit::{Pixels, px};
 
-/// How fast it scrolls, in points a second for each point past the edge.
+/// In points a second for each point past the edge.
 const PAST_THE_EDGE: f32 = 30.;
-/// The slowest and fastest it scrolls, in points a second.
+/// In points a second.
 const SLOWEST: f32 = 240.;
 const FASTEST: f32 = 4800.;
-/// The longest a frame is taken to have been, so a stall doesn't throw what scrolls a long way.
+/// So a stall doesn't throw what scrolls a long way.
 const LONGEST_FRAME: Duration = Duration::from_millis(50);
 
-/// What scrolls on under a pointer held past its edge, which keeps when it last did.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct ScrollingOn {
-    /// When it last scrolled, while the pointer's been past the edge.
     moved: Option<Instant>,
 }
 
 impl ScrollingOn {
-    /// How far to scroll down, at `now`, for a pointer `y` down the window, past the top or bottom of `edges`, if it
-    /// is. Up is less than nothing. It's nothing the first frame the pointer's past the edge, which only starts the
-    /// clock.
+    /// Up is less than nothing. It's nothing the first frame the pointer's past the edge, which only starts the clock.
     pub fn by(&mut self, y: Pixels, edges: Range<Pixels>, now: Instant) -> Option<Pixels> {
         let past = if y < edges.start {
             y - edges.start
@@ -52,8 +46,7 @@ mod tests {
 
     const FRAME: Duration = Duration::from_millis(10);
 
-    /// How fast it scrolls, in points a second, in the frame after the one that starts the clock, with the pointer at
-    /// `y` and the edges at 100 and 500.
+    /// In the frame after the one that starts the clock, with the edges at 100 and 500.
     fn speed(y: f32) -> Option<f32> {
         let (mut scrolling, from) = (ScrollingOn::default(), Instant::now());
         scrolling.by(px(y), px(100.)..px(500.), from);

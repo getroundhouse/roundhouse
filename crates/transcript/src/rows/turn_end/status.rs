@@ -12,12 +12,8 @@ use look::{IconSizing as _, Typeset as _};
 use protocol::event::{EventBody, SessionEvent, TurnOutcome};
 use std::time::Duration;
 
-/// How the turn `ended`, with what's `around` it: what the chat's agent is called, what the cache holds and how the
-/// reply it ended on was heard, read out loud. A finished one says how long it took and when it ended, after how that
-/// reply was heard, if that's more than heard to its end, with a button that copies what the agent said last, its
-/// `result`, and resting the pointer on what it says shows the turn's card.
-/// The newest one's also says what the cache holds, `cache`, as [`cache`] says. A failed one says what went wrong,
-/// with its matches.
+/// A finished one's copy button copies what the agent said last, its `result`, and resting the pointer on what it says
+/// shows the turn's card.
 pub(in super::super) fn line(ended: &SessionEvent, around: &Around, find: &FindLook, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let (agent, cache, heard) = (around.agent.clone(), around.cache.as_ref(), around.heard);
@@ -52,31 +48,22 @@ pub(in super::super) fn line(ended: &SessionEvent, around: &Around, find: &FindL
     }
 }
 
-/// When the turn that ended at `ended_at_ms` started, and how long it took, for its line and its card alike. A start
-/// after the end is no start. The time is by the hub's clock where it said when the turn started, which is what the
-/// working line counts by, so the time doesn't jump when the turn ends. A turn whose end was recorded before the hub
-/// added that has the agent's own count.
+/// A start after the end is no start. The time is by the hub's clock where it said when the turn started, which is what
+/// the working line counts by, so the time doesn't jump when the turn ends.
 fn timed(ended_at_ms: i64, started_at_ms: Option<i64>, duration_ms: Option<u64>) -> (Option<i64>, Option<u64>) {
     let started_at_ms = started_at_ms.filter(|started| *started <= ended_at_ms);
     let took_ms = started_at_ms.and_then(|started| u64::try_from(ended_at_ms.checked_sub(started)?).ok());
     (started_at_ms, took_ms.or(duration_ms))
 }
 
-/// What a finished turn's line says, besides when it ended.
 struct Ending<'a, M> {
-    /// What the agent said last, which the line's button copies.
     result: Option<&'a str>,
     card: TurnCard,
-    /// What says the cache is about to expire or has.
     mark: Option<M>,
-    /// How the reply it ended on was heard, read out loud.
     heard: Option<Heard>,
 }
 
-/// A finished turn's line, which says how the reply it ended on was heard, if it was read out loud and that's more
-/// than heard to its end, then how long the turn took, as the working line counted it, and when it ended, then the
-/// mark that says the cache is about to expire or has. Resting the pointer on how long it took, when it ended or the
-/// mark shows the turn's card.
+/// Resting the pointer on how long it took, when it ended or the mark shows the turn's card.
 fn finished(ended: &SessionEvent, ending: Ending<'_, impl IntoElement>, cx: &App) -> AnyElement {
     let Ending { result, card, mark, heard } = ending;
     let when = look::day_and_time(ended.ts_ms, cx);

@@ -1,5 +1,3 @@
-//! The coloured spans of a piece of code, from a Tree-sitter parser kept per language on each thread.
-
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -14,25 +12,23 @@ use tree_sitter::{InputEdit, Point};
 use super::colors::palette;
 use super::languages::{self, resolve_language};
 
-/// Whether [`preload_highlighting`] has finished, so highlighting won't wait on anything.
 static READY: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
-    /// One Tree-sitter parser and compiled highlight query per language on each thread.
     static HIGHLIGHTERS: RefCell<HashMap<SharedString, SyntaxHighlighter>> = RefCell::new(HashMap::new());
 }
 
 /// Each span of `code` that has a colour, by its byte range.
 pub type Spans = Vec<(Range<usize>, HighlightStyle)>;
 
-/// Warms the language registry and theme off the main thread at launch.
+/// Off the main thread, at launch.
 pub fn preload_highlighting() {
     languages::register();
     let _ = palette();
     READY.store(true, Ordering::Release);
 }
 
-/// The colours for `code` as `language`. Empty when the language has no Tree-sitter grammar.
+/// Empty when the language has no Tree-sitter grammar.
 pub fn highlight(language: &str, code: &str) -> Spans {
     if code.is_empty() {
         return Vec::new();
@@ -65,19 +61,17 @@ pub fn highlight(language: &str, code: &str) -> Spans {
     })
 }
 
-/// The colours for `code`, as [`highlight`] gives them, or nothing until [`preload_highlighting`] has finished, so
-/// the main thread never waits for it.
+/// Nothing until [`preload_highlighting`] has finished, so the main thread never waits for it.
 pub fn try_highlight(language: &str, code: &str) -> Option<Spans> {
     READY.load(Ordering::Acquire).then(|| highlight(language, code))
 }
 
-/// The colours for a code block in a text the kit draws, such as a reply's, as [`highlight`] gives them, so code is in
-/// the same colours there as in a diff. A block that names no language is left plain.
+/// A block that names no language is left plain.
 pub(crate) fn code_block(block: &CodeBlock) -> Spans {
     block.lang().map_or_default(|language| highlight(&language, &block.code()))
 }
 
-/// Adds a span, joined to the one before when they touch and share a colour.
+/// Joined to the one before when they touch and share a colour.
 fn push_span(out: &mut Spans, range: Range<usize>, style: HighlightStyle) {
     if range.is_empty() {
         return;

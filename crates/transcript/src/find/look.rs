@@ -1,6 +1,5 @@
-//! What drawing needs to show what's being found: where the needle is in each text a row draws, and which match is the
-//! one being shown. Each text is known by the item it's part of and which of its texts it is, the same way whether
-//! it's drawn or only counted, so a match found while counting is the one drawn.
+//! Each text is known by the item it's part of and which of its texts it is, the same way whether it's drawn or only
+//! counted, so a match found while counting is the one drawn.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -15,19 +14,15 @@ use crate::item_key::ItemKey;
 use crate::reveal::Reveal;
 use crate::texts::Leaf;
 
-/// Which of an item's texts one is, such as a call's output, or the third link a search found. Ordered as declared,
-/// which orders the texts a call draws of its own on either side of what it nests, in `crate::texts`, if it draws more
-/// than one there, so those are declared in the order it draws them.
+/// Ordered as declared, which orders the texts a call draws of its own on either side of what it nests, in
+/// `crate::texts`, so those are declared in the order it draws them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Part {
-    /// What the person wrote.
     Prompt,
-    /// What the agent wrote.
     Text,
     Thinking,
-    /// What a call's line says, when it's the agent's words, such as what it said a command is for.
+    /// When it's the agent's words, such as what it said a command is for.
     Title,
-    /// The code on a call's line, such as a search's pattern.
     Pill,
     /// The name over the lines a call opens to, such as a file's path.
     Label,
@@ -36,58 +31,43 @@ pub(crate) enum Part {
     Output,
     /// All of what went wrong, under a call's line.
     Error,
-    /// What the person said as they denied a call, under its line.
+    /// What the person said as they denied a call.
     Said,
-    /// A file's lines.
     File,
     Notice,
-    /// A closed call's summary of what it opens to. Its matches are marked but not counted, and never the one shown,
-    /// since what it sums up is counted, and shown open.
+    /// Its matches are marked but not counted, and never the one shown, since what it sums up is counted, and shown
+    /// open.
     Summary,
-    /// What a subagent was asked.
     Asked,
     /// A subagent's report, when its own words don't say it.
     Report,
-    /// What the advisor said.
     Advice,
-    /// What the agent asked of a page, and what was made of it.
     Ask,
     Answer,
-    /// What a search of the web made of the pages it found.
     Findings,
-    /// What a search found, other than lines in files.
     Found,
-    /// The title of the `n`th page a search of the web found.
     Link(u32),
-    /// The path of the `n`th of several files, such as those a search found lines in or a patch changed, and their
-    /// lines.
     FoundPath(u32),
     FoundLines(u32),
-    /// What went wrong in a turn that failed.
     TurnError,
-    /// Why a request to the model failed, in the agent's CLI's words.
     FailedRequest,
     /// What the agent last printed before it stopped unexpectedly.
     Exit,
-    /// A question the agent asked, as its row shows it once it's no longer waiting.
     Question,
-    /// What was answered to a question, under it. After it, since a call's texts go in the order of their parts.
+    /// After `Question`, since a call's texts go in the order of their parts.
     Answered,
 }
 
 impl Part {
-    /// The `n`th of several, such as a link, by `nth`.
     pub(crate) fn nth(nth: fn(u32) -> Self, index: usize) -> Self {
         nth(u32::try_from(index).unwrap_or(u32::MAX))
     }
 
-    /// The ID of this text of the item `key`, where it's drawn in a part with an ID of its own, so it keeps its place
-    /// when it scrolls.
+    /// Where it's drawn in a part with an ID of its own, so it keeps its place when it scrolls.
     pub(crate) fn element(self, key: &ItemKey) -> ElementId {
         key.element(&self.name())
     }
 
-    /// What its ID is made from.
     pub(crate) fn name(self) -> Cow<'static, str> {
         Cow::Borrowed(match self {
             Part::Prompt | Part::Asked => "prompt",
@@ -121,12 +101,10 @@ impl Part {
     }
 }
 
-/// A text a row draws, by the item it's part of and which of its texts it is.
 pub(crate) type TextId = (ItemKey, Part);
 
-/// The ID of the element the Markdown text `id` is drawn in, which `crate::texts` knows it by, from its first word to
-/// its record. A prompt, the agent's words and its thinking are only their element, and a report is drawn as the
-/// agent's words are. Prose in a block is an element inside the part.
+/// Which `crate::texts` knows it by. A prompt, the agent's words and its thinking are only their element, and prose in
+/// a block is an element inside the part.
 pub(crate) fn view_id((key, part): &TextId) -> ElementId {
     if matches!(part, Part::Prompt | Part::Text | Part::Thinking) {
         part.element(key)
@@ -144,54 +122,46 @@ pub(crate) struct Spot {
     pub(crate) nth: usize,
 }
 
-/// What's being found, as drawing sees it. A new one is made whenever what's looked for or the match being shown
-/// changes, so a row drawn with one is drawn as it was then.
+/// A new one is made whenever what's looked for or the match being shown changes, so a row drawn with one is drawn as
+/// it was then.
 #[derive(Default)]
 pub(crate) struct FindLook {
     needle: Option<Needle>,
     here: Option<Spot>,
     found: RefCell<Seen>,
-    /// The transcript's, which the match being shown says where it was drawn in.
     reveal: Reveal,
     colors: MatchColors,
 }
 
-/// The colours behind what's found: each match, and the one being shown.
 #[derive(Clone, Copy, Debug, Default)]
 struct MatchColors {
     found: Hsla,
     here: Hsla,
 }
 
-/// Where the needle is in each text drawn since a [`FindLook`] was made, with how long the text was, since a text such
-/// as a call's lines can change once its result comes.
+/// With how long the text was, since a text such as a call's lines can change once its result comes.
 type Seen = HashMap<TextId, (usize, Rc<[Range<usize>]>)>;
 
 impl FindLook {
-    /// Draws what's found in the colours of `colors`.
     pub(crate) fn new(needle: Option<Needle>, here: Option<Spot>, reveal: Reveal, colors: &look::Colors) -> Self {
         let colors = MatchColors { found: colors.found(), here: colors.found_here() };
         Self { needle, here, found: RefCell::default(), reveal, colors }
     }
 
-    /// Which match in `id` is the one being shown, if it's in that text.
     fn nth_here(&self, id: &TextId) -> Option<usize> {
         self.here.as_ref().filter(|here| here.text == *id).map(|here| here.nth)
     }
 
-    /// Where the needle is in `text`, which is the text `id` as it's drawn, and which of those is the match being
-    /// shown.
     pub(crate) fn marks(&self, id: &TextId, text: &str) -> Marks {
         self.marks_of(id, || Cow::Borrowed(text))
     }
 
-    /// How many matches each text drawn since this was made has, for a test.
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn drawn(&self) -> Vec<(TextId, usize)> {
         self.found.borrow().iter().map(|(id, (_, ranges))| (id.clone(), ranges.len())).collect()
     }
 
-    /// [`FindLook::marks`] of the text `text` makes, which is only made while something's being found.
+    /// Only makes the text while something's being found.
     pub(crate) fn marks_of<'t>(&self, id: &TextId, text: impl FnOnce() -> Cow<'t, str>) -> Marks {
         if self.needle.is_none() {
             return Marks::default();
@@ -200,9 +170,8 @@ impl FindLook {
         self.marks_found(id, text.len(), |needle| needle.ranges(&text).collect())
     }
 
-    /// [`FindLook::marks`] of each of `leaves`, the leaves of the Markdown text `id`, such as its paragraphs, none of
-    /// which a match runs on from into the next, each searched as it says, as [`Leaf::found`] has it. They're counted
-    /// as one text, as find counts them, each a line after the last. None while nothing's being found.
+    /// None of which a match runs on from into the next. They're counted as one text, as find counts them, each a line
+    /// after the last.
     pub(crate) fn marks_in_leaves(&self, id: &TextId, leaves: &[Leaf]) -> Vec<Marks> {
         if self.needle.is_none() {
             return Vec::new();
@@ -223,8 +192,7 @@ impl FindLook {
         leaves.iter().zip(&starts).map(|(leaf, start)| all.within(*start, start + shown(leaf))).collect()
     }
 
-    /// The marks of the text `id`, `len` long, with the needle where `find` says, worked out once for each length
-    /// it's drawn at.
+    /// Worked out once for each length it's drawn at.
     fn marks_found(&self, id: &TextId, len: usize, find: impl FnOnce(&Needle) -> Rc<[Range<usize>]>) -> Marks {
         let Some(needle) = &self.needle else { return Marks::default() };
         let mut found = self.found.borrow_mut();
@@ -241,12 +209,10 @@ impl FindLook {
     }
 }
 
-/// Where the needle is in one text as it's drawn, in bytes, and which of those is the match being shown.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Marks {
     ranges: Rc<[Range<usize>]>,
     here: Option<usize>,
-    /// Where the match being shown says it was drawn, if it's here.
     reveal: Option<Reveal>,
     colors: MatchColors,
 }
@@ -256,31 +222,27 @@ impl Marks {
         self.ranges.is_empty()
     }
 
-    /// The match being shown, if it's in this text.
     pub(crate) fn here(&self) -> Option<Range<usize>> {
         self.here.and_then(|nth| self.ranges.get(nth)).cloned()
     }
 
-    /// Where the match being shown says it was drawn, if it's in this text.
     pub(crate) fn reveal(&self) -> Option<&Reveal> {
         self.reveal.as_ref().filter(|_| self.here.is_some())
     }
 
-    /// Each match, with the colour behind it.
     pub(crate) fn backgrounds(&self) -> impl Iterator<Item = (Range<usize>, Hsla)> + '_ {
         self.ranges.iter().enumerate().map(|(nth, range)| {
             (range.clone(), if Some(nth) == self.here { self.colors.here } else { self.colors.found })
         })
     }
 
-    /// These marks for the text drawn after `by` bytes of something else, such as a prompt.
+    /// For the text drawn after `by` bytes of something else, such as a prompt.
     pub(crate) fn moved(&self, by: usize) -> Marks {
         let ranges = self.ranges.iter().map(|range| range.start + by..range.end + by).collect();
         Marks { ranges, here: self.here, reveal: self.reveal.clone(), colors: self.colors }
     }
 
-    /// These marks for the part of the text from `start` to `end`, moved to start there, so a line of a text can be
-    /// drawn with its own. A match that runs past either end is cut at it.
+    /// A match that runs past either end is cut at it.
     pub(crate) fn within(&self, start: usize, end: usize) -> Marks {
         let inside = |range: &Range<usize>| range.start < end && range.end > start;
         let first = self.ranges.iter().position(inside).unwrap_or(0);
@@ -294,7 +256,6 @@ impl Marks {
         Marks { ranges, here, reveal: self.reveal.clone(), colors: self.colors }
     }
 
-    /// `styles`, such as code's colours, with each match's background laid over them.
     pub(crate) fn over(
         &self,
         styles: &[(Range<usize>, HighlightStyle)],
@@ -307,8 +268,8 @@ impl Marks {
     }
 }
 
-/// `styles`, such as code's colours, over `backgrounds` in a text `len` long. GPUI wants the pieces in order and not
-/// overlapping, so they're cut where any of them starts or ends, and where backgrounds overlap the last one shows.
+/// GPUI wants the pieces in order and not overlapping, so they're cut where any of them starts or ends, and where
+/// backgrounds overlap the last one shows.
 pub(crate) fn behind(
     styles: &[(Range<usize>, HighlightStyle)],
     backgrounds: &[(Range<usize>, Hsla)],

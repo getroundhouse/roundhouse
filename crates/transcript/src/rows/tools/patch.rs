@@ -1,6 +1,5 @@
-//! Changing files with a patch, as Codex does: several at once, each added, deleted, or changed and maybe moved. A
-//! patch of one file says what it did to it, as an edit or a write does, and a patch of several says how many it
-//! changed. Opened, each file's path, then its change as a diff.
+//! A patch of one file says what it did to it, as an edit or a write does, and a patch of several says how many it
+//! changed.
 
 use std::rc::Rc;
 
@@ -48,7 +47,6 @@ pub(super) fn draw(patch: &Patch, answer: Option<&Answer>, toggle: &Toggle, cx: 
     line::drawn(line, answer, opened, toggle, cx)
 }
 
-/// What [`draw`] shows open, for finding.
 pub(super) fn shown(patch: &Patch, answer: Option<&Answer>, key: &ItemKey, gather: &mut Gather) {
     let files = patched(patch, answer);
     line::shown_failure(answer, false, key, gather);
@@ -62,14 +60,12 @@ pub(super) fn shown(patch: &Patch, answer: Option<&Answer>, key: &ItemKey, gathe
     });
 }
 
-/// One file of a patch, as it's drawn.
 struct Patched<'a> {
     path: &'a str,
-    /// Where it went, when it moved too.
     moved_to: Option<&'a str>,
     does: Does,
-    /// What it did to the file, as a diff: from what came back, with the file's own line numbers, or, before then or
-    /// where its agent didn't say, from the patch itself, without them.
+    /// From what came back, with the file's own line numbers, or before then or where its agent didn't say, from the
+    /// patch itself, without them.
     sections: Rc<Vec<Section>>,
 }
 
@@ -86,7 +82,6 @@ enum Does {
 }
 
 impl Patched<'_> {
-    /// The line of a patch of this file alone, which says what it did to the file as an edit or a write does.
     fn line(&self) -> Line {
         match self.does {
             Does::Adds { lines, replaced } => {
@@ -102,24 +97,20 @@ impl Patched<'_> {
         }
     }
 
-    /// Its path, and where it went, when it moved.
     fn label(&self) -> String {
         self.moved_to.map_or_else(|| self.path.to_string(), |to| format!("{} → {to}", self.path))
     }
 }
 
-/// What `patch` would do to each of its files, worked out from the patch, for where it's asked about before it's made:
-/// each file's path, where it moves to, if it does, and its change as a diff, which is empty for one it deletes.
+/// For where it's asked about before it's made. A file it deletes has an empty diff.
 pub(super) fn asked(patch: &Patch) -> Vec<(String, &str, Rc<Vec<Section>>)> {
     patched(patch, None).into_iter().map(|file| (file.label(), file.path, file.sections)).collect()
 }
 
-/// The names of the files, which is what a line has room for.
 fn names(files: &[Patched]) -> String {
     files.iter().map(|file| file_name(file.moved_to.unwrap_or(file.path))).collect::<Vec<_>>().join(", ")
 }
 
-/// Each file of `patch`, with what came back for it, if anything has.
 fn patched<'a>(patch: &'a Patch, answer: Option<&'a Answer>) -> Vec<Patched<'a>> {
     let output = answer.map(|answer| &*answer.output);
     patch.files.iter().map(|file| one(file, typed::outcome(file, output))).collect()
