@@ -53,8 +53,8 @@ impl LiveSession {
         Ok(())
     }
 
-    /// For a caller that holds `recording` already, so it can decide what to record from what everything recorded
-    /// before it left.
+    /// Records `body`, for a caller that holds `recording` already, so it can decide what to record from what
+    /// everything recorded before it left.
     pub(super) async fn record_in_order(
         &self,
         origin: Origin,
@@ -104,7 +104,7 @@ impl LiveSession {
         Ok((appended.event, false))
     }
 
-    /// In one commit, so nobody is told it's waiting, since nobody is, as
+    /// Records a request and its answer in one commit, so nobody is told it's waiting, since nobody is, as
     /// [`super::progress::Progress::step_answered`] says.
     pub(crate) async fn record_answered(
         &self,
@@ -193,8 +193,8 @@ impl LiveSession {
         }
     }
 
-    /// In the order it comes in: the tool servers to connect to again, if the agent is on no turn any more, then what
-    /// was kept for the turn's end, then what's queued.
+    /// Wakes what waits for the agent to be between turns, in the order it comes in: the tool servers to connect to
+    /// again, if the agent is on no turn any more, then what was kept for the turn's end, then what's queued.
     fn wake_between_turns(&self, on_none: bool, turn_ended: bool, ready: bool) {
         if on_none {
             self.wake_reconnects();
@@ -305,7 +305,8 @@ fn mode_said(body: &EventBody) -> Option<ApprovalMode> {
     Some(*mode)
 }
 
-/// In the same commit as the event, so a hub that connects to the worker again knows what it has.
+/// Notes the worker's number for the event, if it has one, in the change it's recorded with, so a hub that connects to
+/// the worker again knows what it has.
 fn note_recorded(origin: Origin, change: &mut SessionChange) {
     if let Origin::Run { run, numbered: Some(through), .. } = origin {
         change.recorded = Some((run, through));

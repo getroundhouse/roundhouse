@@ -150,7 +150,7 @@ impl Store {
         Ok(appended)
     }
 
-    /// In one commit, so nobody can see the request waiting.
+    /// Appends a request and its answer in one commit, so nobody can see the request waiting.
     pub fn append_answered(
         &self,
         session_id: &SessionId,
@@ -187,8 +187,8 @@ impl Store {
         events_in(session_id, rows, limit, max_bytes)
     }
 
-    /// With the place of the newest from the same agent or subagent, recorded after `through` or not. Always returns at
-    /// least one event if any exist there, however large.
+    /// Reads the events of one agent or subagent, with the place of the newest from the same agent or subagent,
+    /// recorded after `through` or not. Always returns at least one event if any exist there, however large.
     pub fn read_places(
         &self,
         session_id: &SessionId,

@@ -40,7 +40,8 @@ impl SignInEnd {
     }
 }
 
-/// With the account approving it made or renewed, so the hub announces only what changed.
+/// A sign-in after a change to it, with the account approving it made or renewed, so the hub announces only what
+/// changed.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct SignInChange {
     pub(crate) sign_in: GithubSignIn,
@@ -67,9 +68,9 @@ impl GithubLogins {
         Ok(SignInChange { sign_in, changed: true, account: None })
     }
 
-    /// In place of the login the hub holds as that GitHub user, or else of a new account, which becomes the default if
-    /// it's the first. Keeps nothing if the sign-in ended meanwhile. The login is kept before the rows are written, as
-    /// [`Locked::connect`](crate::login_files::Locked::connect) says.
+    /// Keeps the approved login in place of the login the hub holds as that GitHub user, or else as a new account,
+    /// which becomes the default if it's the first. Keeps nothing if the sign-in ended meanwhile. The login is kept
+    /// before the rows are written, as [`Locked::connect`](crate::login_files::Locked::connect) says.
     pub(crate) fn approve_sign_in(&self, approved: &Approved, owner: &TokenOwner) -> Result<SignInChange, ApiError> {
         let change = self.changing(approved.signed_in_at_ms, |files| {
             let sign_in = self.sign_in(&approved.sign_in)?;

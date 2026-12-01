@@ -147,7 +147,8 @@ impl Hub {
         .await
     }
 
-    /// Only where the prompt's first line still is, or there's still none, so a title typed meanwhile stays.
+    /// Generates a title from `prompt`, and keeps it only where the prompt's first line still is, or there's still
+    /// none, so a title typed meanwhile stays.
     pub(super) async fn generate_title(
         self: Arc<Self>,
         workspace: WorkspaceId,

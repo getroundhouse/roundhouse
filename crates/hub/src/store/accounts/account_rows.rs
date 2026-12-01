@@ -28,7 +28,7 @@ columns! {
     struct AccountColumns { id, rev, name, used_at_ms, reserve_percent }
 }
 
-/// With none of who it is or what's left of its limits, which are observations.
+/// The account `id`, with none of who it is or what's left of its limits, which are observations.
 pub(in super::super) fn account(conn: &Connection, id: &AccountId) -> rusqlite::Result<Option<Account>> {
     conn.query_row(
         &format!(

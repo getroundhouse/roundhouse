@@ -31,8 +31,9 @@ impl Hub {
         self.change_observation_while::<K>(of, wanted, |_| Change::Read { value, read_at_ms }).await
     }
 
-    /// For a kind whose every hearing says only part of it. Under the lock every change takes, so of two at once, each
-    /// merges what the other left, and a hearing that lands late isn't dropped.
+    /// Merges a hearing into an observation, for a kind whose every hearing says only part of it. It's under the lock
+    /// every change takes, so of two at once, each merges what the other left, and a hearing that lands late isn't
+    /// dropped.
     pub(crate) async fn observation_updated<K: Kind>(
         &self,
         of: K::Of,
@@ -49,7 +50,7 @@ impl Hub {
         self.change_observation::<K>(of, |_| Change::WorkedOut { value, as_of_ms }).await
     }
 
-    /// Under the lock every change takes, so a read that lands meanwhile isn't undone.
+    /// Works the observation out again, under the lock every change takes, so a read that lands meanwhile isn't undone.
     pub(crate) async fn observation_worked_out_again<K: Kind>(
         &self,
         of: K::Of,
@@ -106,8 +107,8 @@ impl Hub {
         self.changed_observation_held::<K>(of, |_| Change::Gone).await.into()
     }
 
-    /// Under the lock every change takes from before it picks them out, so a read kept while it was still wanted is
-    /// forgotten, and one that asks after finds it isn't wanted.
+    /// Forgets the observations `gone` picks out, under the lock every change takes from before it picks them out, so a
+    /// read kept while it was still wanted is forgotten, and one that asks after finds it isn't wanted.
     pub(crate) async fn observations_gone_where<K: Kind>(&self, gone: impl Fn(&K::Of) -> bool) -> Keeping {
         let _changing = self.observations.changing.lock().await;
         for of in self.observations.kept_of::<K>().into_iter().filter(|of| gone(of)) {
@@ -230,8 +231,8 @@ impl Hub {
         }
     }
 
-    /// Under one revision, since a client compares a removal's revision only with what it holds of that observation and
-    /// with its level's list. The caller holds the lock every change takes.
+    /// Forgets the observations of `gone` under one revision, since a client compares a removal's revision only with
+    /// what it holds of that observation and with its level's list. The caller holds the lock every change takes.
     async fn forget_observations_of(&self, gone: Gone<'_>) -> Result<(), ApiError> {
         let observations = &self.observations;
         if !observations.tables.lock().keep_of(gone) {
@@ -250,9 +251,9 @@ impl Hub {
         self.observations.writer.written().await;
     }
 
-    /// Under the lock every change takes, from before it takes a revision until clients are told, so a list of records
-    /// has every change its revision takes in. Its write to the file is queued under the lock, so the file is written
-    /// in order, and made after, so no list waits on the file.
+    /// Changes an observation under the lock every change takes, from before it takes a revision until clients are
+    /// told, so a list of records has every change its revision takes in. Its write to the file is queued under the
+    /// lock, so the file is written in order, and made after, so no list waits on the file.
     pub(super) async fn change_observation<K: Kind>(
         &self,
         of: K::Of,

@@ -1,5 +1,5 @@
-//! On tokio's paused clock, which doesn't count a Mac's sleep, so a test moves the wall clock by as long as it likes
-//! and tokio's only to the next check.
+//! These tests run on tokio's paused clock, which doesn't count a Mac's sleep, so a test moves the wall clock by as
+//! long as it likes and tokio's only to the next check.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};

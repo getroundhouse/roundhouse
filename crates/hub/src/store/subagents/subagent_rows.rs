@@ -47,9 +47,10 @@ pub(in crate::store) fn subagents_of(conn: &Connection, session_id: &SessionId) 
     Ok(subagents.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-/// In the transaction that records it, as `protocol`'s `Subagent::note` says. Reads only the records
-/// `Subagent::touched_by` says the event can change, and writes back only what the rule changed, so one left as it was
-/// keeps its revision, and what a newer build stored that this one can't read is kept.
+/// Notes how `event` changes the session's subagents, in the transaction that records it, as `protocol`'s
+/// `Subagent::note` says. Reads only the records `Subagent::touched_by` says the event can change, and writes back only
+/// what the rule changed, so one left as it was keeps its revision, and what a newer build stored that this one can't
+/// read is kept.
 pub(in super::super) fn note_subagents(tx: &Connection, event: &SessionEvent) -> Result<Vec<SubagentId>, StoreError> {
     let Some(touched) = Subagent::touched_by(event) else { return Ok(Vec::new()) };
     let mut held = touched_records(tx, &event.session_id, &touched)?;

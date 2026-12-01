@@ -17,7 +17,7 @@ pub(super) struct Writer {
 }
 
 impl Writer {
-    /// On a thread of its own, since each write can wait on the file for as long as its busy timeout.
+    /// Starts the writer on a thread of its own, since each write can wait on the file for as long as its busy timeout.
     pub(super) fn new(file: Arc<CacheFile>) -> Self {
         let (queue, queued) = mpsc::channel::<Queued>();
         let thread = std::thread::Builder::new().name("observations-file".into()).spawn(move || {

@@ -49,7 +49,7 @@ fn secret_at(row: &Row<'_>) -> rusqlite::Result<Option<LoginFile>> {
     Ok(row.at::<Option<String>>(c.secret_file)?.as_deref().and_then(LoginFile::parse))
 }
 
-/// In the order `protocol` lists them in.
+/// Every tool server, in the order `protocol` lists them in.
 pub(in super::super) fn tool_servers(conn: &Connection) -> rusqlite::Result<Vec<ToolServer>> {
     let mut statement = conn.prepare_cached(&format!("SELECT {} FROM tool_servers", ServerColumns::LIST))?;
     let mut servers = statement.query_map([], server_at)?.collect::<rusqlite::Result<Vec<_>>>()?;

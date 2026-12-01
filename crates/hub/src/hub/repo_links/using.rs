@@ -15,9 +15,9 @@ impl Hub {
         Some(self.github_said_of(repo)?.repository)
     }
 
-    /// Over HTTPS where Roundhouse sets up GitHub, which sends GitHub's SSH addresses over HTTPS anyway, and
-    /// otherwise in the form the link was found by, since a machine left to its own git login may have a login for
-    /// only one.
+    /// The address to clone `repo` from: over HTTPS where Roundhouse sets up GitHub, which sends GitHub's SSH addresses
+    /// over HTTPS anyway, and otherwise in the form the link was found by, since a machine left to its own git login
+    /// may have a login for only one.
     pub(crate) fn clone_url_of(&self, repo: &Repo, provider: &ProviderName) -> Result<RepoUrl, ApiError> {
         let name = &repo.name;
         let link = match &repo.link {

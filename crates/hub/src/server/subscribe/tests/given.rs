@@ -112,8 +112,8 @@ pub(super) fn start(subscription_id: u64, follow: Follow) -> Subscription {
     Subscription::new(subscription_id, follow)
 }
 
-/// At a revision newer than any the hub has told of, so it's sent. A test sends it after something, as a marker that a
-/// client sent it has been sent that too.
+/// A comment made at a revision newer than any the hub has told of, so it's sent. A test sends it after something, as a
+/// marker that a client sent it has been sent that too.
 pub(super) fn comment_made(hub: &Hub, text: &str) -> HubNotice {
     HubNotice::Comment(DiffComment {
         id: "c".into(),

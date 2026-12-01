@@ -52,7 +52,7 @@ impl LiveSession {
         self.cache_forgotten().await;
     }
 
-    /// Under the lock events are recorded under, which the caller holds.
+    /// Takes the prompt cache to hold nothing, and says so. The caller holds the lock events are recorded under.
     pub(in super::super) async fn cache_forgotten(&self) {
         self.state.lock().prompt_cache = CacheHeld::Known(None);
         self.tell_cache().await;

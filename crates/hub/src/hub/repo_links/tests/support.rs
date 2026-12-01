@@ -41,7 +41,7 @@ pub(super) fn repo(hub: &Hub) -> Repo {
     hub.store.get_repo(&"r".into()).unwrap()
 }
 
-/// Without asking GitHub whose it is. The first is the default.
+/// Connects an account holding `token`, without asking GitHub whose it is. The first is the default.
 pub(super) fn holding(hub: &Hub, token: &str, user: u64) -> GithubAccountId {
     use protocol::client::github_accounts::GithubAccountConnect;
     let asked = GithubAccountConnect { token: protocol::model::GithubToken::new(token), id: None };

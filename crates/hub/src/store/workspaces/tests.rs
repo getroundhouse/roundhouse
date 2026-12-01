@@ -187,7 +187,7 @@ fn putting_back_leaves_a_workspace_the_move_isnt_holding() {
     assert_eq!(left.status, WorkspaceStatus::Ready, "it wasn't being restored, so it isn't put back as archived");
 }
 
-/// With records made in another order, and two made at the same moment, so the IDs decide.
+/// The records are made in another order, and two at the same moment, so the IDs decide.
 #[test]
 fn records_are_listed_in_the_order_protocol_orders_them() {
     let dir = tempfile::tempdir().unwrap();

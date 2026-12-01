@@ -114,7 +114,7 @@ impl Store {
     }
 }
 
-/// By the prompt's `seq`: the last event that took or dropped it, as [`SettledAt`] says.
+/// The last event that took or dropped each prompt, by the prompt's `seq`, as [`SettledAt`] says.
 fn settled_prompts(conn: &Connection, session_id: &SessionId) -> Result<HashMap<Seq, SettledAt>, StoreError> {
     let c = SettlementColumns::at(0);
     let mut statement = conn.prepare_cached(&SETTLEMENTS)?;

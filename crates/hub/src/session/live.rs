@@ -109,7 +109,7 @@ pub(super) struct LiveState {
     pub(super) agent_session_id: Option<AgentSessionId>,
     pub(super) capabilities: Option<protocol::model::RunCapabilities>,
     pub(super) settings: ChatSettings,
-    /// On none until a launch is handed a login, or its worker says whose the ambient login an agent of it runs under
+    /// `NoneYet` until a launch is handed a login, or its worker says whose the ambient login an agent of it runs under
     /// is.
     pub(super) login: SessionLogin,
     pub(super) closed_at_ms: Option<i64>,
@@ -167,7 +167,7 @@ pub(crate) struct LiveSession {
     pub(super) settling: tokio::sync::Mutex<()>,
 }
 
-/// Under the lock, so their order matches `version`.
+/// Callers hold the lock, so the order items are sent in matches `version`.
 pub(super) fn publish(state: &mut LiveState, item: LiveItem) {
     state.version += 1;
     let version = state.version;

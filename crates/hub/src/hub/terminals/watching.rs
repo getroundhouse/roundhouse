@@ -74,7 +74,8 @@ impl Hub {
         Ok(())
     }
 
-    /// On a task of its own, unless a telling is waiting for its turn already.
+    /// Tells the terminal's worker whether a client watches, on a task of its own, unless a telling is waiting for its
+    /// turn already.
     pub(crate) fn terminal_watching_soon(self: &Arc<Self>, id: &TerminalId) {
         // Spawning panics outside a runtime, and nothing stops a watcher being dropped outside one.
         let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };

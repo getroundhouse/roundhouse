@@ -108,7 +108,8 @@ fn a_workspaces_waits_are_called_off_together_and_no_others() {
     assert_eq!((how(&store, "a"), how(&store, "b")), (cancelled, cancelled));
 }
 
-/// Not one that has ended, nor another chat's, and sent again after the agent has started another, not that one.
+/// One that has ended isn't, nor is another chat's, and a call off sent again after the agent has started another wait
+/// doesn't end that one.
 #[test]
 fn a_chats_open_wait_is_called_off_by_its_id_and_no_other() {
     let dir = tempfile::tempdir().unwrap();

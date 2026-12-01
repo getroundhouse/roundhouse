@@ -1,4 +1,5 @@
-//! On a paused clock, so a stand-in that never answers holds a test up only as long as it takes to move the clock.
+//! These tests run on a paused clock, so a stand-in that never answers holds a test up only as long as it takes to move
+//! the clock.
 
 mod credential;
 mod support;

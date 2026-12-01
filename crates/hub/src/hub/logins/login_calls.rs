@@ -63,7 +63,7 @@ impl Hub {
         self.on_logins(move |logins| logins.to_hand(agent, &on, &heard, now_ms())).await
     }
 
-    /// Not through the session's queue, which a prompt waiting on setup holds.
+    /// Puts the chat on an account, not through the session's queue, which a prompt waiting on setup holds.
     pub(crate) async fn session_assign_account(
         self: &Arc<Self>,
         asked: SessionAssignAccount,

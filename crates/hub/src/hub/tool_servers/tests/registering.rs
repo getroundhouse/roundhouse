@@ -170,8 +170,8 @@ async fn a_registration_in_doubt_stays_so_until_the_server_is_signed_in_to() {
     assert_eq!(times_asked(&stand_in), 3, "so it's used again");
 }
 
-/// Not where what comes back says it's from another authorization server. A removed server is signed in to again by
-/// nothing.
+/// It stays in doubt where what comes back says it's from another authorization server. A removed server is signed in
+/// to again by nothing.
 #[tokio::test]
 async fn a_registration_is_out_of_doubt_once_its_page_sends_the_person_back_or_its_server_is_removed() {
     let dir = tempfile::tempdir().unwrap();

@@ -9,8 +9,8 @@ use tokio::sync::watch;
 use crate::store::later_ms;
 use crate::tool_servers::{Due, Held};
 
-/// In memory, since a renewal under way ends with the hub, and what failed under one is worth trying again as the next
-/// starts.
+/// The renewals under way, and how each server's last went, kept in memory, since a renewal under way ends with the
+/// hub, and what failed under one is worth trying again as the next starts.
 #[derive(Clone, Default)]
 pub(super) struct Renewing {
     renewing: Arc<Mutex<State>>,

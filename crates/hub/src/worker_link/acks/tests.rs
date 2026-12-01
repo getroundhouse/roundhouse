@@ -50,7 +50,7 @@ async fn wait_for(what: &str, done: impl FnMut() -> bool) {
     waiting::task::until(Duration::from_secs(10), format!("timed out waiting for {what}"), done).await;
 }
 
-/// Only once it's recorded, or a hub that crashed first would lose it.
+/// It tells no sooner, or a hub that crashed first would lose it.
 #[tokio::test]
 async fn a_hub_tells_its_worker_what_it_has_recorded_once_it_has() {
     let dir = tempfile::tempdir().unwrap();

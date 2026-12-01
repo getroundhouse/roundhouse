@@ -32,8 +32,8 @@ impl Store {
         Ok(to_link.collect())
     }
 
-    /// Only if it isn't linked and its address is still `url`, the one it was found by, so a link found as the checkout
-    /// is added again from another address is dropped. Returns its record if that changed it.
+    /// Links the repository only if it isn't linked and its address is still `url`, the one it was found by, so a link
+    /// found as the checkout is added again from another address is dropped. Returns its record if that changed it.
     pub fn link_repo(&self, id: &RepoId, url: &RepoUrl, link: &RepoLink) -> Result<Option<Repo>, StoreError> {
         let conn = lock(&self.writer);
         let linked = conn.execute(
@@ -59,8 +59,8 @@ impl Store {
 }
 
 impl Store {
-    /// With no checkout on the hub's machine. Adding one already linked the same way, with no checkout, returns the
-    /// first record, unchanged.
+    /// Adds a linked repository with no checkout on the hub's machine. Adding one already linked the same way, with no
+    /// checkout, returns the first record, unchanged.
     pub fn add_linked_repo(
         &self,
         id: &RepoId,
@@ -87,7 +87,7 @@ impl Store {
     }
 }
 
-/// For GitHub that's its ID, however it was found.
+/// Whether two links name the same repository, which for GitHub is its ID, however it was found.
 fn same(held: &RepoLink, link: &RepoLink) -> bool {
     match (held, link) {
         (RepoLink::Github { id: held, .. }, RepoLink::Github { id, .. }) => held == id,

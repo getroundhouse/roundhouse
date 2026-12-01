@@ -79,7 +79,8 @@ pub(super) enum FetchArchiveError {
     Stopped,
 }
 
-/// Only once it's the size and has the SHA-256 the feed's signature covers.
+/// Fetches the archive into `downloads`, and gives its path only once it's the size and has the SHA-256 the feed's
+/// signature covers.
 pub(super) fn fetch_archive(
     feed: &UpdateFeed,
     archive: &HubArchive,

@@ -56,7 +56,7 @@ pub(super) fn proposal_columns() -> String {
     format!("{}, {}", ProposalColumns::LIST, RevisionColumns::LIST)
 }
 
-/// Without the summary of each, which [`with_summaries`] adds.
+/// Reads a proposal from `row`, without the summary of each, which [`with_summaries`] adds.
 pub(super) fn proposal_from_row(row: &Row<'_>) -> rusqlite::Result<Proposal> {
     let c = ProposalColumns::at(0);
     Ok(Proposal {

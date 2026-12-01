@@ -38,8 +38,8 @@ impl Sending<'_> {
     }
 }
 
-/// Only it can say anything out loud, or say how a reply was heard, while conversation mode is on. Devices are the same
-/// by their IDs, so a renamed one still has it.
+/// Refuses a device other than the one with the conversation, since only that one can say anything out loud, or say how
+/// a reply was heard, while conversation mode is on. Devices are the same by their IDs, so a renamed one still has it.
 pub(super) fn has_the_conversation(interaction: &Interaction, device: Option<&ClientDevice>) -> Result<(), ApiError> {
     let why = match (interaction.device(), device) {
         (Some(has_it), Some(asking)) if has_it.id == asking.id => return Ok(()),

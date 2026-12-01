@@ -9,7 +9,8 @@ use crate::error::internal;
 use crate::login_files::Locked;
 use crate::store::{Held, Placed, SessionLogin};
 
-/// With why, since what the person can do about one that can't be used depends on it.
+/// The account a launch is to run under, with why it's that one, since what the person can do about one that can't be
+/// used depends on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Target {
     Session(AccountId),

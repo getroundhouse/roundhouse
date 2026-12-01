@@ -62,8 +62,9 @@ pub struct NewRevision {
     pub images: Vec<LinkedImage>,
 }
 
-/// On `conn`, as the prompt that would tell its agent is taken out of the queue in the same commit, so it waits for the
-/// person again, and the request that answered it can answer it afresh.
+/// Takes back the answer to a proposal's revision on `conn`, as the prompt that would tell its agent is taken out of
+/// the queue in the same commit, so it waits for the person again, and the request that answered it can answer it
+/// afresh.
 pub(in super::super) fn take_back_answer_on(
     conn: &Connection,
     id: &ProposalId,

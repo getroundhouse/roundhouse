@@ -35,7 +35,8 @@ impl Hub {
         Ok(settings)
     }
 
-    /// For an agent that discovers its own models, those the hub holds for there, once the agent has said them.
+    /// The description of `agent` for `target`, with, for an agent that discovers its own models, those the hub holds
+    /// for there, once the agent has said them.
     pub(crate) async fn agent_for(
         self: &Arc<Self>,
         agent: AgentKind,

@@ -33,8 +33,8 @@ impl DefaultCredential {
         }
     }
 
-    /// Without the token, so a renewal that changes only the token changes nothing of it. `None` when the hub couldn't
-    /// read which is the default.
+    /// What's recorded of the default credential, without the token, so a renewal that changes only the token changes
+    /// nothing of it. `None` when the hub couldn't read which is the default.
     pub(crate) fn recorded(&self) -> Option<SentCredential> {
         Some(match self {
             DefaultCredential::NoAccount { reason } => SentCredential::NoAccount { reason: reason.clone() },

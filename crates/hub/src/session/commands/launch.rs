@@ -195,8 +195,8 @@ impl LiveSession {
         Ok(())
     }
 
-    /// In the mode a chat starts in if its kind doesn't offer the chat's, which the agent went into by itself, since
-    /// that can't be asked for.
+    /// The chat's settings to launch with, in the mode its kind starts in if it doesn't offer the chat's, which the
+    /// agent went into by itself, since that can't be asked for.
     fn launched_with(&self, hub: &Hub, mut kept: ChatSettings) -> Result<Settings, ApiError> {
         let kind = hub.agent(self.agent)?;
         if !kind.modes().contains(&kept.mode)
@@ -273,8 +273,9 @@ impl LiveSession {
         Ok(started)
     }
 
-    /// Only on what the worker says, since a call that failed doesn't say the agent didn't start. One that couldn't be
-    /// forgotten is only said, and the next launch's reply tries again.
+    /// Forgets the logins the session's other runs were given. It's called only once the worker says the agent started,
+    /// since a call that failed doesn't say it didn't. Logins that couldn't be forgotten are only logged, and the next
+    /// launch's reply tries again.
     async fn forget_other_run_logins(&self, hub: &Hub, run: RunId) {
         let id = self.id.clone();
         if let Err(e) = hub.blocking(move |store| store.forget_other_run_logins(&id, run)).await {

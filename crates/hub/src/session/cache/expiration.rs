@@ -7,8 +7,8 @@ use protocol::model::{CacheRequest, PromptCache, RunId};
 const LONGEST_WAIT_MS: u64 = 10 * 60 * 1000;
 
 impl LiveSession {
-    /// By the hub's clock. Only the current run speaks for the session. Whether it found the cache expired can't be
-    /// told where what the cache held before isn't known.
+    /// Notes `request` as of `now_ms`, by the hub's clock. Only the current run speaks for the session. Whether it
+    /// found the cache expired can't be told where what the cache held before isn't known.
     pub(in super::super) async fn note_cache(&self, run: RunId, request: CacheRequest, now_ms: i64) {
         let previous = {
             let state = self.state.lock();

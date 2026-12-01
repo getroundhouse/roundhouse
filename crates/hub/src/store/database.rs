@@ -135,13 +135,14 @@ impl Store {
         Ok(if deleted == 0 { None } else { Some(current_rev(&conn)?) })
     }
 
-    /// For a list of what the hub keeps only in memory, read under the lock every change to them takes.
+    /// The current revision, for a list of what the hub keeps only in memory, read under the lock every change to them
+    /// takes.
     pub fn current_rev(&self) -> Result<Rev, StoreError> {
         Ok(current_rev(&lock(&self.reader))?)
     }
 
-    /// For a record the hub keeps only in memory, such as a terminal's, from the counter every record's comes from, so
-    /// clients order it among the rest.
+    /// Takes the next revision, for a record the hub keeps only in memory, such as a terminal's, from the counter every
+    /// record's comes from, so clients order it among the rest.
     pub fn next_rev(&self) -> Result<Rev, StoreError> {
         self.bump("rev").map(Rev::new)
     }

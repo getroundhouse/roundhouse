@@ -1,4 +1,4 @@
-//! For the lists that don't need whole events: a chat's outline, and what a workspace's title is worked out from.
+//! Lines for the lists that don't need whole events: a chat's outline, and what a workspace's title is worked out from.
 
 #[cfg(test)]
 use super::lock;

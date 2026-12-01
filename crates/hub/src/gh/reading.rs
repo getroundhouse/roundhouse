@@ -23,7 +23,7 @@ const TOKENS: [&str; 2] = ["GH_TOKEN", "GITHUB_TOKEN"];
 /// it.
 const ASKED: [&str; 8] = ["auth", "status", "--active", "--hostname", "github.com", "--json", "hosts", "--no-refresh"];
 
-/// For a `gh` older than the one that has `--no-refresh`, which has nothing to renew.
+/// The arguments for a `gh` older than the one that has `--no-refresh`, which has nothing to renew.
 const ASKED_OF_AN_OLDER_GH: [&str; 7] = ["auth", "status", "--active", "--hostname", "github.com", "--json", "hosts"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

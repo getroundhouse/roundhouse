@@ -17,7 +17,7 @@ columns! {
 pub(crate) struct StartedSignIn {
     /// The sign-in as starting it left it, or as it was when one of its ID was started already.
     pub(crate) sign_in: GithubSignIn,
-    /// Rather than finding one of its ID, as when a client sends its start again meanwhile.
+    /// Whether it was made, rather than found already under its ID, as when a client sends its start again meanwhile.
     pub(crate) made: bool,
     /// Each that had ended, with the revision of its removal.
     pub(crate) removed: Vec<(GithubSignInId, Rev)>,
@@ -120,8 +120,8 @@ impl Store {
         }
     }
 
-    /// In place of the login that account held, or else a new account holds it, and the sign-in is recorded as
-    /// approved, in one transaction. On disk before this returns.
+    /// Keeps the signed-in login in place of the login that account held, or else has a new account hold it, and
+    /// records the sign-in as approved, in one transaction. On disk before this returns.
     pub(crate) fn approve_github_sign_in(&self, approving: &GithubApproving<'_>) -> Result<GithubApproved, StoreError> {
         let GithubApproving { sign_in, user, file, new_account, signed_in_at_ms, ends_at_ms } = *approving;
         self.lasting(|tx| {

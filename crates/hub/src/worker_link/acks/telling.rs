@@ -42,7 +42,8 @@ impl Acks {
         self.more.notified().await;
     }
 
-    /// Without waiting for it to let go of it.
+    /// Tells the worker what the hub has recorded since it last told it, if anything, without waiting for it to let go
+    /// of it.
     async fn tell(&self, hub: &Arc<Hub>, link: &WorkerLink) -> Result<(), ApiError> {
         let mut told = self.told.lock().await;
         if let Some(through) = self.recorded(hub, &mut told).await {

@@ -29,9 +29,9 @@ pub(super) fn resolve_placement(
     Ok(WorkspacePlacement { source, environment })
 }
 
-/// Under the names Conductor uses, so scripts written for it work. `CONDUCTOR_ROOT_PATH` is set only for a workspace
-/// made from a checkout on the hub's machine, since pointing it at the worktree breaks scripts that copy or symlink
-/// from root into `.`.
+/// The variables a workspace's scripts run with, under the names Conductor uses, so scripts written for it work.
+/// `CONDUCTOR_ROOT_PATH` is set only for a workspace made from a checkout on the hub's machine, since pointing it at
+/// the worktree breaks scripts that copy or symlink from root into `.`.
 pub(crate) fn workspace_env_for(workspace: &Workspace, placement: &WorkspacePlacement) -> Vec<(String, String)> {
     let base = workspace.base_ref.as_deref().unwrap_or("main");
     let is_local = match placement.environment.filesystem {
@@ -72,7 +72,7 @@ impl Hub {
         resolve_placement(repo, clone, provider.name(), environment)
     }
 
-    /// Without contacting its provider.
+    /// The workspace's placement as recorded, without contacting its provider.
     pub(crate) async fn workspace_placement(&self, id: &WorkspaceId) -> Result<WorkspacePlacement, ApiError> {
         let owned = id.clone();
         self.blocking(move |store| store.workspace_placement(&owned)).await

@@ -20,8 +20,8 @@ impl std::fmt::Display for ReadsAs {
 }
 
 impl Hub {
-    /// With no default, one that blocks, or one whose username isn't known yet, fails as a read that may work later, so
-    /// a wait goes on waiting.
+    /// The account GitHub is read as, the default's. With no default, one that blocks, or one whose username isn't
+    /// known yet, it fails as a read that may work later, so a wait goes on waiting.
     pub(in crate::hub) fn reads_as(&self) -> Result<ReadsAs, ApiError> {
         match &*self.git_credential().borrow() {
             DefaultCredential::Account { account, .. } => Ok(ReadsAs(account.clone())),
@@ -52,8 +52,8 @@ impl Hub {
         Ok((reads_as, token))
     }
 
-    /// For a read nobody waits on, such as of what a chat links to, which leaves the part of GitHub's limit kept for
-    /// agents and the person.
+    /// Whether GitHub's limit allows a read nobody waits on, such as of what a chat links to, which leaves the part of
+    /// the limit kept for agents and the person.
     pub(in crate::hub) fn may_read_unasked(&self, reads_as: &ReadsAs) -> Result<(), ApiError> {
         self.pull_requests.limits.allows(reads_as, super::Asked::InTurn, crate::store::now_ms()).map_err(|_| {
             ApiError::new(ErrorCode::Worker, "GitHub's limit for reading it is nearly used up until it resets")

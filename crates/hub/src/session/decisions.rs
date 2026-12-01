@@ -13,8 +13,8 @@ impl LiveSession {
     }
 }
 
-/// Of a kind this build doesn't know, not an answer to what was asked, as `Decision::answers` says, or one the run that
-/// asked can't take. A run that has said no claims takes none.
+/// Refuses a decision of a kind this build doesn't know, one that doesn't answer what was asked, as `Decision::answers`
+/// says, or one the run that asked can't take. A run that has said no claims takes none.
 pub(super) fn refusal(request: &Request, decision: &Decision, claims: Option<&Capabilities>) -> Option<ApiError> {
     if *decision == Decision::Unknown {
         return Some(ApiError::new(ErrorCode::Unsupported, "this hub doesn't know that kind of decision"));

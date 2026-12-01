@@ -26,10 +26,10 @@ impl Store {
         Ok(query.query_map([], wait_from_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// With what it last read, `reads`, which the hub keeps apart from its record. One that isn't in `reads` is judged
-    /// as its record has it, so nothing it read before can end it. A wait that ends keeps what it last read in its
-    /// record, in the same transaction. Under the writer lock, which cancelling takes too, so a late read never
-    /// overwrites an end.
+    /// Revises the open remote waits in `workspace`, or in every workspace for `None`, with what each last read,
+    /// `reads`, which the hub keeps apart from its record. One that isn't in `reads` is judged as its record has it, so
+    /// nothing it read before can end it. A wait that ends keeps what it last read in its record, in the same
+    /// transaction. Under the writer lock, which cancelling takes too, so a late read never overwrites an end.
     pub fn revise_remote_waits(
         &self,
         workspace: Option<&WorkspaceId>,

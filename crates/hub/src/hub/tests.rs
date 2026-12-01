@@ -226,7 +226,7 @@ pub(crate) fn writing(run: RunId, text: &str) -> Tail {
     tail
 }
 
-/// With `w`'s worktree at `/w`, so what needs it can go through a stand-in for its worker.
+/// A hub with `w`'s worktree at `/w`, so what needs it can go through a stand-in for its worker.
 pub(crate) fn hub_with_worktree(dir: &Path) -> Arc<Hub> {
     let hub = hub_in(dir);
     hub.store.workspace_ready(&"w".into(), "/w", &"alder".into(), "main").unwrap();
@@ -306,7 +306,7 @@ pub(crate) fn pushed(tip: &str, pushed: &str, apart: (u32, u32)) -> Branches {
     Branches { head: Head::Branch { name }, had: vec![branch] }
 }
 
-/// With nothing else archiving does.
+/// Records `w` as archived, with nothing else archiving does.
 pub(crate) fn archived(hub: &Hub) {
     use crate::store::{Ended, Move};
     hub.store.start_move(&"w".into(), Move::Archive).unwrap().unwrap();

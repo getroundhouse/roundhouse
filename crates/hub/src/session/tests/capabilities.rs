@@ -152,7 +152,7 @@ fn a_decision_that_doesnt_answer_what_was_asked_is_refused() {
     }
 }
 
-/// Even to a request that only the claims of a run that's running could say how to answer.
+/// It's refused as too late even for a request that only the claims of a run that's running could say how to answer.
 #[tokio::test]
 async fn an_answer_once_the_agent_that_asked_has_exited_is_refused_as_too_late() {
     let dir = tempfile::tempdir().unwrap();

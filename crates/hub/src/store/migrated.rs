@@ -51,7 +51,8 @@ pub fn give_a_migrated_database(paths: &protocol::paths::Paths) {
     copy_to(&paths.database);
 }
 
-/// With what's in its log moved into it once its store has closed. A database made from nothing has nothing to back up.
+/// Migrates the database at `path`, with what's in its log moved into it once its store has closed. A database made
+/// from nothing has nothing to back up.
 fn migrate(path: &Path) -> Result<(), StoreError> {
     drop(Store::open(path, &path.with_extension("backups"))?);
     let mut log = path.as_os_str().to_owned();

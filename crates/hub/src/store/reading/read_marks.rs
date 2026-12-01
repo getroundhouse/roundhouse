@@ -26,7 +26,7 @@ impl Store {
         )
     }
 
-    /// On the writer, so what comes back is what the update left.
+    /// Runs `update` on the writer, so what comes back is what the update left.
     pub(in super::super) fn change_reading(
         &self,
         id: &SessionId,

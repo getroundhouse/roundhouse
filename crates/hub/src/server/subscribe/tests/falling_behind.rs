@@ -14,7 +14,7 @@ use crate::server::tests::{Connection, WAIT};
 /// More notices of one level than a connection's queue, the room in its stream and the feed hold together.
 const ROOM_ON_A_CONNECTION: u64 = 4_000;
 
-/// Rather than `Resync`.
+/// It's listed again rather than sent `Resync`.
 #[tokio::test]
 async fn a_subscription_that_falls_behind_is_sent_where_its_level_stands_again() {
     let (feed, behind) = broadcast::channel(2);

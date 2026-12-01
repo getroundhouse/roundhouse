@@ -101,10 +101,10 @@ impl Store {
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }
 
-    /// Only if its address is to be read and that's its checkout. Returns the record if that changed it. Either way its
-    /// address isn't to be read again, so a second answer to the same ask changes nothing. Another address than it had
-    /// takes the link with it: one off github.com is its link at once, and one on it is linked once GitHub says which
-    /// repository it names.
+    /// Records the address read from `checkout`, only if its address is to be read and that's its checkout. Returns the
+    /// record if that changed it. Either way its address isn't to be read again, so a second answer to the same ask
+    /// changes nothing. Another address than it had takes the link with it: one off github.com is its link at once, and
+    /// one on it is linked once GitHub says which repository it names.
     pub fn read_repo_url(
         &self,
         id: &RepoId,

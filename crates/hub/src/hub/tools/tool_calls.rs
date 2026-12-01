@@ -14,8 +14,9 @@ use std::time::Duration;
 const SERVE_TIMEOUT: Duration = Duration::from_secs(10);
 
 impl Hub {
-    /// On the port the tools were last on, unless something else has taken it, with the session's first token. An
-    /// agent never starts without them, so a worker that doesn't serve them fails the launch.
+    /// Has the worker serve the tools on the port they were last on, unless something else has taken it, and answers
+    /// with the session's first token for them. An agent never starts without them, so a worker that doesn't serve them
+    /// fails the launch.
     pub(crate) async fn tools_for(
         &self,
         workspace_id: &WorkspaceId,

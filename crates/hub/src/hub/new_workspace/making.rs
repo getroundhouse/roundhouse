@@ -119,8 +119,9 @@ impl Hub {
         }
     }
 
-    /// Not sent to a chat that couldn't be given the model, effort and mode picked, so one that's to plan doesn't start
-    /// on it with full access. It goes to the chat only whole, so if a file can't be copied, it stays in the dialog.
+    /// Sends the chat its first prompt, unless it couldn't be given the model, effort and mode picked, so one that's to
+    /// plan doesn't start on it with full access. It goes to the chat only whole, so if a file can't be copied, it
+    /// stays in the dialog.
     pub(super) async fn first_prompt(
         self: &Arc<Self>,
         session: Session,

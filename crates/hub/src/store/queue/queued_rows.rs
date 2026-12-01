@@ -132,7 +132,7 @@ impl Store {
     }
 }
 
-/// In the transaction that records it.
+/// Takes the prompt `client_msg_id` out of the queue, in the transaction that records it.
 pub(in super::super) fn take_out_recorded(
     conn: &Connection,
     id: &SessionId,
@@ -147,7 +147,7 @@ pub(in super::super) fn take_out_recorded(
     Ok(true)
 }
 
-/// On `conn`, so what else is written with it is kept with it, or not at all.
+/// Queues `prompt` on `conn`, so what else is written with it is kept with it, or not at all.
 pub(in super::super) fn queue_on(
     conn: &Connection,
     id: &SessionId,
@@ -190,7 +190,7 @@ fn read_queue(conn: &Connection, id: &SessionId) -> Result<Vec<QueuedPrompt>, St
     queue.ok_or_else(|| StoreError::NotFound { kind: "session", id: id.to_string() })
 }
 
-/// Only if it changed, so the revision moves only then.
+/// Writes the session's queue only if it changed, so the revision moves only then, and says whether it did.
 fn write_queue(conn: &Connection, id: &SessionId, queue: &[QueuedPrompt]) -> Result<bool, StoreError> {
     let json = serde_json::to_string(queue)?;
     Ok(conn.execute("UPDATE sessions SET queued = ?1 WHERE id = ?2 AND queued <> ?1", params![json, id.as_str()])? > 0)

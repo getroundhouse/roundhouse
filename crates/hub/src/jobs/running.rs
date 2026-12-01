@@ -12,7 +12,7 @@ use super::JobKind;
 use super::kind::AskedAgain;
 use super::supervising::{Asked, Leaves, supervise};
 
-/// By the key of what each is about, such as a workspace, so one about a key runs at a time.
+/// The jobs running, by the key of what each is about, such as a workspace, so one about a key runs at a time.
 pub(crate) struct Jobs<K> {
     running: Table<K>,
 }
@@ -28,7 +28,7 @@ pub(super) struct Running {
     /// again, if one was.
     supervisor: AbortHandle,
     pub(super) called_off: Arc<Notify>,
-    /// Of a kind that runs once more, which begins once this one has ended.
+    /// A job asked of a kind that runs once more, which begins once this one has ended.
     pub(super) again: Option<Asked>,
 }
 
@@ -154,8 +154,8 @@ impl<K: Clone + Eq + Hash + Display + Send + Sync + 'static> Jobs<K> {
         drop(again);
     }
 
-    /// Without its after-step, as the hub stops. The next hub puts back what a job left as it starts: it ends a worker
-    /// nothing carries on with, and records a sign-in left waiting as ended.
+    /// Stops every job without its after-step, as the hub stops. The next hub puts back what a job left as it starts:
+    /// it ends a worker nothing carries on with, and records a sign-in left waiting as ended.
     pub(crate) fn stop(&self) {
         let running = self.running.lock().take().unwrap_or_default();
         for job in running.into_values() {

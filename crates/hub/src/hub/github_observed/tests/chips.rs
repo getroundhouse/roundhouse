@@ -23,7 +23,7 @@ fn number(n: u64) -> IssueNumber {
     IssueNumber::try_from(n).unwrap()
 }
 
-/// In `example/project`, the repository the hub's test workspace is on.
+/// An ask for the reference `n` in `example/project`, the repository the hub's test workspace is on.
 fn own(n: u64) -> ReferenceAsk {
     ReferenceAsk { repository: GithubRepositoryName::named("example/project"), number: number(n) }
 }

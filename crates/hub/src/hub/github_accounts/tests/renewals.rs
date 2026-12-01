@@ -1,4 +1,4 @@
-//! On tokio's clock as it runs, since a request to the stand-in races a paused clock.
+//! These tests run on tokio's clock as it runs, since a request to the stand-in races a paused clock.
 
 use std::path::Path;
 use std::sync::Arc;

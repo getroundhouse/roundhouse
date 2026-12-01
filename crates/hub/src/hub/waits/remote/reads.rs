@@ -12,8 +12,8 @@ use crate::hub::observations::{WaitKey, WaitRead};
 use crate::store::Store;
 
 impl Hub {
-    /// Under the lock every judging and settling of waits takes, so what's kept is worked out from the newest of what
-    /// each read, and a wait that ends meanwhile is settled after.
+    /// Judges the workspace's remote waits under the lock every judging and settling of waits takes, so what's kept is
+    /// worked out from the newest of what each read, and a wait that ends meanwhile is settled after.
     pub(super) async fn judge_waits(
         self: &Arc<Self>,
         id: &WorkspaceId,
@@ -82,7 +82,8 @@ impl Hub {
         wait
     }
 
-    /// Under the lock a judging takes, so what one kept of a wait that ended meanwhile is settled too.
+    /// Keeps in its record what each wait that has ended last read, under the lock a judging takes, so what one kept of
+    /// a wait that ended meanwhile is settled too.
     pub(crate) async fn wait_reads_settled(&self) {
         let _judging = self.waits_judged.lock().await;
         let open = match self.blocking(Store::open_wait_ids).await {

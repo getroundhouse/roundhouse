@@ -15,8 +15,8 @@ columns! {
 }
 
 impl Store {
-    /// In an open chat. Retrying a tool call returns its original wait, even after it ends. One that's open keeps none
-    /// of what it read, which the hub keeps apart, as `Store::revise_remote_waits` says.
+    /// Starts `wait` in an open chat. Retrying a tool call returns its original wait, even after it ends. One that's
+    /// open keeps none of what it read, which the hub keeps apart, as `Store::revise_remote_waits` says.
     pub fn start_wait(&self, wait: &Wait) -> Result<Wait, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;

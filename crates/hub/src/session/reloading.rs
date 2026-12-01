@@ -25,7 +25,8 @@ impl Reloading {
         Self { run, asked: BTreeSet::new() }
     }
 
-    /// With those it has been asked to connect to since starting, as it's about to say they are.
+    /// Marks as starting those of `said` the run has been asked to connect to since starting, as it's about to say they
+    /// are.
     pub(super) fn starting(&self, run: RunId, said: &mut [ToolServerState]) {
         for server in said.iter_mut().filter(|said| self.run == run && self.asked.contains(&said.name)) {
             server.state = ServerState::Starting;

@@ -104,8 +104,8 @@ impl LiveSession {
         hub.ready_workspace(&self.workspace_id).await.map(drop)
     }
 
-    /// With the hub's record of each file it carries, as [`LiveSession::record_carrying`] does. The person sent it from
-    /// `device`.
+    /// Records the person's prompt, with the hub's record of each file it carries, as [`LiveSession::record_carrying`]
+    /// does. The person sent it from `device`.
     pub(super) async fn record_prompt(
         &self,
         hub: &Arc<Hub>,
@@ -320,8 +320,8 @@ impl LiveSession {
         Err(ApiError::new(ErrorCode::Conflict, "the agent has exited"))
     }
 
-    /// At once if its worker can be reached, and otherwise first thing once it can be. Either way what the agent hasn't
-    /// been handed is taken back, so it's never sent.
+    /// Tells the agent to cancel at once if its worker can be reached, and otherwise first thing once it can be. Either
+    /// way what the agent hasn't been handed is taken back, so it's never sent.
     pub(super) async fn handle_cancel(&self) -> Result<(), ApiError> {
         self.take_back_what_wasnt_handed_over().await;
         if self.worker_unreachable() {

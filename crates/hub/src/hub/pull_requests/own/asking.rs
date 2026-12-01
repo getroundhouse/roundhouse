@@ -47,7 +47,7 @@ impl Asking {
         self.0.iter().any(Plan::needs_github)
     }
 
-    /// With nothing read, for when none needs GitHub, or else with those that do unread.
+    /// Settles every workspace's read with nothing read, for when none needs GitHub, or else with those that do unread.
     pub(in crate::hub::pull_requests) fn settled(self) -> Vec<(WorkspaceId, WorkspaceRead)> {
         self.failed(&couldnt_read())
     }
@@ -94,8 +94,8 @@ impl Hub {
         Asking(plans)
     }
 
-    /// For a project on github.com that isn't linked since no connected account can see it, the one its address names,
-    /// while there's a default to read as.
+    /// Where to find the repository's pull requests. For a project on github.com that isn't linked since no connected
+    /// account can see it, that's the one its address names, while there's a default to read as.
     fn pull_requests_in(&self, repo: &Repo) -> PullRequestsIn {
         if let Some(now) = self.github_name_of(repo) {
             let found_as = repo.origin.url().and_then(RepoUrl::on_github);

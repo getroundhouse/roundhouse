@@ -51,8 +51,8 @@ impl Timing {
         }
     }
 
-    /// Not started again straight away, so a program that can't run costs a start every so often, not one after
-    /// another.
+    /// Has the program start again after `delays.retry`, not straight away, so a program that can't run costs a start
+    /// every so often, not one after another.
     pub(in super::super) fn failed(&mut self, now: Instant, delays: Delays) {
         self.start_again_at = Some(now + delays.retry);
     }

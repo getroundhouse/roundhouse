@@ -19,7 +19,8 @@ use super::workspaces::{WorkspaceColumns, workspace_from_row};
 use super::{Columns, Store, StoreError, current_rev, lock};
 
 impl Store {
-    /// In one transaction, so it's everything as of one revision. Each kind is in the order `protocol` lists them in.
+    /// Lists every record in one transaction, so it's everything as of one revision. Each kind is in the order
+    /// `protocol` lists them in.
     pub fn list_records(&self) -> Result<Records, StoreError> {
         let mut conn = lock(&self.reader);
         let tx = conn.transaction()?;
@@ -59,7 +60,7 @@ impl Store {
         Ok(records)
     }
 
-    /// In one transaction, so they're all as of one revision.
+    /// Lists the session's records in one transaction, so they're all as of one revision.
     pub fn list_session_records(&self, session_id: &SessionId) -> Result<SessionRecords, StoreError> {
         let mut conn = lock(&self.reader);
         let tx = conn.transaction()?;

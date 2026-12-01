@@ -7,8 +7,9 @@ use super::live::{AgentRun, CarriedOver, LiveSession};
 use crate::tool_servers::ServersAsSent;
 
 impl LiveSession {
-    /// For a session made before its agent's worker dialed, as one made after does. One whose agent is on a worker that
-    /// has dialed again has it go on over the new connection. Does nothing to one that has an agent already.
+    /// Carries on with `carried`, for a session made before its agent's worker dialed, as one made after does. One
+    /// whose agent is on a worker that has dialed again has it go on over the new connection. Does nothing to one that
+    /// has an agent already.
     pub(crate) fn carry_on_with(
         self: &Arc<Self>,
         carried: CarriedOver,

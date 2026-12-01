@@ -10,8 +10,8 @@ use super::running::run_gh;
 /// changes nothing of the person's `gh`.
 const ASKED: [&str; 5] = ["auth", "token", "--hostname", "github.com", "--no-refresh"];
 
-/// For a `gh` older than the one that has `--no-refresh`, and to have `gh` renew a token whose time is up, as any run
-/// of `gh` the person makes would.
+/// The arguments for a `gh` older than the one that has `--no-refresh`, and to have `gh` renew a token whose time is
+/// up, as any run of `gh` the person makes would.
 const RENEWING: [&str; 4] = ["auth", "token", "--hostname", "github.com"];
 
 /// `None` when it didn't print one, as when it failed or ran out of time.

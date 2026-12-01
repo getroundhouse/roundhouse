@@ -362,7 +362,7 @@ where
     matches!(read, Ok(n) if n > 0 && line.len() <= limit)
 }
 
-/// Only then lets go of what each holds.
+/// Writes and flushes each queued frame, and only then lets go of what each holds.
 async fn write_frames<W: AsyncWrite + Unpin>(mut write: W, mut queued: mpsc::Receiver<Outgoing>) {
     while let Some(Outgoing { frame, written }) = queued.recv().await {
         let Ok(line) = frame::encode(&frame) else { continue };

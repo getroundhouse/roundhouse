@@ -126,7 +126,7 @@ fn a_connect_whose_file_cant_be_written_never_writes_its_row() {
     assert!(!written);
 }
 
-/// Over what a hub that stopped part way through the last replace left beside it.
+/// The test replaces it over what a hub that stopped part way through the last replace left beside it.
 #[test]
 fn replacing_a_secret_keeps_its_files_name_and_has_it_hold_the_new_whole_and_only_the_hubs_user_can_open_it() {
     use std::os::unix::fs::PermissionsExt as _;

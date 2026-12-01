@@ -2,7 +2,7 @@
 
 use std::process::Command;
 
-/// For people, such as "Ada's `MacBook` Pro". Blocks, since on a Mac it asks `scutil`.
+/// The machine's name as people know it, such as "Ada's `MacBook` Pro". Blocks, since on a Mac it asks `scutil`.
 pub(crate) fn this_machine_name() -> String {
     let host_name = host_name();
     let first_label = host_name.split('.').next().unwrap_or_default().to_string();

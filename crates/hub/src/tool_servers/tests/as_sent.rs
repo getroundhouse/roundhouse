@@ -115,7 +115,7 @@ fn a_sign_in_changes_a_server_and_renewing_it_doesnt_and_one_that_needs_it_is_no
     assert!(edited.lists_other_tools_than(&signed_in_again), "by its query");
 }
 
-/// Under the same ID, with the same key at the same URL.
+/// It's added again under the same ID, with the same key at the same URL.
 #[test]
 fn a_server_removed_and_added_again_is_another() {
     let dir = tempfile::tempdir().unwrap();

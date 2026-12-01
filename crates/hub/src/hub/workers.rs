@@ -27,8 +27,8 @@ impl Hub {
         self.open_worker(workspace_id)
     }
 
-    /// Without marking it wanted, for what only goes along with a worker something else started, as watching a
-    /// worktree does, so a worker an earlier hub left is still stopped if nothing else wants it.
+    /// The workspace's running worker, without marking it wanted, for what only goes along with a worker something else
+    /// started, as watching a worktree does, so a worker an earlier hub left is still stopped if nothing else wants it.
     pub(crate) fn running_worker(&self, workspace_id: &WorkspaceId) -> Option<Arc<WorkerLink>> {
         self.workers.lock().get(workspace_id).filter(|link| link.is_open()).cloned()
     }
@@ -143,8 +143,8 @@ impl Hub {
         }
     }
 
-    /// On its own, since the hub needn't wait for that to serve, and under the workspace's gate, so a worker wanted
-    /// meanwhile starts once it's done.
+    /// Ends a worker an earlier hub left, on a task of its own, since the hub needn't wait for that to serve, and under
+    /// the workspace's gate, so a worker wanted meanwhile starts once it's done.
     pub(super) fn end_left_running(self: &Arc<Self>, workspace_id: WorkspaceId, link: Option<Arc<WorkerLink>>) {
         let hub = self.clone();
         let span = spans::workspace(&workspace_id);
@@ -194,8 +194,8 @@ impl Hub {
         }
     }
 
-    /// Under its gate, so a worker wanted meanwhile starts once this one has gone, rather than finding its instance
-    /// taken.
+    /// Stops `link` if it's still unwanted, under the workspace's gate, so a worker wanted meanwhile starts once this
+    /// one has gone, rather than finding its instance taken.
     pub(super) async fn stop_worker_unwanted(&self, workspace: &Workspace, link: &Arc<WorkerLink>) {
         jobs::step(format!("waiting for its turn to stop {link}"));
         let gate = self.worker_gate(&workspace.id);
@@ -211,7 +211,8 @@ impl Hub {
         self.stop_and_clear(workspace, link, &mut cleared, "stopping a worker an earlier hub left").await;
     }
 
-    /// Under the workspace's gate, whose `cleared` this sets.
+    /// Stops `link` and clears the workspace's instance, setting `cleared` to whether that worked. The caller holds the
+    /// workspace's gate, whose `cleared` it is.
     pub(super) async fn stop_and_clear(
         &self,
         workspace: &Workspace,
@@ -326,7 +327,7 @@ impl Hub {
         true
     }
 
-    /// Under the gate, so that can't end a worker started meanwhile.
+    /// Ends a stuck worker under the workspace's gate, so that can't end a worker started meanwhile.
     async fn end_stuck_worker(&self, workspace: &Workspace, link: &WorkerLink, provider: &dyn Provider) {
         let instance_id = &workspace.instance_id;
         let gate = self.worker_gate(&workspace.id);

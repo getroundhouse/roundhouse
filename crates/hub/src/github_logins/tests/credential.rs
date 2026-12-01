@@ -31,7 +31,7 @@ fn file_holding(dir: &Path, token: &str) -> PathBuf {
     paths.find(|path| std::fs::read_to_string(path).is_ok_and(|held| held == token)).unwrap()
 }
 
-/// Rather than nothing, which would leave them to whatever their machine has.
+/// They're sent it rather than nothing, which would leave them to whatever their machine has.
 #[test]
 fn workers_are_sent_a_block_saying_to_connect_an_account_while_theres_no_default() {
     let dir = tempfile::tempdir().unwrap();
@@ -189,7 +189,8 @@ fn a_default_that_needs_signing_in_again_blocks_before_its_access_token_ends() {
     );
 }
 
-/// Not as one whose file holds nothing, which says to connect it again, nor as the machine's own.
+/// It doesn't block as a default whose file holds nothing does, which says to connect it again, nor as the machine's
+/// own does.
 #[test]
 fn a_default_whose_file_only_a_newer_build_reads_blocks_saying_so() {
     let dir = tempfile::tempdir().unwrap();

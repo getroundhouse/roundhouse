@@ -4,8 +4,8 @@ use protocol::event::{ApprovalChange, EventBody};
 use protocol::model::{ApprovalId, OpenApproval, Seq, SessionId};
 use rusqlite::{Connection, OptionalExtension, params};
 
-/// In the transaction that records it, and returns them if it changed them. A request for one that's open already
-/// changes nothing, nor does resolving one that isn't.
+/// Notes how `body` changes the session's open approvals, in the transaction that records it, and returns them if it
+/// changed them. A request for one that's open already changes nothing, nor does resolving one that isn't.
 pub(in super::super) fn note_approvals(
     conn: &Connection,
     id: &SessionId,

@@ -309,7 +309,8 @@ async fn stop_github_logins(hub: &Hub, watching: Option<tokio::task::JoinHandle<
     }
 }
 
-/// Only for a release, since a build of a commit has no version to compare with the feed's.
+/// Reads the update feed, if one is given and this build is a release, since a build of a commit has no version to
+/// compare with the feed's.
 fn read_update_feed(hub: &Hub, update_feed: Option<UpdateFeed>, build: Build) {
     match update_feed {
         Some(feed) if update_feed::is_release(build.version()) => hub.updates.read_from(feed, build.version()),

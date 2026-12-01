@@ -1,4 +1,4 @@
-//! On a paused clock, as `stand_in::settled` says.
+//! These tests run on a paused clock, as `stand_in::settled` says.
 
 use std::sync::Arc;
 
