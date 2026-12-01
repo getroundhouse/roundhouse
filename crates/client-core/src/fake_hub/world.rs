@@ -58,6 +58,11 @@ pub struct World {
     pub asked: super::Asked,
     /// What holds back the list of the hub's records on a connection, which a test shares in the same way.
     pub held_list: super::HeldList,
+    /// What holds back every reply on a connection, as a frozen hub does, which a test shares in the same way.
+    pub held_replies: super::HeldList,
+    /// Whether `SessionPrompt` is accepted as `Ok` rather than refused, for tests that send a prompt without
+    /// testing refusal recovery.
+    pub accept_prompts: bool,
     /// What the hub keeps of the new-workspace dialog, whose files are the world's `attachments`. None by default, as a
     /// hub starts out.
     pub new_workspace_draft: Option<protocol::model::NewWorkspaceDraft>,

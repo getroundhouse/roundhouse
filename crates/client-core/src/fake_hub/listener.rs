@@ -77,6 +77,7 @@ fn accept(listener: UnixListener, running: &flume::Receiver<()>, world: &Arc<Wor
             let _ = socket.shutdown(Shutdown::Both);
         }
     }
+    world.held_replies.let_go();
     for client in clients {
         let _ = client.requests.join();
     }
