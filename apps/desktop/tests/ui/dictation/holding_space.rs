@@ -5,17 +5,19 @@
 
 use std::time::Duration;
 
+use client_core::fake_hub::events::{finished_turn, user_prompt};
 use desktop::workspace_pane::{SPACE_DICTATES_AFTER, SPACE_LISTENS_AFTER};
-use gpui_kit::TestAppContext;
-use protocol::model::SessionStatus;
-
-use gpui_kit::{AppContext as _, SharedString};
+use gpui_kit::{AppContext as _, SharedString, TestAppContext};
+use protocol::capability::approvals::Decision;
+use protocol::capability::asking::QuestionAnswer;
+use protocol::fixtures::{approval_request, asking, decided, question};
+use protocol::model::{Record, Rev, SessionStatus};
 
 use super::support::{
     dictating, hearing, hold_option_space, let_go, live, open_on_a_chat, press_space, ready, repeat_space, say,
     type_keys,
 };
-use crate::support::{Stack, Ui, id};
+use crate::support::{Ui, id, one_chat, open_on_the_chat};
 
 /// A moment, less than either step of holding Space.
 const A_MOMENT: Duration = Duration::from_millis(1);
@@ -203,21 +205,38 @@ fn space_held_on_the_composers_menu_rather_than_where_the_prompt_is_typed_doesnt
 
 #[gpui_kit::test]
 fn a_question_taking_the_composers_place_forgets_space_held_there(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
-    let chat = ui.active_chat();
+    let (mut world, chat) = one_chat(SessionStatus::Idle, vec![user_prompt("start"), finished_turn(1, 0.01)]);
+    let asked = world.asked.clone();
+    let following = world.following.clone();
+    let rev = world.after().get();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait("the chat", |ui| ui.events().len() == 2);
     ready(&mut ui);
     hold_space_to_listen(&mut ui);
 
     // From another client, while Space is still held.
-    stack.client().session_prompt(&chat, "ask:Red or blue?=Red/Blue", None).unwrap();
-    ui.wait("the agent to ask", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
-    ui.next_open_approval();
+    let mut last = ui.events().last().cloned().unwrap();
+    following.send_after(
+        &mut last,
+        approval_request("ask-1", asking(vec![question("Red or blue?", &["Red", "Blue"], false)])).into(),
+    );
+    let mut session = ui.view().records().session(&chat).unwrap().clone();
+    session.status = SessionStatus::WaitingApproval;
+    session.rev = Rev::new(rev);
+    ui.view().feed().unwrap().take_record(Record::Session(session.clone()));
     ui.wait("what it asks to show", |ui| ui.has(id("question")));
     ui.click(id("question-answer-0"));
     ui.click(id("question-send"));
-    ui.wait_for_the_turn();
+    ui.wait("the answer sent", |_| asked.count("session_decide") == 1);
+    following.send_after(
+        &mut last,
+        decided("ask-1", Decision::Answer { answers: vec![QuestionAnswer { picked: vec![0], typed: None }] }),
+    );
+    following.send_after(&mut last, finished_turn(1, 0.01));
+    session.status = SessionStatus::Idle;
+    session.rev = Rev::new(rev + 1);
+    ui.view().feed().unwrap().take_record(Record::Session(session));
+    ui.wait("the composer back", |ui| !ui.has(id("question")) && ui.session_status() == Some(SessionStatus::Idle));
     hold_on_to_dictate(&mut ui);
 
     assert_eq!(live(&mut ui), None, "Space held where the question was doesn't dictate into the composer back");

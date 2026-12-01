@@ -250,14 +250,9 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
             reply(C::WorktreeFiles(files.clone()))
         }
         R::WorkspaceFileRead(files::WorkspaceFileRead { path, .. }) => {
-            let file = world
-                .worktree_file_overrides
-                .lock()
-                .get(&path)
-                .cloned()
-                .or_else(|| world.worktree_files.get(&path).cloned())
-                .ok_or_else(|| ApiError::new(ErrorCode::NotFound, "no such file"))?;
-            reply(C::FileContents(file))
+            let file =
+                world.worktree_files.get(&path).ok_or_else(|| ApiError::new(ErrorCode::NotFound, "no such file"))?;
+            reply(C::FileContents(file.clone()))
         }
         R::WorkspaceFileReadAt(files::WorkspaceFileReadAt { path, .. }) => {
             let file =
