@@ -1,10 +1,12 @@
 //! What a fake hub says to what it's asked of GitHub that isn't a change it refuses: who `gh` on its machine is,
 //! connecting that login, looking for an app's installations, writing an app's manifest, and what GitHub says of an
-//! issue or a pull request, and of every workspace's own pull request, from what its world's [`GithubSays`] holds.
+//! issue or a pull request, of every workspace's own pull request, and which repositories its accounts can see, from
+//! what its world's [`GithubSays`] holds.
 
 use std::collections::HashMap;
 
 use protocol::client::github_apps::{GithubAppManifest, GithubAppManifestWrite};
+use protocol::client::github_repositories::{GithubRepositories, GithubRepositoryList, GithubRepositorySeen};
 use protocol::client::{ApiError, ClientResponse, ErrorCode};
 use protocol::model::{
     Observation, Observed, OwnPullRequest, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PullRequestDetail,
@@ -63,6 +65,38 @@ pub struct GithubSays {
     pub unseen: HashMap<WorkspaceId, RepositoryUnseen>,
     /// The issues and pull requests on GitHub that chats link to, as the hub would have looked them up.
     pub references: Vec<Reference>,
+    /// What the hub says as it's asked which repositories its GitHub accounts can see, to add a project from.
+    pub repositories: RepositoriesSaid,
+}
+
+/// What a fake hub says as it's asked which repositories its GitHub accounts can see.
+#[derive(Clone, Debug)]
+pub enum RepositoriesSaid {
+    /// These, all on one page, searched by owner and name, whatever the case, as a hub searches them.
+    Listed(Vec<GithubRepositorySeen>),
+    /// Nothing, as while a hub is still reading GitHub.
+    Reading,
+    /// That GitHub couldn't be read, in these words, as a hub refuses when GitHub fails for every account.
+    Failed(&'static str),
+}
+
+impl Default for RepositoriesSaid {
+    fn default() -> Self {
+        RepositoriesSaid::Listed(Vec::new())
+    }
+}
+
+/// The repositories the world's GitHub accounts can see that `asked` searches for, as its [`RepositoriesSaid`] has it.
+pub(super) fn repositories_seen(world: &World, asked: &GithubRepositoryList) -> Answer {
+    let listed = match &world.github_says.repositories {
+        RepositoriesSaid::Listed(listed) => listed,
+        RepositoriesSaid::Reading => return Ok(Outcome::Never),
+        RepositoriesSaid::Failed(why) => return Err(ApiError::new(ErrorCode::Unavailable, *why)),
+    };
+    let search = asked.search.trim().to_lowercase();
+    let matching = listed.iter().filter(|seen| seen.repository.as_str().to_lowercase().contains(&search));
+    let repositories = matching.cloned().collect();
+    Ok(Outcome::reply(ClientResponse::GithubRepositories(GithubRepositories { repositories, after: None })))
 }
 
 /// How every workspace's own pull request stands, as the hub's level sends it as observations. One whose repository

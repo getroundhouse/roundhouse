@@ -20,7 +20,7 @@ You need:
 
 ## 2. Add a project
 
-Click `Add project` at the top of the sidebar, and choose your repository.
+Click `Add project` at the top of the sidebar, then **Choose a Folder…**, and choose your repository. With a GitHub account added in [Settings](../reference/settings.md#git), you can pick the repository from the list of those the account can see instead, and Roundhouse clones it, with no checkout on your Mac.
 
 ## 3. Hand over a task
 

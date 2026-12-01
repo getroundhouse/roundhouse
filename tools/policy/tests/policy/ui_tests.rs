@@ -18,6 +18,10 @@ use super::workspace::workspace;
 /// entry once a file moves completely onto `FakeHub`.
 const REAL_HUB_UI_TESTS: &[(&str, &str)] = &[
     ("account_moves.rs", "switches accounts across real hub sessions"),
+    (
+        "add_project.rs",
+        "adds projects by link, by address and from a folder, which FakeHub refuses, and pages a hub's list",
+    ),
     ("agent_selection.rs", "starts real hubs with agent configuration"),
     ("all_files.rs", "lists worktree files after agent writes"),
     ("attachments.rs", "sends file attachments through the hub to an agent"),

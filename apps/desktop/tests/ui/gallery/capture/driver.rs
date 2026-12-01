@@ -95,6 +95,8 @@ impl Driver {
                 self.frame();
                 self.cx.update_window(self.handle, |_, window, cx| window.input(text, cx)).unwrap();
             }
+            Step::WaitOutTyping => self.cx.advance_clock(client_core::add_project::SEARCH_PAUSE),
+            Step::OnAPairedHub => self.on_a_paired_hub(),
             Step::Press(keys) => self.press(keys),
             Step::Hover { on, shows } => self.hover(*on, shows),
             Step::Dictate { with, said, shows } => self.dictate(with, said, shows),
