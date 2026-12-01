@@ -259,7 +259,7 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 pub const ENV_LISTEN: &str = "ROUNDHOUSE_LISTEN";
 
 /// The optional relays the hub's endpoint for other machines' workers uses, as comma-separated URLs, which `dialing`
-/// reads, in place of n0's public relays.
+/// reads, in place of Roundhouse's own.
 pub const ENV_RELAYS: &str = "ROUNDHOUSE_RELAYS";
 pub fn listen_address(env: impl Fn(&str) -> Option<String>) -> Result<std::net::SocketAddr, String> {
     let port = if cfg!(debug_assertions) { 7868 } else { 7867 };

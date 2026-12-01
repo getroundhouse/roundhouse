@@ -26,6 +26,7 @@ A decision record holds one large, one-off choice among real alternatives, such 
 | [provider-adapters-over-stdio.md](provider-adapters-over-stdio.md) | A provider's adapter is a separate program that the hub runs over stdio |
 | [providers-reach-their-own-machines.md](providers-reach-their-own-machines.md) | The hub runs every provider's adapter itself, and each adapter reaches its machines its own way |
 | [workers-dial-the-hub.md](workers-dial-the-hub.md) | Every worker dials its hub, with a ticket the hub gives it, and no provider sits between them |
+| [hubs-use-roundhouse-relays.md](hubs-use-roundhouse-relays.md) | A hub uses relays Roundhouse runs, unless its machine names others |
 | [clients-dial-the-hub.md](clients-dial-the-hub.md) | Every client dials its hub over iroh, and the hub admits it by its key. Not built |
 | [silence-never-ends-a-worker.md](silence-never-ends-a-worker.md) | A worker the hub can't reach is disconnected until it dials back or is shown to be gone, and silence never ends it. Partly built |
 | [remote-workspace-vm.md](remote-workspace-vm.md) | A remote workspace runs in a VM of its own, not a container. Not built |
