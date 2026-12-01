@@ -16,7 +16,7 @@ fetching = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
 
 # Keeping a model's folder out of backups.
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2-foundation = { workspace = true, optional = true, features = ["NSError", "NSURL", "NSValue"] }
 
 [dev-dependencies]
