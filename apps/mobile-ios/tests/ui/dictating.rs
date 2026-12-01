@@ -1,7 +1,3 @@
-//! Dictating into a chat's composer, as "The composer has a microphone" in `docs/spec/mobile.md` says: the microphone
-//! offers to turn dictation on, then dictates, with Cancel and Finish in place of the row under the field, and Send
-//! sends once the last words are in. What's said is a fake engine's, fed to the recording rather than heard.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -15,7 +11,6 @@ use crate::support::{Phone, Stack, id};
 
 const SCRIPT: &[&str] = &["fix", "the", "flaky", "test", "in", "hub"];
 
-/// A phone paired with `stack`, with the whole of a made-up model here, which hears `engine`'s script, on Wi-Fi.
 fn with_the_model<'a>(
     cx: &'a mut TestAppContext,
     stack: &Stack,
@@ -36,7 +31,6 @@ fn ready(phone: &Phone<'_>) -> bool {
     phone.cx.update(|cx| matches!(mobile::readiness(cx), Readiness::Ready))
 }
 
-/// Says `said` to the recording under way.
 fn say(phone: &Phone<'_>, engine: &FakeEngine, said: &str) {
     let audio = engine.saying(said);
     phone.cx.update(|cx| dictation_ui::hear(&audio, cx));
@@ -106,7 +100,6 @@ fn cancel_keeps_nothing_of_what_was_said(cx: &mut TestAppContext) {
     assert!(phone.prompts().is_empty());
 }
 
-/// Opens the chat of `stack`'s workspace on a phone with the model here, and turns dictation on from the microphone.
 fn ready_in_a_chat<'a>(
     cx: &'a mut TestAppContext,
     stack: &Stack,

@@ -1,7 +1,5 @@
-//! The one way a client follows what a hub serves: `Subscribe`, which starts and stops what it follows, each thing under
-//! an ID of its own, at one of the levels `docs/principles/serving.md` names. Every subscription starts and stops
-//! here. One [`Subscription`] can follow several things, whose items come on one channel, so a source that follows
-//! many, such as the chips a window shows, changes what it follows in one request.
+//! Every subscription starts and stops here. One [`Subscription`] can follow several things, whose items come on one
+//! channel, so a source that follows many changes what it follows in one request.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -17,9 +15,8 @@ use protocol::model::{Level, Records, Seq, SessionId};
 use super::connection::{Inner, subscription_channel};
 use super::{ClientError, Connection, Ended, Result, SubscriptionItem};
 
-/// Which channel each subscription ID's items go to, and each channel's sender, which is kept while its
-/// [`Subscription`] lasts, even while it follows nothing, so its channel closes only once the subscription ends, falls
-/// behind or loses its connection.
+/// Each channel's sender is kept while its [`Subscription`] lasts, even while it follows nothing, so its channel closes
+/// only once the subscription ends, falls behind or loses its connection.
 #[derive(Default)]
 pub(super) struct Channels {
     of: HashMap<u64, u64>,
@@ -27,13 +24,12 @@ pub(super) struct Channels {
 }
 
 impl Channels {
-    /// The sender of the channel subscription `id`'s items go to.
     pub(super) fn sender(&self, id: u64) -> Option<(u64, &flume::Sender<SubscriptionItem>)> {
         let channel = *self.of.get(&id)?;
         self.senders.get(&channel).map(|sender| (channel, sender))
     }
 
-    /// Ends `channel`, which closes once what's in it has been read. Returns the subscription IDs whose items went to it.
+    /// Returns the subscription IDs whose items went to it.
     pub(super) fn end(&mut self, channel: u64) -> Vec<u64> {
         self.senders.remove(&channel);
         let ids = self.of.iter().filter(|(_, of)| **of == channel).map(|(id, _)| *id).collect::<Vec<_>>();
@@ -41,22 +37,19 @@ impl Channels {
         ids
     }
 
-    /// Ends every channel, as the connection does.
     pub(super) fn clear(&mut self) {
         self.of.clear();
         self.senders.clear();
     }
 }
 
-/// What a client follows of a hub, on one connection, with the items of all of it on one channel. Dropping it tells the
-/// hub to stop sending any of it.
+/// Dropping it tells the hub to stop sending any of it.
 pub struct Subscription {
     changing: Changing,
     pub items: flume::Receiver<SubscriptionItem>,
 }
 
 impl Subscription {
-    /// Why it ended, once its channel has closed. `None` while it's still going.
     pub fn ended(&self) -> Option<Ended> {
         let connection = &self.changing.connection;
         if connection.lagged.lock().contains(&self.changing.channel) {
@@ -68,7 +61,6 @@ impl Subscription {
         }
     }
 
-    /// What changes what it follows, for a source that follows many things, while it lasts.
     pub(super) fn changing(&self) -> Changing {
         self.changing.clone()
     }
@@ -88,19 +80,17 @@ impl Drop for Subscription {
     }
 }
 
-/// Changes what a [`Subscription`] follows, on its connection. Once the subscription has ended, it changes nothing.
+/// Once the subscription has ended, it changes nothing.
 #[derive(Clone)]
 pub(super) struct Changing {
     channel: u64,
-    /// Each thing it follows, by the ID the hub sends its frames under.
     followed: Arc<Mutex<Vec<(u64, Level)>>>,
     connection: Arc<Inner>,
 }
 
 impl Changing {
-    /// Follows `wanted` from now on, in place of what it followed, stopping what it no longer wants and starting what's
-    /// new in one request, with each start's own fields, such as where a session's log starts, as `wanted` says.
-    /// Returns the starts the hub refused, which it follows nothing of until it's asked again.
+    /// Stops what it no longer wants and starts what's new in one request. Returns the starts the hub refused, which it
+    /// follows nothing of until it's asked again.
     pub(super) fn follow_only(&self, connection: &Connection, wanted: Vec<Follow>) -> Result<Vec<Refused>> {
         let (stop, start) = {
             let followed = self.followed.lock();
@@ -114,14 +104,12 @@ impl Changing {
         self.change(connection, stop, start)
     }
 
-    /// Stops following `stop`, and starts following `start`, in one request. Each start's items are taken from before
-    /// the request goes, since they can come before its reply. Returns the starts the hub refused.
+    /// Each start's items are taken from before the request goes, since they can come before its reply.
     fn change(&self, connection: &Connection, stop: Vec<u64>, start: Vec<Follow>) -> Result<Vec<Refused>> {
         if stop.is_empty() && start.is_empty() {
             return Ok(Vec::new());
         }
         let next_id = || self.connection.next_id.fetch_add(1, Ordering::Relaxed);
-        // A hub of this client's version sends what GitHub says as observations whatever a start says.
         let start_of = |follow| Start::new(next_id(), follow);
         let starts = start.into_iter().map(start_of).collect::<Vec<_>>();
         let started = starts.iter().map(|start| (start.subscription_id, start.follow.level())).collect::<Vec<_>>();
@@ -165,9 +153,8 @@ impl Changing {
             }
         }
         drop(channels);
-        // What ended it told the hub to stop, but that can have reached the hub before the start did, so the start
-        // would run with nothing to stop it. The hub stops nothing it isn't following, so stopping it again costs a
-        // request.
+        // What ended it told the hub to stop, but that can reach the hub before the start did. Stopping what the hub
+        // isn't following costs only a request.
         if !ended.is_empty() {
             let _ = self.connection.send_only(Subscribe { stop: ended, start: Vec::new() }.into_request());
         }
@@ -176,7 +163,7 @@ impl Changing {
 }
 
 impl Connection {
-    /// Follows `follow`. Fails with the hub's refusal, as with `NotFound` for what it doesn't have.
+    /// Fails with the hub's refusal, as with `NotFound` for what it doesn't have.
     pub fn follow(&self, follow: Follow) -> Result<Subscription> {
         let (subscription, refused) = self.follow_all(vec![follow])?;
         match refused.into_iter().next() {
@@ -185,13 +172,11 @@ impl Connection {
         }
     }
 
-    /// Follows session `id`'s log from `from`, at the session's level, for what reads every event as it's recorded, such as
-    /// the command line. The session's own records come first, as a [`SubscriptionItem::Listed`].
+    /// The session's own records come first, as a [`SubscriptionItem::Listed`].
     pub fn follow_session(&self, id: &SessionId, from: Seq) -> Result<Subscription> {
         self.follow(Follow::Session { id: id.clone(), from: Some(LogFrom::Seq { seq: from }) })
     }
 
-    /// Follows each of `follows`, with the items of all of them on one channel, and says which the hub refused.
     pub(super) fn follow_all(&self, follows: Vec<Follow>) -> Result<(Subscription, Vec<Refused>)> {
         let channel = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let (sender, items) = subscription_channel();
@@ -202,8 +187,7 @@ impl Connection {
         Ok((subscription, refused))
     }
 
-    /// Every record and the hub's observations, as they stand now, read by following the hub until it says where it
-    /// stands, for what reads them once, such as the command line.
+    /// Every record and the hub's observations as they stand now, for what reads them once, such as the command line.
     pub fn records(&self) -> Result<Records> {
         let subscription = self.follow(Follow::Hub)?;
         for item in &subscription.items {
@@ -218,8 +202,6 @@ impl Connection {
 }
 
 impl SubscriptionItem {
-    /// The level it's of, where it says, so a source can drop what was already on its way from a level it has stopped
-    /// following: a list's or a notice's level.
     pub(super) fn level(&self) -> Option<Level> {
         match self {
             SubscriptionItem::Listed(listed) => match &**listed {
@@ -239,7 +221,6 @@ impl SubscriptionItem {
     }
 }
 
-/// Stops every subscription that `channel` is the channel of, as one whose reader fell behind, telling the hub.
 pub(super) fn fell_behind(inner: &Inner, channel: u64) {
     // Marked first, so its reader never sees the channel close without knowing why. Ending it closes the channel once
     // what's in it has been read.

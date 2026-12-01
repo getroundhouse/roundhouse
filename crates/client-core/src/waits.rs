@@ -1,12 +1,8 @@
-//! What a client says of a wait on pull requests: which it watches, until what, and why it ended, so the app and the
-//! command line say the same.
-
 use protocol::model::{CheckState, PrState, PullRequest, Standing, Wait, WaitEnd, WaitRead, WaitUntil, Watching};
 
 use crate::standing;
 
-/// Which pull requests a wait watches, and until what, as "Waiting on" and "Waited on" go on to say: "#7, #8 for
-/// required checks", "#7 to merge", or for one on the branch's pull request, "#7's checks" or "#7".
+/// Follows "Waiting on" or "Waited on", as in "#7, #8 for required checks" or "#7's checks".
 pub fn watched(watching: &Watching) -> String {
     match watching {
         Watching::PullRequests { numbers, until } => format!("{} {}", numbers_of(numbers), until_what(*until)),
@@ -18,14 +14,8 @@ pub fn watched(watching: &Watching) -> String {
     }
 }
 
-/// What a wait's line says while it's open, from the hub's last reading of its pull requests. A wait until checks says
-/// what it's for once, in the count, as "Waiting on #6, #7 · 2 required checks running", since only those count, and
-/// the bar counts every check. A wait until a merge says where the pull request holding it stands, in the bar's words,
-/// as "Waiting on #9 to merge · Queued to merge", naming it when the wait watches several, as "Waiting on #6, #7 to
-/// merge · #6: Review required". A wait with no reading says only what it waits on. That's any wait until the hub has
-/// said what it read, and one the singular tool started, which nothing reads, and which is open only where an earlier
-/// hub's calling it off failed. `read` is what the wait last read, as
-/// [`Snapshot::wait_read`](crate::records::Snapshot::wait_read) says.
+/// A wait until checks counts only the checks it goes by, since the bar counts every check. A wait until a merge says
+/// where its pull request stands instead, since in the merge queue its checks run on the queue's commit.
 pub fn waiting(wait: &Wait, read: Option<&WaitRead>) -> String {
     let watching = watches(wait, read);
     let what = watched(&watching);
@@ -33,7 +23,7 @@ pub fn waiting(wait: &Wait, read: Option<&WaitRead>) -> String {
     if read.read_error.is_some() {
         return format!("Waiting on {what} \u{b7} couldn't refresh GitHub");
     }
-    // Not read since an update emptied what an older hub kept of it, so there's nothing to count yet.
+    // An update can empty what an older hub kept of it, leaving nothing to count until it's read again.
     if read.pull_requests.is_empty() {
         return format!("Waiting on {what}");
     }
@@ -53,9 +43,8 @@ pub fn waiting(wait: &Wait, read: Option<&WaitRead>) -> String {
     }
 }
 
-/// Which pull requests the open wait `wait` watches, and until what: those `read`, what it last read, had in its scope,
-/// which takes in the ones below those it was asked about in their stacks. An open wait's record keeps none of what it
-/// read, so by itself it names only those it was asked about, as it does until the wait is first read.
+/// Those in `read`'s scope, which takes in the ones below them in their stacks. An open wait's record keeps none of
+/// what it read, so alone it names only those it was asked about.
 fn watches(wait: &Wait, read: Option<&WaitRead>) -> Watching {
     let scope = read.map(|read| &read.pull_requests).filter(|scope| !scope.is_empty());
     match (wait.watching(), scope) {
@@ -74,7 +63,6 @@ fn watching_numbers(watching: &Watching) -> Vec<u64> {
     }
 }
 
-/// How many of the checks a wait goes by are still running, across its pull requests, as "2 required checks running".
 fn running(pull_requests: &[PullRequest], required_only: bool, check: &str) -> String {
     let running = pull_requests
         .iter()
@@ -91,8 +79,7 @@ fn running(pull_requests: &[PullRequest], required_only: bool, check: &str) -> S
     }
 }
 
-/// Where the pull request holding a wait until a merge stands, in the bar's words: the lowest of its stack that hasn't
-/// merged, named when there are several. Nothing where the bar would only say to see it on GitHub.
+/// The lowest of its stack that hasn't merged. `None` where the bar would only say to see it on GitHub.
 fn holding(pull_requests: &[PullRequest]) -> Option<String> {
     let open: Vec<_> = pull_requests.iter().filter(|row| row.said().state != PrState::Merged).collect();
     let waits_on_another = |row: &PullRequest| {
@@ -133,7 +120,6 @@ fn until_what(until: WaitUntil) -> &'static str {
     }
 }
 
-/// Why a wait ended, in a word or two, as the worker tells the agent in a sentence.
 pub fn why_it_ended(how: WaitEnd) -> &'static str {
     match how {
         WaitEnd::Merged => "Merged",
@@ -165,7 +151,7 @@ mod tests {
 
     use super::{waiting, watched};
 
-    /// The open wait `w1` on #7's required checks, as its record keeps it, which is none of what it read.
+    /// `w1` as its record keeps it, which is none of what it read.
     fn recorded() -> Wait {
         let mut wait = pull_request_wait("w1");
         if let Some(watch) = wait.watch.as_mut() {
@@ -174,24 +160,20 @@ mod tests {
         wait
     }
 
-    /// What a wait last read: `pull_requests`, as it read them when it started.
     fn read(pull_requests: Vec<PullRequest>) -> WaitRead {
         WaitRead { pull_requests, observed_at_ms: 1, read_error: None, last_attempt_at_ms: 1, affected: Vec::new() }
     }
 
-    /// What the line of `wait`, waiting until `until`, says, with what it last read, `read`.
     fn line(until: WaitUntil, read: &WaitRead) -> String {
         waiting(&Wait { until, ..recorded() }, Some(read))
     }
 
-    /// `pr` with every check it has passed.
     fn passed(pr: &mut PullRequest) {
         for check in &mut pr.checks.as_mut().unwrap().said.checks {
             check.state = CheckState::Passed;
         }
     }
 
-    /// A wait asked about pull requests names them, and what for. One on the branch's names it as the branch's.
     #[test]
     fn a_wait_says_which_pull_requests_it_watches_and_until_what() {
         let asked = |until| Watching::PullRequests { numbers: vec![6, 7], until };
@@ -205,9 +187,6 @@ mod tests {
         assert_eq!(watched(&Watching::Unknown), "a pull request", "one a newer hub knows");
     }
 
-    /// A wait until checks counts the checks it goes by, naming required ones, which the bar doesn't count alone. A
-    /// wait until a merge says where its pull request stands in the bar's words, rather than a count, which is 0 in the
-    /// merge queue, whose checks run on the queue's commit.
     #[test]
     fn a_waits_line_says_its_count_or_where_its_pull_request_stands() {
         let with = |until, change: fn(&mut PullRequest)| {
@@ -230,8 +209,6 @@ mod tests {
         assert_eq!(with(WaitUntil::Merged, unknown), "Waiting on #7 to merge", "nothing but to see it on GitHub");
     }
 
-    /// A wait on a stack is held by the lowest of it that hasn't merged, which its line names, after every pull request
-    /// of the stack, which only what the wait read names: its record keeps the one it was asked about.
     #[test]
     fn a_wait_until_a_stack_merges_names_the_pull_request_holding_it() {
         let mut seventh = pull_request(7);
@@ -247,8 +224,6 @@ mod tests {
         assert_eq!(merged, "Waiting on #7, #6 to merge \u{b7} #7: 1 check running", "once #6 has merged");
     }
 
-    /// A wait with no reading of its pull request, as one the singular tool started has none, says only what it waits
-    /// on.
     #[test]
     fn a_wait_with_no_reading_says_only_what_it_waits_on() {
         let wait = Wait { watch: None, until: WaitUntil::Checks, ..pull_request_wait("w1") };
@@ -257,14 +232,11 @@ mod tests {
         assert_eq!(waiting(&Wait { until: WaitUntil::Done, ..wait }, None), "Waiting on #7");
     }
 
-    /// A wait an update emptied of what an older hub kept of its pull requests says which it was asked about, and
-    /// nothing of where they stand, until it's read again.
     #[test]
     fn a_wait_not_read_since_an_update_says_what_it_was_asked_about() {
         assert_eq!(line(WaitUntil::RequiredChecks, &read(Vec::new())), "Waiting on #7 for required checks");
     }
 
-    /// GitHub couldn't be read, so there's no count, and the line says what it waits until after the numbers.
     #[test]
     fn a_wait_that_couldnt_read_github_says_so() {
         let failed = WaitRead { read_error: Some("offline".into()), ..read(vec![pull_request(7)]) };

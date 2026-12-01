@@ -1,6 +1,4 @@
-//! Saving what a device keeps for an app, such as its settings, on a thread of its own, in the order it changed, so the
-//! newest is the one that stays, and reading it back. An app waits for what's saved as it quits, which can hold its main
-//! thread, so nothing here needs that thread.
+//! An app waits for what's saved as it quits, which can hold its main thread, so nothing here needs that thread.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -8,7 +6,6 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-/// What reading or saving a file failed on.
 #[derive(Debug, thiserror::Error)]
 #[error("{}: {source}", path.display())]
 pub struct NotKept {
@@ -22,7 +19,7 @@ impl NotKept {
     }
 }
 
-/// What's saved at `path`, or `None` when nothing is.
+/// `None` when nothing is saved there.
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, NotKept> {
     let failed = |source| NotKept::new(path, source);
     let text = match std::fs::read_to_string(path) {
@@ -33,8 +30,7 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, NotKept>
     serde_json::from_str(&text).map(Some).map_err(|e| failed(e.into()))
 }
 
-/// Replaces the file at `path` with `value`, as JSON, all at once, so stopping partway leaves the old file rather than
-/// half a new one.
+/// All at once, so stopping partway leaves the old file rather than half a new one.
 pub fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), NotKept> {
     replace_with_json(path, value).map_err(|e| NotKept::new(path, e))
 }
@@ -55,13 +51,13 @@ enum Request<T> {
     Saved(flume::Sender<()>),
 }
 
-/// Saves what it's given, one at a time, on its own thread, which ends once this is dropped.
+/// One at a time, in order, so the newest stays, on a thread that ends once this is dropped.
 pub struct Saver<T> {
     requests: flume::Sender<Request<T>>,
 }
 
 impl<T: Send + 'static> Saver<T> {
-    /// Starts the thread, which saves with `write`, and hands what a save failed on to `failed`, on that thread.
+    /// `failed` is called on the saver's thread.
     pub fn start(
         mut write: impl FnMut(&T) -> Result<(), NotKept> + Send + 'static,
         mut failed: impl FnMut(NotKept) + Send + 'static,
@@ -88,7 +84,7 @@ impl<T: Send + 'static> Saver<T> {
         let _ = self.requests.send(Request::Save(value));
     }
 
-    /// Hears once everything asked to be saved so far has been, or the thread has gone.
+    /// Hears once everything asked so far is saved, or the thread has gone.
     pub fn saved(&self) -> flume::Receiver<()> {
         let (done, saved) = flume::bounded(1);
         let _ = self.requests.send(Request::Saved(done));

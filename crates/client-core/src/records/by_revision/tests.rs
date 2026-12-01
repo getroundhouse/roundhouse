@@ -7,8 +7,6 @@ use protocol::model::{
 use super::super::{HubRecords, Taken};
 use super::{ByRevision, Revised};
 
-/// A kind made up for these tests, of which the hub's list has some, by their key, a workspace's list others, and no
-/// list the rest, as with observations of each level.
 #[derive(Clone, Debug, PartialEq)]
 struct Made {
     key: MadeKey,
@@ -19,7 +17,6 @@ struct Made {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct MadeKey {
     at: At,
-    /// Which one of its kind it is.
     of: u8,
 }
 
@@ -68,8 +65,6 @@ fn value(kept: &ByRevision<Made>, key: &MadeKey) -> Option<u8> {
     kept.held.get(key).map(|held| held.copy.value)
 }
 
-/// A list says nothing of what it doesn't have: not that one is gone, and not what an older copy says, so only a newer
-/// copy, or its removal, replaces the one held.
 #[test]
 fn one_no_list_has_outlasts_every_list_but_goes_when_removed() {
     let (mut kept, mut taken) = (ByRevision::<Made>::default(), Taken::default());
@@ -86,9 +81,6 @@ fn one_no_list_has_outlasts_every_list_but_goes_when_removed() {
     assert_eq!(value(&kept, &APART), None);
 }
 
-/// Every level keeps one rule: its list drops what it lacks of that level alone, a copy or a removal of that level no
-/// newer than its newest list is already said, and so is a list older than one taken in, while a copy of another level
-/// goes by that level's list. Letting go of a level forgets how far its list went.
 #[test]
 fn a_level_s_list_says_what_any_copy_or_list_of_it_no_newer_says() {
     let (mut kept, mut taken) = (ByRevision::<Made>::default(), Taken::default());
@@ -107,10 +99,7 @@ fn a_level_s_list_says_what_any_copy_or_list_of_it_no_newer_says() {
     assert_eq!((value(&kept, &OF_W), value(&kept, &LISTED)), (Some(3), Some(1)));
 }
 
-/// A connection can be to another hub, or to one whose revisions started again, as after its database is replaced from
-/// a copy, so the first list of a level on it replaces what earlier connections left of that level, whatever their
-/// revisions, and leaves every other level's. What comes on one connection goes by revision, a list after the first
-/// included.
+/// As after a hub's database is replaced from a copy, which starts its revisions again.
 #[test]
 fn the_first_list_of_a_level_on_a_connection_replaces_what_earlier_ones_left_of_it() {
     let (mut kept, mut taken) = (ByRevision::<Made>::default(), Taken::default());
@@ -132,8 +121,6 @@ fn the_first_list_of_a_level_on_a_connection_replaces_what_earlier_ones_left_of_
     assert_eq!(value(&kept, &LISTED), Some(2));
 }
 
-/// A client that stops following a level lets go of what it held of that level, copies and removals alike, since
-/// nothing tells it of them while it doesn't follow it, and what it holds of every other level stays.
 #[test]
 fn letting_go_of_a_level_drops_its_copies_and_removals_and_nothing_else() {
     let (mut kept, mut taken) = (ByRevision::<Made>::default(), Taken::default());
@@ -150,8 +137,6 @@ fn letting_go_of_a_level_drops_its_copies_and_removals_and_nothing_else() {
     assert!(!kept.let_go(&Level::Workspace { id: "v".into() }), "nothing held of that");
 }
 
-/// Letting go of a workspace's level leaves what's sent at the hub's level, such as a workspace's lines added and
-/// removed, which every client that follows the hub is sent.
 #[test]
 fn letting_go_of_a_workspaces_level_leaves_its_observations_of_the_hubs_level() {
     let mut held = HubRecords::default();
@@ -179,8 +164,6 @@ fn list(observations: Vec<Observation>, rev: u64) -> Records {
     Records { observations, rev: Rev::new(rev), ..Records::default() }
 }
 
-/// As every kind of record does, by the same rule, through a list, the feed's copies and its removal, and lists from
-/// before and after a change. One the client doesn't hold reads as not known.
 #[test]
 fn an_observation_keeps_its_newest_copy_and_goes_when_the_feed_says_as_a_record_does() {
     let mut held = HubRecords::default();
@@ -212,13 +195,11 @@ fn workspace_list(workspace: &str, observations: Vec<Observation>, rev: u64) -> 
     WorkspaceObservations { workspace_id: workspace.into(), observations, rev: Rev::new(rev) }
 }
 
-/// What a view reads of a workspace's changed files.
 #[derive(Debug, PartialEq)]
 enum Read {
     /// That the hub hasn't listed the workspace's level.
     Unsent,
     NotKnown,
-    /// The files, against this base.
     Against(String),
 }
 
@@ -232,10 +213,6 @@ fn read(held: &HubRecords, workspace: &str) -> Read {
     }
 }
 
-/// A workspace's own list says what it holds of that workspace's level alone: a copy of it the list lacks is gone, and
-/// those of another workspace, and of the hub's level, stay. Until a workspace's list has come its changed files read
-/// as the hub not sending them, and once it has, as not known until the hub has read them. Letting go of the level
-/// takes that back, so following it again waits for a list.
 #[test]
 fn a_workspace_s_list_says_what_is_held_of_its_level_alone_until_it_s_let_go_of() {
     let mut held = HubRecords::default();

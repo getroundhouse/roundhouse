@@ -1,6 +1,4 @@
-//! A client's window onto a terminal, kept from the pictures and the rows the hub sends of it: the rows near its view,
-//! where the view is scrolled to and what's selected, by row number, and what it asks the hub for. It holds nothing
-//! of Ghostty's, which only the worker has.
+//! A client's window onto a terminal. It holds nothing of Ghostty's, which only the worker has.
 
 mod fetching;
 mod fitting;

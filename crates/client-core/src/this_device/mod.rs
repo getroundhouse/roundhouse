@@ -1,6 +1,4 @@
-//! What an app keeps on the device it runs on, and not on a hub, as `docs/principles/state.md` says: its preferences,
-//! what saves them and its settings, and whether something that needs a model downloaded is on, which both apps' settings
-//! hold. The app says where, and what to say of what couldn't be read or saved.
+//! What an app keeps on its device rather than on a hub, as `docs/principles/state.md` says. The app says where.
 
 mod choice;
 mod preferences;

@@ -1,4 +1,4 @@
-//! Opening a file and reading its pages, on hubs scripted for what a real hub can't be made to do on cue.
+//! On hubs scripted for what a real hub can't be made to do on cue.
 
 use std::ops::Range;
 use std::path::Path;
@@ -15,7 +15,6 @@ use crate::Hub;
 use crate::client::Connection;
 use crate::client::open_session::tests::{refused, start_hub_answering};
 
-/// How many lines the files here have, and a page of them.
 const LINES: u32 = 600;
 const PAGE_LINES: u32 = 256;
 
@@ -41,32 +40,27 @@ fn page(index: u32) -> FilePage {
     FilePage { index, lines: lines.collect() }
 }
 
-/// The file, opened from a hub on `socket`, with the hub.
 fn start(socket: &Path) -> (Hub, OpenFile) {
     let hub = Hub::caught_up_on(&Connection::connect(socket, "test").unwrap());
     let open = hub.open_file(&WorkspaceId::from("w"), &CommitId::from("c"), "f");
     (hub, open)
 }
 
-/// Waits for `open` to say it changed, until `done` holds of what it holds.
 fn wait_for(open: &OpenFile, what: &str, done: impl Fn(&Opening) -> bool) {
     while !open.read(&done) {
         open.changed().recv_timeout(Duration::from_secs(10)).unwrap_or_else(|_| panic!("waiting for {what}"));
     }
 }
 
-/// Line `number`, if it's held.
 fn line(opening: &Opening, number: u32) -> Option<String> {
     let Opening::Text(text) = opening else { return None };
     text.line(number).map(|line| line.text.clone())
 }
 
-/// One run of lines, by number, as a view asks for them.
 fn run(lines: Range<u32>) -> [Range<u32>; 1] {
     [lines]
 }
 
-/// Polls `done` until it holds, failing after a while.
 fn poll(what: &str, done: impl Fn() -> bool) {
     waiting::thread::until(Duration::from_secs(10), format!("waiting for {what}"), done);
 }

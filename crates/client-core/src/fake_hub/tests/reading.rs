@@ -1,5 +1,3 @@
-//! What a client reads of the hub's records, observations, logs and terminals from a fake hub.
-
 use crate::Hub;
 use std::time::Duration;
 
@@ -37,7 +35,6 @@ fn a_client_reads_what_the_world_holds_and_is_refused_a_change() {
     assert_eq!(client.records().unwrap().repos.len(), 1, "and nothing was added");
 }
 
-/// As a hub lists them for a chat a view shows, though it's refused recording another, as any change is.
 #[test]
 fn a_client_reads_how_a_chat_s_replies_were_heard_and_is_refused_saying_another() {
     let mut world = World::default();
@@ -64,9 +61,7 @@ fn a_client_reads_how_a_chat_s_replies_were_heard_and_is_refused_saying_another(
     assert!(matches!(said, Err(ClientError::Api(refused)) if refused.code == ErrorCode::Unsupported));
 }
 
-/// As the hub's level reaches a client that follows it through `Subscribe`, with the observations in `Listed::Hub` and
-/// then each notice: it holds what's listed, keeps the newer of two copies whichever arrives first, and drops one a
-/// notice says is gone.
+/// It keeps the newer of two copies whichever arrives first, and drops one a notice says is gone.
 #[test]
 fn a_client_holds_the_observations_the_hub_lists_and_its_feed_tells_of() {
     let lines = |workspace: &str, added, rev| Observation::WorkspaceLines {
@@ -99,7 +94,6 @@ fn a_client_holds_the_observations_the_hub_lists_and_its_feed_tells_of() {
     assert_eq!(*shown.workspace_lines(&"oak".into()), current(1), "the list's, which is newer than the feed's");
 }
 
-/// As `SessionStatus::counts_as_running` says: in a turn, or in the background on anything but waits.
 #[test]
 fn the_hub_s_status_counts_the_chats_running_as_the_hub_does() {
     let mut world = World::default();
@@ -120,7 +114,6 @@ fn the_hub_s_status_counts_the_chats_running_as_the_hub_does() {
     assert_eq!(status.running_sessions, 3, "all but the one waiting on its waits, the idle one and the stopped one");
 }
 
-/// As `EventBody::sets_background` says: the newest list, until the agent exits and takes its work with it.
 #[test]
 fn a_chat_runs_in_the_background_what_its_agent_last_listed_until_it_exits() {
     let mut world = World::default();
@@ -141,7 +134,7 @@ fn a_chat_runs_in_the_background_what_its_agent_last_listed_until_it_exits() {
     assert_eq!(gone.background_tasks, [], "its work went with it");
 }
 
-/// As `ReadLimit` says: at least one event, and none after the one that brings the read to its bytes.
+/// At least one event, and none after the one that reaches the read's bytes.
 #[test]
 fn a_read_is_sent_as_much_as_a_hub_sends() {
     let mut world = World::default();
@@ -159,8 +152,7 @@ fn a_read_is_sent_as_much_as_a_hub_sends() {
     assert_eq!(read(10, None), 2);
 }
 
-/// As `Session::is_open` and `Session::oldest_first` say, so the newest chat that isn't closed, by when each was made,
-/// whatever order the world made them in, which is the order they're listed in too.
+/// By when each was made, not the order the world made them in.
 #[test]
 fn ensuring_a_workspace_has_a_chat_finds_its_newest_open_one() {
     let mut world = World::default();
@@ -181,9 +173,7 @@ fn ensuring_a_workspace_has_a_chat_finds_its_newest_open_one() {
     assert_eq!(listed, [made_long_ago, newest_open, closed]);
 }
 
-/// As `EventBody::subagent_started` says: by the ID its agent gives it, or by its call in one recorded before
-/// subagents had IDs of their own. And as `Subagent::recorded_from` says, one that starts again after it ended works
-/// again, and they're listed by when each last started.
+/// One that starts again after it ended works again, and they're listed by when each last started.
 #[test]
 fn a_chat_s_subagents_go_by_the_id_their_agent_gives_or_by_their_call() {
     let mut world = World::default();
@@ -212,7 +202,6 @@ fn a_chat_s_subagents_go_by_the_id_their_agent_gives_or_by_their_call() {
     assert_eq!(ids, [(SubagentId::of_call(&"toolu_1".into()), working), (SubagentId::from("agent-7"), working)]);
 }
 
-/// As `Lately::add` says: what a subagent wrote, and not what was written to it, cut short.
 #[test]
 fn what_a_subagent_has_done_lately_is_what_it_wrote_cut_short() {
     let mut world = World::default();
@@ -234,7 +223,6 @@ fn what_a_subagent_has_done_lately_is_what_it_wrote_cut_short() {
     assert!(since.cut && since.text.chars().all(|c| c == 'a'), "only what it wrote, cut short: {since:?}");
 }
 
-/// As `Subagent::named` says: a subagent its agent gave an ID is read, followed and searched by its call as by that ID.
 #[test]
 fn a_subagent_asked_for_by_its_call_is_the_one_its_call_started() {
     let mut world = World::default();
@@ -257,7 +245,6 @@ fn a_subagent_asked_for_by_its_call_is_the_one_its_call_started() {
     assert_eq!(by("agent-7"), (1, Place::new(1), vec![Place::new(1)]));
 }
 
-/// As `SettledAt::of` says: where the last event that took or dropped it is.
 #[test]
 fn a_chat_s_prompts_are_listed_with_where_each_was_settled() {
     let mut world = World::default();
@@ -273,8 +260,6 @@ fn a_chat_s_prompts_are_listed_with_where_each_was_settled() {
     assert_eq!(settled, [Some(2), None]);
 }
 
-/// A client watching one of the world's terminals is shown its screen, and asks for its history, a word's ends and
-/// text in the picture's numbering, as it would of a worker's. Nothing can change it.
 #[test]
 fn a_terminal_is_watched_and_read_by_row_number_and_refuses_a_change() {
     let mut world = World::default();
@@ -304,9 +289,7 @@ fn a_terminal_is_watched_and_read_by_row_number_and_refuses_a_change() {
     assert!(matches!(fit, Err(ClientError::Api(refused)) if refused.code == ErrorCode::Unsupported));
 }
 
-/// A session's own records go into the copy of the hub's records its view is handed, not whichever copies its
-/// connection's replies go into, so a copy started on another connection, which no reply on the session's reaches,
-/// holds them.
+/// The copy is on another connection, which no reply on the session's reaches.
 #[test]
 fn a_session_s_records_go_into_the_copy_its_view_is_handed() {
     let mut world = World::default();
@@ -326,9 +309,7 @@ fn a_session_s_records_go_into_the_copy_its_view_is_handed() {
     waiting::thread::until(Duration::from_secs(10), "the chat's subagent to be held", || held() == 1);
 }
 
-/// A session's own records reach a client only while it follows the session, as an open chat does, so once nothing it
-/// follows of the session is left, they're let go of, while a session still followed by another, such as a subagent's
-/// tab beside its chat, keeps them.
+/// The records stay while another follower, such as a subagent's tab beside its chat, still follows the session.
 #[test]
 fn a_client_that_stops_following_a_session_lets_go_of_its_records() {
     let mut world = World::default();
@@ -344,9 +325,8 @@ fn a_client_that_stops_following_a_session_lets_go_of_its_records() {
     let held = |feed: &RecordsFeed| feed.snapshot().subagents(&chat).len();
     let (chat_open, subagent_tab) = (hub.open_session(&session, View::Own), hub.open_session(&session, View::Own));
     waiting::thread::until(Duration::from_secs(10), "the chat's subagent to be held", || held(&feed) == 1);
-    // Each says it keeps the session's records once the hub has answered its follow, which is after the hub counts it
-    // as following, and takes in what the subscription sends after that: the records, then the session's one event.
-    // So once each has the event, each keeps the records, and the chat letting go of them leaves the tab's.
+    // Each keeps the records once the hub has counted its follow, and takes them in before the session's one event.
+    // So once each has the event, the chat letting go of them leaves the tab's.
     let has_the_event = |open: &OpenSession| open.read(|log| matches!(log.row(0), Row::Event(_)));
     waiting::thread::until(Duration::from_secs(10), "both to have taken in the session", || {
         has_the_event(&chat_open) && has_the_event(&subagent_tab)
@@ -365,7 +345,6 @@ fn a_client_that_stops_following_a_session_lets_go_of_its_records() {
     assert_eq!(while_the_tab_follows, 1);
 }
 
-/// The records of the session `id`, as following it lists them first.
 fn session_records(client: &Connection, id: &protocol::model::SessionId) -> SessionRecords {
     let followed = client.follow_session(id, protocol::model::Seq::new(1)).unwrap();
     match followed.items.recv_timeout(std::time::Duration::from_secs(10)) {

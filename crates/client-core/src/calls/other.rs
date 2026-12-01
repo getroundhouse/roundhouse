@@ -1,7 +1,3 @@
-//! A tool with no kind of its own, such as one from an MCP server. Its line is the agent's description of the call if
-//! it gave one, or the tool's name made readable, then the server it's from, which [`super::Recorded::server`] says, and
-//! the input that matters most.
-
 use serde_json::Value;
 
 use super::{description, first_line, main_input};
@@ -9,32 +5,26 @@ use super::{description, first_line, main_input};
 /// More than a line has room for, so a huge input isn't copied to be cut off.
 const DETAIL_CHARS: usize = 200;
 
-/// What a typed call is called when it names no tool, or is of a kind this build doesn't know.
 pub(super) const UNKNOWN_TOOL: &str = "Unknown tool";
 
 pub struct Other {
     pub title: String,
-    /// The tool's name made readable, when the title is the agent's description instead.
+    /// `None` where the title is already the tool's name.
     pub tool: Option<String>,
-    /// The input that matters most, on one line.
     pub detail: Option<String>,
-    /// What [`super::ToolCall::summary`] says of it: the usual input, if it has one, or else what the agent said it's
-    /// for, which says more than whichever input comes first.
+    /// Prefers what the agent said it's for to whichever input comes first, which says less.
     pub(super) summary: Option<String>,
 }
 
 impl Other {
-    /// The tool's name made readable, whichever of the title and `tool` holds it.
     pub fn name(&self) -> &str {
         self.tool.as_deref().unwrap_or(&self.title)
     }
 
-    /// A call to `tool`, as its agent typed it.
     pub(super) fn typed(tool: &str, input: &Value) -> Self {
         Self::named(tool_name(tool), input)
     }
 
-    /// A call to `tool`, its name made readable, with `input`.
     fn named(tool: String, input: &Value) -> Self {
         let described = description(input);
         let (title, tool) = match described {
@@ -48,14 +38,10 @@ impl Other {
     }
 }
 
-/// The name of `tool`, as its agent names it, made readable. A tool with no name, which an agent shouldn't send, is
-/// named as one this build doesn't know.
 pub(crate) fn tool_name(tool: &str) -> String {
     Some(readable(tool)).filter(|tool| !tool.is_empty()).unwrap_or_else(|| UNKNOWN_TOOL.to_string())
 }
 
-/// `GetWorkspaceDiff`, `get_workspace_diff` and `get-workspace-diff` all read "Get workspace diff". A word in
-/// capitals, such as `PR`, stays in capitals.
 fn readable(name: &str) -> String {
     let words: Vec<String> = name.split(['_', '-', ' ', '.']).flat_map(split_case).collect();
     let mut out = String::new();
@@ -99,12 +85,10 @@ fn split_case(part: &str) -> Vec<String> {
     words
 }
 
-/// `text` on one line, and no more of it than a line has room for.
 fn line(text: &str) -> String {
     first_line(text).chars().take(DETAIL_CHARS).collect()
 }
 
-/// The first input, with its name, for a tool with none of the usual ones.
 fn first_input(input: &Value) -> Option<String> {
     let (key, value) = input.as_object()?.iter().find(|(key, _)| *key != "description")?;
     let value = match value.as_str() {
@@ -123,7 +107,6 @@ mod tests {
     use super::{Other, readable};
     use crate::calls::{Recorded, ToolCall};
 
-    /// A call to `tool`, a tool with no kind of its own, from no server.
     fn read(tool: &str, input: Value) -> Other {
         let call = Call::Other { tool: tool.to_string(), input };
         let ToolCall::Other(other) = ToolCall::read(Recorded::Typed(&call)) else { panic!("read as another kind") };
@@ -161,8 +144,6 @@ mod tests {
         assert_eq!(read("Ping", json!({})).detail, None);
     }
 
-    /// A call to an MCP server's tool is read by its name made readable, with its server, and one to any other tool
-    /// with none. One that names no tool is named as one of a kind this build doesn't know.
     #[test]
     fn a_typed_tool_with_no_kind_of_its_own_is_read_as_any_other() {
         let read = |call: &Call| {

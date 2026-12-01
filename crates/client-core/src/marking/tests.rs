@@ -3,7 +3,6 @@ use protocol::model::{Seq, Session, SessionStatus, WorkspaceStatus};
 
 use super::{Mark, Reading, needs_a_look, waiting_on_you, workspace_marking};
 
-/// A chat whose newest reply is at `reply`, read through `read`, last worked in at `active_ms`.
 fn chat(id: &str, reply: u64, read: u64, active_ms: i64) -> Session {
     let mut chat = session(id);
     (chat.reply_seq, chat.read_seq, chat.user_active_at_ms) = (Seq::new(reply), Seq::new(read), Some(active_ms));

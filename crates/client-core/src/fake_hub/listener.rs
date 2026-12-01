@@ -1,5 +1,3 @@
-//! Keeps a fake hub's listener alive for its fixture's lifetime.
-
 use std::io::ErrorKind;
 use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -17,7 +15,6 @@ const ACCEPT_INTERVAL: Duration = Duration::from_millis(2);
 #[must_use = "keep the listener alive for as long as the fake hub is needed"]
 pub struct Serving(Option<(flume::Sender<()>, JoinHandle<()>)>);
 
-/// Listens on a socket of the fixture's own until the returned guard is dropped.
 pub fn serve(socket: &Path, mut world: World) -> Serving {
     let listener = UnixListener::bind(socket)
         .unwrap_or_else(|error| panic!("could not bind the fake hub at {}: {error}", socket.display()));

@@ -1,6 +1,3 @@
-//! The hub the tests talk to: one of its own for each test, with a repository, and the fake agent in the place of the
-//! real one.
-
 use std::cell::OnceCell;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
@@ -24,13 +21,12 @@ fn binaries() -> &'static PathBuf {
     })
 }
 
-/// A hub of its own, with a repository, which stops with the test. It keeps one port through restarts, as a hub people
-/// use does, so a paired phone finds it again.
+/// It keeps one port through restarts, as a hub people use does, so a paired phone finds it again.
 pub(crate) struct Stack {
     dir: TempDir,
     paths: Paths,
-    /// The port the hub chose as it first listened for devices, for a pairing link. A free port asked for and let go of
-    /// before the hub took it could be given to another test's hub too, which could then take it while this one restarts.
+    /// Chosen by the hub as it first listens. A free port asked for and let go of could be taken by another test's hub
+    /// while this one restarts.
     port: OnceCell<u16>,
     hub: Option<Child>,
 }
@@ -51,22 +47,19 @@ impl Stack {
         stack
     }
 
-    /// The stack's repository, added to the hub.
     pub(crate) fn add_repo(&self) -> Repo {
         self.client().repo_add(self.dir.path().join("repo").to_str().unwrap()).unwrap()
     }
 
-    /// A file in the stack's directory that the fake agent's `hang-until:` waits for, until it's made.
+    /// A file the fake agent's `hang-until:` waits for, until it's made.
     pub(crate) fn gate(&self, name: &str) -> PathBuf {
         self.dir.path().join(name)
     }
 
-    /// A workspace in the stack's repository, made by another client, as from the desktop app.
     pub(crate) fn workspace(&self) -> Workspace {
         self.client().workspace_create(&self.add_repo().id, None, None, None).unwrap()
     }
 
-    /// Starts the hub on the port it chose before, if it has, and otherwise lets it choose one as it first listens.
     pub(crate) fn start_hub(&mut self) {
         let port = self.port.get().copied().unwrap_or(0);
         let hub = environment(self.dir.path())
@@ -88,7 +81,6 @@ impl Stack {
         });
     }
 
-    /// Stops the hub as the app does, and waits for it to exit.
     pub(crate) fn stop_hub(&mut self) {
         let Some(mut hub) = self.hub.take() else { return };
         let stopped = client_core::stop_hub(&self.paths.socket);
@@ -99,13 +91,10 @@ impl Stack {
         let _ = hub.wait();
     }
 
-    /// A client on the hub's own machine, for setting things up and checking them from outside the app.
     pub(crate) fn client(&self) -> Connection {
         Connection::connect(&self.paths.socket, "test").unwrap()
     }
 
-    /// What the hub's QR code holds now, which points only at loopback, where the hub listens, on the port it chose the
-    /// first time.
     pub(crate) fn pairing_link(&self) -> String {
         let link = self.client().pairing_start().unwrap().link;
         let [host] = link.hosts.as_slice() else { panic!("the link offers {:?}", link.hosts) };
@@ -122,10 +111,8 @@ impl Drop for Stack {
     }
 }
 
-/// The whole environment the hub runs in, as the desktop's tests start theirs: what [`WholeEnvironment::for_a_test`]
-/// gives, with a home of its own under `root`, so a real ~/.conductor/settings.toml or `gh` login can't change what
-/// these tests do, a `gh` that's logged in to nothing, the fake agent, and the timers that only make a test wait
-/// shortened.
+/// With a home of its own under `root`, so a real ~/.conductor/settings.toml or `gh` login can't change what these
+/// tests do.
 fn environment(root: &Path) -> WholeEnvironment {
     let (timers, short) = hub::Timers::FOR_TESTS.env();
     let (watchers, none) = hub::Watchers::NONE.env();

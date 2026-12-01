@@ -1,4 +1,3 @@
-//! The follow loop, on a source made up for these tests, letting its subscription go while it isn't wanted.
 #![cfg(unix)]
 
 use std::sync::Arc;
@@ -14,7 +13,6 @@ use crate::stand_in_hub::{Does, listen, subscribed};
 
 const WAIT: Duration = Duration::from_secs(10);
 
-/// What the source has been through, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Seen {
     Resumed,
@@ -25,11 +23,9 @@ enum Seen {
     },
 }
 
-/// Until when it's wanted, which the test sets.
 #[derive(Default)]
 struct Wanted(Option<Instant>);
 
-/// Follows a terminal, as the simplest subscription there is, and says what it's been through.
 struct Made {
     seen: Arc<Mutex<Vec<Seen>>>,
 }
@@ -60,7 +56,6 @@ impl Source for Made {
     }
 }
 
-/// A hub that answers each request, and says what each was.
 fn start_hub(socket: &std::path::Path) -> flume::Receiver<ClientRequest> {
     let (asked, told) = flume::unbounded();
     listen(socket, move |request| {
@@ -75,7 +70,6 @@ fn start_hub(socket: &std::path::Path) -> flume::Receiver<ClientRequest> {
     told
 }
 
-/// Whether `request` starts following the terminal, and stops nothing.
 fn starts(request: &ClientRequest) -> bool {
     let ClientRequest::Subscribe(Subscribe { stop, start }) = request else { return false };
     stop.is_empty() && matches!(start.as_slice(), [one] if one.follow == Follow::Terminal { id: "t".into() })
@@ -90,8 +84,6 @@ fn want_until(follow: &Following<Wanted>, until: Option<Instant>) {
     follow.wake();
 }
 
-/// Once it isn't wanted, its subscription goes, as the hub hears. A new connection meanwhile follows nothing there,
-/// while what's asked of it is still done on that connection, and it follows there once it's wanted again.
 #[test]
 fn a_source_not_wanted_is_let_go_until_it_is_wanted_again_on_the_connection_it_then_has() {
     let dir = tempfile::tempdir().unwrap();
@@ -119,8 +111,7 @@ fn a_source_not_wanted_is_let_go_until_it_is_wanted_again_on_the_connection_it_t
     assert!(starts(&watched_again), "{watched_again:?}");
 }
 
-/// Resumes on each connection only once a test lets it, saying as it starts each, so a test can hold it partway,
-/// as a source is while it waits for a connection's list.
+/// Resumes on each connection only once a test lets it, so a test can hold it partway.
 struct Gated {
     entered: flume::Sender<()>,
     gate: flume::Receiver<()>,
@@ -144,8 +135,7 @@ impl Source for Gated {
     }
 }
 
-/// A follow handed a second connection while it's still catching up on the first doesn't say it has caught up when
-/// the first's resume then ends well, but only once it has caught up on the second.
+/// A second connection is handed over while it's still catching up on the first.
 #[test]
 fn a_follow_says_it_has_caught_up_only_on_the_newest_connection() {
     let dir = tempfile::tempdir().unwrap();

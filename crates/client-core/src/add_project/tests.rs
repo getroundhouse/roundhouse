@@ -17,7 +17,6 @@ fn seen(id: &str, repository: &'static str) -> GithubRepositorySeen {
     }
 }
 
-/// A page of what's read, as the hub's reply has it.
 #[expect(clippy::unnecessary_wraps, reason = "as `AddProject::read` takes a reply, which can be a failure")]
 fn page(ids: &[&str], after: Option<&str>) -> Result<GithubRepositories, ClientError> {
     let repositories = ids.iter().map(|id| seen(id, "ada/notes")).collect();
@@ -32,7 +31,6 @@ fn ids(adding: &AddProject) -> Vec<&str> {
     adding.listed().repositories().iter().map(|seen| seen.id.as_str()).collect()
 }
 
-/// Opened with an account, read, and picked from, as a person does.
 fn read_and_picked() -> AddProject {
     let (mut adding, ask) = AddProject::open(true);
     adding.read(&ask.unwrap(), page(&["R_a", "R_b"], None));

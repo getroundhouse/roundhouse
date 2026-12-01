@@ -1,16 +1,11 @@
-//! What the typed calls a client draws as any typed call say: each kind's title in words, and its most telling input,
-//! as any other tool's are.
-
 use protocol::capability::calls::call::{Lsp, LspQuestion, Monitor, Sleep, WriteInput};
 
 use super::{count, first_line};
 
-/// Writing to a command that's still running, or with nothing to write, reading what it has printed since.
 pub(super) fn write_input_title(input: &WriteInput) -> &'static str {
     if input.text.is_empty() { "Read a command's output" } else { "Write to a command" }
 }
 
-/// What the language server is asked.
 pub(super) fn lsp_title(lsp: &Lsp) -> &'static str {
     match lsp.asks {
         LspQuestion::Definition => "Find a definition",
@@ -25,7 +20,6 @@ pub(super) fn lsp_title(lsp: &Lsp) -> &'static str {
     }
 }
 
-/// The file it's about, and where in it, as a compiler says a place: `src/a.rs:3:5`.
 pub(super) fn lsp_place(lsp: &Lsp) -> String {
     match lsp.at {
         Some(at) => format!("{}:{}:{}", lsp.path, at.line, at.column),
@@ -33,7 +27,6 @@ pub(super) fn lsp_place(lsp: &Lsp) -> String {
     }
 }
 
-/// How long, in its largest whole unit, such as `20 minutes`, `90 seconds` or `1,500 milliseconds`.
 pub(super) fn how_long(sleep: Sleep) -> String {
     let (ms, seconds) = (sleep.duration_ms, sleep.duration_ms / 1000);
     if ms % 1000 != 0 || seconds == 0 {
@@ -47,7 +40,6 @@ pub(super) fn how_long(sleep: Sleep) -> String {
     }
 }
 
-/// What a monitor watches for, as the agent said, or else the command it watches.
 pub(super) fn watching(monitor: &Monitor) -> String {
     let said = monitor.description.as_deref().map(str::trim).filter(|said| !said.is_empty());
     first_line(said.unwrap_or(&monitor.command)).to_string()
@@ -67,8 +59,6 @@ mod tests {
 
     use crate::calls::{Recorded, ToolCall, typed};
 
-    /// Each kind a client draws as any typed call is titled in words, not by its kind's name, and says its most
-    /// telling input, as the CLI prints them, or nothing where it has none.
     #[test]
     fn every_other_kind_of_typed_call_is_said_in_words() {
         let said = |call: Call| (typed::title(&call), Recorded::Typed(&call).summary());

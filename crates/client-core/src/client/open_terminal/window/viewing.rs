@@ -1,6 +1,3 @@
-//! A client's window onto a terminal: the rows it holds near its view, where the view is scrolled to, and what's
-//! selected, all by row number, from the pictures and replies the hub sends, and what it asks the hub for.
-
 use std::sync::Arc;
 
 use protocol::terminal::{
@@ -24,7 +21,6 @@ pub(in crate::client::open_terminal) enum Ask {
     Bounds { numbering: Numbering, at: TerminalPoint, of: Bounds, step: Step },
 }
 
-/// A reply to an [`Ask`].
 #[derive(Debug)]
 pub(in crate::client::open_terminal) enum Replied {
     /// To an ask for rows in `numbering` from `from`, as asked, which the reply's own `from` can be later than.
@@ -54,18 +50,15 @@ pub(in crate::client::open_terminal) struct Window {
     /// The view's top row while it's scrolled back through the history, and none at the bottom.
     pub(super) scrolled: Option<RowNumber>,
     pub(super) selecting: Selecting,
-    /// The rows asked for, until they come.
     pub(super) fetching: Fetching,
     /// Which way the view last moved through the history, which it asks ahead in.
     pub(super) heading: Heading,
-    /// The size the view has room for, once it's laid out.
     pub(super) room: Option<TerminalSize>,
     pub(super) fitting: Option<Fitting>,
     /// Until the first picture on a connection, which takes the terminal back to the view's own size. One that comes
-    /// as it watches again on the same connection, after falling behind, keeps a size another device gave it, as a new
-    /// size from elsewhere is kept, so two devices don't take it from each other each time either falls behind.
+    /// after falling behind on the same connection keeps a size another device gave it, so two devices don't take it
+    /// from each other.
     pub(super) connecting: bool,
-    /// The rows the last frame drew, so a row that hasn't changed is the same `Arc`.
     pub(super) drawn: Vec<Arc<Row>>,
     pub(super) changed: bool,
 }
@@ -89,8 +82,8 @@ impl Window {
         }
     }
 
-    /// Takes in a frame of a picture. One that finishes a picture in a numbering the window didn't ask a fit for takes
-    /// the view to the bottom with nothing selected, since its rows have gone.
+    /// A picture in a numbering the window didn't ask a fit for takes the view to the bottom with nothing selected,
+    /// since its rows have gone.
     pub(in crate::client::open_terminal) fn take(&mut self, picture: TerminalPicture) -> Result<Vec<Ask>, Incomplete> {
         let fresh = picture.fresh;
         let taken = self.rows.take(picture, &self.colors)?;
@@ -130,8 +123,8 @@ impl Window {
         Ok(asks)
     }
 
-    /// Lets go of what it holds of the history, as when the connection goes, since rows on the screen then could
-    /// change before they leave it. The screen is drawn until the next picture.
+    /// Lets go of the history, since rows on the screen could change before they leave it. The screen is drawn until
+    /// the next picture.
     pub(in crate::client::open_terminal) fn disconnected(&mut self) {
         self.connecting = true;
         self.rows.forget();
@@ -166,7 +159,6 @@ impl Window {
         }
     }
 
-    /// Takes the view's own colours for a cell that sets none.
     pub(in crate::client::open_terminal) fn set_colors(&mut self, foreground: Rgb, background: Rgb) {
         self.view_colors = (foreground, background);
         let state = self.rows.screen.as_ref().map_or_default(|screen| screen.state.clone());
@@ -175,8 +167,7 @@ impl Window {
         self.changed = true;
     }
 
-    /// What's typed, which also takes the view back to the bottom and clears what's selected, as typing does in
-    /// Ghostty. Nothing is sent before the first picture.
+    /// Takes the view back to the bottom and clears what's selected, as typing does in Ghostty.
     pub(in crate::client::open_terminal) fn typed(&mut self, typed: Typed) -> Vec<Ask> {
         if self.rows.screen.is_none() {
             return Vec::new();
@@ -188,8 +179,6 @@ impl Window {
         vec![Ask::Typed(typed)]
     }
 
-    /// Turns the wheel by `lines`, up for fewer than none, which scrolls the view through the history, or is sent to
-    /// a full-screen program, as the picture says.
     pub(in crate::client::open_terminal) fn wheel(&mut self, lines: isize) -> Vec<Ask> {
         if self.waiting() {
             return Vec::new();
@@ -216,19 +205,16 @@ impl Window {
         self.fetch()
     }
 
-    /// `top` as a top the view can have, from the oldest row kept to the screen's top.
     pub(super) fn clamped(&self, top: RowNumber) -> RowNumber {
         self.rows.screen.as_ref().map_or(top, |screen| top.clamp(screen.first, screen.top))
     }
 
-    /// The view's top row.
     pub(super) fn top(&self) -> Option<RowNumber> {
         let screen = self.rows.screen.as_ref()?;
         Some(self.scrolled.unwrap_or(screen.top))
     }
 
-    /// What the view shows, if that has changed since the last frame. A row it lacks is blank, in the terminal's own
-    /// colours, until it comes.
+    /// `None` unless it has changed since the last frame. A row it lacks is blank until it comes.
     pub(in crate::client::open_terminal) fn frame(&mut self) -> Option<Arc<Frame>> {
         if self.waiting() || !std::mem::take(&mut self.changed) {
             return None;

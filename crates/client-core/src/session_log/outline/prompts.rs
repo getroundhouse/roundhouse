@@ -4,28 +4,22 @@ use protocol::model::{CompactionLine, Place, PromptLine, Seq};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// The prompts and compactions the log knows of, by where they were recorded. They stay when their events are dropped,
-/// since each is small. A copy shares them until either changes.
+/// Stays when the events are dropped, since each line is small.
 #[derive(Clone, Debug, Default)]
 pub(in super::super) struct Outline {
-    /// Each without where it was settled, which the log keeps apart, since a line made from the prompt's event can't
-    /// say, and it changes after the line is made.
+    /// Each without where it was settled, which the log keeps apart, since it changes after the line is made.
     pub(super) lines: Arc<BTreeMap<Seq, PromptLine>>,
     pub(super) compactions: Arc<BTreeMap<Seq, CompactionLine>>,
-    /// How many times `lines` or `compactions` has changed, or something moved a prompt to another row.
     pub(super) changes: u64,
     pub(super) listing: Listing,
     pub(super) compactions_listing: Listing,
 }
 
-/// Where asking the hub for one of its lists, of the session's prompts or its compactions, has got to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Listing {
     #[default]
     Wanted,
-    /// The hub failed to answer, so it isn't asked again until [`SessionLog::retry_failed`].
     Failed,
-    /// The hub listed them.
     Done,
 }
 
@@ -38,7 +32,6 @@ impl Listing {
 }
 
 impl Outline {
-    /// Notes the event if it's a prompt or a compaction.
     pub(in super::super) fn saw(&mut self, event: &SessionEvent) {
         if let Some(line) = PromptLine::of(event) {
             self.add(line);
@@ -56,17 +49,14 @@ impl Outline {
         }
     }
 
-    /// Where each prompt known of was recorded, newest first.
     pub(in super::super) fn newest_prompts(&self) -> impl Iterator<Item = Seq> + '_ {
         self.lines.keys().rev().copied()
     }
 
-    /// Whether the event recorded at `seq` is a prompt the log knows of.
     pub(in super::super) fn is_prompt(&self, seq: Seq) -> bool {
         self.lines.contains_key(&seq)
     }
 
-    /// Something moved a prompt to another row, so a view's copy of where each is is out of date.
     pub(in super::super) fn rows_moved(&mut self) {
         self.changes += 1;
     }
@@ -78,13 +68,12 @@ impl Outline {
         }
     }
 
-    /// Lets a list the hub failed to answer be asked for again.
     pub(in super::super) fn retry_failed(&mut self) {
         self.listing.retry_failed();
         self.compactions_listing.retry_failed();
     }
 
-    /// Asks the hub for both lists again, keeping each line until another replaces it.
+    /// Keeps each line until another replaces it.
     pub(in super::super) fn list_again(&mut self) {
         self.listing = Listing::Wanted;
         self.compactions_listing = Listing::Wanted;
@@ -92,13 +81,10 @@ impl Outline {
 }
 
 impl SessionLog {
-    /// Whether the hub is to be asked for its list of the session's prompts.
     pub(crate) fn wants_prompt_list(&self) -> bool {
         self.outline.listing == Listing::Wanted
     }
 
-    /// Takes the hub's list of the session's prompts, which can overlap what the log has already been given, and says
-    /// where each was settled, which the log may not hold.
     pub(crate) fn list_prompts(&mut self, lines: Vec<PromptLine>) {
         for line in lines {
             if let Some(at) = line.settled() {
@@ -109,23 +95,19 @@ impl SessionLog {
         self.outline.listing = Listing::Done;
     }
 
-    /// The hub failed to list them. The log keeps those it has, and asks again on a new connection.
     pub(crate) fn prompt_list_failed(&mut self) {
         self.outline.listing = Listing::Failed;
     }
 
-    /// Every recorded prompt known of, oldest first: each the hub listed, and each the log has been given since, live
-    /// or by the page. A prompt still on its way isn't one, since it has no place in the log yet.
+    /// Oldest first. A prompt still on its way isn't one, since it has no place in the log yet.
     pub fn prompt_lines(&self) -> impl ExactSizeIterator<Item = &PromptLine> {
         self.outline.lines.values()
     }
 
-    /// Whether the hub is to be asked for its list of the session's compactions.
     pub(crate) fn wants_compaction_list(&self) -> bool {
         self.outline.compactions_listing == Listing::Wanted
     }
 
-    /// Takes the hub's list of the session's compactions, which can overlap what the log has already been given.
     pub(crate) fn list_compactions(&mut self, lines: Vec<CompactionLine>) {
         for line in lines {
             self.outline.add_compaction(line);
@@ -133,37 +115,30 @@ impl SessionLog {
         self.outline.compactions_listing = Listing::Done;
     }
 
-    /// The hub failed to list them. The log keeps those it has, and asks again on a new connection.
     pub(crate) fn compaction_list_failed(&mut self) {
         self.outline.compactions_listing = Listing::Failed;
     }
 
-    /// Every compaction of the agent's own conversation that compacted, known of, oldest first: each the hub listed,
-    /// and each the log has been given since, live or by the page.
+    /// Oldest first.
     pub fn compaction_lines(&self) -> impl ExactSizeIterator<Item = &CompactionLine> {
         self.outline.compactions.values()
     }
 
-    /// How many times [`SessionLog::prompt_lines`] or [`SessionLog::compaction_lines`] has changed, or
-    /// [`SessionLog::prompt_row`] or [`SessionLog::compaction_row`] would say other rows for them, so a view can keep
-    /// its copy of them until it does.
+    /// Changes whenever the prompt or compaction lines, or the rows they're drawn in, change, so a view can keep its
+    /// copy until then.
     pub fn outline_changes(&self) -> u64 {
         self.outline.changes
     }
 
-    /// The row a prompt is drawn in, as [`SessionLog::row_drawing`] says, or for one in its own row that isn't
-    /// loaded, as [`SessionLog::row_at`] says.
     pub fn prompt_row(&self, line: &PromptLine) -> usize {
         self.row_drawing(line.seq()).unwrap_or_else(|| Self::row_at(line.place()))
     }
 
-    /// The row a compaction is drawn in, as [`SessionLog::row_at`] says.
     pub fn compaction_row(&self, line: &CompactionLine) -> usize {
         Self::row_at(line.place)
     }
 
-    /// The row of the event at `place`, from a line the hub listed. A hub places events from 1, so one at 0, which no
-    /// hub lists, goes in the first row.
+    /// A hub places events from 1, so one at 0, which no hub lists, goes in the first row.
     pub(in super::super) fn row_at(place: Place) -> usize {
         Position::of_place(place).row().unwrap_or(0)
     }

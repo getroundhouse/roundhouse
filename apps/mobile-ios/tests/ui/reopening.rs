@@ -1,6 +1,3 @@
-//! The app opening where it was left. `client_core::this_device`'s unit tests have what's kept of that. A screen is known
-//! by what only it has, as in `flows.rs`.
-
 #![cfg(test)]
 
 use std::path::Path;
@@ -18,12 +15,10 @@ fn row(workspace: &Workspace) -> ElementId {
     ElementId::Name(format!("workspace-{}", workspace.id).into())
 }
 
-/// Where the app was left, as a phone keeps it in `dir`.
 fn kept_in(dir: &Path) -> Preferences {
     Preferences::in_dir(dir, |failure| panic!("{failure}"))
 }
 
-/// Where an app left on `workspace` on the hub in `vault` was left, kept in `dir`.
 fn left_on(workspace: &Workspace, vault: &MemoryVault, dir: &Path) -> Preferences {
     let mut preferences = kept_in(dir);
     preferences.left_on(Some(&vault.load().unwrap().fingerprint), Some(&workspace.id));
@@ -31,7 +26,6 @@ fn left_on(workspace: &Workspace, vault: &MemoryVault, dir: &Path) -> Preference
     preferences
 }
 
-/// Waits until the phone keeps `workspace` as where it was left on `hub`, or the list, with none.
 fn wait_until_kept(phone: &mut Phone, hub: &Fingerprint, dir: &Path, workspace: Option<&WorkspaceId>) {
     phone.wait("where it was left to be kept", |_| kept_in(dir).last_workspace(Some(hub)) == workspace);
 }
@@ -79,7 +73,6 @@ fn an_app_left_on_a_workspace_archived_since_opens_on_the_list(cx: &mut TestAppC
     assert!(!phone.has("composer"));
 }
 
-/// Such as the hub's own screen, to see why it can't be reached.
 #[gpui_kit::test]
 fn what_someone_opened_before_the_hub_was_reached_stays_open(cx: &mut TestAppContext) {
     let (mut stack, dir) = (Stack::new(), tempfile::tempdir().unwrap());
@@ -99,8 +92,7 @@ fn what_someone_opened_before_the_hub_was_reached_stays_open(cx: &mut TestAppCon
     assert!(!phone.has("composer"), "nor does the records changing open the chat once it's put away");
 }
 
-/// The phone keeps nothing of a hub it's no longer paired with. The hub is stopped, since the list, which is the way to
-/// its screen, isn't where the app was left.
+/// The hub is stopped, since the list, which is the way to its screen, isn't where the app was left.
 #[gpui_kit::test]
 fn forgetting_the_hub_or_replacing_it_forgets_where_the_app_was_left_on_it(
     forgetting: &mut TestAppContext,

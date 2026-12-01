@@ -1,6 +1,3 @@
-//! Pairing with a hub: from a link the phone opens, such as the Camera app scanning the hub's QR code, or one pasted
-//! in.
-
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -14,8 +11,7 @@ use protocol::pairing::PairingLink;
 use super::{MobileApp, Pairing};
 use crate::chrome::{self, TAPPED};
 
-/// What the hub calls this device in its list of paired devices: its model, such as `iPhone` or `iPad`, since iOS
-/// doesn't tell an app the name its owner gave it.
+/// Its model, such as `iPad`, since iOS doesn't tell an app the name its owner gave it.
 #[cfg(target_os = "ios")]
 fn device_name() -> String {
     // Pairing starts on the main thread, which is the only one UIKit answers on.
@@ -25,15 +21,12 @@ fn device_name() -> String {
     )
 }
 
-/// What the hub calls this device: on the Mac, where the tests draw the app as a phone, an iPhone.
 #[cfg(not(target_os = "ios"))]
 fn device_name() -> String {
     "iPhone".to_string()
 }
 
 impl MobileApp {
-    /// Pairs with the hub a link names, and follows it once paired. A phone already paired asks first, since the new
-    /// hub replaces the old one.
     pub(super) fn pair(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
         // A code works once, and the first link is already using it.
         if matches!(self.pairing, Pairing::Busy { .. }) {
@@ -69,14 +62,11 @@ impl MobileApp {
         cx.notify();
     }
 
-    /// Back to the hub this phone has, leaving the link unused.
     fn keep_hub(&mut self, cx: &mut Context<Self>) {
         self.pairing = Pairing::Idle;
         cx.notify();
     }
 
-    /// Pairing, under the bar every screen has, which names it. With a hub already followed, the bar goes back to it,
-    /// but while it's asked whether to replace it, where keeping it is one of the answers.
     pub(super) fn pairing_screen(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let insets = crate::safe_area::insets(window, cx);
         let (title, body) = match &self.pairing {
@@ -90,8 +80,8 @@ impl MobileApp {
                 .on_click(cx.listener(|app, _, _, cx| app.keep_hub(cx)))
         });
         let header = chrome::header(title.into(), None, back, Vec::new(), window, cx);
-        // Centred in the room under the header, and scrolled when there isn't enough, as on an iPad on its side with
-        // the keyboard up, rather than spilling over the header.
+        // Scrolls where there isn't room, as on an iPad on its side with the keyboard up, rather than spilling over the
+        // header.
         let body = v_flex()
             .min_h_full()
             .pb(insets.effective().bottom + Space::Large.size())

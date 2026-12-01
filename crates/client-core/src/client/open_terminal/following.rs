@@ -1,5 +1,3 @@
-//! A terminal someone has open, and the source it's followed from.
-
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -15,13 +13,11 @@ use crate::client::{ClientError, Connection, FollowError, Result, Subscription, 
 use crate::drawn::{Frame, Rgb};
 use protocol::client::subscriptions::Follow;
 
-/// How long a terminal goes without being shown before it's let go, as #2099 says: long enough that going between a
-/// chat and its terminal costs nothing, and short enough that a terminal left behind a chat soon stops costing the
-/// link what its program writes.
+/// Long enough that going between a chat and its terminal costs nothing, and short enough that a terminal left behind
+/// soon stops costing the link what its program writes.
 const LET_GO_AFTER: Duration = Duration::from_secs(30);
 
-/// A terminal someone has open, followed until every clone of this has gone. One view takes its frames, since taking
-/// one empties what's held.
+/// Followed until every clone has gone. One view takes its frames, since taking one empties what's held.
 #[derive(Clone)]
 pub struct OpenTerminal {
     id: TerminalId,
@@ -30,28 +26,21 @@ pub struct OpenTerminal {
 
 #[derive(Default)]
 pub(super) struct Held {
-    /// The newest frame, which the view hasn't taken yet.
     frame: Option<Arc<Frame>>,
-    /// Whether the view has taken the last frame, so the next can be built. None is built until a view takes one, and
-    /// then only once it has taken the one before, so frames never queue.
+    /// Whether the view has taken the last frame. The next is built only then, so frames never queue.
     wanted: bool,
-    /// What views gave the window since its thread last looked, and the replies to what it asked.
     pub(super) given: Queue,
-    /// Whether its shell has ended, after which nothing more comes.
     ended: bool,
-    /// Since when no view has shown it, while none does.
     hidden_since: Option<Instant>,
 }
 
 impl OpenTerminal {
-    /// Follows the terminal `id` on a thread of its own, so this doesn't wait for the hub, on `connection`, or on the
-    /// first it's carried on to if there's none yet. It's taken to be shown until [`OpenTerminal::set_shown`] says
-    /// otherwise. A view opens one from its [`Hub`](crate::Hub), which carries it on to each new connection.
+    /// Follows on a thread of its own, on `connection` or the first it's carried on to. It's taken to be shown
+    /// until [`OpenTerminal::set_shown`] says otherwise.
     pub(crate) fn start(connection: Option<&Connection>, id: &TerminalId) -> Self {
         Self::letting_go_after(connection, id, LET_GO_AFTER)
     }
 
-    /// As [`OpenTerminal::start`], letting it go once it hasn't been shown for `after`.
     pub(super) fn letting_go_after(connection: Option<&Connection>, id: &TerminalId, after: Duration) -> Self {
         let (waiting, replies) = flume::unbounded();
         let unstarted = Following::unstarted(Held::default());
@@ -72,14 +61,12 @@ impl OpenTerminal {
         &self.id
     }
 
-    /// Says that something a view shows may have changed: there's a new frame to take, its shell has ended, or the
-    /// connection or an error has. It holds one signal at a time, so what comes while a view is busy gathers into one.
+    /// It holds one signal at a time, so what comes while a view is busy gathers into one.
     pub fn changed(&self) -> &flume::Receiver<()> {
         &self.follow.changed
     }
 
-    /// The newest frame, if one has come since the last was taken, after which the next is built, once anything
-    /// changes.
+    /// `None` unless one has come since the last was taken.
     pub fn take_frame(&self) -> Option<Arc<Frame>> {
         let (frame, was_wanted) =
             self.follow.quietly(|held| (held.frame.take(), std::mem::replace(&mut held.wanted, true)));
@@ -89,10 +76,8 @@ impl OpenTerminal {
         frame
     }
 
-    /// Whether a view shows it. Once none has for 30 seconds, it's let go, so the hub sends it nothing, and the
-    /// terminal's worker sends the hub nothing if no other client watches. Shown again, it draws the rows it had until
-    /// a picture of what the terminal shows now comes. It asks for nothing when it's shown again, unless the view's
-    /// room changed meanwhile, or the connection did, as [`OpenTerminal::fit`] says.
+    /// Once no view has shown it for 30 seconds, it's let go, and the hub sends it nothing. Shown again, it draws the
+    /// rows it had until a new picture comes.
     pub fn set_shown(&self, shown: bool) {
         let changed = self.follow.quietly(|held| {
             let changed = held.hidden_since.is_none() != shown;
@@ -101,69 +86,59 @@ impl OpenTerminal {
             }
             changed
         });
-        // So its thread waits for when it's let go, or follows it again.
         if changed {
             self.follow.wake();
         }
     }
 
-    /// Whether a view shows it, as [`OpenTerminal::set_shown`] last said.
     #[cfg(any(test, feature = "testing"))]
     pub fn shown(&self) -> bool {
         self.follow.read(|held| held.hidden_since.is_none())
     }
 
-    /// Whether its shell has ended.
     pub fn ended(&self) -> bool {
         self.follow.read(|held| held.ended)
     }
 
-    /// A key, which the terminal's worker turns into what the program reads, by the modes it set, sent as
-    /// [`Connection::terminal_typed`] sends it, once. It also takes the view back to the screen from wherever the
-    /// history is scrolled to. Nothing is sent before the first picture.
+    /// Also takes the view back to the screen from wherever the history is scrolled to. Nothing is sent before the
+    /// first picture.
     pub fn key(&self, press: KeyPress) {
         self.give(Given::Key(press));
     }
 
-    /// Pastes `text`, which the worker marks as pasted for a program that asks, with the control characters that could
-    /// end the marks early swapped for spaces, as `protocol::terminal::Typed::Paste` says.
+    /// Sent marked as pasted, for a program that asks.
     pub fn paste(&self, text: String) {
         self.give(Given::Paste(text));
     }
 
-    /// Sends `text` as it is, whatever modes the program set, as a key a client gives a meaning of its own sends what it
-    /// means, such as Command-Left on a Mac, which goes to the start of the line. Otherwise it's sent as a key is.
+    /// Sends `text` as it is, whatever modes the program set, for a key a client gives a meaning of its own, such as
+    /// Command-Left on a Mac.
     pub fn send_text(&self, text: String) {
         self.give(Given::Text(text));
     }
 
-    /// Turns the wheel by `lines`, up for fewer than none, which scrolls through the history, or is sent to a
-    /// full-screen program.
+    /// Negative is up. It scrolls through the history, or is sent to a full-screen program.
     pub fn wheel(&self, lines: isize) {
         self.give(Given::Wheel(lines));
     }
 
-    /// The view has room for `size`, which the terminal is asked to take if it isn't that size already, and again on
-    /// each new connection, once it's shown there, if it's another size there. A new size another client gives it is
-    /// kept until the room changes. The view's top and what's selected stay on their rows through a size it asked for,
-    /// and go to the bottom with nothing selected through one another client gave.
+    /// The terminal is asked to take `size`, and again on each new connection. A size another client gives it is
+    /// kept until the room changes. The view's top and what's selected stay on their rows through a size it asked
+    /// for, and go to the bottom with nothing selected through one another client gave.
     pub fn fit(&self, size: TerminalSize) {
         self.give(Given::Fit(size));
     }
 
-    /// The colours a cell that sets none is drawn in, which a view takes from its own look, from now on, unless the
-    /// program set its own. Ghostty's are used until then.
+    /// For a cell that sets none, unless the program set its own. Ghostty's are used until then.
     pub fn set_colors(&self, foreground: Rgb, background: Rgb) {
         self.give(Given::Colors(foreground, background));
     }
 
-    /// The pointer's button went down at `at`, which starts a selection, or selects the word or the line there, as `by`
-    /// says, which is what the click of a run it was selects by.
+    /// Starts a selection, or selects the word or the line there, as `by` says.
     pub fn press(&self, at: Pointer, by: SelectBy) {
         self.give(Given::Press(at, by));
     }
 
-    /// The pointer moved to `at` with the button down, since a press, which takes the selection there.
     pub fn drag(&self, at: Pointer) {
         self.give(Given::Drag(at));
     }
@@ -172,13 +147,11 @@ impl OpenTerminal {
         self.give(Given::Release);
     }
 
-    /// Selects everything, the history too.
     pub fn select_all(&self) {
         self.give(Given::SelectAll);
     }
 
-    /// What's selected, as text, once the hub has sent it all, as the terminal's worker copies it. Nothing comes while
-    /// nothing is selected, or without a connection.
+    /// Comes once the hub has sent it all. Nothing comes while nothing is selected, or without a connection.
     pub fn selected_text(&self) -> flume::Receiver<String> {
         let (reply, selected) = flume::bounded(1);
         self.give(Given::SelectedText(reply));
@@ -190,13 +163,11 @@ impl OpenTerminal {
         self.follow.wake();
     }
 
-    /// What carries it on to a new connection, which starts it again from a picture of what the terminal shows, for as
-    /// long as a view has it open.
     pub(crate) fn carried(&self) -> Box<dyn Carried> {
         Box::new(self.follow.giver())
     }
 
-    /// True once it has caught up on a connection, and false from when that goes until it has on another.
+    /// True once it has caught up on a connection, until that one goes.
     pub fn connected(&self) -> bool {
         self.follow.connected()
     }
@@ -210,11 +181,9 @@ struct TerminalSource {
     id: TerminalId,
     window: Window,
     follow: Reach<Held>,
-    /// The replies to wait for, on the thread that waits for them.
     waiting: flume::Sender<Waiting>,
-    /// Where to send what's selected, asked while it was still to be settled, once it is.
+    /// Asked for while the selection was still coming, and sent once it has.
     copies: Vec<flume::Sender<String>>,
-    /// How long it goes without being shown before it's let go.
     let_go_after: Duration,
 }
 
@@ -256,9 +225,8 @@ impl Source for TerminalSource {
         Ok(self.settle(Some(connection), held) || ended)
     }
 
-    /// What's given to the window changes it whether or not there's a connection, as the wheel scrolls through the
-    /// rows it holds without one. What that would ask of the hub is dropped while there's none, as typing over one
-    /// that's gone is.
+    /// What's given changes the window with or without a connection. What it would ask of the hub is dropped while
+    /// there's none.
     fn asked(&mut self, connection: Option<&Connection>, held: &Mutex<Held>, _: &dyn Fn()) -> Result<bool> {
         Ok(self.settle(connection, held))
     }
@@ -269,14 +237,13 @@ impl Source for TerminalSource {
 
     fn reconnected(&mut self) {
         self.window.disconnected();
-        // Nothing is copied without a connection, as `OpenTerminal::selected_text` says.
+        // Nothing is copied without a connection.
         self.copies.clear();
     }
 }
 
 impl TerminalSource {
-    /// Does what views gave the window, in order, then builds the next frame if the view has taken the last, and
-    /// anything has changed since. Returns whether it built one.
+    /// Returns whether it built a frame.
     fn settle(&mut self, connection: Option<&Connection>, held: &Mutex<Held>) -> bool {
         // Under one lock, so a view that gives something, then takes a frame, as it gives its colours, gets one with
         // what it gave in.
@@ -341,8 +308,6 @@ impl TerminalSource {
         }
     }
 
-    /// Asks for the text of what's selected, for `reply`, which nothing is sent to while nothing is, or without a
-    /// connection.
     fn copy(&self, connection: Option<&Connection>, reply: flume::Sender<String>) {
         if let (Some(connection), Some((numbering, range))) = (connection, self.window.selected()) {
             let copy = Waiting::Copy { connection: connection.clone(), numbering, range, reply };
@@ -350,8 +315,7 @@ impl TerminalSource {
         }
     }
 
-    /// Sends what the window asked for. What can't be sent, as while there's no connection, is dropped, and the window
-    /// is told, so it asks again for what it still lacks.
+    /// What can't be sent is dropped, and the window is told, so it asks again for what it still lacks.
     fn send(&mut self, connection: Option<&Connection>, asks: Vec<Ask>) {
         for ask in asks {
             let sent = connection.map(|connection| asking::send(connection, &self.id, ask));

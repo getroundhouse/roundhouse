@@ -1,5 +1,3 @@
-//! The stand-in hubs and the link's tries the `Hub`'s tests share.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -42,8 +40,7 @@ impl Connect for Tries {
     }
 }
 
-/// What a hub does with `subscribe`: lists its records where it starts following the hub, and sends nothing of the
-/// rest, such as a terminal.
+/// Lists the hub's records, and sends nothing for anything else followed, such as a terminal.
 pub(super) fn listing(subscribe: &Subscribe) -> Does {
     stand_in_hub::subscribed(subscribe, |subscription_id, follow| {
         let listed = (*follow == Follow::Hub).then(|| Listed::Hub(Box::default()));
@@ -51,7 +48,6 @@ pub(super) fn listing(subscribe: &Subscribe) -> Does {
     })
 }
 
-/// What a hub does with what a test isn't about, such as the records asking which agents it offers.
 pub(super) fn doesnt_know() -> Does {
     Does::Answers(Box::new(ReplyOutcome::Error(ApiError::new(ErrorCode::Unsupported, "refused"))))
 }

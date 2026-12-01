@@ -1,11 +1,8 @@
-//! Having a chat's agent connect again to one of its tool servers: which rows of its card offer it.
-
 use protocol::capability::setup::ServerName;
 use protocol::model::Session;
 
 use super::Stands;
 
-/// What a client offers of having a server connected to again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reload {
     /// As the agent has it, which the hub is asked by.
@@ -13,7 +10,6 @@ pub struct Reload {
     pub offered: Offered,
 }
 
-/// How a reload is offered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Offered {
     /// Beside how the server stands, until it's pointed at, since it works.
@@ -22,18 +18,14 @@ pub enum Offered {
     Plainly,
 }
 
-/// Whether the hub knows the request to have a server connected to again, which a client finds out as the hub refuses
-/// it, and keeps for as long as it's connected to that hub.
+/// A client finds out as the hub refuses the request, and keeps that for as long as it's connected to that hub.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReloadRequest {
     Known,
-    /// Nothing offers it.
     UnknownToTheHub,
 }
 
 impl Reload {
-    /// What's offered of the server `session`'s agent has as `server`, which `stands` so, if the run that's going claims
-    /// it, the hub knows the request, and nothing else is there to do about the server.
     pub(super) fn of(session: &Session, server: &ServerName, stands: &Stands, request: ReloadRequest) -> Option<Self> {
         let ReloadRequest::Known = request else { return None };
         let claims = &session.agent_capabilities.as_ref()?.claims.setup;
@@ -66,8 +58,7 @@ mod tests {
     use super::*;
     use crate::records::Snapshot;
 
-    /// A chat whose agent's run says which servers it has, and claims it can connect to one it isn't connected to, and to
-    /// one it is.
+    /// `reconnects` claims connecting to a server it isn't connected to, and `reloads` to one it is.
     fn chat(reconnects: bool, reloads: bool) -> Session {
         let mut claims = fixtures::claude_claims();
         claims.setup.tool_servers = Some(Claimed {});
@@ -77,7 +68,6 @@ mod tests {
         Session { id: SessionId::from("s"), agent_capabilities, ..fixtures::session("s") }
     }
 
-    /// One of each way a server can stand: the hub's, and the CLI's own.
     fn one_of_each() -> Snapshot {
         let hubs = vec![
             named("t-1", "Counted"),
@@ -117,7 +107,6 @@ mod tests {
         rows(ChatToolServers::of(records, session, None, request).unwrap())
     }
 
-    /// The rows that offer it, by the agent's name for each server, and how.
     fn offering(session: &Session, request: ReloadRequest) -> Vec<(String, Offered)> {
         let offered = of(&one_of_each(), session, request).into_iter().filter_map(|row| row.reload);
         offered.map(|reload| (reload.server.to_string(), reload.offered)).collect()
@@ -152,7 +141,6 @@ mod tests {
         assert_eq!(offering(&chat(true, true), ReloadRequest::UnknownToTheHub), [], "whatever the run claims");
     }
 
-    /// By what it takes of a run to connect to it as it stands.
     #[test]
     fn one_the_agent_is_to_connect_to_once_its_turn_ends_is_offered_plainly_as_the_run_claims() {
         let when_it_ends = |state, session: &Session| {
@@ -170,7 +158,6 @@ mod tests {
         assert_eq!(when_it_ends(ServerState::Failed, &codex), Some(Offered::Plainly));
     }
 
-    /// Which is what its card waits for the pointer for, and what's read out of it.
     #[test]
     fn a_card_says_whether_it_offers_anything_and_all_of_it_in_words() {
         let of = |session| ChatToolServers::of(&one_of_each(), session, None, ReloadRequest::Known).unwrap();

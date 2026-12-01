@@ -1,7 +1,3 @@
-//! What the person chooses in the phone's Settings, which belongs to the phone rather than the hub, as
-//! `docs/principles/state.md` says: whether dictation is on, and the language it hears. It's saved as it changes, on
-//! the saver's thread, and what can't be read or saved is logged.
-
 use std::path::Path;
 
 use client_core::this_device::{Choice, NotKept, Saver, read_json, write_json};
@@ -11,7 +7,6 @@ use serde_json::{Map, Value};
 
 const FILE: &str = "settings.json";
 
-/// What the person chose.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Chosen {
@@ -22,7 +17,6 @@ pub(crate) struct Chosen {
     others: Map<String, Value>,
 }
 
-/// What the person chose, and what saves it as it changes, for the app to hold.
 pub struct Settings {
     chosen: Chosen,
     saver: Option<Saver<Chosen>>,
@@ -31,8 +25,7 @@ pub struct Settings {
 impl Global for Settings {}
 
 impl Settings {
-    /// Keeps them in `data_dir`, going on from what's saved there. What can't be read counts as nothing chosen, and
-    /// goes to `failed`, as what can't be saved does, on the saver's thread.
+    /// What can't be read counts as nothing chosen. `failed` hears what can't be read or saved, on the saver's thread.
     pub fn in_dir(data_dir: &Path, failed: impl Fn(NotKept) + Send + 'static) -> Self {
         let path = data_dir.join(FILE);
         let chosen = read_json(&path).unwrap_or_else(|e| {
@@ -43,12 +36,10 @@ impl Settings {
         Self { chosen: chosen.unwrap_or_default(), saver: Some(saver) }
     }
 
-    /// Keeps them only until the app quits, such as for a picture of the app.
     pub fn in_memory() -> Self {
         Self { chosen: Chosen::default(), saver: None }
     }
 
-    /// Hears once every change so far is saved, for an app to wait for as it quits.
     pub fn saved(&self) -> flume::Receiver<()> {
         match &self.saver {
             Some(saver) => saver.saved(),
@@ -58,17 +49,15 @@ impl Settings {
     }
 }
 
-/// Has the app hold `settings`, once, as it starts.
+/// Call once, as the app starts.
 pub(crate) fn hold(settings: Settings, cx: &mut App) {
     cx.set_global(settings);
 }
 
-/// What the person chose.
 pub(crate) fn get(cx: &App) -> &Chosen {
     &cx.global::<Settings>().chosen
 }
 
-/// Changes what the person chose, as `change` does, and saves it if that changed anything.
 pub(crate) fn change(cx: &mut App, change: impl FnOnce(&mut Chosen)) {
     cx.update_global::<Settings, _>(|settings, _| {
         let was = settings.chosen.clone();
@@ -81,12 +70,10 @@ pub(crate) fn change(cx: &mut App, change: impl FnOnce(&mut Chosen)) {
     });
 }
 
-/// Has `changed` hear whenever what the person chose may have changed.
 pub(crate) fn observe(cx: &mut App, changed: impl FnMut(&mut App) + 'static) -> Subscription {
     cx.observe_global::<Settings>(changed)
 }
 
-/// Has a view drawn again whenever what the person chose may have changed.
 pub(crate) fn redraw<V: 'static>(cx: &mut Context<V>) -> Subscription {
     cx.observe_global::<Settings>(|_, cx| cx.notify())
 }

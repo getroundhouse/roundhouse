@@ -21,8 +21,7 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 /// Longer than any test runs, so a test that passes didn't wait.
 const NEVER: Duration = Duration::from_secs(600);
 
-/// What each try gets, in turn: a connection, or a failure. Once they've all been tried, each try fails as a hub
-/// that can't be reached does.
+/// Each try gets the next, in turn. Once they've all been tried, each try fails as a hub that can't be reached does.
 #[derive(Clone, Default)]
 struct Tries {
     next: Arc<Mutex<Vec<Result<Connection, ClientError>>>>,
@@ -60,8 +59,7 @@ impl Connect for Tries {
     }
 }
 
-/// A stand-in hub on `socket` that sends its records, and goes when it's asked for its repositories, which a test
-/// asks for to lose the connection.
+/// Goes when it's asked for its repositories, which a test asks for to lose the connection.
 fn hub(socket: &Path) -> Connection {
     stand_in_hub::connect(socket, |request| {
         let answer = if let ClientRequest::Subscribe(subscribe) = &request {
@@ -79,8 +77,7 @@ fn hub(socket: &Path) -> Connection {
     })
 }
 
-/// A stand-in hub on `socket` that takes a client following it, and goes as it's next asked something, before it has
-/// said where its records stand, so before the link has caught up on them.
+/// Goes as it's next asked something, before it has said where its records stand.
 fn hub_that_goes_as_it_lists(socket: &Path) -> Connection {
     stand_in_hub::connect(socket, |request| {
         let ClientRequest::Subscribe(subscribe) = &request else { return Does::HangsUp };
@@ -88,7 +85,6 @@ fn hub_that_goes_as_it_lists(socket: &Path) -> Connection {
     })
 }
 
-/// A stand-in hub on `socket` that never answers, so a link never catches up on it.
 fn silent_hub(socket: &Path) -> Connection {
     stand_in_hub::connect(socket, |_| Does::Nothing)
 }
@@ -114,8 +110,6 @@ fn the_wait_before_trying_again_doubles_from_a_second_up_to_thirty() {
     assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30, 30]);
 }
 
-/// A revoked token, another key or being older than the hub across a protocol break stay until a person does something,
-/// and anything else may not, such as an older hub, which someone may update.
 #[test]
 fn only_what_trying_again_cant_fix_needs_a_person() {
     let newer = Versions { oldest: CLIENT_PROTOCOL_VERSION + 1, newest: CLIENT_PROTOCOL_VERSION + 2 };
@@ -209,7 +203,6 @@ fn a_new_connection_that_doesnt_catch_up_in_time_is_dropped_and_tried_again() {
     assert_eq!(tries.count(), 2);
 }
 
-/// Such as stopping a hub so another can start, which no try may race.
 #[test]
 fn what_comes_before_connecting_again_is_done_before_any_try() {
     let dir = tempfile::tempdir().unwrap();
@@ -244,9 +237,8 @@ fn what_comes_before_connecting_again_failing_waits_for_a_person() {
     assert_eq!(tries.count(), 1);
 }
 
-/// A stand-in hub on `socket` that lists its records once `list` is sent something, and sends nothing of any other
-/// level, such as a terminal, which a test opens to hear when what's open has been carried on to it. With everything it
-/// hears.
+/// Lists its records once `list` is sent something, and sends nothing of any other level, such as a terminal, which a
+/// test opens to hear when what's open has been carried on to it.
 fn hub_listing_after(socket: &Path, list: flume::Receiver<()>) -> (Connection, flume::Receiver<ClientRequest>) {
     let heard = stand_in_hub::listen(socket, move |request| {
         let ClientRequest::Subscribe(subscribe) = &request else {
@@ -263,14 +255,10 @@ fn hub_listing_after(socket: &Path, list: flume::Receiver<()>) -> (Connection, f
     (Connection::connect(socket, "test").unwrap(), heard)
 }
 
-/// Whether `request` starts following `follow`.
 fn follows(request: &ClientRequest, follow: impl Fn(&Follow) -> bool) -> bool {
     matches!(request, ClientRequest::Subscribe(subscribe) if subscribe.start.iter().any(|start| follow(&start.follow)))
 }
 
-/// A new connection made while the one before is still catching up, as Try again or the phone coming to the front can,
-/// isn't caught up on while its own list is held back, even once the one before has caught up as it went. So nothing
-/// is sent on it before then.
 #[test]
 fn a_connection_made_while_the_one_before_catches_up_is_caught_up_on_only_once_its_own_list_is_in() {
     let dir = tempfile::tempdir().unwrap();

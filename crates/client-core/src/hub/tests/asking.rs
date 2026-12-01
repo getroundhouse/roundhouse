@@ -1,5 +1,3 @@
-//! What's asked of the `Hub` and opened from it, on each connection, against stand-in hubs.
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -15,8 +13,7 @@ use crate::stand_in_hub::{self, Does};
 use crate::{ClientError, Connection, DraftChange, Hub, NotTaken, Opening, View, Written};
 use protocol::client::{ApiError, ErrorCode};
 
-/// A stand-in hub on `socket` that lists its records once `list` is sent something, and answers that it has no
-/// repositories, with everything it hears.
+/// Lists its records once `list` is sent something, and has no repositories.
 fn hub_that_lists_after(socket: &Path, list: flume::Receiver<()>) -> (Connection, flume::Receiver<ClientRequest>) {
     let heard = stand_in_hub::listen(socket, move |request| {
         if let ClientRequest::Subscribe(subscribe) = &request {
@@ -35,8 +32,7 @@ fn hub_that_lists_after(socket: &Path, list: flume::Receiver<()>) -> (Connection
     (Connection::connect(socket, "test").unwrap(), heard)
 }
 
-/// A stand-in hub on `socket` that lists its records at once, and goes when it's asked for its repositories, which a
-/// test asks for to lose the connection, with everything it hears.
+/// Goes when it's asked for its repositories, which a test asks for to lose the connection.
 fn hub_that_goes_when_asked(socket: &Path) -> (Connection, flume::Receiver<ClientRequest>) {
     let heard = stand_in_hub::listen(socket, |request| {
         if let ClientRequest::Subscribe(subscribe) = &request {
@@ -50,8 +46,6 @@ fn hub_that_goes_when_asked(socket: &Path) -> (Connection, flume::Receiver<Clien
     (Connection::connect(socket, "test").unwrap(), heard)
 }
 
-/// Waits for `heard` to have had a request that starts following a terminal, and one that starts following a chat, in
-/// any order.
 fn followed(heard: &flume::Receiver<ClientRequest>, on: &str) {
     let (mut terminal, mut session) = (false, false);
     waiting::thread::until(TIMEOUT, format!("the terminal and the chat were never followed on {on}"), || {
@@ -65,10 +59,8 @@ fn followed(heard: &flume::Receiver<ClientRequest>, on: &str) {
     });
 }
 
-/// What's asked while a new connection catches up on the records isn't sent, then or later, so it can't act on records
-/// the first list is about to replace. It fails at once, as with no connection, and once it's caught up it's sent. A
-/// prompt sent through an open chat is the same, handed back at once, and so are what's asked once what's typed has
-/// been kept, and opening a file. The round moves only once it has caught up.
+/// Until then it fails at once and isn't sent later, as do a prompt through an open chat, what's asked once what's
+/// typed is kept, and opening a file. The round moves only once it has caught up.
 #[test]
 fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
     let dir = tempfile::tempdir().unwrap();
@@ -107,8 +99,6 @@ fn a_request_is_sent_only_on_a_connection_that_has_caught_up() {
     assert_ne!(hub.round(), round_catching_up, "a connection that has caught up is a new round");
 }
 
-/// What's asked once what's typed has been kept, as a comment saved from what's typed of it, isn't sent until the hub
-/// has answered for what's typed, and is sent then.
 #[test]
 fn a_request_asked_once_what_is_typed_is_kept_waits_for_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -142,8 +132,6 @@ fn a_request_asked_once_what_is_typed_is_kept_waits_for_it() {
     assert_eq!(asked.wait().unwrap(), Repos { repos: Vec::new() });
 }
 
-/// A terminal and a chat opened before there's a connection follow on the first, and on each after it, as after the
-/// hub restarts, with nothing but the hub to carry them on.
 #[test]
 fn what_is_opened_from_the_hub_follows_on_each_connection() {
     let dir = tempfile::tempdir().unwrap();
@@ -166,8 +154,6 @@ fn what_is_opened_from_the_hub_follows_on_each_connection() {
     waiting::thread::until(TIMEOUT, "never followed there", || open.connected());
 }
 
-/// Where the hub is doesn't change with its connection, so a hub reached by its socket is on this machine once that
-/// connection has gone, as it is while it's there. Before any connection, nothing says so.
 #[test]
 fn a_hub_is_on_this_machine_as_its_newest_connection_said_once_that_has_gone() {
     let dir = tempfile::tempdir().unwrap();
@@ -187,8 +173,7 @@ fn a_hub_is_on_this_machine_as_its_newest_connection_said_once_that_has_gone() {
     assert!(hub.on_this_machine(), "on this machine, as the connection that went said");
 }
 
-/// A stand-in hub on `socket` that answers a file's diff in three pages, the second once `second` is sent something,
-/// with everything it hears.
+/// Answers a file's diff in three pages, the second once `second` is sent something.
 fn hub_paging_after(socket: &Path, second: flume::Receiver<()>) -> (Connection, flume::Receiver<ClientRequest>) {
     let heard = stand_in_hub::listen(socket, move |request| {
         let page = |patch: &str, next_line| {
@@ -209,8 +194,6 @@ fn hub_paging_after(socket: &Path, second: flume::Receiver<()>) -> (Connection, 
     (Connection::connect(socket, "test").unwrap(), heard)
 }
 
-/// Every page of a file's diff is read on the connection the first was, so a new connection while it's read doesn't
-/// make one patch of pages two connections read.
 #[test]
 fn every_page_of_a_file_s_diff_is_read_on_one_connection() {
     let dir = tempfile::tempdir().unwrap();

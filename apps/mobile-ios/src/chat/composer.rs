@@ -1,7 +1,3 @@
-//! The composer under the chat: what's typed, in a field as tall as the arrow beside it, with what the chat runs
-//! with and the microphone under it, and the buttons that send it and stop the agent, or while the agent asks
-//! something, that in their place, as on the desktop.
-
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::{ThemeStyled as _, h_flex, v_flex};
@@ -31,16 +27,12 @@ impl ChatView {
         }
     }
 
-    /// Sends what's typed, or while it's dictated into, once the last words are in.
     fn send_tapped(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.send_once_dictated(cx) {
             self.send(window, cx);
         }
     }
 
-    /// What's typed and the button that sends it, or while the agent asks something, that in their place, as on the
-    /// desktop. The field's edge is copper while it's focused, with the focus ring, as a field's is, and a fainter
-    /// copper while it's dictated into, as the canvas draws it.
     pub(super) fn composer_row(&self, bottom: Pixels, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let row = div().w_full().flex_none().px(Space::Medium).pt(Space::Small).pb(bottom + Space::Small.size());
         if let Some(question) = self.shown.as_ref().and_then(|shown| shown.transcript.read(cx).question().cloned()) {
@@ -79,8 +71,6 @@ impl ChatView {
             .child(fine_line)
             .test_support();
         let typed = h_flex().items_end().gap(Space::Small).child(field).children(actions);
-        // What the chat runs with goes under what's typed, as on the desktop, with the microphone at its end. While
-        // it's dictated into, Cancel and Finish take that row's place.
         let under = self.dictation_controls(cx).or_else(|| {
             let settings = self.settings_row(cx);
             let microphone = self.microphone(cx);
@@ -95,11 +85,8 @@ impl ChatView {
         });
         row.line_over(cx).child(v_flex().gap(Space::XSmall).child(typed).children(under))
     }
-    /// Send, and while the agent is in a turn, Stop at the end for the whole of it, as on the desktop, with Send before
-    /// it only once something's typed, which steers the agent with it, as the desktop's Enter does, since a phone's
-    /// Return only types a new line. So Stop doesn't move during a turn: once Send has sent, what's typed takes its
-    /// room, and a second tap lands there rather than on Stop, as the owner decided. Once the turn ends, Send takes the
-    /// end again.
+    /// During a turn Stop stays at the end, and Send shows before it only while something's typed, since a phone's
+    /// Return only types a new line. Stop never moves, so a second tap on Send can't land on it.
     fn actions(&self, cx: &mut Context<Self>) -> Vec<look::Button> {
         let working = self.shown.as_ref().is_some_and(|shown| shown.session.status.in_turn());
         let send = || {

@@ -1,6 +1,3 @@
-//! What a client holds of GitHub's observations, against a fake hub that sends them as a hub does, as views read them,
-//! and what tells a view which changed.
-
 use std::time::Duration;
 
 use protocol::client::listed::{ReferenceObservations, WorkspaceObservations};
@@ -17,7 +14,6 @@ use crate::{Connection, FollowedWorkspace, RecordsFeed};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Issue 12 of `example/project`, as a chip names it.
 fn twelve() -> ReferenceAsk {
     ReferenceAsk {
         repository: GithubRepositoryName::named("example/project"),
@@ -25,9 +21,8 @@ fn twelve() -> ReferenceAsk {
     }
 }
 
-/// A world with the workspace `elm`, whose pull request is #7, open with a check running and its worktree a commit
-/// ahead, the workspace `oak`, where GitHub showed no repository, and issue 12, with a client of a hub that serves it,
-/// and the directory its socket is in, which goes when the test ends.
+/// The workspace `elm`, whose pull request is #7, open with a check running and a commit ahead, the workspace `oak`,
+/// where GitHub showed no repository, and issue 12.
 fn served() -> ((Serving, tempfile::TempDir), Connection) {
     let mut world = World::default();
     let repo = world.repo("aspen");
@@ -59,8 +54,7 @@ fn unseen() -> RepositoryUnseen {
     }
 }
 
-/// What a view reads of each, once the hub has said it all, with every workspace followed at its own level, as the
-/// handles on them say, the view that showed them, and the feed they read.
+/// Once the hub has said it all, with every workspace followed at its own level.
 fn read_once_said(client: &Connection) -> (Read, RecordsFeed, (Vec<FollowedWorkspace>, crate::GithubView)) {
     let records = RecordsFeed::start(client);
     waiting::thread::until(TIMEOUT, "the hub's records", || records.connected());
@@ -78,7 +72,6 @@ fn read_once_said(client: &Connection) -> (Read, RecordsFeed, (Vec<FollowedWorks
     (read(), records, (followed, view))
 }
 
-/// What views read of GitHub, and whether the hub said the pull request is kept current.
 #[derive(Clone, Debug, PartialEq)]
 struct Read {
     state: Option<PrState>,
@@ -108,7 +101,6 @@ impl Read {
     }
 }
 
-/// What `observed` says, however fresh.
 fn said_of<T>(observed: &Observed<T>) -> Option<&T> {
     match observed {
         Observed::Current { value } | Observed::AsOf { value, .. } => Some(value),
@@ -116,8 +108,6 @@ fn said_of<T>(observed: &Observed<T>) -> Option<&T> {
     }
 }
 
-/// A view reads what GitHub says of a workspace's own pull request, of a repository GitHub showed none of, and of a
-/// chip, as the hub's observations of each say, once they've come.
 #[test]
 fn a_view_reads_github_from_the_hubs_observations() {
     let (_hub, client) = served();
@@ -135,7 +125,6 @@ fn a_view_reads_github_from_the_hubs_observations() {
     assert_eq!(read, expected);
 }
 
-/// How `w`'s pull request stands, saying it's at `head` and stands as `state`, at `rev`.
 fn stands(w: &str, head: &str, state: PrState, rev: u64) -> Observation {
     let mut own = OwnPullRequest { pull_request: protocol::fixtures::pull_request(7), local: Local::default() };
     own.pull_request.summary.said.head = head.into();
@@ -147,7 +136,6 @@ fn stands(w: &str, head: &str, state: PrState, rev: u64) -> Observation {
     }
 }
 
-/// `w`'s pull request's checks, history and stack, of `head`, at `rev`.
 fn detail(w: &str, head: &str, rev: u64) -> Observation {
     let mut pull_request = protocol::fixtures::pull_request(7);
     pull_request.summary.said.head = head.into();
@@ -160,12 +148,10 @@ fn detail(w: &str, head: &str, rev: u64) -> Observation {
     }
 }
 
-/// A notice of `observation`.
 fn notice(observation: Observation) -> HubNotice {
     ObservationNotice::Copy(observation).into()
 }
 
-/// The copy of the hub's records, taking in what each level sends of GitHub as the sources take it in.
 #[derive(Default)]
 struct Holding {
     records: HubRecords,
@@ -186,7 +172,6 @@ impl Holding {
         self.records.apply_reference_list(listed);
     }
 
-    /// The checks, history and stack read with `w`'s pull request, and how fresh they are.
     fn detail(&self, w: &str) -> Observed<PullRequestDetail> {
         let snapshot = self.records.snapshot();
         let Observed::Current { value: Some(own) } = snapshot.workspace_pull_request(&w.into()) else {
@@ -201,8 +186,6 @@ impl Holding {
     }
 }
 
-/// The checks, history and stack go with the pull request's summary only where they're of the head it's at, and are
-/// otherwise none, which the bar draws as reading.
 #[test]
 fn the_detail_goes_with_the_summary_only_at_its_head() {
     let mut holding = Holding::default();
@@ -217,8 +200,7 @@ fn the_detail_goes_with_the_summary_only_at_its_head() {
     assert!(read.checks.is_some() && read.stack.is_some());
 }
 
-/// What a view last looked at tells it whether what the hub says of a chip has changed since, without comparing what
-/// it says, and only of the chip it changed.
+/// Without comparing what the hub says, and only of the chip it changed.
 #[test]
 fn a_view_tells_which_chip_changed_since_it_last_looked() {
     let mut holding = Holding::default();

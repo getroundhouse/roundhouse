@@ -11,7 +11,6 @@ use serde_json::{Value, json};
 
 use super::{Looks, Only, ReadFile, Recorded, Search, ToolCall, count, typed};
 
-/// A request that asks `asks`.
 fn request(asks: Asks) -> EventBody {
     approval_request("a", asks).into()
 }
@@ -80,7 +79,6 @@ fn a_count_says_one_or_many() {
     assert_eq!(count(1_204, "line", "lines"), "1,204 lines", "whole");
 }
 
-/// So a client needs no agent's name for a tool: the call is what its adapter typed.
 #[test]
 fn a_call_is_read_by_what_its_adapter_typed() {
     let looks = Call::FindFiles(FindFiles { pattern: "*.rs".into(), path: None });
@@ -105,7 +103,6 @@ fn what_a_call_does_is_its_kind() {
     assert!(!Recorded::Typed(&Call::Questions).updates_todos());
 }
 
-/// A call is made only from its block, or the request to make it.
 #[test]
 fn a_call_is_read_from_its_block_and_from_a_request_to_make_it() {
     let block = fixtures::typed_call("c", Call::Command(fixtures::typed_command("ls")));
@@ -118,7 +115,6 @@ fn a_call_is_read_from_its_block_and_from_a_request_to_make_it() {
     assert!(Recorded::asked(&EventBody::Unknown).is_none());
 }
 
-/// Questions, a plan, and what this build can't read are no call, whatever made them.
 #[test]
 fn a_request_that_asks_anything_but_a_call_makes_none() {
     for asks in [asking(Vec::new()), plan(""), Asks::Unknown] {
@@ -126,19 +122,15 @@ fn a_request_that_asks_anything_but_a_call_makes_none() {
     }
 }
 
-/// A typed command, which its agent read as doing what `parts` says.
 fn command_doing(command: &str, parts: Vec<CommandPart>) -> Call {
     Call::Command(TypedCommand { parts, ..fixtures::typed_command(command) })
 }
 
-/// What a typed command does and nothing else, as its agent read it, or `None`.
 fn only(call: &Call) -> Option<Only<'_>> {
     let ToolCall::Command(command) = ToolCall::read(Recorded::Typed(call)) else { panic!("still a command") };
     command.only
 }
 
-/// A command its agent says does nothing but read one file says which, so a client can draw it as reading that file.
-/// One that reads more, or does anything else, or whose agent said nothing of what it does, is only a command.
 #[test]
 fn a_typed_command_that_only_reads_one_file_says_which() {
     let read = |path: &str| CommandPart::Read { path: path.into() };
@@ -151,9 +143,6 @@ fn a_typed_command_that_only_reads_one_file_says_which() {
     assert_eq!(only(&command_doing("cat a.rs", Vec::new())), None, "its agent didn't say");
 }
 
-/// A command its agent says does nothing but search what's in files for one pattern says the search, so a client can
-/// draw it as one. One that searches for something its agent couldn't say, or searches twice, or does more, is only a
-/// command.
 #[test]
 fn a_typed_command_that_only_searches_says_how() {
     let search = |pattern: Option<&str>, path: Option<&str>| CommandPart::Search {
@@ -172,7 +161,6 @@ fn a_typed_command_that_only_searches_says_how() {
     assert_eq!(only(&command_doing("rg a; cat a.rs", vec![search(Some("a"), None), read])), None, "and a read");
 }
 
-/// A typed search, a find, a fetch and a web search are each read as the kind a client draws, and named in words.
 #[test]
 fn a_typed_search_or_call_of_the_web_is_read_as_its_kind_and_named_in_words() {
     let searched = Call::Search(TypedSearch {
@@ -201,9 +189,6 @@ fn a_typed_search_or_call_of_the_web_is_read_as_its_kind_and_named_in_words() {
     assert_eq!(said(&web), ("Search the web".into(), "signals".into()));
 }
 
-/// Each typed call of a file is read as the kind a client draws, and named in words. A look at an image is a read of
-/// it, and making one is a kind of its own, which says what it was asked for, unless that's not been said yet, as
-/// Codex says it only once the image is made.
 #[test]
 fn a_typed_call_of_a_file_is_read_as_its_kind_and_named_in_words() {
     let looked_at = Call::ViewImage(ViewImage { path: "/tmp/shot.png".into() });
@@ -236,8 +221,6 @@ fn a_typed_call_of_a_file_is_read_as_its_kind_and_named_in_words() {
     assert_eq!(Recorded::Typed(&making).summary(), None, "nothing said yet");
 }
 
-/// What a typed search found reads as text, as the CLI prints it: its matches as ripgrep prints them, its files one to
-/// a line, or how many it counted, and a web search's pages, each its title and address, then what was made of them.
 #[test]
 fn what_a_typed_search_found_reads_as_text() {
     let line = FoundLine { path: "src/a.rs".into(), line: 3, text: "fn a() {".into() };
@@ -254,8 +237,6 @@ fn what_a_typed_search_found_reads_as_text() {
     assert_eq!(typed::output(&words), "Nothing matched.", "no pages, then what was made of none");
 }
 
-/// An image reads as what it was made from, as the CLI prints it beside the image, and one the agent only looked at
-/// reads as nothing.
 #[test]
 fn an_image_reads_as_what_it_was_made_from() {
     let image = |prompt: Option<&str>| CallOutput::Image {

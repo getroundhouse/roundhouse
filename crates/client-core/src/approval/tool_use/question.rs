@@ -8,43 +8,35 @@ use protocol::event::EventBody;
 use protocol::model::{SubagentId, UseChoice};
 use serde_json::{Map, Value};
 
-/// A tool's use the agent asks about.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolUseAsked<'a> {
-    /// The tool, by a name to show: the agent's own for one of its tools, and a readable one for any other.
+    /// A name to show: the agent's own for one of its tools, and a readable one for any other.
     pub tool: String,
-    /// The MCP server the tool is from, as its agent calls it, which [`crate::tool_servers::ToolServerNames`] says how
-    /// to show. A client names it after the tool. `None` for a tool from none.
+    /// As its agent calls it, which [`crate::tool_servers::ToolServerNames`] says how to show. `None` for a tool from
+    /// none.
     pub server: Option<&'a ServerName>,
-    /// What the use is for, which for a command is the agent's own line about it. `None` where it says nothing, which
-    /// leaves what the tool was given to say it.
+    /// For a command, the agent's own line about it. Where it's `None`, what the tool was given says it.
     pub about: Option<&'a str>,
     pub given: Option<Given<'a>>,
-    /// Why the agent asks, in its own words, when it says.
     pub reason: Option<&'a str>,
-    /// The subagent that asks, or `None` for the agent itself.
+    /// `None` for the agent itself.
     pub asked_by: Option<&'a SubagentId>,
 }
 
 /// What a tool was given, which is what allowing its use allows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Given<'a> {
-    /// A command, whole, with every line of it.
     Command(&'a str),
-    /// An edit to a file, with what each part of it replaces and with what.
     Edit(EditFile<'a>),
-    /// A file written whole, with all it will hold.
     Write(WriteFile<'a>),
-    /// Files changed at once, each added, deleted, or changed and maybe moved, with each change.
     Patch(&'a Patch),
-    /// All that a tool with no kind of its own was given, such as one of an MCP server's, as JSON over several lines.
+    /// All that a tool with no kind of its own was given, as JSON over several lines.
     Input(String),
     /// The input that matters most to any other tool, on one line, such as a URL.
     MainInput(String),
 }
 
 impl Given<'_> {
-    /// The file it changes, for an edit, a write, or a patch of one file.
     pub fn path(&self) -> Option<&str> {
         match self {
             Given::Edit(EditFile { path, .. }) | Given::Write(WriteFile { path, .. }) => Some(path),
@@ -67,12 +59,10 @@ pub enum ToolUseAnswer {
 impl ToolUseAnswer {
     pub const ALL: [ToolUseAnswer; 2] = [ToolUseAnswer::Allow, ToolUseAnswer::Deny];
 
-    /// The answer at `place` in [`ToolUseAnswer::ALL`], or `None` past its end.
     pub fn at(place: usize) -> Option<Self> {
         Self::ALL.get(place).copied()
     }
 
-    /// Its place in [`ToolUseAnswer::ALL`].
     pub fn place(self) -> usize {
         match self {
             ToolUseAnswer::Allow => 0,
@@ -80,7 +70,6 @@ impl ToolUseAnswer {
         }
     }
 
-    /// It, as a draft keeps what's chosen.
     pub fn chosen(self) -> UseChoice {
         match self {
             ToolUseAnswer::Allow => UseChoice::Allow,
@@ -88,7 +77,6 @@ impl ToolUseAnswer {
         }
     }
 
-    /// What a draft keeps as chosen, or `None` for a choice this build doesn't know.
     pub fn of(chosen: UseChoice) -> Option<Self> {
         match chosen {
             UseChoice::Allow => Some(ToolUseAnswer::Allow),
@@ -99,8 +87,6 @@ impl ToolUseAnswer {
 }
 
 impl<'a> ToolUseAsked<'a> {
-    /// What the request `body` asks, where it asks to make a call. `None` for anything else it asks, and for any other
-    /// event.
     pub fn of(body: &'a EventBody) -> Option<Self> {
         let EventBody::ApprovalRequested { asked_by, request, .. } = body else { return None };
         let recorded = Recorded::asked(body)?;
@@ -135,15 +121,13 @@ impl<'a> ToolUseAsked<'a> {
     }
 }
 
-/// Whether `input`, a tool's whole input, gives it anything.
 fn gives_something(input: &Value) -> bool {
     !input.is_null() && !input.as_object().is_some_and(Map::is_empty)
 }
 
 impl Approval<'_> {
-    /// The decision `answer` makes of a tool's use: what's typed denies it in those words, whatever's chosen with it,
-    /// and otherwise the one answer chosen says, by its place in [`ToolUseAnswer::ALL`]. `None` for an answer that
-    /// chooses none of them, or more than one.
+    /// What's typed denies the use in those words, whatever's chosen with it. Otherwise the one answer chosen decides,
+    /// by its place in [`ToolUseAnswer::ALL`], and `None` for none or several.
     pub fn deciding_tool_use(&self, answer: &QuestionAnswer) -> Option<Decision> {
         if let Some(instead) = &answer.typed {
             return Some(self.refuse(Some(instead.clone())));

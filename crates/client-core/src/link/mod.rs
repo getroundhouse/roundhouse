@@ -1,9 +1,6 @@
-//! The connection to one hub, made again whenever it goes, with the hub's records, and what views opened from its
-//! [`Hub`](crate::Hub), kept on every connection, so an app only draws how the link stands. Every client reconnects by
-//! the same rule: a failure that trying again can't fix, such as a revoked token, waits for a person to ask again; any
-//! other is tried again after a wait that doubles; a connection that goes is made again at once; and a new connection
-//! that doesn't catch up on the records is dropped. Each app gives the link the way it connects, since only the desktop
-//! app starts a hub, and draws what it says.
+//! Every client reconnects to its hub by the same rule. A failure that trying again can't fix, such as a revoked
+//! token, waits for a person to ask again, and any other is tried again after a wait that doubles. A connection that
+//! goes is made again at once, and a new connection that doesn't catch up on the records is dropped.
 
 mod connect;
 mod handle;

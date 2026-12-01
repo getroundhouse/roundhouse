@@ -1,5 +1,3 @@
-//! A made-up workspace and chat that the hints tests share, and reading what's hinted.
-
 use hint_words::HintWord;
 use protocol::capability::calls::Call;
 use protocol::capability::calls::call::Read;
@@ -22,7 +20,6 @@ pub(super) fn sample_workspace() -> InWorkspace {
     records.snapshot().in_workspace(&"w1".into()).unwrap()
 }
 
-/// `shown`, with no pull request and no changed files.
 pub(super) fn workspace(shown: &InWorkspace) -> Workspace<'_> {
     Workspace { shown, pull_request: None, changed: Vec::new() }
 }
@@ -59,7 +56,6 @@ pub(super) fn sample_log() -> SessionLog {
     log
 }
 
-/// What `words` say, in order, for a test of which words a field hints.
 pub(super) fn texts(words: Vec<HintWord>) -> Vec<String> {
     words.into_iter().map(|word| word.text).collect()
 }

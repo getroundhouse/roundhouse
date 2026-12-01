@@ -41,7 +41,6 @@ fn the_record_says_which_are_open_whatever_is_loaded() {
     assert_eq!(seqs(&log.open_approvals(&recorded(&[(Seq::new(9), "z")], Seq::new(9)))), [] as [Seq; 0], "not loaded");
 }
 
-/// Until the feed brings a newer copy of the record, which says the same.
 #[test]
 fn what_is_loaded_after_the_record_was_read_says_what_has_changed_since() {
     let mut log = SessionLog::new(Place::default());
@@ -56,7 +55,6 @@ fn what_is_loaded_after_the_record_was_read_says_what_has_changed_since() {
     assert_eq!(seqs(&log.open_approvals(&recorded(&[(Seq::new(3), "b")], Seq::new(3)))), [Seq::new(3)]);
 }
 
-/// A request asked long before, such as by a subagent in the background, can be in a page that isn't loaded.
 #[test]
 fn a_waiting_request_no_page_holds_is_fetched_on_its_own_once_and_let_go_once_answered() {
     let (z, last) = (Seq::new(9), Seq::new(600));
@@ -105,7 +103,6 @@ fn a_waiting_request_that_couldnt_be_fetched_waits_for_the_next_connection() {
     assert_eq!(log.requests_to_fetch(), [z]);
 }
 
-/// Its page can be let go of as a view looks elsewhere, and what waits is still asked.
 #[test]
 fn a_waiting_request_whose_page_is_let_go_of_is_kept() {
     let last = 15_000;

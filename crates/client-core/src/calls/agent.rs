@@ -1,27 +1,15 @@
-//! Handing work to a subagent: what it's for, what kind of agent does it, and what it was asked. Claude runs most
-//! subagents in the background, so the call's result only says it started, and the subagent's own events, which
-//! name the call as their parent, are what it did.
-
 use protocol::capability::calls::call::StartSubagent;
 use protocol::capability::settings::PersonaName;
 
-/// A call that hands work to a subagent. Every input is optional, so the call is always drawn as one, and the
-/// subagent's work, which is left out of its own rows, always shows in it.
 pub struct Agent<'a> {
-    /// What the agent said the subagent is for.
     description: Option<&'a str>,
-    /// What kind of agent it is, such as `Explore`.
     pub kind: Option<&'a str>,
-    /// What it was asked.
     pub prompt: Option<&'a str>,
 }
 
-/// What a subagent is called when the agent didn't say what it's for, wherever the subagent tab is opened from.
 pub const UNTITLED: &str = "Agent";
 
 impl<'a> Agent<'a> {
-    /// The call `start` makes, as its agent typed it. What it's for, and what it was asked, are only what says
-    /// something, as a description is read from an input.
     pub(super) fn typed(start: &'a StartSubagent) -> Self {
         let said = |text: &'a str| Some(text.trim()).filter(|text| !text.is_empty());
         Self {
@@ -31,22 +19,18 @@ impl<'a> Agent<'a> {
         }
     }
 
-    /// What its line says: what the agent said the subagent is for.
     pub fn title(&self) -> &'a str {
         self.description.unwrap_or(UNTITLED)
     }
 
-    /// What the agent said the subagent is for, if it said, which is the title then.
     pub fn described(&self) -> Option<&'a str> {
         self.description
     }
 }
 
-/// Claude's own kind of subagent, which can do anything the agent can, so naming it says nothing.
 const DEFAULT_KIND: &str = "general-purpose";
 
-/// The kind of agent to show beside what a subagent is for: any but the default, since only a kind chosen for the
-/// work, such as `Explore`, which can't change files, or one a project defines, says what the subagent can do.
+/// Any kind but the default, since only a kind chosen for the work, such as `Explore`, says what the subagent can do.
 pub fn shown_kind(kind: Option<&str>) -> Option<&str> {
     kind.filter(|kind| *kind != DEFAULT_KIND)
 }
@@ -67,8 +51,7 @@ mod tests {
         assert_eq!(shown_kind(None), None);
     }
 
-    /// A subagent's call is drawn by what it's for, with its persona as its kind, and what it was asked, which Codex
-    /// leaves empty.
+    /// Codex leaves what a subagent was asked empty.
     #[test]
     fn a_typed_hand_off_is_drawn_as_a_subagent_s_call() {
         let start = |description: Option<&str>, prompt: &str| {

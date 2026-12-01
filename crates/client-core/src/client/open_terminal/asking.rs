@@ -1,6 +1,5 @@
-//! What a terminal's window asks of the hub: sent at once, in order, from the thread the terminal is followed on, so a
-//! key pressed after a new size reaches a program that has it, and each reply waited for on a thread of its own, one
-//! at a time, and given back, so the terminal's thread goes on taking pictures meanwhile.
+//! Asks are sent in order from the terminal's thread, so a key pressed after a new size reaches a program that has
+//! it. Replies are waited for on a thread of their own, so the terminal's thread goes on taking pictures meanwhile.
 
 use protocol::client::terminals::{TerminalBounds, TerminalFit, TerminalRows};
 use protocol::model::TerminalId;
@@ -13,7 +12,6 @@ use crate::client::follow::Giver;
 use crate::client::sent_call::SentCall;
 use crate::client::{Connection, Result};
 
-/// A reply to wait for, or calls for the thread to make itself.
 pub(super) enum Waiting {
     Rows {
         numbering: Numbering,
@@ -38,8 +36,7 @@ pub(super) enum Waiting {
     },
 }
 
-/// Sends what the window asked for, and gives back what has a reply to wait for. What fails to send is dropped, as
-/// typing over a connection that's gone is, and the window asks again for what it still lacks.
+/// `None` for what has no reply to wait for.
 pub(super) fn send(connection: &Connection, id: &TerminalId, ask: Ask) -> Result<Option<Waiting>> {
     let id = id.clone();
     Ok(Some(match ask {
@@ -60,8 +57,6 @@ pub(super) fn send(connection: &Connection, id: &TerminalId, ask: Ask) -> Result
     }))
 }
 
-/// Waits for each reply given to `waiting`, in order, and gives it to the terminal, until the terminal's thread lets
-/// go of it.
 pub(super) fn start(id: TerminalId, waiting: flume::Receiver<Waiting>, giver: Giver<Held>) {
     let wait = move || {
         while let Ok(next) = waiting.recv() {
@@ -88,7 +83,6 @@ pub(super) fn start(id: TerminalId, waiting: flume::Receiver<Waiting>, giver: Gi
     let _ = std::thread::Builder::new().name("terminal replies".to_string()).spawn(wait);
 }
 
-/// The text of `range`, from every page of it, joined as the replies say.
 fn copied(connection: &Connection, id: &TerminalId, numbering: Numbering, range: TerminalRange) -> Result<String> {
     let mut text = String::new();
     let mut from = range.from;

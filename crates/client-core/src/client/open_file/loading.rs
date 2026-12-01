@@ -7,20 +7,15 @@ use protocol::model::{CommitId, FileOpened, WorkspaceId};
 use std::ops::Range;
 use std::sync::Arc;
 
-/// What's known of a file someone has open.
 #[derive(Clone, Debug)]
 pub enum Opening {
-    /// It's being opened.
     Opening,
     Text(FileText),
-    /// It's an image, or something else that isn't text.
     NotText,
-    /// It couldn't be opened, such as when it isn't there, or there was no connection that had caught up, so it's
-    /// opened again when it's next asked to be, with [`OpenFile::open_again`].
+    /// It couldn't be opened, such as with no connection that had caught up. [`OpenFile::open_again`] opens it again.
     Failed,
 }
 
-/// A file someone has open, read until every clone of this has gone.
 #[derive(Clone)]
 pub struct OpenFile {
     pub(super) shared: Arc<Shared>,
@@ -29,7 +24,6 @@ pub struct OpenFile {
 }
 
 pub(super) struct Shared {
-    /// What it's read from.
     pub(super) hub: Hub,
     pub(super) file: (WorkspaceId, CommitId, String),
     pub(super) state: Mutex<State>,
@@ -38,14 +32,12 @@ pub(super) struct Shared {
 
 pub(super) struct State {
     pub(super) opening: Opening,
-    /// The lines a view has asked for since the thread last looked.
     pub(super) wanted: Vec<Range<u32>>,
     pub(super) errors: Vec<ClientError>,
 }
 
 impl OpenFile {
-    /// Opens the file at `path` as `commit` held it, in the workspace `id`'s repository, on a thread of its own, so
-    /// this doesn't wait for the hub. It reads from `hub` as [`Hub::call`] does. A view opens one from its [`Hub`].
+    /// Opens it on a thread of its own, so this doesn't wait for the hub.
     pub(crate) fn start(hub: &Hub, id: &WorkspaceId, commit: &CommitId, path: &str) -> OpenFile {
         let state = State { opening: Opening::Opening, wanted: Vec::new(), errors: Vec::new() };
         let shared = Arc::new(Shared {
@@ -61,8 +53,7 @@ impl OpenFile {
         OpenFile { shared, wake }
     }
 
-    /// Says that something changed. It holds one signal at a time, so changes a view hasn't looked at yet gather into
-    /// one, and each signal goes to one receiver, so one view listens.
+    /// It holds one signal at a time, and each signal goes to one receiver, so one view listens.
     pub fn changed(&self) -> &flume::Receiver<()> {
         &self.shared.changed.1
     }
@@ -71,14 +62,13 @@ impl OpenFile {
         read(&self.shared.state.lock().opening)
     }
 
-    /// Fetches the pages `lines`, by number, are on that aren't held or being fetched, once the file is open.
+    /// Fetches the pages `lines` are on, once the file is open, unless they're held or being fetched.
     pub fn want(&self, lines: &[Range<u32>]) {
         self.shared.state.lock().wanted.extend_from_slice(lines);
         let _ = self.wake.try_send(());
     }
 
-    /// Opens the file again if it couldn't be opened before, as when there was no connection that had caught up then,
-    /// and says whether it is.
+    /// Returns whether it's opened again, which it is only if it couldn't be opened before.
     pub fn open_again(&self) -> bool {
         let mut state = self.shared.state.lock();
         let again = matches!(state.opening, Opening::Failed);
@@ -90,8 +80,7 @@ impl OpenFile {
         again
     }
 
-    /// What went wrong opening it or fetching its pages, for a person to hear about. A page that couldn't be fetched
-    /// is fetched again the next time it's wanted.
+    /// A page that couldn't be fetched is fetched again the next time it's wanted.
     pub fn take_errors(&self) -> Vec<ClientError> {
         std::mem::take(&mut self.shared.state.lock().errors)
     }
@@ -103,7 +92,6 @@ impl Shared {
     }
 }
 
-/// Opens the file, and then fetches what's wanted each time it's woken, until every [`OpenFile`] has gone.
 fn read(shared: &Shared, woken: &flume::Receiver<()>) {
     loop {
         open(shared);
@@ -114,7 +102,6 @@ fn read(shared: &Shared, woken: &flume::Receiver<()>) {
     }
 }
 
-/// Opens the file, if it's to be opened.
 fn open(shared: &Shared) {
     let (id, commit, path) = &shared.file;
     if !matches!(shared.state.lock().opening, Opening::Opening) {
@@ -133,8 +120,7 @@ fn open(shared: &Shared) {
     shared.tell();
 }
 
-/// Fetches the pages the lines wanted are on, once the file is open, and says whether there were any to fetch. Those
-/// that don't come are fetched again when they're next wanted.
+/// Returns whether there were any to fetch.
 fn fetch(shared: &Shared) -> bool {
     let (id, commit, path) = &shared.file;
     let (page_lines, asked) = {

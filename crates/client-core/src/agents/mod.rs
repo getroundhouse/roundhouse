@@ -1,5 +1,3 @@
-//! What a hub says of each kind of agent it runs, as a client holds it.
-
 #[cfg(test)]
 use crate::Result;
 #[cfg(test)]

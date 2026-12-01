@@ -1,4 +1,3 @@
-// Against a stand-in hub on a Unix socket.
 #![cfg(unix)]
 
 use std::path::Path;
@@ -13,8 +12,6 @@ use protocol::terminal::Typed;
 use super::*;
 use crate::stand_in_hub::{self, Does, StandIn};
 
-/// The hub answers the first request after its hello, the second this client sends, with a reply no build of this
-/// client can read, and stays connected, so only the reply can end the call.
 #[test]
 fn a_reply_this_client_cannot_read_fails_the_call_rather_than_hanging() {
     let dir = tempfile::tempdir().unwrap();
@@ -30,7 +27,6 @@ fn a_reply_this_client_cannot_read_fails_the_call_rather_than_hanging() {
     assert!(matches!(outcome, Err(ClientError::Unexpected(_))), "{outcome:?}");
 }
 
-/// As only a hub with a bug would answer. The connection goes on, and so does a call whose reply is that kind.
 #[test]
 fn a_reply_of_another_kind_than_its_request_names_fails_the_call() {
     let dir = tempfile::tempdir().unwrap();
@@ -44,7 +40,6 @@ fn a_reply_of_another_kind_than_its_request_names_fails_the_call() {
     client.session_cancel(&"s".into()).unwrap();
 }
 
-/// Starts following the hub, then sends more notices than a subscription holds before anyone reads them.
 fn start_hub_that_floods_a_subscription(socket: &Path) -> flume::Receiver<ClientRequest> {
     stand_in_hub::listen(socket, |request| {
         let ClientRequest::Subscribe(subscribe) = request else { return Does::Nothing };
@@ -78,7 +73,6 @@ fn a_subscription_whose_reader_falls_behind_ends_rather_than_queueing_without_li
     assert_eq!(subscription.ended(), Some(Ended::FellBehind));
 }
 
-/// One that chose a version this client doesn't speak, which no hub should, since a hub chooses one both speak.
 #[test]
 fn a_hub_that_chose_another_version_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -93,8 +87,6 @@ fn a_hub_that_chose_another_version_is_refused() {
     assert_eq!(error.older_side(), Some(OlderSide::Client { hub_version: "a".into() }));
 }
 
-/// A hub that takes the request to stop and goes before its reply gets out did what was asked, so stopping it is done,
-/// as it is for one that had already gone.
 #[test]
 fn a_hub_that_goes_before_its_reply_to_stop_gets_out_has_stopped() {
     let dir = tempfile::tempdir().unwrap();
@@ -107,7 +99,6 @@ fn a_hub_that_goes_before_its_reply_to_stop_gets_out_has_stopped() {
     assert!(matches!(first, ClientRequest::HubShutdown), "it was asked to stop: {first:?}");
 }
 
-/// What a client writes with once its hub has gone, as a socket's writer is.
 struct Gone;
 
 impl std::io::Write for Gone {
@@ -120,8 +111,6 @@ impl std::io::Write for Gone {
     }
 }
 
-/// A write fails once the hub has gone, which the reader may not have found yet, as when the hub's machine went away
-/// without a word, so the write ends the connection, as the reader would.
 #[test]
 fn a_write_that_fails_ends_the_connection() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -138,8 +127,6 @@ fn a_write_that_fails_ends_the_connection() {
     assert!(client.is_disconnected());
 }
 
-/// A connection knows the device its hello named, which a chat's conversation is on when its record names it, and a
-/// client on no device has none.
 #[test]
 fn a_connection_knows_the_device_its_hello_named() {
     let dir = tempfile::tempdir().unwrap();
@@ -153,9 +140,6 @@ fn a_connection_knows_the_device_its_hello_named() {
     assert_eq!(Connection::connect(&off, "cli").unwrap().device(), None);
 }
 
-/// A subscription that ends while a start it asked for waits for the hub's reply, as one dropped or fallen behind does,
-/// stops that start once the hub says it started it, since what ended it may have told the hub to stop before the start
-/// reached the hub.
 #[test]
 fn a_start_answered_after_its_subscription_ended_is_stopped() {
     let dir = tempfile::tempdir().unwrap();

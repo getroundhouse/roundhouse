@@ -1,5 +1,3 @@
-//! The calls for the agent's own events, or one subagent's, which are read and followed by place.
-
 use protocol::client::log;
 use protocol::event::SessionEvent;
 use protocol::model::{Place, SessionId, SubagentId};
@@ -7,8 +5,7 @@ use protocol::model::{Place, SessionId, SubagentId};
 use super::{Connection, Result};
 
 impl Connection {
-    /// Returns the agent's own events, or those of the subagent `subagent`, from `from_place` on, and the place
-    /// of the newest of them. See [`log::SessionReadPlaces`].
+    /// The agent's own events, or `subagent`'s, from `from_place` on, and the place of the newest of them.
     pub fn session_read_places(
         &self,
         id: &SessionId,

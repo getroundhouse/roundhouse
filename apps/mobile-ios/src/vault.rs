@@ -1,11 +1,9 @@
-//! Where the phone keeps the hub it paired with. The token is a credential, so it goes in the Keychain, and the
-//! rest, which says only where the hub is, goes in a file beside the app's other data.
+//! The token goes in the Keychain, since it's a credential, and the rest, which says only where the hub is, in a file.
 
 use client_core::RemoteHub;
 
 #[derive(Debug, thiserror::Error)]
 pub enum VaultError {
-    /// The Keychain refused, while it was `doing` this with the token, such as saving it.
     #[error("couldn't {doing} the hub's token in the Keychain: {source}")]
     Keychain {
         doing: &'static str,
@@ -25,14 +23,13 @@ pub enum VaultError {
 
 /// One hub. Pairing with another replaces it.
 pub trait Vault: Send + Sync {
-    /// The hub this phone paired with, or `None` if it hasn't, or what was kept can't be read.
+    /// `None` if it hasn't paired, or what was kept can't be read.
     fn load(&self) -> Option<RemoteHub>;
     fn save(&self, hub: &RemoteHub) -> Result<(), VaultError>;
-    /// Forgets the hub, so it isn't loaded again. What's already gone counts as forgotten.
+    /// What's already gone counts as forgotten.
     fn forget(&self) -> Result<(), VaultError>;
 }
 
-/// Keeps the hub in memory, for tests, which can have it refuse to forget, as the Keychain can.
 #[cfg(any(test, feature = "testing"))]
 #[derive(Default)]
 pub struct MemoryVault {
@@ -42,7 +39,6 @@ pub struct MemoryVault {
 
 #[cfg(any(test, feature = "testing"))]
 impl MemoryVault {
-    /// Has [`Vault::forget`] fail from now on, or not.
     pub fn refuse_to_forget(&self, refuses: bool) {
         self.refuses_to_forget.store(refuses, std::sync::atomic::Ordering::Relaxed);
     }
@@ -84,15 +80,13 @@ mod device {
     use client_core::RemoteHub;
     use protocol::pairing::DeviceToken;
 
-    /// What the Keychain says when there's no token to remove: `errSecItemNotFound`.
+    /// The Keychain's `errSecItemNotFound`.
     const NOT_FOUND: i32 = -25300;
 
-    /// Where in the Keychain the token is kept. There's one, so pairing again replaces it. Keychain items outlive
-    /// the app, so a fixed name also means a reinstall's next pairing replaces a token left from before.
+    /// Fixed, so pairing again replaces the token, even one a reinstall left, since Keychain items outlive the app.
     const SERVICE: &str = "hub-token";
     const ACCOUNT: &str = "hub";
 
-    /// The app's own data directory on the phone, and its Keychain.
     pub struct DeviceVault {
         file: PathBuf,
     }
@@ -112,7 +106,6 @@ mod device {
         }
     }
 
-    /// What the Keychain said while `doing` something with the token.
     fn keychain(doing: &'static str) -> impl Fn(security_framework::base::Error) -> VaultError + Copy {
         move |source| VaultError::Keychain { doing, source: Box::new(source) }
     }

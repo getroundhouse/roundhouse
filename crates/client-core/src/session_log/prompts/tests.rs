@@ -16,7 +16,6 @@ fn notice() -> EventBody {
     EventBody::Notice { level: NoticeLevel::Info, message: "meanwhile".into(), subagent: None }
 }
 
-/// A log of these bodies, from seq 1, all loaded.
 fn log(bodies: Vec<EventBody>) -> SessionLog {
     let mut log = SessionLog::new(Place::default());
     for (at, body) in (1..).zip(bodies) {
@@ -107,7 +106,6 @@ fn turn_ended() -> EventBody {
     }
 }
 
-/// The event recorded at `seq`, which is loaded.
 fn at(log: &SessionLog, seq: Seq) -> &SessionEvent {
     log.event_of(seq).unwrap_or_else(|| panic!("{seq} isn't loaded"))
 }
@@ -116,8 +114,7 @@ fn seqs(prompts: &[&SessionEvent]) -> Vec<Seq> {
     prompts.iter().map(|prompt| prompt.seq).collect()
 }
 
-/// Sent while the agent thinks: the thought is recorded after the prompt, but the agent reads the prompt only after
-/// it, so the prompt is drawn under it, at the end until it's taken, and then where it was taken.
+/// The thought is recorded after the prompt, but the agent reads the prompt only after it.
 #[test]
 fn a_prompt_sent_mid_turn_is_drawn_at_the_end_and_then_where_the_agent_took_it() {
     let mut log = log(vec![prompt(), taken(Seq::new(1)), prompt()]);
@@ -146,9 +143,7 @@ fn a_prompt_dropped_and_then_taken_is_drawn_where_it_was_taken() {
     assert_eq!(log.prompt_settled_in(at(&log, Seq::new(3))), None, "the drop it was taken after doesn't draw it");
 }
 
-/// The hub recorded no prompt as taken before it could, so in an older log every prompt is unsettled. Each stays in
-/// its own row rather than gathering at the end, and so does one older than a prompt the agent took, in a chat that
-/// went on after the hub could.
+/// In a chat from before the hub recorded which prompts were taken, every prompt is unsettled.
 #[test]
 fn a_prompt_older_than_one_that_was_settled_stays_in_its_own_row() {
     let older = log(vec![prompt(), thought(), turn_ended(), prompt(), thought()]);
@@ -166,8 +161,6 @@ fn a_prompt_older_than_one_that_was_settled_stays_in_its_own_row() {
     assert_eq!(seqs(&went_on.waiting_prompts()), [Seq::new(9)], "only the one sent since");
 }
 
-/// Sent as the agent writes its last reply, which is recorded after it, and taken once that turn has ended, so it waits
-/// at the end through the turn's end rather than going above the reply until then.
 #[test]
 fn a_prompt_sent_during_the_last_reply_waits_at_the_end_until_its_taken() {
     let mut log = log(vec![prompt(), taken(Seq::new(1)), prompt(), thought(), turn_ended()]);
@@ -178,8 +171,6 @@ fn a_prompt_sent_during_the_last_reply_waits_at_the_end_until_its_taken() {
     assert_eq!(log.prompt_at(Seq::new(3)), PromptAt::Settled(5), "after the turn's end");
 }
 
-/// The hub's list can say where a prompt was taken before the event that took it arrives, and until then it stays at
-/// the end, rather than in a row there isn't yet.
 #[test]
 fn a_prompt_the_hub_lists_as_taken_stays_at_the_end_until_the_event_that_took_it_arrives() {
     let mut log = log(vec![prompt(), taken(Seq::new(1)), prompt()]);
@@ -198,7 +189,6 @@ fn a_prompt_the_hub_lists_as_taken_stays_at_the_end_until_the_event_that_took_it
     assert!(log.waiting_prompts().is_empty());
 }
 
-/// The hub's list says which way each prompt was settled, so one whose event isn't loaded isn't taken for taken.
 #[test]
 fn a_prompt_whose_settling_isnt_loaded_stands_as_the_hubs_list_says() {
     let mut log = SessionLog::new(Place::default());
@@ -222,8 +212,6 @@ fn a_prompt_far_behind_what_is_loaded_is_drawn_in_its_own_row() {
     assert!(log.waiting_prompts().is_empty());
 }
 
-/// A view measures again only the rows it's told changed, so a prompt that moves tells it of each row it leaves and
-/// goes to.
 #[test]
 fn a_prompt_that_moves_changes_the_rows_it_leaves_and_goes_to() {
     let mut log = log(vec![prompt(), taken(Seq::new(1)), prompt(), thought()]);

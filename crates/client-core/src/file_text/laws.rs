@@ -1,5 +1,3 @@
-//! What has to hold however a view asks for a file's lines, and however much of what's asked comes back.
-
 use std::collections::BTreeSet;
 use std::ops::Range;
 
@@ -10,19 +8,17 @@ use protocol::model::{FilePage, OpenedText, PageLine};
 
 use super::FileText;
 
-/// A file of `lines` lines, opened with nothing sent, whose line `n` says `n`.
 fn opened(lines: u32, page_lines: u32) -> FileText {
     FileText::new(OpenedText { bytes: 0, lines, page_lines, pages: Vec::new() })
 }
 
-/// Page `index` as the hub sends it.
+/// Page `index` as the hub sends it, whose line `n` says `n`.
 fn page(index: u32, lines: u32, page_lines: u32) -> FilePage {
     let first = index * page_lines + 1;
     let lines = (first..(first + page_lines).min(lines + 1)).map(|n| PageLine { text: n.to_string(), cut: None });
     FilePage { index, lines: lines.collect() }
 }
 
-/// What a view asks for, and which of the pages asked for come back.
 #[derive(Clone, Debug)]
 struct Step {
     wanted: Vec<Range<u32>>,
@@ -36,7 +32,6 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     vec(step, 1..8)
 }
 
-/// One run of lines, by number, as a view asks for them.
 fn run(lines: Range<u32>) -> [Range<u32>; 1] {
     [lines]
 }
@@ -58,8 +53,6 @@ fn a_page_being_fetched_isnt_asked_for_again_until_it_comes_or_doesnt() {
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// Each page is asked for once until it comes or doesn't, only pages in the file are asked for, and what it holds
-    /// is the file's own lines, by their numbers.
     #[test]
     fn it_holds_the_file_s_own_lines_and_asks_for_each_page_once(
         lines in 0_u32..40,

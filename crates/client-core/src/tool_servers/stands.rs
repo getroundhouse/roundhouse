@@ -4,7 +4,6 @@ use protocol::model::{ToolServer, ToolServerId};
 use super::{SignIn, SignInFor, SignInStands};
 use crate::calls::count;
 
-/// How one of a chat's tool servers stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stands {
     /// Nobody has said, as of every server of an agent that says nothing of its servers.
@@ -13,8 +12,7 @@ pub enum Stands {
     /// With how many tools not known.
     Connected,
     Starting,
-    /// One of the hub's, `server`, which the person signs in to from a client, and for what, with how this client's
-    /// sign-in to it stands, if it has one.
+    /// One of the hub's, which the person signs in to from a client, with how this client's sign-in to it stands.
     NeedsSignIn {
         server: ToolServerId,
         wanted: SignInFor,
@@ -28,8 +26,8 @@ pub enum Stands {
     },
     /// By the CLI's settings.
     TurnedOff,
-    /// One of the hub's that the agent is to connect to again once its turn ends, to have it as the person has since
-    /// signed in to it or edited it, and that it's connected to as it was, or isn't.
+    /// One of the hub's the agent is to connect to again once its turn ends, since the person has signed in to it or
+    /// edited it. `connected` is whether it's connected to it as it was.
     WhenItsTurnEnds {
         connected: bool,
     },
@@ -39,7 +37,6 @@ pub enum Stands {
     Removed,
 }
 
-/// How strongly what's said of a server is said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
     Plain,
@@ -50,7 +47,6 @@ pub enum Tone {
 }
 
 impl Stands {
-    /// One the CLI has of its own, as the agent says it.
     pub(super) fn of_its_own(said: &ToolServerState) -> Self {
         match said.state {
             ServerState::NeedsSignIn => Stands::SignInFromItsCli,
@@ -62,8 +58,7 @@ impl Stands {
         }
     }
 
-    /// The hub's `server`, as its record has it, and as the agent says it, where the agent was launched with it.
-    /// `agents_said` is whether the agent has said which it has, and `sign_in` the one this client has.
+    /// `said` is `None` where the agent wasn't launched with it, and `agents_said` is whether it has said which it has.
     pub(super) fn of_the_hubs(
         server: &ToolServer,
         said: Option<&ToolServerState>,
@@ -101,7 +96,6 @@ impl Stands {
         }
     }
 
-    /// What's said of it, if anything is.
     pub fn words(&self) -> Option<String> {
         let words = match self {
             Stands::NotSaid => return None,
@@ -140,7 +134,7 @@ impl Stands {
         }
     }
 
-    /// The server a client offers to sign in to: one of the hub's that needs it, with no sign-in under way.
+    /// One of the hub's that needs it, with no sign-in under way.
     pub fn to_sign_in_to(&self) -> Option<&ToolServerId> {
         match self {
             Stands::NeedsSignIn { server, sign_in: None | Some(SignInStands::CameToNothing(_)), .. } => Some(server),
@@ -158,7 +152,7 @@ impl Stands {
         }
     }
 
-    /// What the person has to sign in to it for, as a server of the hub's, whether or not they're doing so.
+    /// Whether or not they're signing in.
     pub fn sign_in_for(&self) -> Option<SignInFor> {
         match self {
             Stands::NeedsSignIn { wanted, .. } => Some(*wanted),

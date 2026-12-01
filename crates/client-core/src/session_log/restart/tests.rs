@@ -1,5 +1,3 @@
-//! Reading a log again where it is, as from a hub of another build, besides what the laws say of its rows.
-
 use protocol::fixtures::{self, event};
 use protocol::model::{ApprovalId, OpenApproval, Place, Seq};
 
@@ -8,19 +6,16 @@ use super::super::tests::{is_rewritten, page, rewritten};
 use super::super::{Position, RecordedApprovals, Row, SessionLog};
 use protocol::event::{EventBody, SessionEvent};
 
-/// A request waiting at `seq`, which the tests' requests say is `"a"`, as the session's record says.
 fn waiting(seq: Seq) -> RecordedApprovals {
     RecordedApprovals { open: vec![OpenApproval { seq, approval_id: ApprovalId::from("a") }], through: seq }
 }
 
-/// The request `"a"` at `seq`, saying `note`, which tells one copy of it from another.
 fn asked(seq: Seq, note: &str) -> SessionEvent {
     let mut request = fixtures::approval_request("a", fixtures::to_run("ls"));
     request.request.why = Some(note.into());
     event(seq, request.into())
 }
 
-/// What the open approvals say, one to each.
 fn notes(log: &SessionLog, recorded: &RecordedApprovals) -> Vec<String> {
     let note = |event: &&SessionEvent| {
         let EventBody::ApprovalRequested { request, .. } = &event.body else { panic!("only requests are open") };
@@ -29,7 +24,6 @@ fn notes(log: &SessionLog, recorded: &RecordedApprovals) -> Vec<String> {
     log.open_approvals(recorded).iter().map(note).collect()
 }
 
-/// A request waiting that no page holds, fetched on its own, is shown until it comes again, then as it comes.
 #[test]
 fn a_request_fetched_on_its_own_is_fetched_again_and_shown_until_it_comes() {
     let seq = Seq::new(5);
@@ -47,7 +41,6 @@ fn a_request_fetched_on_its_own_is_fetched_again_and_shown_until_it_comes() {
     assert!(log.requests_to_fetch().is_empty(), "and isn't fetched a third time");
 }
 
-/// One that fails to come again is still fetched again, once retrying is allowed, as on a new connection.
 #[test]
 fn a_request_that_fails_to_come_again_is_fetched_again_on_retrying() {
     let seq = Seq::new(5);
@@ -65,7 +58,6 @@ fn a_request_that_fails_to_come_again_is_fetched_again_on_retrying() {
     assert_eq!(log.requests_to_fetch(), vec![seq]);
 }
 
-/// One whose page is let go of before the page came again is fetched again on its own, rather than kept as it was.
 #[test]
 fn a_request_whose_page_is_let_go_of_before_it_came_again_is_fetched_again() {
     let last = 15_000;
@@ -100,7 +92,6 @@ fn the_hub_is_asked_for_the_prompts_and_compactions_again() {
     assert!(log.wants_prompt_list() && log.wants_compaction_list());
 }
 
-/// Only the pages up to where the newest come live again are fetched again, since the subscription sends those after.
 #[test]
 fn the_newest_pages_come_live_and_are_not_fetched_again() {
     let mut log = SessionLog::new(Place::new(600));

@@ -2,8 +2,7 @@ use crate::client::{ClientError, new_attachment_id};
 use protocol::attachment::{Attachment, MAX_FILE_BYTES, MediaType, describe_size, file_name};
 use std::path::Path;
 
-/// A file to send with a prompt, under the ID it's shown by until it's recorded and after. Sent again under the same
-/// ID, it isn't added twice.
+/// Shown by its ID before and after it's recorded. Sent again under the same ID, it isn't added twice.
 #[derive(Clone)]
 pub struct FileToSend {
     pub attachment: Attachment,
@@ -18,7 +17,6 @@ impl std::fmt::Debug for FileToSend {
 }
 
 impl FileToSend {
-    /// `data` as `media_type`, under a new ID, if a session would take it.
     pub fn checked(name: &str, media_type: MediaType, data: Vec<u8>) -> std::result::Result<Self, NotAttached> {
         let name = file_name(name);
         if let Err(problem) = media_type.check(&data) {
@@ -28,8 +26,7 @@ impl FileToSend {
         Ok(Self { attachment: Attachment { id: new_attachment_id(), name, media_type, size_bytes }, data })
     }
 
-    /// A file from disk, as the kind its bytes say it is. Its size is checked before it's read, so choosing something
-    /// huge doesn't read it all first.
+    /// As the kind its bytes say it is. Its size is checked before it's read, so something huge isn't read first.
     pub fn read(path: &Path) -> std::result::Result<Self, NotAttached> {
         let name = file_name(&path.to_string_lossy());
         let refused = |why: String| NotAttached { name: name.clone(), why };
@@ -44,9 +41,8 @@ impl FileToSend {
         Self::checked(&name, MediaType::sniff(&data), data)
     }
 
-    /// Gives the hub this file with `add`, as its kind, whatever it's for. A hub refuses a kind it doesn't know, such as
-    /// one newer than it, as it refuses a request it doesn't know, so the file is tried again as one that goes as it
-    /// is, which every hub that takes files takes. Refused again, it's the request that's refused.
+    /// A hub refuses a kind it doesn't know, such as a newer one, so the file is tried again as `Other`, which every
+    /// hub that takes files takes.
     pub(crate) fn give<T>(&self, add: impl Fn(MediaType) -> Result<T, ClientError>) -> Result<T, ClientError> {
         let kind = self.attachment.media_type;
         match add(kind) {
@@ -56,7 +52,6 @@ impl FileToSend {
     }
 }
 
-/// Why a file can't go, written for the person who chose it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotAttached {
     pub name: String,

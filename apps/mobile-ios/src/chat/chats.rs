@@ -1,7 +1,3 @@
-//! The workspace's other chats, from the menu on the chat's title, where the desktop has a tab for each: each open one,
-//! checked where it's the one shown, then starting another, then those closed, to reopen, most recently closed first,
-//! with how long ago.
-
 use protocol::client::sessions::{SessionCreate, SessionReopen};
 use std::cmp::Reverse;
 
@@ -14,11 +10,9 @@ use protocol::model::{Session, SessionId};
 use super::over::Over;
 use super::view::ChatView;
 
-/// Room for a title of a few words beside how long ago, which the screen's width leaves on any phone, so a long one is
-/// cut short rather than the menu running off the screen, as the desktop's menu of closed chats is.
+/// Room for a title of a few words beside how long ago, which any phone's width leaves. A longer title is cut short.
 const WIDTH: Pixels = px(320.);
 
-/// The menu, built each time it opens, from the workspace's chats as the records then say.
 pub(super) fn chats_menu(this: WeakEntity<ChatView>) -> impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static {
     move |menu, window, cx| {
         let Some(chat) = this.upgrade() else { return menu };
@@ -64,8 +58,6 @@ pub(super) fn chats_menu(this: WeakEntity<ChatView>) -> impl Fn(Menu, &mut Windo
     }
 }
 
-/// Why another of the workspace's chats needs a look, which its row says where the desktop's tab stands out: it's
-/// waiting on an answer or an approval, or has a reply nobody has read.
 fn why_it_needs_a_look(session: &Session) -> Option<&'static str> {
     if client_core::marking::waiting_on_you([session]) {
         Some("Waiting")
@@ -77,15 +69,12 @@ fn why_it_needs_a_look(session: &Session) -> Option<&'static str> {
 }
 
 impl ChatView {
-    /// Shows another of the workspace's open chats in this one's place, with what's typed in it, as the hub keeps it.
     fn open_chat(&mut self, id: &SessionId, cx: &mut Context<Self>) {
         if let Some(session) = self.feed.snapshot().session(id).cloned() {
             self.switch_to(session, cx);
         }
     }
 
-    /// Shows `session` in place of the chat shown, letting go of what that one followed, as its transcript goes, and
-    /// what it opened over it.
     fn switch_to(&mut self, session: Session, cx: &mut Context<Self>) {
         if self.session() == Some(&session.id) {
             return;
@@ -95,8 +84,6 @@ impl ChatView {
         self.show(session, cx);
     }
 
-    /// Starts another chat in the workspace, on the shown chat's agent, with its model and effort, as the desktop's
-    /// New chat does, and shows it.
     fn new_chat(&mut self, cx: &mut Context<Self>) {
         let shown = self.shown.as_ref().map(|shown| &shown.session);
         let agent = shown.map_or_else(|| self.agents.for_new_chat(), |session| session.agent);
@@ -112,7 +99,6 @@ impl ChatView {
         }));
     }
 
-    /// Opens a closed chat again, and shows it.
     fn reopen(&mut self, id: SessionId, cx: &mut Context<Self>) {
         let reopened = self.hub.ask(SessionReopen { id });
         self.opening = Some(cx.spawn(async move |this, cx| {

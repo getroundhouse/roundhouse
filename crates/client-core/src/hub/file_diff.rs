@@ -1,25 +1,16 @@
-//! Reading every page of one file's diff, as one patch of one version of the file.
-
 use protocol::model::{ChangedFileAt, FileDiff, FileDiffBody, FileVersion, WorkspaceId};
 
 use super::Hub;
 use crate::Result;
 
-/// How many times a file's pages are read from its start again because a later page wasn't of the version the first
-/// was, after which it's taken as changing as it's read, and read again when the summary next moves it, as it will for
-/// a file that's being written.
+/// After this many reads from the start again, a file is taken as changing as it's read, and is read again when the
+/// summary next moves it.
 const MOST_READS_AGAIN: usize = 3;
 
 impl Hub {
-    /// Every page of the diff of the file `at` names, renamed from `from`, as one, read from its start again when a
-    /// later page isn't of the version of the file the first is, up to [`MOST_READS_AGAIN`] times. A later page is of
-    /// it when it names the same version and is a patch, rather than binary or unchanged. Two pages that name no
-    /// version are of one only where `listed`, the version the summary names, is none too, as for a deleted file,
-    /// since otherwise naming none says the file changed while that page was read. `None` when its pages weren't of
-    /// one version each time.
-    ///
-    /// Every page is read on one connection, the one that had caught up as this started, as [`Hub::call`] waits, and
-    /// without one it fails at once, as [`Hub::ask`] does.
+    /// Every page as one, read from the start again when a later page isn't of the first's version. Pages that name no
+    /// version are of one only where `listed`, the summary's version, is none too, as for a deleted file, since
+    /// otherwise naming none says the file changed while that page was read. `None` when they never were of one.
     pub fn read_file_diff(
         &self,
         id: &WorkspaceId,

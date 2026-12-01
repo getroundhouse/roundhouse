@@ -1,13 +1,9 @@
-//! Connecting to whichever of a hub's addresses answers first, in the manner of Happy Eyeballs (RFC 8305). A link
-//! lists the hub's `.local` name first, and looking that up can take seconds, or give an address that never answers,
-//! such as an IPv6 one this device can't reach. Trying one address at a time would wait each of those out before
-//! the plain IPv4 address. So every name is looked up at once, and a connection to each address starts as soon as
-//! it's known, a moment after the one before, and the first to finish a handshake with the pinned key wins.
+//! Connecting to whichever of a hub's addresses answers first, as Happy Eyeballs (RFC 8305) does. Looking up a link's
+//! `.local` name can take seconds, or give an address this device can't reach, so trying one address at a time would
+//! wait those out before the plain IPv4 address.
 //!
-//! Blocking, with a thread for each lookup and each connection, and a channel to hear from them. The race ends once
-//! a connection wins, or every lookup and connection has failed or run out of time. A thread still going then finds
-//! nobody listening when it finishes, and what it made is dropped, which closes any connection. A connection's thread
-//! lasts at most [`ATTEMPT_TIMEOUT`], and a lookup's as long as the system takes to answer.
+//! A thread still going once the race ends finds nobody listening, and what it made is dropped, which closes any
+//! connection.
 
 use std::io;
 use std::net::{SocketAddr, ToSocketAddrs};
@@ -18,7 +14,6 @@ use protocol::pairing::Fingerprint;
 use super::tls::{self, Failure};
 use crate::client::transport::Transport;
 
-/// How long a name gets to be looked up.
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(3);
 /// How long each address gets to connect and finish its handshake, together. Far more than a hub on the same network
 /// or tailnet needs, and short enough that a device away from both gives up soon.
@@ -26,13 +21,10 @@ const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long after one connection starts the next may, while the first hasn't failed, as RFC 8305 recommends.
 const STAGGER: Duration = Duration::from_millis(250);
 
-/// How a race ended without a connection.
 pub(super) struct Lost {
-    /// The hosts that answered with a key other than the pinned one, in the order given.
     pub(super) not_pinned: Vec<String>,
-    /// Whether every host did, so none is left that might have been the hub.
+    /// Whether every host answered with another key, so none is left that might have been the hub.
     pub(super) all_not_pinned: bool,
-    /// The last thing that went wrong otherwise.
     pub(super) last: Option<io::Error>,
 }
 
@@ -41,7 +33,6 @@ enum Event {
     Finished { attempt: usize, result: Result<Transport, Failure> },
 }
 
-/// A connection to one of `hosts` that passed the pin.
 pub(super) fn race(hosts: &[String], fingerprint: &Fingerprint, write_timeout: Duration) -> Result<Transport, Lost> {
     let (events, received) = flume::unbounded();
     let lookups_end = Instant::now() + LOOKUP_TIMEOUT;
@@ -90,12 +81,9 @@ struct Race<'a> {
     events: flume::Sender<Event>,
     /// Addresses to try, in the order of the hosts they're for, and then the order they were found in.
     ready: Vec<(usize, SocketAddr)>,
-    /// Which hosts are still being looked up.
     looking_up: Vec<bool>,
     attempts: Vec<Attempt>,
-    /// When the next connection may start, if another is still going.
     next_start: Instant,
-    /// Which hosts answered with another key.
     not_pinned: Vec<bool>,
     last: Option<io::Error>,
 }
@@ -140,7 +128,6 @@ impl Race<'_> {
         self.ready.sort_by_key(|(host, _)| *host);
     }
 
-    /// Starts the next connection if none is going, or the last started long enough ago.
     fn start_if_due(&mut self) {
         let now = Instant::now();
         let connecting = self.attempts.iter().any(|attempt| attempt.going);
@@ -181,7 +168,6 @@ impl Race<'_> {
         self.ready.is_empty() && !self.looking_up.contains(&true) && !self.attempts.iter().any(|attempt| attempt.going)
     }
 
-    /// When to stop waiting to hear something: to start the next connection, or give up on a lookup or connection.
     fn wait_until(&self, lookups_end: Instant) -> Option<Instant> {
         let next_start = (!self.ready.is_empty()).then_some(self.next_start);
         let lookups = self.looking_up.contains(&true).then_some(lookups_end);

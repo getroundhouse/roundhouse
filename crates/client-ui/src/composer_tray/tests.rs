@@ -85,11 +85,9 @@ fn tray_state_collapses_once_when_finished_and_keeps_user_reopen_even_without_pr
     state.toggle(Some(&active));
     assert!(state.is_open());
 
-    // Transition to finished collapses the tray automatically.
     assert!(state.sync(Some(&done)));
     assert!(!state.is_open());
 
-    // Re-opening a finished tray stays open across further identical syncs.
     state.toggle(Some(&done));
     assert!(state.is_open());
     assert!(!state.sync(Some(&done)));
@@ -102,7 +100,6 @@ fn tray_state_collapses_once_when_finished_and_keeps_user_reopen_even_without_pr
     assert!(!fresh.sync(Some(&done)));
     assert!(fresh.is_open());
 
-    // Clearing the list resets everything back to default.
     assert!(state.sync(None));
     assert!(!state.is_open());
 }

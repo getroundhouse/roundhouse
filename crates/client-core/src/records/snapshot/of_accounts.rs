@@ -1,7 +1,3 @@
-//! What a view reads of an agent's account, and of a GitHub account, that a worker, an agent or GitHub last said,
-//! rather than what the hub decides: who an agent's account is, what's left of its usage limits, what GitHub calls a
-//! GitHub account's user, and what an app's installation is on. Each is read from its observation, at the hub's level.
-
 use std::fmt;
 
 use protocol::model::{Account, GithubAccount, GithubUserId, GithubUsername, HeardLimits, Observation, ObservationKey};
@@ -9,13 +5,10 @@ use protocol::model::{Account, GithubAccount, GithubUserId, GithubUsername, Hear
 use super::Snapshot;
 use super::observed::said;
 
-/// Who an agent's account is, as a worker last read it from the agent's login, each part `None` where it didn't say,
-/// or until one has read it.
+/// Each part `None` where the login didn't say, or until a worker has read it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AccountIdentity {
-    /// Who serves the model, for a person to read.
     pub model_provider: Option<String>,
-    /// The subscription, for a person to read.
     pub plan: Option<String>,
     /// How it's logged in, for a person to read.
     pub login: Option<String>,
@@ -23,7 +16,6 @@ pub struct AccountIdentity {
 }
 
 impl Snapshot {
-    /// Who `account` is, as a worker last read it from its agent's login. Each part `None` until one has.
     pub fn account_identity(&self, account: &Account) -> AccountIdentity {
         let key = ObservationKey::AccountIdentity { account: account.id.clone() };
         let held = self.observation(&key);
@@ -32,8 +24,7 @@ impl Snapshot {
         AccountIdentity { model_provider, plan, login, email }
     }
 
-    /// What any agent under `account` last heard of its usage limits, with the rules every client says them by. None
-    /// until one has.
+    /// Empty until an agent under `account` has heard them.
     pub fn account_limits<'a>(&'a self, account: &'a Account) -> HeardLimits<'a> {
         let key = ObservationKey::AccountLimits { account: account.id.clone() };
         let held = self.observation(&key);
@@ -41,7 +32,7 @@ impl Snapshot {
         HeardLimits(said.map_or(&[], Vec::as_slice))
     }
 
-    /// What GitHub calls `account`'s user, as the hub last asked, or the user's number while that isn't known.
+    /// The user's number while the username isn't known.
     pub fn github_username<'a>(&'a self, account: &'a GithubAccount) -> GithubName<'a> {
         let key = ObservationKey::GithubUsername { account: account.id.clone() };
         let held = self.observation(&key);
@@ -49,8 +40,8 @@ impl Snapshot {
         said.map_or(GithubName::NotKnown(account.user.id), GithubName::Named)
     }
 
-    /// What GitHub calls the user or organization `account`, an app's installation, is on, as the hub last asked, or
-    /// its number while that isn't known. `None` for an account that isn't an installation.
+    /// The user or organization the installation `account` is on, or its number while that isn't known. `None` for an
+    /// account that isn't an installation.
     pub fn installed_on<'a>(&'a self, account: &'a GithubAccount) -> Option<GithubName<'a>> {
         let installed = account.installation.as_ref()?;
         let key = ObservationKey::InstalledOn { account: account.id.clone() };
@@ -60,17 +51,15 @@ impl Snapshot {
     }
 }
 
-/// What GitHub calls a GitHub account's user, as a view reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GithubName<'a> {
     Named(&'a GithubUsername),
-    /// Not known, until the hub has asked GitHub, by the user's number, which never changes. Drawn as the number,
-    /// `#7`, wherever a name goes, and what decides from the name treats it as can't tell.
+    /// Until the hub has asked GitHub. Drawn as `#7` wherever a name goes, and what decides from the name treats it as
+    /// can't tell.
     NotKnown(GithubUserId),
 }
 
 impl<'a> GithubName<'a> {
-    /// The username, where it's known.
     pub fn known(self) -> Option<&'a GithubUsername> {
         match self {
             GithubName::Named(name) => Some(name),

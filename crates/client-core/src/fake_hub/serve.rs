@@ -27,15 +27,13 @@ use super::stand_in::{claude, fixed_pairing, status, version};
 use super::worker_reads::WorkerReads;
 use super::world::{NOW_MS, ToolServerSaveWorld, World};
 
-/// Answers each request in turn, but for one left unanswered. A subscription's events follow its reply straight
-/// away, and nothing comes later, because nothing here changes.
+/// Nothing comes after a subscription's first frames, since nothing here changes.
 pub(super) fn serve_connection(world: &World, stream: &Arc<UnixStream>) {
     let connection = NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed);
     serve_requests(world, connection, stream);
     world.following.ended(connection);
 }
 
-/// The number the next connection to a fake hub is given, for what it follows.
 static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(0);
 
 fn serve_requests(world: &World, connection: u64, stream: &Arc<UnixStream>) {
@@ -75,13 +73,12 @@ fn serve_requests(world: &World, connection: u64, stream: &Arc<UnixStream>) {
     }
 }
 
-/// Whether `request` starts following the hub, whose list of its records follows the answer.
 fn follows_the_hub(request: &ClientRequest) -> bool {
     let ClientRequest::Subscribe(subscribe) = request else { return false };
     subscribe.start.iter().any(|start| start.follow == Follow::Hub)
 }
 
-/// Writes each of `frames` in turn, whole, and says whether the client was still there for all of them.
+/// `false` once the client has gone.
 pub(super) fn write(writer: &Mutex<Arc<UnixStream>>, frames: impl IntoIterator<Item = HubFrame>) -> bool {
     let writer = writer.lock();
     let mut socket = writer.as_ref();
@@ -90,15 +87,12 @@ pub(super) fn write(writer: &Mutex<Arc<UnixStream>>, frames: impl IntoIterator<I
 
 pub(super) type Answer = Result<Outcome, ApiError>;
 
-/// What the worker of the world's workspace `id` reads on request, which is nothing for one whose world says none,
-/// as a worker from before the requests, and refused for a workspace the world doesn't have.
 fn reads_of(world: &World, id: &protocol::model::WorkspaceId) -> Result<WorkerReads, ApiError> {
     world.workspaces.iter().find(|workspace| workspace.id == *id).ok_or_else(|| not_found("workspace"))?;
     Ok(world.worker_reads.get(id).cloned().unwrap_or_default())
 }
 
 impl Outcome {
-    /// The reply alone.
     pub(super) fn reply(response: ClientResponse) -> Self {
         Outcome::Reply { first: Vec::new(), response, then: Vec::new() }
     }
@@ -106,10 +100,9 @@ impl Outcome {
 
 #[expect(clippy::large_enum_variant, reason = "one is made for each request and sent straight away, never kept")]
 pub(super) enum Outcome {
-    /// The reply, any frames a hub queues before it, as a workspace's list before the reply to `Subscribe`, and any
-    /// that go after it.
+    /// `first` goes before the reply, as a workspace's list before the reply to `Subscribe`.
     Reply { first: Vec<HubFrame>, response: ClientResponse, then: Vec<HubFrame> },
-    /// Left unanswered, so the app stays waiting, as for a screen that shows something under way.
+    /// Leaves the app waiting, as for a screen that shows something under way.
     Never,
 }
 
@@ -129,8 +122,7 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         R::GithubRepositoryList(asked) => github::repositories_seen(world, &asked),
         R::RepoAddLinked(_) => github::add_linked(world),
         R::ModelsFor(asked) => reply(C::ModelList(world.model_list_for(&asked)?)),
-        // As the app's own hub describes its agent, even as an older hub, so a screen of one draws the agent as it
-        // would.
+        // The app's own hub's agent, even for an older hub, so a screen of one draws it the same.
         R::AgentList => {
             reply(C::Agents(admin::Agents { agents: world.agents.clone().unwrap_or_else(|| vec![claude()]) }))
         }
@@ -157,21 +149,19 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         R::SessionList(sessions::SessionList { workspace_id }) => {
             reply(C::Sessions(sessions::Sessions { sessions: world.sessions_listed(&workspace_id) }))
         }
-        // A draft is taken as a hub that keeps it would, though it's left out of the world's records, which don't
-        // change. So is a decision being drafted.
+        // A draft is taken but not kept, since the world's records don't change.
         R::SessionGet(sessions::SessionGet { id })
         | R::SessionDraft(drafts::SessionDraft { id, .. })
         | R::SessionDecisionDraft(drafts::SessionDecisionDraft { id, .. }) => {
             reply(C::Session(world.session(&id)?.clone()))
         }
-        // As a hub that started it would answer, as the world says it stands, though this one keeps no record of it, so
-        // a screen can show how a sign-in the app started went. The app shows it from the record the answer carries.
+        // Answers as a hub that started it would, though it keeps no record of it.
         R::GithubSignInStart(github_accounts::GithubSignInStart { id }) => {
             let status = world.sign_in_answer.clone().ok_or_else(|| read_only("change anything"))?;
             reply(C::GithubSignIn(GithubSignIn { id, status, rev: world.after_listed() }))
         }
         R::WorkspaceFileDiff(workspaces::WorkspaceFileDiff { id, path, untracked, first_line, .. }) => {
-            // From the world's patch of every change, where it says nothing of what the worker reads of one file.
+            // From the whole diff, where the world gives no worker reads.
             if !world.worker_reads.contains_key(&id)
                 && let Some(diff) = world.file_diff_of_diff(&id, &path)
             {
@@ -180,7 +170,7 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
             let at = protocol::model::ChangedFileAt { untracked, path };
             reply(C::FileDiff(reads_of(world, &id)?.file_diff(at, first_line)?))
         }
-        // The files the world's dialog names, which are among its attachments.
+        // The dialog's files are among the world's attachments.
         R::NewWorkspaceDraftFileRead(drafts::NewWorkspaceDraftFileRead { id }) => {
             let data = world.attachments.get(&id).ok_or_else(|| not_found("file"))?;
             reply(C::AttachmentData(attachments::AttachmentData { data: AttachmentBytes::new(data.clone()) }))
@@ -343,9 +333,8 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         R::HubMachineLogins => github::machine_logins(world),
         R::GithubAppInstallationsConnect(_) => github::look_for_installations(world),
         R::GithubAppManifestWrite(write) => reply(github::manifest(write)),
-        // So a screen can show the app waiting on a workspace it asked for, or on a new title, with a comment being
-        // written that restarting would lose, as it's on its way. The workspace's record saying it's being made, or on
-        // its way out, is the world's to say.
+        // Left unanswered, so a screen can show the app waiting on them. A record saying a workspace is being made is
+        // the world's to give.
         R::WorkspaceCreate(_)
         | R::NewWorkspaceCreate(_)
         | R::WorkspaceRegenerateTitle(_)

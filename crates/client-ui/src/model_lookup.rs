@@ -1,6 +1,5 @@
-//! Which of the hub's lists of models the new-workspace dialog or a chat's picker follows. The hub holds each list and
-//! announces each change of it, so this only asks which list applies, follows that one in the records, and asks again
-//! when it's for somewhere else, when the hub has let go of it, or on Retry.
+//! The hub holds each list of models and announces each change of it, so this only asks which list applies and
+//! follows that one in the records.
 
 use client_core::records::{ListOfModels, Snapshot};
 use client_core::{Hub, Round};
@@ -8,33 +7,29 @@ use gpui_kit::{AnyElement, Context, IntoElement as _};
 use protocol::client::admin::{ModelTarget, ModelsFor};
 use protocol::model::{AgentDescription, ModelListKey, ModelLookup, Session};
 
-/// The hub's list of models that a dialog or a chat's picker follows, and what it last asked for one.
 #[derive(Default)]
 pub struct FollowedModels {
-    /// What was asked last, so the same isn't asked again while the hub holds its list.
+    /// So the same isn't asked again while the hub holds its list.
     asked: Option<ModelsFor>,
-    /// Which list the hub said applies, or what it said instead. The list itself is read from the records, which take
-    /// in the reply's copy before the reply comes back.
+    /// The list itself is read from the records, which take in the reply's copy before the reply comes back.
     answer: Option<Result<ModelListKey, String>>,
     /// The records have held the list since it was answered, so its going is the hub letting go of it.
     seen: bool,
     /// Counts what's asked, so an answer to what was asked before isn't taken.
     generation: u64,
-    /// The hub's round as of what was last asked, which a new one forgets, since a new connection's hub may hold other
-    /// lists, and what was asked on the one before may have been lost with it.
+    /// A new round forgets what was asked, since a new connection's hub may hold other lists, and what was asked may
+    /// have been lost with the one before.
     round: Option<Round>,
 }
 
 impl FollowedModels {
-    /// Forgets what was asked, as for another chat's login, which has a list of its own.
     pub fn reset(&mut self) {
         self.generation += 1;
         (self.asked, self.answer, self.seen) = (None, None, false);
     }
 
-    /// Follows the list for `agent` where `target` would launch, asking the hub when it's another than the one
-    /// followed, when the hub has let go of that one, or `again`, as Retry does. `records` is the copy of the hub's
-    /// records that holds the list followed. Nothing is asked for an agent that doesn't discover its models.
+    /// Asks the hub when `target` is another than the one followed, when the hub has let go of it, or `again`, as Retry
+    /// does. Nothing is asked for an agent that doesn't discover its models.
     #[expect(clippy::too_many_arguments, reason = "what's asked, where it's held, and where the answer goes")]
     pub fn follow<T: 'static>(
         &mut self,
@@ -80,9 +75,7 @@ impl FollowedModels {
         .detach();
     }
 
-    /// Follows the list of models of the chat `session`, as [`FollowedModels::follow`] says, from what `records`
-    /// hold. For whenever which chat shows changes, or what the hub holds does, such as the chat's login, or the hub
-    /// letting go of the list.
+    /// For whenever the chat shown changes, or what the hub holds of it does, such as its login.
     pub fn follow_chat<T: 'static>(
         &mut self,
         hub: &Hub,
@@ -100,24 +93,20 @@ impl FollowedModels {
         self.follow(hub, agent, target, records, again, cx, lookup);
     }
 
-    /// What the chat `session`'s agent is offered where it runs, for its model picker, as
-    /// [`FollowedModels::description`] says.
     pub fn chat_agent(&self, records: &Snapshot, session: &Session) -> Option<AgentDescription> {
         self.description(records.agents().of(session.agent)?, records)
     }
 
-    /// What `records` hold of the list followed, the one place it's read.
     fn held<'a>(&self, records: &'a Snapshot) -> Option<ListOfModels<'a>> {
         records.list_of_models(self.key()?)
     }
 
-    /// Which list is followed, once the hub has said.
     pub fn key(&self) -> Option<&ModelListKey> {
         self.answer.as_ref()?.as_ref().ok()
     }
 
-    /// What `base` offers where the list followed applies: `base` itself for an agent that doesn't discover its models,
-    /// and for one that does, `base` with the list's models, as `records` read them, once the agent has given some.
+    /// `base` itself for an agent that doesn't discover its models, and otherwise `base` with the list's models, once
+    /// the agent has given some.
     pub fn description(&self, base: &AgentDescription, records: &Snapshot) -> Option<AgentDescription> {
         if !base.discovers_models() {
             return Some(base.clone());
@@ -126,13 +115,11 @@ impl FollowedModels {
         Some(base.clone().with_catalog(catalog.clone()))
     }
 
-    /// Whether the agent hasn't said yet what it offers, and hasn't failed to, so there's nothing to pick from.
     pub fn waiting(&self, records: &Snapshot) -> bool {
         let unlisted = self.held(records).is_none_or(|list| list.catalog.is_none());
         self.asked.is_some() && self.failed(records).is_none() && unlisted
     }
 
-    /// What the hub said instead of a list, or why the list it holds has nothing to offer.
     fn failed<'a>(&'a self, records: &'a Snapshot) -> Option<&'a str> {
         let list = match self.answer.as_ref()? {
             Err(refused) => return Some(refused),
@@ -146,8 +133,6 @@ impl FollowedModels {
         }
     }
 
-    /// "Loading models…" while the agent is asked, and what went wrong, with Retry, once it fails, as `records` hold
-    /// the list followed. `retry` asks again.
     pub fn status<T: 'static>(
         &self,
         records: &Snapshot,
@@ -175,7 +160,6 @@ mod tests {
     use client_core::records::HubRecords;
     use protocol::model::{ModelList, Record, Rev};
 
-    /// A client's copy of the hub's records holding `lists`.
     fn holding(lists: &[&ModelList]) -> Snapshot {
         let mut held = HubRecords::default();
         for list in lists {
@@ -195,8 +179,6 @@ mod tests {
         ModelList { key, lookup, rev: Rev::new(rev) }
     }
 
-    /// The reply names the list, and what it says is read from the records alone, which take the reply's copy in
-    /// before the reply comes back.
     #[test]
     fn the_list_answered_is_read_from_the_records() {
         let asked = ModelsFor {

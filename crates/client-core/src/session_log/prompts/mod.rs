@@ -1,5 +1,3 @@
-//! Whether the agent has taken a recorded prompt yet, and so where the prompt is drawn.
-
 #[cfg(test)]
 use super::SessionLog;
 #[cfg(test)]

@@ -1,6 +1,3 @@
-//! What a fake hub lists of its world, in the order a hub lists it, as `protocol` says for each kind of record, whatever
-//! order the world made them in.
-
 use std::cmp::Ordering;
 
 use protocol::model::{
@@ -11,7 +8,6 @@ use super::revisions::MADE;
 use super::world::World;
 
 impl World {
-    /// Everything, as one list.
     pub fn records(&self) -> Records {
         Records {
             repos: self.repos_listed(),
@@ -36,9 +32,8 @@ impl World {
             terminals: self.terminals.iter().map(|(terminal, _)| terminal.clone()).collect(),
             model_lists: self.model_lists.clone(),
             hub_update: self.hub_update.clone(),
-            // Listed with them by `following`, from what these make, as `World::observations_at` says.
+            // `following` lists these with them.
             observations: Vec::new(),
-            // As a hub's list is, at its newest.
             rev: self.listed_at,
         }
     }
@@ -47,18 +42,15 @@ impl World {
         in_order(&self.repos, Repo::by_name)
     }
 
-    /// Every workspace, but for those archived unless `include_archived`.
     pub(super) fn workspaces_listed(&self, include_archived: bool) -> Vec<Workspace> {
         let listed = self.workspaces.iter().filter(|w| include_archived || w.status != WorkspaceStatus::Archived);
         in_order(listed, Workspace::oldest_first)
     }
 
-    /// The chats of `workspace`.
     pub(super) fn sessions_listed(&self, workspace: &WorkspaceId) -> Vec<Session> {
         in_order(self.sessions.iter().filter(|s| &s.workspace_id == workspace), Session::oldest_first)
     }
 
-    /// The comments on `workspace`'s diff.
     pub(super) fn comments_listed(&self, workspace: &WorkspaceId) -> Vec<DiffComment> {
         in_order(self.comments.get(workspace).into_iter().flatten(), DiffComment::oldest_first)
     }

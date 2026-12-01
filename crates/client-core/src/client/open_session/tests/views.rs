@@ -1,5 +1,3 @@
-//! Following a view of a session: the agent's own events, or a subagent's, read again from a hub of another build.
-
 use crate::Hub;
 use std::path::Path;
 use std::time::Duration;
@@ -15,9 +13,8 @@ use crate::Connection;
 use crate::session_log::Row;
 use crate::stand_in_hub::{Does, StandIn, subscribed};
 
-/// The session's events: the agent's own at the odd `seq`s, and a subagent's among them at the even ones, so no event
-/// but the first has its `seq` as its place. Each says its `seq` and the build of the hub that served it, as a
-/// migration can rewrite an event.
+/// The agent's own at the odd `seq`s and a subagent's at the even ones, so no event but the first has its `seq` as its
+/// place. Each says the build of the hub that served it.
 fn recorded(seq: u64, build: &str) -> SessionEvent {
     let (subagent, place) = if seq.is_multiple_of(2) {
         (Some("call".into()), Place::new(seq / 2))
@@ -30,12 +27,10 @@ fn recorded(seq: u64, build: &str) -> SessionEvent {
 }
 
 const LAST_SEQ: u64 = 5;
-/// The agent's own events, by `seq`.
 const OWN: [u64; 3] = [1, 3, 5];
 const THE_SUBAGENTS: [u64; 2] = [2, 4];
 
-/// A hub of `build` that serves its session's events, up to `last`, by place. It refuses whatever else it's asked. It
-/// says each request it gets, as it gets it.
+/// Serves the session's events up to `last`, by place, and refuses whatever else it's asked.
 fn start_hub(socket: &Path, build: &'static str, last: u64) -> flume::Receiver<ClientRequest> {
     let placed_from = move |subagent: &Option<SubagentId>, from: Place| {
         let of = |event: &SessionEvent| event.subagent == *subagent;
@@ -70,7 +65,6 @@ fn start_hub(socket: &Path, build: &'static str, last: u64) -> flume::Receiver<C
     })
 }
 
-/// What `open` holds, row by row, as `of` reads each event, or `None` for a row it doesn't hold.
 fn held<T>(open: &OpenSession, of: impl Fn(&SessionEvent) -> T) -> Vec<Option<T>> {
     open.read(|log| {
         let row = |ix| match log.row(ix) {
@@ -81,12 +75,10 @@ fn held<T>(open: &OpenSession, of: impl Fn(&SessionEvent) -> T) -> Vec<Option<T>
     })
 }
 
-/// The `seq` of each event `open` holds, row by row, or `None` for a row it doesn't hold.
 fn rows(open: &OpenSession) -> Vec<Option<u64>> {
     held(open, |event| event.seq.get())
 }
 
-/// What each event `open` holds says, row by row, or `None` for a row it doesn't hold.
 fn said(open: &OpenSession) -> Vec<Option<String>> {
     held(open, |event| {
         let EventBody::Notice { message, .. } = &event.body else { panic!("the hub records only notices") };
@@ -94,7 +86,6 @@ fn said(open: &OpenSession) -> Vec<Option<String>> {
     })
 }
 
-/// Waits until `read` says `wanted` of `open`.
 fn wait_until<T: PartialEq + std::fmt::Debug>(open: &OpenSession, read: impl Fn(&OpenSession) -> T, wanted: &T) {
     waiting::thread::until_ok(Duration::from_secs(10), || {
         let now = read(open);
@@ -102,18 +93,15 @@ fn wait_until<T: PartialEq + std::fmt::Debug>(open: &OpenSession, read: impl Fn(
     });
 }
 
-/// Waits until `open` holds exactly the events at `seqs`, one to a row, in that order.
 fn wait_for(open: &OpenSession, seqs: &[u64]) {
     wait_until(open, rows, &seqs.iter().copied().map(Some).collect());
 }
 
-/// The place a request to follow events starts from, or `None` for any other request.
 fn subscribed_from(request: &ClientRequest) -> Option<u64> {
     let LogFrom::Place { place, .. } = follows_session(request)? else { return None };
     Some(place.get())
 }
 
-/// The first request among `requests` that `pick` takes.
 fn first<T>(requests: &flume::Receiver<ClientRequest>, pick: impl Fn(&ClientRequest) -> Option<T>) -> T {
     loop {
         let request = requests.recv_timeout(Duration::from_secs(10)).expect("the request never came");
@@ -127,8 +115,7 @@ fn session() -> Session {
     Session { last_seq: Seq::new(LAST_SEQ), ..protocol::fixtures::session("s") }
 }
 
-/// As after an update whose migration rewrote the events the view holds, which catching up from one past the last
-/// would leave as they were. Another hub of that build is caught up with, from one past the last.
+/// Then a hub of that same build is caught up with from one past the last.
 #[test]
 fn an_open_view_reads_its_events_again_from_a_hub_of_another_build_once() {
     let cases = [(View::Own, OWN.as_slice()), (View::Subagent("call".into()), THE_SUBAGENTS.as_slice())];
@@ -153,8 +140,8 @@ fn an_open_view_reads_its_events_again_from_a_hub_of_another_build_once() {
     }
 }
 
-/// As when the agent went on while the hub restarted to update, so the new hub's events go more than a page further
-/// than those the view held. The page above the newest is read again too, as the view looks at it.
+/// The new hub's events go more than a page further than those the view held, as when the agent went on while the
+/// hub restarted.
 #[test]
 fn an_open_view_reads_its_events_again_as_far_as_the_new_hub_has_them() {
     let dir = tempfile::tempdir().unwrap();

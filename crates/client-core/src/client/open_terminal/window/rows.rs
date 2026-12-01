@@ -1,6 +1,3 @@
-//! The rows a client holds of a terminal: the screen of the newest whole picture, and rows of history near where the
-//! view is, by number, as `protocol::terminal::TerminalPicture` says a receiver keeps them.
-
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::sync::Arc;
@@ -12,12 +9,9 @@ use protocol::terminal::{
 use super::painting::Colors;
 use crate::drawn::Row;
 
-/// The most rows of history a client holds, and the most bytes of them, letting go first of those furthest from the
-/// rows its view wants.
 pub(super) const MOST_HELD_ROWS: usize = 2_000;
 pub(super) const MOST_HELD_BYTES: usize = 8 * 1024 * 1024;
 
-/// A row, as it came, and as it's drawn.
 #[derive(Clone, Debug)]
 pub(super) struct Held {
     pub(super) row: Arc<TerminalRow>,
@@ -33,7 +27,6 @@ impl Held {
     }
 }
 
-/// The screen of the newest whole picture.
 #[derive(Clone, Debug)]
 pub(super) struct Screen {
     pub(super) numbering: Numbering,
@@ -51,16 +44,13 @@ impl Screen {
         self.rows.get(at)
     }
 
-    /// The number after the screen's last row.
     pub(super) fn end(&self) -> RowNumber {
         self.top.plus(self.rows.len() as u64)
     }
 }
 
-/// What taking in a frame did.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Taken {
-    /// Only gathered it, as a frame before a picture's last.
     Gathered,
     /// It finished a picture in the numbering and at the size of the one before.
     Same,
@@ -71,12 +61,10 @@ pub(super) enum Taken {
     Anew,
 }
 
-/// A picture lacked a row the client doesn't hold, which a sender that knows what its receiver holds never sends, so
-/// the client watches again from nothing.
+/// A picture lacked a row the client doesn't hold, so it watches again from nothing.
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::client::open_terminal) struct Incomplete;
 
-/// The frames of a picture whose last hasn't come.
 #[derive(Debug)]
 struct Gathering {
     numbering: Numbering,
@@ -108,20 +96,17 @@ pub(super) struct Rows {
 }
 
 impl Rows {
-    /// The row with `number` in the screen's numbering, if it's held.
     pub(super) fn row(&self, number: RowNumber) -> Option<&Held> {
         let screen = self.screen.as_ref()?;
         if number >= screen.top { screen.held(number) } else { self.history.get(&number) }
     }
 
-    /// Lets go of everything, as when the connection goes, after which a whole picture comes. The screen stays to be
-    /// drawn until then.
+    /// As when the connection goes. The screen stays to be drawn until a whole picture comes.
     pub(super) fn forget(&mut self) {
         self.gathering = None;
         self.clear_history();
     }
 
-    /// Takes in a frame of a picture, and on its last makes it what's shown.
     pub(super) fn take(&mut self, picture: TerminalPicture, colors: &Colors) -> Result<Taken, Incomplete> {
         let mut gathering = match self.gathering.take() {
             Some(gathering) if gathering.is_of(&picture) => gathering,
@@ -172,9 +157,8 @@ impl Rows {
         Ok(taken)
     }
 
-    /// Holds the rows of `before` that have left the screen as of `now`, from `kept_from` on, which the sender says
-    /// are history as it is, and lets go of those held before `kept_from`. With no screen before in the same numbering,
-    /// nothing held is.
+    /// Rows from `kept_from` on are history as the sender has it, and those before it are let go. With no screen
+    /// before in the same numbering, nothing held is kept.
     fn keep_what_left(&mut self, before: Option<&Screen>, now: &Screen, kept_from: RowNumber) {
         match before {
             Some(before) => {
@@ -189,7 +173,6 @@ impl Rows {
         self.let_go_before(kept_from.max(now.first));
     }
 
-    /// Takes in rows of history that were asked for, if they're in the numbering the screen is in.
     pub(super) fn came(&mut self, reply: TerminalRowsReply, colors: &Colors) {
         let Some(screen) = &self.screen else { return };
         if reply.numbering != screen.numbering {
@@ -204,13 +187,10 @@ impl Rows {
         }
     }
 
-    /// Whether row `number` of history is held, or is the screen's.
     pub(super) fn has(&self, number: RowNumber) -> bool {
         self.row(number).is_some()
     }
 
-    /// About how many rows of history it has room for: the most it holds, or fewer, where rows the size of those held
-    /// would take more than the most bytes before that.
     pub(super) fn room(&self) -> u64 {
         let room = match self.history.len() {
             0 => MOST_HELD_ROWS,
@@ -219,10 +199,8 @@ impl Rows {
         u64::try_from(room).unwrap_or(u64::MAX)
     }
 
-    /// Lets go of rows of history until no more than the most are held: those furthest outside `wanted` first, and if
-    /// what's wanted is more than that, those at the end of it furthest from `near`, the view's top. Returns what of
-    /// `wanted` it still has room for, which is all of it unless it let go of rows in it, so those aren't asked for
-    /// again at once.
+    /// Those furthest outside `wanted` go first, then those at the end of it furthest from `near`, the view's top.
+    /// Returns what of `wanted` it still has room for, so rows it let go of aren't asked for again at once.
     pub(super) fn let_go_outside(&mut self, mut wanted: Range<RowNumber>, near: RowNumber) -> Range<RowNumber> {
         while self.history.len() > MOST_HELD_ROWS || self.bytes > MOST_HELD_BYTES {
             let (Some((&oldest, _)), Some((&newest, _))) =
@@ -248,7 +226,6 @@ impl Rows {
         wanted
     }
 
-    /// Draws every row again in `colors`, as after the view's own change.
     pub(super) fn repaint(&mut self, colors: &Colors) {
         let rows = self.history.values_mut().chain(self.screen.iter_mut().flat_map(|screen| screen.rows.iter_mut()));
         for held in rows {
@@ -266,7 +243,6 @@ impl Rows {
         }
     }
 
-    /// Lets go of the rows of history before `number`.
     pub(super) fn let_go_before(&mut self, number: RowNumber) {
         let kept = self.history.split_off(&number);
         let gone = std::mem::replace(&mut self.history, kept);

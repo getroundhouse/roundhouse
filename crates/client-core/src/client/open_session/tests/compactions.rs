@@ -1,6 +1,3 @@
-//! Following a session on a hub that answers the list of its compactions as a test says, for what a real hub can't be
-//! made to do on cue.
-
 use crate::Hub;
 use std::collections::VecDeque;
 use std::path::Path;
@@ -16,8 +13,7 @@ use super::{
 };
 use crate::{ClientError, Connection};
 
-/// A hub that lists the session's prompts, and answers each ask for the list of compactions with the next of `lists`,
-/// and anything else as [`answered_simply`], on each connection it's given. It reports every request it's sent.
+/// Lists the session's prompts, and answers each ask for the list of compactions with the next of `lists`.
 fn start_hub(socket: &Path, lists: Vec<ReplyOutcome>) -> flume::Receiver<ClientRequest> {
     let lists = Mutex::new(VecDeque::from(lists));
     start_hub_answering(socket, move |request| {

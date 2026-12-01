@@ -1,6 +1,5 @@
-//! What a fake hub says of a terminal: what it shows, which never changes, at the size it has, which a view
-//! can't change. It's made from the bytes the world gives, the same way on every call, so a picture's numbering and
-//! the rows asked for in it agree.
+//! Each call makes the terminal again from the world's bytes, so a picture's numbering and the rows asked for in it
+//! agree.
 
 use protocol::client::terminals::{TerminalBounds, TerminalRows, TerminalText};
 use protocol::client::{ApiError, ClientResponse, ErrorCode, HubFrame};
@@ -11,8 +10,6 @@ use terminal_state::{Mirror, MirrorError};
 use super::serve::{Answer, Outcome};
 use super::world::{TerminalShows, World};
 
-/// A whole picture of what the world's terminal `id` shows, in as many frames as it takes, as a subscription that
-/// follows it is sent.
 pub(super) fn pictures(world: &World, id: &TerminalId, subscription_id: u64) -> Result<Vec<HubFrame>, ApiError> {
     let mut mirror = mirror(world, id)?;
     let shown = mirror.shown().map_err(|e| failed(&e))?;
@@ -50,7 +47,6 @@ fn screen<'w>(world: &'w World, id: &TerminalId) -> Result<&'w TerminalShows, Ap
         .ok_or_else(|| ApiError::new(ErrorCode::NotFound, format!("a fake hub has no terminal {id}")))
 }
 
-/// The world's terminal, as a worker would keep it, from the bytes that draw it.
 fn mirror(world: &World, id: &TerminalId) -> Result<Mirror, ApiError> {
     let screen = screen(world, id)?;
     let mut mirror = Mirror::new(screen.size).map_err(|e| failed(&e))?;

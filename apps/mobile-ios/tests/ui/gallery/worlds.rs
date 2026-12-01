@@ -1,5 +1,4 @@
-//! What the hub holds for each of the phone's screens, built on [`World`]. The chats are the ones the desktop's
-//! screens show, from `spec_screens`, so a chat reads the same in both galleries.
+//! The chats are the desktop's screens' own, from `spec_screens`, so a chat reads the same in both galleries.
 
 #![cfg(test)]
 
@@ -10,10 +9,9 @@ use protocol::model::{
 use protocol::pairing::{Fingerprint, PairingLink};
 use spec_screens::{chats, proposal_chats, question_chats, subagent_chats};
 
-/// The row of the workspace each screen about a chat opens: the fourth made, after the first repository's others.
+/// The fourth workspace made, which each screen about a chat opens.
 pub(super) const FOCUS_ROW: &str = "workspace-ws-4";
 
-/// A hub with repositories and nothing started in them.
 pub(super) fn empty() -> World {
     let mut world = World::default();
     world.repo("roundhouse");
@@ -21,9 +19,6 @@ pub(super) fn empty() -> World {
     world
 }
 
-/// Two repositories, with workspaces as a day's work leaves them: one merged, one at work, one waiting on an answer,
-/// one whose agent stopped short, one with nothing said yet, and an archived one that stays hidden. Returns the
-/// world, and the workspace the chats' screens open.
 fn workspaces() -> (World, WorkspaceId) {
     let mut world = World::default();
     let roundhouse = world.repo("roundhouse");
@@ -58,7 +53,6 @@ fn workspaces() -> (World, WorkspaceId) {
     (world, focus)
 }
 
-/// The workspaces, with a finished turn in the screens' own.
 pub(super) fn hub() -> World {
     let (mut world, focus) = workspaces();
     let chat = world.chat(&focus, SessionStatus::Idle, chats::finished());
@@ -67,7 +61,6 @@ pub(super) fn hub() -> World {
     world
 }
 
-/// The workspaces, with the agent partway through a reply in the screens' own.
 pub(super) fn working() -> World {
     let (mut world, focus) = workspaces();
     let chat = world.chat(&focus, SessionStatus::Running, chats::streaming());
@@ -76,7 +69,6 @@ pub(super) fn working() -> World {
     world
 }
 
-/// The workspaces, with the agent working through a multi-step plan in the screens' own.
 pub(super) fn working_with_steps() -> World {
     let mut world = working();
     let chat = world.sessions.last().unwrap().id.clone();
@@ -84,28 +76,24 @@ pub(super) fn working_with_steps() -> World {
     world
 }
 
-/// The workspaces, with the agent waiting on an answer to its question in the screens' own.
 pub(super) fn asking() -> World {
     let (mut world, focus) = workspaces();
     world.chat(&focus, SessionStatus::WaitingApproval, question_chats::question());
     world
 }
 
-/// The workspaces, with the agent waiting for leave to run a command in the screens' own.
 pub(super) fn asking_to_run() -> World {
     let (mut world, focus) = workspaces();
     world.chat(&focus, SessionStatus::WaitingApproval, chats::approval());
     world
 }
 
-/// The workspaces, with the agent's subagents' work done in the screens' own.
 pub(super) fn subagents() -> World {
     let (mut world, focus) = workspaces();
     world.chat(&focus, SessionStatus::Idle, subagent_chats::subagents(false));
     world
 }
 
-/// The workspaces, with a proposal waiting on an answer in the screens' own.
 pub(super) fn proposing() -> World {
     let (mut world, focus) = workspaces();
     let chat = world.chat(&focus, SessionStatus::Idle, proposal_chats::events());
@@ -115,8 +103,6 @@ pub(super) fn proposing() -> World {
     world
 }
 
-/// The workspaces, with three chats in the screens' own: the one the screens open, another at work, and one closed an
-/// hour ago.
 pub(super) fn several_chats() -> World {
     let (mut world, focus) = workspaces();
     let working = world.chat(&focus, SessionStatus::Running, Vec::new());
@@ -135,7 +121,6 @@ pub(super) fn several_chats() -> World {
     world
 }
 
-/// What another hub's QR code holds, as the Camera app opens it.
 pub(super) fn link_to_another_hub() -> String {
     PairingLink {
         hub_name: "Studio".to_string(),
@@ -146,7 +131,6 @@ pub(super) fn link_to_another_hub() -> String {
     .to_string()
 }
 
-/// An open pull request with nothing in the way of merging it.
 fn open() -> OwnPullRequest {
     let mut pull_request = protocol::fixtures::pull_request(182);
     let about = &mut pull_request.summary.said.about;

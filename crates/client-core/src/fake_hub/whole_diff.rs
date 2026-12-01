@@ -1,7 +1,3 @@
-//! What a fake hub's world says of a workspace's changes as git's patch of all of them, `World::diffs`, read as a
-//! worker reads the worktree: the summary of its changed files that the workspace's level sends, and one file's diff,
-//! for a world that says nothing else of them.
-
 use protocol::model::{
     ChangeStatus, ChangeSummary, ChangedFile, CommitId, FileDiff, FileDiffBody, GitDiff, LineCounts, Observation,
     Observed, WorkspaceId,
@@ -10,7 +6,6 @@ use protocol::model::{
 use super::revisions::MADE;
 use super::world::World;
 
-/// One file of a patch of the whole worktree.
 struct Patched<'a> {
     path: &'a str,
     from: Option<&'a str>,
@@ -21,8 +16,6 @@ struct Patched<'a> {
 }
 
 impl World {
-    /// The summary of `workspace`'s changes the world's patch of them makes, as the workspace's level sends it,
-    /// current, where the world has one.
     pub(super) fn summary_of_diff(&self, workspace: &WorkspaceId) -> Option<Observation> {
         let diff = self.diffs.get(workspace)?;
         let files = files_of(&diff.patch).into_iter().map(|file| ChangedFile {
@@ -38,15 +31,12 @@ impl World {
         Some(Observation::WorkspaceChanges { workspace_id: workspace.clone(), changes, rev: MADE })
     }
 
-    /// What `workspace`'s worktree changes, as git's patch of all of it: what the world says, or nothing, against a
-    /// commit the world doesn't name.
     pub(super) fn whole_diff(&self, workspace: &WorkspaceId) -> GitDiff {
         let unchanged = || GitDiff { base_commit: CommitId::from("0000000"), patch: String::new(), truncated: false };
         self.diffs.get(workspace).cloned().unwrap_or_else(unchanged)
     }
 
-    /// The diff of the file at `path` alone, as the world's patch of `workspace`'s changes has it, in one page, or the
-    /// file unchanged where it lacks it. `None` where the world has no patch.
+    /// Unchanged where the patch lacks the file, and `None` where the world has no patch.
     pub(super) fn file_diff_of_diff(&self, workspace: &WorkspaceId, path: &str) -> Option<FileDiff> {
         let diff = self.diffs.get(workspace)?;
         let file = files_of(&diff.patch).into_iter().find(|file| file.path == path);
@@ -59,7 +49,6 @@ impl World {
     }
 }
 
-/// Each file `patch` changes, in the order it has them.
 fn files_of(patch: &str) -> Vec<Patched<'_>> {
     let mut files: Vec<Patched<'_>> = Vec::new();
     for line in patch.split_inclusive('\n') {

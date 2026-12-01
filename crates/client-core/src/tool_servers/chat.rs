@@ -4,12 +4,10 @@ use protocol::model::Session;
 use super::{Reload, ReloadRequest, SignIn, SignInFor, Stands};
 use crate::records::Snapshot;
 
-/// The tool servers a chat has, as its card lists them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatToolServers {
-    /// The hub's, by the person's names for them, then any the agent has that the hub has removed.
+    /// By the person's names for them, then any the agent has that the hub has removed.
     pub hubs: Vec<ChatToolServer>,
-    /// The ones the agent's CLI has of its own.
     pub own: OwnToolServers,
 }
 
@@ -17,12 +15,11 @@ pub struct ChatToolServers {
 pub struct ChatToolServer {
     pub name: String,
     pub stands: Stands,
-    /// What a client offers of having its agent connect to it again, if it does.
     pub reload: Option<Reload>,
 }
 
 impl ChatToolServer {
-    /// All that's said of it, as it's read out.
+    /// As it's read out.
     pub fn said(&self) -> String {
         let words = self.stands.words();
         let said = [Some(self.name.as_str()), words.as_deref(), self.stands.why()];
@@ -30,7 +27,6 @@ impl ChatToolServer {
         said.join(", ")
     }
 
-    /// Whether there's something to press for it: a sign-in, or a reload.
     fn offers(&self) -> bool {
         self.reload.is_some() || self.stands.to_sign_in_to().is_some()
     }
@@ -47,9 +43,8 @@ pub enum OwnToolServers {
 }
 
 impl ChatToolServers {
-    /// What `records` has to say of the servers of `session`'s agent, or `None` for nothing: where neither the hub nor the
-    /// agent is known to have any. `sign_in` is the one this client has, if it has one, whichever chat it was started in,
-    /// and `request` whether the hub knows the request to reload one.
+    /// `None` where neither the hub nor the agent is known to have any. `sign_in` is this client's, whichever chat it
+    /// was started in.
     pub fn of(records: &Snapshot, session: &Session, sign_in: Option<&SignIn>, request: ReloadRequest) -> Option<Self> {
         let said = records.tool_servers_said(&session.id);
         let row = |name: String, agents: Option<&ToolServerState>, stands: Stands| {
@@ -61,23 +56,18 @@ impl ChatToolServers {
         (own || !servers.hubs.is_empty()).then_some(servers)
     }
 
-    /// Whether one of the hub's needs the person to sign in to it, to be used or to be used for more, which it does until
-    /// its record says otherwise.
     pub fn needs_sign_in(&self) -> bool {
         self.hubs.iter().any(|server| server.stands.sign_in_for().is_some())
     }
 
-    /// Whether there's something to press for any of them.
     pub fn offers(&self) -> bool {
         self.each().any(ChatToolServer::offers)
     }
 
-    /// What's said of every one of them, as it's read out.
     pub fn each_said(&self) -> String {
         self.each().map(|server| format!("{}.", server.said())).collect::<Vec<_>>().join(" ")
     }
 
-    /// The hub's, then its CLI's own.
     fn each(&self) -> impl Iterator<Item = &ChatToolServer> {
         let own = match &self.own {
             OwnToolServers::Listed(own) => own.as_slice(),
@@ -86,7 +76,7 @@ impl ChatToolServers {
         self.hubs.iter().chain(own)
     }
 
-    /// What it all comes to in words, which is as much as the plug's colour says.
+    /// As much as the plug's colour says.
     pub fn said(&self) -> String {
         let of = |wanted, one_does, several_do| {
             let needing = self.hubs.iter().filter(|server| server.stands.sign_in_for() == Some(wanted));
@@ -104,7 +94,7 @@ impl ChatToolServers {
     }
 }
 
-/// Makes a row, of what it's called, how the agent says it is, if it does, and how it stands.
+/// Of what it's called, how the agent says it is, if it does, and how it stands.
 type Row<'a> = &'a dyn Fn(String, Option<&ToolServerState>, Stands) -> ChatToolServer;
 
 fn hubs(
@@ -136,7 +126,6 @@ fn own(records: &Snapshot, session: &Session, said: Option<&[ToolServerState]>, 
     OwnToolServers::Listed(by_name(own))
 }
 
-/// Whether the agent says which servers it has, as its run claims, or as its kind does before a run has.
 fn says(records: &Snapshot, session: &Session) -> bool {
     let claims = match &session.agent_capabilities {
         Some(run) => Some(run.claims.as_ref()),

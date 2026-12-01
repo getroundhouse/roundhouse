@@ -1,5 +1,3 @@
-//! The connection to a hub.
-
 mod account;
 mod admin;
 mod agent_list;

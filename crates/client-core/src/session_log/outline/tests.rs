@@ -93,8 +93,6 @@ fn taken(seq: Seq, prompt: Seq) -> SessionEvent {
     SessionEvent { body: EventBody::PromptTaken { prompt }, ..self::prompt(seq, "") }
 }
 
-/// A prompt the agent reads mid-turn is drawn where it took it, after what it did before then, and until then at the
-/// chat's end, after what it's still writing. The outline jumps to where it's drawn.
 #[test]
 fn a_prompt_is_drawn_at_the_end_until_the_agent_takes_it_and_then_where_it_took_it() {
     let mut log = SessionLog::new(Place::default());
@@ -116,8 +114,7 @@ fn a_prompt_is_drawn_at_the_end_until_the_agent_takes_it_and_then_where_it_took_
     assert_eq!(log.prompt_row(log.prompt_lines().next().unwrap()), 1, "the first too");
 }
 
-/// The hub says where each prompt was settled, so the outline can jump to one whose events aren't loaded, and the
-/// prompt's own row draws nothing once it's loaded.
+/// The prompt's own row draws nothing once it's loaded.
 #[test]
 fn a_prompt_the_hub_listed_as_settled_is_where_the_hub_says() {
     let mut log = SessionLog::new(Place::new(600));
@@ -134,7 +131,6 @@ fn a_prompt_the_hub_listed_as_settled_is_where_the_hub_says() {
     );
 }
 
-/// A compaction of the agent's own conversation at `seq` and `place`, or one that failed.
 fn compaction(seq: Seq, place: u64, compacted: bool) -> SessionEvent {
     let outcome = if compacted {
         let tokens = (Some(467_499), Some(15_694));

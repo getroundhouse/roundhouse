@@ -49,7 +49,6 @@ fn subagent(session: &str, call: &str, started_at_ms: i64, rev: u64) -> Subagent
     Subagent { session_id: session.into(), started_at_ms, rev: Rev::new(rev), ..protocol::fixtures::subagent(call) }
 }
 
-/// Two workspaces, each with a session, and a comment on the first's diff and two terminals open in it.
 fn listed() -> Records {
     Records {
         repos: vec![repo("r2", "zeta"), repo("r", "alpha")],
@@ -171,8 +170,6 @@ fn the_same_copy_listed_again_is_no_change_to_a_view() {
     assert!(!changes.sessions(&"w".into()) && !changes.workspace(&"w".into()) && !changes.comments(&"w".into()));
 }
 
-/// A session's subagents are listed in the order they started, each found by its call, and go as the feed removes
-/// them, as any record does.
 #[test]
 fn a_sessions_subagents_are_listed_as_they_started_and_found_by_their_call() {
     let mut held = HubRecords::default();
@@ -203,8 +200,6 @@ fn a_sessions_subagents_are_listed_as_they_started_and_found_by_their_call() {
     assert_eq!(ids(held.snapshot().subagents(&"s".into()), |s| s.call.as_str()), ["a"]);
 }
 
-/// Two accounts of one user, one of another and one whose username isn't known, a sign-in, and three apps of your own
-/// and one whose name isn't known, each named by the hub's observation of it, whatever its record says.
 #[test]
 fn what_a_hub_says_of_github_is_listed_in_the_order_views_show_it_and_found_by_its_id() {
     let account = |id: &str, number: u64| GithubAccount { user: github_user(number), ..github_account(id) };
@@ -257,7 +252,6 @@ fn what_a_hub_says_of_github_is_listed_in_the_order_views_show_it_and_found_by_i
     assert!(shown.github_app(GithubAppId::new(1)).is_none());
 }
 
-/// What a push from `r`'s workspaces would meet, as the hub's level sends it.
 fn reach_of(repo: &str, reach: Reach, rev: u64) -> Observation {
     Observation::RepositoryReach { repo: repo.into(), reach: Observed::Current { value: reach }, rev: Rev::new(rev) }
 }
@@ -279,8 +273,6 @@ fn a_workspace_says_what_a_push_from_it_meets_by_its_repositorys_reach() {
     assert_eq!(held.snapshot().in_workspace(&"w".into()).unwrap().github_reach(), Some(&Reach::NotOnGithub));
 }
 
-/// A project linked to its repository on GitHub is called what GitHub last called that repository, and one that isn't
-/// linked says why, as the hub's level sends each.
 #[test]
 fn a_project_is_called_what_github_calls_its_linked_repository_or_says_why_it_isnt_linked() {
     let link = RepoLink::Github { id: "R_project".into(), by: AddressForm::Https };
@@ -311,8 +303,6 @@ fn a_project_is_called_what_github_calls_its_linked_repository_or_says_why_it_is
     assert_eq!(before.unlinked(&"r".into()), None);
 }
 
-/// A workspace on a provider whose machines the hub's settings say Roundhouse leaves GitHub to says nothing of its
-/// repository's reach, since its pushes go as the machine sends them. One on any other provider says it.
 #[test]
 fn a_workspace_on_a_provider_left_to_its_machine_says_nothing_of_its_repositorys_reach() {
     let repository = GithubRepositoryName::named("example/project");
@@ -341,8 +331,6 @@ fn a_workspace_on_a_provider_left_to_its_machine_says_nothing_of_its_repositorys
     assert_eq!(shown.in_workspace(&"w2".into()).unwrap().github_reach(), Some(&refused));
 }
 
-/// A session's proposals come and go with its subagents, as a view follows and lets go of the session, and a change to
-/// one is told of apart from them.
 #[test]
 fn a_sessions_proposals_are_followed_with_its_subagents_and_their_changes_told_apart() {
     let mut held = HubRecords::default();

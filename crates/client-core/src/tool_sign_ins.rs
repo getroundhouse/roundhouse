@@ -1,32 +1,22 @@
-//! What signing in to a tool server comes to, in words for a person: where it's approved, why its server has no page to
-//! sign in on, and why it couldn't be started or finished.
-
 use protocol::client::ErrorCode;
 use protocol::client::tool_sign_ins::{NoToolSignIn, ToolSignInBegun, ToolSignInPage};
 
 use crate::ClientError;
 use crate::refusals::{couldnt, gone};
 
-/// What a start comes to, for a person.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Begun {
-    /// The page to open in their browser.
     Page(ToolSignInPage),
-    /// There's none, for this reason.
     NoPage(NoPage),
 }
 
-/// Why there's no page, which says what a client can offer in its place for a server that isn't added yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoPage {
-    /// The server has no sign-in, since anyone can use it.
     NoSignIn,
-    /// It can't be signed in to, as this says, for a person.
     CantSignIn(String),
 }
 
 impl NoPage {
-    /// Why, for a person.
     pub fn why(&self) -> &str {
         match self {
             NoPage::NoSignIn => "This server has no sign-in. Anyone who can reach it can use it.",
@@ -35,7 +25,6 @@ impl NoPage {
     }
 }
 
-/// What `begun` comes to.
 pub fn begun(begun: ToolSignInBegun) -> Begun {
     Begun::NoPage(match begun {
         ToolSignInBegun::Page { page } => return Begun::Page(page),
@@ -70,29 +59,23 @@ fn no_way(why: &NoToolSignIn) -> String {
     format!("Roundhouse can't sign in to this server. {said}")
 }
 
-/// What a sign-in says while the person has its page: to approve Roundhouse there, on `page`, the page's host, for the
-/// server at `server`, its host with its port if it has one, in the browser on this `machine`, such as `Mac`. A server
-/// can send the person to any service's page, so both are named, as `on auth.linear.app for mcp.example.com`, and the
-/// host once where the server is on the page's, whatever its port.
+/// `page` is a host, and `server` a host with any port. A server can send the person to any service's page, so both
+/// are named, as `on auth.linear.app for mcp.example.com`, unless they're the same host.
 pub fn approve_on(page: &str, server: &str, machine: &str) -> String {
     let on = if same_host(page, server) { page.to_string() } else { format!("{page} for {server}") };
     format!("Approve Roundhouse on {on}, in the browser on this {machine}. Roundhouse never sees your password.")
 }
 
-/// Whether `page`, a host, is the host of `server`, a host with or without its port, in any case, as hosts are.
 fn same_host(page: &str, server: &str) -> bool {
     let port = |port: &str| !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit());
     let named = server.rsplit_once(':').filter(|(_, after)| port(after)).map_or(server, |(named, _)| named);
     page.eq_ignore_ascii_case(named)
 }
 
-/// What to say when a sign-in couldn't be started, for `e`.
 pub fn couldnt_start(e: &ClientError) -> String {
-    // The server to sign in to again.
     if is_gone(e) { gone("MCP server") } else { couldnt("sign in", e) }
 }
 
-/// What to say when a sign-in couldn't be finished, for `e`. One the hub no longer has is started again.
 pub fn couldnt_finish(e: &ClientError) -> String {
     if is_gone(e) { format!("{} Start it again.", gone("sign-in")) } else { couldnt("sign in", e) }
 }

@@ -1,5 +1,3 @@
-//! What came back for a call, as every client reads it, from what its agent's adapter typed.
-
 use protocol::attachment::Attachment;
 use protocol::capability::calls::CallOutput;
 use protocol::capability::calls::output::{CommandOutput, Ended, McpContent};
@@ -7,19 +5,15 @@ use protocol::event::{ContentBlock, Denied, FileChange};
 
 use super::{Failure, ResultForm, typed};
 
-/// What came back for a call, read from the block it came in.
 #[derive(Clone, Debug)]
 pub struct Returned<'a> {
     pub is_error: bool,
-    /// The person wouldn't let the tool be used, which isn't a failure, so it's said apart.
     pub denied: Option<&'a Denied>,
-    /// What came back, as text, as [`typed::output`] reads it.
     pub text: String,
-    /// What came back, which a client draws by its kind.
     pub output: &'a CallOutput,
-    /// What it changed in a file, when it changed one and its agent said how.
+    /// `None` unless the call changed one file and its agent said how.
     pub change: Option<&'a FileChange>,
-    /// The images that came back: what the call is about, such as a read of one, then any beside it.
+    /// What the call is about, such as an image it read, comes first, then any beside it.
     pub images: Vec<&'a Attachment>,
     /// What came back is for the model alone, so `text` holds none of it.
     pub encrypted: bool,
@@ -27,7 +21,6 @@ pub struct Returned<'a> {
 }
 
 impl<'a> Returned<'a> {
-    /// What the result `block` says came back, or `None` for any other block.
     pub fn of(block: &'a ContentBlock) -> Option<Self> {
         let form = ResultForm::of(block)?;
         let ContentBlock::CallResult { output, is_error, denied, images, .. } = block else { return None };
@@ -43,25 +36,21 @@ impl<'a> Returned<'a> {
         })
     }
 
-    /// The form it was recorded in, which says how its text is read.
     pub fn form(&self) -> ResultForm {
         self.form
     }
 
-    /// What it says went wrong, if it failed. A call the person denied didn't fail: it never ran, and what came back
-    /// says what they said rather than what went wrong.
+    /// `None` for a call the person denied, which never ran, so what came back is what they said.
     pub fn failure(&self) -> Option<Failure<'_>> {
         (self.is_error && self.denied.is_none()).then(|| Failure::read(&self.text, self.form))
     }
 
-    /// Whether the call goes on in the background, as [`in_the_background`] says.
     pub fn in_the_background(&self) -> bool {
         in_the_background(self.output)
     }
 }
 
-/// Whether the call `output` came back for goes on in the background, as the task the hub lists, so what came back is
-/// only what it had by then: a command, beside what it printed before, or any other call, with nothing else.
+/// The call goes on as a task the hub lists, so what came back is only what it had by then.
 pub fn in_the_background(output: &CallOutput) -> bool {
     matches!(
         output,
@@ -69,7 +58,6 @@ pub fn in_the_background(output: &CallOutput) -> bool {
     )
 }
 
-/// The images that are what the call is about.
 fn images_of(output: &CallOutput) -> impl Iterator<Item = &Attachment> {
     let (image, content) = match output {
         CallOutput::Image { image, .. } => (Some(image), [].as_slice()),
@@ -95,7 +83,6 @@ fn images_of(output: &CallOutput) -> impl Iterator<Item = &Attachment> {
     image.into_iter().chain(sent)
 }
 
-/// What a typed result changed in a file, when it changed one and its agent said how.
 fn change_of(output: &CallOutput) -> Option<&FileChange> {
     let CallOutput::Changed { files } = output else { return None };
     let [file] = files.as_slice() else { return None };
@@ -128,7 +115,6 @@ mod tests {
         assert!(Returned::of(&call).is_none(), "not a result");
     }
 
-    /// A typed command says how it ended beside what it printed, so its failure says that rather than reading its words.
     #[test]
     fn a_typed_command_that_failed_says_how_it_ended() {
         let label = |exit_code, ended| {
@@ -149,8 +135,6 @@ mod tests {
         assert_eq!(label(None, Ended::Exited).0, "Error");
     }
 
-    /// A patch that failed says only that it did, rather than the files it would have changed, which aren't what went
-    /// wrong.
     #[test]
     fn a_typed_result_that_says_no_words_fails_with_no_message() {
         let file = FileOutcome { path: "a.rs".into(), change: None, moved_to: None, diagnostics: Vec::new() };
@@ -173,7 +157,6 @@ mod tests {
         assert_eq!(returned.denied.and_then(|denied| denied.said.as_deref()), Some("Not that"));
     }
 
-    /// An image that's what the call is about comes first, then those that came back beside it.
     #[test]
     fn a_typed_result_has_its_own_images_then_those_beside_it() {
         let content = vec![McpContent::Text { text: "two".into() }, McpContent::Image { image: image("sent") }];
@@ -195,7 +178,6 @@ mod tests {
         assert!(!encrypted(fixtures::typed_result("c", words("a"), false)));
     }
 
-    /// A change is one file's, as a call that changed one says how.
     #[test]
     fn a_typed_result_that_changed_one_file_says_how() {
         let file = |path: &str| FileOutcome {

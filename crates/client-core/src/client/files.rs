@@ -1,6 +1,3 @@
-//! The calls for files: adding what a prompt carries, reading the images the transcript draws and the videos it
-//! plays, and browsing a worktree's files.
-
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType};
 use protocol::client::{attachments, files};
 use protocol::model::{
@@ -10,7 +7,6 @@ use protocol::model::{
 use super::{Connection, Result};
 
 impl Connection {
-    /// Adding the same `id` again returns what the first one added.
     pub fn attachment_add(
         &self,
         session_id: &SessionId,
@@ -30,13 +26,11 @@ impl Connection {
         Ok(attachment)
     }
 
-    /// Whether this connection has added the file to the session, or read it back from it, so the hub has it, unless
-    /// it has let go of it since.
+    /// The hub may have let go of it since.
     pub(crate) fn has_given(&self, session_id: &SessionId, id: &AttachmentId) -> bool {
         self.inner.given.lock().contains(&(session_id.clone(), id.clone()))
     }
 
-    /// Takes back what [`Self::has_given`] says, for a file the hub turned out not to have.
     pub(crate) fn forget_given(&self, session_id: &SessionId, id: &AttachmentId) {
         self.inner.given.lock().remove(&(session_id.clone(), id.clone()));
     }
@@ -48,24 +42,20 @@ impl Connection {
         Ok(data.into_vec())
     }
 
-    /// See [`attachments::AttachmentRemove`].
     pub fn attachment_remove(&self, session_id: &SessionId, id: &AttachmentId) -> Result<()> {
         self.call(attachments::AttachmentRemove { session_id: session_id.clone(), id: id.clone() })?;
         self.forget_given(session_id, id);
         Ok(())
     }
 
-    /// See [`files::WorkspaceFiles`].
     pub fn workspace_files(&self, id: &WorkspaceId) -> Result<WorktreeFiles> {
         self.call(files::WorkspaceFiles { id: id.clone() })
     }
 
-    /// See [`files::WorkspaceFolderRead`].
     pub fn workspace_folder_read(&self, id: &WorkspaceId, path: &str) -> Result<WorktreeFiles> {
         self.call(files::WorkspaceFolderRead { id: id.clone(), path: path.to_string() })
     }
 
-    /// See [`attachments::AttachmentReadRange`].
     pub fn attachment_read_range(
         &self,
         session_id: &SessionId,
@@ -76,8 +66,7 @@ impl Connection {
         self.call(attachments::AttachmentReadRange { session_id: session_id.clone(), id: id.clone(), start, length })
     }
 
-    /// See [`files::WorkspaceFileReadRange`]. A hub whose worker is older than this refuses it, as `is_unsupported`
-    /// says.
+    /// A hub whose worker is older refuses it.
     pub fn workspace_file_read_range(
         &self,
         id: &WorkspaceId,
@@ -88,24 +77,20 @@ impl Connection {
         self.call(files::WorkspaceFileReadRange { id: id.clone(), path: path.to_string(), start, length })
     }
 
-    /// See [`files::WorkspaceFileRead`].
     pub fn workspace_file_read(&self, id: &WorkspaceId, path: &str) -> Result<FileContents> {
         self.call(files::WorkspaceFileRead { id: id.clone(), path: path.to_string() })
     }
 
-    /// What a file held in `commit`, such as the diff's base, to show what a change replaced.
     pub fn workspace_file_read_at(&self, id: &WorkspaceId, commit: &CommitId, path: &str) -> Result<FileContents> {
         self.call(files::WorkspaceFileReadAt { id: id.clone(), commit: commit.clone(), path: path.to_string() })
     }
 
-    /// Opens a file as it was in `commit`, to be read a page at a time with [`Self::workspace_file_pages`], for showing
-    /// one that can be too big for [`Self::workspace_file_read_at`] to send.
+    /// For a file that can be too big for [`Self::workspace_file_read_at`] to send.
     pub fn workspace_file_open_at(&self, id: &WorkspaceId, commit: &CommitId, path: &str) -> Result<FileOpened> {
         self.call(files::WorkspaceFileOpenAt { id: id.clone(), commit: commit.clone(), path: path.to_string() })
     }
 
-    /// Pages of a file opened with [`Self::workspace_file_open_at`], with as many lines a page as the open said, as
-    /// many as fit in a reply, so what's asked for and not sent is asked for again.
+    /// As many pages as fit in a reply, so what's asked for and not sent is asked for again.
     pub fn workspace_file_pages(
         &self,
         id: &WorkspaceId,

@@ -1,7 +1,3 @@
-//! The connection to the hub this phone paired with, which client-core's [`Link`] makes again whenever it goes, the
-//! records it keeps from it, with what the hub says of each workspace's pull request, and what has the hub keep what's
-//! typed and not sent.
-
 use std::sync::Arc;
 
 use client_core::link::{Connect, Link, Lost, Refused, Waits};
@@ -11,57 +7,41 @@ use client_ui::{NeedsUpdating, needs_updating};
 use gpui_kit::{Context, Task};
 use protocol::model::{Workspace, WorkspaceStatus};
 
-/// What the hub's list of clients calls the app.
 const CLIENT_NAME: &str = "roundhouse-ios";
 
-/// How the app reaches the hub it paired with. It's given to the app as it opens, so a test can have it connect to a
-/// hub of its own, such as the gallery's, which answers from fixed data on a socket.
+/// So a test can have the app connect to a hub of its own, such as the gallery's.
 pub(crate) type ConnectTo = Arc<dyn Fn(&RemoteHub) -> Result<Connection, ClientError> + Send + Sync>;
 
-/// As the app connects on a phone: over the network, to whichever of the hub's addresses answers first.
 pub(crate) fn over_the_network() -> ConnectTo {
     Arc::new(|hub| Connection::connect_remote(hub, CLIENT_NAME))
 }
 
-/// How the connection stands, as the phone says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum LinkState {
     Connecting,
-    /// Connected, and client-core has caught up on the hub's records.
     Ready,
-    /// The last try failed, with what went wrong. Another is on its way.
     Unreachable(String),
-    /// The hub is older than this app and shares no protocol version with it, with what to update. Another try is on
-    /// its way, in case it has been.
     HubOlder(String),
-    /// The last try failed in a way trying again can't fix, such as the hub having revoked the phone's token, with what
-    /// went wrong. The phone tries again only when it comes back to the front, so forgetting the hub and pairing again
-    /// is the way on.
+    /// Trying again can't fix it, such as a revoked token, so the phone tries again only once it's back in front.
     Refused(String),
 }
 
 pub(crate) struct HubLink {
     paired: RemoteHub,
     link: Link<PairedHub>,
-    /// The hub the link connects to, as every screen of it holds it: its records, and what's asked of it, kept over
-    /// every connection.
     hub: Hub,
     state: LinkState,
-    /// Shows a draft made elsewhere once one typed here has reached the hub, from the first connection on.
     drafts_from_elsewhere: Option<Task<()>>,
     _following: Task<()>,
 }
 
-/// Why the phone isn't connected, as it says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Failure {
-    /// The hub is older than this app, across a protocol break.
     HubOlder(String),
     Other(String),
 }
 
 impl Failure {
-    /// What `error` says of `hub`.
     fn of(hub: &RemoteHub, error: &ClientError) -> Failure {
         let Some(older) = error.older_side() else { return Failure::Other(error.to_string()) };
         let NeedsUpdating { heading, says } = needs_updating(&hub.hub_name, "iPhone", None, &older);
@@ -73,7 +53,6 @@ impl Failure {
     }
 }
 
-/// The hub as the phone paired with it, which the link connects to as the app was given.
 struct PairedHub {
     hub: RemoteHub,
     connect: ConnectTo,
@@ -92,13 +71,11 @@ impl Connect for PairedHub {
     }
 }
 
-/// Whether the phone lists `workspace`: ready ones only, since one still being made, being archived or archived has
-/// nothing to open here. The desktop's sidebar also lists one being archived, and notes one being made.
+/// Ready ones only, since one being made, being archived or archived has nothing to open here.
 pub(crate) fn listed(workspace: &Workspace) -> bool {
     workspace.status == WorkspaceStatus::Ready
 }
 
-/// What a screen that works on the hub needs of it, while there's a connection that's caught up.
 #[derive(Clone)]
 pub(crate) struct Ready {
     pub(crate) hub: Hub,
@@ -121,7 +98,6 @@ impl HubLink {
         HubLink { paired, link, hub, state: LinkState::Connecting, drafts_from_elsewhere: None, _following: following }
     }
 
-    /// The hub as the phone paired with it.
     pub(crate) fn paired(&self) -> &RemoteHub {
         &self.paired
     }
@@ -134,37 +110,30 @@ impl HubLink {
         &self.state
     }
 
-    /// Whether there's a connection to the hub that has caught up, which is when the phone asks the hub anything.
     pub(crate) fn is_ready(&self) -> bool {
         self.state == LinkState::Ready
     }
 
-    /// What client-core holds of the hub's records, once it has followed them at all.
     pub(crate) fn snapshot(&self) -> Option<Snapshot> {
         self.hub.records().map(|feed| feed.snapshot())
     }
 
-    /// The hub and its records, while there's a connection that's caught up.
     pub(crate) fn ready(&self) -> Option<Ready> {
         let feed = self.hub.records().filter(|_| self.is_ready())?;
         Some(Ready { hub: self.hub.clone(), feed })
     }
 
-    /// Connects again now, such as when the app comes back to the front, since a phone that slept may hold a
-    /// connection that looks open but has gone.
+    /// A phone that slept may hold a connection that looks open but has gone.
     pub(crate) fn connect_now(&mut self, _: &mut Context<Self>) {
         self.link.connect_now();
     }
 
-    /// Has the hub keep at once what's typed and not kept yet, rather than once typing pauses, for an app iOS may end
-    /// without a word, such as one sent to the background.
+    /// At once, rather than once typing pauses, since iOS may end an app in the background without a word.
     pub(crate) fn keep_drafts_now(&self) {
         // How it went isn't waited for: the app goes on as it was either way.
         drop(self.hub.drafts().flushed());
     }
 
-    /// Draws how the link stands, and what it has of the hub. Drafts made elsewhere are shown from the first
-    /// connection on, as the desktop app shows them.
     fn link_changed(&mut self, cx: &mut Context<Self>) {
         if self.link.take_connected().is_some() && self.drafts_from_elsewhere.is_none() {
             self.drafts_from_elsewhere = Some(show_drafts_from_elsewhere(&self.hub.drafts(), cx));
@@ -186,8 +155,7 @@ impl HubLink {
     }
 }
 
-/// Shows the records again whenever no draft has anything of this client's on its way, so a draft made elsewhere,
-/// which waited behind one typed here, is shown, as `client_core::Drafts::from_elsewhere` says.
+/// Draws again once no draft of this client's is on its way, so one made elsewhere, which waited behind it, shows.
 fn show_drafts_from_elsewhere(drafts: &Drafts, cx: &mut Context<HubLink>) -> Task<()> {
     let caught_up = drafts.caught_up().clone();
     cx.spawn(async move |this, cx| {
@@ -199,7 +167,6 @@ fn show_drafts_from_elsewhere(drafts: &Drafts, cx: &mut Context<HubLink>) -> Tas
     })
 }
 
-/// The waits each link made takes before trying again: every client's, unless a test has given others.
 struct RetryWaits(Waits);
 
 impl gpui_kit::Global for RetryWaits {}
@@ -210,8 +177,8 @@ impl Default for RetryWaits {
     }
 }
 
-/// Has each link made from now on wait as `waits` says before trying again. The waits are by the system's clock rather
-/// than a GPUI timer, since client-core makes them, so a test can't move them, and would otherwise sit through them.
+/// For links made from now on. Client-core waits by the system's clock, which a test can't move as it can GPUI's
+/// timers.
 #[cfg(any(test, feature = "testing"))]
 pub fn the_retry_waits_are(waits: Waits, cx: &mut gpui_kit::App) {
     cx.set_global(RetryWaits(waits));

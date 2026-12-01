@@ -11,7 +11,6 @@ fn subagent(session: &str, call: &str, started_at_ms: i64, rev: u64) -> Subagent
     Subagent { session_id: session.into(), started_at_ms, rev: Rev::new(rev), ..protocol::fixtures::subagent(call) }
 }
 
-/// The calls that started a session's subagents, as a view would read them.
 fn calls(subagents: &Subagents, session: &str) -> Vec<String> {
     let shown = Snapshot::new(
         Arc::default(),
@@ -24,7 +23,6 @@ fn calls(subagents: &Subagents, session: &str) -> Vec<String> {
     shown.subagents(&session.into()).iter().map(|subagent| subagent.call.to_string()).collect()
 }
 
-/// The subagent `call` started, as a view would read it.
 fn shown(subagents: &Subagents, session: &str, call: &str) -> Option<Subagent> {
     let shown = Snapshot::new(
         Arc::default(),
@@ -66,9 +64,6 @@ fn a_list_and_the_feed_keep_whichever_copy_is_newer_whatever_order_they_come_in(
     assert_eq!(calls(&subagents, "s"), ["b", "a"], "in the order they started");
 }
 
-/// A session's list says which of its subagents there are, so one held that it lacks is gone, unless the copy held is
-/// newer than the list, and a copy no newer than it is already said, as for any level's list. A removal drops an older
-/// copy, as for any record.
 #[test]
 fn a_sessions_list_and_removals_keep_the_rule_every_level_keeps() {
     let mut subagents = Subagents::default();
@@ -85,8 +80,6 @@ fn a_sessions_list_and_removals_keep_the_rule_every_level_keeps() {
     assert_eq!(calls(&subagents, "s"), ["b"]);
 }
 
-/// A session is followed once for each subscription that follows it, so its subagents are kept until the last lets go,
-/// and nothing is kept of it after.
 #[test]
 fn a_session_is_let_go_of_once_nothing_follows_it() {
     let mut subagents = Subagents::default();
@@ -104,8 +97,7 @@ fn a_session_is_let_go_of_once_nothing_follows_it() {
     assert!(!subagents.apply_list(&"s".into(), vec![subagent("s", "a", 1, 7)], Rev::new(7)), "nor its list");
 }
 
-/// A subagent is found by its ID, or else by the call that started it, as a tab opened before its record came names it,
-/// and by its ID first, since that's what a subagent's events name.
+/// By its ID first, since that's what a subagent's events name.
 #[test]
 fn a_subagent_is_named_by_its_id_or_else_by_its_call() {
     let named = |id: &str, call: &str| Arc::new(Subagent { id: id.into(), ..subagent("s", call, 1, 1) });
@@ -122,7 +114,6 @@ fn proposal(session: &str, id: &str, created_at_ms: i64, rev: u64) -> Proposal {
     Proposal { session_id: session.into(), created_at_ms, rev: Rev::new(rev), ..protocol::fixtures::proposal(id) }
 }
 
-/// Proposals are kept as subagents are, and read in the order they were made.
 #[test]
 fn a_sessions_proposals_are_kept_as_its_subagents_are_in_the_order_they_were_made() {
     let mut proposals = BySession::<Proposal>::default();
@@ -148,7 +139,6 @@ fn a_sessions_proposals_are_kept_as_its_subagents_are_in_the_order_they_were_mad
     assert_eq!(shown.proposal(&"s".into(), &"p".into()).map(|p| Proposal::clone(p)), Some(retitled));
 }
 
-/// How a session's replies were heard is kept as its proposals are, and found by reply.
 #[test]
 fn how_a_sessions_replies_were_heard_is_kept_as_its_proposals_are_and_found_by_reply() {
     let heard = |session: &str, message: &str, ending, rev| ReplyHeard {

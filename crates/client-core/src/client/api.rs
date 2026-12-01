@@ -1,5 +1,3 @@
-//! One typed call for each hub request.
-
 use protocol::capability::approvals::Decision;
 use protocol::capability::setup::ServerName;
 use protocol::client::{
@@ -29,16 +27,14 @@ impl Connection {
         }
     }
 
-    /// Asks the hub to stop if that cuts nothing off, which it decides. A busy one refuses with `Conflict`.
+    /// A hub that stopping would cut something off refuses with `Conflict`.
     pub fn hub_shutdown_if_idle(&self) -> Result<()> {
         match self.call(admin::HubShutdownIfIdle) {
-            // The hub did what was asked before its reply got out.
             Err(e) if hub_is_missing(&e) => Ok(()),
             other => other,
         }
     }
 
-    /// Changes the hub's own settings, and returns them as they are now.
     pub fn hub_configure(&self, change: HubSettingsChange) -> Result<HubSettings> {
         self.call(admin::HubConfigure { settings: change })
     }
@@ -51,7 +47,6 @@ impl Connection {
         Ok(self.call(records::RepoList)?.repos)
     }
 
-    /// Sending the same `client_request_id` again returns the workspace the first request made.
     pub fn workspace_create(
         &self,
         repo_id: &RepoId,
@@ -74,12 +69,11 @@ impl Connection {
         self.call(workspaces::WorkspaceRestore { id: id.clone() })
     }
 
-    /// See [`workspaces::WorkspaceRename`].
     pub fn workspace_rename(&self, id: &WorkspaceId, title: &str) -> Result<Workspace> {
         self.call(workspaces::WorkspaceRename { id: id.clone(), title: title.to_string() })
     }
 
-    /// See [`workspaces::WorkspaceRegenerateTitle`]. It waits on a model, usually for a second or two.
+    /// Waits on a model, usually for a second or two.
     pub fn workspace_regenerate_title(&self, id: &WorkspaceId) -> Result<Workspace> {
         self.call(workspaces::WorkspaceRegenerateTitle { id: id.clone() })
     }
@@ -92,11 +86,9 @@ impl Connection {
         self.call(workspaces::WorkspaceDiff { id: id.clone() })
     }
 
-    /// See [`workspaces::WorkspaceFileDiff`]: the page of the diff of the entry `at` names, as a summary names it, from
-    /// the patch's line `first_line`, which is 0 or the `next_line` of the page before. `from` is where a rename moved
-    /// it from. Nothing of it is kept. A hub whose worker is older than this refuses it, as `is_unsupported` says, and
-    /// a worker from before `untracked` answers with the tracked entry at the path. `docs/principles/observations.md`
-    /// plans the Changes tab's reads of it.
+    /// The page from the patch's line `first_line`, which is 0 or the `next_line` of the page before. `from` is where a
+    /// rename moved it from. A hub whose worker is older refuses it, and a worker from before `untracked` answers with
+    /// the tracked entry at the path.
     pub fn workspace_file_diff(
         &self,
         id: &WorkspaceId,
@@ -121,12 +113,11 @@ impl Connection {
         Ok(self.call(workspaces::WorkspacePullRequest { id: id.clone() })?.pull_request)
     }
 
-    /// See [`references::ReferencesRead`]. It waits on GitHub for those the hub hasn't read lately.
+    /// Waits on GitHub for those the hub hasn't read lately.
     pub fn references_read(&self, workspace: &WorkspaceId, asks: Vec<ReferenceAsk>) -> Result<Vec<ReferenceRead>> {
         Ok(self.call(references::ReferencesRead { workspace: workspace.clone(), references: asks })?.references)
     }
 
-    /// Sending the same `client_request_id` again returns the comment the first request made.
     pub fn comment_add(
         &self,
         workspace_id: &WorkspaceId,
@@ -171,7 +162,6 @@ impl Connection {
         self.call(sessions::SessionGet { id: id.clone() })
     }
 
-    /// Which of the session's events hold `query`, as [`protocol::find::Needle::is_in_event`] says.
     pub fn session_find(&self, id: &SessionId, subagent: Option<&SubagentId>, query: &str) -> Result<Found> {
         self.call(log::SessionFind { id: id.clone(), subagent: subagent.cloned(), query: query.to_string() })
     }
@@ -189,8 +179,7 @@ impl Connection {
         Ok((events, last_seq))
     }
 
-    /// The request waiting in `session` under `approval`, as its record says, read from the log, or `None` where none
-    /// waits under it, as for one decided already.
+    /// `None` where nothing waits under `approval`, as for one decided already.
     pub fn waiting_request(&self, session: &Session, approval: &ApprovalId) -> Result<Option<SessionEvent>> {
         let Some(waiting) = session.open_approvals.iter().find(|waiting| waiting.approval_id == *approval) else {
             return Ok(None);
@@ -199,21 +188,16 @@ impl Connection {
         Ok(events.into_iter().find(|event| event.seq == waiting.seq))
     }
 
-    /// Answers the revision `revision` of the proposal `id`, choosing `chosen`, one option for each decision, with
-    /// `note`, and the hub tells its agent. Sending the same `client_request_id` again answers with the proposal as it
-    /// was answered.
+    /// Sending the same `client_request_id` again answers with the proposal as it was answered.
     pub fn proposal_answer(&self, answer: proposals::ProposalAnswer) -> Result<Proposal> {
         self.call(answer)
     }
 
-    /// Asks for another round of the revision `revision` of the proposal `id`, with `note`, which says what the next
-    /// revision should change, and the hub tells its agent. Sending the same `client_request_id` again answers with the
-    /// proposal as it was answered.
+    /// Sending the same `client_request_id` again answers with the proposal as it was answered.
     pub fn proposal_another_round(&self, round: proposals::ProposalAnotherRound) -> Result<Proposal> {
         self.call(round)
     }
 
-    /// See [`agent::SessionDecide`].
     pub fn session_decide(&self, id: &SessionId, approval_id: &ApprovalId, decision: Decision) -> Result<()> {
         self.call(agent::SessionDecide { id: id.clone(), approval_id: approval_id.clone(), decision })
     }
@@ -222,7 +206,6 @@ impl Connection {
         self.call(sessions::SessionClose { id: id.clone() })
     }
 
-    /// See [`waits::SessionCallOffWait`].
     pub fn session_call_off_wait(&self, id: &SessionId, wait: &WaitId) -> Result<Session> {
         self.call(waits::SessionCallOffWait { id: id.clone(), wait: wait.clone() })
     }
@@ -231,37 +214,30 @@ impl Connection {
         self.call(sessions::SessionReopen { id: id.clone() })
     }
 
-    /// See [`conversation::SessionConversationStart`].
     pub fn session_conversation_start(&self, id: &SessionId) -> Result<Session> {
         self.call(conversation::SessionConversationStart { id: id.clone() })
     }
 
-    /// See [`conversation::SessionConversationEnd`].
     pub fn session_conversation_end(&self, id: &SessionId) -> Result<Session> {
         self.call(conversation::SessionConversationEnd { id: id.clone() })
     }
 
-    /// See [`conversation::SessionReplyHeard`].
     pub fn session_reply_heard(&self, id: &SessionId, message: MessageId, ending: Ending) -> Result<()> {
         self.call(conversation::SessionReplyHeard { id: id.clone(), message, ending })
     }
 
-    /// See [`conversation::SessionSpeaking`].
     pub fn session_speaking(&self, id: &SessionId, through: SpokenThrough) -> Result<()> {
         self.call(conversation::SessionSpeaking { id: id.clone(), through })
     }
 
-    /// See [`sessions::SessionMarkRead`].
     pub fn session_mark_read(&self, id: &SessionId, through_seq: Seq) -> Result<Session> {
         self.call(sessions::SessionMarkRead { id: id.clone(), through_seq })
     }
 
-    /// See [`sessions::SessionMarkUnread`].
     pub fn session_mark_unread(&self, id: &SessionId) -> Result<Session> {
         self.call(sessions::SessionMarkUnread { id: id.clone() })
     }
 
-    /// See [`sessions::SessionRename`].
     pub fn session_rename(&self, id: &SessionId, title: &str) -> Result<Session> {
         self.call(sessions::SessionRename { id: id.clone(), title: title.to_string() })
     }
@@ -270,12 +246,11 @@ impl Connection {
         self.call(agent::SessionCancel { id: id.clone() })
     }
 
-    /// Asks the agent to compact its conversation, keeping what `keeping` says. Refused while it's on a turn.
+    /// Refused while the agent is on a turn.
     pub fn session_compact(&self, id: &SessionId, keeping: Option<&str>) -> Result<()> {
         self.call(agent::SessionCompact { id: id.clone(), keeping: keeping.map(str::to_string) })
     }
 
-    /// See [`agent::SessionReloadToolServer`].
     pub fn session_reload_tool_server(&self, id: &SessionId, server: &ServerName) -> Result<()> {
         self.call(agent::SessionReloadToolServer { id: id.clone(), server: server.clone() })
     }
@@ -297,7 +272,6 @@ pub fn new_attachment_id() -> AttachmentId {
     AttachmentId::from(uuid::Uuid::new_v4().to_string())
 }
 
-/// An ID for a terminal about to be opened, new to every hub.
 pub fn new_terminal_id() -> TerminalId {
     TerminalId::from(uuid::Uuid::new_v4().to_string())
 }

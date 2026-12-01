@@ -1,7 +1,3 @@
-//! Settings: what belongs to the phone rather than the hub, as `docs/spec/mobile.md` says. Its Voice section has
-//! Dictation, with Ask first, On and Off, and the language it hears, then how its model stands, in the words every app
-//! says it in. Choosing On on mobile data, before the model is here, asks whether to download it now.
-
 use client_core::this_device::Choice;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -14,11 +10,9 @@ use look::{ButtonKind, Lined as _, RowSize, Shaped as _, Space, Type, Typeset as
 use super::MobileApp;
 use crate::{chrome, dictating, settings};
 
-/// The buttons that open the choices, for tests to find them by.
 pub const DICTATION: &str = "settings-dictation";
 pub const LANGUAGE: &str = "settings-dictation-language";
 
-/// What the footnote under Voice says, which is why the model is downloaded at all.
 const HEARS_YOU_HERE: &str =
     "Dictation hears you on this iPhone, with a model that runs on it, so nothing you say leaves it.";
 
@@ -40,8 +34,7 @@ impl MobileApp {
         v_flex().size_full().child(header).child(body).into_any_element()
     }
 
-    /// Asks whether to download dictation's model on mobile data now, or wait for Wi-Fi, which leaving it unanswered
-    /// does, over whatever screen is in front, since the composer's sheet asks it as Settings does.
+    /// Over whatever screen is in front, since the composer's sheet asks it as Settings does.
     pub(super) fn download_sheet(window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !dictating::asking(cx) {
             return None;
@@ -57,8 +50,6 @@ impl MobileApp {
     }
 }
 
-/// Voice: Dictation and its language, how its model stands, and why it's here at all. Only once the app holds
-/// dictation, which it does once it starts.
 fn voice(cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
     if !dictating::is_held(cx) {
         return Vec::new();
@@ -95,7 +86,6 @@ fn voice(cx: &mut Context<MobileApp>) -> Vec<AnyElement> {
         .collect()
 }
 
-/// A row of Voice: what it sets, and what's chosen, which opens a menu of the choices.
 fn row(
     name: &'static str,
     id: &'static str,

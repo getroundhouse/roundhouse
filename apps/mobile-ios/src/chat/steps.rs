@@ -1,12 +1,9 @@
-//! The agent's current steps strip directly above the phone's composer.
-
 use client_core::records::Snapshot;
 use gpui_kit::{AnyElement, Context};
 
 use super::view::ChatView;
 
 impl ChatView {
-    /// Updates the shown chat's cached step list and toggle state from `records`, notifying the view if it changed.
     pub(super) fn sync_steps(&mut self, records: &Snapshot, cx: &mut Context<Self>) {
         let Some(shown) = &mut self.shown else { return };
         let todos = records.todos(&shown.session).filter(|list| !list.items.is_empty());
@@ -20,7 +17,6 @@ impl ChatView {
         }
     }
 
-    /// The full-width steps strip docked above the composer, or `None` when the chat has no steps.
     pub(super) fn steps_tray(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let shown = self.shown.as_ref()?;
         let todos = shown.todos.as_ref()?;

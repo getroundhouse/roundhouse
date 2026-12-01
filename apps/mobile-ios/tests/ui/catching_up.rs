@@ -1,5 +1,4 @@
-//! What the phone does while a new connection to its hub catches up on the hub's records. It opens on a fake hub that
-//! holds back its list of records on a new connection until the test lets it go, so the window is held open.
+//! Each test's fake hub holds back its records on a new connection until the test lets them go.
 
 #![cfg(test)]
 
@@ -11,8 +10,6 @@ use protocol::model::SessionStatus;
 
 use crate::support::{Phone, TIMEOUT};
 
-/// A prompt sent while a new connection catches up isn't sent, as with no connection: it comes back to the composer,
-/// and the chat says why. Once the connection has caught up, the phone is connected again.
 #[gpui_kit::test]
 fn a_prompt_sent_while_a_new_connection_catches_up_comes_back_to_the_composer(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -36,8 +33,7 @@ fn a_prompt_sent_while_a_new_connection_catches_up_comes_back_to_the_composer(cx
     phone.wait("the phone to be connected again", |phone| phone.is_connected());
 }
 
-/// A workspace whose chat couldn't be found or started, such as on a hub that refused, is asked for its chat again once
-/// a new connection has caught up, and not while it catches up.
+/// It isn't asked for while the connection is still catching up.
 #[gpui_kit::test]
 fn a_chat_that_couldn_t_be_found_is_asked_for_again_once_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
     let mut world = World::default();

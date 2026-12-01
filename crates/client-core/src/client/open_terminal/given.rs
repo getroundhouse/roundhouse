@@ -1,40 +1,27 @@
-//! What views give a terminal's window, held until the thread it's followed on looks, which can be a while: that thread
-//! waits on the hub, as for the reply to a watch, or to write while the hub reads nothing.
-
 use protocol::terminal::{KeyPress, TerminalSize};
 
 use super::window::{Pointer, Replied, SelectBy};
 use crate::drawn::Rgb;
 
-/// What a view gives the window, which only the thread it's followed on reaches, and the replies that thread waits for
-/// elsewhere.
 pub(super) enum Given {
     Key(KeyPress),
     Paste(String),
     Text(String),
-    /// Turns the wheel by this many lines, up for fewer than none.
     Wheel(isize),
-    /// The view has room for this size.
     Fit(TerminalSize),
     Colors(Rgb, Rgb),
-    /// The pointer's button went down, to select by what the click of a run it was selects by.
     Press(Pointer, SelectBy),
-    /// The pointer moved with the button down, since a press on the grid.
     Drag(Pointer),
     Release,
     SelectAll,
-    /// What's selected, as text, for the view to copy. Nothing is sent while nothing is.
     SelectedText(flume::Sender<String>),
     Replied(Replied),
 }
 
-/// What views gave the window since its thread last looked, and the replies to what it asked, oldest first.
-///
-/// A run of drags, of sizes or of colours is held as its newest, since the window takes each in place of the one before.
-/// So a pointer dragged while the thread waits on a hub that doesn't answer holds one drag, not one for each move.
-/// Everything else is held, in order, and what's given on either side of it stays on its side, since a key pressed
-/// after a new size has to reach a program that has it. A turn of the wheel is held too, since a full-screen program
-/// reads each line of it as an arrow key, and the worker sends at most a screen's worth for one turn.
+/// A run of drags, sizes or colours is held as its newest, since the window takes each in place of the one before.
+/// Everything else is held in order, and what's given on either side of it stays on its side, since a key pressed
+/// after a new size has to reach a program that has it. Turns of the wheel aren't merged either, since a full-screen
+/// program reads each line of one as an arrow key.
 #[derive(Default)]
 pub(super) struct Queue(Vec<Given>);
 
@@ -49,15 +36,13 @@ impl Queue {
         }
     }
 
-    /// Everything held, oldest first, leaving nothing.
     pub(super) fn take(&mut self) -> Vec<Given> {
         std::mem::take(&mut self.0)
     }
 }
 
 impl Given {
-    /// Takes in `newer`, given just after this, where the two do as one what they'd do one after the other, or gives it
-    /// back.
+    /// Takes in `newer` where the two do as one what they'd do one after the other, or gives it back.
     fn take_in(&mut self, newer: Given) -> Result<(), Given> {
         match (self, newer) {
             (Given::Drag(at), Given::Drag(newer)) => *at = newer,
@@ -94,7 +79,6 @@ mod tests {
 
     use super::*;
 
-    /// What a view gives, in a form a test can compare, of the kinds these tests give.
     #[derive(Clone, Debug, PartialEq)]
     enum Gave {
         Key(char),
@@ -139,7 +123,6 @@ mod tests {
             }
         }
 
-        /// Whether only the newest of a run of these matters.
         fn newest_only(&self) -> bool {
             matches!(self, Gave::Fit(_) | Gave::Colors(_) | Gave::Drag(_))
         }
@@ -157,7 +140,6 @@ mod tests {
         ]
     }
 
-    /// What's held once each of `gave` is given, in turn.
     fn held(gave: &[Gave]) -> Vec<Gave> {
         let mut queue = Queue::default();
         for gave in gave {
@@ -185,9 +167,8 @@ mod tests {
     proptest! {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-        /// Every key, paste, turn of the wheel and release is held, in order. Between two of them, the newest size,
-        /// colours and drag given there are held there, and no two sizes, colours or drags are held one after the
-        /// other.
+        /// Every key, paste, turn of the wheel and release is held, in order, with the newest size, colours and
+        /// drag given between two of them.
         #[test]
         fn a_run_of_what_only_its_newest_matters_for_is_held_as_one(gave in vec(gave(), 0..40)) {
             let held = held(&gave);

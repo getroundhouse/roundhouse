@@ -1,8 +1,3 @@
-//! What a fake hub says to what it's asked of GitHub that isn't a change it refuses: who `gh` on its machine is,
-//! connecting that login, looking for an app's installations, writing an app's manifest, and what GitHub says of an
-//! issue or a pull request, of every workspace's own pull request, and which repositories its accounts can see, from
-//! what its world's [`GithubSays`] holds.
-
 use std::collections::HashMap;
 
 use protocol::client::github_apps::{GithubAppManifest, GithubAppManifestWrite};
@@ -17,7 +12,6 @@ use super::revisions::MADE;
 use super::serve::{Answer, Outcome, read_only};
 use super::world::World;
 
-/// Who `gh` on the hub's machine is, as the world says, or that the hub couldn't say.
 pub(super) fn gh_login(world: &World) -> Answer {
     match &world.hub_gh_login {
         Some(login) => Ok(Outcome::reply(ClientResponse::GhLogin(login.clone()))),
@@ -25,7 +19,6 @@ pub(super) fn gh_login(world: &World) -> Answer {
     }
 }
 
-/// Who `gh` and the SSH key on the hub's machine are, as the world says, or that the hub couldn't say.
 pub(super) fn machine_logins(world: &World) -> Answer {
     match &world.machine_logins {
         Some(logins) => Ok(Outcome::reply(ClientResponse::MachineLogins(logins.clone()))),
@@ -33,53 +26,40 @@ pub(super) fn machine_logins(world: &World) -> Answer {
     }
 }
 
-/// Connecting `gh`'s login, which the world refuses as it says, or as a change.
 pub(super) fn connect_gh(world: &World) -> Answer {
     Err(world.gh_connect_refused.clone().unwrap_or_else(|| read_only("connect")))
 }
 
-/// Looking for where an app is installed, which the world refuses as it says, or as a change.
 pub(super) fn look_for_installations(world: &World) -> Answer {
     Err(world.app_look_refused.clone().unwrap_or_else(|| read_only("look")))
 }
 
-/// An app's manifest, as a hub writes it, which changes nothing the hub holds, though with only what the app reads of
-/// it, its name and where GitHub sends the person back, since nothing here posts it to GitHub.
+/// Only what the app reads of it, since nothing here posts it to GitHub.
 pub(super) fn manifest(GithubAppManifestWrite { name, redirect_url }: GithubAppManifestWrite) -> ClientResponse {
     let manifest = serde_json::json!({"name": name, "redirect_url": redirect_url, "public": false});
     ClientResponse::GithubAppManifest(GithubAppManifest { manifest })
 }
 
-/// What GitHub says of `ask`, as the world has it, which is missing where the world has none.
 pub(super) fn reference(world: &World, ask: &ReferenceAsk) -> ReferenceRead {
     let found = world.github_says.references.iter().find(|reference| reference.asked().as_ref() == Some(ask));
     found.map_or(ReferenceRead::Missing, |reference| ReferenceRead::Found { reference: Box::new(reference.clone()) })
 }
 
-/// What GitHub says of a fake hub's world, as the hub would have read it.
 #[derive(Default)]
 pub struct GithubSays {
-    /// Each workspace's own pull request, as the hub would have read it.
     pub pull_requests: HashMap<WorkspaceId, OwnPullRequest>,
-    /// The workspaces whose repository GitHub showed the default none of, as the hub last read it.
     pub unseen: HashMap<WorkspaceId, RepositoryUnseen>,
-    /// The issues and pull requests on GitHub that chats link to, as the hub would have looked them up.
     pub references: Vec<Reference>,
-    /// What the hub says as it's asked which repositories its GitHub accounts can see, to add a project from.
     pub repositories: RepositoriesSaid,
-    /// Why the hub refuses to add a project by its link, as one would that GitHub had none of. Without it, the hub
-    /// refuses as it does any change, since it holds only what it was made with.
+    /// `None` refuses it as read-only, as every change is.
     pub adding_refused: Option<ApiError>,
 }
 
-/// What a fake hub says as it's asked which repositories its GitHub accounts can see.
 #[derive(Clone, Debug)]
 pub enum RepositoriesSaid {
-    /// These, all on one page, searched by owner and name, whatever the case, as a hub searches them.
     Listed(Vec<GithubRepositorySeen>),
-    /// Nothing, as while a hub is still reading GitHub.
+    /// Left unanswered, as while a hub is still reading GitHub.
     Reading,
-    /// That GitHub couldn't be read, in these words, as a hub refuses when GitHub fails for every account.
     Failed(&'static str),
 }
 
@@ -89,12 +69,10 @@ impl Default for RepositoriesSaid {
     }
 }
 
-/// Adding a project by its link, which the world refuses as it says, or as a change.
 pub(super) fn add_linked(world: &World) -> Answer {
     Err(world.github_says.adding_refused.clone().unwrap_or_else(|| read_only("add a project")))
 }
 
-/// The repositories the world's GitHub accounts can see that `asked` searches for, as its [`RepositoriesSaid`] has it.
 pub(super) fn repositories_seen(world: &World, asked: &GithubRepositoryList) -> Answer {
     let listed = match &world.github_says.repositories {
         RepositoriesSaid::Listed(listed) => listed,
@@ -107,8 +85,7 @@ pub(super) fn repositories_seen(world: &World, asked: &GithubRepositoryList) -> 
     Ok(Outcome::reply(ClientResponse::GithubRepositories(GithubRepositories { repositories, after: None })))
 }
 
-/// How every workspace's own pull request stands, as the hub's level sends it as observations. One whose repository
-/// GitHub showed none of, and that has no pull request known from before, has none, as not looked for.
+/// One whose repository GitHub showed none of, with no pull request known from before, has none, as not looked for.
 pub(super) fn own_observed(world: &World) -> Vec<Observation> {
     let stands = |id: WorkspaceId| {
         let own = world.github_says.pull_requests.get(&id);
@@ -121,8 +98,6 @@ pub(super) fn own_observed(world: &World) -> Vec<Observation> {
     world.workspaces_listed(true).into_iter().filter_map(|workspace| stands(workspace.id)).collect()
 }
 
-/// What a workspace's level sends as observations of its pull request: its checks, history and stack, and whether
-/// GitHub showed its repository.
 pub(super) fn workspace_observed(world: &World, id: &WorkspaceId) -> Vec<Observation> {
     let own = world.github_says.pull_requests.get(id);
     let unseen = world.github_says.unseen.get(id).cloned();
@@ -139,7 +114,6 @@ pub(super) fn workspace_observed(world: &World, id: &WorkspaceId) -> Vec<Observa
     detail.into_iter().chain(unseen).collect()
 }
 
-/// What a chip's level sends as the observation of `ask`, which is missing where the world has none.
 pub(super) fn reference_observed(world: &World, ask: &ReferenceAsk) -> Vec<Observation> {
     let found = world.github_says.references.iter().find(|reference| reference.asked().as_ref() == Some(ask));
     let said = ReferenceSaid::of(found);
@@ -148,7 +122,6 @@ pub(super) fn reference_observed(world: &World, ask: &ReferenceAsk) -> Vec<Obser
         .collect()
 }
 
-/// `value`, as kept up to date, as what a client follows is.
 fn current<T>(value: T) -> Observed<T> {
     Observed::Current { value }
 }

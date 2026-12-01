@@ -1,5 +1,4 @@
-//! The calls that sign in to a tool server: starting a sign-in, finishing it and cancelling it. What a start
-//! comes to with no page, and what a refusal means, are worded by [`crate::tool_sign_ins`].
+//! What a start comes to with no page, and what a refusal means, are worded by [`crate::tool_sign_ins`].
 
 use protocol::client::tool_sign_ins::{
     ToolSignInBegun, ToolSignInCancel, ToolSignInFinish, ToolSignInReturned, ToolSignInStart, ToolSignInTo,
@@ -9,20 +8,17 @@ use protocol::model::{ToolServer, ToolSignInId};
 use super::{Connection, Result};
 
 impl Connection {
-    /// Starts the sign-in `id`, a new one from [`new_tool_sign_in_id`], `to` a tool server, with the person sent back to
-    /// `redirect`, where the client listens, and answers with the page to open, or with why there's none. It can take as
-    /// long as 30 seconds. See [`ToolSignInStart`].
+    /// `id` is a new one from [`new_tool_sign_in_id`], and the person is sent back to `redirect`, where the client
+    /// listens. It can take as long as 30 seconds.
     pub fn tool_sign_in_start(&self, id: &ToolSignInId, to: ToolSignInTo, redirect: String) -> Result<ToolSignInBegun> {
         self.call(ToolSignInStart { id: id.clone(), to, redirect })
     }
 
-    /// Finishes the sign-in `id` with what the person was sent back with, the whole query, and answers with the server's
-    /// record. See [`ToolSignInFinish`].
+    /// `returned` is the whole query the person was sent back with.
     pub fn tool_sign_in_finish(&self, id: &ToolSignInId, returned: ToolSignInReturned) -> Result<ToolServer> {
         self.call(ToolSignInFinish { id: id.clone(), returned })
     }
 
-    /// Has the hub forget the sign-in `id`, if it isn't finished. See [`ToolSignInCancel`].
     pub fn tool_sign_in_cancel(&self, id: &ToolSignInId) -> Result<()> {
         self.call(ToolSignInCancel { id: id.clone() })
     }

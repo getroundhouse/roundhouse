@@ -128,7 +128,6 @@ mod tests {
         let waiting: ClientFrame = frame::decode(&line).unwrap();
         assert!(matches!(waiting.request, ClientRequest::PairingWait(_)));
 
-        // Leaving `PairingWait` unanswered, dropping `wait` disconnects its dedicated socket immediately.
         let paired_rx = wait.recv().clone();
         drop(wait);
 

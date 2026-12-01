@@ -1,7 +1,3 @@
-//! A chat: talking in it, what the agent asks, stopping it, what opens over it, the workspace's other chats, what's
-//! typed and not sent, reading, plan mode, and copying from it by touch. A chat is known by its `composer`, and a
-//! proposal over it by `send-proposal-answer`.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
@@ -12,7 +8,6 @@ use protocol::model::AgentKind;
 
 use crate::support::{Phone, Stack, id};
 
-/// A workspace opens on the chat it has, which another client made, rather than on one of the phone's own.
 #[gpui_kit::test]
 fn opens_a_listed_workspace_on_the_chat_it_has_and_talks_in_it(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -30,7 +25,6 @@ fn opens_a_listed_workspace_on_the_chat_it_has_and_talks_in_it(cx: &mut TestAppC
     assert!(phone.has("hub"));
 }
 
-/// The chat's header names the workspace as its record does, which another client can change while it's open.
 #[gpui_kit::test]
 fn the_chats_header_names_the_workspace_as_its_record_does(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -44,8 +38,6 @@ fn the_chats_header_names_the_workspace_as_its_record_does(cx: &mut TestAppConte
     phone.wait("the new title", |phone| phone.chat_title().as_deref() == Some("Renamed on the desktop"));
 }
 
-/// Whether the agent is working is the session's record's, which the chat takes as it changes, and the working line
-/// it ends with says so.
 #[gpui_kit::test]
 fn the_chat_says_the_agent_is_working_until_its_turn_ends(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -62,7 +54,7 @@ fn the_chat_says_the_agent_is_working_until_its_turn_ends(cx: &mut TestAppContex
     phone.wait("the turn to end", |phone| phone.assistant_text().contains("done") && !phone.has("working-line"));
 }
 
-/// The phone can't put a chat in plan mode, which asks before a call that writes, so the desktop did.
+/// Plan mode asks before a call that writes. The phone can't turn it on, so another client does.
 #[gpui_kit::test]
 fn allows_a_tool_use_in_the_composers_place(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -103,7 +95,6 @@ fn answers_a_question_by_typing(cx: &mut TestAppContext) {
     phone.wait("the typed answer", |phone| phone.told_to_agent().contains(r#""Which day?"=Friday, if that works"#));
 }
 
-/// The list's connection, and a chat open on it, both carry on over the new one.
 #[gpui_kit::test]
 fn a_chat_carries_on_after_the_hub_restarts(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -121,8 +112,6 @@ fn a_chat_carries_on_after_the_hub_restarts(cx: &mut TestAppContext) {
     assert!(phone.has("composer"), "still in the chat");
 }
 
-/// While the agent works, Stop takes Send's place for the whole turn, and Send shows before it once something's typed,
-/// to steer with it, so Stop stays where it is as Send comes and goes, and Stop ends the turn.
 #[gpui_kit::test]
 fn stops_the_agent_and_steers_once_something_is_typed(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -148,7 +137,6 @@ fn stops_the_agent_and_steers_once_something_is_typed(cx: &mut TestAppContext) {
     phone.wait("the turn to end", |phone| !phone.has("working-line") && phone.has("send"));
 }
 
-/// What the fake agent proposes: one question with two options, the first recommended.
 const PROPOSE: &str = r#"mcp:propose {"title":"Holding a train","context":"Trains wait a minute.","questions":[{"header":"Holding","question":"Where does the wait live?","options":[{"label":"The signal","description":"It counts down."},{"label":"The train"}],"recommended":"A","why":"It survives a restart."}]}"#;
 
 #[gpui_kit::test]
@@ -159,7 +147,6 @@ fn opens_a_subagents_work_over_the_chat_and_goes_back_to_it(cx: &mut TestAppCont
     phone.open_chat(&workspace);
     phone.send("agent-calls:1:Look around; say:done");
 
-    // Its Open is there once the subagent's record is, which comes on the feed.
     phone.tap_starting("open-subagent/");
     phone.wait("the subagent's work, with nothing to type into", |phone| {
         phone.subagent_shown() && !phone.has("composer")
@@ -279,8 +266,6 @@ fn turns_plan_mode_on_and_off_from_the_plus_menu(cx: &mut TestAppContext) {
     phone.wait("plan mode off again", |phone| !planning() && !phone.has("planning"));
 }
 
-/// A long press on a prompt, a call, a code block or an open command opens a menu with Copy first, which copies what was
-/// typed, what the call acted on, the code, or the command, and leaves the call as it was.
 #[gpui_kit::test]
 fn a_long_press_copies_a_prompt_what_a_call_acted_on_or_code(cx: &mut TestAppContext) {
     // The fence is after `say:`, so only the reply, which the fence starts, has a code block, left open to its end.

@@ -1,11 +1,7 @@
-//! A frame written out a line a row, to compare with what Ghostty drew of the same output, recorded when the client
-//! still kept a copy of Ghostty of its own and checked equal to it.
-
 use std::fmt::Write as _;
 
 use crate::drawn::{Frame, GlyphText, Row};
 
-/// `frame` as text: its size, its colours and its cursor, then each row that draws anything, by its number.
 pub(super) fn described(frame: &Frame) -> String {
     let mut text = format!(
         "{}x{} on #{:06x} in #{:06x}",

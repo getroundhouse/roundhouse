@@ -1,54 +1,41 @@
-//! Where an event is in a log, which says the row it's in.
-
 use std::ops::Range;
 
 use protocol::event::SessionEvent;
 use protocol::model::Place;
 
-/// An event's position in a [`super::SessionLog`], which is its place among the events from one agent or subagent. The
-/// first is 1, and there are no gaps. 0 is before the first, where no event is, such as the end of a log that reaches
-/// nowhere yet.
-///
-/// A search, in `Job::search`, makes one from each place the hub's find names. Only the requests for a log's events
-/// turn one back into a place.
+/// Its place among the events from one agent or subagent. The first is 1, with no gaps, and 0 is before the
+/// first, where no event is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Position(u64);
 
 impl Position {
-    /// The position at `place`.
     pub(crate) const fn of_place(place: Place) -> Self {
         Self(place.get())
     }
 
-    /// Where `event` goes: at its place.
     pub fn of(event: &SessionEvent) -> Self {
         Self::of_place(event.place)
     }
 
-    /// The place it is, for asking the hub for what's there.
     pub(crate) const fn place(self) -> Place {
         Place::new(self.0)
     }
 
-    /// The row the event here is in, or `None` for 0, where no event is.
     pub fn row(self) -> Option<usize> {
         // Every position fits in a row on the 64-bit targets the product builds for.
         usize::try_from(self.0.checked_sub(1)?).ok()
     }
 
-    /// The position of the event in `row`.
     pub fn of_row(row: usize) -> Self {
         // A `usize` is never wider than a `u64` on a target Rust builds for, so only `usize::MAX`, a row no log has,
         // saturates.
         Self(u64::try_from(row).unwrap_or(u64::MAX).saturating_add(1))
     }
 
-    /// The positions of the events in `rows`.
     pub fn of_rows(rows: Range<usize>) -> Range<Self> {
         Self::of_row(rows.start)..Self::of_row(rows.end)
     }
 
-    /// The position after this one.
     #[must_use]
     pub fn next(self) -> Self {
         Self(self.0.saturating_add(1))

@@ -1,6 +1,3 @@
-//! One session's log, kept current so a view only reads it: a window of its history and its live tail. A view
-//! follows the agent's own events, or one subagent's.
-
 #[cfg(test)]
 use super::follow::FollowError;
 pub use search::{Search, Searched, Stretch};

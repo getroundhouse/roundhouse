@@ -16,7 +16,6 @@ use crate::stand_in_hub::{self, Does};
 #[test]
 fn a_prompt_the_hub_never_takes_comes_back_with_its_files() {
     let dir = tempfile::tempdir().unwrap();
-    // A hub that goes without answering what it's asked.
     let client = stand_in_hub::connect(&dir.path().join("hub.sock"), |_| Does::HangsUp);
     let log = FileToSend::checked("build.log", MediaType::Text, b"error at line 42".to_vec()).unwrap();
     let written = Written::new(Prompt::carrying("why?", vec![log.clone()]));
@@ -34,7 +33,6 @@ fn a_prompt_the_hub_never_takes_comes_back_with_its_files() {
     assert!(client.queueing(&protocol::fixtures::session("s")).is_empty(), "it's handed back, not shown as queued");
 }
 
-/// So the queue shows a prompt from the moment it's queued, before the hub has it, and shows it once.
 #[test]
 fn a_prompt_being_queued_shows_until_the_hub_answers_and_not_again_once_it_s_on_the_record() {
     let dir = tempfile::tempdir().unwrap();
@@ -65,8 +63,6 @@ fn on_its_way_in(open: &OpenSession) -> Vec<QueuedPrompt> {
     open.read(|log| log.pending().to_vec())
 }
 
-/// So a chat shows a prompt from the moment it's sent, and goes on showing it once the hub has answered, until the
-/// event that records it takes its place, rather than leaving a moment with neither.
 #[test]
 fn a_prompt_being_sent_shows_in_its_chat_and_stays_once_the_hub_has_recorded_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -94,8 +90,6 @@ fn a_prompt_being_sent_shows_in_its_chat_and_stays_once_the_hub_has_recorded_it(
     assert_eq!(on_its_way_in(&open), [shown], "its event takes it out, which this hub never sends");
 }
 
-/// So a prompt that isn't taken never stays in the chat as on its way, even when what sent it has gone, as a view
-/// closed meanwhile has.
 #[test]
 fn a_prompt_the_hub_refuses_stops_showing_though_nothing_waits_to_hear() {
     let dir = tempfile::tempdir().unwrap();
@@ -118,8 +112,7 @@ fn a_prompt_the_hub_refuses_stops_showing_though_nothing_waits_to_hear() {
     assert!(on_its_way_in(&open).is_empty());
 }
 
-/// A hub that takes every file and prompt, sent or queued, after saying what it was, except that it says it hasn't got
-/// a file the first `missing` prompts carry.
+/// Says it hasn't got a file the first `missing` prompts carry.
 fn hub_that_says(socket: &Path, mut missing: usize) -> (Connection, flume::Receiver<String>) {
     let (said, heard) = flume::unbounded();
     let client = stand_in_hub::connect(socket, move |request| {
@@ -153,8 +146,6 @@ fn log() -> FileToSend {
     FileToSend::checked("build.log", MediaType::Text, b"error at line 42".to_vec()).unwrap()
 }
 
-/// So what's shown while it's on its way is the prompt the hub records, under the same ID, which keeps it one item on
-/// screen from written to recorded.
 #[test]
 fn a_prompt_on_its_way_is_the_one_written_with_the_hub_s_record_of_each_file() {
     let log = log();
@@ -167,7 +158,6 @@ fn a_prompt_on_its_way_is_the_one_written_with_the_hub_s_record_of_each_file() {
     assert_ne!(Written::new(Prompt::new("why?")).client_msg_id, written.client_msg_id, "each its own");
 }
 
-/// As one the app knows and its hub doesn't, which the hub refuses as it would a request it doesn't know.
 #[test]
 fn a_file_of_a_kind_the_hub_doesnt_know_goes_with_the_prompt_as_one_that_goes_as_it_is() {
     let dir = tempfile::tempdir().unwrap();

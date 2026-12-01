@@ -1,14 +1,10 @@
-//! The shared tray frame docked above a chat's composer on desktop and handheld.
-
 use gpui_kit::component::v_flex;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, div};
 use look::{Lined as _, Reach, Shaped as _};
 
-/// Maximum height of a tray's scrolling rows, so a long queue or checklist never pushes the composer out of view.
+/// So a long queue or checklist never pushes the composer out of view.
 pub const TRAY_ROWS_MOST_HEIGHT: f32 = 200.;
 
-/// Wraps one or more tray sections docked above the composer, separated by a horizontal rule when stacked. Returns
-/// `None` when there are no sections to draw.
 pub fn composer_tray(sections: Vec<AnyElement>, cx: &App) -> Option<AnyElement> {
     if sections.is_empty() {
         return None;
@@ -30,7 +26,6 @@ pub fn composer_tray(sections: Vec<AnyElement>, cx: &App) -> Option<AnyElement> 
     Some(tray.into_any_element())
 }
 
-/// Stacks `sections` top to bottom with a 1 px rule above every section after the first.
 fn separated(sections: Vec<AnyElement>, cx: &App) -> Vec<AnyElement> {
     sections
         .into_iter()

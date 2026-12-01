@@ -1,6 +1,3 @@
-//! Reading a session's log a version at a time, as a frame drawing each of its rows does, and hearing of each change
-//! as it comes.
-
 use crate::Hub;
 use parking_lot::Mutex;
 use protocol::client::{ClientRequest, ClientResponse, ReplyOutcome, log};
@@ -17,8 +14,6 @@ use crate::client::follow::Source as _;
 use crate::session_log::SessionLog;
 use protocol::prompt::PromptFrom;
 
-/// So whatever reads a version, such as a frame drawing each of its rows from it, reads one log however much comes
-/// while it does.
 #[test]
 fn a_version_stays_as_it_was_while_the_log_goes_on() {
     let dir = tempfile::tempdir().unwrap();
@@ -40,8 +35,6 @@ fn a_version_stays_as_it_was_while_the_log_goes_on() {
     assert_eq!(open.read(|log| log.pending().len()), 1, "as reading the log now does");
 }
 
-/// So a view draws the page nearest where it's looking as soon as it's in, since it draws only a version it was told
-/// of, rather than once the pages around it are in too.
 #[test]
 fn each_page_fetched_is_told_of_as_it_is_put_in_place() {
     // Far enough along that the pages around the one looked at are fetched rather than followed.

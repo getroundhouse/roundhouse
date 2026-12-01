@@ -1,6 +1,4 @@
-//! A box that says how something stands, with an icon, a line of words, how far it has got, and what can be done
-//! about it, as a button, such as the one under a setting, or the one the microphone opens while dictation isn't
-//! ready. It's a status, so a screen reader says it as it changes.
+//! It's a status, so a screen reader says it as it changes.
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::progress::Progress;
@@ -11,9 +9,7 @@ use gpui_kit::{
 };
 use look::{IconSizing as _, Shaped as _, Typeset as _};
 
-/// How something stands, to be drawn as a box.
 pub struct StatusBox {
-    /// The box's, for tests and a screen reader to find it by.
     pub id: &'static str,
     pub icon: Lucide,
     pub tone: Tone,
@@ -21,27 +17,21 @@ pub struct StatusBox {
     pub lead: Option<SharedString>,
     /// The rest, quieter.
     pub detail: SharedString,
-    /// How far it has got, from 0 to 1, as a bar under the words.
+    /// From 0 to 1, as a bar under the words.
     pub progress: Option<f32>,
     pub action: Option<Action>,
 }
 
-/// What the icon's colour says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
-    /// Ready, or done.
     Done,
-    /// Under way.
     Busy,
-    /// Something went wrong, or can't be done here.
     Problem,
     /// Nothing's under way, and something's still kept.
     Quiet,
 }
 
-/// A button in the box.
 pub struct Action {
-    /// The button's, for tests to find it by.
     pub id: &'static str,
     pub label: &'static str,
     /// It can't be pressed just now.
@@ -50,7 +40,6 @@ pub struct Action {
 }
 
 impl StatusBox {
-    /// What a screen reader says of it: its words, as they read.
     fn said(&self) -> String {
         match &self.lead {
             Some(lead) if self.detail.is_empty() => lead.to_string(),
@@ -59,8 +48,6 @@ impl StatusBox {
         }
     }
 
-    /// Draws it for the reach the app draws for: on a desk, one paragraph with the button at its end, and in the hand,
-    /// the lead on a line of its own, and the button under the box, as wide as it, where a thumb finds it.
     pub fn draw(self, cx: &App) -> AnyElement {
         match look::Reach::now() {
             look::Reach::Desk => self.on_a_desk(cx),
@@ -79,7 +66,6 @@ impl StatusBox {
         Icon::new(self.icon).sized(look::IconSize::Regular).text_color(color).flex_none()
     }
 
-    /// How far it has got, as a bar a screen reader reads as what's said.
     fn bar(&self, said: &str, cx: &App) -> Option<Progress> {
         let color = look::colors(cx).text;
         self.progress.map(|done| {

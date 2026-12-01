@@ -1,7 +1,3 @@
-//! What a chat's mark says of its agent, which chat's a workspace's mark shows, and the colour it's in for how the
-//! workspace's pull request is getting on. Whether a chat is waiting on the person its name says rather than its
-//! mark, as `client_core::marking` works out. Every app shows them the same way.
-
 use client_core::marking::Mark;
 use client_core::records::WorkspacePullRequest;
 use gpui_kit::assets::IconName;
@@ -9,10 +5,8 @@ use look::{Sign, Signal, Work};
 use protocol::event::TaskKind;
 use protocol::model::{Observed, Phase, PullRequestSaid, Session, SessionStatus, SetupStatus, Standing, Workspace};
 
-/// A workspace's mark, of its record and its chats: being set up, until it is, and then the open chat with the most
-/// going on speaks for it. A reply nobody has read isn't on the mark,
-/// and neither is a chat waiting on an answer: the name beside it says to look, so that shows along with whatever
-/// the agent is doing.
+/// A reply nobody has read isn't on the mark, and neither is a chat waiting on an answer: the name beside it says to
+/// look, so the mark shows whatever the agent is doing.
 pub fn workspace_signal(workspace: &Workspace, chats: &[Session]) -> Signal {
     if workspace.setup == SetupStatus::Running {
         return Signal::SettingUp;
@@ -27,11 +21,8 @@ pub fn workspace_signal(workspace: &Workspace, chats: &[Session]) -> Signal {
     open.map(chat_signal).max_by_key(urgency).unwrap_or(Signal::Idle)
 }
 
-/// A chat's mark. The light sweeps only for the agent's own work: a turn, or a subagent it left going
-/// when its turn ended. Anything else left going might end by itself, as a test run does, or be held open, as an app
-/// is, and the agent doesn't say which. So that gets a quieter light, which claims only that something is running.
-/// An agent that stopped short, by going away mid-turn or failing its turn, needs the person more than anything it
-/// left going does.
+/// The light sweeps only for the agent's own work: a turn, or a subagent left going. Anything else left going might
+/// end by itself or be held open, as an app is, and the agent doesn't say which, so it gets a quieter light.
 pub fn chat_signal(session: &Session) -> Signal {
     match session.status {
         SessionStatus::Running => Signal::Working,
@@ -47,7 +38,7 @@ pub fn chat_signal(session: &Session) -> Signal {
     }
 }
 
-/// The colour of a workspace's work for its mark, as what the hub said of its pull request says, however long ago.
+/// As the hub said of the pull request, however long ago.
 pub fn recorded_work(pull_request: &Observed<Option<WorkspacePullRequest<'_>>>) -> Work {
     match pull_request {
         Observed::Current { value } | Observed::AsOf { value, .. } => {
@@ -57,9 +48,8 @@ pub fn recorded_work(pull_request: &Observed<Option<WorkspacePullRequest<'_>>>) 
     }
 }
 
-/// The colour `pull_request` is shown in, on a workspace's mark and the desktop's pull request bar: what it is, as
-/// GitHub colours it, whatever's in the way of merging it, which the bar's [`sign`] and words say. So a draft with
-/// conflicts is a draft's grey, and an open one with failed checks is green.
+/// What it is, as GitHub colours it, whatever's in the way of merging it, which the bar's [`sign`] and words say. So
+/// a draft with conflicts is grey, and an open one with failed checks green.
 pub fn work(pull_request: Option<&PullRequestSaid>) -> Work {
     let Some(said) = pull_request else { return Work::NoPr };
     match said.summary.phase() {
@@ -72,14 +62,13 @@ pub fn work(pull_request: Option<&PullRequestSaid>) -> Work {
     }
 }
 
-/// The colour of a workspace's work while whether it has a pull request isn't known, as before the hub has looked, or
-/// while GitHub shows none of the repository where it would be: as with none, since any other colour says what it is.
+/// As with none, since any other colour says what it is.
 pub fn work_not_known() -> Work {
     Work::NoPr
 }
 
-/// What kind of thing `standing` is in the way of merging, which the bar shows before its words. None for work in the
-/// worktree, whose button says what to do, and for what's done, queued or can't be told, whose words say it all.
+/// `None` for work in the worktree, whose button says what to do, and for what's done, queued or can't be told,
+/// whose words say it all.
 pub fn sign(standing: Standing) -> Option<Sign> {
     match standing {
         Standing::Conflicts | Standing::ChangesRequested | Standing::ChecksFailed(_) => Some(Sign::Problem),
@@ -102,8 +91,6 @@ pub fn sign(standing: Standing) -> Option<Sign> {
     }
 }
 
-/// The row of a chat's or a workspace's menu that marks it as `mark` says, in words, with an open envelope to mark it
-/// read and a closed one to mark it unread again, as Mail's are. What choosing it does is the menu's.
 pub fn mark_row(mark: Mark) -> look::MenuRow {
     let icon = match mark {
         Mark::Read => IconName::MailOpen,
@@ -136,7 +123,6 @@ mod tests {
         Session { closed_at_ms: Some(1), ..session(status) }
     }
 
-    /// A chat whose turn ended with these still running.
     fn left_running(kinds: &[TaskKind]) -> Session {
         let task = |kind: &TaskKind| AgentTask::new("t", *kind);
         Session { background_tasks: kinds.iter().map(task).collect(), ..session(SessionStatus::Background) }
@@ -192,7 +178,7 @@ mod tests {
         assert_eq!(chat(&left_running(&[TaskKind::Command, TaskKind::Subagent])), Signal::Working);
         assert_eq!(chat(&left_running(&[TaskKind::Command])), Signal::Background);
         assert_eq!(chat(&left_running(&[TaskKind::Monitor])), Signal::Background);
-        // To the person, a wait on the pull request is work in the background like any other. Only the hub keeps it.
+        // To the person, a wait on the pull request is work in the background like any other.
         assert_eq!(chat(&left_running(&[TaskKind::Wait])), Signal::Background);
     }
 
@@ -201,7 +187,6 @@ mod tests {
         assert_eq!(chat(&session(SessionStatus::WaitingApproval)), Signal::Idle);
     }
 
-    /// The hub says a reply is unread on the same record, and the mark says the same either way.
     #[test]
     fn a_reply_nobody_has_read_leaves_the_mark_as_it_is() {
         let unread = |chat: Session| Session { reply_seq: Seq::new(2), read_seq: Seq::new(1), ..chat };
@@ -235,8 +220,6 @@ mod tests {
         assert_eq!(work(None), Work::NoPr);
     }
 
-    /// A mark is coloured by what the hub said of the pull request however long ago it said it, and as one with none
-    /// while that isn't known.
     #[test]
     fn a_mark_is_coloured_by_what_the_hub_said_and_as_none_until_it_has() {
         let said = PullRequestSaid::of(&protocol::fixtures::pull_request(7));
@@ -255,8 +238,6 @@ mod tests {
         assert_eq!(worked, cases.map(|(_, work)| work));
     }
 
-    /// What has to be fixed is a problem, what waits on GitHub or someone else is waiting, and what the worktree has
-    /// to do, or what's done or queued, has no sign, since its button or its words say it.
     #[test]
     fn whats_in_the_way_is_a_problem_something_waited_on_or_nothing() {
         let counts = protocol::model::CheckCounts::default();

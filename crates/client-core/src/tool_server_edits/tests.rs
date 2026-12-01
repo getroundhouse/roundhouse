@@ -10,11 +10,9 @@ use super::*;
 const URL: &str = "https://mcp.northwind.example/mcp";
 const QUERIED: &str = "https://mcp.northwind.example/mcp?toolsets=all";
 const ELSEWHERE: &str = "https://mcp.contoso.example/mcp";
-/// What's typed of a URL partway, which isn't one yet.
 const PARTWAY: &str = "https:/";
 const KEY: &str = "a-made-up-key";
 
-/// What's said under the way and the key.
 const STAY: &str = "You stay signed in.";
 const RENEWS: &str = "Your browser opens on its own page, and the hub renews the sign-in by itself.";
 const ANOTHER_SIGN_IN: &str = "That's another server, so you sign in to it. Nothing changes until you have.";
@@ -23,7 +21,6 @@ const GAVE: &str = "What the server gave you.";
 const KEEP: &str = "Leave it empty to keep the one you gave.";
 const ANOTHER_KEY: &str = "That's another server, so give it its key.";
 
-/// Runbooks, at [`URL`], knowing the person by `auth`.
 fn runbooks(auth: ToolServerAuth) -> ToolServer {
     let (name, url) = (ToolServerName::stored("Runbooks".into()), ToolServerUrl::stored(URL.into()));
     ToolServer { name, url, auth, ..fixtures::tool_server("runbooks") }
@@ -45,7 +42,7 @@ fn key(header: &str, key: &str) -> TypedAuth {
     TypedAuth::Key { header: header.into(), key: ToolServerKey::new(key) }
 }
 
-/// The key a server has, as its edit opens: in its header, with none typed.
+/// As an edit opens on a server with a key: none typed.
 fn kept() -> TypedAuth {
     key("Authorization", "")
 }
@@ -54,8 +51,7 @@ fn typed(name: &str, url: &str, auth: TypedAuth) -> Typed {
     Typed { name: name.into(), url: url.into(), auth }
 }
 
-/// What's said under the way and under the key of `was` edited to what's typed, what its button does, and whether it
-/// has what that takes.
+/// What's said under the way and under the key, what the button does, and whether it has what that takes.
 fn takes(was: &ToolServer, url: &str, auth: TypedAuth) -> (&'static str, &'static str, Does, bool) {
     let typed = typed("Runbooks", url, auth);
     let edit = typed.edit_of(was);
@@ -63,7 +59,6 @@ fn takes(was: &ToolServer, url: &str, auth: TypedAuth) -> (&'static str, &'stati
     (said.0, said.1, typed.does(Some(was)), typed.is_complete(Some(was)))
 }
 
-/// A key kept, one for another server, and signing in: as it was, where it moves, and where it's another way.
 #[test]
 fn what_saving_an_edit_takes_is_said_under_its_way_and_its_key_and_by_its_button() {
     let (keyed, works, open) = (keyed(), signed_in(ToolSignInStatus::Works), open());
@@ -90,8 +85,6 @@ fn what_saving_an_edit_takes_is_said_under_its_way_and_its_key_and_by_its_button
     }
 }
 
-/// Partway, it's taken as the URL the server has, since the hub refuses it and so changes nothing of it, and it's sent
-/// for the hub to say why.
 #[test]
 fn a_url_typed_partway_is_said_as_the_one_the_server_has_and_still_sent() {
     let (keyed, works) = (keyed(), signed_in(ToolSignInStatus::Works));
@@ -121,7 +114,6 @@ fn a_server_to_add_is_signed_in_to_or_added_with_whats_typed() {
     assert!(!typed(" ", URL, TypedAuth::Neither).is_complete(None), "no name");
 }
 
-/// So what another client changed meanwhile stays.
 #[test]
 fn an_edit_sends_only_what_changed_as_it_was_typed() {
     let sent = |was: ToolServer, typed: Typed| typed.edit_of(&was).into_sent();
@@ -143,7 +135,6 @@ fn an_edit_sends_only_what_changed_as_it_was_typed() {
     assert_eq!(sent(keyed(), typed("Runbooks", URL, TypedAuth::SignIn)), nothing, "it's signed in to first");
 }
 
-/// As `docs/spec/settings.md` has it, for what's said while the hub saves it.
 #[test]
 fn a_server_is_asked_for_its_tools_unless_its_signed_in_to_or_its_name_alone_is_changed() {
     let (keyed, works) = (keyed(), signed_in(ToolSignInStatus::Works));

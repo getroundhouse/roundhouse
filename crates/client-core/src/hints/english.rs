@@ -1,7 +1,3 @@
-//! Filtering out directory boilerplate and everyday English words that the speech model already recognizes without
-//! hinting, so hint slots go to proper nouns, acronyms, package names and technical jargon, and telling a lowercase
-//! word typed in prose that English rarely uses, which needs a hint, from one it uses often.
-
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
@@ -39,9 +35,8 @@ const BOILERPLATE_SEGMENTS: &[&str] = &[
     "var",
 ];
 
-/// Everyday English words that frequently appear as file stems, constant parts, clause starters or single-word code
-/// spans, where boosting adds no accuracy and can tip homophones (`"create"` → `"crate"`, `"feet"` → `"feat"`). Words
-/// like `"pane"` stay out on purpose so compound hints such as `"workspace pane"` still win over `"workspace pain"`.
+/// Everyday words common in file stems, constants and code spans, where boosting adds no accuracy and can tip
+/// homophones (`"create"` → `"crate"`). `"pane"` stays out so `"workspace pane"` still wins over `"workspace pain"`.
 const COMMON_WORDS_LIST: &str = "\
 a active actual after again agent agents all allow already also although always an and another answer answers any \
 archive archived are around as assemble at attached attachments audio back be beam because before between both bottom \
@@ -88,10 +83,8 @@ static COMMON_WORDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| COMMON_W
 static COMMONEST: LazyLock<HashSet<&'static str>> =
     LazyLock::new(|| include_str!("common-words/words.txt").lines().collect());
 
-/// Whether `word`, typed in lower case, is one the model may not spell unhinted: letters and digits, in parts between
-/// hyphens or dots, such as `tokio`, `ingress-nginx` or `ntfy.sh`, with a part that has letters and isn't among the
-/// words English uses most. A contraction or a possessive, such as "doesn't", is a common word whose parts the counts don't
-/// hold, so a word with an apostrophe isn't.
+/// Letters and digits, in parts between hyphens or dots, such as `ntfy.sh`, with a part that has letters and isn't
+/// among the words English uses most. Not a word with an apostrophe, since the counts don't hold a contraction's parts.
 pub(super) fn is_rare_lowercase(word: &str) -> bool {
     let fits = word.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '.'));
     fits && word.split(['-', '.']).any(|part| part.chars().any(|c| c.is_ascii_lowercase()) && !COMMONEST.contains(part))
@@ -106,9 +99,8 @@ pub(super) fn is_common_word(word: &str) -> bool {
     COMMON_WORDS.contains(lower.as_str())
 }
 
-/// True when `phrase` isn't a single-word mixed-case identifier (`SQLite`, `WorkspacePane`) and every word it splits
-/// into is an everyday English word the speech model already knows (including all-caps constants like `MAX` or `KEY`,
-/// while acronyms like `GPUI`, `LSTM` and `CPU` aren't in `COMMON_WORDS` and stay).
+/// False for a single-word mixed-case identifier (`SQLite`). All-caps constants like `MAX` count as common, and
+/// acronyms like `GPUI` aren't in the list.
 pub(super) fn all_common_english(phrase: &str) -> bool {
     let single_mixed_case = !phrase.contains(' ')
         && !phrase.contains('_')

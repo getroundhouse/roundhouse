@@ -1,5 +1,3 @@
-//! What the fake hub's agents that discover their own models offer, as its own hub would list them.
-
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode, admin};
 use protocol::fixtures::observed;
@@ -8,8 +6,7 @@ use protocol::model::{AgentKind, ModelList, ModelListKey, ModelLookup, Rev};
 use super::World;
 
 impl World {
-    /// Has `agent` offer `catalog` in every repository there is now, on the local provider, under the machine's own
-    /// login, as a hub that had asked it would list them and send what they offer.
+    /// In every repository there is now, on the local provider, as a hub that had asked would list them.
     pub fn offer_models(&mut self, agent: AgentKind, catalog: &ModelCatalog) {
         let repos: Vec<_> = self.repos.iter().map(|repo| repo.id.clone()).collect();
         for repo in repos {
@@ -19,7 +16,6 @@ impl World {
         }
     }
 
-    /// The list `asked` names, as `ModelsFor` says, of those the world has.
     pub(super) fn model_list_for(&self, asked: &admin::ModelsFor) -> Result<ModelList, ApiError> {
         let repo = match &asked.target {
             admin::ModelTarget::Project(repo) => repo.clone(),

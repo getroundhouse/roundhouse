@@ -1,6 +1,3 @@
-//! The agent's current steps, shown in the composer tray: a one-line collapsed summary by default, opening in place
-//! to show every step and an optional note with scrolling past [`super::TRAY_ROWS_MOST_HEIGHT`].
-
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -14,8 +11,8 @@ use protocol::short_text::one_line;
 
 use super::TRAY_ROWS_MOST_HEIGHT;
 
-/// Per-chat toggle state for the steps tray: collapsed by default, auto-collapsing once when every step finishes
-/// without fighting a person who expands a finished list afterwards, and resetting once the list clears.
+/// Collapsed by default, collapsing once when every step finishes without fighting a person who opens a finished
+/// list afterwards, and reset once the list clears.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StepsTrayState {
     open: bool,
@@ -27,13 +24,13 @@ impl StepsTrayState {
         self.open
     }
 
-    /// Syncs against `todos` first so toggling an already-finished list records it as seen, then flips open/closed.
+    /// Syncs first, so toggling an already-finished list records it as seen.
     pub fn toggle(&mut self, todos: Option<&TodoList>) {
         self.sync(todos);
         self.open = !self.open;
     }
 
-    /// Updates state from the chat's current `todos` (`None` or empty clears). Returns whether open/finished changed.
+    /// `None` or an empty list clears it. Returns whether it changed.
     pub fn sync(&mut self, todos: Option<&TodoList>) -> bool {
         let before = *self;
         match todos.filter(|list| !list.items.is_empty()) {
@@ -50,7 +47,6 @@ impl StepsTrayState {
     }
 }
 
-/// Which kind of leading mark the collapsed tray header draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum StepTone {
     Finished,
@@ -58,7 +54,6 @@ pub(super) enum StepTone {
     Pending,
 }
 
-/// What a chat's step list says on one line while collapsed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct StepsSummary {
     pub(super) tone: StepTone,
@@ -66,7 +61,6 @@ pub(super) struct StepsSummary {
     pub(super) count: Option<String>,
 }
 
-/// Summarises `todos` for the collapsed tray header, or `None` when the list is empty.
 pub(super) fn steps_summary(todos: &TodoList) -> Option<StepsSummary> {
     if todos.items.is_empty() {
         return None;
@@ -86,8 +80,8 @@ pub(super) fn steps_summary(todos: &TodoList) -> Option<StepsSummary> {
     Some(StepsSummary { tone, headline, count })
 }
 
-/// The steps tray section, or `None` when `todos` has no items. When `working` is false, any `InProgress` step holds
-/// its ring still so an idle window asks for no animation frames.
+/// `None` when `todos` has no items. When not `working`, an `InProgress` step holds its ring still, so an idle window
+/// asks for no animation frames.
 pub fn steps_tray(
     todos: &TodoList,
     open: bool,

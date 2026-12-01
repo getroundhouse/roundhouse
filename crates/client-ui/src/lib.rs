@@ -1,8 +1,4 @@
-//! What every app draws of a hub's workspaces and chats, other than a chat's transcript, which is `transcript`'s: a
-//! chat's and a workspace's marks, a workspace's menu, the picker of a chat's model with the hub's list of models it
-//! follows, and what's said of a hub that's across a protocol break. And what every app says of how something on this
-//! device stands, such as dictation's model, in a status box. What they show comes from `client-core`, the records
-//! and `dictation`, so each app draws them the same way, and lays them out where its own screens put them.
+//! What every app draws of a hub's workspaces and chats, other than a chat's transcript, which is `transcript`'s.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

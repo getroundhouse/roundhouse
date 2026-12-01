@@ -1,5 +1,3 @@
-//! What a client holds of a workspace's own level, as a fake hub sends it to a client that follows the workspace.
-
 use std::time::Duration;
 
 use protocol::client::ObservationNotice;
@@ -20,16 +18,13 @@ fn changes(workspace: &WorkspaceId, files: Vec<ChangedFile>, rev: u64) -> Observ
     Observation::WorkspaceChanges { workspace_id: workspace.clone(), changes, rev: Rev::new(rev) }
 }
 
-/// The paths of the files a view reads of the workspace's changes, or `None` where the hub sends it none.
+/// `None` where the hub sends none.
 fn paths(feed: &RecordsFeed, workspace: &WorkspaceId) -> Option<Vec<String>> {
     let snapshot = feed.snapshot();
     let Observed::AsOf { value, .. } = snapshot.workspace_changes(workspace)? else { return Some(Vec::new()) };
     Some(value.files.iter().map(|file| file.path.clone()).collect())
 }
 
-/// A workspace is followed at its own level while a handle on it is kept, so the client holds its changed files as the
-/// hub lists them and its feed tells of them, and once every handle on it has gone, it holds none, and reads that the
-/// hub sends none, as it does of a workspace nothing followed.
 #[test]
 fn a_followed_workspace_s_changed_files_are_held_until_it_s_followed_no_more() {
     let mut world = World::default();
@@ -60,9 +55,7 @@ fn a_followed_workspace_s_changed_files_are_held_until_it_s_followed_no_more() {
     waiting::thread::until(TIMEOUT, "elm's files to be let go of", || paths(&feed, &elm).is_none());
 }
 
-/// A workspace followed on a connection to a hub that has it, and then on one to a hub that no longer does, which
-/// refuses to start following it, holds none of its changed files once the second hub has answered, as of a workspace
-/// nothing followed.
+/// Followed on one hub, then on another that doesn't have it.
 #[test]
 fn a_workspace_the_hub_refuses_to_follow_holds_none_of_what_was_held_before() {
     let mut world = World::default();
