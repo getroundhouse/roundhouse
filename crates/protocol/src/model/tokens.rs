@@ -103,6 +103,8 @@ mod tests {
     fn link() -> PairingLink {
         PairingLink {
             hub_name: "hub".to_string(),
+            hub_key: Some("ab".repeat(32)),
+            relay: None,
             hosts: vec!["hub.local:7867".to_string()],
             fingerprint: Fingerprint::of_sha256([0; 32]),
             code: PairingCode::from(SECRET),

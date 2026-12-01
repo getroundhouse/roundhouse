@@ -15,14 +15,46 @@ use super::counted::Counted;
 use crate::error::internal;
 use crate::hub::Hub;
 use crate::remote::{DeviceLink, Revoke};
+use crate::worker_dial::Endpoint;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Where a connection comes from, which decides what it has to do first, what it may ask, and which device it's on.
+/// Every one but a token's is the hub's user, however its key was listed, and may ask anything: the Unix socket, which
+/// only this user can open, as `run::bind_socket` makes sure, and either of the hub's endpoints, where a client is
+/// admitted only if its key is on the list, which pairing writes to as well as this user, as `dialing::client_list`
+/// says.
 enum Origin {
-    /// The Unix socket, which only this user can open, or the loopback endpoint, where a client is admitted only if its
-    /// key is on the list only this user can write.
-    Local,
-    /// TLS over TCP, from anything that can reach the port.
-    Network,
+    /// The Unix socket, from a client on the hub's machine, which says which device it's on in its hello, such as the
+    /// app's own machine, and `said` is what it said, if it said one the hub can show.
+    Socket { said: Option<ClientDevice> },
+    /// The hub's loopback endpoint, from a client on the hub's machine, which says which device it's on in its hello,
+    /// such as the app's own machine, and `said` is what it said, if it said one the hub can show.
+    Loopback { link: DeviceLink, said: Option<ClientDevice> },
+    /// The endpoint with relays, from a client that may be on another machine, which is the device its key is, whatever
+    /// its hello says.
+    Relayed { link: DeviceLink },
+    /// TLS over TCP with a token, from anything that can reach the port, which is the device that authenticated, once
+    /// it has. It can't stop the hub or manage devices, which goes with TLS.
+    Token { link: Option<DeviceLink> },
+}
+
+impl Origin {
+    /// The device a connection's client is on, as [`Gate::client_device`] says.
+    fn device(&self) -> Option<ClientDevice> {
+        let of = |link: &DeviceLink| ClientDevice { id: link.device_id.clone(), name: link.device_name.clone() };
+        match self {
+            Self::Socket { said } | Self::Loopback { said, .. } => said.clone(),
+            Self::Relayed { link } | Self::Token { link: Some(link) } => Some(of(link)),
+            Self::Token { link: None } => None,
+        }
+    }
+
+    /// The device the connection is noted as, which revoking closes it by.
+    fn link(&self) -> Option<&DeviceLink> {
+        match self {
+            Self::Socket { .. } | Self::Token { link: None } => None,
+            Self::Loopback { link, .. } | Self::Relayed { link } | Self::Token { link: Some(link) } => Some(link),
+        }
+    }
 }
 
 /// Far more than pairing or authenticating needs, and far less than the usual limit, so a connection that hasn't
@@ -43,9 +75,7 @@ enum Stage {
 pub(super) struct Gate {
     origin: Origin,
     stage: Stage,
-    pub(super) device: Option<DeviceLink>,
-    /// If it said one the hub can show.
-    said: Option<ClientDevice>,
+    /// Set if the device the connection authenticated as is revoked.
     revoke: Revoke,
 }
 
@@ -63,24 +93,32 @@ pub(super) enum Admit {
 }
 
 impl Gate {
-    /// Counted among the hub's clients from the start.
+    /// A connection on the Unix socket, counted among the hub's clients from the start.
     pub(super) fn local(hub: &Arc<Hub>) -> Gate {
         Gate {
-            origin: Origin::Local,
+            origin: Origin::Socket { said: None },
             stage: Stage::Admitted { greeted: false, _counted: Counted::client(hub) },
-            device: None,
-            said: None,
             revoke: Arc::new(watch::Sender::new(false)),
         }
     }
 
-    /// Holding `unproven` until it authenticates.
+    /// A connection from a client admitted by the key `link` names, which `revoke` closes, to `endpoint`. One that came
+    /// through the endpoint with relays is the device its key is, and one on the hub's machine says its device in its
+    /// hello.
+    pub(super) fn dialed(hub: &Arc<Hub>, link: DeviceLink, revoke: Revoke, endpoint: Endpoint) -> Gate {
+        let origin = match endpoint {
+            Endpoint::Loopback => Origin::Loopback { link, said: None },
+            Endpoint::Relayed => Origin::Relayed { link },
+        };
+        Gate { origin, stage: Stage::Admitted { greeted: false, _counted: Counted::client(hub) }, revoke }
+    }
+
+    /// A connection from the network, accepted [`AUTHENTICATE_WITHIN`] before `deadline`, holding `unproven` until it
+    /// authenticates.
     pub(super) fn network(deadline: Instant, unproven: OwnedSemaphorePermit) -> Gate {
         Gate {
-            origin: Origin::Network,
+            origin: Origin::Token { link: None },
             stage: Stage::Authenticating { deadline, _unproven: unproven },
-            device: None,
-            said: None,
             revoke: Arc::new(watch::Sender::new(false)),
         }
     }
@@ -91,10 +129,12 @@ impl Gate {
 
     /// The one it authenticated as, from the network, and otherwise the one it said in its hello.
     pub(super) fn client_device(&self) -> Option<ClientDevice> {
-        match &self.device {
-            Some(link) => Some(ClientDevice { id: link.device_id.clone(), name: link.device_name.clone() }),
-            None => self.said.clone(),
-        }
+        self.origin.device()
+    }
+
+    /// The device the connection is noted as, if it's one a revoke can close.
+    pub(super) fn link(&self) -> Option<&DeviceLink> {
+        self.origin.link()
     }
 
     pub(super) fn revoked(&self) -> watch::Receiver<bool> {
@@ -117,24 +157,22 @@ impl Gate {
     }
 
     pub(super) async fn admit(&mut self, hub: &Arc<Hub>, request: ClientRequest) -> Admit {
-        let origin = self.origin;
+        let token = matches!(self.origin, Origin::Token { .. });
         match &mut self.stage {
             Stage::Authenticating { .. } => self.authenticate(hub, &request).await,
-            Stage::Admitted { greeted: false, .. } if origin == Origin::Local && works_without_hello(&request) => {
-                Admit::Handle(request)
-            }
+            Stage::Admitted { greeted: false, .. } if !token && works_without_hello(&request) => Admit::Handle(request),
             Stage::Admitted { greeted: greeted @ false, .. } => match hello(hub, &request) {
                 Ok(reply) => {
                     *greeted = true;
-                    // Over the network, the device is the one the connection authenticated as, whatever it says.
-                    if origin == Origin::Local {
-                        self.said = said_device(&request);
+                    // Only a client on the hub's machine says which device it's on. Any other is the one it proved.
+                    if let Origin::Socket { said } | Origin::Loopback { said, .. } = &mut self.origin {
+                        *said = said_device(&request);
                     }
                     Admit::Answer(ReplyOutcome::Response(ClientResponse::Hello(reply)))
                 }
                 Err(error) => Admit::Refuse(ReplyOutcome::Error(error)),
             },
-            Stage::Admitted { greeted: true, .. } if origin == Origin::Network && local_only(&request) => {
+            Stage::Admitted { greeted: true, .. } if token && local_only(&request) => {
                 let message = "only a client on the hub's own machine can ask that";
                 Admit::Answer(ReplyOutcome::Error(ApiError::new(ErrorCode::LocalOnly, message)))
             }
@@ -162,7 +200,7 @@ impl Gate {
         };
         match authenticated {
             Ok((response, link)) => {
-                self.device = Some(link);
+                self.origin = Origin::Token { link: Some(link) };
                 // Gives up its place among those that haven't authenticated.
                 self.stage = Stage::Admitted { greeted: false, _counted: Counted::client(hub) };
                 Admit::Answer(ReplyOutcome::Response(response))
@@ -198,13 +236,15 @@ fn said_device(request: &ClientRequest) -> Option<ClientDevice> {
     }
 }
 
-/// So a hub a client can't otherwise talk to can still be seen and stopped. Only the socket gets this, because a
-/// device on the network may never stop the hub.
+/// What a client of any version can do, so that a hub it can't otherwise talk to can still be seen and stopped.
+/// Every client but a token's is the hub's user, so it gets this, and a token's connection, which may never stop the
+/// hub, doesn't.
 fn works_without_hello(request: &ClientRequest) -> bool {
     matches!(request, ClientRequest::HubStatus | ClientRequest::HubShutdown | ClientRequest::HubRestart)
 }
 
-/// Every request is listed, so a new one has to be decided here.
+/// What a token's connection may not ask: stopping the hub, and choosing which devices can reach it. Every other client
+/// may. Every request is listed, so a new one has to be decided here.
 #[expect(
     clippy::too_many_lines,
     reason = "every request is classified explicitly so new requests cannot accidentally expose local administration"
@@ -345,5 +385,38 @@ fn hello(hub: &Hub, request: &ClientRequest) -> Result<HelloReply, ApiError> {
         ReplyOutcome::Response(ClientResponse::Hello(reply)) => Ok(reply),
         ReplyOutcome::Response(_) => Err(internal("a hello was answered with another request's reply")),
         ReplyOutcome::Error(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn device(id: &str, name: &str) -> ClientDevice {
+        ClientDevice { id: id.into(), name: name.to_string() }
+    }
+
+    /// A client is the device its connection proved, unless it's on the hub's machine, where it says which device it's
+    /// on, and the socket's says none. So a hello can't make a device out of a key it doesn't have.
+    #[test]
+    fn a_client_is_the_device_its_key_proved_unless_it_is_on_the_hubs_machine() {
+        let link = || DeviceLink::named("the-key", "Ada’s iPhone");
+        let said = Some(device("what-it-said", "Whatever"));
+
+        let on_the_socket = Origin::Socket { said: said.clone() };
+        let on_loopback = Origin::Loopback { link: link(), said: said.clone() };
+        let on_loopback_saying_nothing = Origin::Loopback { link: link(), said: None };
+        let through_the_relay = Origin::Relayed { link: link() };
+        let by_token = Origin::Token { link: Some(link()) };
+        let before_authenticating = Origin::Token { link: None };
+
+        assert_eq!(on_the_socket.device(), said);
+        assert_eq!(on_loopback.device(), said);
+        assert_eq!(on_loopback_saying_nothing.device(), None);
+        assert_eq!(through_the_relay.device(), Some(device("the-key", "Ada’s iPhone")));
+        assert_eq!(by_token.device(), Some(device("the-key", "Ada’s iPhone")));
+        assert_eq!(before_authenticating.device(), None);
+        assert!(on_the_socket.link().is_none());
+        assert!(on_loopback.link().is_some() && through_the_relay.link().is_some());
     }
 }

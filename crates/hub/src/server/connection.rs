@@ -13,7 +13,8 @@ use std::time::Duration;
 
 use crate::listener::Listener;
 use parking_lot::Mutex;
-use protocol::client::{ClientRequest, HubFrame, ReplyOutcome};
+use protocol::client::{ClientRequest, HubFrame, Outcome, ReplyOutcome};
+use protocol::dialing::{DevicePaired, PAIR_ALPN, PairRequest};
 use protocol::frame;
 
 use crate::spans;
@@ -23,6 +24,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tracing::{Instrument as _, debug, warn};
 
+use crate::worker_dial::{Arrived, Endpoint};
 use admit::{Admit, Gate, Greeting};
 
 use crate::hub::Hub;
@@ -56,24 +58,90 @@ pub(crate) async fn accept_loop(hub: Arc<Hub>, mut listener: Listener) {
 /// How long a client that has dialed over iroh has to open its stream, which a client does as it connects.
 const STREAM_WITHIN: Duration = Duration::from_secs(10);
 
-/// Before the hub closes it, so the last of what it sent isn't cut off.
+/// How long a device that's pairing has, from connecting, to say its code and be answered.
+const PAIR_WITHIN: Duration = Duration::from_secs(10);
+
+/// How long the hub gives a client that's been served to close its end, which it does once it has read the last
+/// of what the hub sent, before the hub closes it, so that last isn't cut off.
 const CLOSED_WITHIN: Duration = Duration::from_secs(1);
 
-/// Each on a task of its own, until no more come.
-pub(crate) async fn accept_dialed_clients(hub: Arc<Hub>, mut arrived: mpsc::UnboundedReceiver<dialing::Connection>) {
-    while let Some(connection) = arrived.recv().await {
-        tokio::spawn(serve_dialed(hub.clone(), connection));
+/// What the hub closes a connection with when the device it belongs to is revoked, as QUIC's application error code.
+const REVOKED: u32 = 3;
+
+/// Serves each client the hub's endpoints admitted by its key, and pairs each device that asks to, each on its own task.
+pub(crate) async fn accept_dialed_clients(hub: Arc<Hub>, mut arrived: mpsc::UnboundedReceiver<Arrived>) {
+    while let Some(Arrived { connection, endpoint }) = arrived.recv().await {
+        if connection.alpn() == PAIR_ALPN {
+            tokio::spawn(pair_dialed(hub.clone(), connection));
+        } else {
+            tokio::spawn(serve_dialed(hub.clone(), connection, endpoint));
+        }
     }
 }
 
-async fn serve_dialed(hub: Arc<Hub>, connection: dialing::Connection) {
+/// Serves the client protocol on the one stream a client opens on `connection`, as on the socket. The connection is closed
+/// at once if the client is revoked.
+async fn serve_dialed(hub: Arc<Hub>, connection: dialing::Connection, endpoint: Endpoint) {
     let Ok(Ok((send, recv))) = tokio::time::timeout(STREAM_WITHIN, connection.accept_bi()).await else {
         connection.close(0u32.into(), b"no stream opened");
         return;
     };
-    serve_connection(hub.clone(), recv, send, Gate::local(&hub)).await;
+    let Ok((link, revoke)) = hub.admit_listed(&dialing::remote_key(&connection)).await else {
+        connection.close(dialing::client_list::NOT_LISTED.into(), b"not listed");
+        return;
+    };
+    // Held here, so whether the connection was revoked is known once it has been served.
+    let revoked = revoke.clone();
+    let gate = Gate::dialed(&hub, link, revoke, endpoint);
+    serve_connection(hub.clone(), recv, send, gate).await;
+    if *revoked.borrow() {
+        connection.close(REVOKED.into(), b"revoked");
+        return;
+    }
     let _ = tokio::time::timeout(CLOSED_WITHIN, connection.closed()).await;
     connection.close(0u32.into(), b"served");
+}
+
+/// Lists the key a device's connection proved, if the pairing code it says is live. The code alone admits it: its key is on
+/// no list yet, and this is the only ALPN the endpoint takes for such a key.
+async fn pair_dialed(hub: Arc<Hub>, connection: dialing::Connection) {
+    let key = dialing::remote_key(&connection);
+    // Held until it's answered, so connections that never say a code can't use up the hub's descriptors.
+    let Ok(_unproven) = hub.remote.unauthenticated.clone().try_acquire_owned() else {
+        connection.close(0u32.into(), b"too many are pairing");
+        return;
+    };
+    // The time allowed limits only what a device that never says its code can hold up, which is reading its request.
+    // Once it has one, pairing it is all or nothing, so a device that's listed is never told it wasn't, because of a
+    // clock.
+    let asked = tokio::time::timeout(PAIR_WITHIN, async {
+        let (send, mut recv) = connection.accept_bi().await.map_err(|e| e.to_string())?;
+        let request: PairRequest = dialing::read_frame(&mut recv).await.map_err(|e| e.to_string())?;
+        Ok::<_, String>((send, request))
+    })
+    .await;
+    match asked {
+        Ok(Ok((mut send, request))) => {
+            let outcome = match hub.pair_by_key(&request.code, &request.device_name, &key).await {
+                Ok(device) => Outcome::Response(DevicePaired { device_id: device.id }),
+                Err(refused) => Outcome::Error(refused),
+            };
+            let answered = tokio::time::timeout(PAIR_WITHIN, async {
+                dialing::write_frame(&mut send, &outcome).await.map_err(|e| e.to_string())?;
+                let _ = send.finish();
+                // So the device reads the answer before the connection closes.
+                let _ = tokio::time::timeout(CLOSED_WITHIN, send.stopped()).await;
+                Ok::<_, String>(())
+            })
+            .await;
+            if !matches!(answered, Ok(Ok(()))) {
+                warn!(name: "device.pairing_unanswered", "A device that paired wasn't told so");
+            }
+        }
+        Ok(Err(e)) => warn!(name: "device.pairing_failed", error = %e, "A device's pairing didn't finish"),
+        Err(_) => warn!(name: "device.pairing_late", "A device said no code within the time allowed"),
+    }
+    connection.close(0u32.into(), b"done");
 }
 
 pub(super) struct Connection {
@@ -151,7 +219,7 @@ pub(super) async fn serve_connection(
         // Nothing more is sent, and the stream closes as its halves are dropped.
         writer.abort();
     }
-    if let Some(device) = &gate.device {
+    if let Some(device) = gate.link() {
         hub.device_disconnected(device).await;
     }
     // Last, so it stops counting among the hub's clients once everything else is done.

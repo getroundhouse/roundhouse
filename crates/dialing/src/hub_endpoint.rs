@@ -1,12 +1,12 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use iroh::endpoint::PortmapperConfig;
 use iroh::endpoint::presets;
 use iroh::{Endpoint, RelayMode};
-use protocol::dialing::{CLIENT_ALPN, HubAddress, WORKER_ALPN};
+use protocol::dialing::{CLIENT_ALPN, HubAddress, PAIR_ALPN, WORKER_ALPN};
 use tracing::{info, warn};
 
 use crate::{DialError, Relays, client_list, key_file};
@@ -37,6 +37,17 @@ impl Ports {
 
 const LOOPBACK_TRIES: u16 = 64;
 
+/// What an endpoint admits besides workers: the clients on the list and, on the one devices reach the hub through, a device
+/// that's pairing.
+#[derive(Clone, Debug)]
+pub struct Clients {
+    /// The same list for every endpoint, so a key is admitted on each or on none.
+    pub list: PathBuf,
+    /// Whether it also accepts [`PAIR_ALPN`], on which a device that isn't listed says its pairing code. That doesn't
+    /// loosen the list: a key on no list is still refused on [`CLIENT_ALPN`].
+    pub pairing: bool,
+}
+
 pub struct HubEndpoint {
     endpoint: Endpoint,
     relays: Relays,
@@ -45,12 +56,12 @@ pub struct HubEndpoint {
 impl HubEndpoint {
     /// Binds the UDP port it bound last, kept with the key at `key_file`, which is made if there's none, so a worker
     /// dialing again finds it. `ports` is used only with no relays. Given `clients`, it also accepts [`CLIENT_ALPN`],
-    /// and refuses a client not on that list, as [`client_list`] says, in the handshake.
+    /// and refuses a client not on its list, as [`client_list`] says, in the handshake.
     pub async fn bind(
         key_file: &Path,
         relays: Relays,
         ports: Ports,
-        clients: Option<&Path>,
+        clients: Option<&Clients>,
     ) -> Result<Self, DialError> {
         let (key, port) = key_file::read_or_make(key_file)?;
         let endpoint = match port {
@@ -100,7 +111,7 @@ async fn bind_again(
     key: &iroh::SecretKey,
     relays: &Relays,
     port: u16,
-    clients: Option<&Path>,
+    clients: Option<&Clients>,
 ) -> Result<Endpoint, DialError> {
     let deadline = tokio::time::Instant::now() + BOUND_AGAIN_WITHIN;
     loop {
@@ -117,7 +128,7 @@ async fn bind_another(
     key: &iroh::SecretKey,
     relays: &Relays,
     Ports(range): Ports,
-    clients: Option<&Path>,
+    clients: Option<&Clients>,
 ) -> Result<Endpoint, DialError> {
     if relays.any() {
         return bind(key, relays, 0, clients).await;
@@ -144,13 +155,16 @@ async fn bind(
     key: &iroh::SecretKey,
     relays: &Relays,
     port: u16,
-    clients: Option<&Path>,
+    clients: Option<&Clients>,
 ) -> Result<Endpoint, DialError> {
     let mut alpns = vec![WORKER_ALPN.to_vec()];
     let mut builder = Endpoint::builder(presets::Minimal).secret_key(key.clone());
-    if let Some(list) = clients {
+    if let Some(clients) = clients {
         alpns.push(CLIENT_ALPN.to_vec());
-        builder = builder.hooks(client_list::OnTheList::new(list));
+        if clients.pairing {
+            alpns.push(PAIR_ALPN.to_vec());
+        }
+        builder = builder.hooks(client_list::OnTheList::new(&clients.list));
     }
     let builder = builder.alpns(alpns);
     let builder = match relays.urls().map_err(|e| DialError::Bind(e.to_string()))? {

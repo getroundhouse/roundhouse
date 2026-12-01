@@ -3,6 +3,7 @@
 mod account_defaults;
 mod accounts;
 mod conversations;
+mod devices;
 mod drafts;
 mod event_kinds;
 mod github_accounts;

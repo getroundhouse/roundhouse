@@ -47,4 +47,6 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(super::instances::WORKER_TICKETS),
     Rust(super::repos::links),
     Rust(super::repos::without_checkouts),
+    // When each client that paired did, and was last seen, by its key, in `paired_devices`.
+    Sql(super::devices::PAIRED_DEVICES),
 ];

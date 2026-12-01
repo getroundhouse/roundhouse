@@ -22,7 +22,7 @@ The hub updates only when a client says. It reads the feed itself and tells its 
 
 - **The hub has an updater of its own,** apart from Velopack's, which downloads the whole archive rather than what changed. It shares the app's check of the feed's signature, and its choice of a release that crosses one protocol break at a time.
 - **A hub nobody updates falls behind its clients,** and two protocol breaks behind, they can't reach it, as [only the hub speaks the previous version](hub-speaks-previous-version.md) says.
-- **A paired device can restart the hub, by updating it,** though it can't stop or restart it otherwise.
+- **A paired device can restart the hub, by updating it,** as it can otherwise, as every listed client can.
 - **Installing needs an administrator once,** to register the service. Updating needs none.
 - **The service manager logs each update as a failure,** which systemd counts toward its start limit.
 - **Agents outlive an update only where workers outlive their hub,** which is the local provider's, on a Mac and Linux. A provider's adapter is the hub's child, so it restarts with the hub, and its workers stop their agents when they lose the hub. On Linux, the service sets `KillMode=process`, since systemd otherwise stops every process the service started.

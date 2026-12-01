@@ -151,8 +151,12 @@ fn roundhouses_relays_are_https_urls_of_relays() {
     }
 }
 
+fn clients_on(dir: &std::path::Path) -> Clients {
+    Clients { list: dir.join("list"), pairing: false }
+}
+
 async fn hub_admitting_clients(dir: &std::path::Path) -> HubEndpoint {
-    let hub = HubEndpoint::bind(&dir.join("endpoint.json"), Relays::None, LOOPBACK_PORTS, Some(&dir.join("list")))
+    let hub = HubEndpoint::bind(&dir.join("endpoint.json"), Relays::None, LOOPBACK_PORTS, Some(&clients_on(dir)))
         .await
         .unwrap();
     address_file::write(&dir.join("address.json"), &hub.address().await).unwrap();
@@ -207,11 +211,10 @@ async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
     });
     let dialed = client.dial(&dir.path().join("address.json")).await;
     let refused = match dialed {
-        Err(_) => true,
-        Ok(dialed) => matches!(
-            tokio::time::timeout(std::time::Duration::from_secs(5), dialed.connection.closed()).await,
-            Ok(ConnectionError::ApplicationClosed(closed)) if closed.error_code == client_list::NOT_LISTED.into()
-        ),
+        Err(e) => matches!(e, DialError::NotListed),
+        Ok(dialed) => tokio::time::timeout(std::time::Duration::from_secs(5), dialed.connection.closed())
+            .await
+            .is_ok_and(|closed| client_list::not_listed(&closed)),
     };
     let saw = tokio::time::timeout(std::time::Duration::from_secs(5), hub_saw.recv()).await;
     client.close().await;
@@ -252,8 +255,15 @@ fn a_client_is_listed_once_by_its_key_and_name() {
     client_list::add(&list, "abc", "desktop").unwrap();
     client_list::add(&list, "def", "cli").unwrap();
 
-    assert_eq!(std::fs::read_to_string(&list).unwrap(), "abc desktop\ndef cli\n");
-    assert!(matches!(client_list::add(&list, "ghi", "two words"), Err(DialError::ClientList { .. })));
+    client_list::add(&list, "ghi", "Ada’s iPhone").unwrap();
+
+    assert_eq!(std::fs::read_to_string(&list).unwrap(), "abc desktop\ndef cli\nghi Ada’s iPhone\n");
+    assert!(matches!(client_list::add(&list, "jkl", "two\nlines"), Err(DialError::ClientList { .. })));
+    assert_eq!(client_list::name_of(&list, "ghi").unwrap().as_deref(), Some("Ada’s iPhone"));
+    assert!(client_list::remove(&list, "def").unwrap());
+    assert!(!client_list::remove(&list, "def").unwrap());
+    let kept: Vec<_> = client_list::read(&list).unwrap().into_iter().map(|listed| listed.key).collect();
+    assert_eq!(kept, ["abc", "ghi"]);
 }
 
 /// A hub given no list of clients stands for a build from before clients dialed it.
