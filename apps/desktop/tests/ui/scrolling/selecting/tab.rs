@@ -60,26 +60,37 @@ fn in_its_tab<'a>(cx: &'a mut TestAppContext, asked: &str) -> (FakeHub, Ui<'a>) 
     (fake, ui)
 }
 
-/// Opens a subagent's tab with the button `open` on its call's line, once what it was asked, and its report, are drawn
-/// there.
+/// Opens a subagent's tab with the button `open` on its call's line, once the subagent's own log has loaded and what
+/// it was asked, and its report, are drawn and settled there.
 fn open_its_tab(ui: &mut Ui<'_>, open: impl Into<ElementId>) {
     ui.click(open);
     ui.wait("the subagent tab", |ui| showing(ui) == Showing::Subagent);
-    // Parsing a long text and measuring its row can move it out of view. Settle those frames before checking both
-    // texts in one frame: separate `shown` calls can advance the app between finding the prompt and its report.
-    ui.wait("what it was asked, and its report, laid out", |ui| {
+    let pane = ui.pane().unwrap();
+    let transcript = ui.cx.read_entity(&pane, |pane, _| pane.subagent_transcript()).unwrap();
+    // Both what it was asked and its report draw on the tail row while the subagent's log still has zero rows. Wait
+    // until its own log has loaded and settled too, otherwise `reaches(last)` arriving during a drag turns row 0
+    // unloaded and drops the ask for a frame until page 0 loads.
+    ui.wait("the subagent's log, ask, and report laid out", |ui| {
         ui.settle(A_FRAME);
-        ui.cx
-            .update_window(ui.handle, |_, window, _| {
-                let elements = window.elements();
-                let drawn = |part: &str| {
-                    elements.iter().any(|element| {
-                        matches!(element.path().last(), Some(ElementId::Name(name)) if name.starts_with(part))
-                            && element.bounds().size.height > px(0.)
-                    })
-                };
-                drawn("prompt/call/") && drawn("report/call/")
-            })
-            .unwrap()
+        let ready = ui.cx.read_entity(&transcript, |t, _| {
+            t.row_count() > 0
+                && t.list().loaded_rows() == t.list().row_count()
+                && t.list().rows_to_measure() == 0
+                && t.long_texts_parsed()
+        });
+        ready
+            && ui
+                .cx
+                .update_window(ui.handle, |_, window, _| {
+                    let elements = window.elements();
+                    let drawn = |part: &str| {
+                        elements.iter().any(|element| {
+                            matches!(element.path().last(), Some(ElementId::Name(name)) if name.starts_with(part))
+                                && element.bounds().size.height > px(0.)
+                        })
+                    };
+                    drawn("prompt/call/") && drawn("report/call/")
+                })
+                .unwrap()
     });
 }
