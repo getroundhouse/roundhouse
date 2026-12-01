@@ -114,6 +114,8 @@ pub enum ServerMetadataAt {
     ItsPath,
     /// The well-known place for its host, which is what the metadata there is of.
     ItsHost,
+    /// The well-known place for its host, which its 401 says, and which is what the metadata there is of.
+    SaidAtItsHost,
     Nowhere,
     /// Nowhere, with this status at the well-known places, such as 503.
     Answers(u16),

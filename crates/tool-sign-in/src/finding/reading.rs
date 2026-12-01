@@ -26,8 +26,10 @@ pub(super) async fn server_metadata(
 ) -> Result<Read<ServerMetadata>, Failure> {
     let root = root_of(server);
     let said = challenge.resource_metadata.as_ref().map(|said| calls.address(said)).transpose()?;
-    // What's at the host's own well-known place may be of the host, as RFC 9728, section 3.3, has it.
-    let roots = if said.is_none() { of_server(&root) } else { Vec::new() };
+    // Metadata at the host's own well-known place may be of the host alone, as RFC 9728, section 3.3, has it. The same
+    // section has metadata that a 401 points to name the server's whole address, but when the 401 points to the host's
+    // well-known place, the document is the same one, so it's taken the same way. Some servers' 401s point there.
+    let roots = of_server(&root);
     let places = said.map_or_else(|| of_server(server), |said| vec![said]);
     let is_right = |place: &Url, metadata: &ServerMetadata| {
         metadata.is_of(server) || (roots.contains(place) && metadata.is_of(&root))

@@ -51,7 +51,7 @@ impl Addresses {
 
     /// What its MCP server's metadata says it's of.
     pub(super) fn resource(&self, script: &Script) -> String {
-        if script.server_metadata_at == ServerMetadataAt::ItsHost {
+        if matches!(script.server_metadata_at, ServerMetadataAt::ItsHost | ServerMetadataAt::SaidAtItsHost) {
             return self.host.clone();
         }
         match script.query {
