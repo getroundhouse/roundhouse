@@ -55,8 +55,9 @@ impl Request for SessionUnqueue {
     }
 }
 
-/// Into the turn the agent is working on, which steers it, or as a turn of its own. Like any prompt the person sends,
-/// it lets a held queue go on once its turn ends. Sending one that isn't queued changes nothing.
+/// Sends a queued prompt into the turn the agent is working on, which steers it, or as a turn of its own. Like any
+/// prompt the person sends, it lets a held queue go on once its turn ends. Sending one that isn't queued changes
+/// nothing.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionSendQueued {
     pub id: SessionId,

@@ -49,7 +49,8 @@ pub enum Unasked {
     Reads,
     /// A command is beyond it.
     Edits,
-    /// Within its sandbox where it has one. Without a sandbox, that's full access, but for what [`AlwaysAsks`] covers.
+    /// Everything goes unasked within its sandbox where it has one. Without a sandbox, that's full access, but for what
+    /// [`AlwaysAsks`] covers.
     ///
     /// [`AlwaysAsks`]: super::Capability::AlwaysAsks
     Everything,

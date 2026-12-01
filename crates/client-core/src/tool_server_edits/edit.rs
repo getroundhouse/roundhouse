@@ -10,7 +10,8 @@ pub struct Edit {
     sent: Sent,
 }
 
-/// Only what's changed, so what another client has changed meanwhile stays. Each is as it was typed.
+/// What a client sends of an edit: only what's changed, so what another client has changed meanwhile stays. Each is as
+/// it was typed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sent {
     pub name: Option<String>,

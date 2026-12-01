@@ -12,7 +12,7 @@ pub struct GitStatus {
     pub ahead: u32,
     pub behind: u32,
     pub files: Vec<GitFile>,
-    /// On a detached HEAD, with commits that no branch or tag holds.
+    /// Whether it's on a detached HEAD, with commits that no branch or tag holds.
     #[serde(default)]
     pub unreferenced_commits: bool,
 }

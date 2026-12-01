@@ -140,8 +140,8 @@ impl Source for SessionSource {
 }
 
 impl SessionSource {
-    /// Only asked for once the subscription has started, so it misses nothing: every prompt the subscription won't
-    /// send was recorded before this.
+    /// Lists the session's prompts where they're wanted. It's asked only once the subscription has started, so it
+    /// misses nothing: every prompt the subscription won't send was recorded before this.
     pub(super) fn list_prompts(&self, connection: &Connection, held: &Mutex<Arc<SessionLog>>) -> Result<bool> {
         if matches!(self.view, View::Subagent(_)) || !held.lock().wants_prompt_list() {
             return Ok(false);

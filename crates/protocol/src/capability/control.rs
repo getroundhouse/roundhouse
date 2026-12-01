@@ -57,7 +57,7 @@ pub enum Control {
     PreviewRestoreFiles {
         since: PromptPoint,
     },
-    /// For the person, in the conversation.
+    /// Runs a command for the person, in the conversation.
     RunCommand {
         asked: Seq,
         command: String,

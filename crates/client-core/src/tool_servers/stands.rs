@@ -169,8 +169,8 @@ impl Stands {
         }
     }
 
-    /// On one line: why it can't be reached, where the agent says, why this client's sign-in to it came to nothing, or
-    /// that it's signed in to again for more access.
+    /// Says on one line why it can't be reached, where the agent says, why this client's sign-in to it came to nothing,
+    /// or that it's signed in to again for more access.
     pub fn why(&self) -> Option<&str> {
         match self {
             Stands::CantBeReached { why } => why.as_deref(),

@@ -26,8 +26,9 @@ impl AskId {
         Self(id)
     }
 
-    /// For a frame that didn't decode, as one from a newer worker after a rollback, so the hub can still refuse it
-    /// rather than leave the agent's call waiting. Of the frames that name an `id`, only an ask says `"frame":"ask"`.
+    /// Reads an ask's ID from a frame that didn't decode, as one from a newer worker after a rollback, so the hub can
+    /// still refuse it rather than leave the agent's call waiting. Of the frames that name an `id`, only an ask says
+    /// `"frame":"ask"`.
     pub fn of_unreadable(line: &[u8]) -> Option<Self> {
         #[derive(Deserialize)]
         struct Ask {
@@ -46,7 +47,7 @@ pub enum ToWorker {
     Answer(AskAnswer),
 }
 
-/// Only for telling an answer from a call that didn't read, by the field only an answer has.
+/// Tells an answer from a call that didn't read, by the field only an answer has.
 #[derive(Deserialize)]
 struct Answering {
     pub(super) answer: Option<IgnoredAny>,
@@ -133,7 +134,7 @@ pub enum AskReply {
 }
 
 impl AskReply {
-    /// Without what's in it, which can be what someone wrote.
+    /// The reply's kind, without what's in it, which can be what someone wrote.
     #[must_use]
     pub fn kind(&self) -> &'static str {
         match self {

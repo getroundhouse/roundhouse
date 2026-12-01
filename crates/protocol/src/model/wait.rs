@@ -58,11 +58,11 @@ pub enum WaitEnd {
     Conflicts,
     ChecksFailed,
     ChangesRequested,
-    /// Without merging, or the queue can't merge it.
+    /// It left the merge queue without merging, or the queue can't merge it.
     LeftQueue,
-    /// For a wait until it's done, since a draft can't merge until it's marked ready.
+    /// It's a draft, which ends a wait until it's done, since a draft can't merge until it's marked ready.
     Draft,
-    /// For a wait until checks pass.
+    /// Its checks passed, which ends a wait until they do.
     ChecksPassed,
     /// The branch has no pull request any more, or has another one.
     NoPullRequest,
@@ -107,7 +107,7 @@ impl WaitEnd {
 pub enum Watching {
     /// The branch's pull request, for a wait asked for with no numbers.
     Branch { number: u64, until: WaitUntil },
-    /// With the lower ones of a stack, as it last read them.
+    /// The pull requests asked for, with the lower ones of a stack, as it last read them.
     PullRequests { numbers: Vec<u64>, until: WaitUntil },
     #[serde(other)]
     Unknown,

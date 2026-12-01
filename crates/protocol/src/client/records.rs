@@ -18,9 +18,10 @@ impl Request for RepoAdd {
     }
 }
 
-/// With no checkout on the hub's machine, linked at once, as [`Linking`](crate::model::Linking) says. A workspace on
-/// any machine clones it. Adding the same repository again returns the first record. Refused with `NotFound` for a
-/// repository on github.com that no connected account can see, and with `Unavailable` while GitHub can't say.
+/// Adds a repository with no checkout on the hub's machine, linked at once, as [`Linking`](crate::model::Linking) says.
+/// A workspace on any machine clones it. Adding the same repository again returns the first record. Refused with
+/// `NotFound` for a repository on github.com that no connected account can see, and with `Unavailable` while GitHub
+/// can't say.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct RepoAddLinked {
     pub repository: RepoToAdd,

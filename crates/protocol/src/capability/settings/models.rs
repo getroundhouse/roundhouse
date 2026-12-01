@@ -18,7 +18,7 @@ impl ModelCatalog {
     }
 }
 
-/// With its display name when that isn't its usual label.
+/// An effort a model offers, with its display name when that isn't its usual label.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum EffortOffer {

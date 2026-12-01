@@ -146,7 +146,8 @@ impl<H> Giver<H> {
 }
 
 impl<H: Send + 'static> Following<H> {
-    /// On a thread of its own, on `connection`, or on the first given to [`Following::reconnect`] if there's none.
+    /// Starts following on a thread of its own, on `connection`, or on the first given to [`Following::reconnect`] if
+    /// there's none.
     pub(in crate::client) fn start<S: Source<Held = H>>(
         connection: Option<&Connection>,
         held: H,
@@ -179,7 +180,7 @@ impl<H: Send + 'static> Following<H> {
         result
     }
 
-    /// Without telling readers, for a change only the reader making it cares about.
+    /// Changes what's held without telling readers, for a change only the reader making it cares about.
     pub(in crate::client) fn quietly<T>(&self, change: impl FnOnce(&mut H) -> T) -> T {
         change(&mut self.shared.held.lock())
     }
@@ -248,8 +249,8 @@ impl<H: Send + 'static> Unstarted<H> {
 }
 
 impl<H> Shared<H> {
-    /// Under the lock [`Shared::caught_up_unless_newer`] decides under, so a resume on the connection before can't say
-    /// it has caught up after this.
+    /// Sets the connection to resume on, under the lock [`Shared::caught_up_unless_newer`] decides under, so a resume
+    /// on the connection before can't say it has caught up after this.
     fn reconnect_on(&self, connection: &Connection) {
         let mut next = self.reconnect.lock();
         *next = Some(connection.clone());

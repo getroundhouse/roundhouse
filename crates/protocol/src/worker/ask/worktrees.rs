@@ -117,8 +117,8 @@ pub struct WorktreeRemoved {
     pub last: Option<GitStatus>,
 }
 
-/// Not removed, since that would lose what `status` says isn't committed or is on no branch. Asking with `force`
-/// removes it anyway.
+/// The worktree wasn't removed, since that would lose what `status` says isn't committed or is on no branch. Asking
+/// with `force` removes it anyway.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WouldLose {
     pub status: GitStatus,

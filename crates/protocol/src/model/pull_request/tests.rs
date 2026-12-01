@@ -213,7 +213,7 @@ fn any_pull_request() -> impl Strategy<Value = OwnPullRequest> {
     )
 }
 
-/// Not looked, looked and found none, and found one.
+/// Not looking, looking and finding none, and finding one each read back as they were.
 #[test]
 fn which_pull_request_the_hub_found_reads_back_as_it_was() {
     use crate::model::{GithubRepositoryName, IssueNumber, PullRequestLink};

@@ -37,7 +37,7 @@ pub enum Reach {
     },
     /// GitHub couldn't be asked, or didn't say, as `why` says.
     CouldntTell { repository: GithubRepositoryName, why: String },
-    /// Not checked, since the default's login can't be used now, so a push fails saying `reason`.
+    /// It isn't checked, since the default's login can't be used now, so a push fails saying `reason`.
     Blocked { repository: GithubRepositoryName, reason: String },
     /// `origin` is elsewhere, or there's none, or GitHub hasn't said which repository it is.
     NotOnGithub,

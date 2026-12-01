@@ -72,8 +72,8 @@ impl Ask for Withdraw {
     }
 }
 
-/// With `revision` in full, when it isn't the newest. Another chat's is refused as not found, and so is a revision it
-/// doesn't have.
+/// Reads a proposal, with `revision` in full when it isn't the newest. Another chat's is refused as not found, and so
+/// is a revision it doesn't have.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ReadProposal {
     pub id: ProposalId,

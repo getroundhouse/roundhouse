@@ -18,8 +18,9 @@ pub const HELLO_ANSWERED_WITHIN: Duration = Duration::from_secs(10);
 /// Far longer than a request should take, even a cloud's VM starting, so an adapter that lost one can't keep the hub
 /// waiting forever.
 pub const ANSWERED_WITHIN: Duration = Duration::from_mins(10);
-/// For `list`, its start and hello included, and for a worker an earlier hub left to dial again. The hub interrupts a
-/// slower adapter's sessions, so one slow provider doesn't keep every client waiting.
+/// How long an adapter has to answer as the hub starts: for `list`, its start and hello included, and for a worker an
+/// earlier hub left to dial again. The hub interrupts a slower adapter's sessions, so one slow provider doesn't keep
+/// every client waiting.
 pub const ANSWERED_AS_THE_HUB_STARTS_WITHIN: Duration = Duration::from_secs(5);
 
 pub trait Request {

@@ -43,6 +43,7 @@ impl Reply for NewWorkspaceMade {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct UnsentPrompt {
     pub error: ApiError,
-    /// With every file it carries. Otherwise it's only in the dialog, which the hub goes on keeping.
+    /// Whether the prompt is in the chat's composer, with every file it carries. Otherwise it's only in the dialog,
+    /// which the hub goes on keeping.
     pub in_composer: bool,
 }

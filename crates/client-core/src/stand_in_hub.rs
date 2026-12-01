@@ -51,7 +51,8 @@ impl StandIn {
         Self { hello: ReplyOutcome::Error(refused), every_connection: false }
     }
 
-    /// Rather than only the first. What it's told to do with a request is done for one connection at a time.
+    /// Serves every connection, rather than only the first. What it's told to do with a request is done for one
+    /// connection at a time.
     #[must_use]
     pub fn to_every_connection(self) -> Self {
         Self { every_connection: true, ..self }

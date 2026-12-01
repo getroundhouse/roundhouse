@@ -35,9 +35,9 @@ impl Request for HubShutdown {
     }
 }
 
-/// Only if that cuts nothing off, as [`HubStatus::is_idle`] says. The hub decides as it stops, so nothing can start
-/// between a client seeing it idle and stopping it. A busy hub refuses with `Conflict`. Needs a hello, unlike
-/// `HubShutdown`.
+/// Stops the hub only if that cuts nothing off, as [`HubStatus::is_idle`] says. The hub decides as it stops, so
+/// nothing can start between a client seeing it idle and stopping it. A busy hub refuses with `Conflict`. Needs a
+/// hello, unlike `HubShutdown`.
 ///
 /// [`HubStatus::is_idle`]: super::HubStatus::is_idle
 #[derive(Clone, Copy, Debug)]

@@ -69,8 +69,8 @@ impl ToolServerUrl {
         Self(text)
     }
 
-    /// For a row with no room for the rest. All of one that isn't a URL, which only a hub whose rule differs could have
-    /// kept.
+    /// The URL's host, for a row with no room for the rest. All of one that isn't a URL, which only a hub whose rule
+    /// differs could have kept.
     pub fn host(&self) -> &str {
         let after_scheme = self.0.split_once("://").map_or(self.as_str(), |(_, rest)| rest);
         after_scheme.split(['/', '?']).next().filter(|host| !host.is_empty()).unwrap_or(&self.0)
@@ -90,8 +90,8 @@ impl ToolServerUrl {
         self.place() == other.place()
     }
 
-    /// For a client to warn of, since every client is shown the URL. Nothing tells a key from an option for certain, so
-    /// it stops nothing.
+    /// Whether an option in the query of `typed` looks like a key, for a client to warn of, since every client is shown
+    /// the URL. Nothing tells a key from an option for certain, so it stops nothing.
     pub fn looks_keyed(typed: &str) -> bool {
         let Some((_, query)) = typed.trim().split_once('?') else { return false };
         query.split('&').filter_map(|option| option.split_once('=')).any(|(name, value)| {

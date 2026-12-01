@@ -73,8 +73,9 @@ impl Request for WorkspaceFileReadAt {
     }
 }
 
-/// For playing a video. Refused as `WorkspaceFileRead` is, and with `InvalidRequest` when `length` is 0 or more than
-/// [`crate::model::MAX_RANGE_BYTES`]. A hub whose worker is older than this refuses it as unsupported.
+/// Reads part of a workspace's file, for playing a video. Refused as `WorkspaceFileRead` is, and with `InvalidRequest`
+/// when `length` is 0 or more than [`crate::model::MAX_RANGE_BYTES`]. A hub whose worker is older than this refuses it
+/// as unsupported.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFileReadRange {
     pub id: WorkspaceId,
@@ -105,8 +106,8 @@ impl Reply for FileContents {
     }
 }
 
-/// For a file that can be too big for `WorkspaceFileReadAt` to send, to be read with `WorkspaceFilePages`. Answers with
-/// every page when the file is small enough, and is refused as `WorkspaceFileReadAt` is.
+/// Opens a file that can be too big for `WorkspaceFileReadAt` to send, to be read with `WorkspaceFilePages`. Answers
+/// with every page when the file is small enough, and is refused as `WorkspaceFileReadAt` is.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFileOpenAt {
     pub id: WorkspaceId,

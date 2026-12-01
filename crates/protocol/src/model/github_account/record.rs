@@ -12,7 +12,8 @@ pub struct GithubAccount {
     /// `None` for an app's installation that was disconnected or uninstalled there.
     #[serde(default)]
     pub held_login: Option<HeldGithubLogin>,
-    /// For an installation of an app of your own, whose `user` is its bot. It stays once the login has gone.
+    /// The installation, where the account is one of an app of your own, whose `user` is its bot. It stays once the
+    /// login has gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub installation: Option<GithubInstallation>,
     pub rev: Rev,
@@ -66,7 +67,8 @@ impl HeldGithubLogin {
 #[serde(rename_all = "snake_case")]
 pub enum GithubLoginKind {
     Token,
-    /// Through the hub's OAuth App. GitHub ends its token after hours, and the hub renews it with a refresh token.
+    /// A sign-in through the hub's OAuth App. GitHub ends its token after hours, and the hub renews it with a refresh
+    /// token.
     SignIn,
     /// The hub makes its token, which lasts an hour, from the app's key, and makes the next before it ends.
     App,

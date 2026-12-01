@@ -160,8 +160,8 @@ impl Reply for GitDiff {
 pub struct WorkspaceFileDiff {
     pub id: WorkspaceId,
     pub path: String,
-    /// Otherwise it's the tracked entry, or the untracked one where git tracks nothing there, which is how a worker
-    /// from before this field answers whatever's asked.
+    /// Whether to diff the untracked entry. Otherwise it's the tracked one, or the untracked one where git tracks
+    /// nothing there, which is how a worker from before this field answers whatever's asked.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub untracked: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

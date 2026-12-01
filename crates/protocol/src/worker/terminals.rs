@@ -174,7 +174,8 @@ impl Request for TerminalStop {
     }
 }
 
-/// For a hub that connects to a worker another hub started, so it has their records again.
+/// Lists the terminals that run, for a hub that connects to a worker another hub started, so it has their records
+/// again.
 #[derive(Clone, Copy, Debug)]
 pub struct RunningTerminals;
 

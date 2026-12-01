@@ -60,8 +60,8 @@ impl Reply for AttachmentData {
     }
 }
 
-/// For playing a video an agent's text points to. Not found as `AttachmentRead`'s file is, and refused with
-/// `InvalidRequest` when `length` is 0 or more than [`crate::model::MAX_RANGE_BYTES`].
+/// Reads part of an attachment, for playing a video an agent's text points to. Not found as `AttachmentRead`'s file
+/// is, and refused with `InvalidRequest` when `length` is 0 or more than [`crate::model::MAX_RANGE_BYTES`].
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AttachmentReadRange {
     pub session_id: SessionId,

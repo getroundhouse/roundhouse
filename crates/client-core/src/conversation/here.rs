@@ -94,7 +94,8 @@ impl Conversation {
         self.bar.shows(session, tail, self.this.as_ref(), here)
     }
 
-    /// Not while it reads only a line said for the agent, which the bar shows as the agent at work.
+    /// Whether it's reading a reply out, and not only a line said for the agent, which the bar shows as the agent at
+    /// work.
     pub fn reading_a_reply(&self) -> bool {
         self.reading.as_ref().is_some_and(ReadingOut::reading_a_reply)
     }

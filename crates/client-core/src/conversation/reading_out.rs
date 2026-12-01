@@ -275,9 +275,9 @@ impl Waiting {
     }
 }
 
-/// In turn, so how a reply ended lands after how far it got, and before the mode ends. What a lost connection didn't
-/// take is told again once the next has caught up, except how far a reply got, which the next says anyway. What the
-/// hub refuses isn't told again, since it settles what the device doesn't say.
+/// Tells the hub what comes through `outbox`, in turn, so how a reply ended lands after how far it got, and before the
+/// mode ends. What a lost connection didn't take is told again once the next has caught up, except how far a reply got,
+/// which the next says anyway. What the hub refuses isn't told again, since it settles what the device doesn't say.
 fn tell_the_hub(id: &SessionId, hub: &Hub, outbox: &flume::Receiver<Tell>, waiting: &Waiting) {
     while let Ok(what) = outbox.recv() {
         let told = loop {

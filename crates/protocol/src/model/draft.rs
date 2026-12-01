@@ -150,7 +150,8 @@ pub enum SoFar {
     Unknown,
 }
 
-/// By name, not by place, so a client that draws the answers in another order reads the same draft.
+/// What's chosen for a use, kept by name rather than by place, so a client that draws the answers in another order
+/// reads the same draft.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum UseChoice {

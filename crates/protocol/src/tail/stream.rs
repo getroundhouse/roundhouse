@@ -80,7 +80,8 @@ pub struct Compacting {
     pub written_chars: Option<u64>,
 }
 
-/// Over once the agent writes again, the request fails for good, or the turn or the agent ends.
+/// The agent trying a request again. It's over once the agent writes again, the request fails for good, or the turn or
+/// the agent ends.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Retrying {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -275,8 +276,8 @@ impl Tail {
         messages.is_empty() && in_background.is_empty() && unsaid
     }
 
-    /// For an event a worker sends on before the hub records it. Only a compaction being asked for needs its seq, and
-    /// the hub records that itself.
+    /// Takes in an event a worker sends on before the hub records it. Only a compaction being asked for needs its seq,
+    /// and the hub records that itself.
     pub fn on_agent_event(&mut self, run: RunId, body: &EventBody) {
         self.heard(None, Some(run), body);
     }

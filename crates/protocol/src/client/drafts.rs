@@ -31,8 +31,8 @@ impl Request for SessionDraft {
     }
 }
 
-/// For the request the session's agent is waiting on. `None` clears it, as one with nothing chosen or typed does, and
-/// so does the request being answered or cancelled, after which one for it is left out.
+/// Keeps a draft answer to the request the session's agent is waiting on. `None` clears it, as one with nothing chosen
+/// or typed does, and so does the request being answered or cancelled, after which one for it is left out.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionDecisionDraft {
     pub id: SessionId,

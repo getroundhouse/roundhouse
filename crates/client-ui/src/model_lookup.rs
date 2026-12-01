@@ -75,7 +75,8 @@ impl FollowedModels {
         .detach();
     }
 
-    /// For whenever the chat shown changes, or what the hub holds of it does, such as its login.
+    /// Follows the model list for the chat shown, called whenever the chat shown changes, or what the hub holds of it
+    /// does, such as its login.
     pub fn follow_chat<T: 'static>(
         &mut self,
         hub: &Hub,

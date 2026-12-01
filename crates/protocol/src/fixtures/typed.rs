@@ -10,7 +10,7 @@ pub fn typed_call(id: &str, call: Call) -> ContentBlock {
     ContentBlock::Call { id: id.into(), call }
 }
 
-/// For a test to set what it's about and wrap in [`Call::Command`].
+/// A command that runs `command`, for a test to set what it's about and wrap in [`Call::Command`].
 pub fn typed_command(command: &str) -> Command {
     Command {
         command: command.into(),
@@ -23,7 +23,7 @@ pub fn typed_command(command: &str) -> Command {
     }
 }
 
-/// For a test to set what it's about and wrap in [`Call::Subagent`].
+/// A call to start a subagent on `prompt`, for a test to set what it's about and wrap in [`Call::Subagent`].
 pub fn typed_subagent(prompt: &str) -> StartSubagent {
     StartSubagent {
         persona: None,

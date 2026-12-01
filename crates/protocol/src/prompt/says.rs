@@ -67,7 +67,8 @@ impl<F> Default for Prompt<F> {
     }
 }
 
-/// For what isn't a prompt yet, such as what's in a composer, without copying it into one.
+/// Whether `text` says anything or there's a file, for what isn't a prompt yet, such as what's in a composer, without
+/// copying it into one.
 pub fn says_or_carries(text: &str, files: usize) -> bool {
     !text.trim().is_empty() || files > 0
 }

@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{Reply, Request, WorkerRequest, WorkerResponse};
 
-/// Over MCP on 127.0.0.1, on `port` if it's free and on one the system picks if not, or if there's none. Once serving,
-/// it replies with the port it's already on.
+/// Serves tools over MCP on 127.0.0.1, on `port` if it's free and on one the system picks if not, or if there's none.
+/// Once serving, it replies with the port it's already on.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ServeTools {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -39,7 +39,8 @@ crate::tokens!(
 /// servers is called it.
 pub const TOOLS_SERVER: &str = "roundhouse";
 
-/// By which an adapter tells a wait from the agent's other work in the background.
+/// The name of the tool that waits on pull requests, by which an adapter tells a wait from the agent's other work in
+/// the background.
 pub const WAITS_TOOL: &str = "wait_for_pull_requests";
 
 /// Older workers served it. A CLI resumed from then can still list a task it started, which is a wait all the same.

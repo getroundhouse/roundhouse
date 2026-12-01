@@ -7,7 +7,7 @@ use protocol::model::{ToolServer, ToolServerUrl};
 #[derive(Clone, Debug, PartialEq)]
 pub enum Saved {
     Saved(ToolServer),
-    /// Not saved, since it listed no tools, as this says. The person may choose to save it anyway.
+    /// It isn't saved, since it listed no tools, as this says. The person may choose to save it anyway.
     NotListed(String),
     /// Let go of before the hub began to save it, so nothing changed.
     LetGo,

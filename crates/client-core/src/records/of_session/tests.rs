@@ -97,7 +97,7 @@ fn a_session_is_let_go_of_once_nothing_follows_it() {
     assert!(!subagents.apply_list(&"s".into(), vec![subagent("s", "a", 1, 7)], Rev::new(7)), "nor its list");
 }
 
-/// By its ID first, since that's what a subagent's events name.
+/// A name finds a subagent by its ID first, since that's what a subagent's events name.
 #[test]
 fn a_subagent_is_named_by_its_id_or_else_by_its_call() {
     let named = |id: &str, call: &str| Arc::new(Subagent { id: id.into(), ..subagent("s", call, 1, 1) });

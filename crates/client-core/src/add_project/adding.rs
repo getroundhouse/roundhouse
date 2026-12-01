@@ -154,7 +154,7 @@ impl AddProject {
         }
     }
 
-    /// In place of any address typed, which the view empties.
+    /// Chooses the repository `id`, in place of any address typed, which the view empties.
     pub fn choose(&mut self, id: GithubRepositoryId) {
         self.chosen = Some(id);
         self.address.clear();

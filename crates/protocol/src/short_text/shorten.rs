@@ -25,7 +25,7 @@ pub fn one_line(text: &str, most: usize) -> String {
     line
 }
 
-/// In whole characters, and whether that's less than all of `text`.
+/// The start of `text`, at most `most` whole characters, and whether that's less than all of it.
 pub fn start_of(text: &str, most: usize) -> (&str, bool) {
     match text.char_indices().nth(most) {
         Some((end, _)) => (&text[..end], true),

@@ -13,7 +13,8 @@ impl World {
         self.observations.iter().map(Observation::rev).fold(records, Rev::max)
     }
 
-    /// For a change a test hands client-core after the world is served, so no list it sends takes the change back.
+    /// The revision after the newest, for a change a test hands client-core after the world is served, so no list it
+    /// sends takes the change back.
     pub fn after(&mut self) -> Rev {
         Rev::new(self.rev().get() + 1)
     }

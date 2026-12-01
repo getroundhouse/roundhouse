@@ -19,7 +19,7 @@ impl HubAdmin {
         Ok(Self { connection: Connection::open(socket)? })
     }
 
-    /// Over a `connection` that hasn't said hello, for a hub dialed another way than by its socket.
+    /// Uses a `connection` that hasn't said hello, for a hub dialed another way than by its socket.
     #[must_use]
     pub fn over(connection: Connection) -> Self {
         Self { connection }
@@ -96,8 +96,8 @@ pub fn stop_hub_by(connect: impl FnOnce() -> Result<HubAdmin>) -> Result<()> {
     }
 }
 
-/// Only if it's still the one with this `pid`, such as one someone was asked about. Another hub there, or none, isn't
-/// an error.
+/// Stops the hub on `socket` only if it's still the one with this `pid`, such as one someone was asked about. Another
+/// hub there, or none, isn't an error.
 pub fn stop_hub_if_still(socket: &Path, pid: u32) -> Result<()> {
     stop_hub_if_still_by(|| HubAdmin::connect(socket), pid)
 }

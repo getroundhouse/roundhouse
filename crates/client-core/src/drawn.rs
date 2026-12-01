@@ -31,7 +31,7 @@ pub struct Selected {
 }
 
 impl Row {
-    /// With a space for each cell that draws nothing before the last that does.
+    /// The row's text, with a space for each cell that draws nothing before the last that does.
     #[must_use]
     pub fn text(&self) -> String {
         let mut text = String::new();
@@ -91,7 +91,7 @@ pub struct Cursor {
     pub shape: CursorShape,
     /// `None` unless the program set one.
     pub color: Option<Rgb>,
-    /// Over either cell of a wide character, so it covers both, and `col` is the first.
+    /// Whether it's over either cell of a wide character, so it covers both, and `col` is the first.
     pub wide: bool,
 }
 

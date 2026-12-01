@@ -86,8 +86,9 @@ impl Typed {
         filled(&self.url) && filled(&self.name) && auth
     }
 
-    /// Not for a server signed in to, whose sign-in says whether it works, nor an edit that changes nothing of where it
-    /// is or what it's sent. The hub decides as it saves, so this is only for what a client says while it waits.
+    /// Whether saving it asks the server for its tools: not for a server signed in to, whose sign-in says whether it
+    /// works, nor an edit that changes nothing of where it is or what it's sent. The hub decides as it saves, so this
+    /// is only for what a client says while it waits.
     pub fn is_asked(&self, was: Option<&ToolServer>) -> bool {
         match (self.auth.way(), was) {
             (Way::SignIn, _) => false,

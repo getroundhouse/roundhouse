@@ -37,8 +37,8 @@ impl Reply for Events {
     }
 }
 
-/// At most `events`, and none after the one that brings their size in the log to `bytes`, so it sends at least one,
-/// however large.
+/// How much a read of a log sends: at most `events`, and none after the one that brings their size in the log to
+/// `bytes`, so it sends at least one, however large.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadLimit {
     pub events: u32,
@@ -48,7 +48,7 @@ pub struct ReadLimit {
 impl ReadLimit {
     /// The most events a read sends, whatever it asks for.
     pub const MOST_EVENTS: u32 = 2000;
-    /// For a read that names none.
+    /// The limit on bytes for a read that names none.
     pub const BYTES: u64 = 4 * 1024 * 1024;
 
     pub fn asked(limit: u32, max_bytes: Option<u64>) -> Self {

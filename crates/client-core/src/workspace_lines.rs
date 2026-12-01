@@ -12,7 +12,8 @@ pub struct Drawn {
 }
 
 impl Drawn {
-    /// For assistive apps, which read no colour: `12 lines added and 3 removed`, leaving out a side that's none.
+    /// The counts in words, for assistive apps, which read no colour: `12 lines added and 3 removed`, leaving out a
+    /// side that's none.
     pub fn said(&self) -> String {
         let lines = |count| if count == 1 { "line" } else { "lines" };
         let said = match (self.added, self.removed) {

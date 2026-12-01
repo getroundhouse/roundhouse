@@ -32,7 +32,7 @@ pub struct ToolServerSave {
 pub enum SaveWhen {
     /// Saved once the server has listed its tools, or at once where there's nothing to ask it.
     Listed,
-    /// Without asking it anything. An edit saved so has running agents list the server's tools again.
+    /// Saved without asking it anything. An edit saved so has running agents list the server's tools again.
     Anyway,
     /// One a newer client sent, which the hub refuses.
     #[serde(other)]

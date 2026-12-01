@@ -95,7 +95,7 @@ impl ChatToolServers {
     }
 }
 
-/// Of what it's called, how the agent says it is, if it does, and how it stands.
+/// Makes a server's row of what it's called, how the agent says it is, if it does, and how it stands.
 type Row<'a> = &'a dyn Fn(String, Option<&ToolServerState>, Stands) -> ChatToolServer;
 
 fn hubs(

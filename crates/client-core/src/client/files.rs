@@ -85,7 +85,7 @@ impl Connection {
         self.call(files::WorkspaceFileReadAt { id: id.clone(), commit: commit.clone(), path: path.to_string() })
     }
 
-    /// For a file that can be too big for [`Self::workspace_file_read_at`] to send.
+    /// Opens a file that can be too big for [`Self::workspace_file_read_at`] to send.
     pub fn workspace_file_open_at(&self, id: &WorkspaceId, commit: &CommitId, path: &str) -> Result<FileOpened> {
         self.call(files::WorkspaceFileOpenAt { id: id.clone(), commit: commit.clone(), path: path.to_string() })
     }

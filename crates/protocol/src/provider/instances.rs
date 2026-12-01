@@ -56,7 +56,7 @@ impl Request for EndWorker {
     }
 }
 
-/// Like [`EndWorker`], without giving a worker that isn't responding time to finish.
+/// Ends whatever runs on it as [`EndWorker`] does, without giving a worker that isn't responding time to finish.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct KillWorker {
     pub instance_id: InstanceId,
@@ -139,7 +139,7 @@ impl Reply for WorkerStateReply {
 pub enum WorkerLiveness {
     /// Whether or not it has reached the hub.
     Running,
-    /// Only when the provider is sure that no worker runs there. Anything less is `Unknown`.
+    /// No worker runs there, as the provider says only when it's sure. Anything less is `Unknown`.
     Gone,
     /// The provider can't tell, and a reply of a kind this build doesn't know reads as this.
     #[serde(other)]

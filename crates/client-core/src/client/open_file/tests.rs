@@ -1,4 +1,4 @@
-//! On hubs scripted for what a real hub can't be made to do on cue.
+//! Tests on hubs scripted for what a real hub can't be made to do on cue.
 
 use std::ops::Range;
 use std::path::Path;
