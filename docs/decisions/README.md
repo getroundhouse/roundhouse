@@ -54,7 +54,7 @@ A decision record holds one large, one-off choice among real alternatives, such 
 | [spoken-prompt-carries-instruction.md](spoken-prompt-carries-instruction.md) | A spoken prompt reaches the agent with how to talk, which its adapter adds. Not built |
 | [pause-media-through-perl.md](pause-media-through-perl.md) | The app pauses what's playing with a library of its own, which `/usr/bin/perl` loads |
 | [worker-holds-the-only-terminal.md](worker-holds-the-only-terminal.md) | The worker holds the only copy of a terminal, and clients show the rows it sends |
-| [screens-in-lfs.md](screens-in-lfs.md) | The spec's screens are in Git LFS, so a clone holds only the versions it checks out. Built in part |
+| [screens-in-lfs.md](screens-in-lfs.md) | The spec's screens are in Git LFS, so a clone holds only the versions it checks out |
 
 ## Chosen, with no reason recorded
 
