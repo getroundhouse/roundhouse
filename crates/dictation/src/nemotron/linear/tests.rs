@@ -1,4 +1,4 @@
-use super::{macos, portable};
+use super::{accelerate, portable};
 
 #[test]
 fn accelerate_and_portable_agree_across_multiple_rows() {
@@ -13,7 +13,7 @@ fn accelerate_and_portable_agree_across_multiple_rows() {
     let mut accel = [0.0_f32; 8];
     let mut rust = [0.0_f32; 8];
 
-    macos::linear_rows(&x, 2, &weight, &bias, &mut accel);
+    accelerate::linear_rows(&x, 2, &weight, &bias, &mut accel);
     portable::linear_rows(&x, 2, &weight, &bias, &mut rust);
 
     for (a, b) in accel.iter().zip(rust.iter()) {

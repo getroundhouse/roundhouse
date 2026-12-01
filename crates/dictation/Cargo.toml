@@ -24,11 +24,15 @@ sound.workspace = true
 thiserror.workspace = true
 
 # The model, on Core ML.
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 block2.workspace = true
 objc2.workspace = true
 objc2-core-ml.workspace = true
 objc2-foundation = { workspace = true, features = ["NSDictionary", "NSError", "NSProcessInfo", "NSURL", "NSValue"] }
+
+# How much memory iOS lets the app use, which the model has to fit in.
+[target.'cfg(target_os = "ios")'.dependencies]
+mach2.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

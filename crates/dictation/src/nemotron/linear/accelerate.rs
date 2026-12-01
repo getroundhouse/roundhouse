@@ -1,4 +1,4 @@
-//! Row-major `out = x * weight^T + bias` via macOS's `Accelerate.framework`.
+//! Row-major `out = x * weight^T + bias` via Apple's `Accelerate.framework`.
 
 #[link(name = "Accelerate", kind = "framework")]
 unsafe extern "C" {

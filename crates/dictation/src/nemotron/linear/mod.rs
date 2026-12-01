@@ -1,15 +1,15 @@
-//! Multiplying rows by a weight matrix and adding its bias: through Accelerate's BLAS on a Mac, so even unoptimized
-//! debug builds run in microseconds, and in portable Rust elsewhere.
+//! Multiplying rows by a weight matrix and adding its bias: through Accelerate's BLAS on a Mac, an iPhone and an iPad,
+//! so even unoptimized debug builds run in microseconds, and in portable Rust elsewhere.
 
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(any(not(target_os = "macos"), test))]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod accelerate;
+#[cfg(any(not(any(target_os = "macos", target_os = "ios")), test))]
 mod portable;
 
-#[cfg(target_os = "macos")]
-pub(super) use macos::linear_rows;
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+pub(super) use accelerate::linear_rows;
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
 pub(super) use portable::linear_rows;
 
-#[cfg(all(target_os = "macos", test))]
+#[cfg(all(any(target_os = "macos", target_os = "ios"), test))]
 mod tests;

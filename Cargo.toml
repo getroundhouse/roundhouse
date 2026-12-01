@@ -265,6 +265,8 @@ jiff = "1.0.3"
 libc = "0.2.191"
 # Already under tracing-subscriber, which hears what's logged with it, such as by GPUI.
 log = "0.4.35"
+# Already under cpal. Asks the kernel how much memory iOS lets the app use, which dictation's model has to fit in.
+mach2 = "0.6.0"
 # Ghostty's terminal core, through bindings pinned to the commit that builds its 1.0.1, which isn't on crates.io yet.
 # Its build script builds Ghostty with Zig 0.17, which has to be on the PATH, and fetches Ghostty's source as it builds.
 libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "483ea3d5247b214060da58ef6037a95f30ae89fb" }

@@ -33,8 +33,15 @@ pub fn runs_here() -> bool {
     NSProcessInfo::processInfo().isOperatingSystemAtLeastVersion(oldest)
 }
 
-/// Whether this computer can run the model: only a Mac can.
-#[cfg(not(target_os = "macos"))]
+/// Whether this iPhone or iPad can run the model: one where iOS lets the app use the memory it needs. Every iOS the app
+/// runs on, 17 or later, takes Core ML's specification 8.
+#[cfg(target_os = "ios")]
+pub fn runs_here() -> bool {
+    super::memory::has_room_for_the_model()
+}
+
+/// Whether this computer can run the model: only a Mac, an iPhone or an iPad can.
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
 pub fn runs_here() -> bool {
     false
 }
