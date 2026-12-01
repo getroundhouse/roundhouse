@@ -13,7 +13,7 @@ use crate::support::{Stack, Ui, click, files_holding};
 
 const TOKEN: &str = "a-made-up-token";
 
-/// Once the hub has said what makes a login, so Connect account is on.
+/// Opens the app on the Agents page of Settings, once the hub has said what makes a login, so Connect account is on.
 pub(super) fn in_agents<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     let mut ui = Ui::open(cx, stack);
     to_agents(&mut ui);
@@ -34,7 +34,7 @@ fn called(ui: &Ui<'_>, name: &str) -> Option<Account> {
     ui.view().records().accounts().find(|account| account.name.as_deref() == Some(name)).cloned()
 }
 
-/// As the hub says when asked, rather than as the app shows them.
+/// The accounts as the hub says when asked, rather than as the app shows them.
 pub(super) fn the_hubs(stack: &Stack) -> Vec<Account> {
     stack.client().records().unwrap().accounts
 }

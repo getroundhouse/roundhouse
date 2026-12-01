@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use gpui_kit::{HighlightStyle, SharedString};
 
-/// As the transcript draws a file's lines.
+/// Drawn in place of a tab, as the transcript draws a file's lines.
 pub(crate) const TAB: &str = "    ";
 
 #[derive(Clone, Debug, PartialEq)]

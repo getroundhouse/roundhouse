@@ -27,7 +27,7 @@ impl WorkspacePane {
         self.show_chat(cx);
     }
 
-    /// Or the one the workspace started from while there's none to say.
+    /// The branch the pull request goes into, or the one the workspace started from while there's none to say.
     fn base(&self) -> &str {
         if let Some(pr) = self.pull_request().pull_request() {
             return pr.summary.base_branch.as_str();

@@ -82,7 +82,7 @@ fn quitting_and_closing_leave_the_app_in_the_menu_bar_until_its_item_quits(cx: &
     assert!(hub_runs(fake.source()), "the hub was left running");
 }
 
-/// So one run to try a change goes once it's closed.
+/// A run to try a change goes once its window is closed.
 #[gpui_kit::test]
 fn a_build_from_a_checkout_quits_as_its_window_closes_until_the_setting_is_on(cx: &mut gpui_kit::TestAppContext) {
     let mut world = World::default();
@@ -109,7 +109,7 @@ fn the_item_s_quit_can_stop_the_app_s_hub_too(cx: &mut gpui_kit::TestAppContext)
     assert!(!hub_runs(&stack.hub), "the hub is still running");
 }
 
-/// So a hub that doesn't answer can't keep the app from quitting.
+/// Quitting doesn't wait on the hub, so a hub that doesn't answer can't keep the app from quitting.
 #[gpui_kit::test]
 fn the_item_s_quit_waits_on_nothing_the_menu_didn_t_read(cx: &mut gpui_kit::TestAppContext) {
     let (fake, mut ui) = kept_in_the_menu_bar_on_a_fake_hub(cx);

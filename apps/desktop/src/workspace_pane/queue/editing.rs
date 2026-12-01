@@ -11,7 +11,7 @@ use protocol::prompt::{Prompt, says_or_carries};
 
 pub(in super::super) struct Editing {
     pub(super) session_id: SessionId,
-    /// So a change can be told from none, and what it carries still shows.
+    /// The queued prompt as it was before editing, so a change can be told from none, and what it carries still shows.
     pub(super) was: QueuedPrompt,
     pub(in super::super) input: Entity<TextareaState>,
     pub(super) _enter: Subscription,
@@ -104,7 +104,7 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Unless the agent has it or it's been taken out by then.
+    /// Changes a queued prompt's text, unless the agent has it or it's been taken out by then.
     pub(super) fn change_queued(
         &mut self,
         session_id: SessionId,

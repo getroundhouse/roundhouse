@@ -24,10 +24,10 @@ pub(super) struct Subagents {
 struct SubagentTab {
     session: SessionId,
     subagent: SubagentId,
-    /// Until its record comes.
+    /// What its call says the subagent is for, shown until its record comes.
     title: String,
     transcript: Entity<Transcript>,
-    /// While it's in front, so the window's keys, such as `Ctrl-Tab`, still reach the pane.
+    /// Focused while the tab is in front, so the window's keys, such as `Ctrl-Tab`, still reach the pane.
     focus: FocusHandle,
     in_front: bool,
     _events: Subscription,

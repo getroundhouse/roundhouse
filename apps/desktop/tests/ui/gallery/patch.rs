@@ -198,7 +198,8 @@ index 79cc84d..c76e03e 100644
 +| `⌘N` | Starts a workspace in the same project |
 "##;
 
-/// As it was in the diff's commit, which the screen of its diff rendered shows.
+/// The spec the patch changes. `SPEC_BEFORE` is its text as it was in the diff's commit, which the screen of its
+/// diff rendered shows.
 pub(crate) const SPEC: &str = "docs/spec/sidebar.md";
 pub(crate) const SPEC_BEFORE: &str = "# Sidebar
 

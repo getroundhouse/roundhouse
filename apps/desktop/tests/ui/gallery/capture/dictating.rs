@@ -54,7 +54,7 @@ impl Driver {
         self.cx.update(|cx| desktop::dictating::use_model(models, MODEL, server.base, load, cx));
     }
 
-    /// As big as the real one says it is, so turning dictation on has it ready at once.
+    /// Puts a model here as big as the real one says it is, so turning dictation on has it ready at once.
     pub(super) fn dictation_model_here(&mut self) {
         let models = self.dir.join("models");
         empty_model::put(&models, MODEL.files).unwrap();

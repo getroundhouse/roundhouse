@@ -33,7 +33,8 @@ impl Bound {
         self.address
     }
 
-    /// Until `answers` says one is what it listened for, the listener is let go of, or `limit` has passed.
+    /// Answers what comes with `answers`, until it says one is what it listened for, the listener is let go of, or
+    /// `limit` has passed.
     pub(crate) fn serve<H: Send + 'static>(
         self,
         answers: impl Fn(&Asked) -> Answer<H> + Send + Sync + 'static,

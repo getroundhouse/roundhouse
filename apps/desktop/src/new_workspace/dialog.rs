@@ -215,7 +215,8 @@ impl NewWorkspaceDialog {
         Request { repo, prompt, coming_back, agent, model, effort, mode, made_of }
     }
 
-    /// Before anything typed or attached since, so nothing is lost. Files still coming back from the hub are read back.
+    /// Puts `prompt` back in the dialog, before anything typed or attached since, so nothing is lost. Files still
+    /// coming back from the hub are read back.
     pub(crate) fn give_back(
         &mut self,
         prompt: Prompt<FileToSend>,

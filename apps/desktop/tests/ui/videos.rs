@@ -241,7 +241,7 @@ fn a_webm_the_app_can_t_play_is_for_the_system_s_player(cx: &mut TestAppContext)
     assert!(said.starts_with("WebM · "), "{said}");
 }
 
-/// So is one in VP9's 10 bits, which opens and whose first frame doesn't decode.
+/// One in VP9's 10 bits opens, and its first frame doesn't decode.
 #[gpui_kit::test]
 fn a_webm_whose_frames_don_t_decode_is_for_the_system_s_player(cx: &mut TestAppContext) {
     let (_hub, ui) = opened(cx, "demo.webm", MediaType::Webm, TEN_BIT);

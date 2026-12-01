@@ -105,7 +105,7 @@ fn a_tokens_default_that_has_ended_says_so_in_the_box_and_its_row(cx: &mut TestA
     assert!(box_says(&mut ui).contains("Renew it"));
 }
 
-/// As after a Mac wakes past a sign-in's token's end, before the hub's next check has renewed it.
+/// This happens after a Mac wakes past a sign-in's token's end, until the hub's next check renews it.
 #[gpui_kit::test]
 fn a_default_signed_in_whose_token_has_ended_says_its_being_renewed_in_amber(cx: &mut TestAppContext) {
     let mut world = World::default();

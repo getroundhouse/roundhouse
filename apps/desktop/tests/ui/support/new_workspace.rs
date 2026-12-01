@@ -20,7 +20,7 @@ impl Ui<'_> {
         self.create_workspace()
     }
 
-    /// Once the clock has passed every workspace's last activity, so the new one is the newest.
+    /// Creates the workspace once the clock has passed every workspace's last activity, so the new one is the newest.
     pub(crate) fn create_workspace(&mut self) -> WorkspaceId {
         let before = self.view().records().workspaces().len();
         after_every_workspace(self);

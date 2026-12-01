@@ -14,7 +14,7 @@ use super::WorkspacePane;
 
 /// Room for a title of a few words beside how long ago, so a long one is cut short rather than widening the menu.
 const MENU_WIDTH: Pixels = px(320.);
-/// So its icon lights up wherever the pointer is over the button, not only over the icon.
+/// The button's group, so its icon lights up wherever the pointer is over the button, not only over the icon.
 const BUTTON_GROUP: &str = "closed-chats";
 
 /// Keeps the button lit while it's open.

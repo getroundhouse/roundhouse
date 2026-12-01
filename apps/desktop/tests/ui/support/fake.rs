@@ -63,7 +63,7 @@ pub(crate) fn hub_source(dir: &Path) -> HubSource {
 }
 
 impl<'a> Ui<'a> {
-    /// As a stamped build, so with no checkout.
+    /// Opens the app on `fake` as a stamped build, so with no checkout.
     pub(crate) fn open_on(cx: &'a mut TestAppContext, fake: &FakeHub) -> Self {
         Self::open_on_from(cx, fake, None)
     }

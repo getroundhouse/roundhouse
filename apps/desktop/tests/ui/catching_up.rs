@@ -21,7 +21,7 @@ const LONG_ENOUGH: Duration = Duration::from_millis(300);
 /// Longer than the find bar waits for typing to pause.
 const PAUSE: Duration = Duration::from_secs(1);
 
-/// So the next connection is held catching up.
+/// Has the app connect again, so a test can hold the new connection catching up.
 pub(crate) fn connect_again(ui: &mut Ui<'_>) {
     let view = ui.view.clone();
     ui.cx.update(|cx| view.update(cx, AppView::connect));
@@ -35,7 +35,7 @@ pub(crate) fn throughout(ui: &mut Ui<'_>, what: &str, mut holds: impl FnMut(&mut
     }
 }
 
-/// So nothing is sent that the hub's first list may be about to make wrong.
+/// Nothing typed is sent meanwhile, since the hub's first list may be about to make it wrong.
 #[gpui_kit::test]
 fn the_composer_waits_until_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
     let (world, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("Hello."), [text("hi", "Hi.")]));

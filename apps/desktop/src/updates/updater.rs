@@ -9,7 +9,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 use velopack::{UpdateCheck, UpdateInfo, UpdateManager, UpdateOptions, VelopackApp};
 
-/// So a release shows within minutes of being published.
+/// Often enough that a release shows within minutes of being published.
 const CHECK_EVERY: Duration = Duration::from_mins(10);
 
 type Look = (Result<Option<UpdateInfo>, Problem>, Duration);
@@ -35,7 +35,7 @@ pub fn run_hooks() {
     app.run();
 }
 
-/// So a feed can't take the app back to a version with a bug that's since been fixed.
+/// Refuses a downgrade, so a feed can't take the app back to a version with a bug that's since been fixed.
 pub(super) fn options() -> UpdateOptions {
     UpdateOptions { AllowVersionDowngrade: false, ..UpdateOptions::default() }
 }

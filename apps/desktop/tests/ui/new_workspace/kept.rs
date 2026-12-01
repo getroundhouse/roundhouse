@@ -125,7 +125,7 @@ fn a_change_made_to_the_dialog_elsewhere_shows_in_it(cx: &mut TestAppContext) {
     assert_eq!(ui.cx.read_entity(&ui.dialog(), |d, _| d.mode()), None);
 }
 
-/// Though nothing on the record changes again to say so.
+/// The change shows even though nothing on the record changes again to say so.
 #[gpui_kit::test]
 fn a_change_made_to_the_dialog_elsewhere_while_something_from_here_is_on_its_way_shows_once_its_arrived(
     cx: &mut TestAppContext,

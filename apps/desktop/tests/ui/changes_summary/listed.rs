@@ -32,7 +32,7 @@ fn changes_lists_the_summary_and_says_how_many_files_it_leaves_out(cx: &mut Test
     assert_eq!(counted(&ui), (4, 16), "the same files, one more of them listed");
 }
 
-/// As while no worker runs. Neither the whole diff nor any file's is read.
+/// The summary is as of an earlier read, as while no worker runs. Neither the whole diff nor any file's is read.
 #[gpui_kit::test]
 fn a_summary_as_of_an_earlier_read_is_listed_as_read_and_nothing_is_read(cx: &mut TestAppContext) {
     let as_of = |value| Observed::AsOf { value, as_of_ms: 1 };
@@ -46,7 +46,7 @@ fn a_summary_as_of_an_earlier_read_is_listed_as_read_and_nothing_is_read(cx: &mu
     assert_eq!((asked.count("workspace_diff"), asked.count("workspace_file_diff")), (0, 0), "nothing read");
 }
 
-/// As for a workspace whose worker hasn't run since the hub's cache was emptied.
+/// The summary isn't known, as for a workspace whose worker hasn't run since the hub's cache was emptied.
 #[gpui_kit::test]
 fn a_summary_that_isnt_known_lists_nothing_until_one_comes(cx: &mut TestAppContext) {
     let not_known = |_| Observed::NotKnown;

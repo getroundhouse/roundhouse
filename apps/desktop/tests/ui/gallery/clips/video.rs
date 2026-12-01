@@ -38,7 +38,7 @@ pub(crate) struct Video {
     adaptor: Retained<AVAssetWriterInputPixelBufferAdaptor>,
     width: u32,
     height: u32,
-    /// Which is when the next one shows, in frames.
+    /// How many frames have been written, which is also when the next one shows, in frames.
     frames: i64,
 }
 
@@ -159,7 +159,7 @@ fn ready_for_more(input: &AVAssetWriterInput) -> bool {
     unsafe { input.isReadyForMoreMediaData() }
 }
 
-/// As BGRA, which the encoder takes.
+/// Copies `frame` into a pixel buffer as BGRA, which the encoder takes.
 fn pixels_of(frame: &RgbaImage) -> CFRetained<CVPixelBuffer> {
     let (width, height) = frame.dimensions();
     let mut made: *mut CVPixelBuffer = std::ptr::null_mut();

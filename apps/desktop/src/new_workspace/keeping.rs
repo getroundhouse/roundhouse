@@ -15,7 +15,8 @@ use crate::attached::read_back;
 pub(crate) struct Keeping {
     hub: Hub,
     keeper: Drafts,
-    /// So it reads back what it couldn't once the next connection has caught up.
+    /// The hub's connection when last read back, so what couldn't be read back is read again once the next
+    /// connection has caught up.
     round: Round,
     kept: NewWorkspaceDraft,
     /// In the record's order, which come before any here.
@@ -34,8 +35,8 @@ impl Keeping {
 }
 
 impl NewWorkspaceDialog {
-    /// Once typing pauses, or at once for a change nobody's still typing. Each file the hub hasn't been given goes
-    /// first.
+    /// Keeps the draft once typing pauses, or at once for a change nobody's still typing. Each file the hub hasn't
+    /// been given goes first.
     pub(super) fn keep(&mut self, at_once: bool, cx: &App) {
         let keeper = self.keeping.keeper.clone();
         for file in self.attached.not_yet_given(&FilesFor::NewWorkspace) {
@@ -49,7 +50,8 @@ impl NewWorkspaceDialog {
         }
     }
 
-    /// After the draft that no longer names them, since the hub keeps a file that's named.
+    /// Has the hub let go of `files`. Call it after keeping the draft that no longer names them, since the hub keeps a
+    /// file that's named.
     pub(super) fn let_go_of(&self, files: &[AttachmentId]) {
         let keeper = &self.keeping.keeper;
         for file in files {
@@ -171,7 +173,7 @@ impl NewWorkspaceDialog {
         std::mem::take(&mut self.keeping.restoring)
     }
 
-    /// Before any still being read back, leaving out any that's here already.
+    /// Reads `files` back too, before any still being read back, leaving out any that's here already.
     pub(super) fn bring_back_too(&mut self, files: Vec<Attachment>, cx: &mut Context<Self>) {
         let here: HashSet<AttachmentId> = self.attached.ids().chain(self.restoring_ids()).collect();
         let mut files: Vec<Attachment> = files.into_iter().filter(|file| !here.contains(&file.id)).collect();

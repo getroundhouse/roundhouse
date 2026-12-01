@@ -26,7 +26,7 @@ pub enum AllFilesEvent {
 pub(super) enum Listing {
     Loading,
     Listed(Listed),
-    /// And there was no list from before to keep showing.
+    /// Listing failed, and there was no list from before to keep showing.
     Failed(String),
 }
 
@@ -40,7 +40,7 @@ pub struct AllFiles {
     pub(super) open: HashSet<String>,
     pub(super) showing: Option<SharedString>,
     pub(super) rows: Vec<Row>,
-    /// So only the newest list and layout are shown.
+    /// Counts of the lists asked for and the layouts built, so only the newest list and layout are shown.
     pub(super) asks: u64,
     pub(super) builds: u64,
     /// Each by which read is the newest, so an older one that comes back later is dropped.

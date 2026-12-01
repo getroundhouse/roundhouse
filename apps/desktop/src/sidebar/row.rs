@@ -17,7 +17,7 @@ use crate::app::AppView;
 use crate::prompt_cache;
 
 const BUTTON: look::ControlSize = look::ControlSize::Small;
-/// So the pencil and the clock at a row's end sit as the sidebar's icons do.
+/// The size of the sidebar's icons, so the pencil and the clock at a row's end sit as those do.
 const ICON_BOX: look::IconSize = look::IconSize::Large;
 
 pub(super) fn workspace_row(

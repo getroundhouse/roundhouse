@@ -49,7 +49,7 @@ pub(crate) fn open(hub: Hub, records: Snapshot, opened: Opened, window: &mut Win
 }
 
 impl Adding {
-    /// So an account's name GitHub gave since it opened shows.
+    /// Takes the window's newest records, so an account's name GitHub gave since the dialog opened shows.
     pub(crate) fn take_records(&mut self, records: Snapshot, cx: &mut Context<Self>) {
         self.records = records;
         cx.notify();

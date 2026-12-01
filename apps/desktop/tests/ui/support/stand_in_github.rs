@@ -10,7 +10,7 @@ use super::hub_ahead::HubAhead;
 use super::stand_in_gh::StandInGh;
 use super::{Stack, Ui, git, hub_environment};
 
-/// As its default account's, `ada`'s, which `gh` there uses too.
+/// The token of the stand-in's default account, `ada`, which `gh` there uses too.
 const TOKEN: &str = "gho_made_up_for_ada";
 
 /// The hub is stopped first, as the fields are dropped in order, so it never calls a stand-in that has gone.
@@ -102,8 +102,8 @@ impl Stack {
 }
 
 impl Ui<'_> {
-    /// Once the read of its pull request the push brings has found it, so that read can't land after a test's own.
-    /// Returns the branch, and the commit it's at.
+    /// Pushes the workspace's branch, and waits until the read of its pull request the push brings has found it, so
+    /// that read can't land after a test's own. Returns the branch, and the commit it's at.
     pub(crate) fn push(&mut self, id: &WorkspaceId) -> (String, String) {
         let (path, branch) = pushed(self, id);
         // Its branches are its own level's, which nothing here follows.

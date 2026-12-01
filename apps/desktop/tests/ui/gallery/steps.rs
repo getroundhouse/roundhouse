@@ -9,7 +9,7 @@ use client_core::OlderSide;
 use client_core::fake_hub::World;
 
 pub(crate) struct Screen {
-    /// Also the image's file name.
+    /// The screen's name, which is also its image's file name.
     pub(crate) name: &'static str,
     /// In `docs/spec/`, which shows it beside the rules it goes with.
     pub(crate) spec: &'static str,
@@ -23,7 +23,7 @@ pub(crate) struct Screen {
 pub(crate) enum Step {
     /// Waits for its chat, its diff and its pull request to load.
     Select(&'static str),
-    /// From the sidebar of changes. Waits for the file tab to show it.
+    /// Opens this file from the sidebar of changes, and waits for the file tab to show it.
     OpenFile(&'static str),
     /// On the open file's new side, as the line's add button would.
     StartComment(u32),
@@ -37,10 +37,10 @@ pub(crate) enum Step {
     ScrollToTheEnd(&'static str),
     OpenSetupLog,
     Click(&'static str),
-    /// As the hub's feed would once the agent had revised it, since a screen's hub holds one world from start to
-    /// finish.
+    /// Hands the proposal tab this world's version of the proposal it shows, as the hub's feed would once the agent had
+    /// revised it, since a screen's hub holds one world from start to finish.
     ProposalRevised(fn() -> World),
-    /// So the picture shows what's open rather than what's under the pointer.
+    /// Moves the pointer away, so the picture shows what's open rather than what's under the pointer.
     MoveAway,
     /// Moves the pointer over the tab of the open chat at this position in the workspace showing, and leaves it there.
     HoverTab(usize),
@@ -54,7 +54,7 @@ pub(crate) enum Step {
     WaitOutTyping,
     /// For what it offers on one.
     OnAPairedHub,
-    /// As GPUI writes them, such as `secondary-f` for `Cmd-F` on a Mac.
+    /// Presses these keys, written as GPUI writes them, such as `secondary-f` for `Cmd-F` on a Mac.
     Press(&'static str),
     /// Waits for the element with the ID `shows`, such as its tooltip.
     Hover {
@@ -75,13 +75,13 @@ pub(crate) enum Step {
     KeepRecordings {
         taking_bytes: u64,
     },
-    /// From a server that doesn't have the model, so turning dictation on fails.
+    /// The server doesn't have the model, so turning dictation on fails.
     FailDictationDownload,
     /// With stand-ins for the model and the voice, so conversation mode starts at once.
     ConversationReady,
     /// The server sends 40% of the voice's files and then nothing more.
     StallVoiceDownload,
-    /// From a server that doesn't have the voice's files.
+    /// The server doesn't have the voice's files.
     FailVoiceDownload,
     /// Waits for the composer to take it.
     PasteImage(fn() -> Vec<u8>),
@@ -91,7 +91,7 @@ pub(crate) enum Step {
     AskToFinish,
     RightClick(&'static str),
     ClickItem(&'static str),
-    /// As if an update had come.
+    /// Shows this version as ready, as if an update had come.
     UpdateReady(&'static str),
     /// With this detail for when the pointer rests on it.
     UpdateProblem(Kind, &'static str),
@@ -99,17 +99,17 @@ pub(crate) enum Step {
     UpToDate,
     /// With which side is older.
     AcrossABreak(fn() -> OlderSide),
-    /// As Stop Hub leaves it, and the app tries the hub again, which it then doesn't start.
+    /// The hub is stopped as Stop Hub leaves it, and the app tries it again without starting it.
     HubStopped,
-    /// As Try again finds it once someone has installed one.
+    /// The hub's service is installed and stopped, as Try again finds it once someone has installed one.
     ServiceStopped,
     /// Chooses About Roundhouse, as from the Help menu.
     About,
     OpenSettings,
     /// The app reads them again as it does when its window comes in front, which a headless window can't.
     Permissions(&'static [(desktop::Permission, desktop::Standing)]),
-    /// Then has the chat go back to its end and moves the pointer away, so the picture shows what it opened to. The
-    /// first, if there are several.
+    /// Clicks the line in the chat with this label, the first if there are several, then has the chat go back to its
+    /// end and moves the pointer away, so the picture shows what it opened to.
     Open(&'static str),
     /// Waits for every match to be counted and the first to be shown.
     Find(&'static str),
@@ -133,7 +133,7 @@ pub(crate) enum Target {
     Label(&'static str),
 }
 
-/// As a display draws them.
+/// Frames a second, as a display draws them.
 pub(crate) const FPS: u32 = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -141,7 +141,7 @@ pub(crate) struct Frames(pub(crate) u32);
 
 /// Made ready as a screen is.
 pub(crate) struct Clip {
-    /// Also its folder's name.
+    /// The clip's name, which is also its folder's name.
     pub(crate) name: &'static str,
     pub(crate) world: fn() -> World,
     pub(crate) steps: &'static [Step],

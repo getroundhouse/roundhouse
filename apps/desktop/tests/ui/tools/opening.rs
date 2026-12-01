@@ -19,7 +19,7 @@ use std::time::Duration;
 
 /// The fake agent's commands come with no description.
 pub(crate) const COMMAND_LINE: &str = "Run";
-/// Which the API runs rather than the agent.
+/// The advisor's call, which the API runs rather than the agent.
 const ADVISOR_LINE: &str = "Ask the advisor";
 
 #[gpui_kit::test]
@@ -89,9 +89,10 @@ pub(crate) fn in_a_new_workspace<'a>(cx: &'a mut TestAppContext, stack: &Stack) 
     ui
 }
 
-/// So the transcript can scroll further up past the call than any walk here takes it, with room for a narrower font.
+/// Entries in the reply before the call, so the transcript can scroll further up past the call than any walk here
+/// takes it, with room for a narrower font.
 const BEFORE: usize = 300;
-/// So what the call shows stays in the window as a walk scrolls the transcript up.
+/// Entries in the reply after it, so what the call shows stays in the window as a walk scrolls the transcript up.
 const AFTER: usize = 100;
 
 fn words(count: usize) -> String {
@@ -147,7 +148,7 @@ pub(super) fn open_on_a_turn(cx: &mut TestAppContext, did: Vec<EventBody>) -> (F
     (fake, ui)
 }
 
-/// As the hub records them from Claude.
+/// A command's call and what it printed, as the hub records them from Claude.
 pub(super) fn ran(n: usize, command: &str, printed: &str) -> Vec<EventBody> {
     let call = format!("toolu-{n}");
     vec![events::command(&format!("msg-{n}"), &call, command, None), events::printed(&call, printed)]

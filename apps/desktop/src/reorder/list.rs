@@ -15,7 +15,7 @@ use gpui_kit::{
 pub(crate) struct Drawn {
     pub(crate) top: Pixels,
     pub(crate) height: Pixels,
-    /// As one being dragged past them is.
+    /// Drawn above the other rows, as one being dragged past them is.
     pub(crate) above: bool,
 }
 

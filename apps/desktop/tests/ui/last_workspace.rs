@@ -1,4 +1,4 @@
-//! Which workspace that is, and what's saved of it, is the app's own, so these open on a fake hub.
+//! The app itself keeps which workspace was open last and what's saved of it, so these tests open on a fake hub.
 
 #![cfg(test)]
 

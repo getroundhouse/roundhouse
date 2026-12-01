@@ -233,7 +233,7 @@ pub(in super::super) fn titled() -> World {
     with_titles(conversation())
 }
 
-/// So a row's menu offers a new title.
+/// The unread world with each workspace titled, so a row's menu offers a new title.
 pub(in super::super) fn unread_titled() -> World {
     with_titles(unread())
 }

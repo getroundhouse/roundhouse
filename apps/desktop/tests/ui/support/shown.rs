@@ -6,9 +6,9 @@ use gpui_kit::test::ElementSnapshot;
 
 use super::Ui;
 
-/// So a long line, such as an agent's reply, doesn't hide the rest.
+/// Characters of each text, so a long line, such as an agent's reply, doesn't hide the rest.
 const EACH_AT_MOST: usize = 80;
-/// So a failure's message stays a few lines of a CI log.
+/// Bytes of them all, so a failure's message stays a few lines of a CI log.
 const ALL_AT_MOST: usize = 4096;
 const BETWEEN: &str = " | ";
 

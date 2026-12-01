@@ -139,8 +139,8 @@ fn region_in_the_column(region: Region) -> bool {
     }
 }
 
-/// Also what's wrong with the frame. A frame that can't be worked out shows the whole window, so the rest of what's
-/// wrong can still be found.
+/// Crops the window's picture to the screen's frame, and says what's wrong with the frame. A frame that can't be
+/// worked out shows the whole window, so the rest of what's wrong can still be found.
 pub(crate) fn crop(screen: &Screen, window: &mut Window, image: &RgbaImage, cx: &mut App) -> (RgbaImage, Vec<String>) {
     let scale = window.scale_factor();
     let whole = Area { left: 0, top: 0, right: image.width(), bottom: image.height() };

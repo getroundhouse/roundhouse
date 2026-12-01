@@ -41,8 +41,8 @@ impl WithStandIn {
         self.window.update(cx, |_, window, cx| kept.update(cx, |kept, cx| act(kept, window, cx))).unwrap();
     }
 
-    /// Once every call the page has started has its answer, whether or not the page has taken it in, which it does
-    /// only as the test runs what it waits on. So a call the stand-in hasn't been asked by then was never started.
+    /// Waits until every call the page has started has its answer, whether or not the page has taken it in, which it
+    /// does only as the test runs what it waits on. So a call the stand-in hasn't been asked by then was never started.
     pub(super) fn answered(&self) {
         self.commands.finished().recv_timeout(SOON).expect("the stand-in to answer every call the page started");
     }

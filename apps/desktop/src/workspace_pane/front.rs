@@ -39,7 +39,7 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// So what the app shows of GitHub is what's on screen.
+    /// Tells each transcript whether it's on screen, so what the app shows of GitHub is what's on screen.
     pub(super) fn transcripts_shown(&self, cx: &mut Context<Self>) {
         let (drawn, showing) = (self.drawn(), self.showing());
         for (id, chat) in &self.chats {
@@ -53,8 +53,9 @@ impl WorkspacePane {
         }
     }
 
-    /// Once a text box with nothing selected lets the action go on. What the kit has selected, such as a command asked
-    /// about in the composer's place, goes on to the window's root, which copies it.
+    /// Copies what's selected in what's showing, once a text box with nothing selected lets the action go on. What the
+    /// kit has selected, such as a command asked about in the composer's place, goes on to the window's root, which
+    /// copies it.
     pub fn copy_showing(&self, window: &mut Window, cx: &mut Context<Self>) {
         if !TextSelection::selected_text(window, cx).trim().is_empty() {
             cx.propagate();

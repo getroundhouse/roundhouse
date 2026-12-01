@@ -15,7 +15,7 @@ use crate::gallery::steps::Screen;
 /// Longer than the kit's scrollbar shows after a scroll, two seconds, and then takes to fade.
 const LONGER_THAN_IT_SHOWS: Duration = Duration::from_secs(3);
 
-/// As the kit's scrollbar sees it.
+/// Where the chat is scrolled to, and when that last changed, as the kit's scrollbar sees it.
 #[derive(Default)]
 pub(super) struct ChatScroll {
     chat: Option<EntityId>,
@@ -53,7 +53,8 @@ impl Driver {
                 .expect("find the chat's scrollbar in the gallery frame")
     }
 
-    /// So the picture is the same however fast it was taken.
+    /// Scrolls to the end and waits until the scrollbar has faded, so the picture is the same however fast it was
+    /// taken.
     pub(super) fn scroll_to_the_end(&mut self, id: &'static str) {
         self.frame();
         let down = ScrollDelta::Pixels(point(px(0.), px(-10_000.)));

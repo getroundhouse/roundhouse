@@ -73,7 +73,8 @@ fn places_whose_boxes_meet_or_nearly_are_one() {
     assert_eq!(other.places(), [Place { x: CELL - 1, y: 50, width: CELL + 2, height: 1 }]);
 }
 
-/// From their top left, so what only the wider one covers is set apart, and only what both cover is compared.
+/// The images line up from their top left, so what only the wider one covers is set apart, and only what both cover
+/// is compared.
 #[test]
 fn what_only_one_image_covers_is_set_apart_and_not_compared() {
     let (before, after) = (white(10, 10), with_changes(white(12, 10), &[(3, 3), (11, 4)]));

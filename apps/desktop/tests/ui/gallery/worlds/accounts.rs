@@ -13,7 +13,7 @@ const NO_ACCOUNT_TO_SPARE: &str =
     "no account has usage to spare: each is down to what it reserves of its week, or has used all of a limit";
 
 const DAY_MS: i64 = 24 * HOUR_MS;
-/// As long as the hub takes a token `claude setup-token` makes to last.
+/// How long the hub takes a token `claude setup-token` makes to last.
 const YEAR_MS: i64 = 365 * DAY_MS;
 
 #[derive(Clone)]
@@ -62,7 +62,7 @@ pub(in crate::gallery) fn accounts() -> World {
     world
 }
 
-/// As on a server with no login of its own.
+/// No login is found where the hub runs, as on a server with no login of its own.
 pub(in crate::gallery) fn none_found() -> World {
     let mut world = conversation();
     hold(&mut world, vec![work()]);

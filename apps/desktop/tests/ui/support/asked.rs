@@ -66,7 +66,8 @@ impl Ui<'_> {
         told
     }
 
-    /// So reading the transcript next can't race the separate log subscription.
+    /// Waits until the chat is idle and its turn is drawn to its end, so reading the transcript next can't race the
+    /// separate log subscription.
     #[track_caller]
     pub(crate) fn wait_for_the_turn(&mut self) {
         self.wait("the turn to end", |ui| {

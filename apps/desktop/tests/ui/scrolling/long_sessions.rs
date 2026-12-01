@@ -12,7 +12,7 @@ use crate::support::{FakeHub, Stack, Ui};
 /// More than a transcript loads at once.
 pub(super) const LONG: usize = 700;
 
-/// As a person would ask, so no prompt is itself most of the session.
+/// How many replies each prompt asks for, as a person would ask, so no prompt is itself most of the session.
 const TO_A_PROMPT: usize = 25;
 
 pub(super) fn long_reply(i: usize) -> String {
@@ -94,8 +94,8 @@ pub(super) fn turns(turns: Vec<(String, Vec<EventBody>)>) -> Vec<EventBody> {
     events
 }
 
-/// As few paragraphs as make a text over 4 KB, which is parsed on another thread. The window lays out every line of
-/// one it scrolls through, which in a debug build on Linux is most of such a test's time.
+/// Joins as few copies of `paragraph` as make a text over 4 KB, which is parsed on another thread. The window lays out
+/// every line of one it scrolls through, which in a debug build on Linux is most of such a test's time.
 pub(super) fn just_over_4_kb(paragraph: &str) -> String {
     let text = vec![paragraph; 4 * 1024 / (paragraph.len() + 2) + 1].join("\n\n");
     assert!(text.len() > 4 * 1024, "parsed on another thread");

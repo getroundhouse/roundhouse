@@ -85,7 +85,8 @@ mod system {
 
     use super::Button;
 
-    /// As it is now, since a release that went to another window, or to Windows' own loop, is never read here.
+    /// Whether the left button is down now, since a release that went to another window, or to Windows' own loop, is
+    /// never read here.
     /// `GetAsyncKeyState` reads the buttons as they're built, so with them swapped, Windows' left is the right one.
     pub(crate) fn left_button() -> Button {
         // SAFETY: it takes no pointer, and any index.

@@ -170,7 +170,7 @@ pub(super) fn assert_at_the_bottom(ui: &mut Ui<'_>, row: usize, what: &str) {
     assert!((end - tall).abs() < px(1.), "{what} ends {end:?} down a chat {tall:?} tall");
 }
 
-/// As the last frame measured them.
+/// Which of `rows` is the last prompt in sight, with the rows' heights as the last frame measured them.
 fn last_prompt_in_sight(ui: &mut Ui<'_>, rows: &[usize]) -> usize {
     let tall = ui.bounds("transcript").size.height - px(1.);
     let (mut row, offset) = scrolled_to_exactly(ui);

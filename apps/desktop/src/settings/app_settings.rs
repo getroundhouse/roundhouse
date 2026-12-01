@@ -156,7 +156,7 @@ struct Current {
 
 impl Global for Current {}
 
-/// Once, before anything shows them. The app waits for them to be saved as it quits.
+/// Loads the settings once, before anything shows them. The app waits for them to be saved as it quits.
 pub(crate) fn load(data_dir: &Path, cx: &mut App) {
     if cx.has_global::<Current>() {
         return;

@@ -17,7 +17,7 @@ const SHOWS: &[u8] = b"$ cat notes\r\ncopied\r\ndoubled word\r\neverything\r\n$ 
 /// A fake hub doesn't let the view change it.
 const SIZE: TerminalSize = TerminalSize { cols: 80, rows: 8 };
 
-/// So what one way copied doesn't count for the next.
+/// What the clipboard holds before each way, so what one way copied doesn't count for the next.
 const NOTHING_YET: &str = "nothing copied yet";
 
 pub(super) fn with_a_made_up_terminal(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {

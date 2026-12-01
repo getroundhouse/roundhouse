@@ -61,7 +61,7 @@ impl State {
         }
     }
 
-    /// But for the pointer, which the sheet moves.
+    /// The button as this state draws it, but for the pointer, which the sheet moves.
     fn drawn(self, button: look::Button) -> look::Button {
         match self {
             State::AtRest | State::Over | State::Pressed => button,

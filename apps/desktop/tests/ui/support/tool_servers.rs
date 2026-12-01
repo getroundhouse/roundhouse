@@ -25,7 +25,7 @@ impl Serving {
         Self { stand_in, _serving: serving }
     }
 
-    /// So each check of a hub [`renewing_often`] renews one.
+    /// A stand-in whose tokens end soon, so each check of a hub [`renewing_often`] renews one.
     pub(crate) fn with_short_tokens() -> Self {
         Self::with(ToolServerScript { lasts: Some(60), ..ToolServerScript::default() })
     }
@@ -34,12 +34,12 @@ impl Serving {
         self.stand_in.server().as_str().to_string()
     }
 
-    /// Once they've done on it what the script says.
+    /// Where the stand-in sends someone back to from `page`, once they've done on it what the script says.
     pub(crate) fn sent_back_to(&self, page: &str) -> SentBack {
         SentBack { to: redirect_of(page), query: self.stand_in.visit(&ToolServerPage::new(page)) }
     }
 
-    /// From another client.
+    /// Signs in to the stand-in from another client, and returns the server that adds.
     pub(crate) fn signed_in_elsewhere(&self, stack: &Stack) -> ToolServerId {
         let (client, id) = (stack.client(), client_core::new_tool_sign_in_id());
         let to = ToolSignInTo::New { id: "t".into(), name: "Linear".into(), url: self.url() };

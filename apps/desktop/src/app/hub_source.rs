@@ -32,8 +32,8 @@ pub struct HubSource {
 pub struct Stopped(Arc<AtomicBool>);
 
 impl Stopped {
-    /// From before the hub is asked to stop, so the link, which connects again as soon as the hub has gone, finds it
-    /// held.
+    /// Marks the hub as stopped from before it's asked to stop, so the link, which connects again as soon as the hub
+    /// has gone, finds it held.
     pub fn hold(&self) {
         self.0.store(true, Ordering::SeqCst);
     }
@@ -94,7 +94,7 @@ pub(super) fn runs_older_workers(hub: &HubStatus) -> bool {
 }
 
 impl HubSource {
-    /// Which paired hub it is, or `None` for this machine's.
+    /// The paired hub's key, or `None` for this machine's hub.
     pub(crate) fn hub_key(&self) -> Option<&HubKey> {
         self.remote.as_ref().map(|hub| &hub.hub_key)
     }
@@ -250,7 +250,7 @@ mod tests {
     const AT_ONCE: [bool; 3] = [true, false, true];
     const LEFT: [bool; 3] = [false; 3];
 
-    /// As `[may_restart, should_replace, restarts_at_once]`.
+    /// Each case's flags are `[may_restart, should_replace, restarts_at_once]`.
     fn restarts() -> Vec<(&'static str, HubStatus, Option<u64>, [bool; 3])> {
         let idle = older_idle_hub;
         let busy = HubStatus { running_sessions: 2, running_setups: 1, clients: 3, requests: 2, ..idle() };

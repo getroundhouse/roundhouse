@@ -95,7 +95,7 @@ pub(in super::super) struct Side {
     pub(super) runs: Vec<(u32, Vec<Line>)>,
     /// By byte range of its text as it's drawn. A line with none isn't here.
     pub(super) changed: HashMap<u32, Vec<Range<usize>>>,
-    /// As the file has it, since it's drawn with spaces for its tabs.
+    /// Each line with a tab, by number, as the file has it, since it's drawn with spaces for its tabs.
     pub(super) tabbed: HashMap<u32, SharedString>,
 }
 

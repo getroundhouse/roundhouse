@@ -14,7 +14,7 @@ use protocol::model::{SessionStatus, WorkspaceId};
 
 use super::expected::{items_with_their_actions_and_keys, menus_and_their_items};
 
-/// As the menu and the item: in the app menu on a Mac, and elsewhere in Help.
+/// The menu and the item for About Roundhouse, which is in the app menu on a Mac and in Help elsewhere.
 pub(crate) const ABOUT: (&str, &str) =
     if ON_A_MAC { ("Roundhouse", "About Roundhouse") } else { ("Help", "About Roundhouse") };
 pub(crate) const SETTINGS: (&str, &str) =
@@ -79,7 +79,7 @@ fn key_for(ui: &Ui<'_>, action: &dyn Action) -> Option<String> {
     Some(keystrokes.collect::<Vec<_>>().join(" "))
 }
 
-/// So `secondary-n` is `cmd-n` on a Mac and `ctrl-n` elsewhere.
+/// Writes `keys` as the platform this runs on shows them, so `secondary-n` is `cmd-n` on a Mac and `ctrl-n` elsewhere.
 pub(super) fn keyed(ui: &Ui<'_>, keys: &str) -> String {
     let os = ui.cx.update(|cx| cx.platform_info().os);
     Keystroke::parse_with_os(keys, os).unwrap().unparse(os)
@@ -116,7 +116,7 @@ pub(crate) fn every_key_bound_where_focus_is(ui: &mut Ui<'_>) -> Vec<(Keystroke,
     keys.into_iter().filter_map(bound).collect()
 }
 
-/// Which is whether anything where focus is takes its action.
+/// Whether the item is enabled, which is whether anything where focus is takes its action.
 pub(super) fn enabled(ui: &mut Ui<'_>, menu_name: &str, name: &str) -> bool {
     let action = action(ui, menu_name, name);
     ui.frame();
@@ -129,7 +129,7 @@ pub(crate) fn choose(ui: &mut Ui<'_>, menu_name: &str, name: &str) {
     ui.frame();
 }
 
-/// So there's no composer.
+/// Opens the app with a repository and no workspace, so there's no composer.
 #[cfg(not(target_os = "macos"))]
 pub(super) fn with_a_repository<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();

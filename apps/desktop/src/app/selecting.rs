@@ -63,8 +63,8 @@ impl AppView {
         cx.notify();
     }
 
-    /// From a workspace in a collapsed project, that's to the nearest one showing on that side of where its row would
-    /// be.
+    /// Selects the workspace `by` rows away among those showing, wrapping around. From a workspace in a collapsed
+    /// project, that's from the nearest one showing on that side of where its row would be.
     pub(super) fn step_selection(&mut self, by: isize, cx: &mut Context<Self>) {
         let visible = crate::sidebar::shown(self, cx);
         if visible.is_empty() {

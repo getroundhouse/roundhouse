@@ -17,7 +17,7 @@ type Holder<V> = fn(&mut AppView) -> &mut Hold<V>;
 pub(crate) struct Hold<V> {
     pub(super) pointing: bool,
     pub(super) moved_at: Option<Instant>,
-    /// So the order the hold kept back shows.
+    /// Draws the list again once the hold has run out, so the order the hold kept back shows.
     pub(super) releasing: Option<Task<()>>,
     pub(super) row_menu: Option<look::OpenMenu>,
     pub(super) shown: Option<(V, Vec<WorkspaceId>)>,
@@ -49,7 +49,7 @@ impl<V: PartialEq> Hold<V> {
 }
 
 impl<V> Hold<V> {
-    /// So the pointer can't be taken to be on it once it's drawn again.
+    /// Takes the pointer to be off the list, so it can't be taken to be on it once it's drawn again.
     pub(crate) fn not_drawn(&mut self) {
         self.pointing = false;
     }
@@ -90,7 +90,8 @@ fn pointer_moved<V: 'static>(app: &mut AppView, hold: Holder<V>, cx: &mut Contex
     hold(app).releasing = Some(releasing);
 }
 
-/// Until it's dismissed, or goes without that, as it does when its row is no longer drawn.
+/// Holds the order while `menu` is open, until it's dismissed, or goes without that, as it does when its row is no
+/// longer drawn.
 pub(crate) fn hold_while_open<V: 'static>(
     app: &mut AppView,
     menu: &look::OpenMenu,

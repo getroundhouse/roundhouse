@@ -45,7 +45,8 @@ impl Choice {
     }
 }
 
-/// So an item whose menu can't change once it's open, as Windows' can't, opens it once there's something to show.
+/// Whether what the menu shows is still being read, so an item whose menu can't change once it's open, as Windows'
+/// can't, opens it once there's something to show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Reading {
     Underway,
@@ -101,7 +102,7 @@ pub(crate) struct Paired {
     pub(crate) name: String,
     /// How the app's connection to it stands, as the hub switcher says it, such as Offline.
     pub(crate) state: &'static str,
-    /// While the app is connected to it.
+    /// The hub's version, known while the app is connected to it.
     pub(crate) version: Option<String>,
     pub(crate) agents: usize,
 }

@@ -148,7 +148,8 @@ impl FileDiff {
         cx.emit(FileDiffEvent::Save(saving));
     }
 
-    /// Unless another has opened since. It takes the focus back only from the diff, where saving left it.
+    /// Puts a comment that wasn't saved back in its box, unless another has opened since. It takes the focus back only
+    /// from the diff, where saving left it.
     pub fn give_back_writing(&mut self, saving: CommentDraft, window: &mut Window, cx: &mut Context<Self>) {
         if self.draft.is_some() {
             return;

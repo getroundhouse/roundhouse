@@ -21,8 +21,9 @@ impl Ui<'_> {
         self.cx.update_window(self.handle, |_, window, cx| window.simulate_next_frame(cx)).unwrap()
     }
 
-    /// As someone does while the app moves something a step a frame, so a key never lands partway through. They're let
-    /// go once the last is drawn, since GPUI draws a window that changed before it takes a key.
+    /// Presses each key a frame after the last, as someone does while the app moves something a step a frame, so a key
+    /// never lands partway through. They're let go once the last is drawn, since GPUI draws a window that changed
+    /// before it takes a key.
     pub(crate) fn press_a_frame_apart(&mut self, keys: &[&str]) {
         let mut held = Vec::new();
         for key in keys {

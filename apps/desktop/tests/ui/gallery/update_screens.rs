@@ -225,7 +225,8 @@ fn newer_hub() -> OlderSide {
 
 const TITLE: &str = "workspace-title";
 
-/// As a workspace is outside the gallery, with a path too long for the card.
+/// The workspace showing is under a home folder, as a workspace is outside the gallery, with a path too long for the
+/// card.
 fn under_a_home_folder() -> World {
     let mut world = conversation();
     let shown = world.workspaces.iter_mut().find(|workspace| workspace.name == FOCUS).unwrap();

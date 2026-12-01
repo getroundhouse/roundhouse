@@ -21,8 +21,8 @@ impl Review {
         self.show_comments(cx);
     }
 
-    /// Once what's typed has been kept. Saving takes it off the hub as what's being written, so one that couldn't be
-    /// saved is given back, with why.
+    /// Saves the comment once what's typed has been kept. Saving takes it off the hub as what's being written, so one
+    /// that couldn't be saved is given back, with why.
     pub fn save_comment(&mut self, saving: CommentDraft, cx: &mut Context<Self>) {
         let CommentDraft { editing, path, side, line, text } = saving.clone();
         let saved = if let Some(id) = editing {

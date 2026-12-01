@@ -222,7 +222,7 @@ fn inside() -> Point<Pixels> {
     point(px(14.), px(12.))
 }
 
-/// So what a case copies can't be what one before it left there.
+/// Empties the clipboard, so what a case copies can't be what one before it left there.
 fn nothing_copied(ui: &mut Ui<'_>) {
     ui.cx.write_to_clipboard(ClipboardItem::new_string(String::new()));
 }

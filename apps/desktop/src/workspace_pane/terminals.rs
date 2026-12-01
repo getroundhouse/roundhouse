@@ -30,7 +30,7 @@ fn room(cx: &App) -> Room {
 pub(super) struct Terminals {
     in_front: Option<TerminalId>,
     views: HashMap<TerminalId, Entity<TerminalView>>,
-    /// So another press doesn't open a second.
+    /// Whether a terminal is being opened, so another press doesn't open a second.
     opening: bool,
 }
 

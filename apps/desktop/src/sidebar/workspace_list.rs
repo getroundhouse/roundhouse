@@ -44,7 +44,7 @@ pub(super) enum LineId {
     Heading,
     Repo(RepoId),
     Workspace(WorkspaceId),
-    /// So the last project's workspaces fold away under something, as every project's do.
+    /// A line after the last project, so its workspaces fold away under something, as every project's do.
     End,
 }
 

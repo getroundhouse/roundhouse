@@ -116,7 +116,7 @@ impl FileImage {
     }
 }
 
-/// Once the window being updated, which GPUI leaves out, is back among the rest.
+/// Lets GPUI drop `picture` once the window being updated, which GPUI leaves out, is back among the rest.
 pub(crate) fn release(picture: Arc<RenderImage>, cx: &mut App) {
     cx.defer(move |cx| cx.drop_image(picture, None));
 }
@@ -142,7 +142,7 @@ fn checkered(cx: &App) -> Div {
     div().size_full().bg(colors.inset).child(div().size_full().bg(checkerboard(colors.edge, SQUARE)))
 }
 
-/// So an image shows where it ends even when its own colour at its sides is the pane's.
+/// Puts an edge around `drawn`, so an image shows where it ends even when its own colour at its sides is the pane's.
 pub(crate) fn edged(drawn: Div, cx: &App) -> Div {
     div().flex_none().border(look::EDGE).border_color(look::colors(cx).edge).child(drawn)
 }

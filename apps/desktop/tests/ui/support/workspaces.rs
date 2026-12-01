@@ -13,7 +13,7 @@ pub(crate) fn home_row(id: &WorkspaceId) -> ElementId {
     ElementId::Name(SharedString::from(format!("home-{id}")))
 }
 
-/// While something typed in it isn't sent.
+/// The workspace's pencil, which shows while something typed in it isn't sent.
 pub(crate) fn pencil(id: &WorkspaceId) -> ElementId {
     ElementId::Name(SharedString::from(format!("draft-{id}")))
 }

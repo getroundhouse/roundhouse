@@ -157,7 +157,7 @@ fn asked_as(keeping: Option<&str>) -> Vec<EventBody> {
     events
 }
 
-/// As the hub and the adapter record it.
+/// Adds a compaction someone asked for, as the hub and the adapter record it.
 fn compact_asked(events: &mut Vec<EventBody>, keeping: Option<&str>) {
     let asked = start_turn(events, EventBody::CompactionAsked { keeping: keeping.map(str::to_string) });
     events.extend([
@@ -191,7 +191,7 @@ fn compacting_world() -> World {
     world
 }
 
-/// As the CLI says when there's too little.
+/// A compaction asked for that fails, with the error the CLI gives when there's too little to compact.
 fn failed() -> Vec<EventBody> {
     let mut events = finished();
     let asked = start_turn(&mut events, EventBody::CompactionAsked { keeping: None });

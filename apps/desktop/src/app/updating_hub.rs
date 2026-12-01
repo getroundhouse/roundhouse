@@ -16,8 +16,8 @@ pub(crate) enum HubUpdateAsk {
 }
 
 impl AppView {
-    /// Once it has started, its record says it's updating, which the card follows. Why it refused, if it does, goes on
-    /// the card.
+    /// Asks the hub to update to the next version. Once it has started, its record says it's updating, which the card
+    /// follows. Why it refused, if it does, goes on the card.
     pub fn update_hub(&mut self, cx: &mut Context<Self>) {
         let Some(Updating::Hub { next, updating: false, .. }) = self.build_line(cx).update else { return };
         if !self.is_connected() {

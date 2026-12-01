@@ -19,7 +19,8 @@ pub(crate) fn source() -> dictation_ui::Source {
     dictation_ui::Source { ready, record, uses_microphone: hears_the_microphone, quiets, keep, sent: keeping::sent }
 }
 
-/// Once dictation is ready, with what's kept of it if the person chose to keep what they dictate.
+/// Starts recording, or `None` until dictation is ready, with what's kept of it if the person chose to keep what they
+/// dictate.
 fn record(hints: dictation::Hints, cx: &App) -> Option<Listening> {
     let Dictating { model, audio, .. } = dictating(cx);
     let language = crate::settings::get(cx).dictation_language;

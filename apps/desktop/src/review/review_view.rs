@@ -9,7 +9,8 @@ use std::collections::HashSet;
 pub enum ReviewEvent {
     Error(String),
     Loaded,
-    /// As the summary is taken in, and at each moment that reads the changes again.
+    /// How many files the workspace changes, told as the summary is taken in, and at each moment that reads the
+    /// changes again.
     Counted(usize),
     /// The hub still keeps it.
     NotSaved(CommentDraft),
@@ -22,14 +23,15 @@ pub struct Review {
     /// Laid out again only when `listed` changes.
     pub(super) listing: Option<Listing>,
     pub(super) diffed: Option<ChangedEntry>,
-    /// So only the newest answer is taken.
+    /// Counts the reads of one file asked for, so only the newest answer is taken.
     pub(super) one_file_asks: u64,
     /// Client-core's copy, less what's being deleted here.
     pub comments: Vec<DiffComment>,
     pub(super) held: Vec<DiffComment>,
     /// Still in client-core's copy until the feed says they've gone.
     pub(super) deleting: HashSet<CommentId>,
-    /// While it can't, as once the workspace is being archived, nothing is read, and what was read stays.
+    /// Whether the worktree can be read. While it can't, as once the workspace is being archived, nothing is read, and
+    /// what was read stays.
     pub(super) worktree_readable: bool,
 }
 

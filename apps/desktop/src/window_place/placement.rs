@@ -27,7 +27,8 @@ pub enum Opens {
     InItsUsualPlace,
 }
 
-/// From then on [`follow`] keeps up with the window, and the app waits for where it is to be saved as it quits.
+/// Where the window opens: where it was left, or else its usual place. From then on [`follow`] keeps up with the
+/// window, and the app waits for where it is to be saved as it quits.
 pub(crate) fn open_at(opens: Opens, data_dir: &Path, cx: &mut App) -> (Option<DisplayId>, WindowBounds) {
     let left = match opens {
         Opens::WhereItWasLeft => load(data_dir, cx),

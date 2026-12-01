@@ -116,7 +116,7 @@ fn listed(ui: &Ui<'_>, path: &str) -> bool {
     version.is_some_and(|version| version.as_str() != VERSION)
 }
 
-/// As a worker from before it can't.
+/// The worker is older than reading one file's diff, so it refuses.
 #[gpui_kit::test]
 fn a_file_its_worker_cant_read_says_so_and_is_asked_for_again_on_the_next_connection(cx: &mut TestAppContext) {
     let reads = WorkerReads::default();

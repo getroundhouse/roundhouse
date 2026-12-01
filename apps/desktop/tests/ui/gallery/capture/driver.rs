@@ -239,7 +239,7 @@ impl Driver {
         self.wait("the paste to be taken", |view, cx| attached(view, dialog, cx) > had);
     }
 
-    /// As copying a file in Finder and pasting it does.
+    /// Pastes a file named `name` that holds `text`, as copying a file in Finder and pasting it does.
     pub(super) fn paste_file(&mut self, name: &str, text: &str) {
         let path = self.dir.join(name);
         std::fs::write(&path, text).unwrap();
@@ -323,7 +323,7 @@ impl Driver {
         began
     }
 
-    /// Before the hub goes, so the app doesn't see it go and try to reconnect.
+    /// Closes the window before the hub goes, so the app doesn't see it go and try to reconnect.
     pub(super) fn close(mut self) {
         self.cx.update_window(self.handle, |_, window, _| window.remove_window()).unwrap();
         self.cx.run_until_parked();

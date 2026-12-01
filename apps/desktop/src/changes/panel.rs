@@ -282,7 +282,7 @@ fn file_row(
         .into_any_element()
 }
 
-/// As big as All files' folders, since it stands for its row too.
+/// A folder icon as big as All files' folders, since it stands for its row too.
 fn plain_folder(open: bool, cx: &App) -> Icon {
     let folder = if open { IconName::FolderOpen } else { IconName::FolderClosed };
     Icon::new(folder).sized(look::IconSize::Large).text_color(look::colors(cx).text_muted)

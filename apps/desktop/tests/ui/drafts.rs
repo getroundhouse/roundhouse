@@ -117,8 +117,8 @@ fn a_file_taken_out_or_whose_chat_closes_is_let_go_of_even_one_still_on_its_way(
     ui.wait("the hub to let go of the one on its way", |_| files_left() == 0);
 }
 
-/// As when the phone takes over from the Mac. Showing a chat that took a change doesn't keep it again, so the change
-/// isn't undone.
+/// Another client changes the draft, as when the phone takes over from the Mac. Showing a chat that took a change
+/// doesn't keep it again, so the change isn't undone.
 #[gpui_kit::test]
 fn a_change_made_elsewhere_to_a_chats_draft_shows_in_it_whether_its_showing_or_not(cx: &mut TestAppContext) {
     let stack = Stack::new();

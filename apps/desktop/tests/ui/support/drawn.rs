@@ -86,7 +86,8 @@ impl Ui<'_> {
         });
     }
 
-    /// So a wait after sending a prompt can't match the previous turn's `Idle` status.
+    /// Waits for a turn newer than `before` to end, so a wait after sending a prompt can't match the previous turn's
+    /// `Idle` status.
     #[track_caller]
     pub(crate) fn wait_for_turn_after(&mut self, before: Option<Seq>) {
         self.wait("the turn to end", |ui| {

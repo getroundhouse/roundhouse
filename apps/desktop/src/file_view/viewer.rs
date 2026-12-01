@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use tempfile::TempPath;
 use transcript::Document;
 
-/// So a file's lines and a diff's read alike.
+/// The height of a file's lines, the same as a diff's, so the two read alike.
 pub(crate) fn line_height() -> Pixels {
     look::CodeLines::File.height()
 }
@@ -40,7 +40,7 @@ pub struct FileView {
     pub(super) contents: Contents,
     pub(super) scroll: UniformListScrollHandle,
     pub(super) focus: FocusHandle,
-    /// So only the newest answer is shown.
+    /// Counts the reads asked for, so only the newest answer is shown.
     pub(super) reads: u64,
     pub(super) shown: Option<u64>,
     pub(super) document: Entity<Document>,

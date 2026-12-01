@@ -9,7 +9,7 @@ use protocol::model::{WorkspaceId, WorkspaceStatus};
 
 use crate::support::{Ui, archive_elsewhere, open_on_the_world, sidebar_row, with_a_chat};
 
-/// Which is whether anything where focus is takes it.
+/// Whether `action` is offered, which is whether anything where focus is takes it.
 fn offered(ui: &mut Ui<'_>, action: &dyn Action) -> bool {
     ui.frame();
     ui.cx.update(|cx| cx.is_action_available(action))

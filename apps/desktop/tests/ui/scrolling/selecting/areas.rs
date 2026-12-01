@@ -186,7 +186,8 @@ struct Summary {
     area: ElementId,
 }
 
-/// As the hub records the compaction the fake agent makes. The hub goes with the test, so it's returned to be kept.
+/// Opens on a chat with a long compaction summary, as the hub records the compaction the fake agent makes. The hub
+/// goes with the test, so it's returned to be kept.
 fn with_a_long_summary(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Summary) {
     // About twice as tall as its area, so its end is out of sight below it, and no taller, since a drag held past it
     // goes through all of it, twice.

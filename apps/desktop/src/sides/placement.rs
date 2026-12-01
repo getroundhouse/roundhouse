@@ -12,7 +12,7 @@ use look::{InRegion as _, Region};
 
 /// Close enough that the usual width is easy to get back to.
 const SNAP: Pixels = px(8.);
-/// So a chat can still be read between the sidebars.
+/// The least room left between the sidebars, so a chat can still be read there.
 const BETWEEN: Pixels = px(360.);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -55,7 +55,7 @@ pub(super) struct Placed {
     /// From the window's edge.
     pub(super) shown: (Pixels, Pixels),
     pub(super) clearance: Clearance,
-    /// So what's beside them is laid out again on the next frame.
+    /// Whether either sidebar is sliding, so what's beside them is laid out again on the next frame.
     pub(super) sliding: bool,
 }
 

@@ -9,7 +9,7 @@ use look::{IconSizing as _, Shaped as _, Typeset as _};
 
 use super::lists::default_badge;
 
-/// So a row has no more room than what it says needs.
+/// The widest the rows grow, so a row has no more room than what it says needs.
 pub(super) const COLUMN_WIDTH: Pixels = px(720.);
 
 /// About as tall as the name's line.
@@ -18,7 +18,7 @@ const PICTURE: Pixels = px(24.);
 #[derive(Clone, Copy)]
 pub(super) struct Columns {
     pub(super) how: Pixels,
-    /// So the menus line up even where there's nothing to say.
+    /// Kept even where there's nothing to say, so the menus line up.
     pub(super) detail: Pixels,
 }
 
@@ -44,7 +44,7 @@ pub(super) struct Card {
 
 #[derive(Clone, Copy)]
 pub(super) enum Picture {
-    /// As for a GitHub account, since the app fetches nothing from GitHub.
+    /// The name's first letter, as for a GitHub account, since the app fetches nothing from GitHub.
     Initial(char),
     Nobody,
     Mark(Lucide),

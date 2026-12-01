@@ -6,7 +6,7 @@ use gpui_kit::{
 };
 use look::Typeset as _;
 
-/// So a token's isn't as wide as a wide window.
+/// The widest a field grows, so a token's isn't as wide as a wide window.
 pub(super) const FIELDS_WIDTH: Pixels = px(560.);
 
 /// `entered` is done to the page's state `T` as Enter is pressed in it.

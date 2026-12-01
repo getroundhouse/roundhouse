@@ -53,7 +53,7 @@ fn open(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
     open_on_the_chat(cx, world, &chat)
 }
 
-/// Then lets the pause the bar waits for go by.
+/// Opens Find's bar and types `query`, then lets the pause the bar waits for go by.
 pub(crate) fn find(ui: &mut Ui<'_>, query: &str) {
     ui.press("secondary-f");
     assert!(ui.has("find-bar"));
@@ -197,7 +197,7 @@ fn a_match_the_chat_can_t_scroll_to_asks_for_no_more_frames_once_that_s_moved_no
     assert!(frames < 10, "it stops once the chat can go no further, not after {frames} frames");
 }
 
-/// As Windows and Linux apps have them, besides Ctrl-G and Ctrl-Shift-G.
+/// Windows and Linux apps have these keys, besides Ctrl-G and Ctrl-Shift-G.
 #[cfg(not(target_os = "macos"))]
 #[gpui_kit::test]
 fn off_the_mac_f3_and_shift_f3_step_through_the_matches_too(cx: &mut TestAppContext) {

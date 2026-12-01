@@ -20,7 +20,7 @@ pub(crate) struct ToolSigningIn {
 }
 
 impl ToolSigningIn {
-    /// From its start until it has signed in or it's put away.
+    /// The sign-in under way, from its start until it has signed in or it's put away.
     pub(crate) fn under_way(&self) -> Option<&UnderWay> {
         self.under_way.as_ref()
     }

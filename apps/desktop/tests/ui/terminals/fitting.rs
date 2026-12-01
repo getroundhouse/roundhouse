@@ -25,8 +25,8 @@ fn whole(cells: f32) -> u16 {
     cells.floor() as u16
 }
 
-/// So its program is resized once rather than on every frame. The left sidebar slides wherever a workspace shows, and
-/// the changes only where they're drawn.
+/// It keeps its size while the sidebar slides, so its program is resized once rather than on every frame. The left
+/// sidebar slides wherever a workspace shows, and the changes only where they're drawn.
 #[gpui_kit::test]
 fn a_terminal_takes_the_size_it_has_room_for_once_a_sidebar_beside_it_stops_sliding(cx: &mut TestAppContext) {
     let (_hub, mut ui) = with_a_made_up_terminal(cx);

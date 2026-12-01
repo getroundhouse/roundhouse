@@ -103,7 +103,7 @@ mod tests {
         class
     }
 
-    /// As AccessKit's content view says what in its tree does.
+    /// A view class that names itself as what has focus, as AccessKit's content view names what in its tree has it.
     fn parent_naming_itself() -> &'static AnyClass {
         static CLASS: std::sync::OnceLock<&'static AnyClass> = std::sync::OnceLock::new();
         CLASS.get_or_init(|| {

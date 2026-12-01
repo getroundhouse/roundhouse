@@ -13,7 +13,7 @@ fn chat(id: &str) -> Session {
     Session { last_seq: Seq::new(4), ..protocol::fixtures::session(id) }
 }
 
-/// As the agent's newest request left it, sent at `sent_ms` with a 1h cache.
+/// The chat's context and cache as the agent's newest request left them, sent at `sent_ms` with a 1h cache.
 fn cache(id: &str, used_tokens: u64, sent_ms: i64) -> Vec<Observation> {
     let context =
         ContextUsage { used_tokens, max_tokens: 1_000_000, model_tokens: None, max_set_by: None, parts: Vec::new() };

@@ -210,7 +210,7 @@ fn not_now_closes_the_card_and_nothing_starts(cx: &mut TestAppContext) {
     assert!(!on(&mut ui) && !ui.has(CONVERSATION_BAR), "the mode stays off");
 }
 
-/// As when the conversation came from another device first.
+/// The mode is on before dictation is ready here, as when the conversation came from another device first.
 #[gpui_kit::test]
 fn holding_space_does_nothing_until_dictation_is_ready(cx: &mut TestAppContext) {
     let stack = Stack::new();

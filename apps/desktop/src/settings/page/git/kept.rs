@@ -26,7 +26,7 @@ pub(super) struct Kept {
     /// Where focus goes back to as a panel goes while it has it, so keys still reach Settings.
     settings_focus: Option<FocusHandle>,
     pub(super) panel: Option<Panel>,
-    /// So one still waiting isn't shown again while the page shows.
+    /// Sign-ins put away, so one still waiting isn't shown again while the page shows.
     pub(super) put_away: HashSet<GithubSignInId>,
     pub(super) failed: Option<(Asked, String)>,
     choosing: Option<Task<()>>,

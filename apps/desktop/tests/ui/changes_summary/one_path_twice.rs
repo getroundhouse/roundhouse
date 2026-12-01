@@ -1,4 +1,5 @@
-//! As a file taken out of git's index and left in the worktree is: once as deleted, and once as untracked.
+//! A path listed twice, as a file taken out of git's index and left in the worktree is: once as deleted, and once
+//! as untracked.
 
 #![cfg(test)]
 

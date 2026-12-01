@@ -156,7 +156,8 @@ fn open_on_a_chat_of_commands(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     (fake, ui)
 }
 
-/// As the hub records the fake agent's `agent-calls:60:`. The hub goes with the test, so it's returned to be kept.
+/// Opens on a chat whose subagent made 60 calls, as the hub records the fake agent's `agent-calls:60:`. The hub goes
+/// with the test, so it's returned to be kept.
 fn open_on_a_subagent_s_work(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     let (agent, asked) = ("toolu-agent", "Look around");
     let mut did = vec![
@@ -197,7 +198,7 @@ fn button(ui: &Ui<'_>) -> ElementId {
     ElementId::from((ElementId::Name(session.into()), "jump-to-latest"))
 }
 
-/// Once everything has come to rest.
+/// Whether the button to jump to the latest shows, once everything has come to rest.
 fn shows(ui: &mut Ui<'_>) -> bool {
     ui.settle(A_FRAME);
     let button = button(ui);

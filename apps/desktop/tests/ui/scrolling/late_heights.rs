@@ -84,7 +84,8 @@ fn scrolling_up_into_a_long_plan_moves_as_far_as_the_wheel_turns(cx: &mut TestAp
     assert!(kept.contains(&plan), "the plan, drawn in its card, was parsed as the wheel passed it");
 }
 
-/// As when a fling or a drag of the scrollbar takes the window to it before its row has been drawn.
+/// The window comes to the text before its row has been drawn, as when a fling or a drag of the scrollbar takes it
+/// there.
 #[gpui_kit::test]
 fn a_long_text_parsed_once_it_is_at_the_top_of_the_window_moves_nothing_on_screen(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = open_on_a_chat(cx, a_long_thought_then(&taller_than_the_window()));
@@ -201,7 +202,7 @@ fn steps_up_to_the_start(ui: &mut Ui<'_>, transcript: &Entity<Transcript>) -> Ve
     steps
 }
 
-/// But the last, which stops at the start however far that is.
+/// Each step went as far as the wheel, but the last, which stops at the start however far that is.
 fn each_went_as_far_as_the_wheel(steps: &[Pixels]) {
     let moved: Vec<Pixels> = steps.windows(2).map(|pair| pair[1] - pair[0]).collect();
     let (last, before) = moved.split_last().unwrap();

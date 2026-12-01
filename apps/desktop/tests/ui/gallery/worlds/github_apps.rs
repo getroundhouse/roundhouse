@@ -44,7 +44,7 @@ fn adalabs() -> GithubUser {
     GithubUser { id: GithubUserId::new(7), name: "adalabs".into() }
 }
 
-/// As the panel names it by default for `ada`.
+/// Adds an app named as the panel names it by default for `ada`.
 fn made(world: &mut World) {
     world.github_apps = vec![github_app(9)];
     let said = GithubAppSaid { slug: "ada-roundhouse".into(), name: "ada-roundhouse".to_string(), owner: adalabs() };

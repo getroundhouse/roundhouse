@@ -6,7 +6,7 @@ use look::Lined as _;
 use super::{LIST_PAD, ROW_SIZE, row_icon};
 use crate::app::AppView;
 
-/// As much room around it as around the list, so their icons line up.
+/// The hub, Home, Create and Search, with as much room around them as around the list, so their icons line up.
 pub(super) fn nav(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
     // The dialog opens while another workspace is being made, and its Create waits.
     let can_create = app.current_repo().is_some();

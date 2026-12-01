@@ -1,6 +1,6 @@
 //! macOS plays it on a Force Touch trackpad, going by its accessibility settings, and a mouse feels nothing.
 
-/// As macOS does when something dragged lines up with a guide, so a drag that settles on a place can be felt.
+/// Plays what macOS plays when something dragged lines up with a guide, so a drag that settles on a place can be felt.
 #[cfg(target_os = "macos")]
 pub(crate) fn align() {
     use objc2_app_kit::{

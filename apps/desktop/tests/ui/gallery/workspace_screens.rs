@@ -145,7 +145,7 @@ fn reaching(reach: Reach) -> World {
     world
 }
 
-/// As GitHub does for a user who can't write to the repository.
+/// GitHub refuses the push, as it does for a user who can't write to the repository.
 fn push_refused() -> World {
     let reason = "Permission to railworks/roundhouse.git denied to ada.";
     reaching(Reach::Refused {

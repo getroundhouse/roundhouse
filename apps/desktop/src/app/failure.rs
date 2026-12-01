@@ -36,7 +36,7 @@ impl StoppedHub {
         }
     }
 
-    /// From a terminal. `None` where Start starts it.
+    /// Says how to start the hub from a terminal, or `None` where Start starts it.
     pub(crate) fn started_by_hand(self) -> Option<String> {
         match self {
             StoppedHub::Service(manager) if !self.can_start() => {

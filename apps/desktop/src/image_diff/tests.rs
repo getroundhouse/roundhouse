@@ -18,7 +18,7 @@ fn image(data: &[u8]) -> FileContents {
     FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(data.to_vec()) }
 }
 
-/// So an image the diff reads again each turn isn't decoded again, and stays as it's drawn, unless it changed.
+/// An image the diff reads again each turn isn't decoded again, and stays as it's drawn, unless it changed.
 #[test]
 fn an_image_read_again_is_left_as_it_is_unless_it_changed() {
     let (shown, changed) = (png(6), png(8));

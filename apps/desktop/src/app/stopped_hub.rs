@@ -31,7 +31,8 @@ impl AppView {
         shown.answer(start).into_any_element()
     }
 
-    /// While what's on screen stays, rather than the pane. Clear of the window's buttons when it's `at_the_top`.
+    /// The strip that says the hub stopped, shown while what's on screen stays, rather than in place of the pane. Clear
+    /// of the window's buttons when it's `at_the_top`.
     pub(super) fn stopped_strip(&self, at_the_top: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         let Linking::Stopped(stopped) = self.linking() else { return None };
         let stopped = *stopped;
@@ -99,7 +100,7 @@ impl AppView {
 
 #[cfg(any(test, feature = "testing"))]
 impl AppView {
-    /// As if the app had found it so, for a picture of a hub that nothing can stop.
+    /// Shows the hub as `stopped`, as if the app had found it so, for a picture of a hub that nothing can stop.
     pub fn show_stopped(&mut self, stopped: StoppedHub, cx: &mut Context<Self>) {
         self.set_linking(Linking::Stopped(stopped), cx);
         cx.notify();

@@ -63,7 +63,7 @@ pub(super) fn with_ada(world: &mut World) -> GithubAccount {
     ada
 }
 
-/// Once the hub has said what makes a login, so Connect account is on.
+/// Opens the app on the Agents page of Settings, once the hub has said what makes a login, so Connect account is on.
 pub(super) fn in_agents_of(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
     let fake = FakeHub::holding(world);
     let mut ui = Ui::open_on(cx, &fake);

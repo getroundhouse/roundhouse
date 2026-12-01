@@ -20,7 +20,7 @@ struct Speech {
 
 impl Global for Speech {}
 
-/// Once, as the app starts. Nothing is fetched until speech is on.
+/// Sets up speech's voices, once, as the app starts. Nothing is fetched until speech is on.
 pub(crate) fn start(data_dir: &Path, cx: &mut App) {
     use_voices(Voices::new(data_dir.join("speaking").join("phonon"), "this Mac"), cx);
 }

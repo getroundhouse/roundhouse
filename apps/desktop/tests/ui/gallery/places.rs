@@ -1,5 +1,6 @@
-//! So the design system's page can cut each name out of the sheet's picture and show it beside its row of the spec's
-//! table. They're kept beside the picture, as `docs/spec/screens/NAME.json`, and checked and accepted with it.
+//! Where a sheet draws each name in its picture, so the design system's page can cut each name out of the picture and
+//! show it beside its row of the spec's table. They're kept beside the picture, as `docs/spec/screens/NAME.json`, and
+//! checked and accepted with it.
 
 #![cfg(test)]
 

@@ -56,7 +56,7 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// While something's being dictated, that's once the last of it has gone in.
+    /// Sends what's typed. While something's being dictated, it sends once the last of it has gone in.
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.once_dictated(Then::Send, cx) {
             return;
@@ -290,8 +290,8 @@ pub(super) fn stop_button(id: &'static str, cx: &App) -> look::Button {
     look::stop_button(id, Slot::SIZE, cx)
 }
 
-/// So things of different sizes line up with the main action, sit the same distance apart, and are as easy to point
-/// at as each other.
+/// A box of one size that holds a control, so things of different sizes line up with the main action, sit the same
+/// distance apart, and are as easy to point at as each other.
 pub(super) struct Slot(Div);
 
 impl Slot {

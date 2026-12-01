@@ -42,7 +42,7 @@ fn open_a_chat<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     ui
 }
 
-/// As some apps copy a screenshot. The agent can't be given a TIFF.
+/// Some apps copy a screenshot as a TIFF, which the agent can't be given.
 #[gpui_kit::test]
 fn a_pasted_image_goes_with_the_prompt_and_the_agent_sees_it_and_a_tiff_goes_as_a_png(cx: &mut TestAppContext) {
     let stack = Stack::new();

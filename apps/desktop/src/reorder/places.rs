@@ -30,8 +30,9 @@ struct Place {
 }
 
 impl<K: Clone + Eq + Hash> Places<K> {
-    /// From wherever each row has got to, so one turned back partway doesn't jump. A row that wasn't there before is
-    /// at its place at once, and one that has gone is forgotten, so one that comes back later doesn't slide in.
+    /// Slides each row to its place from wherever it has got to, so one turned back partway doesn't jump. A row that
+    /// wasn't there before is at its place at once, and one that has gone is forgotten, so one that comes back later
+    /// doesn't slide in.
     pub(crate) fn arrange(
         &mut self,
         rows: impl IntoIterator<Item = (K, Pixels)>,
@@ -68,7 +69,7 @@ impl<K: Clone + Eq + Hash> Places<K> {
         }
     }
 
-    /// So each is at its place at once the next time the list is drawn.
+    /// Forgets where each row has got to, so each is at its place at once the next time the list is drawn.
     pub(crate) fn forget(&mut self) {
         self.rows.clear();
     }

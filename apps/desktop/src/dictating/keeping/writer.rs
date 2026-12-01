@@ -21,7 +21,8 @@ pub(super) struct Source {
     pub(super) dropped: Arc<AtomicBool>,
 }
 
-/// Until it has ended and the last of its audio has come. Gives how much room it takes, none if it was dropped.
+/// Writes what `source` hears until it has ended and the last of its audio has come. Gives how much room it takes,
+/// none if it was dropped.
 pub(super) fn write(folder: &Path, kept: Kept, source: &Source) -> io::Result<u64> {
     let mut writer = Writer::create(folder, kept)?;
     let written = writer.follow(source);

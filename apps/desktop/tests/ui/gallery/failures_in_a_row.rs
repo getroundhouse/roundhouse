@@ -52,7 +52,7 @@ pub(crate) const SCREENS: &[Screen] = &[
 const REVIEW: &str = "Review the depot's design";
 const REVIEW_PROMPT: &str = "Read crates/depot and say where its design lets a train leave before its signal clears.";
 const FOUND: &str = "The depot releases a train as soon as its route is set, before the signal clears.";
-/// So each try's line says a time of its own.
+/// The time between tries, so each try's line says a time of its own.
 const APART_MS: i64 = 60_000;
 
 /// The hub says the row stopped short on the newest failure, so its card offers to try again.

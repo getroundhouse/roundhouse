@@ -21,7 +21,7 @@ type Base = (CommitId, SharedString);
 pub(super) struct Shown {
     pub(super) file: FilePatch,
     pub(super) sides: Arc<Sides>,
-    /// Once enough is known to make it, without waiting for its lines to be highlighted.
+    /// `None` until enough is known to make it, without waiting for its lines to be highlighted.
     pub(super) versions: Option<Arc<Versions>>,
     /// `None` for a file the change adds, which wasn't there.
     base: Option<Base>,

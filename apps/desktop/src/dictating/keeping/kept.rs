@@ -14,7 +14,7 @@ use super::writer::{self, Source};
 pub(super) struct Recordings {
     pub(super) folder: PathBuf,
     build: &'static str,
-    /// As of the last time the app changed that, so nothing reads the disk to draw it.
+    /// The room the recordings take, as of the last time the app changed it, so nothing reads the disk to draw it.
     pub(super) room_bytes: u64,
     being_written: Vec<BeingWritten>,
     pub(super) unsent: Unsent,

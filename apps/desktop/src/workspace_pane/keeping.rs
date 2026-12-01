@@ -19,7 +19,7 @@ pub(crate) fn drafted(sessions: &[Session]) -> bool {
     sessions.iter().any(|s| s.is_open() && says_or_carries(&s.draft.text, s.draft.files.len()))
 }
 
-/// And whether the hub hasn't had all of it yet.
+/// Whether anything is typed, and whether the hub hasn't had all of it yet.
 #[derive(Clone, Copy, Default)]
 struct Typed {
     any: bool,
@@ -51,7 +51,8 @@ impl Unsent {
 }
 
 impl WorkspacePane {
-    /// Once typing pauses, or `at_once` for a change nobody's still typing, such as the composer emptied by sending.
+    /// Keeps the active chat's draft once typing pauses, or `at_once` for a change nobody's still typing, such as the
+    /// composer emptied by sending.
     pub(super) fn keep_typed(&mut self, at_once: bool, cx: &App) {
         let Some(id) = self.active.clone() else { return };
         self.keep_chat(&id, at_once, cx);
@@ -237,8 +238,9 @@ impl WorkspacePane {
         );
     }
 
-    /// Before any attached since, where every draft kept meanwhile has named them, so nothing needs keeping again,
-    /// which could undo a change made elsewhere. Without a connection, they're read again on the next.
+    /// Puts the files read back into the chat's draft, before any attached since, where every draft kept meanwhile has
+    /// named them, so nothing needs keeping again, which could undo a change made elsewhere. Without a connection,
+    /// they're read again on the next.
     fn brought_back(&mut self, chat: &SessionId, read: ReadBack, cx: &mut Context<Self>) {
         let waiting = self.chats.get(chat).and_then(|held| held.restoring.as_deref()).unwrap_or_default();
         let Some(CameBack { files, unread }) = read.came_back(waiting) else { return };

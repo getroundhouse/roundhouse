@@ -30,7 +30,7 @@ pub(super) struct Said {
     /// First, since they're what needs doing.
     warnings: Vec<Warning>,
     path: Option<SharedString>,
-    /// While it's another than the hub's.
+    /// The worker's build, while it's another than the hub's.
     version: Option<SharedString>,
     /// The hub moves the worker to its build once nothing in it is at work.
     moving_to: Option<SharedString>,

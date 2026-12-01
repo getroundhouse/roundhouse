@@ -60,7 +60,7 @@ pub(crate) fn ready(cx: &App) -> bool {
     dictating(cx).model.is_ready()
 }
 
-/// As conversation mode says it on every client.
+/// How ready dictation is, as conversation mode says it on every client.
 pub(crate) fn for_conversation(cx: &App) -> client_core::conversation::Readiness {
     use client_core::conversation::Readiness as Says;
     match readiness(cx) {
