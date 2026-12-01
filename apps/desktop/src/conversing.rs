@@ -12,8 +12,8 @@ use conversation::{Conversations, Voices};
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{App, AppContext as _, BorrowAppContext as _, Context, Entity, Global, Subscription, Window};
 
-use crate::settings::Choice;
-use crate::status_box::{Action, StatusBox, Tone};
+use client_core::this_device::Choice;
+use client_ui::{Action, StatusBox, Tone};
 
 /// Speech's box in Settings, and its button, for tests to find them by.
 pub const SPEECH_STATUS: &str = "speech-status";

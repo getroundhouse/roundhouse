@@ -1771,6 +1771,7 @@ name = "client-ui"
 version = "0.1.0"
 dependencies = [
  "client-core",
+ "dictation",
  "gpui-kit",
  "look",
  "protocol",
@@ -2850,6 +2851,7 @@ dependencies = [
  "parking_lot",
  "proptest",
  "realfft",
+ "serde",
  "serde_json",
  "sound",
  "tempfile",

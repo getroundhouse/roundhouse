@@ -11,7 +11,7 @@ use gpui_kit::{App, AsyncApp, BorrowAppContext as _, Context, Global, Subscripti
 
 use super::downloading::{self, ModelDownload};
 use super::keeping;
-use crate::settings::Choice;
+use client_core::this_device::Choice;
 
 /// This device, as what's said of the model names it.
 pub(super) const HERE: &str = "this Mac";
@@ -125,21 +125,6 @@ pub(crate) fn observe_in<V: 'static>(
 /// How dictation stands.
 pub(super) fn readiness(cx: &App) -> Readiness {
     dictating(cx).model.readiness()
-}
-
-/// Whether the model is being deleted.
-pub(super) fn deleting(cx: &App) -> bool {
-    dictating(cx).model.is_deleting()
-}
-
-/// How much of the model is on this Mac.
-pub(super) fn bytes_on_disk(cx: &App) -> u64 {
-    dictating(cx).model.bytes_on_disk()
-}
-
-/// How big the model is, whole.
-pub(super) fn model_size_bytes(cx: &App) -> u64 {
-    dictating(cx).model.files().size_bytes()
 }
 
 /// Whether this Mac can run the model, so prompts can offer dictation.

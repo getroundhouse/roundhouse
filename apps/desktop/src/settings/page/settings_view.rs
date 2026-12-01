@@ -1,11 +1,11 @@
 use super::panel::OpenPanel;
 use super::{agents, general, git, notifications, permissions, providers, rows, sidebar, tool_servers, voice};
 use crate::app::TOP_STRIP;
-use crate::status_box::StatusBox;
 use crate::tool_sign_in::ToolSigningIn;
 use crate::{CloseSettingsPanel, FindSetting};
 use client_core::records::Snapshot;
 use client_core::{Hub, RecordsFeed};
+use client_ui::StatusBox;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::base::ScrollBounce;
 use gpui_kit::component::input::InputState;
@@ -157,12 +157,12 @@ impl Control {
     /// it, with the one chosen ticked.
     pub(super) fn ask_first(
         id: &'static str,
-        of: fn(&crate::settings::Settings) -> crate::settings::Choice,
-        set: fn(&mut crate::settings::Settings, crate::settings::Choice),
+        of: fn(&crate::settings::Settings) -> client_core::this_device::Choice,
+        set: fn(&mut crate::settings::Settings, client_core::this_device::Choice),
     ) -> Self {
         let menu = move |mut menu: look::Menu, _: &mut Window, cx: &mut App| {
             let chosen = of(&crate::settings::get(cx));
-            for choice in crate::settings::Choice::ALL {
+            for choice in client_core::this_device::Choice::ALL {
                 let item = look::menu_row(choice.label()).chosen(choice == chosen);
                 menu = menu
                     .row(item.on_choose(move |_, cx| crate::settings::change(cx, |settings| set(settings, choice))));

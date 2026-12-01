@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn what_it_says_it_downloads_is_what_there_is() {
-        let size = format!("{} GB", crate::dictating::gigabytes(dictation::nemotron::MODEL.size_bytes()));
+        let size = client_ui::dictation_status::model_size();
         assert!(setting().does.contains(&size), "{size}");
     }
 }

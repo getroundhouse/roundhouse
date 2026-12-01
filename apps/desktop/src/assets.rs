@@ -15,7 +15,6 @@ gpui_kit::assets::icon_assets!(
         CircleQuestionMark,
         CodeXml,
         Columns2,
-        Download,
         House,
         Keyboard,
         KeyRound,

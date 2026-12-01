@@ -54,7 +54,6 @@ mod sidebar;
 pub mod sidebar_tabs;
 mod sides;
 mod sounds;
-mod status_box;
 mod timers;
 mod tool_sign_in;
 pub mod updates;

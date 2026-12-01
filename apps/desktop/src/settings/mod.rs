@@ -10,7 +10,6 @@ use serde_json::Value;
 #[cfg(test)]
 use std::collections::BTreeSet;
 
-mod choice;
 mod page;
 pub(crate) mod speech_speed;
 #[cfg(test)]
@@ -18,7 +17,6 @@ mod tests;
 
 #[cfg(test)]
 use crate::sounds::Sound;
-pub(crate) use choice::Choice;
 #[cfg(test)]
 use client_core::workspace_order::Sort;
 pub(crate) use page::{Asking, FIND_KEY, KEY_CONTEXT, OfHub, PageId, page};

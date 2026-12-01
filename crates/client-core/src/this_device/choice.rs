@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 /// Whether dictation, or speech, is on. Kept in the app's settings as `"ask_first"`, `"on"` or `"off"`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Choice {
+pub enum Choice {
     /// Its model is downloaded and prepared, and it works once it's ready.
     On,
     /// It's put away: for dictation, the composer has no microphone.
@@ -21,10 +21,10 @@ pub(crate) enum Choice {
 
 impl Choice {
     /// Every choice, in the order Settings lists them.
-    pub(crate) const ALL: [Self; 3] = [Self::AskFirst, Self::On, Self::Off];
+    pub const ALL: [Self; 3] = [Self::AskFirst, Self::On, Self::Off];
 
     /// What Settings calls it.
-    pub(crate) fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::AskFirst => "Ask first",
             Self::On => "On",
