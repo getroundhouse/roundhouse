@@ -7,7 +7,6 @@ use super::draws;
 use super::layout::{Layout, Turntable};
 use super::placed::SmallFan;
 use crate::fan::ASPECT;
-use crate::traits::Reach;
 use crate::whole_pixels::in_pixels;
 
 fn mark(width: f32, at: (f32, f32)) -> Bounds<Pixels> {
@@ -38,17 +37,9 @@ fn the_fan_sits_in_its_box_as_the_design_draws_it() {
 }
 
 #[test]
-fn only_a_mark_up_to_32_wide_at_a_desk_is_drawn_small() {
-    for (width, reach, small) in [
-        (16., Reach::Desk, true),
-        (26., Reach::Desk, true),
-        (32., Reach::Desk, true),
-        (33., Reach::Desk, false),
-        (72., Reach::Desk, false),
-        (22., Reach::Handheld, false),
-        (26., Reach::Handheld, false),
-    ] {
-        assert_eq!(draws(px(width), reach), small, "{width} wide at {reach:?}");
+fn only_a_mark_up_to_32_wide_is_drawn_small() {
+    for (width, small) in [(16., true), (22., true), (26., true), (32., true), (33., false), (72., false)] {
+        assert_eq!(draws(px(width)), small, "{width} wide");
     }
 }
 
