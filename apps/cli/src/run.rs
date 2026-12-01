@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use anyhow::Context;
 use client_core::records::{HubRecords, Snapshot};
-use client_core::{Approval, Connection, FileToSend, HubAdmin, Written};
+use client_core::{Approval, Connection, FileToSend, Written};
 use local_hub::service::{self, Definition, Manager};
 use local_hub::{ConnectError, Daemon};
 use protocol::capability::approvals::Decision;
@@ -155,7 +155,7 @@ enum Admin {
     Update,
 }
 
-/// Through [`HubAdmin`], so these work on a hub of any version.
+/// Through [`local_hub::admin`], so these work on a hub of any version.
 /// What a hub installed as a service last found in the update feed, and how an update it was asked for went, as `hub
 /// status` says it, from `records`, the copy of the hub's records.
 fn updates_line(records: &Snapshot) -> String {
@@ -177,7 +177,7 @@ fn updates_line(records: &Snapshot) -> String {
 }
 
 fn admin_command(paths: &Paths, command: Admin) -> anyhow::Result<()> {
-    let hub = match HubAdmin::connect(&paths.socket) {
+    let hub = match local_hub::admin(paths) {
         Ok(hub) => hub,
         Err(client_core::ClientError::Io(e))
             if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused) =>

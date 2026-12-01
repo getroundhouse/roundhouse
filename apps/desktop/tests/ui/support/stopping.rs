@@ -13,7 +13,7 @@ impl Drop for Stack {
     /// hub that's gone already, such as one of another build that a test killed, is what was wanted.
     fn drop(&mut self) {
         let started = self.started.close();
-        let stopped = client_core::stop_hub(&self.hub.paths.socket);
+        let stopped = local_hub::stop_hub(&self.hub.paths);
         let outlived: Vec<u32> = started.into_iter().filter_map(|mut hub| stop(&mut hub)).collect();
         // Not again in a test that failed, since a panic as it unwinds would end the run without saying why.
         if std::thread::panicking() {

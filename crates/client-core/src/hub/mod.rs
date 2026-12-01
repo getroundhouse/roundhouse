@@ -6,7 +6,7 @@ mod file_diff;
 mod handle;
 mod kept;
 #[cfg(any(test, feature = "testing"))]
-mod on_socket;
+mod on_hub;
 #[cfg(test)]
 mod tests;
 
@@ -15,4 +15,4 @@ pub use handle::LinkHeld;
 pub use handle::{Hub, Round, StopIfIdle};
 pub(crate) use kept::Kept;
 #[cfg(any(test, feature = "testing"))]
-pub use on_socket::OnSocket;
+pub use on_hub::OnHub;

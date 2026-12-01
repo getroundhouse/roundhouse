@@ -35,7 +35,7 @@ fn starting_a_hub_removes_the_copies_nothing_runs_from_but_not_a_worker_s() {
     daemon.build = Some(build(4));
 
     let started = local_hub::connect_or_start(&paths, &daemon, "test");
-    let _ = client_core::stop_hub(&stack.socket());
+    let _ = local_hub::stop_hub(&stack.paths());
     process::signal_group(worker.pid, process::Signal::Kill);
     wait_until("the worker to go", || !worker.is_running());
 

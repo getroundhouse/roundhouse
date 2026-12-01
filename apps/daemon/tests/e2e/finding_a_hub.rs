@@ -7,7 +7,6 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use client_core::{Connection, HubAdmin};
 use protocol::StampedBuild;
 use protocol::capability::settings::Settings;
 use protocol::client::HubStart;
@@ -34,7 +33,7 @@ fn a_hub_started_with_every_signal_blocked_still_works() {
         });
     }
     stack.hub = Some(command.spawn().unwrap().into());
-    wait_until("the hub to accept connections", || Connection::connect(&stack.socket(), "test").is_ok());
+    wait_until("the hub to accept connections", || local_hub::connect_local(&stack.paths(), "test").is_ok());
     let client = stack.client();
     let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
 
@@ -69,7 +68,7 @@ fn stopping_a_hub_returns_once_it_has_let_go_of_its_lock() {
     wait_for_turn_end(&client, &session.id, 1);
     drop(client);
 
-    HubAdmin::connect(&stack.socket()).unwrap().stop().unwrap();
+    local_hub::admin(&stack.paths()).unwrap().stop().unwrap();
 
     // Not left to starting a new hub, as a client that gets there too soon waits out the old one anyway.
     let lock = std::fs::File::open(stack.path("home").join("hub.lock")).unwrap();
@@ -87,7 +86,7 @@ fn a_client_can_start_a_new_hub_as_soon_as_stopping_the_last_one_returns() {
     drop(client);
     let first = stack.hub_pid();
 
-    HubAdmin::connect(&stack.socket()).unwrap().stop().unwrap();
+    local_hub::admin(&stack.paths()).unwrap().stop().unwrap();
 
     let daemon = stack.daemon(crate::support::daemon());
     let client = local_hub::connect_or_start(&stack.paths(), &daemon, "test").unwrap();
@@ -104,12 +103,12 @@ fn a_client_can_start_a_new_hub_as_soon_as_stopping_the_last_one_returns() {
 #[test]
 fn a_hub_its_service_manager_started_says_so() {
     let mut stack = Stack::start();
-    HubAdmin::connect(&stack.socket()).unwrap().stop().unwrap();
+    local_hub::admin(&stack.paths()).unwrap().stop().unwrap();
     stack.hub.take().unwrap().wait().unwrap();
 
     stack.start_hub_with(&["--service"]);
 
-    let status = HubAdmin::connect(&stack.socket()).unwrap().status().unwrap();
+    let status = local_hub::admin(&stack.paths()).unwrap().status().unwrap();
     assert_eq!(status.start(), HubStart::AsService);
     assert!(!status.on_demand, "so a client doesn't restart it");
 }
@@ -120,7 +119,7 @@ fn a_hub_its_service_manager_started_says_so() {
 fn a_hub_of_a_service_moves_its_log_aside_once_its_long_and_goes_on_to_a_new_one() {
     const LONG: u64 = 11 * 1024 * 1024;
     let mut stack = Stack::start();
-    HubAdmin::connect(&stack.socket()).unwrap().stop().unwrap();
+    local_hub::admin(&stack.paths()).unwrap().stop().unwrap();
     stack.hub.take().unwrap().wait().unwrap();
     let log = stack.paths().log;
     let aside = log.with_file_name("hub.log.1");
@@ -131,7 +130,7 @@ fn a_hub_of_a_service_moves_its_log_aside_once_its_long_and_goes_on_to_a_new_one
 
     stack.hub = Some(command.spawn().unwrap().into());
 
-    wait_until("the hub to accept connections", || Connection::connect(&stack.socket(), "test").is_ok());
+    wait_until("the hub to accept connections", || local_hub::connect_local(&stack.paths(), "test").is_ok());
     assert_eq!(std::fs::metadata(&aside).unwrap().len(), LONG, "nothing more is written to the one moved aside");
     assert_eq!(std::fs::metadata(&log).unwrap().permissions().mode() & 0o777, 0o600);
     assert!(std::fs::read_to_string(&log).unwrap().contains("hub.listening"), "its lines are in the new one");
@@ -142,7 +141,7 @@ fn a_hub_of_a_service_moves_its_log_aside_once_its_long_and_goes_on_to_a_new_one
 #[test]
 fn a_hub_that_restarts_exits_for_its_service_to_start_it_again_and_one_stopped_does_not() {
     let mut stack = Stack::start();
-    HubAdmin::connect(&stack.socket()).unwrap().stop().unwrap();
+    local_hub::admin(&stack.paths()).unwrap().stop().unwrap();
     let stopped = stack.hub.take().unwrap().wait().unwrap();
     stack.start_hub_with(&["--service"]);
 
@@ -168,7 +167,7 @@ fn a_hub_started_through_a_link_stays_on_its_version_when_the_link_moves() {
     process::testing::install_program(&stack.path("broken"), &new.join("roundhoused")).unwrap();
     symlink(&old, &current).unwrap();
     stack.hub = Some(stack.command_at(&current.join("roundhoused")).spawn().unwrap().into());
-    wait_until("the hub to accept connections", || Connection::connect(&stack.socket(), "test").is_ok());
+    wait_until("the hub to accept connections", || local_hub::connect_local(&stack.paths(), "test").is_ok());
 
     std::fs::remove_file(&current).unwrap();
     symlink(&new, &current).unwrap();
@@ -199,13 +198,13 @@ fn a_stamped_build_runs_its_hub_from_a_copy_that_updating_the_app_leaves_alone()
         .and_then(|client| client.hub_status().map_err(Into::into));
     let command = started.map(|status| command_line(status.pid));
     // Before the assertion, because nothing else would stop this hub if it failed.
-    client_core::stop_hub(&stack.socket()).unwrap();
+    local_hub::stop_hub(&stack.paths()).unwrap();
     let command = command.unwrap();
     assert!(command.starts_with(&format!("{} hub", copy.display())), "{command}");
 
     // The same file, started by the stack, so the test has the hub's process to wait for once it's stopped.
     stack.hub = Some(stack.command_at(&copy).spawn().unwrap().into());
-    wait_until("the hub to accept connections", || Connection::connect(&stack.socket(), "test").is_ok());
+    wait_until("the hub to accept connections", || local_hub::connect_local(&stack.paths(), "test").is_ok());
     // The update, with a daemon that can run neither a hub nor a worker.
     std::fs::write(stack.path("broken"), "#!/bin/sh\nexit 1\n").unwrap();
     process::testing::install_program(&stack.path("broken"), &app.join("roundhoused")).unwrap();
@@ -215,13 +214,13 @@ fn a_stamped_build_runs_its_hub_from_a_copy_that_updating_the_app_leaves_alone()
     client.session_prompt(&session.id, "say:still here", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
     drop(client);
-    HubAdmin::connect(&stack.socket()).unwrap().stop().unwrap();
+    local_hub::admin(&stack.paths()).unwrap().stop().unwrap();
     stack.hub.take().unwrap().wait().unwrap();
 
     // The broken daemon never answers, so this only connects if it starts the copy again.
     let next = local_hub::connect_or_start(&stack.paths(), &daemon, "test")
         .and_then(|client| client.hub_status().map_err(Into::into));
-    let _ = client_core::stop_hub(&stack.socket());
+    let _ = local_hub::stop_hub(&stack.paths());
     assert!(next.is_ok(), "{next:?}");
 }
 
@@ -299,9 +298,9 @@ fn stopping_a_hub_by_its_pid_leaves_another_alone() {
     let mut stack = Stack::start();
     let pid = stack.client().hub_status().unwrap().pid;
 
-    client_core::stop_hub_if_still(&stack.socket(), pid + 1).unwrap();
+    local_hub::stop_hub_if_still(&stack.paths(), pid + 1).unwrap();
 
     assert_eq!(stack.client().hub_status().unwrap().pid, pid);
-    client_core::stop_hub_if_still(&stack.socket(), pid).unwrap();
+    local_hub::stop_hub_if_still(&stack.paths(), pid).unwrap();
     assert!(stack.hub.take().unwrap().wait().unwrap().success());
 }

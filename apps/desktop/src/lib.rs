@@ -239,6 +239,9 @@ pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
         cx.activate(true);
         main_window::quit_once_it_closes(|cx| cx.quit(), cx);
         why_quit::say(checkout.as_ref(), cx);
+        if let Ok(paths) = &paths {
+            app::client_key::start(&paths.data_dir, cx);
+        }
         let opened = paths.and_then(|paths| app::HubSource::local(paths, build)).and_then(|hub| {
             let data_dir = hub.paths.data_dir.clone();
             open_main_window(hub, checkout, Opens::WhereItWasLeft, cx).map(|_| data_dir)

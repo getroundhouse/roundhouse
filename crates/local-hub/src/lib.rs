@@ -43,6 +43,7 @@ pub use daemon::Daemon;
 #[cfg(test)]
 use daemon::start_hub;
 use daemon::temporary_prefix;
-pub use dialed::connect_dialed;
+pub use dialed::{admin, connect_dialed, connect_local, open_local, stop_hub, stop_hub_if_still};
+pub use dialing::ClientKey;
 #[cfg(any(test, feature = "testing"))]
 pub use started::StartedHubs;

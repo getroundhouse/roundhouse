@@ -21,6 +21,13 @@ impl HubAdmin {
         Ok(Self { connection: Connection::open(socket)? })
     }
 
+    /// Administers the hub `connection` reaches, which hasn't said hello, as `local-hub` has it for one it dials another
+    /// way than by the socket.
+    #[must_use]
+    pub fn over(connection: Connection) -> Self {
+        Self { connection }
+    }
+
     pub fn status(&self) -> Result<HubStatus> {
         self.connection.hub_status()
     }
@@ -61,7 +68,7 @@ fn exited_within(connection: &Connection, wait: Duration) -> bool {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    true
+    connection.hub_has_gone(deadline)
 }
 
 /// What came of asking a hub to restart.
@@ -92,7 +99,12 @@ pub fn restart_hub(connection: &Connection) -> Result<Restart> {
 /// Stops whichever hub is at this socket, and returns once it has exited. A hub that has already gone is what
 /// was wanted, so that isn't an error.
 pub fn stop_hub(socket: &Path) -> Result<()> {
-    match HubAdmin::connect(socket) {
+    stop_hub_by(|| HubAdmin::connect(socket))
+}
+
+/// Stops the hub `connect` reaches, as [`stop_hub`] does the one at a socket.
+pub fn stop_hub_by(connect: impl FnOnce() -> Result<HubAdmin>) -> Result<()> {
+    match connect() {
         Ok(hub) => hub.stop(),
         Err(e) if hub_is_missing(&e) => Ok(()),
         Err(e) => Err(e),
@@ -103,7 +115,13 @@ pub fn stop_hub(socket: &Path) -> Result<()> {
 /// returns once it has exited. Another hub there, started since, is left alone, and one that has gone is what was
 /// wanted, so neither is an error.
 pub fn stop_hub_if_still(socket: &Path, pid: u32) -> Result<()> {
-    let hub = match HubAdmin::connect(socket) {
+    stop_hub_if_still_by(|| HubAdmin::connect(socket), pid)
+}
+
+/// Stops the hub `connect` reaches only if it's still the one with this `pid`, as [`stop_hub_if_still`] does the one at
+/// a socket.
+pub fn stop_hub_if_still_by(connect: impl FnOnce() -> Result<HubAdmin>, pid: u32) -> Result<()> {
+    let hub = match connect() {
         Ok(hub) => hub,
         Err(e) if hub_is_missing(&e) => return Ok(()),
         Err(e) => return Err(e),

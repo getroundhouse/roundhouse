@@ -189,6 +189,12 @@ impl Connection {
         Self::over(Transport::local(socket)?)
     }
 
+    /// Whether the hub whose connection this is has gone by `deadline`, once the connection has closed, as
+    /// [`Ends::hub_has_gone`] says.
+    pub(super) fn hub_has_gone(&self, deadline: Instant) -> bool {
+        self.closer.hub_has_gone(deadline)
+    }
+
     /// Whether its hub is on this machine, which a client reaches by its socket, rather than over the network.
     pub fn hub_on_this_machine(&self) -> bool {
         self.closer.is_local()

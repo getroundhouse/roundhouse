@@ -20,7 +20,7 @@ These rules say who owns a piece of state, what an app keeps on its device, and 
   | Settings | What a person chooses in Settings | Shows as it changes, and says when it can't be saved |
   | Preferences | What the app remembers from how it's used, such as the workspace it was left on | Saved quietly, since they change often and losing one costs little |
   | Paired hubs | The hubs this device paired with | Never lost, and forgetting one forgets its secret |
-  | Secrets | The token a paired hub gave this device | Encrypted, and for this device only |
+  | Secrets | This client's own key, and the token a paired hub gave this device | Encrypted, and for this device only. The command line's key is a file only its user can read, outside any hub's data directory |
   | Recordings | What someone dictated, what was around it as they did and what they then sent, once they chose to keep it | Only its user can read it, written as it's said, so the app going loses none of it, and never sent |
   | Downloads | Such as the model dictation hears with | Left out of backups, since they can be downloaded again |
 
