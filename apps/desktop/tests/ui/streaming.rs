@@ -58,12 +58,12 @@ fn the_stop_button_stops_the_turn(cx: &mut TestAppContext) {
             || ui.session_status() == Some(SessionStatus::Running)
     });
     ui.click("stop");
-    ui.wait("the turn to end", |ui| ui.session_status() == Some(SessionStatus::Idle));
     // The session's status and its log arrive separately, in either order.
-    ui.wait("the cancelled turn in the log", |ui| {
-        ui.events()
-            .iter()
-            .any(|e| matches!(e.body, EventBody::TurnEnded { outcome: protocol::event::TurnOutcome::Cancelled, .. }))
+    ui.wait("the cancelled turn to end", |ui| {
+        ui.session_status() == Some(SessionStatus::Idle)
+            && ui.events().iter().any(|e| {
+                matches!(e.body, EventBody::TurnEnded { outcome: protocol::event::TurnOutcome::Cancelled, .. })
+            })
     });
 }
 

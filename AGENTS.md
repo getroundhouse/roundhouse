@@ -30,7 +30,7 @@ cargo test -p mobile-ios --test ui gallery   # Every screen of the iPhone app, a
 cargo run -p guide -- OUT         # Builds docs/guide, refusing a missing link or picture
 ```
 
-`docs/reference/commands.md` has every other command, and `docs/standards/merging.md` the checks to run before pushing.
+`docs/reference/commands.md` has other commands, and `docs/standards/merging.md` the checks before pushing.
 
 - **Say why with `--note` whenever you open the app,** since copies from several checkouts can be open at once. As it quits, it says why on stderr. "Quit by whoever had it open" means they've finished with it, so don't look into it, and don't open it again unless they ask.
 - **Nothing run from a checkout reaches the installed app's hub.** `cargo run` and `cargo test` use this checkout's own, in `.context/dev`. A debug binary run directly uses `roundhouse-dev`, and only a release build uses the real data.
@@ -43,7 +43,7 @@ cargo run -p guide -- OUT         # Builds docs/guide, refusing a missing link o
 | write a doc, an issue, a PR or a comment | `docs/standards/writing.md` and `docs/standards/documentation.md` |
 | decide where a change goes | `docs/principles/state.md`, and the rest of `docs/principles/` for the part you're changing |
 | write Rust | `docs/standards/rust.md` and `docs/standards/platforms.md` |
-| write a test | `docs/standards/testing.md` |
+| write a test | `docs/standards/testing.md` and `docs/standards/test-levels.md` |
 | design or write UI | `docs/standards/design.md`, `docs/standards/gpui.md` and `docs/standards/components.md` |
 | change the kit | `third_party/README.md` |
 | add a dependency | `docs/standards/dependencies.md` |
