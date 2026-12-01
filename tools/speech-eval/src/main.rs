@@ -1,4 +1,4 @@
-//! `speech-eval` scores dictation's model on real recordings, by hand on a Mac, since the model is 2.4 GB and runs only
+//! `speech-eval` scores dictation's model on real recordings, by hand on a Mac, since the model is 1.2 GB and runs only
 //! there. Each clip is heard as the app hears a recording, three times: with no hint words, with only the terms said,
 //! and with them among unrelated words, as a field gets them. What's written, final and live, is scored for the terms
 //! spelled right, the hinted words written that weren't said, and the errors in everything else. `compare` sets a run

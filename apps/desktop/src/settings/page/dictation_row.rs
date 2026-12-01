@@ -22,7 +22,7 @@ pub(super) fn setting() -> Setting {
     Setting {
         name: "Dictation",
         does: "Dictate prompts and written answers by holding Space in their text fields. Prompts also have a microphone button. \
-               It needs a model of 2.4 GB, downloaded once, which hears you on this Mac, so nothing you say leaves \
+               It needs a model of 1.2 GB, downloaded once, which hears you on this Mac, so nothing you say leaves \
                it. Ask first shows the microphone, and downloads the model once you click it and say so.",
         control: Control::ask_first(
             CHOICE,

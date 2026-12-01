@@ -71,7 +71,8 @@ impl ModelFiles {
     /// Downloads into its folder under `model_dir` each of its files that isn't there yet, from `from`, which serves
     /// each at its path, as [`Self::hugging_face`] does. It holds `model_dir`'s lock meanwhile, so another download
     /// into it, or [`delete`], in this process or another, waits for it to let go. `model_dir` is kept out of backups,
-    /// since what's in it can be downloaded again. Once every file is here, other revisions' folders are removed.
+    /// since what's in it can be downloaded again. Once every file is here, what isn't one of them goes: other
+    /// revisions' folders, and the files of this one an earlier build listed. The lock stays.
     ///
     /// `progress` is told how much of the model is here, once the lock is taken and as it grows, and stops the
     /// download by giving `Break`, which keeps what's come of a file for the next download to go on from.
@@ -99,10 +100,37 @@ impl ModelFiles {
             }
             done_bytes += file.size_bytes;
         }
-        // What's left stays until the next download, which tries again.
-        let _ = remove_revisions(&lock, |revision| revision != self.revision);
+        // What's left stays until the next download.
+        let _ = self.remove_unlisted(&lock);
         Ok(Fetched::Done)
     }
+
+    /// Removes what in `lock`'s folder isn't one of these files: other revisions' folders, and what an earlier list of
+    /// this revision had, such as an encoder the engine no longer loads.
+    fn remove_unlisted(&self, lock: &FolderLock) -> Result<(), FolderError> {
+        remove_revisions(lock, |revision| revision != self.revision)?;
+        let listed: Vec<&Path> = self.files.iter().map(|file| Path::new(file.path)).collect();
+        remove_unlisted_in(&self.dir(lock.dir()), Path::new(""), &listed)
+    }
+}
+
+/// Removes from `dir`, which is at `relative` in a revision's folder, each file that `listed` doesn't have, and each
+/// folder that holds none it has.
+fn remove_unlisted_in(dir: &Path, relative: &Path, listed: &[&Path]) -> Result<(), FolderError> {
+    for entry in std::fs::read_dir(dir).map_err(folder(dir))? {
+        let entry = entry.map_err(folder(dir))?;
+        let (path, relative) = (entry.path(), relative.join(entry.file_name()));
+        if !path.is_dir() {
+            if !listed.contains(&relative.as_path()) {
+                std::fs::remove_file(&path).map_err(folder(&path))?;
+            }
+        } else if listed.iter().any(|file| file.starts_with(&relative)) {
+            remove_unlisted_in(&path, &relative, listed)?;
+        } else {
+            std::fs::remove_dir_all(&path).map_err(folder(&path))?;
+        }
+    }
+    Ok(())
 }
 
 /// Removes every revision of the model from `model_dir`, once it holds its lock, so a download that's stopping lets go
