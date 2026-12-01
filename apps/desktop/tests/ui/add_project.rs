@@ -28,12 +28,15 @@ fn a_repository_picked_is_added_by_its_link_once_and_an_address_typed_by_itself(
         ui.click("add-project-confirm");
         ui.wait("the dialog to close once it's added", |ui| !ui.has_dialog());
     }
+    // The dialog closes on the hub's answer, and the project reaches the window with the hub's records after it.
+    ui.wait("the project in the records", |ui| !ui.view().records().repos().is_empty());
     let picked = ui.view().records().repos().to_vec();
     ui.click("add-project");
     ui.click("add-project-address");
     ui.input("https://gitlab.com/ada/elsewhere.git");
     ui.press("enter");
     ui.wait("the dialog to close once it's added", |ui| !ui.has_dialog());
+    ui.wait("the second project in the records", |ui| ui.view().records().repos().len() > 1);
 
     let [signals] = &picked[..] else { panic!("added once: {picked:?}") };
     assert_eq!((signals.name.as_str(), signals.origin.checkout()), ("signals", None));
@@ -59,6 +62,8 @@ fn down_in_the_search_picks_what_it_found_and_return_adds_it(cx: &mut TestAppCon
     ui.press("down");
     ui.press("enter");
     ui.wait("the dialog to close once it's added", |ui| !ui.has_dialog());
+    // The dialog closes on the hub's answer, and the project reaches the window with the hub's records after it.
+    ui.wait("the project in the records", |ui| !ui.view().records().repos().is_empty());
 
     let names: Vec<String> = ui.view().records().repos().iter().map(|repo| repo.name.clone()).collect();
     assert_eq!(names, ["signals"]);
