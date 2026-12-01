@@ -1,16 +1,13 @@
 use std::io;
 use std::path::Path;
 
-/// When a process started, or `None` if it isn't running. On Linux it's a count of clock ticks from when the machine
-/// started and which start that was, on a Mac the wall clock's microseconds as the kernel noted them then, and on
-/// Windows a count from the system's own clock, noted the same way. None of them changes when the clock is set, and
-/// it's only ever compared with another from the same machine.
+/// `None` if it isn't running. It doesn't change when the clock is set, and only compares with one from the same
+/// machine.
 pub fn start_time(pid: u32) -> Option<String> {
     crate::sys::start_time(pid)
 }
 
-/// A PID and its start time, kept in a file, because a PID alone could have been reused by the time
-/// anyone reads it.
+/// A PID with its start time, since the PID alone could have been reused by the time the record is read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProcessRecord {
     pub pid: u32,
@@ -18,7 +15,6 @@ pub struct ProcessRecord {
 }
 
 impl ProcessRecord {
-    /// Records a running process.
     pub fn write(path: &Path, pid: u32) -> io::Result<()> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -26,8 +22,7 @@ impl ProcessRecord {
         std::fs::write(path, format!("{pid}\n{}\n", start_time(pid).unwrap_or_default()))
     }
 
-    /// `None` if there's no usable record, including one that couldn't get a start time, since that
-    /// can't prove which process it means.
+    /// `None` also for a record without a start time, which can't prove which process it means.
     pub fn read(path: &Path) -> Option<Self> {
         let contents = std::fs::read_to_string(path).ok()?;
         let mut lines = contents.lines();
@@ -36,16 +31,12 @@ impl ProcessRecord {
         Some(Self { pid, started })
     }
 
-    /// Whether the recorded process is still the one running under this PID.
     pub fn is_running(&self) -> bool {
         crate::sys::started_at(self.pid, &self.started)
     }
 
-    /// Whether anything is left of the group the recorded process leads, once [`ProcessRecord::is_running`] has shown
-    /// the record is still that process's. On Unix that's any process in it, since a group can outlast its leader, and
-    /// its ID can't be another's while any of them runs, but can once none does, so a group seen gone is gone for good.
-    /// On Windows, where stopping a group ends all of it at once, it's the leader, which Windows looks up without
-    /// running anything.
+    /// Only after [`ProcessRecord::is_running`] has shown the record is still that process's. On Windows, where a stop
+    /// ends the whole group at once, it's only the leader.
     pub fn group_running(&self) -> bool {
         #[cfg(unix)]
         return crate::group_running(self.pid);

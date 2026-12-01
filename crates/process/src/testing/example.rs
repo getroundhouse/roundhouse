@@ -1,11 +1,10 @@
-//! A program in `tools/stand-ins/` that a test runs in place of another, built as the test first asks for it.
+//! A program in `tools/stand-ins/` that a test runs in place of another.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use super::workspace_build::{keep, once_per_run, workspace_build};
 
-/// One example, built once per test process, and once per nextest run, as [`once_per_run`] says.
 pub struct Example {
     name: &'static str,
     program: OnceLock<PathBuf>,
@@ -16,18 +15,12 @@ impl Example {
         Self { name, program: OnceLock::new() }
     }
 
-    /// Where Cargo put it, once it's built.
-    ///
-    /// # Panics
-    ///
-    /// If the build fails or doesn't say where it put it.
     pub fn path(&self) -> PathBuf {
         self.program.get_or_init(|| build(self.name)).clone()
     }
 }
 
-/// Builds the example `name` with [`workspace_build`], and answers where Cargo put it. The lock and what says where are
-/// kept in the workspace's `target/tmp`, since Cargo sets `CARGO_TARGET_TMPDIR` only for a package's tests in `tests/`.
+/// In the workspace's `target/tmp`, since Cargo sets `CARGO_TARGET_TMPDIR` only for a package's tests in `tests/`.
 fn build(name: &str) -> PathBuf {
     let failed = |doing: &str, e: &dyn std::fmt::Display| -> ! { panic!("couldn't {doing} for {name}: {e}") };
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");

@@ -1,5 +1,4 @@
-//! The hub's endpoint's key, and the port it last bound, kept in the hub's data directory so a worker finds it again
-//! after the hub restarts, at the key and the addresses its ticket names.
+//! The hub's endpoint's key and last port, kept so a worker finds the hub where its ticket says after it restarts.
 
 use std::path::Path;
 
@@ -10,17 +9,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::DialError;
 
-/// What the file holds, as JSON, which only this user can read, since the key is what a worker trusts the hub by.
 #[derive(Serialize, Deserialize)]
 struct Kept {
-    /// The secret key's 32 bytes, in unpadded base64url.
     key: String,
-    /// The UDP port it last bound, which it binds again. `None` until it has bound one.
     #[serde(default)]
     port: Option<u16>,
 }
 
-/// The key at `path`, and the port kept with it, making the key first if there's no file.
 pub(crate) fn read_or_make(path: &Path) -> Result<(SecretKey, Option<u16>), DialError> {
     let io = |source| DialError::KeyFile { path: path.to_path_buf(), source };
     match std::fs::read(path) {
@@ -40,7 +35,6 @@ pub(crate) fn read_or_make(path: &Path) -> Result<(SecretKey, Option<u16>), Dial
     }
 }
 
-/// Keeps `key` and `port` at `path`, in place of what was there.
 pub(crate) fn write(path: &Path, key: &SecretKey, port: Option<u16>) -> Result<(), DialError> {
     let io = |source| DialError::KeyFile { path: path.to_path_buf(), source };
     let kept = Kept { key: URL_SAFE_NO_PAD.encode(key.to_bytes()), port };

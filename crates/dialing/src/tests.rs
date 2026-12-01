@@ -1,6 +1,5 @@
 use super::*;
 
-/// So a worker can dial the hub again after it restarts, at the key and the port its ticket names.
 #[tokio::test]
 async fn a_hub_endpoint_keeps_its_key_and_its_port() {
     let dir = tempfile::tempdir().unwrap();
@@ -17,8 +16,6 @@ async fn a_hub_endpoint_keeps_its_key_and_its_port() {
     assert!(address.direct.iter().all(|addr| addr.ip().is_loopback()) && !address.direct.is_empty(), "{address:?}");
 }
 
-/// So no other program's socket, given a port by the system, takes the port while the hub restarts, and the workers on
-/// its own machine, which have no relay to fall back on, still find it.
 #[tokio::test]
 async fn a_loopback_endpoint_binds_a_port_the_system_gives_no_ephemeral_socket() {
     let dir = tempfile::tempdir().unwrap();
@@ -33,8 +30,7 @@ async fn a_loopback_endpoint_binds_a_port_the_system_gives_no_ephemeral_socket()
     assert!(!ports.is_empty() && ports.iter().all(|port| LOOPBACK_PORTS.contains(*port)), "{ports:?}");
 }
 
-/// A port taken while the hub was gone, here by the endpoint that had it, is given up for another of the same range,
-/// which tickets name from then on.
+/// Here the endpoint that had the port still holds it.
 #[tokio::test]
 async fn a_loopback_endpoint_whose_port_was_taken_binds_another_of_its_range() {
     let dir = tempfile::tempdir().unwrap();
@@ -49,7 +45,6 @@ async fn a_loopback_endpoint_whose_port_was_taken_binds_another_of_its_range() {
     assert!(LOOPBACK_PORTS.contains(port), "{port}");
 }
 
-/// The hub knows a worker by the key it proves, which is the one it binds with.
 #[tokio::test]
 async fn a_worker_dials_the_address_a_ticket_names_and_the_hub_sees_its_key() {
     let dir = tempfile::tempdir().unwrap();
@@ -62,7 +57,6 @@ async fn a_worker_dials_the_address_a_ticket_names_and_the_hub_sees_its_key() {
     assert_eq!(remote_key(&accepted), worker.key());
 }
 
-/// A worker whose hub is on its own machine, on loopback, stays off the network too, so no firewall asks about it.
 #[tokio::test]
 async fn a_worker_whose_hub_is_on_loopback_binds_only_to_loopback() {
     let dir = tempfile::tempdir().unwrap();
@@ -74,8 +68,6 @@ async fn a_worker_whose_hub_is_on_loopback_binds_only_to_loopback() {
     assert!(!bound.is_empty() && bound.iter().all(|socket| socket.ip().is_loopback()), "{bound:?}");
 }
 
-/// So a worker finds a hub that came back on another port, as the address file the hub writes says, and dials only
-/// the hub its ticket names, wherever the file says one is.
 #[tokio::test]
 async fn a_worker_dials_where_the_address_file_says_its_hub_is_and_no_other_hub() {
     let dir = tempfile::tempdir().unwrap();
@@ -103,7 +95,6 @@ async fn a_worker_dials_where_the_address_file_says_its_hub_is_and_no_other_hub(
     assert_eq!(remote_key(&accepted), worker.key());
 }
 
-/// So a hub is never given no port to bind, which it would take for some.
 #[test]
 fn a_range_of_no_ports_is_no_ports_to_bind() {
     assert!(Ports::new(20_000..20_000).is_none());
@@ -112,8 +103,6 @@ fn a_range_of_no_ports_is_no_ports_to_bind() {
     assert!(Ports::new(20_000..20_001).is_some_and(|ports| ports.contains(20_000)));
 }
 
-/// So a hub can use a relay of its own, which its tickets name, and a worker that can't reach the hub directly
-/// reaches it through that relay. The relay is the server upstream's `iroh-relay` binary runs, over plain HTTP.
 #[tokio::test]
 async fn a_worker_reaches_its_hub_through_the_relay_the_hub_names() {
     let mut config = iroh_relay::server::ServerConfig::default();
@@ -125,7 +114,7 @@ async fn a_worker_reaches_its_hub_through_the_relay_the_hub_names() {
     let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), relays, LOOPBACK_PORTS, None).await.unwrap();
 
     let address = hub.address().await;
-    // The hub's key and its relay alone, as a worker on a network the hub's own addresses can't be reached from has.
+    // The key and relay alone, as a worker that can't reach the hub's own addresses has.
     let ticket = protocol::dialing::HubAddress { direct: Vec::new(), ..address.clone() };
     let worker = WorkerEndpoint::bind(&ticket, None, None).await.unwrap();
     let (dialed, accepted) = tokio::join!(worker.dial(), async { hub.accept().await.unwrap().await.unwrap() });
@@ -136,7 +125,6 @@ async fn a_worker_reaches_its_hub_through_the_relay_the_hub_names() {
     assert_eq!(remote_key(&accepted), worker.key());
 }
 
-/// So a hub whose `ROUNDHOUSE_RELAYS` is wrong doesn't start on other relays than the ones it was told.
 #[test]
 fn the_relays_a_hub_is_told_are_urls_of_relays_or_none() {
     let env = |value: &'static str| move |name: &str| (name == protocol::paths::ENV_RELAYS).then(|| value.to_owned());
@@ -155,8 +143,6 @@ fn the_relays_a_hub_is_told_are_urls_of_relays_or_none() {
     assert_eq!(Relays::from_env(env(", ,"), Relays::Roundhouse), Err(RelaysError::None));
 }
 
-/// So the product's default always binds, and every relay in it is asked which address an endpoint is seen at, which
-/// only an `https` relay is.
 #[test]
 fn roundhouses_relays_are_https_urls_of_relays() {
     assert!(matches!(Relays::Roundhouse.urls(), Ok(Some(_))));
@@ -165,7 +151,6 @@ fn roundhouses_relays_are_https_urls_of_relays() {
     }
 }
 
-/// A hub whose loopback endpoint admits clients from `list`, with its address in `address_file`, as the hub writes it.
 async fn hub_admitting_clients(dir: &std::path::Path) -> HubEndpoint {
     let hub = HubEndpoint::bind(&dir.join("endpoint.json"), Relays::None, LOOPBACK_PORTS, Some(&dir.join("list")))
         .await
@@ -174,7 +159,6 @@ async fn hub_admitting_clients(dir: &std::path::Path) -> HubEndpoint {
     hub
 }
 
-/// The hub knows a client by the key it proves, which is why it can admit one on its list.
 #[tokio::test]
 async fn a_listed_client_dials_the_hub_and_the_hub_sees_its_key() {
     let dir = tempfile::tempdir().unwrap();
@@ -205,12 +189,11 @@ async fn a_listed_client_dials_the_hub_and_the_hub_sees_its_key() {
     assert_eq!(alpn, protocol::dialing::CLIENT_ALPN);
 }
 
-/// A key that isn't on the list is refused in the handshake, so the hub never sees a connection of it, let alone a stream.
 #[tokio::test]
 async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
     let dir = tempfile::tempdir().unwrap();
     let hub = hub_admitting_clients(dir.path()).await;
-    // Another's key is on the list, so a list that's there is read, not taken for no list.
+    // So the list is there, and the refusal isn't for a missing one.
     let other = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
     other.list_on(&dir.path().join("list"), "other").unwrap();
     let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
@@ -238,7 +221,6 @@ async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
     assert!(matches!(saw, Ok(Some(Err(_)))), "the hub got a connection from the client: {saw:?}");
 }
 
-/// A client reads the address file each time it dials, so it finds a hub that came back on another port.
 #[tokio::test]
 async fn a_client_finds_a_hub_that_moved_by_its_address_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -261,8 +243,6 @@ async fn a_client_finds_a_hub_that_moved_by_its_address_file() {
     assert_eq!(accepted, client.key());
 }
 
-/// So the file a person reads says which key is which, and a client listed twice, as it is each time it connects, is
-/// listed once.
 #[test]
 fn a_client_is_listed_once_by_its_key_and_name() {
     let dir = tempfile::tempdir().unwrap();
@@ -276,8 +256,7 @@ fn a_client_is_listed_once_by_its_key_and_name() {
     assert!(matches!(client_list::add(&list, "ghi", "two words"), Err(DialError::ClientList { .. })));
 }
 
-/// A hub of the build before clients dialed it has no client protocol to speak, which the handshake says, so a client
-/// finds that out at once and reaches the hub another way, not once it has waited as long as it does for a hub that's gone.
+/// A hub given no list of clients stands for a build from before clients dialed it.
 #[tokio::test]
 async fn a_hub_that_speaks_no_client_protocol_is_found_out_in_the_handshake() {
     let dir = tempfile::tempdir().unwrap();
@@ -297,7 +276,6 @@ async fn a_hub_that_speaks_no_client_protocol_is_found_out_in_the_handshake() {
     assert!(why.contains("peer doesn't support any known protocol"), "{why}");
 }
 
-/// A client keeps its key as text, the way it chooses, and the hub lists the public key that comes of it.
 #[test]
 fn a_client_key_is_kept_as_text_and_read_back() {
     let key = ClientKey::make();

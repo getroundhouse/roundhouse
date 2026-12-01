@@ -1,12 +1,5 @@
-//! What `agents`, `providers`, `worker`, the hub, `local-hub`, the daemon and the CLI share about the processes they
-//! start: what one is given beyond the environment it inherits, how one prints the environment it was started in for
-//! the one that started it, the user a process runs as, starting one as the leader of a process group, or apart from
-//! this process, signalling that group, telling whether a recorded PID is still the same process, keeping a process's
-//! own input and output from what it starts, keeping a console window from opening on Windows, telling whether any
-//! process runs from a program's file, removing the builds none runs from, running a program just written, which run
-//! from programs in a folder, and the test a test's hub and workers stop with. None of those crates is one all the
-//! others may depend on, and `protocol` has no IO, so this is its own small crate. It's also where the `unsafe` for all
-//! of that lives.
+//! What the crates that start processes share, and the `unsafe` that takes. It's a crate of its own since none of them
+//! is one all the others may depend on, and `protocol` has no IO.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

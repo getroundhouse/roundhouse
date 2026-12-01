@@ -1,15 +1,11 @@
-//! The hubs a test's daemon starts, which the test stops as it ends.
-
 use std::io;
 use std::process::Child;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 
-/// The hubs a test's [`Daemon`](crate::Daemon) has started, whoever asked it to, such as the app the test drives,
-/// which connects again, starting a hub, as soon as the test stops the one it has. Once the test has closed it, the
-/// daemon starts no more, so none starts after the test has ended, and the test stops those it gives back. Every clone
-/// is the same record.
+/// The hubs a test's [`Daemon`](crate::Daemon) has started, whoever asked it to, such as the app the test drives, which
+/// starts one again as soon as the test stops its own.
 #[derive(Clone, Default)]
 pub struct StartedHubs(Arc<Mutex<Started>>);
 
@@ -20,16 +16,14 @@ struct Started {
 }
 
 impl StartedHubs {
-    /// Starts no more, and gives back each hub it started, which may have exited already.
+    /// Each hub given back may have exited already.
     pub fn close(&self) -> Vec<Child> {
         let mut started = self.0.lock();
         started.closed = true;
         std::mem::take(&mut started.hubs)
     }
 
-    /// Starts a hub with `start`, and keeps it, unless it's closed, when it doesn't call `start` at all. It holds the
-    /// lock while `start` makes the hub's directory and starts it, which is the point: closing waits until this is
-    /// done, so a hub started as it closes is among those it gives back, and none starts after.
+    /// Holds the lock while `start` runs, so a hub started as it closes is among those `close` gives back.
     pub(super) fn start(&self, start: impl FnOnce() -> io::Result<Child>) -> io::Result<()> {
         let mut started = self.0.lock();
         if started.closed {

@@ -1,5 +1,5 @@
-//! What a worker says first on its connection, and what the hub answers, as `protocol::dialing` says. Each is one
-//! frame, read a byte at a time, so nothing after it is read too: the stream goes on with the worker protocol.
+//! What a worker says first on its connection, and what the hub answers. Each frame is read a byte at a time, so
+//! nothing after it is read too: the stream goes on with the worker protocol.
 
 use iroh::endpoint::{RecvStream, SendStream};
 use protocol::client::Outcome;
@@ -11,11 +11,9 @@ use tokio::io::AsyncReadExt;
 
 use crate::DialError;
 
-/// The most either side's frame takes, far more than a secret or an instance's ID.
+/// Far more than a secret or an instance's ID.
 const MAX_BYTES: usize = 4096;
 
-/// Says `secret` on a stream the worker opened, and returns what the hub admitted it as. A refusal is
-/// [`DialError::Refused`].
 pub(crate) async fn say(
     send: &mut SendStream,
     recv: &mut RecvStream,
@@ -28,7 +26,6 @@ pub(crate) async fn say(
     }
 }
 
-/// One frame of what the other side says, read a byte at a time.
 pub async fn read_frame<T: DeserializeOwned>(recv: &mut RecvStream) -> Result<T, DialError> {
     let said = |e: &dyn std::fmt::Display| DialError::Said(e.to_string());
     let mut line = Vec::new();

@@ -1,6 +1,3 @@
-//! Removing the copies of the daemon that nothing runs from anymore. Every build that starts a hub here leaves one,
-//! and an update can come several times a day.
-
 #[cfg(test)]
 use super::temporary_prefix;
 #[cfg(test)]

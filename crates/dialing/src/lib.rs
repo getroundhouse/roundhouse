@@ -1,10 +1,5 @@
-//! How a worker dials its hub over iroh, as `docs/decisions/workers-dial-the-hub.md` says: the endpoint each side
-//! binds, and a ticket's [`HubAddress`] as iroh reads it. The hub and the worker both use it, so how their endpoints
-//! are set up, and which iroh they're on, have one home. What they say on a connection is in `protocol::dialing`.
-//!
-//! Neither side publishes its addresses to n0's address lookup: a ticket names the hub's relay and its direct
-//! addresses, and a worker reaches the hub through those alone. The hub opens a direct path to a worker at the
-//! addresses the worker advertises, such as the host's end of a port forwarded into a VM.
+//! How a worker dials its hub over iroh, as `docs/decisions/workers-dial-the-hub.md` says. Neither side publishes its
+//! addresses to n0's address lookup, so a worker reaches the hub only at the relay and addresses its ticket names.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
@@ -32,7 +27,6 @@ pub use iroh::endpoint::{Connection, ConnectionError, Incoming, RecvStream, Send
 pub use relays::{RelayUrls, Relays, RelaysError};
 pub use worker_endpoint::{Admitted, WorkerEndpoint};
 
-/// The key a connection's other end proved it holds, as iroh writes it, which is how the hub knows a worker again.
 pub fn remote_key(connection: &Connection) -> String {
     connection.remote_id().to_string()
 }

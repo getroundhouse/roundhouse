@@ -8,12 +8,10 @@ use client_core::stand_in_hub::{self, Does};
 
 const VERSION: &str = "abc123";
 
-/// Stands in for a daemon of build `version`, and runs `body` when started as anything else.
 fn daemon_script(version: &str, body: &str) -> String {
     format!("#!/bin/sh\nif [ \"$1\" = --version ]; then echo \"{DAEMON_NAME} {version}\"; exit; fi\n{body}\n")
 }
 
-/// Writes down which file it was started from.
 const SAYS_WHERE_IT_RAN: &str = "echo \"$0\" > \"$ROUNDHOUSE_HOME/started-from\"";
 
 pub(super) fn paths_in(dir: &Path) -> Paths {
@@ -25,7 +23,7 @@ pub(super) fn paths_in(dir: &Path) -> Paths {
     .unwrap()
 }
 
-/// Where an app's install would keep it. Through a rename, as an update replaces it.
+/// Through a rename, as an update replaces it.
 fn install(dir: &Path, name: &str, script: &str) -> PathBuf {
     let app = dir.join(name);
     std::fs::create_dir_all(&app).unwrap();
@@ -43,12 +41,10 @@ fn stamped(original: &Path, number: u64) -> Daemon {
     Daemon { build: Some(build(number)), ..Daemon::in_place(original) }
 }
 
-/// Where build 1's copy goes, with any temporary files beside it.
 fn build_dir(paths: &Paths) -> PathBuf {
     paths.hub_copy(&build(1)).parent().unwrap().to_path_buf()
 }
 
-/// What build 1's copy is called.
 pub(super) fn copy_name(paths: &Paths) -> String {
     paths.hub_copy(&build(1)).file_name().unwrap().to_string_lossy().into_owned()
 }
@@ -66,13 +62,12 @@ fn wait_for<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
     })
 }
 
-/// What [`SAYS_WHERE_IT_RAN`] wrote, once it has.
 fn started_from(paths: &Paths) -> String {
     let file = paths.data_dir.join("started-from");
     wait_for("the daemon to run", || std::fs::read_to_string(&file).ok()?.strip_suffix('\n').map(str::to_string))
 }
 
-/// A copy reading its original from a pipe, so it can be caught halfway.
+/// Reads its original from a pipe, so it can be caught halfway.
 struct CopyFromPipe {
     pipe: File,
     copying: std::thread::JoinHandle<io::Result<PathBuf>>,
@@ -134,7 +129,7 @@ fn any_other_build_starts_the_daemon_where_it_is() {
     assert!(!paths.daemons_dir.exists());
 }
 
-/// So nothing in this process's, such as `CARGO_MANIFEST_DIR`, which Cargo sets for a test, reaches a test's hub.
+/// Cargo sets `CARGO_MANIFEST_DIR` for a test, so it stands for this process's environment.
 #[test]
 fn a_daemon_in_an_environment_starts_its_hub_in_that_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -170,7 +165,6 @@ fn a_hub_leads_a_session_of_its_own() {
     assert_eq!(session, pid, "the hub isn't the leader of a session");
 }
 
-/// So no other user can read the hub's data, or what it logs, from the start: the client makes both before the hub.
 #[cfg(unix)]
 #[test]
 fn the_data_directory_and_the_log_a_client_makes_are_only_its_users() {
@@ -184,13 +178,9 @@ fn the_data_directory_and_the_log_a_client_makes_are_only_its_users() {
     assert_eq!(std::fs::metadata(&paths.log).unwrap().mode() & 0o777, 0o600);
 }
 
-/// A hub outlives the client that starts it, so it runs in its data directory rather than the client's, which can be a
-/// workspace that gets archived, or on Linux the mount of an `AppImage` that an update has replaced. Each path it's
-/// handed is whole, so a relative one still names what it did where the client is.
 #[test]
 fn a_hub_runs_in_its_data_directory_and_is_handed_whole_paths() {
-    // Under /tmp, since the socket's path is named from here, a `..` for each directory of a checkout however deep, and
-    // has a limit.
+    // Under /tmp, since the socket's path, with a `..` for each directory of the checkout, has a length limit.
     let dir = tempfile::tempdir_in("/tmp").unwrap();
     // The same directory, named from the one this test runs in.
     let up: PathBuf = std::env::current_dir().unwrap().components().skip(1).map(|_| Component::ParentDir).collect();
@@ -226,8 +216,6 @@ fn a_build_whose_copy_cannot_be_made_is_not_started_at_all() {
     assert!(!paths.data_dir.join("started-from").exists(), "it started the original instead");
 }
 
-/// Clients of two builds can start hubs at once, and the one whose hub is up first removes the copies nothing runs from,
-/// which can be the one the other was about to start. That one joins the hub that's up rather than fail.
 #[test]
 fn a_client_that_cannot_start_its_hub_joins_one_started_meanwhile() {
     let dir = tempfile::tempdir().unwrap();
@@ -294,8 +282,6 @@ fn a_copy_only_appears_once_it_is_whole() {
     assert_eq!(std::fs::read_to_string(copy).unwrap(), script);
 }
 
-/// A hub can have started from the first, and on Linux, one that hasn't yet looked up its own path would find it
-/// deleted.
 #[test]
 fn a_copy_another_client_put_in_place_first_is_never_replaced() {
     let dir = tempfile::tempdir().unwrap();
@@ -314,7 +300,6 @@ fn a_copy_another_client_put_in_place_first_is_never_replaced() {
     assert_eq!(files_in(&build_dir(&paths)), [copy_name(&paths)], "a temporary file was left behind");
 }
 
-/// Each writes under a temporary name of its own, so none can move another's into place, whole or not.
 #[test]
 fn clients_copying_at_once_each_get_a_whole_copy() {
     let dir = tempfile::tempdir().unwrap();
@@ -337,8 +322,6 @@ fn clients_copying_at_once_each_get_a_whole_copy() {
     assert_eq!(files_in(&build_dir(&paths)), [copy_name(&paths)], "a temporary file was left behind");
 }
 
-/// Files a process writes aren't quarantined unless it asks for that, so the copy runs without a check from
-/// Gatekeeper, as long as the mark on the original doesn't come with it.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_quarantine_mark_on_the_original_does_not_follow_the_copy() {

@@ -1,8 +1,5 @@
-//! What a test binary makes once for every process of its build, and keeps beside itself.
-//!
-//! nextest, which CI runs the tests with, starts a process for each test, so what each process made for itself would be
-//! made for every test. Kept beside the binary, named for its build, it's made by the first process of a build, and the
-//! rest find it there.
+//! What a test binary makes once for every process of its build, and keeps beside itself, since nextest starts a
+//! process for each test.
 
 use std::fs::{self, File};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -10,22 +7,14 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// What this build of the running test binary keeps as `what`, a file or a directory, which `make` makes at the path
-/// it's given, if no process of this build has kept it yet. `None` when there's nowhere beside the binary to keep it,
-/// such as when `make` can't write there, and the caller makes its own.
-///
-/// Its name says the binary's size and when it was written, which a build that changes anything changes, so a build
-/// never finds what another made. It's made beside where it's kept, and renamed into place, so another process finds
-/// all of it or none, and once it's there, what earlier builds kept is deleted, but for a build a process still runs,
-/// as [`in_use`] says. What's kept is only read, and never changed, since every process of the build shares it. A
-/// `make` that panics leaves nothing, and panics here.
+/// `None` when nothing can be kept beside the binary, and the caller makes its own. Every process of the build shares
+/// what's kept, so it's only read.
 pub fn kept(what: &str, make: impl FnOnce(&Path) -> io::Result<()>) -> Option<PathBuf> {
     let (dir, binary, build) = this_build()?;
     in_use(&dir, &binary, &build);
     kept_in(&dir, &binary, &build, what, make)
 }
 
-/// What `build` of `binary` keeps in `dir` as `what`, as [`kept`] says.
 fn kept_in(
     dir: &Path,
     binary: &str,
@@ -39,7 +28,7 @@ fn kept_in(
     }
     let making = Making(dir.join(format!("{binary}.{build}.{}.{what}.making", std::process::id())));
     make(&making.0).ok()?;
-    // Another process of the build may have kept it first, which, made the same way, is the same.
+    // Another process of the build may have kept it first.
     if fs::rename(&making.0, &kept).is_err() && !kept.exists() {
         return None;
     }
@@ -47,9 +36,8 @@ fn kept_in(
     Some(kept)
 }
 
-/// The directory the running binary is in, its name, and a name for its build. `None` when it can't be found. It's read
-/// the first time it's asked for, since once the binary is built again in place, the running one is no longer there to
-/// read, and on Linux its path then ends ` (deleted)`.
+/// Read once, since once the binary is built again in place, the running one is gone, and on Linux its path then ends
+/// ` (deleted)`.
 fn this_build() -> Option<(PathBuf, String, String)> {
     static THIS: OnceLock<Option<(PathBuf, String, String)>> = OnceLock::new();
     THIS.get_or_init(read_this_build).clone()
@@ -64,19 +52,15 @@ fn read_this_build() -> Option<(PathBuf, String, String)> {
     Some((binary.parent()?.to_path_buf(), name, format!("{:016x}", build.finish())))
 }
 
-/// The lock this process holds on its build's lock file for as long as it runs, shared with every other process of the
-/// build, before it finds or keeps anything, so no other build deletes what it uses. A binary built again in place, as
-/// another checkout sharing the target directory, or a second `cargo test` in this one, builds it, is another build,
-/// while the processes of this one are still running from what it was. The lock goes with the process, however it
-/// ends. A process that can't take it leaves what its build kept for another build to delete.
+/// Held for as long as the process runs, so a binary built again in place while this one runs doesn't delete what this
+/// build kept.
 fn in_use(dir: &Path, binary: &str, build: &str) {
     static HELD: OnceLock<Option<File>> = OnceLock::new();
     HELD.get_or_init(|| running(dir, binary, build));
 }
 
-/// A shared lock on the lock file of `build`, as a process of it holds while it runs. Another build can delete the
-/// file between this opening it and locking it, as it deletes the lock of a build none of whose processes runs, so a
-/// lock on a file that's gone is let go of, and taken again on the file there now.
+/// Another build can delete the lock file between this opening it and locking it, so a lock on a file that's gone is
+/// taken again on the one there now.
 fn running(dir: &Path, binary: &str, build: &str) -> Option<File> {
     let path = lock_of(dir, binary, build);
     loop {
@@ -88,7 +72,6 @@ fn running(dir: &Path, binary: &str, build: &str) -> Option<File> {
     }
 }
 
-/// Whether `file` is still the one at `path`.
 #[cfg(unix)]
 fn is_there(file: &File, path: &Path) -> bool {
     use std::os::unix::fs::MetadataExt as _;
@@ -96,24 +79,19 @@ fn is_there(file: &File, path: &Path) -> bool {
     (held.dev(), held.ino()) == (there.dev(), there.ino())
 }
 
-/// Taken to be the one there. Rust opens a file on Windows sharing it for deleting, so another build can delete the lock
-/// file in the moment between this opening it and locking it, and a process that opened it then holds a lock no other
-/// build reads, so it isn't seen to run, and what its build kept can be deleted under it.
+/// Not checked on Windows, so a lock file deleted between opening and locking it there leaves this process unseen, and
+/// what its build kept can be deleted under it.
 #[cfg(not(unix))]
 fn is_there(_file: &File, _path: &Path) -> bool {
     true
 }
 
-/// The file every process of `build` holds a lock on while it runs.
 fn lock_of(dir: &Path, binary: &str, build: &str) -> PathBuf {
     dir.join(format!("{binary}.{build}.{LOCK}"))
 }
 
-/// What a build's lock file is named for, as though it were something kept.
 const LOCK: &str = "lock";
 
-/// Deletes what earlier builds of `binary` kept as `what`, what they were making when they stopped, and their locks, of
-/// each that no process runs, as its lock says.
 fn let_go_of_earlier(dir: &Path, binary: &str, build: &str, what: &str) {
     let ours = format!("{binary}.{build}.");
     let making = format!(".{what}.making");
@@ -125,7 +103,6 @@ fn let_go_of_earlier(dir: &Path, binary: &str, build: &str, what: &str) {
         let name = other.file_name().and_then(|name| name.to_str()).unwrap_or_default();
         kept_as_what(name) && !name.starts_with(&ours)
     });
-    // Each earlier build's lock, held if no process of it runs.
     let mut builds: Vec<(String, Option<File>)> = Vec::new();
     for other in earlier {
         let name = other.file_name().and_then(|name| name.to_str()).unwrap_or_default();
@@ -140,11 +117,8 @@ fn let_go_of_earlier(dir: &Path, binary: &str, build: &str, what: &str) {
             remove(&other);
         }
     }
-    // A build's lock goes after everything else it kept. Processes of it can still be starting, since a process
-    // running from a binary built again since takes the newer build for an earlier one. Gone first, the lock would let
-    // one starting meanwhile make a new lock, take it at once, and find what was kept still there, to be deleted under
-    // it. With the lock last, it waits on this one and finds it gone, or makes a new one and finds nothing kept, and
-    // makes its own either way.
+    // A build's lock goes last. Gone first, it would let a process of that build starting meanwhile take a new lock and
+    // find what was kept still there, to be deleted under it.
     for (its, held) in builds {
         if held.is_some() {
             remove(&lock_of(dir, binary, &its));
@@ -152,20 +126,17 @@ fn let_go_of_earlier(dir: &Path, binary: &str, build: &str, what: &str) {
     }
 }
 
-/// The lock of `build`, held, if no process of it runs, which then can't start using what it kept meanwhile.
+/// Held, so no process of `build` starts using what it kept meanwhile.
 fn nobody_runs(dir: &Path, binary: &str, build: &str) -> Option<File> {
     let lock = File::options().create(true).truncate(false).write(true).open(lock_of(dir, binary, build)).ok()?;
     lock.try_lock().ok()?;
     Some(lock)
 }
 
-/// Removes a file or a directory, if it's there. One that can't be removed only stays.
 fn remove(path: &Path) {
     let _ = if path.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) };
 }
 
-/// What's being made, removed if it's still there once making it has ended, as when `make` panics or fails, or another
-/// process kept its own first.
 struct Making(PathBuf);
 
 impl Drop for Making {
@@ -180,7 +151,7 @@ mod tests {
 
     use super::*;
 
-    /// Each test keeps what it's named for, so tests of this run side by side don't find what another made.
+    /// Each test keeps a `what` of its own, so tests running side by side don't find each other's.
     #[test]
     fn what_is_kept_is_made_once_whole_and_found_by_the_next_to_ask() {
         let what = "kept-test-made-once";
@@ -222,8 +193,7 @@ mod tests {
         fs::remove_file(another).unwrap();
     }
 
-    /// A process of an earlier build holds its lock while it runs, as `kept` has it, here held by the test, in a folder
-    /// of the test's own, so no other test's build lets go of it. That one goes once none runs is the test above's.
+    /// In a folder of the test's own, so no other test lets go of the earlier build's lock it holds.
     #[test]
     fn what_an_earlier_build_kept_stays_while_a_process_of_it_runs() {
         let dir = tempfile::tempdir().unwrap();
@@ -266,13 +236,11 @@ mod tests {
         assert_eq!(left_beside_the_binary(what), Vec::<String>::new());
     }
 
-    /// What this build kept as `what` in an earlier run of its tests, which a test of making it again would find.
     fn let_go_of_ours(what: &str) {
         let (dir, binary, build) = this_build().unwrap();
         remove(&dir.join(format!("{binary}.{build}.{what}")));
     }
 
-    /// The names beside the binary that are this binary's and say `what`.
     fn left_beside_the_binary(what: &str) -> Vec<String> {
         let (dir, binary, _) = this_build().unwrap();
         let names = fs::read_dir(dir).unwrap().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned());

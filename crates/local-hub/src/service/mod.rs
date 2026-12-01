@@ -1,7 +1,5 @@
-//! A hub installed as a service: what the service runs, how each service manager is told it, launchd on a Mac and
-//! systemd on Linux, each in a module of its own that alone knows its files, and whether one runs a data directory's
-//! hub, which a client never starts a hub in place of. Windows has none yet. What each writes and reads is built
-//! everywhere, as `docs/standards/platforms.md` asks, since it needs no platform.
+//! A hub installed as a service. Each service manager's files are built on every platform, as
+//! `docs/standards/platforms.md` asks, since they need none.
 
 mod definition;
 mod definition_file;

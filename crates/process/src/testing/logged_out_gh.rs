@@ -1,12 +1,8 @@
-//! A `gh` that's logged in to nothing, for the processes a test starts to find ahead of the person's own.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// `gh` as it is before `gh auth login`, which is what the person's own printed in a home of the tests' own: it names
-/// no login for github.com, and refuses everything else.
 const LOGGED_OUT_GH: &str = r#"#!/bin/sh
 if [ "$1 $2" = 'auth status' ]; then
   echo 'You are not logged into any GitHub hosts. To log in, run: gh auth login' >&2
@@ -16,16 +12,8 @@ echo 'To get started with GitHub CLI, please run:  gh auth login' >&2
 exit 4
 "#;
 
-/// The folder that holds [`LOGGED_OUT_GH`] as `gh`, to put first on the `PATH` of what a test starts, so what a hub
-/// or a worker hears of `gh` doesn't turn on whether the person has one, or which. A test that has `gh` answer puts
-/// its own ahead of this one.
-///
-/// It's [`kept`](super::kept) beside the test binary, so every process of a build shares it, and finds all of it or
-/// none.
-///
-/// # Panics
-///
-/// If there's nowhere beside the test binary to keep it, or it can't be written there.
+/// A folder to put first on the `PATH` of what a test starts, so a hub's or worker's `gh` doesn't depend on the
+/// person's. A test that has `gh` answer puts its own ahead of this one.
 pub fn logged_out_gh() -> &'static Path {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
     BIN.get_or_init(|| {
@@ -34,13 +22,12 @@ pub fn logged_out_gh() -> &'static Path {
     })
 }
 
-/// Makes the folder at `bin`, with the stand-in in it as `gh`.
 fn make(bin: &Path) -> io::Result<()> {
     fs::create_dir(bin)?;
     super::write_program(&bin.join("gh"), LOGGED_OUT_GH)
 }
 
-// The stand-in is a shell script, which only a Unix runs, as only a Unix has the hubs and workers that find it.
+// The stand-in is a shell script, which Windows can't run.
 #[cfg(all(test, unix))]
 mod tests {
     use std::process::Command;

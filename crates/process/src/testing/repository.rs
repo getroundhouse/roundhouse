@@ -1,5 +1,3 @@
-//! The repository a test's hub works in, as the e2e and UI tests start it.
-
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -7,18 +5,11 @@ use std::sync::LazyLock;
 
 use super::{git, kept};
 
-/// The one this build of the test binary keeps, copied for each test, since making it takes three runs of git, which
-/// were about a tenth of what a typical e2e test took. `None` when there's nowhere to keep it.
+/// Kept once and copied for each test, since making it runs git three times.
 static KEPT: LazyLock<Option<PathBuf>> = LazyLock::new(|| kept("repository", make));
 
-/// Makes `at` a repository on `main` with one commit, of `a.txt`, which says `one`, as if `git init`, `git add` and
-/// `git commit` had made it there. It's a copy of one made once for this build of the binary, so its commit is the same
-/// in every test, and was made when the first test of the build ran. The copy shares nothing with what it's copied
-/// from, which no test changes.
-///
-/// # Panics
-///
-/// If `at` is there already, or can't be made.
+/// Makes `at` a repository on `main` with one commit, of `a.txt`, which says `one`. It's a copy, so its commit is the
+/// same in every test of the build.
 pub fn repository_with_a_commit(at: &Path) {
     assert!(!at.exists(), "{} is there already", at.display());
     let made = match &*KEPT {
@@ -37,8 +28,7 @@ fn make(at: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Copies the directory `from` to `to`, and everything in it, as new files of `to`'s own, so nothing in one changes
-/// with the other. A repository git made has no links.
+/// Copies only files and directories, since a repository git made has no links.
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir(to)?;
     for entry in fs::read_dir(from)? {

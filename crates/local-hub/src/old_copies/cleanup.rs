@@ -2,8 +2,7 @@ use super::super::temporary_prefix;
 use protocol::StampedBuild;
 use protocol::paths::{Paths, hub_copy_files};
 
-/// Removes each copy of the daemon in `paths` that no process runs from, as [`process::Builds::remove_unused`] says,
-/// but `own`'s, with the directory it was in.
+/// Leaves `own`'s copy, as well as any a process runs from, as [`process::Builds::remove_unused`] says.
 pub(in super::super) fn remove_unused(paths: &Paths, own: &StampedBuild) {
     let own = paths.hub_copy(own).parent().map(Into::into);
     let copies = process::Builds {

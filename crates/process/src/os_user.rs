@@ -1,4 +1,4 @@
-//! A user of this machine, as the system's database of users has them. Not an account, which is an agent's login.
+//! A user of this machine, not an account, which is an agent's login.
 
 #[cfg(unix)]
 use std::ffi::{CStr, CString, OsStr, OsString};
@@ -8,20 +8,18 @@ use std::io;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::PathBuf;
 
-/// A user of this machine.
 #[cfg(unix)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OsUser {
     pub name: String,
     pub uid: u32,
     pub gid: u32,
-    /// Their home directory, unless it's empty.
+    /// `None` if it's empty.
     pub home: Option<PathBuf>,
-    /// Their login shell, unless it's empty or isn't text.
+    /// `None` if it's empty or isn't UTF-8.
     pub shell: Option<String>,
 }
 
-/// Which user to look up.
 #[cfg(unix)]
 enum Key {
     Name(CString),
@@ -30,14 +28,12 @@ enum Key {
 
 #[cfg(unix)]
 impl OsUser {
-    /// The user called `name`, or `None` if this machine has none.
     pub fn named(name: &str) -> io::Result<Option<Self>> {
         let name = CString::new(name).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
         look_up(&Key::Name(name))
     }
 
-    /// The user this process runs as, or `None` if the system's database has no entry for it, as a container's can
-    /// lack.
+    /// `None` if the system's database of users has no entry for it, as in some containers.
     pub fn of_this_process() -> io::Result<Option<Self>> {
         // SAFETY: getuid takes nothing and can't fail.
         let uid = unsafe { libc::getuid() };
@@ -45,30 +41,25 @@ impl OsUser {
     }
 }
 
-/// The home directory and login shell of the user this process runs as, which a hub falls back on for whichever
-/// whatever started it didn't say, as a service manager or a container may not.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HomeAndShell {
     pub home: Option<PathBuf>,
     pub shell: Option<String>,
 }
 
-/// What the system's database of users has for the user this process runs as, with neither where it has no entry.
 #[cfg(unix)]
 pub fn home_and_shell() -> HomeAndShell {
     let user = OsUser::of_this_process().ok().flatten();
     user.map_or_else(HomeAndShell::default, |user| HomeAndShell { home: user.home, shell: user.shell })
 }
 
-/// Neither, since Windows gives a user no login shell, and a hub there has its home from its environment, as
-/// Windows gives every process.
+/// Neither, since Windows gives a user no login shell, and every process its home in its environment.
 #[cfg(windows)]
 pub fn home_and_shell() -> HomeAndShell {
     HomeAndShell::default()
 }
 
-/// With `getpwnam_r` or `getpwuid_r`, which unlike `getpwnam` and `getpwuid` write to memory of the caller's, so
-/// another thread looking someone up can't overwrite what's read.
+/// The `_r` lookups, since `getpwnam` and `getpwuid` return memory another thread's lookup can overwrite.
 #[cfg(unix)]
 fn look_up(key: &Key) -> io::Result<Option<OsUser>> {
     // SAFETY: `passwd` is a struct of integers and pointers, for which all zeros is a valid value.
@@ -103,8 +94,6 @@ fn look_up(key: &Key) -> io::Result<Option<OsUser>> {
     Ok(Some(OsUser { name, uid: entry.pw_uid, gid: entry.pw_gid, home, shell }))
 }
 
-/// The string `pointer` points to, or `None` if it's null.
-///
 /// # Safety
 ///
 /// `pointer` is null, or points to a string ending in NUL that lives at least as long as the call.
@@ -118,7 +107,6 @@ unsafe fn text(pointer: *const libc::c_char) -> Option<OsString> {
 mod tests {
     use super::*;
 
-    /// Looked up by its ID and then by the name that gave, the user running the tests is the same both ways.
     #[test]
     fn this_processs_user_is_found_by_its_id_and_its_name() {
         let by_id = OsUser::of_this_process().unwrap().expect("the user running the tests has an entry");

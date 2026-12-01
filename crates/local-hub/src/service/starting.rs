@@ -1,5 +1,3 @@
-//! Starting a stopped service's hub, which only a person asks for: a client never starts one by itself.
-
 use protocol::paths::Paths;
 use std::io;
 use std::process::{Command, Stdio};
@@ -11,16 +9,15 @@ use client_core::Result;
 use super::{Manager, launchd};
 use crate::connecting::once_listening;
 
-/// How long a service's hub has to start listening once its service manager starts it, which a hub that migrates a
-/// large database as it starts can take a while to, as `roundhouse hub install` allows.
+/// Long, since a hub that migrates a large database as it starts can take a while.
 const STARTING: Duration = Duration::from_secs(30);
 
 /// What `launchctl` exits with when launchd has no such job loaded, as once someone has booted it out.
 const NOT_LOADED: i32 = 113;
 
 impl Manager {
-    /// Has the service manager start its stopped service, and waits for the hub of `paths` to listen. Only one that
-    /// [`Manager::starts_for_anyone`] can, and asking a running service to start does nothing.
+    /// Waits for the hub to listen. Only a manager that [`Manager::starts_for_anyone`] can, and a running service is
+    /// left as it is.
     pub fn start(self, paths: &Paths) -> Result<()> {
         match self {
             Manager::Launchd => kickstart(STARTING)?,
@@ -33,9 +30,7 @@ impl Manager {
     }
 }
 
-/// Has launchd start the launch daemon, which it does for anyone, as `docs/reference/launchd.md` says. One it hasn't
-/// loaded only an administrator can load again, which this says how to. Waits for `launchctl` for up to `for_up_to`,
-/// then says it couldn't start the hub, and leaves `launchctl` to finish or not by itself.
+/// After `for_up_to`, leaves `launchctl` to finish or not by itself.
 fn kickstart(for_up_to: Duration) -> io::Result<()> {
     let mut command = Command::new("launchctl");
     command.args(["kickstart", launchd::TARGET]).stdin(Stdio::null());

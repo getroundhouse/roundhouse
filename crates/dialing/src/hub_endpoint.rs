@@ -11,28 +11,19 @@ use tracing::{info, warn};
 
 use crate::{DialError, Relays, client_list, key_file};
 
-/// How long a ticket waits for the hub's endpoint to reach its relay, so the ticket names it. A hub whose relay is out
-/// of reach still makes one, with its direct addresses alone, so a worker on its network still reaches it.
 const ONLINE_WITHIN: Duration = Duration::from_secs(5);
 
-/// How long the hub tries to bind the port its endpoint had before it takes another, which a worker that dials it
-/// again then reaches only through the relay, or, on loopback, not at all.
 const BOUND_AGAIN_WITHIN: Duration = Duration::from_secs(2);
 
-/// The UDP ports a loopback endpoint binds, below the range any of the systems the hub runs on gives out for ephemeral
-/// ports: Linux's starts at 32768, and macOS's and Windows' at 49152, and above the ports a system keeps for its own
-/// services. So no socket the system gives a port of its own choosing takes the port while the hub restarts. Another
-/// hub on the machine draws from the same range, though, and can take it then, as can a program that binds one of
-/// these by number. A local worker, with no relay to fall back on, then finds the hub at the port it moved to by the
-/// address file the hub writes, as `crate::address_file` says.
+/// Below every system's ephemeral ports, which start at 32768 on Linux and 49152 on macOS and Windows, so no port the
+/// system picks for a socket takes the hub's while it restarts. Another hub on the machine can, which is what the
+/// address file is for.
 pub const LOOPBACK_PORTS: Ports = Ports(20_000..32_768);
 
-/// UDP ports a hub's endpoint binds, of which there's always at least one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ports(Range<u16>);
 
 impl Ports {
-    /// The ports of `range`, or `None` for a range with none.
     #[must_use]
     pub fn new(range: Range<u16>) -> Option<Self> {
         (!range.is_empty()).then_some(Self(range))
@@ -44,21 +35,17 @@ impl Ports {
     }
 }
 
-/// How many ports of its range a loopback endpoint tries before it gives up.
 const LOOPBACK_TRIES: u16 = 64;
 
-/// The hub's end: one endpoint, which every worker dials, by the key kept in the data directory, and, if it's given a
-/// list of clients, those of the hub's machine that are on it.
 pub struct HubEndpoint {
     endpoint: Endpoint,
     relays: Relays,
 }
 
 impl HubEndpoint {
-    /// Binds the endpoint with the key at `key_file`, made first if there's none, on the UDP port it bound last, or on
-    /// another if that one's taken, which it keeps for next time. One with no relays takes a port in `ports`. One given
-    /// `clients`, the file that lists their keys, as [`client_list`] says, also accepts [`CLIENT_ALPN`], and refuses a
-    /// client whose key isn't on it in the handshake, before it can open a stream.
+    /// Binds the UDP port it bound last, kept with the key at `key_file`, which is made if there's none, so a worker
+    /// dialing again finds it. `ports` is used only with no relays. Given `clients`, it also accepts [`CLIENT_ALPN`],
+    /// and refuses a client not on that list, as [`client_list`] says, in the handshake.
     pub async fn bind(
         key_file: &Path,
         relays: Relays,
@@ -84,7 +71,7 @@ impl HubEndpoint {
         Ok(Self { endpoint, relays })
     }
 
-    /// Where it is now, for a ticket, once it has reached its relay or given up waiting to.
+    /// Waits up to `ONLINE_WITHIN` for the endpoint to reach its relay, so a ticket names it.
     pub async fn address(&self) -> HubAddress {
         if self.relays.any() && tokio::time::timeout(ONLINE_WITHIN, self.endpoint.online()).await.is_err() {
             warn!(name: "endpoint.offline", "The hub's endpoint hasn't reached its relay, so a ticket names its direct addresses alone");
@@ -97,19 +84,17 @@ impl HubEndpoint {
         }
     }
 
-    /// The next connection a worker opens, or `None` once the endpoint is closed.
+    /// `None` once the endpoint is closed.
     pub async fn accept(&self) -> Option<iroh::endpoint::Incoming> {
         self.endpoint.accept().await
     }
 
-    /// Closes every connection, telling each worker so.
     pub async fn close(&self) {
         self.endpoint.close().await;
     }
 }
 
-/// Binds `port` again, trying for [`BOUND_AGAIN_WITHIN`], since the endpoint that had it may not have let it go yet,
-/// as when a hub restarts at once.
+/// Tries for a while, since a hub that restarts at once may not have let the port go yet.
 #[expect(clippy::disallowed_methods, reason = "the pace between tries to bind a port that's still being let go of")]
 async fn bind_again(
     key: &iroh::SecretKey,
@@ -127,8 +112,7 @@ async fn bind_again(
     }
 }
 
-/// Binds a port of its own choosing: any the system gives, or, on loopback, the first of `ports` that's free, from one
-/// the key picks, so hubs with different keys mostly try different ones.
+/// On loopback, starts from a port the key picks, so hubs with different keys mostly try different ones.
 async fn bind_another(
     key: &iroh::SecretKey,
     relays: &Relays,
