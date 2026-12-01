@@ -18,7 +18,7 @@ pub fn not_listed(error: &ConnectionError) -> bool {
     matches!(error, ConnectionError::ApplicationClosed(closed) if closed.error_code == NOT_LISTED.into())
 }
 
-pub use client_endpoint::{ClientEndpoint, Closer, Dialed, PairedEndpoint};
+pub use client_endpoint::{ClientEndpoint, Closer, Dialed, PairedEndpoint, Route};
 pub use client_key::ClientKey;
 pub use error::DialError;
 pub use frames::{read_frame, write_frame};

@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use client_core::{ClientError, Connection, Introduction, Result};
-use client_endpoint::{ClientKey, DialError, PairedEndpoint, not_listed};
+use client_endpoint::{ClientKey, DialError, PairedEndpoint, Route, not_listed};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::{HubAddress, PairRequest};
 use protocol::model::{ClientDevice, DeviceId, HubKey};
@@ -44,9 +44,9 @@ pub fn where_it_is(key: &str, relay: Option<&str>) -> Vec<String> {
     std::iter::once(key).chain(relay).collect()
 }
 
-/// Pairs with the hub `link` is to, as the device `key` called `device_name`, and returns what to dial it again with. A code
-/// works once, so a failure after reaching the hub needs a new link.
-pub fn pair(link: &PairingLink, key: &ClientKey, device_name: &str) -> Result<PairedHub> {
+/// Pairs with the hub `link` is to, as the device `key` called `device_name`, by `route`, and returns what to dial it again
+/// with. A code works once, so a failure after reaching the hub needs a new link.
+pub fn pair(link: &PairingLink, key: &ClientKey, route: Route, device_name: &str) -> Result<PairedHub> {
     let hub = PairedHub {
         hub_name: link.hub_name.clone(),
         hub_key: HubKey::from(link.hub_key.clone()),
@@ -56,43 +56,45 @@ pub fn pair(link: &PairingLink, key: &ClientKey, device_name: &str) -> Result<Pa
     let request = PairRequest { code: link.code.clone(), device_name: device_name.to_string() };
     let (address, key) = (hub.address(), key.clone());
     let paired = block_on(async move {
-        let endpoint = PairedEndpoint::bind(&key, &address).await?;
-        let paired = tokio::time::timeout(WITHIN, endpoint.pair(&request))
+        let endpoint = PairedEndpoint::of(&key, route, &address).await?;
+        let paired = tokio::time::timeout(WITHIN, endpoint.pair(&address, &request))
             .await
             .map_err(|_| DialError::Dial(format!("no answer within {WITHIN:?}")))
             .and_then(|paired| paired);
-        endpoint.close().await;
+        endpoint.let_go().await;
         paired
     })?;
     paired.map_err(refused_or_unreached)?;
     Ok(hub)
 }
 
-/// Connects to the hub as the device `key`, and says hello as the client `client`, such as `desktop`. The hello names the
+/// Connects to the hub as the device `key`, by `route`, and says hello as the client `client`, such as `desktop`. The hello names the
 /// device by its key, as the hub's records do. The dial and the hello share [`WITHIN`], so a silent hub can't hold the connection.
-pub fn connect(hub: &PairedHub, key: &ClientKey, client: &str) -> Result<Connection> {
-    connect_within(hub, key, client, WITHIN)
+pub fn connect(hub: &PairedHub, key: &ClientKey, route: Route, client: &str) -> Result<Connection> {
+    connect_within(hub, key, route, client, WITHIN)
 }
 
-fn connect_within(hub: &PairedHub, key: &ClientKey, client: &str, within: Duration) -> Result<Connection> {
+fn connect_within(
+    hub: &PairedHub,
+    key: &ClientKey,
+    route: Route,
+    client: &str,
+    within: Duration,
+) -> Result<Connection> {
     let deadline = Instant::now() + within;
     let (address, dialing_as) = (hub.address(), key.clone());
     let (transport, dialed) = block_on(async move {
-        let endpoint = PairedEndpoint::bind(&dialing_as, &address).await?;
-        match tokio::time::timeout(within, endpoint.dial()).await {
+        let endpoint = PairedEndpoint::of(&dialing_as, route, &address).await?;
+        let dialed = match tokio::time::timeout(within, endpoint.dial(&address)).await {
             Ok(Ok(dialed)) => {
                 let connection = dialed.connection.clone();
                 Ok((wire(dialed, endpoint.closer(), None), connection))
             }
-            Ok(Err(e)) => {
-                endpoint.close().await;
-                Err(e)
-            }
-            Err(_) => {
-                endpoint.close().await;
-                Err(DialError::Dial(format!("no handshake within {within:?}")))
-            }
-        }
+            Ok(Err(e)) => Err(e),
+            Err(_) => Err(DialError::Dial(format!("no handshake within {within:?}"))),
+        };
+        endpoint.let_go().await;
+        dialed
     })?
     .map_err(refused_or_unreached)?;
     let connection = Connection::over(transport)?;
@@ -165,7 +167,7 @@ mod tests {
         let (hub, holding) = block_on(silent_hub(dir.path(), Some(&key))).unwrap();
 
         let started = Instant::now();
-        let error = connect_within(&hub, &key, "test", Duration::from_secs(2)).map(drop).unwrap_err();
+        let error = connect_within(&hub, &key, Route::Any, "test", Duration::from_secs(2)).map(drop).unwrap_err();
 
         assert!(started.elapsed() < Duration::from_secs(10), "waited {:?}", started.elapsed());
         assert!(matches!(&error, ClientError::Io(e) if e.kind() == std::io::ErrorKind::TimedOut), "{error:?}");
@@ -180,7 +182,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (hub, holding) = block_on(silent_hub(dir.path(), None)).unwrap();
 
-        let error = connect_within(&hub, &ClientKey::make(), "test", Duration::from_secs(5)).map(drop).unwrap_err();
+        let error =
+            connect_within(&hub, &ClientKey::make(), Route::Any, "test", Duration::from_secs(5)).map(drop).unwrap_err();
 
         assert!(error.is_unauthorized() && error.needs_a_person(), "{error:?}");
         holding.abort();

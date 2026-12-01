@@ -1,3 +1,4 @@
+use client_endpoint::Route;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -48,7 +49,7 @@ impl MobileApp {
             let paired = cx
                 .background_spawn(async move {
                     let key = vault.key().map_err(|e| client_core::ClientError::Unexpected(e.to_string()))?;
-                    client_dial::pair(&link, &key, &device)
+                    client_dial::pair(&link, &key, Route::Any, &device)
                 })
                 .await;
             let _ = this.update_in(cx, |app, window, cx| {

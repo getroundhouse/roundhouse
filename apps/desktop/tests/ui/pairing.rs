@@ -26,7 +26,7 @@ fn pairing_a_device_copies_its_link_and_confirms_when_the_device_connects(cx: &m
 
     let claimed = std::thread::spawn(move || {
         let key = client_endpoint::ClientKey::make();
-        client_dial::pair(&link, &key, "Ada’s iPhone").unwrap()
+        client_dial::pair(&link, &key, client_endpoint::Route::Any, "Ada’s iPhone").unwrap()
     });
     ui.wait("the dialog to confirm the paired device", |ui| ui.has("paired-device-card") && ui.has("done-share-hub"));
     assert!(ui.shows_label("share-hub-dialog", "Ada’s iPhone, Connected"));

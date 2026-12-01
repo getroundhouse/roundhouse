@@ -49,8 +49,8 @@ const WRITE_WITHIN: Duration = Duration::from_secs(10);
 
 struct Link {
     connection: Dialed,
-    /// Closes the endpoint the connection was dialed from, once the link is dropped.
-    endpoint: Closer,
+    /// Closes the endpoint the connection was dialed from as the link is dropped, if nothing else holds it.
+    endpoint: Option<Closer>,
     /// For a hub on this machine, whether it's still running, which its lock says.
     hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
 }
@@ -75,7 +75,7 @@ pub fn wire(
     let connection = dialed.connection;
     let reader = Reader { recv: dialed.recv, connection: connection.clone() };
     let writer = Writer { send: dialed.send, connection: connection.clone() };
-    Transport::new(reader, writer, Link { connection, endpoint, hub_runs })
+    Transport::new(reader, writer, Link { connection, endpoint: Some(endpoint), hub_runs })
 }
 
 impl Ends for Link {
@@ -113,7 +113,7 @@ impl Ends for Link {
 impl Drop for Link {
     fn drop(&mut self) {
         self.end();
-        let endpoint = self.endpoint.clone();
+        let Some(endpoint) = self.endpoint.take() else { return };
         let closing = async move {
             let _ = tokio::time::timeout(CLOSE_WITHIN, endpoint.close()).await;
         };

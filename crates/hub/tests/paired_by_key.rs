@@ -8,11 +8,11 @@ mod running;
 use std::time::Duration;
 
 use client_core::Connection;
-use client_endpoint::{ClientEndpoint, ClientKey, DialError, Dialed, PairedEndpoint, not_listed};
+use client_endpoint::{ClientEndpoint, ClientKey, DialError, Dialed, PairedEndpoint, Route, not_listed};
 use protocol::client::{
     CLIENT_PROTOCOL_VERSION, ClientFrame, ClientRequest, ClientResponse, ErrorCode, Hello, HubFrame, ReplyOutcome,
 };
-use protocol::dialing::PairRequest;
+use protocol::dialing::{HubAddress, PairRequest};
 use protocol::pairing::{PairingCode, PairingLink};
 use protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE;
 
@@ -21,18 +21,23 @@ use running::{Running, WITHIN};
 struct Device {
     key: ClientKey,
     endpoint: PairedEndpoint,
+    hub: HubAddress,
 }
 
 impl Device {
     async fn of(link: &PairingLink) -> Self {
-        let key = ClientKey::make();
-        let endpoint = PairedEndpoint::bind(&key, &Running::address(link)).await.unwrap();
-        Self { key, endpoint }
+        let (key, hub) = (ClientKey::make(), Running::address(link));
+        let endpoint = PairedEndpoint::of(&key, Route::Any, &hub).await.unwrap();
+        Self { key, endpoint, hub }
     }
 
     async fn pair(&self, code: &str, name: &str) -> Result<protocol::model::DeviceId, DialError> {
         let request = PairRequest { code: PairingCode::from(code), device_name: name.to_string() };
-        self.endpoint.pair(&request).await.map(|paired| paired.device_id)
+        self.endpoint.pair(&self.hub, &request).await.map(|paired| paired.device_id)
+    }
+
+    async fn dial(&self) -> Result<Dialed, DialError> {
+        self.endpoint.dial(&self.hub).await
     }
 }
 
@@ -73,7 +78,7 @@ impl Asking {
 }
 
 async fn dialed(device: &Device) -> Asking {
-    Asking::hello(device.endpoint.dial().await.unwrap(), None).await
+    Asking::hello(device.dial().await.unwrap(), None).await
 }
 
 /// Whether the hub refused the dial in the handshake: the dial fails as [`DialError::NotListed`], or the connection closes
@@ -112,7 +117,7 @@ async fn a_device_that_paired_is_listed_and_admitted_on_both_endpoints_by_the_ke
     );
     // Through the relay, where it pairs, and then on the loopback endpoint, which the same list admits.
     let claim = protocol::model::ClientDevice { id: "someone-else".into(), name: "Someone else".into() };
-    let mut through_the_relay = Asking::hello(device.endpoint.dial().await.unwrap(), Some(claim)).await;
+    let mut through_the_relay = Asking::hello(device.dial().await.unwrap(), Some(claim)).await;
     let on_loopback = ClientEndpoint::bind(&device.key).await.unwrap();
     let address_file = running.paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
     let mut on_the_hubs_machine = Asking::hello(on_loopback.dial(&address_file).await.unwrap(), None).await;
@@ -136,7 +141,7 @@ async fn a_key_that_isnt_listed_is_refused_in_the_handshake_on_both_endpoints() 
     let stranger = Device::of(&pairing.link).await;
 
     let wrong = stranger.pair("not-the-code", "Mallory").await;
-    let through_the_relay = stranger.endpoint.dial().await;
+    let through_the_relay = stranger.dial().await;
     let on_loopback = ClientEndpoint::bind(&stranger.key).await.unwrap();
     let on_the_hubs_machine = on_loopback.dial(&running.paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE)).await;
 
@@ -180,7 +185,7 @@ async fn revoking_a_device_closes_its_live_connection_at_once() {
     assert!(closed.is_ok(), "the connection stayed open after the device was revoked");
     assert!(!running.list().contains(&device.key.public()), "{}", running.list());
     assert!(running.local.device_list().unwrap().iter().all(|listed| listed.id != id));
-    assert!(refused(device.endpoint.dial().await).await, "a revoked key was admitted");
+    assert!(refused(device.dial().await).await, "a revoked key was admitted");
 }
 
 /// A client on the hub's machine that listed itself is admitted, but isn't a device that paired.
@@ -233,8 +238,8 @@ async fn the_device_a_request_is_from_is_the_key_through_the_relay_and_the_hello
         ReplyOutcome::Response(response) => panic!("a chat that isn't there answered: {response:?}"),
     };
     let claim = protocol::model::ClientDevice { id: "someone-else".into(), name: "Someone else".into() };
-    let mut saying_nothing = Asking::hello(device.endpoint.dial().await.unwrap(), None).await;
-    let mut saying_another = Asking::hello(device.endpoint.dial().await.unwrap(), Some(claim)).await;
+    let mut saying_nothing = Asking::hello(device.dial().await.unwrap(), None).await;
+    let mut saying_another = Asking::hello(device.dial().await.unwrap(), Some(claim)).await;
     let on_loopback = ClientEndpoint::bind(&device.key).await.unwrap();
     let address_file = running.paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
     let mut on_the_hubs_machine = Asking::hello(on_loopback.dial(&address_file).await.unwrap(), None).await;
@@ -259,7 +264,7 @@ impl client_core::link::Connect for Paired {
     type Failure = String;
 
     fn connect(&mut self) -> Result<(Connection, ()), client_core::link::Refused<String>> {
-        client_dial::connect(&self.hub, &self.key, "test")
+        client_dial::connect(&self.hub, &self.key, Route::Any, "test")
             .map(|client| (client, ()))
             .map_err(|e| client_core::link::Refused::by(&e, e.to_string()))
     }
@@ -279,7 +284,7 @@ async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
     let running = Running::start().await;
     let key = ClientKey::make();
     let pair = |link: PairingLink, key: ClientKey| {
-        tokio::task::spawn_blocking(move || client_dial::pair(&link, &key, "Desktop").unwrap())
+        tokio::task::spawn_blocking(move || client_dial::pair(&link, &key, Route::Any, "Desktop").unwrap())
     };
     let first = pair(running.local.pairing_start().unwrap().link, key.clone()).await.unwrap();
     let waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
@@ -302,4 +307,49 @@ async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
     waiting::thread::until(WITHIN, "never caught up again", || hub.caught_up());
     waiting::thread::until(WITHIN, "the draft to be kept", || !drafts.unkept(&DraftKey::NewWorkspace));
     assert_eq!(running.local.records().unwrap().new_workspace_draft.unwrap().text, "Kept across re-pairing");
+}
+
+// A device connected to several hubs at once, and pairing with one while connected to another, only through their relays,
+// as `Route::RelaysOnly` says why. A relay passes a key's packets to the one endpoint that last took the key's place there,
+// so a device dials every hub from one endpoint.
+
+/// Well past an answer through a relay on this machine, which takes a few milliseconds.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(3);
+
+async fn paired(running: &Running, key: &ClientKey) -> client_dial::PairedHub {
+    let (link, key) = (running.local.pairing_start().unwrap().link, key.clone());
+    tokio::task::spawn_blocking(move || client_dial::pair(&link, &key, Route::RelaysOnly, "Desktop").unwrap())
+        .await
+        .unwrap()
+}
+
+async fn connected(hub: &client_dial::PairedHub, key: &ClientKey) -> Connection {
+    let (hub, key) = (hub.clone(), key.clone());
+    tokio::task::spawn_blocking(move || client_dial::connect(&hub, &key, Route::RelaysOnly, "desktop").unwrap())
+        .await
+        .unwrap()
+}
+
+/// Whether the hub answers on `connection` in [`ANSWERS_WITHIN`]. A thread of its own asks, which is left behind if the
+/// hub never answers, since a runtime waits for its blocking tasks as it ends.
+fn answers(connection: &Connection) -> bool {
+    let (connection, (answered, answer)) = (connection.clone(), std::sync::mpsc::channel());
+    std::thread::spawn(move || answered.send(connection.hub_status().is_ok()));
+    answer.recv_timeout(ANSWERS_WITHIN).unwrap_or(false)
+}
+
+/// Whether the second hub is on the first's relay or its own, the device stays connected to both.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_connected_to_a_hub_stays_so_as_it_pairs_with_and_connects_to_another() {
+    for same_relay in [true, false] {
+        let first = Running::start().await;
+        let second = if same_relay { first.beside() } else { Running::start().await };
+        let key = ClientKey::make();
+        let on_first = connected(&paired(&first, &key).await, &key).await;
+
+        let on_second = connected(&paired(&second, &key).await, &key).await;
+
+        assert!(answers(&on_first), "the first hub stopped answering, on the same relay: {same_relay}");
+        assert!(answers(&on_second), "the second hub didn't answer, on the same relay: {same_relay}");
+    }
 }
