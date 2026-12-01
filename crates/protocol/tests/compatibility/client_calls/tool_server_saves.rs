@@ -1,6 +1,3 @@
-//! Saving a tool server once the hub has asked it for its tools, and cancelling that, as the requests and the reply
-//! carry them, spelled out.
-
 use protocol::client::tool_server_checks::{NoToolList, ToolServerToCheck};
 use protocol::client::tool_server_saves::{SaveWhen, ToolServerSave, ToolServerSaveCancel, ToolServerSaved};
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit};
@@ -15,7 +12,6 @@ fn save(of: ToolServerToCheck, when: SaveWhen) -> ClientRequest {
     ClientRequest::ToolServerSave(ToolServerSave { id: "s".into(), of, when })
 }
 
-/// What's to be saved is held as the request it would be on its own is, and a check of it.
 #[test]
 fn a_save_of_a_tool_server_holds_what_would_be_done_and_when_and_keeps_its_form() {
     let url = || "https://mcp.example.com/mcp".to_string();
@@ -59,7 +55,6 @@ fn what_a_save_comes_to_keeps_its_form() {
     answered(saved(ToolServerSaved::Cancelled), r#"{"result":"tool_server_saved","kind":"cancelled"}"#);
 }
 
-/// From a newer client, and a newer hub.
 #[test]
 fn what_a_save_holds_that_this_build_doesnt_know_reads_as_unknown() {
     let when = r#"{"method":"tool_server_save","id":"s","of":{"kind":"try"},"when":"later"}"#;

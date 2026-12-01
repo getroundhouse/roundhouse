@@ -1,5 +1,4 @@
-//! Every request a hub sends its worker, and every reply a worker sends back, spelled out, since a worker can outlive
-//! the hub that started it, and the next hub can be of another build.
+//! Spelled out, since a worker can outlive the hub that started it, and the next hub can be of another build.
 
 use protocol::attachment::{Attachment, AttachmentBytes, MediaType, NewAttachment};
 use protocol::capability::approvals::{ApprovalMode, Beyond, Unasked};
@@ -17,24 +16,20 @@ use protocol::worker::{
 
 use super::keeps_its_form;
 
-/// A login a hub holds, as it hands it to a worker.
 fn login() -> AgentLogin {
     AgentLogin { token: LoginToken::new("made-up") }
 }
 
-/// Claims of a run that can be steered and nothing else.
 fn steers() -> Box<Capabilities> {
     let mut claims = Capabilities::default();
     claims.prompts.steer = Some(Claimed {});
     Box::new(claims)
 }
 
-/// `request` is written as `{"id":7,"request":<form>}`, and that reads as `request`.
 pub(super) fn asked(request: WorkerRequest, form: &str) {
     keeps_its_form(&WorkerCall { id: 7, request }, &format!(r#"{{"id":7,"request":{form}}}"#));
 }
 
-/// `response` is written as a reply to call 7 whose response is `form`, and that reads as `response`.
 pub(super) fn answered(response: WorkerResponse, form: &str) {
     let reply = WorkerFrame::Reply { id: 7, outcome: WorkerOutcome::Response(response) };
     keeps_its_form(&reply, &format!(r#"{{"frame":"reply","id":7,"response":{form}}}"#));
@@ -61,8 +56,6 @@ fn every_request_about_the_connection_keeps_its_form() {
     asked(WorkerRequest::ServeTools(worker::ServeTools { port: None }), r#"{"method":"serve_tools"}"#);
 }
 
-/// The repository's checkout, as a hub of this build names it. `repo_sources.rs` spells out its other forms, and a
-/// clone's.
 fn checkout() -> RepoSource {
     RepoSource::Checkout { path: "/r".into() }
 }
@@ -263,7 +256,6 @@ fn every_request_of_an_agents_cli_outside_any_session_keeps_its_form() {
     );
 }
 
-/// A unit request reads with fields a newer hub added to it, as any request does.
 #[test]
 fn a_request_with_no_fields_reads_with_fields_it_doesnt_know() {
     let read = |form: &str| frame::decode::<WorkerRequest>(form.as_bytes()).unwrap();

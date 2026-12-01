@@ -1,7 +1,6 @@
-//! Made-up records and events, for the tests of every crate. Each is valid from the fewest arguments, and a test sets
-//! what it's about with struct update syntax, so a field added to a record changes its builder here rather than every
-//! test that makes one. A block is an enum's variant, which that syntax can't set, so a block has a builder for each
-//! shape tests make, such as [`of_kind`].
+//! Each is valid from the fewest arguments, and a test sets what it's about with struct update syntax, so a field added
+//! to a record changes its builder here rather than every test. A block is an enum's variant, which that syntax can't
+//! set, so a block has a builder for each shape tests make.
 
 mod pr_wait;
 mod proposal;

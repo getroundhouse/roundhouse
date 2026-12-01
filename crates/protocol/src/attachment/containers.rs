@@ -1,10 +1,8 @@
-//! Which video a file is, from the container its bytes start with: WebM by the doc type its EBML header names, and MP4
-//! or QuickTime by the brand its `ftyp` box starts with. An image kept in the same containers, such as HEIF's or
-//! AVIF's, isn't a video, and nor is a Matroska file that isn't WebM, which the app doesn't play.
+//! An image kept in a video's container, such as HEIF's or AVIF's, isn't a video, and nor is a Matroska file that isn't
+//! WebM, which the app doesn't play.
 
 use super::MediaType;
 
-/// What an EBML file starts with, Matroska's and WebM's.
 const EBML: [u8; 4] = [0x1a, 0x45, 0xdf, 0xa3];
 /// The element in an EBML header that names what kind of file it is.
 const DOC_TYPE: u64 = 0x4282;
@@ -12,7 +10,6 @@ const DOC_TYPE: u64 = 0x4282;
 const MP4_BRANDS: [&[u8; 4]; 10] =
     [b"isom", b"iso2", b"iso4", b"iso5", b"iso6", b"mp41", b"mp42", b"avc1", b"M4V ", b"dash"];
 
-/// The video `bytes` start, if they start one.
 pub(super) fn video(bytes: &[u8]) -> Option<MediaType> {
     if bytes.starts_with(&EBML) {
         return (doc_type(&bytes[EBML.len()..])? == b"webm").then_some(MediaType::Webm);
@@ -27,7 +24,7 @@ pub(super) fn video(bytes: &[u8]) -> Option<MediaType> {
     }
 }
 
-/// The doc type the EBML header that `header` starts names, after its ID: its size, then its elements.
+/// `header` starts after the EBML header's ID, with its size, then its elements.
 fn doc_type(header: &[u8]) -> Option<&[u8]> {
     let (size, length) = number(header, false)?;
     let end = length.saturating_add(usize::try_from(size).ok()?).min(header.len());

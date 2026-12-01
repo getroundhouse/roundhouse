@@ -1,5 +1,4 @@
-//! What a worktree changes against its base, file by file, with how many lines each adds and removes but none of the
-//! lines themselves, which a worker works out from git without taking a patch, and one file's diff, read apart.
+//! A worker works out what a worktree changes from git without taking a patch, and reads one file's diff apart.
 
 mod diff;
 mod files;

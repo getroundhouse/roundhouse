@@ -1,6 +1,3 @@
-//! A terminal given a new size, keeping the cells a client names, as a client asks its hub and the hub its worker,
-//! and where each went.
-
 use protocol::client::terminals::TerminalFit;
 use protocol::client::{ClientFrame, ClientRequest, ClientResponse, HubFrame, ReplyOutcome};
 use protocol::terminal::{Numbering, RowNumber, TerminalFitReply, TerminalPoint, TerminalSize};
@@ -29,7 +26,6 @@ fn a_new_size_and_the_cells_it_keeps_keep_their_form() {
     );
 }
 
-/// Where each cell went, and one that wasn't kept, from the worker and from the hub.
 #[test]
 fn where_the_cells_went_keeps_its_form() {
     let fitted = TerminalFitReply { numbering: Numbering::new(3), kept: vec![Some(TOP), None] };

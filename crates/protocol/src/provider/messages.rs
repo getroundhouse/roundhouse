@@ -10,37 +10,28 @@ use instances::{
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// The provider protocol's own version, apart from the client and worker protocols', so a break in one doesn't break
-/// the other.
+/// Apart from the client and worker protocols', so a break in one doesn't break the other.
 pub const PROVIDER_PROTOCOL_VERSION: u32 = 1;
 
 /// How long an adapter has to answer the hub's hello, which it can do at once, since it needn't reach its provider to.
 pub const HELLO_ANSWERED_WITHIN: Duration = Duration::from_secs(10);
-/// How long an adapter has to answer any other request, after which the hub gives up on it. Far longer than a request
-/// should take, even a cloud's VM starting, so an adapter that has lost a request can't keep the hub waiting forever.
+/// Far longer than a request should take, even a cloud's VM starting, so an adapter that lost one can't keep the hub
+/// waiting forever.
 pub const ANSWERED_WITHIN: Duration = Duration::from_mins(10);
-/// How long a hub that's starting gives an adapter, before it serves, to answer `list`, its start and its hello
-/// included, and gives a worker an earlier hub left there to dial it again. The hub interrupts the sessions of an
-/// adapter that's slower to answer, as if their workers had gone, so one slow provider doesn't keep every client
-/// waiting. A worker that hasn't dialed by then isn't ended, unless the adapter says it's gone: its workspace waits for
-/// it.
+/// For `list`, its start and hello included, and for a worker an earlier hub left to dial again. The hub interrupts a
+/// slower adapter's sessions, so one slow provider doesn't keep every client waiting.
 pub const ANSWERED_AS_THE_HUB_STARTS_WITHIN: Duration = Duration::from_secs(5);
 
-/// A request to a provider's adapter, which names what the adapter answers it with.
 pub trait Request {
     type Reply: Reply;
 
-    /// It among every other request, as it goes on the wire.
     fn into_request(self) -> ProviderRequest;
 }
 
-/// What an adapter answers a request with, read from the response it came as.
 pub trait Reply: Sized {
-    /// Gives the response back when it's of another kind, for whoever asked to say so.
     fn read(response: ProviderResponse) -> Result<Self, ProviderResponse>;
 }
 
-/// What a request that only does something is answered with, once it's done.
 impl Reply for () {
     fn read(response: ProviderResponse) -> Result<Self, ProviderResponse> {
         let ProviderResponse::Ok = response else { return Err(response) };
@@ -54,9 +45,7 @@ pub struct ProviderCall {
     pub request: ProviderRequest,
 }
 
-/// Every request. Each says on its type what it does and what it's answered with. One with no fields is a variant with
-/// none, rather than one holding its type, since serde would then refuse it with a field a newer hub added, and its
-/// type is only for saying what it's answered with.
+/// One with no fields is a variant with none, as [`WorkerRequest`](crate::worker::WorkerRequest) says.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum ProviderRequest {
@@ -66,7 +55,6 @@ pub enum ProviderRequest {
     EndWorker(EndWorker),
     KillWorker(KillWorker),
     Destroy(Destroy),
-    /// See [`List`](super::List).
     List,
     OpenPreflight(super::OpenPreflight),
     MakeBaseImage(MakeBaseImage),
@@ -76,7 +64,6 @@ pub enum ProviderRequest {
     Unknown,
 }
 
-/// Every reply, each read as the type of its own that a request names.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum ProviderResponse {
@@ -99,8 +86,8 @@ pub enum ProviderFrame {
     Event { event: ProviderEvent },
 }
 
-/// An adapter's answer, in the form every protocol's replies take. An adapter refuses with `VersionMismatch` for a hello
-/// naming no version it speaks, or a request before hello, `Conflict` for another hub's hello, or a request the
+/// An adapter's answer, in the form every protocol's replies take. An adapter refuses with `VersionMismatch` for a
+/// hello naming no version it speaks, or a request before hello, `Conflict` for another hub's hello, or a request the
 /// instance's state refuses, `NotFound` for an instance that isn't there, `Unavailable` when the provider has no room,
 /// such as no spot instances, `Unsupported` for what it doesn't do or can't read, and `Worker` for the rest.
 pub type ProviderOutcome = Outcome<ProviderResponse>;
@@ -126,13 +113,11 @@ pub enum ProviderEvent {
 mod tests {
     use super::*;
 
-    /// The rest are each the variant that holds them, which the compiler checks.
     #[test]
     fn a_request_with_no_fields_is_sent_as_its_own_method() {
         assert_eq!(serde_json::to_string(&List.into_request()).unwrap(), r#"{"method":"list"}"#);
     }
 
-    /// The rest each read the variant that holds them, which the compiler checks.
     #[test]
     fn a_reply_with_no_fields_reads_as_what_it_says_and_any_other_is_given_back() {
         let instances = ProviderResponse::Instances(Instances { instances: vec![] });

@@ -1,6 +1,3 @@
-//! The one request that follows everything, `subscribe`, its reply, and the list each level sends first, which every
-//! peer from now on reads as they were first written.
-
 use protocol::client::listed::{Listed, SessionRecords, WorkspaceObservations};
 use protocol::client::subscriptions::{Follow, LogFrom, Refused, Subscribe, Subscribed, Subscription};
 use protocol::client::{ApiError, ClientRequest, ClientResponse, ErrorCode, HubFrame};
@@ -59,8 +56,7 @@ fn subscribing_at_every_level_keeps_its_form() {
     keeps_its_form(&ClientRequest::Subscribe(Subscribe::default()), r#"{"method":"subscribe"}"#);
 }
 
-/// What a newer client starts, at a level or from a place this build doesn't know, still reads, so the hub can refuse
-/// that one start and make the rest.
+/// So the hub can refuse that one start and make the rest.
 #[test]
 fn a_level_or_a_place_from_a_newer_client_reads_as_unknown() {
     let line = concat!(
@@ -128,7 +124,6 @@ fn where_each_level_stands_keeps_its_form() {
     assert_eq!(newer.unwrap(), HubFrame::Listed { subscription_id: 4, listed: Listed::Unknown });
 }
 
-/// A workspace's observations, as a list of them.
 fn workspace_listed() -> WorkspaceObservations {
     let lines = Observed::<LineCounts>::NotKnown;
     let observation = Observation::WorkspaceLines { workspace_id: "w".into(), lines, rev: Rev::new(3) };

@@ -5,8 +5,7 @@ use crate::model::{
 };
 use serde::{Deserialize, Serialize};
 
-/// A record changed. Carries the whole record and its revision, so a client only ever replaces its
-/// copy with a newer one.
+/// Carries the whole record and its revision, so a client only ever replaces its copy with a newer one.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "notice", rename_all = "snake_case")]
 pub enum HubNotice {
@@ -17,47 +16,38 @@ pub enum HubNotice {
     HubSettings(HubSettings),
     Account(Account),
     NewWorkspaceDraft(NewWorkspaceDraft),
-    /// A subagent's record changed. A client keeps those of the sessions it's showing, which each session's level
-    /// lists.
+    /// A client keeps those of the sessions it's showing, which each session's level lists.
     Subagent(Subagent),
     GithubAccount(GithubAccount),
     GithubSignIn(GithubSignIn),
     GithubApp(GithubApp),
     ToolServer(ToolServer),
-    /// A terminal was opened, and a hub that kept its workers learned of it again as it started. One that ended or
-    /// was closed is `Removed`.
+    /// Also sent for each a hub that kept its workers learns of as it starts. One ended or closed is `Removed`.
     Terminal(Terminal),
-    /// What an agent offers in one place changed, or the hub began or finished asking it. One the hub let go of is
-    /// `Removed`.
+    /// Also sent as the hub begins or finishes asking. One the hub let go of is `Removed`.
     ModelList(ModelList),
-    /// A proposal changed, or was made. A client keeps those of the sessions it's showing, which each session's
-    /// level lists.
+    /// A client keeps those of the sessions it's showing.
     Proposal(Proposal),
-    /// How one of a session's replies said out loud ended changed, or was recorded. A client keeps those of the
-    /// sessions it's showing, which each session's level lists.
+    /// A client keeps those of the sessions it's showing.
     ReplyHeard(ReplyHeard),
-    /// What a hub installed as a service found in the update feed, each time it reads it.
     HubUpdate(HubUpdate),
-    /// The record is gone, as of `rev`.
     Removed {
         record: RecordKey,
         rev: Rev,
     },
-    /// An observation changed: a copy of it, whole, with its revision, as a record's notice carries the record.
     Observation(Observation),
-    /// The observation is gone, as of `rev`, as `Removed` says of a record, such as once what it's of is gone.
     ObservationRemoved {
         observation: ObservationKey,
         rev: Rev,
     },
-    /// This client fell behind and missed some. List everything again, and the subagents, proposals and replies heard
-    /// of each session it's showing, which aren't among everything.
+    /// This client missed some. It lists everything again, and the subagents, proposals and replies heard of each
+    /// session it's showing, which aren't among everything.
     Resync,
     #[serde(other)]
     Unknown,
 }
 
-/// What a notice says of one record, whatever its kind, so whoever follows the feed handles every kind at once.
+/// So whoever follows the feed handles every kind at once.
 #[derive(Clone, Debug, PartialEq)]
 #[expect(
     clippy::large_enum_variant,
@@ -71,7 +61,6 @@ pub enum RecordNotice {
 }
 
 impl RecordNotice {
-    /// Which record it's of.
     pub fn key(&self) -> RecordKey {
         match self {
             RecordNotice::Copy(record) => record.key(),
@@ -79,7 +68,6 @@ impl RecordNotice {
         }
     }
 
-    /// The revision of what it says: of the copy, or of the removal.
     pub fn rev(&self) -> Rev {
         match self {
             RecordNotice::Copy(record) => record.rev(),
@@ -89,7 +77,6 @@ impl RecordNotice {
 }
 
 impl TryFrom<HubNotice> for RecordNotice {
-    /// A notice that isn't of one record, such as one of an observation, `Resync` or `Unknown`, handed back as it came.
     type Error = HubNotice;
 
     fn try_from(notice: HubNotice) -> Result<Self, HubNotice> {
@@ -154,7 +141,6 @@ impl From<RecordNotice> for HubNotice {
     }
 }
 
-/// What a notice says of one observation, whatever its kind, as [`RecordNotice`] says of one record.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ObservationNotice {
     /// A copy of the observation.
@@ -164,7 +150,6 @@ pub enum ObservationNotice {
 }
 
 impl ObservationNotice {
-    /// Which observation it's of.
     pub fn key(&self) -> ObservationKey {
         match self {
             ObservationNotice::Copy(observation) => observation.key(),
@@ -172,7 +157,6 @@ impl ObservationNotice {
         }
     }
 
-    /// The revision of what it says: of the copy, or of the removal.
     pub fn rev(&self) -> Rev {
         match self {
             ObservationNotice::Copy(observation) => observation.rev(),
@@ -182,7 +166,6 @@ impl ObservationNotice {
 }
 
 impl TryFrom<HubNotice> for ObservationNotice {
-    /// A notice that isn't of one observation, handed back as it came.
     type Error = HubNotice;
 
     #[expect(

@@ -1,5 +1,3 @@
-//! Checking a log against the laws, an event at a time.
-
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
@@ -8,22 +6,18 @@ use crate::capability::Capabilities;
 use crate::event::{ContentBlock, EventBody, SessionEvent};
 use crate::model::{ApprovalId, RunId, Seq, SubagentId, ToolUseId};
 
-/// A contract the log can be checked against.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Law {
-    /// A prompt, or a compaction asked for, is taken or dropped only after it was recorded, by the hub once at most and
-    /// before the agent, and by the agent once at most.
+    /// A prompt, or a compaction asked for, is taken or dropped only after it was recorded.
     PromptSettlesOnce,
-    /// A request for approval is resolved only after it was made, by the hub once at most and before the agent, and by
-    /// the agent once at most.
+    /// A request for approval is resolved only after it was made.
     ApprovalResolvesOnce,
-    /// A run's turn ends with none of its requests for approval open, since the turn waits for each, and one open as
-    /// the turn is cancelled is resolved as cancelled before it ends.
+    /// A run's turn ends with none of its requests for approval open, a cancelled turn's resolved as cancelled.
     NoRequestOpenAtTurnEnd,
     /// A call's result comes after the call, and a call has one result at most.
     ResultFollowsCall,
-    /// A subagent ends only after it started, by the hub once at most and before the agent, and by the agent once at
-    /// most, each time it starts, since one can start again once it's ended, as one given more work does.
+    /// A subagent ends only after it started, once at most by each side each time it starts, since one given more work
+    /// starts again.
     SubagentEndsOnce,
     /// Nothing is recorded of a run after it exited but its launch's start, which can come after a quick exit.
     NothingAfterExit,
@@ -31,14 +25,13 @@ pub enum Law {
     OnlyWhatsClaimed,
 }
 
-/// A law the event at `seq` broke.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Breach {
     pub law: Law,
     pub seq: Seq,
 }
 
-/// Every law `log` breaks, in its order, where each run `run` claims `claims(run)`.
+/// In the log's order.
 pub fn check<'c>(log: &[SessionEvent], claims: impl Fn(RunId) -> &'c Capabilities) -> Vec<Breach> {
     let mut ledger = Ledger::default();
     let mut breaches = Vec::new();
@@ -49,12 +42,10 @@ pub fn check<'c>(log: &[SessionEvent], claims: impl Fn(RunId) -> &'c Capabilitie
     breaches
 }
 
-/// What the log has said so far, which the next event is read against.
 #[derive(Default)]
 struct Ledger {
     prompts: Settled<Seq>,
     requests: Settled<ApprovalId>,
-    /// The run that made each request.
     asked_by: HashMap<ApprovalId, Option<RunId>>,
     subagents: Settled<SubagentId>,
     calls: HashSet<ToolUseId>,
@@ -116,7 +107,6 @@ impl Ledger {
         broken
     }
 
-    /// Records the calls `blocks` make, and whether each result they hold answers a call made before it, once.
     fn calls_and_results(&mut self, blocks: &[ContentBlock]) -> bool {
         let mut kept = true;
         for block in blocks {
@@ -150,19 +140,17 @@ impl<K: Clone + Eq + Hash> Settled<K> {
         self.recorded.insert(key);
     }
 
-    /// Records `key`, which may have been recorded and settled before, to be settled once more by each.
+    /// `key` may have been settled before, and can be settled once more by each.
     fn record_again(&mut self, key: K) {
         self.by_hub.remove(&key);
         self.by_agent.remove(&key);
         self.recorded.insert(key);
     }
 
-    /// What's been recorded and not settled yet.
     fn open(&self) -> impl Iterator<Item = &K> {
         self.recorded.iter().filter(|key| !self.by_hub.contains(key) && !self.by_agent.contains(key))
     }
 
-    /// Whether settling `key` now, by the agent or by the hub, keeps the law.
     fn settle(&mut self, key: &K, by_agent: bool) -> bool {
         if !self.recorded.contains(key) {
             return false;

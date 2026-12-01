@@ -1,6 +1,3 @@
-//! Explicit remote targets, independent of the checked-out branch. They're asked with methods of their own, apart from
-//! the legacy single-branch wait's.
-
 use serde::{Deserialize, Serialize};
 
 use super::pull_requests::WaitAnswer;

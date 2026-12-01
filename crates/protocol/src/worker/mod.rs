@@ -1,11 +1,4 @@
-//! What a hub says to a worker, over whatever byte stream the provider returns.
-//!
-//! Workers are told what to do and report what happened. They don't own any lasting records: the
-//! hub assigns sequence numbers and stores events.
-//!
-//! Each request is a type of its own, which says what the worker answers it with, as [`Request`] does, so a hub reads
-//! each reply as that, and one of any other kind fails in one place. On the wire, a request's fields sit beside its
-//! `method`, and a reply's beside its `result`.
+//! Workers own no lasting records: the hub assigns sequence numbers and stores events.
 
 mod agents;
 mod archived;

@@ -1,5 +1,4 @@
-//! A session's record with fields left out, and what it says its agent is waiting on, and which way a prompt was
-//! settled. A hub keeps the approvals in its database in the form it sends.
+//! A hub keeps the approvals in its database in the form it sends.
 
 use protocol::client::HubNotice;
 use protocol::event::TurnOutcome;
@@ -10,23 +9,20 @@ fn session(more: &str) -> Session {
     waiting_on("[]", more)
 }
 
-/// A chat whose agent waits on the approvals `open`, with `more` on its record.
 fn waiting_on(open: &str, more: &str) -> Session {
     let notice: HubNotice = frame::decode(notice(&format!(r#","open_approvals":{open}{more}"#)).as_bytes()).unwrap();
     let HubNotice::Session(session) = notice else { panic!("{notice:?}") };
     session
 }
 
-/// The feed's notice of a chat, with `more` on its record.
 fn notice(more: &str) -> String {
     format!(
         r#"{{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{{"unasked":"everything","beyond":"asks"}},"effort":"high","status":"idle","last_seq":4,"created_at_ms":1,"updated_at_ms":2,"rev":3{more}}}"#
     )
 }
 
-/// Every chat says which approvals its agent waits on, which is none as often as not, so a record that doesn't say
-/// isn't one, and doesn't read. One that can't say which prompts the agent has yet to take, or whether it has opened its
-/// conversation, leaves each out, and then the hub has the last word on a compaction.
+/// Every chat says which approvals its agent waits on, so a record that doesn't isn't one. One that can't say which
+/// prompts the agent has yet to take, or whether it has opened its conversation, leaves each out.
 #[test]
 fn what_a_sessions_agent_is_waiting_on_keeps_its_form() {
     let says = waiting_on(r#"[{"seq":3,"approval_id":"a"}]"#, r#","untaken":[4],"agent_opened":true"#);
@@ -46,8 +42,7 @@ fn what_a_sessions_agent_is_waiting_on_keeps_its_form() {
     );
 }
 
-/// A chat says nothing of where its login comes from until its agent first launches, which reads as on none yet, and a
-/// source from a newer peer reads as one this build doesn't know. Only a chat on the hub's is on an account.
+/// A source from a newer peer reads as one this build doesn't know.
 #[test]
 fn a_chats_account_source_keeps_its_form_and_one_not_yet_launched_says_none() {
     let on_the_hubs = session(r#","account":"claude-1","account_source":"hub""#);
@@ -94,7 +89,7 @@ fn a_chat_that_says_nothing_of_its_replies_reads_as_read() {
     assert!(!session.unread());
 }
 
-/// A chat's record that doesn't say when its turn started, as one stored before the hub kept it may not, has none.
+/// As a record stored before the hub kept it may be.
 #[test]
 fn a_running_session_that_doesnt_say_when_its_turn_started_has_none() {
     let line = br#"{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{"unasked":"everything","beyond":"asks"},"effort":"xhigh","status":"running","last_seq":9,"created_at_ms":1,"updated_at_ms":2,"rev":3,"open_approvals":[]}"#;
@@ -105,8 +100,7 @@ fn a_running_session_that_doesnt_say_when_its_turn_started_has_none() {
     assert_eq!(session.turn_started_at_ms, None);
 }
 
-/// As the hub of the build before sent it, with how full the agent's context is on it for a client of version 4, and
-/// as a hub's stored rows from before held it.
+/// As the hub of the build before sent it for a client of version 4, and as stored rows from before held it.
 #[test]
 fn a_session_that_says_how_full_the_context_is_still_reads() {
     let said = br#"{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{"unasked":"everything","beyond":"asks"},"effort":"xhigh","status":"idle","last_seq":9,"created_at_ms":1,"updated_at_ms":2,"rev":3,"open_approvals":[],"context":{"used_tokens":5,"max_tokens":10,"model_tokens":20,"max_set_by":"settings","parts":[{"name":"Messages","tokens":5}]}}"#;
@@ -116,9 +110,8 @@ fn a_session_that_says_how_full_the_context_is_still_reads() {
     assert_eq!((session.id.as_str(), session.last_seq), ("s", Seq::new(9)));
 }
 
-/// A chat says nothing of how its newest turn ended until a turn has ended, or when that turn ended without saying, so
-/// it doesn't read as failed. One that says a turn failed is stopped short until a turn starts, and an outcome a later
-/// hub names isn't a failure.
+/// Until a turn has ended, or when one ended without saying. One that says a turn failed is stopped short until a turn
+/// starts, and an outcome a later hub names isn't a failure.
 #[test]
 fn a_session_that_doesnt_say_how_its_turn_ended_didnt_fail() {
     let older = session("");
@@ -136,8 +129,6 @@ fn a_session_that_doesnt_say_how_its_turn_ended_didnt_fail() {
     assert!(!serde_json::to_string(&older).unwrap().contains("reply_outcome"));
 }
 
-/// A chat's record always names its model, its approval mode and its effort, each a field of its own, since it always
-/// runs with them.
 #[test]
 fn a_session_always_names_its_model_mode_and_effort() {
     let named = session("");
@@ -159,7 +150,6 @@ fn a_session_always_names_its_model_mode_and_effort() {
     }
 }
 
-/// A mode from a newer build, which its agent went into by itself, still reads, as one this build doesn't know.
 #[test]
 fn a_session_in_a_mode_this_build_doesnt_know_still_reads() {
     let newer = session("").mode;

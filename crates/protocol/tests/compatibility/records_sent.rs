@@ -1,9 +1,5 @@
-//! What a hub sends of each kind of record that once held a field a client of version 5 reads elsewhere or not at all,
-//! spelled out as these types write it, to the byte, since that client reads each from a hub that leaves the fields
-//! out: a field an observation replaced, which it reads from its observation, a repository's `path`, which it reads
-//! from `origin`, a chat's `wait`, which it reads from `waits`, and the list of every record's `found_github_logins`,
-//! which it reads as empty. And what the hub of the build before this one sends of each, with the fields there, which
-//! these types read. Every kind of record that held such a field is here.
+//! Each kind of record that once held a field a client of version 5 reads elsewhere or not at all, to the byte, as a
+//! hub that leaves the fields out sends it. And what the hub of the build before sends of each, with the fields there.
 
 use protocol::fixtures;
 use protocol::model::{
@@ -14,15 +10,12 @@ use protocol::model::{
 
 use crate::keeps_its_form;
 
-/// A repository with no checkout, where it is said by `origin` alone, linked to its repository on GitHub.
 const REPO: &str = concat!(
     r#"{"id":"r","name":"repo","origin":{"kind":"remote","url":"https://github.com/ada/roundhouse.git"},"#,
     r#""link":{"state":"linked","link":{"host":"github","id":"R_kgDOJbBqvw","by":"https"}},"#,
     r#""created_at_ms":1,"rev":2}"#,
 );
 
-/// A workspace whose pull request is #7, with none of its branches, which build its worker is, or how many files were
-/// uncommitted as its pull request was read.
 const WORKSPACE: &str = concat!(
     r#"{"id":"w","repo_id":"r","name":"w","branch":"w","base_ref":null,"path":null,"status":"ready","#,
     r#""provider":"local","instance_id":"w","created_at_ms":0,"archived_at_ms":null,"user_active_at_ms":null,"#,
@@ -30,9 +23,7 @@ const WORKSPACE: &str = concat!(
     r#""pull_request_link":{"repository":"o/r","number":7,"url":"https://github.com/o/r/pull/7"}}"#,
 );
 
-/// A chat with an open wait and an ended one, with none of how full its context is, its cache, its to-do list or its
-/// oldest open wait apart from the rest. The open wait's watch keeps its keys, empty, and the ended wait keeps what it
-/// last read.
+/// The open wait's watch keeps its keys, empty, and the ended wait keeps what it last read.
 const SESSION: &str = concat!(
     r#"{"id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{"unasked":"everything","#,
     r#""beyond":"asks"},"effort":"xhigh","status":"idle","last_seq":0,"created_at_ms":0,"updated_at_ms":0,"#,
@@ -56,28 +47,22 @@ const SESSION: &str = concat!(
     r#""title_source":"first_line"}"#,
 );
 
-/// An account the person named, with none of who it is or what's left of its limits.
 const ACCOUNT: &str = r#"{"id":"a","name":"Work","login_agent":null,"held_login":null,"used_at_ms":null,"rev":5}"#;
 
-/// A GitHub account that's an installation of an app of your own, which names GitHub's users by their numbers alone.
 const GITHUB_ACCOUNT: &str = concat!(
     r#"{"id":"g","user":{"id":7},"held_login":{"how":"token","connected_at_ms":0,"ends_at_ms":null,"#,
     r#""needs_sign_in":false},"installation":{"app":9,"id":70,"on":{"id":2}},"rev":6}"#,
 );
 
-/// An app of your own, with none of what GitHub says of it or its bot.
 const GITHUB_APP: &str = r#"{"id":9,"rev":7}"#;
 
-/// A list of Codex's models, with none of what Codex offers.
 const MODEL_LIST: &str = concat!(
     r#"{"agent":"codex","repo":"r","provider":"local","account":null,"lookup":{"state":"answered"},"#,
     r#""rev":8}"#,
 );
 
-/// What a hub found in the update feed, with none of the release offered.
 const HUB_UPDATE: &str = r#"{"looked_at_ms":1795230000000,"problem":null,"rev":9}"#;
 
-/// A list of every record, with the workspace above, and no `github_reach` or `found_github_logins`.
 const RECORDS: &str = concat!(
     r#"{"repos":[],"workspaces":[{"id":"w","repo_id":"r","name":"w","branch":"w","base_ref":null,"path":null,"#,
     r#""status":"ready","provider":"local","instance_id":"w","created_at_ms":0,"archived_at_ms":null,"#,
@@ -90,13 +75,11 @@ const RECORDS: &str = concat!(
 // As the hub of the build before sends each, with every such field filled from its observation for a client of
 // version 4, written out by that build's types.
 
-/// A repository with no checkout, with `""` as its checkout beside `origin`.
 const REPO_FILLED: &str = concat!(
     r#"{"id":"r","name":"repo","path":"","origin":{"kind":"remote","#,
     r#""url":"https://github.com/ada/roundhouse.git"},"created_at_ms":1,"rev":2}"#,
 );
 
-/// A workspace, with its branches, its worker's build and how many files are uncommitted on its link.
 const WORKSPACE_FILLED: &str = concat!(
     r#"{"id":"w","repo_id":"r","name":"w","branch":"w","base_ref":null,"path":null,"status":"ready","#,
     r#""provider":"local","instance_id":"w","created_at_ms":0,"archived_at_ms":null,"#,
@@ -106,8 +89,7 @@ const WORKSPACE_FILLED: &str = concat!(
     r#""name":"w"},"had":[]},"worker_build":"0.1.900"}"#,
 );
 
-/// A chat with its context, its cache and its to-do list, and an open wait whose watch holds what it last read, which
-/// is its oldest open wait too, as `wait`.
+/// The open wait's watch holds what it last read, and it's the oldest open wait too, as `wait`.
 const SESSION_FILLED: &str = concat!(
     r#"{"id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{"unasked":"everything","#,
     r#""beyond":"asks"},"effort":"xhigh","status":"idle","last_seq":0,"created_at_ms":0,"updated_at_ms":0,"#,
@@ -156,36 +138,30 @@ const SESSION_FILLED: &str = concat!(
     r#""account":null,"queued":[],"queue_held":false,"open_approvals":[],"rev":4,"title_source":"first_line"}"#,
 );
 
-/// An account, with who it is and what's left of its limits.
 const ACCOUNT_FILLED: &str = concat!(
     r#"{"id":"a","model_provider":"anthropic","plan":"max","login":"claude.ai","email":"ada@example.com","#,
     r#""name":"Work","login_agent":null,"limits":[{"window":"five_hours","used_percent":40,"resets_at_ms":1,"#,
     r#""heard_at_ms":null}],"held_login":null,"used_at_ms":null,"rev":5}"#,
 );
 
-/// A GitHub account that's an installation of an app of your own, naming its user and what it's on.
 const GITHUB_ACCOUNT_FILLED: &str = concat!(
     r#"{"id":"g","user":{"id":7,"name":"ada"},"held_login":{"how":"token","connected_at_ms":0,"#,
     r#""ends_at_ms":null,"needs_sign_in":false},"installation":{"app":9,"id":70,"on":{"id":2,"#,
     r#""name":"example"}},"rev":6}"#,
 );
 
-/// An app of your own, with what GitHub says of it and its bot.
 const GITHUB_APP_FILLED: &str = concat!(
     r#"{"id":9,"slug":"ada-roundhouse","name":"Ada's Roundhouse","owner":{"id":1,"name":"ada"},"#,
     r#""bot":{"id":41,"name":"ada-roundhouse[bot]"},"rev":7}"#,
 );
 
-/// A list of Codex's models, with what Codex offers.
 const MODEL_LIST_FILLED: &str = concat!(
     r#"{"agent":"codex","repo":"r","provider":"local","account":null,"catalog":{"offered":[],"#,
     r#""default_model":"gpt-5"},"lookup":{"state":"answered"},"rev":8}"#,
 );
 
-/// What a hub found in the update feed, with the release offered.
 const HUB_UPDATE_FILLED: &str = r#"{"version":"0.1.900","looked_at_ms":1795230000000,"problem":null,"rev":9}"#;
 
-/// A list of every record, with the workspace above and a repository's reach.
 const RECORDS_FILLED: &str = concat!(
     r#"{"repos":[],"workspaces":[{"id":"w","repo_id":"r","name":"w","branch":"w","base_ref":null,"#,
     r#""path":null,"status":"ready","provider":"local","instance_id":"w","created_at_ms":0,"#,
@@ -233,7 +209,6 @@ fn session() -> Session {
     session_waiting(open)
 }
 
-/// The chat above, with `open` as its open wait.
 fn session_waiting(open: Wait) -> Session {
     let ended = Wait {
         id: "ended".into(),
@@ -278,7 +253,6 @@ fn records() -> Records {
     Records { workspaces: vec![workspace()], rev: Rev::new(10), ..Records::default() }
 }
 
-/// Each is written to the byte as a client of version 5 reads it, and reads as it was.
 #[test]
 fn a_record_keeps_the_form_a_client_of_version_5_reads() {
     keeps_its_form(&repo(), REPO);
@@ -292,9 +266,8 @@ fn a_record_keeps_the_form_a_client_of_version_5_reads() {
     keeps_its_form(&records(), RECORDS);
 }
 
-/// Each, as the hub of the build before sends it, filled, reads as it does without the fields, since these types skip a
-/// field they don't know, so a client of this build can follow that hub, which speaks version 6 too. All but the open
-/// wait's watch, which that hub fills with what the wait last read, and which a client reads from its observation.
+/// These types skip a field they don't know, so a client of this build can follow that hub, which speaks version 6 too.
+/// All but the open wait's watch, which that hub fills with what the wait last read.
 #[test]
 fn a_record_the_hub_of_the_build_before_fills_reads_as_it_does_without_the_fields() {
     // That build's hub says nothing of links.

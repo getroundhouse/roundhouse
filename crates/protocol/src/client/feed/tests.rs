@@ -9,7 +9,7 @@ fn subagent(rev: u64) -> Subagent {
     Subagent { rev: Rev::new(rev), ..crate::fixtures::subagent("c") }
 }
 
-/// A notice of each kind of record that's quick to make, with the key and revision it's of.
+/// Each with the key and revision it's of.
 fn of_a_record() -> Vec<(HubNotice, RecordKey, Rev)> {
     let repo = Repo { rev: Rev::new(2), ..crate::fixtures::repo("r") };
     let comment = DiffComment {
@@ -77,7 +77,7 @@ fn a_copy_is_the_record_it_carries() {
     assert_eq!(of, RecordNotice::Copy(Record::Subagent(subagent(6))));
 }
 
-/// A notice of an observation and of its removal, with the key and revision each is of.
+/// Each with the key and revision it's of.
 fn of_an_observation() -> Vec<(HubNotice, ObservationKey, Rev)> {
     let key = ObservationKey::WorkspaceLines { workspace_id: "w".into() };
     let lines = Observed::Current { value: LineCounts { added: 3, removed: 1 } };
@@ -114,7 +114,6 @@ fn a_notice_that_is_not_of_one_observation_is_handed_back() {
     }
 }
 
-/// Every notice goes to one level, or to none, and no subscription is sent what goes to none.
 #[test]
 fn each_notice_is_sent_at_the_level_it_is_of() {
     let s = || Some(Level::Session { id: "s".into() });

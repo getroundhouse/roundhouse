@@ -1,27 +1,22 @@
-//! The approval modes a chat of Claude's can be given, as its adapter claims them, for tests whose agent is Claude, and
-//! what else of Claude's claims a client acts on, with the models it offers.
-
 use crate::capability::approvals::{ApprovalMode, Beyond, DecisionPart, Kept, Modes, Requests, Unasked};
 use crate::capability::settings::{Effort, EffortOffer, Input, ModelCatalog, ModelOffer, Models, Stage};
 use crate::capability::{Capabilities, Claimed, context};
 use crate::model::{AgentDescription, AgentKind, ModelName};
 
-/// Full access, which asks about nothing but what Claude's CLI asks about in any mode.
+/// Asks about nothing but what Claude's CLI asks about in any mode.
 pub fn full_access() -> ApprovalMode {
     ApprovalMode { unasked: Unasked::Everything, beyond: Beyond::Asks, sandbox: None, plan: false }
 }
 
-/// Plan mode, which reads unasked and asks about the rest until its plan is approved.
 pub fn plan_mode() -> ApprovalMode {
     ApprovalMode { unasked: Unasked::Reads, plan: true, ..full_access() }
 }
 
-/// Both, as a kind's claims offer them: full access first, as a chat starts.
 pub fn modes() -> Modes {
     Modes { default: full_access(), others: vec![plan_mode()] }
 }
 
-/// A model offered at `efforts`, least first, which thinks at `default` when no effort is chosen.
+/// `efforts` are least first.
 pub fn offer(model: &'static str, label: &str, efforts: &[Effort], default: Effort) -> ModelOffer {
     ModelOffer {
         model: ModelName::named(model),
@@ -38,7 +33,6 @@ pub fn offer(model: &'static str, label: &str, efforts: &[Effort], default: Effo
     }
 }
 
-/// Claude's four aliases at every level up to Max, starting a chat on Opus at Extra high, as its adapter offers them.
 pub fn claude_models() -> Models {
     let efforts = [Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh, Effort::Max];
     let offered = [("fable", "Fable"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
@@ -46,7 +40,6 @@ pub fn claude_models() -> Models {
     Models::Static(ModelCatalog { offered: offered.to_vec(), default_model: Some(ModelName::named("opus")) })
 }
 
-/// Claude as a hub describes it, with [`claude_claims`], and no login a hub can hold.
 pub fn claude() -> AgentDescription {
     AgentDescription {
         kind: AgentKind::Claude,
@@ -57,8 +50,7 @@ pub fn claude() -> AgentDescription {
     }
 }
 
-/// What Claude's kind claims, as far as a client acts on a kind's claims: its models and their efforts, its modes, a
-/// refusal in words, and compacting when asked.
+/// As far as a client acts on a kind's claims.
 pub fn claude_claims() -> Capabilities {
     let mut claims = Capabilities::default();
     claims.settings.models = Some(claude_models());

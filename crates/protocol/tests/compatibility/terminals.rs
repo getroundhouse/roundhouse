@@ -1,6 +1,3 @@
-//! Every message about a terminal, spelled out, since a client, its hub and the hub's workers can each be a different
-//! build, and a worker outlives the hub that started it.
-
 use protocol::client::terminals::{TerminalClose, TerminalOpen, TerminalRows};
 use protocol::client::{ClientFrame, ClientRequest, ClientResponse, HubFrame, HubNotice, HubStatus, ReplyOutcome};
 use protocol::frame;
@@ -57,8 +54,6 @@ fn a_terminals_record_keeps_its_form_as_a_reply_a_notice_and_a_removal() {
     keeps_its_form(&removed, r#"{"notice":"removed","record":{"kind":"terminal","id":"t"},"rev":10}"#);
 }
 
-/// What a hub sends a client that watches: a frame of a picture, a row in it as the worker wrote it, inside a frame
-/// whose tag serde reads first, and the rows a client asks for.
 #[test]
 fn what_a_hub_sends_a_client_that_watches_keeps_its_form() {
     let span = Span { text: "hi".into(), style: Some(0), ..Span::default() };
@@ -101,7 +96,6 @@ fn what_a_hub_sends_a_client_that_watches_keeps_its_form() {
     );
 }
 
-/// A list of records with no terminals leaves them out, and reads without them.
 #[test]
 fn a_list_of_records_has_its_terminals_and_reads_without_them() {
     let before: Records =
@@ -126,7 +120,6 @@ fn every_update_a_hub_sends_a_client_of_a_terminal_keeps_its_form() {
     sent(TerminalUpdate::Exited(TerminalExit { code: None }), r#"{"update":"exited","code":null}"#);
 }
 
-/// Such as one a newer hub or worker sends, which a client skips rather than dropping the frame.
 #[test]
 fn an_update_this_build_doesnt_know_still_reads() {
     let line = br#"{"frame":"terminal","subscription_id":3,"update":{"update":"title","title":"vim"}}"#;
@@ -203,7 +196,7 @@ fn what_a_worker_from_before_rows_sends_of_a_terminal_still_reads() {
     assert_eq!(read(ended), WorkerFrame::Terminal { terminal: "t".into(), update: exited });
 }
 
-/// So a client can say what stopping the hub would end, and a hub from before terminals has none to count.
+/// A hub from before terminals has none to count.
 #[test]
 fn a_hubs_status_counts_its_open_terminals() {
     let fields = r#""pid":7,"hub_version":"a","protocol_version":4,"started_at_ms":1,"workers":1,"running_sessions":0,"clients":1,"on_demand":true"#;

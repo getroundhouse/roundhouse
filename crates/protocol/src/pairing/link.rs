@@ -1,9 +1,7 @@
-//! The link a phone opens to pair with a hub, from a QR code its camera reads.
-//!
-//! `roundhouse://pair?v=1&name=…&fp=…&code=…&host=…&host=…`, with one `host` for each address the phone might reach
-//! the hub at, in the order to try them. `v` is the link's own version, apart from the protocol's: a link with a
-//! higher one is refused, so an older app says to update rather than misread it, and parameters this build doesn't
-//! know are ignored, so a newer hub can add some without a new version.
+//! `roundhouse://pair?v=1&name=…&fp=…&code=…&host=…&host=…`, with a `host` for each address the phone might reach
+//! the hub at, in the order to try them. A link with a higher `v` is refused, so an older app says to update rather
+//! than misread it, and parameters this build doesn't know are ignored, so a newer hub can add some without a new
+//! version.
 
 use std::fmt;
 
@@ -11,20 +9,16 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::{Fingerprint, PairingCode};
 
-/// The version of the link's format this build writes, and the newest it reads. Raising it means raising
-/// [`crate::client::CLIENT_PROTOCOL_VERSION`] too, since a hub's reply to `pairing_start` carries a link, and a client that can't read
-/// the link can't read the reply.
+/// Raising it means raising [`crate::client::CLIENT_PROTOCOL_VERSION`] too, since a hub's reply to `pairing_start`
+/// carries a link.
 pub const LINK_VERSION: u32 = 1;
 
 const PREFIX: &str = "roundhouse://pair?";
 
-/// Everything a phone needs to pair with a hub. A record: [`PairingLink::parse`] checks a link it's given, and a
-/// hub fills one in from what it knows. On the wire, it's the link's text.
+/// On the wire, it's the link's text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PairingLink {
-    /// What the hub's machine is called, for people.
     pub hub_name: String,
-    /// Each `host:port` the hub might be reached at, in the order to try them.
     pub hosts: Vec<String>,
     /// A connection to anything else is refused, whatever its certificate says.
     pub fingerprint: Fingerprint,
@@ -138,7 +132,7 @@ impl fmt::Display for Encoded<'_> {
     }
 }
 
-/// Undoes percent-encoding. `+` stays a `+`. `None` if an escape is broken or the result isn't UTF-8.
+/// `+` stays a `+`. `None` if an escape is broken or the result isn't UTF-8.
 fn decode(text: &str) -> Option<String> {
     let mut bytes = Vec::with_capacity(text.len());
     let mut rest = text.as_bytes();

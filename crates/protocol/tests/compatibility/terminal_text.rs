@@ -1,6 +1,3 @@
-//! What a client asks of a terminal's cells, the ends of a word or a line and the text between two cells, as it asks
-//! its hub and the hub the worker, and what each answers.
-
 use protocol::client::terminals::{TerminalBounds, TerminalText};
 use protocol::client::{ClientFrame, ClientRequest, ClientResponse, HubFrame, ReplyOutcome};
 use protocol::terminal::{
@@ -64,8 +61,6 @@ fn what_a_hub_asks_of_a_workers_terminal_cells_keeps_its_form() {
     );
 }
 
-/// The ends found, none, a page with more to come on the same line, and the last page, from the worker and from the
-/// hub.
 #[test]
 fn what_a_worker_and_a_hub_answer_of_a_terminals_cells_keeps_its_form() {
     let found = TerminalBoundsReply { numbering: Numbering::new(2), range: Some(RANGE) };
@@ -94,7 +89,6 @@ fn what_a_worker_and_a_hub_answer_of_a_terminals_cells_keeps_its_form() {
     replied(ClientResponse::TerminalText(last), last_form);
 }
 
-/// What a newer client asks the ends of has none, and what's copied stays out of a log.
 #[test]
 fn ends_a_newer_peer_asks_for_still_read_and_copied_text_is_left_out_of_debug() {
     let read = serde_json::from_str::<Bounds>(r#""paragraph""#).unwrap();

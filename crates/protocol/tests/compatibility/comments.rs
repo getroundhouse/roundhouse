@@ -1,5 +1,3 @@
-//! What a worker asks its hub about the comments on the workspace's diff, for an agent's tool, and the hub's answer.
-
 use protocol::model::{DiffComment, DiffSide, Rev};
 use protocol::worker::{Ask as _, AskReply, DiffComments, ReadDiffComments, WorkerAsk};
 

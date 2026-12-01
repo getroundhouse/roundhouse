@@ -1,6 +1,3 @@
-//! What a hub and its worker say of a workspace's other worktrees, spelled out, since a worker can outlive the hub
-//! that started it, and the next hub can be of another build.
-
 use protocol::frame;
 use protocol::model::{
     AskKey, BranchName, Branches, CHILDREN, ChildStatus, ChildWorktree, ChildWorktreeId, CommitId, GitStatus, Head,
@@ -22,7 +19,6 @@ fn on(branch: &str) -> Branches {
     Branches { head: Head::Branch { name: BranchName::from(branch) }, had: vec![] }
 }
 
-/// One a subagent made, removed since, and how it's written.
 fn removed() -> (ChildWorktree, &'static str) {
     let child = ChildWorktree {
         id: ChildWorktreeId::from("c1"),
@@ -40,7 +36,6 @@ fn removed() -> (ChildWorktree, &'static str) {
     (child, wire)
 }
 
-/// One the chat's own agent made, which is there with its branches read, and how it's written.
 fn there() -> (ChildWorktree, &'static str) {
     let child = ChildWorktree {
         made_by: MadeBy::Agent,
@@ -53,8 +48,7 @@ fn there() -> (ChildWorktree, &'static str) {
     (child, wire)
 }
 
-/// What a worker asks of the workspace's other worktrees, with what it may leave out left out and then said. A name
-/// that isn't one doesn't read as an ask, so the hub refuses it as one it can't read.
+/// A name that isn't one doesn't read as an ask, so the hub refuses it as one it can't read.
 #[test]
 fn the_worktree_asks_keep_their_form() {
     let name = WorkName::try_from("try-the-parser".to_string()).unwrap();
@@ -87,7 +81,6 @@ fn the_worktree_asks_keep_their_form() {
     assert!(serde_json::from_str::<WorkerAsk>(unnamed).is_err());
 }
 
-/// The hub's answers about the workspace's other worktrees, with what each may leave out left out and then said.
 #[test]
 fn the_worktree_answers_keep_their_form() {
     let ((gone, gone_wire), (there, there_wire)) = (removed(), there());
@@ -140,8 +133,6 @@ fn the_worktree_answers_keep_their_form() {
     );
 }
 
-/// The rest of the ways a record says who made it and where it is in its life, and one from a newer hub, whose kinds
-/// this build doesn't know, still reads.
 #[test]
 fn a_record_keeps_the_form_of_each_kind_and_reads_kinds_it_doesnt_know() {
     let being_made = ChildWorktree { made_by: MadeBy::Undetermined, status: ChildStatus::Creating, ..removed().0 };
@@ -155,9 +146,7 @@ fn a_record_keeps_the_form_of_each_kind_and_reads_kinds_it_doesnt_know() {
     assert_eq!((newer.made_by, newer.status, newer.rev), (MadeBy::Unknown, ChildStatus::Unknown, Rev::new(3)));
 }
 
-/// The folder's name is how a hub and a worker of other builds agree where these go. A worker that doesn't know what a
-/// worktree is to check out refuses the request, and a hub that doesn't refuses the ask, rather than make it some other
-/// way.
+/// The folder's name is how a hub and a worker of other builds agree where these go.
 #[test]
 fn the_folder_keeps_its_name_and_a_branch_of_a_kind_this_build_doesnt_know_isnt_read() {
     assert_eq!(CHILDREN, ".children");
@@ -169,7 +158,6 @@ fn the_folder_keeps_its_name_and_a_branch_of_a_kind_this_build_doesnt_know_isnt_
     assert!(serde_json::from_str::<WorkerAsk>(ask).is_err());
 }
 
-/// What the hub asks a worker to make and watch of the workspace's other worktrees, and what comes back.
 #[test]
 fn the_child_worktree_requests_and_frames_keep_their_form() {
     let add = |on| AddChildWorktree {

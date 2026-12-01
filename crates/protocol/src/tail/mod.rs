@@ -1,9 +1,5 @@
-//! The streaming tail: text the agent is still writing, which isn't in the log yet.
-//!
-//! Deltas aren't stored, because the finished message arrives as a durable event and replaces
-//! them. A client that attaches mid-message gets a [`Tail`] snapshot and then deltas, so it sees
-//! the partial text straight away. The hub and clients apply the same rules through this type, so
-//! they can't disagree about what the tail contains.
+//! Text the agent is still writing, which isn't in the log, since the finished message arrives as an event and replaces
+//! it. The hub and clients apply the same rules through [`Tail`], so they can't disagree about what it holds.
 
 #[cfg(test)]
 use crate::event::EventBody;

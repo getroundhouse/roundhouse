@@ -318,10 +318,9 @@ fn a_new_conversation_is_named_exactly_where_the_kind_takes_the_hubs_ids() {
     assert!(!fork(false).allowed(&Capabilities::default()), "forking isn't claimed");
 }
 
-/// Where a run says whether it takes a change of one setting live.
 type LiveSetting = fn(&mut LiveChanges) -> &mut Option<Takes>;
 
-/// A run that claims every setting, and takes a change of none of them live.
+/// Takes a change of none of them live.
 fn every_setting() -> Capabilities {
     let mut claims = claimed();
     claims.settings.effort = Some(Claimed {});

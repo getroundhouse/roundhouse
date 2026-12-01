@@ -1,5 +1,3 @@
-//! The requests about the comments on a workspace's diff, for its agent, which reads them with the worker's tools.
-
 use serde::{Deserialize, Serialize};
 
 use super::{ClientRequest, ClientResponse, Reply, Request};

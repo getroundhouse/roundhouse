@@ -1,6 +1,3 @@
-//! What lets a worker outlive its hub, which a hub and a worker from either side of it have to read alike: a hub from
-//! before it says nothing of it, and one from after has to tell whether its worker or its hub does.
-
 use protocol::capability::Report;
 use protocol::client::{ClientFrame, ClientRequest, HubStatus};
 use protocol::frame;
@@ -37,8 +34,7 @@ fn what_a_hub_asks_of_a_worker_it_reconnects_to_keeps_its_form() {
     assert_eq!(reply, WorkerResponse::RunningAgents(RunningAgentsReply { agents: vec![running] }));
 }
 
-/// What a worker holds of an agent's line, which one from before doesn't say, so it reads as none rather than as nothing
-/// held, and a worker that holds nothing says so in lists.
+/// A worker from before doesn't say, so it reads as none rather than as nothing held.
 #[test]
 fn what_a_worker_holds_of_its_agents_line_keeps_its_form_and_reads_as_unsaid_from_one_that_says_nothing() {
     let holding = RunningAgent {
@@ -80,7 +76,6 @@ fn what_a_worker_sends_keeps_its_form_numbered_and_not() {
     assert_eq!(seq, None);
 }
 
-/// A worker that lists every model's week says so, with each by its model and the minutes it counts over.
 #[test]
 fn a_worker_that_lists_every_models_week_says_so_and_keeps_its_form() {
     let line = br#"{"frame":"agent_report","session_id":"s","run":4,"report":{"report":"limits","limits":[{"window_minutes":10080,"model":"Fable","used_percent":88,"resets_at_ms":9}],"every_models_week":true}}"#;
@@ -97,8 +92,6 @@ fn a_worker_that_lists_every_models_week_says_so_and_keeps_its_form() {
     assert_eq!(frame::encode(&frame).unwrap(), [&line[..], b"\n"].concat());
 }
 
-/// A report a newer worker sends that this build has no kind for still reads, as one it doesn't know, which the hub
-/// drops, rather than failing the frame.
 #[test]
 fn a_report_this_build_doesnt_know_reads_as_unknown() {
     let line =
@@ -109,7 +102,6 @@ fn a_report_this_build_doesnt_know_reads_as_unknown() {
     assert_eq!((report, seq), (Report::Unknown, Some(2)));
 }
 
-/// What an agent is writing, as a worker sends it to a hub that connects.
 #[test]
 fn what_a_worker_says_an_agent_is_writing_keeps_its_form() {
     let block = r#"{"index":0,"kind":"thinking","tool_name":null,"text":"Reading the"}"#;
@@ -124,8 +116,7 @@ fn what_a_worker_says_an_agent_is_writing_keeps_its_form() {
     assert_eq!(frame::encode(&read).unwrap(), [line.as_bytes(), b"\n"].concat());
 }
 
-/// An agent trying a request again, as a worker sends it, and a tail that holds it, as a worker sends one to a hub
-/// that connects and a hub sends one to a client. A tail leaves it out while the agent isn't trying one again.
+/// A tail leaves it out while the agent isn't trying one again.
 #[test]
 fn what_a_worker_says_of_a_request_tried_again_keeps_its_form() {
     let retrying = r#"{"attempt":2,"of":10,"status":503,"delay_ms":1204}"#;
@@ -150,8 +141,7 @@ fn what_a_worker_says_of_a_request_tried_again_keeps_its_form() {
     assert_eq!(before.retrying, None);
 }
 
-/// A restart works without a hello, as a stop does, so a client can restart a hub it can't otherwise talk to, once its
-/// status says the hub knows how.
+/// It works without a hello, as a stop does, so a client can restart a hub it can't otherwise talk to.
 #[test]
 fn a_restart_and_what_says_a_hub_knows_one_keep_their_form() {
     let restart = ClientFrame { id: 2, request: ClientRequest::HubRestart };

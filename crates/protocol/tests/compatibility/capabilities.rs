@@ -24,8 +24,7 @@ fn a_launch_says_what_it_starts_from_in_its_own_form() {
     assert_eq!(serde_json::from_value::<AgentSpec>(sent).unwrap(), spec);
 }
 
-/// A run of worker protocol 3 said its claims as it initialized, and the log keeps that event as it was, so it still
-/// reads, as an initialization that says nothing of claims, which a run says as it launches.
+/// A run of worker protocol 3 said its claims as it initialized, and the log keeps that event as it was.
 #[test]
 fn an_initialization_that_said_its_run_s_claims_still_reads() {
     let stored = json!({"type":"agent_init","agent_session_id":"a","model":"opus","cwd":"/w",
@@ -43,7 +42,6 @@ fn an_initialization_that_said_its_run_s_claims_still_reads() {
     );
 }
 
-/// The mode an agent reports it starts in, and each it goes into, which the log keeps for good.
 #[test]
 fn the_mode_an_agent_reports_keeps_its_form() {
     let init = json!({"type":"agent_init","agent_session_id":"a","model":"opus","cwd":"/w",
@@ -85,9 +83,7 @@ fn current_calls_keep_typed_input_once_and_old_calls_dont_fail_their_event() {
     assert_eq!(unknown, ContentBlock::Unknown);
 }
 
-/// Each control a run of this build claims, as a hub sends it to a worker of this protocol, spelled out, since a
-/// worker of this build has to read what any later hub sends it, and these types are what a hub sends it until the
-/// protocol breaks.
+/// A worker of this build has to read what any later hub sends it, until the protocol breaks.
 #[test]
 fn every_control_a_run_of_this_build_claims_keeps_its_form() {
     use protocol::capability::approvals::{AfterDenial, Decision, Remember};
@@ -161,8 +157,6 @@ fn classifier_approval_mode_keeps_its_form() {
     assert_eq!(serde_json::from_value::<ApprovalMode>(wire).unwrap(), classifier);
 }
 
-/// A decision the log keeps can be of a kind, or have a part, from a later build, which this one reads as unknown
-/// rather than failing the event it's in.
 #[test]
 fn a_decision_or_a_part_of_one_this_build_doesnt_know_reads_as_unknown() {
     use protocol::capability::approvals::{AfterDenial, Decision, Lasts, Remember};

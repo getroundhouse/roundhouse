@@ -1,14 +1,12 @@
-//! Where each request's form is spelled out. The table is a `match` with no arm for any request but those it lists, so
-//! a request added to `ClientRequest` doesn't build until it's given a row, and its row fails until the file it names
-//! spells the request out.
+//! The table is a `match` with no arm for any request but those it lists, so a request added to `ClientRequest` doesn't
+//! build until it's given a row, and its row fails until the file it names spells the request out.
 
 use std::path::Path;
 
 use protocol::client::ClientRequest;
 use protocol::frame;
 
-/// Makes `listed`, the match, and `PINNED`, each request's variant and the file under `tests/compatibility/` that
-/// spells it out, from the same rows, so neither can leave out a request the other has.
+/// Makes `listed` and `PINNED` from the same rows, so neither can leave out a request the other has.
 macro_rules! pinned {
     ($($file:literal => [$($variant:ident $(($fields:tt))?),* $(,)?]),* $(,)?) => {
         #[expect(dead_code, reason = "only built, so that a request with no row in it doesn't build")]
@@ -71,7 +69,7 @@ pinned! {
     "terminal_fit.rs" => [TerminalFit(_)],
 }
 
-/// A request's `method`, or a reply's `result`, as serde's `snake_case` makes it from the variant's name.
+/// As serde's `snake_case` makes it from the variant's name.
 pub(super) fn method(variant: &str) -> String {
     let mut method = String::new();
     for (at, letter) in variant.char_indices() {

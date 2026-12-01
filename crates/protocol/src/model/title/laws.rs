@@ -1,12 +1,9 @@
-//! What has to hold for a title made from any text.
-
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 
 use super::*;
 use crate::short_text::laws::{reads_on_one_line, text};
 
-/// What every title holds to, however it was made.
 fn holds(title: &Title) {
     assert!(!title.is_empty(), "{title:?}");
     reads_on_one_line(title);
@@ -26,7 +23,6 @@ proptest! {
         }
     }
 
-    /// Typing refuses only what tidying leaves empty or too long, and otherwise keeps every word.
     #[test]
     fn a_typed_title_is_its_text_tidied(text in text()) {
         match (Title::typed(&text), Title::tidied(&text)) {
@@ -37,7 +33,6 @@ proptest! {
         }
     }
 
-    /// A first line is short, never spans a line break, and has a title whenever the text has a word.
     #[test]
     fn a_first_line_is_one_short_line(text in text()) {
         let first = Title::from_first_line(&text);
@@ -50,8 +45,7 @@ proptest! {
         }
     }
 
-    /// Tidying a title, however it was made, changes nothing, so the hub stores one as it's made and reads it back as
-    /// it's stored. Some of the texts are one long line, which a first line is cut from.
+    /// Some of the texts are one long line, which a first line is cut from.
     #[test]
     fn every_title_is_already_tidy(text in prop_oneof![text(), "[a-zé ]{40,90}"]) {
         for title in [Title::tidied(&text), Title::from_first_line(&text), Title::typed(&text).ok()].iter().flatten() {

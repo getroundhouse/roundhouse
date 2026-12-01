@@ -4,7 +4,6 @@ use serde_json::json;
 
 use super::*;
 
-/// A sign-in in any state but one from a newer hub, which this build can't write.
 fn any_sign_in() -> impl Strategy<Value = GithubSignIn> {
     let waiting =
         ("[A-Z0-9]{4}-[A-Z0-9]{4}", any::<i64>()).prop_map(|(code, code_ends_at_ms)| GithubSignInStatus::Waiting {
@@ -64,7 +63,6 @@ fn any_app() -> impl Strategy<Value = GithubApp> {
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// Whoever's bot it is, numbered or not.
     #[test]
     fn an_apps_record_reads_back_as_it_was(app in any_app()) {
         let written = serde_json::to_string(&app).unwrap();
@@ -72,7 +70,6 @@ proptest! {
         prop_assert_eq!(serde_json::from_str::<GithubApp>(&written).unwrap(), app);
     }
 
-    /// Held or disconnected, ending or not, an installation or not.
     #[test]
     fn an_accounts_record_reads_back_as_it_was(account in any_account()) {
         let written = serde_json::to_string(&account).unwrap();
@@ -80,7 +77,6 @@ proptest! {
         prop_assert_eq!(serde_json::from_str::<GithubAccount>(&written).unwrap(), account);
     }
 
-    /// Whichever state it's in.
     #[test]
     fn a_sign_ins_record_reads_back_as_it_was(sign_in in any_sign_in()) {
         let written = serde_json::to_string(&sign_in).unwrap();
@@ -133,7 +129,6 @@ fn a_sign_in_in_a_state_from_a_newer_hub_reads_as_unknown_and_isnt_waiting() {
     assert!(!sign_in.status.is_waiting());
 }
 
-/// As a newer hub might say who `gh` and the SSH key on its machine are.
 #[test]
 fn a_machines_logins_in_states_from_a_newer_hub_read_as_unknown() {
     let newer =
@@ -144,7 +139,6 @@ fn a_machines_logins_in_states_from_a_newer_hub_read_as_unknown() {
     assert_eq!(logins, MachineLogins { gh: Some(GhLogin::Unknown), ssh: SshLogin::Unknown });
 }
 
-/// As GitHub writes its addresses, and nothing an address could be moved by, or that has no owner or no name.
 #[test]
 fn a_repository_on_github_is_an_owner_and_a_name_of_githubs_letters() {
     let read = |written: &str| GithubRepositoryName::try_from(written.to_string()).map(String::from);
@@ -170,7 +164,6 @@ fn a_repository_on_github_is_an_owner_and_a_name_of_githubs_letters() {
     assert_eq!(GithubRepositoryName::named("get-round_house/app.rs").owner(), "get-round_house");
 }
 
-/// So a name that isn't one fails only what it's in. One in a state from a newer hub is in the compatibility tests.
 #[test]
 fn a_reach_naming_no_repository_on_github_isnt_read() {
     let not_one = json!({"state": "pushes", "repository": "cli", "username": "ada"});
@@ -178,7 +171,7 @@ fn a_reach_naming_no_repository_on_github_isnt_read() {
     assert!(serde_json::from_value::<Reach>(not_one).is_err());
 }
 
-/// So a client shows nothing of a newer hub's word as one this build knows, but the reason it gives, which says itself.
+/// A block for a reason this build doesn't know keeps its `reason`, which says itself.
 #[test]
 fn what_a_newer_hub_sends_workers_or_why_it_blocks_reads_as_unknown() {
     let newer = json!({"kind": "two_accounts", "accounts": ["g", "h"]});
@@ -192,7 +185,6 @@ fn what_a_newer_hub_sends_workers_or_why_it_blocks_reads_as_unknown() {
     assert_eq!(block, SentCredential::Blocked { account: "g".into(), why, reason: "Ada is away.".into() });
 }
 
-/// As a copy of the settings read between the default changing and what's sent for it being worked out has it.
 #[test]
 fn whats_sent_is_for_the_default_it_names_and_no_account_for_none() {
     let (ada, grace) = (GithubAccountId::from("g1"), GithubAccountId::from("g2"));

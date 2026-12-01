@@ -1,5 +1,3 @@
-//! What a kind of agent is called and offers, as its adapter describes it.
-
 #[cfg(test)]
 use super::{AgentKind, ModelName};
 

@@ -1,5 +1,3 @@
-//! Why a hub, a worker or a provider didn't do what was asked, as each protocol's replies say it.
-
 use serde::{Deserialize, Serialize};
 
 use super::hello::HubRefusing;
@@ -24,16 +22,13 @@ pub enum ErrorCode {
     VersionMismatch,
     NotFound,
     InvalidRequest,
-    /// The request is valid but the current state doesn't allow it.
     Conflict,
     /// Asking again with `force` would go ahead, at the cost the message describes.
     NeedsForce,
     /// A name is in use, or the branch, folder of branches or directory it would need is.
     NameTaken,
-    /// A worker or provider failed.
     Worker,
-    /// What it needs isn't there, such as GitHub's CLI, a login to it, a GitHub remote, or what's left of GitHub's
-    /// hourly limit, so asking again won't help until that changes.
+    /// What it needs isn't there, such as GitHub's CLI or what's left of its hourly limit, so asking again won't help.
     Unavailable,
     Internal,
     /// The hub, worker or provider adapter doesn't know the request, or can't read it, because it's older than
@@ -43,8 +38,7 @@ pub enum ErrorCode {
     Unknown,
 }
 
-/// An error and everything that caused it, on one line. [`ApiError`] only holds text, so this is what
-/// keeps the cause when a lower error crosses a process.
+/// On one line. [`ApiError`] only holds text, so this is what keeps the cause when a lower error crosses a process.
 pub fn error_chain(error: &dyn std::error::Error) -> String {
     let mut text = error.to_string();
     let mut source = error.source();
@@ -61,14 +55,11 @@ impl ApiError {
         Self { code, message: message.into(), hub: None }
     }
 
-    /// A hub's refusal of a hello that names no version it speaks, saying which hub it is.
     pub fn versions_differ(message: impl Into<String>, hub: HubRefusing) -> Self {
         Self { hub: Some(Box::new(hub)), ..Self::new(ErrorCode::VersionMismatch, message) }
     }
 
-    /// The refusal of a request from a newer peer, which `reader`, such as "this hub", of the build whose version is
-    /// `build`, doesn't know, or knows but can't read, such as one carrying a value it doesn't know. Its caller does
-    /// without either way.
+    /// For a request from a newer peer that `reader`, such as "this hub", doesn't know, or can't read.
     pub fn unsupported_request(reader: &str, build: &str, unreadable: Option<&serde_json::Error>) -> Self {
         let message = match unreadable {
             None => format!("{reader}, version {build}, doesn't know that request"),
@@ -86,14 +77,12 @@ impl std::fmt::Display for ApiError {
 
 impl std::error::Error for ApiError {}
 
-/// A title someone typed that the hub refuses, with a message they can read.
 impl From<TitleError> for ApiError {
     fn from(e: TitleError) -> Self {
         ApiError::new(ErrorCode::InvalidRequest, e.to_string())
     }
 }
 
-/// A tool server's name someone typed that the hub refuses, with a message they can read, as its URL and its header are.
 impl From<ToolServerNameError> for ApiError {
     fn from(e: ToolServerNameError) -> Self {
         ApiError::new(ErrorCode::InvalidRequest, e.to_string())

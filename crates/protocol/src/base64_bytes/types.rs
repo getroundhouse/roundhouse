@@ -1,5 +1,3 @@
-//! The macro that declares a type of bytes that travels as base64 text.
-
 /// Declares types of bytes that travel as base64 text, with a type each so that one can't be passed as another. Their
 /// debug output is only how many there are, since a frame's would otherwise be a screenful of numbers.
 macro_rules! base64_bytes {

@@ -1,6 +1,3 @@
-//! The parts of a tail: what one agent or subagent writes, and what one run does, which a worker hands a hub that
-//! connects to it.
-
 use std::collections::BTreeSet;
 
 use super::Covering;
@@ -8,13 +5,12 @@ use super::stream::{Compacting, InBackground, Retrying, Tail, TailMessage};
 use crate::model::{RunId, SubagentId};
 
 impl Tail {
-    /// What the agent itself is writing, or the subagent `subagent`. It holds no other's messages for the end of a
-    /// turn to leave, so it doesn't say which subagents are in the background.
+    /// `None` for the agent itself. It doesn't say which subagents are in the background, since it holds no other's
+    /// messages for a turn's end to leave.
     #[must_use]
     pub fn of(&self, subagent: Option<&SubagentId>) -> Tail {
         let messages = self.messages.iter().filter(|message| message.subagent.as_ref() == subagent);
-        // Only the agent compacts its conversation, says it's retrying, has a line said for it or has its replies read
-        // out, so a subagent's tail never says any of those.
+        // Only the agent compacts, retries, has a line said for it or has its replies read out.
         let agents = subagent.is_none();
         let compacting = self.compacting.clone().filter(|_| agents);
         let retrying = self.retrying.filter(|_| agents);
@@ -24,7 +20,7 @@ impl Tail {
         Tail { messages, in_background: Vec::new(), compacting, retrying, covering, speaking }
     }
 
-    /// Every run it holds something of, oldest first.
+    /// Oldest first.
     #[must_use]
     pub fn runs(&self) -> Vec<RunId> {
         let messages = self.messages.iter().map(|message| message.run);
@@ -37,8 +33,6 @@ impl Tail {
         runs.into_iter().collect()
     }
 
-    /// What `run` is writing, the subagents it runs in the background, its compaction, its retrying and the line said
-    /// for it, which a worker sends a hub that connects to it.
     #[must_use]
     pub fn of_run(&self, run: RunId) -> Tail {
         let of = |by: Option<RunId>| by == Some(run);
@@ -53,10 +47,9 @@ impl Tail {
         }
     }
 
-    /// Takes what `run` is writing from `written`, its worker's tail of it, in place of what this holds of it, as a hub
-    /// does from a worker it connects to again, since the deltas that wrote it went to the hub before, or to none.
-    /// Everything in `written` is taken as `run`'s. A compaction only asked for so far is the hub's own, so it stays
-    /// unless `written` says `run` is compacting.
+    /// Takes `written`, the worker's tail of `run`, in place of what this holds of it, as a hub does from a worker it
+    /// connects to again. A compaction only asked for is the hub's own, so it stays unless `written` says `run` is
+    /// compacting.
     pub fn replace_run(&mut self, run: RunId, written: Tail) {
         let of = |by: Option<RunId>| by == Some(run);
         self.messages.retain(|message| !of(message.run));

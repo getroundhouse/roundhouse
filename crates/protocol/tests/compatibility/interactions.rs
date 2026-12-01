@@ -1,6 +1,3 @@
-//! How the person is talking with a chat's agent, as its record says and each event was recorded under, which a hub
-//! keeps in the form it sends.
-
 use protocol::event::SessionEvent;
 use protocol::model::{ClientDevice, Interaction, InteractionMode, Session};
 
@@ -10,8 +7,7 @@ fn record(more: &str) -> String {
     format!("{RECORD}{more}}}")
 }
 
-/// Conversation mode keeps its form on the record, with its device. Typing, as nearly every chat is, is left out, and a
-/// mode this build doesn't know reads as one, rather than failing the whole record.
+/// A mode this build doesn't know reads as one, rather than failing the whole record.
 #[test]
 fn a_records_interaction_keeps_its_form_and_typing_is_left_out() {
     let form = r#"{"mode":"conversation","device":{"id":"d1","name":"Mac Studio"}}"#;
@@ -29,8 +25,6 @@ fn a_records_interaction_keeps_its_form_and_typing_is_left_out() {
     assert_eq!(newer.interaction, Interaction::Unknown);
 }
 
-/// Each event says the mode it was recorded under, and typing is left out, as every event from before says. A mode this
-/// build doesn't know reads as one.
 #[test]
 fn an_events_mode_keeps_its_form_and_typing_is_left_out() {
     let event = |more: &str| {
@@ -52,8 +46,7 @@ fn an_events_mode_keeps_its_form_and_typing_is_left_out() {
     assert_eq!(newer.interaction, InteractionMode::Unknown);
 }
 
-/// A launch says the mode only when the person is talking with the agent out loud, and a change says the mode the
-/// person talks in from then on, which a worker from before refuses as a control it doesn't know.
+/// A worker from before refuses a change of mode as a control it doesn't know.
 #[test]
 fn the_mode_a_run_is_told_keeps_its_form_and_typing_is_left_out_of_a_launch() {
     use protocol::capability::Control;

@@ -1,5 +1,3 @@
-//! What a client asks a hub to do.
-//!
 //! Each request that changes something is safe to send again after a lost reply: it either has the same effect however
 //! often it's applied, or carries an ID the client chose, which the hub records once. Each says which. Two act again
 //! once what they acted on has passed, as each says: [`agent::SessionCancel`] and [`workspaces::WorkspaceRerunSetup`].
@@ -13,9 +11,8 @@ use super::{
     tool_server_checks, tool_server_saves, tool_servers, tool_sign_ins, waits, workspaces,
 };
 
-/// Every request, each with a type of its own that names what it's answered with. One with no fields is a variant with
-/// none, rather than one holding its type, since serde would then refuse it with a field a newer client added, and its
-/// type only names what it's answered with.
+/// One with no fields is a variant with none, rather than one holding its type, since serde would then refuse it with a
+/// field a newer client added.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum ClientRequest {
@@ -26,13 +23,9 @@ pub enum ClientRequest {
     DeviceList,
     DeviceRevoke(super::devices::DeviceRevoke),
     Hello(Hello),
-    /// See [`admin::HubStatus`].
     HubStatus,
-    /// See [`admin::HubShutdown`].
     HubShutdown,
-    /// See [`admin::HubShutdownIfIdle`].
     HubShutdownIfIdle,
-    /// See [`admin::HubRestart`].
     HubRestart,
     HubUpdateTo(admin::HubUpdateTo),
     HubConfigure(admin::HubConfigure),
@@ -40,11 +33,8 @@ pub enum ClientRequest {
     RepoAdd(records::RepoAdd),
     RepoAddLinked(records::RepoAddLinked),
     GithubRepositoryList(github_repositories::GithubRepositoryList),
-    /// See [`records::RepoList`].
     RepoList,
-    /// See [`admin::AgentList`].
     AgentList,
-    /// See [`admin::ModelsFor`].
     ModelsFor(admin::ModelsFor),
 
     WorkspaceCreate(workspaces::WorkspaceCreate),
@@ -77,7 +67,6 @@ pub enum ClientRequest {
     ProposalAnotherRound(proposals::ProposalAnotherRound),
     ProposalRevisionsRead(proposals::ProposalRevisionsRead),
     SessionReadPlaces(log::SessionReadPlaces),
-    /// See [`subscriptions::Subscribe`].
     Subscribe(subscriptions::Subscribe),
     SessionPrompt(agent::SessionPrompt),
     AttachmentAdd(attachments::AttachmentAdd),
@@ -152,8 +141,7 @@ pub enum ClientRequest {
     TerminalTyped(terminals::TerminalTyped),
     TerminalFit(terminals::TerminalFit),
     TerminalClose(terminals::TerminalClose),
-    /// Any request this build doesn't know, from a client newer than it. A hub answers with
-    /// [`super::ErrorCode::Unsupported`] and carries on.
+    /// From a newer client. A hub answers with [`super::ErrorCode::Unsupported`] and carries on.
     #[serde(other)]
     Unknown,
 }

@@ -1,8 +1,5 @@
-//! What goes between a client, its hub and a workspace's worker for a terminal: what it shows, as rows, how big it is,
-//! and what's pressed in it.
-//!
-//! The shell runs in its worker, which keeps the only copy of what the terminal shows. A client that watches is sent
-//! pictures of its rows, and asks the worker for the rest, such as rows of its history and the text of a selection.
+//! The worker keeps the only copy of what a terminal shows. A client is sent pictures of its rows, and asks the worker
+//! for the rest, such as its history and the text of a selection.
 
 #[cfg(test)]
 mod tests;

@@ -1,5 +1,4 @@
-//! What a hub asks a worker about the terminals it runs: a shell each, in a PTY, in the worktree, whose output the
-//! worker keeps what the terminal shows from. A worker from before one of these refuses it as unsupported.
+//! A worker from before one of these requests refuses it as unsupported.
 
 use serde::{Deserialize, Serialize};
 
@@ -10,19 +9,15 @@ use crate::terminal::{
     TerminalRowsReply, TerminalSize, TerminalTextReply, Typed,
 };
 
-/// Starts a shell in `cwd`, in a terminal of `size`. Starting one that runs already changes nothing, so a hub can send
-/// it again. What it shows comes as [`WorkerFrame::TerminalPicture`](super::WorkerFrame::TerminalPicture)s while the
-/// hub watches it, and its shell's end as a [`WorkerFrame::Terminal`](super::WorkerFrame::Terminal).
+/// Starting one that runs already changes nothing, so a hub can send it again.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalStart {
     pub terminal: TerminalId,
     pub size: TerminalSize,
-    /// Where the shell starts, which is the worktree, in full, as an agent's `cwd` is.
     pub cwd: String,
-    /// Set in the shell's environment, along with the worker's own, as for an agent.
     pub env: Vec<(String, String)>,
-    /// When the hub opened it, by the hub's clock, which the worker gives back in [`RunningTerminal`], so a hub that
-    /// takes over the worker orders its terminals by the same clock as the ones it opens itself.
+    /// By the hub's clock. The worker gives it back in [`RunningTerminal`], so a hub that takes over the worker orders
+    /// its terminals by the same clock as the ones it opens itself.
     pub opened_at_ms: i64,
 }
 
@@ -34,9 +29,8 @@ impl Request for TerminalStart {
     }
 }
 
-/// What's pressed in the terminal, turned into what the program reads by the modes it has set. A worker takes what's
-/// pressed in the order it was sent, after the sizes sent before it, unlike other requests, so a hub needn't wait for
-/// each reply.
+/// A worker takes what's pressed in the order it was sent, after the sizes sent before it, unlike other requests, so a
+/// hub needn't wait for each reply.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalTyped {
     pub terminal: TerminalId,
@@ -51,9 +45,8 @@ impl Request for TerminalTyped {
     }
 }
 
-/// Gives the terminal a new size, keeping the cells in `keep`, which are in `numbering`, as
-/// [`TerminalFitReply`](crate::terminal::TerminalFitReply) says. A worker takes it in the order it was sent, with
-/// what's pressed and the sizes before it. Sent again, it sets the same again, and starts no new numbering.
+/// Keeps the cells in `keep`, as [`TerminalFitReply`](crate::terminal::TerminalFitReply) says. Taken in the order
+/// sent, with what's pressed. Sent again, it starts no new numbering.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalFit {
     pub terminal: TerminalId,
@@ -78,11 +71,9 @@ impl Reply for TerminalFitReply {
     }
 }
 
-/// Rows of the terminal's history, by their numbers in `numbering`, for a client scrolled back past the rows it holds:
 /// `count` from `from` on, or as many as come to [`MOST_ROWS`](crate::terminal::MOST_ROWS) or about a frame's worth,
-/// whichever is fewer. History is the rows above the screen, which a program can't write to, so asking again gets the
-/// same, for as long as the terminal keeps them. None while a full-screen program is up, whose screen has none, or
-/// once the terminal's rows are in another numbering.
+/// whichever is fewer. A program can't write to history, so asking again gets the same. None while a full-screen
+/// program is up, or once the terminal's rows are in another numbering.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalRows {
     pub terminal: TerminalId,
@@ -106,8 +97,6 @@ impl Reply for TerminalRowsReply {
     }
 }
 
-/// The ends of the word or the line at a cell, as Ghostty finds them for a double or a triple click, in the numbering
-/// the terminal's rows are in now.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalBounds {
     pub terminal: TerminalId,
@@ -131,8 +120,6 @@ impl Reply for TerminalBoundsReply {
     }
 }
 
-/// The text of the cells in `range`, a page at a time, as
-/// [`TerminalTextReply`](crate::terminal::TerminalTextReply) says.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalText {
     pub terminal: TerminalId,
@@ -157,9 +144,8 @@ impl Reply for TerminalTextReply {
     }
 }
 
-/// Whether the hub watches the terminal, as it does while any client does. While it does, the worker sends it
-/// pictures of what the terminal shows, a whole one first, at most about 60 a second, and one frame at a time. Only
-/// the hub that asked is sent them, so one that connects after watches again.
+/// While the hub watches, the worker sends it pictures, a whole one first, at most about 60 a second, and one frame at
+/// a time. Only the hub that asked is sent them, so one that connects after watches again.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalWatch {
     pub terminal: TerminalId,
@@ -174,8 +160,7 @@ impl Request for TerminalWatch {
     }
 }
 
-/// Ends the terminal's shell, and the job it runs in front. Ending one that's gone changes nothing, so a hub can send
-/// it again.
+/// Ends the shell and the job it runs in front. Ending one that's gone changes nothing.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalStop {
     pub terminal: TerminalId,
@@ -189,8 +174,7 @@ impl Request for TerminalStop {
     }
 }
 
-/// Every terminal the worker runs, for a hub that connects to a worker another hub started, so it has their records
-/// again.
+/// For a hub that connects to a worker another hub started, so it has their records again.
 #[derive(Clone, Copy, Debug)]
 pub struct RunningTerminals;
 
@@ -214,10 +198,8 @@ impl Reply for RunningTerminalsReply {
     }
 }
 
-/// A terminal a worker runs, as [`RunningTerminalsReply`] lists it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct RunningTerminal {
     pub terminal: TerminalId,
-    /// As its [`TerminalStart`] gave it, so its record keeps its place among the workspace's terminals.
     pub opened_at_ms: i64,
 }

@@ -1,5 +1,3 @@
-//! How a hub and a provider's adapter find a version they share, and what the adapter says it can do.
-
 use serde::{Deserialize, Serialize};
 
 use super::{ProviderRequest, ProviderResponse, Reply, Request};
@@ -25,31 +23,25 @@ impl Request for Hello {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct HelloReply {
-    /// The version chosen, which is the newest both sides speak.
     pub protocol_version: u32,
     pub adapter: String,
     pub build: String,
     pub capabilities: Capabilities,
-    /// What the compute this provider's workers run on looks like to the hub, separate from the operations the
-    /// provider itself supports in `capabilities`. Omitted when workers run on separate ephemeral compute, which is
-    /// the safe default for an adapter that doesn't say.
+    /// Omitted for separate ephemeral compute, the safe default for an adapter that doesn't say.
     #[serde(default, skip_serializing_if = "WorkerEnvironment::is_default")]
     pub environment: WorkerEnvironment,
 }
 
-/// What the compute a provider's workers run on looks like to the hub.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WorkerEnvironment {
-    /// Whether workers can reach checkouts on the hub's own filesystem.
     #[serde(default)]
     pub filesystem: WorkerFilesystem,
-    /// Whether a repository's clone on the worker's machine survives archiving a workspace (`destroy` then `create`).
     #[serde(default)]
     pub clones: ClonePersistence,
 }
 
 impl WorkerEnvironment {
-    /// The local provider's environment: workers run on the hub's machine and share its clones directory.
+    /// The local provider's.
     pub const HUB_MACHINE: Self = Self { filesystem: WorkerFilesystem::Hub, clones: ClonePersistence::Persistent };
 
     #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde's skip_serializing_if passes &T")]
@@ -58,7 +50,6 @@ impl WorkerEnvironment {
     }
 }
 
-/// Whether a provider's workers share the hub's own filesystem.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkerFilesystem {
@@ -71,14 +62,13 @@ pub enum WorkerFilesystem {
     Unknown,
 }
 
-/// Whether a repository's clone on a provider's worker machine survives archiving a workspace (`destroy` then `create`).
+/// Whether a repository's clone survives archiving a workspace, which is `destroy` then `create`.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ClonePersistence {
     /// Destroying an instance may lose the clone (ephemeral VMs/sandboxes, or a pool of machines).
     #[default]
     Ephemeral,
-    /// A repository's clone survives archiving a workspace and is reused when restoring it.
     Persistent,
     #[serde(other)]
     Unknown,
@@ -91,10 +81,8 @@ impl Reply for HelloReply {
     }
 }
 
-/// What a provider can do, declared at hello.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Capabilities {
-    /// Of the workers its instances run.
     #[serde(default)]
     pub targets: Vec<WorkerTarget>,
     /// Whatever an older adapter leaves out, it can't do.
@@ -111,7 +99,6 @@ impl Capabilities {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Feature {
-    /// A stopped instance keeps its files.
     FilesystemSurvivesStop,
     /// It takes the `size` a `Create` asks for.
     Sizes,

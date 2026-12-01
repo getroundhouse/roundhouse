@@ -1,9 +1,7 @@
-//! The capabilities each event needs its run to claim.
-
 use crate::capability::{Capability, approvals, background, context, output, turns};
 use crate::event::{CompactedBy, CompactionOutcome, ContentBlock, EventBody, TaskKind};
 
-/// The capabilities an event needs its run to claim. Most need none, since every agent says them.
+/// Most events need none, since every agent says them.
 pub fn needs(body: &EventBody) -> Vec<Capability> {
     match body {
         EventBody::AgentTasks { tasks, .. } => tasks.iter().map(|task| task_needs(task.kind)).collect(),

@@ -1,7 +1,3 @@
-//! A workspace's pull request as observations, spelled out, since a client and its hub can each be a different build:
-//! how it stands, at the hub's level, its checks, history and stack, and whether GitHub showed its repository, at the
-//! workspace's.
-
 use protocol::client::HubNotice;
 use protocol::model::{
     Checks, Local, Observation, ObservationKey, Observed, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary,
@@ -70,7 +66,6 @@ fn a_workspace_s_pull_request_s_detail_keeps_its_form() {
     );
 }
 
-/// A pull request found keeps its form: its summary, and how the worktree stands against it.
 #[test]
 fn a_workspace_s_pull_request_found_keeps_its_form() {
     let (said, summary) = pull_request_said();
@@ -93,7 +88,6 @@ fn a_workspace_s_pull_request_found_keeps_its_form() {
     );
 }
 
-/// A pull request's summary, as an observation says it, and its fields as the wire spells them.
 pub(crate) fn pull_request_said() -> (PullRequestSaid, &'static str) {
     let pull_request = protocol::fixtures::pull_request(7);
     let said = PullRequestSaid {

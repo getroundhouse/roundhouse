@@ -1,23 +1,21 @@
-//! What's pressed in a terminal, as a client hears it, for the worker to turn into what the program reads by the modes
-//! it has set, such as the cursor keys' application mode, which only the worker's copy of the terminal knows.
+//! What's pressed, for the worker to turn into what the program reads, since only its copy of the terminal knows the
+//! modes the program set, such as the cursor keys' application mode.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// One thing pressed. What's typed is kept out of `Debug`, since it may be a password.
+/// Kept out of `Debug`, since it may be a password.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Typed {
     Key(KeyPress),
-    /// Text pasted, which the program reads between the marks that say it's pasted if it asked for them.
     Paste {
         text: String,
     },
-    /// A turn of the wheel by `lines`, up for fewer than none, which the program reads as arrow keys on a full-screen
-    /// program's screen that asked for them, and otherwise as nothing, since the client scrolls the history itself.
+    /// `lines` is negative for up. A full-screen program that asked for them reads arrow keys, and otherwise nothing is
+    /// sent, since the client scrolls the history itself.
     Wheel {
         lines: i32,
     },
-    /// Text as it is, such as what an input method finished composing.
     Text {
         text: String,
     },
@@ -39,7 +37,6 @@ impl std::fmt::Debug for Typed {
     }
 }
 
-/// One press of a key.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct KeyPress {
     pub key: Key,
@@ -128,7 +125,6 @@ impl<'de> Deserialize<'de> for Key {
     }
 }
 
-/// The modifiers held, each left out of what's written while it isn't.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[expect(clippy::struct_excessive_bools, reason = "each is a key of its own, held or not")]
 pub struct Mods {

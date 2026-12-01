@@ -1,9 +1,5 @@
-//! A pull request with something in every field of every facet, as every peer writes it, which what carries one
-//! spells out.
-
 use protocol::model::{ChecksRollup, LeftQueue, PullRequest, PullRequestNumber, QueueState, ReferenceLabel, Review};
 
-/// Pull request #7 of example/project with something in every field of every facet, so each is written out.
 pub(super) fn every_facet() -> PullRequest {
     let mut pull_request = protocol::fixtures::pull_request(7);
     let summary = &mut pull_request.summary.said;
@@ -18,7 +14,7 @@ pub(super) fn every_facet() -> PullRequest {
     pull_request
 }
 
-/// [`every_facet`], as every peer writes it, and the cache and the store keep it.
+/// As every peer writes it, and the cache and the store keep it.
 pub(super) const EVERY_FACET: &str = concat!(
     r#"{"repository":"example/project","number":7,"summary":{"said":{"about":{"#,
     r#""url":"https://github.com/example/project/pull/7","title":"Change 7","author":"ada","opened_at_ms":1,"#,

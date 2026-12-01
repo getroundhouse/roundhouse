@@ -1,4 +1,3 @@
-//! Pairing a device and reaching a hub over the network.
 use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::model::DeviceId;
 use crate::pairing::{Device, DeviceToken, Pairing, PairingCode};

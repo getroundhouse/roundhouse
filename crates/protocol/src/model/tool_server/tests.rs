@@ -64,7 +64,6 @@ fn two_names_are_the_same_for_agents_when_only_case_or_what_they_cant_take_diffe
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// Letters, digits, `-` and `_`, with none of the last two at an end, and no two `_` together.
     #[test]
     fn what_agents_call_a_server_is_one_every_cli_takes_and_agents_call_that_the_same(
         name in prop_oneof![any::<String>(), "[a-zA-Z0-9 _.()é-]{0,80}", "[ _-]{0,4}[a-z]{28,34}[ _-]{0,4}[a-z]?"],
@@ -79,7 +78,6 @@ proptest! {
         prop_assert_eq!(for_agents(&made), made);
     }
 
-    /// Whatever's before the `@`, and however the rest of the address is wrong.
     #[test]
     fn a_url_that_holds_a_credential_is_refused_however_its_spelled(
         scheme in "(https?|HTTPS|Http)",
@@ -261,7 +259,6 @@ fn a_keys_header_is_any_but_one_the_connection_to_the_server_sets() {
     assert_eq!(ToolServerHeader::typed(&"x".repeat(129)), Err(E::TooLong { most: 128 }));
 }
 
-/// As one from a hub whose rule differs, which failing to read would leave a client with none of the hub's records.
 #[test]
 fn a_record_whose_name_url_and_header_this_build_would_refuse_still_reads() {
     let name = "x".repeat(65);
@@ -301,8 +298,6 @@ fn scopes_are_each_once_and_none_that_isnt_one() {
     assert_eq!(serde_json::from_str::<ToolScopes>("\"read \\\" write\"").unwrap(), read);
 }
 
-/// However a set is made, it has no more than are kept, each no longer than is kept: a server can name any number, of
-/// any length, in its metadata or a 401.
 #[test]
 fn every_set_of_scopes_keeps_as_many_as_it_can_and_no_more() {
     let of = |numbers: std::ops::Range<usize>| numbers.map(|n| format!("scope:{n}")).collect::<Vec<_>>();
@@ -323,7 +318,6 @@ fn every_set_of_scopes_keeps_as_many_as_it_can_and_no_more() {
     );
 }
 
-/// Where a server's own text is all read, or none of it is.
 #[test]
 fn what_another_machine_said_is_read_whole_where_its_all_scopes_and_few_enough_of_them() {
     let of = |count: usize| (0..count).map(|n| format!("scope:{n}")).collect::<Vec<_>>().join(" ");

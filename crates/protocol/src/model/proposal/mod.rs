@@ -1,6 +1,4 @@
-//! A proposal: a decision too large for a question, which an agent writes with Roundhouse's tools as a structure, and
-//! the person reads and answers in a tab of its own. The hub keeps it, so every client shows the same one, as
-//! `docs/principles/state.md` says.
+//! A decision too large for a question, which an agent writes with Roundhouse's tools and the person answers in a tab.
 
 #[cfg(test)]
 mod tests;

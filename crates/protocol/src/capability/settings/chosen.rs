@@ -1,5 +1,3 @@
-//! What a chat runs with, and whether given claims take it.
-
 use serde::{Deserialize, Serialize};
 
 use super::{Budget, BudgetUnit, Capability, Effort, LiveChanges, PersonaName, Speed, StyleName, Takes};
@@ -8,8 +6,8 @@ use crate::capability::approvals::ApprovalMode;
 use crate::capability::output::ThinkingForm;
 use crate::model::ModelName;
 
-/// What a chat runs with. A launch names the model, and every other setting the kind claims, so none is left to the
-/// agent's own configuration, and leaves out only what the kind doesn't claim. A change names only what it changes.
+/// A launch names the model, and every other setting the kind claims, so none is left to the agent's own
+/// configuration. A change names only what it changes.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct Settings {
@@ -26,7 +24,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// The capabilities a launch with them needs. A model needs none, since every chat names one.
+    /// A model needs none, since every chat names one.
     pub fn needs(&self) -> Vec<crate::capability::Capability> {
         let Settings { model: _, mode, effort, speed, thinking, persona, style, verbosity, advisor, budget } = self;
         [
@@ -45,10 +43,8 @@ impl Settings {
         .collect()
     }
 
-    /// Whether an agent of a kind that claims `claims` can be launched with them: every capability they need, a mode,
-    /// a form of thinking and a budget's unit the kind offers, and no effort, speed or verbosity this build doesn't
-    /// know, which the adapter couldn't tell its agent. Which efforts and speeds a model offers is the model's, which
-    /// the hub checks against the chat's model.
+    /// Nothing this build doesn't know is allowed, since the adapter couldn't tell its agent. Which efforts and speeds
+    /// a model offers the hub checks against the chat's model.
     pub fn allowed(&self, claims: &Capabilities) -> bool {
         let Settings { model: _, mode, effort, speed, thinking, persona: _, style: _, verbosity, advisor: _, budget } =
             self;
@@ -67,8 +63,7 @@ impl Settings {
             && *verbosity != Some(Verbosity::Unknown)
     }
 
-    /// Whether a running agent whose run claims `claims` can be changed to them: as [`Settings::allowed`] says, and
-    /// only in settings it takes a change of.
+    /// As [`Settings::allowed`] says, and only in settings the run takes a change of.
     pub fn allowed_live(&self, claims: &Capabilities) -> bool {
         let Some(live) = &claims.settings.live_changes else { return false };
         let LiveChanges {

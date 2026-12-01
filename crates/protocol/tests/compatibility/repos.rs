@@ -1,6 +1,3 @@
-//! Where each repository is, spelled out: its record, as the feed and a list carry it, with its link, and the request
-//! that reads a checkout's address and its reply, since a worker can outlive the hub that started it.
-
 use protocol::client::HubNotice;
 use protocol::frame;
 use protocol::model::{AddressForm, GithubRepositoryName, Linking, Repo, RepoLink, RepoOrigin, RepoUrl, Rev};
@@ -52,7 +49,6 @@ fn a_repository_from_a_hub_from_before_links_has_no_known_link() {
     assert_eq!(notice, linked(RepoOrigin::Checkout { path: "/repo".into() }, Linking::Unknown));
 }
 
-/// Its link, of each kind, and one on github.com that isn't linked, each as the feed carries it beside `origin`.
 #[test]
 fn a_repositorys_link_keeps_its_form_of_each_kind() {
     let origin = || RepoOrigin::Linked { path: "/repo".into(), url: roundhouse() };
@@ -76,7 +72,6 @@ fn a_repositorys_link_keeps_its_form_of_each_kind() {
     keeps_its_form(&linked(origin(), not_linked), &form(r#"{"state":"not_linked","repository":"ada/roundhouse"}"#));
 }
 
-/// From a newer hub, which may link to a host, or be linked in a way, this build has no word for.
 #[test]
 fn a_link_to_a_host_this_build_does_not_know_still_reads() {
     let newer = br#"{"notice":"repo","id":"r","name":"repo","origin":{"kind":"checkout","path":"/repo"},"link":{"state":"linked","link":{"host":"gitlab","id":7}},"created_at_ms":1,"rev":2}"#;
@@ -89,7 +84,6 @@ fn a_link_to_a_host_this_build_does_not_know_still_reads() {
     assert_eq!(state.link, Linking::Unknown);
 }
 
-/// From a newer hub, which may have somewhere this build has no word for.
 #[test]
 fn a_repository_somewhere_this_build_does_not_know_still_reads() {
     let newer = br#"{"notice":"repo","id":"r","name":"repo","origin":{"kind":"mirrored","from":"x"},"created_at_ms":1,"rev":2}"#;
@@ -128,8 +122,7 @@ fn a_reply_that_says_where_pushes_go_reads_as_its_address() {
     }
 }
 
-/// A hub keeps no address with a credential, so one in a worker's reply fails that call, as any reply the hub can't
-/// read does, without saying the credential.
+/// A hub keeps no address with a credential, so one in a worker's reply fails that call without saying it.
 #[test]
 fn a_reply_whose_address_holds_a_credential_is_refused_by_its_call() {
     let line = br#"{"frame":"reply","id":7,"response":{"result":"repo_url","url":"https://ada:ghp_made_up@github.com/ada/roundhouse.git"}}"#;

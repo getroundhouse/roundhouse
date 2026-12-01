@@ -2,9 +2,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{ReferenceAsk, SessionId, TerminalId, WorkspaceId};
 
-/// What a subscription follows: one of the levels `docs/principles/serving.md` names, and which thing at it. The levels
-/// are fixed, and a client can't narrow one by a condition. Each notice on the feed is sent at one level, as
-/// [`HubNotice::level`](crate::client::HubNotice::level) says, to the subscriptions that follow it.
+/// What a subscription follows: one of the levels `docs/principles/serving.md` names, and which thing at it. A client
+/// can't narrow one by a condition.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(tag = "level", rename_all = "snake_case")]
 pub enum Level {
@@ -18,7 +17,6 @@ pub enum Level {
     Terminal { id: TerminalId },
     /// An issue or a pull request, as a chip draws it.
     Reference { reference: ReferenceAsk },
-    /// From a newer peer.
     #[serde(other)]
     Unknown,
 }

@@ -1,6 +1,3 @@
-//! The tool servers the hub has of its own, which are MCP servers over HTTP: what each is called, where it is, and how
-//! it knows the person.
-
 #[cfg(test)]
 mod tests;
 

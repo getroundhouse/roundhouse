@@ -1,5 +1,3 @@
-//! Bytes to base64 text and back.
-
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 

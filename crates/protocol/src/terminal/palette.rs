@@ -1,7 +1,5 @@
-//! The colours of the palette that a picture leaves out, since the program didn't change them.
-
-/// The red, green and blue of each of the 256 colours a program hasn't changed, as the worker's terminal has them:
-/// Ghostty's own 16, then a cube of six levels of each, then 24 greys.
+/// The colours a picture leaves out, since the program didn't change them: Ghostty's own 16, then a cube of six levels
+/// of each, then 24 greys.
 pub const DEFAULT_PALETTE: [[u8; 3]; 256] = default_palette();
 
 const FIRST_16: [[u8; 3]; 16] = [

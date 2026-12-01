@@ -1,23 +1,12 @@
-//! The hub's tool servers as a hub sets them on a worker, which passes its agents' calls on to them.
-
 use serde::{Deserialize, Serialize};
 
 use super::{Request, WorkerRequest};
 use crate::capability::setup::ServerName;
 use crate::model::{ToolServerHeader, ToolServerId, ToolServerName, ToolServerUrl};
 
-/// Sets the tool servers the worker's agents reach through it, all of them each time, so sending it twice is the same
-/// as once. An agent started after the answer is given every server in it, and a call to one that's no longer in it is
-/// told Roundhouse doesn't have it now, since the hub leaves out one it can't send whole, such as one whose key it can't
-/// read, as well as one the person removed. A call to one that's in it goes where the set has it, at once. A call
-/// already under way goes on as it began, but a stream of the server's events, which stays open for as long as an agent
-/// is connected, ends once the server is another, by its URL's [`place`](crate::model::ToolServerUrl::place), or isn't
-/// in the set.
-///
-/// The worker keeps them in memory and in no file, so each hub that connects sets them again. It applies a set on its
-/// connection's own loop, before it reads the next frame, as it does a
-/// [`GitCredentialSet`](super::GitCredentialSet), so sets apply in the order the hub sent them. It has nothing to
-/// refuse one for, since a server whose URL or header can't be used fails only the calls made to it.
+/// All of them each time, so sending it twice is the same as once. A call under way goes on as it began, but a stream
+/// of the server's events ends once its URL's [`place`](crate::model::ToolServerUrl::place) changes or it leaves the
+/// set. The worker keeps them in memory only, so each hub that connects sets them again.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ToolServersSet {
     pub servers: Vec<ProxiedServer>,
@@ -31,36 +20,31 @@ impl Request for ToolServersSet {
     }
 }
 
-/// A tool server of the hub's, an MCP server over HTTP, as a worker passes calls on to it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ProxiedServer {
-    /// Names its path on the worker, so an agent that's running reaches it whatever else of it changes, such as its
-    /// header.
+    /// Names its path on the worker, so a running agent reaches it whatever else of it changes.
     pub id: ToolServerId,
     /// What agents are given it as, which the hub makes with [`ToolServerName::for_agents`].
     pub name: ServerName,
-    /// What the person calls it, such as `Linear (Northwind)`, for what an agent is told when a call fails.
+    /// For what an agent is told when a call fails.
     pub label: ToolServerName,
     pub url: ToolServerUrl,
     /// What each request to it carries. `None` for a server that needs no key, and for one that needs signing in to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub header: Option<ServerHeader>,
-    /// How its sign-in stands. `None` for a server that isn't signed in to. A worker that doesn't know of it sends what
-    /// the header says, and passes on as a refusal what the server makes of that.
+    /// `None` for a server that isn't signed in to. A worker that doesn't know of it sends what the header says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<ServerSignIn>,
 }
 
-/// How a server's sign-in stands, for the worker that passes calls on to it.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum ServerSignIn {
-    /// The server's header carries its access token `token`. A worker whose server refuses it asks for another, as
-    /// [`RenewToolServer`](super::RenewToolServer) says.
+    /// A worker whose server refuses `token` asks for another, as [`RenewToolServer`](super::RenewToolServer) says.
     Works { token: TokenNumber },
     /// The person has to sign in, so the worker answers each call itself, and says so.
     NeedsSignIn,
-    /// What a newer hub says. Calls go with the header, if there's one, and no other is asked for.
+    /// Calls go with the header, if there's one, and no other is asked for.
     #[serde(other)]
     Unknown,
 }
@@ -80,7 +64,6 @@ impl TokenNumber {
     }
 }
 
-/// A header by which a server knows the person, such as `Authorization`, and all of its value.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ServerHeader {
     pub name: ToolServerHeader,
@@ -88,7 +71,6 @@ pub struct ServerHeader {
 }
 
 impl ServerHeader {
-    /// The header a server that's signed in to knows the person by, with `access_token`.
     pub fn bearer(access_token: &str) -> Self {
         let value = ServerHeaderValue::new(format!("Bearer {access_token}"));
         Self { name: ToolServerHeader::authorization(), value }
@@ -96,8 +78,7 @@ impl ServerHeader {
 }
 
 crate::tokens!(
-    /// The value of a tool server's header, as it's sent, such as `Bearer` and a key. The worker sends it only to the
-    /// server's own origin, and no agent is given it.
+    /// The worker sends it only to the server's own origin, and no agent is given it.
     ServerHeaderValue,
 );
 

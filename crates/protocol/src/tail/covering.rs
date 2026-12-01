@@ -1,6 +1,3 @@
-//! When the tail says what the agent is doing, said for it while it can't answer, and when it stops: only when its
-//! adapter closes the wait, or the agent exits.
-
 use super::tests::turn_ended;
 use super::*;
 use crate::capability::output::{CoverLine, CoverWait};
@@ -11,7 +8,6 @@ fn line(wait: u32, number: u32) -> CoverLine {
     CoverLine { wait: CoverWait(wait), number, text: format!("Hold on, line {number} of wait {wait}.") }
 }
 
-/// A tail whose agent, of run 1, has the first line of its first wait said for it.
 fn covered_in_run_1() -> Tail {
     let mut tail = Tail::default();
     tail.covering(RunId::new(1), line(1, 1));
@@ -26,7 +22,6 @@ fn exited() -> EventBody {
     EventBody::AgentExited { code: None, signal: None, reason: ExitReason::Requested, stderr_tail: vec![] }
 }
 
-/// The agent answering, in words of its own.
 fn answers() -> EventBody {
     let blocks = vec![ContentBlock::Text { text: "Found it.".into(), images: Vec::new() }];
     EventBody::Assistant { message_id: Some("m1".into()), subagent: None, model: None, blocks, first_index: None }
@@ -46,8 +41,6 @@ fn the_tail_says_the_newest_line_with_its_run_and_holds_something_while_it_does(
     assert_eq!(said(&tail), Some((Some(RunId::new(1)), line(2, 1))), "the next wait's takes its place");
 }
 
-/// Only the adapter knows whether the agent has answered what the line covers, so neither its words nor its turn's
-/// end does: it closes the line's wait, and an older wait closing leaves the newer one's line.
 #[test]
 fn only_its_wait_closing_or_its_agent_exiting_ends_the_line() {
     let mut tail = covered_in_run_1();

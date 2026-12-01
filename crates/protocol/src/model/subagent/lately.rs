@@ -1,30 +1,20 @@
-//! What a subagent has done lately, from its events, which its call shows while it works: its newest calls, each as it
-//! was made, with the text it wrote just before it and what came back, then what it's written since. Every change to a
-//! subagent's record goes to every client, so only a few calls are kept, and each text is cut short. A call is kept
-//! whole, so its line says what it did, such as how many lines a write wrote. A write holds the whole file, so that's
-//! what can still make a record large. The hub keeps a subagent's record by this, and a fake hub makes one by it.
-
 use super::record::{Lately, LatelyCall, LatelyResult, Said};
 use crate::capability::calls::CallOutput;
 use crate::capability::calls::output::{CommandOutput, FileOutcome, Found, FoundLine, Lines, McpContent, Paths};
 use crate::event::ContentBlock;
 use crate::short_text::start_of;
 
-/// How many of its newest calls are kept, which is as many as its call shows.
+/// As many as its call shows.
 pub(super) const CALLS_KEPT: usize = 3;
-/// How much of what it writes between calls is kept, in characters: a long paragraph, more than its call shows of it.
+/// In characters: a long paragraph, more than its call shows of it.
 pub(super) const TEXT_KEPT: usize = 1_000;
-/// How much of what came back for a call is kept, in characters: all of a short one, such as most commands' and small
-/// reads', which its call's line then counts, and the start of a long one, which says what went wrong if it failed. A
-/// whole file read can be hundreds of kilobytes, and would go to every client with each of the subagent's next few
-/// changes.
+/// In characters: all of most commands' and small reads', and the start of a long one. A whole file read can be
+/// hundreds of kilobytes, and would go to every client with each of the subagent's next few changes.
 pub(super) const RESULT_KEPT: usize = 2_000;
 
 impl Lately {
-    /// Adds what one of its messages did, block by block, and says whether that changed anything. `wrote` says the
-    /// message is the subagent's own, so its text is what it wrote. Text in a `user` line was written to it, such as
-    /// the prompt the CLI sends a subagent run in the foreground, which its call already shows, so only what came back
-    /// is taken from one.
+    /// Says whether that changed anything. Text in a `user` line was written to the subagent, such as the prompt the
+    /// CLI sends one run in the foreground, so only what came back is taken from one.
     pub fn add(&mut self, blocks: &[ContentBlock], wrote: bool) -> bool {
         let mut changed = false;
         for block in blocks {
@@ -60,9 +50,7 @@ impl Lately {
     }
 }
 
-/// What came back, as a record keeps it, and whether any of it was cut: each text it holds, in the order they come,
-/// kept as far as [`RESULT_KEPT`] characters go between them, and what it changed in a file left off, since that can
-/// be as long as the file. Everything else is as it came.
+/// Each text kept as far as [`RESULT_KEPT`] characters go between them, and whether any was cut.
 pub(super) fn kept(output: &CallOutput) -> (CallOutput, bool) {
     let mut left = Left { characters: RESULT_KEPT, cut: false };
     let kept = match output {
@@ -110,14 +98,12 @@ pub(super) fn kept(output: &CallOutput) -> (CallOutput, bool) {
     (kept, left.cut)
 }
 
-/// How many characters of what came back are still to be kept, and whether any have been cut.
 struct Left {
     characters: usize,
     cut: bool,
 }
 
 impl Left {
-    /// As much of `text` as is left to keep.
     fn text(&mut self, text: &str) -> String {
         let (kept, cut) = start_of(text, self.characters);
         self.characters -= kept.chars().count();
@@ -125,12 +111,10 @@ impl Left {
         kept.to_owned()
     }
 
-    /// Each of `texts` as far as what's left goes, and none once nothing is.
     fn texts(&mut self, texts: &[String]) -> Vec<String> {
         texts.iter().map_while(|text| self.any_left(text).then(|| self.text(text))).collect()
     }
 
-    /// A line a search found, if anything's left to keep of it.
     fn found(&mut self, line: &FoundLine) -> Option<FoundLine> {
         self.any_left(&line.text).then(|| FoundLine { text: self.text(&line.text), ..line.clone() })
     }
@@ -139,7 +123,6 @@ impl Left {
         Paths { paths: self.texts(&paths.paths), truncated: paths.truncated }
     }
 
-    /// Whether anything's left to keep of `text`, saying it was cut where nothing is.
     fn any_left(&mut self, text: &str) -> bool {
         if self.characters == 0 && !text.is_empty() {
             self.cut = true;
@@ -149,7 +132,6 @@ impl Left {
     }
 }
 
-/// Adds `text`, which it wrote, to what it's written `since` its newest call, and says whether that changed it.
 fn wrote_text(since: &mut Option<Said>, text: &str) -> bool {
     // Once what it's written since is cut short, more of it changes nothing, so it sends no notice.
     if text.trim().is_empty() || since.as_ref().is_some_and(|since| since.cut) {

@@ -1,6 +1,3 @@
-//! A workspace's status, which a hub keeps in its database in the form it sends, and its branches and its worker's
-//! build, which a hub sends as observations.
-
 use protocol::client::HubNotice;
 use protocol::frame;
 use protocol::model::{
@@ -10,8 +7,7 @@ use protocol::model::{
 
 use crate::keeps_its_form;
 
-/// A hub stores a workspace's status as the text it sends, so a workspace being archived or restored, which a hub that
-/// stopped part way leaves stored, has to read the same way to the next.
+/// A hub that stopped part way leaves a workspace being archived or restored stored, so the next has to read it alike.
 #[test]
 fn a_workspace_on_its_way_out_or_back_keeps_its_form() {
     let workspace = |status: &str| {
@@ -31,8 +27,6 @@ fn a_workspace_on_its_way_out_or_back_keeps_its_form() {
     assert_eq!(serde_json::to_string(&WorkspaceStatus::Restoring).unwrap(), r#""restoring""#);
 }
 
-/// A workspace's branches, which a hub sends at the workspace's level to a client of a version that reads them so, as a
-/// notice and as their removal.
 #[test]
 fn a_workspaces_branches_keep_their_form_as_a_notice_and_a_removal() {
     let branch = Branch { name: BranchName::from("aspen"), tip: CommitId::from("c1"), upstream: None };
@@ -55,8 +49,6 @@ fn a_workspaces_branches_keep_their_form_as_a_notice_and_a_removal() {
     );
 }
 
-/// That a workspace's worker is another build, which a hub sends at its own level to a client of a version that reads it
-/// so, as a notice, of a worker that named its build and one too old to, and as its removal.
 #[test]
 fn a_workspaces_worker_build_keeps_its_form_as_a_notice_and_a_removal() {
     let build = |said: Option<&str>| Observed::Current { value: OtherBuild { said: said.map(str::to_string) } };

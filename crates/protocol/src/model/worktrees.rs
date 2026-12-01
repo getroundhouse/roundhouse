@@ -1,53 +1,45 @@
-//! The other worktrees an agent makes for a workspace's work, besides the workspace's own, which
-//! `docs/spec/workspaces.md` describes. The hub records each, so it goes when the workspace is archived, rather than
-//! lasting until an agent remembers to remove it.
+//! The other worktrees an agent makes for a workspace's work, which `docs/spec/workspaces.md` describes. The hub
+//! records each, so it goes when the workspace is archived.
 
 use serde::{Deserialize, Serialize};
 
 use super::{BranchName, Branches, ChildWorktreeId, Rev, SessionId, SubagentId, WorkspaceId};
 
-/// Another worktree of a workspace's repository, made for its work, in [`CHILDREN`] beside the workspaces, in a folder
-/// named after its workspace. No workspace's name starts with a dot, so `.children` is no workspace's. A child isn't
-/// inside the workspace's own worktree, where it would show in `git status` and go along when archiving moves the
-/// worktree aside.
+/// In [`CHILDREN`] beside the workspaces, in a folder named after its workspace. It isn't inside the workspace's own
+/// worktree, where it would show in `git status` and go along when archiving moves the worktree aside.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ChildWorktree {
     pub id: ChildWorktreeId,
     pub workspace_id: WorkspaceId,
     /// On the worker's machine. No other of the workspace's worktrees that's there has it, though one removed may.
     pub path: String,
-    /// The branch it was made on, which it may have left since, as `branches` says.
+    /// The branch it was made on, which it may have left since.
     pub branch: BranchName,
-    /// The chat whose agents made it.
     pub session_id: SessionId,
     pub made_by: MadeBy,
     pub created_at_ms: i64,
     pub status: ChildStatus,
-    /// Its branches, as its worker last read them. `None` until a worker has watched them.
+    /// `None` until a worker has watched them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branches: Option<Branches>,
     pub rev: Rev,
 }
 
-/// Which of a chat's agents made a worktree.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MadeBy {
-    /// The chat's own agent.
     Agent,
-    /// One of its subagents. Sent as `call`, its name from when a subagent was named by the call that started it.
+    /// Sent as `call`, its name from when a subagent was named by the call that started it.
     Subagent {
         #[serde(rename = "call")]
         subagent: SubagentId,
     },
     /// One of the chat's agents, but the hub couldn't tell which.
     Undetermined,
-    /// From a newer hub.
     #[serde(other)]
     Unknown,
 }
 
-/// Where a worktree is in its life.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ChildStatus {
@@ -55,28 +47,23 @@ pub enum ChildStatus {
     /// there, rather than a worktree nothing knows of.
     Creating,
     Ready,
-    /// Removed, by an agent or with the workspace. Its record stays, with its branch, so a worktree can be made on
-    /// that branch again.
+    /// Its record stays, with its branch, so a worktree can be made on that branch again.
     Removed {
         removed_at_ms: i64,
     },
-    /// From a newer hub.
     #[serde(other)]
     Unknown,
 }
 
-/// Where the workspaces' other worktrees go, beside the workspaces of their repository.
+/// No workspace's name starts with a dot, so this is no workspace's.
 pub const CHILDREN: &str = ".children";
 
-/// What an agent calls a piece of work, such as `try-the-parser`, which names its branch in the workspace's folder,
-/// as `euston/try-the-parser`, and the directory of a worktree made for it. Lowercase letters, digits and single
-/// hyphens, since it names a directory on file systems that don't tell case apart as well as a branch, and at most
-/// [`WorkName::MOST_CHARS`] of them.
+/// What an agent calls a piece of work, such as `try-the-parser`, which names its branch, as `euston/try-the-parser`,
+/// and a worktree's directory. Lowercase, since it names a directory on file systems that don't tell case apart.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 #[serde(try_from = "String", into = "String")]
 pub struct WorkName(String);
 
-/// Why a name can't name a piece of work.
 #[derive(thiserror::Error, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkNameError {
     #[error("a name for the work can't be empty")]
@@ -85,14 +72,12 @@ pub enum WorkNameError {
     TooLong,
     #[error("a name for the work is lowercase letters, digits and single hyphens, such as `try-the-parser`")]
     NotKebab,
-    /// Windows can't name a directory this.
     #[error("a name for the work can't be one Windows keeps for a device, such as `con` or `com1`")]
     Reserved,
 }
 
 /// The names Windows keeps for devices, which no directory there can have.
 const RESERVED: [&str; 4] = ["con", "prn", "aux", "nul"];
-/// The same, each followed by a digit, as `com1`.
 const RESERVED_WITH_A_DIGIT: [&str; 2] = ["com", "lpt"];
 
 impl WorkName {

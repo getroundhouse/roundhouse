@@ -34,7 +34,6 @@ fn a_request_from_a_newer_hub_still_decodes_with_its_id() {
     assert_eq!(call, WorkerCall { id: 7, request: WorkerRequest::Unknown });
 }
 
-/// Such as a known request with a value this build doesn't know, which comes back with its `id` to be refused.
 #[test]
 fn a_request_that_doesnt_decode_still_names_its_call() {
     let line = br#"{"id":7,"request":{"method":"session_decide","id":"s","approval_id":"a","decision":{"decision":"allow","remember":"for_the_project"}}}"#;
@@ -48,7 +47,7 @@ fn a_request_that_doesnt_decode_still_names_its_call() {
     assert!(frame::read_call::<ClientRequest>(br#"{"request":{"method":"hub_status"}}"#).is_err(), "it names no call");
 }
 
-/// So the call it was for can be ended. Only a reply's `id` counts, since other frames may carry one of their own.
+/// Only a reply's `id` counts, since other frames may carry one of their own.
 #[test]
 fn the_call_a_reply_that_doesnt_decode_was_for_can_still_be_read() {
     let reply = br#"{"frame":"reply","id":3,"response":{"result":"from_a_newer_worker"}}"#;

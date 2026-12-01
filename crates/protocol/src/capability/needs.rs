@@ -1,15 +1,8 @@
-//! The claims that need another, which a run that claims one has to claim too.
-
 use super::{Capabilities, Capability};
 use super::{approvals, asking, background, context, conversation, output, setup, turns};
 
 /// Each claim that needs another, with those that meet its need, one of which a run that claims it claims too, as each
-/// one's contract says: a fork is a conversation that can be resumed, an undo is of a rewind, a preview is of putting
-/// files back, a fresh plan is an approved one, an overruling is of a reviewer's verdict, findings are a review's, a
-/// compaction's progress, summary and tokens are of a compaction, asked for or the agent's own, the context's parts are
-/// of its usage, a direct subagent is a subagent, streamed reasoning is recorded reasoning, and a reload that fails leaves
-/// a tool server to be connected to again. A claim in two rows needs one of each, as signing in to a tool server needs its
-/// state and its request.
+/// one's contract says. A claim in two rows needs one of each.
 const NEEDS: &[(Capability, &[Capability])] = {
     use Capability::{Approvals, Asking, Background, Context, Conversation, Output, Setup, Turns};
     &[
@@ -45,8 +38,7 @@ const NEEDS: &[(Capability, &[Capability])] = {
 };
 
 impl Capabilities {
-    /// What it claims whose need, as [`NEEDS`] lists them, it doesn't claim, each once. A run with none can be held
-    /// to its claims.
+    /// Each once. A run with none can be held to its claims.
     pub fn unmet_needs(&self) -> Vec<Capability> {
         let mut unmet = Vec::new();
         for (claim, met_by) in NEEDS {

@@ -1,5 +1,3 @@
-//! A worker's tail of each run, and a hub taking it in place of its own.
-
 use super::tests::turn_ended;
 use super::*;
 use crate::fixtures::subagent_started;

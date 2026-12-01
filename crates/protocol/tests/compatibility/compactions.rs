@@ -1,12 +1,8 @@
-//! Compactions, what asks for one and what says one is under way, in the form a hub stores and sends them.
-
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody};
 use protocol::frame;
 use protocol::model::Seq;
 use protocol::tail::{Compacting, Tail};
 
-/// A hub stores a compaction, and what asked for one, as these and finds them by these kinds, so both have to stay as
-/// they are once one is recorded.
 #[test]
 fn a_compaction_and_what_asked_for_it_keep_their_form_and_the_kinds_they_re_stored_under() {
     let asked: &[u8] = br#"{"type":"compaction_asked","keeping":"The API design"}"#;
@@ -34,7 +30,6 @@ fn a_compaction_and_what_asked_for_it_keep_their_form_and_the_kinds_they_re_stor
     }
 }
 
-/// A failure says only why, and a compaction, or an outcome, this build doesn't know still reads.
 #[test]
 fn a_compaction_that_failed_or_that_this_build_doesnt_know_still_reads() {
     let read = |body: &str| -> CompactionOutcome {
@@ -57,7 +52,6 @@ fn a_compaction_that_failed_or_that_this_build_doesnt_know_still_reads() {
     }
 }
 
-/// A turn's end from an agent that doesn't say it was only a compaction wasn't, and one that wasn't says nothing of it.
 #[test]
 fn a_turns_end_says_it_was_only_a_compaction_only_when_it_was() {
     let only: EventBody =

@@ -1,8 +1,3 @@
-//! The GitHub accounts the hub holds a login for, which agents push and open pull requests as, the apps of your own
-//! whose installations some of them are, who `gh` and the SSH key on the hub's own machine are, whether the default
-//! can push to the repository on GitHub that each repository's `origin` names, and what the hub sends every worker for
-//! the default.
-
 #[cfg(test)]
 use super::{GithubAccountId, GithubSettings, GithubSignInId, GithubUserCode, Rev};
 

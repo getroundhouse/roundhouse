@@ -4,7 +4,6 @@ use super::{
 };
 use serde::{Deserialize, Serialize};
 
-/// How many ports are set aside for each workspace, from its [`Workspace::port_base`].
 pub const PORTS_PER_WORKSPACE: u16 = 10;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,12 +11,11 @@ pub const PORTS_PER_WORKSPACE: u16 = 10;
 pub enum WorkspaceStatus {
     Creating,
     Ready,
-    /// On its way to `Archived`, from the moment it's asked, while the hub checks nothing would be lost, runs the
-    /// archive script, stops its agents and removes its worktree. Back to `Ready` if any of that refuses or fails.
+    /// From the moment it's asked until its worktree is removed. Back to `Ready` if anything on the way refuses or
+    /// fails.
     Archiving,
     Archived,
-    /// On its way back to `Ready`, from the moment it's asked, while its worker makes its worktree again. Back to
-    /// `Archived` if that fails.
+    /// From the moment it's asked. Back to `Archived` if making its worktree again fails.
     Restoring,
     #[serde(other)]
     Unknown,
@@ -28,75 +26,65 @@ pub struct Workspace {
     pub id: WorkspaceId,
     pub repo_id: RepoId,
     /// Its worktree's directory, the folder its branches go in, and `CONDUCTOR_WORKSPACE_NAME`. Unique in its
-    /// repository, and never changes once it's ready, because renaming a worktree under a running agent would break
-    /// it. While it's being made it can take another, if git already has a directory, a branch or a folder of
-    /// branches by the one it has.
+    /// repository, and never changes once it's ready, since renaming a worktree under a running agent would break it.
     pub name: String,
-    /// The branch it started on, `euston/start` for `euston`, or `euston` itself for one made before its branches went in
-    /// a folder. Once it's archived, the branch it had checked out, which restoring checks out again.
+    /// The branch it started on, `euston/start` for `euston`, or `euston` itself for one made before its branches went
+    /// in a folder. Once it's archived, the branch it had checked out, which restoring checks out again.
     pub branch: BranchName,
-    /// What the branch was created from, such as `origin/main`. Diffs are taken against this.
+    /// Such as `origin/main`. Diffs are taken against this.
     pub base_ref: Option<String>,
-    /// The worktree's path on the worker's machine. Empty until the worker has created it.
+    /// On the worker's machine. `None` until the worker has created it.
     pub path: Option<String>,
     pub status: WorkspaceStatus,
     pub provider: ProviderName,
     pub instance_id: InstanceId,
     pub created_at_ms: i64,
     pub archived_at_ms: Option<i64>,
-    /// When the person last did something in it, by the hub's clock: made it, made a chat in it, or sent one of its
-    /// agents something, as that chat's `user_active_at_ms` says, which moves in the same commit. `None` from a hub
-    /// that doesn't keep it. [`Workspace::last_active_at_ms`] says when it was last worked in from it.
+    /// When the person last made it, made a chat in it, or sent one of its agents something, by the hub's clock. `None`
+    /// from a hub that doesn't keep it.
     #[serde(default)]
     pub user_active_at_ms: Option<i64>,
     pub setup: SetupStatus,
-    /// The first of the [`PORTS_PER_WORKSPACE`] ports set aside for this workspace, so workspaces don't collide.
+    /// The first of the [`PORTS_PER_WORKSPACE`] ports set aside for this workspace.
     pub port_base: u16,
     pub rev: Rev,
-    /// What it's called on screen. `None` until its first prompt or a rename.
+    /// `None` until its first prompt or a rename.
     #[serde(default, deserialize_with = "Title::deserialize_optional")]
     pub title: Option<Title>,
     #[serde(default)]
     pub title_source: TitleSource,
-    /// Which pull request its branch has, as the hub last found, kept across restarts, or that it has none. `None` until
-    /// the hub has looked, and again once GitHub shows no repository where it found none.
+    /// `None` until the hub has looked, and again once GitHub shows no repository where it found none.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "pull_request::deserialize_looked")]
     pub pull_request_link: Option<PullRequestLinked>,
-    /// The comment being written on its diff and not saved, as [`CommentDraft`] says. `None` while none is being
-    /// written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment_draft: Option<CommentDraft>,
-    /// The branch the worktree had checked out when the hub last looked for its pull request, which is the branch
-    /// `pull_request` is. `None` before the hub kept it, when HEAD was detached, and while `pull_request_link` is.
+    /// The branch `pull_request_link` is for. `None` before the hub kept it, when HEAD was detached, and while
+    /// `pull_request_link` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull_request_branch: Option<BranchName>,
 }
 
 impl Workspace {
-    /// Its pull request's link, if the hub has found one.
     pub fn pull_request_linked(&self) -> Option<&PullRequestLink> {
         self.pull_request_link.as_ref().and_then(|linked| linked.link.as_ref())
     }
 
-    /// What to call it on screen: its title, or its name until it has one.
     pub fn label(&self) -> &str {
         self.title.as_deref().unwrap_or(&self.name)
     }
 
-    /// When the person last worked in it, by the hub's clock, as `user_active_at_ms` says. Only what they did counts,
-    /// so it doesn't move as its agents work or reply. One whose row doesn't say, as one stored before the hub kept it
-    /// may not, goes by when it was made.
+    /// Only what the person did counts, so it doesn't move as its agents work or reply.
     pub fn last_active_at_ms(&self) -> i64 {
         self.user_active_at_ms.map_or(self.created_at_ms, |at| at.max(self.created_at_ms))
     }
 
-    /// The order a hub lists workspaces in, and a client keeps them: oldest first, by when each was made, then by ID.
+    /// The order a hub lists workspaces in, and a client keeps them.
     pub fn oldest_first(&self, other: &Workspace) -> std::cmp::Ordering {
         (self.created_at_ms, &self.id).cmp(&(other.created_at_ms, &other.id))
     }
 }
 
-/// Where a workspace's setup has got to. Copying local files counts, even with no script to run.
+/// Copying local files counts, even with no script to run.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum SetupStatus {

@@ -1,11 +1,9 @@
-//! Reading the web.
-
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Fetch {
     pub url: String,
-    /// What the agent asked of the page, when the tool answers that rather than sending the page, as Claude's does.
+    /// When the tool answers that rather than sending the page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asking: Option<String>,
 }

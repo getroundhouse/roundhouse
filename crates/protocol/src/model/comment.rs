@@ -10,7 +10,6 @@ pub enum DiffSide {
     Unknown,
 }
 
-/// A review comment on a changed line, for the agent. It stays until it's deleted.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct DiffComment {
     pub id: CommentId,
@@ -24,14 +23,11 @@ pub struct DiffComment {
 }
 
 impl DiffComment {
-    /// The order a hub lists comments in, and a client shows a workspace's: oldest first, by when each was made, then
-    /// by ID.
+    /// The order a hub lists comments in, and a client shows a workspace's.
     pub fn oldest_first(&self, other: &DiffComment) -> std::cmp::Ordering {
         (self.created_at_ms, &self.id).cmp(&(other.created_at_ms, &other.id))
     }
 
-    /// The comment as an agent reads it, on a line of its own: where it was left, and what it says. It says when it's
-    /// on a removed line, since that line is no longer in the file.
     pub fn for_agent(&self) -> String {
         let side = match self.side {
             DiffSide::Old => " (a removed line)",

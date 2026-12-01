@@ -1,6 +1,3 @@
-//! Every request of the hub itself, for its records or its agents' logins, or about a workspace, as a client writes it
-//! and a hub reads it.
-
 use protocol::client::{
     ClientRequest, Hello, accounts, admin, comments, drafts, files, github_accounts, records, workspaces,
 };
@@ -264,7 +261,6 @@ fn every_request_about_what_a_workspace_holds_keeps_its_form() {
     );
 }
 
-/// A unit request reads with fields a newer client added to it, as any request does.
 #[test]
 fn a_request_with_no_fields_reads_with_fields_it_doesnt_know() {
     let read = |form: &str| frame::decode::<ClientRequest>(form.as_bytes()).unwrap();

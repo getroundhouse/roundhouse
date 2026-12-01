@@ -11,10 +11,8 @@ use crate::model::{
     WorkspaceStatus,
 };
 
-/// The session `id`, in the workspace `w`, idle with nothing in its log. Its agent is Claude, running Opus with full
-/// access at extra-high effort, as a chat that names none of them does. It has no wait and no approval open, and says
-/// nothing of the prompts its agent has yet to take or of whether the agent has opened its conversation, which leaves
-/// those to the hub.
+/// In the workspace `w`, idle with nothing in its log. Its agent is Claude, running Opus with full access at extra-high
+/// effort, as a chat that names none of them does.
 pub fn session(id: &str) -> Session {
     Session {
         id: id.into(),
@@ -54,8 +52,8 @@ pub fn session(id: &str) -> Session {
     }
 }
 
-/// The workspace `id`, in the repository `r`, named for its ID and on a branch of that name, and ready, with its setup
-/// done and the first ports a hub sets aside. Its worker runs on this machine and hasn't said where the worktree is.
+/// Ready, in the repository `r`, on a branch named for its ID. Its worker runs on this machine and hasn't said where
+/// the worktree is.
 pub fn workspace(id: &str) -> Workspace {
     Workspace {
         id: id.into(),
@@ -81,8 +79,6 @@ pub fn workspace(id: &str) -> Workspace {
     }
 }
 
-/// The workspace `w`'s other worktree `id`, which the agent of the session `s` made on the branch `w/<id>`, where a
-/// hub puts one for a workspace whose own worktree is at `/ws/w`, and which is there, with its branches not read.
 pub fn child_worktree(id: &str) -> ChildWorktree {
     ChildWorktree {
         id: id.into(),
@@ -98,7 +94,6 @@ pub fn child_worktree(id: &str) -> ChildWorktree {
     }
 }
 
-/// The account `id`, as the hub found it on a worker's machine, never used. Its login isn't one the hub holds.
 pub fn account(id: &str) -> Account {
     Account {
         id: id.into(),
@@ -111,17 +106,14 @@ pub fn account(id: &str) -> Account {
     }
 }
 
-/// `account`, the person's choice for Claude's chats on none, rather than Automatic.
 pub fn claude_default(account: &AccountId) -> AccountDefault {
     AccountDefault { agent: AgentKind::Claude, account: account.clone(), automatic: false }
 }
 
-/// GitHub's user `number`, as a GitHub account's record names it.
 pub fn github_user(number: u64) -> GithubUserNumber {
     GithubUserNumber { id: GithubUserId::new(number) }
 }
 
-/// The GitHub account `id` of GitHub's user 1, holding a token connected at 0 that doesn't end.
 pub fn github_account(id: &str) -> GithubAccount {
     GithubAccount {
         id: id.into(),
@@ -137,12 +129,10 @@ pub fn github_account(id: &str) -> GithubAccount {
     }
 }
 
-/// The app of your own `id`.
 pub fn github_app(id: u64) -> GithubApp {
     GithubApp { id: GithubAppId::new(id), rev: Rev::default() }
 }
 
-/// The sign-in with GitHub `id`, waiting for the person to type `WDJB-MJHT` at GitHub's address for it, until 900 s.
 pub fn github_sign_in(id: &str) -> GithubSignIn {
     let code = "WDJB-MJHT".into();
     let address = "https://github.com/login/device".to_string();
@@ -153,8 +143,6 @@ pub fn github_sign_in(id: &str) -> GithubSignIn {
     }
 }
 
-/// `body` as the event at `seq` in the session `s`'s log, from the agent itself and with no run, as an event recorded
-/// before runs were has. It's at the place `seq` among the agent's own events, as in a log no subagent has worked in.
 pub fn event(seq: Seq, body: EventBody) -> SessionEvent {
     SessionEvent {
         session_id: "s".into(),
@@ -169,7 +157,6 @@ pub fn event(seq: Seq, body: EventBody) -> SessionEvent {
     }
 }
 
-/// The end of a turn that came out as `outcome`, saying nothing else of it, as an agent that says only that ends one.
 /// A test about another of its fields sets that on what this returns, since an event can't take struct update syntax.
 pub fn turn_ended(outcome: TurnOutcome) -> EventBody {
     EventBody::TurnEnded {
@@ -187,21 +174,16 @@ pub fn turn_ended(outcome: TurnOutcome) -> EventBody {
     }
 }
 
-/// A run's start that claims `claims`, as its worker said when it launched it, saying nothing else of it.
 pub fn started_claiming(claims: Capabilities) -> EventBody {
     let capabilities = Some(Box::new(claims));
     EventBody::AgentStarted { pid: 1, resumed: false, build: None, previous_build: None, capabilities }
 }
 
-/// A request to the model that failed on the account's usage limit, saying `message`, as the agent sends it, the
-/// agent's own unless `subagent` names the subagent whose it was.
 pub fn request_failed(message: &str, subagent: Option<&str>) -> EventBody {
     let failure = RequestFailure { message: message.into(), kind: FailureKind::Limit, resets_at_ms: None };
     EventBody::RequestFailed { subagent: subagent.map(Into::into), failure, again: None }
 }
 
-/// The call `call` starting a subagent named by that call, in the background if `in_background`, saying nothing else of
-/// it, as an adapter that says only that starts one.
 pub fn subagent_started(call: &str, in_background: bool) -> EventBody {
     let subagent = Some(SubagentId::of_call(&call.into()));
     EventBody::SubagentStarted {
@@ -214,8 +196,6 @@ pub fn subagent_started(call: &str, in_background: bool) -> EventBody {
     }
 }
 
-/// The subagent the call `call` started in the session `s`, named by that call, working in the foreground, with nothing
-/// else known of it yet.
 pub fn subagent(call: &str) -> Subagent {
     Subagent {
         session_id: "s".into(),
@@ -237,8 +217,7 @@ pub fn subagent(call: &str) -> Subagent {
     }
 }
 
-/// A request for approval, as [`EventBody::ApprovalRequested`] holds one, for a test to set what it's about and turn
-/// into the event's body with `into`.
+/// For a test to set what it's about and turn into [`EventBody::ApprovalRequested`] with `into`.
 #[derive(Clone)]
 pub struct ApprovalRequest {
     pub approval_id: ApprovalId,
@@ -247,15 +226,12 @@ pub struct ApprovalRequest {
     pub asked_by: Option<SubagentId>,
 }
 
-/// The agent itself asking what `asks` says, under the approval `id`, suggesting nothing, and with no reason or call
-/// named.
 pub fn approval_request(id: &str, asks: Asks) -> ApprovalRequest {
     let request = Request { asks, suggested: Vec::new(), always: false, why: None };
     ApprovalRequest { approval_id: id.into(), request, tool_use_id: None, asked_by: None }
 }
 
 impl ApprovalRequest {
-    /// It, with the agent saying it asks because `why`.
     #[must_use]
     pub fn because(mut self, why: &str) -> Self {
         self.request.why = Some(why.into());
@@ -270,8 +246,6 @@ impl From<ApprovalRequest> for EventBody {
     }
 }
 
-/// A question with `text`, offering an option for each of `labels`, of which one can be chosen, or several where
-/// `several`, with any other answer typed instead.
 pub fn question(text: &str, labels: &[&str], several: bool) -> Question {
     let option = |label: &&str| QuestionOption { label: (*label).into(), description: None, preview: None };
     Question {
@@ -283,42 +257,34 @@ pub fn question(text: &str, labels: &[&str], several: bool) -> Question {
     }
 }
 
-/// Asking to run `command`, as a typed call that says nothing more of it.
 pub fn to_run(command: &str) -> Asks {
     Asks::Call { call: crate::capability::calls::Call::Command(super::typed_command(command)) }
 }
 
-/// Asking `questions`, in order.
 pub fn asking(questions: Vec<Question>) -> Asks {
     Asks::Questions { questions }
 }
 
-/// Asking for the plan `plan` to be approved, with no file of it.
 pub fn plan(plan: &str) -> Asks {
     Asks::Plan { plan: plan.into(), file: None }
 }
 
-/// The record that closes the request `id` with what the person decided, `decision`.
 pub fn decided(id: &str, decision: Decision) -> EventBody {
     EventBody::ApprovalResolved { approval_id: id.into(), decision: Some(Box::new(decision)), by_setting: false }
 }
 
-/// The record that closes the request `id`, which nobody decided, as a stop does.
 pub fn cancelled(id: &str) -> EventBody {
     EventBody::ApprovalResolved { approval_id: id.into(), decision: None, by_setting: false }
 }
 
-/// Allowing a use once, as it was asked.
 pub fn allow_once() -> Decision {
     Decision::Allow { remember: Remember::Once }
 }
 
-/// Approving a plan, to be carried out in the conversation it was planned in.
 pub fn approve_plan() -> Decision {
     Decision::ApprovePlan { context: PlanContext::Kept }
 }
 
-/// Refusing a use, in `words` when the person wrote some, and letting the agent carry on.
 pub fn deny(words: Option<&str>) -> Decision {
     Decision::Deny { words: words.map(str::to_string), then: AfterDenial::Continue, keep: None }
 }

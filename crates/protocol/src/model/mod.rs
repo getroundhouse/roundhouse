@@ -1,5 +1,3 @@
-//! Records the hub owns and serves, and its observations of what others own.
-
 mod account;
 mod agent;
 mod branches;

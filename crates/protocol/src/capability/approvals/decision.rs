@@ -1,5 +1,3 @@
-//! What the person decides of a request for approval, and what of it a run takes.
-
 use serde::{Deserialize, Serialize};
 
 use super::{Access, Asks, Capability, Request, Rule, RuleEffect};
@@ -14,50 +12,42 @@ use crate::capability::{Capabilities, Capability as Any};
 pub enum DecisionPart {
     /// The same use isn't asked about again in this conversation.
     ForConversation,
-    /// A rule is kept, so the same use is allowed without asking from now on.
     KeepAllow,
     /// The refusal carries the person's words, which the agent reads before it carries on.
     Words,
-    /// The refusal stops the turn.
     Stop,
-    /// A rule is kept, so the same use is refused without asking from now on.
     KeepDeny,
     #[serde(other)]
     Unknown,
 }
 
-/// What the person decided, which the adapter tells the agent in the agent's own form.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "decision", rename_all = "snake_case")]
 pub enum Decision {
-    /// The use goes ahead as it was asked, since a call isn't edited before it's allowed: one the person would have go
-    /// otherwise is denied, in words that say what to do instead where the agent takes words.
+    /// The use goes ahead as asked, since a call isn't edited before it's allowed: one the person would have go
+    /// otherwise is denied, with words that say what to do instead.
     Allow { remember: Remember },
     Deny {
-        /// What the agent is told, in the person's words. `None` leaves the words to the adapter.
+        /// `None` leaves the words to the adapter.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         words: Option<String>,
         then: AfterDenial,
-        /// A rule to keep, so the same use is refused without asking from now on.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         keep: Option<Rule>,
     },
-    /// The answers to the request's questions, one for each, in order.
+    /// One for each of the request's questions, in order.
     Answer { answers: Vec<QuestionAnswer> },
-    /// The plan is approved, and the agent starts on it in the mode its adapter goes on in after a plan, the one it
-    /// has besides plan mode, so a decision names none.
+    /// The agent starts on the plan in the mode its adapter goes on in after one, so a decision names none.
     ApprovePlan { context: PlanContext },
-    /// The plan isn't approved, and the agent keeps planning, with the person's words when they gave some.
     KeepPlanning {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         words: Option<String>,
     },
-    /// What was granted of the access asked for, and for how long.
+    /// What was granted of the access asked for.
     Grant { access: Vec<Access>, lasts: Lasts },
     /// The answer to a tool server's request.
     Respond(ServerAnswer),
-    /// One this build doesn't know, from the log, which a client shows as answered without saying how, and which is
-    /// never sent on.
+    /// From the log, which a client shows as answered without saying how, and which is never sent on.
     #[serde(other)]
     Unknown,
 }
@@ -73,7 +63,6 @@ pub enum Remember {
 }
 
 impl Remember {
-    /// The rule it keeps, if it keeps one.
     pub fn rule(&self) -> Option<&Rule> {
         if let Remember::Rule(rule) = self { Some(rule) } else { None }
     }
@@ -84,7 +73,6 @@ impl Remember {
 pub enum AfterDenial {
     /// The agent carries on, trying something else.
     Continue,
-    /// The turn stops.
     Stop,
     #[serde(other)]
     Unknown,
@@ -100,7 +88,6 @@ pub enum Lasts {
 }
 
 impl Decision {
-    /// The capabilities it needs its run to claim.
     pub fn needs(&self) -> Vec<Any> {
         match self {
             Decision::Allow { .. } | Decision::Deny { .. } => vec![Capability::Requests.into()],
@@ -117,7 +104,7 @@ impl Decision {
         }
     }
 
-    /// The parts it has, each of which the run's requests have to take.
+    /// Each of which the run's requests have to take.
     pub fn parts(&self) -> Vec<DecisionPart> {
         let mut parts = Vec::new();
         if let Decision::Allow { remember } = self {
@@ -140,9 +127,7 @@ impl Decision {
         parts
     }
 
-    /// Whether a run that claims `claims` takes it: every capability it needs, every part it has, a kept rule where
-    /// rules can be kept, with the decision's own effect, and nothing this build doesn't know, which the adapter
-    /// couldn't tell its agent.
+    /// Nothing this build doesn't know is taken, since the adapter couldn't tell its agent.
     pub fn allowed(&self, claims: &Capabilities) -> bool {
         let requests = claims.approvals.requests.as_ref();
         let parts = self.parts().iter().all(|part| requests.is_some_and(|r| r.parts.contains(part)));
@@ -162,15 +147,10 @@ impl Decision {
         claims.has_all(self.needs()) && parts && kept && known
     }
 
-    /// Whether it answers `request`, as a decision of a kind the request takes: a call allowed or refused; each
-    /// question answered as [`Question::takes`] says, one answer to each, which is left empty for one the person chose
-    /// not to answer, so that's said one way, which every adapter takes; a plan approved or not; a host reached or not;
-    /// access granted, of what was asked, or refused; or a tool server answered. A call keeps only a rule the request
-    /// suggests, as [`Request::suggests`] says, and a request that comes whatever the mode keeps none. One this build
-    /// doesn't know can only be refused. *Unconfirmed:* an empty answer as the one way to leave a question unanswered,
-    /// and a call keeping only a rule its request suggests.
-    ///
-    /// [`Question::takes`]: crate::capability::asking::Question::takes
+    /// A question the person chose not to answer gets an empty answer, so that's said one way, which every adapter
+    /// takes. A call keeps only a rule the request suggests, and a request that comes whatever the mode keeps none. One
+    /// this build doesn't know can only be refused. *Unconfirmed:* an empty answer as the one way to leave a question
+    /// unanswered, and a call keeping only a rule its request suggests.
     pub fn answers(&self, request: &Request) -> bool {
         let keeps_none = |rule: Option<&Rule>| rule.is_none() || !request.always;
         let suggested = |rule: Option<&Rule>| keeps_none(rule) && rule.is_none_or(|rule| request.suggests(rule));
@@ -192,8 +172,7 @@ impl Decision {
         }
     }
 
-    /// It with every secret answer to `request`'s questions taken out, as the hub records it, leaving each such
-    /// question unanswered.
+    /// As the hub records it, with each secret answer taken out.
     #[must_use]
     pub fn without_secrets(&self, request: &Request) -> Decision {
         let mut decision = self.clone();
@@ -207,7 +186,6 @@ impl Decision {
         decision
     }
 
-    /// The rule it keeps, if it keeps one, and the effect the rule has to have.
     fn rule(&self) -> Option<(&Rule, RuleEffect)> {
         match self {
             Decision::Allow { remember: Remember::Rule(rule), .. } => Some((rule, RuleEffect::Allow)),

@@ -1,12 +1,10 @@
-//! Each subagent's record, made from its chat's events. The hub keeps its records by this, in the transaction that
-//! records each event, over only those [`Subagent::touched_by`] says the event can change. A fake hub makes the records
-//! of a whole log by it, so they agree with its events as a hub's would.
+//! The hub keeps subagent records by this, in the transaction that records each event, and a fake hub makes a whole
+//! log's by it, so the two agree.
 
 use super::record::{Subagent, SubagentStatus};
 use crate::event::{ContentBlock, EventBody, SessionEvent, TaskOutcome};
 use crate::model::{ModelName, Rev, SubagentId, ToolUseId};
 
-/// The records of a chat's subagents that an event can change, as [`Subagent::touched_by`] says.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TouchedSubagents {
     /// The one with this ID.
@@ -19,9 +17,8 @@ pub enum TouchedSubagents {
 }
 
 impl Subagent {
-    /// The records of the subagents in `log`, oldest first, each by when it started, or last started again, then by
-    /// which was recorded first, each with the `seq` of the event that last changed it as its revision, as
-    /// [`Subagent::note`] says each event changes them. Only a fake hub uses it, so it's behind `testing`.
+    /// Oldest first, by when each started or last started again, then by which was recorded first. Each has the `seq`
+    /// of the event that last changed it as its revision.
     #[cfg(any(test, feature = "testing"))]
     pub fn recorded_from(log: &[SessionEvent]) -> Vec<Subagent> {
         let mut held = Vec::new();
@@ -34,8 +31,7 @@ impl Subagent {
         held
     }
 
-    /// Which records `event` can change, which are all of its chat's that [`Subagent::note`] reads for it, or `None`
-    /// for an event that says nothing of a subagent, as most don't.
+    /// Every record [`Subagent::note`] reads for `event`, or `None` for one that says nothing of a subagent.
     pub fn touched_by(event: &SessionEvent) -> Option<TouchedSubagents> {
         Some(match saying(event)? {
             Saying::Started(start) => TouchedSubagents::Starting { subagent: start.subagent, call: start.call.clone() },
@@ -46,14 +42,8 @@ impl Subagent {
         })
     }
 
-    /// Changes the records in `held` that `event` says something about, and gives back those it changed, and only
-    /// those, so one it leaves as it was keeps its revision. `held` holds at least the records of the chat that
-    /// [`Subagent::touched_by`] says `event` can change. A start may add one, which has no revision yet.
-    ///
-    /// A subagent's record starts with the agent's word that it started, ends with its word that it ended, or with the
-    /// agent, which takes its subagents with it, works again if the agent says it started again, and counts the calls in
-    /// between from its own events, which also say what it's done lately, and its replies the model it runs on. How
-    /// many tokens its conversation holds is the agent's word too, as it works and as it ends.
+    /// Gives back only the records it changed, so one it leaves as it was keeps its revision. `held` holds at least
+    /// those [`Subagent::touched_by`] names. A start may add one, which has no revision yet.
     pub fn note<'a>(held: &'a mut Vec<Subagent>, event: &SessionEvent) -> Vec<&'a mut Subagent> {
         let at = event.ts_ms;
         let Some(saying) = saying(event) else { return Vec::new() };
@@ -75,7 +65,6 @@ impl Subagent {
                 it.context_tokens = context_tokens.or(it.context_tokens);
                 vec![it]
             }
-            // A subagent goes with its agent.
             Saying::Exited => {
                 let mut stopped = Vec::new();
                 for it in held.iter_mut().filter(|it| it.status == SubagentStatus::Working) {
@@ -91,7 +80,6 @@ impl Subagent {
     }
 }
 
-/// What an event says of its chat's subagents.
 enum Saying<'a> {
     Started(Start<'a>),
     Context {
@@ -105,8 +93,7 @@ enum Saying<'a> {
         context_tokens: Option<u64>,
     },
     Exited,
-    /// One of the subagent's own messages, with `blocks`. `wrote` says it's from the subagent's side, so its text is
-    /// what it wrote, and `model` names the model a reply came from.
+    /// `wrote` says it's from the subagent's side, so its text is what it wrote.
     Worked {
         subagent: &'a SubagentId,
         blocks: &'a [ContentBlock],
@@ -115,7 +102,6 @@ enum Saying<'a> {
     },
 }
 
-/// What a start says of the subagent it starts.
 struct Start<'a> {
     subagent: SubagentId,
     call: &'a ToolUseId,
@@ -125,7 +111,6 @@ struct Start<'a> {
     in_background: bool,
 }
 
-/// What `event` says of its chat's subagents, if anything.
 fn saying(event: &SessionEvent) -> Option<Saying<'_>> {
     match &event.body {
         EventBody::SubagentStarted { call, kind, description, prompt, in_background, .. } => {
@@ -172,10 +157,8 @@ fn saying(event: &SessionEvent) -> Option<Saying<'_>> {
     }
 }
 
-/// The record `start` makes, or the one it starts again. One that starts again after it ended, as Claude's
-/// does when it's messaged, works again, under the call that first started it, with what it was first asked, from when
-/// it started again, so how long it's at it isn't the time it sat finished, and its report is the one it gives next.
-/// Another call can't start one that's already a subagent's.
+/// One that starts again after it ended, as Claude's does when it's messaged, works again under the call that first
+/// started it, timed from when it started again. Another call can't start one that's already a subagent's.
 fn started<'a>(held: &'a mut Vec<Subagent>, event: &SessionEvent, start: Start<'_>) -> Option<&'a mut Subagent> {
     let Start { subagent, call, kind, description, prompt, in_background } = start;
     if let Some(again) = held.iter().position(|it| it.id == subagent) {
@@ -212,9 +195,6 @@ fn started<'a>(held: &'a mut Vec<Subagent>, event: &SessionEvent, start: Start<'
     held.last_mut()
 }
 
-/// What one of `subagent`'s own messages, with `blocks`, adds to its record, if it changes it: the calls it made, what
-/// it's done lately, and from a reply naming `model`, the model it runs on, which most of its replies name as the last
-/// did.
 fn worked<'a>(
     held: &'a mut [Subagent],
     subagent: &SubagentId,
@@ -244,7 +224,6 @@ fn worked<'a>(
     changed.then_some(it)
 }
 
-/// The record of `subagent`, if it's working.
 fn working<'a>(held: &'a mut [Subagent], subagent: &SubagentId) -> Option<&'a mut Subagent> {
     held.iter_mut().find(|it| it.id == *subagent && it.status == SubagentStatus::Working)
 }

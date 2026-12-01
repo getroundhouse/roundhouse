@@ -1,14 +1,11 @@
-//! A prompt as one line, for finding it in a long chat.
-
 use serde::{Deserialize, Serialize};
 
 use super::{Place, PromptFrom, Seq};
 use crate::event::{EventBody, SessionEvent};
 use crate::short_text::one_line;
 
-/// A recorded prompt as one line: where it is in the log, where it was settled, and how it starts. Every way to make
-/// one tidies its text, including reading one from a hub, so a line from a hub that tidies differently still reads as
-/// one line. A prompt is one of the agent's own events, so it has a place among them too.
+/// A recorded prompt as one line, for finding it in a long chat. Reading one from a hub tidies its text too, so a line
+/// from a hub that tidies differently still reads as one line.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(from = "Sent")]
 pub struct PromptLine {
@@ -22,34 +19,26 @@ pub struct PromptLine {
     from: PromptFrom,
 }
 
-/// Where the event is that settled a prompt: the last `PromptTaken` or `PromptDropped` that names it, such as where the
-/// agent took it after it was dropped with a lost worker, and which of them it is. A chat draws the prompt there, after
-/// what the agent did before then.
+/// The last `PromptTaken` or `PromptDropped` that names a prompt, where a chat draws the prompt.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SettledAt {
     pub seq: Seq,
-    /// Among the agent's own events.
     pub place: Place,
-    /// Whether the agent took it or it was dropped. `None` reads as one this build doesn't know, which a client works
-    /// out from what's loaded after the prompt.
+    /// `None` reads as one this build doesn't know, which a client works out from what's loaded after the prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub how: Option<Settlement>,
 }
 
-/// Which way a prompt was settled.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Settlement {
-    /// The agent took it.
     Taken,
-    /// The agent never got it, because it was stopped first, or went away.
     Dropped,
     #[serde(other)]
     Unknown,
 }
 
 impl SettledAt {
-    /// Where `event` is, if it settles a prompt, and the prompt it settles.
     pub fn of(event: &SessionEvent) -> Option<(Seq, Self)> {
         let (prompt, how) = if let EventBody::PromptTaken { prompt } = event.body {
             (prompt, Settlement::Taken)
@@ -62,17 +51,14 @@ impl SettledAt {
     }
 }
 
-/// A line as it's sent, before it's tidied.
 #[derive(Deserialize)]
 struct Sent {
     seq: Seq,
     place: Place,
     text: String,
     files: u32,
-    /// Left out while the prompt isn't settled.
     #[serde(default)]
     settled: Option<SettledAt>,
-    /// Left out for the person's.
     #[serde(default)]
     from: PromptFrom,
 }
@@ -85,77 +71,65 @@ impl From<Sent> for PromptLine {
 }
 
 impl PromptLine {
-    /// The most of a prompt's text a line keeps. Far more than a line in a list shows, and short enough that a chat
-    /// with hundreds of prompts, some of them pasted logs, lists them in a small reply.
+    /// Far more than a line in a list shows, and short enough that a chat with hundreds of prompts, some of them pasted
+    /// logs, lists them in a small reply.
     pub const MOST_CHARS: usize = 200;
 
-    /// The line for a prompt recorded at `seq` that says `text` and carries `files` files, with no place until
-    /// [`PromptLine::placed`] gives it one.
+    /// With no place until [`PromptLine::placed`] gives it one.
     pub fn new(seq: Seq, text: &str, files: u32) -> Self {
         let text = one_line(text, Self::MOST_CHARS);
         Self { seq, place: Place::default(), text, files, settled: None, from: PromptFrom::Person }
     }
 
-    /// The same line, at `place` among the agent's own events.
     #[must_use]
     pub fn placed(self, place: Place) -> Self {
         Self { place, ..self }
     }
 
-    /// The same line, for a prompt `from` wrote.
     #[must_use]
     pub fn written_by(self, from: PromptFrom) -> Self {
         Self { from, ..self }
     }
 
-    /// The same line, settled `at`.
     #[must_use]
     pub fn settled_at(self, at: SettledAt) -> Self {
         Self { settled: Some(at), ..self }
     }
 
-    /// The same line, saying nothing of where it was settled, for keeping apart from what keeps that.
     #[must_use]
     pub fn unsettled(self) -> Self {
         Self { settled: None, ..self }
     }
 
-    /// The line for `event`, if it's a prompt, as the hub lists it.
     pub fn of(event: &SessionEvent) -> Option<Self> {
         let EventBody::UserPrompt { prompt, from, .. } = &event.body else { return None };
         let files = u32::try_from(prompt.files.len()).unwrap_or(u32::MAX);
         Some(Self::new(event.seq, &prompt.text, files).placed(event.place).written_by(from.clone()))
     }
 
-    /// Where the prompt is in the log.
     pub fn seq(&self) -> Seq {
         self.seq
     }
 
-    /// Where the prompt is among the agent's own events.
     pub fn place(&self) -> Place {
         self.place
     }
 
-    /// The start of what was typed, as it reads on one line, tidied as a title is: each run of whitespace is one space,
-    /// and characters that show as nothing or reorder what follows are gone. It stops at [`PromptLine::MOST_CHARS`].
-    /// Empty for a prompt that only carries files.
+    /// Tidied as a title is: each run of whitespace is one space, and characters that show as nothing or reorder what
+    /// follows are gone. Empty for a prompt that only carries files.
     pub fn text(&self) -> &str {
         &self.text
     }
 
-    /// How many files it carries.
     pub fn files(&self) -> u32 {
         self.files
     }
 
-    /// Who wrote it: the person, or the hub, such as to tell the agent the person's answer to a proposal.
     pub fn author(&self) -> &PromptFrom {
         &self.from
     }
 
-    /// Where it was settled, as the hub listed it. `None` while the agent hasn't taken it, and for a line made from the
-    /// prompt's event, which can't.
+    /// `None` while the agent hasn't taken it, and for a line made from the prompt's event.
     pub fn settled(&self) -> Option<SettledAt> {
         self.settled
     }

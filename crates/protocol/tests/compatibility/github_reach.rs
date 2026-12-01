@@ -1,6 +1,3 @@
-//! Whether the default GitHub account can push to each repository's repository on GitHub, spelled out, as the hub's
-//! level sends it, as an observation.
-
 use protocol::client::HubNotice;
 use protocol::frame;
 use protocol::model::{GithubRepositoryName, InstalledApp, Observation, ObservationKey, Observed, Reach, Rev};
@@ -9,10 +6,8 @@ use super::keeps_its_form;
 
 const CLI: GithubRepositoryName = GithubRepositoryName::named("cli/cli");
 
-/// An app of your own's bot, as GitHub knows its installation.
 const BOT: &str = "ada-roundhouse[bot]";
 
-/// The repository `r`'s reach, as `reach` says, as the hub sends it while it checks it.
 fn reach(reach: Reach) -> HubNotice {
     HubNotice::Observation(Observation::RepositoryReach {
         repo: "r".into(),
@@ -83,7 +78,6 @@ fn each_reach_keeps_its_form() {
     }
 }
 
-/// From a newer hub, which may say what this build has no word for.
 #[test]
 fn a_reach_from_a_newer_hub_reads_as_unknown_and_names_no_repository() {
     let newer = r#"{"notice":"observation","kind":"repository_reach","repo":"r","reach":{"freshness":"current","value":{"state":"pushes_on_tuesdays","repository":"cli/cli"}},"rev":3}"#;
@@ -94,7 +88,6 @@ fn a_reach_from_a_newer_hub_reads_as_unknown_and_names_no_repository() {
     assert_eq!(Reach::Unknown.repository(), None);
 }
 
-/// Whether the default can push to a repository, as of a read, as a notice and as its removal.
 #[test]
 fn a_repositorys_reach_keeps_its_form_as_a_notice_and_a_removal() {
     let reach = Reach::Pushes { repository: GithubRepositoryName::named("cli/cli"), username: "ada".into() };

@@ -3,8 +3,6 @@ use serde_json::json;
 use super::*;
 use crate::model::WaitUntil;
 
-/// Waits are the hub's, which the next hub keeps, starting the agent again once one ends, so an agent with only
-/// waits in the background isn't counted as running. One with anything else there, or on a turn, is.
 #[test]
 fn an_agent_with_only_waits_in_the_background_isnt_counted_as_running() {
     use SessionStatus::{Background, Idle, Running, WaitingApproval};
@@ -23,7 +21,6 @@ fn an_agent_with_only_waits_in_the_background_isnt_counted_as_running() {
     assert!(!Idle.counts_as_running(&[]));
 }
 
-/// A chat in `status`, as a hub names it.
 fn session(status: &str) -> Session {
     Session {
         status: serde_json::from_value(json!(status)).unwrap(),
@@ -32,8 +29,7 @@ fn session(status: &str) -> Session {
     }
 }
 
-/// A hub sends a chat's open waits in this form, which its store's query writes, with a `call` the CLI didn't say as
-/// null.
+/// As the hub's store writes them, with a `call` the CLI didn't say as null.
 #[test]
 fn a_session_has_its_open_waits() {
     let mut said = serde_json::to_value(session("background")).unwrap();
@@ -49,7 +45,6 @@ fn a_session_has_its_open_waits() {
     assert_eq!((wait.number, wait.call, wait.until, wait.ended), (7, None, WaitUntil::Checks, None));
 }
 
-/// Each grouping, for every status. One from a newer peer is in none of them.
 #[test]
 fn each_status_is_in_the_groups_that_say_what_its_agent_is_doing() {
     use SessionStatus::{Background, Idle, Interrupted, Running, Unknown, WaitingApproval};
@@ -66,7 +61,6 @@ fn each_status_is_in_the_groups_that_say_what_its_agent_is_doing() {
     assert_eq!(groups(Unknown), [false; 5]);
 }
 
-/// As the hub refuses one, so the button to ask is off when asking would be refused.
 #[test]
 fn a_compaction_waits_for_the_turn_for_every_prompt_to_be_taken_and_for_a_conversation() {
     let says = |status, untaken: &[Seq], agent_opened| Session {
@@ -82,8 +76,6 @@ fn a_compaction_waits_for_the_turn_for_every_prompt_to_be_taken_and_for_a_conver
     assert!(!session("idle").compaction_waits(), "and is asked otherwise");
 }
 
-/// Either way the agent stopped short lasts until a turn starts again, and a turn that started since a failed one says
-/// nothing of how that one ended until it ends itself.
 #[test]
 fn the_agent_stops_short_by_going_away_mid_turn_or_by_failing_a_turn() {
     use SessionStatus::{Background, Idle, Interrupted, Running, WaitingApproval};

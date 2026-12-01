@@ -34,8 +34,7 @@ fn a_clients_hello_keeps_its_form_with_its_range_and_without() {
     assert_eq!(reply, ClientResponse::Hello(client::HelloReply { protocol_version: 3, hub_version: "a".into() }));
 }
 
-/// A hello can only gain fields that older peers ignore, so one saying which device the client runs on still finds a
-/// version with every hub, which reads only the versions, and the forms above still read as they did.
+/// A hello can only gain fields that older peers ignore.
 #[test]
 fn a_clients_hello_that_says_its_device_keeps_the_rest_of_its_form() {
     let hello = ClientRequest::Hello(client::Hello {
@@ -100,8 +99,7 @@ fn a_hubs_hello_to_a_worker_keeps_its_form_with_its_range_and_without() {
     );
 }
 
-/// A worker that says what it holds of its agents' lines says so in its hello, which one from before leaves out, so a hub
-/// that reads it as none doesn't send it what it would have to send again.
+/// One from before leaves it out, so a hub reads it as none, and doesn't send what it would have to send again.
 #[test]
 fn a_workers_hello_says_whether_it_reports_what_it_holds_and_reads_as_not_from_one_that_doesnt() {
     let says = WorkerResponse::Hello(HelloReply {

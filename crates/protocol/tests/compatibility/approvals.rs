@@ -11,7 +11,6 @@ use protocol::event::{EventBody, SessionEvent};
 use protocol::fixtures::typed_command;
 use serde_json::{Value, json};
 
-/// The event `body` is, as the log keeps it, which it's read from and written back as.
 fn kept(body: Value) -> EventBody {
     let mut stored = json!({"session_id":"s","seq":1,"ts_ms":1,"place":1});
     stored["body"] = body;
@@ -20,14 +19,11 @@ fn kept(body: Value) -> EventBody {
     event.body
 }
 
-/// What the request in `body` asks, with who asks and the call it's for.
 fn request(body: Value) -> (Request, Option<String>, Option<String>) {
     let EventBody::ApprovalRequested { request, tool_use_id, asked_by, .. } = kept(body) else { panic!("a request") };
     (*request, tool_use_id.map(|id| id.to_string()), asked_by.map(|id| id.to_string()))
 }
 
-/// Why the agent asks, which subagent does, the call it's for, the rule it suggests keeping, and that it comes
-/// whatever the mode.
 #[test]
 fn a_request_to_make_a_call_keeps_its_form() {
     let body = json!({"type":"approval_requested","approval_id":"a",
@@ -86,8 +82,7 @@ fn a_request_to_approve_a_plan_keeps_its_form() {
     assert_eq!(request(body).0.asks, Asks::Plan { plan: "1. Read".into(), file: Some("/plans/read.md".into()) });
 }
 
-/// A newer adapter's kind mustn't cost the event, which a client can only refuse. A request that doesn't say what it
-/// asks isn't one, and doesn't read.
+/// A newer adapter's kind mustn't cost the event, which a client can only refuse.
 #[test]
 fn a_request_asking_what_this_build_doesnt_know_still_reads_and_one_that_asks_nothing_doesnt() {
     let newer = json!({"type":"approval_requested","approval_id":"a",
@@ -100,7 +95,6 @@ fn a_request_asking_what_this_build_doesnt_know_still_reads_and_one_that_asks_no
     assert!(serde_json::from_value::<EventBody>(asking_nothing).is_err());
 }
 
-/// What a client sends, as a hub reads it, and passes on to a worker, which takes the same decision.
 #[test]
 fn every_decision_a_client_sends_keeps_its_form() {
     let decide = |decision: Value| {
@@ -136,7 +130,6 @@ fn every_decision_a_client_sends_keeps_its_form() {
     assert_eq!(serde_json::from_value::<Decision>(named).unwrap(), approved, "the mode it named is left unread");
 }
 
-/// What was decided, which the log keeps, and what the hub's settings decided, rather than the person.
 #[test]
 fn a_request_closed_with_a_decision_keeps_its_form() {
     let resolved = |body| match kept(body) {
@@ -155,7 +148,6 @@ fn a_request_closed_with_a_decision_keeps_its_form() {
     assert_eq!(resolved(by_setting), (Some(allowed), true));
 }
 
-/// One nobody decided, as a stop cancels it, has no decision.
 #[test]
 fn a_request_closed_with_no_decision_keeps_its_form() {
     let body = kept(json!({"type":"approval_resolved","approval_id":"a"}));

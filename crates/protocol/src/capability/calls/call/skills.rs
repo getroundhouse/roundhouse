@@ -1,5 +1,3 @@
-//! Using one of the agent's skills.
-
 use serde::{Deserialize, Serialize};
 
 use crate::capability::prompts::SkillName;

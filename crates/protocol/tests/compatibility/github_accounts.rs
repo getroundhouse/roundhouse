@@ -1,7 +1,3 @@
-//! GitHub accounts' and sign-ins' records, as the feed and a list carry them, spelled out, since a client of another
-//! build finds a record by its kind's name and its key, what the settings say workers are sent for the default, and
-//! what GitHub calls an account's user, as an observation.
-
 use protocol::client::HubNotice;
 use protocol::frame;
 use protocol::model::{
@@ -35,7 +31,6 @@ fn sign_in() -> GithubSignIn {
     GithubSignIn { rev: Rev::new(3), ..protocol::fixtures::github_sign_in("s") }
 }
 
-/// The list of every record `line` is, as the hub's level lists them.
 fn listed(line: &str) -> Records {
     serde_json::from_str(line).unwrap()
 }
@@ -113,8 +108,6 @@ fn a_list_of_every_record_reads_its_sign_ins_and_one_that_lists_none_has_none() 
     assert_eq!(listed(none).github_sign_ins, []);
 }
 
-/// What the hub's settings say it sends every worker for the default, in each form, and settings that say nothing of
-/// it, as before the hub first records what it sends.
 #[test]
 fn what_workers_are_sent_keeps_its_form_on_the_settings_and_settings_not_yet_recorded_say_none() {
     let reason = "The token of ada, the default account, has ended.";
@@ -162,8 +155,6 @@ fn what_workers_are_sent_keeps_its_form_on_the_settings_and_settings_not_yet_rec
     );
 }
 
-/// The providers the hub's settings say it leaves GitHub to the machines of, and those it sets up, by name, and
-/// settings that name none, which leave none to their machines, so every provider's workspaces are taken to be set up.
 #[test]
 fn the_providers_left_to_their_machines_keep_their_form_and_settings_that_name_none_leave_none() {
     let settings = GithubSettings {
@@ -182,8 +173,6 @@ fn the_providers_left_to_their_machines_keep_their_form_and_settings_that_name_n
     assert!(none.set_up.is_empty(), "{none:?}");
 }
 
-/// What GitHub calls a GitHub account's user, which a hub sends at its own level to a client of a version that reads it
-/// so, as a notice and as its removal.
 #[test]
 fn a_github_username_keeps_its_form_as_a_notice_and_a_removal() {
     let username = Observed::Current { value: "ada".into() };
@@ -204,8 +193,6 @@ fn a_github_username_keeps_its_form_as_a_notice_and_a_removal() {
     );
 }
 
-/// What GitHub says of an app of your own, its bot, and where an installation is, which a hub sends at its own level to
-/// a client of a version that reads them so, as notices.
 #[test]
 fn what_github_says_of_an_app_keeps_its_form_as_a_notice() {
     let app = GithubAppId::new(9);

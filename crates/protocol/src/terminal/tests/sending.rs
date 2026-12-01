@@ -1,5 +1,3 @@
-//! What a sender of a terminal's pictures sends its receiver, from what it has.
-
 use crate::terminal::{
     CursorShape, Numbering, PictureSending, RowJson, RowNumber, RowRun, ScreenState, Shown, Span, TerminalCursor,
     TerminalPicture, TerminalRow, TerminalSize,
@@ -10,7 +8,7 @@ fn row(text: &str) -> RowJson {
         .unwrap()
 }
 
-/// A screen of `rows`, its first numbered `top`, with 100 rows of history above.
+/// With 100 rows of history above `top`.
 fn shown(top: u64, rows: &[&str]) -> Shown {
     Shown {
         numbering: Numbering::new(1),
@@ -23,7 +21,6 @@ fn shown(top: u64, rows: &[&str]) -> Shown {
     }
 }
 
-/// The rows a frame carries, by number, as text.
 fn rows_of(picture: &TerminalPicture) -> Vec<(u64, String)> {
     let each = |run: &RowRun| {
         let numbers = run.from.get()..;
@@ -36,7 +33,6 @@ fn sent(text: &[(u64, &str)]) -> Vec<(u64, String)> {
     text.iter().map(|(number, text)| (*number, (*text).to_owned())).collect()
 }
 
-/// No history at all, as for a sender that never needs it.
 fn none(_: RowNumber) -> Option<RowJson> {
     None
 }
@@ -58,7 +54,6 @@ fn a_receiver_with_nothing_is_sent_the_whole_screen_and_then_only_what_changed()
     assert_eq!(again, None);
 }
 
-/// A scrolled row is the same row under the same number, so a scroll by a line sends one row.
 #[test]
 fn a_scroll_sends_only_the_rows_that_came_onto_the_screen() {
     let mut sending = PictureSending::default();
@@ -71,8 +66,7 @@ fn a_scroll_sends_only_the_rows_that_came_onto_the_screen() {
     assert_eq!((scrolled.top, scrolled.kept_from), (RowNumber::new(201), RowNumber::new(100)));
 }
 
-/// A row that changed after the receiver's copy and then left the screen is history the receiver has wrong, so it
-/// lets go of it and everything above, and one that came and went between pictures it never had.
+/// A row that changed after the receiver's copy then left the screen, and one that came and went between pictures.
 #[test]
 fn history_the_receiver_has_wrong_or_lacks_is_said() {
     let mut changed = PictureSending::default();
@@ -106,9 +100,6 @@ fn a_new_numbering_or_size_is_sent_whole() {
     assert!(renumbered.state.is_some(), "the receiver's state was of another picture");
 }
 
-/// Back from a program's screen, the shell's rows the receiver had are of a numbering it was since sent another of, so
-/// the sender vouches for nothing it can't know, and the receiver has let go of what was on its screen, as
-/// `TerminalPicture::kept_from` says.
 #[test]
 fn back_from_another_numbering_only_the_rows_kept_are_vouched_for() {
     let mut sending = PictureSending::default();
@@ -123,7 +114,6 @@ fn back_from_another_numbering_only_the_rows_kept_are_vouched_for() {
     assert_eq!(rows_of(&back), sent(&[(300, "$ ")]));
 }
 
-/// So a receiver that began to watch again lets go of what came before, which may have been sent before the reset.
 #[test]
 fn a_receiver_begun_again_is_sent_a_fresh_picture() {
     let mut sending = PictureSending::default();
@@ -152,7 +142,6 @@ fn a_cursor_or_state_that_changed_alone_is_sent_with_no_rows() {
     assert!(titled.rows.is_empty() && titled.state.as_ref().is_some_and(|state| state.title == "vim"), "{titled:?}");
 }
 
-/// Otherwise a large screen under a flood would never be whole, since every row would be new by the next frame.
 #[test]
 fn a_picture_too_big_for_a_frame_is_finished_as_it_began() {
     let long = "x".repeat(10 * 1024);

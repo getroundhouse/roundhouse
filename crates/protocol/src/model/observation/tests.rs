@@ -9,10 +9,8 @@ use crate::model::{
     LineCounts, ModelListKey, ReferenceAsk, Rev,
 };
 
-/// The level an observation is sent at.
 type Sent = Option<Level>;
 
-/// An observation of each kind, with the key and revision it's of, and how it's sent.
 fn of_each_kind() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     let unknown = (Observation::Unknown, ObservationKey::Unknown, Rev::default(), None);
     [
@@ -31,7 +29,6 @@ fn of_each_kind() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     .concat()
 }
 
-/// Of each kind of what an agent says of itself.
 fn of_an_agent() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     let list = ModelListKey {
         agent: AgentKind::Codex,
@@ -49,7 +46,6 @@ fn of_an_agent() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     )]
 }
 
-/// Of each kind of what git says of a workspace.
 fn of_a_workspace() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     let lines = Observed::Current { value: LineCounts { added: 3, removed: 1 } };
     let changes = Observed::AsOf { value: ChangeSummary::new("c1".into(), Vec::new()), as_of_ms: 1_000 };
@@ -69,7 +65,6 @@ fn of_a_workspace() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     ]
 }
 
-/// Of each kind of what GitHub says.
 fn of_github() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     let reference =
         ReferenceAsk { repository: GithubRepositoryName::named("o/r"), number: IssueNumber::try_from(41).unwrap() };
@@ -117,7 +112,6 @@ fn of_github() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     ]
 }
 
-/// Of each kind of what a workspace's worker says of its worktree, and of itself.
 fn of_a_workspace_worker() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     let branches = Branches { head: Head::Branch { name: BranchName::from("aspen") }, had: Vec::new() };
     let build = Observed::Current { value: OtherBuild { said: Some("0.9.0".into()) } };
@@ -141,7 +135,6 @@ fn of_a_workspace_worker() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     ]
 }
 
-/// Of each kind of what GitHub says of a repository.
 fn of_a_repository() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     vec![
         (
@@ -179,7 +172,6 @@ fn of_a_repository() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     ]
 }
 
-/// Of each kind of what GitHub says of a GitHub account the hub holds a login for.
 fn of_a_github_account() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     vec![(
         Observation::GithubUsername {
@@ -193,7 +185,6 @@ fn of_a_github_account() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     )]
 }
 
-/// Of each kind of what GitHub says of an app of your own, and of where each of its installations is.
 fn of_an_app() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     let app = crate::model::GithubAppId::new(9);
     let bot = crate::model::GithubUser { id: crate::model::GithubUserId::new(41), name: "ada-roundhouse[bot]".into() };
@@ -225,7 +216,6 @@ fn of_an_app() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     ]
 }
 
-/// Of each kind of what an agent's account is, as its agents say.
 fn of_an_account() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     vec![
         (
@@ -247,12 +237,10 @@ fn of_an_account() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     ]
 }
 
-/// Of each kind of what an agent says of its chat.
 fn of_a_session() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     vec![session_context(), session_todos(), session_tool_servers(), session_cache(), wait_read()]
 }
 
-/// How full a session's context is, with its key and revision, and how it's sent.
 fn session_context() -> (Observation, ObservationKey, Rev, Sent) {
     let context =
         ContextUsage { used_tokens: 1, max_tokens: 2, model_tokens: None, max_set_by: None, parts: Vec::new() };
@@ -268,7 +256,6 @@ fn session_context() -> (Observation, ObservationKey, Rev, Sent) {
     )
 }
 
-/// A session's to-do list, with its key and revision, and how it's sent.
 fn session_todos() -> (Observation, ObservationKey, Rev, Sent) {
     (
         Observation::SessionTodos {
@@ -282,7 +269,6 @@ fn session_todos() -> (Observation, ObservationKey, Rev, Sent) {
     )
 }
 
-/// A session's tool servers, with their key and revision, and how they're sent.
 fn session_tool_servers() -> (Observation, ObservationKey, Rev, Sent) {
     (
         Observation::SessionToolServers {
@@ -296,7 +282,6 @@ fn session_tool_servers() -> (Observation, ObservationKey, Rev, Sent) {
     )
 }
 
-/// What the API's cache holds of a session's conversation, with its key and revision, and how it's sent.
 fn session_cache() -> (Observation, ObservationKey, Rev, Sent) {
     let cache = ConversationCache { held: None, worth_telling: true };
     (
@@ -311,7 +296,6 @@ fn session_cache() -> (Observation, ObservationKey, Rev, Sent) {
     )
 }
 
-/// What a wait last read, with its key and revision, and how it's sent.
 fn wait_read() -> (Observation, ObservationKey, Rev, Sent) {
     let read = WaitRead {
         pull_requests: Vec::new(),
@@ -333,7 +317,6 @@ fn wait_read() -> (Observation, ObservationKey, Rev, Sent) {
     )
 }
 
-/// A wait's watch is what its record keeps with what it last read, whatever it read.
 #[test]
 fn a_watch_is_its_record_and_its_read() {
     let mut watch = *crate::fixtures::pull_request_wait("a").watch.unwrap();
@@ -348,7 +331,6 @@ fn a_watch_is_its_record_and_its_read() {
     assert_eq!(recorded.with_read(watch.read()), watch);
 }
 
-/// Of each kind of what the hub observes of no record but itself.
 fn of_the_hub() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
     let offered = Observed::Current { value: ReleaseOffer { version: Some("0.2.0".into()) } };
     vec![(

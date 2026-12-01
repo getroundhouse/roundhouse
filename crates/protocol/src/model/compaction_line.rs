@@ -1,17 +1,13 @@
-//! A compaction as one line, for marking it in a long chat.
-
 use serde::{Deserialize, Serialize};
 
 use super::{Place, Seq};
 use crate::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
 
-/// A compaction the agent made of its own conversation, as one line: where it is in the log and among the agent's own
-/// events, who started it, and how many tokens the context went from and to. Only one that compacted has a line, since
-/// one that failed changed nothing, and only the agent's own, since a subagent's isn't in the chat.
+/// A compaction as one line, for marking it in a long chat. Only one that compacted has a line, and only the agent's
+/// own, since a subagent's isn't in the chat.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CompactionLine {
     pub seq: Seq,
-    /// Among the agent's own events.
     pub place: Place,
     #[serde(default)]
     pub by: CompactedBy,
@@ -22,7 +18,6 @@ pub struct CompactionLine {
 }
 
 impl CompactionLine {
-    /// The line for `event`, if it's a compaction of the agent's own conversation that compacted, as the hub lists it.
     pub fn of(event: &SessionEvent) -> Option<Self> {
         if event.subagent.is_some() {
             return None;

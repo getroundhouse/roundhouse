@@ -1,5 +1,3 @@
-//! The tool servers a hub has of its own, as the requests, replies, feed and lists carry them, spelled out.
-
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit, ToolServerRemove};
 use protocol::client::{ClientRequest, ClientResponse, HubNotice};
 use protocol::frame;
@@ -106,7 +104,6 @@ fn a_notice_of_a_tool_server_reads_as_its_record_and_its_removal_by_its_key_and_
     assert_eq!(serde_json::from_str::<Records>(&listed).unwrap(), list);
 }
 
-/// From a newer hub, and a newer client.
 #[test]
 fn a_way_of_knowing_the_person_this_build_doesnt_know_reads_as_unknown() {
     let auth = r#"{"kind":"passkey","made_up":1}"#;

@@ -1,6 +1,3 @@
-//! Adding a project by its link alone, and listing the repositories the hub's GitHub accounts can see to pick one
-//! from, as a client writes the requests and reads the replies.
-
 use protocol::client::github_repositories::{GithubRepositories, GithubRepositoryList, GithubRepositorySeen};
 use protocol::client::records::{RepoAddLinked, RepoToAdd};
 use protocol::client::{ClientRequest, ClientResponse};
@@ -23,8 +20,6 @@ fn adding_a_project_by_githubs_id_or_by_an_address_keeps_its_form() {
     );
 }
 
-/// Its search and where its page starts, each left out when there's none, and its reply, with each repository once,
-/// with the accounts that can see it.
 #[test]
 fn listing_the_repositories_the_hubs_accounts_can_see_keeps_its_form() {
     let next = GithubRepositoryList { search: "round".into(), after: Some("50".into()) };

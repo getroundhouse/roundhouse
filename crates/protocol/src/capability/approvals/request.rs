@@ -1,29 +1,22 @@
-//! A request for approval, and what it asks.
-
 use serde::{Deserialize, Serialize};
 
 use super::{Capability, Rule};
 use crate::capability::asking::{Question, ServerRequest, TypedAnswer};
 use crate::capability::calls::Call;
 
-/// A request for approval, as the agent made it, in the agent's own words where it has some, as its adapter read
-/// them.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Request {
     pub asks: Asks,
-    /// Rules the agent suggests keeping, as [`Capability::SuggestedRules`] says.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub suggested: Vec<Rule>,
-    /// It comes whatever the mode, as [`Capability::AlwaysAsks`] says.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub always: bool,
-    /// Why the agent asks, in its words, such as what its check of a command found.
+    /// In the agent's words, such as what its check of a command found.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
 }
 
 impl Request {
-    /// The capabilities it needs its run to claim.
     pub fn needs(&self) -> Vec<crate::capability::Capability> {
         let Request { asks, suggested, always, why: _ } = self;
         let mut needs = vec![asks.needs()];
@@ -38,8 +31,7 @@ impl Request {
 }
 
 impl Request {
-    /// Whether `rule` is one it suggests, kept wherever it's kept, as a decision on a call keeps only those, so none
-    /// keeps a rule wider than the agent asked for.
+    /// Wherever it's kept. A decision on a call keeps only these, so none keeps a rule wider than the agent asked for.
     pub fn suggests(&self, rule: &Rule) -> bool {
         let same = |suggested: &&Rule| {
             (suggested.covers, &suggested.matching, suggested.effect) == (rule.covers, &rule.matching, rule.effect)
@@ -47,40 +39,37 @@ impl Request {
         self.suggested.iter().any(|suggested| same(&suggested))
     }
 
-    /// Where each question whose answer is a secret is among its questions, as
-    /// [`Questions`](crate::capability::asking::Capability::Questions) says, which reaches the agent and nothing else.
+    /// Positions among its questions.
     pub fn secret_questions(&self) -> impl Iterator<Item = usize> {
         let questions = if let Asks::Questions { questions } = &self.asks { questions.as_slice() } else { &[] };
         questions.iter().enumerate().filter(|(_, q)| q.typed == TypedAnswer::Secret).map(|(at, _)| at)
     }
 }
 
-/// What a request for approval asks.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "asks", rename_all = "snake_case")]
 pub enum Asks {
-    /// To make a call, as the call it would make, which is also the call's own, as recorded.
+    /// The call it would make, which is also the call's own, as recorded.
     Call { call: Call },
     /// Questions for the person, in order.
     Questions { questions: Vec<Question> },
-    /// To approve a plan, by its words, and the file it's in when the agent wrote it to one.
+    /// `file` is where the agent wrote the plan, if it did.
     Plan {
         plan: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file: Option<String>,
     },
-    /// To reach a host on the network, as [`Capability::NetworkRequests`] says.
+    /// As [`Capability::NetworkRequests`] says.
     Network { host: String, protocol: NetworkProtocol },
-    /// For more access than the mode gives, as [`Capability::AccessRequests`] says.
+    /// As [`Capability::AccessRequests`] says.
     Access { access: Vec<Access> },
-    /// Something a tool server asks the person, through the agent.
+    /// What a tool server asks the person, through the agent.
     Server(ServerRequest),
     #[serde(other)]
     Unknown,
 }
 
 impl Asks {
-    /// The capability a request that asks it needs.
     pub fn needs(&self) -> crate::capability::Capability {
         match self {
             Asks::Call { .. } | Asks::Unknown => Capability::Requests.into(),

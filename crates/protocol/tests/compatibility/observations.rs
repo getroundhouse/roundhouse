@@ -1,6 +1,3 @@
-//! Observations, spelled out, since a client and its hub can each be a different build: as the feed tells of one and
-//! its removal, and in the list a client reads as it connects.
-
 use protocol::client::listed::{Listed, ReferenceObservations};
 use protocol::client::{HubFrame, HubNotice};
 use protocol::model::{
@@ -41,8 +38,7 @@ fn an_observation_keeps_its_form_however_fresh_as_a_notice_and_a_removal() {
     );
 }
 
-/// Who an agent's account is, which a hub sends at its own level to a client of a version that reads it so, as a
-/// notice and as its removal.
+/// Sent at the hub's level, to a client of a version that reads it there.
 #[test]
 fn who_an_account_is_keeps_its_form_as_a_notice_and_a_removal() {
     let identity = AccountIdentity {
@@ -69,8 +65,7 @@ fn who_an_account_is_keeps_its_form_as_a_notice_and_a_removal() {
     );
 }
 
-/// What's left of an account's limits, which a hub sends at its own level to a client of a version that reads it so,
-/// each limit with when it was heard, as a notice and as its removal.
+/// Sent at the hub's level, to a client of a version that reads it there.
 #[test]
 fn an_account_s_limits_keep_their_form_as_a_notice_and_a_removal() {
     let week = UsageLimit {
@@ -98,7 +93,6 @@ fn an_account_s_limits_keep_their_form_as_a_notice_and_a_removal() {
     );
 }
 
-/// A workspace's changed files, which a hub sends at the workspace's level, as a notice and as their removal.
 #[test]
 fn a_workspace_s_changed_files_keep_their_form_as_a_notice_and_a_removal() {
     let file = ChangedFile {
@@ -143,7 +137,6 @@ fn a_list_keeps_its_observations_under_its_own_revision() {
     assert!(json.contains(&format!(r#""observations":[{observation}],"rev":0"#)), "{json}");
 }
 
-/// A list that holds no observation at the hub's level leaves them out, and reads as having none.
 #[test]
 fn a_list_that_holds_no_observation_leaves_them_out() {
     let none: Records =
@@ -153,8 +146,6 @@ fn a_list_that_holds_no_observation_leaves_them_out() {
     assert!(!serde_json::to_string(&none).unwrap().contains("observations"));
 }
 
-/// What a newer hub may send: a kind of observation, a kind of key, or a freshness this build doesn't know, each read as
-/// unknown rather than failing the notice, or the list.
 #[test]
 fn a_newer_kind_or_freshness_reads_as_unknown() {
     let kind: HubNotice =
@@ -176,7 +167,6 @@ fn a_newer_kind_or_freshness_reads_as_unknown() {
     assert_eq!(freshness, Observed::Unknown);
 }
 
-/// The issue a chip names in these, as its observation says it, and the ask it's of, as the wire spells it.
 fn chip() -> (ReferenceAsk, ReferenceSaid, &'static str) {
     let reference =
         ReferenceAsk { repository: GithubRepositoryName::named("o/r"), number: IssueNumber::try_from(41).unwrap() };
@@ -197,8 +187,6 @@ fn chip() -> (ReferenceAsk, ReferenceSaid, &'static str) {
     (reference, issue, r#""reference":{"repository":"o/r","number":41}"#)
 }
 
-/// What GitHub says of a chip's issue or pull request keeps its form as an observation, found, missing or gone, and
-/// a kind of it from a newer hub reads as unknown.
 #[test]
 fn a_chip_s_observation_keeps_its_form() {
     let (reference, issue, ask) = chip();
@@ -245,7 +233,6 @@ fn a_chip_s_observation_keeps_its_form() {
     assert_eq!(read, Observed::Current { value: ReferenceSaid::Unknown }, "a kind from a newer hub");
 }
 
-/// The list a chip's level sends first keeps its form.
 #[test]
 fn a_chip_s_list_keeps_its_form() {
     let (reference, _, ask) = chip();
@@ -266,8 +253,6 @@ fn a_chip_s_list_keeps_its_form() {
     );
 }
 
-/// What GitHub says of a repository a project is linked to, by GitHub's ID for it, as a notice and as its removal, and
-/// why one isn't linked, of each reason.
 #[test]
 fn what_github_says_of_a_linked_repository_and_why_one_isnt_linked_keep_their_forms() {
     let said = protocol::fixtures::github_repository_said("ada/roundhouse");

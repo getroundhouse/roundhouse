@@ -1,5 +1,3 @@
-//! What the agent says, and what it reports of its own work as it goes, apart from its calls.
-
 use serde::{Deserialize, Serialize};
 
 use super::Claimed;
@@ -7,56 +5,38 @@ use super::area::area;
 use crate::model::{MessageId, ModelName, ToolUseId, ids};
 
 area! { "the agent's output";
-    /// The agent's words stream as it writes them, ahead of the event that records them, and that event holds exactly
-    /// what streamed, so a client never shows words that change once they're recorded. Every agent's words are
-    /// recorded, so this is only their streaming.
+    /// The agent's words stream as it writes them, and the event that records them holds exactly what streamed.
     StreamText => stream_text: Claimed,
     /// The model's reasoning is recorded beside its words, in the form a chat chooses of those [`Thinking`] offers.
     Thinking => thinking: Thinking,
-    /// The model's reasoning streams as it's written, as its words do.
     StreamThinking => stream_thinking: Claimed,
-    /// While the model's reasoning isn't shown, how much of it there is so far is, in tokens, so a long think doesn't
-    /// look stuck. Each is shown as it comes, and replaced by the next.
+    /// While the reasoning isn't shown, how many tokens of it there are so far, each count replacing the last.
     ThinkingProgress => thinking_progress: Claimed,
-    /// The agent marks what it says along the way apart from its answer, so a client tells a turn's answer from its
-    /// commentary by the mark rather than by where it falls, as Codex's phases say.
+    /// The agent marks what it says along the way apart from its answer.
     Commentary => commentary: Claimed,
-    /// The agent's todo list is reported whole each time it changes, each item with its words and status, and the hub
-    /// keeps the newest on the session's record.
+    /// The todo list is reported whole each time it changes.
     Todos => todos: Claimed,
-    /// The agent reports a turn's changes to files as they stand after each change, file by file, so a client shows
-    /// what the turn changed without adding up its calls, and changes made by commands are counted too. The hub keeps
-    /// the newest on the session's record.
+    /// A turn's changes to files are reported file by file, as they stand after each change.
     TurnChanges => turn_changes: Claimed,
-    /// A reply that came from another model than the one chosen says so, with both models and why, such as a fallback
-    /// from a model that refused, or one a mode runs on. The hub records it.
+    /// A reply from another model than the one chosen says so, with both models and why.
     Rerouting => rerouting: Claimed,
-    /// A request the agent retries by itself is reported as it waits, with which attempt it is and how long until the
-    /// next starts, so the turn doesn't look stuck. The hub records it.
+    /// A request the agent retries by itself is reported as it waits.
     Retries => retries: Claimed,
-    /// Words the agent takes back after showing them, as Claude does when a model's refusal falls back to another, are
-    /// reported by their messages, which the hub records, and a client stops showing them.
+    /// Words the agent takes back after showing them are reported by message, and a client stops showing them.
     Retractions => retractions: Claimed,
-    /// After a turn, the agent suggests what the person might send next, which a client can offer to send. The hub
-    /// keeps the newest on the session's record until the next prompt.
+    /// After a turn, the agent suggests what the person might send next, which is kept until the next prompt.
     Suggestions => suggestions: Claimed,
-    /// The agent sums up a run of its calls in a line, which the hub records, and a client can show in place of the
-    /// calls.
+    /// The agent sums up a run of its calls in a line, which a client can show in place of the calls.
     CallSummaries => call_summaries: Claimed,
-    /// The agent can ask for the person's attention in words of its own, as Claude's `PushNotification` does, which the
-    /// hub records, and a client shows as it does a chat that needs the person.
+    /// The agent can ask for the person's attention in words of its own.
     Notifications => notifications: Claimed,
-    /// While the agent can't answer what was said out loud, because it's busy or still thinking, the adapter opens a
-    /// wait, and says in it what the agent is doing, in the agent's voice, as [`CoverLine`] says, until it closes the
-    /// wait. Each line is shown, and said by the device that has the conversation, as it comes.
+    /// While the agent can't answer what was said out loud, the adapter says what it's doing, as [`CoverLine`] says.
     CoverLines => cover_lines: Claimed,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Thinking {
-    /// The form a chat starts with.
     pub default: ThinkingForm,
-    /// The others a chat can choose.
     #[serde(default)]
     pub others: Vec<ThinkingForm>,
 }
@@ -68,15 +48,11 @@ impl Thinking {
     }
 }
 
-/// How much of the model's reasoning is recorded.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum ThinkingForm {
-    /// All of it, as the model wrote it.
     Full,
-    /// A summary the model's API writes of it, as Claude's `summarized` and Codex's reasoning summaries are.
     Summary,
-    /// Its main points only, as Claude's `highlights` are.
     Highlights,
     /// None of it: the model still reasons, and only [`Capability::ThinkingProgress`] says how much.
     Hidden,
@@ -84,17 +60,15 @@ pub enum ThinkingForm {
     Unknown,
 }
 
-/// The agent's todo list, whole, as it stands.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TodoList {
     pub items: Vec<Todo>,
-    /// Why the list is as it is, in the agent's words, when it says, as Codex's plan updates can.
+    /// Why the list is as it is, in the agent's words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
 
 impl TodoList {
-    /// Whether the list has at least one item and every item is done or cancelled.
     pub fn is_finished(&self) -> bool {
         !self.items.is_empty() && self.items.iter().all(|todo| todo.status.is_finished())
     }
@@ -102,23 +76,22 @@ impl TodoList {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Todo {
-    /// The agent's own ID for it, where its list has them, which [`Todo::after`] names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<TodoId>,
     pub text: String,
     pub status: TodoStatus,
-    /// What it says while the item is in progress, such as "Running the tests", as Claude's `activeForm` does.
+    /// What it says while in progress, such as "Running the tests".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doing: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,
-    /// The items that have to be done first, by their IDs.
+    /// The items to be done first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub after: Vec<TodoId>,
 }
 
 ids!(
-    /// One of the agent's todo items, by its own ID for it.
+    /// The agent's own ID for a todo item.
     TodoId,
 );
 
@@ -128,14 +101,12 @@ pub enum TodoStatus {
     Pending,
     InProgress,
     Done,
-    /// Dropped without being done.
     Cancelled,
     #[serde(other)]
     Unknown,
 }
 
 impl TodoStatus {
-    /// Whether an item in this state has no work left to do.
     pub const fn is_finished(self) -> bool {
         matches!(self, Self::Done | Self::Cancelled)
     }
@@ -151,27 +122,22 @@ pub enum Priority {
     Unknown,
 }
 
-/// A reply from another model than the one chosen, as [`Capability::Rerouting`] reports it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Rerouted {
-    /// The model chosen, as the agent named it.
     pub from: ModelName,
     pub to: ModelName,
     pub why: RerouteReason,
-    /// Until when: the rest of this turn, or every turn after it too.
     pub lasts: RerouteLasts,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum RerouteReason {
-    /// The chosen model refused the request, and another answered it.
     Refused,
-    /// The chosen model couldn't be reached, or was too busy, and the fallback answered.
     Unavailable,
-    /// The request was judged risky, and a safer model answered, as Codex's cyber-safety rerouting does.
+    /// The request was judged risky, and a safer model answered.
     Safety,
-    /// The approval mode runs on a model of its own, as Claude's plan mode can.
+    /// The approval mode runs on a model of its own.
     Mode,
     #[serde(other)]
     Unknown,
@@ -186,50 +152,38 @@ pub enum RerouteLasts {
     Unknown,
 }
 
-/// A request the agent is about to retry, as [`Capability::Retries`] reports it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Retrying {
-    /// Which attempt is next, from 2.
+    /// From 2.
     pub attempt: u32,
-    /// How many the agent makes before it gives up, when it says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub most: Option<u32>,
-    /// How long until the next starts, from when the adapter reported it, when the agent says.
+    /// From when the adapter reported it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_ms: Option<u64>,
-    /// Why the last attempt failed.
     pub failure: crate::event::RequestFailure,
 }
 
-/// Which of a run's waits a cover line is in, as its adapter numbers them from 1, one after another.
+/// Its adapter numbers a run's waits from 1, one after another.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(transparent)]
 pub struct CoverWait(pub u32);
 
-/// What the agent is doing, in a sentence in its own voice, said for it while it can't answer what was said out loud,
-/// as [`Capability::CoverLines`] reports it. It says only what the agent is doing, never an answer, an opinion or
-/// anything the agent hasn't done.
-///
-/// The adapter opens a wait when something said out loud finds the agent busy or thinking, and numbers the lines in it
-/// from 1, so a device says each once, however often the tail is sent again. It closes the wait, with
-/// [`super::Report::Covered`], once the agent starts answering, the turn ends without an answer, or it gives up on the
-/// wait, so it alone says when the line is over. A later line takes the place of the one before, in the same wait or
-/// the next, and only the agent's exit ends a line otherwise.
+/// Says only what the agent is doing, never an answer, an opinion or anything it hasn't done. Lines are numbered from 1
+/// in their wait, so a device says each once, however often the tail is sent again. A later line takes the place of
+/// the one before, and only [`super::Report::Covered`] or the agent's exit ends one otherwise.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CoverLine {
     pub wait: CoverWait,
-    /// Which line of its wait it is, from 1.
     pub number: u32,
     pub text: String,
 }
 
-/// Messages the agent took back, as [`Capability::Retractions`] reports them.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Retracted {
     pub messages: Vec<MessageId>,
 }
 
-/// A line summing up calls, as [`Capability::CallSummaries`] reports it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CallSummary {
     pub calls: Vec<ToolUseId>,

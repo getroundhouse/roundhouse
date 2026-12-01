@@ -1,73 +1,57 @@
-//! The settings a hub carries out itself, whichever client chose them, so it keeps them and every client shows the
-//! same.
-
 use serde::{Deserialize, Serialize};
 
 use super::{AccountId, AgentKind, GithubAccountId, ProviderName, Rev, SentCredential};
 
-/// A hub's settings. There's one record of them per hub.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct HubSettings {
-    /// Whether it keeps its machine from going to sleep by itself while there's work.
     pub keep_awake: bool,
     /// Whether it allows a tool's use itself when an agent with full access asks anyway, as Claude's CLI does before
-    /// a command it can't check, so nobody waits on it. `None` where that's not known, which a client shows as off and
-    /// doesn't let be changed.
+    /// a command it can't check. `None` where that's not known, which a client shows as off and doesn't let be changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_asked_in_full_access: Option<bool>,
-    /// Defaults chosen on this hub, by agent kind. `None` where they're not known, which shows no row to choose them in.
+    /// `None` where they're not known, which shows no row to choose them in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_defaults: Option<Vec<AccountDefault>>,
-    /// What it says of the GitHub accounts it holds. `None` from a hub that keeps none, which is how a client tells it
-    /// from one that holds none.
+    /// `None` from a hub that keeps no GitHub accounts, which is how a client tells it from one that holds none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github: Option<GithubSettings>,
     pub rev: Rev,
 }
 
-/// What the settings of a hub that keeps GitHub accounts say of them.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct GithubSettings {
-    /// The default: the [`GithubAccount`](super::GithubAccount) the hub reads GitHub as, and agents push and open pull
-    /// requests as, on every provider where Roundhouse sets up GitHub, for every repository on GitHub. `None` is none,
-    /// so the hub reads nothing of GitHub. Connecting the first GitHub account
-    /// the hub has a record of makes it the default. Otherwise only
-    /// [`GithubAccountSetDefault`](crate::client::github_accounts::GithubAccountSetDefault) changes it, so a default
-    /// whose login is disconnected or has ended stays the default, holding no login that can be used, until it's
-    /// renewed, connected again or another is chosen.
+    /// The account the hub reads GitHub as, and agents push as, wherever Roundhouse sets up GitHub. `None` means the
+    /// hub reads nothing of GitHub. Only connecting the first account and
+    /// [`GithubAccountSetDefault`](crate::client::github_accounts::GithubAccountSetDefault) change it, so a default
+    /// whose login is disconnected or has ended stays the default.
     #[serde(default)]
     pub account: Option<GithubAccountId>,
-    /// What the hub sends every worker for the default, as [`SentCredential`] says, so a client shows whether agents
-    /// can push as the hub has it. It moves the settings' revision only when what's sent changes. `None` until the hub
-    /// first records what it sends, and a client works nothing out in its place.
+    /// It moves the settings' revision only when what's sent changes. `None` until the hub first records what it sends,
+    /// and a client works nothing out in its place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent: Option<SentCredential>,
-    /// The providers whose machines Roundhouse leaves GitHub to, so their workers are given none of the default, and a
-    /// workspace there says nothing of whether the default can push: the local provider, whose machine is the
-    /// person's own, and any other whose entry in the hub's providers file says so. Every other provider's workers are
-    /// given the default. *Unconfirmed.*
+    /// The providers whose workers are given none of the default: the local provider, and any other whose entry in the
+    /// hub's providers file says so. *Unconfirmed.*
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub left_to_machine: Vec<ProviderName>,
-    /// The providers whose machines Roundhouse sets up GitHub on, in the order the hub has them, so Settings' Providers
-    /// lists each. Empty when it sets GitHub up on no provider, as with only the local one. *Unconfirmed.*
+    /// In the order the hub has them. Empty when it sets GitHub up on no provider, as with only the local one.
+    /// *Unconfirmed.*
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub set_up: Vec<ProviderName>,
 }
 
 impl GithubSettings {
-    /// What the hub sends every worker for [`GithubSettings::account`], if it says, and it was worked out for that
-    /// default, as [`SentCredential::is_for`] says. `None` otherwise, which says nothing of whether agents can push.
+    /// `None` unless it was worked out for the current default, which says nothing of whether agents can push.
     pub fn sent_for_default(&self) -> Option<&SentCredential> {
         self.sent.as_ref().filter(|sent| sent.is_for(self.account.as_ref()))
     }
 
-    /// Whether Roundhouse gives the workers of `provider` the default, as [`GithubSettings::left_to_machine`] says.
     pub fn sets_up(&self, provider: &ProviderName) -> bool {
         !self.left_to_machine.contains(provider)
     }
 }
 
-/// Settings to change. One left out is left as it is.
+/// One left out is left as it is.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct HubSettingsChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -76,15 +60,13 @@ pub struct HubSettingsChange {
     pub allow_asked_in_full_access: Option<bool>,
 }
 
-/// The account a chat of one agent kind on none is put on as its agent first launches. A chat already on an account, or
-/// on the ambient login, stays there.
+/// The account a chat of one agent kind on none is put on as its agent first launches.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AccountDefault {
     pub agent: AgentKind,
-    /// The account chosen for the kind. While `automatic`, it's the one chosen before, which choosing Automatic leaves.
+    /// While `automatic`, it's the one chosen before.
     pub account: AccountId,
-    /// Whether the kind's chats are put on whichever login added for it has the most of its week to spare, as
-    /// [`AccountSetAutomatic`](crate::client::accounts::AccountSetAutomatic) says, rather than on `account`.
+    /// Whether the kind's chats are put on whichever login added for it has the most of its week to spare.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub automatic: bool,
 }

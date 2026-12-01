@@ -2,8 +2,7 @@ use super::facets::{CheckCounts, Checks, Summary};
 use super::phase::Phase;
 use super::status::{Local, MergeState, QueueState, Review};
 
-/// Where a workspace's work stands against its pull request: the first thing in the way of merging it, or that
-/// nothing is.
+/// The first thing in the way of merging a workspace's pull request, or that nothing is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
     NoPullRequest,
@@ -12,7 +11,6 @@ pub enum Standing {
     Queued(QueueState),
     /// This many files changed and not committed.
     Uncommitted(u32),
-    /// The worktree and the pull request each have commits the other doesn't.
     Diverged,
     /// The pull request has this many commits that aren't here.
     Behind(u32),
@@ -23,7 +21,7 @@ pub enum Standing {
     Draft,
     ChecksFailed(CheckCounts),
     ChecksRunning(CheckCounts),
-    /// Its checks haven't been read yet, as just after a chip's read found it, so what's in the way can't be told.
+    /// Its checks haven't been read yet, so what's in the way can't be told.
     Reading,
     ReviewRequired,
     /// Held back by the repository's other rules, such as needing to be up to date with its base.
@@ -31,17 +29,13 @@ pub enum Standing {
     /// GitHub is still working out whether it can merge.
     Checking,
     Ready,
-    /// GitHub said something this version doesn't know, or the hub didn't say enough to tell, so nothing is said
-    /// beyond it being on GitHub.
+    /// GitHub said something this version doesn't know, so nothing is said beyond it being on GitHub.
     Unknown,
 }
 
 impl Standing {
-    /// Where a pull request stands, from what its summary says, how the worktree stands against it, `local`, and its
-    /// checks, `None` until they've been read. It reads only these, so the form a read of GitHub has and the form an
-    /// observation holds give the same. Done comes first, then the queue, which merges it whatever else is true. Then
-    /// what's here and not on GitHub, since GitHub's answers are about an older commit until it's pushed. Then what
-    /// GitHub says, the problems it can't merge with before what it waits on.
+    /// `checks` is `None` until they've been read. What's here and not on GitHub comes before what GitHub says, since
+    /// GitHub's answers are about an older commit until it's pushed.
     pub fn of(summary: &Summary, local: Local, checks: Option<&Checks>) -> Self {
         if let Some(done_or_queued) = Self::done_or_queued(summary) {
             return done_or_queued;
@@ -58,7 +52,7 @@ impl Standing {
         Self::on_github(summary, checks)
     }
 
-    /// Where it stands by what GitHub says alone, leaving out the worktree, which a wait on it goes by.
+    /// Leaves out the worktree, as a wait on the pull request does.
     pub fn on_github_alone(summary: &Summary, checks: Option<&Checks>) -> Self {
         Self::done_or_queued(summary).unwrap_or_else(|| Self::on_github(summary, checks))
     }

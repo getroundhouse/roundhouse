@@ -1,12 +1,9 @@
-//! What a worker asks its hub about the comments on the workspace's diff, for an agent to read.
-
 use serde::{Deserialize, Serialize};
 
 use super::{Answer, Ask, AskReply, WorkerAsk};
 use crate::model::DiffComment;
 
-/// The comments left on the workspace's diff, as the hub keeps them. The one being written isn't among them, since
-/// it isn't saved yet.
+/// The one being written isn't among them, since it isn't saved yet.
 #[derive(Clone, Copy, Debug)]
 pub struct ReadDiffComments;
 

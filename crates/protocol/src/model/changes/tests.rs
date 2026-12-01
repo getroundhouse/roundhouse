@@ -1,5 +1,3 @@
-//! The order a summary and its pages list files in, and what each leaves out.
-
 use super::*;
 
 fn file(path: &str, status: ChangeStatus, lines: Option<LineCounts>) -> ChangedFile {
@@ -20,8 +18,6 @@ fn a_summary_s_lines_are_the_sums_of_its_files_and_a_file_with_none_counted_adds
     assert_eq!(summary.left_out, 0);
 }
 
-/// Past the bound, a summary lists tracked files before untracked ones, each in order of their paths, and leaves
-/// out the rest, whose lines its totals still count.
 #[test]
 fn a_summary_lists_tracked_files_first_up_to_its_bound_and_sums_those_it_leaves_out() {
     let one = Some(LineCounts { added: 1, removed: 0 });
@@ -44,8 +40,6 @@ fn a_summary_lists_tracked_files_first_up_to_its_bound_and_sums_those_it_leaves_
     assert_eq!(summary.lines, LineCounts { added: untracked + 2, removed: 3 });
 }
 
-/// A page starts after the file it was asked to follow, in the summary's order, whether or not that file is still
-/// changed, and says how many come after it, 0 on the last.
 #[test]
 fn a_page_lists_the_files_after_the_one_it_follows_and_how_many_are_left_after_it() {
     let files = || {

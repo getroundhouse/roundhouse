@@ -1,9 +1,6 @@
-//! A made-up proposal, for the tests of every crate.
-
 use crate::model::{Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, Rev, RevisionNumber};
 
-/// The proposal `id`, in the session `s` of the workspace `w`, in its first revision, made by no call the hub knows,
-/// deciding one thing between two options, with no context, details or recommendation.
+/// In its first revision, deciding one thing between two options, with no context, details or recommendation.
 pub fn proposal(id: &str) -> Proposal {
     let option = |label: &str| ProposalOption {
         label: label.into(),

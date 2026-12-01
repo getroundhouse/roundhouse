@@ -1,6 +1,3 @@
-//! A pull request on GitHub, as the hub reads it in facets, what it is and where a workspace's work stands against
-//! it: what's in the way of merging it, most pressing first.
-
 #[cfg(test)]
 mod tests;
 

@@ -1,18 +1,12 @@
-//! Where a client on the hub's machine that keeps its secret key in a file keeps it: outside every hub's data
-//! directory, in the user's config, since a key is its client's, not a hub's.
-
 use std::path::PathBuf;
 
 use crate::paths::HOME_VAR;
 
-/// Where the secret keys of clients that keep them in files are, which are outside every hub's data directory, since a
-/// key is its client's, not a hub's, and which a test points elsewhere with this.
+/// Keys are outside every hub's data directory, since a key is its client's, not a hub's. A test points it elsewhere.
 pub const ENV_CLIENT_KEYS: &str = "ROUNDHOUSE_CLIENT_KEYS";
 
-/// The file where the client called `name` keeps its secret key, which only its user can read: the command line's, `cli`,
-/// is one for the user, whichever hub it reaches, since each hub lists the keys it admits itself. In `$XDG_CONFIG_HOME/
-/// roundhouse`, or `~/.config/roundhouse`, on macOS and Linux, and on Windows in `%LOCALAPPDATA%\roundhouse-config`, local
-/// rather than roaming so the secret stays on its machine. [`ENV_CLIENT_KEYS`] names another directory.
+/// The command line's, `cli`, is one for the user, whichever hub it reaches, since each hub lists the keys it admits
+/// itself. On Windows it's local rather than roaming, so the secret stays on its machine.
 pub fn client_key_file(env: impl Fn(&str) -> Option<String>, name: &str) -> Result<PathBuf, String> {
     let set = |var: &str| env(var).filter(|v| !v.is_empty());
     let dir = if let Some(dir) = set(ENV_CLIENT_KEYS) {
@@ -33,8 +27,6 @@ mod tests {
 
     use super::*;
 
-    /// A client's key is its user's, outside every hub's data directory, where each system keeps a user's config, and a
-    /// test can point it elsewhere.
     #[test]
     fn a_clients_key_is_kept_in_its_users_config_and_not_in_a_hubs_data_directory() {
         let env = |vars: &'static [(&'static str, &'static str)]| {
