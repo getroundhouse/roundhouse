@@ -13,11 +13,12 @@ use super::super::steps::DictateWith;
 use super::Driver;
 use crate::support::made_up_model::{made_up, put};
 
-/// Half of a made-up model of 2.4 GB, as big as it says and empty, which only its size says is there. Only a download
-/// that finishes checks its hash, which none does here.
-const HALF: ModelFile = ModelFile { path: "coreml/vocab.json", size_bytes: 1_200_000_000, sha256: [0; 32] };
+/// Half of a made-up model the size of the real one, empty, which only its size says is there. Only a download that
+/// finishes checks its hash, which none does here.
+const HALF: ModelFile = ModelFile { path: "coreml/vocab.json", size_bytes: HALF_BYTES, sha256: [0; 32] };
 const OTHER_HALF: ModelFile =
-    ModelFile { path: "coreml/encoder.mlmodelc/weights/weight.bin", size_bytes: 1_200_000_000, sha256: [0; 32] };
+    ModelFile { path: "coreml/encoder.mlmodelc/weights/weight.bin", size_bytes: HALF_BYTES, sha256: [0; 32] };
+const HALF_BYTES: u64 = dictation::nemotron::MODEL.size_bytes() / 2;
 const MODEL: ModelFiles = ModelFiles { repository: "test", revision: "made-up", files: &[HALF, OTHER_HALF] };
 
 impl Driver {
@@ -57,7 +58,8 @@ impl Driver {
     /// dictation on shows a download under way that gets no further.
     pub(super) fn stall_dictation_download(&mut self) {
         // Says the file is all there, and sends none of it until the gallery ends.
-        let (stalled, _never) = Reply::cut_off(Vec::new(), 1_200_000_000).held_after(0);
+        let (stalled, _never) =
+            Reply::cut_off(Vec::new(), usize::try_from(OTHER_HALF.size_bytes).unwrap()).held_after(0);
         let server = serve(vec![(OTHER_HALF.path.to_string(), vec![stalled])]).unwrap();
         let models = self.dir.join("models");
         let here = MODEL.dir(&models).join(HALF.path);

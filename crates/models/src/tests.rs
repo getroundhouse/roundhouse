@@ -66,18 +66,27 @@ fn a_download_stopped_once_it_has_the_lock_asks_for_nothing() {
 }
 
 #[test]
-fn once_its_all_here_other_revisions_go_and_the_lock_stays() {
-    let (file, body) = made_up("coreml/vocab.json", 1000);
+fn once_its_all_here_what_it_doesnt_list_goes_and_the_lock_stays() {
+    let (file, body) = made_up("coreml/encoder_int8.mlmodelc/weights/weight.bin", 1000);
     let server = serve(vec![(file.path.to_string(), vec![Reply::file(body)])]).unwrap();
     let model_dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(model_dir.path().join("older/coreml")).unwrap();
     std::fs::write(model_dir.path().join("older/coreml/vocab.json.part"), b"older").unwrap();
+    let earlier = model_dir.path().join("newer/coreml/encoder.mlmodelc/weights");
+    std::fs::create_dir_all(&earlier).unwrap();
+    std::fs::write(earlier.join("weight.bin"), b"an encoder this list no longer has").unwrap();
+    std::fs::write(model_dir.path().join("newer/coreml/vocab.json.part"), b"half of a file it no longer has").unwrap();
 
     download(&model("newer", vec![file]), model_dir.path(), &server.base);
 
-    let mut left: Vec<_> = std::fs::read_dir(model_dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
-    left.sort();
-    assert_eq!(left, [".lock", "newer"]);
+    let left = |dir: &Path| {
+        let mut names: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(left(model_dir.path()), [".lock", "newer"]);
+    assert_eq!(left(&model_dir.path().join("newer/coreml")), ["encoder_int8.mlmodelc"]);
+    assert_eq!(left(&model_dir.path().join("newer/coreml/encoder_int8.mlmodelc/weights")), ["weight.bin"]);
 }
 
 #[test]

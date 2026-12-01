@@ -39,8 +39,8 @@ pub(super) struct Parts {
 }
 
 /// Where each part is, in the directory the engine loads from, as `super::files` lists them.
-pub(super) const LIVE: &str = "coreml/nemotron_unified_encoder_streaming_70_2_5.mlmodelc";
-pub(super) const OFFLINE: &str = "coreml/nemotron_unified_encoder.mlmodelc";
+pub(super) const LIVE: &str = "coreml/nemotron_unified_encoder_streaming_70_2_5_int8.mlmodelc";
+pub(super) const OFFLINE: &str = "coreml/nemotron_unified_encoder_int8.mlmodelc";
 pub(super) const DECODER: &str = "coreml/nemotron_unified_decoder.mlmodelc";
 pub(super) const JOINT: &str = "coreml/nemotron_unified_joint_decision_single_step.mlmodelc";
 

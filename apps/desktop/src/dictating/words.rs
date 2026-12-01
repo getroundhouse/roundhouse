@@ -95,7 +95,7 @@ pub(super) fn needs_newer_macos() -> String {
     format!("It needs macOS {} or later.", dictation::nemotron::OLDEST_MACOS)
 }
 
-/// How big the model is, as conversation mode's card says it, such as `2.4 GB`.
+/// How big the model is, as conversation mode's card says it, such as `1.2 GB`.
 pub(crate) fn size() -> String {
     format!("{} GB", gigabytes(dictation::nemotron::MODEL.size_bytes()))
 }
@@ -112,7 +112,7 @@ mod tests {
 
     #[test]
     fn gigabytes_are_to_a_tenth() {
-        assert_eq!(gigabytes(dictation::nemotron::MODEL.size_bytes()), "2.4");
+        assert_eq!(gigabytes(dictation::nemotron::MODEL.size_bytes()), "1.2");
         assert_eq!(gigabytes(0), "0.0");
         assert_eq!(gigabytes(1_249_999_999), "1.2");
     }

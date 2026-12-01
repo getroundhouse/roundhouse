@@ -24,7 +24,7 @@ pub const HIDE: &str = "dictation-hide";
 const TITLE: &str = "Dictation";
 /// What the popover says while dictation asks first.
 const OFFER: &str = "Hold Space, or click the microphone, and say what you want to write. Dictation needs a model of \
-                     2.4 GB, downloaded once, which hears you on this Mac, so nothing you say leaves it.";
+                     1.2 GB, downloaded once, which hears you on this Mac, so nothing you say leaves it.";
 
 /// What the microphone does when it's pressed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
