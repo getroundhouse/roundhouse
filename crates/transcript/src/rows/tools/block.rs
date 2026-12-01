@@ -22,7 +22,7 @@ use crate::texts::Plain;
 const LOG_BLOCK_ABOVE: usize = 16 * 1024;
 /// About a dozen lines.
 pub(super) const MAX_HEIGHT: f32 = 236.0;
-/// So a line that wraps reads as one: about a fifth of a line.
+/// The gap between lines, about a fifth of a line, so a line that wraps reads as one.
 const LINE_GAP: look::Space = look::Space::XSmall;
 /// Each line is a text of its own, which costs about 3 µs on every frame its row is on screen, so a longer log is drawn
 /// as one text.

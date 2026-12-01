@@ -1,13 +1,13 @@
 use std::time::Duration;
 
-/// While the agent works, to a tenth of a second, so the count moving says it's still at it: "4m, 59.9s".
+/// The time so far while the agent works, to a tenth of a second, so the count moving says it's at it: "4m, 59.9s".
 pub(crate) fn so_far(elapsed: Duration) -> String {
     let tenths = elapsed.as_millis() / 100;
     let seconds = tenths % 600;
     with_minutes(tenths / 600, format!("{}.{}s", seconds / 10, seconds % 10))
 }
 
-/// Once the turn's over, to the second: "1m, 42s".
+/// How long a turn took, once it's over, to the second: "1m, 42s".
 pub(crate) fn took(duration: Duration) -> String {
     let seconds = duration.as_secs();
     with_minutes(u128::from(seconds / 60), format!("{}s", seconds % 60))

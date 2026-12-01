@@ -40,8 +40,8 @@ pub struct Chip {
 const TITLE_WIDTH: Pixels = px(240.);
 
 impl Chip {
-    /// From `first`, counting from 1, to `last`, or to the file's end. A regular chip's only, since code's type doesn't
-    /// come as small as a small chip's words.
+    /// Shows the lines from `first`, counting from 1, to `last`, or to the file's end. A regular chip's only, since
+    /// code's type doesn't come as small as a small chip's words.
     pub fn lines(mut self, first: u32, last: Option<u32>) -> Self {
         self.lines = Some((first, last));
         self

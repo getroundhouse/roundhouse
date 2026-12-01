@@ -70,8 +70,8 @@ fn with(more: &'static [&'static str]) -> Vec<&'static str> {
     BITS.iter().chain(more).copied().collect()
 }
 
-/// But for where the kit's parser says each block and its words are, which for a text parsed again from its last block
-/// is from there.
+/// Writes out what `parsed` holds, but for where the kit's parser says each block and its words are, which for a text
+/// parsed again from its last block is from there.
 fn drawn(parsed: &Parsed) -> String {
     let mut out = format!("{:?} {:?} {:?}", parsed.blocks, parsed.leaves, parsed.links);
     for (place, ends) in [("span: Some(", ")"), ("source: ", " ")] {

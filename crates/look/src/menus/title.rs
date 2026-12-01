@@ -11,7 +11,7 @@ use gpui_kit::{
 
 use super::Menu;
 
-/// From its middle, as a phone's own title menus open.
+/// Makes the title open a menu under it, from its middle, as a phone's own title menus open.
 pub(crate) fn under_the_title(
     drawn: ObservedElement<Stateful<Div>>,
     pressed: Hsla,

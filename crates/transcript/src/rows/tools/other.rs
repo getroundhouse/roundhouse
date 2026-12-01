@@ -48,7 +48,7 @@ pub(super) fn shown(other: &Other, input: &Value, answer: Option<&Answer>, key: 
     });
 }
 
-/// Unless the person denied the call, which sent nothing back of its own, and whose line says so.
+/// What the call sent back, unless the person denied it, which sent nothing back of its own, and whose line says so.
 fn came_back(answer: Option<&Answer>) -> Option<&Answer> {
     answer.filter(|answer| !matches!(answer.outcome(), Outcome::Denied(_)))
 }

@@ -12,7 +12,7 @@ pub(super) struct Piece {
 }
 
 impl Piece {
-    /// Before the line break after it.
+    /// Where the piece ends, before the line break after it.
     pub(super) fn end(&self) -> usize {
         self.start + self.layout.len()
     }
@@ -105,9 +105,10 @@ impl Pieces {
     }
 }
 
-/// As the kit finds it in a leaf of Markdown, with its private `whole_index_at`, which this follows, so a kit upgrade
-/// that changes one should change both. GPUI's own `TextLayout::index_for_position` gives the start of the character
-/// under a point, so a press on a character's right half would select differently in plain text and Markdown.
+/// The place nearest `at` in `layout`, as the kit finds it in a leaf of Markdown, with its private `whole_index_at`,
+/// which this follows, so a kit upgrade that changes one should change both. GPUI's own
+/// `TextLayout::index_for_position` gives the start of the character under a point, so a press on a character's right
+/// half would select differently in plain text and Markdown.
 fn nearest(layout: &TextLayout, at: Point<Pixels>) -> usize {
     let (bounds, row) = (layout.bounds(), layout.line_height());
     let lines = layout.line_layouts();

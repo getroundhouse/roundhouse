@@ -41,7 +41,7 @@ impl Folds {
         self.chosen.entry(fold).or_default().insert(key, open);
     }
 
-    /// So one that comes back with its key starts as its kind does.
+    /// Forgets what was chosen for `key` in `fold`, so one that comes back with its key starts as its kind does.
     pub(crate) fn forget(&mut self, key: &ItemKey, fold: Fold) {
         if let Some(chosen) = self.chosen.get_mut(&fold) {
             chosen.remove(key);

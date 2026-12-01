@@ -26,9 +26,9 @@ impl Heard {
 
 #[derive(Clone, Copy)]
 pub(super) enum Hub {
-    /// As a hub that went away mid-request would.
+    /// Refuses each request, as a hub that went away mid-request would.
     Refuses,
-    /// So what was sent stays on its way.
+    /// Never answers, so what was sent stays on its way.
     Waits,
     Keeps,
 }

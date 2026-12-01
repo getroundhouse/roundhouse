@@ -14,9 +14,11 @@ use crate::images_that_open::{fitted, room};
 /// A sixth of a second at 30 frames a second, enough to ride out a frame that takes long to decode, and few, since each
 /// is a whole picture.
 const AHEAD: usize = 5;
-/// Before it's taken to have gone out of sight, and stops: several frames at the slowest a window draws.
+/// How long it's undrawn before it's taken to have gone out of sight, and stops: several frames at the slowest a window
+/// draws.
 const OUT_OF_SIGHT: Duration = Duration::from_millis(250);
-/// So it plays on at once if it's played again soon, and then lets them go, since they hold several whole pictures.
+/// How long it keeps its decoder once stopped, so it plays on at once if it's played again soon, and then lets the
+/// decoder go, since it holds several whole pictures.
 const KEPT_STOPPED: Duration = Duration::from_secs(10);
 
 /// It's drawn as a view, so what its thread decodes draws it again. Its decoder starts when it's first played or
@@ -27,9 +29,9 @@ pub struct VideoPlayer {
     still: Still,
     at: At,
     decoding: Option<Decoding>,
-    /// Once one has been since it was made.
+    /// The frame it shows, once one has been decoded since it was made.
     frame: Option<(Duration, Arc<RenderImage>)>,
-    /// Until it's played again.
+    /// Why it couldn't be played, until it's played again.
     failed: Option<&'static str>,
     last_played: Option<Instant>,
     watching: Option<Task<()>>,
@@ -55,7 +57,7 @@ struct Decoding {
     _woken: Task<()>,
     /// The seek the frames taken now follow.
     seek: u64,
-    /// Before which the first is due whenever it comes.
+    /// Whether a frame of this seek has been shown. Before one has, the first is due whenever it comes.
     seen: bool,
     /// A frame taken that isn't due yet.
     next: Option<Shown>,
@@ -92,7 +94,7 @@ impl VideoPlayer {
         &self.still
     }
 
-    /// Or from its start if it's at its end.
+    /// Plays from where it's paused, or from the start once it's at the end.
     pub fn play(&mut self, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
         let from = if self.at_the_end(now) { Duration::ZERO } else { self.position(now) };
@@ -115,7 +117,7 @@ impl VideoPlayer {
         cx.notify();
     }
 
-    /// From 0 at its start to 1 at its end, playing on from there if it was playing.
+    /// Goes to `along` the video, from 0 at its start to 1 at its end, playing on from there if it was playing.
     pub fn seek(&mut self, along: f32, cx: &mut Context<Self>) {
         let Some(length) = self.length() else { return };
         // Never past its length, however long the file says that is.
@@ -134,7 +136,7 @@ impl VideoPlayer {
         cx.notify();
     }
 
-    /// Since what was being read went with the connection before.
+    /// Pauses it where it is and lets its decoder go, since what was being read went with the connection before.
     pub fn stop_for_new_connection(&mut self, cx: &mut Context<Self>) {
         if let At::Playing { .. } = self.at {
             self.at = At::Paused(self.position(cx.background_executor().now()));

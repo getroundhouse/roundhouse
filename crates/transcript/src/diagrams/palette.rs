@@ -17,7 +17,7 @@ impl Global for Kept {}
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Palette {
     colors: Arc<[(Cow<'static, str>, String)]>,
-    /// Which the theme works out lighter and darker shades by.
+    /// Whether the theme is dark, which it works out lighter and darker shades by.
     dark: bool,
 }
 
@@ -41,7 +41,7 @@ impl Palette {
         Self { colors: roles.chain(scales).collect(), dark: colors.pane.l < 0.5 }
     }
 
-    /// As plain text rather than HTML, which only a browser draws.
+    /// The diagram's settings, with its labels as plain text rather than HTML, which only a browser draws.
     pub(super) fn config(&self, family: &str) -> Value {
         let mut variables: Map<String, Value> =
             self.colors.iter().map(|(name, color)| (name.to_string(), Value::from(color.as_str()))).collect();

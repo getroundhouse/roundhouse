@@ -173,7 +173,7 @@ mod tests {
         event(seq, assistant(None, texts.iter().map(|t| text(t)).collect()))
     }
 
-    /// As the CLI sends one: an event a block.
+    /// A message's events, as the CLI sends one: an event a block.
     fn message(first: Seq, id: &str, blocks: Vec<ContentBlock>) -> Vec<SessionEvent> {
         (first.get()..)
             .map(Seq::new)

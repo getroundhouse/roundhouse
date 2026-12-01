@@ -103,7 +103,7 @@ impl QuestionPanel {
         self.asked_by.as_ref()
     }
 
-    /// As its agent calls it.
+    /// The server that asks, as its agent calls it.
     pub(crate) fn server(&self) -> Option<&ServerName> {
         self.asks.server()
     }

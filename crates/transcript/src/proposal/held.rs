@@ -44,7 +44,8 @@ impl ProposalView {
         cx.notify();
     }
 
-    /// So a newer one held back was written after it, and takes the page with nothing chosen or written.
+    /// Once a response is sent, shows the newer revision held back, which was written after it, with nothing chosen or
+    /// written.
     pub(super) fn sent_before_a_revision(&mut self, cx: &mut Context<Self>) {
         let Some(newest) = self.newest.take() else { return };
         self.let_go(cx);

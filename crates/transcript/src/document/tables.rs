@@ -36,7 +36,7 @@ pub(super) struct Words {
 }
 
 impl TableMarks {
-    /// As for a table written again with other spacing.
+    /// Whether nothing in the table changed, as for a table written again with other spacing.
     pub(super) fn change_nothing(&self) -> bool {
         self.rows.iter().chain(&self.columns).all(Option::is_none) && self.words.is_empty()
     }
@@ -99,7 +99,8 @@ fn marked(
     (table, Arc::new(marks))
 }
 
-/// As each cell is written, which rows are compared by, and as it shows, which the words that changed are found in.
+/// A table's cells as each is written, which rows are compared by, and as it shows, which the words that changed are
+/// found in.
 struct Grid<'a> {
     /// Its header's cells, then the alignment of each column.
     header: Vec<Cell<'a>>,
@@ -213,7 +214,7 @@ fn matched_rows<'a>(old: &Grid<'a>, new: &Grid<'a>, columns: &[Column]) -> Vec<R
     rows
 }
 
-/// As `row` and `column` of the table drawn, whose header is row 0.
+/// A cell that changed, at `row` and `column` of the table drawn, whose header is row 0.
 struct Edit<'a> {
     row: usize,
     column: usize,

@@ -15,7 +15,8 @@ impl Transcript {
         row.is_some_and(|row| self.list.shows(row))
     }
 
-    /// So the issues and pull requests it names are what the app shows of GitHub only while it is.
+    /// Sets whether the transcript is shown, so the issues and pull requests it names are what the app shows of GitHub
+    /// only while it is.
     pub fn set_shown(&mut self, shown: bool, cx: &mut Context<Self>) {
         if self.references.set_shown(shown) {
             // What it draws next is what it shows.

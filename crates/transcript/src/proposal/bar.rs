@@ -11,7 +11,8 @@ use super::answering::Sending;
 use super::view::{COLUMN, ProposalView};
 
 impl ProposalView {
-    /// Once the agent's withdrawn it, nothing, since nothing more can be said to it, and the banner says why.
+    /// The bar at the page's foot, or none once the agent's withdrawn it, since nothing more can be said to it, and the
+    /// banner says why.
     pub(super) fn foot(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (inside, dictation) = match self.proposal.standing() {
             RevisionStanding::Waiting => {

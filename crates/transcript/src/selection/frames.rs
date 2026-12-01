@@ -156,8 +156,8 @@ enum ScrolledFor {
 }
 
 impl Selection {
-    /// Before the texts are laid out. Scrolls for a drag held past the edge, or else as the paging keys asked, or else
-    /// for the keys that move an end, or else toward what the `Reveal` is bringing into view.
+    /// Runs before the texts are laid out. Scrolls for a drag held past the edge, or else as the paging keys asked, or
+    /// else for the keys that move an end, or else toward what the `Reveal` is bringing into view.
     pub(in crate::selection) fn frame_started(
         &self,
         bounds: Bounds<Pixels>,

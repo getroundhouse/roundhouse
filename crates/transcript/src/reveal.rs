@@ -13,11 +13,11 @@ use gpui_kit::{Bounds, ElementId, IntoElement, Pixels, Styled as _, TextLayout, 
 
 use crate::texts::Of;
 
-/// So it isn't on the very edge.
+/// The room kept between what's brought into view and the edge, so it isn't on the very edge.
 const ROOM: Pixels = px(48.);
 
-/// At most. Bringing something into view takes a few once it's drawn, and more only while what it's drawn in won't
-/// settle, such as a reply that's coming in.
+/// How many frames bringing something into view tries for, at most. Bringing something into view takes a few once it's
+/// drawn, and more only while what it's drawn in won't settle, such as a reply that's coming in.
 const FRAMES: u32 = 120;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +35,7 @@ struct Slot {
     wanted: Option<Wanted>,
     /// For what scrolls the texts to go to, while it hasn't been drawn since it was wanted.
     at: Option<Of>,
-    /// Unless what it's drawn in scrolled after.
+    /// Where it was last drawn, unless what it's drawn in scrolled after.
     drawn: Option<Drawn>,
     /// Whether an area that scrolls what it's in has scrolled since it was last drawn, so it's still to be drawn there.
     moved: bool,
@@ -54,7 +54,7 @@ pub(crate) struct Drawn {
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Scroll {
-    /// Since it hasn't been drawn since it was wanted.
+    /// Shows what's wanted, since it hasn't been drawn since it was wanted.
     Show(Of),
     /// Up for less than nothing.
     By(Pixels),
@@ -88,8 +88,8 @@ impl Reveal {
         self.0.borrow().wanted.is_some()
     }
 
-    /// Or the person has taken the view elsewhere, such as with the keys that scroll a page, which it would otherwise
-    /// scroll back from.
+    /// Forgets what it was to bring into view, once that's in view or the person has taken the view elsewhere, such as
+    /// with the keys that scroll a page, which it would otherwise scroll back from.
     pub(crate) fn done(&self) {
         let mut slot = self.0.borrow_mut();
         slot.wanted = None;
@@ -140,7 +140,8 @@ impl Reveal {
         by.map(Scroll::By)
     }
 
-    /// Once the area has, it says so with [`Reveal::moved`].
+    /// How far `area` should scroll down and across to bring what's wanted into view, if that's drawn in it. Once the
+    /// area has, it says so with [`Reveal::moved`].
     pub(crate) fn in_area(
         &self,
         area: &ElementId,

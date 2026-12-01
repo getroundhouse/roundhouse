@@ -29,7 +29,7 @@ pub(super) fn safe(bytes: &[u8]) -> Option<Drawing> {
     Some(Drawing { svg: written.into_bytes(), size })
 }
 
-/// Which a drawing's words are laid out with, as GPUI lays them out.
+/// The system's fonts, which a drawing's words are laid out with, as GPUI lays them out.
 pub(crate) fn system_fonts() -> Arc<fontdb::Database> {
     static FONTS: LazyLock<Arc<fontdb::Database>> = LazyLock::new(|| {
         let mut fonts = fontdb::Database::new();

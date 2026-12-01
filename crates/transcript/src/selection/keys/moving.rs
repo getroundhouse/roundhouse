@@ -33,7 +33,7 @@ pub(super) enum Step {
 pub(in crate::selection) struct Keyed {
     pub(super) run: Option<Run>,
     pub(super) to_do: Option<ToDo>,
-    /// Once a key has moved it.
+    /// The end being brought into view, once a key has moved it.
     pub(super) revealing: Option<End>,
 }
 
@@ -49,7 +49,8 @@ pub(super) enum Tried {
 }
 
 impl Selection {
-    /// Which are the actions a text box takes to move the end of what's selected in it.
+    /// Gives `view` the moving keys' actions, which are the actions a text box takes to move the end of what's selected
+    /// in it.
     pub(in crate::selection) fn with_moving_keys(&self, view: Div) -> Div {
         (view.on_action(self.moving::<SelectLeft>(Step::Character(Way::Back))))
             .on_action(self.moving::<SelectRight>(Step::Character(Way::On)))

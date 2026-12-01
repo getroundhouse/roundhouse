@@ -19,9 +19,9 @@ use std::sync::Arc;
 
 /// A chat with more shows those around the prompt being read, and fades a tick at an end that has more past it.
 pub(super) const MOST_TICKS: usize = 16;
-/// Also how tall each is to the pointer.
+/// How far apart the ticks are, which is also how tall each is to the pointer.
 const TICK_PITCH: Pixels = px(12.);
-/// So one or two are as easy to rest on as three.
+/// How many ticks' room the outline takes at least, so one or two are as easy to rest on as three.
 const FEWEST_TICKS_TALL: f32 = 3.;
 /// Narrow enough to fit between the scrollbar and the rows, which are inset 28px from the pane's edge, so a prompt at
 /// the right of the column has a gap beside its ticks.
@@ -33,12 +33,13 @@ const FADED: f32 = 0.35;
 /// Clear by a pixel of the scrollbar's thumb, which reaches 12px in while it's dragged.
 const RIGHT: Pixels = px(13.);
 const TOP: look::Space = look::Space::XLarge;
-/// So its first row starts level with them.
+/// How far above the ticks the list starts, so its first row starts level with them.
 const LIST_ABOVE: Pixels = px(4.);
 /// Over the rows and the composer, as a menu is.
 const PRIORITY: usize = 1;
 
-/// Which the log says, since the chat's rows go by the agent's own events.
+/// A prompt's or a compaction's line in the outline, which the log says, since the chat's rows go by the agent's own
+/// events.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Line {
     pub(super) kind: Kind,
@@ -87,7 +88,8 @@ impl Line {
 #[derive(Default)]
 pub(in super::super) struct Outline {
     pub(super) changes: u64,
-    /// So an answer's line takes its proposal's title, and what was said to it, once its record has them.
+    /// How many proposals there were and the newest revision, as of the last read, so an answer's line takes its
+    /// proposal's title, and what was said to it, once its record has them.
     pub(super) proposals: (usize, Option<Rev>),
     pub(super) lines: Rc<[Line]>,
     pub(super) rows: list::Rows,
@@ -144,7 +146,7 @@ pub(super) struct Jumps {
 }
 
 impl Jumps {
-    /// And closes the list, so it isn't over where it jumped to.
+    /// Jumps to `row` on a click, and closes the list, so it isn't over where it jumped to.
     pub(super) fn to(&self, row: usize) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
         let Jumps { hover, transcript } = self.clone();
         move |_, _, cx| {

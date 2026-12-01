@@ -7,8 +7,8 @@ use super::ramp::{Chroma, Lightness, Ramp, Stop};
 use super::srgb::Srgb;
 use super::strength::Strength;
 
-/// So the struct, the list the spec's table and the sheet are checked against, and the dark theme can't disagree about
-/// which roles there are.
+/// Makes the struct, the list the spec's table and the sheet are checked against, and the dark theme from one list of
+/// roles, so they can't disagree about which roles there are.
 macro_rules! colors {
     ($($group:literal { $($(#[doc = $doc:literal])+ $role:ident = $made:expr,)+ })+) => {
         /// The colours of the theme the app draws with, which [`colors`](fn@crate::colors) gives.
@@ -58,8 +58,8 @@ const PAGE: Stop = Stop(0);
 /// Where body text reads best.
 const TEXT: Contrast = Contrast(92.0);
 const PROMPT: f64 = 0.18;
-/// So tuning the palette is changing one of these: eleven stops on the brand's hue, at a chroma faint enough to read as
-/// warm rather than coloured.
+/// The dark theme's recipe, so tuning the palette is changing one of these: eleven stops on the brand's hue, at a
+/// chroma faint enough to read as warm rather than coloured.
 pub(super) const DARK: Recipe = Recipe {
     greys: Ramp {
         tint: BRAND,

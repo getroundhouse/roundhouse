@@ -22,7 +22,7 @@ fn again(previous: u64, times: u32) -> EventBody {
     failed
 }
 
-/// As the CLI ends a turn it started by itself while limited.
+/// How the CLI ends a turn it started by itself while limited.
 fn came_to_nothing() -> EventBody {
     protocol::fixtures::turn_ended(TurnOutcome::Success)
 }
@@ -118,7 +118,7 @@ fn what_did_something_or_isnt_between_two_failures_is_drawn_as_it_is() {
     assert!(!tries.says_each(), "the work it was partway through is just above");
 }
 
-/// While one failure after a prompt has none, since the prompt is just above.
+/// A failure after a prompt has no line in the card, since the prompt is just above.
 #[test]
 fn a_turn_refused_before_it_did_anything_has_its_line_in_the_card() {
     let refused = log_of(vec![picked_up("build"), failed_request(None), turn_ended()]);

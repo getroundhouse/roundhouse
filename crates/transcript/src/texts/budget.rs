@@ -29,7 +29,8 @@ impl Store {
         }
     }
 
-    /// But for those drawn in this frame, which its rows hold anyway.
+    /// Lets go of the parsed blocks of the short texts drawn longest ago, keeping their leaves, until those kept are
+    /// within `BLOCKS_KEPT`, but for those drawn in this frame, which its rows hold anyway.
     fn keep_fewer_blocks(&mut self) {
         let frame = self.frame;
         let mut short: Vec<(u64, TextKey, usize)> = (self.texts.iter())

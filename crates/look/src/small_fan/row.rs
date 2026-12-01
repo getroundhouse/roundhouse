@@ -9,7 +9,7 @@ use crate::whole_pixels::whole;
 /// How far a row's radius may move from the rule's, in pixels, and in what steps it's tried.
 const STEPS: u8 = 12;
 const STEP: f32 = 0.05;
-/// So of equals the nearest is kept.
+/// How much better a radius must score than the best so far to take its place, so of equals the nearest is kept.
 const BETTER: f32 = 0.001;
 /// More than any shape gains it, since they run together into a line.
 const TOUCHING: f32 = 100.0;
@@ -39,8 +39,8 @@ pub(super) fn on_pixels(count: usize, ideal: f32, room: f32, dot: f32) -> Vec<(i
     best.into_iter().map(|(x, y)| (whole(x), whole(y))).collect()
 }
 
-/// And how far they are from there in all, as the sum of the squares. The left half is placed and the right mirrors it,
-/// so rounding can't make the two sides differ.
+/// Where a row's dots land on whole pixels, and how far they are from their places on the half circle in all, as the
+/// sum of the squares. The left half is placed and the right mirrors it, so rounding can't make the two sides differ.
 fn landed(count: usize, radius: f32) -> (Vec<(f32, f32)>, f32) {
     let middle = (count - 1) / 2;
     let mut missed = 0.0;

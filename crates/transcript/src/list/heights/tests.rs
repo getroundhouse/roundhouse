@@ -32,7 +32,7 @@ fn a_place_down_the_session_is_in_the_row_that_covers_it() {
 
 #[derive(Clone, Debug)]
 enum Change {
-    /// As when the agent adds some or a prompt that was sent is taken back.
+    /// Sets how many rows there are, as when the agent adds some or a prompt that was sent is taken back.
     Rows(usize),
     /// The row is taken modulo how many there are.
     Measured(usize, u16),

@@ -18,7 +18,7 @@ pub(crate) struct Model {
     /// `None` until the hub has described it, and for a kind it doesn't describe or this build can't name.
     pub agent: Option<SharedString>,
     pub claims: Option<protocol::model::RunCapabilities>,
-    /// Unless the run says otherwise. `None` as for `agent`.
+    /// What the agent's kind can do, unless the run says otherwise. `None` as for `agent`.
     pub kind_claims: Option<protocol::capability::Capabilities>,
     pub folds: Folds,
     /// From the first time a row drew each.
@@ -29,8 +29,8 @@ pub(crate) struct Model {
     pub approvals: RecordedApprovals,
     /// None until the hub has sent them.
     pub subagents: SubagentRecords,
-    /// So the row is measured again when its record changes. A call's row is measured only once it's been drawn, so one
-    /// that isn't here needs nothing.
+    /// The row of each subagent's call, so the row is measured again when its record changes. A call's row is measured
+    /// only once it's been drawn, so one that isn't here needs nothing.
     pub subagent_rows: RefCell<HashMap<ToolUseId, Seq>>,
     /// Each proposal is shared with client-core's snapshot, as subagents' records are.
     pub(crate) proposals: HashMap<ToolUseId, ProposalCall>,
@@ -100,7 +100,7 @@ impl SubagentRecords {
         self.by_id.get(self.started_by.get(call)?)
     }
 
-    /// As its call names it until its record has come.
+    /// The subagent `call` started, as its call names it until its record has come.
     pub(crate) fn subagent_started_by(&self, call: &ToolUseId) -> SubagentId {
         self.started_by.get(call).cloned().unwrap_or_else(|| SubagentId::of_call(call))
     }

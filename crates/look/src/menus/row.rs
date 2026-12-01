@@ -58,7 +58,8 @@ impl MenuRow {
         self
     }
 
-    /// From the action that key is bound to.
+    /// Shows the key `action` is bound to, and dispatches `action` when the row is chosen, unless `on_choose` gave it
+    /// something else to do.
     pub fn key(mut self, action: Box<dyn Action>) -> Self {
         self.key = Some(action);
         self

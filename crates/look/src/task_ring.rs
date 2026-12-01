@@ -25,14 +25,14 @@ const RADIUS: f32 = 0.3;
 const DOT: f32 = 0.053;
 const LIT_HUB: f32 = 0.082;
 const TAIL: f32 = 1.0 / 3.0;
-/// So its hub is what's seen.
+/// How opaque a watching ring's dots are, so its hub is what's seen.
 const WATCHING: f32 = 0.75;
 /// In pixels, how far past its share of the width a ring's radius may go for its dots to stay apart, and the steps it's
 /// tried in.
 const FURTHER: u8 = 40;
 const STEP: f32 = 0.05;
 
-/// As wide as a mark beside text, so what follows lines up with the working line's.
+/// Draws a task's ring, as wide as a mark beside text, so what follows lines up with the working line's.
 pub fn task_ring(ring: TaskRing, cx: &App) -> impl IntoElement {
     let t = (ring == TaskRing::Running && clock::moving(cx)).then(|| clock::elapsed(cx));
     let drawn = canvas(
@@ -95,10 +95,10 @@ fn paint(bounds: Bounds<Pixels>, ring: TaskRing, color: Hsla, light: Hsla, turne
 struct Placed {
     /// On a pixel's middle where a dot is an odd number of pixels wide, and on the corner of four where it's even.
     middle: (f32, f32),
-    /// And a lit hub's, which is as odd or as even, in pixels.
+    /// A dot's width in pixels. A lit hub's is as odd or as even.
     dot: f32,
     lit_hub: f32,
-    /// Before each is moved onto a whole pixel.
+    /// Before each dot is moved onto a whole pixel.
     radius: f32,
     scale: f32,
 }
@@ -164,7 +164,7 @@ fn radius_for(share: f32, dot: f32) -> f32 {
     further.into_iter().find(|radius| apart(*radius) >= dot + 1.0).unwrap_or(share)
 }
 
-/// From 0 to 1: full on the dot under the light, fading out behind it, and none ahead.
+/// How lit a dot is, from 0 to 1: full on the dot under the light, fading out behind it, and none ahead.
 fn light_on(around: f32, turned: f32) -> f32 {
     let behind = (turned - around).rem_euclid(1.0);
     (1.0 - behind / TAIL).clamp(0.0, 1.0)

@@ -25,7 +25,7 @@ pub(super) struct Hover {
 pub(super) enum Showing {
     #[default]
     Closed,
-    /// So this frame scrolls it to the prompt being read.
+    /// Just opened, so this frame scrolls it to the prompt being read.
     Opened,
     Open,
 }
@@ -57,7 +57,8 @@ impl Hover {
         self.want(cx);
     }
 
-    /// So it isn't only resting where a picked prompt or the wheel left it.
+    /// Asks for the list once the pointer moves over the ticks again, so it isn't only resting where a picked prompt or
+    /// the wheel left it.
     pub(super) fn moved_over_ticks(&mut self, cx: &mut Context<Self>) {
         if self.needs_move {
             self.needs_move = false;

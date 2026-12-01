@@ -22,7 +22,7 @@ use crate::item_key::ItemKey;
 use crate::rows::around::{Answer, Outcome};
 
 pub(super) const ICON: look::IconSize = look::IconSize::Large;
-/// So calls in a row read as a list.
+/// A small row, so calls in a row read as a list.
 pub(super) const SIZE: look::RowSize = look::RowSize::Small;
 const GROUP: &str = "tool-line";
 /// More than a line has room for, so a long first line isn't copied to be cut off.
@@ -34,7 +34,7 @@ pub(super) struct Line {
     title_marks: Marks,
     parts: Vec<Part>,
     preview: Option<Preview>,
-    /// So a failure's whole text isn't added under its line.
+    /// Whether the line shows its call's output itself, so a failure's whole text isn't added under it.
     shows_output: bool,
     /// A failure with output still opens under `drawn`.
     opens: bool,

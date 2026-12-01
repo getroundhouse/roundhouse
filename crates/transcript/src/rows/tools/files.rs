@@ -141,7 +141,7 @@ pub(super) fn shown_edit(file: &EditFile, answer: Option<&Answer>, key: &ItemKey
     shown_lines(file.path, &edited(file, answer), answer, key, gather);
 }
 
-/// From the patch the agent sent back, or worked out from the call before it has.
+/// What `file`'s edit changes, from the patch the agent sent back, or worked out from the call before it has.
 pub(super) fn edited(file: &EditFile, answer: Option<&Answer>) -> Vec<Section> {
     answer
         .and_then(Answer::hunks)

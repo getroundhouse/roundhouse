@@ -32,7 +32,7 @@ impl<W: Copy + PartialEq + Send + Sync + 'static> Waiter for W {}
 pub(super) struct Shared<W> {
     pub(super) session: SessionId,
     pub(super) hub: Hub,
-    /// So it's asked for again once on each new one.
+    /// The hub's round as of the last catch up, so what couldn't be read is asked for again once on each new one.
     pub(super) round: Mutex<Round>,
     pub(super) images: Mutex<HashMap<Source, Linked<W>>>,
     pub(super) arrived: Arrived<W>,
@@ -45,7 +45,7 @@ pub(super) enum Linked<W> {
     Ready(Arc<RenderImage>, (u32, u32)),
     /// Plays where it's drawn alone, and its still is drawn anywhere else.
     Video(Entity<VideoPlayer>, Drawn),
-    /// So it's not asked for again until a new connection has caught up.
+    /// It couldn't be read, so it's not asked for again until a new connection has caught up.
     Unreadable,
 }
 
@@ -297,7 +297,8 @@ mod tests {
         assert_eq!(source("docs/other.png", &kept), None, "one with no copy isn't drawn");
     }
 
-    /// Since a newer hub may keep something big, such as a video it has a new kind for.
+    /// A copy of a kind this build doesn't know isn't read, since a newer hub may keep something big, such as a video
+    /// it has a new kind for.
     #[test]
     fn a_copy_of_a_kind_this_build_doesn_t_know_isn_t_read() {
         let attachment = Attachment {

@@ -57,7 +57,7 @@ pub(super) enum Unit {
 pub(crate) struct Selection {
     pub(super) inner: Rc<RefCell<Selecting>>,
     pub(super) texts: Texts,
-    /// Which a press on its text takes, so a copy and a select all come to it.
+    /// The focus a press on its text takes, so a copy and a select all come to it.
     pub(super) focus: FocusHandle,
     pub(super) reveal: Reveal,
     pub(super) paging: Paging,
@@ -67,7 +67,8 @@ pub(crate) struct Selection {
 pub(super) struct Selecting {
     /// In either order. Nothing's selected while they're the same.
     pub(super) ends: Option<(End, End)>,
-    /// Which a link asks as the button comes up over it, from a handler the kit has be `Send`.
+    /// Whether anything is selected, which a link asks as the button comes up over it, from a handler the kit has be
+    /// `Send`.
     pub(super) any: Arc<AtomicBool>,
     pub(super) drag: Option<Drag>,
     /// In the order they were drawn, which is the chat's.
@@ -117,7 +118,7 @@ impl Selection {
         &self.reveal
     }
 
-    /// Which a view also asks of from elsewhere, as a chat does from its composer.
+    /// The paging keys' moves, which a view also asks for from elsewhere, as a chat does from its composer.
     pub(crate) fn paging(&self) -> &Paging {
         &self.paging
     }

@@ -6,7 +6,8 @@ use std::io;
 use std::num::NonZeroU32;
 use video::{About, Fetch, OpenError, Part, Parts, WebmVideo};
 
-/// So the first frame comes after a quarter of a second's reading of a screen's recording, rather than a second's.
+/// How much of the file each read asks for, so the first frame comes after a quarter of a second's reading of a
+/// screen's recording, rather than a second's.
 const PART_BYTES: NonZeroU32 = NonZeroU32::new(MAX_RANGE_BYTES / 4).unwrap();
 /// As many as a WebM's reader goes back and forth over as it opens one, its start and its index at the end, and a few
 /// seconds of frames.

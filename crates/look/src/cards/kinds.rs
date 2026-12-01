@@ -20,7 +20,7 @@ named! {
 }
 
 pub(crate) const WASH: Strength = Strength::XSoft;
-/// So it reads as the card's own rather than a grey stain.
+/// How strongly a tinted card's line takes its tint, so it reads as the card's own rather than a grey stain.
 const LINE_ON_A_WASH: Strength = Strength::Medium;
 
 impl CardKind {

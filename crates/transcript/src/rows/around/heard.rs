@@ -17,7 +17,7 @@ pub(in crate::rows) enum Heard {
     Speaking(ReplyPlace),
     TalkedOver(ReplyPlace),
     Stopped(ReplyPlace),
-    /// As a reply after one the person talked over isn't.
+    /// Not to be read out, as a reply after one the person talked over isn't.
     NotReadOut,
 }
 

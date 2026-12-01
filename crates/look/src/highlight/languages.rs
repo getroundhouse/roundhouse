@@ -88,7 +88,7 @@ pub(super) fn resolve_language(language: &str) -> Option<SharedString> {
         .map(|config| config.name)
 }
 
-/// So nothing waits on it later.
+/// Loads the languages now, so nothing waits on them later.
 pub(super) fn register() {
     let _ = *LANGUAGES;
 }

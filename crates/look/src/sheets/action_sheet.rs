@@ -90,7 +90,7 @@ impl ActionSheet {
         self
     }
 
-    /// Also what a tap on what it dims does.
+    /// Runs `on_cancel` on a tap on its cancel row, and on a tap on what it dims too.
     pub fn on_cancel(mut self, on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_cancel = Some(Rc::new(on_cancel));
         self

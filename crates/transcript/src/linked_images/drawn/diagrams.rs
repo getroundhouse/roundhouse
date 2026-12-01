@@ -51,8 +51,8 @@ impl Reading {
     }
 }
 
-/// As `CommonMark` closes one. In a quote, each line after the first starts with the quote's marks, which aren't the
-/// block's.
+/// Whether the fenced block `written` is closed, as `CommonMark` closes one. In a quote, each line after the first
+/// starts with the quote's marks, which aren't the block's.
 fn closed(written: &str) -> bool {
     let mut lines = written.lines();
     let Some(opening) = lines.next().map(|line| line.trim_start_matches(' ')) else { return false };

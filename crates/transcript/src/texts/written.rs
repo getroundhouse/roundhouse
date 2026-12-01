@@ -40,7 +40,7 @@ pub(crate) struct Written<'a> {
     pub(crate) text: &'a str,
     pub(crate) area: Option<ElementId>,
     pub(crate) style: Style,
-    /// Which decides the gaps the kit leaves around it, as among a document's blocks.
+    /// Where it sits among blocks, which decides the gaps the kit leaves around it, as among a document's blocks.
     pub(crate) flow: Option<FlowPosition>,
     /// `None` unless what's after them is only read, as the definitions a document's block refers to are.
     pub(crate) shown: Option<usize>,
@@ -89,7 +89,7 @@ impl<'a> Written<'a> {
         self
     }
 
-    /// Which scrolls on under a drag that starts in it.
+    /// Puts it in the scrolling `area`, which scrolls on under a drag that starts in it.
     pub(crate) fn in_area(mut self, area: ElementId) -> Self {
         self.area = Some(area);
         self

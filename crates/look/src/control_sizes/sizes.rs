@@ -20,7 +20,7 @@ named! {
 }
 
 impl ControlSize {
-    /// And how wide too, for one that's only an icon.
+    /// How tall a control of this size is, and how wide too, for one that's only an icon.
     pub fn height(self) -> Pixels {
         self.height_at(Reach::now())
     }

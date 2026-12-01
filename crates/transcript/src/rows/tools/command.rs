@@ -17,7 +17,7 @@ use crate::item_key::ItemKey;
 use crate::rows::shown::Gather;
 use crate::selection::Pieces;
 
-/// So it reads as a caption to what it printed.
+/// How strongly the command's text shows, so it reads as a caption to what it printed.
 const STRENGTH: look::Strength = look::Strength::XXStrong;
 const GROUP: &str = "command";
 

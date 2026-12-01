@@ -11,7 +11,7 @@ const PAST_THE_EDGE: f32 = 30.;
 /// In points a second.
 const SLOWEST: f32 = 240.;
 const FASTEST: f32 = 4800.;
-/// So a stall doesn't throw what scrolls a long way.
+/// The longest a frame counts for, so a stall doesn't throw what scrolls a long way.
 const LONGEST_FRAME: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy, Default, Debug)]

@@ -20,8 +20,9 @@ pub(super) fn palette() -> &'static Palette {
     PALETTE.get_or_init(|| Palette(Colors::dark()))
 }
 
-/// Or for the nearest name it's a part of, such as `constant.numeric` for `constant.numeric.elm`. Grammars name
-/// captures in two conventions, such as `keyword.conditional` and an older `conditional`, so both are here.
+/// The colour for a capture's name, or for the nearest name it's a part of, such as `constant.numeric` for
+/// `constant.numeric.elm`. Grammars name captures in two conventions, such as `keyword.conditional` and an older
+/// `conditional`, so both are here.
 fn capture_color(name: &str, c: &Colors) -> Option<Hsla> {
     match name {
         "keyword" | "conditional" | "repeat" | "include" | "exception" => Some(c.code_keyword),

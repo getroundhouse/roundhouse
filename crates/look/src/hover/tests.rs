@@ -63,7 +63,7 @@ fn harness_that(
     (cx, hold, changes)
 }
 
-/// After a key, which tells the window the keyboard is in use.
+/// Moves the focus to the next of Tab's stops after a key, which tells the window the keyboard is in use.
 pub(super) fn tab(cx: &mut VisualTestContext) {
     cx.simulate_keystrokes("a");
     cx.update(Window::focus_next);

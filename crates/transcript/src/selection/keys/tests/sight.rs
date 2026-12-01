@@ -233,7 +233,8 @@ fn a_step_to_a_place_moves_the_end_to_its_first_text_once_that_is_drawn(cx: &mut
     assert_eq!(far(), Some(place(&prompt, 0, 0)), "and draws it");
 }
 
-/// So a frame that draws that end out of view, before the place's text is drawn, doesn't scroll back to it.
+/// A step to a place doesn't scroll back to the end it moves from, so a frame that draws that end out of view, before
+/// the place's text is drawn, doesn't scroll back to it.
 #[gpui_kit::test]
 fn a_step_to_a_place_does_not_bring_back_the_end_it_moves_from(cx: &mut TestAppContext) {
     let texts = Texts::alone();

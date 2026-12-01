@@ -3,8 +3,8 @@ use gpui_kit::{Pixels, px};
 use std::collections::VecDeque;
 use std::ops::Range;
 
-/// So a row that hasn't been fetched is asked for before it's in sight, and one whose height is out of date has it
-/// before it scrolls in.
+/// How far past the window rows are laid out, so a row that hasn't been fetched is asked for before it's in sight, and
+/// one whose height is out of date has it before it scrolls in.
 pub(in super::super) const OVERDRAW: Pixels = px(400.);
 /// Less of a row than this at the window's bottom doesn't count, since rounding can leave a fraction of a pixel there.
 const SLIVER: Pixels = px(1.);

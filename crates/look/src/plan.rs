@@ -77,7 +77,7 @@ fn spaces(radius: f32) -> usize {
     2 * whole((PI * radius / ALONG / 2.0).round())
 }
 
-/// Which dots of a row, counted from either of its ends, can be inside.
+/// The first and last of a row's dots, counted from either of its ends, that can be inside.
 fn from_the_ends(radius: f32, spaces: usize, half_width: f32, to_top: f32) -> (usize, usize) {
     let per_dot = PI / as_f32(spaces);
     let lowest = (half_width / radius).min(1.0).acos().max((BELOW / radius).min(1.0).asin());
@@ -92,7 +92,7 @@ fn whole(count: f32) -> usize {
     count as usize
 }
 
-/// From 1 at the top to `1 - FADE` at the bottom.
+/// How strong a dot at `at` is, from 1 at the top of `bounds` to `1 - FADE` at the bottom.
 fn fade(bounds: Bounds<Pixels>, at: Point<Pixels>) -> f32 {
     let down = (at.y - bounds.origin.y) / bounds.size.height;
     (1.0 - down * FADE).clamp(0.0, 1.0)

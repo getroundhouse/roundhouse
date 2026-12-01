@@ -27,9 +27,9 @@ pub(in super::super) struct State {
     pub(in super::super) last_in_sight: usize,
     /// In order, which are the ones there's anything to measure of.
     pub(super) loaded: Vec<Range<usize>>,
-    /// Which measuring each row's height is from, by [`State::measuring`], or 0 for one whose height has gone out of
-    /// date by itself. A row whose height isn't from this one keeps it as a guess, and is measured again when it's
-    /// drawn, or a few at a time between.
+    /// The measuring each row's height is from, by [`State::measuring`], or 0 for one whose height has gone out of date
+    /// by itself. A row whose height isn't from this one keeps it as a guess, and is measured again when it's drawn, or
+    /// a few at a time between.
     pub(super) measured_at: Vec<u32>,
     /// Counts the times every row's height has gone out of date at once, from 1: each width the list is drawn at, and
     /// each change that can alter any row.
@@ -135,8 +135,8 @@ impl State {
         }
     }
 
-    /// Until something else moves the list. The rows above it that load or are measured meanwhile grow up, and leave it
-    /// where it is.
+    /// Shows `row` at the list's bottom until something else moves the list. The rows above it that load or are
+    /// measured meanwhile grow up, and leave it where it is.
     pub(in super::super) fn go_to_row_at_bottom(&mut self, row: usize) {
         if row < self.heights.rows() {
             // The top where the heights known and guessed put it, until a frame lays the rows out, for whatever
@@ -197,7 +197,7 @@ impl State {
         }
     }
 
-    /// Which puts every row's height out of date if it's another width than last time.
+    /// Notes where the list is drawn, which puts every row's height out of date if it's another width than last time.
     pub(in super::super) fn drawn_at(&mut self, viewport: Bounds<Pixels>) {
         self.width_is_new = self.viewport.size.width != viewport.size.width;
         if self.width_is_new {
@@ -301,7 +301,7 @@ pub(crate) enum Reading {
 
 #[derive(Debug, Default)]
 pub(super) enum Keeping {
-    /// Until someone scrolls away from it, and again once they're back.
+    /// Keeps to the latest row until someone scrolls away from it, and again once they're back.
     #[default]
     Latest,
     /// Wherever someone scrolled the list or sent it, or the row someone opened or closed something in, as
@@ -309,7 +309,7 @@ pub(super) enum Keeping {
     Place,
     /// On its way down by itself, as the button back to it sends it.
     ToLatest(Scrolling),
-    /// As the outline sends it to a prompt, until something else moves it.
+    /// Keeps a row at the bottom, as the outline sends it to a prompt, until something else moves it.
     AtBottom(usize),
 }
 

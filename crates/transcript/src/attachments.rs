@@ -66,7 +66,7 @@ pub fn image_format(media_type: MediaType) -> Option<ImageFormat> {
     }
 }
 
-/// Which a photo's orientation can swap.
+/// An image's width and height, which a photo's orientation can swap.
 fn size_of(bytes: &[u8]) -> Option<(u32, u32)> {
     let mut decoder = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?.into_decoder().ok()?;
     let (width, height) = decoder.dimensions();

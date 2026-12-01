@@ -22,7 +22,7 @@ pub(super) enum Made {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Recipe {
     pub(super) greys: Ramp,
-    /// Which text's contrast is measured on, and a wash is over.
+    /// The stop that text's contrast is measured on, and that a wash is over.
     pub(super) page: Stop,
     pub(super) brand: Srgb,
     /// Text's contrast on the page, which a tint pales toward.

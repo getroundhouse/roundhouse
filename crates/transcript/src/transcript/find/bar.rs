@@ -10,7 +10,7 @@ use look::{InRegion as _, Region, Typeset as _};
 
 use crate::transcript::Transcript;
 
-/// So a word isn't looked for a letter at a time.
+/// How long finding waits after a key, so a word isn't looked for a letter at a time.
 const PAUSE: Duration = Duration::from_millis(150);
 /// Wide enough for a few words and "999 of 1,000": a card's regular width, as what opens over the chat is.
 const WIDTH: Pixels = px(380.);

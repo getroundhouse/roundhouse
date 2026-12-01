@@ -14,7 +14,7 @@ pub(in crate::rows) struct Subagent {
     /// Antigravity's adapter can't, since its CLI doesn't send it, so its subagents have none kept apart.
     pub(in crate::rows) apart: bool,
     pub(in crate::rows) record: Option<Arc<Record>>,
-    /// While it works and its call is open, oldest first.
+    /// What it's done lately, while it works and its call is open, oldest first.
     pub(in crate::rows) lately: Vec<(ContentBlock, BlockAround)>,
 }
 

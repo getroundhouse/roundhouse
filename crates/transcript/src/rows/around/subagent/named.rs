@@ -4,13 +4,14 @@ use protocol::model::SubagentId;
 
 pub(in crate::rows) struct Names {
     pub(in crate::rows) subagents: Vec<Named>,
-    /// As [`super::Subagent`]'s `apart` says.
+    /// Whether their work is kept apart, as [`super::Subagent`]'s `apart` says.
     pub(in crate::rows) apart: bool,
 }
 
 pub(in crate::rows) struct Named {
     pub(in crate::rows) id: SubagentId,
-    /// Or else its kind, once the hub has sent its record. An agent that doesn't record its subagents has none.
+    /// What it's called, or else its kind, once the hub has sent its record. An agent that doesn't record its subagents
+    /// has none.
     pub(in crate::rows) called: Option<String>,
 }
 

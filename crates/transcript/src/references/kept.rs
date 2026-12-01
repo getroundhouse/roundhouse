@@ -28,7 +28,8 @@ struct Shared<W> {
     github: Mutex<Option<GithubView>>,
     heard_from: Mutex<Option<Snapshot>>,
     changed: Changed<W>,
-    /// As a row out of sight is when it's drawn only to be measured.
+    /// Whether what draws a reference is in sight, since one can be drawn out of sight, as a row is when it's drawn
+    /// only to be measured.
     in_sight: InSight<W>,
     go_to: GoTo,
 }
@@ -119,7 +120,7 @@ impl<W: Waiter> References<W> {
         cx.defer(move |cx| (shared.changed)(drawers, cx));
     }
 
-    /// So what's shown once it's drawn is what it draws, even when that's none.
+    /// Settles what's shown after the drawing, so what's shown once it's drawn is what it draws, even when that's none.
     pub(crate) fn drawing(&self, cx: &mut App) {
         let first = !std::mem::replace(&mut self.0.known.lock().settling, true);
         if first {
@@ -127,7 +128,8 @@ impl<W: Waiter> References<W> {
         }
     }
 
-    /// So it shows none while it's not. Returns whether it's shown again after it wasn't.
+    /// Sets whether the chat is shown, so it shows none while it's not. Returns whether it's shown again after it
+    /// wasn't.
     pub(crate) fn set_shown(&self, shown: bool) -> bool {
         let (again, hides) = {
             let mut known = self.0.known.lock();

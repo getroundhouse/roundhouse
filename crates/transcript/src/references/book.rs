@@ -11,7 +11,7 @@ pub(super) struct Book<W> {
     this_frame: Vec<(ReferenceAsk, W)>,
     pub(super) settling: bool,
     pub(super) shown: Vec<ReferenceAsk>,
-    /// As a chat is behind another's tab, so it shows none, whatever it draws.
+    /// Whether it's hidden, as a chat is behind another's tab, so it shows none, whatever it draws.
     pub(super) hidden: bool,
 }
 

@@ -67,8 +67,8 @@ pub(crate) fn render_row(
     Some(column(v_flex().w_full().children(head).child(drawn).children(foot)).into_any_element())
 }
 
-/// But for an event's, which is where the log has it. In the subagent tab, its first row draws the tab's head above
-/// what else it draws, and the tail its foot below.
+/// The list row that draws `of`, but for an event's, which is where the log has it. In the subagent tab, its first row
+/// draws the tab's head above what else it draws, and the tail its foot below.
 pub(crate) fn list_row_of(of: Of, tail: usize) -> Option<usize> {
     match of {
         Of::Head => Some(0),
