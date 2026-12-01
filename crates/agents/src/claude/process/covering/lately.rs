@@ -7,8 +7,8 @@ const KEPT: usize = 16;
 #[derive(Default)]
 pub(super) struct Lately {
     doings: VecDeque<String>,
-    /// From when it takes a prompt or starts a turn by itself until the turn ends, so what's said meanwhile finds it
-    /// busy with something else, rather than thinking about it.
+    /// True from when it takes a prompt or starts a turn by itself until the turn ends, so what's said meanwhile finds
+    /// it busy with something else, rather than thinking about it.
     pub(super) in_turn: bool,
     in_background: usize,
 }

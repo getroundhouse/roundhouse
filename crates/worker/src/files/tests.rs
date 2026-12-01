@@ -222,7 +222,7 @@ fn a_video_is_read_in_parts() {
     );
 }
 
-/// After the worktree has changed it, as the side a diff was taken from.
+/// It does so after the worktree has changed it, as the side a diff was taken from.
 #[tokio::test]
 async fn a_file_reads_as_a_commit_held_it() {
     let dir = tempfile::tempdir().unwrap();

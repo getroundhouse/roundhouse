@@ -20,12 +20,12 @@ const RESULT_PREVIEW_LINES: usize = 6;
 
 #[derive(Default)]
 pub(crate) struct Printer {
-    /// So a tail that replaces what's held, as when following starts again, and then the finished block, only print
-    /// what's new.
+    /// How much of each block is printed, so a tail that replaces what's held, as when following starts again, and then
+    /// the finished block, only print what's new.
     pub(super) printed: HashMap<(MessageId, u32), usize>,
     pub(super) mid_line: bool,
-    /// So a list that says the same isn't printed again. The agent lists a monitor's task twice, since it only learns
-    /// it's a monitor after the first.
+    /// The background list last printed, so a list that says the same isn't printed again. The agent lists a monitor's
+    /// task twice, since it only learns it's a monitor after the first.
     pub(super) background: Option<String>,
     pub(super) subagents: HashMap<SubagentId, String>,
     pub(super) servers: ToolServerNames,

@@ -15,7 +15,8 @@ use crate::support::{
     pending_approval, read_all, signal, started_pid, wait_for_approval, wait_for_status, wait_for_turn_end, wait_until,
 };
 
-/// As when the machine goes down. A hub that only crashed leaves the agent running, as `carrying_on` tests.
+/// The agent goes with its hub, as when the machine goes down. A hub that only crashed leaves the agent running, as
+/// `carrying_on` tests.
 #[test]
 fn an_agent_gone_with_its_hub_is_interrupted_and_the_next_hub_resumes_the_conversation() {
     let mut stack = Stack::start();

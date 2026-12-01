@@ -31,7 +31,7 @@ pub(super) struct State {
     on: bool,
     readiness: Readiness,
     dictation: Option<Dictation>,
-    /// Which load [`Self::dictation`]'s is, while it's still loading.
+    /// The number of the load giving [`Self::dictation`], while it's still loading.
     loading: Option<u64>,
     /// A thread still loading the model when it was turned off, with which load it is, kept until that load ends, so
     /// turning it on meanwhile takes it rather than loading a second copy beside it.
@@ -66,7 +66,8 @@ impl Model {
         Self { shared: Arc::new(Shared { setup, state, tell, changed, tell_progress, progressed }) }
     }
 
-    /// While its files are being deleted, that waits until they're gone.
+    /// Turns the model on, downloading or loading it as needed. While its files are being deleted, that waits until
+    /// they're gone.
     pub fn turn_on(&self) {
         let mut state = self.shared.state.lock();
         state.on = true;

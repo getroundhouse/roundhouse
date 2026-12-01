@@ -48,7 +48,7 @@ impl Watching {
     }
 }
 
-/// Once anything heard before it was watching has come and gone.
+/// Starts watching `worktree`'s branches, and returns once anything heard before it was watching has come and gone.
 async fn listening(worktree: &Path) -> (Arc<Wakes>, Option<Box<dyn Watcher + Send>>) {
     let places = branches::places(&given(), worktree).await.unwrap();
     let read = branches::read(&given(), worktree, &places).await.unwrap();
@@ -104,7 +104,7 @@ async fn another_worktrees_commit_wakes_nothing() {
     assert!(here, "so it was listening");
 }
 
-/// As inotify tells of them, whatever the OS the test runs on.
+/// The events are as inotify tells of them, whatever the OS the test runs on.
 #[tokio::test]
 async fn a_file_only_opened_or_read_doesnt_matter_and_one_written_does() {
     let dir = tempfile::tempdir().unwrap();

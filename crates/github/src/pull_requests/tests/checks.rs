@@ -94,7 +94,7 @@ fn a_cancelled_run_with_none_beside_it_counts() {
     assert!(observed.iter().all(|check| check.state == CheckState::Failed));
 }
 
-/// And a job cancelled and run again isn't cancelled any more.
+/// A job cancelled and run again isn't cancelled any more either.
 #[test]
 fn a_rerun_keeps_the_jobs_it_didnt_run_again() {
     let mut rerun = job("checks", 2, Some("SUCCESS"), "5");

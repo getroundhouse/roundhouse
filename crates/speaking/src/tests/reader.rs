@@ -114,7 +114,7 @@ fn a_phrase_with_nothing_to_say_still_has_its_place() {
     );
 }
 
-/// Once that phrase is heard, or after it if it already was.
+/// It finishes once its last phrase is heard, or after that if the phrase already was.
 #[test]
 fn a_text_ended_after_its_last_phrase_was_made_still_finishes() {
     let mut reader = Reader::default();

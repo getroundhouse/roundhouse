@@ -30,7 +30,7 @@ fn screen(pictures: &[(TerminalPicture, Instant)]) -> Vec<String> {
     numbers.map(|number| rows.get(&number).map_or_else(String::new, |row| text(row))).collect()
 }
 
-/// As typing changes a row at a time on a screen that doesn't scroll.
+/// What changes is sent a row at a time, as typing changes a screen that doesn't scroll.
 #[tokio::test]
 async fn a_watched_terminal_is_sent_its_screen_whole_and_then_what_changes() {
     let dir = tempfile::tempdir().unwrap();

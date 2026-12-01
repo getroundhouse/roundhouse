@@ -48,8 +48,8 @@ pub(crate) fn compile_to(root: &Path, out: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// As paths from `root`. A crate it stopped building changed a `Cargo.toml` or `Cargo.lock`, so whoever compares these
-/// compares those too.
+/// The folders of this repository's crates the app builds, as paths from `root`. A crate it stopped building changed a
+/// `Cargo.toml` or `Cargo.lock`, so whoever compares these compares those too.
 pub(crate) fn app_crates(root: &Path) -> anyhow::Result<Vec<String>> {
     let tree = program::output(cargo(root).args([
         "tree",

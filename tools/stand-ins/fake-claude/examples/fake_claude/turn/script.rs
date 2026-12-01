@@ -235,7 +235,8 @@ fn act(turn: &mut Turn, command: &str, rx: &Receiver<Input>, queued: &mut VecDeq
     false
 }
 
-/// So a script that asks for a command it doesn't have fails the test rather than passing without it.
+/// Exits if `command` starts as one does, with a lower-case name and a colon, so a script that asks for a command it
+/// doesn't have fails the test rather than passing without it.
 fn refuse_if_a_command(command: &str) {
     let Some((name, _)) = command.split_once(':') else { return };
     if !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '-') {

@@ -120,7 +120,8 @@ fn stopping_setup_before_its_script_has_started_still_stops_it() {
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None });
 }
 
-/// From the look that found it, rather than a second, which can find nothing just after the first found it.
+/// Returns the pid from the look that found it, rather than a second, which can find nothing just after the first
+/// found it.
 fn wait_for_pid(what: &str, pattern: &str) -> u32 {
     let mut found = None;
     wait_until(what, || {

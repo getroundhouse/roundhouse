@@ -23,8 +23,8 @@ pub struct Levels {
 }
 
 impl Levels {
-    /// As `ROUNDHOUSE_LOG` has them, such as `info,hub=debug`. The usual ones where `directives` gives none, or can't
-    /// be read, which the log then says.
+    /// The levels `directives` gives, written as `ROUNDHOUSE_LOG` has them, such as `info,hub=debug`. The usual ones
+    /// where `directives` gives none, or can't be read, which the log then says.
     pub fn new(directives: Option<&str>) -> Self {
         let given = directives.filter(|given| !given.trim().is_empty());
         match given.map(|given| EnvFilter::try_new(given).map_err(|_| given)) {

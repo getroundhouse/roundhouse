@@ -69,7 +69,8 @@ fn the_wheel_over_a_full_screen_program_sends_arrow_keys() {
     assert_eq!(mirror.typed(&Typed::Wheel { lines: 1 }).unwrap(), b"\x1b[B");
 }
 
-/// Until the mouse is sent to programs, since one that asked for it, such as tmux, takes arrow keys for keys typed.
+/// Nothing is sent until the mouse is sent to programs, since one that asked for it, such as tmux, takes arrow keys for
+/// keys typed.
 #[test]
 fn the_wheel_over_a_program_that_asked_for_the_mouse_sends_nothing() {
     let mut mirror = mirror_of(b"\x1b[?1049h\x1b[?1000h");

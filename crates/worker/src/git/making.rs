@@ -34,8 +34,9 @@ pub async fn prepare_workspace(
     Ok(WorkspaceReady { path, branch: branch.clone(), base_ref: base, warnings, branches })
 }
 
-/// From the repository's default base where `base` is `None`. Takes a worktree git made anyway for made, with a
-/// warning, and deletes `branch` if git made it and failed without making the worktree. Returns the base.
+/// Makes a worktree at `path` on a new `branch` from `base`, or from the repository's default base where it's `None`.
+/// Takes a worktree git made anyway for made, with a warning, and deletes `branch` if git made it and failed without
+/// making the worktree. Returns the base.
 pub(super) async fn make_on_new_branch(
     given: &Environment,
     cwd: &Path,

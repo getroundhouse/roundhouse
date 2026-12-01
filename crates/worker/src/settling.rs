@@ -29,12 +29,13 @@ impl<'a> Told<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Settling {
-    /// Since a checkout or a save writes several files one after another.
+    /// How long nothing must be heard before what was heard is read, since a checkout or a save writes several files
+    /// one after another.
     pub(crate) quiet: Duration,
     /// `None` waits for `quiet` however long the writes go on.
     pub(crate) at_most: Option<Duration>,
-    /// Since the OS can drop events, and some filesystems, such as a network's or one shared into a VM, don't report
-    /// every change.
+    /// How often a watch reads with nothing heard, since the OS can drop events, and some filesystems, such as a
+    /// network's or one shared into a VM, don't report every change.
     pub(crate) at_least_every: Duration,
 }
 

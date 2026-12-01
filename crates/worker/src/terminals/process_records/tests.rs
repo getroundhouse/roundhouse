@@ -44,7 +44,7 @@ fn a_terminal_that_finishes_with_its_records_removes_them_and_kills_nothing() {
     }
 }
 
-/// As when the terminal's thread unwinds, which leaves nothing else to end them.
+/// Records are let go of unfinished when the terminal's thread unwinds, which leaves nothing else to end them.
 #[test]
 fn a_terminal_that_lets_go_of_its_records_unfinished_kills_what_they_record() {
     let dir = tempfile::tempdir().unwrap();

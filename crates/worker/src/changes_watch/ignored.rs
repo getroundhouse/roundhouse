@@ -13,7 +13,7 @@ pub(super) struct Ignored {
 }
 
 impl Ignored {
-    /// From what `git::ignored::ignored` lists, in which a folder ends in `/`.
+    /// The files and folders `git::ignored::ignored` lists, in which a folder ends in `/`.
     pub(super) fn listed(listed: &[Vec<u8>]) -> Self {
         let mut ignored = Self::default();
         for path in listed {

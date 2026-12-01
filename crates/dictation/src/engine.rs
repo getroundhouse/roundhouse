@@ -7,7 +7,7 @@ pub trait Engine {
     /// that would be longer is heard whole in parts.
     fn longest_piece(&self) -> Samples;
 
-    /// From its start, for its live text.
+    /// Starts hearing a recording from its start, for its live text.
     fn listen(&self, hints: &Hints, language: Language) -> Box<dyn Listening + '_>;
 
     /// At [`crate::SAMPLE_RATE`]: a sentence's pieces, or as many as fit, no longer than [`Engine::longest_piece`].

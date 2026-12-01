@@ -32,7 +32,7 @@ pub(super) fn request(method: &str, params: &Value) -> Vec<u8> {
     serde_json::to_vec(&json!({ "jsonrpc": "2.0", "id": 7, "method": method, "params": params })).unwrap()
 }
 
-/// As the Claude CLI sends one, naming the agent's call.
+/// A request as the Claude CLI sends one, offering tasks and naming the agent's call.
 pub(super) fn offering_tasks(method: &str, params: &Value) -> Vec<u8> {
     let mut body: Value = serde_json::from_slice(&request(method, params)).unwrap();
     body["params"]["_meta"][CAPABILITIES_KEY] = json!({ "extensions": { TASKS: {} } });
@@ -360,7 +360,8 @@ async fn a_task_that_isnt_the_chats_is_unknown_and_a_hub_that_cant_say_is_mcps_f
     assert_eq!(code(&failed), Code::Internal, "the CLI asks again after an error");
 }
 
-/// As the Claude CLI cancels the task of a call interrupted just as it was answered, so the wait doesn't run on.
+/// The Claude CLI cancels this way the task of a call interrupted just as it was answered, so the wait doesn't run
+/// on.
 #[tokio::test]
 async fn a_task_cancelled_without_its_name_in_a_header_is_still_cancelled() {
     let (asks, mut sent) = asks();

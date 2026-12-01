@@ -144,7 +144,7 @@ async fn an_ask_nobody_waits_for_any_more_is_forgotten() {
     assert!(asks.waiting.lock().as_ref().is_some_and(HashMap::is_empty));
 }
 
-/// As when a hub goes, by restarting, before it has answered, or before it heard the ask at all.
+/// It's asked again as when a hub goes, by restarting, before it has answered, or before it heard the ask at all.
 #[tokio::test]
 async fn an_ask_still_waiting_is_asked_again_and_only_its_first_answer_is_taken() {
     let (asks, mut sent) = asks();

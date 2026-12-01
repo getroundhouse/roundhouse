@@ -12,7 +12,8 @@ use tower_service::Service;
 /// tool can take long, and an agent's CLI has a limit of its own.
 pub const CONNECT_WITHIN: Duration = Duration::from_secs(15);
 
-/// So a connection that went without a word, such as a stream of events, ends in a minute or two.
+/// Keepalives start after a minute of quiet, so a connection that went without a word, such as a stream of events,
+/// ends in a minute or two.
 const KEEPALIVE_AFTER: Duration = Duration::from_secs(60);
 const KEEPALIVE_EVERY: Duration = Duration::from_secs(15);
 const KEEPALIVE_TIMES: u32 = 4;

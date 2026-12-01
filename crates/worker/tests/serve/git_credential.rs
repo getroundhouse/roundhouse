@@ -98,7 +98,7 @@ async fn an_agent_and_a_one_off_call_are_given_the_files_only_while_the_credenti
     timeout(Duration::from_secs(10), running).await.expect("the worker to exit").unwrap();
 }
 
-/// So no snapshot of the machine keeps a token, and a worker that was killed leaves none for long.
+/// They're removed, so no snapshot of the machine keeps a token, and a worker that was killed leaves none for long.
 #[tokio::test]
 async fn a_worker_removes_what_the_last_left_as_it_starts_and_its_own_as_it_exits() {
     let dir = tempfile::tempdir().unwrap();
@@ -151,7 +151,8 @@ fn repository(dir: &Path, file: &str) -> PathBuf {
     dir.canonicalize().unwrap()
 }
 
-/// As for a worker started from inside a git hook in another repository, or from a shell with `GIT_DIR` exported.
+/// Its environment names another repository, as for a worker started from inside a git hook in another repository, or
+/// from a shell with `GIT_DIR` exported.
 #[tokio::test]
 async fn what_the_worker_starts_is_in_the_workspace_s_repository_whichever_its_environment_names() {
     let dir = tempfile::tempdir().unwrap();

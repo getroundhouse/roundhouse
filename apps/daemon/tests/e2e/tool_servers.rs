@@ -103,7 +103,7 @@ pub(crate) fn holding(dir: &Path, text: &str) -> Vec<PathBuf> {
     found
 }
 
-/// As `Linear (Northwind)`, which agents call `Linear_Northwind`.
+/// Adds the server at `url` as `Linear (Northwind)`, which agents call `Linear_Northwind`.
 pub(crate) fn add(client: &Connection, url: String) {
     let auth = ToolServerAuthGiven::Key { header: "X-Key".into(), key: ToolServerKey::new(KEY) };
     client.call(ToolServerAdd { id: "t".into(), name: "Linear (Northwind)".into(), url, auth }).unwrap();

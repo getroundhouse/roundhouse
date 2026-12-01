@@ -31,7 +31,8 @@ impl Set {
         Self::ALL.into_iter().find(|set| set.name() == name)
     }
 
-    /// So a term is spelled right only with its own capitals. `LibriSpeech`'s is all lower case.
+    /// Whether the set's texts have capitals, so a term is spelled right only with its own. `LibriSpeech`'s is all
+    /// lower case.
     pub(crate) fn is_cased(self) -> bool {
         !matches!(self, Self::Librispeech)
     }

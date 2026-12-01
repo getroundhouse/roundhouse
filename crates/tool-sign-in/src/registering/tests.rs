@@ -92,7 +92,8 @@ async fn the_document_comes_first_then_registering_with_no_secret_and_finding_ou
     assert!(matches!(found, Found::NoWay(NoToolSignIn::NoS256 { .. })), "{found:?}");
 }
 
-/// As the site publishes it, but for its own address and the redirect with no port, which none is sent back to.
+/// The client document is sent as the site publishes it, but for its own address and the redirect with no port, which
+/// none is sent back to.
 #[tokio::test]
 async fn what_registering_sends_is_the_client_documents_with_each_redirect_listened_at_and_the_one_in_use() {
     let site = concat!(env!("CARGO_MANIFEST_DIR"), "/../../site/oauth/client.json");
@@ -262,7 +263,7 @@ async fn a_refusal_to_register_says_so_with_oauths_name_for_why_and_what_may_pas
     }
 }
 
-/// As it's found out, before the person is told it can be signed in to.
+/// It's refused as it's found out, before the person is told it can be signed in to.
 #[tokio::test]
 async fn a_place_to_register_that_isnt_fetched_from_is_refused_and_one_that_isnt_needed_is_nothing() {
     for elsewhere in ["file:///etc/passwd", "ftp://sign-in.example/register", "not an address"] {

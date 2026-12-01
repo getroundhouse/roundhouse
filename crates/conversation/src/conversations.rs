@@ -40,8 +40,8 @@ impl Conversations {
         self.chats.get(session)
     }
 
-    /// As typing, Type and ✕ do, telling the hub how far the voice got first. `None` with nothing to end. When the hub
-    /// refuses, the app says why and calls [`Self::refused`].
+    /// Ends the conversation in `session`, as typing, Type and ✕ do, telling the hub how far the voice got first.
+    /// `None` with nothing to end. When the hub refuses, the app says why and calls [`Self::refused`].
     pub fn end(&mut self, session: &SessionId) -> Option<Reply<()>> {
         let conversation = self.chats.get_mut(session)?;
         Some(conversation.end(&self.hub))

@@ -6,7 +6,7 @@ use serde_json::json;
 use super::super::proposals;
 use super::current::{answered, answered_by, asks, caller_in, headers, hub_answers, offering_tasks};
 
-/// So a hub asked again makes one proposal, and the chat draws its line for that call.
+/// The ask names its call, so a hub asked again makes one proposal, and the chat draws its line for that call.
 #[tokio::test]
 async fn a_proposal_is_asked_for_by_the_call_that_made_it() {
     let (asks, mut sent) = asks();

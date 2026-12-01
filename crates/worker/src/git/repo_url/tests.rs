@@ -20,7 +20,7 @@ async fn read(repo: &Path) -> RepoUrlReply {
     repo_url(&machine(dir, ""), repo).await.unwrap()
 }
 
-/// As the person's rewriting of addresses has it, and not where it pushes.
+/// Where it fetches from is as the person's rewriting of addresses has it, and not where it pushes.
 #[tokio::test]
 async fn a_checkout_says_where_origin_fetches_from_and_none_without_one() {
     let dir = tempfile::tempdir().unwrap();

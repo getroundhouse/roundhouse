@@ -33,8 +33,8 @@ use usage::UsageWatch;
 const CONTROL_REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub(super) struct Shared {
-    /// Also held while a prompt is noted and written, and while a relaunch swaps this and replays.
-    /// Either a prompt is on the list before the swap or it's written after, never both.
+    /// Held while a prompt is noted and written, and while a relaunch swaps this and replays, so either a prompt is on
+    /// the list before the swap or it's written after, never both.
     pub(super) stdin: tokio::sync::Mutex<Option<ChildStdin>>,
     /// A relaunch carries it on with the new CLI's pid. Only the run's `Exited`, and a tool server's reconnecting, go
     /// out through it. The rest goes out on the readers' and the supervisor's output, once `confirmed` lets it.

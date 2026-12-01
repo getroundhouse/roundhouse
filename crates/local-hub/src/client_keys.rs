@@ -60,8 +60,8 @@ impl ClientKeys {
         Self::given_or_in_file_after(name, WAITS_FOR_THE_APP)
     }
 
-    /// As [`ClientKeys::given_or_in_file`], where a client that isn't pairing waits `waits` for the app, as a test that
-    /// can't wait as long as the app may.
+    /// Does as [`ClientKeys::given_or_in_file`] does, but a client that isn't pairing waits `waits` for the app, for a
+    /// test that can't wait as long as the app may.
     fn given_or_in_file_after(name: &'static str, waits: Duration) -> (Self, KeyGiven) {
         let given = Arc::new(Given { state: Mutex::default(), said: Condvar::new(), waits });
         (Self(Source::Given(given.clone(), name)), KeyGiven(given))

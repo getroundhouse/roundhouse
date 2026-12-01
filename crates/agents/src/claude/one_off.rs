@@ -19,7 +19,7 @@ pub(super) struct OneOff<'a> {
     /// Closed once written.
     pub(super) stdin: &'a [u8],
     pub(super) timeout: Duration,
-    /// So the provider can stop it if the worker is killed.
+    /// Where its pid is written, so the provider can stop it if the worker is killed.
     pub(super) pid_file: Option<PathBuf>,
     pub(super) login: Option<&'a AgentLogin>,
     pub(super) verify_login: bool,

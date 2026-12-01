@@ -37,7 +37,7 @@ impl fmt::Display for Failed {
 
 pub type StepsFuture<'a> = Pin<Box<dyn Future<Output = Result<(), Failed>> + Send + 'a>>;
 
-/// From the first launch. Whatever still runs once they're done is stopped.
+/// What a scenario does, from the first launch. Whatever still runs once they're done is stopped.
 pub type Steps = for<'a> fn(&'a mut Driver) -> StepsFuture<'a>;
 
 pub struct Check {

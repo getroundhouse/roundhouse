@@ -16,7 +16,7 @@ fn named_after(canvas: &str, marker: &str) -> Vec<String> {
         .collect()
 }
 
-/// As `tok(color.raised)` in a colour and `$space.Small` in a size.
+/// The tokens `canvas` names, as `tok(color.raised)` names a colour and `$space.Small` a size.
 fn used(canvas: &str) -> BTreeSet<String> {
     ["tok(", "$"].into_iter().flat_map(|marker| named_after(canvas, marker)).collect()
 }

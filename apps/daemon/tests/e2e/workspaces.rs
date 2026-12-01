@@ -185,7 +185,7 @@ fn comments_are_kept_by_the_hub_and_survive_a_restart() {
     assert_eq!(client.comment_list(&workspace.id).unwrap(), vec![]);
 }
 
-/// So a client that loses the reply can send it again without making a second one. The hub's own tests, in its
+/// A client that loses the reply can then send it again without making a second one. The hub's own tests, in its
 /// `hub/workspaces`, have that it holds however things have changed since.
 #[test]
 fn creating_again_with_the_same_request_id_returns_what_the_first_made() {

@@ -14,7 +14,7 @@ pub(super) fn is_mark(heard: &Heard) -> bool {
 
 pub(super) struct Join {
     pub(super) marks: String,
-    /// Once the live text has given it.
+    /// How the next text begins, once the live text has given it.
     pub(super) next: Option<Begins>,
 }
 

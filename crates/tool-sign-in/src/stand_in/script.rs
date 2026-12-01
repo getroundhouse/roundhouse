@@ -93,7 +93,7 @@ pub enum ServerMetadataAt {
     ItsPath,
     /// The well-known place for its host, holding metadata of the host rather than the server.
     ItsHost,
-    /// As `ItsHost`, with its 401 naming the place.
+    /// Where `ItsHost` is, with its 401 naming the place.
     SaidAtItsHost,
     Nowhere,
     /// Nowhere, with this status at the well-known places.

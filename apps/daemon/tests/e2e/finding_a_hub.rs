@@ -95,7 +95,7 @@ fn a_client_can_start_a_new_hub_as_soon_as_stopping_the_last_one_returns() {
     assert!(status.on_demand, "a client started this one because it needed it");
 }
 
-/// So a client leaves its restarts to the service.
+/// The hub says so, and a client then leaves its restarts to the service.
 #[test]
 fn a_hub_its_service_manager_started_says_so() {
     let mut stack = Stack::start();

@@ -20,7 +20,7 @@ impl Made {
         Self { dir, repo }
     }
 
-    /// Also returns the clone's `origin`.
+    /// A clone of a new repository, returned with its `origin`.
     fn of_a_clone() -> (Self, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let (origin, repo) = cloned(dir.path());

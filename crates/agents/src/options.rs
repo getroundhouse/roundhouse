@@ -17,7 +17,8 @@ pub struct BinaryLookup {
 #[derive(Clone, Debug, Default)]
 pub struct AgentOptions {
     pub binary: BinaryLookup,
-    /// So something can stop the process if this worker is killed. Removed when the process exits.
+    /// Where the process's pid is written, so something can stop it if this worker is killed. Removed when the process
+    /// exits.
     pub pid_file: Option<PathBuf>,
     /// `None` for a one-off call, and for an agent that goes without them.
     pub tools: Option<ToolServers>,

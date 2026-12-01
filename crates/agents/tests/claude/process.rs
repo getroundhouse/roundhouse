@@ -328,7 +328,7 @@ printf '{"type":"result","subtype":"success","num_turns":0,"result":""}\n'
     assert!(only, "{seen:?}");
 }
 
-/// Since the hub keeps only the newest of each, by the account.
+/// They're a report, since the hub keeps only the newest of each, by the account.
 #[tokio::test]
 async fn the_limits_the_cli_says_by_itself_are_a_report_and_not_an_event() {
     let dir = tempfile::tempdir().unwrap();

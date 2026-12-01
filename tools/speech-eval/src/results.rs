@@ -31,7 +31,8 @@ pub(crate) struct Stamp {
 }
 
 impl Stamp {
-    /// So its texts are comparable, whatever code it was heard with and wherever it ran.
+    /// Whether the two heard with the same settings, so their texts are comparable, whatever code each was heard with
+    /// and wherever it ran.
     pub(crate) fn hears_as(&self, other: &Self) -> bool {
         let settings = |stamp: &Self| Self { code: String::new(), machine: String::new(), ..stamp.clone() };
         settings(self) == settings(other)
@@ -78,7 +79,7 @@ impl Hearing {
         }
     }
 
-    /// So a change to the scorer needs no run of the model.
+    /// Scores the texts heard again with the scorer as it is now, so a change to the scorer needs no run of the model.
     fn rescored(self) -> Self {
         let Some(set) = self.clip.split_once('/').and_then(|(set, _)| Set::named(set)) else { return self };
         let clip = Clip {

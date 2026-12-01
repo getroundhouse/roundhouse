@@ -84,7 +84,8 @@ fn stopping_the_hub_with_work_in_the_background_interrupts_it() {
     assert!(recovered.background_tasks.is_empty());
 }
 
-/// As when the machine goes down. A hub that only crashed leaves the agent running with its work.
+/// The agent goes with its hub, as when the machine goes down. A hub that only crashed leaves the agent running with
+/// its work.
 #[test]
 fn an_agent_gone_with_its_hub_with_work_in_the_background_is_interrupted() {
     let mut stack = Stack::start();

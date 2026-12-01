@@ -27,8 +27,8 @@ pub struct Field {
 
 /// Final text has already emitted the input's change event before an ending asks the host to submit it.
 pub enum Event {
-    /// Once held Space has been held long enough, rather than as it starts to listen, so a press let go of sooner isn't
-    /// taken for one.
+    /// Dictation has started. Comes once Space has been held long enough, rather than as it starts to listen, so a
+    /// press let go of sooner isn't taken for one.
     Started,
     /// The recording is gone. Only a successful finish requested by the host permits its pending action.
     Ended {
@@ -105,7 +105,8 @@ impl Field {
         self.enabled && crate::source::ready(cx)
     }
 
-    /// So it can be kept beside what was dictated into it. The host says only what the person wrote here.
+    /// Records `text` as sent from this field, so it can be kept beside what was dictated into it. The host says only
+    /// what the person wrote here.
     pub fn sent(&self, within: Within, text: String, cx: &mut Context<Self>) {
         crate::source::sent(Sent { place: self.place, within, text }, cx);
     }

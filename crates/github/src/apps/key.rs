@@ -14,7 +14,7 @@ protocol::tokens!(
     AppJwt,
 );
 
-/// So a hub clock a little ahead of GitHub's still makes a JWT GitHub takes.
+/// How long before now a JWT says it was made, so a hub clock a little ahead of GitHub's still makes one GitHub takes.
 const MADE_BEFORE: Duration = Duration::from_secs(60);
 
 /// Under the 10 minutes GitHub takes at most, so a clock a little behind GitHub's still makes one it takes. From

@@ -15,7 +15,7 @@ pub struct About {
     pub duration: Option<Duration>,
 }
 
-/// As much as `file` says. Fails only if it can't be read.
+/// Reads the size and duration `file` gives, leaving out what it doesn't give. Fails only if it can't be read.
 pub fn about<F: Read + Seek>(file: &mut F) -> io::Result<About> {
     let end = file.seek(SeekFrom::End(0))?;
     let mut about = About::default();

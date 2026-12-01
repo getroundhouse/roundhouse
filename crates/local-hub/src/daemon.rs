@@ -60,7 +60,7 @@ impl Daemon {
         self
     }
 
-    /// Once `started` is closed, it starts no hub.
+    /// Keeps each hub it starts in `started`, and starts none once `started` is closed.
     #[cfg(any(test, feature = "testing"))]
     #[must_use]
     pub fn recording(mut self, started: &StartedHubs) -> Self {
@@ -110,8 +110,8 @@ pub(super) fn start_hub(paths: &Paths, daemon: &Daemon) -> io::Result<()> {
     spawn_hub(paths, daemon).map(drop)
 }
 
-/// Once the test's [`StartedHubs`] is closed, makes nothing, not even the hub's data directory, which the test may have
-/// removed.
+/// Starts a hub, or once the test's [`StartedHubs`] is closed, makes nothing, not even the hub's data directory, which
+/// the test may have removed.
 #[cfg(any(test, feature = "testing"))]
 pub(super) fn start_hub(paths: &Paths, daemon: &Daemon) -> io::Result<()> {
     match &daemon.started {

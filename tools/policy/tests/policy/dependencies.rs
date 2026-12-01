@@ -114,7 +114,8 @@ fn client_core_and_the_phone_start_no_processes() {
     }
 }
 
-/// So any client on any device can use `package`.
+/// Fails if `package` needs any of our crates but those in `but`, an async runtime or a UI, so any client on any device
+/// can use it.
 fn needs_none_of_ours_no_async_runtime_and_no_ui(package: &str, but: &[&str]) {
     let metadata = metadata();
     let closure = runtime_closure(metadata, package);
@@ -165,7 +166,7 @@ fn conversation_needs_none_of_our_other_crates_but_client_core_and_speaking_no_a
     );
 }
 
-/// So the CLI never builds a voice.
+/// `client-core` needs none of the crates a voice is made of, so the CLI never builds one.
 #[test]
 fn client_core_has_no_voice() {
     let closure = runtime_closure(metadata(), "client-core");
@@ -213,7 +214,8 @@ fn the_hub_and_the_worker_stay_apart() {
     assert!(!runtime_closure(metadata, "worker").contains("hub"));
 }
 
-/// So a change to the copy is what the app gets, and no dependency brings a kit whose types aren't the copy's.
+/// The app builds the kit from its copy alone, so a change to the copy is what the app gets, and no dependency brings a
+/// kit whose types aren't the copy's.
 #[test]
 fn the_app_builds_the_kit_from_its_copy() {
     let metadata = metadata();

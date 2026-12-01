@@ -40,8 +40,8 @@ impl StandInGithub {
         (workspace, session)
     }
 
-    /// As a push would leave it, as far as the worktree knows. Returns once the hub has asked GitHub for the branch's
-    /// pull request, since a read made before then can find none.
+    /// Leaves the workspace's branch as a push would, as far as the worktree knows. Returns once the hub has asked
+    /// GitHub for the branch's pull request, since a read made before then can find none.
     pub(crate) fn push(&self, workspace: &Workspace) {
         let asked = self.queries();
         let path = std::path::PathBuf::from(workspace.path.as_ref().unwrap());

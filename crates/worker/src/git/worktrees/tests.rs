@@ -96,8 +96,8 @@ async fn changing_holds_the_lock_alone_and_reading_beside_others_reading() {
     comes_free(&worktrees);
 }
 
-/// As in a repository shared with someone whose worker made the lock's file. Run as root, which can write it anyway,
-/// this can't fail.
+/// The lock's file is read-only here, as in a repository shared with someone whose worker made it. Run as root, which
+/// can write it anyway, this can't fail.
 #[tokio::test]
 async fn a_lock_this_user_cant_write_is_still_held() {
     let dir = tempfile::tempdir().unwrap();

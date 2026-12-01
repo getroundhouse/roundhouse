@@ -55,13 +55,13 @@ fn check_daemon(daemon: &Path) -> anyhow::Result<()> {
         .with_context(|| format!("checking {}, which the service would run", daemon.display()))
 }
 
-/// From their home directory alone, as their own commands find it.
+/// Finds the service user's paths from their home directory alone, as their own commands find them.
 fn paths_of(service_user: &ServiceUser) -> anyhow::Result<Paths> {
     let home = service_user.home.to_string_lossy().into_owned();
     paths::resolve(|name| (name == paths::HOME_VAR).then(|| home.clone())).map_err(anyhow::Error::msg)
 }
 
-/// As `service_user`, so what it makes is theirs and where their own commands look.
+/// Places this build as `service_user`, so what it makes is theirs and where their own commands look.
 fn place_as(service_user: &ServiceUser, this: &Path) -> anyhow::Result<()> {
     let mut command = Command::new(this);
     command.args(["hub", "place"]).env_clear().env(paths::HOME_VAR, &service_user.home).current_dir(&service_user.home);

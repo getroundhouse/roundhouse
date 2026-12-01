@@ -28,8 +28,8 @@ pub struct ClientEndpoint {
 pub struct PairedEndpoint {
     endpoint: Endpoint,
     hub: EndpointAddr,
-    /// As long as through a relay if the hub names one, and otherwise as on loopback, since only a hub with no relay is
-    /// dialed directly.
+    /// How long a handshake may take: as long as through a relay if the hub names one, and otherwise as on loopback,
+    /// since only a hub with no relay is dialed directly.
     within: Duration,
 }
 

@@ -21,7 +21,7 @@ pub(crate) struct Grid {
     /// Whether the view has the keys, which a block cursor shows by being filled.
     pub(crate) focused: bool,
     pub(crate) selection: Hsla,
-    /// Once the grid is laid out.
+    /// Called with the size that fits once the grid is laid out.
     pub(crate) fits: Box<dyn Fn(TerminalSize)>,
     pub(crate) pointing: Pointing,
 }

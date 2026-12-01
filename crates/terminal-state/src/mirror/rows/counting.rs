@@ -78,15 +78,15 @@ impl Counting {
         Ok(())
     }
 
-    /// Since a terminal of a new size has wrapped every line again.
+    /// Starts a new numbering, since a terminal of a new size has wrapped every line again.
     pub(in crate::mirror) fn resized(&mut self, terminal: &mut Terminal<'_, '_>) -> Result<(), MirrorError> {
         self.shell = None;
         self.program = None;
         self.written(terminal)
     }
 
-    /// After Ghostty failed partway through taking in a write or a resize, so no number can be trusted. The next
-    /// numbering is still this one's, so no number names a row it named before.
+    /// Starts a new numbering, for after Ghostty failed partway through taking in a write or a resize, when no number
+    /// can be trusted. The next numbering is still this one's, so no number names a row it named before.
     pub(in crate::mirror) fn lost(&mut self) {
         self.shell = None;
         self.program = None;

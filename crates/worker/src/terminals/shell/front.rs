@@ -15,8 +15,8 @@ const STILL_RUNNING_EVERY: Duration = Duration::from_millis(20);
 #[derive(Clone, Copy)]
 pub(super) enum Front {
     Looked(Option<u32>),
-    /// As it was when the shell was hung up on, which is the job a stop ends. Nothing looks again after, since what the
-    /// shell runs in front as it exits, such as its exit trap's commands, isn't that job.
+    /// The group in front as it was when the shell was hung up on, which is the job a stop ends. Nothing looks again
+    /// after, since what the shell runs in front as it exits, such as its exit trap's commands, isn't that job.
     HungUpOn(Option<u32>),
 }
 

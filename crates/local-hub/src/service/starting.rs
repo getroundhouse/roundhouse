@@ -30,7 +30,8 @@ impl Manager {
     }
 }
 
-/// After `for_up_to`, leaves `launchctl` to finish or not by itself.
+/// Has `launchctl` start the hub's service, waiting at most `for_up_to`, after which it leaves `launchctl` to finish or
+/// not by itself.
 fn kickstart(for_up_to: Duration) -> io::Result<()> {
     let mut command = Command::new("launchctl");
     command.args(["kickstart", launchd::TARGET]).stdin(Stdio::null());

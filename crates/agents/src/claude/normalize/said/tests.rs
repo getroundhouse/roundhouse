@@ -136,7 +136,7 @@ fn a_turn_that_ends_after_a_subagents_failed_request_says_why_it_ended_itself() 
     assert!(!request_failed(&ended.parsed));
 }
 
-/// As for a conversation that fills up as fast as it's compacted, which the CLI calls a `blocking_limit`.
+/// Here the reason is a conversation that fills up as fast as it's compacted, which the CLI calls a `blocking_limit`.
 #[test]
 fn a_turn_that_ends_on_its_failed_request_for_any_reason_has_nothing_to_add_to_it() {
     let mut normalizer = Normalizer::default();

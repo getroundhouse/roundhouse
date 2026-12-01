@@ -19,7 +19,8 @@ struct Held {
 }
 
 impl Holding {
-    /// Before the agent is handed what's recorded at `seq`, since it can say it took it before the hub has the reply.
+    /// Holds what's recorded at `seq` as unread, before the agent is handed it, since the agent can say it took it
+    /// before the hub has the reply.
     pub(crate) fn handing(&self, seq: Seq) {
         self.held.lock().unread.insert(seq);
     }

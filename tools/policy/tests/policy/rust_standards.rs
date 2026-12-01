@@ -66,8 +66,8 @@ enum Reach {
     IncludesSource,
 }
 
-/// From a file's tokens, so a string or a comment that looks like a reach isn't one, and a macro's body is searched
-/// too.
+/// Finds the reaches in a file's tokens, so a string or a comment that looks like a reach isn't one, and a macro's body
+/// is searched too.
 fn reaches(code: TokenStream) -> Vec<Reach> {
     let tokens: Vec<TokenTree> = code.into_iter().collect();
     let mut found = Vec::new();
@@ -116,7 +116,7 @@ fn names_a_file(attribute: TokenStream) -> bool {
     }
 }
 
-/// As `concat!(env!("OUT_DIR"), …)` is.
+/// Whether `input` is `concat!(env!("OUT_DIR"), …)`, which names a file a build script wrote.
 fn written_by_a_build_script(input: TokenStream) -> bool {
     let opens = |stream: TokenStream, name: &str| match stream.into_iter().collect::<Vec<_>>().as_slice() {
         [TokenTree::Ident(called), TokenTree::Punct(bang), TokenTree::Group(inside), ..]
@@ -168,7 +168,8 @@ fn f() {}",
     }
 }
 
-/// So another crate's code comes through a dependency, which Cargo and the policy tests see.
+/// No file takes in code from somewhere its module's name doesn't say, so another crate's code comes through a
+/// dependency, which Cargo and the policy tests see.
 #[test]
 fn every_module_is_the_file_its_name_says() {
     let found = reaches_in_the_workspace();

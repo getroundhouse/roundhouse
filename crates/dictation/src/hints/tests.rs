@@ -168,7 +168,7 @@ proptest! {
     }
 }
 
-/// But not any other casing, and a `snake_case` one only as the words it's said as.
+/// No other casing is favoured, and a `snake_case` hint only as the words it's said as.
 #[test]
 fn hints_favour_their_own_spellings_and_a_capital_first_letter() {
     let hints = Hints::new(["tokio", "SQLite", "dwell_ms"]);

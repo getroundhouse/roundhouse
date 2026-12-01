@@ -5,8 +5,8 @@ use libghostty_vt::terminal::{CompressionActivity, CompressionMode, CompressionR
 
 use crate::{Mirror, MirrorError};
 
-/// So a terminal a program is writing to isn't compressed between its writes. Compressing a full history takes a few
-/// milliseconds, so it needn't be long.
+/// Long enough that a terminal a program is writing to isn't compressed between its writes. Compressing a full history
+/// takes a few milliseconds, so it needn't be long.
 pub const QUIET_BEFORE_COMPRESSING: Duration = Duration::from_secs(5);
 /// Each takes under 50 µs on a Mac, so the copy's thread draws and takes in output between calls.
 const STEPS: usize = 20;
@@ -31,9 +31,9 @@ struct Since {
 }
 
 impl Mirror {
-    /// Once the terminal has been quiet for [`QUIET_BEFORE_COMPRESSING`], and then at once until its history is
-    /// compressed as far as it goes. None from then until it changes or its history is read whole, and always where
-    /// Ghostty can't compress.
+    /// When to compress next: once the terminal has been quiet for [`QUIET_BEFORE_COMPRESSING`], and then at once
+    /// until its history is compressed as far as it goes. None from then until it changes or its history is read whole,
+    /// and always where Ghostty can't compress.
     pub fn compress_at(&mut self, now: Instant) -> Result<Option<Instant>, MirrorError> {
         let activity = self.terminal.compression_activity()?;
         let read = self.compressing.read.take();

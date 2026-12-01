@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-/// From `GET /user`. The hub keeps its serde form in its cache file.
+/// The user's name and email, from `GET /user`. The hub keeps its serde form in its cache file.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct GithubProfile {
     #[serde(default, skip_serializing_if = "Option::is_none")]

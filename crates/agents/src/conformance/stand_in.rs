@@ -31,7 +31,7 @@ cat "$DIR/from-cli"
 exit "$(cat "$DIR/code" 2>/dev/null || echo 0)"
 "#;
 
-/// As long as a replay's step waits for the adapter, so a replay that's gone wrong ends rather than hanging.
+/// How long a replay's step waits for the adapter, so a replay that's gone wrong ends rather than hanging.
 pub const QUIET: Duration = Duration::from_secs(10);
 
 pub struct StandIn {

@@ -65,7 +65,7 @@ pub(super) struct Ending {
 }
 
 impl Ending {
-    /// So the worker no longer lists it, before the hub hears it ended.
+    /// Takes the terminal out of what's running, so the worker no longer lists it before the hub hears it ended.
     pub(super) fn forget(&self) {
         let mut inner = self.inner.lock();
         if inner.running.get(&self.terminal).is_some_and(|running| running.number == self.number) {

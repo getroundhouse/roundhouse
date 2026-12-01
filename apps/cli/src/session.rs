@@ -193,7 +193,8 @@ struct Following {
 }
 
 impl Following {
-    /// From 0, no `last_seq` would be before `next`, so `--until-idle` on a chat with no events would wait for good.
+    /// Starts no earlier than the first seq, since from 0 no `last_seq` would be before `next`, so `--until-idle` on a
+    /// chat with no events would wait for good.
     fn starting_at(from: Seq) -> Self {
         Self { next: from.max(Seq::FIRST) }
     }

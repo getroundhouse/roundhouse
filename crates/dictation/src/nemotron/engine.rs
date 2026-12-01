@@ -70,15 +70,15 @@ impl Nemotron {
         Self { parts, mel: Mel::new(), vocabulary, left_out, hint_boost: HINT_BOOST }
     }
 
-    /// So the speech eval can compare boosts.
+    /// Gives hint words `boost` in place of the usual one, so the speech eval can compare boosts.
     #[cfg(any(test, feature = "testing"))]
     #[must_use]
     pub fn with_hint_boost(self, boost: f32) -> Self {
         Self { hint_boost: boost, ..self }
     }
 
-    /// So a recording heard again, as the speech eval hears each with several sets of hint words, is encoded once. Its
-    /// text is the same, since the encoders never see the hints.
+    /// Remembers each recording's encoding, so one heard again, as the speech eval hears each with several sets of hint
+    /// words, is encoded once. Its text is the same, since the encoders never see the hints.
     #[cfg(any(test, feature = "testing"))]
     #[must_use]
     pub fn remembering_encodings(self) -> Self {

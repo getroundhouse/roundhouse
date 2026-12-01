@@ -9,7 +9,7 @@ const FRAME: usize = Samples::from_millis(30).0;
 /// to think.
 const PAUSE_FRAMES: usize = 27;
 
-/// So the last word's tail is in the piece.
+/// How far into a pause a piece is cut, so the last word's tail is in the piece.
 const INTO_PAUSE_FRAMES: usize = 10;
 
 /// How long a piece with no speech can grow before it's cut off, so a piece doesn't start with a long silence.
@@ -18,11 +18,11 @@ const SILENCE_FRAMES: usize = 67;
 /// How far back from its limit a piece that's too long is searched for where to cut it.
 const SEARCH_FRAMES: usize = 100;
 
-/// So a piece that's too long is cut at the latest of its quiet moments, leaving the next piece the least, rather than
-/// at the very quietest.
+/// How much louder than the quietest moment another can be and still count as quiet, so a piece that's too long is cut
+/// at the latest of its quiet moments, leaving the next piece the least, rather than at the very quietest.
 const NEARLY_QUIETEST_DB: f32 = 3.0;
 
-/// So a click or a knock isn't heard as speech.
+/// The fewest frames of speech a piece must have to count as speech, so a click or a knock doesn't.
 const LEAST_SPEECH_FRAMES: usize = 3;
 
 const ABOVE_THE_ROOM_DB: f32 = 12.0;

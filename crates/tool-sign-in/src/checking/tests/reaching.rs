@@ -41,7 +41,7 @@ async fn moving(code: u16, to: impl Fn(u16) -> String + Send + Sync + 'static) -
     .await
 }
 
-/// Which are followed is tested by `tool_server_http`'s `a_redirect_is_followed_only_within_its_origin`.
+/// Which redirects are followed is tested by `tool_server_http`'s `a_redirect_is_followed_only_within_its_origin`.
 #[tokio::test]
 async fn a_redirect_is_followed_only_within_its_origin() {
     let within = moving(307, |_| "/moved".into()).await;

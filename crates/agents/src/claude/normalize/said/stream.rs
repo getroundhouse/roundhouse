@@ -23,7 +23,7 @@ pub(in super::super) fn message(value: &Value, subagent: Option<SubagentId>) -> 
     Some(EventBody::RequestFailed { subagent, failure, again: None })
 }
 
-/// From the categories the CLI's schema lists, rather than its words, which can change.
+/// Sorts a failure by the categories the CLI's schema lists, rather than its words, which can change.
 fn kind_of(error: &str) -> FailureKind {
     match error {
         "rate_limit" => FailureKind::Limit,

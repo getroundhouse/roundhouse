@@ -5,7 +5,8 @@ use protocol::model::{
     BranchName, GithubRepositoryName, PullRequestNumber, PullRequestSelection, PullRequestsSnapshot, Reference,
 };
 
-/// Also reads those open under them in their stacks.
+/// An ask for a repository's pull requests, as `selection` says, which also reads those open under them in their
+/// stacks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PullRequestsAsk {
     pub repository: GithubRepositoryName,

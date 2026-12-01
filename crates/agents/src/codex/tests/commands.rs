@@ -14,7 +14,7 @@ fn ran(id: &str, script: &str, actions: &Value) -> [Value; 2] {
     [item("thread", "root-turn", body("inProgress"), false), item("thread", "root-turn", body("completed"), true)]
 }
 
-/// Also of a command Codex said nothing of.
+/// The same holds for a command Codex said nothing of.
 #[tokio::test]
 async fn a_command_says_what_it_does_by_its_words_rather_than_by_what_codex_read() {
     let read = json!([{"type":"read","command":"cat a.rs","name":"a.rs","path":"/w/a.rs"}]);

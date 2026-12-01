@@ -217,8 +217,9 @@ fn branch(fields: &[String], tips: &HashMap<String, CommitId>, addresses: &HashM
     Some(Branch { name, tip: CommitId::from(tip.as_str()), upstream })
 }
 
-/// From `%(upstream:track,nobracket)`: empty at one commit, `ahead 2`, `behind 1` or `ahead 2, behind 1` apart, and
-/// `gone` once the upstream is. `None` for that, and for what git didn't write as it does.
+/// How far a branch is from its upstream, read from `%(upstream:track,nobracket)`: empty at one commit, `ahead 2`,
+/// `behind 1` or `ahead 2, behind 1` apart, and `gone` once the upstream is. `None` for that, and for what git didn't
+/// write as it does.
 pub(super) fn apart(track: &str) -> Option<Apart> {
     let mut apart = Apart::default();
     for part in track.split(", ").filter(|part| !part.is_empty()) {

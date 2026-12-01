@@ -31,7 +31,7 @@ impl Environment {
         self
     }
 
-    /// Also undoes an earlier [`with`](Self::with) of `name`. A later one gives it again.
+    /// Takes `name` out of the environment, undoing an earlier [`with`](Self::with) of it. A later one gives it again.
     #[must_use]
     pub fn without(mut self, name: impl Into<OsString>) -> Self {
         let name = name.into();

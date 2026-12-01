@@ -5,8 +5,8 @@ use super::WholeEnvironment;
 
 const NOTHING: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 
-/// So nothing of the person's own git changes what git does in a test. The code under test's git is given it with
-/// [`WholeEnvironment::given`].
+/// An environment in which nothing of the person's own git changes what git does in a test. The code under test's git
+/// is given it with [`WholeEnvironment::given`].
 pub fn git_environment() -> WholeEnvironment {
     let mut environment = WholeEnvironment::kept();
     environment

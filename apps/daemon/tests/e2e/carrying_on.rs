@@ -248,7 +248,7 @@ fn the_next_hub_hears_of_a_branch_checked_out_after_the_last_one_went() {
     support::branches_once(&client, &workspace.id, "the next hub to hear of the branch", on(next_thing));
 }
 
-/// So a restart can't interrupt a setup that the next hub would only find failed.
+/// The restart waits, so it can't interrupt a setup that the next hub would only find failed.
 #[test]
 fn a_restart_waits_for_a_setup_script_to_finish() {
     let mut stack = Stack::start();
@@ -305,7 +305,7 @@ fn an_agent_at_work_while_a_restart_waits(stack: &Stack) -> u32 {
     agent
 }
 
-/// So the next hub isn't sent again what the last one recorded.
+/// The worker lets go, so the next hub isn't sent again what the last one recorded.
 #[test]
 fn a_worker_lets_go_of_what_its_hub_said_it_recorded() {
     let mut stack = Stack::start();
@@ -331,7 +331,8 @@ fn a_worker_lets_go_of_what_its_hub_said_it_recorded() {
     next.close();
 }
 
-/// So an update doesn't end the agents of a worker an earlier build left listening on a socket.
+/// The next hub reaches it, so an update doesn't end the agents of a worker an earlier build left listening on a
+/// socket.
 #[cfg(unix)]
 #[test]
 fn a_local_worker_an_earlier_build_left_listening_is_reached_by_the_next_hub() {

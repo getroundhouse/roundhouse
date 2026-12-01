@@ -131,7 +131,7 @@ pub(crate) fn write_patch(root: &Path, name: &PatchName, diff: &str) -> Result<(
     fs::write(&path, diff).at(&path)
 }
 
-/// And the folder, if that leaves it empty.
+/// Removes the patch, and the folder if that leaves it empty.
 pub(crate) fn remove_patch(root: &Path, name: &PatchName) -> Result<(), Error> {
     let path = name.path(root);
     match fs::remove_file(&path) {

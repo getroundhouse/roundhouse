@@ -19,7 +19,8 @@ const PICTURE_EVERY: Duration = Duration::from_millis(16);
 /// How many times as long as the last picture took to make the next waits at least, so pictures take at most about a
 /// tenth of the terminal's thread, and the rest goes to taking in what its program writes.
 const PICTURE_SHARE: u32 = 10;
-/// So one picture that took long, as on a thread made to wait for a core, holds back the next only so long.
+/// The longest a picture's share makes the next wait, so one that took long, as on a thread made to wait for a core,
+/// holds the next back only so long.
 const SHARE_AT_MOST: Duration = Duration::from_millis(500);
 /// For a program that asked for its output to be shown all at once, as Ghostty holds its own drawing back.
 const SYNCHRONIZED_AT_MOST: Duration = Duration::from_secs(1);

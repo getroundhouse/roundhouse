@@ -52,8 +52,8 @@ fn an_error_fails_the_ask_it_names_or_every_ask_when_it_names_none() {
     assert!(all.iter().all(|answer| answer.as_ref().is_err_and(|e| e.code == ErrorCode::Worker)), "{all:?}");
 }
 
-/// Also its old name, one that isn't there and one that's hidden, which find none, more asks than a query carries, and
-/// GitHub failing.
+/// It also covers its old name, one that isn't there and one that's hidden, which find none, more asks than a query
+/// carries, and GitHub failing.
 #[tokio::test]
 async fn a_read_finds_a_repository_by_its_name_and_after_a_rename_by_its_id() {
     let repositories = Repositories::default();

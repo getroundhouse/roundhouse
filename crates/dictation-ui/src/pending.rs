@@ -16,8 +16,8 @@ impl<T> Default for Pending<T> {
 }
 
 impl<T> Pending<T> {
-    /// As [`Field::finish_before_submit`] says, with `can_submit` whether the host could act now. `then` is kept until
-    /// the recording ends.
+    /// Whether to wait for `field` before submitting, as [`Field::finish_before_submit`] says, with `can_submit`
+    /// whether the host could act now. When it waits, `then` is kept until the recording ends.
     pub fn wait(&mut self, field: &Entity<Field>, can_submit: bool, then: T, cx: &mut App) -> bool {
         let wait = field.update(cx, |field, cx| field.finish_before_submit(can_submit, cx));
         if wait {

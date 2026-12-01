@@ -89,7 +89,8 @@ impl GitOutput {
         if self.status.success() { Ok(self.stdout) } else { Err(git_failed(&self.command, self.status, &self.stderr)) }
     }
 
-    /// As [`Self::succeeded`], but for `git diff --no-index`, which exits with 1 when the two files differ.
+    /// Returns what was printed, as [`Self::succeeded`] does, and also when `git diff --no-index` exits with 1, as it
+    /// does when the two files differ.
     pub(super) fn compared(self) -> Result<String, ApiError> {
         if self.status.code() == Some(1) { Ok(self.stdout) } else { self.succeeded() }
     }

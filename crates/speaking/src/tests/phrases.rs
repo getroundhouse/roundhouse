@@ -51,7 +51,7 @@ fn a_fenced_block_is_cut_a_line_at_a_time_as_code() {
     );
 }
 
-/// So a stop that might be part of `3.5` waits.
+/// A stop that might be part of `3.5` doesn't end a phrase until what follows shows it isn't.
 #[test]
 fn a_phrase_waits_until_what_follows_it_has_come() {
     let mut cutting = Cutting::default();

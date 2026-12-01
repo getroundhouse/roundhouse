@@ -160,8 +160,9 @@ impl Mirror {
         Ok(self.terminal.grid_ref(at)?.row()?.is_wrapped()?)
     }
 
-    /// As Ghostty copies it: each row of a rectangle a line of its own, and otherwise wrapped rows joined again. A
-    /// line's end spaces are left out if `trims`, which a page cut in the middle of a line isn't.
+    /// The text from `from` to `to` as Ghostty copies it: each row of a rectangle a line of its own, and otherwise
+    /// wrapped rows joined again. A line's end spaces are left out if `trims`, which a page cut in the middle of a line
+    /// isn't.
     fn format(
         &self,
         now: Numbered,
@@ -217,6 +218,6 @@ enum Cut {
     Last,
     LineEnd,
     MidLine,
-    /// After rows with nothing on them, with something after.
+    /// A page of only rows with nothing on them, with something after it.
     Blank,
 }

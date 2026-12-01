@@ -1,4 +1,4 @@
-//! Which sandbox is which instance, of which hub, since every sandbox of the user's is in one list.
+//! Names each sandbox for the instance and the hub it's for, since every sandbox of the user's is in one list.
 
 use protocol::model::{HubId, InstanceId};
 

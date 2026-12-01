@@ -35,7 +35,8 @@ pub(super) struct Shared {
     pub(super) context: LaunchContext,
     pub(super) state: Mutex<Conversation>,
     pub(super) controls: tokio::sync::Mutex<()>,
-    /// So nothing `notifications::read` handles can come before an idle prompt's `PromptTaken`.
+    /// Held while an idle prompt is written and taken, so nothing `notifications::read` handles can come before its
+    /// `PromptTaken`.
     pub(super) intake: tokio::sync::Mutex<()>,
     pub(super) run: Run,
     /// How many turn ends, or plans, have been recorded. It changes only in `count_end`, under the lock on `state`.

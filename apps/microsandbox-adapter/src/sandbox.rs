@@ -25,7 +25,8 @@ pub(crate) async fn run(
     said(what, &output)
 }
 
-/// As the worker's user, with what a login gives it, if `as_its_user`, and as root otherwise.
+/// Runs the worker with `args` in `sandbox`, as the worker's user with what a login gives it if `as_its_user`, and as
+/// root otherwise.
 pub(crate) async fn run_worker(
     sandbox: &Sandbox,
     what: &str,

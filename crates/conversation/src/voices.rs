@@ -51,7 +51,7 @@ impl Voices {
         Self { shared: Arc::new(Shared { model_dir, from, here, on, ready, fetching, speed, silent, tell, changed }) }
     }
 
-    /// Also tries a failed fetch again.
+    /// Turns voices on, fetching the model if it isn't here yet, or again after a fetch that failed.
     pub fn turn_on(&self) {
         *self.shared.on.lock() = true;
         if self.shared.silent || MODEL.is_here(&self.shared.model_dir) {
@@ -85,7 +85,7 @@ impl Voices {
         }
     }
 
-    /// From the next text each voice is given on: the next reply, or the rest of one still being written.
+    /// Takes effect from the next text each voice is given on: the next reply, or the rest of one still being written.
     pub fn set_speed(&self, speed: Speed) {
         *self.shared.speed.lock() = speed;
     }
