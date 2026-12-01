@@ -34,7 +34,7 @@ pub(super) struct Drawing<'a> {
     pub(super) records: &'a Snapshot,
     pub(super) kept: &'a Entity<Kept>,
     pub(super) agents: &'a Agents,
-    /// To bring a panel into sight as it opens.
+    /// The page's scroll, to bring a panel into sight as it opens.
     pub(super) scroll: &'a ScrollHandle,
     pub(super) open_panel: &'a OpenPanel,
     /// The one moment every row says a time as of.
@@ -75,7 +75,8 @@ impl RenderOnce for AgentsPage {
     }
 }
 
-/// In Added, the logins the hub holds go before those that were disconnected, since agents can run only under those.
+/// The accounts found and those added. In Added, the logins the hub holds go before those that were disconnected, since
+/// agents can run only under those.
 pub(super) fn listed(records: &Snapshot) -> (Vec<&Account>, Vec<&Account>) {
     let (mut added, mut found): (Vec<&Account>, Vec<&Account>) =
         records.accounts().partition(|account| account.login_agent.is_some());

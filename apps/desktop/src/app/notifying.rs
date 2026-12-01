@@ -12,7 +12,8 @@ use crate::notifications::{Came, Watch};
 /// The least time between sounds, so several chats coming to need the person together sound once.
 pub(super) const SOUNDS_APART: Duration = Duration::from_secs(2);
 
-/// With the chat's ID, so a newer one for the chat replaces it.
+/// The kind of notification that a chat needs the person. Each has the chat's ID, so a newer one for the chat replaces
+/// it.
 struct ChatNeedsYou;
 
 #[derive(Default)]
@@ -23,7 +24,8 @@ pub(super) struct Telling {
 }
 
 impl AppView {
-    /// For after anything that changes the records or which chat is being read.
+    /// Tells of chats that have come to need the person, after anything that changes the records or which chat is being
+    /// read.
     pub(super) fn tell_of_needs(&mut self, cx: &mut Context<Self>) {
         if !self.visible {
             return;

@@ -72,7 +72,7 @@ impl Stack {
         self.dir.path().join("repo")
     }
 
-    /// For setting things up and checking them from outside the app.
+    /// A connection to the hub, for setting things up and checking them from outside the app.
     pub(crate) fn client(&self) -> Connection {
         local_hub::connect_or_start(&self.hub.paths, &self.hub.daemon, "test").unwrap()
     }
@@ -164,7 +164,8 @@ impl<'a> Ui<'a> {
         self.seen_approval
     }
 
-    /// On real time, since a hub answers on threads of its own. One that times out says what the window showed.
+    /// Draws frames until `done`, on real time, since a hub answers on threads of its own. One that times out says what
+    /// the window showed.
     #[track_caller]
     pub(crate) fn wait(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
         let frame_then = |ui: &mut Self| {
@@ -174,7 +175,8 @@ impl<'a> Ui<'a> {
         waiting::thread::until_or_say(TIMEOUT, what, self, frame_then, Ui::texts_shown);
     }
 
-    /// For a wait on what the window doesn't show, such as which of a chat's rows are loaded.
+    /// Waits as `wait` does, and says what `said` gives too if it times out, for a wait on what the window doesn't
+    /// show, such as which of a chat's rows are loaded.
     #[track_caller]
     pub(crate) fn wait_saying(
         &mut self,
@@ -234,12 +236,12 @@ impl<'a> Ui<'a> {
         self.frame();
     }
 
-    /// Not of what it didn't draw, so a wait for a button to come on doesn't end while it's missing.
+    /// Whether `id` is drawn and on, so a wait for a button to come on doesn't end while it's missing.
     pub(crate) fn on(&mut self, id: impl Into<ElementId>) -> bool {
         self.drawn_off(id) == Some(false)
     }
 
-    /// Not of what it didn't draw, which isn't off but gone.
+    /// Whether `id` is drawn and off. What it didn't draw isn't off but gone.
     pub(crate) fn off(&mut self, id: impl Into<ElementId>) -> bool {
         self.drawn_off(id) == Some(true)
     }
@@ -343,7 +345,7 @@ impl Drop for Ui<'_> {
     }
 }
 
-/// Without holding a borrow of the test context across a wait.
+/// The app's view, read without holding a borrow of the test context across a wait.
 pub(crate) struct AppViewRef<'a>(pub(super) *const AppView, pub(super) std::marker::PhantomData<&'a ()>);
 
 impl std::ops::Deref for AppViewRef<'_> {

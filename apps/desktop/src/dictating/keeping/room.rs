@@ -7,7 +7,7 @@ use super::kept::Recordings;
 use crate::asking::Question;
 use client_ui::{Action, StatusBox, Tone};
 
-/// For tests and a screen reader to find them by.
+/// IDs for tests and a screen reader to find them by.
 pub const STATUS: &str = "recordings-status";
 pub const DELETE: &str = "recordings-delete";
 
@@ -26,7 +26,7 @@ pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     Some(StatusBox { id: STATUS, icon, tone, lead: None, detail: detail.into(), progress: None, action: Some(delete) })
 }
 
-/// In megabytes until there's a gigabyte.
+/// How much room `bytes` takes, in megabytes until there's a gigabyte.
 fn room(bytes: u64) -> String {
     if bytes < 999_500_000 {
         return format!("{} MB", (bytes.max(1) + 500_000).max(1_000_000) / 1_000_000);

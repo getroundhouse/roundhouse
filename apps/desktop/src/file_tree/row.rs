@@ -29,7 +29,7 @@ impl List {
         }
     }
 
-    /// Under the middle of what starts a folder's row.
+    /// Where a folder's guide is, under the middle of what starts the folder's row.
     fn guide(self) -> Pixels {
         match self {
             List::AllFiles => FILE_ICON.size() / 2.,

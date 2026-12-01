@@ -12,7 +12,7 @@ use protocol::model::{Record, Rev, SessionId, SessionStatus, Title};
 
 use crate::support::{FakeHub, Stack, Ui, one_chat, open_on_the_chat, open_on_the_world};
 
-/// Even one pressed before the hub has answered for the one before it.
+/// The keyboard opens a chat for every press, even one pressed before the hub has answered for the one before it.
 #[gpui_kit::test]
 fn a_new_workspace_starts_with_one_chat_and_the_keyboard_opens_moves_between_and_closes_chats(cx: &mut TestAppContext) {
     let stack = Stack::new();

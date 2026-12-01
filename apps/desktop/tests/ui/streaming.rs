@@ -157,7 +157,7 @@ fn a_reply_recorded_while_a_frame_is_drawn_stays_at_the_end_for_that_frame(cx: &
     assert!(copied.contains("word2"), "the reply is still shown: {copied:?}");
 }
 
-/// Without letting the app run. Returns the row with the last of the turn.
+/// Waits for the whole turn without letting the app run. Returns the row with the last of the turn.
 fn wait_for_the_whole_turn(stack: &Stack, ui: &Ui, session: &SessionId) -> usize {
     stack.wait_for_whole_turn(session);
     let last = ui.row_of(&stack.newest_event(session));

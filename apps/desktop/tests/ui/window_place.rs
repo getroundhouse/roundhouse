@@ -36,8 +36,8 @@ fn saved(fake: &FakeHub) -> Option<serde_json::Value> {
     serde_json::from_str(&std::fs::read_to_string(window_file(fake)).ok()?).ok()
 }
 
-/// On the same app, since each test app has a display of its own, and a window whose display is gone opens in its
-/// usual place. It's closed again as it's measured.
+/// Opens the window again and gives its size, on the same app, since each test app has a display of its own, and a
+/// window whose display is gone opens in its usual place. It's closed again as it's measured.
 fn opened_again(ui: &mut Ui<'_>, fake: &FakeHub, opens: desktop::Opens) -> Size<Pixels> {
     let hub = fake.source().clone();
     let (again, _) = ui.cx.update(|cx| desktop::open_main_window(hub, None, opens, cx)).unwrap();

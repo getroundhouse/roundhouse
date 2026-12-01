@@ -15,7 +15,7 @@ pub(super) struct Code<'a> {
     pub(super) changed: &'a [Range<usize>],
 }
 
-/// In a box as wide as there's room for, which it's scrolled sideways in.
+/// Draws a line's code in a box as wide as there's room for, which it's scrolled sideways in.
 pub(super) fn code(code: &Code<'_>, tint: Option<Hsla>, drawing: &Drawing, cx: &App) -> AnyElement {
     let text = code.line.map(|line| {
         let selected = drawing.selection.and_then(|selection| selection.within(code.row, code.old, line.text.len()));

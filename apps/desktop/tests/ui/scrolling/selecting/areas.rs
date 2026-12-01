@@ -16,9 +16,9 @@ use super::made_up::{advice, command, compacted, open_on_chats_of, show, subagen
 use super::{COMMAND_LINE, LAST, bounds, click, copy, head, on_the_reply_saying, tail};
 use crate::support::{FakeHub, Ui};
 
-/// In words the reply doesn't have.
+/// What the summary says to keep, in words the reply doesn't have.
 const KEPT: &str = "timetables sidings junctions ";
-/// In words the reply doesn't have either, and starts out of sight.
+/// The end of the summary, in words the reply doesn't have either, which starts out of sight.
 const AFTER: &str = "Junctions, sidings, timetables.";
 const FIRST: &str = "What was asked";
 /// Longer than a wheel's turns take to count as one gesture, so the next turn goes to what it's over.

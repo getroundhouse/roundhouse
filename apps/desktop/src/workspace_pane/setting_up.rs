@@ -178,7 +178,7 @@ fn row(part: Part, readiness: &Readiness, cx: &App) -> AnyElement {
     v_flex().w_full().gap(look::Space::XSmall).child(line).children(bar).into_any_element()
 }
 
-/// In Settings too.
+/// Turns these parts on in Settings too.
 pub(super) fn turn_on(parts: &[Part], cx: &mut App) {
     change(cx, |settings| {
         for part in parts {

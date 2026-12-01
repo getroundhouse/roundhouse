@@ -107,8 +107,8 @@ impl RenderOnce for SettingsView {
     }
 }
 
-/// Only below the strip along the top, since taking focus marks a press as taken, and a press on the strip has to reach
-/// the window to move it.
+/// Takes focus only below the strip along the top, since taking focus marks a press as taken, and a press on the strip
+/// has to reach the window to move it.
 fn takes_focus(focus: &FocusHandle) -> impl IntoElement {
     div().absolute().top(TOP_STRIP.height()).left_0().right_0().bottom_0().track_focus(focus)
 }
@@ -162,7 +162,7 @@ impl Setting {
     }
 }
 
-/// In any case. A search of nothing is in everything.
+/// Whether `search` is in any of `said`, in any case. A search of nothing is in everything.
 fn matches(search: &str, said: &[&str]) -> bool {
     let search = search.trim().to_lowercase();
     said.iter().any(|said| said.to_lowercase().contains(&search))

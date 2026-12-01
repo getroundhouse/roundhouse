@@ -33,7 +33,8 @@ pub(super) enum AppStep {
 }
 
 pub(super) struct Choosing {
-    /// Under an organization, by the name in `organization`, rather than the person's own account.
+    /// Whether the app is made under an organization, by the name in `organization`, rather than the person's own
+    /// account.
     pub(super) under_organization: bool,
     pub(super) organization: Field,
     pub(super) name: Field,

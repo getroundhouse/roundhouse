@@ -23,7 +23,7 @@ impl Composed {
     }
 }
 
-/// For the first chat that shows.
+/// A prompt given back while no chat shows, kept for the first chat that shows.
 #[derive(Default)]
 pub(crate) struct Waiting {
     pub(crate) draft: Composed,
@@ -60,7 +60,8 @@ impl WorkspacePane {
         );
     }
 
-    /// With no `chat`, for the chat showing.
+    /// Keeps the draft the files were read into: `chat`'s, unless it closed meanwhile, or with no `chat`, the showing
+    /// chat's. Tells of any problems.
     fn attached_to(&mut self, chat: Option<&SessionId>, problems: Vec<String>, cx: &mut Context<Self>) {
         match chat {
             // Closed while they were read, so they go with it.
@@ -82,7 +83,7 @@ impl WorkspacePane {
         self.attached.names()
     }
 
-    /// For a test, since the button only shows under the pointer.
+    /// Removes an attachment as its button does, for a test, since the button only shows under the pointer.
     #[cfg(any(test, feature = "testing"))]
     pub fn click_remove(&mut self, id: &AttachmentId, cx: &mut Context<Self>) {
         self.remove_attached(id, cx);

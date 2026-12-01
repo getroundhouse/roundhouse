@@ -9,7 +9,7 @@ use super::steps::{Screen, Step};
 use super::worlds::{conversation, sidebar, titled};
 use client_core::fake_hub::World;
 
-/// For a workspace the screen's hub never finishes making.
+/// What's typed for a workspace the screen's hub never finishes making.
 const TASK: &str = "Keep the PR badge at its own width when the sidebar is narrow";
 
 pub(crate) const SCREENS: &[Screen] = &[

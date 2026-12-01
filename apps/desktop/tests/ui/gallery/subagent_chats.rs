@@ -102,7 +102,7 @@ const LUNA: &str = "gpt-6-luna";
 
 const DOCS: &str = "/root/docs";
 
-/// With its persona and no prompt, since Codex doesn't say one.
+/// A Codex subagent's start, with its persona and no prompt, since Codex doesn't say one.
 fn codex_subagent(task: &str) -> StartSubagent {
     StartSubagent {
         persona: Some("explorer".into()),

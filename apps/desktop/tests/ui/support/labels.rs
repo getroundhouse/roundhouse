@@ -1,4 +1,4 @@
-//! For what a test can't know the ID of, such as a tool call's line.
+//! Finds what's drawn by its label, for what a test can't know the ID of, such as a tool call's line.
 use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{App, AppContext as _, ElementId, SharedString, Window};
 #[cfg(target_os = "macos")]
@@ -10,8 +10,8 @@ use super::click::{click_at, pressable};
 /// The kit's.
 pub(crate) const MENU: &str = "popup-menu";
 
-/// Rather than anything outside `region` with the same label. One scrolled out of sight is skipped, since it can't be
-/// pointed at. For the gallery, which only a Mac draws.
+/// The first thing labelled `label` in `region`, rather than anything outside it with the same label. One scrolled out
+/// of sight is skipped, since it can't be pointed at. For the gallery, which only a Mac draws.
 #[cfg(target_os = "macos")]
 pub(crate) fn first_labelled_in(window: &Window, region: Region, label: &str) -> Option<ElementSnapshot> {
     let region = ElementId::Name(region.id().into());
@@ -22,8 +22,9 @@ pub(crate) fn labelled(window: &Window, label: &str) -> ElementId {
     window.find_by_label(label).path().last().unwrap().clone()
 }
 
-/// Rather than anything else with that label. Like [`click`](super::click), it draws a frame to find it and none after,
-/// for a test that counts the frames that follow, and refuses an item that's off.
+/// Clicks the item labelled `label` in the menu that's open, rather than anything else with that label. Like
+/// [`click`](super::click), it draws a frame to find it and none after, for a test that counts the frames that follow,
+/// and refuses an item that's off.
 pub(crate) fn click_menu_item(window: &mut Window, label: &str, cx: &mut App) {
     window.render_frame(cx);
     let item = open_menu_item(window, label);
@@ -40,7 +41,7 @@ pub(crate) fn open_menu_item(window: &Window, label: &str) -> ElementSnapshot {
     item
 }
 
-/// For the gallery, which only a Mac draws.
+/// The ID of the item labelled `label` in the menu that's open, for the gallery, which only a Mac draws.
 #[cfg(target_os = "macos")]
 pub(crate) fn menu_item(window: &Window, label: &str) -> ElementId {
     open_menu_item(window, label).path().last().unwrap().clone()
@@ -74,7 +75,7 @@ impl Ui<'_> {
             .unwrap()
     }
 
-    /// For a failure to say what [`Ui::shows_label`] found instead.
+    /// The labels drawn in `id`, for a failure to say what [`Ui::shows_label`] found instead.
     pub(crate) fn labels_in(&mut self, id: &str) -> Vec<String> {
         let element = ElementId::Name(id.to_string().into());
         self.frame();

@@ -9,7 +9,7 @@ use client_core::workspace_order::Sort;
 pub(crate) enum Main {
     #[default]
     Workspace,
-    /// With the selected workspace still selected under it.
+    /// Home shows, with the selected workspace still selected under it.
     Home,
 }
 
@@ -18,8 +18,9 @@ impl AppView {
         self.main == Main::Home
     }
 
-    /// Not while there's no hub, unless the workspace stays drawn while the app connects to one again, or while this
-    /// machine's hub is stopped. Otherwise what there is to say about the hub shows in its place.
+    /// Whether Home is drawn, which it isn't while there's no hub, unless the workspace stays drawn while the app
+    /// connects to one again, or while this machine's hub is stopped. Otherwise what there is to say about the hub
+    /// shows in its place.
     pub(super) fn home_drawn(&self) -> bool {
         let hub = match self.linking() {
             Linking::Ready => true,
@@ -29,7 +30,8 @@ impl AppView {
         self.home_showing() && !self.settings_open() && hub
     }
 
-    /// With its search focused, since the composer under it is hidden. It shows what it did when it was last open.
+    /// Opens Home with its search focused, since the composer under it is hidden. It shows what it did when it was last
+    /// open.
     pub(crate) fn open_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.main = Main::Home;
         self.home.search.update(cx, |search, cx| search.focus(window, cx));

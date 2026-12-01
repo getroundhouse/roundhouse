@@ -87,8 +87,8 @@ fn filing() -> Vec<EventBody> {
     )
 }
 
-/// On a hub that describes its agents as the app's own does, so the request is asked as Codex takes an answer, which
-/// is without words.
+/// A Codex chat waiting on approval of a patch, on a hub that describes its agents as the app's own does, so the
+/// request is asked as Codex takes an answer, which is without words.
 fn codex_patching() -> World {
     let mut world = chat_world(SessionStatus::WaitingApproval, patched());
     world.agents = Some(agents::descriptions());

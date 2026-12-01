@@ -28,7 +28,8 @@ fn choose(ui: &mut Ui<'_>, menu: &str, item: &str) {
     ui.click_menu_item(item);
 }
 
-/// On a real hub, since New Chat has the hub make a chat, which the fake hub refuses.
+/// The button opens the menus and an item does what its key does, on a real hub, since New Chat has the hub make a
+/// chat, which the fake hub refuses.
 #[gpui_kit::test]
 fn the_button_opens_the_menus_and_an_item_does_what_its_key_does(cx: &mut TestAppContext) {
     let stack = Stack::new();

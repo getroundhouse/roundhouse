@@ -65,7 +65,8 @@ impl Selection {
     }
 }
 
-/// Not what shows already, which a workspace passed over can leave next in line.
+/// Whether the app can go to `id`: one it can show, and not what shows already, which a workspace passed over can leave
+/// next in line.
 fn can_go_to(id: &WorkspaceId, showing: Option<&WorkspaceId>, can_show: impl Fn(&WorkspaceId) -> bool) -> bool {
     Some(id) != showing && can_show(id)
 }

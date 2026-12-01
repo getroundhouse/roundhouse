@@ -11,7 +11,7 @@ use client_core::fake_hub::World;
 pub(crate) struct Screen {
     /// The screen's name, which is also its image's file name.
     pub(crate) name: &'static str,
-    /// In `docs/spec/`, which shows it beside the rules it goes with.
+    /// The page of `docs/spec/` that shows it, beside the rules it goes with.
     pub(crate) spec: &'static str,
     /// `None` is no hub at all.
     pub(crate) world: Option<fn() -> World>,
@@ -25,7 +25,7 @@ pub(crate) enum Step {
     Select(&'static str),
     /// Opens this file from the sidebar of changes, and waits for the file tab to show it.
     OpenFile(&'static str),
-    /// On the open file's new side, as the line's add button would.
+    /// Starts a comment on this line of the open file's new side, as the line's add button would.
     StartComment(u32),
     /// Waits for All files to list them.
     AllFiles,
@@ -33,7 +33,8 @@ pub(crate) enum Step {
     ViewFile(&'static str),
     /// Such as what's in a folder that's read when it opens.
     WaitFor(&'static str),
-    /// For what's below the window's bottom. Waits for its scrollbar to fade.
+    /// Scrolls the element with this ID to its end, for what's below the window's bottom. Waits for its scrollbar to
+    /// fade.
     ScrollToTheEnd(&'static str),
     OpenSetupLog,
     Click(&'static str),
@@ -52,7 +53,7 @@ pub(crate) enum Step {
     Type(&'static str),
     /// Such as Add project's search.
     WaitOutTyping,
-    /// For what it offers on one.
+    /// Shows the app as if on a paired hub, for what it offers on one.
     OnAPairedHub,
     /// Presses these keys, written as GPUI writes them, such as `secondary-f` for `Cmd-F` on a Mac.
     Press(&'static str),
@@ -61,7 +62,7 @@ pub(crate) enum Step {
         on: Target,
         shows: &'static str,
     },
-    /// Through its real recording attachment.
+    /// Dictates `said` through its real recording attachment, and waits for `shows`.
     Dictate {
         with: DictateWith,
         said: &'static str,
@@ -77,7 +78,7 @@ pub(crate) enum Step {
     },
     /// The server doesn't have the model, so turning dictation on fails.
     FailDictationDownload,
-    /// With stand-ins for the model and the voice, so conversation mode starts at once.
+    /// Readies conversation mode with stand-ins for the model and the voice, so it starts at once.
     ConversationReady,
     /// The server sends 40% of the voice's files and then nothing more.
     StallVoiceDownload,
@@ -85,7 +86,7 @@ pub(crate) enum Step {
     FailVoiceDownload,
     /// Waits for the composer to take it.
     PasteImage(fn() -> Vec<u8>),
-    /// With this name and text. Waits for the composer to take it.
+    /// Pastes a file with this name and text. Waits for the composer to take it.
     PasteFile(&'static str, &'static str),
     /// Waits for what it asks.
     AskToFinish,
@@ -93,11 +94,11 @@ pub(crate) enum Step {
     ClickItem(&'static str),
     /// Shows this version as ready, as if an update had come.
     UpdateReady(&'static str),
-    /// With this detail for when the pointer rests on it.
+    /// Shows an update problem of this kind, with this detail for when the pointer rests on it.
     UpdateProblem(Kind, &'static str),
     UpdateChecking,
     UpToDate,
-    /// With which side is older.
+    /// A paired hub shares no protocol version with the app, with which side is older.
     AcrossABreak(fn() -> OlderSide),
     /// The hub is stopped as Stop Hub leaves it, and the app tries it again without starting it.
     HubStopped,

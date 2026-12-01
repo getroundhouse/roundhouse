@@ -33,7 +33,7 @@ fn a_login_starts_to_warn_a_month_before_it_ends_with_nothing_else_drawing_the_p
     assert!(says(&mut ui, &account).contains("Ends in"), "{}", says(&mut ui, &account));
 }
 
-/// In the order Added lists them, which is by name.
+/// A world with more accounts than fit, and their IDs in the order Added lists them, which is by name.
 fn more_than_fit() -> (World, Vec<AccountId>) {
     let accounts: Vec<_> =
         (1..=16).map(|at| added(&format!("claude-login-{at:04}"), &format!("Account {at:02}"), 200 * DAY_MS)).collect();

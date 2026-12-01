@@ -17,7 +17,7 @@ pub(crate) fn id(kind: &str, name: &str) -> ElementId {
     ElementId::Name(format!("{kind}::{name}").into())
 }
 
-/// By the type that gives it, as the spec's table of them names the type, then by the name.
+/// Where each name is drawn, by the type that gives it, as the spec's table of them names the type, then by the name.
 #[derive(Default)]
 pub(crate) struct Places {
     found: BTreeMap<&'static str, BTreeMap<String, Place>>,
@@ -53,7 +53,8 @@ impl Places {
         places
     }
 
-    /// With [`UPDATE`] set, they're accepted instead of compared, as the sheet's picture is.
+    /// Compares where `sheet` draws each name with its approved file, and gives any problems. With [`UPDATE`] set, the
+    /// places are accepted instead of compared, as the sheet's picture is.
     pub(crate) fn look_at(&self, sheet: &str) -> Vec<String> {
         let mut problems: Vec<String> =
             self.missing.iter().map(|name| format!("{sheet} doesn't draw {name} with its ID")).collect();

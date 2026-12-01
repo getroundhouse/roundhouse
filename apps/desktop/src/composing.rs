@@ -18,7 +18,7 @@ use look::Shaped as _;
 use crate::TogglePlanMode;
 use crate::attached;
 
-/// In place of the text field's own outdent.
+/// The composer's key context, where Shift-Tab turns plan mode on or off in place of the text field's own outdent.
 pub(crate) const KEY_CONTEXT: &str = "Composer";
 const PLUS_LABEL: &str = "Attachments and plan mode";
 

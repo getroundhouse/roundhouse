@@ -35,7 +35,7 @@ fn menu(ui: &Ui<'_>, name: &str) -> OwnedMenu {
     menus.into_iter().find(|menu| menu.name == name).unwrap_or_else(|| panic!("no {name} menu"))
 }
 
-/// With `-` for each separator.
+/// The items of the menu `name`, with `-` for each separator.
 pub(crate) fn items(ui: &Ui<'_>, name: &str) -> Vec<String> {
     let items = menu(ui, name).items.into_iter();
     items
@@ -60,8 +60,8 @@ pub(super) fn key(ui: &Ui<'_>, menu_name: &str, name: &str) -> Option<String> {
     key_for(ui, action(ui, menu_name, name).as_ref())
 }
 
-/// On a Mac the first bound to it, which macOS shows, and elsewhere the one the kit shows, which is the last bound that
-/// works where focus is, or else the last that works anywhere.
+/// The key shown for `action`: on a Mac the first bound to it, which macOS shows, and elsewhere the one the kit shows,
+/// which is the last bound that works where focus is, or else the last that works anywhere.
 fn key_for(ui: &Ui<'_>, action: &dyn Action) -> Option<String> {
     let os = ui.cx.update(|cx| cx.platform_info().os);
     let binding = if os == OperatingSystem::Mac {
@@ -95,7 +95,7 @@ pub(crate) fn bound_where_focus_is(ui: &mut Ui<'_>, key: &str) -> Option<Box<dyn
     bindings.first().map(|binding| binding.action().boxed_clone())
 }
 
-/// By itself rather than after another.
+/// Every key bound where focus is, with what it does, of those bound by themselves rather than after another.
 pub(crate) fn every_key_bound_where_focus_is(ui: &mut Ui<'_>) -> Vec<(Keystroke, Box<dyn Action>)> {
     ui.frame();
     let keymap = ui.cx.update(|cx| cx.key_bindings());

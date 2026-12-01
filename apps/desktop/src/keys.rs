@@ -137,7 +137,7 @@ fn bind_selecting(cx: &mut App) {
     ]);
 }
 
-/// With the actions a text box moves its cursor with, which scroll a view that has no cursor, as `transcript` takes
+/// Binds the actions a text box moves its cursor with, which scroll a view that has no cursor, as `transcript` takes
 /// them.
 fn bind_scrolling(cx: &mut App) {
     let focused = Some(transcript::KEY_CONTEXT);

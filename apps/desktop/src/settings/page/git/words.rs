@@ -37,8 +37,8 @@ pub(super) enum Standing {
     SignInAgain,
     /// The hub holds no login for it.
     Disconnected,
-    /// For a reason no record says, such as a login only a newer Roundhouse reads. What the hub says of it is above
-    /// the rows.
+    /// It can't be used, for a reason no record says, such as a login only a newer Roundhouse reads. What the hub says
+    /// of it is above the rows.
     CantBeUsed,
     /// It's logged out, there's no `gh`, or GitHub refused its token.
     GhLoggedOut,

@@ -23,7 +23,7 @@ pub(super) struct Columns {
 }
 
 pub(super) struct Row {
-    /// For tests to find it by, and the start of its parts'.
+    /// An ID for tests to find it by, and the start of its parts'.
     pub(super) id: SharedString,
     pub(super) picture: Picture,
     pub(super) name: String,

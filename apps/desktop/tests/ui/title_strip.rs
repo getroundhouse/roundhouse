@@ -13,7 +13,7 @@ use gpui_kit::{
 
 use crate::support::{FakeHub, Ui, with_a_chat};
 
-/// In the header, between the workspace's name and its buttons, where a title bar would be.
+/// A point on the strip in the header, between the workspace's name and its buttons, where a title bar would be.
 const ON_THE_STRIP: Point<Pixels> = point(px(700.), px(20.));
 
 #[gpui_kit::test]

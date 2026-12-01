@@ -110,8 +110,8 @@ impl AppView {
         });
     }
 
-    /// Not while a dialog is open, where typing meant for it would go to the pane unseen, or Settings is, which leaves
-    /// the pane undrawn. Then it's focused once that closes.
+    /// Focuses the workspace's pane while the app shows it. While a dialog is open, where typing meant for it would go
+    /// to the pane unseen, or Settings is, which leaves the pane undrawn, it's focused once that closes instead.
     pub(in crate::app) fn focus_pane(&mut self, id: WorkspaceId, window: &mut Window, cx: &mut App) {
         if !self.visible || self.home_showing() {
             return;

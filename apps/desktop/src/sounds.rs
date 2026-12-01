@@ -55,7 +55,7 @@ pub(crate) fn read_list(cx: &mut App) {
     .detach();
 }
 
-/// With `chosen` among them even if it wasn't there to read.
+/// The sounds to choose from, with `chosen` among them even if it wasn't there to read.
 pub(crate) fn choices(chosen: &Sound, cx: &App) -> Vec<Sound> {
     let mut choices = cx.try_global::<Listed>().map_or_else(|| vec![Sound::Chime], |listed| listed.0.clone());
     if !choices.contains(chosen) {

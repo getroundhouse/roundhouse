@@ -18,7 +18,8 @@ use crate::warnings::{self, OpenGit, Warning};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lookup<'a> {
-    /// Not asked yet. Saying so, rather than offering to create one, keeps a workspace that has one from offering it.
+    /// It hasn't been looked up yet. Saying so, rather than offering to create one, keeps a workspace that has one from
+    /// offering it.
     Looking,
     Found(Option<WorkspacePullRequest<'a>>),
     /// GitHub showed the default no repository there, and none was known before.

@@ -28,7 +28,7 @@ pub struct Review {
     /// Client-core's copy, less what's being deleted here.
     pub comments: Vec<DiffComment>,
     pub(super) held: Vec<DiffComment>,
-    /// Still in client-core's copy until the feed says they've gone.
+    /// Comments being deleted, still in client-core's copy until the feed says they've gone.
     pub(super) deleting: HashSet<CommentId>,
     /// Whether the worktree can be read. While it can't, as once the workspace is being archived, nothing is read, and
     /// what was read stays.

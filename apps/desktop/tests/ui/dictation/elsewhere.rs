@@ -13,7 +13,7 @@ use super::keeping::kept;
 use super::support::{dictating, hearing, hold_option_space, open_on_a_chat, open_voice_settings, ready, say};
 use crate::support::{FakeHub, Ui};
 
-/// With muting while dictating.
+/// Turns on dictating in other apps, with muting while dictating.
 fn turn_on(ui: &mut Ui) {
     ui.cx.update(|cx| dictation_ui::focus_another_app(Some("TextEdit"), cx));
     open_voice_settings(ui);

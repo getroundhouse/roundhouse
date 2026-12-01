@@ -13,8 +13,8 @@ enum Stop {
 }
 
 impl WorkspacePane {
-    /// In the order they're drawn, wrapping around: the file tab, the subagent tab, the proposal tab, the chats, then
-    /// the terminals.
+    /// Steps through the tabs in the order they're drawn, wrapping around: the file tab, the subagent tab, the proposal
+    /// tab, the chats, then the terminals.
     pub fn step_chat(&mut self, step: isize, cx: &mut Context<Self>) {
         let chats = self.open_sessions().map(|session| Stop::Chat(session.id.clone()));
         let stops: Vec<Stop> = (self.file_tab().map(|_| Stop::File).into_iter())

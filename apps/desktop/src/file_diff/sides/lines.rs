@@ -89,7 +89,7 @@ impl Run {
     }
 }
 
-/// In runs, in order and apart from each other.
+/// One side's lines, in runs, in order and apart from each other.
 #[derive(Clone, Debug, Default)]
 pub(in super::super) struct Side {
     pub(super) runs: Vec<(u32, Vec<Line>)>,
@@ -178,7 +178,7 @@ impl Side {
 }
 
 impl Sides {
-    /// Without colours or marks within lines, since both are made off the main thread.
+    /// Both sides' lines, without colours or marks within lines, since both are made off the main thread.
     pub(in super::super) fn plain(file: &FilePatch) -> Self {
         Self::of_hunks(file, None)
     }
@@ -218,7 +218,7 @@ impl Sides {
         Self { extent: Extent::InPart(lines), ..Self::from_patch(file, language) }
     }
 
-    /// To both sides where they're between the hunks, since what's there is the same on both.
+    /// Adds the run's lines to both sides where they're between the hunks, since what's there is the same on both.
     pub(in super::super) fn add(&mut self, file: &FilePatch, run: &Run) {
         let numbers = run.numbers();
         for gap in file.unchanged(u32::MAX) {

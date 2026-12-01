@@ -19,7 +19,8 @@ impl AppView {
     }
 }
 
-/// Over the sidebar while that shows and over the header while it doesn't, so it never moves.
+/// The sidebar's toggle in the window's corner, over the sidebar while that shows and over the header while it doesn't,
+/// so it never moves.
 pub(super) fn corner(cx: &mut Context<AppView>) -> impl IntoElement {
     in_the_corner(sides::toggle_starts(cx)).child(sidebar_toggle(cx))
 }

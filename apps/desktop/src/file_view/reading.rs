@@ -114,7 +114,7 @@ async fn show_image(
     let _ = this.update(cx, |t, cx| t.set_contents(read, contents, Some(hash), cx));
 }
 
-/// Only its kind and its size are read until then, so a video read again whose kind and size are the same is taken
+/// Shows a video, known by its kind and its size alone, so a video read again whose kind and size are the same is taken
 /// to be the same, and keeps playing where it is.
 async fn show_video(
     this: &WeakEntity<FileView>,

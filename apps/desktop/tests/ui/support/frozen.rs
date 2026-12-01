@@ -40,7 +40,7 @@ fn stopped(pid: &str) -> bool {
     })
 }
 
-/// On a Mac `ps` says so once all of it has.
+/// Whether the process `pid` has stopped. On a Mac `ps` says so once all of it has.
 #[cfg(not(target_os = "linux"))]
 fn stopped(pid: &str) -> bool {
     let shown = std::process::Command::new("ps").args(["-o", "stat=", "-p", pid]).output().unwrap();

@@ -20,9 +20,9 @@ const CARRIED_MOST_WIDTH: f32 = 180.;
 
 #[derive(Clone, Copy)]
 enum Row {
-    /// On the session's record. Sending it while the agent works steers the agent with it.
+    /// It's on the session's record. Sending it while the agent works steers the agent with it.
     Queued { working: bool },
-    /// Not yet on the record.
+    /// It isn't on the record yet.
     Pending,
 }
 

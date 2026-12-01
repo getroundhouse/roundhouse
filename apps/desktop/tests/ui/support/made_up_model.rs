@@ -3,7 +3,7 @@ use std::path::Path;
 use models::{ModelFile, ModelFiles};
 use ring::digest::{SHA256, digest};
 
-/// Of `bytes` each, and what's in each.
+/// Made-up model files at `paths`, of `bytes` each, and what's in each.
 pub(crate) fn made_up(paths: &[&'static str], bytes: usize) -> (ModelFiles, Vec<Vec<u8>>) {
     let body: Vec<u8> = (0..bytes).map(|i| u8::try_from(i % 251).unwrap()).collect();
     let sha256: [u8; 32] = digest(&SHA256, &body).as_ref().try_into().unwrap();

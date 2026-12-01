@@ -179,7 +179,7 @@ fn thinks(body: &EventBody) -> bool {
     blocks.iter().any(|block| matches!(block, ContentBlock::Thinking { .. }))
 }
 
-/// By the rows' heights as measured.
+/// How far it is from the top of the window to the end of the list, by the rows' heights as measured.
 fn to_the_end(ui: &Ui<'_>, transcript: &Entity<Transcript>) -> Pixels {
     ui.cx.read_entity(transcript, |t, _| {
         let (list, top) = (t.list(), t.list().top());

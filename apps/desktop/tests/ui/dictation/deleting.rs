@@ -1,4 +1,4 @@
-//! With a made-up model, from a server on this computer.
+//! Tests of deleting kept recordings, with a made-up model, from a server on this computer.
 
 use desktop::dictating::DELETE;
 use dictation::fake::FakeEngine;

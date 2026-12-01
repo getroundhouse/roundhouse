@@ -59,7 +59,7 @@ impl Writer {
         Ok(writer)
     }
 
-    /// In whichever order its audio and what's said of it end.
+    /// Writes the audio and what's said of it as they come, until both end, in whichever order they end.
     fn follow(&mut self, source: &Source) -> io::Result<()> {
         let (mut hearing, mut telling) = (true, true);
         while (hearing || telling) && !source.dropped.load(Ordering::Acquire) {

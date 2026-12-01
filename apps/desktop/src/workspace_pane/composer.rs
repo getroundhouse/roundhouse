@@ -85,7 +85,8 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// At once, so it can't come back as a draft.
+    /// Empties the composer once what's in it is sent, and keeps it empty at once, so what was sent can't come back as
+    /// a draft.
     pub(super) fn emptied_by_sending(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.end_dictation(cx);
         self.sent_from_composer(self.composer.read(cx).text().to_string(), false, cx);

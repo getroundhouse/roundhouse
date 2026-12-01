@@ -32,12 +32,12 @@ impl StandInHub {
         self.1.join("stand-in-status-holding").exists()
     }
 
-    /// With what it read as each was asked, and the rest at once.
+    /// Lets the held status be answered, with what it read as each was asked, and the rest at once.
     pub(crate) fn answer_status(&self) {
         std::fs::remove_file(self.1.join("stand-in-status-held")).unwrap();
     }
 
-    /// Rather than to stop.
+    /// Whether it was asked to restart rather than to stop.
     pub(crate) fn restarted(&self) -> bool {
         self.1.join("stand-in-restarted").exists()
     }

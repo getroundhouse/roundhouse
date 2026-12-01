@@ -41,7 +41,8 @@ struct Rows {
     build: Build,
 }
 
-/// In the order they're drawn: as listed, but for those drawn above the others, which come after them.
+/// The rows in sight, in the order they're drawn: as listed, but for those drawn above the others, which come after
+/// them.
 fn in_sight(drawn: &[Drawn], top: Pixels, sight: &Range<Pixels>) -> Vec<usize> {
     let shows = |row: &Drawn| {
         let from = top + row.top;

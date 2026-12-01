@@ -19,7 +19,7 @@ pub(in crate::gallery) struct Named {
     pub(in crate::gallery) on: Option<&'static str>,
 }
 
-/// In place of any it held.
+/// Has the world hold `accounts`, in place of any it held.
 pub(in crate::gallery) fn hold(world: &mut World, accounts: Vec<Named>) {
     world.github_accounts.clear();
     for account in accounts {

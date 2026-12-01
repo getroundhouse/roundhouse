@@ -1,4 +1,5 @@
-//! Only where `sound::HEARS`, so a device that can't hear has no Voice page rather than an empty one.
+//! Settings' Voice page, shown only where `sound::HEARS`, so a device that can't hear has no Voice page rather than an
+//! empty one.
 
 use gpui_kit::assets::IconName as Lucide;
 

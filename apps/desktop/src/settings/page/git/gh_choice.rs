@@ -19,8 +19,8 @@ pub(super) struct ChoosingPanel {
 }
 
 impl ChoosingPanel {
-    /// Only one GitHub takes, and that no account holds as `gh`'s already. `None` while any account's username isn't
-    /// known, since it can't tell.
+    /// The `gh` login to offer: only one GitHub takes, and that no account holds as `gh`'s already. `None` while any
+    /// account's username isn't known, since it can't tell.
     pub(super) fn offered<'a>(&'a self, records: &Snapshot) -> Option<&'a GithubUsername> {
         let Some(GhLogin::LoggedIn { username, works }) = &self.gh else { return None };
         let mut held = false;

@@ -44,7 +44,8 @@ impl Eq for ModelsOffered {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DialogEvent {
-    /// Only while the app could make a workspace. It takes the request with [`NewWorkspaceDialog::take_request`].
+    /// Asks to create the workspace, sent only while the app could make one. It takes the request with
+    /// [`NewWorkspaceDialog::take_request`].
     Create,
     Error(String),
 }

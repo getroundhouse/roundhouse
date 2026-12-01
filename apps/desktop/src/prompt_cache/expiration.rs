@@ -18,7 +18,8 @@ pub(crate) fn expiring_in_ms(records: &Snapshot, session: &Session, now_ms: i64)
     }
 }
 
-/// Not for an archived one, which nobody works in, or one on its way there or back, or still being made.
+/// Whether to tell of a workspace's prompt caches: only for a ready one, not an archived one, which nobody works in, or
+/// one on its way there or back, or still being made.
 pub(crate) fn told_of(workspace: &Workspace) -> bool {
     match workspace.status {
         WorkspaceStatus::Ready => true,
@@ -43,7 +44,8 @@ pub(crate) fn soonest_expiring<'a>(
     sessions.into_iter().filter_map(|session| expiring_in_ms(records, session, now_ms)).min()
 }
 
-/// With what the next prompt writes again, which is what the context holds.
+/// The line saying the chat's prompt cache expired, with what the next prompt writes again, which is what the context
+/// holds.
 pub(crate) fn expired_line(records: &Snapshot, session: &Session, now_ms: i64) -> Option<String> {
     let cache = worth_telling(records, session)?;
     let CacheState::Expired { .. } = cache.state(now_ms)? else { return None };
@@ -97,7 +99,7 @@ fn worth_telling<'a>(records: &'a Snapshot, session: &'a Session) -> Option<&'a 
     cache_worth_telling(session, records.conversation_cache(session))
 }
 
-/// At least a millisecond, so a change due now is drawn once rather than over and over.
+/// The wait, capped, and at least a millisecond, so a change due now is drawn once rather than over and over.
 fn capped(wait_ms: i64) -> i64 {
     wait_ms.clamp(1, LONGEST_WAIT_MS)
 }

@@ -153,7 +153,8 @@ pub(super) fn show(entries: Vec<Entry>, cx: &mut App) {
     });
 }
 
-/// With no item, since a test's would be in the menu bar of the machine it runs on.
+/// Lets the app keep running in the menu bar with no item, since a test's would be in the menu bar of the machine it
+/// runs on.
 #[cfg(any(test, feature = "testing"))]
 pub fn keep_running_without_an_item(cx: &mut App) {
     start_with(false, protocol::Build::UNSTAMPED, PathBuf::new(), cx);

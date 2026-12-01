@@ -1,4 +1,5 @@
-//! Only where `HAS_PERMISSIONS`, so elsewhere there's no page rather than an empty one.
+//! Settings' Permissions page, shown only where `HAS_PERMISSIONS`, so elsewhere there's no page rather than an empty
+//! one.
 
 use gpui_kit::assets::IconName as Lucide;
 

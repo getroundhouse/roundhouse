@@ -34,7 +34,7 @@ pub(super) fn capped(context: &ContextUsage) -> Option<String> {
     ))
 }
 
-/// With no description, only that it's the usage.
+/// The heading over the agent's usage, which with no description says only that it's the usage.
 pub(super) fn usage_heading(agent: Option<&AgentDescription>) -> &str {
     agent.map_or("Usage", |agent| agent.usage_heading.as_str())
 }

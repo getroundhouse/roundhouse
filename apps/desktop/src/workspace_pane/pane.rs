@@ -83,7 +83,8 @@ pub struct WorkspacePane {
     pub(super) round: Round,
     pub(super) records: RecordsFeed,
     pub(super) shown: InWorkspace,
-    /// Only the last whose reply came, so one whose record comes after a newer one's doesn't take the front from it.
+    /// The chat or terminal to show next, only the last whose reply came, so one whose record comes after a newer one's
+    /// doesn't take the front from it.
     pub(super) showing_next: Option<Next>,
     pub active: Option<SessionId>,
     pub(super) chats: HashMap<SessionId, Chat>,

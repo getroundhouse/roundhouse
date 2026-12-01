@@ -50,7 +50,7 @@ pub(crate) struct ReadingStandInGithub {
 }
 
 impl StandInGithub {
-    /// Of requests whose line starts with `line`, lowercased, such as `get /app/installations`.
+    /// How many requests came whose line starts with `line`, lowercased, such as `get /app/installations`.
     pub(crate) fn asked(&self, line: &str) -> usize {
         self.github.asked().iter().filter(|asked| asked.starts_with(line)).count()
     }

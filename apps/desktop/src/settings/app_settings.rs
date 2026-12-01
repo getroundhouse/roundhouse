@@ -193,7 +193,7 @@ pub(crate) fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     cx.update_global::<Current, _>(|current, _| current.settings = settings);
 }
 
-/// For what follows a setting outside any view.
+/// Calls `changed` whenever the settings change, for what follows a setting outside any view.
 pub(crate) fn observe_in_app(cx: &mut App, changed: impl FnMut(&mut App) + 'static) -> Subscription {
     cx.observe_global::<Current>(changed)
 }

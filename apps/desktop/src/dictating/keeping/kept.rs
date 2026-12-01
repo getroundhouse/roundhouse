@@ -77,7 +77,7 @@ fn follow_the_choice(cx: &mut App) {
     }
 }
 
-/// Only one that has begun to dictate.
+/// Starts keeping a dictation's recording, called only for one that has begun to dictate.
 pub(in crate::dictating) fn keep(keeping: Keeping, revision: &str, cx: &mut App) {
     // Turned off since it began to listen.
     if !keeps(cx) {

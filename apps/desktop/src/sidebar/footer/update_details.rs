@@ -9,7 +9,7 @@ use look::{IconSizing as _, Region, Typeset as _};
 use crate::app::{Agents, BuildLine, Updating};
 
 const GAP: look::Space = look::Space::Small;
-/// Over everything else in the window, as a tooltip is.
+/// The details' drawing priority: over everything else in the window, as a tooltip is.
 const PRIORITY: usize = 1;
 
 pub(super) struct Details {

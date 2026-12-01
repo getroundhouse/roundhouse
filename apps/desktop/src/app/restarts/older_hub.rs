@@ -31,7 +31,8 @@ impl UpdateQuestion {
     }
 }
 
-/// For what the records don't show, such as a request ending that another client made.
+/// How often the app looks again whether the older hub is idle, for what the records don't show, such as a request
+/// ending that another client made.
 pub(in super::super) const LOOK_AGAIN: Duration = Duration::from_secs(30);
 
 /// The look under way may have read the hub before what made it idle, so once it's back, it looks again, once,
@@ -101,7 +102,8 @@ impl AppView {
         })
     }
 
-    /// Only the hub with this `pid`, the one the app asked about, so one that has started since stays.
+    /// Restarts the hub, stopping only the one with this `pid`, the one the app asked about, so one that has started
+    /// since stays.
     pub fn restart_hub(&mut self, pid: u32, cx: &mut Context<Self>) {
         self.stop_then_connect(cx, move |paths| local_hub::stop_hub_if_still(paths, pid));
     }

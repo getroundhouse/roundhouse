@@ -5,7 +5,7 @@ use gpui_kit::{App, Global};
 
 use crate::checkout::Checkout;
 
-/// With none, someone quit it.
+/// Why the app quit by itself, said after "since". With none, someone quit it.
 struct Done(&'static str);
 
 impl Global for Done {}

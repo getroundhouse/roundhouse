@@ -144,7 +144,7 @@ enum Shows {
 
 struct Row {
     path: &'static str,
-    /// By the line the page starts at, each time it's asked for it.
+    /// What's read of the file, by the line the page starts at, each time it's asked for it.
     reads: Vec<(u32, Vec<FileDiff>)>,
     shows: Shows,
     pages: usize,

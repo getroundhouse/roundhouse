@@ -30,7 +30,7 @@ pub(crate) struct Home {
     /// The list is made again each frame, so it can't keep that itself.
     pub(super) scroll: ScrollHandle,
     pub(super) places: Places<WorkspaceId>,
-    /// For as long as it shows the same workspaces in the same order.
+    /// Holds the list's order, for as long as it shows the same workspaces in the same order.
     pub(super) hold: Hold<Showing>,
     pub(super) _following: Subscription,
 }

@@ -6,7 +6,7 @@ use crate::settings::get;
 use client_core::this_device::Choice;
 use client_ui::{Action, StatusBox, Tone};
 
-/// For tests and a screen reader to find them by.
+/// IDs for tests and a screen reader to find them by.
 pub const STATUS: &str = "dictate-elsewhere-status";
 pub const FIX: &str = "dictate-elsewhere-fix";
 

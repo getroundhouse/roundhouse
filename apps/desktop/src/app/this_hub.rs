@@ -8,8 +8,9 @@ use super::{Agents, AppView, Linking};
 use crate::asking::{self, Question};
 
 impl AppView {
-    /// On its own connection. Across a break, it's the status the hub gave as the app tried, and it's `None` while
-    /// there's no hub, or the hub didn't answer, as one that's going doesn't.
+    /// Reads the hub's status on its own connection, and gives it to `then`. Across a break, it's the status the hub
+    /// gave as the app tried, and it's `None` while there's no hub, or the hub didn't answer, as one that's going
+    /// doesn't.
     pub(crate) fn read_the_hub(
         &mut self,
         cx: &mut Context<Self>,

@@ -29,7 +29,8 @@ const LINE_GAP: look::Space = look::Space::XSmall;
 pub(super) const GROUP_GAP: look::Space = look::Space::Small;
 pub(super) const LIST_PAD: look::Space = look::Space::Small;
 
-/// By where its record is in the app's lists, which can't change between the frame making the lines and drawing them.
+/// A line of the sidebar's list, by where its record is in the app's lists, which can't change between the frame making
+/// the lines and drawing them.
 #[derive(Clone, Copy)]
 pub(super) enum Line {
     Heading,

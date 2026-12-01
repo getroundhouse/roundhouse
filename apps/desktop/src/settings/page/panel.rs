@@ -38,7 +38,7 @@ impl Place {
         self.give_focus(&self.focus, window, cx);
     }
 
-    /// Only when something in the panel has it, so keys still reach Settings as the panel goes.
+    /// Gives focus to `to`, only when something in the panel has it, so keys still reach Settings as the panel goes.
     pub(super) fn give_focus(&self, to: &FocusHandle, window: &mut Window, cx: &mut App) {
         if self.focus.contains_focused(window, cx) {
             window.focus(to, cx);

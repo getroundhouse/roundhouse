@@ -122,7 +122,7 @@ pub(crate) const SCREENS: &[Screen] = &[
 
 const REVISED: &str = "toolu-p2";
 
-/// By its message ID, which the proposal's answer names.
+/// The prompt that answered the proposal, by its message ID, which the proposal's answer names.
 const TOLD: &str = "answer-1";
 
 pub(super) fn world() -> World {

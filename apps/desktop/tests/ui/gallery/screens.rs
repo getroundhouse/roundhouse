@@ -17,7 +17,7 @@ use super::{long_chats, pictures};
 use client_core::fake_hub::World;
 use spec_screens::{chats, question_chats};
 
-/// In the first repository, below the ones the sidebar always has.
+/// The workspace a screen selects, in the first repository, below the ones the sidebar always has.
 pub(super) const FOCUS: &str = "aspen";
 
 /// One of each way a row can stand that has something to fix, beside those allowed.

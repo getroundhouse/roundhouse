@@ -27,7 +27,7 @@ impl Hiding {
         });
     }
 
-    /// In front too, which the app is let do while it answers a click on its icon.
+    /// Shows the window again and brings it in front too, which the app is let do while it answers a click on its icon.
     pub(in super::super::super) fn come_back(&self, cx: &App) {
         let Some(window) = self.0 else { return };
         once_done(cx, move || {

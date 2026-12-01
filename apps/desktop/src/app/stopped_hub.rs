@@ -14,7 +14,8 @@ use crate::sides::{self, AtTheTop};
 const KEPT_STOPPED: &str = "It's installed as a service, so the app starts none in its place.";
 
 impl AppView {
-    /// For a service whose manager doesn't start it for whoever asks, the command that starts it, with Try again.
+    /// Says this computer's hub is stopped, with Start the hub, or, for a service whose manager doesn't start it for
+    /// whoever asks, the command that starts it, with Try again.
     pub(super) fn stopped(&self, stopped: StoppedHub, cx: &mut Context<Self>) -> AnyElement {
         let shown = look::empty(look::EmptyKind::Missing, format!("{THIS_MACHINE}'s hub is stopped"));
         let shown = match stopped {

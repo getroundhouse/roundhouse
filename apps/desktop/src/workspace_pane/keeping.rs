@@ -14,7 +14,7 @@ use super::attaching::Composed;
 use super::{Chat, PaneEvent, WorkspacePane};
 use crate::attached::{Attachments, read_back};
 
-/// For a workspace that has no pane yet.
+/// Whether an open chat has something written or attached in its draft, for a workspace that has no pane yet.
 pub(crate) fn drafted(sessions: &[Session]) -> bool {
     sessions.iter().any(|s| s.is_open() && says_or_carries(&s.draft.text, s.draft.files.len()))
 }
@@ -156,8 +156,8 @@ impl WorkspacePane {
         }
     }
 
-    /// Only once the hub has it as what's being written, so a keep of it from here can't arrive after the save and
-    /// bring it back. Until the save arrives, the hub keeps it, so one that fails loses nothing.
+    /// Saves a comment once the hub has it as what's being written, so a keep of it from here can't arrive after the
+    /// save and bring it back. Until the save arrives, the hub keeps it, so one that fails loses nothing.
     pub(super) fn save_writing(&self, saving: CommentDraft, cx: &mut Context<Self>) {
         let Some(diff) = &self.diff else { return };
         self.keeper.set(DraftChange::Comment(self.workspace().id.clone(), Some(saving.clone())));

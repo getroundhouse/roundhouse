@@ -19,7 +19,7 @@ enum Drawn {
     Ring(TaskRing),
     /// Painted over the view rather than in it.
     Room(Moving),
-    /// With an in-progress step, open or closed, while the agent is or isn't working.
+    /// Steps with one in progress, open or closed, while the agent is or isn't working.
     Steps {
         open: bool,
         working: bool,

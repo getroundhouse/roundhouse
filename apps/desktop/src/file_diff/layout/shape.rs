@@ -59,7 +59,7 @@ pub(in super::super) struct Shape<'a> {
 
 #[derive(Clone, Copy, Debug)]
 pub(in super::super) enum Old<'a> {
-    /// Only the hunks'.
+    /// Only the hunks' lines are known.
     Hunks,
     /// Every one of them, which number this many.
     Whole(u32),

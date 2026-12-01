@@ -12,7 +12,7 @@ pub(super) const FILE: &str = "window.json";
 /// Dragging the window moves it on every frame, and only where it ends up is worth writing.
 pub(crate) const SETTLES_AFTER: Duration = Duration::from_millis(500);
 
-/// In the middle of the main display, until it has been left somewhere.
+/// The window's size, in the middle of the main display, until it has been left somewhere.
 const USUAL_SIZE: (f32, f32) = (1320., 860.);
 
 /// The height of the strip along the window's top, which it's moved by, so it has to be on its display for the window
@@ -23,7 +23,7 @@ const WITHIN_REACH: Pixels = px(40.);
 pub enum Opens {
     /// The app goes on keeping where it was and the workspace, in its data directory.
     WhereItWasLeft,
-    /// For a picture of the app. Nothing is kept.
+    /// It opens in its usual place, for a picture of the app. Nothing is kept.
     InItsUsualPlace,
 }
 
@@ -52,8 +52,8 @@ pub(crate) fn follow<V: 'static>(window: &mut Window, cx: &mut Context<V>) {
     cx.observe_window_bounds(window, |_, window, cx| moved(window, cx)).detach();
 }
 
-/// By then the window is gone, so this is the last look at it. Without it, a window closed after leaving full screen
-/// would count as still in it.
+/// Sees where the window is as it closes. By then the window is gone, so this is the last look at it. Without it, a
+/// window closed after leaving full screen would count as still in it.
 pub(crate) fn last_look(window: &Window, cx: &mut App) {
     if cx.has_global::<Kept>() {
         see(window, cx);

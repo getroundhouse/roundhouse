@@ -7,7 +7,8 @@ use super::Driver;
 const WEIGHTS: &str = "model.q8.gguf";
 
 impl Driver {
-    /// With the voice's files here, as the gallery's app has them, so conversation mode starts at once.
+    /// Readies conversation mode, with the voice's files here, as the gallery's app has them, so conversation mode
+    /// starts at once.
     pub(super) fn conversation_ready(&mut self) {
         self.cx.update(|cx| desktop::dictating::use_engine(FakeEngine::new(&[]), cx));
         self.cx.update(|cx| desktop::conversing::set_speech_on(true, cx));

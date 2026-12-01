@@ -41,7 +41,7 @@ impl Unsent {
         }
     }
 
-    /// Only if a recording waited for it. Gives how much room that takes.
+    /// Keeps what was sent from `from`, only if a recording waited for it. Gives how much room that takes.
     fn sent(&mut self, from: SentFrom, text: String) -> u64 {
         if !self.from.remove(&from) {
             return 0;

@@ -12,11 +12,11 @@ use super::words;
 
 /// A wait in it goes with the panel, so an answer to a panel that was closed, or replaced by another, lands on none.
 pub(super) enum FormStands {
-    /// To be filled in and sent.
+    /// It's open, to be filled in and sent.
     Open,
     /// Being saved, which ends once the hub has asked the server for its tools where it asks.
     Saving { when: SaveWhen, _saving: ToolServerSaving, _wait: Task<()> },
-    /// For the person to read.
+    /// It was refused, with why, for the person to read.
     Refused(String),
     /// They choose whether to go on anyway.
     NotListed(String),
