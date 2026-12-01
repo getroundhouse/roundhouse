@@ -4,10 +4,10 @@
 use std::rc::Rc;
 
 use client_core::Hub;
-use client_core::add_project::{AddProject, Ask, Pause, Turn, accounts_connected};
+use client_core::add_project::{AddProject, Ask, Pause, Stepped, Toward, Turn, accounts_connected};
 use client_core::records::Snapshot;
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
+use gpui_kit::{App, AppContext as _, Context, Entity, ScrollStrategy, Subscription, UniformListScrollHandle, Window};
 use protocol::model::GithubRepositoryId;
 
 use super::drawn;
@@ -37,6 +37,8 @@ pub(crate) struct Adding {
     pub(super) search: Entity<InputState>,
     pub(super) address: Entity<InputState>,
     pub(super) connect: InPlace,
+    /// Where the list is scrolled, which moving the pick with the keys keeps the picked row in sight of.
+    pub(super) scroll: UniformListScrollHandle,
     _typing: [Subscription; 2],
 }
 
@@ -88,7 +90,8 @@ impl Adding {
             }
         });
         let (state, first) = AddProject::open(accounts_connected(&records));
-        let adding = Self { hub, records, state, search, address, connect, _typing: [searching, typing] };
+        let scroll = UniformListScrollHandle::new();
+        let adding = Self { hub, records, state, search, address, connect, scroll, _typing: [searching, typing] };
         if let Some(first) = first {
             adding.ask(first, cx);
         }
@@ -143,6 +146,20 @@ impl Adding {
         self.state.choose(id);
         self.address.update(cx, |address, cx| address.set_value("", window, cx));
         cx.notify();
+    }
+
+    /// Moves the pick a row `toward` the list's end or its start, as Down and Up in the search do, keeping the picked
+    /// row in sight and reading the next page once the last is picked. Says whether it moved, so a key that didn't is
+    /// left to the search.
+    pub(super) fn step(&mut self, toward: Toward, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(Stepped { at, more }) = self.state.step(toward) else { return false };
+        self.address.update(cx, |address, cx| address.set_value("", window, cx));
+        self.scroll.scroll_to_item(at, ScrollStrategy::Nearest);
+        if let Some(more) = more {
+            self.ask(more, cx);
+        }
+        cx.notify();
+        true
     }
 
     /// Adds the address typed, or else the repository picked, and closes the dialog once the hub has the project, which
