@@ -1,19 +1,16 @@
 use super::*;
-use crate::app::{AppView, HubSource};
-use client_core::RemoteHub;
+use crate::app::{AppView, HubSource, Remote};
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use gpui_kit::{AppContext as _, Entity};
-use protocol::pairing::DeviceToken;
-use protocol::pairing::Fingerprint;
 
-pub(in crate::app) fn remote(device: &str) -> RemoteHub {
-    RemoteHub {
+pub(in crate::app) fn remote(device: &str) -> Remote {
+    Remote::ByKey(client_dial::PairedHub {
         hub_name: "Test Mac".into(),
-        hosts: vec!["127.0.0.1:1".into()],
-        fingerprint: Fingerprint::of_sha256([1; 32]),
+        hub_key: "ab".repeat(32),
+        relay: None,
+        direct: vec!["127.0.0.1:1".parse().unwrap()],
         device_id: device.into(),
-        token: DeviceToken::from(device),
-    }
+    })
 }
 
 /// The real host and views in a test window. Each view stops listening to its link before the scheduler runs, so what
@@ -51,7 +48,7 @@ pub(in crate::app) fn host(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWi
 }
 
 pub(in crate::app) fn pick(
-    remote: Option<RemoteHub>,
+    remote: Option<Remote>,
     window: AnyWindowHandle,
     host: &Entity<Hubs>,
     cx: &mut TestAppContext,
@@ -80,7 +77,7 @@ fn re_pairing_reuses_the_view_and_replaces_its_authorization(cx: &mut TestAppCon
         assert_eq!(host.read(cx).views.len(), 2);
         let view = renewed.read(cx);
         assert_eq!(view.error.as_deref(), Some("unsent work stays here"));
-        assert_eq!(view.hub.remote.as_ref().unwrap().token.as_str(), "renewed");
+        assert_eq!(view.hub.remote.as_ref().unwrap().device().map(protocol::model::DeviceId::as_str), Some("renewed"));
     });
 }
 

@@ -30,6 +30,8 @@ pub(crate) fn hub_environment() -> WholeEnvironment {
         // Ahead of the person's own. A test that has `gh` answer puts its own ahead of this one.
         .put_first_on_path(process::testing::logged_out_gh())
         .set("ROUNDHOUSE_CLAUDE_BIN", binaries().join("fake_claude"))
+        // So a hub reaches no relay, which keeps a test off the internet: a link it makes names where it is on loopback.
+        .set(protocol::testing::ENV_TEST_NO_RELAYS, "1")
         // So a test waits out only the time limits it's about. The hub passes the workers' on to them.
         .set(timers, short)
         // Only a test about a background watcher turns it on, so unrelated pollers don't race the test.

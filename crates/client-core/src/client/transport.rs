@@ -7,11 +7,16 @@ use std::net::{Shutdown, TcpStream};
 use std::path::Path;
 
 /// What ends a connection that isn't a socket's or TLS's, which another crate supplies when it dials the hub on this
-/// machine another way, as `local-hub` does over iroh, since a client everywhere uses this crate and none but those that
-/// start a hub on their own machine need what that takes.
+/// machine another way, as `client-dial` does over iroh, since a client everywhere uses this crate and none but those that
+/// dial need what that takes.
 pub trait Ends: Send + Sync {
     /// Closes the connection, which ends what's reading it. Called again if it's closed already.
     fn end(&self);
+
+    /// Whether the hub is on this machine, which a transport to another's says it isn't.
+    fn on_this_machine(&self) -> bool {
+        true
+    }
 
     /// Whether the hub has gone by `deadline`, which a client that asked it to stop waits on once the connection has
     /// closed, for a transport whose connection closes before the hub is done, as an endpoint's does. A socket's closes
@@ -66,7 +71,11 @@ impl Closer {
 
     /// Whether it's the socket of a hub on this machine.
     pub(super) fn is_local(&self) -> bool {
-        matches!(self.0, Socket::Local(_) | Socket::Other(_))
+        match &self.0 {
+            Socket::Local(_) => true,
+            Socket::Other(ends) => ends.on_this_machine(),
+            Socket::Tcp(_) => false,
+        }
     }
 
     /// Whether the hub has gone by `deadline`, once the connection has closed, as [`Ends::hub_has_gone`] says.

@@ -53,6 +53,15 @@ pub fn add(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
     file.write_all(format!("{key} {}\n", name.trim()).as_bytes()).map_err(|e| failed(e.to_string()))
 }
 
+/// Lists `key` under `name`, in place of the name it was listed under, if it was. A device that pairs is listed under the
+/// name it gave, even if its key was already listed, as a client on the hub's machine lists itself. The same rules for
+/// `name` as [`add`].
+pub fn set_name(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
+    let failed = |why: String| DialError::ClientList { path: path.to_path_buf(), why };
+    remove(path, key)?;
+    add(path, key, name).map_err(|e| failed(e.to_string()))
+}
+
 /// Takes `key` off the list at `path`, and returns whether it was there. A client dialing from then on is refused in the
 /// handshake. Whoever removes a key closes what it has open, which the list doesn't do.
 pub fn remove(path: &Path, key: &str) -> Result<bool, DialError> {

@@ -90,6 +90,7 @@ impl Hub {
         let link = PairingLink {
             hub_name: machine.name,
             hub_key: Some(hub.key),
+            direct: if hub.relay.is_none() { hub.direct } else { Vec::new() },
             relay: hub.relay,
             hosts: hosts.iter().map(|host| format!("{host}:{port}")).collect(),
             fingerprint,
@@ -184,7 +185,7 @@ impl Hub {
         let name = device_name_from(device_name)?.to_string();
         let _changing = self.claim(code).await?;
         let (list, listed, as_name) = (self.dial.client_list().to_path_buf(), key.to_string(), name.clone());
-        tokio::task::spawn_blocking(move || dialing::client_list::add(&list, &listed, &as_name))
+        tokio::task::spawn_blocking(move || dialing::client_list::set_name(&list, &listed, &as_name))
             .await
             .map_err(|e| internal(e.to_string()))?
             .map_err(|e| internal(e.to_string()))?;

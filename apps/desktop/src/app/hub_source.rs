@@ -6,13 +6,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context as _;
 use client_core::link::{Connect, Lost, Refused};
-use client_core::{Connection, IdleStop, Introduction, Restart};
+use client_core::{ClientError, Connection, IdleStop, Introduction, Restart};
 use local_hub::{ConnectError, Daemon, Starting};
 use protocol::Build;
-use protocol::client::HubStatus;
-use protocol::pairing::Fingerprint;
+use protocol::client::{ApiError, ErrorCode, HubStatus};
 use protocol::paths::Paths;
 
+use super::remote::Remote;
 use super::{ConnectionFailure, StoppedHub, Unconnected};
 
 /// Where to find the hub, and how to start one if none is running.
@@ -20,7 +20,7 @@ use super::{ConnectionFailure, StoppedHub, Unconnected};
 pub struct HubSource {
     pub paths: Paths,
     /// A paired hub, or this machine when absent.
-    pub remote: Option<client_core::RemoteHub>,
+    pub remote: Option<Remote>,
     pub daemon: Daemon,
     /// Which build this app is, for telling whether a hub is older.
     pub build_number: Option<u64>,
@@ -55,6 +55,18 @@ impl Stopped {
     pub(crate) fn is_held(&self) -> bool {
         self.0.load(Ordering::SeqCst)
     }
+}
+
+/// Connects to a paired hub by this app's key, which a hub that lists it admits in the handshake. A hub paired with a
+/// token isn't dialed, since the hub no longer takes a token: it's as one that refused the device, which pairs again.
+fn connect_remote(remote: &Remote) -> Result<Connection, ClientError> {
+    let Remote::ByKey(hub) = remote else {
+        let said = "this device was paired with a token, which the hub no longer takes. Pair it again";
+        return Err(ApiError::new(ErrorCode::Unauthorized, said).into());
+    };
+    // Waits for the credential store to give the key, since a key kept in a file would be one the hub never listed.
+    let key = local_hub::paired_key().map_err(|e| ClientError::Unexpected(e.to_string()))?;
+    client_dial::connect(hub, &key, "desktop")
 }
 
 /// Whether this app may restart this hub. Only one a client started, and only an older one, so two versions
@@ -104,8 +116,8 @@ pub(super) fn runs_older_workers(hub: &HubStatus) -> bool {
 
 impl HubSource {
     /// Which paired hub it is, or `None` for this machine's.
-    pub(crate) fn fingerprint(&self) -> Option<&Fingerprint> {
-        self.remote.as_ref().map(|hub| &hub.fingerprint)
+    pub(crate) fn hub_id(&self) -> Option<&str> {
+        self.remote.as_ref().map(Remote::id)
     }
 
     /// Where this user's hub keeps everything, and the app beside it.
@@ -128,7 +140,7 @@ impl HubSource {
     /// typed in them. Also returns the hub's status as it connected.
     fn connect_or_replace(&self) -> Result<(Connection, Option<HubStatus>), ConnectError> {
         if let Some(remote) = &self.remote {
-            return Ok((Connection::connect_remote(remote, "desktop")?, None));
+            return Ok((connect_remote(remote)?, None));
         }
         let mut client = self.connect_or_start()?;
         let mut status = client.hub_status()?;
@@ -349,5 +361,16 @@ mod tests {
 
             assert_eq!(got, want, "{name}: [may restart, replaced, restarted at once]");
         }
+    }
+
+    /// A hub paired with a token is neither dialed nor waited for: it's refused as one that revoked the device, which
+    /// shows Pair again, without a connection or the credential store.
+    #[test]
+    fn a_hub_paired_with_a_token_is_refused_without_dialing() {
+        let remote = Remote::ByToken { name: "Studio".into(), id: "fp".into() };
+
+        let error = connect_remote(&remote).map(drop).unwrap_err();
+
+        assert!(error.is_unauthorized() && error.needs_a_person(), "{error}");
     }
 }

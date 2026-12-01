@@ -26,14 +26,14 @@ fn kept_in(dir: &Path) -> Preferences {
 /// Where an app left on `workspace` on the hub in `vault` was left, kept in `dir`.
 fn left_on(workspace: &Workspace, vault: &MemoryVault, dir: &Path) -> Preferences {
     let mut preferences = kept_in(dir);
-    preferences.left_on(Some(&vault.load().unwrap().fingerprint), Some(&workspace.id));
+    preferences.left_on(Some(vault.load().unwrap().fingerprint.as_str()), Some(&workspace.id));
     preferences.saved().recv_timeout(TIMEOUT).unwrap();
     preferences
 }
 
 /// Waits until the phone keeps `workspace` as where it was left on `hub`, or the list, with none.
 fn wait_until_kept(phone: &mut Phone, hub: &Fingerprint, dir: &Path, workspace: Option<&WorkspaceId>) {
-    phone.wait("where it was left to be kept", |_| kept_in(dir).last_workspace(Some(hub)) == workspace);
+    phone.wait("where it was left to be kept", |_| kept_in(dir).last_workspace(Some(hub.as_str())) == workspace);
 }
 
 /// Each test app has its own memory, so each time the app opens it has only what was kept.

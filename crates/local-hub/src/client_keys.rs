@@ -89,6 +89,22 @@ impl ClientKeys {
         }
     }
 
+    /// The key a hub that isn't on this machine knows this client by, which it lists when the client pairs. A key kept in
+    /// a file would be one the hub never listed, so unlike [`ClientKeys::key`] this waits for as long as the app takes
+    /// to give its key, and is an error if the credential store refuses it.
+    fn paired_key(&self) -> io::Result<ClientKey> {
+        let Source::Given(given, _) = &self.0 else { return self.key() };
+        let mut state = given.state.lock();
+        given.given.wait_while(&mut state, |asked| matches!(asked, Asked::Waiting));
+        match &*state {
+            Asked::Given(key) => Ok(ClientKey::clone(key)),
+            Asked::Waiting | Asked::Refused => Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "the system's credential store didn't give the app's key, which a paired hub knows it by",
+            )),
+        }
+    }
+
     fn key(&self) -> io::Result<ClientKey> {
         match &self.0 {
             Source::File(name) => key_in_file(name),
@@ -140,6 +156,13 @@ pub fn use_client_keys(keys: ClientKeys) -> bool {
 pub(crate) fn client_key() -> io::Result<(ClientKey, String)> {
     let keys = KEYS.get_or_init(|| ClientKeys::in_file(CLI));
     Ok((keys.key()?, keys.name()))
+}
+
+/// The key this process pairs with hubs on other machines with, and dials them by: the one it dials its own hub with, as
+/// the owner decided. The app's waits for the credential store to give it, for as long as that takes, and is an error
+/// if it refuses, since a key in a file would be unlisted on a paired hub, and refused.
+pub fn paired_key() -> io::Result<ClientKey> {
+    KEYS.get_or_init(|| ClientKeys::in_file(CLI)).paired_key()
 }
 
 fn key_in_file(name: &str) -> io::Result<ClientKey> {
@@ -199,6 +222,29 @@ mod tests {
             use std::os::unix::fs::PermissionsExt as _;
             assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         }
+    }
+
+    /// A paired hub knows the app by the key the store gives, so it's waited for, and a refusal is an error, not a file.
+    #[test]
+    fn a_paired_dial_waits_for_the_stores_key_and_never_uses_a_file() {
+        let (keys, given) = ClientKeys::given_or_in_file("desktop");
+        let key = ClientKey::make();
+        let (asking_now, started) = std::sync::mpsc::channel();
+        let waited = std::thread::scope(|scope| {
+            let asking = scope.spawn(|| {
+                asking_now.send(()).unwrap();
+                keys.paired_key()
+            });
+            started.recv().unwrap();
+            // Whether it was asked before or after, the key the store gives is the one it returns, not one kept in a file.
+            given.give(key.clone());
+            asking.join().unwrap()
+        });
+        assert_eq!(waited.unwrap().public(), key.public());
+
+        let (refused_keys, refused) = ClientKeys::given_or_in_file("desktop");
+        refused.refuse();
+        assert_eq!(refused_keys.paired_key().unwrap_err().kind(), io::ErrorKind::PermissionDenied);
     }
 
     /// The app's key is the one it gives, and one kept in a file where it gives none.

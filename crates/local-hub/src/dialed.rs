@@ -1,64 +1,21 @@
 //! Reaching the hub on this machine over iroh, as `docs/decisions/clients-dial-the-hub.md` says: the client lists its own
 //! key in the hub's data directory, dials the hub's loopback endpoint where the address file there says it is, and the
 //! hub admits it by the key it proves. The one stream it opens carries the same lines the socket does, so `client-core`
-//! reads and writes it as it does a socket's: on threads that block. iroh's endpoint runs on a runtime of its own, which
-//! every link of the process shares. It's here and not in `client-core`, which a phone uses too, and which has no async
-//! runtime, since only a client that starts a hub on its own machine dials one by a key kept in a file.
+//! reads and writes it as it does a socket's, through `client-dial`. It's here since only a client that starts a hub on its
+//! own machine dials one by a key kept in a file.
 
-use std::future::Future;
-use std::io::{self, Read, Write};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
-use client_core::{ClientError, Connection, Ends, HubAdmin, Introduction, Transport};
-use dialing::{ClientEndpoint, Connection as Dialed, ConnectionError, RecvStream, SendStream, client_list};
+use client_core::{ClientError, Connection, HubAdmin, Introduction, Transport};
+use dialing::{ClientEndpoint, Connection as Dialed, client_list};
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
-use tokio::runtime::{Handle, Runtime};
 
 /// How long the endpoint gets to say goodbye to the hub as its link is dropped, which it does so the hub sees the
 /// client has gone at once, not once its connection has idled out.
 const CLOSE_WITHIN: Duration = Duration::from_secs(1);
-
-fn runtime() -> io::Result<&'static Runtime> {
-    static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
-    let started = RUNTIME.get_or_init(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(1)
-            .thread_name("hub-client-iroh")
-            .enable_all()
-            .build()
-            .map_err(|e| e.to_string())
-    });
-    started.as_ref().map_err(|e| io::Error::other(format!("starting the runtime iroh runs on: {e}")))
-}
-
-/// Runs `future` on the client's runtime and waits for it, from a thread that may be inside another runtime, such as a
-/// test's, where waiting on this one directly isn't allowed.
-fn block_on<F: Future + Send>(future: F) -> io::Result<F::Output>
-where
-    F::Output: Send,
-{
-    let runtime = runtime()?;
-    if Handle::try_current().is_ok() {
-        std::thread::scope(|scope| {
-            scope
-                .spawn(|| runtime.block_on(future))
-                .join()
-                .map_err(|_| io::Error::other("the wait for iroh ended in a panic"))
-        })
-    } else {
-        Ok(runtime.block_on(future))
-    }
-}
-
-/// What holds the connection open, and ends it.
-struct Link {
-    connection: Dialed,
-    endpoint: Arc<ClientEndpoint>,
-    /// The hub this connection is to, as [`Hub::is_there`] says.
-    hub: Hub,
-}
 
 /// The hub a link is to, which its data directory's lock says is there while a process holds it, and its process ID,
 /// which that hub wrote in the lock, says is this one and not the next, since a hub that's stopped, or crashed, can be
@@ -80,16 +37,6 @@ impl Hub {
     fn is_there(&self) -> bool {
         hub_runs(&self.lock) && self.pid.is_none_or(|pid| pid_in(&self.lock).is_none_or(|now| now == pid))
     }
-}
-
-struct Reader {
-    recv: RecvStream,
-    connection: Dialed,
-}
-
-struct Writer {
-    send: SendStream,
-    connection: Dialed,
 }
 
 /// Connects to the hub on this machine whose files `paths` names, over iroh and not its socket. The client lists its key
@@ -151,7 +98,7 @@ fn transport(paths: &Paths) -> Result<Transport, ClientError> {
     }
     let (key, name) = crate::client_keys::client_key()?;
     let (list, lock) = (paths.authorized_clients.clone(), paths.lock.clone());
-    let (reader, writer, link) = block_on(async move {
+    let wire = client_dial::block_on(async move {
         let endpoint = Arc::new(ClientEndpoint::bind(&key).await.map_err(|e| other(&e))?);
         client_list::add(&list, &endpoint.key(), &name).map_err(|e| other(&e))?;
         let dialed = match endpoint.dial(&address_file).await {
@@ -161,48 +108,11 @@ fn transport(paths: &Paths) -> Result<Transport, ClientError> {
                 return Err(io::Error::new(io::ErrorKind::ConnectionRefused, e.to_string()));
             }
         };
-        let connection = dialed.connection;
         let hub = Hub::of(&lock);
-        close_when_the_hub_goes(hub.clone(), connection.clone());
-        let reader = Reader { recv: dialed.recv, connection: connection.clone() };
-        let writer = Writer { send: dialed.send, connection: connection.clone() };
-        Ok((reader, writer, Link { connection, endpoint, hub }))
+        close_when_the_hub_goes(hub.clone(), dialed.connection.clone());
+        Ok(client_dial::wire(dialed, endpoint, Some(Box::new(move || hub.is_there()))))
     })??;
-    Ok(Transport::new(reader, writer, link))
-}
-
-impl Ends for Link {
-    fn end(&self) {
-        self.connection.close(0u32.into(), b"the client closed it");
-    }
-
-    /// The hub closes this connection as it closes its endpoint, before it has finished, where a socket stays open until
-    /// its process is gone, so a client that has asked a hub to stop waits for the hub's lock to be let go of as well, to
-    /// know it has stopped, and that the next hub can start.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the pace a client looks again whether the hub it asked to stop has let go of its lock"
-    )]
-    fn hub_has_gone(&self, deadline: Instant) -> bool {
-        while self.hub.is_there() {
-            if Instant::now() >= deadline {
-                return false;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        true
-    }
-}
-
-impl Drop for Link {
-    fn drop(&mut self) {
-        self.end();
-        let endpoint = self.endpoint.clone();
-        let closing = async move {
-            let _ = tokio::time::timeout(CLOSE_WITHIN, endpoint.close()).await;
-        };
-        let _ = block_on(closing);
-    }
+    Ok(wire.transport)
 }
 
 /// Whether a hub runs on the data directory whose lock is `lock`, which the hub holds for as long as it runs, and holds
@@ -236,38 +146,6 @@ fn close_when_the_hub_goes(hub: Hub, connection: Dialed) {
     };
     // A client that can't start the thread still finds out as the connection idles out.
     let _ = std::thread::Builder::new().name("hub-watch".to_string()).spawn(watch);
-}
-
-/// Says why a stream failed: a hub that refused this client's key, or one that has gone.
-fn failed(connection: &Dialed, e: &dyn std::fmt::Display) -> io::Error {
-    match connection.close_reason() {
-        Some(ConnectionError::ApplicationClosed(closed)) if closed.error_code == client_list::NOT_LISTED.into() => {
-            io::Error::new(io::ErrorKind::PermissionDenied, "the hub doesn't list this client's key")
-        }
-        _ => io::Error::new(io::ErrorKind::ConnectionReset, e.to_string()),
-    }
-}
-
-impl Read for Reader {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        match block_on(self.recv.read(buf))? {
-            Ok(read) => Ok(read.unwrap_or(0)),
-            Err(e) => Err(failed(&self.connection, &e)),
-        }
-    }
-}
-
-impl Write for Writer {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        match block_on(self.send.write(buf))? {
-            Ok(written) => Ok(written),
-            Err(e) => Err(failed(&self.connection, &e)),
-        }
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }
 
 #[cfg(test)]

@@ -175,7 +175,7 @@ impl ShareHub {
                 look::dialog(default_title)
                     .lead(
                         "Scan on a phone, or choose Connect another hub… on another computer and paste this link. \
-                         Both devices must share a network or VPN.",
+                         The device can be on any network, with no VPN.",
                     )
                     .child(body(shown))
                     .closes(answer("cancel-share-hub", look::ButtonKind::Edged, "Cancel"))
