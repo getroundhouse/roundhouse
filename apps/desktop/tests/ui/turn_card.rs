@@ -4,8 +4,8 @@
 
 #![cfg(test)]
 
+use client_core::fake_hub::World;
 use client_core::fake_hub::events::{finished_turn, first_turn, text, user_prompt};
-use client_core::fake_hub::{NOW_MS, World};
 use gpui_kit::{SharedString, TestAppContext, px};
 use protocol::model::SessionStatus;
 
@@ -25,7 +25,6 @@ fn resting_on_a_turn<'a>(cx: &'a mut TestAppContext, said: &[&str]) -> (FakeHub,
     let chat = world.chat(&workspace, SessionStatus::Idle, events);
     world.cached(&chat, 1);
     let (fake, mut ui) = open_on_the_world(cx, world);
-    ui.cx.update(|cx| look::hold_still(NOW_MS, cx));
     ui.wait("its line", |ui| ui.visible(line.clone()));
 
     ui.hover(line.clone());
