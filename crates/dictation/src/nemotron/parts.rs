@@ -8,10 +8,10 @@ use crate::EngineError;
 
 /// One input to an encoder part.
 #[cfg_attr(
-    all(not(target_os = "macos"), not(test), not(feature = "testing")),
+    all(not(any(target_os = "macos", target_os = "ios")), not(test), not(feature = "testing")),
     expect(
         dead_code,
-        reason = "only Core ML reads a part's inputs, and only on a Mac, but for the speech eval's memory of them"
+        reason = "only Core ML reads a part's inputs, on Apple's systems, but for the speech eval's memory of them"
     )
 )]
 pub(super) enum Input<'a> {
@@ -55,14 +55,14 @@ impl Parts {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 fn load_encoder(path: &Path) -> Result<Box<dyn Part>, EngineError> {
     Ok(Box::new(super::coreml::CoreMlPart::load(path)?))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
 fn load_encoder(_: &Path) -> Result<Box<dyn Part>, EngineError> {
-    Err(EngineError("this model runs only on a Mac".to_string()))
+    Err(EngineError("this model runs only on a Mac, an iPhone or an iPad".to_string()))
 }
 
 impl Tensor {

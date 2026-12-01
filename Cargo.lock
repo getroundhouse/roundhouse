@@ -2825,6 +2825,7 @@ version = "0.1.0"
 dependencies = [
  "block2 0.6.2",
  "flume",
+ "mach2",
  "models",
  "objc2 0.6.5",
  "objc2-core-ml",
