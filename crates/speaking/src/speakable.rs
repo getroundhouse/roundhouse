@@ -114,7 +114,7 @@ fn emphasis(mark: char, before: Option<char>, after: Option<char>) -> bool {
     (touches(before) || touches(after)) && !(mark == '_' && word(before) && word(after))
 }
 
-/// At the start of `text`: what it shows, and what follows it.
+/// A link at the start of `text`: what it shows, and what follows it.
 fn link(text: &str) -> Option<(&str, &str)> {
     let text = text.strip_prefix('!').unwrap_or(text).strip_prefix('[')?;
     let close = text.find("](")?;

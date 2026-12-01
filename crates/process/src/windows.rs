@@ -115,7 +115,8 @@ pub(crate) fn signal_group(leader: u32, signal: Signal) {
     }
 }
 
-/// With a console of its own, but no window, since without one everything it starts would open a console window each.
+/// Makes `command` start with a console of its own, but no window, since without one everything it starts would open a
+/// console window each.
 pub(crate) fn detach(command: &mut Command) {
     let leaves = if job_lets_children_leave() { CREATE_BREAKAWAY_FROM_JOB } else { 0 };
     command.creation_flags(CREATE_NO_WINDOW | leaves);

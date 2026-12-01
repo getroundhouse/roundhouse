@@ -48,7 +48,7 @@ pub(super) fn became(written: &[String], sent: &str) -> Vec<Became> {
     became.into_iter().map(|became| became.unwrap_or(Became::NotThere)).collect()
 }
 
-/// Only if they're close enough to be its own.
+/// The span of `sent`, outside what's `taken`, that's closest to `written`, only if they're close enough to be its own.
 fn closest(written: &[Word], sent: &[Word], taken: &[Span]) -> Option<Span> {
     let is_taken = |word: &Word| taken.iter().any(|taken| taken.start < word.span.end && word.span.start < taken.end);
     let written: Vec<char> = joined(written).into_iter().map(|(c, _)| c).collect();

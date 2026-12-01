@@ -254,8 +254,8 @@ impl Provider for LocalProvider {
         Ok(running)
     }
 
-    /// By the claim the worker holds, as [`claim_liveness`] says. A worker an earlier build left listening holds it
-    /// too, since every worker takes it, so an instance that was never claimed is unknown.
+    /// The worker's state, by the claim it holds, as [`claim_liveness`] says. A worker an earlier build left listening
+    /// holds it too, since every worker takes it, so an instance that was never claimed is unknown.
     async fn worker_state(&self, instance_id: &InstanceId) -> Result<WorkerLiveness, ProviderError> {
         let dir = self.instance_dir(instance_id);
         Ok(tokio::task::spawn_blocking(move || super::claimed::claim_liveness(&dir))

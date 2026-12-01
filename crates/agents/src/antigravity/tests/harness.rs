@@ -39,7 +39,7 @@ impl Harness {
         Self::launching(rules, super::super::claims::full_access(), start, None, |_| {}, Some(ModelName::named(model)))
     }
 
-    /// With `conversation`'s file already in the home, as `agy` keeps it.
+    /// A harness with `conversation`'s file already in the home, as `agy` keeps it.
     pub(super) fn keeping(rules: &Value, mode: ApprovalMode, start: Start, conversation: &str) -> Self {
         Self::seeded(rules, mode, start, |room| {
             let kept = room.join(".gemini").join("antigravity-cli").join("conversations");

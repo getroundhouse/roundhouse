@@ -26,8 +26,8 @@ pub(super) fn held() -> Held {
     Held { items }
 }
 
-/// For this Mac only, so Universal Clipboard doesn't send it to the person's other devices, and marked as there for
-/// a moment, so a clipboard manager doesn't keep it.
+/// Puts `text` on the clipboard for this Mac only, so Universal Clipboard doesn't send it to the person's other
+/// devices, and marked as there for a moment, so a clipboard manager doesn't keep it.
 pub(super) fn put(text: &str) -> Option<Changes> {
     let clipboard = NSPasteboard::generalPasteboard();
     clipboard.prepareForNewContentsWithOptions(NSPasteboardContentsOptions::CurrentHostOnly);

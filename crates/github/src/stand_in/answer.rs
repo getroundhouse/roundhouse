@@ -31,7 +31,8 @@ impl Answer {
         Answer::With { status, headers, body: r#"{"message":"made up"}"#.to_string() }
     }
 
-    /// For the person to type as `WDJB-MJHT`, at `https://github.com/login/device`.
+    /// The answer to a start of GitHub's device flow, with `WDJB-MJHT` for the person to type at
+    /// `https://github.com/login/device`.
     pub fn code(device: &str, expires_in: u64, interval: u64) -> Self {
         let body = json!({
             "device_code": device,

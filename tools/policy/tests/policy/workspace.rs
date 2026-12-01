@@ -36,8 +36,8 @@ fn cargo_metadata(and: &[&str]) -> Vec<u8> {
     cargo(&["metadata", "--format-version", "1"], and)
 }
 
-/// With the features a build of `package` turns on, which [`metadata`] can't say, since it works out every package's
-/// features at once, tests and all.
+/// The packages a build of `package` builds, given the features that build turns on, which [`metadata`] can't say,
+/// since it works out every package's features at once, tests and all.
 pub(super) fn built_by(package: &str) -> Vec<String> {
     let output = cargo(
         &["tree", "--package", package, "--edges", "normal"],

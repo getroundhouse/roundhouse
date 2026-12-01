@@ -22,8 +22,8 @@ impl Pace {
         pause
     }
 
-    /// On a clock that has run `ahead` of the system's, as tokio's paused clock does: a tenth of how far ahead, once
-    /// that's longer, up to [`RUN_AHEAD_AT_MOST`].
+    /// The next pause on a clock that has run `ahead` of the system's, as tokio's paused clock does: a tenth of how far
+    /// ahead, once that's longer, up to [`RUN_AHEAD_AT_MOST`].
     pub(crate) fn next_pause_ahead(&mut self, ahead: Duration) -> Duration {
         self.next_pause().max((ahead / 10).min(RUN_AHEAD_AT_MOST))
     }

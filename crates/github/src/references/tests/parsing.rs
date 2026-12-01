@@ -43,7 +43,7 @@ fn read(data: &Value, errors: &[Value], asked: &[&[u64]]) -> Vec<Result<Option<R
     taken(&json!({ "data": data, "errors": errors }), &batch, 9)
 }
 
-/// With the repository's name as GitHub writes it, in its own case.
+/// A repository holding `nodes`, with its name as GitHub writes it, in its own case.
 fn project(nodes: &[(u64, Value)]) -> Value {
     let mut repository = json!({"nameWithOwner": "Example/Project"});
     for (number, node) in nodes {
@@ -171,7 +171,7 @@ fn an_error_about_the_whole_query_fails_every_ask_in_it() {
     assert_eq!(codes, [ErrorCode::Worker; 3]);
 }
 
-/// In letters of two bytes each, so a cut by bytes would land inside one.
+/// The text is in letters of two bytes each, so a cut by bytes would land inside one.
 #[test]
 fn what_it_says_is_cut_short_between_characters() {
     let mut long = issue(1, "OPEN", None);

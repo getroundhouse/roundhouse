@@ -35,7 +35,8 @@ impl Mirror {
         Ok(reply)
     }
 
-    /// For a `rectangle`, the text of the columns between its two cells in each of its rows. A page at a time.
+    /// The text in `range`, a page at a time. For a `rectangle`, it's the text of the columns between its two cells in
+    /// each of its rows.
     pub fn text(
         &mut self,
         numbering: Numbering,

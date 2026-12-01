@@ -44,7 +44,7 @@ pub(crate) fn launch(spec: &AgentSpec) -> Result<Launch, AgentError> {
     launching(&described(spec.agent)?, &spec.settings)
 }
 
-/// For a connection to `kind`'s CLI that starts no conversation.
+/// The launch for a connection to `kind`'s CLI on `model` that starts no conversation.
 pub(crate) fn on(kind: AgentKind, model: ModelName) -> Result<Launch, AgentError> {
     launching(&described(kind)?, &Settings { model: Some(model), ..Settings::default() })
 }

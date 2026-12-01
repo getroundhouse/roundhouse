@@ -173,7 +173,8 @@ impl Stack {
     }
 }
 
-/// With a home of its own, so a real ~/.conductor/settings.toml or `gh` login can't change what these tests do.
+/// The hub's environment, with a home of its own, so a real ~/.conductor/settings.toml or `gh` login can't change what
+/// these tests do.
 fn hub_environment(dir: &Path) -> WholeEnvironment {
     let (timers, short) = Timers::FOR_TESTS.env();
     let (watchers, none) = Watchers::NONE.env();

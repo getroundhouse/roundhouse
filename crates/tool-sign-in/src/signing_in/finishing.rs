@@ -44,7 +44,7 @@ impl ToolSignIn {
 }
 
 impl Failure {
-    /// Of a failure of [`ToolSignIn::finish`], whether the person was sent back with this sign-in's state, from the
+    /// Whether, in this failure of [`ToolSignIn::finish`], the person was sent back with this sign-in's state, from the
     /// authorization server that was asked, which its page does only for a client it knows.
     pub fn was_sent_back(&self) -> bool {
         match self {

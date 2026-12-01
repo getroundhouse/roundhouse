@@ -109,7 +109,7 @@ fn a_hub_its_service_manager_started_says_so() {
     assert!(!status.on_demand, "so a client doesn't restart it");
 }
 
-/// Only a hub of a service does it, since whoever starts any other opens its log.
+/// Only a hub of a service moves its log aside, since whoever starts any other opens its log.
 #[test]
 fn a_hub_of_a_service_moves_its_log_aside_once_its_long_and_goes_on_to_a_new_one() {
     const LONG: u64 = 11 * 1024 * 1024;

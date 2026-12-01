@@ -96,8 +96,8 @@ impl Row {
         !(self.prompt_source.starts_with("mined:") || self.prompt_source.starts_with("book:"))
     }
 
-    /// Without the terms its sentence doesn't say as the scorer finds them, such as "Z alias" for "a z alias", which
-    /// couldn't be scored.
+    /// Makes the sentence a clip, without the terms its sentence doesn't say as the scorer finds them, such as "Z
+    /// alias" for "a z alias", which couldn't be scored.
     fn clip(mut self, set: Set, sound_alikes: Vec<String>, pool: &BTreeSet<String>) -> Clip {
         let text = self.text.clone();
         self.target_terms.retain(|term| crate::score::says(&text, term, true));

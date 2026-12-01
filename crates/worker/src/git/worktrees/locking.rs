@@ -92,8 +92,8 @@ pub(in crate::git) async fn held(path: &Path, how: Hold, waiting: &'static str) 
     .await
 }
 
-/// Only to read if this user can't write it, as in a repository shared with someone whose worker made it, since a lock
-/// needs only the file open.
+/// Opens the lock file at `path`, only to read if this user can't write it, as in a repository shared with someone
+/// whose worker made it, since a lock needs only the file open.
 fn open(path: &Path) -> io::Result<File> {
     match OpenOptions::new().create(true).truncate(false).write(true).open(path) {
         Err(refused) if refused.kind() == io::ErrorKind::PermissionDenied => File::open(path).map_err(|_| refused),

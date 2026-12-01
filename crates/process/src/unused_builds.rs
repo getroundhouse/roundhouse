@@ -2,8 +2,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-/// Even with nothing marking it as run from, since a placed build is unmarked until the hub it starts marks it, and
-/// one run by a process that couldn't mark it stays unmarked. Placing a build and starting from it take seconds.
+/// How long a build is kept after it last changed, even with nothing marking it as run from, since a placed build is
+/// unmarked until the hub it starts marks it, and one run by a process that couldn't mark it stays unmarked. Placing a
+/// build and starting from it take seconds.
 const KEEP_FOR: Duration = Duration::from_hours(24);
 
 /// Making a temporary file takes well under a second.

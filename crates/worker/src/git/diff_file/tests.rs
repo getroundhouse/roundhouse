@@ -151,7 +151,7 @@ async fn diff_file_takes_a_link_as_itself_and_reads_nothing_through_one_out_of_t
     assert_eq!((through_a_link.version, through_a_link.body), (None, FileDiffBody::Unchanged));
 }
 
-/// Rather than handed to git, which would read a file anywhere as one it doesn't track.
+/// It's refused rather than handed to git, which would read a file anywhere as one it doesn't track.
 #[tokio::test]
 async fn diff_file_refuses_a_path_from_outside_the_worktree() {
     let dir = tempfile::tempdir().unwrap();

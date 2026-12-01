@@ -17,7 +17,7 @@ pub(crate) fn without_notices(text: &[u8]) -> Option<Vec<u8>> {
     Some(text.split_inclusive(|byte| *byte == b'\n').filter(|line| !noticed(line)).flatten().copied().collect())
 }
 
-/// On each `.rs` and `.toml` file in `dir` that differs from `base`, and off the rest.
+/// Puts the notice on each `.rs` and `.toml` file in `dir` that differs from `base`, and takes it off the rest.
 pub(crate) fn stamp_notices(dir: &Path, base: &Path) -> Result<(), Error> {
     for path in files_under(dir)? {
         let Some(prefix) = comment_prefix(&path) else { continue };

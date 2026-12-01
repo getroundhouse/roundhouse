@@ -31,7 +31,8 @@ pub struct Script {
     /// `GET /app/installations`, in turn, to a JWT signed with [`MADE_UP_APP_KEY`](super::MADE_UP_APP_KEY) that hasn't
     /// ended. Any other JWT is a 401.
     pub installations: Vec<Answer>,
-    /// In place of `installations`, answered from these as they are when asked, for a hub that looks when it likes.
+    /// Answers `GET /app/installations` in place of `installations`, from these as they are when asked, for a hub that
+    /// looks when it likes.
     pub installed: Option<Installed>,
     /// `POST /app/installations/{id}/access_tokens`, by the installation, in turn, to a JWT as `installations` takes
     /// one. Any other installation is a 404.

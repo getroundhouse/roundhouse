@@ -43,10 +43,10 @@ impl Metrics {
     }
 }
 
-/// To the nearest whole device pixel, so every column starts on one, and each cell's background, the selection and the
-/// cursor are as wide as every other's, where a cell part of a pixel wide leaves a faint seam between two `█`s on a 1x
-/// display. Rounded in device pixels rather than the window's, as Ghostty does, so a scale such as 1.5 keeps the
-/// columns on them too.
+/// Rounds `advance` to the nearest whole device pixel, so every column starts on one, and each cell's background, the
+/// selection and the cursor are as wide as every other's, where a cell part of a pixel wide leaves a faint seam between
+/// two `█`s on a 1x display. It rounds in device pixels rather than the window's, as Ghostty does, so a scale such as
+/// 1.5 keeps the columns on them too.
 fn whole_device_pixels(advance: Pixels, scale: f32) -> Pixels {
     px((f32::from(advance) * scale).round().max(1.) / scale)
 }
@@ -67,8 +67,8 @@ mod tests {
 
     use super::{Metrics, whole_device_pixels};
 
-    /// Only whole cells, so the terminal is never bigger than what shows, and one each way however little room there
-    /// is.
+    /// Only whole cells fit, so the terminal is never bigger than what shows, and one each way however little room
+    /// there is.
     #[test]
     fn as_many_whole_cells_fit_as_there_is_room_for() {
         let metrics = Metrics {

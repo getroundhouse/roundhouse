@@ -35,8 +35,8 @@ impl ProcessRecord {
         crate::sys::started_at(self.pid, &self.started)
     }
 
-    /// Only after [`ProcessRecord::is_running`] has shown the record is still that process's. On Windows, where a stop
-    /// ends the whole group at once, it's only the leader.
+    /// Whether the record's process group is still running. Call it only after [`ProcessRecord::is_running`] has shown
+    /// the record is still that process's. On Windows, where a stop ends the whole group at once, it's only the leader.
     pub fn group_running(&self) -> bool {
         #[cfg(unix)]
         return crate::group_running(self.pid);

@@ -21,7 +21,7 @@ pub(crate) fn work_dir() -> Result<TempDir, Error> {
     tempfile::Builder::new().prefix("kit-sync-").tempdir().at(&std::env::temp_dir())
 }
 
-/// On branch `base`.
+/// Makes a repository at `repo`, on branch `base`.
 pub(crate) fn init(git: &Git, repo: &Path) -> Result<(), Error> {
     fs::create_dir_all(repo).at(repo)?;
     git.run(Settings::Isolated, repo, ["init", "-q", "-b", "base"]).map(|_| ())
@@ -52,7 +52,7 @@ pub(crate) fn diff_from(git: &Git, repo: &Path, rev: &str) -> Result<String, Err
     git.run(Settings::Isolated, repo, ["diff", "--binary", rev, "HEAD"])
 }
 
-/// With no fuzz, and committed only when applied forward.
+/// Applies the patch with no fuzz, and commits it only when it's applied forward.
 pub(crate) fn apply_exact(
     git: &Git,
     repo: &Path,

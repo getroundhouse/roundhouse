@@ -186,7 +186,7 @@ impl Provider for Microsandbox {
         }
     }
 
-    /// Without asking any sandbox, so a starting hub has its answer at once.
+    /// Lists this hub's sandboxes by their label, without asking any sandbox, so a starting hub has its answer at once.
     async fn list(&self) -> Result<Vec<Instance>, ProviderError> {
         let mut instances = Vec::new();
         let mut cursor = None;
@@ -232,8 +232,8 @@ fn state_of(status: SandboxStatus) -> InstanceState {
     }
 }
 
-/// Under another name first and then renamed, so a worker running from the one there goes on with the file it started
-/// from. Kept while its SHA-256, which the hub worked out, matches the one there.
+/// Puts the hub's worker in the sandbox under another name first and then renames it, so a worker running from the one
+/// there goes on with the file it started from. Keeps the one there if its SHA-256 matches the one the hub worked out.
 async fn place_worker(sandbox: &Sandbox, worker: &WorkerBinary) -> Result<(), ProviderError> {
     let there = run(sandbox, "reading the worker's checksum", guest::WORKER_SHA256, None).await?;
     if there.trim() == worker.sha256 {

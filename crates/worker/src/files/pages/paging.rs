@@ -20,7 +20,8 @@ const MAX_LINE_BYTES: usize = 16 * 1024;
 pub(super) const LINE_BYTES: u64 = 16;
 const SLOW: Duration = Duration::from_millis(100);
 
-/// With every page, none of its lines cut short, when the file is no bigger than text's limit.
+/// Opens `path` as of `commit`, with every page, none of its lines cut short, when the file is no bigger than text's
+/// limit.
 pub(crate) async fn open_at(
     given: &Environment,
     worktree: &Path,
@@ -317,7 +318,8 @@ fn whole_characters(bytes: &[u8]) -> usize {
     if bytes.len() - at < needs { at } else { bytes.len() }
 }
 
-/// Without a NUL byte, as git decides, and not an image made of pixels. A drawing is text.
+/// Whether a file that starts with `start` is text: without a NUL byte, as git decides, and not an image made of
+/// pixels. A drawing is text.
 fn is_text(start: &[u8]) -> bool {
     !MediaType::sniff(start).is_bitmap() && !start.contains(&0)
 }

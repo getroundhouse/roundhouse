@@ -131,8 +131,9 @@ pub(crate) fn export_and_upload(archive: &Path, team: &TeamId, key: &Key, work: 
     )
 }
 
-/// For the team's own testers only, since anything further goes through Apple's review. Without symbols, since the
-/// archive has none. With the build number the archive has, not one Xcode picks.
+/// The export options, which upload for the team's own testers only, since anything further goes through Apple's
+/// review. They upload no symbols, since the archive has none, and keep the build number the archive has, rather than
+/// one Xcode picks.
 fn export_options(team: &TeamId) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>

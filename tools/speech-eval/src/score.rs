@@ -148,7 +148,7 @@ fn unsaid(text: &str, said: &str, word: &str, cased: bool) -> Vec<Span> {
     found(text, word, true, |at| !alike || !starts_a_sentence(text, at))
 }
 
-/// With no letter or digit either side, and where `counts` takes where it begins.
+/// Where `phrase` is in `text`, with no letter or digit either side, and where `counts` takes where it begins.
 pub(crate) fn found(text: &str, phrase: &str, cased: bool, counts: impl Fn(usize) -> bool) -> Vec<Span> {
     if phrase.is_empty() {
         return Vec::new();
@@ -196,7 +196,7 @@ pub(crate) struct Word {
     pub(crate) span: Span,
 }
 
-/// With marks left out but for apostrophes inside a word.
+/// The words in `text`, with marks left out but for apostrophes inside a word.
 pub(crate) fn words(text: &str) -> Vec<Word> {
     let mut words = Vec::new();
     let mut start = None;

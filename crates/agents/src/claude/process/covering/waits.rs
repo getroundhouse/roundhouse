@@ -106,7 +106,8 @@ impl Covering {
         self.stand_in.lock().stop();
     }
 
-    /// For a caller holding `saying`, before `output` is sent on. The closing it returns goes after `output`.
+    /// Takes `output` in, for a caller holding `saying`, before `output` is sent on. The closing it returns goes after
+    /// `output`.
     pub(in super::super) fn took_in(&self, output: &AgentOutput) -> Option<Report> {
         let mut state = self.state.lock();
         let answers = match output {
@@ -171,7 +172,8 @@ impl Covering {
         Some((number, asked, wait, closed))
     }
 
-    /// For a caller holding `saying`, which sends it before anything else.
+    /// The first cover line of wait `number`, saying `text`, if that wait is still open and hasn't said one. For a
+    /// caller holding `saying`, which sends it before anything else.
     pub(super) fn unanswered(&self, number: CoverWait, text: String) -> Option<Report> {
         let mut state = self.state.lock();
         // Turning the mode off closes it, so one still open is in the mode.

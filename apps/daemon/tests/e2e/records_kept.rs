@@ -51,8 +51,8 @@ fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has
     assert_eq!(expired.count(), 1, "the hub that came back knows when the request before was sent");
 }
 
-/// Without the list's own revision and its observations: the hub that comes back gives each record a newer revision,
-/// and reads the workspace's lines again as it takes on its worker.
+/// The records without the list's own revision and its observations: the hub that comes back gives each record a newer
+/// revision, and reads the workspace's lines again as it takes on its worker.
 fn kept(records: Records) -> Records {
     Records { observations: Vec::new(), rev: Rev::default(), ..records }
 }

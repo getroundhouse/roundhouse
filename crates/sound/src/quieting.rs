@@ -47,8 +47,8 @@ impl Quieted {
     }
 }
 
-/// For the app to wait for as it quits, since the threads that put things back end with the app. What's let go of
-/// after this is called isn't waited for.
+/// Waits until the output and media quieted have been put back. The app waits for it as it quits, since the threads
+/// that put things back end with the app. What's let go of after this is called isn't waited for.
 pub fn restored() -> impl Future<Output = ()> + Send + 'static {
     let waits = [output_restored(), media_restored()];
     async move {

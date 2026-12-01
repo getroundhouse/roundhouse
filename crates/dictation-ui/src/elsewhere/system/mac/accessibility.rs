@@ -37,8 +37,9 @@ pub fn ask_for_accessibility() {
     let _ = unsafe { AXIsProcessTrustedWithOptions(Some(prompt.as_opaque())) };
 }
 
-/// Not this app, whose own fields dictate themselves, nor one whose field is for a password, nor any without
-/// Accessibility, without which nothing could go in.
+/// The app in front and where its focused field is, to dictate into. It's `None` while this app is active, whose own
+/// fields dictate themselves, for a field that's for a password, and without Accessibility, without which nothing could
+/// go in.
 pub(crate) fn target() -> Option<Target> {
     if !accessibility() || NSRunningApplication::currentApplication().isActive() {
         return None;

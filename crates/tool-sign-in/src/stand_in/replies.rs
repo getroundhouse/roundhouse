@@ -15,7 +15,7 @@ pub(super) fn status(status: u16) -> Reply {
     reply(status, None)
 }
 
-/// With a description, which the client should leave out of what it says.
+/// An error reply, with a description, which the client should leave out of what it says.
 pub(super) fn oauth_error(error: &str) -> Reply {
     said(400, &json!({"error": error, "error_description": "made up"}))
 }

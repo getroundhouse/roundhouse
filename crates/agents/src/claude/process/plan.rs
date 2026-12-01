@@ -17,7 +17,8 @@ use super::{Shared, ask, write_to};
 use crate::AgentOutput;
 use crate::claude::mode;
 
-/// For before anything else is written to `stdin`, so no prompt can reach the CLI first.
+/// Asks the CLI into plan mode when `chat_mode` plans. Call it before anything else is written to `stdin`, so no prompt
+/// can reach the CLI first.
 pub(super) async fn start_in(
     chat_mode: ApprovalMode,
     shared: &Arc<Shared>,

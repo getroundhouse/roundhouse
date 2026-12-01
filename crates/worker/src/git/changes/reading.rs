@@ -56,8 +56,8 @@ pub(in crate::git) fn version_now(worktree: &Path, path: &str) -> Option<FileVer
     Some(read(&found, &meta).ok()??.version)
 }
 
-/// For a file too large to read, so it changes when the file is only touched too. Its `-` keeps it from being taken for
-/// a hash.
+/// A file's version from its size and modified time, for a file too large to read, so it changes when the file is only
+/// touched too. Its `-` keeps it from being taken for a hash.
 fn by_size_and_time(meta: &Metadata) -> io::Result<FileVersion> {
     let modified = meta.modified()?.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos());
     Ok(FileVersion::from(format!("{}-{modified}", meta.len())))

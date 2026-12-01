@@ -19,7 +19,7 @@ pub(crate) fn tagged(git: &Git, dir: &Path, upstream: &str, release: &Release) -
     Ok(commit(&peeled).or_else(|| commit(&tag)))
 }
 
-/// Without its history.
+/// Fetches `commit` from `upstream` into `into`, without its history.
 pub(crate) fn fetch(git: &Git, upstream: &str, commit: &Commit, into: &Path) -> Result<(), Error> {
     fs::create_dir_all(into).at(into)?;
     git.run(Settings::Isolated, into, ["init", "-q"])?;

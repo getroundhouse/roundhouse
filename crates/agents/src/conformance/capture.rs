@@ -134,8 +134,8 @@ fn each_string(value: &mut Value, change: &mut impl FnMut(&mut String)) {
     }
 }
 
-/// Only UUIDs as the CLI and the adapter write them: lowercase, with hyphens, and apart from the letters and digits
-/// around them.
+/// The UUIDs in `text`, with where each starts, taking only ones as the CLI and the adapter write them: lowercase, with
+/// hyphens, and apart from the letters and digits around them.
 fn uuids(text: &str) -> impl Iterator<Item = (usize, &str)> {
     const LENGTH: usize = 36;
     let bytes = text.as_bytes();

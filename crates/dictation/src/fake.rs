@@ -66,7 +66,7 @@ impl FakeEngine {
         }
     }
 
-    /// Of the latest recording this engine, or a clone of it, heard.
+    /// The hints of the latest recording this engine, or a clone of it, heard.
     pub fn last_hints(&self) -> Hints {
         self.last_asked.lock().0.clone()
     }
@@ -266,7 +266,8 @@ struct Bursts {
 }
 
 impl Bursts {
-    /// Only bursts followed by a whole quiet frame, since a partial frame's level can still change as audio arrives.
+    /// The bursts in `audio` that have ended: only those followed by a whole quiet frame, since a partial frame's level
+    /// can still change as audio arrives.
     fn ended<'a>(&'a mut self, audio: &'a [f32]) -> impl Iterator<Item = Range<usize>> + 'a {
         let (frames, _) = audio[self.next..].as_chunks::<STEP>();
         frames.iter().filter_map(|frame| {

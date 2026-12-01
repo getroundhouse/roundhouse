@@ -20,9 +20,9 @@ pub(super) struct Join {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Begins {
-    /// In lower case, so a sentence cut short before it carries on in lower case.
+    /// The next text begins in lower case, so a sentence cut short before it carries on in lower case.
     LowerCase,
-    /// With a capital, as a name or `I` does, or with a digit or a symbol, which is kept.
+    /// The next text begins with a capital, as a name or `I` does, or with a digit or a symbol, which is kept.
     Otherwise,
 }
 

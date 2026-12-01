@@ -35,8 +35,9 @@ pub fn up_to(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
     looking(limit, || if done() { Ok(()) } else { Err(()) }).is_ok()
 }
 
-/// Only for when nothing can be observed instead, since it passes whenever what it checks for comes later than
-/// `bound`, and every run waits all of `bound`.
+/// Pauses for all of `bound`, before a check that something didn't happen. Use it only when nothing can be observed
+/// instead, since the check passes whenever what it checks for comes later than `bound`, and every run waits all of
+/// `bound`.
 pub fn for_what_mustnt_happen(bound: Duration) {
     pause(bound);
 }

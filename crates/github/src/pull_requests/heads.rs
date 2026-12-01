@@ -161,7 +161,8 @@ fn of_branch(branch: &Value) -> Result<Vec<Headed>, ApiError> {
         .collect()
 }
 
-/// Only those headed in `ask.from`. One whose head repository is gone, as a fork deleted since, can't be the branch's.
+/// Those of `found`'s pull requests headed in `ask.from`. One whose head repository is gone, as a fork deleted since,
+/// can't be the branch's.
 fn by_name(found: &Value, ask: &HeadsAsk) -> Result<Vec<Headed>, ApiError> {
     let nodes = found["nodes"].as_array().ok_or_else(incomplete)?;
     let from = |node: &Value| node["headRepository"]["nameWithOwner"].as_str().map(str::to_string);

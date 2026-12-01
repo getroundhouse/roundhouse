@@ -1,5 +1,5 @@
-//! By hand on a Mac, since the model is 1.2 GB and runs only on Apple's devices. `docs/reference/commands.md` says how
-//! to run it.
+//! The speech eval, run by hand on a Mac, since the model is 1.2 GB and runs only on Apple's devices.
+//! `docs/reference/commands.md` says how to run it.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

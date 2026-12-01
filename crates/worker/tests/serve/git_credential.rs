@@ -141,7 +141,8 @@ async fn a_worker_refused_the_instance_leaves_the_files_of_the_one_serving_it() 
     assert!(files(dir.path()).join("credential.json").exists());
 }
 
-/// With every link in its path followed, as git names it.
+/// Makes a repository in `dir` with `file` committed, and returns its path with every link in it followed, as git names
+/// it.
 fn repository(dir: &Path, file: &str) -> PathBuf {
     std::fs::create_dir_all(dir).unwrap();
     process::testing::git(dir, &["init", "-q", "-b", "main"]);

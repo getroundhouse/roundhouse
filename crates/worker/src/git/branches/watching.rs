@@ -100,7 +100,8 @@ pub(crate) async fn read(given: &Environment, worktree: &Path, places: &Places) 
     Ok(Read { branches: Branches { head, had: each }, refs })
 }
 
-/// Not what's in the repository's own directories, which hold every other worktree's files and git's objects.
+/// The directories to watch for changes to branches, but not what's in the repository's own directories, which hold
+/// every other worktree's files and git's objects.
 pub(crate) fn watched(places: &Places) -> [Watched; 4] {
     let (git_dir, common_dir) = (&places.git_dir, &places.common_dir);
     [

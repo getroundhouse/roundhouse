@@ -72,8 +72,8 @@ async fn a_port_another_program_listens_on_is_left_to_it() {
     assert_eq!(heard, b"theirs", "what's sent to their port still reaches them");
 }
 
-/// On a port below the range the system gives out, from 49152 on a Mac and 32768 on Linux, so no other test's
-/// connection can be given it while it's closing.
+/// A listener on a port below the range the system gives out, from 49152 on a Mac and 32768 on Linux, so no other
+/// test's connection can be given it while it's closing.
 fn listener_of_its_own() -> TcpListener {
     let start = u16::try_from(uuid::Uuid::new_v4().as_u128() % 10_000).unwrap();
     (0..10_000)

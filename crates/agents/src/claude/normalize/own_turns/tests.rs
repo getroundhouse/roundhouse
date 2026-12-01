@@ -64,7 +64,7 @@ fn own_turn(ended: Vec<EndedTask>) -> EventBody {
     EventBody::OwnTurn(OwnTurn::TaskEnded { ended })
 }
 
-/// In the CLI's order: a task's notification, then the shorter list, then the turn's `init`.
+/// The lines come in the CLI's order: a task's notification, then the shorter list, then the turn's `init`.
 #[test]
 fn a_turn_the_agent_starts_by_itself_says_which_tasks_it_heard_had_ended() {
     let mut normalizer = Normalizer::default();

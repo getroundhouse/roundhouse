@@ -110,7 +110,7 @@ const KIT_BUTTON_ALLOWED: &[(&str, &str)] = &[
     ),
 ];
 
-/// Rather than in a string, such as a made-up file a test shows.
+/// Whether `line` names `path` in code, rather than in a string, such as a made-up file a test shows.
 fn names_in_code(line: &str, path: &str) -> bool {
     line.match_indices(path).any(|(at, _)| line[..at].matches('"').count().is_multiple_of(2))
 }

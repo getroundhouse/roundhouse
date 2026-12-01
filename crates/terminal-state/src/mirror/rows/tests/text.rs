@@ -132,7 +132,7 @@ fn a_words_and_a_lines_ends_are_where_a_click_selects() {
     assert!(word.from.row < now.top, "the word began on the row before: {word:?}");
 }
 
-/// In another numbering, past what the terminal keeps, or for ends of a kind only a newer client knows.
+/// The terminal has nothing in another numbering, past what it keeps, or for ends of a kind only a newer client knows.
 #[test]
 fn nothing_is_found_or_copied_where_the_terminal_has_nothing() {
     let (mut mirror, now) = written();

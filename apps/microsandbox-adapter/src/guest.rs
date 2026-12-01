@@ -2,7 +2,8 @@ use std::net::{Ipv4Addr, SocketAddr};
 
 use protocol::dialing::WorkerTicket;
 
-/// Not one a person picks, since the setup script, the user and these paths assume it.
+/// The image every sandbox starts from. It isn't one a person picks, since the setup script, the user and these paths
+/// assume it.
 pub(crate) const IMAGE: &str = "ubuntu:24.04";
 
 pub(crate) const SETUP: &str = include_str!("setup.sh");

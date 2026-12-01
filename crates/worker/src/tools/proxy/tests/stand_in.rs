@@ -23,7 +23,7 @@ impl Body for Events {
 
 pub(super) type Reply = Response<Either<Full<Bytes>, Events>>;
 
-/// With a query no agent may be given, and its key.
+/// The stand-in as a worker is given it, with a query no agent may be given, and its key.
 pub(super) fn as_set(server: &StandIn) -> ProxiedServer {
     ProxiedServer {
         id: "t-1".into(),

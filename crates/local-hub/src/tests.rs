@@ -23,7 +23,7 @@ pub(super) fn paths_in(dir: &Path) -> Paths {
     .unwrap()
 }
 
-/// Through a rename, as an update replaces it.
+/// Installs `script` as the daemon in a folder `name` of `dir`, through a rename, as an update replaces it.
 fn install(dir: &Path, name: &str, script: &str) -> PathBuf {
     let app = dir.join(name);
     std::fs::create_dir_all(&app).unwrap();

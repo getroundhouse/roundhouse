@@ -21,7 +21,7 @@ fn give_another_key(client: &Connection, url: &str, moves: bool) {
         .unwrap();
 }
 
-/// Of the hub's one server.
+/// The hub's one tool server in `chat`.
 fn said(client: &Connection, chat: &SessionId) -> ToolServerState {
     let listed = session_records(client, chat).observations.into_iter();
     let servers = listed.filter_map(|observation| match observation {

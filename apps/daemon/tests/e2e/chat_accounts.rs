@@ -45,7 +45,7 @@ impl TwoAccounts {
         self.stack.client()
     }
 
-    /// On no account until its agent first starts.
+    /// Makes another chat in the same workspace, which is on no account until its agent first starts.
     fn another_chat(&self, client: &Connection) -> SessionId {
         let workspace = client.session_get(&self.session).unwrap().workspace_id;
         client.session_create(&workspace, AgentKind::Claude, Settings::default(), None).unwrap().id

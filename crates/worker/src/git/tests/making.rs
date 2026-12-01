@@ -188,7 +188,8 @@ async fn a_worktree_left_locked_as_part_made_is_neither_taken_for_made_nor_keeps
     assert_eq!(made.branches(), "main");
 }
 
-/// On a new branch, from `origin`'s, where a failed fetch would only warn, and on a branch that's there.
+/// This checks a worktree on a new branch, from `origin`'s, where a failed fetch would only warn, and one on a branch
+/// that's there.
 #[tokio::test]
 async fn a_worktree_waits_for_one_of_the_repository_s_being_made() {
     let (made, _origin) = Made::of_a_clone();

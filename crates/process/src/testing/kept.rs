@@ -79,8 +79,8 @@ fn is_there(file: &File, path: &Path) -> bool {
     (held.dev(), held.ino()) == (there.dev(), there.ino())
 }
 
-/// Not checked on Windows, so a lock file deleted between opening and locking it there leaves this process unseen, and
-/// what its build kept can be deleted under it.
+/// It isn't checked on Windows, so a lock file deleted between opening and locking it there leaves this process unseen,
+/// and what its build kept can be deleted under it.
 #[cfg(not(unix))]
 fn is_there(_file: &File, _path: &Path) -> bool {
     true
@@ -193,7 +193,7 @@ mod tests {
         fs::remove_file(another).unwrap();
     }
 
-    /// In a folder of the test's own, so no other test lets go of the earlier build's lock it holds.
+    /// The test runs in a folder of its own, so no other test lets go of the earlier build's lock it holds.
     #[test]
     fn what_an_earlier_build_kept_stays_while_a_process_of_it_runs() {
         let dir = tempfile::tempdir().unwrap();

@@ -114,7 +114,7 @@ pub(crate) fn hold_port(port: u16) -> std::net::UdpSocket {
     })
 }
 
-/// Rather than starting from the next delta, so a chat shows it as it was.
+/// The next hub's tail has the message from its start, rather than from the next delta, so a chat shows it as it was.
 #[test]
 fn a_message_the_agent_is_writing_as_the_hub_restarts_is_whole_in_the_next_hub_s_tail() {
     let mut stack = Stack::start();

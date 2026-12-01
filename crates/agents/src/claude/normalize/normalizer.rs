@@ -219,7 +219,7 @@ fn parse_value(value: &Value, subagents: &Subagents, servers: &Servers) -> Parse
     }
 }
 
-/// With no subagent, since not every line's `parent_tool_use_id` names one.
+/// An `AgentOther` event of `kind`, with no subagent, since not every line's `parent_tool_use_id` names one.
 pub(super) fn other(kind: &str) -> Parsed {
     Parsed::Event(EventBody::AgentOther { kind: kind.to_string(), subagent: None })
 }

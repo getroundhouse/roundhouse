@@ -42,8 +42,9 @@ impl Drop for TempBundle {
     }
 }
 
-/// Over [`MAX_ARCHIVED_BUNDLE_BYTES`] of unpushed commits, refuses with `NeedsForce`, or, forced, leaves the bundle
-/// out and sets `bundle_omitted`.
+/// Captures the repository's branches, and a bundle of its unpushed commits, for an archive. Over
+/// [`MAX_ARCHIVED_BUNDLE_BYTES`] of unpushed commits, it refuses with `NeedsForce`, or, forced, leaves the bundle out
+/// and sets `bundle_omitted`.
 pub(crate) async fn capture_archived(given: &Environment, repo: &Path, force: bool) -> Result<ArchivedGit, ApiError> {
     capture_archived_with_limit(given, repo, force, MAX_ARCHIVED_BUNDLE_BYTES).await
 }

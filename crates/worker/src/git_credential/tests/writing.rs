@@ -116,7 +116,7 @@ fn git_reads_the_helper_as_it_was_written_whatever_its_path_holds() {
     assert_eq!(String::from_utf8(read.stdout).unwrap(), format!("\n!'/opt/roundhoused' '{dir}'\n"));
 }
 
-/// Without a helper, since only where a remote goes is asked.
+/// It's checked without a helper, since only where a remote goes is asked.
 #[test]
 fn a_process_given_the_files_sends_githubs_ssh_addresses_over_https() {
     let state = tempfile::tempdir().unwrap();

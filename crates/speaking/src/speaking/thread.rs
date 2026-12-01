@@ -206,8 +206,8 @@ impl<V: Voice, O: Output> Thread<V, O> {
         Ok(self.voice.insert(voice))
     }
 
-    /// Between each piece of the audio, passes on what the output has reached and takes any command, so a stop cuts it
-    /// short.
+    /// Plays `phrase`. Between each piece of the audio, it passes on what the output has reached and takes any command,
+    /// so a stop cuts it short.
     fn play(&mut self, phrase: &Phrase, output: &mut O, commands: &flume::Receiver<Command>) -> Made {
         if !phrase.say.is_empty() {
             let speech = match self.voice() {

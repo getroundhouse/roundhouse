@@ -67,7 +67,7 @@ pub trait Provider: Send + Sync {
     /// closed its own worker's stream and given it time to stop first. Safe on an instance that isn't running or
     /// doesn't exist.
     async fn end_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError>;
-    /// Like `end_worker`, for a worker that isn't responding.
+    /// Ends the worker as `end_worker` does, but at once, for a worker that isn't responding.
     async fn kill_worker(&self, instance_id: &InstanceId) -> Result<(), ProviderError>;
     /// Safe on an instance that doesn't exist.
     async fn destroy(&self, instance_id: &InstanceId) -> Result<(), ProviderError>;

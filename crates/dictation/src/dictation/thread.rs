@@ -69,8 +69,9 @@ impl Dictation {
         self.record_to(Buffer::new(None), audio, hints, language)
     }
 
-    /// With a copy of all its audio as it comes: what the microphone gave before the recording was stopped, cancelled
-    /// or failed, whether or not the engine got to it. The channel closes once the last of it has come.
+    /// Starts a recording, with a copy of all its audio as it comes: what the microphone gave before the recording was
+    /// stopped, cancelled or failed, whether or not the engine got to it. The channel closes once the last of it has
+    /// come.
     pub fn record_copying(&self, audio: AudioIn, hints: Hints, language: Language) -> Copied {
         let (copy, copied) = flume::unbounded();
         let (recording, updates) = self.record_to(Buffer::new(Some(copy)), audio, hints, language);

@@ -10,8 +10,8 @@ pub const PRINTS_ENVIRONMENT: &str = "print-environment";
 /// quotes its own way.
 pub const ENVIRONMENT_PRINTER: &str = "ROUNDHOUSE_ENVIRONMENT_PRINTER";
 
-/// At each end, since rc files can print anything around it. Only the program prints it, never the shell, since dash
-/// keeps a command's last word in `_`, which a profile can export.
+/// Printed at each end of the environment, since rc files can print anything around it. Only the program prints it,
+/// never the shell, since dash keeps a command's last word in `_`, which a profile can export.
 const MARKER: &str = "__ROUNDHOUSE_PROFILE_ENVIRONMENT__";
 
 pub fn print_environment(vars: impl IntoIterator<Item = (OsString, OsString)>, out: &mut impl Write) -> io::Result<()> {

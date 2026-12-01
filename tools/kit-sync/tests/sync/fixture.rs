@@ -46,7 +46,7 @@ pub(crate) fn workspace(gpui: &str, after_members: &str) -> String {
     )
 }
 
-/// Without the person's settings, which could change what it makes.
+/// Runs git in `dir` without the person's settings, which could change what it makes.
 pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     let nothing = if cfg!(windows) { "NUL" } else { "/dev/null" };
     let output = Command::new("git")
@@ -180,7 +180,7 @@ impl Stand {
         Pin { upstream, release: Release::new(release), commit: commit.clone(), kept }
     }
 
-    /// With the person's git, as this process has it.
+    /// Syncs to `release` at `commit` with the person's git, as this process has it.
     pub(crate) fn sync(&self, release: &str, commit: &Commit) -> Result<Synced, Error> {
         self.sync_keeping(release, commit, kept())
     }
@@ -189,7 +189,7 @@ impl Stand {
         kit_sync::sync(&Git::new(std::env::vars_os()), &self.root, &self.pin(release, commit, kept))
     }
 
-    /// With `environment` on top of this process's.
+    /// Syncs with `environment` on top of this process's.
     pub(crate) fn sync_in(
         &self,
         environment: &[(OsString, OsString)],

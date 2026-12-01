@@ -35,7 +35,8 @@ impl Drop for WaitingOn {
     }
 }
 
-/// Only once the prompt is queued, so the turn takes it in however soon after the command ends.
+/// Makes `FILE.prompted` while a command waits on a file. It's called only once the prompt is queued, so the turn takes
+/// it in however soon after the command ends.
 pub(crate) fn a_prompt_is_queued() {
     if let Some(file) = WAITING_ON.lock().as_deref() {
         std::fs::write(format!("{}.prompted", file.display()), "").unwrap();

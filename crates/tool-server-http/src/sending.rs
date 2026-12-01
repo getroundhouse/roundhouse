@@ -37,8 +37,8 @@ impl Service<Name> for Vetted {
     }
 }
 
-/// Over a connection of its own, to one of `addresses`, which its caller has vetted, so no request uses a connection
-/// made to an address its caller wouldn't have. The connection ends with the answer's body.
+/// Sends `request` over a connection of its own, to one of `addresses`, which its caller has vetted, so no request uses
+/// a connection made to an address its caller wouldn't have. The connection ends with the answer's body.
 pub async fn send(
     tls: &Tls,
     addresses: Vec<SocketAddr>,

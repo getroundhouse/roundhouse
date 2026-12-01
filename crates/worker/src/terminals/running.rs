@@ -120,13 +120,13 @@ impl Terminals {
         started.await.map_err(|e| ApiError::new(ErrorCode::Internal, format!("starting a shell failed: {e}")))?
     }
 
-    /// In order after the sizes and everything pressed before it.
+    /// Sends what was typed to the terminal's shell, in order after the sizes and everything pressed before it.
     pub(crate) fn typed(&self, typed: TerminalTyped) -> Result<(), ApiError> {
         let TerminalTyped { terminal, typed } = typed;
         self.tell(&terminal, ToShell::Typed(typed))
     }
 
-    /// In order after the sizes and everything pressed before it.
+    /// Fits the terminal to `fit`'s size, in order after the sizes and everything pressed before it.
     pub(crate) fn fit(
         &self,
         fit: TerminalFit,

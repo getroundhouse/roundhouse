@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use super::super::super::{Normalizer, Parsed};
 use super::listed::event;
 
-/// In the CLI's order, for a command with no description, which the CLI describes as itself.
+/// The lines come in the CLI's order, for a command with no description, which the CLI describes as itself.
 #[test]
 fn a_subagents_undescribed_command_says_what_it_runs_and_is_part_of_its_work_until_it_ends() {
     let script = "python3 - <<'EOF'\nprint('done')\nEOF";

@@ -13,7 +13,7 @@ use tokio::io::AsyncWriteExt as _;
 
 use crate::support::TIMEOUT;
 
-/// In a process group of its own, as a provider starts one, so ending it ends what it started too.
+/// Starts a worker in a process group of its own, as a provider starts one, so ending it ends what it started too.
 fn start_worker(dir: &Path, ticket: &WorkerTicket) -> Child {
     let mut command = WholeEnvironment::for_a_test(&dir.join("home")).command(crate::support::daemon());
     process::own_group(&mut command);

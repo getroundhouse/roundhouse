@@ -3,8 +3,8 @@ use super::{PathBuf, Stack};
 pub(crate) const LOGGED_IN_AS: &str = "ada";
 pub(crate) const LOGGED_IN_WITH: &str = "gho_made_up_for_ada";
 
-/// With an `ssh` beside it, which answers as GitHub does, so nothing an agent or the hub asks `gh` or `ssh` leaves the
-/// machine.
+/// A `gh` that stands in for the real one, with an `ssh` beside it, which answers as GitHub does, so nothing an agent
+/// or the hub asks `gh` or `ssh` leaves the machine.
 pub(crate) struct StandInGh {
     bin: PathBuf,
 }

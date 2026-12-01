@@ -58,7 +58,7 @@ pub(crate) fn rate_limit_event(session_id: &str) -> Value {
     }})
 }
 
-/// Only a process's first turn says them by itself, as with the real CLI.
+/// Only a process's first turn says its limits by itself, as with the real CLI.
 pub(crate) fn says_limits(conversation: &Path) -> bool {
     static SAID: AtomicBool = AtomicBool::new(false);
     let quiet = ["no-limits", "limits-unsaid"].iter().any(|file| in_state(conversation, file));

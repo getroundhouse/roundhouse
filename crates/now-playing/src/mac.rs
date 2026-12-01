@@ -9,7 +9,8 @@ pub const PAUSES: bool = true;
 /// Holds a pause whether or not anything was playing to pause.
 pub struct Paused(Child);
 
-/// For a build run from a checkout. A package has the library beside the binaries instead, under the same name.
+/// The library's path in a build run from a checkout. A package has the library beside the binaries instead, under the
+/// same name.
 const BUILT: &str = env!("ROUNDHOUSE_NOW_PLAYING");
 
 const FUNCTION: &str = "roundhouse_pause_while_held";

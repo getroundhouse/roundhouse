@@ -46,8 +46,8 @@ pub(crate) trait Apps {
     fn paste(&self) -> bool;
 }
 
-/// Through Accessibility when the field's text can be read before and after, and shows it went in, which leaves the
-/// clipboard alone, and otherwise by pasting it.
+/// Inserts `text` into the focused field through Accessibility when the field's text can be read before and after, and
+/// shows it went in, which leaves the clipboard alone, and otherwise by pasting it.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn insert<A: Apps>(apps: &A, text: &str) -> Insertion {
     if let Some(field) = apps.focused() {
