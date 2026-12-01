@@ -22,7 +22,7 @@ pub(crate) struct Settings {
     #[serde(default)]
     pub(crate) hubs: Vec<crate::app::saved_hubs::SavedHub>,
     #[serde(default)]
-    pub(crate) selected_hub: Option<protocol::pairing::Fingerprint>,
+    pub(crate) selected_hub: Option<String>,
     /// Thinking shows in full, rather than as a line to open.
     #[serde(default)]
     pub(crate) always_expand_thinking: bool,

@@ -16,6 +16,7 @@ fn link() -> impl Strategy<Value = PairingLink> {
             hub_name,
             hub_key: Some(digest.iter().fold(String::new(), |hex, byte| hex + &format!("{byte:02x}"))),
             relay: relay.filter(|relay| !relay.is_empty()),
+            direct: Vec::new(),
             hosts,
             fingerprint: Fingerprint::of_sha256(digest),
             code: PairingCode::from(code),

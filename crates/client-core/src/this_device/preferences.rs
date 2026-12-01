@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use protocol::model::WorkspaceId;
-use protocol::pairing::Fingerprint;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -13,7 +12,7 @@ use super::saving::{NotKept, Saver, read_json, write_json};
 const FILE: &str = "preferences.json";
 
 /// What an app remembers from how it's used, which it saves as it changes: the workspace it was left on, on each hub it
-/// shows. A hub is the paired one a fingerprint names, or this machine's, with none.
+/// shows. A hub is the paired one an ID names, which is its key, or this machine's, with none.
 pub struct Preferences {
     kept: Kept,
     saver: Option<Saver<Kept>>,
@@ -33,21 +32,21 @@ struct Kept {
 #[serde(default)]
 struct LastWorkspaces {
     this_machine: Option<WorkspaceId>,
-    paired: HashMap<Fingerprint, WorkspaceId>,
+    paired: HashMap<String, WorkspaceId>,
 }
 
 impl LastWorkspaces {
-    fn on(&self, hub: Option<&Fingerprint>) -> Option<&WorkspaceId> {
+    fn on(&self, hub: Option<&str>) -> Option<&WorkspaceId> {
         match hub {
             Some(hub) => self.paired.get(hub),
             None => self.this_machine.as_ref(),
         }
     }
 
-    fn set(&mut self, hub: Option<&Fingerprint>, workspace: Option<WorkspaceId>) {
+    fn set(&mut self, hub: Option<&str>, workspace: Option<WorkspaceId>) {
         match (hub, workspace) {
             (None, workspace) => self.this_machine = workspace,
-            (Some(hub), Some(workspace)) => drop(self.paired.insert(hub.clone(), workspace)),
+            (Some(hub), Some(workspace)) => drop(self.paired.insert(hub.to_string(), workspace)),
             (Some(hub), None) => drop(self.paired.remove(hub)),
         }
     }
@@ -72,12 +71,12 @@ impl Preferences {
     }
 
     /// The workspace the app was left on, on `hub`, which may have been archived since.
-    pub fn last_workspace(&self, hub: Option<&Fingerprint>) -> Option<&WorkspaceId> {
+    pub fn last_workspace(&self, hub: Option<&str>) -> Option<&WorkspaceId> {
         self.kept.last_workspaces.on(hub)
     }
 
     /// Keeps `workspace` as the one the app is on, on `hub`, or with none, forgets the one it was.
-    pub fn left_on(&mut self, hub: Option<&Fingerprint>, workspace: Option<&WorkspaceId>) {
+    pub fn left_on(&mut self, hub: Option<&str>, workspace: Option<&WorkspaceId>) {
         if self.kept.last_workspaces.on(hub) != workspace {
             self.kept.last_workspaces.set(hub, workspace.cloned());
             self.save();
@@ -113,8 +112,8 @@ mod tests {
         Preferences::in_dir(dir, |failure| panic!("{failure}"))
     }
 
-    fn paired_hub() -> Fingerprint {
-        Fingerprint::of_sha256([1; 32])
+    fn paired_hub() -> &'static str {
+        "hub-one"
     }
 
     #[test]
@@ -125,14 +124,14 @@ mod tests {
         assert_eq!(preferences.last_workspace(None), None, "never left on one");
 
         preferences.left_on(None, Some(&"before".into()));
-        preferences.left_on(Some(&paired), Some(&there));
+        preferences.left_on(Some(paired), Some(&there));
         preferences.left_on(None, Some(&here));
         preferences.saved().recv_timeout(TIMEOUT).unwrap();
 
         let again = kept_in(dir.path());
         assert_eq!(again.last_workspace(None), Some(&here));
-        assert_eq!(again.last_workspace(Some(&paired)), Some(&there));
-        assert_eq!(again.last_workspace(Some(&Fingerprint::of_sha256([2; 32]))), None, "a hub never shown");
+        assert_eq!(again.last_workspace(Some(paired)), Some(&there));
+        assert_eq!(again.last_workspace(Some("hub-two")), None, "a hub never shown");
     }
 
     #[test]
@@ -140,13 +139,13 @@ mod tests {
         let (dir, paired) = (tempfile::tempdir().unwrap(), paired_hub());
         let mut preferences = kept_in(dir.path());
         preferences.left_on(None, Some(&"here".into()));
-        preferences.left_on(Some(&paired), Some(&"there".into()));
+        preferences.left_on(Some(paired), Some(&"there".into()));
 
-        preferences.left_on(Some(&paired), None);
+        preferences.left_on(Some(paired), None);
         preferences.saved().recv_timeout(TIMEOUT).unwrap();
 
         let again = kept_in(dir.path());
-        assert_eq!(again.last_workspace(Some(&paired)), None);
+        assert_eq!(again.last_workspace(Some(paired)), None);
         assert_eq!(again.last_workspace(None), Some(&"here".into()));
     }
 

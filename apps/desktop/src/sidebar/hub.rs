@@ -1,7 +1,5 @@
 //! The hub switcher at the top of the sidebar: a compact single-line selector above Home, Create and Search.
 
-use std::path::Path;
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
@@ -12,7 +10,6 @@ use gpui_kit::{
     WeakEntity, Window, div, px,
 };
 use look::{Hand as _, IconSizing as _, Shaped as _, Typeset};
-use protocol::pairing::Fingerprint;
 
 use super::{LIST_PAD, ROW_PAD, needing_a_look, row_icon};
 use crate::app::{AppView, Linking, hubs, pairing, saved_hubs, share_hub};
@@ -20,8 +17,8 @@ use crate::names::{MACHINE, THIS_MACHINE};
 use crate::sides::Side;
 
 pub(super) fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
-    let selected = app.hub.remote.as_ref().map(|hub| hub.fingerprint.clone());
-    let name = app.hub.remote.as_ref().map_or(THIS_MACHINE, |hub| hub.hub_name.as_str());
+    let selected = app.hub.remote.as_ref().map(|hub| hub.id().to_string());
+    let name = app.hub.remote.as_ref().map_or(THIS_MACHINE, |hub| hub.name());
     let icon = if selected.is_none() { Lucide::Laptop } else { Lucide::Server };
     let colors = look::colors(cx);
     let background_attention: usize =
@@ -35,7 +32,6 @@ pub(super) fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoEleme
             .filter(|local| local.entity_id() != cx.entity_id())
             .is_some_and(|local| local.read(cx).is_connected())
     };
-    let data_dir = app.hub.paths.data_dir.clone();
     let menu_width = (Side::Left.width(cx) - LIST_PAD.size() * 2.).max(px(180.));
     let view = cx.weak_entity();
     let a11y =
@@ -57,7 +53,7 @@ pub(super) fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoEleme
             .dropdown_menu_with_anchor(
                 Anchor::TopLeft,
                 look::menu(move |menu: look::Menu, _: &mut Window, cx| {
-                    hub_menu(menu.width(menu_width), selected.as_ref(), &saved, &view, &data_dir, local_connected, cx)
+                    hub_menu(menu.width(menu_width), selected.as_deref(), &saved, &view, local_connected, cx)
                 }),
             ),
     )
@@ -130,10 +126,9 @@ fn inline_detail(text: &'static str, color: Hsla) -> AnyElement {
 
 fn hub_menu(
     menu: look::Menu,
-    selected: Option<&Fingerprint>,
+    selected: Option<&str>,
     saved: &[saved_hubs::SavedHub],
     view: &WeakEntity<AppView>,
-    data_dir: &Path,
     local_connected: bool,
     cx: &App,
 ) -> look::Menu {
@@ -148,23 +143,19 @@ fn hub_menu(
         None => menu,
     };
     let menu = saved.iter().fold(menu, |menu, hub| {
-        let is_selected = selected == Some(&hub.fingerprint);
-        let note = note_for(Some(&hub.fingerprint), is_selected, hub.hosts.first().map(String::as_str), cx);
+        let id = hub.id();
+        let is_selected = selected == Some(id.as_str());
+        let note = note_for(Some(&id), is_selected, hub.note(), cx);
         let (chosen, target) = (hub.clone(), view.clone());
         menu.row(
             hub_row(Lucide::Server, hub.name.clone(), is_selected, note)
-                .on_choose(move |window, cx| saved_hubs::open(chosen.clone(), target.clone(), window, cx)),
+                .on_choose(move |window, cx| saved_hubs::open(&chosen, &target, window, cx)),
         )
     });
     let pair = format!("Pair a device with this {MACHINE}…");
-    let connect_data = data_dir.to_path_buf();
     menu.separator()
         .row(look::menu_row(pair).icon(Lucide::QrCode).off(!local_connected).on_choose(share_hub::open))
-        .row(
-            look::menu_row("Connect another hub…")
-                .icon(Lucide::Plus)
-                .on_choose(move |window, cx| pairing::open(connect_data.clone(), window, cx)),
-        )
+        .row(look::menu_row("Connect another hub…").icon(Lucide::Plus).on_choose(pairing::open))
 }
 
 /// A hub's row: its machine's icon, its name, and its note at the end, checked while it's the one open.
@@ -184,12 +175,12 @@ fn hub_row(
 /// What a hub's row says at its end: how many of its workspaces need a look, while it's not the one open, or how
 /// connecting to it went wrong, or else its first address.
 fn note_for(
-    fingerprint: Option<&Fingerprint>,
+    hub: Option<&str>,
     is_selected: bool,
     first_host: Option<&str>,
     cx: &App,
 ) -> Option<(SharedString, look::NoteKind)> {
-    if let Some(view) = hubs::view_of(fingerprint, cx).as_ref().map(|v: &Entity<AppView>| v.read(cx)) {
+    if let Some(view) = hubs::view_of(hub, cx).as_ref().map(|v: &Entity<AppView>| v.read(cx)) {
         if !is_selected {
             let count = needing_a_look(view, cx);
             if count > 0 {

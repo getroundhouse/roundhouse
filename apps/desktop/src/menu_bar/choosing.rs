@@ -88,7 +88,7 @@ fn paired(cx: &App) -> Option<Paired> {
         Linking::Stopped(_) => "Stopped",
     };
     let (version, agents) = (view.hub_version(), view.agents_at_work());
-    Some(Paired { name: remote.hub_name.clone(), state, version, agents })
+    Some(Paired { name: remote.name().to_string(), state, version, agents })
 }
 
 /// Does what `choice` says to this machine's hub, through the view the app keeps of it.

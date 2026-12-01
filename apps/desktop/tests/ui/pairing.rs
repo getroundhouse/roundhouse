@@ -78,9 +78,10 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     ui.wait("the previewed computer name", |ui| ui.has("pair-link-device-name"));
     assert_eq!(
         ui.labelled(&format!(
-            "{}, {}, Pairs this computer as Ada’s MacBook Air",
+            // The start of its key, as a hub with no relay shows where it is.
+            "{}, {}…, Pairs this computer as Ada’s MacBook Air",
             wrong_code.hub_name,
-            wrong_code.hosts.join(" · ")
+            &wrong_code.hub_key.as_deref().unwrap()[..8]
         ))
         .len(),
         1

@@ -69,7 +69,7 @@ impl AppView {
     /// Takes the hub it's connected to as the paired hub `hub`, on another machine, keeping the connection it has, for a
     /// picture of what the window offers on one, such as Add project's dialog with no folder to choose, which would
     /// otherwise take another machine's hub for real.
-    pub fn as_if_paired_with(&mut self, hub: client_core::RemoteHub, cx: &mut Context<Self>) {
+    pub fn as_if_paired_with(&mut self, hub: crate::app::Remote, cx: &mut Context<Self>) {
         self.hub.remote = Some(hub);
         cx.notify();
     }

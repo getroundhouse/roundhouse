@@ -110,7 +110,7 @@ impl AppView {
     fn no_projects(&self, cx: &mut Context<Self>) -> AnyElement {
         let (title, body) = match &self.hub.remote {
             Some(remote) => (
-                format!("No projects on {}", remote.hub_name),
+                format!("No projects on {}", remote.name()),
                 "Each workspace is a copy of a project on its own branch, with its own agents. Start by adding a \
                  project from the repositories its GitHub accounts can see, or by its address."
                     .to_owned(),

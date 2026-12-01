@@ -123,6 +123,7 @@ fn pairing_cannot_wait_forever_after_tls_succeeds() {
             hub_name: hub.hub_name,
             hub_key: None,
             relay: None,
+            direct: Vec::new(),
             hosts: hub.hosts,
             fingerprint: hub.fingerprint,
             code: PairingCode::from("test-code"),
