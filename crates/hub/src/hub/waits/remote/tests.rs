@@ -1,8 +1,8 @@
 use super::*;
-use crate::hub::tests::{hub_reading_github, hub_with_worktree};
-use github::{Answer, Script, StandIn};
+use crate::hub::tests::{hub_on_github, hub_reading_github, hub_with_worktree};
+use github::{Answer, PullRequestState, Script, StandIn};
 use protocol::fixtures::pull_request_wait;
-use protocol::model::CheckState;
+use protocol::model::{CheckState, Standing};
 
 fn request(call: &str) -> StartPullRequestWait {
     StartPullRequestWait {
@@ -36,6 +36,25 @@ async fn explicit_waits_follow_remote_reads_and_failed_starts_leave_existing_wai
     assert_eq!(hub.store.get_session(&"s".into()).unwrap().session.waits.len(), 1);
     let asked = github.asked();
     assert!(asked.iter().all(|asked| asked.contains("authorization: bearer a-token\r\n")), "{asked:?}");
+}
+
+/// A run of a workflow that GitHub cancelled for another run of it on the same commit, as it does when a stack's
+/// branches are pushed together, says nothing of the pull request, so its failed `checks` neither ends a wait on the
+/// required checks nor shows the pull request failing while the other run's `checks` hasn't started.
+#[tokio::test]
+async fn a_cancelled_runs_failed_checks_leave_the_required_ones_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, pull_requests, _github) = hub_on_github(dir.path()).await;
+    pull_requests.set(7, PullRequestState::Replaced);
+
+    let started = hub.start_remote_wait(&"w".into(), "s".into(), request("first")).await.unwrap();
+
+    assert_eq!(started.wait.ended, None);
+    let pr = &started.wait.watch.as_ref().unwrap().snapshot.pull_requests[0];
+    let checks = pr.checks_said().unwrap();
+    let states: Vec<_> = checks.checks.iter().map(|check| (check.name.as_str(), check.required, check.state)).collect();
+    assert_eq!(states, [("build", false, CheckState::Pending), ("checks", true, CheckState::Pending)]);
+    assert!(matches!(Standing::on_github_alone(pr.said(), Some(checks)), Standing::ChecksRunning(_)));
 }
 
 #[tokio::test]

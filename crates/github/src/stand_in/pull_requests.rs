@@ -46,6 +46,11 @@ pub enum PullRequestState {
     Passed,
     /// Open, with that check failed.
     Failed,
+    /// Open, its commit pushed again while its checks ran, as a stack's are when the branches under it are pushed, so
+    /// two runs of its workflow, both created in the same second, are on it. The older, which GitHub cancelled, has
+    /// `checks` failed and `build` and `test` cancelled. The newer has `build` running, and no `checks` or `test` yet,
+    /// since each waits on `build`.
+    Replaced,
     /// A draft, with its check still running.
     Draft,
     /// Its check passed, and in the merge queue, waiting on the checks the queue runs.
@@ -59,7 +64,8 @@ pub enum PullRequestState {
 impl PullRequestState {
     /// `number`, whose newest commit is `head`, as GitHub's GraphQL answers for it in this state.
     fn json(self, number: u64, head: &str) -> Value {
-        let mut pr = pull_request(number, !matches!(self, Self::Open | Self::Failed | Self::Draft), head);
+        let mut pr =
+            pull_request(number, !matches!(self, Self::Open | Self::Failed | Self::Replaced | Self::Draft), head);
         match self {
             Self::Open | Self::Passed => {}
             Self::Failed => {
@@ -67,6 +73,21 @@ impl PullRequestState {
                 (check["status"], check["conclusion"]) = (json!("COMPLETED"), json!("FAILURE"));
                 pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["state"] = json!("FAILURE");
                 pr["mergeStateStatus"] = json!("BLOCKED");
+            }
+            Self::Replaced => {
+                let job = |name: &str, run: u64, status: &str, conclusion: Value| {
+                    let mut job = check(head, false, run);
+                    (job["name"], job["status"], job["conclusion"]) = (json!(name), json!(status), conclusion);
+                    (job["isRequired"], job["startedAt"]) =
+                        (json!(name == "checks"), json!(format!("2026-01-01T00:00:0{run}Z")));
+                    job
+                };
+                pr["statusCheckRollup"]["contexts"]["nodes"] = json!([
+                    job("build", 1, "COMPLETED", json!("CANCELLED")),
+                    job("test", 1, "COMPLETED", json!("CANCELLED")),
+                    job("checks", 1, "COMPLETED", json!("FAILURE")),
+                    job("build", 2, "IN_PROGRESS", Value::Null),
+                ]);
             }
             Self::Draft => (pr["isDraft"], pr["mergeStateStatus"]) = (json!(true), json!("DRAFT")),
             Self::Queued => pr["mergeQueueEntry"] = json!({"state": "AWAITING_CHECKS"}),
@@ -315,11 +336,16 @@ pub(super) fn answered(mut data: Value) -> Answer {
     Answer::json(&json!({ "data": data }))
 }
 
-fn pull_request(number: u64, passed: bool, head: &str) -> Value {
-    let check = json!({"__typename":"CheckRun","name":"checks","url":null,"isRequired":true,
+/// `checks` on `head`, passed or running, as `passed` says, in the `run`th run of the one workflow.
+fn check(head: &str, passed: bool, run: u64) -> Value {
+    json!({"__typename":"CheckRun","name":"checks","url":null,"isRequired":true,
         "status":if passed {"COMPLETED"} else {"IN_PROGRESS"},"conclusion":if passed {json!("SUCCESS")} else {Value::Null},
         "startedAt":"2026-01-01T00:00:00Z","checkSuite":{"createdAt":"2026-01-01T00:00:00Z","commit":{"oid":head},
-        "app":{"databaseId":1},"workflowRun":{"workflow":{"id":"workflow"}}}});
+        "app":{"databaseId":1},"workflowRun":{"runNumber":run,"workflow":{"id":"workflow"}}}})
+}
+
+fn pull_request(number: u64, passed: bool, head: &str) -> Value {
+    let check = check(head, passed, 1);
     json!({"number":number,"url":format!("https://github.com/example/project/pull/{number}"),"title":format!("Change {number}"),
         "state":"OPEN","isDraft":false,"headRefOid":head,"baseRefOid":"base","baseRefName":"main","headRefName":"branch",
         "mergeStateStatus":"CLEAN","mergeable":"MERGEABLE","reviewDecision":null,"potentialMergeCommit":null,
