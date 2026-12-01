@@ -17,6 +17,7 @@ use super::open::{OneAtATime, Open, OpenChat};
 use super::workspace_menu::{Asking, Renaming};
 use crate::chat::{ChatEvent, ChatView};
 use crate::hub_link::{self, ConnectTo, HubLink};
+use crate::settings::{self, Settings};
 use crate::vault::Vault;
 
 /// How long the app can be away before coming back connects again. A phone suspends an app soon after it leaves the
@@ -25,20 +26,22 @@ use crate::vault::Vault;
 const AWAY_BEFORE_RECONNECT: Duration = Duration::from_secs(20);
 
 /// Opens the app's one window, after `gpui_kit::init`, on the hub `vault` keeps, where `preferences` says the app was
-/// left. On a phone the window fills the screen whatever `options` asks. `links` carries pairing links the phone opens,
-/// such as from the Camera app.
+/// left, with what the person chose in `settings`. On a phone the window fills the screen whatever `options` asks.
+/// `links` carries pairing links the phone opens, such as from the Camera app.
 pub fn open_window(
     vault: Arc<dyn Vault>,
     preferences: Preferences,
+    settings: Settings,
     links: flume::Receiver<String>,
     options: WindowOptions,
     cx: &mut App,
 ) -> anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)> {
+    settings::hold(settings, cx);
     open(vault, preferences, links, hub_link::over_the_network(), options, cx)
 }
 
-/// As [`open_window`], on an app never left anywhere, connecting to the hub it's paired with as `connect` does, such as
-/// to a test's own hub on a socket, rather than over the network.
+/// As [`open_window`], on an app never left anywhere, with nothing chosen in Settings, connecting to the hub it's
+/// paired with as `connect` does, such as to a test's own hub on a socket, rather than over the network.
 #[cfg(feature = "testing")]
 pub fn open_window_connecting(
     vault: Arc<dyn Vault>,
@@ -47,6 +50,7 @@ pub fn open_window_connecting(
     options: WindowOptions,
     cx: &mut App,
 ) -> anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)> {
+    settings::hold(Settings::in_memory(), cx);
     open(vault, Preferences::in_memory(), links, Arc::new(connect), options, cx)
 }
 
@@ -118,9 +122,14 @@ pub struct MobileApp {
     pub(super) pairing: Pairing,
     pub(super) link_input: Entity<InputState>,
     pub(super) error: Option<SharedString>,
+    /// Whether to download dictation's model on mobile data is asked, over the screen.
+    pub(super) asking_to_download: bool,
     /// By the wall clock, since an `Instant` on Apple's platforms stops while the phone sleeps.
     left_at: Option<SystemTime>,
     _activation: Subscription,
+    /// Lets go of dictation's model while the app is in the background, where iOS soon suspends it.
+    _visibility: Subscription,
+    _redraw: [Subscription; 4],
     _links: Task<()>,
 }
 
@@ -142,6 +151,12 @@ impl MobileApp {
             }
         });
         let activation = cx.observe_window_activation(window, Self::activation);
+        // Not whether it's active, which it also stops being under Control Center, or iOS asking for the microphone.
+        let visibility = window.observe_window_visibility(|visibility, _, cx| {
+            crate::dictating::in_front(visibility.is_visible(), cx);
+        });
+        let [model, progress, waiting] = crate::dictating::redraw(cx);
+        let redraw = [settings::redraw(cx), model, progress, waiting];
         let mut app = MobileApp {
             vault,
             preferences,
@@ -151,8 +166,11 @@ impl MobileApp {
             pairing: Pairing::Idle,
             link_input,
             error: None,
+            asking_to_download: false,
             left_at: None,
             _activation: activation,
+            _visibility: visibility,
+            _redraw: redraw,
             _links: opened,
         };
         if let Some(hub) = app.vault.load() {
@@ -354,11 +372,12 @@ impl Render for MobileApp {
                 OneAtATime::List => self.workspaces_screen(followed, window, cx),
                 OneAtATime::Panel(Panel::Hub) => self.hub_screen(followed, window, cx),
                 OneAtATime::Panel(Panel::NewWorkspace) => self.new_workspace_screen(followed, window, cx),
+                OneAtATime::Panel(Panel::Settings) => Self::settings_screen(window, cx),
                 OneAtATime::Chat(chat) => chat.clone().into_any_element(),
             },
             Some(_) | None => self.pairing_screen(window, cx),
         };
-        let over = [self.asking_sheet(window, cx), self.renaming_sheet(window, cx)];
+        let over = [self.asking_sheet(window, cx), self.renaming_sheet(window, cx), self.download_sheet(window, cx)];
         div().relative().size_full().bg(pane).text_color(text).child(screen).children(over.into_iter().flatten())
     }
 }

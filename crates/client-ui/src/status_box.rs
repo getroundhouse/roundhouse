@@ -59,14 +59,74 @@ impl StatusBox {
         }
     }
 
+    /// Draws it for the reach the app draws for: on a desk, one paragraph with the button at its end, and in the hand,
+    /// the lead on a line of its own, and the button under the box, as wide as it, where a thumb finds it.
     pub fn draw(self, cx: &App) -> AnyElement {
+        match look::Reach::now() {
+            look::Reach::Desk => self.on_a_desk(cx),
+            look::Reach::Handheld => self.in_the_hand(cx),
+        }
+    }
+
+    fn icon(&self, cx: &App) -> Icon {
         let colors = look::colors(cx);
-        let icon_color = match self.tone {
+        let color = match self.tone {
             Tone::Done => colors.done,
             Tone::Busy => colors.text,
             Tone::Problem => colors.warning,
             Tone::Quiet => colors.text_muted,
         };
+        Icon::new(self.icon).sized(look::IconSize::Regular).text_color(color).flex_none()
+    }
+
+    /// How far it has got, as a bar a screen reader reads as what's said.
+    fn bar(&self, said: &str, cx: &App) -> Option<Progress> {
+        let color = look::colors(cx).text;
+        self.progress.map(|done| {
+            let bar = Progress::new(format!("{}-progress", self.id)).value(done * 100.).color(color);
+            bar.accessibility_label(said.to_string())
+        })
+    }
+
+    fn in_the_hand(self, cx: &App) -> AnyElement {
+        let colors = look::colors(cx);
+        let said = self.said();
+        let lead = self.lead.clone().map(|lead| div().text_color(colors.text).child(lead));
+        let detail = (!self.detail.is_empty()).then(|| div().text_color(colors.text_muted).child(self.detail.clone()));
+        let words = v_flex().children(lead).children(detail);
+        let says = v_flex().flex_1().min_w_0().gap(look::Space::Small).child(words).children(self.bar(&said, cx));
+        let boxed = h_flex()
+            .id(self.id)
+            .role(Role::Status)
+            .aria_label(said)
+            .test_support()
+            .w_full()
+            .items_start()
+            .gap(look::Space::Medium)
+            .p(look::Space::Medium)
+            .corners(look::Corner::Control)
+            .bg(colors.inset)
+            .child(self.icon(cx))
+            .child(says);
+        let action = self.action.map(|action| {
+            let act = action.act;
+            look::button(action.id, look::ButtonKind::Outlined, look::ControlSize::Large, action.label)
+                .full_width()
+                .off(action.off)
+                .on_click(move |_, _, cx| act(cx))
+        });
+        v_flex()
+            .w_full()
+            .gap(look::Space::Medium)
+            .typeset(look::Type::Body)
+            .child(boxed)
+            .children(action)
+            .into_any_element()
+    }
+
+    fn on_a_desk(self, cx: &App) -> AnyElement {
+        let colors = look::colors(cx);
+        let icon = self.icon(cx);
         let said = self.said();
         // One paragraph, so the detail wraps on from the lead, which only its colour sets apart.
         let lead = self.lead.as_ref().map_or(0, |lead| lead.len());
@@ -76,17 +136,14 @@ impl StatusBox {
         let line = h_flex()
             .w_full()
             .gap(look::Space::Small)
-            .child(Icon::new(self.icon).sized(look::IconSize::Regular).text_color(icon_color).flex_none())
+            .child(icon)
             .child(div().flex_1().min_w_0().text_color(colors.text_muted).child(words));
+        let bar = self.bar(&said, cx);
         let action = self.action.map(|action| {
             let act = action.act;
             look::button(action.id, look::ButtonKind::Outlined, look::ControlSize::Small, action.label)
                 .off(action.off)
                 .on_click(move |_, _, cx| act(cx))
-        });
-        let bar = self.progress.map(|done| {
-            let bar = Progress::new(format!("{}-progress", self.id)).value(done * 100.).color(colors.text);
-            bar.accessibility_label(said.clone())
         });
         v_flex()
             .id(self.id)
