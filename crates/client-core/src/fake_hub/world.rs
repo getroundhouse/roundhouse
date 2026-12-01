@@ -78,6 +78,8 @@ pub struct World {
     pub worktree_folders: HashMap<String, WorktreeFiles>,
     /// What the files in the world's worktree that can be opened hold, by path.
     pub worktree_files: HashMap<String, FileContents>,
+    /// Shared overrides for [`World::worktree_files`], so a test can swap a file's contents while the fake hub runs.
+    pub worktree_file_overrides: std::sync::Arc<parking_lot::Mutex<HashMap<String, FileContents>>>,
     /// The bytes of the videos in the world's worktree, which a player reads a part at a time, by path.
     pub worktree_videos: HashMap<String, Vec<u8>>,
     /// What the files the world's diff changes held in the commit it was taken from, by path.

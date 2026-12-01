@@ -3,39 +3,95 @@
 //! here changes. And what clients follow now, for a test to read.
 
 use std::collections::HashMap;
+use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 use protocol::client::listed::{Listed, ReferenceObservations, SessionRecords, WorkspaceObservations};
 use protocol::client::subscriptions::{Follow, LogFrom, Refused, Subscribe, Subscribed, Subscription};
 use protocol::client::{ApiError, ClientResponse, ErrorCode, HubFrame, HubNotice, ObservationNotice};
-use protocol::model::{Level, Place, Seq, WorkspaceId};
+use protocol::event::SessionEvent;
+use protocol::model::{Level, Place, Seq, SessionId, WorkspaceId};
 
 use super::github;
 use super::logs::{log_from, places_from};
-use super::serve::Outcome;
+use super::serve::{Outcome, write};
 use super::terminals;
 use super::world::World;
 
 /// What each subscription of each connection follows now, which a test shares before the hub is given the world, to
-/// tell what a client follows and when.
+/// tell what a client follows and when, and to push live session events onto active subscriptions.
 #[derive(Clone, Default)]
-pub struct Following(Arc<Mutex<HashMap<(u64, u64), Level>>>);
+pub struct Following(Arc<Mutex<FollowingState>>);
+
+#[derive(Default)]
+struct FollowingState {
+    levels: HashMap<(u64, u64), Level>,
+    writers: HashMap<u64, Arc<Mutex<Arc<UnixStream>>>>,
+}
 
 impl Following {
     /// Whether some subscription follows what `of` says.
     pub fn any(&self, of: impl Fn(&Level) -> bool) -> bool {
-        self.0.lock().values().any(of)
+        self.0.lock().levels.values().any(of)
     }
 
     /// How many subscriptions follow what `of` says.
     pub fn count(&self, of: impl Fn(&Level) -> bool) -> usize {
-        self.0.lock().values().filter(|level| of(level)).count()
+        self.0.lock().levels.values().filter(|level| of(level)).count()
+    }
+
+    /// Sends `event` on every active subscription following `session`, as the hub does when the agent records a live
+    /// event while a client watches.
+    pub fn send_event(&self, session: &SessionId, event: &SessionEvent) {
+        let targets: Vec<_> = {
+            let state = self.0.lock();
+            state
+                .levels
+                .iter()
+                .filter_map(|(&(connection, subscription_id), level)| {
+                    matches!(level, Level::Session { id } if id == session)
+                        .then(|| state.writers.get(&connection).cloned().map(|writer| (writer, subscription_id)))
+                        .flatten()
+                })
+                .collect()
+        };
+        for (writer, subscription_id) in targets {
+            write(&writer, std::iter::once(HubFrame::Event { subscription_id, event: event.clone() }));
+        }
+    }
+
+    /// Sends a live `body` right after `last` on every active subscription following `last.session_id`, advancing
+    /// `last`'s sequence, place, and timestamp, and returns the sent event.
+    pub fn send_after(&self, last: &mut SessionEvent, body: protocol::event::EventBody) -> SessionEvent {
+        last.seq = Seq::new(last.seq.get() + 1);
+        last.place = Place::new(last.place.get() + 1);
+        last.ts_ms += 1_000;
+        let event = SessionEvent {
+            session_id: last.session_id.clone(),
+            seq: last.seq,
+            ts_ms: last.ts_ms,
+            run: None,
+            subagent: None,
+            place: last.place,
+            body,
+            interaction: protocol::model::InteractionMode::default(),
+            raw: None,
+        };
+        self.send_event(&last.session_id, &event);
+        event
+    }
+
+    /// Records the writer of `connection` so live events can be sent on its subscriptions.
+    pub(super) fn connected(&self, connection: u64, writer: Arc<Mutex<Arc<UnixStream>>>) {
+        self.0.lock().writers.insert(connection, writer);
     }
 
     /// Lets go of what connection `connection` followed, as it ends.
     pub(super) fn ended(&self, connection: u64) {
-        self.0.lock().retain(|(of, _), _| *of != connection);
+        let mut state = self.0.lock();
+        state.levels.retain(|(of, _), _| *of != connection);
+        state.writers.remove(&connection);
     }
 }
 
@@ -44,15 +100,15 @@ impl Following {
 /// doesn't have, as a hub does.
 pub(super) fn subscribe(world: &World, connection: u64, subscribe: Subscribe) -> Outcome {
     let Subscribe { stop, start } = subscribe;
-    let mut following = world.following.0.lock();
+    let mut state = world.following.0.lock();
     for subscription_id in stop {
-        following.remove(&(connection, subscription_id));
+        state.levels.remove(&(connection, subscription_id));
     }
     let (mut refused, mut first, mut then) = (Vec::new(), Vec::new(), Vec::new());
     for Subscription { subscription_id, follow } in start {
         match stands(world, subscription_id, &follow) {
             Ok(sent) => {
-                following.insert((connection, subscription_id), follow.level());
+                state.levels.insert((connection, subscription_id), follow.level());
                 let (before, after): (Vec<_>, Vec<_>) = sent.into_iter().partition(is_workspace_list);
                 first.extend(before);
                 then.extend(after);

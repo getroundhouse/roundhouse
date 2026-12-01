@@ -1,13 +1,15 @@
 //! How few of a long session's rows a frame draws: the ones that show, and a few more whose heights are out of date.
 
-use client_core::fake_hub::events::{first_turn, text, user_prompt};
+use client_core::fake_hub::World;
+use client_core::fake_hub::events::{finished_turn, first_turn, text, turn_ending_with, user_prompt};
 use desktop::workspace_pane::WorkspacePane;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ScrollDelta, TestAppContext, point, px};
-use protocol::model::SessionStatus;
+use protocol::event::EventBody;
+use protocol::model::{Seq, SessionStatus};
 
-use super::{A_FRAME, long_reply, open_on_a_chat_saying, session_saying, wait_for_the_list_to_settle};
-use crate::support::{Stack, Ui, one_chat, open_on_the_chat};
+use super::{A_FRAME, long_reply, open_on_a_chat_saying, wait_for_the_list_to_settle};
+use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
 
 /// A change of the chat's width puts every row's height out of date. Only the rows in the window, and a few to a
 /// frame of those out of sight, are measured again, where every row once was in that one frame.
@@ -86,16 +88,25 @@ fn a_frame_at_rest_draws_only_the_rows_that_show(cx: &mut TestAppContext) {
 
 /// What the agent adds comes at the end, and alters no row before it, so nothing else is measured again for it. A
 /// page of history that loads or is let go does put every height out of date, and a new row was once taken for one.
-/// On a real hub, since the agent adds the row as the window watches.
 #[gpui_kit::test]
 fn a_row_the_agent_adds_puts_no_other_rows_height_out_of_date(cx: &mut TestAppContext) {
-    let stack = Stack::new();
     // Replies of a line each, and as many as load as the chat opens, which is two pages, all of it here. Those are what
     // a row taken for a page would put out of date, and the window measures some 300 of them again as it takes the
     // reply in, so with fewer, all of them would be measured again by the time they're read. Each is a line, since
     // every row that loads is laid out.
-    let newest = session_saying(&stack, 380, |i| format!("message {i}"));
-    let mut ui = Ui::open(cx, &stack);
+    let mut world = World::default();
+    let following = world.following.clone();
+    let repo = world.repo("signals");
+    let workspace = world.workspace(&repo, "ledger");
+    let mut events = Vec::new();
+    for said in Vec::from_iter(0..420usize).chunks(25) {
+        let said = said.iter().map(|&i| text(&format!("msg-{i}"), &format!("message {i}")));
+        turn_ending_with(&mut events, user_prompt("Keep the ledger."), said, finished_turn(12, 0.04));
+    }
+    let session = world.chat(&workspace, SessionStatus::Idle, events);
+    let mut newest = world.events_from(&session, Seq::default()).last().cloned().unwrap();
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
     let last = ui.row_of(&newest);
     wait_for_the_list_to_settle(&mut ui, last);
@@ -104,9 +115,12 @@ fn a_row_the_agent_adds_puts_no_other_rows_height_out_of_date(cx: &mut TestAppCo
     let (loaded, rows) = ui.cx.read_entity(&transcript, |t, _| (t.list().loaded_rows(), t.list().row_count()));
     assert!(loaded == rows && loaded > 450, "only {loaded} of {rows} rows loaded");
     assert_eq!(to_measure(&ui), 0, "at rest, every loaded row has its height");
-    let session = ui.cx.read_entity(&transcript, |t, _| t.session_id().clone());
 
-    stack.run(&session, "say:one more thing");
+    let asked = following.send_after(&mut newest, user_prompt("say:one more thing"));
+    following.send_after(&mut newest, EventBody::PromptTaken { prompt: asked.seq });
+    following.send_after(&mut newest, text("msg-more", "one more thing"));
+    following.send_after(&mut newest, finished_turn(12, 0.04));
+
     // For the list itself to have been told of the new rows, since it's the list that's read.
     ui.wait("the reply", |ui| ui.cx.read_entity(&transcript, |t, _| t.list().row_count() > rows));
 

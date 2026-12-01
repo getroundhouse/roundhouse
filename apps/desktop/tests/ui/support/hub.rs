@@ -47,12 +47,6 @@ impl Stack {
         std::mem::replace(&mut self.hub.daemon, Daemon::in_place("/nonexistent/roundhoused"))
     }
 
-    /// Has the app find a service installed to run its hub, which nothing has started, as once someone stopped it.
-    pub(crate) fn install_a_stopped_service(&mut self) {
-        let definition = install_a_service(&self.hub.paths, &self.dir.path().join(SERVICE));
-        self.hub.daemon = self.hub.daemon.clone().with_service_defined_at(definition);
-    }
-
     /// Has the app look for a service in this stack's own directory, where there's none until
     /// [`install_a_service`] writes one where this says.
     pub(crate) fn look_for_a_service(&mut self) -> std::path::PathBuf {

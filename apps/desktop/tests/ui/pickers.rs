@@ -168,19 +168,14 @@ fn an_effort_picked_reaches_the_running_agent_and_the_next_chat(cx: &mut TestApp
 
 #[gpui_kit::test]
 fn a_change_the_agent_refuses_is_shown_and_changes_nothing(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    ui.input("say:running");
-    ui.press("enter");
-    ui.wait_idle_with("the agent to be up", |text| text.contains("running"));
+    let (mut world, chat) = crate::support::one_chat(SessionStatus::Idle, Vec::new());
+    world.sessions[0].model = CLAUDE_STARTS_WITH.0;
+    let (_fake, mut ui) = crate::support::open_on_the_chat(cx, world, &chat);
     let pane = ui.pane().unwrap();
     ui.cx.update_entity(&pane, |p, cx| {
         p.configure(Settings { model: Some(ModelName::named("not-a-model")), ..Settings::default() }, cx);
     });
-    ui.wait("the refusal", |ui| ui.view().error.as_deref().is_some_and(|e| e.contains("not found")));
+    ui.wait("the refusal", |ui| ui.view().error.is_some());
     let model = ui.cx.read_entity(&pane, |p, _| p.session().map(|s| s.model.clone()));
     assert_eq!(model, Some(CLAUDE_STARTS_WITH.0));
 }

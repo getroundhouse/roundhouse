@@ -163,44 +163,59 @@ fn a_new_server_with_no_sign_in_says_so_in_the_panel_it_was_typed_in_and_is_adde
 /// Its server is the hub's already, so there's no way to choose.
 #[gpui_kit::test]
 fn a_server_signed_in_to_again_with_no_way_to_says_only_why_and_closes(cx: &mut TestAppContext) {
-    let (stack, serving) = (Stack::new(), Serving::with(ToolServerScript::default()));
-    let mut ui = in_servers(cx, &stack);
-    let linear = serving.signed_in_elsewhere(&stack);
-    ui.wait("the server", |ui| ui.has(more(&linear)));
-    let only_why = |ui: &mut Ui<'_>, why: &str| {
-        ui.click(more(&linear));
+    use protocol::client::tool_sign_ins::{NoToolSignIn, ToolSignInBegun};
+    let cases = [
+        (
+            ToolSignInBegun::NoWay { why: NoToolSignIn::OnlyRegisteredClients { host: "auth.example.com".into() } },
+            "Roundhouse can't sign in to this server. auth.example.com, where it's signed in to, takes only apps \
+             registered with it.",
+        ),
+        (ToolSignInBegun::NoSignIn, "This server has no sign-in. Anyone who can reach it can use it."),
+    ];
+    for (answer, why) in cases {
+        let mut world = client_core::fake_hub::World::default();
+        let linear = protocol::fixtures::tool_server_needing_sign_in("t-1");
+        let id = linear.id.clone();
+        world.tool_servers.push(linear);
+        world.tool_sign_in_answer = Some(Ok(answer));
+        let (_fake, mut ui) = crate::support::open_on_the_world(cx, world);
+        open_settings(&mut ui);
+        ui.click("settings-page-mcp");
+        ui.wait("the server", |ui| ui.has(more(&id)));
+
+        ui.click(more(&id));
         ui.click_menu_item("Sign in again");
         ui.wait("why", |ui| ui.has("mcp-close"));
-        assert_eq!(says(ui), why);
+        assert_eq!(says(&mut ui), why);
         assert!(!ui.has("mcp-refused") && !ui.has("mcp-way") && !ui.has("mcp-try-again"));
         ui.click("mcp-close");
         assert!(!ui.has("mcp-panel"));
-    };
-    let only_registered = format!(
-        "Roundhouse can't sign in to this server. {}, where it's signed in to, takes only apps registered with it.",
-        serving.stand_in.issuer_host()
-    );
-
-    serving.stand_in.change(|script| script.client_documents = false);
-    only_why(&mut ui, &only_registered);
-    serving.stand_in.change(|script| script.asks = ToolServerAsks::Nothing);
-    only_why(&mut ui, "This server has no sign-in. Anyone who can reach it can use it.");
+    }
 }
 
 #[gpui_kit::test]
 fn cancelling_a_sign_in_that_waits_puts_its_panel_away_and_nothing_listens(cx: &mut TestAppContext) {
-    let (stack, serving) = (Stack::new(), Serving::with(ToolServerScript::default()));
-    let mut ui = in_servers(cx, &stack);
-    fill_in(&mut ui, "Linear", &serving.url());
+    use protocol::client::tool_sign_ins::{ToolSignInBegun, ToolSignInPage};
+    let mut world = client_core::fake_hub::World::default();
+    let asked = world.asked.clone();
+    let page = ToolSignInPage::new("https://auth.example.com/authorize?state=made-up");
+    world.tool_sign_in_answer = Some(Ok(ToolSignInBegun::Page { page }));
+    let (_fake, mut ui) = crate::support::open_on_the_world(cx, world);
+    open_settings(&mut ui);
+    ui.click("settings-page-mcp");
+    ui.wait("Add server", |ui| ui.on("mcp-add"));
+    fill_in(&mut ui, "Linear", "https://mcp.example.com/mcp");
     ui.click("mcp-panel-go");
-    let page = page_opened(&mut ui, None);
+    page_opened(&mut ui, None);
+    let redirect = asked.last("tool_sign_in_start").unwrap()["redirect"].as_str().unwrap().to_string();
+    let parsed = Url::parse(&redirect).unwrap();
+    let at = (parsed.host_str().unwrap().to_string(), parsed.port().unwrap());
 
     ui.click("mcp-cancel");
 
     assert!(!ui.has("mcp-panel"));
-    until_stopped(&page);
-    ui.wait_for_every_call();
-    assert_eq!(the_hubs(&stack), Vec::<String>::new());
+    wait_until("the listener to stop", || std::net::TcpStream::connect(&at).is_err());
+    ui.wait("the hub to be told to cancel", |_| asked.count("tool_sign_in_cancel") == 1);
     assert!(ui.on("mcp-add"));
 }
 

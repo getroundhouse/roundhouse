@@ -276,12 +276,29 @@ fn a_server_with_a_key_is_signed_in_to_from_its_edit_and_then_its_key_is_forgott
 
 #[gpui_kit::test]
 fn a_url_that_looks_like_it_has_a_key_in_it_says_so_and_stops_nothing(cx: &mut TestAppContext) {
-    let (stack, serving) = (Stack::new(), open_to_anyone());
-    let mut ui = in_servers(cx, &stack);
-    let keyed = format!("{}?searchApiKey=made-up-0123456789", serving.url());
+    use client_core::fake_hub::{ToolServerSaveWorld, World};
+    use protocol::client::tool_server_saves::ToolServerSaved;
+    use protocol::fixtures::tool_server;
+    use protocol::model::{Record, Rev, ToolServer, ToolServerName, ToolServerUrl};
+
+    let base = "https://mcp.example.com/mcp";
+    let keyed = format!("{base}?searchApiKey=made-up-0123456789");
     let warning = "This looks like it has a key in it. Every app on this hub can see the URL. If the server takes a key \
                    in a header, use Key.";
-    fill_in(&mut ui, "Search", &serving.url());
+    let mut world = World::default();
+    let asked = world.asked.clone();
+    let saved_server = ToolServer {
+        name: ToolServerName::stored("Search".into()),
+        url: ToolServerUrl::stored(keyed.clone()),
+        rev: Rev::new(2),
+        ..tool_server("t-search")
+    };
+    world.tool_server_save = ToolServerSaveWorld::Answers(Ok(ToolServerSaved::Saved { server: saved_server.clone() }));
+    let (_fake, mut ui) = crate::support::open_on_the_world(cx, world);
+    super::open_settings(&mut ui);
+    ui.click("settings-page-mcp");
+    ui.wait("Add server", |ui| ui.on("mcp-add"));
+    fill_in(&mut ui, "Search", base);
     assert_eq!(label_of(&mut ui, "mcp-url-says"), "The server's own page has it.");
 
     type_in(&mut ui, "mcp-url", &keyed);
@@ -289,10 +306,13 @@ fn a_url_that_looks_like_it_has_a_key_in_it_says_so_and_stops_nothing(cx: &mut T
     assert_eq!(label_of(&mut ui, "mcp-url-says"), warning);
     choose(&mut ui, NONE_WAY);
     ui.click("mcp-panel-go");
+    ui.wait("the hub to be asked to save", |_| asked.count("tool_server_save") == 1);
+    ui.view().feed().unwrap().take_record(Record::ToolServer(saved_server));
     ui.wait("it to be added", |ui| named(ui, "Search").is_some() && !ui.has("mcp-panel"));
     let search = named(&ui, "Search").unwrap();
     edit(&mut ui, &search.id);
     assert_eq!(label_of(&mut ui, "mcp-url-says"), warning);
     save(&mut ui);
+    assert_eq!(asked.count("tool_server_save"), 2);
     assert_eq!(url_of(&ui, "Search"), keyed);
 }
