@@ -4,10 +4,11 @@ use crate::menus::{SETTINGS, choose};
 use crate::support;
 use crate::support::{FakeHub, Gate, Stack, Ui, labelled, open_on_the_world};
 use client_core::fake_hub::World;
+use client_core::fake_hub::events::{finished_turn, text, thought, user_prompt};
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
 use protocol::model::{Record, Rev, SessionStatus, WorkspaceStatus};
 
-use super::made_up::in_a_workspace;
+use super::made_up::{in_a_workspace, thought_then_answered};
 
 /// Whether Settings is showing, by its way back.
 pub(super) fn settings_showing(ui: &mut Ui<'_>) -> bool {
@@ -38,24 +39,6 @@ fn thinking_shown(ui: &mut Ui<'_>) -> Vec<ElementId> {
 /// Opens or closes the thinking line at this position, top to bottom.
 fn click_thinking(ui: &mut Ui<'_>, position: usize) {
     ui.click_labelled("Thinking", position);
-}
-
-/// Opens a workspace, with something typed in its composer.
-fn typing<'a>(cx: &'a mut TestAppContext, stack: &Stack, typed: &str) -> Ui<'a> {
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    ui.input(typed);
-    ui
-}
-
-/// Opens a workspace and has its agent think, then answer.
-fn after_thinking<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
-    let mut ui = typing(cx, stack, "ponder:1:1; say:first answer");
-    ui.press("enter");
-    ui.wait_idle_with("the answer", |text| text.contains("first answer"));
-    ui
 }
 
 /// Whether the app's settings file says thinking is always expanded, as `on` says.
@@ -166,8 +149,10 @@ fn a_setting_changed_just_before_quitting_is_saved(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn thinking_closed_by_hand_stays_closed_while_new_thinking_opens(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = after_thinking(cx, &stack);
+    let world = thought_then_answered();
+    let following = world.following.clone();
+    let (_fake, mut ui) = open_on_the_world(cx, world);
+    ui.wait("the answer", |ui| ui.assistant_text().contains("first answer"));
     open_settings(&mut ui);
     flip_always_expand_thinking(&mut ui);
     ui.click("settings-back");
@@ -175,8 +160,12 @@ fn thinking_closed_by_hand_stays_closed_while_new_thinking_opens(cx: &mut TestAp
 
     click_thinking(&mut ui, 0);
     assert_eq!(thinking_open(&mut ui), [false]);
-    stack.client().session_prompt(&ui.active_chat(), "ponder:1:2; say:second answer", None).unwrap();
-    ui.wait_idle_with("the second answer", |text| text.contains("second answer"));
+    let mut last = ui.events().last().cloned().unwrap();
+    following.send_after(&mut last, user_prompt("Ponder again"));
+    following.send_after(&mut last, thought("msg-3", "Weighing more levers"));
+    following.send_after(&mut last, text("msg-4", "second answer"));
+    following.send_after(&mut last, finished_turn(2, 0.01));
+    ui.wait("the second answer", |ui| ui.assistant_text().contains("second answer"));
 
     assert_eq!(thinking_open(&mut ui), [false, true], "only the new thinking is open");
 }
@@ -188,7 +177,10 @@ fn a_saved_setting_is_in_force_from_the_start_and_thinking_streams_in_full(cx: &
     std::fs::write(stack.settings_file(), r#"{"always_expand_thinking": true}"#).unwrap();
     // Thinking that goes on until the test has seen it shown while it streams.
     let thought = Gate::new(&stack, "thought");
-    let mut ui = typing(cx, &stack, "");
+    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
+    let mut ui = Ui::open(cx, &stack);
+    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    ui.new_workspace();
     ui.paste_text(&format!("think-until:{thought}:idea"));
 
     ui.press("enter");
@@ -202,7 +194,7 @@ fn a_saved_setting_is_in_force_from_the_start_and_thinking_streams_in_full(cx: &
     // The chat's record says it's idle on the hub's feed, apart from its events, so the recorded thinking is waited
     // for, with the end of its turn, rather than read as soon as the chat is idle.
     ui.wait("the thinking to finish, and its turn to be drawn to its end", |ui| {
-        ui.session_status() == Some(protocol::model::SessionStatus::Idle) && ui.turn_drawn_to_its_end()
+        ui.session_status() == Some(SessionStatus::Idle) && ui.turn_drawn_to_its_end()
     });
     assert_eq!(thinking_open(&mut ui), [true]);
     assert_eq!(thinking_shown(&mut ui), streaming, "the same text, recorded");
