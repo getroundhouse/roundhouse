@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use client_core::fake_hub::World;
 use desktop::dictating::ELSEWHERE_STATUS;
 use desktop::{Permission, Standing};
 use dictation::fake::FakeEngine;
@@ -13,8 +14,8 @@ use kept_recordings::{Field, How, InsertedBy};
 use sound::Quieting;
 
 use super::keeping::kept;
-use super::support::{dictating, hearing, hold_option_space, open_voice_settings, ready, say};
-use crate::support::{Stack, Ui};
+use super::support::{dictating, hearing, hold_option_space, open_on_a_chat, open_voice_settings, ready, say};
+use crate::support::{FakeHub, Ui};
 
 /// Has `TextEdit` be in front, turns Dictate in other apps on, with muting while dictating, and waits for the key to be
 /// heard in other apps.
@@ -62,8 +63,7 @@ fn clipboard(ui: &mut Ui) -> (String, usize) {
 
 #[gpui_kit::test]
 fn holding_the_right_command_key_puts_what_was_said_into_the_app_in_front_and_keeps_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     ui.cx.update(|cx| {
         desktop::set_permission(Permission::Accessibility, Standing::Off, cx);
@@ -101,8 +101,8 @@ fn holding_the_right_command_key_puts_what_was_said_into_the_app_in_front_and_ke
     ui.wait("the strip to go", |ui| windows(ui) == 1);
     assert_eq!(ui.quits(), 0, "the strip closing doesn't quit the app, as its own window closing does");
     assert!(!muted(&mut ui));
-    ui.wait("it to be kept", |_| !kept(&stack).is_empty());
-    let kept = kept(&stack);
+    ui.wait("it to be kept", |_| !kept(fake.source()).is_empty());
+    let kept = kept(fake.source());
     let [(kept, _)] = kept.as_slice() else { panic!("{kept:#?}") };
     assert_eq!((kept.field, kept.app.as_deref()), (Field::OtherApp, Some("TextEdit")));
     assert!(kept.hints.is_empty(), "no words are favoured outside the app");
@@ -125,9 +125,9 @@ fn close(ui: &mut Ui) -> bool {
 /// there instead, and holding the key dictates into another app as before.
 #[gpui_kit::test]
 fn kept_in_the_menu_bar_neither_the_strip_nor_the_apps_window_closing_quits(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    std::fs::write(stack.settings_file(), r#"{"keep_in_menu_bar": true}"#).unwrap();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let fake = FakeHub::holding(World::default());
+    std::fs::write(fake.settings_file(), r#"{"keep_in_menu_bar": true}"#).unwrap();
+    let mut ui = Ui::open_on(cx, &fake);
     ui.cx.update(desktop::menu_bar::keep_running_without_an_item);
     let engine = ready(&mut ui);
     turn_on(&mut ui);
@@ -153,8 +153,7 @@ fn strip(ui: &mut Ui) -> AnyWindowHandle {
 
 #[gpui_kit::test]
 fn the_strip_takes_no_clicks_and_nothing_is_asked_over_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
     turn_on(&mut ui);
     hold(&mut ui, true);
@@ -175,8 +174,7 @@ fn the_strip_takes_no_clicks_and_nothing_is_asked_over_it(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn another_key_while_its_held_leaves_nothing_in_quieted_or_kept(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     ui.cx.update(|cx| desktop::dictating::keep_recordings(true, cx));
     turn_on(&mut ui);
@@ -197,19 +195,18 @@ fn another_key_while_its_held_leaves_nothing_in_quieted_or_kept(cx: &mut TestApp
     ui.cx.update(dictation_ui::press_another_key);
     ui.cx.run_until_parked();
     hold(&mut ui, false);
-    ui.wait("the cancelled one to be kept", |_| !kept(&stack).is_empty());
+    ui.wait("the cancelled one to be kept", |_| !kept(fake.source()).is_empty());
 
     assert!(inserted(&mut ui).is_empty());
     assert!(!muted(&mut ui), "what was quieted is put back");
-    let kept = kept(&stack);
+    let kept = kept(fake.source());
     let [(kept, _)] = kept.as_slice() else { panic!("only the one that dictated is kept: {kept:#?}") };
     assert_eq!((kept.ended.as_ref().unwrap().how, kept.inserted.as_ref()), (How::Cancelled, None));
 }
 
 #[gpui_kit::test]
 fn where_the_system_gives_no_field_to_dictate_into_nothing_dictates(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     turn_on(&mut ui);
     ui.cx.update(|cx| dictation_ui::focus_another_app(None, cx));
@@ -227,8 +224,7 @@ fn where_the_system_gives_no_field_to_dictate_into_nothing_dictates(cx: &mut Tes
 
 #[gpui_kit::test]
 fn whats_pasted_has_the_clipboard_put_back_a_second_later(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     turn_on(&mut ui);
     ui.cx.update(dictation_ui::paste_into_other_apps);
@@ -244,8 +240,7 @@ fn whats_pasted_has_the_clipboard_put_back_a_second_later(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn pasted_twice_within_the_second_what_was_copied_is_what_comes_back(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     turn_on(&mut ui);
     ui.cx.update(dictation_ui::paste_into_other_apps);
@@ -265,8 +260,7 @@ fn pasted_twice_within_the_second_what_was_copied_is_what_comes_back(cx: &mut Te
 
 #[gpui_kit::test]
 fn copied_between_two_pastes_within_the_second_the_new_copy_is_what_comes_back(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     turn_on(&mut ui);
     ui.cx.update(dictation_ui::paste_into_other_apps);
@@ -282,11 +276,9 @@ fn copied_between_two_pastes_within_the_second_the_new_copy_is_what_comes_back(c
 
 #[gpui_kit::test]
 fn one_of_the_apps_fields_starting_to_dictate_ends_dictating_into_another_app(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     turn_on(&mut ui);
-    ui.new_workspace();
     hold(&mut ui, true);
     ui.cx.executor().advance_clock(RIGHT_COMMAND_DICTATES_AFTER);
     ui.cx.run_until_parked();
@@ -303,11 +295,9 @@ fn one_of_the_apps_fields_starting_to_dictate_ends_dictating_into_another_app(cx
 
 #[gpui_kit::test]
 fn holding_the_key_ends_what_one_of_the_apps_fields_was_dictating(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     turn_on(&mut ui);
-    ui.new_workspace();
     hold_option_space(&mut ui);
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
@@ -328,8 +318,7 @@ fn holding_the_key_ends_what_one_of_the_apps_fields_was_dictating(cx: &mut TestA
 
 #[gpui_kit::test]
 fn a_shortcut_while_what_was_said_is_finishing_leaves_it_to_go_in(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     turn_on(&mut ui);
     hold(&mut ui, true);

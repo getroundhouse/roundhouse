@@ -12,7 +12,8 @@ use protocol::model::SessionStatus;
 use gpui_kit::{AppContext as _, SharedString};
 
 use super::support::{
-    dictating, hearing, hold_option_space, let_go, live, press_space, ready, repeat_space, say, type_keys,
+    dictating, hearing, hold_option_space, let_go, live, open_on_a_chat, press_space, ready, repeat_space, say,
+    type_keys,
 };
 use crate::support::{Stack, Ui, id};
 
@@ -41,9 +42,7 @@ pub(super) fn hold_on_to_dictate(ui: &mut Ui) {
 
 #[gpui_kit::test]
 fn holding_space_dictates_what_was_said_once_it_listened_without_the_space_it_typed(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     ui.input("Please");
 
@@ -70,9 +69,7 @@ fn holding_space_dictates_what_was_said_once_it_listened_without_the_space_it_ty
 
 #[gpui_kit::test]
 fn escape_puts_back_the_prompt_as_it_was_before_space(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     ui.input("Keep this");
 
@@ -90,9 +87,7 @@ fn escape_puts_back_the_prompt_as_it_was_before_space(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn letting_go_of_space_before_it_dictates_leaves_the_space_and_nothing_it_heard(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     ui.input("Please");
 
@@ -113,9 +108,7 @@ fn letting_go_of_space_before_it_dictates_leaves_the_space_and_nothing_it_heard(
 
 #[gpui_kit::test]
 fn another_key_while_space_is_held_types_and_dictates_nothing(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
     ui.input("Please");
 
@@ -131,9 +124,7 @@ fn another_key_while_space_is_held_types_and_dictates_nothing(cx: &mut TestAppCo
 
 #[gpui_kit::test]
 fn a_key_a_binding_takes_while_space_is_held_forgets_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
     ui.input("Please");
 
@@ -148,9 +139,7 @@ fn a_key_a_binding_takes_while_space_is_held_forgets_it(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn option_pressed_while_space_is_held_dictates_at_once_and_escape_leaves_nothing_held(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
 
     hold_space_to_listen(&mut ui);
@@ -165,9 +154,7 @@ fn option_pressed_while_space_is_held_dictates_at_once_and_escape_leaves_nothing
 
 #[gpui_kit::test]
 fn the_microphone_clicked_while_space_is_held_dictates_and_space_types_again(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
     ui.input("Please");
 
@@ -184,9 +171,7 @@ fn the_microphone_clicked_while_space_is_held_dictates_and_space_types_again(cx:
 
 #[gpui_kit::test]
 fn what_changes_the_prompt_while_space_is_held_stays_with_the_space(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
     ui.input("Please");
 
@@ -205,9 +190,7 @@ fn what_changes_the_prompt_while_space_is_held_stays_with_the_space(cx: &mut Tes
 
 #[gpui_kit::test]
 fn space_held_on_the_composers_menu_rather_than_where_the_prompt_is_typed_doesnt_dictate(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
 
     ui.click(SharedString::from("add"));
@@ -243,9 +226,7 @@ fn a_question_taking_the_composers_place_forgets_space_held_there(cx: &mut TestA
 
 #[gpui_kit::test]
 fn space_repeats_as_it_always_has_where_there_is_nothing_to_dictate_to(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
 
     hold_space_to_listen(&mut ui);
     for _ in 0..6 {
@@ -257,9 +238,7 @@ fn space_repeats_as_it_always_has_where_there_is_nothing_to_dictate_to(cx: &mut 
 
 #[gpui_kit::test]
 fn space_types_as_it_always_has_while_the_microphone_dictates(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
     ui.click("dictate");
 

@@ -5,9 +5,8 @@
 use gpui_kit::{ScrollDelta, TestAppContext, point, px};
 use sound::Quieting;
 
-use super::support::open_voice_settings;
-use super::support::{dictating, hold_option_space, let_go, press_space, ready};
-use crate::support::{Stack, Ui};
+use super::support::{dictating, hold_option_space, let_go, open_on_a_chat, open_voice_settings, press_space, ready};
+use crate::support::Ui;
 use desktop::workspace_pane::{SPACE_DICTATES_AFTER, SPACE_LISTENS_AFTER};
 
 /// Whether what's being dictated quiets what's playing `how` says.
@@ -40,9 +39,7 @@ fn choose_all(ui: &mut Ui) {
 
 #[gpui_kit::test]
 fn dictating_quiets_each_way_once_it_is_chosen(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
     hold_option_space(&mut ui);
     assert!(dictating(&mut ui));
@@ -63,9 +60,7 @@ fn dictating_quiets_each_way_once_it_is_chosen(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn held_space_quiets_once_it_dictates_rather_than_once_it_listens(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
     choose_all(&mut ui);
 
@@ -82,9 +77,7 @@ fn held_space_quiets_once_it_dictates_rather_than_once_it_listens(cx: &mut TestA
 
 #[gpui_kit::test]
 fn quitting_while_dictating_lets_go_of_the_recording_so_what_it_quieted_is_put_back(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
     choose_all(&mut ui);
     hold_option_space(&mut ui);

@@ -26,13 +26,13 @@ fn keep(ui: &mut Ui, on: bool) {
 
 /// Turns it on, or leaves it on, where there's already a folder, so something kept that shouldn't be is seen.
 fn keep_in_its_folder(ui: &mut Ui, stack: &Stack) {
-    std::fs::create_dir_all(folder(stack)).unwrap();
+    std::fs::create_dir_all(folder(&stack.hub)).unwrap();
     keep(ui, true);
 }
 
 /// Everything kept of what was sent, in the order it was.
 fn all_sent(stack: &Stack) -> Vec<Sent> {
-    let lines = std::fs::read_to_string(folder(stack).join(SENT)).unwrap_or_default();
+    let lines = std::fs::read_to_string(folder(&stack.hub).join(SENT)).unwrap_or_default();
     lines.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
 }
 
@@ -270,7 +270,7 @@ fn nothing_sent_is_kept_for_what_wasnt_dictated_was_let_go_of_turned_off_or_dele
     ui.click(DELETE_RECORDINGS);
     ui.click(SharedString::from(format!("{DELETE_RECORDINGS}-act")));
     ui.wait("them to go", |ui| !ui.has(RECORDINGS_STATUS));
-    assert!(!folder(&stack).exists());
+    assert!(!folder(&stack.hub).exists());
     ui.press("escape");
     keep_in_its_folder(&mut ui, &stack);
     send(&mut ui, "say:deleted since");

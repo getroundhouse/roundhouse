@@ -7,15 +7,12 @@ use fetching::FolderLock;
 use fetching::serving::{Reply, serve};
 use gpui_kit::TestAppContext;
 
-use super::support::open_voice_settings;
-use super::support::{SCRIPT, choose, says, status, use_model};
+use super::support::{SCRIPT, choose, open_on_a_chat, open_voice_settings, says, status, use_model};
 use crate::support::made_up_model::{made_up, put};
-use crate::support::{Stack, Ui};
 
 #[gpui_kit::test]
 fn deleting_the_model_while_its_on_turns_dictation_off_and_takes_its_files(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let (files, bodies) = made_up(&["coreml/vocab.json"], 1000);
     let models = tempfile::tempdir().unwrap();
     put(models.path(), &files, &files.files[0], &bodies[0]);
@@ -33,8 +30,7 @@ fn deleting_the_model_while_its_on_turns_dictation_off_and_takes_its_files(cx: &
 
 #[gpui_kit::test]
 fn turning_it_on_while_the_model_is_deleted_downloads_it_again_once_its_gone(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let (files, bodies) = made_up(&["coreml/vocab.json"], 1000);
     let server = serve(vec![(files.files[0].path.to_string(), vec![Reply::file(bodies[0].clone())])]).unwrap();
     let models = tempfile::tempdir().unwrap();
