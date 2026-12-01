@@ -51,8 +51,8 @@ impl Hub {
         Ok(settings)
     }
 
-    /// Then reads `gh` while an account holds its login, since its token is kept only in memory, so the agents an
-    /// earlier hub left aren't blocked until the first check.
+    /// Makes the GitHub logins' files and the GitHub accounts agree, then reads `gh` while an account holds its login,
+    /// since its token is kept only in memory, so the agents an earlier hub left aren't blocked until the first check.
     pub(in super::super) async fn tidy_github_logins(&self) {
         let logins = Arc::clone(&self.github_logins);
         if let Err(e) = off_thread(move || logins.tidy(now_ms())).await {

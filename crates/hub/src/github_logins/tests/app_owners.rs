@@ -1,4 +1,5 @@
-//! As on the first start after the hub stopped keeping what GitHub says of the app in its database.
+//! An app whose owner the hub doesn't know, as on the first start after the hub stopped keeping what GitHub says of the
+//! app in its database.
 
 use super::super::*;
 use super::apps::{APP, ENDS_AT_MS, bot, code, installed, kept, made, on_adalabs};

@@ -50,7 +50,8 @@ impl Hub {
         sent.await.map_err(|_| internal("the session has stopped"))?
     }
 
-    /// So a queue that was ready to send when the last hub went away is sent now, rather than once its chat is opened.
+    /// Starts the session of each chat with a queue, so a queue that was ready to send when the last hub went away is
+    /// sent now, rather than once its chat is opened.
     pub(crate) async fn start_queues(self: &Arc<Self>) {
         let ids = match self.blocking(Store::sessions_with_queues).await {
             Ok(ids) => ids,

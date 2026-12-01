@@ -119,7 +119,7 @@ async fn a_worker_refused_its_instance_leaves_the_one_serving_it_running() {
     serving.wait().unwrap();
 }
 
-/// As from a newer worker, after a rollback.
+/// The reply is one a newer worker could send after a rollback.
 #[tokio::test]
 async fn a_reply_this_hub_cant_read_fails_its_call_rather_than_leaving_it_waiting() {
     let dir = tempfile::tempdir().unwrap();
@@ -215,7 +215,7 @@ async fn a_worker_asking_for_its_pull_request_is_answered_once_it_has_answered_t
     link.kill();
 }
 
-/// As from a newer worker, after a rollback.
+/// The ask is one a newer worker could send after a rollback.
 #[tokio::test]
 async fn an_ask_this_hub_cant_read_is_refused() {
     let dir = tempfile::tempdir().unwrap();

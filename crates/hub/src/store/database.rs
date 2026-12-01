@@ -37,7 +37,7 @@ pub struct Appended {
     pub duplicate: bool,
     /// Recording it took it out of the queue.
     pub dequeued: bool,
-    /// So it moved when they were last active, as `Session::user_active_at_ms` says.
+    /// The person sent it, so it moved when they were last active, as `Session::user_active_at_ms` says.
     pub by_the_person: bool,
     /// When the person sent it and that changed when the account was last used.
     pub account: Option<Account>,
@@ -195,7 +195,7 @@ pub(super) fn json_at<T: DeserializeOwned>(row: &Row<'_>, column: impl At) -> ru
 }
 
 impl Store {
-    /// After saving a copy in `backups_dir`, if it migrates it.
+    /// Opens the database at `path`, migrating it if it's older, and saving a copy in `backups_dir` before it does.
     pub fn open(path: &Path, backups_dir: &Path) -> Result<Self, StoreError> {
         let mut writer = open_connection(path)?;
         migrate(&mut writer, backups_dir)?;
@@ -211,7 +211,8 @@ impl Store {
         MutexGuard::leak(lock(&self.writer));
     }
 
-    /// As it is for good once [`Store::stop_writing`] has run, and while a write is under way.
+    /// Whether the writer is held, as it is for good once [`Store::stop_writing`] has run, and while a write is under
+    /// way.
     #[cfg(test)]
     pub(crate) fn writer_is_held(&self) -> bool {
         self.writer.is_locked()
@@ -223,7 +224,7 @@ impl Store {
         lock(&self.writer)
     }
 
-    /// Until [`Store::give_revisions`].
+    /// Fails every write that takes a revision, until [`Store::give_revisions`].
     #[cfg(test)]
     pub(crate) fn refuse_revisions(&self) {
         let refuse = "CREATE TRIGGER no_rev BEFORE UPDATE ON counters WHEN OLD.name = 'rev' BEGIN SELECT RAISE(ABORT, 'no'); END";

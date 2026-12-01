@@ -270,7 +270,8 @@ fn recorded_with(
     Ok(Some(event_in(session_id, row)?.0))
 }
 
-/// As far as a read of `limit` of them and `max_bytes` goes, as [`ReadLimit::cut`] says.
+/// The session's events in `rows`, as far as a read of `limit` of them and `max_bytes` goes, as [`ReadLimit::cut`]
+/// says.
 fn events_in(
     session_id: &SessionId,
     rows: rusqlite::Rows<'_>,
@@ -281,7 +282,8 @@ fn events_in(
 }
 
 columns! {
-    /// Then its raw line, which a query reads as `raw` or leaves out as `NULL`, after [`Columns::ROW`].
+    /// An event's columns, then its raw line, which a query reads as `raw` or leaves out as `NULL`, after
+    /// [`Columns::ROW`].
     struct EventColumns {
         seq, ts_ms, run, subagent, place, interaction, body,
     } then {

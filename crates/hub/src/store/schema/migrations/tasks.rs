@@ -21,7 +21,8 @@ pub(super) fn kinds_given(tx: &Transaction<'_>) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// As text, since what a subquery gives loses its being JSON. Every task in it is an object, as [`lacking`] has it.
+/// SQL for `list` with each task lacking a kind given `command`, as text, since what a subquery gives loses its being
+/// JSON. Every task in it is an object, as [`lacking`] has it.
 fn given(list: &str) -> String {
     format!(
         "(SELECT json_group_array(CASE

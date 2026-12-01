@@ -80,7 +80,7 @@ fn a_branch_pushed_to_github_is_asked_after_in_the_repository_its_work_merges_in
     assert_eq!(after_a_rename, Wanted::Heads { on: BranchName::from("birch"), ask: as_renamed }, "by its name now");
 }
 
-/// Also that one not linked since GitHub showed the default none of it is unseen once its branch is pushed.
+/// A repository not linked since GitHub showed the default none of it is unseen once the branch is pushed.
 #[test]
 fn a_repository_or_a_remote_elsewhere_than_github_has_none_to_read() {
     let pushed = on(birch("a", Some(("origin", None, "b"))));
@@ -179,7 +179,8 @@ fn waited(host: &str, numbers: &[u64]) -> Waited {
     Waited { repository, selection: PullRequestSelection::try_from(numbers).unwrap() }
 }
 
-/// Also however its name is written, while the waits on #9, and those of a repository elsewhere, go apart.
+/// The waits on #6 and #7 take it in however its repository's name is written, while the waits on #9, and those of a
+/// repository elsewhere, go apart.
 #[test]
 fn the_workspaces_own_pull_request_is_read_with_the_waits_that_watch_it() {
     let seven = PullRequestNumber::try_from(7).unwrap();

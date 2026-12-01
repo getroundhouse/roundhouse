@@ -53,7 +53,8 @@ fn account(token: &str) -> GithubCredential {
     GithubCredential::Account(adas(token))
 }
 
-/// As fast as the hub can make them, so a link applying one when the next comes is sent only the newest after.
+/// The changes come as fast as the hub can make them, so a link applying one when the next comes is sent only the
+/// newest after.
 #[tokio::test(start_paused = true)]
 async fn every_link_is_sent_each_change_in_the_order_made_ending_with_the_newest() {
     let ada = |token| DefaultCredential::Account {
@@ -128,7 +129,7 @@ async fn a_worker_that_never_answers_holds_up_no_other_link_nor_a_change_and_is_
     assert!(answering.is_open());
 }
 
-/// Also that nothing logs a token, nor who an account is.
+/// Nothing logs a token, nor who an account is.
 #[tokio::test(start_paused = true)]
 async fn a_worker_that_doesnt_apply_a_set_is_said_and_used_on_and_no_token_is_logged() {
     let logs = Logs::capture();

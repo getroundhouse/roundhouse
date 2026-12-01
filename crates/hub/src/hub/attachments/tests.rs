@@ -132,7 +132,7 @@ async fn the_hub_keeps_an_image_once_its_sent_and_lets_go_of_anything_else() {
     assert_eq!(asked.requests(written).len(), 2, "each was put in the worktree once");
 }
 
-/// Also that a prompt carries no more than ten files, and that nothing is recorded of one that's refused.
+/// A prompt carries no more than ten files, and nothing is recorded of one that's refused.
 #[tokio::test]
 async fn a_prompt_can_be_only_files_and_can_only_carry_what_was_added_to_its_own_chat() {
     let dir = tempfile::tempdir().unwrap();

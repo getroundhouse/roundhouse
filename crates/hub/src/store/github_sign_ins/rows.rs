@@ -15,7 +15,7 @@ columns! {
 
 #[derive(Debug)]
 pub(crate) struct StartedSignIn {
-    /// As starting it left it, or as it was when one of its ID was started already.
+    /// The sign-in as starting it left it, or as it was when one of its ID was started already.
     pub(crate) sign_in: GithubSignIn,
     /// Rather than finding one of its ID, as when a client sends its start again meanwhile.
     pub(crate) made: bool,
@@ -67,7 +67,7 @@ fn row_of(conn: &Connection, id: &GithubSignInId) -> rusqlite::Result<Option<Git
     .optional()
 }
 
-/// As it was if it had got to `status` already.
+/// Sets the sign-in's status and returns it, which is as it was if it had got to `status` already.
 fn set_status(conn: &Connection, id: &GithubSignInId, status: &str) -> rusqlite::Result<GithubSignIn> {
     let update = "UPDATE github_sign_ins SET status = ?1 WHERE id = ?2 AND status IS NOT ?1";
     conn.execute(update, params![status, id.as_str()])?;
@@ -103,7 +103,8 @@ impl Store {
         Ok(StartedSignIn { sign_in, made: true, removed })
     }
 
-    /// As it was if it had got there already. Refused when there's no such sign-in.
+    /// Sets the sign-in's status and returns it, which is as it was if it had got there already. Refused when there's
+    /// no such sign-in.
     pub(crate) fn set_github_sign_in(
         &self,
         id: &GithubSignInId,
@@ -145,7 +146,8 @@ impl Store {
         })
     }
 
-    /// As the hub starts, since what GitHub is asked with was only in the last hub's memory.
+    /// Ends every sign-in still waiting, as the hub starts, since what GitHub is asked with was only in the last hub's
+    /// memory.
     pub(crate) fn end_waiting_github_sign_ins(&self) -> Result<(), StoreError> {
         let ended = serde_json::to_string(&GithubSignInStatus::Ended)?;
         let mut conn = lock(&self.writer);

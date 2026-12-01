@@ -65,8 +65,9 @@ pub(super) const SEEN_DROPPED: &str = r"
     ALTER TABLE waits DROP COLUMN seen_changes_requested_at_ms;
 ";
 
-/// Since nothing judges one. That tool went before the floor, but the two builds before it left a database at the
-/// floor's schema with such waits in it. An agent's CLI asking after one hears it was called off.
+/// Calls off every open wait with no watch, since nothing judges one. That tool went before the floor, but the two
+/// builds before it left a database at the floor's schema with such waits in it. An agent's CLI asking after one
+/// hears it was called off.
 pub(super) const UNWATCHED_CALLED_OFF: &str = r"
     UPDATE waits
         SET ended_at_ms = CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER), ended = 'cancelled'

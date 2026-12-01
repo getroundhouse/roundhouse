@@ -14,7 +14,7 @@ use crate::tool_servers::{ServerAsSent, ServersAsSent};
 use crate::worker_link::WorkerLink;
 
 impl LiveState {
-    /// As if it had been asked to connect to it again for that.
+    /// Records that `run` has the server as it is `now`, as if it had been asked to connect to it again for that.
     pub(super) fn has_had(&mut self, run: RunId, id: &ToolServerId, now: ServerAsSent) {
         if let Some(had) = self.had_servers.as_mut().filter(|had| had.is_of(run)) {
             had.has_had(id, now);
@@ -23,7 +23,7 @@ impl LiveState {
 }
 
 impl LiveSession {
-    /// After whatever was asked of the session before.
+    /// Asks the session to connect its agent to the tool servers due, if any is, after whatever was asked of it before.
     pub(crate) fn wake_reconnects(&self) {
         let Ok(hub) = self.hub() else { return };
         let Some(link) = hub.running_worker(&self.workspace_id) else { return };

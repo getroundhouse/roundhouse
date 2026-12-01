@@ -32,7 +32,8 @@ pub(crate) enum LiveItem {
     Appended {
         seq: Seq,
         subagent: Option<SubagentId>,
-        /// As the end of a turn ends a subagent's message, which a subscriber following only that one doesn't see.
+        /// Whether the event ended a message of another than the one it came from, the agent's own or a subagent's,
+        /// as the end of a turn does, which a subscriber following only that one doesn't see.
         ended_others: bool,
     },
     Delta(StreamDelta),
@@ -90,11 +91,11 @@ impl CarriedOver {
 
 pub(super) struct LiveState {
     pub(super) last_seq: Seq,
-    /// As the session's record says, which only recording an event changes.
+    /// The session's progress as its record has it, which only recording an event changes.
     pub(super) progress: Progress,
     pub(super) tail: Tail,
     pub(super) version: u64,
-    /// As the session last heard, which starts as the hub last told it.
+    /// What the prompt cache holds as the session last heard, which starts as the hub last told it.
     pub(super) prompt_cache: super::cache::CacheHeld,
     /// Learnt as it launches, for filing what it hears.
     pub(super) hearing: Option<(RunId, limits::Hearing)>,
@@ -120,9 +121,9 @@ pub(super) struct LiveState {
     pub(super) mode_told: Option<(RunId, protocol::model::InteractionMode)>,
     /// Oldest first. Only this hub has them, so a hub that goes before the turn ends loses them, and they stay untaken.
     pub(super) after_the_turn: Vec<Sendable>,
-    /// As the untaken ones up to it were. The untaken ones past it are still in the line, so they start no turn. It
-    /// starts as what was recorded before the session was made, which the worker's report of what it holds then
-    /// settles.
+    /// The newest prompt handed over, or being handed over, to the agent, as were the untaken ones before it. The
+    /// untaken ones past it are still in the line, so they start no turn. It starts as what was recorded before the
+    /// session was made, which the worker's report of what it holds then settles.
     pub(super) handed_through: Option<Seq>,
     /// The first thing the agent is told once the worker can be reached. A stop is a cancel and more, so it stays one.
     pub(super) pending_stop: Option<Stopping>,
@@ -138,7 +139,7 @@ pub(crate) struct LiveSession {
     pub id: SessionId,
     pub workspace_id: WorkspaceId,
     pub(super) agent: AgentKind,
-    /// So a failed setup is mentioned once, rather than on every prompt.
+    /// Whether a failed setup has been mentioned, so it's mentioned once rather than on every prompt.
     pub(super) warned_about_setup: std::sync::atomic::AtomicBool,
     pub(super) hub: Weak<Hub>,
     /// Copied as the session starts, since it holds the hub weakly.

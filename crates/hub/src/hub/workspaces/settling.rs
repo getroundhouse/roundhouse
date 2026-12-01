@@ -13,7 +13,8 @@ use crate::hub::ready::ReadyWorkspace;
 use crate::store::Move;
 
 impl Hub {
-    /// Once the hub is serving, so a worker that's slow to answer keeps no client waiting.
+    /// Settles each move the last run left unfinished. It runs once the hub is serving, so a worker that's slow to
+    /// answer keeps no client waiting.
     pub(crate) async fn settle_moves(self: Arc<Self>, left: Vec<(WorkspaceId, Move)>) {
         for (id, moving) in left {
             match self.settle_move(&id, moving).await {

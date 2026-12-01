@@ -20,7 +20,8 @@ fn a_database_from_a_newer_build_is_refused_and_left_as_it_is() {
 /// A migration short of the floor's.
 const SHORT_OF_THE_FLOOR: &str = include_str!("short_of_0.1.870.sql");
 
-/// So the release at the floor can still migrate it, which is what the error says to install.
+/// The database is left as it is so the release at the floor can still migrate it, which is what the error says to
+/// install.
 #[test]
 fn a_database_older_than_the_floor_is_refused_and_left_as_it_is() {
     let dir = tempfile::tempdir().unwrap();

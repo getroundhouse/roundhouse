@@ -10,7 +10,7 @@ use crate::hub::{Followed, Hub};
 pub(super) struct Served {
     task: AbortHandle,
     _following: crate::hub::Following,
-    /// So a start sent again can be told from one that takes its ID.
+    /// What it follows, so a start sent again can be told from one that takes its ID.
     pub(super) followed: Followed,
 }
 

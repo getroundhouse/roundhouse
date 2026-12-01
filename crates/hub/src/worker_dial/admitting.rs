@@ -14,7 +14,7 @@ use super::arrivals::Arrivals;
 use super::dial::{Arrived, Endpoint};
 use crate::store::Store;
 
-/// So a worker that never says what admits it doesn't hold the connection open.
+/// How long a worker has to say what admits it, so one that never says doesn't hold the connection open.
 const ADMISSION_WITHIN: Duration = Duration::from_secs(10);
 
 const REFUSED: u32 = 1;

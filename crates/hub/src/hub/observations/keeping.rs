@@ -14,8 +14,8 @@ impl Hub {
         self.change_observation::<K>(of, |_| Change::KeptBy { keeper, at_ms: now_ms() }).await
     }
 
-    /// As of `at_ms` for a kind that's as of then, so what one keeper lets go of together is as of one time. Changes
-    /// nothing where another keeps it.
+    /// Has `keeper` stop keeping the observation, which is then as of `at_ms` for a kind that's as of then, so what one
+    /// keeper lets go of together is as of one time. Changes nothing where another keeps it.
     pub(crate) async fn observation_no_longer_kept_by<K: Kind>(
         &self,
         of: K::Of,
@@ -71,8 +71,8 @@ impl Hub {
         }
     }
 
-    /// As the hub starts, once it has carried on with what an earlier hub left: what the cache file kept of each was
-    /// only true of what kept it.
+    /// Forgets what the cache file kept of observations that were only true of what kept them. It runs as the hub
+    /// starts, once it has carried on with what an earlier hub left.
     pub(crate) async fn unkept_observations_gone(&self) {
         let _changing = self.observations.changing.lock().await;
         let observations = &self.observations;

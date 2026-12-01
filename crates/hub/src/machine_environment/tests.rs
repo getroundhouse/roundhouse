@@ -8,7 +8,7 @@ fn vars(vars: &[(&str, &str)]) -> Vec<(String, String)> {
     vars.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect()
 }
 
-/// Also that with nothing read it's the hub's alone, and with no `PATH` at all there's none.
+/// With nothing read, the `PATH` is the hub's alone, and with no `PATH` at all there's none.
 #[test]
 fn the_profiles_path_comes_first_and_keeps_what_the_hub_had() {
     let read = vars(&[("LANG", "en_GB.UTF-8"), ("PATH", "/profile/bin:/usr/bin")]);
@@ -91,7 +91,7 @@ mod login_shell {
         WholeEnvironment::for_a_test(home).set("SET_FOR_THE_HUB", "the hub's").given()
     }
 
-    /// Also that the profile's `PATH` entry comes before the hub's.
+    /// The profile's `PATH` entry comes before the hub's.
     #[tokio::test]
     async fn the_login_shell_builds_on_the_hubs_environment() {
         let home = home();
@@ -116,7 +116,7 @@ mod login_shell {
         }
     }
 
-    /// Also that one that can't start says nothing, so only the hub's is given.
+    /// A shell that can't start says nothing, so only the hub's `PATH` is given.
     #[tokio::test]
     async fn a_shell_that_cant_run_the_daemon_still_gives_its_path() {
         let home = home();

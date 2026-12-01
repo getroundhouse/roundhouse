@@ -15,7 +15,7 @@ pub(crate) enum Cause {
 #[derive(Clone, Copy)]
 pub(crate) enum Asked {
     Said,
-    /// As most adapters can't, so it isn't asked again.
+    /// The adapter can't say whether the worker is running, as most can't, so it isn't asked again.
     CannotSay,
 }
 

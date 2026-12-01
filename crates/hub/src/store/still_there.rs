@@ -44,7 +44,7 @@ impl Store {
     }
 }
 
-/// As the hub reads them as it starts, to forget what goes with one that's gone.
+/// The records the hub has as it starts, which it reads to forget what goes with one that's gone.
 pub(crate) struct RecordsThere {
     workspaces: HashSet<WorkspaceId>,
     /// The workspaces that aren't archived.

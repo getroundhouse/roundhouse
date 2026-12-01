@@ -89,7 +89,8 @@ impl Logins {
         })
     }
 
-    /// As choosing it as a default would be refused, since a move to it would leave the chat unable to launch.
+    /// Refuses moving a chat to `account` where choosing it as a default would be refused, since a move to it would
+    /// leave the chat unable to launch.
     pub(crate) fn can_move_to(&self, agent: AgentKind, account: &AccountId, now_ms: i64) -> Result<(), ApiError> {
         let files = self.files.lock();
         self.choosable(&files, agent, account, now_ms).map(drop)
@@ -112,7 +113,8 @@ impl Logins {
         }
     }
 
-    /// As [`Logins::to_hand`], but with Automatic finding no account to spare said apart, since the chat says so.
+    /// Works out what a chat launches on as [`Logins::to_hand`] does, but with Automatic finding no account to spare
+    /// said apart, since the chat says so.
     pub(crate) fn to_launch(
         &self,
         agent: AgentKind,

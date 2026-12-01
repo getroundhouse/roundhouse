@@ -48,7 +48,7 @@ fn an_ask_makes_one_record_and_a_path_is_one_worktree_s_until_it_s_removed() {
     assert_eq!(["a", "b", "d", "e"].map(is_there), [true, false, true, true], "those removed too");
 }
 
-/// Also that one removed while it was being made stays removed when its worker answers.
+/// One removed while it was being made stays removed when its worker answers, too.
 #[test]
 fn a_record_made_ready_is_there_and_one_discarded_frees_its_path() {
     let dir = tempfile::tempdir().unwrap();

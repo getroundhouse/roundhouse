@@ -72,7 +72,7 @@ impl Hub {
         read
     }
 
-    /// So a chip of one says what the bar's read, or a wait's, found.
+    /// Keeps in the cache what was read of each summary, so a chip of one says what the bar's read, or a wait's, found.
     async fn keep_read_summaries(&self, summaries: Vec<SummaryRead>, began_ms: i64) {
         let read = summaries
             .into_iter()

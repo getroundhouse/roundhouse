@@ -40,7 +40,7 @@ fn start_answering(
     );
 }
 
-/// So the agent that called the tool hears why at once.
+/// Refuses an ask this hub can't read, so the agent that called the tool hears why at once.
 fn refuse_unreadable(hub: &Hub, link: &Arc<WorkerLink>, id: AskId, error: &serde_json::Error) {
     let outcome = Outcome::Error(hub.unsupported(Some(error)));
     let link = link.clone();

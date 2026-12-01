@@ -45,7 +45,7 @@ async fn saving_the_comment_being_written_tells_the_feed_it_has_gone() {
     assert_eq!(workspace.comment_draft, None);
 }
 
-/// Also that the edited copy is newer, and that an empty edit is refused.
+/// The edited copy is newer, and an empty edit is refused.
 #[tokio::test]
 async fn a_comment_is_edited_in_place_and_not_once_its_gone() {
     let dir = tempfile::tempdir().unwrap();

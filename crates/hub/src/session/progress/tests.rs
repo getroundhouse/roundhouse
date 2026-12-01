@@ -90,7 +90,7 @@ fn the_agent_going_away_mid_turn_ends_its_work_and_holds_the_queue_in_one_change
     assert_eq!(change.queue_held, Some(true));
 }
 
-/// Also that one at work on anything else is cut off.
+/// One at work on anything besides a wait is still cut off.
 #[test]
 fn an_agent_that_goes_with_the_hub_cuts_off_nothing_but_its_work_besides_a_wait() {
     let wait = AgentTask::new("w", TaskKind::Wait);
@@ -150,8 +150,8 @@ fn an_event_that_changes_nothing_has_nothing_to_commit() {
     assert!(change.is_none());
 }
 
-/// As when its files can't be put in the worktree or its run refuses it, so the agent, running and idle, never says
-/// the turn ended.
+/// The hub drops a prompt when its files can't be put in the worktree or its run refuses it, so the agent, running and
+/// idle, never says the turn ended.
 #[test]
 fn a_turn_whose_prompt_the_hub_dropped_before_the_agent_said_anything_never_started() {
     let prompt = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x"), from: PromptFrom::Person };
@@ -273,7 +273,7 @@ fn repeats(previous: u64, times: u32) -> Again {
     Again { previous: Seq::new(previous), times }
 }
 
-/// Also that it says how many times it has failed in a row.
+/// The repeat says how many times the failure has come in a row.
 #[test]
 fn the_same_failure_after_turns_that_came_to_nothing_else_repeats_the_one_before() {
     let mut bodies = vec![failed("limit", None), ended_on_a_failure()];

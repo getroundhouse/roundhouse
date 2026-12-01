@@ -32,7 +32,7 @@ fn asked_again_for(servers: &ToolServers) -> String {
     asks(&starts(servers), ISSUER)
 }
 
-/// As [`FILE`]'s, whose answer says nothing, with what this one's does.
+/// The file is [`FILE`]'s, whose answer says nothing of what was granted, with what this one's answer says.
 #[test]
 fn what_was_granted_is_kept_beside_its_sign_in_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -48,7 +48,7 @@ fn what_was_granted_is_kept_beside_its_sign_in_alone() {
     assert_eq!(servers.sent_server(&"t".into()).unwrap().sign_in, works);
 }
 
-/// As one from a build that kept nothing of what was granted.
+/// The file is one from a build that kept nothing of what was granted.
 #[test]
 fn a_file_that_says_nothing_of_what_was_granted_reads_with_none() {
     let dir = tempfile::tempdir().unwrap();

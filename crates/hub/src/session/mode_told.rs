@@ -8,7 +8,7 @@ use super::LiveSession;
 use super::messages::Command;
 
 impl LiveSession {
-    /// After whatever was asked of it before.
+    /// Asks for the agent to be told the mode, after whatever was asked of the session before.
     pub(super) fn wake_the_mode(&self) {
         if let Err(e) = self.commands.try_send(Command::TellTheMode) {
             warn!(
@@ -20,7 +20,8 @@ impl LiveSession {
         }
     }
 
-    /// Unless it was told already, doesn't claim to say lines for it, or none is running, since a launch says it.
+    /// Tells the agent the mode, unless it was told already, doesn't claim to say lines for it, or none is running,
+    /// since a launch says it.
     pub(super) async fn tell_the_mode(&self) {
         let Ok(hub) = self.hub() else { return };
         let (run, mode, told) = {

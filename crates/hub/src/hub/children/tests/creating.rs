@@ -255,7 +255,7 @@ async fn one_being_made_whose_name_was_taken_is_forgotten_for_the_next_name() {
     assert_eq!(hub.store.every_child_of(&"w".into()).unwrap(), [worktree], "the one being made is forgotten");
 }
 
-/// Also that one the worker answers with an error is forgotten.
+/// A worktree whose making the worker answers with an error is forgotten.
 #[tokio::test]
 async fn one_whose_worker_went_before_answering_stays_being_made() {
     let dir = tempfile::tempdir().unwrap();

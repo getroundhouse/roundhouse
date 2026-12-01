@@ -6,8 +6,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{OneValue, Store, StoreError, lock};
 
-/// So a client offers a chat with no agent its kind's. An exit the hub records with no run is of whichever ran, as at a
-/// start after the agent went with the machine. Returns the run whose claims it took off. *Unconfirmed.*
+/// Takes the exited run's claims off the session's record, so a client offers a chat with no agent its kind's. An exit
+/// the hub records with no run is of whichever ran, as at a start after the agent went with the machine. Returns the
+/// run whose claims it took off. *Unconfirmed.*
 pub(super) fn clear_claims(
     conn: &Connection,
     session_id: &SessionId,
@@ -50,7 +51,8 @@ impl Store {
         set_claims(&lock(&self.writer), session_id, claims)
     }
 
-    /// As a hub learns as it starts, since an agent that went while no hub was there left no exit to take them off.
+    /// Takes the claims off every session not in `running`, which a hub learns as it starts, since an agent that went
+    /// while no hub was there left no exit to take them off.
     pub fn clear_claims_but(&self, running: &[SessionId]) -> Result<(), StoreError> {
         let running = serde_json::to_string(running)?;
         lock(&self.writer).execute(

@@ -30,7 +30,7 @@ fn a_prompt_waits_on_the_record_until_its_taken_or_dropped() {
     assert!(store.untaken_prompts().unwrap().is_empty());
 }
 
-/// So a hub that went away before the agent took it says it was dropped, as for a prompt.
+/// A hub that went away before the agent took the compaction says it was dropped, as it does for a prompt.
 #[test]
 fn a_compaction_asked_for_waits_on_the_record_too() {
     let dir = tempfile::tempdir().unwrap();

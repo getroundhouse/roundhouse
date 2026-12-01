@@ -216,7 +216,7 @@ async fn servers_are_there_after_the_hub_restarts_with_a_key_and_with_neither() 
     assert_eq!(files_in(dir.path()), 1, "its key is there too");
 }
 
-/// And what one added as the hub stopped left, a file no server names, goes as the next starts.
+/// What adding one left as the hub stopped, a file no server names, goes as the next hub starts.
 #[tokio::test]
 async fn a_server_removed_leaves_no_key_behind_and_neither_does_one_the_hub_stopped_adding() {
     let dir = tempfile::tempdir().unwrap();

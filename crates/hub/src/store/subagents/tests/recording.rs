@@ -139,7 +139,7 @@ fn a_subagent_that_starts_again_after_it_ended_works_again_under_the_call_that_f
     assert_eq!(record(&store, &other).1, Vec::<String>::new(), "a call starts only one");
 }
 
-/// Also that one whose ID is another's call is found by its ID.
+/// One whose ID is another's call is found by its ID.
 #[test]
 fn a_subagent_named_by_its_agent_is_kept_by_that_name_and_found_by_its_call_too() {
     let dir = tempfile::tempdir().unwrap();

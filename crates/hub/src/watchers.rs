@@ -32,7 +32,7 @@ impl Watchers {
 
 #[cfg(any(test, feature = "testing"))]
 impl Watchers {
-    /// So unrelated startup checks and pollers don't race a test that isn't about them.
+    /// Starts none, so unrelated startup checks and pollers don't race a test that isn't about them.
     pub const NONE: Self = Self {
         wait_deadlines: false,
         pull_requests: false,

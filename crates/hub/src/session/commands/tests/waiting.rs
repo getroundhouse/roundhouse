@@ -34,7 +34,8 @@ async fn clients_are_told_what_waits_for_the_turn_to_end_until_its_asked_for() {
     assert!(!running.waits());
 }
 
-/// So its row doesn't flicker, and a reload that's been asked for isn't taken as answered.
+/// Clients are told nothing, so the server's row doesn't flicker, and a reload that's been asked for isn't taken as
+/// answered.
 #[tokio::test(start_paused = true)]
 async fn a_run_that_says_the_same_again_while_a_server_waits_tells_clients_nothing() {
     let running = given(claims_reloading(), ServerState::Failed).await;
@@ -109,7 +110,7 @@ async fn a_moved_server_whose_ask_doesnt_reach_the_agent_is_asked_for_again_the_
     assert_eq!(running.told(), ["reload Linear", "reload Linear"], "once it's delivered");
 }
 
-/// As Codex refuses one it can't connect to, and says it failed again, which would otherwise ask it again, and again.
+/// Codex refuses one it can't connect to, and says it failed again, which would otherwise ask it again, and again.
 #[tokio::test(start_paused = true)]
 async fn a_server_whose_ask_the_agent_refuses_isnt_asked_for_again() {
     let running = given(claims_reconnecting(), ServerState::Failed).await;

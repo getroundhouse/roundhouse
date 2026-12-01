@@ -13,7 +13,8 @@ pub(crate) enum JobKind {
 pub(super) enum AskedAgain {
     /// It isn't started, as [`NotStarted::KeyBusy`](super::NotStarted::KeyBusy) says.
     Refused,
-    /// Once the one running has ended, however often it was asked for meanwhile, as the last one asked for.
+    /// It runs once more after the one running has ended, however often it was asked for meanwhile, as the last one
+    /// asked for.
     RunsOnceMore,
 }
 

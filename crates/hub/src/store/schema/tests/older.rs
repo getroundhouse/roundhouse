@@ -14,7 +14,8 @@ pub(super) fn older_database(path: &Path, backups: &Path, version: usize) -> Con
     conn
 }
 
-/// From a dump as `sqlite3 .dump` wrote it, opened as the hub opens one, and closed, so the file is whole.
+/// Makes the database at `path` from a dump as `sqlite3 .dump` wrote it, opened as the hub opens one, and closed, so
+/// the file is whole.
 pub(super) fn made_from(path: &Path, dump: &str) {
     let conn = open_connection(path).unwrap();
     conn.execute_batch(dump).unwrap();

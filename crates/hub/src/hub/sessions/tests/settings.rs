@@ -149,7 +149,7 @@ async fn a_change_while_the_agent_runs_is_handed_to_it_and_saved_and_the_next_la
     assert_eq!(next.settings, named("haiku", true, Level::Low));
 }
 
-/// Also that a change of mode isn't logged, though no agent said it.
+/// A change of mode isn't logged, though no agent said it.
 #[tokio::test]
 async fn a_change_the_running_agent_refuses_is_refused_in_its_words_and_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();

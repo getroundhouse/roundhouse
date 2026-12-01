@@ -9,7 +9,7 @@ pub(super) fn proposal(store: &Store) -> Rev {
     store.get_proposal(&"p".into()).unwrap().rev
 }
 
-/// As a new hub is asked whatever the last didn't answer.
+/// Makes the proposal `p`, as a new hub does again when it's asked whatever the last didn't answer.
 pub(super) fn propose(store: &Store) -> Said {
     let (Made::New(proposal) | Made::Earlier(proposal)) =
         store.insert_proposal(&fixtures::proposal("p"), &"k".into()).unwrap();
@@ -20,7 +20,7 @@ pub(super) fn proposed(store: &Store) {
     propose(store);
 }
 
-/// As a client sends its answer again after a lost reply.
+/// Answers `p`, as a client does again when it sends its answer after a lost reply.
 pub(super) fn answer(store: &Store) -> Said {
     let answered = Response::Chose(Choice { chosen: vec![OptionPlace(1)], note: String::new(), at_ms: 5 });
     let (request, told) = (ClientRequestId::from("r"), |_: &Proposal, _: &Response| Prompt::new("I chose B"));
@@ -34,7 +34,7 @@ pub(super) fn answer(store: &Store) -> Said {
     }
 }
 
-/// As a new hub is asked whatever the last didn't answer.
+/// Revises `p`, as a new hub does again when it's asked whatever the last didn't answer.
 pub(super) fn revise(store: &Store) -> Said {
     let proposed = fixtures::proposal("p").current.proposed;
     let revision =
@@ -45,7 +45,7 @@ pub(super) fn revise(store: &Store) -> Said {
     }
 }
 
-/// As a new hub is asked whatever the last didn't answer.
+/// Withdraws `p`, as a new hub does again when it's asked whatever the last didn't answer.
 pub(super) fn withdraw(store: &Store) -> Said {
     let withdrawal = Withdrawal { why: "Decided".into(), call: None, at_ms: 7 };
     match store.withdraw_proposal(&"p".into(), &withdrawal).unwrap() {

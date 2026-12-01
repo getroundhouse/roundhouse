@@ -34,7 +34,7 @@ impl Saves {
         Ok(save)
     }
 
-    /// Not once the hub has begun to save it. One that isn't under way has ended already.
+    /// Cancels the save, unless the hub has begun to save it. One that isn't under way has ended already.
     pub(super) fn cancel(&self, id: &ToolServerSaveId) {
         if let Some(save) = self.by_id.lock().get(id) {
             save.0.send_if_modified(|stands| {
@@ -59,7 +59,7 @@ impl Save {
         let _ = stands.wait_for(|stands| *stands == Stands::Cancelled).await;
     }
 
-    /// From now on, a cancel is too late.
+    /// Marks the save as being kept, after which a cancel is too late. False if it was cancelled first.
     pub(super) fn keep(&self) -> bool {
         let mut kept = false;
         self.0.send_if_modified(|stands| {

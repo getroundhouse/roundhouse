@@ -5,7 +5,7 @@ use protocol::model::{AddressForm, Linking, RepoLink, RepoOrigin};
 use super::super::adding::named_for;
 use super::{holding, hub_reading, url};
 
-/// Also that a machine of its own clones it, and adding it again returns the first record.
+/// A machine of its own clones the repository, and adding it again returns the first record.
 #[tokio::test]
 async fn a_repository_picked_from_githubs_list_is_added_linked_by_its_id_with_no_checkout() {
     let dir = tempfile::tempdir().unwrap();

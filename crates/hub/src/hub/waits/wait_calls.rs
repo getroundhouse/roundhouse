@@ -52,7 +52,8 @@ impl Hub {
         self.live_session(&id).await?.call_off_wait(wait).await
     }
 
-    /// So none ending meanwhile starts an agent in a worktree that's about to go.
+    /// Calls off every wait of the workspace, so none ending meanwhile starts an agent in a worktree that's about to
+    /// go.
     pub(crate) async fn call_off_waits_of(&self, workspace_id: &WorkspaceId) -> Result<(), ApiError> {
         let (id, at_ms) = (workspace_id.clone(), now_ms());
         let called_off = self.blocking(move |store| store.call_off_workspace_waits(&id, at_ms)).await?;

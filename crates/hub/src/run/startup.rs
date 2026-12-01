@@ -250,8 +250,8 @@ async fn serve_clients_that_dial(hub: &Arc<Hub>) -> Option<tokio::task::JoinHand
     Some(tokio::spawn(crate::server::accept_dialed_clients(hub.clone(), arrived)))
 }
 
-/// Once every observation the hub changed is written to the cache file, so the next hub, which can take the lock at
-/// once, starts with them all.
+/// Lets go of the hub's lock once every observation the hub changed is written to the cache file, so the next hub,
+/// which can take the lock at once, starts with them all.
 pub(super) async fn let_go(hub: &Hub, lock: HubLock) {
     hub.observations_written().await;
     drop(lock);

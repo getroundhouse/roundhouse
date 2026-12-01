@@ -154,7 +154,7 @@ fn making_a_chat_is_when_the_person_last_did_something_in_its_workspace() {
     assert!(after.rev > before.rev, "a client only takes a newer copy");
 }
 
-/// So the next hub knows what a worker sends it again.
+/// What a worker last sent is kept so the next hub knows what the worker sends it again.
 #[test]
 fn what_was_last_recorded_from_a_worker_is_kept_with_the_event_and_left_by_others() {
     let dir = tempfile::tempdir().unwrap();

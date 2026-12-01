@@ -195,7 +195,7 @@ async fn a_registration_is_out_of_doubt_once_its_page_sends_the_person_back_or_i
     assert_eq!(times_asked(&stand_in), 1, "it was used again");
 }
 
-/// After a restart, so that only what's in the file says whether to register.
+/// Each case is checked after a restart, so that only what's in the file says whether to register.
 #[tokio::test]
 async fn one_its_authorization_server_says_it_doesnt_know_is_dropped_as_its_renewed_or_finished_with() {
     for (error, asked) in [("invalid_client", 2), ("invalid_grant", 1)] {

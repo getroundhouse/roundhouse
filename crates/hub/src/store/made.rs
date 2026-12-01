@@ -62,7 +62,7 @@ pub(super) fn made_by<T: MadeByRequest>(
     conn.query_row(&query, [id.as_str()], T::from_row).optional()
 }
 
-/// As stored, with its revision.
+/// Reads back the record just inserted with `id`, as stored, with its revision.
 pub(super) fn inserted<T: MadeByRequest>(conn: &Connection, id: &str) -> rusqlite::Result<Made<T>> {
     let query = format!("SELECT {} FROM {} WHERE id = ?", T::COLUMNS, T::TABLE);
     Ok(Made::New(conn.query_row(&query, [id], T::from_row)?))

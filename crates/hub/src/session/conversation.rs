@@ -14,8 +14,8 @@ pub(crate) enum Sending<'a> {
     /// Typed, it turns conversation mode off, so every prompt sent while it's on was said out loud. Said out loud, it
     /// has to come from the device that has the conversation.
     Sent { device: Option<&'a ClientDevice> },
-    /// From the queue, or written by the hub, which leaves the mode as it is. One said out loud that waited until the
-    /// mode was off goes as typed, since nobody's listening for a reply.
+    /// A prompt from the queue, or written by the hub, which leaves the mode as it is. One said out loud that waited
+    /// until the mode was off goes as typed, since nobody's listening for a reply.
     Queued,
 }
 
@@ -99,7 +99,7 @@ impl LiveSession {
         self.announce(&hub).await
     }
 
-    /// From whichever device asks.
+    /// Turns conversation mode off, whichever device asks.
     pub(crate) async fn end_conversation(&self) -> Result<Session, ApiError> {
         let hub = self.hub()?;
         {

@@ -50,7 +50,7 @@ fn an_account_used_later_by_another_chat_keeps_that() {
     assert_eq!(used_at(&store, "claude-ada@example.com"), Some(i64::MAX));
 }
 
-/// As when its next launch ran under another login, or the hub started its agent under one.
+/// A chat moves when its next launch runs under another login, or the hub starts its agent under one.
 #[test]
 fn a_chat_that_moves_to_another_account_leaves_what_it_was_sent_with_the_first() {
     let dir = tempfile::tempdir().unwrap();
@@ -65,7 +65,7 @@ fn a_chat_that_moves_to_another_account_leaves_what_it_was_sent_with_the_first()
     assert_eq!(used_at(&store, "claude-ada@example.com"), Some(sent.event.ts_ms));
 }
 
-/// As when another chat under the same account was sent something after this one, whose agent hadn't launched yet.
+/// Another chat uses the account later when it's sent something after this one, whose agent hasn't launched yet.
 #[test]
 fn a_launch_filed_after_another_chat_used_its_account_leaves_that_later_use() {
     let dir = tempfile::tempdir().unwrap();

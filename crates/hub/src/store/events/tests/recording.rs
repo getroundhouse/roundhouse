@@ -71,7 +71,7 @@ fn a_prompt_or_an_answer_from_the_person_is_when_they_were_last_active_and_nothi
     }
 }
 
-/// As the hub's settings may have it.
+/// The answer is one the hub's settings gave.
 #[test]
 fn a_request_and_the_hubs_answer_are_recorded_one_after_the_other_and_leave_the_record_as_it_was() {
     let dir = tempfile::tempdir().unwrap();

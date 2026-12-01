@@ -66,7 +66,7 @@ async fn reads_of_three_asks_while_one_is_held(timers: Timers) -> usize {
     queries(&github).len() / a_read - 1
 }
 
-/// Also that it's read again in turn, which it wasn't while known to be merged.
+/// The pull request is read again in turn, which it wasn't while known to be merged.
 #[tokio::test]
 async fn a_pull_request_the_cache_forgot_is_not_known_until_its_read_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -90,7 +90,7 @@ async fn a_pull_request_the_cache_forgot_is_not_known_until_its_read_again() {
     assert_eq!(due(&hub).await, ["w"], "so it's read again");
 }
 
-/// Also that the hub keeps that GitHub showed none, as whom and how its login is held.
+/// The hub keeps that GitHub showed none, as whom and how its login is held.
 #[tokio::test]
 async fn a_repository_github_doesnt_show_leaves_the_pull_request_unknown_until_it_does() {
     let dir = tempfile::tempdir().unwrap();
@@ -154,8 +154,8 @@ async fn an_archived_workspace_s_read_after_its_branches_moved_asks_and_records_
     assert_eq!(hub.store.get_workspace(&"w".into()).unwrap().pull_request_link, linked, "nothing recorded");
 }
 
-/// As on the first start after the branches left the database with no worker running. One found before stays known,
-/// and none is recorded for one not looked for yet.
+/// A workspace's branches aren't known on the first start after they left the database with no worker running. One
+/// found before stays known, and none is recorded for one not looked for yet.
 #[tokio::test]
 async fn with_its_branches_not_known_a_read_asks_and_records_nothing() {
     let dir = tempfile::tempdir().unwrap();

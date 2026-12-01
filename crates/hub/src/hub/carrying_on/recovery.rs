@@ -45,8 +45,8 @@ pub(super) enum Carried {
 type Untaken = Arc<Mutex<HashMap<SessionId, Vec<Seq>>>>;
 
 impl Hub {
-    /// Before the hub serves anything, so no session is live yet. Each workspace's worker is reached on its own, so a
-    /// slow one holds up only its own sessions.
+    /// Carries on with what an earlier hub left at work. It runs before the hub serves anything, so no session is live
+    /// yet. Each workspace's worker is reached on its own, so a slow one holds up only its own sessions.
     pub(crate) async fn carry_on(self: &Arc<Self>, left: LeftAtWork) {
         let LeftAtWork { mut sessions, workspaces, untaken } = left;
         let at_work_by_workspace = sessions.clone();

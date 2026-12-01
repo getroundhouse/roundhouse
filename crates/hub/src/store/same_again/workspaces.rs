@@ -21,7 +21,7 @@ pub(super) fn setup(store: &Store) -> Said {
     Said::record(&store.set_workspace_setup(&"w".into(), SetupStatus::Running).unwrap())
 }
 
-/// As archiving it records the branch its worktree was on.
+/// Sets the branch of `w`, as archiving it does to record the branch its worktree was on.
 pub(super) fn branch(store: &Store) -> Said {
     Said::Changed(store.set_workspace_branch(&"w".into(), &BranchName::from("alder/renamed")).unwrap())
 }
@@ -63,7 +63,7 @@ pub(super) fn made_child(store: &Store) {
     store.insert_child(&child, &"k1".into()).unwrap();
 }
 
-/// As its worker answers that it's made, which a worker asked again answers again.
+/// Marks the worktree `a` ready, as when its worker answers that it's made, which a worker asked again answers again.
 pub(super) fn ready(store: &Store) -> Said {
     Said::Changed(store.child_ready(&"a".into()).unwrap().is_some())
 }

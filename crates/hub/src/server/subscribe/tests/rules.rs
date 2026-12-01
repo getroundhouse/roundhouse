@@ -11,7 +11,7 @@ use crate::hub::tests::flushed;
 use crate::server::tests::Connection;
 use crate::session::Item;
 
-/// Also that one whose ID a stop in the same request lets go of is made.
+/// A start whose ID a stop in the same request lets go of is made.
 #[tokio::test]
 async fn a_start_sent_again_changes_nothing_and_one_under_a_taken_id_is_refused_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -50,7 +50,7 @@ async fn a_start_sent_again_changes_nothing_and_one_under_a_taken_id_is_refused_
     assert!(given.hub.followed(&Followed::Workspace("w".into())));
 }
 
-/// So is an issue or a pull request past the most one connection may follow.
+/// An issue or a pull request past the most one connection may follow is refused too.
 #[tokio::test]
 async fn what_the_hub_doesnt_know_or_have_is_refused_and_the_rest_are_made() {
     use protocol::client::github::MOST_REFERENCES_SHOWN;

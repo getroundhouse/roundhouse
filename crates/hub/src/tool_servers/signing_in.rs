@@ -72,7 +72,8 @@ impl SigningIn {
         &self.url
     }
 
-    /// As [`KeptSignIn::to_ask_for`] says. What's of another authorization server is nothing to this one.
+    /// The scopes asked of `issuer` before, as [`KeptSignIn::to_ask_for`] says. What's of another authorization server
+    /// is nothing to this one.
     pub(crate) fn asked_before(&self, issuer: &Issuer) -> ToolScopes {
         let before = self.before.as_ref().filter(|before| before.issuer == *issuer);
         before.map_or_default(|before| before.asks.clone())

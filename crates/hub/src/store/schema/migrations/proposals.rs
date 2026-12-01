@@ -44,8 +44,8 @@ pub(super) const PROPOSALS: &str = r"
     END;
 ";
 
-/// As JSON, each by the address it gives it with the chat's attachment that keeps it. NULL when it points to none, as
-/// every revision written before did.
+/// Each revision's images, as JSON, each by the address it gives it with the chat's attachment that keeps it. NULL
+/// when it points to none, as every revision written before did.
 pub(super) const REVISION_IMAGES: &str = r"
     ALTER TABLE proposal_revisions ADD COLUMN images TEXT;
 ";
@@ -58,7 +58,7 @@ pub(super) const REVISIONS: &str = r"
     CREATE UNIQUE INDEX proposal_revisions_by_ask ON proposal_revisions (proposal_id, ask_key) WHERE ask_key IS NOT NULL;
 ";
 
-/// As JSON: why, the call that withdrew it and when. NULL for one it hasn't.
+/// How each proposal was withdrawn, as JSON: why, the call that withdrew it and when. NULL for one that wasn't.
 pub(super) const WITHDRAWALS: &str = r"
     ALTER TABLE proposals ADD COLUMN withdrawn TEXT;
 ";

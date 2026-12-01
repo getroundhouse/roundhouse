@@ -1,7 +1,8 @@
 use super::Progress;
 use tracing::Instrument as _;
 
-/// So stopping the job this is in doesn't cut it off. A job stopped meanwhile runs its after-step once this has ended.
+/// Runs `work` on a task of its own, so stopping the job this is in doesn't cut it off. A job stopped meanwhile runs
+/// its after-step once this has ended.
 /// Nothing limits it, so it waits on nothing outside the hub. What it says with [`super::step`] isn't kept.
 pub(crate) async fn uncut<F>(work: F) -> F::Output
 where

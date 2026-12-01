@@ -126,7 +126,8 @@ fn a_file_renewed_waits_as_long_again_to_be_named() {
     assert_eq!(store.new_workspace_draft_file_ids().unwrap(), [AttachmentId::from("renewed")].into());
 }
 
-/// So the hub empties the dialog once a workspace is made from it, without losing what's typed in it since.
+/// Replacing only what was asked lets the hub empty the dialog once a workspace is made from it, without losing
+/// what's typed in it since.
 #[test]
 fn whats_in_the_dialog_is_replaced_only_if_it_says_what_was_asked() {
     let dir = tempfile::tempdir().unwrap();

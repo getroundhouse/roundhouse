@@ -12,8 +12,8 @@ use crate::hub::{GithubAppBot, GithubProfile, GithubUsername as Username};
 use crate::login_files::{Locked, LoginFile, Stored};
 use github::TokenOwner;
 
-/// So a change on GitHub reaches workers within a day, at a call a day for each account. One the hub doesn't know is
-/// asked at the next check. *Unconfirmed.*
+/// How often each account's profile is read, so a change on GitHub reaches workers within a day, at a call a day for
+/// each account. One the hub doesn't know is asked at the next check. *Unconfirmed.*
 pub(crate) const PROFILE_READ_EVERY: Duration = Duration::from_hours(24);
 
 /// With its record's user, to check an answer is the same user.
@@ -34,7 +34,7 @@ pub(crate) enum ReadFrom {
     Nobody,
 }
 
-/// As GitHub said them at `at_ms`. An app's installation's bot has no profile.
+/// An account's username and profile as GitHub said them at `at_ms`. An app's installation's bot has no profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Heard {
     pub(crate) account: GithubAccountId,
@@ -82,8 +82,9 @@ impl GithubLogins {
         Ok(due)
     }
 
-    /// While it works at `now_ms` by its record, and GitHub hasn't refused it since it was connected. `None` for one
-    /// whose file holds no token, one only a newer build reads, or one that can't be read.
+    /// The account's token to read its profile with, while the login works at `now_ms` by its record and GitHub hasn't
+    /// refused it since it was connected. `None` for one whose file holds no token, one only a newer build reads, or
+    /// one that can't be read.
     fn token_to_read_with(
         &self,
         files: &Locked<'_, GithubLogin>,

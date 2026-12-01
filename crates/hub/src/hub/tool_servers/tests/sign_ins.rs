@@ -170,7 +170,7 @@ async fn one_the_hub_lost_as_it_stopped_isnt_found_so_another_is_started() {
     assert_eq!(another.unwrap().auth, WORKS);
 }
 
-/// As its server is asked how to sign in to it, before there's a page.
+/// The sign-in is cancelled as its server is asked how to sign in to it, before there's a page.
 #[tokio::test]
 async fn one_cancelled_as_its_started_has_no_page() {
     let dir = tempfile::tempdir().unwrap();
@@ -188,7 +188,7 @@ async fn one_cancelled_as_its_started_has_no_page() {
     assert_eq!(starting.await.unwrap().unwrap_err().code, ErrorCode::Conflict);
 }
 
-/// As its code is exchanged for tokens, which come once it was cancelled.
+/// The sign-in is cancelled as its code is exchanged for tokens, which come once it was cancelled.
 #[tokio::test]
 async fn one_cancelled_as_its_finished_adds_nothing_and_one_cancelled_once_its_finished_stays() {
     let dir = tempfile::tempdir().unwrap();

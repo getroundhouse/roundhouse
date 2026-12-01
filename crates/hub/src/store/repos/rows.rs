@@ -70,7 +70,7 @@ impl Store {
             .map_err(StoreError::from)
     }
 
-    /// As [`Repo::by_name`] orders them.
+    /// The repositories, in the order [`Repo::by_name`] gives them.
     pub fn list_repos(&self) -> Result<Vec<Repo>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement =

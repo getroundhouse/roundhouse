@@ -45,7 +45,7 @@ async fn a_followed_workspace_s_worker_watches_its_worktree_until_nothing_follow
     assert_eq!(hub.changes_watches.kept(), 0, "it kept what it told a worker that watches nothing");
 }
 
-/// Also that it isn't asked again, however many follow the workspace, nor once one follows it again.
+/// The worker isn't asked again, however many follow the workspace, nor once one follows it again.
 #[tokio::test]
 async fn a_worker_from_before_the_watch_has_the_summary_read_once_instead() {
     let dir = tempfile::tempdir().unwrap();

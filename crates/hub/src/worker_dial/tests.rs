@@ -77,7 +77,7 @@ async fn a_worker_dialing_again_is_heard_while_the_connection_it_left_is_open() 
     assert!(heard);
 }
 
-/// So one handed to a provider that didn't use it is no use to anyone else.
+/// The older ticket admits nothing, so one handed to a provider that didn't use it is no use to anyone else.
 #[tokio::test]
 async fn a_newer_ticket_for_an_instance_leaves_the_one_before_admitting_none() {
     let dir = tempfile::tempdir().unwrap();

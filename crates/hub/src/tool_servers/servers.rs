@@ -107,8 +107,8 @@ impl ToolServers {
         })
     }
 
-    /// As [`Locked::tidy`](crate::login_files::Locked::tidy) says. A server whose secret is gone is removed, and each
-    /// sign-in's record then says what its file does.
+    /// Tidies the servers' files, as [`Locked::tidy`](crate::login_files::Locked::tidy) says. A server whose secret is
+    /// gone is removed, and each sign-in's record then says what its file does.
     pub(crate) fn tidy(&self) -> Result<(), ApiError> {
         self.changing(|files| {
             let named = self.store.tool_servers_with_secrets()?.into_iter().map(|(server, file)| (server.id, file));

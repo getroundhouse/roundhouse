@@ -324,7 +324,7 @@ async fn shutting_down_gives_up_on_a_hello_in_flight_and_starts_no_more_adapters
     assert_eq!(opens.load(Ordering::SeqCst), 1, "nothing started it again");
 }
 
-/// As from a newer adapter, after a rollback.
+/// The reply is one a newer adapter could send after a rollback.
 #[tokio::test(start_paused = true)]
 async fn a_reply_this_hub_cant_read_fails_its_request_rather_than_leaving_it_waiting() {
     let open = opening(Arc::default(), |_, stdio| async move {

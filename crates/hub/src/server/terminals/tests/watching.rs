@@ -137,7 +137,7 @@ impl Viewer {
     }
 }
 
-/// Also that a client that begins while another watches is sent the hub's copy, with nothing asked of the worker.
+/// A client that begins while another watches is sent the hub's copy, with nothing asked of the worker.
 #[tokio::test(start_paused = true)]
 async fn the_worker_is_told_as_the_first_client_watches_and_the_last_stops() {
     let dir = tempfile::tempdir().unwrap();

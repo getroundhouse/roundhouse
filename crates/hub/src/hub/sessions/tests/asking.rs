@@ -103,8 +103,8 @@ async fn stopping_a_chat_with_nothing_running_is_harmless() {
     assert_eq!(hub.session_get(chat.id.clone()).await.unwrap().status, SessionStatus::Idle);
 }
 
-/// As the app replaces an older hub: the prompt's reply is back, and its agent hasn't said anything yet. The agent is
-/// at work from when the hub records the prompt.
+/// The app asks the hub to stop if idle as it replaces an older hub: the prompt's reply is back, and its agent hasn't
+/// said anything yet. The agent is at work from when the hub records the prompt.
 #[tokio::test]
 async fn a_hub_refuses_to_stop_if_idle_straight_after_a_prompt_and_the_turn_goes_on() {
     let dir = tempfile::tempdir().unwrap();

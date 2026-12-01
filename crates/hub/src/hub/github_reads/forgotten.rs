@@ -12,7 +12,8 @@ use protocol::model::{PullRequestLink, PullRequestNumber, PullRequestSelection, 
 use super::super::{Followed, Hub};
 use crate::github_cache::Item;
 
-/// So one that couldn't be read, or that GitHub no longer has, is tried less often each time, however many show it.
+/// When each pull request the cache forgot was last tried, so one that couldn't be read, or that GitHub no longer has,
+/// is tried less often each time, however many show it.
 #[derive(Default)]
 pub(crate) struct Forgotten(Mutex<HashMap<Item, Tried>>);
 

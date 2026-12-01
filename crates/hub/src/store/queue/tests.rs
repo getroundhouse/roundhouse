@@ -232,7 +232,7 @@ fn a_queued_prompt_is_the_persons_as_its_queued_and_not_again_as_the_hub_sends_i
     assert_eq!((session(&store).user_active_at_ms, workspace()), (Some(1), Some(1)));
 }
 
-/// Also that queuing it again isn't.
+/// Queuing the same prompt again changes nothing.
 #[test]
 fn queuing_a_prompt_is_when_the_chats_account_was_last_used() {
     let dir = tempfile::tempdir().unwrap();

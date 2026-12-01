@@ -13,8 +13,9 @@ columns! {
     struct AddressColumns { id, url }
 }
 
-/// As JSON, which moves its revision. A repository whose address a worker read before is linked by it at once where it
-/// isn't on github.com, and one on github.com is left to the hub, which asks GitHub as it starts.
+/// Adds each repository's link, as JSON, which moves its revision. A repository whose address a worker read before is
+/// linked by it at once where it isn't on github.com, and one on github.com is left to the hub, which asks GitHub as
+/// it starts.
 pub(super) fn links(tx: &Transaction<'_>) -> Result<(), StoreError> {
     tx.execute_batch(
         "ALTER TABLE repos ADD COLUMN link TEXT;

@@ -14,7 +14,7 @@ fn stored(store: &Store, sql: &str) -> String {
     lock(&store.reader).query_row(sql, [], OneValue::read).unwrap()
 }
 
-/// Also that what isn't JSON, or holds what isn't a task, is left as it was.
+/// What isn't JSON, or holds what isn't a task, is left as it was.
 #[test]
 fn a_task_stored_with_no_kind_is_given_command_once_and_nothing_else_is_written() {
     let dir = tempfile::tempdir().unwrap();

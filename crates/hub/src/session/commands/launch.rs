@@ -21,7 +21,7 @@ use crate::worker_link::WorkerLink;
 struct Launch {
     cwd: String,
     env: Vec<(String, String)>,
-    /// As [`Hub::launching`] chose, or `None` to run it under its machine's own.
+    /// The login [`Hub::launching`] chose, or `None` to run it under its machine's own.
     login: Option<Handed>,
     /// If it's on github.com.
     repository: Option<GithubRepositoryName>,
@@ -60,7 +60,7 @@ impl LiveSession {
         Ok(link)
     }
 
-    /// So it says so until the chat is on an account.
+    /// Records that the chat needs an account, so it says so until the chat is on one.
     async fn needs_an_account(&self, hub: &Hub) -> Result<(), ApiError> {
         let _in_order = self.recording.lock().await;
         let id = self.id.clone();
@@ -70,7 +70,8 @@ impl LiveSession {
         Ok(())
     }
 
-    /// Once what's asked of the session before this is done.
+    /// Asks for the agent to be started, if the chat waits on nothing, once what's asked of the session before this is
+    /// done.
     pub(crate) fn wake_agent(&self) {
         if let Err(e) = self.commands.try_send(Command::WakeAgent) {
             warn!(
@@ -127,7 +128,8 @@ impl LiveSession {
         self.record_or_log(Origin::Hub, failed).await;
     }
 
-    /// Before the launch, so the new agent's first deltas aren't taken for a replaced agent's and dropped.
+    /// Starts the agent, making its run the session's before the launch, so the new agent's first deltas aren't taken
+    /// for a replaced agent's and dropped.
     async fn start_agent(&self, hub: &Hub, link: &WorkerLink, launch: Launch) -> Result<(), ApiError> {
         let Launch { cwd, env, login, repository } = launch;
         let (resume, start, kept, interaction) = {
@@ -232,8 +234,8 @@ impl LiveSession {
         current
     }
 
-    /// Before the launch is sent, so no agent runs under a login the hub gave it without the hub's record of whose it
-    /// is, since the token doesn't say.
+    /// Records the login a run is launched under before the launch is sent, so no agent runs under a login the hub gave
+    /// it without the hub's record of whose it is, since the token doesn't say.
     ///
     /// A session on no login yet given one is put on its kind's default, and the session's copy follows the row at
     /// once, so every later launch is under the same login. One given none is put on the ambient login only once its
@@ -264,7 +266,7 @@ impl LiveSession {
         Ok(())
     }
 
-    /// Unless its run claims what it can't be held to.
+    /// Launches the agent, and fails if its run claims what it can't be held to.
     async fn launch(&self, link: &WorkerLink, spec: AgentSpec) -> Result<AgentStarted, ApiError> {
         let started: AgentStarted = link.call(spec).await?;
         self.held_to(link, &started.capabilities).await?;

@@ -30,8 +30,8 @@ static MIGRATED: LazyLock<Vec<u8>> = LazyLock::new(|| {
     bytes
 });
 
-/// Unless a database is there already, as when a test opens its store again, or opens one an older build left. Only
-/// this user's, as the hub makes its own.
+/// Writes a migrated database at `path`, unless a database is there already, as when a test opens its store again, or
+/// opens one an older build left. Only this user's, as the hub makes its own.
 pub(crate) fn copy_to(path: &Path) {
     let migrated: &[u8] = &MIGRATED;
     match private_files::file_options().write(true).create_new(true).open(path) {
@@ -41,8 +41,9 @@ pub(crate) fn copy_to(path: &Path) {
     }
 }
 
-/// Unless one is there, in a data directory made as the hub makes it, so it finds nothing to migrate. For a test that
-/// starts a hub from outside and isn't about what the migrations make. Every hub given one has the same ID.
+/// Puts a migrated database in a data directory made as the hub makes it, unless one is there, so the hub finds
+/// nothing to migrate. For a test that starts a hub from outside and isn't about what the migrations make. Every hub
+/// given one has the same ID.
 #[cfg(any(test, feature = "testing"))]
 pub fn give_a_migrated_database(paths: &protocol::paths::Paths) {
     let dir = &paths.data_dir;

@@ -118,7 +118,8 @@ impl Hub {
         }
     }
 
-    /// Before the record says the read, so its copy holds what the read found.
+    /// Keeps which release the feed offers, or lets go of it if the feed couldn't be read. It's called before the
+    /// record says the read, so the record's copy holds what the read found.
     async fn release_offered(&self, read: &Result<Option<(String, HubArchive)>, String>) {
         match read {
             Ok(newer) => {

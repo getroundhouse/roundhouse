@@ -233,7 +233,7 @@ async fn an_agent_that_drops_the_prompt_it_was_to_take_is_taken_to_be_idle_after
     assert_eq!(states_from_the_hub(&hub), 1);
 }
 
-/// Also that what it says of a run the session no longer has reaches nobody.
+/// What the worker says of a run the session no longer has reaches nobody.
 #[tokio::test]
 async fn a_session_carried_on_with_takes_what_its_worker_kept_of_what_the_agent_is_writing() {
     let dir = tempfile::tempdir().unwrap();

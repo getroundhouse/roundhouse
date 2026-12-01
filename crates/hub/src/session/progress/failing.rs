@@ -10,7 +10,7 @@ use crate::store::{Places, Store, StoreError};
 /// first, so a small read is enough.
 pub(crate) const READ_AT_ONCE: (u32, u64) = (64, 256 * 1024);
 
-/// While nothing since has ended its row, as [`keeps`] says.
+/// The agent's own newest failed request, while nothing since has ended its row, as [`keeps`] says.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Failing {
     pub(super) failure: RequestFailure,
@@ -34,8 +34,9 @@ impl Failing {
         (self.failure == *failure).then_some(Again { previous: self.last, times: self.times.saturating_add(1) })
     }
 
-    /// So a session started again between two failures still says the second repeats the first. Only the agent's own
-    /// events are read, since none of a subagent's ends a row.
+    /// Reads back the agent's own newest failed request, if nothing since has ended its row, so a session started again
+    /// between two failures still says the second repeats the first. Only the agent's own events are read, since none
+    /// of a subagent's ends a row.
     pub(crate) fn recorded(store: &Store, id: &SessionId) -> Result<Option<Self>, StoreError> {
         let Some(newest) = store.newest_own_failure(id)? else { return Ok(None) };
         let EventBody::RequestFailed { failure, again, .. } = newest.body else { return Ok(None) };

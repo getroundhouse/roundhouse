@@ -42,7 +42,7 @@ fn a_session_whose_agent_has_gone_is_interrupted_as_it_is_with_the_hub_there() {
     assert_eq!(kinds, ["prompt_dropped", "approval_resolved", "agent_exited"]);
 }
 
-/// Also that one whose listed wait the hub doesn't have open is cut off.
+/// A chat whose listed wait the hub doesn't have open is cut off.
 #[test]
 fn a_chat_that_only_waited_is_left_waiting_and_one_at_work_is_interrupted() {
     let task = |id: &str, kind| AgentTask::new(id, kind);

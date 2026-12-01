@@ -48,15 +48,15 @@ pub(crate) fn migrate(conn: &mut Connection, backups_dir: &Path) -> Result<(), S
     migrate_through(conn, backups_dir, MIGRATIONS)
 }
 
-/// Until `target` have run, counting the floor's. There's none older than the floor's to make.
+/// Runs the migrations until `target` have run, counting the floor's. There's none older than the floor's to make.
 #[cfg(test)]
 pub(crate) fn migrate_to(conn: &mut Connection, backups_dir: &Path, target: usize) -> Result<(), StoreError> {
     let since = target.checked_sub(STARTS_AT.migrations).expect("a database at the floor or newer");
     migrate_through(conn, backups_dir, &MIGRATIONS[..since])
 }
 
-/// So a test can stop short of this build's, or add one that fails. A new database counts the floor's migrations as
-/// run.
+/// Makes a new database at the floor, then runs those of `since` it hasn't run, so a test can stop short of this
+/// build's migrations, or add one that fails. A new database counts the floor's migrations as run.
 pub(super) fn migrate_through(
     conn: &mut Connection,
     backups_dir: &Path,

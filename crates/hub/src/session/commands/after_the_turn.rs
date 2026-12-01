@@ -56,7 +56,7 @@ impl LiveState {
     }
 }
 
-/// As the session's live state is when the hub takes the refusal in.
+/// What becomes of a prompt the run refused, as the session's live state is when the hub takes the refusal in.
 enum Refused {
     /// Kept for the turn's end, since the turn runs.
     Kept,

@@ -3,9 +3,9 @@ use serde_json::Value;
 
 use crate::store::{ByColumn, Columns, OneValue, StoreError, columns};
 
-/// As JSON, kept off the client's record, so later operations never ask the provider's adapter again or flip a
-/// workspace between a checkout and a clone. Every workspace created before was made from its repository's checkout on
-/// the hub's machine.
+/// Where each workspace's repository came from and its worker's environment, as JSON, kept off the client's record,
+/// so later operations never ask the provider's adapter again or flip a workspace between a checkout and a clone.
+/// Every workspace created before was made from its repository's checkout on the hub's machine.
 pub(super) const PLACEMENT: &str = r#"
     ALTER TABLE workspaces ADD COLUMN repo_source TEXT;
     ALTER TABLE workspaces ADD COLUMN worker_environment TEXT;
@@ -56,7 +56,7 @@ pub(super) fn pull_request_links(tx: &Transaction<'_>) -> Result<(), StoreError>
 /// In the order this build writes it, so the first read after the update that finds the same doesn't count as a
 /// change. `None` for what isn't one.
 fn link_of(found: &str) -> Option<String> {
-    /// As this build wrote one, whatever later builds do.
+    /// A pull request's link as this build wrote one, whatever later builds do.
     #[derive(serde::Serialize)]
     struct Link<'a> {
         repository: &'a str,

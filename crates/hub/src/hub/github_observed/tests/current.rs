@@ -5,7 +5,8 @@ use super::workspaces::{current_summary, next, observing, state, summary};
 use crate::hub::Followed;
 use crate::hub::tests::pushed;
 
-/// Though its record changes meanwhile, as when its worker says its branches.
+/// A followed workspace stays as of its last read even when its record changes meanwhile, as when its worker says
+/// its branches.
 #[tokio::test]
 async fn a_workspace_followed_is_as_of_its_last_read_until_the_read_following_it_lands() {
     let dir = tempfile::tempdir().unwrap();

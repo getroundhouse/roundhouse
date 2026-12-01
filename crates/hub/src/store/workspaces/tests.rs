@@ -16,7 +16,7 @@ fn link() -> PullRequestLinked {
     PullRequestLinked { link: Some(link) }
 }
 
-/// So the hub announces what it found only when it's news, however often it reads.
+/// Finding it again changes nothing, so the hub announces what it found only when it's news, however often it reads.
 #[test]
 fn finding_the_same_pull_request_again_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -125,7 +125,8 @@ fn only_a_workspace_being_made_takes_a_new_name_and_only_one_nobody_else_has() {
     assert_eq!(store.get_workspace(&before.id).unwrap().name, "alder");
 }
 
-/// So it's known whose it is, when the worktree's on another branch by the time it's next looked at.
+/// The branch is recorded so it's known whose the pull request is, when the worktree's on another branch by the time
+/// it's next looked at.
 #[test]
 fn finding_the_same_pull_request_on_another_branch_records_that_branch() {
     let dir = tempfile::tempdir().unwrap();

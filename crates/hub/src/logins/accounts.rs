@@ -130,7 +130,7 @@ impl Logins {
         Ok(AccountChange { account: self.record(id)?, changed: false, defaults: None })
     }
 
-    /// As the hub starts, as [`Locked::tidy`](crate::login_files::Locked::tidy) says.
+    /// Tidies the logins' files as the hub starts, as [`Locked::tidy`](crate::login_files::Locked::tidy) says.
     pub(crate) fn tidy(&self) -> Result<(), ApiError> {
         let files = self.files.lock();
         files.tidy(self.store.login_files()?, |id| {

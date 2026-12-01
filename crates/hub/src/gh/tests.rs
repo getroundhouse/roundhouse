@@ -97,7 +97,7 @@ async fn a_renewed_token_is_asked_for_without_no_refresh() {
     assert_eq!(asked, "auth token --hostname github.com\n");
 }
 
-/// As a `gh` from 2.81 to before 2.103, which has no token it renews, says it.
+/// A `gh` from 2.81 to before 2.103, which has no token it renews, refuses `--no-refresh` as this one does.
 #[tokio::test]
 async fn a_gh_that_doesnt_know_no_refresh_is_asked_without_it() {
     let refuses = "case \"$*\" in *--no-refresh*) echo 'unknown flag: --no-refresh' >&2; exit 1;; esac";
@@ -110,7 +110,7 @@ async fn a_gh_that_doesnt_know_no_refresh_is_asked_without_it() {
     assert_eq!(asked, format!("{status} --no-refresh\n{status}\n{token} --no-refresh\n{token}\n"));
 }
 
-/// As `gh` says it: on stderr, with a zero exit code, since it was asked for JSON.
+/// `gh` says it's logged in to nothing as this one does: on stderr, with a zero exit code, since it was asked for JSON.
 #[tokio::test]
 async fn a_gh_logged_in_to_nothing_is_logged_out() {
     let logged_out = r#"echo 'You are not logged into any GitHub hosts. To log in, run: gh auth login' >&2

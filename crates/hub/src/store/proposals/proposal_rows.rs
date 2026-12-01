@@ -89,7 +89,7 @@ impl Store {
         made.map(|id| proposal_on(&conn, &id.into())).transpose()
     }
 
-    /// Unless its session's ask with `key` made one already, which it returns instead.
+    /// Records the proposal, or returns the one its session's ask with `key` made already.
     pub fn insert_proposal(&self, proposal: &Proposal, key: &AskKey) -> Result<Made<Proposal>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
@@ -220,8 +220,8 @@ impl Store {
         Ok(Revising::Wrote(Made::New(made)))
     }
 
-    /// Unless it's withdrawn already, or the person has chosen in its newest revision. Checked in the commit that
-    /// withdraws it, so an answer given meanwhile is never withdrawn under.
+    /// Withdraws the proposal, unless it's withdrawn already or the person has chosen in its newest revision.
+    /// Checked in the commit that withdraws it, so an answer given meanwhile is never withdrawn under.
     pub fn withdraw_proposal(&self, id: &ProposalId, withdrawal: &Withdrawal) -> Result<Withdrawing, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;

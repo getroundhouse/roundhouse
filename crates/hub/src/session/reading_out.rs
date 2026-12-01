@@ -12,7 +12,7 @@ use super::conversation::has_the_conversation;
 use super::{LiveItem, LiveSession, LiveState, publish};
 use crate::hub::Hub;
 
-/// So the hub can settle the reply once it closes.
+/// The connection a device reads a reply out on, so the hub can settle the reply once it closes.
 pub(crate) struct ReadingOn {
     pub(crate) connection: u64,
     pub(crate) closed: watch::Receiver<bool>,
@@ -20,10 +20,10 @@ pub(crate) struct ReadingOn {
 
 #[derive(Debug, Default)]
 pub(super) struct ReadingOut {
-    /// Until the device says how the reply ended, or the hub settles it. Each subscriber's tail has the place, as
-    /// [`protocol::tail::Tail::speaking`] says.
+    /// The reply being read out and the place reached, until the device says how it ended, or the hub settles it. Each
+    /// subscriber's tail has the place, as [`protocol::tail::Tail::speaking`] says.
     speaking: Option<Speaking>,
-    /// So there's one task for each connection, however many replies it reads.
+    /// The connection a task waits on to close, so there's one task for each connection, however many replies it reads.
     watching: Option<u64>,
 }
 
@@ -47,7 +47,8 @@ fn stop_speaking(state: &mut LiveState, which: impl FnOnce(&Speaking) -> bool) -
 }
 
 impl LiveSession {
-    /// As [`protocol::client::conversation::SessionSpeaking`] says.
+    /// Keeps the place a device has reached reading a reply out, as [`protocol::client::conversation::SessionSpeaking`]
+    /// says.
     pub(crate) async fn speaking(
         self: &Arc<Self>,
         device: Option<&ClientDevice>,
@@ -109,7 +110,7 @@ impl LiveSession {
         self.keep(&hub, message, ending, SettledBy::Device).await
     }
 
-    /// As stopped where it had got to.
+    /// Settles the reply a closed connection was reading out as stopped where it had got to.
     async fn connection_closed(&self, connection: u64) {
         let Ok(hub) = self.hub() else { return };
         let _settling = self.settling.lock().await;
@@ -131,8 +132,9 @@ impl LiveSession {
         }
     }
 
-    /// Since it won't now: the conversation has ended or moved. The one being read is stopped where it had got to, and
-    /// every other the agent wrote in the mode with something to read out wasn't read out.
+    /// Settles every reply still to be read out, since it won't be now: the conversation has ended or moved. The one
+    /// being read is stopped where it had got to, and every other the agent wrote in the mode with something to read
+    /// out wasn't read out.
     pub(super) async fn settle_hearing(&self, hub: &Hub) {
         let _settling = self.settling.lock().await;
         if let Err(e) = self.settle_each(hub).await {

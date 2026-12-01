@@ -137,8 +137,9 @@ fn a_check_a_day_on_has_github_asked_again_and_whats_changed_there_reaches_worke
     );
 }
 
-/// As on the first start after the hub stopped keeping them in its database. Once the username is known, and the
-/// profile isn't, she commits as the address GitHub gives her, never as nobody.
+/// The account's username and profile aren't known on the first start after the hub stopped keeping them in its
+/// database. Once the username is known, and the profile isn't, she commits as the address GitHub gives her, never as
+/// nobody.
 #[test]
 fn an_account_whose_user_isnt_known_is_asked_at_once_and_blocks_until_then_and_its_profile_falls_back_meanwhile() {
     let dir = tempfile::tempdir().unwrap();

@@ -25,7 +25,7 @@ pub(crate) struct Recorded {
     /// The one it was on, or, for one on none yet, the hub's for the launch's account.
     pub(crate) on: SessionLogin,
     pub(crate) session_changed: bool,
-    /// As [`forgets_cache`] says.
+    /// Whether the session's cache is to be forgotten, as [`forgets_cache`] says.
     pub(crate) forgot_cache: bool,
     /// When the session's came to name it and that brought when it was last used up to the session's.
     pub(crate) account_changed: Option<Account>,
@@ -73,8 +73,8 @@ impl Store {
         })
     }
 
-    /// Since Automatic found no account with usage to spare. Only while it's on none, and only where it changes, since
-    /// the revision moves on whatever sets it.
+    /// Marks the session as needing an account, since Automatic found none with usage to spare, and says whether that
+    /// changed it. Only while it's on none, and only where it changes, since the revision moves on whatever sets it.
     pub(crate) fn needs_an_account(&self, session: &SessionId) -> Result<bool, StoreError> {
         self.lasting(|tx| {
             if session_login_of(tx, session)? != Some(SessionLogin::NoneYet) {
@@ -109,7 +109,8 @@ impl Store {
         Ok(RunLogin { account, session_changed })
     }
 
-    /// Once a worker has said `run` is the session's agent, since only the one going is asked which account it's under.
+    /// Forgets the logins of the session's runs other than `run`, once a worker has said `run` is the session's agent,
+    /// since only the one going is asked which account it's under.
     pub(crate) fn forget_other_run_logins(&self, session: &SessionId, run: RunId) -> Result<(), StoreError> {
         lock(&self.writer).execute(
             "DELETE FROM runs_under_logins WHERE session_id = ? AND run != ?",

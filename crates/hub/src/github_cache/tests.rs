@@ -98,7 +98,7 @@ fn version_of(path: &Path) -> i64 {
     conn.pragma_query_value(None, "user_version", OneValue::read).unwrap()
 }
 
-/// Also that why a read failed isn't kept, since it says nothing of what's on GitHub.
+/// A read that failed isn't kept, since why it failed says nothing of what's on GitHub.
 #[test]
 fn what_was_read_is_kept_across_a_restart() {
     let dir = tempfile::tempdir().unwrap();
@@ -190,8 +190,8 @@ fn a_read_that_lands_late_leaves_what_a_newer_one_kept() {
     assert_eq!(cache.fresh_pull_request(&item(7), Duration::MAX, Duration::MAX), Some(given(&merged)));
 }
 
-/// As a chip's read can be, so the commit before a push isn't taken for its head: the pull request is known without
-/// them, and isn't fresh.
+/// A summary kept on its own, as a chip's read can be, leaves out checks of another head, so the commit before a push
+/// isn't taken for its head: the pull request is known without them, and isn't fresh.
 #[test]
 fn checks_of_another_head_than_the_summarys_are_left_out() {
     let dir = tempfile::tempdir().unwrap();

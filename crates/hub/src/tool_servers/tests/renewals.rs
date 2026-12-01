@@ -127,8 +127,8 @@ fn one_refused_for_good_has_its_tokens_forgotten_and_its_record_say_it_needs_sig
     assert_eq!(asked.to_string(), "read", "what it was asked to allow is kept");
 }
 
-/// As on a full disk. The file goes first, so the record never says what it doesn't, and workers have the token that's
-/// still there.
+/// The file can't be written, as on a full disk. The file goes first, so the record never says what it doesn't, and
+/// workers have the token that's still there.
 #[test]
 fn one_whose_file_cant_be_written_leaves_the_file_the_record_and_what_workers_have_as_they_were() {
     let dir = tempfile::tempdir().unwrap();

@@ -192,7 +192,8 @@ struct Ending {
     state: Option<ScreenState>,
 }
 
-/// From its rows and those of `base` it didn't send. `None` if it lacks one.
+/// The screen made of the rows gathered and those of `base` they didn't send, or `None` if a row or the state is in
+/// neither.
 fn screen(mut gathering: Gathering, base: Option<&Shown>, ending: Ending) -> Option<Shown> {
     let rows = (gathering.top.get()..gathering.top.get() + u64::from(gathering.size.rows))
         .map(RowNumber::new)

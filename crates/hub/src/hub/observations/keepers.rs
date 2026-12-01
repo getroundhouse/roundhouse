@@ -23,10 +23,11 @@ impl Keeper {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Unkept {
-    /// As of when it stopped, since what kept it would have said of any change until then, as a worker watching a
-    /// worktree would.
+    /// It stays, as of when the last keeper stopped, since what kept it would have said of any change until then, as a
+    /// worker watching a worktree would.
     AsOfThen,
-    /// As of its last read, since nothing said of a change since, as what the hub reads again only now and then.
+    /// It stays, as of its last read, since nothing said of a change since, as for what the hub reads again only now
+    /// and then.
     AsOfItsLastRead,
     /// Gone, since it was only ever true of what kept it, as which build a worker is, or which tool servers a run has.
     Gone,
@@ -44,8 +45,8 @@ impl Unkept {
 
 #[derive(Clone, Copy)]
 pub(super) enum Unkeeping {
-    /// As of the time it holds, in ms by the hub's clock, or of its last read where that's later, as one that landed
-    /// since can be.
+    /// It's as of the time this holds, in ms by the hub's clock, or of its last read where that's later, as one that
+    /// landed since can be.
     AsOf(i64),
     AsOfItsLastRead,
     Gone,

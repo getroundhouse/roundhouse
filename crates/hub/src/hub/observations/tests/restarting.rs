@@ -11,7 +11,7 @@ use crate::hub::tests::{hub_in, hub_in_again};
 use crate::store::columns::OneValue;
 use crate::store::tests::another_workspace;
 
-/// Also that nothing loaded is current, since nothing keeps it up to date yet.
+/// Nothing loaded is current, since nothing keeps it up to date yet.
 #[tokio::test]
 async fn an_observation_is_kept_across_a_restart_as_of_its_last_read_under_a_newer_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -52,7 +52,7 @@ async fn a_read_that_finds_the_same_writes_only_when_it_was_read() {
     assert_eq!(kept, Observation::WorkspaceChanges { workspace_id: "w".into(), changes: read_then, rev: kept.rev() });
 }
 
-/// Also that a table of versions of another form empties the observations and keeps GitHub's.
+/// A table of versions of another form empties the observations and keeps GitHub's.
 #[tokio::test]
 async fn a_kind_of_another_form_is_emptied_and_the_others_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -100,7 +100,7 @@ fn read_a_pull_request(hub: &Hub) -> Item {
     item
 }
 
-/// Also that one whose name something else has is emptied, and one of a kind this build doesn't know is left.
+/// A table whose name something else has is emptied, and one of a kind this build doesn't know is left.
 #[test]
 fn each_kind_s_table_is_emptied_only_when_its_own_version_changes_or_it_can_t_be_made() {
     let dir = tempfile::tempdir().unwrap();

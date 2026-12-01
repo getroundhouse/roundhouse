@@ -99,7 +99,7 @@ async fn a_username_is_forgotten_with_its_account() {
     assert!(!again.observations.keeps::<crate::hub::GithubProfile>(&account.id), "nor its profile");
 }
 
-/// As where the database gives no revision, at a new username, and at a new profile with the same username.
+/// Covers where the database gives no revision, a new username, and a new profile with the same username.
 #[tokio::test]
 async fn who_an_account_is_that_the_hub_couldnt_keep_fails() {
     let github = github_of_ada().await;

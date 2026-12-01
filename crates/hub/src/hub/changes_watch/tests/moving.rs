@@ -6,7 +6,7 @@ use super::stand_in::{Watch, frame, next_lines, summary, until_watches, w, watch
 use crate::hub::Followed;
 use crate::hub::tests::hub_with_worktree;
 
-/// Also that its worker is told to stop watching before anything of its worktree is read or removed.
+/// The workspace's worker is told to stop watching before anything of its worktree is read or removed.
 #[tokio::test]
 async fn a_workspace_whose_archive_is_refused_is_watched_again() {
     let dir = tempfile::tempdir().unwrap();

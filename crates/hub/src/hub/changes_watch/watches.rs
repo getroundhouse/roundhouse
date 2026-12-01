@@ -30,7 +30,7 @@ pub(super) struct Told {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Answer {
     Watching,
-    /// As a worker from before the request does, so it's asked no more.
+    /// The worker doesn't know the request, as one from before it doesn't, so it's asked no more.
     Refused,
     /// Not in time. It may be watching all the same, so it's asked again while the workspace is followed, and told to
     /// stop once it isn't.

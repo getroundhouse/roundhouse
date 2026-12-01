@@ -184,7 +184,7 @@ fn a_server_is_moved_with_its_own_key_or_where_it_has_none_and_the_key_before_is
     assert_eq!(holding(dir.path(), "made-up"), Vec::<String>::new());
 }
 
-/// As two clients do that each saw the server as it was.
+/// The edits are sent as two clients that each saw the server as it was would send them.
 #[test]
 fn edits_of_different_things_undo_nothing_and_a_key_for_where_it_was_isnt_sent_to_where_its_moved() {
     let dir = tempfile::tempdir().unwrap();
@@ -258,7 +258,7 @@ fn how_a_server_knows_the_person_changes_and_whats_no_use_any_more_is_forgotten(
     assert_eq!(servers.check_sign_ins(later_ms(GIVEN_AT_MS, LASTS)).unwrap().due.len(), 0, "nothing's left to renew");
 }
 
-/// And its file isn't there as nothing, which tidying would remove the server for.
+/// Its file isn't left holding nothing either, which tidying would remove the server for.
 #[test]
 fn a_hub_that_stops_before_an_edit_is_written_has_the_server_as_it_was() {
     let moving = ToolServerEdit { url: Some(ELSEWHERE.into()), ..keyed("k", "X-Key", Some("another"), ELSEWHERE) };

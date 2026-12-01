@@ -4,7 +4,8 @@ use logging::testing::Logs;
 use protocol::capability::Report;
 use protocol::model::RunId;
 
-/// As when it's taken what its agent said, and as it's asked by a request.
+/// Even for a session started in a request, what its tasks log names the session and its workspace, and nothing of
+/// that request.
 #[tokio::test]
 async fn what_a_sessions_tasks_log_says_whose_they_are() {
     let logs = Logs::capture();

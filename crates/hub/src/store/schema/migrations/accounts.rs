@@ -1,4 +1,5 @@
-/// From 1 to 100 percent, or `NULL` for none. Only an account whose login a person added has one.
+/// Each account's reserve, from 1 to 100 percent, or `NULL` for none. Only an account whose login a person added has
+/// one.
 pub(super) const RESERVES: &str = r"
     ALTER TABLE accounts ADD COLUMN reserve_percent INTEGER;
 ";

@@ -81,9 +81,9 @@ pub(crate) async fn run_delivery(session: Arc<LiveSession>, mut outgoing: mpsc::
 }
 
 impl LiveSession {
-    /// Unless the worker can't be reached and is one that doesn't say what it holds of its agents' lines: a hub that
-    /// restarted before it was back couldn't tell what it was handed, so the prompt is recorded as dropped. A worker
-    /// the hub hasn't heard from is waited for.
+    /// Hands the prompts through `seq` over to the agent, unless the worker can't be reached and is one that doesn't
+    /// say what it holds of its agents' lines: a hub that restarted before it was back couldn't tell what it was
+    /// handed, so the prompt is recorded as dropped. A worker the hub hasn't heard from is waited for.
     pub(in super::super) async fn hand_over_line(&self, seq: Seq) {
         let unsayable =
             self.hub().is_ok_and(|hub| hub.disconnected.says_what_it_holds(&self.workspace_id) == Some(false));
@@ -116,8 +116,9 @@ impl LiveSession {
         let _ = delivered.await;
     }
 
-    /// Once setup has ended and the worker is connected, so a prompt a restart left in the line goes before one
-    /// recorded since. What never reaches an agent goes in the log, since no agent will say so.
+    /// Hands the recorded prompts through `through` over to the agent once setup has ended and the worker is connected,
+    /// so a prompt a restart left in the line goes before one recorded since. What never reaches an agent goes in the
+    /// log, since no agent will say so.
     async fn deliver_recorded(&self, through: Seq) {
         let Ok(hub) = self.hub() else { return };
         hub.wait_for_setup(&self.workspace_id).await;
@@ -165,8 +166,8 @@ impl LiveSession {
         }
     }
 
-    /// As a stop does: each is recorded as dropped, so it's never sent. One being handed over now is waited for, and is
-    /// the agent's to drop.
+    /// Records each prompt not yet handed over as dropped, as a stop does, so it's never sent. One being handed over
+    /// now is waited for, and is the agent's to drop.
     pub(in super::super) async fn take_back_what_wasnt_handed_over(&self) {
         let _handing = self.handing.lock().await;
         let waiting: Vec<Seq> = {
@@ -226,7 +227,7 @@ impl LiveSession {
         }
     }
 
-    /// Unless the agent has gone.
+    /// Gives the agent an answer kept while its worker couldn't be reached, unless the agent has gone.
     async fn deliver_answer(&self, approval: ApprovalId, decision: Decision, run: RunId) {
         self.wait_for_the_worker().await;
         self.carry_out_pending_stop().await;

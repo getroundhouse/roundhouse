@@ -125,7 +125,7 @@ async fn a_worker_that_doesnt_serve_its_tools_fails_each_launch_and_is_asked_aga
     }
 }
 
-/// Also that the prompt never reaches an agent, and the next prompt asks the worker again.
+/// The prompt never reaches an agent, and the next prompt asks the worker again.
 #[tokio::test]
 async fn a_chat_whose_worker_doesnt_serve_its_tools_says_why_its_agent_didnt_start() {
     let dir = tempfile::tempdir().unwrap();

@@ -4,7 +4,8 @@ use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row};
 
 columns! {
-    /// From `proposals` as `p`, which a read takes with its newest revision's [`RevisionColumns`] after them.
+    /// The columns of `proposals`, as `p`, which a read takes with its newest revision's [`RevisionColumns`] after
+    /// them.
     struct ProposalColumns {
         id = "p.id", workspace_id = "p.workspace_id", session_id = "p.session_id", created_at_ms = "p.created_at_ms",
         rev = "p.rev", withdrawn = "p.withdrawn",
@@ -12,7 +13,7 @@ columns! {
 }
 
 columns! {
-    /// From `proposal_revisions` as `r`.
+    /// The columns of `proposal_revisions`, as `r`.
     pub(super) struct RevisionColumns {
         number = "r.number", call = "r.call", proposed = "r.proposed", made_at_ms = "r.made_at_ms",
         response = "r.response", images = "r.images", changed = "r.changed",

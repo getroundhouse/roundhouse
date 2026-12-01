@@ -52,8 +52,9 @@ impl Hub {
         self.disconnected.clear(&workspace_id);
     }
 
-    /// Before anything else sees the connection ended. `None` if the link has been replaced. One that was disconnected
-    /// already, as its worker was being taken up, is told that it dropped again, so waiting for it doesn't end.
+    /// Marks the workspace disconnected before anything else sees the connection ended, and returns whether it newly
+    /// is, or `None` if the link has been replaced or the hub is shutting down. One that was disconnected already, as
+    /// its worker was being taken up, is told that it dropped again, so waiting for it doesn't end.
     pub(crate) fn begin_disconnect(
         &self,
         workspace_id: &WorkspaceId,
@@ -184,8 +185,8 @@ impl Hub {
         live.interrupted_with_no_agent(waiting, reason).await;
     }
 
-    /// As the hub stops for good, since nothing carries on with them. The hub has no connection to them, so their
-    /// providers end them.
+    /// Ends the workers still disconnected as the hub stops for good, since nothing carries on with them. The hub has
+    /// no connection to them, so their providers end them.
     pub(in super::super) async fn end_disconnected_workers(&self) {
         let waiting = self.disconnected.ids();
         for workspace_id in waiting {

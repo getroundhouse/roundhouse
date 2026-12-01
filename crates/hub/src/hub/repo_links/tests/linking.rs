@@ -49,7 +49,7 @@ fn a_link_found_by_an_ssh_address_clones_over_ssh_only_on_a_machine_left_to_its_
     assert_eq!(cloned(AddressForm::Unknown, true), said.https);
 }
 
-/// Also that a link found once the reason has gone is kept, and the reason forgotten.
+/// A link found once the reason has gone is kept, and the reason forgotten.
 #[tokio::test]
 async fn a_project_on_github_that_no_account_can_see_says_it_isnt_linked_and_why() {
     let dir = tempfile::tempdir().unwrap();

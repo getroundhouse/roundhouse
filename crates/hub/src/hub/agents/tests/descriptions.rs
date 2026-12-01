@@ -55,7 +55,7 @@ async fn a_kind_of_agent_the_hub_has_no_description_of_is_refused() {
     assert_eq!(claudes.session_list(W.into()).await.unwrap().len(), 1, "no chat of a kind from a newer client");
 }
 
-/// Also one this hub doesn't know, as from a newer client.
+/// One this hub doesn't know, as from a newer client, is refused too.
 #[tokio::test]
 async fn an_effort_or_a_mode_the_agent_isnt_offered_is_refused_for_a_new_chat_and_for_a_change() {
     let dir = tempfile::tempdir().unwrap();

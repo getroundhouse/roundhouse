@@ -14,8 +14,8 @@ pub enum AddedBy {
 }
 
 impl Store {
-    /// Unless the session has one with its ID already. Returns the one recorded, so adding the same ID again returns
-    /// the first.
+    /// Adds the attachment to the session, unless it has one with its ID already. Returns the one recorded, so adding
+    /// the same ID again returns the first.
     pub fn add_attachment(
         &self,
         session_id: &SessionId,

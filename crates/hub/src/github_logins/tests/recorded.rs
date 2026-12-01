@@ -49,8 +49,8 @@ fn the_settings_say_what_workers_are_sent_and_move_as_it_changes_but_not_as_a_re
     assert_eq!(store.hub_settings().unwrap(), no_default, "what's told is what the store has");
 }
 
-/// So a client draws the hub's word rather than working it out. The settings the first account makes the default are
-/// told of once what's sent for it is recorded, never as they were just before.
+/// The settings carry the hub's word for why, so a client draws it rather than working it out. The settings the first
+/// account makes the default are told of once what's sent for it is recorded, never as they were just before.
 #[test]
 fn the_settings_say_why_a_default_blocks_as_workers_are_told() {
     let dir = tempfile::tempdir().unwrap();

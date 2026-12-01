@@ -41,7 +41,8 @@ async fn a_chat_whose_prompt_its_running_agent_never_had_isnt_left_at_work() {
     assert!(log.iter().any(|event| matches!(event.body, EventBody::PromptDropped { .. })), "{log:?}");
 }
 
-/// As when what it wrote last is still on its way. Its worker says it isn't running, and the hub starts another.
+/// The hub hasn't heard the agent go, as when what it wrote last is still on its way. Its worker says it isn't running,
+/// and the hub starts another.
 #[tokio::test]
 async fn a_prompt_an_agent_that_has_gone_wasnt_given_goes_to_the_next_one() {
     let dir = tempfile::tempdir().unwrap();

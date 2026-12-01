@@ -7,7 +7,7 @@ use super::keys::{Facet, Item, Subject};
 pub(crate) struct Told {
     /// Whether or not what it found changed.
     pub(crate) kept: Vec<Item>,
-    /// Since nothing had asked for them in [`KEPT_FOR`](super::kept::KEPT_FOR).
+    /// Forgotten since nothing had asked for them in [`KEPT_FOR`](super::kept::KEPT_FOR).
     pub(crate) forgotten: Vec<Item>,
 }
 
@@ -19,7 +19,8 @@ impl GithubCache {
         self.told.subscribe()
     }
 
-    /// Once both are, so what's told finds them. Nobody may be listening.
+    /// Tells subscribers which items were kept and forgotten, once both are recorded, so a subscriber that reads them
+    /// finds them as told. Nobody may be listening.
     pub(super) fn tell(&self, kept: Vec<Item>, forgotten: &[(Subject, Facet)]) {
         let forgotten: Vec<Item> = (forgotten.iter())
             .filter_map(|(subject, facet)| match (subject, facet) {

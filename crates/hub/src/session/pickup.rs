@@ -27,8 +27,9 @@ impl LiveSession {
         });
     }
 
-    /// Unless the session has stopped waiting. A prompt the agent has yet to take holds it off, but only for as long
-    /// again, since the agent may drop the prompt instead.
+    /// Records the agent as idle once it hasn't picked up again in time, unless the session has stopped waiting. A
+    /// prompt the agent has yet to take holds it off, but only for as long again, since the agent may drop the prompt
+    /// instead.
     pub(super) async fn no_pickup(&self, wait: u64) {
         let idle = EventBody::AgentState { state: AgentRunState::Idle };
         let mut held_off = false;

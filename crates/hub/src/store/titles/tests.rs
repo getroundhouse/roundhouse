@@ -182,7 +182,7 @@ fn titles_stored_before_they_were_tidied_are_tidied_once() {
     assert!(store.retitle_workspace(&"w".into(), &title("Fix login redirect"), over).unwrap().changed);
 }
 
-/// So one a database changed by hand holds untidy reads as it is, for a client to tidy as it reads it off the wire.
+/// An untidy title in a database changed by hand reads as it is, for a client to tidy as it reads it off the wire.
 #[test]
 fn a_title_reads_as_its_stored() {
     let dir = tempfile::tempdir().unwrap();

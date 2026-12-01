@@ -57,13 +57,13 @@ pub(super) struct GhKept {
 }
 
 impl GithubLogins {
-    /// So its checks read `gh`.
+    /// Whether an account holds `gh`'s login, so its checks read `gh`.
     pub(crate) fn holds_gh(&self) -> Result<bool, ApiError> {
         Ok(!self.store.held_github_logins_of(GithubLoginKind::Gh)?.is_empty())
     }
 
-    /// Unless it hasn't been read within [`GH_TOKEN_KEPT_FOR`] of `now_ms`, or is another user's now, or `gh` has none
-    /// that works.
+    /// The token `gh` was last read to hold for `user`, unless it hasn't been read within [`GH_TOKEN_KEPT_FOR`] of
+    /// `now_ms`, or is another user's now, or `gh` has none that works.
     pub(super) fn gh_token(&self, user: GithubUserId, now_ms: i64) -> Result<GithubToken, Unusable> {
         let Some(kept) = self.gh.lock().clone() else { return Err(Unusable::GhUnread(None)) };
         match kept.said {
@@ -75,7 +75,8 @@ impl GithubLogins {
         }
     }
 
-    /// So a read that gives the same token needn't ask GitHub whose it is again, since a token is only ever one user's.
+    /// The user and token `gh` was last read to hold, so a read that gives the same token needn't ask GitHub whose it
+    /// is again, since a token is only ever one user's.
     pub(crate) fn gh_known(&self, now_ms: i64) -> Option<(GithubUser, GithubToken)> {
         let kept = self.gh.lock().clone()?;
         match kept.said {
@@ -84,9 +85,9 @@ impl GithubLogins {
         }
     }
 
-    /// Then works out what workers are sent again, so `gh` logging out, or a token it renewed, reaches every worker. A
-    /// read that failed leaves a token that still works until it's [`GH_TOKEN_KEPT_FOR`] old, so one slow `gh` doesn't
-    /// block agents.
+    /// Keeps what reading `gh` said, then works out what workers are sent again, so `gh` logging out, or a token it
+    /// renewed, reaches every worker. A read that failed leaves a token that still works until it's
+    /// [`GH_TOKEN_KEPT_FOR`] old, so one slow `gh` doesn't block agents.
     pub(crate) fn gh_read(&self, said: GhSaid, read_at_ms: i64) -> Result<(), ApiError> {
         self.changing(read_at_ms, |_| {
             let mut kept = self.gh.lock();

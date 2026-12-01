@@ -70,8 +70,8 @@ fn columns(dir: &Path) -> Vec<String> {
     statement.query_map([], OneValue::read).unwrap().map(Result::unwrap).collect()
 }
 
-/// Also that a hub that starts again compares the next request with it, so a prompt whose request wrote the
-/// conversation again found the cache expired.
+/// A hub that starts again compares the next request with it too, so a prompt whose request wrote the conversation
+/// again found the cache expired.
 #[tokio::test]
 async fn what_the_cache_holds_is_told_as_of_its_request_and_kept_across_a_restart_for_the_next_to_compare_with() {
     let dir = tempfile::tempdir().unwrap();

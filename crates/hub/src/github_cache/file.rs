@@ -58,7 +58,7 @@ impl GithubFile {
         Self(file)
     }
 
-    /// After it forgets the rest. A row it can't read is left out.
+    /// Returns the rows read at or after `since_ms`, once it has deleted the rest. A row it can't read is left out.
     pub(super) fn load(&self, since_ms: i64) -> rusqlite::Result<Vec<Row>> {
         let rows = self.0.with(&PART, |conn| {
             conn.execute("DELETE FROM facets WHERE read_at_ms < ?", [since_ms])?;

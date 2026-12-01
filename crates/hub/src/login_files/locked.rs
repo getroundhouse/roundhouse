@@ -27,7 +27,8 @@ impl<S: LoginSecret> LoginFiles<S> {
         Self { dir: data_dir.join(S::DIR), one_at_a_time: Mutex::new(()), secret: PhantomData }
     }
 
-    /// Until what this returns is dropped, so no connect, disconnect or tidying finds another half done.
+    /// Locks the files until what this returns is dropped, so no connect, disconnect or tidying finds another half
+    /// done.
     pub(crate) fn lock(&self) -> Locked<'_, S> {
         Locked { files: self, _one_at_a_time: self.one_at_a_time.lock() }
     }

@@ -81,7 +81,8 @@ impl Store {
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }
 
-    /// As it was if it held that text already. The comment being written goes with it, as adding one does.
+    /// Sets the comment's text and returns it, which is as it was if it held that text already. The comment being
+    /// written goes with it, as adding one does.
     pub fn edit_comment(&self, id: &CommentId, text: &str) -> Result<Commented<DiffComment>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;

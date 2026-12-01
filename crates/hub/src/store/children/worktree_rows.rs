@@ -37,7 +37,7 @@ fn child_from_row(row: &Row<'_>) -> rusqlite::Result<ChildWorktree> {
     })
 }
 
-/// As `conn` reads it, so inside a change its revision is that change's.
+/// The worktree's record as `conn` reads it, so inside a change its revision is that change's.
 fn child_on(conn: &Connection, id: &ChildWorktreeId) -> Result<ChildWorktree, StoreError> {
     conn.query_row(
         &format!("SELECT {} FROM child_worktrees WHERE id = ?", ChildColumns::LIST),
@@ -49,8 +49,8 @@ fn child_on(conn: &Connection, id: &ChildWorktreeId) -> Result<ChildWorktree, St
 }
 
 impl Store {
-    /// Before its worker is asked for it, unless the session's ask with `key` made one already, which it returns
-    /// instead. `None` if another of the workspace's worktrees that isn't removed has its path.
+    /// Records the worktree before its worker is asked for it, or returns the one the session's ask with `key` made
+    /// already. `None` if another of the workspace's worktrees that isn't removed has its path.
     pub fn insert_child(&self, child: &ChildWorktree, key: &AskKey) -> Result<Option<Made<ChildWorktree>>, StoreError> {
         let conn = lock(&self.writer);
         let select = format!("SELECT {} FROM child_worktrees {BY_ASK}", ChildColumns::LIST);
@@ -94,7 +94,7 @@ impl Store {
         (made > 0).then(|| child_on(&conn, id)).transpose()
     }
 
-    /// So its path is free for the next name.
+    /// Deletes the record of a worktree still being made, so its path is free for the next name.
     pub fn discard_child(&self, id: &ChildWorktreeId) -> Result<(), StoreError> {
         lock(&self.writer).execute("DELETE FROM child_worktrees WHERE id = ? AND state = 'creating'", [id.as_str()])?;
         Ok(())

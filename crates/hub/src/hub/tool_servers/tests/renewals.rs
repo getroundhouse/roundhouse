@@ -143,7 +143,8 @@ async fn checks_while_a_sign_in_is_being_renewed_renew_it_once() {
     assert_eq!(servers(&hub)[0].auth, WORKS);
 }
 
-/// As one found due just before another renewal of it ended, which an authorization server may take for a stolen token.
+/// A sign-in found due just before another renewal of it ended isn't renewed again with the refresh token it had,
+/// which an authorization server may take for a stolen token.
 #[tokio::test]
 async fn one_renewed_since_it_was_found_due_isnt_renewed_with_the_refresh_token_it_had() {
     let dir = tempfile::tempdir().unwrap();
@@ -178,8 +179,8 @@ async fn a_server_removed_as_its_sign_in_is_renewed_stays_removed_with_nothing_k
     assert!(feed.try_recv().is_err(), "nothing more is told");
 }
 
-/// As a hub that's killed once its authorization server has answered, and before it has kept what it gave: the refresh
-/// token the next hub has is one its authorization server has replaced, or, where it replaces none, still good.
+/// The hub is killed once its authorization server has answered, and before it has kept what it gave: the refresh token
+/// the next hub has is one its authorization server has replaced, or, where it replaces none, still good.
 #[tokio::test]
 async fn one_whose_renewal_was_lost_before_it_was_kept_is_renewed_again_or_needs_signing_in_to() {
     for (rotates, after) in [(true, NEEDS_SIGN_IN), (false, WORKS)] {
@@ -200,7 +201,7 @@ async fn one_whose_renewal_was_lost_before_it_was_kept_is_renewed_again_or_needs
     }
 }
 
-/// As a hub that's killed once it has kept what it was given.
+/// The hub is killed once it has kept what it was given.
 #[tokio::test]
 async fn one_whose_renewal_was_kept_as_the_hub_stopped_is_renewed_next_with_what_it_was_given() {
     let dir = tempfile::tempdir().unwrap();

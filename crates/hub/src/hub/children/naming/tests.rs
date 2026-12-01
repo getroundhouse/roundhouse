@@ -41,7 +41,8 @@ fn a_new_branch_goes_in_the_workspace_s_folder_and_a_taken_name_s_next_has_a_num
     );
 }
 
-/// Also while it has had that branch, and where what its worktree has had isn't known, which can't be told.
+/// Its new branches go beside it on its own branch, and on another branch its worktree has had. On another branch,
+/// where what its worktree has had isn't known, it can't tell, so it returns `Err(NotKnown)`.
 #[test]
 fn an_old_workspace_names_its_branches_beside_it() {
     let name = WorkName::try_from("try".to_string()).unwrap();

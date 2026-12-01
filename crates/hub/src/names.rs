@@ -285,7 +285,7 @@ mod tests {
         assert!(out_of_order.is_empty(), "{out_of_order:?}");
     }
 
-    /// So no two differ only in case, which a folder on a Mac or Windows can't tell apart.
+    /// Lowercase only, so no two differ only in case, which a folder on a Mac or Windows can't tell apart.
     #[test]
     fn every_default_name_is_plain_lowercase_letters() {
         let not_plain: Vec<_> = NAMES.iter().filter(|name| !name.bytes().all(|b| b.is_ascii_lowercase())).collect();

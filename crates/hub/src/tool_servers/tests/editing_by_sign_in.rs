@@ -147,7 +147,7 @@ fn what_cant_be_edited_by_signing_in_is_refused_as_it_starts() {
 /// A server to edit, and what's done to it, or to another, while its sign-in waits.
 type Meanwhile = (&'static str, fn(&ToolServers));
 
-/// And nothing of it is kept, so what's signed in to at one place is never used at another.
+/// Nothing of the sign-in is kept either, so what's signed in to at one place is never used at another.
 #[test]
 fn a_server_thats_another_once_its_approved_or_whose_name_is_taken_is_refused_and_left_as_it_is() {
     let meanwhile: [Meanwhile; 6] = [

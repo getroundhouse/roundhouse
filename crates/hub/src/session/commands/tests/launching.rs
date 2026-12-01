@@ -115,7 +115,7 @@ async fn a_chat_in_a_mode_this_build_has_no_name_for_starts_its_agent_with_full_
     assert_eq!(settings.mode, Some(claimed().approvals.modes.unwrap().default));
 }
 
-/// Also that it's told to nobody where the record held them already, as when a hub carried on with the run.
+/// The claims are told to nobody where the record held them already, as when a hub carried on with the run.
 #[tokio::test]
 async fn a_run_its_worker_finds_running_has_its_claims_put_back_on_the_record_and_told_if_that_changed_it() {
     let found = RunId::new(1);
