@@ -8,10 +8,9 @@ use crate::rename::Renaming;
 use crate::settings::PageId;
 use crate::workspace_pane::{OfHub, PaneEvent, WorkspacePane};
 use client_core::records::Snapshot;
-use gpui_kit::{AppContext as _, Context, PathPromptOptions, Window};
+use gpui_kit::{AppContext as _, Context, Window};
 use in_view::InView;
 use protocol::client::new_workspace::NewWorkspaceCreate;
-use protocol::client::records::RepoAdd;
 use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, WorkspaceRename, WorkspaceRestore};
 use protocol::model::{Repo, RepoId, WorkspaceId, WorkspaceStatus};
 
@@ -190,28 +189,6 @@ impl AppView {
                 (None, None) => {}
             });
         });
-    }
-
-    pub fn add_repository(&mut self, cx: &mut Context<Self>) {
-        if !self.is_connected() || self.hub.remote.is_some() {
-            return;
-        }
-        let hub = self.linked.clone();
-        let picked = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some("Add".into()),
-        });
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = picked.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
-            let added = hub.ask(RepoAdd { path: path.to_string_lossy().into_owned() }).recv().await;
-            if let Err(e) = added {
-                let _ = this.update(cx, |t, cx| t.show_error(client_core::refusals::couldnt("add that", &e), cx));
-            }
-        })
-        .detach();
     }
 
     /// Asks what to call the workspace, and renames it.

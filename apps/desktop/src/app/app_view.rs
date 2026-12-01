@@ -9,7 +9,9 @@ use crate::workspace_pane::WorkspacePane;
 use client_core::link::Link;
 use client_core::records::Snapshot;
 use client_core::{Hub, RecordsFeed};
-use gpui_kit::{AnyWindowHandle, AppContext as _, Context, Entity, FocusHandle, ScrollHandle, Task, Window};
+use gpui_kit::{
+    AnyWindowHandle, AppContext as _, Context, Entity, FocusHandle, ScrollHandle, Task, WeakEntity, Window,
+};
 use hub_source::HubSource;
 use protocol::client::HubStatus;
 use protocol::model::{SessionId, Workspace, WorkspaceId};
@@ -88,6 +90,8 @@ pub struct AppView {
     pub(crate) retitling: HashSet<WorkspaceId>,
     /// The new-workspace dialog, made the first time it opens, then kept with whatever was left in it.
     pub new_workspace: Option<Entity<NewWorkspaceDialog>>,
+    /// Add project's dialog, while it's open, which is told of the records as they change.
+    pub(super) add_project: Option<WeakEntity<super::add_project::Adding>>,
     /// The workspace selected while a dialog or Settings was open, whose pane is focused once that closes.
     pub(super) focus_once_closed: Option<WorkspaceId>,
     /// The mouse went down in the strip along the top, where no control took it, so moving it moves the window.
@@ -142,8 +146,7 @@ impl AppView {
         Self::observe_the_app(cx);
         Self::observe_activation(window, cx);
         quitting::ask_first(window, cx);
-        let tool_sign_in = cx.new(|_| ToolSigningIn::default());
-        cx.observe(&tool_sign_in, |_, _, cx| cx.notify()).detach();
+        let tool_sign_in = Self::tool_sign_in(cx);
         let link = Link::start(hub.clone());
         let linked = link.hub();
         let mut this = Self {
@@ -171,6 +174,7 @@ impl AppView {
             busy: Busy::Free,
             retitling: HashSet::new(),
             new_workspace: None,
+            add_project: None,
             focus_once_closed: None,
             moving_window: false,
             unreleased: crate::lost_release::Unreleased::default(),
@@ -198,6 +202,13 @@ impl AppView {
         quitting::wait_for(&this.linked, cx);
         this.follow_link(cx);
         this
+    }
+
+    /// What a sign-in to a tool server stands at, which the window is drawn again as it changes.
+    fn tool_sign_in(cx: &mut Context<Self>) -> Entity<ToolSigningIn> {
+        let tool_sign_in = cx.new(|_| ToolSigningIn::default());
+        cx.observe(&tool_sign_in, |_, _, cx| cx.notify()).detach();
+        tool_sign_in
     }
 
     /// Draws the window again as what it shows of the app changes: its update, dictation and its settings.

@@ -45,6 +45,7 @@ impl AppView {
         // Once the selection has fallen back, so the workspace it falls back to is followed at its own level.
         self.say_what_shows();
         self.show_kept_in_dialog(cx);
+        self.show_records_in_add_project(cx);
         // After a reconnect, the pane on screen catches up once the records have, and the rest when they're shown.
         if let Some(pane) = self.selected_pane() {
             pane.update(cx, WorkspacePane::catch_up);

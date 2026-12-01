@@ -58,6 +58,10 @@ pub(crate) enum Step {
     Drag(&'static str, Pixels),
     /// Types this where focus is, such as the composer.
     Type(&'static str),
+    /// Lets the pause pass after which what's typed in a search is asked of the hub, such as Add project's.
+    WaitOutTyping,
+    /// Has the app take the hub it's connected to as a paired hub, on another machine, for what it offers on one.
+    OnAPairedHub,
     /// Presses these keys where focus is, as GPUI writes them, such as `secondary-f` for `Cmd-F` on a Mac.
     Press(&'static str),
     /// Rests the pointer on an element, and waits for the one with the ID `shows`, such as its tooltip.

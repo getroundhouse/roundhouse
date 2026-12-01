@@ -14,6 +14,7 @@
 
 #![cfg(test)]
 
+mod add_project_screens;
 mod approval_chats;
 mod background_chats;
 mod banner_kinds;
