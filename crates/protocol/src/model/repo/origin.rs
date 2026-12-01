@@ -14,7 +14,7 @@ pub enum RepoOrigin {
     Remote { url: RepoUrl },
     /// A checkout on the hub's machine, and the address its `origin` fetched from when a worker there last read it.
     Linked { path: String, url: RepoUrl },
-    /// From a newer peer, or one that didn't say.
+    /// One a newer peer sent, which this build doesn't know. Also what a peer that didn't say reads as.
     #[default]
     #[serde(other)]
     Unknown,

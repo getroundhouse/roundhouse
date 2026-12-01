@@ -11,8 +11,8 @@ pub struct Wait {
     pub workspace_id: WorkspaceId,
     /// The legacy branch PR, or the first explicitly requested number. `watch` carries an explicit wait's scope.
     pub number: u64,
-    /// So the same call asking again, as a CLI does when it reconnects, gets the wait it started. `None` when the CLI
-    /// didn't say.
+    /// The call that started it, so the same call asking again, as a CLI does when it reconnects, gets the wait it
+    /// started. `None` when the CLI didn't say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<ToolUseId>,
     pub until: WaitUntil,
@@ -32,12 +32,13 @@ pub enum WaitUntil {
     /// Merged or closed, or something only the agent can deal with. *Unconfirmed*
     #[default]
     Done,
-    /// Also once its checks have run and none failed, so the agent can then queue it. *Unconfirmed*
+    /// Ends as `Done` does, and also once its checks have run and none failed, so the agent can then queue it.
+    /// *Unconfirmed*
     Checks,
     RequiredChecks,
     AllChecks,
     Merged,
-    /// From a newer worker, which waits as `Done` does.
+    /// One a newer worker sent, which waits as `Done` does.
     #[serde(other)]
     Unknown,
 }

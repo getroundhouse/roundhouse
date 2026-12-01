@@ -154,8 +154,8 @@ impl Reply for GitDiff {
     }
 }
 
-/// As [`FileDiff`] says. Keyed by the file's path and whether it's untracked, since one path can be two entries, as a
-/// file taken out of git's index and left in the worktree is, and by where a rename moved it from.
+/// Asks for one file's [`FileDiff`]. Keyed by the file's path and whether it's untracked, since one path can be two
+/// entries, as a file taken out of git's index and left in the worktree is, and by where a rename moved it from.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceFileDiff {
     pub id: WorkspaceId,

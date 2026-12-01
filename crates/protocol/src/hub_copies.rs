@@ -26,7 +26,8 @@ impl Paths {
     }
 }
 
-/// So a name [`Paths::linking_hub`] gives is hidden, and never the name of anything else.
+/// What every name [`Paths::linking_hub`] gives starts with, so such a name is hidden, and never the name of anything
+/// else.
 pub fn linking_hub_prefix() -> String {
     format!(".{HUB_COPY_NAME}.linking.")
 }

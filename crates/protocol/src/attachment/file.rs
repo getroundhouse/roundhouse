@@ -69,7 +69,7 @@ impl MediaType {
         }
     }
 
-    /// Which a model takes as an image. A drawing isn't, since a model takes it as the text it is.
+    /// Whether a model takes it as an image. A drawing isn't, since a model takes it as the text it is.
     pub const fn is_bitmap(self) -> bool {
         match self {
             MediaType::Png | MediaType::Jpeg | MediaType::Gif | MediaType::Webp => true,
@@ -117,7 +117,7 @@ impl MediaType {
         }
     }
 
-    /// From what `bytes` start with rather than a file's name, which can say anything.
+    /// Tells the type from what `bytes` start with rather than a file's name, which can say anything.
     pub fn sniff(bytes: &[u8]) -> MediaType {
         if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
             MediaType::Png
@@ -184,7 +184,8 @@ pub enum AttachmentProblem {
     TooLarge {
         limit_bytes: u64,
     },
-    /// So a file named `.png` that's really a JPEG can't reach the agent labelled as a PNG. Anything can go as `Other`.
+    /// The bytes are another type than the file says, which is refused so a file named `.png` that's really a JPEG
+    /// can't reach the agent labelled as a PNG. Anything can go as `Other`.
     NotWhatItSays {
         said: MediaType,
         found: MediaType,

@@ -27,8 +27,8 @@ impl Request for Hello {
 pub struct HelloReply {
     /// The one chosen: the newest both sides speak.
     pub protocol_version: u32,
-    /// So a hub can move a worker from another build onto its own once nothing is at work in its workspace. `None`
-    /// from an older worker.
+    /// The worker's build, so a hub can move a worker from another build onto its own once nothing is at work in its
+    /// workspace. `None` from an older worker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<String>,
     /// That each [`RunningAgent`] says what the worker holds of its agent's line. A hub can't tell what an older worker
@@ -57,7 +57,8 @@ impl Request for Stop {
     }
 }
 
-/// So a hub that connects again carries on with their sessions rather than taking them for stopped.
+/// Asks the worker for the agents it's running, so a hub that connects again carries on with their sessions rather
+/// than taking them for stopped.
 #[derive(Clone, Copy, Debug)]
 pub struct RunningAgents;
 
@@ -85,7 +86,7 @@ impl Reply for RunningAgentsReply {
 pub struct RunningAgent {
     pub session_id: SessionId,
     pub run: RunId,
-    /// So a hub that carries on with the run holds it to them.
+    /// The run's capabilities, so a hub that carries on with the run holds it to them.
     pub capabilities: Box<crate::capability::Capabilities>,
     /// The prompts and requests to compact the worker gave the agent that it hasn't taken, oldest first, so a hub that
     /// connects again sends the rest and no more. `None` from a worker that doesn't say.

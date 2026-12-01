@@ -59,8 +59,9 @@ impl Reply for ChildWorktreeAdded {
     }
 }
 
-/// As [`WatchBranches`](super::WatchBranches) does the workspace's own, until it's removed through this worker or the
-/// worker stops. A later watch of the same worktree replaces it, and the watch of the workspace's own stays.
+/// Watches a child worktree's branches, as [`WatchBranches`](super::WatchBranches) does the workspace's own, until it's
+/// removed through this worker or the worker stops. A later watch of the same worktree replaces it, and the watch of
+/// the workspace's own stays.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WatchChildBranches {
     pub path: String,

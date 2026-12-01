@@ -36,7 +36,7 @@ impl Device {
 }
 
 pub(super) struct Screen {
-    /// Also the image's file name, in `docs/spec/screens/phone/`.
+    /// The screen's name, which is also its image's file name in `docs/spec/screens/phone/`.
     pub(super) name: &'static str,
     /// The spec's file in `docs/spec/` that shows it.
     pub(super) spec: &'static str,

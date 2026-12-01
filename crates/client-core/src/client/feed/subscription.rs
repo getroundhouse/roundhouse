@@ -73,7 +73,7 @@ impl RecordsFeed {
         self.workspaces.reconnect(connection);
     }
 
-    /// Until the handle this returns, and every other kept on it, is dropped.
+    /// Follows the workspace until the handle this returns, and every other kept on it, is dropped.
     pub fn follow_workspace(&self, id: &WorkspaceId) -> FollowedWorkspace {
         self.workspaces.follow(id)
     }

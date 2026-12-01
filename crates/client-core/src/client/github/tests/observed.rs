@@ -54,7 +54,7 @@ fn unseen() -> RepositoryUnseen {
     }
 }
 
-/// Once the hub has said it all, with every workspace followed at its own level.
+/// Reads the workspace `elm` once the hub has said it all, with every workspace followed at its own level.
 fn read_once_said(client: &Connection) -> (Read, RecordsFeed, (Vec<FollowedWorkspace>, crate::GithubView)) {
     let records = RecordsFeed::start(client);
     waiting::thread::until(TIMEOUT, "the hub's records", || records.connected());

@@ -157,7 +157,7 @@ fn the_ends_for_a_drag_a_later_one_has_passed_are_dropped() {
     assert_eq!(window.selected(), after_late, "\"one two\", not as far as \"four\"");
 }
 
-/// Nor once the ask has failed, so a copy doesn't wait for ends that won't come.
+/// What's selected stops coming once the ask has failed too, so a copy doesn't wait for ends that won't come.
 #[test]
 fn what_is_selected_is_coming_until_the_newest_ends_come() {
     let mut worker = worker(SIZE, OUTPUT.as_bytes());

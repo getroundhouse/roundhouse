@@ -4,7 +4,7 @@ use protocol::pairing::{Pairing, PairingCode, PairingLink};
 
 use super::world::{NOW_MS, World};
 
-/// So the label on every screen stays the same whatever this checkout's version is.
+/// The build the fake hub says it is, so the label on every screen stays the same whatever this checkout's version is.
 pub const BUILD: &str = "1.0.0";
 pub const BUILD_NUMBER: u64 = 2;
 

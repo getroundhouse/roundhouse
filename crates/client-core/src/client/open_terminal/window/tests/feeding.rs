@@ -26,7 +26,7 @@ pub(super) fn pictured(worker: &mut Mirror, sending: &mut PictureSending) -> Vec
     frames
 }
 
-/// Also answers the rows it asks for as it first shows it.
+/// A new window that has taken the worker's pictures, with the rows it asks for as it first shows them answered.
 pub(super) fn watched(worker: &mut Mirror, sending: &mut PictureSending) -> Window {
     let mut window = Window::new();
     window.set_colors(FOREGROUND, BACKGROUND);

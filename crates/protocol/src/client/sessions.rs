@@ -177,7 +177,8 @@ impl Request for SessionRename {
     }
 }
 
-/// From then on, every launch, resume and title call takes that login. Nothing moves a chat to the ambient login.
+/// Has the chat use `account`'s login, which every launch, resume and title call takes from then on. Nothing moves
+/// a chat to the ambient login.
 ///
 /// A running agent can't change its login, so one under another account is stopped, and the next launch resumes under
 /// `account`. While it counts as running, as

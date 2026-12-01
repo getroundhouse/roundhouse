@@ -140,7 +140,7 @@ pub struct ScreenState {
     pub reverse: bool,
 }
 
-/// So a client decides at once whether a turn of the wheel scrolls its own view.
+/// What a turn of the mouse wheel does, so a client decides at once whether it scrolls its own view.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Wheel {

@@ -55,7 +55,8 @@ pub struct HeldGithubLogin {
 }
 
 impl HeldGithubLogin {
-    /// As far as the record says. GitHub can still refuse it, as when it's been revoked.
+    /// Whether the login works at `now_ms`, as far as the record says. GitHub can still refuse it, as when it's been
+    /// revoked.
     pub fn works_at(&self, now_ms: i64) -> bool {
         !self.needs_sign_in && self.ends_at_ms.is_none_or(|ends_at_ms| ends_at_ms > now_ms)
     }

@@ -65,7 +65,7 @@ struct OnItsWay {
 }
 
 impl OnItsWay {
-    /// Until then it's taken for not recorded, as a call that never ran is.
+    /// Says whether the call ended recorded. Until then it's taken for not recorded, as a call that never ran is.
     pub(super) fn ended(&mut self, recorded: bool) {
         self.recorded = recorded;
     }

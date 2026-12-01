@@ -59,9 +59,10 @@ impl fmt::Display for RepoUrl {
     }
 }
 
-/// Before the `@` of an address with a scheme, which git hands its credential helpers whole, and a token can be alone,
-/// as GitHub takes one. Over SSH it's only a password, after the user's name and a `:`, since the name is who SSH logs
-/// in as. An address with no scheme has none: scp's form has no place for a password, and a path has no user.
+/// Where `url` holds a credential: before the `@` of an address with a scheme, which git hands its credential helpers
+/// whole, and a token can be alone, as GitHub takes one. Over SSH it's only a password, after the user's name and a
+/// `:`, since the name is who SSH logs in as. An address with no scheme has none: scp's form has no place for a
+/// password, and a path has no user.
 fn credential(url: &str) -> Option<Range<usize>> {
     let (scheme, rest) = url.split_once("://")?;
     let start = scheme.len() + "://".len();

@@ -29,8 +29,8 @@ pub enum SshLogin {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum GhLogin {
-    /// As `gh`'s config names it, or as GitHub names a token `gh` takes from its environment, such as `GH_TOKEN`, which
-    /// it uses over its own login.
+    /// `username` is as `gh`'s config names it, or as GitHub names a token `gh` takes from its environment, such as
+    /// `GH_TOKEN`, which it uses over its own login.
     LoggedIn {
         username: GithubUsername,
         #[serde(default)]
@@ -54,7 +54,7 @@ pub enum GhLoginWorks {
     /// Anything else, such as no answer, 403, a 5xx or another user, or a 401 for a token `gh` renews by itself, whose
     /// time may only be up.
     CouldntTell,
-    /// From a newer peer, or an older one that didn't say.
+    /// One a newer peer sent, which this build doesn't know, and what an older one that didn't say reads as.
     #[default]
     #[serde(other)]
     Unknown,

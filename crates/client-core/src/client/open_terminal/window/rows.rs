@@ -101,7 +101,8 @@ impl Rows {
         if number >= screen.top { screen.held(number) } else { self.history.get(&number) }
     }
 
-    /// As when the connection goes. The screen stays to be drawn until a whole picture comes.
+    /// Forgets the picture being gathered and the history, as when the connection goes. The screen stays to be drawn
+    /// until a whole picture comes.
     pub(super) fn forget(&mut self) {
         self.gathering = None;
         self.clear_history();

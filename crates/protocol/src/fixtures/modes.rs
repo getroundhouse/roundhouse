@@ -50,7 +50,7 @@ pub fn claude() -> AgentDescription {
     }
 }
 
-/// As far as a client acts on a kind's claims.
+/// What Claude claims, as far as a client acts on a kind's claims.
 pub fn claude_claims() -> Capabilities {
     let mut claims = Capabilities::default();
     claims.settings.models = Some(claude_models());

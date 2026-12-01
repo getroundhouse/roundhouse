@@ -84,7 +84,8 @@ impl ToolServerUrl {
         self.0.split_once('?').map(|(_, query)| query)
     }
 
-    /// So what that knows the person by stays good: they differ in their queries at most.
+    /// Whether `other` is the same server, so what it knows the person by stays good: they differ in their queries at
+    /// most.
     pub fn is_same_server(&self, other: &ToolServerUrl) -> bool {
         self.place() == other.place()
     }

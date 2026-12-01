@@ -31,7 +31,8 @@ pub enum Observation {
     Reference { reference: ReferenceAsk, said: Observed<ReferenceSaid>, rev: Rev },
     /// Current while its worker watches them, and otherwise as of when the watch ended.
     WorkspaceBranches { workspace_id: WorkspaceId, branches: Observed<Branches>, rev: Rev },
-    /// While its worker is connected and another build than the hub's. The hub forgets every one as it starts.
+    /// The build of a workspace's worker, while it's connected and another build than the hub's. The hub forgets every
+    /// one as it starts.
     WorkspaceWorkerBuild { workspace_id: WorkspaceId, build: Observed<OtherBuild>, rev: Rev },
     /// Current while the hub checks every repository again each half hour.
     RepositoryReach { repo: RepoId, reach: Observed<Reach>, rev: Rev },
@@ -41,11 +42,12 @@ pub enum Observation {
     RepositoryUnlinked { repo: RepoId, why: Observed<Unlinked>, rev: Rev },
     /// Current while the hub asks again each day.
     GithubUsername { account: GithubAccountId, username: Observed<GithubUsername>, rev: Rev },
-    /// As the app last asked GitHub, with its key. Current while the hub asks again each day.
+    /// What GitHub says of an app, as the app last asked it with its key. Current while the hub asks again each day.
     GithubAppSaid { app: GithubAppId, said: Observed<GithubAppSaid>, rev: Rev },
     /// `{slug}[bot]`, which commits through the app are by.
     GithubAppBot { app: GithubAppId, bot: Observed<GithubUser>, rev: Rev },
-    /// As the hub last listed the app's installations, which it does each minute.
+    /// The user or organization the installation `account` is on, as the hub last listed the app's installations,
+    /// which it does each minute.
     InstalledOn { account: GithubAccountId, on: Observed<GithubUsername>, rev: Rev },
     /// Never current, since the hub asks again only when it's due.
     ModelCatalog { list: ModelListKey, catalog: Observed<ModelCatalog>, rev: Rev },

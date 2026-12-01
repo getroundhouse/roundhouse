@@ -8,8 +8,8 @@ pub struct Agents {
 }
 
 impl Agents {
-    /// Once a connection, since a hub says the same while it runs. Only losing the connection fails: a refusal, or an
-    /// answer that can't be read, describes none.
+    /// Reads the agents the hub describes, once a connection, since a hub says the same while it runs. Only losing the
+    /// connection fails: a refusal, or an answer that can't be read, describes none.
     pub fn read(connection: &Connection) -> Result<Agents> {
         match connection.agent_list() {
             Ok(described) => Ok(Agents { described }),

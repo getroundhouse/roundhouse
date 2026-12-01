@@ -72,7 +72,8 @@ impl Snapshot {
         self.records.github.apps.get(&id)
     }
 
-    /// As the hub last asked GitHub as the app. `None` while that isn't known, as for an app whose key is gone.
+    /// What GitHub says of `app`, as the hub last asked it as the app. `None` while that isn't known, as for an app
+    /// whose key is gone.
     pub fn github_app_said<'a>(&'a self, app: &'a GithubApp) -> Option<&'a GithubAppSaid> {
         let held = self.observation(&ObservationKey::GithubAppSaid { app: app.id });
         let Some(Observation::GithubAppSaid { said: app_said, .. }) = held else { return None };

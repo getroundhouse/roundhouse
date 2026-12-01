@@ -56,7 +56,7 @@ impl Fetching {
 }
 
 impl Window {
-    /// Once, as the view first shows the screen, so a small scroll has them.
+    /// Asks for the rows above the screen once, as the view first shows it, so a small scroll has them.
     pub(super) fn fetch_above(&mut self) -> Vec<Ask> {
         let Some(screen) =
             self.rows.screen.as_ref().filter(|_| self.scrolled.is_none() && self.fetching.runs.is_empty())

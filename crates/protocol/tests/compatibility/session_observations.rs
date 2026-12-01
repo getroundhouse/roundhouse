@@ -1,4 +1,4 @@
-//! As a hub sends each to a client of a version that reads it so.
+//! A session's observations keep their form as a hub sends each to a client of a version that reads it so.
 
 use protocol::capability::output::TodoList;
 use protocol::capability::setup::{ConnectsAgain, ServerState, ToolServerState};

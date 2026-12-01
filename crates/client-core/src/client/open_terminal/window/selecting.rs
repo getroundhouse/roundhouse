@@ -31,7 +31,7 @@ struct Press {
     across: u32,
     by: SelectBy,
     step: Step,
-    /// Once its ends have come.
+    /// The ends of the word or line pressed, once they've come.
     pressed: Option<TerminalRange>,
     /// The newest drag that asked for the ends at it, and where it was.
     dragged: Option<(Step, TerminalPoint)>,
@@ -118,7 +118,7 @@ impl Selecting {
         self.press.as_ref().is_some_and(|press| press.coming.is_some())
     }
 
-    /// As when the ask failed or the connection went. What's selected stays.
+    /// Stops waiting for the press's ends, as when the ask failed or the connection went. What's selected stays.
     pub(super) fn not_coming(&mut self) {
         if let Some(press) = &mut self.press {
             press.coming = None;
@@ -154,7 +154,7 @@ impl Selecting {
     }
 }
 
-/// As Ghostty's `dragSelection` has it.
+/// The ends of a selection by cells, as Ghostty's `dragSelection` has them.
 fn by_cells(
     press: &Press,
     at: TerminalPoint,

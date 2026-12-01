@@ -99,7 +99,7 @@ fn a_level_s_list_says_what_any_copy_or_list_of_it_no_newer_says() {
     assert_eq!((value(&kept, &OF_W), value(&kept, &LISTED)), (Some(3), Some(1)));
 }
 
-/// As after a hub's database is replaced from a copy, which starts its revisions again.
+/// It replaces them whatever their revisions, since a hub's database replaced from a copy starts its revisions again.
 #[test]
 fn the_first_list_of_a_level_on_a_connection_replaces_what_earlier_ones_left_of_it() {
     let (mut kept, mut taken) = (ByRevision::<Made>::default(), Taken::default());

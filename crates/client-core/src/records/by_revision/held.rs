@@ -124,7 +124,7 @@ impl<T: Revised> ByRevision<T> {
         false
     }
 
-    /// Also forgets how far its list went, so following it again takes in whatever comes.
+    /// Forgets what's held of `level`, and how far its list went, so following it again takes in whatever comes.
     pub(in super::super) fn let_go(&mut self, level: &Level) -> bool {
         let listed = self.listed.remove(level).is_some();
         self.forget(|key| T::level(key).as_ref() == Some(level)) || listed

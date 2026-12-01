@@ -8,7 +8,7 @@ pub enum Observed<T> {
     NotKnown,
     /// Kept up to date now.
     Current { value: T },
-    /// As it was last read, at `as_of_ms` by the hub's clock, since nothing keeps it up to date now.
+    /// The value as it was last read, at `as_of_ms` by the hub's clock, since nothing keeps it up to date now.
     AsOf { value: T, as_of_ms: i64 },
     /// A view draws it as it draws `NotKnown`.
     #[serde(other)]

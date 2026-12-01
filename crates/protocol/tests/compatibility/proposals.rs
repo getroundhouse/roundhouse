@@ -107,7 +107,7 @@ fn the_images_a_proposal_points_to_keep_their_form() {
     );
 }
 
-/// So a worker's agent can leave out what it has nothing to say in, and the call when its CLI doesn't name it.
+/// A worker's agent can leave out what it has nothing to say in, and the call when its CLI doesn't name it.
 #[test]
 fn a_proposal_written_without_what_can_be_left_out_reads_with_it_empty() {
     let written = r#"{"method":"propose","proposed":{"title":"T","questions":[{"header":"H","text":"Q","options":[{"label":"A"},{"label":"B"}]}]},"key":"k"}"#;
@@ -204,8 +204,8 @@ fn withdrawing_a_proposal_and_its_record_keep_their_form() {
     keeps_its_form(&proposal, &format!("{{{form}}}"));
 }
 
-/// So a client from before a kind of response a newer hub keeps reads the revision as responded to, rather than
-/// refusing the proposal, or showing it as waiting.
+/// A client from before a kind of response a newer hub keeps reads the revision as responded to, rather than refusing
+/// the proposal, or showing it as waiting.
 #[test]
 fn a_kind_of_response_from_a_newer_hub_reads_as_unknown() {
     let newer = r#"{"kind":"later","note":"Not yet","at_ms":3}"#;

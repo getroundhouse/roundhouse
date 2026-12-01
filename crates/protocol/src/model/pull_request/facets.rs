@@ -53,8 +53,8 @@ pub struct Summary {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub struct History {
-    /// Unless that review was dismissed. The summary's `review` can't say when, since GitHub keeps it at
-    /// `ChangesRequested` through every later review that asks again.
+    /// When a review last requested changes, unless that review was dismissed. The summary's `review` can't say when,
+    /// since GitHub keeps it at `ChangesRequested` through every later review that asks again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes_requested_at_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

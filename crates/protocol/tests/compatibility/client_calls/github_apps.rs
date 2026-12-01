@@ -51,7 +51,8 @@ fn an_apps_record_and_its_manifest_keep_their_forms_as_replies() {
     );
 }
 
-/// From the hub of the build before, which still filled what GitHub says of it for a client of version 4.
+/// The notice is as the hub of the build before sent it, which still filled what GitHub says of the app for a client of
+/// version 4.
 #[test]
 fn a_notice_of_an_app_reads_as_its_record_and_its_removal_by_its_key() {
     let line = r#"{"notice":"github_app","id":9,"slug":"ada-roundhouse","name":"Ada's Roundhouse","owner":{"id":1,"name":"ada"},"rev":3}"#;

@@ -35,8 +35,9 @@ impl Reply for NamesGitHasReply {
     }
 }
 
-/// From the repository's checkout, or its clone, made first if the worker has none. Fails with `NameTaken` if the
-/// worktree's directory exists, or the branch, or a branch git can't have beside it, whatever its case.
+/// Makes the workspace's worktree from the repository's checkout, or its clone, made first if the worker has none.
+/// Fails with `NameTaken` if the worktree's directory exists, or the branch, or a branch git can't have beside it,
+/// whatever its case.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct PrepareWorkspace {
     pub repo_name: String,
@@ -73,8 +74,8 @@ impl Reply for WorkspaceReady {
     }
 }
 
-/// From its kept branch, in the repository's checkout or its clone. With `archived`, the worker makes the clone and
-/// imports the saved bundle and branch refs before making the worktree.
+/// Makes a workspace's worktree again from its kept branch, in the repository's checkout or its clone. With `archived`,
+/// the worker makes the clone and imports the saved bundle and branch refs before making the worktree.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct RestoreWorkspace {
     pub source: RepoSource,

@@ -184,7 +184,7 @@ fn room_that_goes_back_before_the_new_size_has_come_asks_for_its_size_again() {
     assert_eq!(text(&mut window)[0], "line 30", "the view stays until the fit it's waiting for comes");
 }
 
-/// As after the hub restarts, so the rows it held could have changed.
+/// The picture comes after a disconnection, as after the hub restarts, so the rows it held could have changed.
 #[test]
 fn a_picture_from_nothing_in_the_same_numbering_keeps_the_place_and_what_was_selected() {
     let (mut worker, _sending, mut window) = scrolled_and_selected();

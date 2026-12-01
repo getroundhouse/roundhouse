@@ -15,7 +15,7 @@ pub enum Listed {
     /// knows the hub refused that workspace.
     Workspace(WorkspaceObservations),
     Reference(ReferenceObservations),
-    /// From a newer hub, which this client skips.
+    /// A kind a newer hub lists, which this client skips.
     #[serde(other)]
     Unknown,
 }

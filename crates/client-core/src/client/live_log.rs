@@ -36,8 +36,8 @@ pub struct LiveLog {
 }
 
 impl LiveLog {
-    /// From the event after `session`'s last as it's recorded here, on `connection`, or on the first its
-    /// [`Hub`](crate::Hub) carries it on to.
+    /// Follows `session`'s events from the one after its last as it's recorded here, on `connection`, or on the first
+    /// its [`Hub`](crate::Hub) carries it on to.
     pub(crate) fn start(connection: Option<&Connection>, session: &Session) -> Self {
         let source = LiveSource { id: session.id.clone(), next: session.last_seq.next() };
         let follow = Following::start(connection, Items::default(), move || source);

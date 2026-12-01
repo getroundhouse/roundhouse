@@ -22,8 +22,8 @@ pub const REDIRECT_PORTS: [u16; 3] = [17867, 17868, 17869];
 
 pub const REDIRECT_PATH: &str = "/callback";
 
-/// As long as GitHub's codes last, and enough to find a password first. The hub forgets one that has waited this long,
-/// and a client stops listening for it. *Unconfirmed.*
+/// How long a sign-in waits: as long as GitHub's codes last, and enough to find a password first. The hub forgets one
+/// that has waited this long, and a client stops listening for it. *Unconfirmed.*
 pub const SIGN_IN_WAITS: Duration = Duration::from_mins(15);
 
 pub fn redirect(port: u16) -> String {
@@ -59,7 +59,7 @@ pub enum ToolSignInTo {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         url: Option<String>,
     },
-    /// From a newer client, which the hub refuses.
+    /// One a newer client sent, which the hub refuses.
     #[serde(other)]
     Unknown,
 }
@@ -81,7 +81,7 @@ pub enum ToolSignInBegun {
     NoSignIn,
     /// The server has no way that Roundhouse could sign in to it, and may take a key. Nothing waits.
     NoWay { why: NoToolSignIn },
-    /// From a newer hub.
+    /// One a newer hub sent, which this build doesn't know.
     #[serde(other)]
     Unknown,
 }
@@ -121,7 +121,7 @@ pub enum NoToolSignIn {
         #[serde(rename = "authorization_server")]
         host: String,
     },
-    /// From a newer hub.
+    /// One a newer hub sent, which this build doesn't know.
     #[serde(other)]
     Unknown,
 }

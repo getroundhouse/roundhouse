@@ -1,7 +1,8 @@
 use super::facets::{PullRequest, Summary};
 use super::status::{MergeState, PrState, QueueState};
 
-/// As GitHub colours it: a draft is a draft whether or not it conflicts, and one in the merge queue is queued.
+/// A pull request's phase as GitHub colours it: a draft is a draft whether or not it conflicts, and one in the merge
+/// queue is queued.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Open,

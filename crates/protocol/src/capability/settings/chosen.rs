@@ -63,7 +63,8 @@ impl Settings {
             && *verbosity != Some(Verbosity::Unknown)
     }
 
-    /// As [`Settings::allowed`] says, and only in settings the run takes a change of.
+    /// Whether these settings can be given to a run as it goes: each is allowed, as [`Settings::allowed`] says, and set
+    /// only where the run takes a change of it.
     pub fn allowed_live(&self, claims: &Capabilities) -> bool {
         let Some(live) = &claims.settings.live_changes else { return false };
         let LiveChanges {

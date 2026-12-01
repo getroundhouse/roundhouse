@@ -1,4 +1,4 @@
-//! As `pinned` does for each request's `method`, for each reply's `result`.
+//! Pins each reply's `result`, as `pinned` does each request's `method`.
 
 use std::path::Path;
 

@@ -13,10 +13,11 @@ pub(super) const TIMEOUT: Duration = Duration::from_secs(10);
 pub(super) enum Answer {
     /// Takes each file, and says the chat isn't there for the rest, which the keeper takes as an answer like any other.
     Answered,
-    /// As `Answered`, but refuses any file but `Other`, as a hub older than the app does, and says `refused` first.
+    /// Answers as `Answered` does, but refuses any file but `Other`, as a hub older than the app does, and says
+    /// `refused` first.
     KnowsNoKindOfFile,
     HangsUp,
-    /// As `Answered`, but refuses every chat's draft with `Conflict`, as for one typed later elsewhere.
+    /// Answers as `Answered` does, but refuses every chat's draft with `Conflict`, as for one typed later elsewhere.
     TypedLaterElsewhere,
 }
 

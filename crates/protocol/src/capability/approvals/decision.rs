@@ -47,7 +47,8 @@ pub enum Decision {
     Grant { access: Vec<Access>, lasts: Lasts },
     /// The answer to a tool server's request.
     Respond(ServerAnswer),
-    /// From the log, which a client shows as answered without saying how, and which is never sent on.
+    /// One read from the log that this build doesn't know, which a client shows as answered without saying how, and
+    /// which is never sent on.
     #[serde(other)]
     Unknown,
 }
@@ -172,7 +173,7 @@ impl Decision {
         }
     }
 
-    /// As the hub records it, with each secret answer taken out.
+    /// Returns the decision as the hub records it, with each secret answer taken out.
     #[must_use]
     pub fn without_secrets(&self, request: &Request) -> Decision {
         let mut decision = self.clone();

@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use super::{ClientRequest, ClientResponse, Reply, Request};
 use crate::model::{GithubApp, GithubAppId};
 
-/// So it's the hub that decides what an app asks for. `redirect_url` is where GitHub sends the person with the code to
-/// give [`GithubAppMake`].
+/// Asks the hub for a GitHub App's manifest, so it's the hub that decides what an app asks for. `redirect_url` is where
+/// GitHub sends the person with the code to give [`GithubAppMake`].
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct GithubAppManifestWrite {
     pub name: String,
@@ -42,8 +42,9 @@ crate::tokens!(
     GithubManifestCode,
 );
 
-/// Then connects the app's installations, as [`GithubAppInstallationsConnect`] does. That can fail, as before the
-/// person has installed the app, which leaves the app made. Sending the same code again answers with the app's record.
+/// Makes the app from the code GitHub gave, then connects its installations, as [`GithubAppInstallationsConnect`]
+/// does. That can fail, as before the person has installed the app, which leaves the app made. Sending the same code
+/// again answers with the app's record.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct GithubAppMake {
     pub code: GithubManifestCode,

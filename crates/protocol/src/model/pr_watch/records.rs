@@ -25,8 +25,8 @@ impl PullRequestsSnapshot {
     }
 }
 
-/// As a wait on the pull request started, by GitHub's own timestamps. Only a later request for changes, or a later
-/// removal from the queue, ends the wait.
+/// When the pull request last had changes requested and last left the queue, as a wait on it started, by GitHub's own
+/// timestamps. Only a later request for changes, or a later removal from the queue, ends the wait.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct WaitBaseline {
     pub number: PullRequestNumber,

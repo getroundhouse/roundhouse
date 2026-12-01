@@ -1,4 +1,4 @@
-//! So a newer CLI can add an effort level without a protocol change.
+//! An effort level by its name, so a newer CLI can add one without a protocol change.
 
 use serde::{Deserialize, Serialize};
 

@@ -89,7 +89,7 @@ fn a_chat_that_says_nothing_of_its_replies_reads_as_read() {
     assert!(!session.unread());
 }
 
-/// As a record stored before the hub kept it may be.
+/// The record is as one stored before the hub kept when a turn started may be.
 #[test]
 fn a_running_session_that_doesnt_say_when_its_turn_started_has_none() {
     let line = br#"{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{"unasked":"everything","beyond":"asks"},"effort":"xhigh","status":"running","last_seq":9,"created_at_ms":1,"updated_at_ms":2,"rev":3,"open_approvals":[]}"#;
@@ -100,7 +100,8 @@ fn a_running_session_that_doesnt_say_when_its_turn_started_has_none() {
     assert_eq!(session.turn_started_at_ms, None);
 }
 
-/// As the hub of the build before sent it for a client of version 4, and as stored rows from before held it.
+/// The notice is as the hub of the build before sent it for a client of version 4, and as stored rows from before
+/// held it.
 #[test]
 fn a_session_that_says_how_full_the_context_is_still_reads() {
     let said = br#"{"notice":"session","id":"s","workspace_id":"w","agent":"claude","model":"opus","mode":{"unasked":"everything","beyond":"asks"},"effort":"xhigh","status":"idle","last_seq":9,"created_at_ms":1,"updated_at_ms":2,"rev":3,"open_approvals":[],"context":{"used_tokens":5,"max_tokens":10,"model_tokens":20,"max_set_by":"settings","parts":[{"name":"Messages","tokens":5}]}}"#;
@@ -110,8 +111,8 @@ fn a_session_that_says_how_full_the_context_is_still_reads() {
     assert_eq!((session.id.as_str(), session.last_seq), ("s", Seq::new(9)));
 }
 
-/// Until a turn has ended, or when one ended without saying. One that says a turn failed is stopped short until a turn
-/// starts, and an outcome a later hub names isn't a failure.
+/// No outcome, as before a turn has ended or when one ended without saying, isn't a failure. One that says a turn
+/// failed is stopped short until a turn starts, and an outcome a later hub names isn't a failure.
 #[test]
 fn a_session_that_doesnt_say_how_its_turn_ended_didnt_fail() {
     let older = session("");

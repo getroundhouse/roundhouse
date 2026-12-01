@@ -19,7 +19,7 @@ impl Request for SessionConversationStart {
     }
 }
 
-/// From any device.
+/// Turns conversation mode off, from any device.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionConversationEnd {
     pub id: SessionId,
@@ -33,10 +33,11 @@ impl Request for SessionConversationEnd {
     }
 }
 
-/// As [`crate::model::ReplyHeard`] says, and the chat's tail stops saying how far that reply has got. The first the
-/// device says of a reply is kept, but it takes the place of what the hub settled for the reply. The hub refuses it
-/// from a device that doesn't have the chat's conversation, so a device says how a reply ended before it turns the mode
-/// off or moves it, and from a client that didn't say in its hello which device it's on.
+/// Records how one of the chat's replies ended for the person hearing it, as [`crate::model::ReplyHeard`] says, and the
+/// chat's tail stops saying how far that reply has got. The first the device says of a reply is kept, but it takes the
+/// place of what the hub settled for the reply. The hub refuses it from a device that doesn't have the chat's
+/// conversation, so a device says how a reply ended before it turns the mode off or moves it, and from a client that
+/// didn't say in its hello which device it's on.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionReplyHeard {
     pub id: SessionId,
@@ -52,10 +53,10 @@ impl Request for SessionReplyHeard {
     }
 }
 
-/// As [`crate::tail::Tail::speaking`] says, until the device sends [`SessionReplyHeard`]. A place before the last one
-/// said of the same reply, or in one whose ending is said, changes nothing, since a device's requests can land out of
-/// order. If its connection closes, or the mode ends or moves, the hub keeps the reply as stopped where it had got to.
-/// Refused as [`SessionReplyHeard`] is.
+/// Says how far the device has read the agent's reply out loud, which the chat's [`crate::tail::Tail::speaking`] holds
+/// until the device sends [`SessionReplyHeard`]. A place before the last one said of the same reply, or in one whose
+/// ending is said, changes nothing, since a device's requests can land out of order. If its connection closes, or the
+/// mode ends or moves, the hub keeps the reply as stopped where it had got to. Refused as [`SessionReplyHeard`] is.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionSpeaking {
     pub id: SessionId,

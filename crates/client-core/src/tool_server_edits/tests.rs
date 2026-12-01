@@ -42,7 +42,7 @@ fn key(header: &str, key: &str) -> TypedAuth {
     TypedAuth::Key { header: header.into(), key: ToolServerKey::new(key) }
 }
 
-/// As an edit opens on a server with a key: none typed.
+/// The key an edit opens with on a server with a key: none typed.
 fn kept() -> TypedAuth {
     key("Authorization", "")
 }

@@ -10,7 +10,7 @@ pub struct GithubRepositoryList {
     /// Empty for every repository.
     #[serde(default)]
     pub search: String,
-    /// As the page before said.
+    /// The `after` the page before gave, to list the page after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
 }

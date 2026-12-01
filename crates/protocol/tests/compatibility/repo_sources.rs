@@ -103,7 +103,7 @@ fn a_worker_of_protocol_5_reads_each_requests_source() {
     }
 }
 
-/// So the worker refuses it, rather than make the worktree some other way.
+/// The worker refuses a source it can't read, rather than make the worktree some other way.
 #[test]
 fn a_source_of_a_kind_this_build_doesnt_know_or_none_at_all_isnt_read() {
     let newer = br#"{"id":7,"request":{"method":"prepare_workspace","repo_name":"r","source":{"kind":"mirror","url":"x"},"workspace_name":"b","branch":"b","base_ref":null}}"#;

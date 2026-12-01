@@ -52,8 +52,8 @@ impl Hub {
         }
     }
 
-    /// As [`Hub::ask`], once everything typed so far has been kept, such as for a comment saved from what's typed of
-    /// it. Fails with [`ClientError::Disconnected`] if the connection goes while it waits.
+    /// Asks as [`Hub::ask`] does, once everything typed so far has been kept, such as for a comment saved from what's
+    /// typed of it. Fails with [`ClientError::Disconnected`] if the connection goes while it waits.
     pub fn ask_once_kept<R>(&self, request: R) -> Reply<R::Reply>
     where
         R: Request + Send + 'static,
@@ -67,7 +67,7 @@ impl Hub {
         })
     }
 
-    /// As [`Hub::ask`], for what `client-core` asks in more than one step.
+    /// Starts `call` as [`Hub::ask`] does, for what `client-core` asks in more than one step.
     pub(crate) fn start<T: Send + 'static>(
         &self,
         call: impl FnOnce(&Connection) -> Result<T> + Send + 'static,
@@ -122,8 +122,8 @@ impl Hub {
         self.kept.rounds()
     }
 
-    /// As the newest connection said, even once it's gone, since where a hub is doesn't change with its connection.
-    /// False before there's been one.
+    /// Whether the hub is on this machine, as the newest connection said, even once it's gone, since where a hub is
+    /// doesn't change with its connection. False before there's been one.
     pub fn on_this_machine(&self) -> bool {
         self.kept.on_this_machine()
     }
@@ -159,7 +159,7 @@ impl Hub {
         self.kept.open(|connection| OpenSession::start(self, connection, records, session, view), OpenSession::carried)
     }
 
-    /// From the event after `session`'s last.
+    /// Follows `session`'s events from the one after its last.
     pub fn open_live_log(&self, session: &Session) -> LiveLog {
         self.kept.open(|connection| LiveLog::start(connection, session), LiveLog::carried)
     }
@@ -215,7 +215,7 @@ impl Drop for LinkHeld {
 
 #[cfg(any(test, feature = "testing"))]
 impl Hub {
-    /// As a link does a new connection, taken to have caught up at once.
+    /// Carries on to `connection` as a link does to a new one, taking it to have caught up at once.
     pub fn carry_on_to(&self, connection: &Connection) {
         self.kept.set_ready(None);
         self.kept.connected(connection);

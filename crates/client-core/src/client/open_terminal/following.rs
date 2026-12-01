@@ -100,8 +100,8 @@ impl OpenTerminal {
         self.follow.read(|held| held.ended)
     }
 
-    /// Also takes the view back to the screen from wherever the history is scrolled to. Nothing is sent before the
-    /// first picture.
+    /// Sends a key press, and takes the view back to the screen from wherever the history is scrolled to. Nothing is
+    /// sent before the first picture.
     pub fn key(&self, press: KeyPress) {
         self.give(Given::Key(press));
     }

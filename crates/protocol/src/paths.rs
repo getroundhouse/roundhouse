@@ -20,7 +20,8 @@ pub const ENV_LOG: &str = "ROUNDHOUSE_LOG";
 
 pub const DAEMON_NAME: &str = "roundhoused";
 
-/// Also what a stamped build's hub and its workers are called wherever a process is named for its file.
+/// What each build's copy of the hub is called, and so what a stamped build's hub and its workers are called wherever a
+/// process is named for its file.
 pub(crate) const HUB_COPY_NAME: &str = "Roundhouse Hub";
 
 pub const LOGINS_DIR: &str = "logins";
@@ -31,7 +32,7 @@ pub const GITHUB_LOGINS_DIR: &str = "github-logins";
 /// Apart from every login, for the same reason.
 pub const TOOL_SERVERS_DIR: &str = "tool-servers";
 
-/// So an instance has one worker at a time.
+/// Locked by an instance's worker, so an instance has one worker at a time.
 pub const WORKER_LOCK_FILE: &str = "worker.lock";
 pub const WORKER_RECORD_FILE: &str = "worker.pid";
 /// Where a worker records each process it runs that would outlive it, beside that run's other files. Everything in it
@@ -49,7 +50,8 @@ pub const LOOPBACK_WORKER_ADDRESS_FILE: &str = "loopback-worker-address.json";
 /// One public key a line. A client adds its own, so the hub admits only clients of the user who can write there, as
 /// SSH's `authorized_keys` does.
 pub const AUTHORIZED_CLIENTS_FILE: &str = "authorized-clients";
-/// As [`LOOPBACK_WORKER_ENDPOINT_FILE`], for the endpoint on its relays, which other machines' workers dial.
+/// What [`LOOPBACK_WORKER_ENDPOINT_FILE`] holds, for the hub's endpoint on its relays, which other machines' workers
+/// dial.
 pub const WORKER_ENDPOINT_FILE: &str = "worker-endpoint.json";
 
 pub fn worker_log(worker_logs_dir: &Path, instance_id: &crate::model::InstanceId) -> PathBuf {

@@ -101,7 +101,7 @@ pub enum RevisionStanding<'a> {
     AnotherRound(&'a Round),
     /// They responded in a way only a newer hub knows.
     Responded,
-    /// Before they chose, which only the newest revision says.
+    /// The proposal was withdrawn before they chose, which only the newest revision says.
     Withdrawn(&'a Withdrawal),
 }
 

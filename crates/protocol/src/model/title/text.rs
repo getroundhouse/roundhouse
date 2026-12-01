@@ -84,11 +84,11 @@ pub(super) fn breaks_line(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{0B}' | '\u{0C}' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
 
-/// So one typed by hand is replaced only when someone asks for a new one.
+/// Where a title came from, so one typed by hand is replaced only when someone asks for a new one.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum TitleSource {
-    /// Until a generated title replaces it. Also what a record with no title says.
+    /// A first line stays the title until a generated one replaces it. Also what a record with no title says.
     #[default]
     FirstLine,
     Generated,

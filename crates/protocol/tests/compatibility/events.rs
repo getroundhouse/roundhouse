@@ -4,7 +4,7 @@ use protocol::capability::turns::OwnTurn;
 use protocol::event::{Again, EventBody, FailureKind, RequestFailure, TaskChange, TaskKind, TaskOutcome};
 use protocol::model::{Seq, WaitEnd, Watching};
 
-/// Which a chat takes as not having been updated.
+/// A chat takes a start that says nothing of builds as not having been updated.
 #[test]
 fn an_agent_s_start_from_before_builds_were_recorded_says_nothing_of_them() {
     let before: EventBody = serde_json::from_str(r#"{"type":"agent_started","pid":7,"resumed":true}"#).unwrap();

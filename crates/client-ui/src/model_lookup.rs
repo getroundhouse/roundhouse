@@ -9,7 +9,7 @@ use protocol::model::{AgentDescription, ModelListKey, ModelLookup, Session};
 
 #[derive(Default)]
 pub struct FollowedModels {
-    /// So the same isn't asked again while the hub holds its list.
+    /// What was last asked for, so the same isn't asked again while the hub holds its list.
     asked: Option<ModelsFor>,
     /// The list itself is read from the records, which take in the reply's copy before the reply comes back.
     answer: Option<Result<ModelListKey, String>>,

@@ -22,9 +22,10 @@ pub enum HubNotice {
     GithubSignIn(GithubSignIn),
     GithubApp(GithubApp),
     ToolServer(ToolServer),
-    /// Also sent for each a hub that kept its workers learns of as it starts. One ended or closed is `Removed`.
+    /// Sent as a terminal changes, and for each one a hub that kept its workers learns of as it starts. One that ended
+    /// or closed is `Removed`.
     Terminal(Terminal),
-    /// Also sent as the hub begins or finishes asking. One the hub let go of is `Removed`.
+    /// Sent as a list changes, and as the hub begins or finishes asking. One the hub let go of is `Removed`.
     ModelList(ModelList),
     /// A client keeps those of the sessions it's showing.
     Proposal(Proposal),
@@ -47,7 +48,7 @@ pub enum HubNotice {
     Unknown,
 }
 
-/// So whoever follows the feed handles every kind at once.
+/// A notice of a record, its copy or its removal, so whoever follows the feed handles every kind at once.
 #[derive(Clone, Debug, PartialEq)]
 #[expect(
     clippy::large_enum_variant,

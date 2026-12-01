@@ -54,8 +54,8 @@ impl Snapshot {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GithubName<'a> {
     Named(&'a GithubUsername),
-    /// Until the hub has asked GitHub. Drawn as `#7` wherever a name goes, and what decides from the name treats it as
-    /// can't tell.
+    /// The user's ID, until the hub has asked GitHub for their name. Drawn as `#7` wherever a name goes, and what
+    /// decides from the name treats it as can't tell.
     NotKnown(GithubUserId),
 }
 

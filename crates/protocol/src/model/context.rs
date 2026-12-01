@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-/// As of the agent's newest report, which stays true while it's idle or gone, since only a turn changes it.
+/// How full the agent's context is, as of its newest report, which stays true while it's idle or gone, since only a
+/// turn changes it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ContextUsage {
     pub used_tokens: u64,
@@ -44,7 +45,7 @@ pub enum ContextPartKind {
     /// Room the agent keeps back, such as for shrinking the conversation once it's full.
     Buffer,
     Free,
-    /// Also one the agent didn't say.
+    /// One this build doesn't know, or one the agent didn't say.
     #[default]
     #[serde(other)]
     Unknown,

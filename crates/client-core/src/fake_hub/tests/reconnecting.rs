@@ -86,7 +86,7 @@ fn twelve() -> protocol::model::ReferenceAsk {
     protocol::fixtures::issue("example/project", 12, "").asked().unwrap()
 }
 
-/// As happens to the same hub after its database is replaced from a copy.
+/// The same hub's revisions are lower after its database is replaced from a copy.
 #[test]
 fn a_hub_whose_revisions_are_lower_is_shown_as_soon_as_it_lists_each_level() {
     let (first, elm, chat) = world(1, 50);

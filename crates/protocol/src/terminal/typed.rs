@@ -50,7 +50,7 @@ pub struct KeyPress {
     pub consumed: Mods,
 }
 
-/// Which key, by what it is on a US keyboard, so a program that reads keys rather than text, such as one using the
+/// A key, by what it is on a US keyboard, so a program that reads keys rather than text, such as one using the
 /// kitty protocol, is told the same key on every layout. Written as one string: the character, for a key that types
 /// one, and otherwise its name, such as `enter` or `f5`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
