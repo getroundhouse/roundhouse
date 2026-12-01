@@ -58,12 +58,12 @@ impl Watches {
         self.changes.remove(path).map(Stopped::stopping)
     }
 
-    /// Since each watch is for the hub that asked, and the next says again what it wants.
+    /// Stops every watch of changes, since each is for the hub that asked, and the next says again what it wants.
     pub(in super::super) fn stop_all_changes(&mut self) -> Vec<Stopped> {
         self.changes.drain().map(|(_, watching)| Stopped::stopping(watching)).collect()
     }
 
-    /// So they stop now, rather than once whatever they're reading is done.
+    /// Aborts every watch, so they stop now rather than once whatever they're reading is done.
     pub(in super::super) fn stop_all(&mut self) {
         self.stop_all_changes();
         let children = self.children.drain().map(|(_, watching)| watching);

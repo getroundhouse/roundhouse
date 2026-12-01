@@ -14,7 +14,7 @@ fn fit(size: TerminalSize) -> WorkerRequest {
     WorkerRequest::TerminalFit(TerminalFit { terminal: "t".into(), size, numbering: Numbering::new(0), keep: vec![] })
 }
 
-/// So `git` and `gh` typed in a terminal use the account its hub set, as its agents do, and a token the shell would
+/// `git` and `gh` typed in a terminal use the account its hub set, as its agents do, and a token the shell would
 /// have had doesn't reach them.
 #[tokio::test]
 async fn a_terminal_is_given_the_git_credential_its_hub_set() {
@@ -31,7 +31,7 @@ async fn a_terminal_is_given_the_git_credential_its_hub_set() {
     hub.finish().await;
 }
 
-/// Also, the hub's environment reaches it but for terminal apps' variables, starting it again starts nothing more, and
+/// The hub's environment reaches it too, but for terminal apps' variables, starting it again starts nothing more, and
 /// it's listed with when the hub opened it.
 #[tokio::test]
 async fn a_terminal_runs_a_shell_in_the_worktree_that_does_what_is_typed() {
@@ -222,7 +222,7 @@ async fn stopping_a_terminal_ends_its_shell_and_the_job_it_runs() {
     hub.finish().await;
 }
 
-/// So the provider can stop them if the worker is killed.
+/// Recording them lets the provider stop them if the worker is killed.
 #[tokio::test]
 async fn a_terminal_records_its_shell_and_the_job_in_front_while_they_run() {
     let dir = tempfile::tempdir().unwrap();
@@ -245,7 +245,7 @@ async fn a_terminal_records_its_shell_and_the_job_in_front_while_they_run() {
     assert!(left.is_empty(), "{left:?}");
 }
 
-/// So a worker killed during the grace leaves the job recorded for the provider to stop. The grace here is long
+/// A worker killed during the grace leaves the job recorded for the provider to stop. The grace here is long
 /// enough to read the record in.
 #[tokio::test]
 async fn a_terminal_being_stopped_keeps_its_job_recorded_until_the_job_has_ended() {
@@ -318,7 +318,7 @@ async fn typing_into_a_terminal_that_isnt_running_says_so() {
     hub.finish().await;
 }
 
-/// Until `name` records `pid`, or no record is left if `None`.
+/// Waits until `name` records `pid`, or until no record is left if `None`.
 async fn until_recorded(dir: &Path, name: &str, pid: Option<u32>) {
     let path = process_records_dir(dir).join(name);
     let recorded = || process::ProcessRecord::read(&path).map(|record| record.pid);

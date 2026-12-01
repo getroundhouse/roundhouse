@@ -74,7 +74,8 @@ pub(crate) fn insert<A: Apps>(apps: &A, text: &str) -> Insertion {
     Ok((InsertedBy::Pasting, Some(PutBack { held, saved_at, ours })))
 }
 
-/// Unless something has been copied since, which is left as it is.
+/// Puts back what was on the clipboard before pasting, and says whether it did. Something copied since is left as it
+/// is.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn put_back<A: Apps>(apps: &A, PutBack { held, ours, .. }: PutBack) -> bool {
     let unchanged = apps.changes() == ours;

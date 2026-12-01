@@ -49,7 +49,7 @@ fn with_origin(word: &str) -> String {
 mod tests {
     use super::*;
 
-    /// As Codex says of a server it can't reach, twice over.
+    /// What Codex says of a server it can't reach, with `error` twice over.
     fn account(error: &str) -> String {
         let one = format!("Send message error Transport [client::ToolListChanges<client::Adapter>>>>] error: {error}");
         format!(

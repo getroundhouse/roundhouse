@@ -1,7 +1,7 @@
 use super::*;
 
-/// As `git worktree remove` leaves one it couldn't wholly delete, such as for a file held open: its record gone, and
-/// what's left of its folder, `.git` file and all.
+/// The worktree is as `git worktree remove` leaves one it couldn't wholly delete, such as for a file held open: its
+/// record gone, and what's left of its folder, `.git` file and all.
 #[tokio::test]
 async fn a_worktree_git_has_forgotten_is_deleted_only_when_forced() {
     let archived = Archived::ready().await;

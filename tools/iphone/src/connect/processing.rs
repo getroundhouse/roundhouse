@@ -18,7 +18,7 @@ enum Processing {
     NotListed,
     Underway,
     Processed(String),
-    /// As `FAILED` or `INVALID`. Apple's email to the team says why.
+    /// Apple refused the build, with the state it gave, `FAILED` or `INVALID`. Apple's email to the team says why.
     Rejected(String),
 }
 

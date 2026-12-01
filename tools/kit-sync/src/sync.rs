@@ -22,8 +22,9 @@ pub enum Synced {
     Unsettled { patch: PatchName, files: Vec<CopyPath> },
 }
 
-/// Also moves the versions in `Cargo.toml` to the copy's. With no copy yet, it makes one. Run again once a patch's
-/// conflicts are settled in the copy, it writes that patch and continues with the rest.
+/// Brings the copy to the release `pin` names, and moves the versions in `Cargo.toml` to the copy's. With no copy yet,
+/// it makes one. Run again once a patch's conflicts are settled in the copy, it writes that patch and continues with
+/// the rest.
 pub fn sync(git: &Git, root: &Path, pin: &Pin) -> Result<Synced, Error> {
     let tags = tagged(git, root, &pin.upstream, &pin.release)?;
     if tags.as_ref() != Some(&pin.commit) {

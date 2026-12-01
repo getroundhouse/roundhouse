@@ -251,7 +251,7 @@ proptest! {
     }
 }
 
-/// As the fixtures' hashes of ffmpeg's frames were made.
+/// Hashes the picture's planes as the fixtures' hashes of ffmpeg's frames were made.
 fn hash(picture: &Picture<'_>) -> u64 {
     let rows = picture.y.rows().chain(picture.u.rows()).chain(picture.v.rows());
     fnv(rows.flatten())

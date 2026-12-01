@@ -1,4 +1,4 @@
-//! Which names git has taken in a repository: the branches a new one can't be made beside, and the names a new
+//! The names git has taken in a repository: the branches a new one can't be made beside, and the names a new
 //! workspace can't have, since its branches go in a folder of its name.
 
 use process::Environment;
@@ -13,7 +13,8 @@ use super::git_ok;
 const BRANCHES: &str = "refs/heads/";
 const ORIGIN_BRANCHES: &str = "refs/remotes/origin/";
 
-/// As [`NamesGitHas`](protocol::worker::NamesGitHas) says, each once, as git spells it.
+/// Lists the names git has taken, as [`NamesGitHas`](protocol::worker::NamesGitHas) says, each once and as git
+/// spells it.
 pub async fn names_git_has(
     given: &Environment,
     root: &Path,

@@ -12,7 +12,7 @@ pub(super) struct Live<'e> {
     hints: HintGraph,
     windows: Windows,
     decoder: Decoder<'e>,
-    /// From `kept_from`, which windows to come can still need.
+    /// The audio from `kept_from` on, which windows to come can still need.
     audio: Vec<f32>,
     kept_from: Samples,
     heard: Samples,

@@ -21,7 +21,7 @@ fn styled(mirror: &Mirror) -> Vec<u8> {
     formatter.format_alloc(None).unwrap().to_vec()
 }
 
-/// Which isn't so everywhere.
+/// Whether Ghostty can compress here, which it can't everywhere.
 fn compresses(mirror: &Mirror) -> bool {
     mirror.terminal.memory_usage().unwrap().compression_supported
 }
@@ -42,8 +42,8 @@ fn compress_until_done(mirror: &mut Mirror, now: Instant) -> (Instant, usize) {
     (now, calls)
 }
 
-/// Once its terminal has been quiet a while, then a few steps at a time until there's no more, then not again until
-/// the terminal changes or its history is read whole.
+/// It compresses once its terminal has been quiet a while, then a few steps at a time until there's no more, then not
+/// again until the terminal changes or its history is read whole.
 #[test]
 fn a_copy_compresses_its_history_once_its_terminal_is_quiet() {
     let start = Instant::now();

@@ -90,7 +90,8 @@ impl Attached {
     }
 }
 
-/// As that build's `--attach` started it. Returns the running worker's record once the socket exists.
+/// Starts the earlier build's worker listening, as that build's `--attach` started it. Returns the running worker's
+/// record once the socket exists.
 pub(crate) fn start_listening(daemon: &Path, workspaces_root: &Path, state_dir: &Path) -> ProcessRecord {
     use std::os::unix::process::CommandExt as _;
     let mut started = WholeEnvironment::for_a_test(&state_dir.with_file_name("home"))

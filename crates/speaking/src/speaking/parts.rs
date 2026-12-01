@@ -12,7 +12,7 @@ pub(crate) trait Voice {
     /// Dropping what it gives stops the rest being made.
     fn speak(&self, text: &str) -> Result<Speech, PhononError>;
 
-    /// From the next text on.
+    /// Changes the speed from the next text on.
     fn set_speed(&mut self, speed: Speed) -> Result<(), PhononError>;
 }
 

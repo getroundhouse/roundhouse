@@ -66,7 +66,7 @@ fn clip(line: &str) -> anyhow::Result<Clip> {
     })
 }
 
-/// Then deletes the archive, since only the recordings are heard.
+/// Takes the set's recordings out of its archive, then deletes the archive, since only the recordings are heard.
 fn take_out_recordings(cache: &Cache) -> anyhow::Result<()> {
     let dir = cache.dir();
     if dir.join(ALL_OUT).exists() {

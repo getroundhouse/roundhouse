@@ -26,7 +26,7 @@ pub enum EvalError {
 pub struct Scores(BTreeMap<String, Score>);
 
 impl Scores {
-    /// And the folders in `dir`.
+    /// Scores each case in `dir` and the folders in it.
     pub fn load(dir: &Path) -> Result<Self, EvalError> {
         let mut scores = BTreeMap::new();
         score_into(dir, "", &mut scores)?;

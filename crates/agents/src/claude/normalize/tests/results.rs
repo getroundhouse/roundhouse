@@ -7,7 +7,7 @@ use serde_json::json;
 /// Enough for its bytes to say what it is.
 pub(super) const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
-/// As the CLI sends it: in the result, and again in its own record of the read.
+/// A read of an image as the CLI sends it: in the result, and again in its own record of the read.
 pub(super) fn read_an_image(base64: &str) -> String {
     json!({"type":"user","message":{"role":"user","content":[{
         "type":"tool_result","tool_use_id":"t1","content":[

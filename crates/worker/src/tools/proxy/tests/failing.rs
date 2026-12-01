@@ -25,7 +25,8 @@ fn refusing(status: StatusCode) -> Reply {
     refusal.body(Either::Left(Full::from(KEY))).unwrap()
 }
 
-/// Also checks that nothing else the agent could send is answered as its CLI's own sign-in failing.
+/// What the agent is told when its call through `server` fails. Also checks that nothing else the agent could send is
+/// answered as its CLI's own sign-in failing.
 async fn told(server: ProxiedServer) -> String {
     let agent = Agent::with(vec![server]).await;
 
@@ -101,7 +102,8 @@ async fn a_server_that_never_finishes_connecting_is_given_up_on() {
     assert_eq!(said, "Linear (Northwind) couldn't be reached from this machine.");
 }
 
-/// Before the server has answered, which is what ends a call that takes long, since the worker doesn't.
+/// The agent hangs up before the server has answered, which is what ends a call that takes long, since the worker
+/// doesn't.
 #[tokio::test]
 async fn an_agent_that_hangs_up_ends_its_call_to_the_server() {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();

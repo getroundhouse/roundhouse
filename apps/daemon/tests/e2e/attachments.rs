@@ -75,7 +75,7 @@ fn linked(events: &[protocol::event::SessionEvent]) -> Vec<Vec<LinkedImage>> {
     texts.collect()
 }
 
-/// And a video it points to the same way, which a client reads a part at a time.
+/// A video it points to the same way is kept too, which a client reads a part at a time.
 #[test]
 fn an_image_a_reply_points_to_is_kept_as_it_was_when_the_reply_came() {
     let stack = Stack::start();

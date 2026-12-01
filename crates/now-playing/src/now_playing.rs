@@ -23,7 +23,8 @@ impl<A: PartialEq> NowPlaying<A> {
         self.app.filter(|_| self.playing)
     }
 
-    /// So an app that has taken the paused one's place isn't started, and one played again meanwhile is left as it is.
+    /// Whether `paused` is still the Now Playing app and still paused, so an app that has taken its place isn't
+    /// started, and one played again meanwhile is left as it is.
     pub(crate) fn plays_again(&self, paused: &A) -> bool {
         self.app.as_ref() == Some(paused) && !self.playing
     }

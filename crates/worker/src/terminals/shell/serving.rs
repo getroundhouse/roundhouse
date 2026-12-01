@@ -256,7 +256,8 @@ impl Shell {
         }
     }
 
-    /// Also kills whatever runs in front now, such as the shell's exit trap's command.
+    /// Kills the shell, the job in front it knows of, and whatever runs in front now, such as the shell's exit trap's
+    /// command.
     fn kill(&self) {
         // Before the shell is killed, as for a hangup.
         let now = front::in_front(&*self.master).filter(|now| ![self.pid, self.front.group()].contains(&Some(*now)));

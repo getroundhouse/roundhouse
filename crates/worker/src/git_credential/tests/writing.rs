@@ -66,7 +66,7 @@ fn an_account_sends_github_to_the_helper_and_logs_gh_in_as_it() {
     );
 }
 
-/// After an account, as when its token ends under an agent that's running.
+/// The block comes after an account, as when its token ends under an agent that's running.
 #[test]
 fn a_block_keeps_the_helper_and_logs_gh_in_with_a_token_github_refuses() {
     let state = tempfile::tempdir().unwrap();

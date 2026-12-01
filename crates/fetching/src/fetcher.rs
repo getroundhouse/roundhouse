@@ -70,7 +70,8 @@ impl Fetcher {
         Ok(body)
     }
 
-    /// From a server that answers ranges. A server that sends the whole file, or less than was asked for, is refused.
+    /// Fetches `length` bytes from `start`, from a server that answers ranges. A server that sends the whole file, or
+    /// less than was asked for, is refused.
     pub fn range(&self, url: &str, start: u64, length: u64) -> Result<Vec<u8>, FetchError> {
         let Some(last) = length.checked_sub(1).map(|rest| start + rest) else { return Ok(Vec::new()) };
         // As it's stored, since a range of a compressed answer isn't a range of the file.

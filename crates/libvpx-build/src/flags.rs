@@ -1,8 +1,8 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Compiler {
     Msvc,
-    /// As `cargo xwin` builds for Windows from a Mac. Unlike `cl.exe`, it compiles an extension's intrinsics only with
-    /// the extension's flag, which it takes as Clang spells it.
+    /// `clang-cl`, which `cargo xwin` builds for Windows from a Mac with. Unlike `cl.exe`, it compiles an extension's
+    /// intrinsics only with the extension's flag, which it takes as Clang spells it.
     ClangCl,
     /// GCC, or Clang, which takes GCC's flags.
     Gnu,

@@ -28,7 +28,7 @@ struct Elsewhere {
 impl Global for Elsewhere {}
 
 enum Underway {
-    /// Before it's known not to be a shortcut, so nothing is quieted or kept yet.
+    /// Not yet known not to be a shortcut, so nothing is quieted or kept yet.
     Listening {
         /// Boxed, as what dictates is, since the two differ so in size, and one is under way at a time.
         recorded: Box<Recorded>,

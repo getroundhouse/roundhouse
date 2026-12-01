@@ -106,7 +106,8 @@ impl Hints {
     }
 }
 
-/// As it is, and with a capital first letter, since models start sentences in upper case.
+/// The phrase as it is, and with a capital first letter if it starts in lower case, since models start sentences in
+/// upper case.
 pub(super) fn written_forms(phrase: &str) -> impl Iterator<Item = String> {
     let mut chars = phrase.chars();
     let capitalized = chars

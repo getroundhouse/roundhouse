@@ -12,7 +12,7 @@ use protocol::model::{ChangedFile, ChangedFileAt, FileDiff, FileDiffBody, MOST_P
 use protocol::worker::DiffFile;
 use std::path::Path;
 
-/// As a request that doesn't say whether `file` is untracked.
+/// Diffs `file` as a request that doesn't say whether it's untracked does.
 async fn diff(worktree: &Path, file: &str, from: Option<&str>, first_line: u32) -> Result<FileDiff, ApiError> {
     diff_of(worktree, (file, false), from, first_line).await
 }

@@ -94,7 +94,7 @@ impl Dictation {
         (recording, read)
     }
 
-    /// So the first recording doesn't wait. A recording being heard is heard first.
+    /// Loads the engine ahead of time, so the first recording doesn't wait. A recording being heard is heard first.
     pub fn prepare(&self) -> flume::Receiver<Result<(), EngineError>> {
         let (answer, read) = flume::bounded(1);
         if let Err(flume::SendError(Request::Prepare(answer))) = self.requests.send(Request::Prepare(answer)) {

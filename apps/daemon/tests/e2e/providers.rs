@@ -62,8 +62,8 @@ fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout()
     );
 }
 
-/// Once the repository is renamed and the hub that starts again has read it. The stand-in for GitHub says git reaches
-/// it at a repository of the test's own.
+/// The repository is renamed, and the hub that starts again reads where it is now. The stand-in for GitHub says git
+/// reaches it at a repository of the test's own.
 #[test]
 fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_now() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -178,7 +178,8 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
     assert_eq!(std::fs::read_to_string(restored_wt.join("unpushed.txt")).unwrap(), "kept in hub bundle\n");
 }
 
-/// As the provider protocol's `Start` asks, so an adapter can put the hub's own build of the worker on another machine.
+/// The provider protocol's `Start` asks for them, so an adapter can put the hub's own build of the worker on another
+/// machine.
 #[test]
 fn a_hub_gives_an_adapter_the_worker_builds_its_providers_file_names() {
     let mut stack = Stack::start();

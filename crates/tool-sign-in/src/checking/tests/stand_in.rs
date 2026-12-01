@@ -37,7 +37,7 @@ pub(super) fn as_json(body: &Value) -> Reply {
     reply.body(Either::Left(Full::from(body.to_string()))).unwrap()
 }
 
-/// As an event of a stream, after others that aren't an answer, which stays open after it.
+/// Replies with `body` as an event of a stream, after others that aren't an answer, and holds the stream open after it.
 pub(super) fn as_stream(body: &Value) -> Reply {
     let progress = json!({"jsonrpc": "2.0", "method": "notifications/progress", "params": {"made": "up"}});
     let events = format!(": waiting\n\nid: 1\ndata:\n\nevent: message\ndata: {progress}\n\ndata: {body}\n\n");

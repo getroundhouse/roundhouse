@@ -56,7 +56,7 @@ fn set() -> (Reference, Reference) {
     (Reference::Issue(issue), Reference::PullRequest(pull_request))
 }
 
-/// Also #5, set and then removed, a repository with nothing set, and GitHub failing.
+/// It also reads #5, set and then removed, a repository with nothing set, and GitHub failing.
 #[tokio::test]
 async fn a_read_finds_what_github_has_in_one_query_and_says_what_it_hasnt() {
     let (issue, pull_request) = set();

@@ -2,7 +2,7 @@ use protocol::capability::calls::call::CommandPart;
 
 use super::of;
 
-/// As Codex runs it: inside `/bin/zsh -c` and the quotes it gives the script.
+/// The parts of `script` as Codex runs it: inside `/bin/zsh -c` and the quotes it gives the script.
 fn parts(script: &str) -> Vec<CommandPart> {
     of(&format!("/bin/zsh -c '{}'", script.replace('\'', "'\"'\"'")))
 }

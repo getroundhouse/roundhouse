@@ -16,15 +16,15 @@ const REASON_UP_TO: usize = 500;
 pub enum PushAnswer {
     Takes,
     Refused(String),
-    /// Or none the account can see.
+    /// No such repository, or none the account can see.
     NotFound,
     TokenRefused,
 }
 
 impl Github {
-    /// From GitHub's answer to the request `git push` makes before sending anything, which is where GitHub decides, so
-    /// it covers all but a branch's rules. The API's `permissions` gives only the user's role. *Unconfirmed:* this
-    /// request as the check.
+    /// Whether `credential` can push to `repository`, from GitHub's answer to the request `git push` makes before
+    /// sending anything, which is where GitHub decides, so it covers all but a branch's rules. The API's `permissions`
+    /// gives only the user's role. *Unconfirmed:* this request as the check.
     pub async fn push_reach(
         &self,
         repository: &GithubRepositoryName,

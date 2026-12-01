@@ -14,7 +14,7 @@ pub fn access_wanted(headers: &HeaderMap) -> Option<ToolScopes> {
     (error? == INSUFFICIENT_SCOPE).then(|| scope.unwrap_or_default())
 }
 
-/// As RFC 9728, section 5.1, and RFC 6750, section 3, have it.
+/// A `WWW-Authenticate` challenge, as RFC 9728, section 5.1, and RFC 6750, section 3, have it.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Challenge {
     pub resource_metadata: Option<String>,

@@ -110,7 +110,8 @@ fn a_terminal_runs_a_shell_in_its_worktree_until_it_is_closed() {
     wait_until("its record to go", || terminals_open(&client) == 0);
 }
 
-/// As quitting the app does, and restarting the hub for an update, so neither ends what's running in it.
+/// Its client goes as quitting the app does, and its hub restarts as for an update, and neither ends what's running in
+/// it.
 #[test]
 fn a_terminal_outlasts_its_client_and_its_hub() {
     let mut stack = stack();

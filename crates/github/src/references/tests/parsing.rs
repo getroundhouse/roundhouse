@@ -160,7 +160,7 @@ fn one_that_isnt_there_is_missing_and_any_other_error_fails_only_its_own() {
     assert_eq!(left_out.unwrap_err().code, ErrorCode::Worker);
 }
 
-/// As GitHub gives when the query is too big.
+/// GitHub gives such an error when the query is too big.
 #[test]
 fn an_error_about_the_whole_query_fails_every_ask_in_it() {
     let refused = json!({"type": "MAX_NODE_LIMIT_EXCEEDED", "message": "too many nodes"});

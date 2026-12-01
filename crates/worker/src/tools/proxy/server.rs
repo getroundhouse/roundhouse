@@ -20,7 +20,7 @@ impl Proxy {
         self.servers.send_replace(servers.into_iter().map(|server| Arc::new(Server::new(server))).collect());
     }
 
-    /// Until `server` is at another place than it is, or isn't one of the hub's.
+    /// Ends once `server` is at another place than it is, or isn't one of the hub's.
     pub(super) fn gone(&self, server: &Server) -> impl Future<Output = ()> + Send + 'static {
         let (mut servers, id, place) = (self.servers.subscribe(), server.id.clone(), server.place.clone());
         async move {

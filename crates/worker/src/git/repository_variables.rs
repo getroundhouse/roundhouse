@@ -1,7 +1,8 @@
 use process::Environment;
 
-/// As `git rev-parse --local-env-vars` lists them, and git takes out when it runs a command in another repository, but
-/// `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT`, which go on to it. It keeps those only older gits read.
+/// The variables `git rev-parse --local-env-vars` lists, which git takes out when it runs a command in another
+/// repository, but for `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT`, which go on to it. It keeps those only older
+/// gits read.
 const OF_A_REPOSITORY: [&str; 14] = [
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     "GIT_CONFIG",

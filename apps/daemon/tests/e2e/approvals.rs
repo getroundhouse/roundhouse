@@ -101,7 +101,8 @@ fn denied_with_why_and_without(chat: &Planning) {
     assert_eq!(denied, Some(Denied { said: None }), "denied with nothing said");
 }
 
-/// So a client draws each from what's recorded, with none of the agent's names for its tools.
+/// The request, the call and its result each say a failed command is a command, so a client draws each from what's
+/// recorded, with none of the agent's names for its tools.
 fn a_failed_command_recorded_as_one(chat: &Planning) {
     let (_, events) = chat.run(&chat.client, 4, "echo kinds && exit 3", allow_once());
 

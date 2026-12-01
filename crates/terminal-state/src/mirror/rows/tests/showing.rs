@@ -67,7 +67,8 @@ fn state_says_what_the_program_set_that_isnt_in_its_rows() {
     assert!(set.reverse && !set.program && set.wheel == Wheel::Scrolls, "{set:?}");
 }
 
-/// As a turn of the wheel does in each, so a client can tell at once whether it scrolls its own view.
+/// What a screen says the wheel does is what a turn of it does there, so a client can tell at once whether it scrolls
+/// its own view.
 #[test]
 fn a_programs_screen_says_what_the_wheel_does_there() {
     let mut mirror = written("$ less\r\n\x1b[?1049h\x1b[?1007l\x1b[2;1Ha page");
@@ -118,7 +119,8 @@ fn a_row_on_the_screen_reads_the_same_from_either_end() {
     assert!(styled, "no row had the colours written");
 }
 
-/// So a client, which has no Ghostty, draws a colour of the palette the program didn't change as the worker's does.
+/// `DEFAULT_PALETTE` is Ghostty's own, so a client, which has no Ghostty, draws a colour of the palette the program
+/// didn't change as the worker's does.
 #[test]
 fn the_palette_a_picture_leaves_out_is_ghosttys_own() {
     let mirror = Mirror::new(SIZE).unwrap();

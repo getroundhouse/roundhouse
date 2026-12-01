@@ -107,7 +107,7 @@ impl Rpc {
         self.write(&self.dialect.framed(json!({ "id": id, "result": result }))).await
     }
 
-    /// As a request this side has no method for, JSON-RPC's -32601.
+    /// Refuses request `id` as one this side has no method for, JSON-RPC's -32601.
     pub(crate) async fn refuse(&self, id: Value, why: &str) -> Result<(), AgentError> {
         self.write(&self.dialect.framed(json!({ "id": id, "error": { "code": -32601, "message": why } }))).await
     }

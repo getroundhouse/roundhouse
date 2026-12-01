@@ -244,7 +244,8 @@ async fn prompt(dir: &Path) -> (String, String) {
     (file.to_string(), told.to_string())
 }
 
-/// And, once one has started, what its CLI was given as `--mcp-config` and told in its system prompt.
+/// Starts an agent, and returns how that went and, once one has started, what its CLI was given as `--mcp-config` and
+/// told in its system prompt.
 async fn at_start(dir: &Path, serving: bool, token: bool) -> (WorkerOutcome, Option<(String, String)>) {
     let Worker { read: hub_read, write: mut hub_write, running } =
         start_worker(config(dir, Some(cli(dir, KEEPS_ITS_MCP_CONFIG))));
@@ -311,7 +312,7 @@ async fn reply<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>, to: u64) 
     .unwrap_or_else(|_| panic!("call {to} was never answered"))
 }
 
-/// As the Claude CLI calls it, offering tasks. The fake agent's
+/// Calls `get_pull_request` as the Claude CLI does, offering tasks. The fake agent's
 /// `tools/stand-ins/fake-claude/examples/fake_claude/mcp.rs` writes the same, so a change goes in both.
 async fn call_tool(port: u16, token: &str) -> String {
     let meta = r#"{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{"extensions":{"io.modelcontextprotocol/tasks":{}}},"claudecode/toolUseId":"toolu_1"}"#;

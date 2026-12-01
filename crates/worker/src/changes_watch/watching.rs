@@ -206,8 +206,8 @@ async fn not_ignored(given: &Environment, worktree: &Path, heard: &Heard, folder
     kept
 }
 
-/// So the next summary begins no sooner after the last ended than the last took, which holds a slow one to half a
-/// core while files go on changing. False once the worker's stopping.
+/// Waits until `until`, so the next summary begins no sooner after the last ended than the last took, which holds a
+/// slow one to half a core while files go on changing. False once the worker's stopping.
 #[expect(clippy::disallowed_methods, reason = "pacing summaries by how long the last one took")]
 async fn paced(until: Instant, stopping: &mut watch::Receiver<bool>) -> bool {
     tokio::select! {

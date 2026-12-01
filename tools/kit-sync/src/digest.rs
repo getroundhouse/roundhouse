@@ -1,4 +1,4 @@
-//! So [`crate::verify`] can check the copy offline in milliseconds.
+//! Hashes the copy's files, so [`crate::verify`] can check the copy offline in milliseconds.
 
 use std::collections::BTreeMap;
 use std::fs;

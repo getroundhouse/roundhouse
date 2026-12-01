@@ -1,5 +1,5 @@
-//! As the real CLI sends a read image back: in the result, again in its own record of the read, then a line for the
-//! model saying how it was shrunk.
+//! Sends a read image back as the real CLI does: in the result, again in its own record of the read, then a line for
+//! the model saying how it was shrunk.
 
 use protocol::attachment::AttachmentBytes;
 use serde_json::json;

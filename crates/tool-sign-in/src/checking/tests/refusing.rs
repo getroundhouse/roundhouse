@@ -55,7 +55,7 @@ async fn what_answers_and_isnt_mcp_is_said_not_to_be() {
     }
 }
 
-/// As a client of this version, and after a handshake.
+/// It's said to both when the server is reached as a client of this version and when it's reached after a handshake.
 #[tokio::test]
 async fn a_server_that_connects_and_wont_list_its_tools_is_said_to() {
     let refuses: [fn() -> Reply; 5] = [

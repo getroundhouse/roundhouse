@@ -143,7 +143,8 @@ fn the_spec_reads_with_every_area_it_lists() {
     );
 }
 
-/// As a checkout that hasn't fetched the images has it, such as CI's.
+/// Whether the file at `path` is an LFS pointer rather than the image, as in a checkout that hasn't fetched the images,
+/// such as CI's.
 fn lfs_pointer(path: &Path) -> bool {
     std::fs::read(path).is_ok_and(|bytes| bytes.starts_with(b"version https://git-lfs.github.com/spec/v1\n"))
 }

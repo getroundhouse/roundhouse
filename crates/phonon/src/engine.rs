@@ -34,7 +34,8 @@ impl Phonon {
         Ok(phonon)
     }
 
-    /// From the next text on. The voice is made ready again, as loading does, since changing its pace undoes that.
+    /// Changes the speed from the next text on. The voice is made ready again, as loading does, since changing its pace
+    /// undoes that.
     pub fn set_speed(&mut self, speed: Speed) -> Result<(), PhononError> {
         self.synth.set_conditions(HashMap::from([(DURATION.to_string(), speed.duration_delta().to_string())]))?;
         self.make_ready()

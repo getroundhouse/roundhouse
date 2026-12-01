@@ -11,7 +11,7 @@ use crate::pin::Kept;
 use crate::reads::unkept;
 use crate::targets::targets_cut;
 
-/// Before our patches and notices.
+/// Puts what `kept` keeps of upstream's `checkout` in `out`, as it is before our patches and notices.
 pub(crate) fn cut(checkout: &Path, out: &Path, kept: &[Kept]) -> Result<(), Error> {
     let (mut whole, mut left_out) = (Vec::new(), Vec::new());
     for path in kept {

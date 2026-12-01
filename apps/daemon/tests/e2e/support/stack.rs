@@ -199,7 +199,8 @@ fn hub_environment(dir: &Path) -> WholeEnvironment {
     environment
 }
 
-/// So much longer than [`TIMEOUT`] that a hub that gets through it within a test's wait can't have sat through it.
+/// Gives workers a shutdown grace so much longer than [`TIMEOUT`] that a hub that gets through it within a test's wait
+/// can't have sat through it.
 pub(crate) fn patient_with_workers() -> Timers {
     Timers { shutdown_grace: Duration::from_mins(10), ..Timers::FOR_TESTS }
 }

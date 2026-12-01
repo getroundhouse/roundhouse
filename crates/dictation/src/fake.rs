@@ -92,13 +92,13 @@ impl FakeEngine {
         Self { fails: true, ..self }
     }
 
-    /// As the model sometimes does.
+    /// Leaves off a recording's last full stop, as the model sometimes does.
     #[must_use]
     pub fn leaving_off_the_last_full_stop(self) -> Self {
         Self { leaves_off_the_last_full_stop: true, ..self }
     }
 
-    /// As the model does in some short phrases said quickly.
+    /// Hears nothing in a piece heard whole, as the model does in some short phrases said quickly.
     #[must_use]
     pub fn hearing_nothing_whole(self) -> Self {
         Self { hears_nothing_whole: true, ..self }

@@ -51,7 +51,7 @@ impl Run {
         self.pid.store(pid, Ordering::SeqCst);
     }
 
-    /// So nothing signals the reaped CLI's pid from now on.
+    /// Forgets the pid, so nothing signals the reaped CLI's pid from now on.
     pub(crate) fn reaped(&self) {
         self.pid.store(0, Ordering::SeqCst);
     }

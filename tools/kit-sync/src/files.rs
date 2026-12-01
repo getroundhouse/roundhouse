@@ -8,8 +8,8 @@ use serde::Deserialize;
 use crate::error::{At, Error};
 use crate::link::{link, unlink};
 
-/// From the root of the copy, which is the root of upstream's repository, with `/` between its parts, as git writes
-/// one.
+/// A path from the root of the copy, which is the root of upstream's repository, with `/` between its parts, as git
+/// writes one.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(transparent)]
 pub struct CopyPath(String);
@@ -91,7 +91,7 @@ pub(crate) fn put(source: &Path, files: &[CopyPath], into: &Path) -> Result<(), 
     Ok(())
 }
 
-/// And then each folder that leaves empty.
+/// Removes `path` from `dir`, and then each folder that leaves empty.
 pub(crate) fn remove(dir: &Path, path: &CopyPath) -> Result<(), Error> {
     let gone = path.under(dir);
     unlink(&gone).at(&gone)?;

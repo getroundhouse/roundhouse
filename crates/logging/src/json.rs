@@ -132,7 +132,7 @@ impl Visit for Fields {
         self.set(field, value);
     }
 
-    /// As a number where one can have it, as a time in milliseconds can, rather than as text.
+    /// Records `value` as a number where it fits one, as a time in milliseconds does, rather than as text.
     fn record_u128(&mut self, field: &Field, value: u128) {
         match u64::try_from(value) {
             Ok(value) => self.set(field, value),

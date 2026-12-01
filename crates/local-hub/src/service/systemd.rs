@@ -109,7 +109,7 @@ mod tests {
         assert!(unit.contains("\nKillMode=process\n"), "{unit}");
     }
 
-    /// From a line that assigns several, and a value in quotes.
+    /// It reads one from a line that assigns several, and a value in quotes.
     #[test]
     fn a_unit_gives_its_hub_the_data_directory_it_assigns_last() {
         let unit =

@@ -48,7 +48,7 @@ pub fn patch(git: &Git, root: &Path, upstream: &str, name: &PatchName) -> Result
     }
 }
 
-/// Also refreshes the patches after it.
+/// Drops the patch `name` from the copy, and refreshes the patches after it.
 pub fn drop_patch(git: &Git, root: &Path, name: &PatchName) -> Result<(), Error> {
     let mut made = Record::read(root)?.ok_or(Error::NoCopy)?;
     if let Some(settling) = &made.settling {

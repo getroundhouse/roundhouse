@@ -68,7 +68,7 @@ impl Machine {
     }
 }
 
-/// As `git log` says a commit is by `who`, who committed it too.
+/// What `git log` says of a commit by `who`, who committed it too.
 fn by(who: &str) -> String {
     format!("{who}, {who}\n")
 }

@@ -122,7 +122,7 @@ fn hello() -> WorkerRequest {
     })
 }
 
-/// So a worker whose connection drops, as when its hub restarts, dials again with the same key.
+/// A worker whose connection drops, as when its hub restarts, dials again with the same key.
 #[test]
 fn a_worker_given_a_ticket_dials_its_hub_and_dials_again_once_the_connection_drops() {
     let dir = tempfile::tempdir().unwrap();
@@ -222,7 +222,7 @@ fn detached_worker(dir: &Path, port: u16, ticket_arg: &str) -> tokio::process::C
     .unwrap()
 }
 
-/// So a provider ends a worker that dials as the worker finds it, rather than by a script of its own.
+/// This lets a provider end a worker that dials as the worker finds it, rather than by a script of its own.
 #[test]
 fn end_worker_ends_the_worker_serving_its_state_directory() {
     let dir = tempfile::tempdir().unwrap();

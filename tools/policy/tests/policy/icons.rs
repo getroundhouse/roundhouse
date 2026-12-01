@@ -13,7 +13,8 @@ const LOOK: &str = "crates/look/src/assets.rs";
 const APPS: &[(&str, &str)] =
     &[("apps/desktop/", "apps/desktop/src/assets.rs"), ("apps/mobile-ios/", "apps/mobile-ios/src/assets.rs")];
 
-/// As code and a file name have it, such as `Columns2` and `columns-2`.
+/// Lower case without dashes, so the name code gives an icon, such as `Columns2`, and its file's, such as `columns-2`,
+/// come out the same.
 fn alike(name: &str) -> String {
     name.chars().filter(|c| *c != '-').flat_map(char::to_lowercase).collect()
 }

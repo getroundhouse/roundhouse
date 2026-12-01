@@ -19,7 +19,8 @@ const CLONE_TIMEOUT: Duration = Duration::from_mins(30);
 pub(super) const WAITING: &str = "waiting for another worker to finish cloning the repository";
 
 impl Clones {
-    /// As [`Clones::repository`], once a clone of an address is made, waiting for another worker already making it.
+    /// The repository, as [`Clones::repository`] gives it, once a clone of an address is made, waiting for another
+    /// worker already making it.
     pub(crate) async fn made_for(&self, given: &Environment, source: &RepoSource) -> Result<PathBuf, ApiError> {
         match source {
             RepoSource::Checkout { path } => Ok(PathBuf::from(path)),

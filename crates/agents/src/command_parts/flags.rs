@@ -96,7 +96,8 @@ pub(super) const GREP: Flags = Flags {
     ],
 };
 
-/// From `rg`'s help at 15.2.0. Others run another program, as `--pre`, `--hostname-bin` and `-z` do.
+/// The flags `rg` may be given, from its help at 15.2.0. Others run another program, as `--pre`, `--hostname-bin` and
+/// `-z` do.
 pub(super) const RG: Flags = Flags {
     allowed: Some(&[
         "-0",
@@ -221,7 +222,7 @@ pub(super) const RG: Flags = Flags {
     ],
 };
 
-/// From `git grep`'s help at 2.54.0. Others run another program, as `-O` and `--textconv` do.
+/// The flags `git grep` may be given, from its help at 2.54.0. Others run another program, as `-O` and `--textconv` do.
 pub(super) const GIT_GREP: Flags = Flags {
     allowed: Some(&[
         "-A",

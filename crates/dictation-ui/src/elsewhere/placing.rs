@@ -31,8 +31,8 @@ impl Rect {
     }
 }
 
-/// As a rectangle from the top left of the display it's on, or `None` with no display. The first display is the
-/// main one, which takes it where the field's place isn't known.
+/// Where to put something of the given size by `field`: the display's ID and a rectangle from that display's top left,
+/// or `None` with no display. The first display is the main one, which takes it where the field's place isn't known.
 pub(crate) fn place(field: Option<Rect>, displays: &[Display], (width, height): (f32, f32)) -> Option<(u32, Rect)> {
     let on = |field: Rect| displays.iter().find(|display| display.bounds.holds(field.x, field.y));
     let (display, field) = match field.and_then(|field| Some((on(field)?, field))) {

@@ -48,7 +48,7 @@ fn a_task_the_wait_tool_answered_with_is_a_wait_and_its_end_starts_a_turn() {
     );
 }
 
-/// Though the call that started the task was the stopped process's.
+/// It does so even though the call that started the task was the stopped process's.
 #[test]
 fn a_resumed_cli_lists_its_wait_again_first_and_takes_a_turn_once_it_ends() {
     let events = events(RESUMED);

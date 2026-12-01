@@ -24,7 +24,7 @@ pub enum ConnectError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Starting {
     IfNoneRuns,
-    /// As the app does once someone has stopped its hub, until they start it again.
+    /// Starts none, as the app does once someone has stopped its hub, until they start it again.
     Never,
 }
 

@@ -20,7 +20,7 @@ use crate::worker_role::{Given, config};
 /// `docs/principles/failure.md` says. Longer than a hub takes to restart, a migration included.
 const WITHOUT_A_HUB: Duration = Duration::from_mins(10);
 
-/// So a hub that's gone doesn't hold the worker in one attempt.
+/// The longest one dial may take, so a hub that's gone doesn't hold the worker in one attempt.
 const DIAL_WITHIN: Duration = Duration::from_secs(10);
 
 pub(crate) struct Dial {

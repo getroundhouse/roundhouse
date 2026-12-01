@@ -141,8 +141,8 @@ fn folder(path: &Path) -> impl FnOnce(io::Error) -> FolderError + '_ {
     move |source| FolderError { path: path.to_path_buf(), source }
 }
 
-/// From Time Machine on a Mac and iCloud on an iPhone or iPad, which read the same key. A failure only means it's
-/// backed up.
+/// Keeps `dir` out of backups by Time Machine on a Mac and iCloud on an iPhone or iPad, which read the same key. A
+/// failure only means it's backed up.
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 fn exclude_from_backups(dir: &Path) {
     use objc2_foundation::{NSNumber, NSString, NSURL, NSURLIsExcludedFromBackupKey};

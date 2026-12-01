@@ -65,7 +65,7 @@ async fn a_workspace_s_path_that_s_taken_or_a_branch_git_can_t_name_is_refused()
     assert_eq!(bad.err().map(|e| e.code), Some(ErrorCode::InvalidRequest), "a branch git can't name");
 }
 
-/// As they're spelled, for the hub to compare whatever their case.
+/// Each is as git spells it, for the hub to compare whatever its case.
 #[tokio::test]
 async fn the_names_git_has_are_each_branch_s_first_part_here_and_among_origin_s_each_remote_and_each_directory() {
     let dir = tempfile::tempdir().unwrap();

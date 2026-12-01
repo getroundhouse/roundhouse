@@ -48,7 +48,8 @@ async fn a_client_that_hasnt_listed_its_key_is_refused() {
     assert!(!list.contains(&client.key()), "{list:?}");
 }
 
-/// So such a client can use it, and, across a break, check, stop and restart it, as `docs/principles/versions.md` says.
+/// Such a client can still use the hub, and, across a break, check, stop and restart it, as
+/// `docs/principles/versions.md` says.
 #[test]
 fn a_client_that_knows_only_the_socket_is_still_served_there() {
     let stack = Stack::start();

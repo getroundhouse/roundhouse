@@ -31,8 +31,8 @@ impl ChangeSummaries {
         Self { most_listed: most, ..Self::default() }
     }
 
-    /// As [`ChangeSummary`] says. It keeps what it read of every changed file, including those the summary leaves out,
-    /// whose lines its totals count.
+    /// Summarizes the changes as [`ChangeSummary`] says. It keeps what it read of every changed file, including those
+    /// the summary leaves out, whose lines its totals count.
     pub(crate) async fn summarize(
         &self,
         given: &Environment,
@@ -43,8 +43,8 @@ impl ChangeSummaries {
         Ok(ChangeSummary::listing_at_most(base, files, self.most_listed))
     }
 
-    /// As [`ChangedFilesPage`] says. It reads every changed file, as a summary does, since the page's order puts
-    /// untracked files last and git lists neither kind in it.
+    /// Lists the changed files after `after`, as [`ChangedFilesPage`] says. It reads every changed file, as a summary
+    /// does, since the page's order puts untracked files last and git lists neither kind in it.
     pub(crate) async fn page_after(
         &self,
         given: &Environment,
@@ -116,7 +116,8 @@ fn new_lines(added: u64) -> LineCounts {
     LineCounts { added, removed: 0 }
 }
 
-/// As a [`protocol::model::GitDiff`]'s patch has a path that isn't UTF-8, which [`ChangedFile::name_not_utf8`] marks.
+/// Spells a path that isn't UTF-8 as a [`protocol::model::GitDiff`]'s patch has it, which
+/// [`ChangedFile::name_not_utf8`] marks.
 fn lossy(path: Vec<u8>) -> String {
     String::from_utf8_lossy_owned(path)
 }

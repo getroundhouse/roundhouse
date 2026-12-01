@@ -1,5 +1,5 @@
-//! As the real CLI says the model's API refused a request: a message of its own in the model's place, then the turn
-//! ends for the API's error.
+//! Says the model's API refused a request as the real CLI does: a message of its own in the model's place, then the
+//! turn ends for the API's error.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 

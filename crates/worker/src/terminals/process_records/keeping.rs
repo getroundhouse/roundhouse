@@ -37,8 +37,9 @@ impl ProcessRecords {
         }
     }
 
-    /// Once the shell has ended, and, if the terminal was asked to end, the job in front too. A job that outlasts a
-    /// shell that ended unasked was left running on purpose, so it isn't kept recorded.
+    /// Deletes the records, so dropping them kills nothing. Called once the shell has ended, and, if the terminal was
+    /// asked to end, the job in front too. A job that outlasts a shell that ended unasked was left running on purpose,
+    /// so it isn't kept recorded.
     pub(in crate::terminals) fn finished(&mut self) {
         self.finished = true;
         remove(&self.shell);

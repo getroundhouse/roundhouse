@@ -148,7 +148,7 @@ fn png_size(path: &Path) -> Option<Size> {
     png.then(|| Some(Size { width: number(16)?, height: number(20)? })).flatten()
 }
 
-/// From rows such as `| `chats.md` | Chats |`.
+/// Each Markdown file `readme` lists, with what it covers, read from rows such as `| `chats.md` | Chats |`.
 pub(super) fn listed(readme: &str) -> Vec<(String, String)> {
     let row = |line: &str| {
         let (file, covers) = line.strip_prefix("| `")?.split_once("` | ")?;

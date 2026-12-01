@@ -5,8 +5,8 @@ use std::path::{Component, Path, PathBuf};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Last {
     Followed,
-    /// As git takes a link it tracks, so it's inside the worktree once the folders on the way are, and needn't be
-    /// there.
+    /// A link that ends the path is taken as itself, as git takes a link it tracks, so it's inside the worktree once
+    /// the folders on the way are, and needn't be there.
     AsItself,
 }
 

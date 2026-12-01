@@ -11,7 +11,7 @@ use crate::support::{
 
 const KEPT: &str = "worker.other_build_kept";
 
-/// As an update has it: the next hub is a newer build than the workers it leaves.
+/// Restarts the hub as an update does: the next hub is a newer build than the workers it leaves.
 fn update(stack: &mut Stack) {
     stack.env.remove(protocol::testing::ENV_TEST_BUILD);
     restart(stack);

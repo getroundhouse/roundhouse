@@ -7,10 +7,10 @@ use crate::clip::Condition;
 use crate::results::{Baseline, Both, Run, Times};
 use crate::score::{Counts, SCORER};
 
-/// Which of a clip's texts a table is of.
+/// Picks the counts of the text of a clip a table is of, its live text or its final one.
 type Pick = fn(&Both) -> &Counts;
 
-/// Since what's written of the recordings is quoted.
+/// Credits the recordings and the lists of words, since what's written of the recordings is quoted.
 const ATTRIBUTION: &str = "\nThe recordings are [Tech-Sentences](https://huggingface.co/datasets/danielrosehill/Tech-Sentences), by \
     Daniel Rosehill, and [LibriSpeech](https://www.openslr.org/12)'s test-clean, both under CC BY 4.0, with Le et al.'s \
     [lists of words](https://github.com/facebookresearch/fbai-speech/tree/main/is21_deep_bias), under MIT.\n";

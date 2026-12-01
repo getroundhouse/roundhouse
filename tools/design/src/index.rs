@@ -93,7 +93,8 @@ pub fn index(canvases: &[File<CanvasPath>]) -> Result<String, Error> {
     Ok(rows.join("\n") + "\n")
 }
 
-/// From the index's rows as Brilliant keeps them, which it may have written again since.
+/// Each canvas the index lists, with its status, read from the index's rows as Brilliant keeps them, which it may have
+/// written again since.
 pub fn listed(index: &str) -> Vec<(CanvasPath, Status)> {
     let rows: Vec<&str> = index.lines().skip_while(|line| *line != "---").skip(1).collect();
     let starts = rows.iter().enumerate().filter(|(_, row)| row.starts_with("  ") && !row.starts_with("   "));

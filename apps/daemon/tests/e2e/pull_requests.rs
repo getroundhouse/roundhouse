@@ -104,7 +104,8 @@ fn with_nothing_known_a_read_github_cant_answer_fails() {
     assert_eq!(support::workspace(&client, &workspace.id).pull_request_link, None, "still not looked at");
 }
 
-/// As after an update, when nobody has opened any workspace yet. Both are read as the machine's own `gh`, together.
+/// The hub starts as it does after an update, when nobody has opened any workspace yet. Both are read as the machine's
+/// own `gh`, together.
 #[test]
 fn a_starting_hub_reads_every_workspaces_pull_request_without_being_asked() {
     let github = StandInGithub::start();
@@ -171,7 +172,7 @@ fn checking_out_another_branch_reads_the_pull_request_again_though_it_was_merged
     assert_eq!(found_on, Some(BranchName::from("next-thing")), "found on the branch it's on now");
 }
 
-/// So two hundred workspaces don't keep two hundred workers running.
+/// It's stopped, so two hundred workspaces don't keep two hundred workers running.
 #[test]
 fn a_worker_started_only_for_a_read_is_stopped_after() {
     let github = StandInGithub::start();

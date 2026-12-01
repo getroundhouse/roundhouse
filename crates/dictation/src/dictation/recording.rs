@@ -97,8 +97,8 @@ impl Recording {
         self.input.levels()
     }
 
-    /// As letting go of the key does: what was said since the last sentence turned final is heard whole for its final
-    /// text, and [`Update::Ended`] follows.
+    /// Stops the recording as letting go of the key does: what was said since the last sentence turned final is heard
+    /// whole for its final text, and [`Update::Ended`] follows.
     pub fn stop(&self) {
         self.stopped.set(true);
         self.input.end(Input::Stop);
@@ -148,7 +148,7 @@ pub enum Update {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ending {
     Heard,
-    /// Or nothing that could be made out.
+    /// Nothing was heard, or nothing that could be made out.
     NothingHeard,
 }
 

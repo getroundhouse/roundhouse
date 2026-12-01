@@ -112,7 +112,8 @@ fn a_programs_screen_has_no_history_to_ask_for() {
     assert_ne!(asked.numbering, shell);
 }
 
-/// So one ask keeps the terminal's thread from what its program writes for only a few milliseconds.
+/// An ask is held to its most rows or about a frame's worth, so it keeps the terminal's thread from what its program
+/// writes for only a few milliseconds.
 #[test]
 fn an_ask_takes_at_most_its_most_rows_or_about_a_frames_worth() {
     let mut plain = Mirror::new(SIZE).unwrap();

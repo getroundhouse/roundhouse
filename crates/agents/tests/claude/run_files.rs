@@ -131,8 +131,9 @@ async fn a_launch_started_again_is_told_of_the_tools_too() {
     agent.stop().await;
 }
 
-/// So a call to one is offered MCP's tasks. Without them it's left as it was, since the worker's own environment may
-/// already have it, as an agent's that Roundhouse started does.
+/// With the tools, the CLI's `CLAUDE_AUTO_BACKGROUND_TASKS` is 1, so a call to one is offered MCP's tasks. Without them
+/// it's left as it was, since the worker's own environment may already have it, as an agent's that Roundhouse started
+/// does.
 #[tokio::test]
 async fn a_cli_told_of_the_tools_takes_tasks_from_them() {
     for (with, told) in [(true, "1"), (false, "as it was")] {

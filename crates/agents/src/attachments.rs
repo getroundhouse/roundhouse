@@ -55,7 +55,7 @@ fn blocks(
     vec![tag(None)]
 }
 
-/// So a path can't end the quotes it's in. A name has no quotes in it, as `file_name` keeps it.
+/// Escapes quotes, so a path can't end the quotes it's in. A name has no quotes in it, as `file_name` keeps it.
 fn escape(text: &str) -> String {
     text.replace('"', "&quot;")
 }

@@ -6,11 +6,11 @@ pub struct TextId(pub u64);
 pub enum Update {
     /// A phrase's last sample has gone to the speakers, a moment before it's heard.
     Heard { text: TextId, through: usize },
-    /// After its last [`Update::Heard`].
+    /// The text is all heard. Comes after its last [`Update::Heard`].
     Finished { text: TextId },
-    /// As asked or after a failure: `cut` is the text being read and how far it had been heard, if one had started, and
-    /// `never_started` the texts after it, in order. The rest of those is dropped as it comes, but a text first given
-    /// after the stop is read, so a caller that wants nothing more read stops again.
+    /// Reading stopped, as asked or after a failure: `cut` is the text being read and how far it had been heard, if one
+    /// had started, and `never_started` the texts after it, in order. The rest of those is dropped as it comes, but a
+    /// text first given after the stop is read, so a caller that wants nothing more read stops again.
     Stopped { cut: Option<(TextId, usize)>, never_started: Vec<TextId> },
     /// A phrase the voice couldn't say, or a speed it couldn't change to, is passed over, and reading goes on.
     /// Otherwise what was being read stops, and a [`Update::Stopped`] follows.

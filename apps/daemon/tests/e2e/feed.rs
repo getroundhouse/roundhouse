@@ -15,7 +15,7 @@ struct Sidebar {
     told: Option<Session>,
 }
 
-/// So two copies are the same if nothing about the chat changed between them.
+/// The session without what its log changes, so two copies are the same if nothing about the chat changed between them.
 fn apart_from_the_log(session: &Session) -> Session {
     Session { rev: Rev::default(), last_seq: Seq::default(), updated_at_ms: 0, ..session.clone() }
 }

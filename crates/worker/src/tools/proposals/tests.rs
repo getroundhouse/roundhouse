@@ -57,7 +57,7 @@ fn what_doesnt_fit_the_schema_is_refused_saying_why() {
     assert!(named.contains("only revise_proposal takes"), "{named}");
 }
 
-/// As `agy` adds `toolSummary` to every tool's arguments.
+/// One such is the `toolSummary` `agy` adds to every tool's arguments.
 #[test]
 fn an_argument_a_cli_adds_at_the_top_is_ignored() {
     let mut added = written(&Value::Null);

@@ -35,7 +35,7 @@ impl Log {
         self
     }
 
-    /// Also logs each panic, and what's logged with the `log` crate, such as by GPUI.
+    /// Starts logging, including each panic and what's logged with the `log` crate, such as by GPUI.
     pub fn start(self) -> Result<(), AlreadyStarted> {
         let Self { levels, json, text } = self;
         let unread = levels.unread().map(str::to_owned);
