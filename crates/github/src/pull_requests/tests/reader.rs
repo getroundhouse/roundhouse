@@ -46,7 +46,7 @@ fn entries() -> Vec<Value> {
 fn reported(name: &str, head: &str, pending: bool) -> Value {
     json!({"__typename":"CheckRun","name":name,"url":"https://example.test/check","startedAt":"2026-01-01T00:00:00Z",
         "isRequired":name=="checks","status":if pending {"IN_PROGRESS"} else {"COMPLETED"},"conclusion":"SUCCESS",
-        "checkSuite":{"createdAt":"2026-01-01T00:00:00Z","commit":{"oid":head},"app":{"databaseId":1},"workflowRun":{"workflow":{"id":"workflow"}}}})
+        "checkSuite":{"createdAt":"2026-01-01T00:00:00Z","commit":{"oid":head},"app":{"databaseId":1},"workflowRun":{"runNumber":1,"workflow":{"id":"workflow"}}}})
 }
 
 /// Pull request `number` as every part asks for it, which GitHub would answer only in part.

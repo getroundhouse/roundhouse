@@ -109,7 +109,7 @@ impl Policy {
 
     pub(super) fn checks(&self, checks: Vec<ReportedCheck>) -> Vec<ObservedCheck> {
         let mut latest: BTreeMap<(String, String), ReportedCheck> = BTreeMap::new();
-        for check in checks {
+        for check in current_runs(checks) {
             let key = (check.check.name.clone(), check.check.source.clone());
             if let Some(old) = latest.get_mut(&key)
                 && old.started == check.started
@@ -155,12 +155,45 @@ impl Policy {
     }
 }
 
+/// `checks` without those of a workflow's runs that GitHub cancelled for another run of it on the same commit, such as
+/// one a push of the commit again started, as pushing the branches under a stack's pull request does. The cancelled
+/// run's summing-up job fails, while the other's may not have started, so no check of the same name replaces it.
+/// Either run can be the one cancelled, since both are made in the same second. A run counts as cancelled when one of
+/// its jobs, as it last ran, was, and all count when every run of the workflow was.
+fn current_runs(checks: Vec<ReportedCheck>) -> impl Iterator<Item = ReportedCheck> {
+    let mut jobs: BTreeMap<(&str, u64, &str), &ReportedCheck> = BTreeMap::new();
+    for check in &checks {
+        let Some(run) = check.run_number else { continue };
+        let job = jobs.entry((&check.check.source, run, &check.check.name)).or_insert(check);
+        if job.started < check.started {
+            *job = check;
+        }
+    }
+    // Whether each run of each workflow was cancelled.
+    let mut runs: BTreeMap<(String, u64), bool> = BTreeMap::new();
+    for ((source, run, _), job) in jobs {
+        *runs.entry((source.to_owned(), run)).or_default() |= job.cancelled;
+    }
+    let live: BTreeSet<String> =
+        runs.iter().filter(|(_, cancelled)| !**cancelled).map(|((source, _), _)| source.clone()).collect();
+    checks.into_iter().filter(move |check| {
+        let source = &check.check.source;
+        let replaced = |run| runs.get(&(source.clone(), run)) == Some(&true) && live.contains(source);
+        !check.run_number.is_some_and(replaced)
+    })
+}
+
 /// A check GitHub reported, as read, before a branch's rules say whether it's required.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ReportedCheck {
     check: ObservedCheck,
     app: Option<i64>,
     started: String,
+    /// The number of the workflow's run it's in, for one from a workflow, which tells its runs apart. A rerun keeps it.
+    run_number: Option<u64>,
+    /// Whether it concluded as cancelled, which its state counts as failed.
+    #[serde(default)]
+    cancelled: bool,
 }
 
 pub(super) fn checks(rollup: &Value, pr: &Value, out: &mut Vec<ReportedCheck>) -> Result<(), ApiError> {
@@ -194,7 +227,13 @@ fn check_read(check: &Value, revision: &str) -> Result<ReportedCheck, ApiError> 
     };
     let url = check[if run { "url" } else { "targetUrl" }].as_str().map(str::to_owned);
     let app = check["checkSuite"]["app"]["databaseId"].as_i64();
-    let workflow = check["checkSuite"]["workflowRun"]["workflow"]["id"].as_str().unwrap_or("");
+    let workflow_run = &check["checkSuite"]["workflowRun"];
+    let workflow = workflow_run["workflow"]["id"].as_str().unwrap_or("");
+    let run_number = if run && !workflow_run.is_null() {
+        Some(workflow_run["runNumber"].as_u64().ok_or_else(incomplete)?)
+    } else {
+        None
+    };
     let source = if run { format!("app:{app:?}/workflow:{workflow}") } else { "status".to_owned() };
     let state = if run {
         match check["status"].as_str() {
@@ -211,7 +250,9 @@ fn check_read(check: &Value, revision: &str) -> Result<ReportedCheck, ApiError> 
         }
     };
     let required = check["isRequired"].as_bool().ok_or_else(incomplete)?;
-    Ok(ReportedCheck { check: ObservedCheck { name, source, url, state, required }, started, app })
+    let cancelled = run && check["conclusion"] == "CANCELLED";
+    let check = ObservedCheck { name, source, url, state, required };
+    Ok(ReportedCheck { check, app, started, run_number, cancelled })
 }
 
 fn conclusion(conclusion: Option<&str>) -> CheckState {
