@@ -77,7 +77,12 @@ impl Ui<'_> {
         told
     }
 
+    /// Waits for an active turn to finish and its transcript to draw through the turn's end, so reading the
+    /// transcript next can't race the separate log subscription.
+    #[track_caller]
     pub(crate) fn wait_for_the_turn(&mut self) {
-        self.wait("the turn to end", |ui| ui.session_status() == Some(SessionStatus::Idle));
+        self.wait("the turn to end", |ui| {
+            ui.session_status() == Some(SessionStatus::Idle) && ui.turn_drawn_to_its_end()
+        });
     }
 }
