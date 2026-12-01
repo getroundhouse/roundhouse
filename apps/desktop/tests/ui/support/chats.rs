@@ -5,7 +5,7 @@
 use gpui_kit::{AppContext as _, SharedString};
 use protocol::capability::settings::Settings;
 use protocol::event::{AgentRunState, EventBody, SessionEvent};
-use protocol::model::{AgentKind, Place, Seq, SessionId, SessionStatus};
+use protocol::model::{AgentKind, Place, SessionId, SessionStatus};
 
 use super::{Stack, Ui, wait_until};
 
@@ -16,11 +16,6 @@ impl Stack {
         let repo = client.repo_add(self.repo().to_str().unwrap()).unwrap();
         let workspace = client.workspace_create(&repo.id, None, None, None).unwrap();
         client.session_create(&workspace.id, AgentKind::Claude, Settings::default(), None).unwrap().id
-    }
-
-    /// The event the hub recorded at `seq` in the chat.
-    pub(crate) fn event(&self, chat: &SessionId, seq: Seq) -> SessionEvent {
-        self.client().session_read(chat, seq, 1, false).unwrap().0.remove(0)
     }
 
     /// The newest of the agent's own events in the chat, as the hub recorded it, which is the last the chat shows. The

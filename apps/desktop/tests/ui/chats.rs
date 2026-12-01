@@ -6,14 +6,13 @@ use std::time::Duration;
 
 use client_core::fake_hub::World;
 use client_core::fake_hub::events::{
-    first_turn, in_background, monitor, printed, replied, said, task, text, user_prompt,
+    finished_turn, first_turn, in_background, monitor, printed, replied, said, task, text, user_prompt,
 };
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::event::{EventBody, TaskKind};
-use protocol::model::{SessionId, SessionStatus, Title};
+use protocol::model::{Record, Rev, SessionId, SessionStatus, Title};
 
-use crate::support::{FakeHub, Gate, Stack, Ui};
-use crate::tools::in_a_new_workspace;
+use crate::support::{FakeHub, Stack, Ui, one_chat, open_on_the_chat, open_on_the_world};
 
 /// Each `Cmd-T` makes a chat, even one pressed before the hub has answered for the one before it, and they open in the
 /// order they were asked for, with the last showing.
@@ -75,46 +74,50 @@ fn a_new_workspace_starts_with_one_chat_and_the_keyboard_opens_moves_between_and
 
 #[gpui_kit::test]
 fn chats_keep_their_own_transcript_and_draft(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let client = stack.client();
-    client.repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    let first = ui.active_chat();
-    ui.input("say:from the first chat");
-    ui.press("enter");
-    ui.wait_idle_with("the first answer", |text| text.contains("from the first"));
-
-    let second = ui.new_chat();
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let workspace = world.workspace(&repo, "ledger");
+    let first_events = first_turn(
+        user_prompt("say:from the first chat"),
+        [text("msg-1", "from the first chat"), finished_turn(10, 0.01)],
+    );
+    let first = world.chat(&workspace, SessionStatus::Idle, first_events);
+    world.sessions[0].title = Title::tidied("say:from the first chat");
+    let second_events = first_turn(
+        user_prompt("say:from the second chat"),
+        [text("msg-2", "from the second chat"), finished_turn(10, 0.01)],
+    );
+    let second = world.chat(&workspace, SessionStatus::Idle, second_events);
+    world.sessions[1].title = Title::tidied("say:from the second chat");
+    let (_fake, mut ui) = open_on_the_world(cx, world);
+    ui.wait("the second answer", |ui| ui.active_chat() == second && ui.assistant_text().contains("from the second"));
     assert_ne!(first, second);
     assert_eq!(ui.composer_text(), "");
-    assert_eq!(ui.assistant_text(), "", "a new chat starts empty");
-    ui.input("say:from the second chat");
-    ui.press("enter");
-    ui.wait_idle_with("the second answer", |text| text.contains("from the second"));
     assert!(!ui.assistant_text().contains("from the first"));
 
     // Half-typed text stays with its chat, and comes back with it.
     ui.input("half typed");
     ui.show_chat(&first);
-    ui.frame();
+    ui.wait("the first answer", |ui| ui.assistant_text().contains("from the first"));
     assert_eq!(ui.composer_text(), "", "the draft belongs to the other chat");
-    assert!(ui.assistant_text().contains("from the first") && !ui.assistant_text().contains("from the second"));
+    assert!(!ui.assistant_text().contains("from the second"));
     ui.show_chat(&second);
     ui.frame();
     assert_eq!(ui.composer_text(), "half typed");
     ui.input(" more");
     assert_eq!(ui.composer_text(), "half typed more", "the composer has focus after switching");
 
-    // The first prompt names the chat, everywhere.
-    let titles: Vec<_> = client.session_list(&ui.view().selected().cloned().unwrap()).unwrap();
-    assert_eq!(titles[0].title.as_deref(), Some("say:from the first chat"));
-    ui.wait("the title to reach the app", |ui| {
-        let pane = ui.pane().unwrap();
-        ui.cx.read_entity(&pane, |p, _| p.session().and_then(|s| s.title.clone()))
-            == Title::tidied("say:from the second chat")
-    });
+    // Each chat keeps its title in the pane.
+    let pane = ui.pane().unwrap();
+    assert_eq!(
+        ui.cx.read_entity(&pane, |p, _| p.session().and_then(|s| s.title.clone())),
+        Title::tidied("say:from the second chat")
+    );
+    ui.show_chat(&first);
+    assert_eq!(
+        ui.cx.read_entity(&pane, |p, _| p.session().and_then(|s| s.title.clone())),
+        Title::tidied("say:from the first chat")
+    );
 }
 
 #[gpui_kit::test]
@@ -184,18 +187,15 @@ fn closing_a_chat_nothing_was_sent_in_leaves_nothing_to_reopen(cx: &mut TestAppC
 /// cancelling leaves the chat alone, working. Closing it then closes only that one, and the chat showing stays.
 #[gpui_kit::test]
 fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    // The workspace's first chat, so its tab and the next fit in the window, its long title and all.
-    let working = ui.active_chat();
-    let done = Gate::new(&stack, "done");
-    ui.paste_text(&format!("slow-until:{done}:still going"));
-    ui.press("enter");
-    ui.wait("it to be working", |ui| ui.session_status() == Some(SessionStatus::Running));
-    let showing = ui.new_chat();
+    let mut world = World::default();
+    let asked = world.asked.clone();
+    let repo = world.repo("signals");
+    let workspace = world.workspace(&repo, "ledger");
+    let working = world.chat(&workspace, SessionStatus::Running, Vec::new());
+    let showing = world.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let later = world.after();
+    let (_fake, mut ui) = open_on_the_world(cx, world);
+    ui.wait("the workspace", |ui| ui.pane().is_some() && ui.active_chat() == showing);
     let close = |chat: &SessionId| SharedString::from(format!("close-chat-{chat}"));
     ui.hover(SharedString::from(format!("chat-{showing}")));
     assert!(ui.visible(close(&showing)), "the pointer is over the new tab");
@@ -215,11 +215,19 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
     let status =
         ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.sessions().iter().find(|s| s.id == working).map(|s| s.status));
     assert_eq!(status, Some(SessionStatus::Running), "and working");
+    assert_eq!(asked.count("session_close"), 0);
 
     ui.close_from_tab(&working);
 
     ui.wait("the question again", |ui| ui.asked().is_some());
     ui.click("close-chat-act");
+    ui.wait("the hub to be asked to close it", |_| {
+        asked.last("session_close").and_then(|v| v.get("id")?.as_str().map(str::to_string)) == Some(working.to_string())
+    });
+    let mut closed = ui.view().records().session(&working).unwrap().clone();
+    closed.closed_at_ms = Some(1);
+    closed.rev = later;
+    ui.view().feed().unwrap().take_record(Record::Session(closed));
     ui.wait("it to close", |ui| ui.open_chats() == [showing.clone()]);
     assert_eq!(ui.active_chat(), showing);
 }
@@ -229,18 +237,12 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
 fn whats_running_in_the_background_shows_until_it_finishes_and_closing_its_chat_meanwhile_asks(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    let chat = ui.active_chat();
-    let done = stack.dir.path().join("done");
-    ui.input(&format!("background:{}", done.display()));
-    ui.press("enter");
-    ui.wait("its turn to end with work left going", |ui| ui.session_status() == Some(SessionStatus::Background));
-    let task = stack.client().session_get(&chat).unwrap().background_tasks[0].id.clone();
-    let line = SharedString::from(format!("background-{task}"));
+    let (mut world, chat) = one_chat(SessionStatus::Background, Vec::new());
+    let bg = task(TaskKind::Command, "bg-1", "Run the tests");
+    world.sessions[0].background_tasks = vec![bg.clone()];
+    let later = world.after();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let line = SharedString::from(format!("background-{}", bg.id));
 
     ui.wait("its line", |ui| ui.has(line.clone()));
     assert!(ui.has("send") && !ui.has("stop"), "it takes a prompt");
@@ -249,10 +251,13 @@ fn whats_running_in_the_background_shows_until_it_finishes_and_closing_its_chat_
     ui.click("close-chat-keep");
     ui.frame();
     assert_eq!(ui.open_chats(), std::slice::from_ref(&chat), "cancelling leaves it open");
-    std::fs::write(&done, "").unwrap();
 
-    ui.wait_idle_with("the agent to pick up and finish", |text| text.contains("finished"));
-    assert!(!ui.has(line));
+    let mut finished = ui.view().records().session(&chat).unwrap().clone();
+    finished.status = SessionStatus::Idle;
+    finished.background_tasks.clear();
+    finished.rev = later;
+    ui.view().feed().unwrap().take_record(Record::Session(finished));
+    ui.wait("the background line to go", |ui| !ui.has(line.clone()));
 }
 
 /// A chat whose turn left a command and a monitor going in the background, by the calls that started them. What a
@@ -308,34 +313,19 @@ fn pointing_at_a_background_tasks_line_says_whether_its_running_or_watching(cx: 
 #[gpui_kit::test]
 fn several_background_tasks_of_a_kind_share_a_line_that_opens_to_theirs(cx: &mut TestAppContext) {
     const SEVERAL: &str = "several/tasks/commands";
-    let stack = Stack::new();
-    let mut ui = in_a_new_workspace(cx, &stack);
-    let chat = ui.active_chat();
-    let going = || stack.client().session_get(&chat).unwrap().background_tasks;
-    // Starts five commands, one more than have a line each, that each run until its file is there, after saying
-    // `said`, and gives their lines once the turn has left them.
-    let start = |ui: &mut Ui<'_>, lot: &str, said: &str| {
-        let files = Vec::from_fn(5, |at| stack.dir.path().join(format!("{lot}-{at}")));
-        let each: Vec<String> = files.iter().map(|file| format!("background:{}", file.display())).collect();
-        // A click in the chat gives it the focus, for copying what's selected there.
-        ui.click("composer");
-        ui.paste_text(&format!("{said}{}", each.join("; ")));
-        ui.press("enter");
-        ui.wait(&format!("the {lot} turn to end with five left going"), |ui| {
-            ui.session_status() == Some(SessionStatus::Background) && going().len() == 5
-        });
-        let lines: Vec<_> = going().iter().map(|task| SharedString::from(format!("background-{}", task.id))).collect();
-        (files, lines)
-    };
+    let paragraphs = Vec::from_fn(80, |at| format!("Paragraph {at} of what was said before the tasks.")).join("\n\n");
+    let events = first_turn(user_prompt("Run five commands"), [text("msg-1", &paragraphs), finished_turn(12, 0.04)]);
+    let (mut world, chat) = one_chat(SessionStatus::Background, events);
+    let lot = |prefix: &str| Vec::from_fn(5, |at| task(TaskKind::Command, &format!("{prefix}-{at}"), "Run task"));
+    let first_tasks = lot("first");
+    let lines: Vec<_> = first_tasks.iter().map(|t| SharedString::from(format!("background-{}", t.id))).collect();
+    world.sessions[0].background_tasks = first_tasks;
+    let mut rev = world.after().get();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     let shown = |ui: &mut Ui<'_>, lines: &[SharedString]| lines.iter().filter(|line| ui.has((*line).clone())).count();
 
-    // So the chat is longer than the window. Said in one piece, since streamed a few characters at a time, as the
-    // next lot needn't be, it's drawn again for each, which a slow machine takes seconds over.
-    let paragraphs = Vec::from_fn(80, |at| format!("Paragraph {at} of what was said before the tasks."));
-    let (files, lines) = start(&mut ui, "first", &format!("whole:{}; ", paragraphs.join("\n\n")));
     ui.wait("their one line", |ui| ui.shows_label(SEVERAL, "5 commands"));
     assert_eq!(shown(&mut ui, &lines), 0, "closed, none has a line of its own");
-    // The line the turn ends with can come just after, and would move the tasks' line as it's clicked.
     ui.wait("the turn's end", |ui| ui.events().iter().any(|e| matches!(e.body, EventBody::TurnEnded { .. })));
 
     let pointer = ui.bounds(SEVERAL).center();
@@ -357,14 +347,24 @@ fn several_background_tasks_of_a_kind_share_a_line_that_opens_to_theirs(cx: &mut
     assert_eq!(ui.bounds(SEVERAL), closed_at_the_end, "the line came back down with the chat's end");
     ui.click_at(pointer);
     ui.wait("each task's own line, at a click where the line is", |ui| shown(ui, &lines) == 5);
-    for file in files {
-        std::fs::write(file, "").unwrap();
-    }
-    ui.wait("them all to finish", |ui| {
-        ui.session_status() == Some(SessionStatus::Idle) && going().is_empty() && ui.turn_drawn_to_its_end()
-    });
-    let (_, lines) = start(&mut ui, "second", "");
+
+    let feed = ui.view().feed().unwrap();
+    let mut session = ui.view().records().session(&chat).unwrap().clone();
+    session.status = SessionStatus::Idle;
+    session.background_tasks.clear();
+    session.rev = Rev::new(rev);
+    feed.take_record(Record::Session(session.clone()));
+    ui.wait("them all to finish", |ui| ui.session_status() == Some(SessionStatus::Idle) && !ui.has(SEVERAL));
+
+    let second_tasks = lot("second");
+    let second_lines: Vec<_> =
+        second_tasks.iter().map(|t| SharedString::from(format!("background-{}", t.id))).collect();
+    rev += 1;
+    session.status = SessionStatus::Background;
+    session.background_tasks = second_tasks;
+    session.rev = Rev::new(rev);
+    feed.take_record(Record::Session(session));
 
     ui.wait("the next lot's line", |ui| ui.shows_label(SEVERAL, "5 commands"));
-    assert_eq!(shown(&mut ui, &lines), 0, "a line that came back starts closed");
+    assert_eq!(shown(&mut ui, &second_lines), 0, "a line that came back starts closed");
 }

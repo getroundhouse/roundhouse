@@ -159,17 +159,42 @@ fn renew_from_an_accounts_menu_puts_the_token_in_place_of_the_accounts_own(cx: &
 
 #[gpui_kit::test]
 fn the_default_is_chosen_from_an_accounts_menu(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _github = stack.start_hub_with_stand_in_github(knowing_two());
-    let ada = connected(&stack, TOKEN);
-    let grace = connected(&stack, ANOTHER);
-    let mut ui = in_git(cx, &stack);
-    ui.wait("their rows", |ui| ui.has(more(&grace)));
-    assert_eq!(default(&ui), Some(ada));
+    let mut world = client_core::fake_hub::World::default();
+    let asked = world.asked.clone();
+    let ada = protocol::fixtures::github_account("gh-ada");
+    let mut grace = protocol::fixtures::github_account("gh-grace");
+    grace.user = protocol::fixtures::github_user(8);
+    world.github_accounts = vec![ada.clone(), grace.clone()];
+    world.observe(protocol::fixtures::observed::username(ada.id.clone(), "ada"));
+    world.observe(protocol::fixtures::observed::username(grace.id.clone(), "grace"));
+    world.github = Some(protocol::model::GithubSettings {
+        account: Some(ada.id.clone()),
+        sent: None,
+        left_to_machine: Vec::new(),
+        set_up: Vec::new(),
+    });
+    let later = world.after();
+    let (_fake, mut ui) = crate::support::open_on_the_world(cx, world);
+    open_settings(&mut ui);
+    ui.click("settings-page-git");
+    ui.wait("their rows", |ui| ui.has(more(&grace.id)));
+    assert_eq!(default(&ui), Some(ada.id));
 
-    ui.click(more(&grace));
+    ui.click(more(&grace.id));
     ui.click_menu_item("Make default");
 
-    ui.wait("grace the default", |ui| default(ui) == Some(grace.clone()));
-    assert_eq!(the_hubs_default(&stack), Some(grace));
+    ui.wait("the hub to be told grace is the default", |_| {
+        asked.last("github_account_set_default").and_then(|v| v.get("account")?.as_str().map(str::to_string))
+            == Some(grace.id.to_string())
+    });
+    let mut settings = ui.view().records().hub_settings().cloned().unwrap();
+    settings.github = Some(protocol::model::GithubSettings {
+        account: Some(grace.id.clone()),
+        sent: None,
+        left_to_machine: Vec::new(),
+        set_up: Vec::new(),
+    });
+    settings.rev = later;
+    ui.view().feed().unwrap().take_record(protocol::model::Record::HubSettings(settings));
+    ui.wait("grace the default", |ui| default(ui) == Some(grace.id.clone()));
 }

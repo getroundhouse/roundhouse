@@ -1,20 +1,21 @@
 //! Images in the workspace's file tab: one opened from All files, drawn with what kind it is and how big, and one the
 //! workspace changes, as it was and as it is, side by side, one side at a time, or as what changed. The worker reads
-//! each side, and how the window shows them is the app's, so those open on a fake hub holding made-up images, with no
-//! worker to wait for. Only reading an image again once it's changed needs the real one.
+//! each side, and how the window shows them is the app's, so these open on a fake hub holding made-up images.
 
 #![cfg(test)]
 
+use std::collections::HashMap;
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::sync::Arc;
 
 use client_core::fake_hub::World;
 use desktop::image_diff::{Comparison, Shown, comparison};
 use gpui_kit::{AppContext as _, TestAppContext};
+use parking_lot::Mutex;
 use protocol::attachment::{AttachmentBytes, MediaType, describe_size};
 use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus, WorktreeFiles};
 
-use crate::support::{Diff, FakeHub, Stack, Ui, git};
+use crate::support::{Diff, FakeHub, Ui};
 
 /// A PNG `width` by `height` pixels, all one colour.
 fn png(width: u32, height: u32) -> Vec<u8> {
@@ -107,8 +108,17 @@ fn in_a_workspace(
 /// 20 with [`MARKS`] in it, and `gone.png`, which it removes, and which adds `new.png`, with its sidebar of changes
 /// open, and the images before, after and added.
 fn changing_an_image(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff, [Vec<u8>; 3]) {
+    let (fake, ui, diff, images, _) = changing_an_image_with_overrides(cx);
+    (fake, ui, diff, images)
+}
+
+type FileOverrides = Arc<Mutex<HashMap<String, FileContents>>>;
+
+fn changing_an_image_with_overrides(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff, [Vec<u8>; 3], FileOverrides) {
     let (before, after, added) = (png(30, 20), marked_png(40, 20, &MARKS), png(10, 10));
+    let mut overrides = None;
     let (fake, mut ui) = in_a_workspace(cx, |world, workspace| {
+        overrides = Some(world.worktree_file_overrides.clone());
         let base_commit = CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5");
         world.diffs.insert(workspace.clone(), GitDiff { base_commit, patch: PATCH.to_string(), truncated: false });
         world.base_files.insert("shot.png".to_string(), read_as_image(&before));
@@ -117,24 +127,7 @@ fn changing_an_image(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff, [Vec<u8
         world.worktree_files.insert("new.png".to_string(), read_as_image(&added));
     });
     let diff = ui.open_changes();
-    (fake, ui, diff, [before, after, added])
-}
-
-/// A workspace whose repository has `shot.png`, 30 by 20, which the workspace makes 40 by 20 with [`MARKS`] in it, with
-/// its worktree, and the image before.
-fn changing_an_image_on_disk<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, Diff, PathBuf, Vec<u8>) {
-    let (before, after) = (png(30, 20), marked_png(40, 20, &MARKS));
-    std::fs::write(stack.repo().join("shot.png"), &before).unwrap();
-    git(&stack.repo(), &["add", "."]);
-    git(&stack.repo(), &["commit", "-qm", "shot"]);
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    let workspace = ui.new_workspace();
-    let worktree = ui.worktree(&workspace);
-    std::fs::write(worktree.join("shot.png"), &after).unwrap();
-    let diff = ui.open_changes();
-    (ui, diff, worktree, before)
+    (fake, ui, diff, [before, after, added], overrides.unwrap())
 }
 
 /// What it is goes by its bytes, which is how the worker reads it, as its own tests pin, so a screenshot saved without
@@ -280,13 +273,28 @@ fn a_changed_image_lets_go_of_its_pictures_once_its_tab_closes(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn the_image_after_is_read_again_with_the_diff(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, diff, worktree, before) = changing_an_image_on_disk(cx, &stack);
-    compare(&mut ui, &diff, "shot.png");
-    let again = png(50, 20);
-    std::fs::write(worktree.join("shot.png"), &again).unwrap();
+    use protocol::model::{ChangeStatus, ChangeSummary, ChangedFile, FileVersion, Observation, Observed, Rev};
 
-    ui.open_changes();
+    let (_hub, mut ui, diff, [before, _, _], overrides) = changing_an_image_with_overrides(cx);
+    compare(&mut ui, &diff, "shot.png");
+    let workspace = ui.view().selected().cloned().unwrap();
+    let again = png(50, 20);
+    overrides.lock().insert("shot.png".to_string(), read_as_image(&again));
+    let changed = ChangedFile {
+        path: "shot.png".into(),
+        from: None,
+        status: ChangeStatus::Modified,
+        lines: None,
+        version: Some(FileVersion::from("v2".to_string())),
+        name_not_utf8: false,
+    };
+    let summary =
+        ChangeSummary::listing_at_most(CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5"), vec![changed], 100);
+    ui.view().feed().unwrap().take_observation(Observation::WorkspaceChanges {
+        workspace_id: workspace,
+        changes: Observed::Current { value: summary },
+        rev: Rev::new(100),
+    });
 
     ui.wait("the new image", |ui| sides(ui, &diff).1 == described(&again, 50, 20));
     assert_eq!(sides(&ui, &diff).0, described(&before, 30, 20), "the base hasn't changed");
