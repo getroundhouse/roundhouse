@@ -1,4 +1,5 @@
-# Roundhouse's AWS account, applied by hand, as README.md says.
+# Roundhouse's AWS account, the relay's machines and the repository's Actions settings, applied by hand, as
+# README.md says.
 terraform {
   # state.tf makes the bucket, so the first apply keeps its state locally.
   backend "s3" {
@@ -12,6 +13,10 @@ terraform {
     aws = {
       source  = "hashicorp/aws"
       version = "6.73.0"
+    }
+    github = {
+      source  = "integrations/github"
+      version = "6.13.0"
     }
     sops = {
       source  = "carlpett/sops"
