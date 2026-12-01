@@ -7,16 +7,25 @@ use super::replies::{Reply, said, status};
 use super::script::{MetadataAt, Registers, Says, Script, ServerMetadataAt};
 use super::serving::Addresses;
 
-/// Where its server's metadata is when its 401 says.
+/// Where its server's metadata is when its 401 says, unless that's the well-known place for its host.
 const SAID: &str = "/metadata";
+
+/// The well-known place for its host's metadata, as RFC 9728 makes it.
+const WELL_KNOWN: &str = "/.well-known/oauth-protected-resource";
 
 /// A 401 that asks for a sign-in, as `script` has its server ask.
 pub(super) fn unauthorized(script: &Script, at: &Addresses) -> Reply {
     let mut asks = vec![r#"Bearer realm="made up""#.to_string()];
     asks.extend(script.challenge_scope.map(|scope| format!("scope=\"{scope}\"")));
-    if script.server_metadata_at == ServerMetadataAt::Said {
-        asks.push(format!("resource_metadata=\"{}{SAID}\"", at.host));
-    }
+    let said = match script.server_metadata_at {
+        ServerMetadataAt::Said => Some(SAID),
+        ServerMetadataAt::SaidAtItsHost => Some(WELL_KNOWN),
+        ServerMetadataAt::ItsPath
+        | ServerMetadataAt::ItsHost
+        | ServerMetadataAt::Nowhere
+        | ServerMetadataAt::Answers(_) => None,
+    };
+    asks.extend(said.map(|said| format!("resource_metadata=\"{}{said}\"", at.host)));
     let mut reply = status(401);
     reply.headers_mut().insert(WWW_AUTHENTICATE, asks.join(", ").parse().unwrap());
     reply
@@ -35,12 +44,11 @@ pub(super) async fn at(path: &str, script: &Script, at: &Addresses) -> Option<Re
     if let Some(gate) = &script.metadata_after {
         gate.opened().await;
     }
-    let well_known = "/.well-known/oauth-protected-resource";
     let of_server = match script.server_metadata_at {
         ServerMetadataAt::Said => path == SAID,
-        ServerMetadataAt::ItsPath => path == format!("{well_known}/mcp"),
-        ServerMetadataAt::ItsHost => path == well_known,
-        ServerMetadataAt::Answers(answered) if path.starts_with(well_known) => return Some(status(answered)),
+        ServerMetadataAt::ItsPath => path == format!("{WELL_KNOWN}/mcp"),
+        ServerMetadataAt::ItsHost | ServerMetadataAt::SaidAtItsHost => path == WELL_KNOWN,
+        ServerMetadataAt::Answers(answered) if path.starts_with(WELL_KNOWN) => return Some(status(answered)),
         ServerMetadataAt::Nowhere | ServerMetadataAt::Answers(_) => false,
     };
     if of_server {
