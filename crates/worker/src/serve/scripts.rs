@@ -1,5 +1,3 @@
-//! Running a workspace's setup and archive scripts.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -10,7 +8,6 @@ use protocol::worker::{RepoSource, SetupDone, WorkerResponse};
 use super::State;
 use crate::setup;
 
-/// The workspace's setup script, from when the hub asks for it until it has exited.
 pub(crate) enum Setup {
     Idle,
     /// Asked for, but not started yet.

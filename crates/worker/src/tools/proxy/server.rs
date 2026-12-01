@@ -6,18 +6,16 @@ use protocol::worker::{ProxiedServer, ServerSignIn, TokenNumber};
 use std::sync::Arc;
 use tokio::sync::watch;
 
-/// The hub's tool servers, as the hub last set them, and the client that reaches them.
 #[derive(Default)]
 pub(crate) struct Proxy {
     /// Watched for a stream of one's to end as it's moved or removed.
     servers: watch::Sender<Vec<Arc<Server>>>,
-    /// The calls under way to each, kept here rather than on each server, which each set makes again.
     pub(super) under_way: UnderWay,
     pub(super) upstream: Upstream,
 }
 
 impl Proxy {
-    /// Takes the place of the servers before. A request under way goes on with the server it began with.
+    /// A request under way goes on with the server it began with.
     pub(crate) fn set(&self, servers: Vec<ProxiedServer>) {
         self.servers.send_replace(servers.into_iter().map(|server| Arc::new(Server::new(server))).collect());
     }
@@ -33,7 +31,6 @@ impl Proxy {
         }
     }
 
-    /// Each server, its name, as agents are given it, and its path on the worker.
     pub(in super::super) fn paths(&self) -> Vec<(ToolServerId, ServerName, String)> {
         let path = |server: &Arc<Server>| (server.id.clone(), server.name.clone(), path_of(&server.id));
         self.servers.borrow().iter().map(path).collect()
@@ -67,7 +64,6 @@ impl Server {
     }
 }
 
-/// Where a server is, the header that says who's asking, and whether that's an access token of a sign-in.
 pub(super) struct Target {
     pub(super) server: tool_server_http::Server,
     sign_in: Option<ServerSignIn>,

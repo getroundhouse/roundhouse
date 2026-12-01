@@ -1,5 +1,4 @@
-//! What the hub asks of what a terminal shows, which only the worker's copy of it knows: rows of its history, the ends
-//! of a word or a line, and the text of cells. Answered on the terminal's thread, between what its program writes.
+//! What the hub asks of what a terminal shows, answered on its thread between what its program writes.
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::terminal::{TerminalBoundsReply, TerminalRowsReply, TerminalTextReply};

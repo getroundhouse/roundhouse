@@ -1,5 +1,3 @@
-//! What's pressed in a terminal, which its worker turns into what the program reads by the modes it set.
-
 use protocol::terminal::{Key, KeyPress, Mods, Typed};
 use protocol::worker::{TerminalTyped, WorkerOutcome, WorkerRequest, WorkerResponse};
 
@@ -23,8 +21,7 @@ fn reading(modes: &str, count: usize) -> String {
     )
 }
 
-/// The up arrow is read as the program asked in what it wrote just before, which only the worker's copy of the
-/// terminal knows: as application mode's after it sets that mode.
+/// The mode set just before is known only to the worker's copy of the terminal.
 #[tokio::test]
 async fn a_key_is_read_by_the_mode_the_program_set_just_before() {
     let dir = tempfile::tempdir().unwrap();
@@ -39,8 +36,7 @@ async fn a_key_is_read_by_the_mode_the_program_set_just_before() {
     hub.finish().await;
 }
 
-/// A turn of the wheel on the shell's screen is nothing to the program, since each client scrolls its own history,
-/// and on a program's screen that asked for it, the arrow keys. What's pasted and text as it is reach it as they are.
+/// Each client scrolls its own history. What's pasted, and text as it is, reach the program as they are.
 #[tokio::test]
 async fn the_wheel_is_read_as_arrows_only_on_a_programs_screen_that_asked() {
     let dir = tempfile::tempdir().unwrap();

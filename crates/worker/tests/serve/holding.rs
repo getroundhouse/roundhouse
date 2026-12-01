@@ -1,12 +1,9 @@
-//! What a worker says it holds of its agents' lines.
-
 use protocol::capability::Control;
 use protocol::model::Seq;
 use protocol::worker::AgentControl;
 
 use super::*;
 
-/// So a hub that connects to it again carries on with their sessions rather than taking them for stopped.
 #[tokio::test]
 async fn a_worker_lists_the_agents_it_is_running() {
     let dir = tempfile::tempdir().unwrap();
@@ -40,8 +37,6 @@ async fn a_worker_lists_the_agents_it_is_running() {
     timeout(Duration::from_secs(10), running).await.expect("the worker to stop its agent and exit").unwrap();
 }
 
-/// What the agent was handed and hasn't taken is what a hub that connects again is told the worker holds, so it sends
-/// the rest of the line and not that again.
 #[tokio::test]
 async fn a_worker_says_which_prompts_its_agent_was_handed_and_hasnt_taken() {
     let dir = tempfile::tempdir().unwrap();

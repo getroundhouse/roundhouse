@@ -1,5 +1,3 @@
-//! Getting a new worktree ready: copying local files it needs, and running the repository's scripts.
-//!
 //! Reads Conductor's settings files, so a repository set up for Conductor works here unchanged.
 
 use std::collections::HashSet;
@@ -35,7 +33,6 @@ impl Settings {
         })
     }
 
-    /// Fills in whatever this doesn't set from a less specific file.
     fn or(self, fallback: Self) -> Self {
         Self {
             setup: self.setup.or(fallback.setup),
@@ -46,8 +43,7 @@ impl Settings {
 }
 
 /// Most specific first: your local overrides, in the repository's checkout, then what's committed on this branch, then
-/// your defaults. A worktree made from a clone has no checkout, and so no local overrides. A file that doesn't parse is
-/// skipped with a warning, because a typo shouldn't stop a workspace.
+/// your defaults. A file that doesn't parse is skipped with a warning, because a typo shouldn't stop a workspace.
 pub fn load_settings(
     checkout: Option<&Path>,
     worktree: &Path,
@@ -77,11 +73,8 @@ fn include_patterns(repo: &Path, settings: &Settings) -> Vec<String> {
     text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')).map(str::to_string).collect()
 }
 
-/// Copies gitignored files matching the patterns from the main checkout into the worktree, so they
-/// don't have to be recreated by hand. Git does the matching, so patterns mean what they do in
-/// `.gitignore`. Only ignored files qualify: anything else is either tracked, and already there, or
-/// the user's work in progress. Returns what was copied, which is nothing for a worktree made from a clone, since a
-/// clone has no files of its own.
+/// Patterns mean what they do in `.gitignore`. Only ignored files qualify, since any other is tracked, and already
+/// there, or the user's work in progress.
 pub async fn copy_local_files(
     given: &Environment,
     checkout: Option<&Path>,
@@ -128,10 +121,7 @@ pub async fn copy_local_files(
     copied
 }
 
-/// Runs a script in the worktree, in the `bash` scripts are written for, as [`crate::bash::find`] says, with its output
-/// going to `log`, and returns its exit code. One that can't run says why in `log` too, which is where a person reads
-/// what went wrong. In its own process group, so stopping it can stop what it started. With `env`, and then what the
-/// worker gives every process it starts.
+/// One that can't run says why in `log` too, where a person reads what went wrong.
 pub async fn run_script(
     given: &Environment,
     script: &str,
@@ -213,7 +203,6 @@ mod tests {
         process::testing::git(cwd, args);
     }
 
-    /// A repository with ignored local files, and a worktree that doesn't have them.
     fn repo_and_worktree(dir: &Path, gitignore: &str) -> (PathBuf, PathBuf) {
         let repo = dir.join("repo");
         std::fs::create_dir_all(&repo).unwrap();

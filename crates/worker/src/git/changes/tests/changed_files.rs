@@ -1,15 +1,11 @@
-//! The pages of the files a summary leaves out, read with a bound of two files a page, so a few files go past it.
-
 use super::super::ChangeSummaries;
 use crate::git::tests::{new_repo, run};
 use crate::testing::given;
 use protocol::model::{ChangedFile, ChangedFileAt, ChangedFilesPage};
 use std::path::Path;
 
-/// The most a summary or a page lists here.
 const BOUND: usize = 2;
 
-/// Where each of `files` is in a summary's order.
 fn at(files: &[ChangedFile]) -> Vec<ChangedFileAt> {
     files.iter().map(ChangedFile::at).collect()
 }
@@ -22,12 +18,10 @@ fn untracked(path: &str) -> ChangedFileAt {
     ChangedFileAt { untracked: true, path: path.into() }
 }
 
-/// The page after `after`.
 async fn page(summaries: &ChangeSummaries, worktree: &Path, after: &ChangedFileAt) -> ChangedFilesPage {
     summaries.page_after(&given(), worktree, None, after).await.unwrap()
 }
 
-/// A repository whose worktree changes two tracked files and adds three untracked ones.
 fn changing_five(dir: &Path) -> std::path::PathBuf {
     let repo = new_repo(dir);
     std::fs::write(repo.join("b.txt"), "two\n").unwrap();
@@ -41,8 +35,6 @@ fn changing_five(dir: &Path) -> std::path::PathBuf {
     repo
 }
 
-/// The files past those a summary lists are read a page at a time, each after the last file of the one before, in the
-/// summary's order, against its base, until a page leaves none out.
 #[tokio::test]
 async fn changed_files_past_a_summary_are_read_a_page_at_a_time_to_the_last() {
     let dir = tempfile::tempdir().unwrap();
@@ -61,8 +53,7 @@ async fn changed_files_past_a_summary_are_read_a_page_at_a_time_to_the_last() {
     assert_eq!((past_the_last.files, past_the_last.left_out), (Vec::new(), 0));
 }
 
-/// A page starts after a file, not at a count, so a file added or removed ahead of where it starts shifts nothing
-/// after, and one added behind it, which a client reads once the summary that has it comes, is in no page after.
+/// A page starts after a file, not at a count.
 #[tokio::test]
 async fn changed_files_added_or_removed_between_two_pages_shift_nothing_after_where_the_next_starts() {
     let dir = tempfile::tempdir().unwrap();

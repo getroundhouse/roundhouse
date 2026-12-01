@@ -1,5 +1,3 @@
-//! A server that's signed in to, whose access token ends while an agent is calling it.
-
 use std::sync::Arc;
 
 use http_body_util::{Either, Full};
@@ -15,7 +13,6 @@ pub(super) const FIRST: TokenNumber = TokenNumber::FIRST;
 const REFUSED: &str = "Linear (Northwind) refused the sign-in Roundhouse has to it (401). Sign in to it again from Settings › MCP servers.";
 const NEEDS_SIGN_IN: &str = "Linear (Northwind) needs you to sign in to it. Sign in from Settings › MCP servers.";
 
-/// Takes the second token alone, and answers a call with its own body.
 async fn taking_the_second() -> StandIn {
     StandIn::answering(|asked| {
         let takes = asked.headers["authorization"] == "Bearer made-up-second";
@@ -38,12 +35,10 @@ fn needing_sign_in(server: &StandIn) -> ProxiedServer {
     ProxiedServer { header: None, sign_in: Some(ServerSignIn::NeedsSignIn), ..as_set(server) }
 }
 
-/// An agent whose server is `set`, and its worker's asks, each answered with `answer`.
 async fn agent(set: ProxiedServer, answer: Result<ProxiedServer, ApiError>) -> (Agent, Arc<Mutex<Vec<WorkerAsk>>>) {
     answered_by(set, move |_| answer.clone().map(AskReply::ToolServer)).await
 }
 
-/// An agent whose server is `set`, and its worker's asks, each answered as `answer` says.
 pub(super) async fn answered_by(
     set: ProxiedServer,
     answer: impl Fn(&WorkerAsk) -> Result<AskReply, ApiError> + Send + 'static,

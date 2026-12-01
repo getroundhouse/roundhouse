@@ -13,22 +13,18 @@ use protocol::worker::{AskForToolAccess, RenewToolServer, ToolAccess};
 use tool_server_http::{Redirected, access_wanted};
 use tracing::warn;
 
-/// What MCP's streamable HTTP asks a server: a message, its stream of events, and to end a session.
 pub(in super::super) const METHODS: [Method; 3] = [Method::POST, Method::GET, Method::DELETE];
 
-/// A request of an agent's to one of the hub's servers.
 pub(in super::super) struct Asked<'a> {
     pub(in super::super) method: &'a Method,
     pub(in super::super) headers: &'a HeaderMap,
     /// Whole, since it's one message, whose ID an error answers, and which a redirect has sent again.
     pub(in super::super) body: Bytes,
-    /// The agent's chat, and what its worker asks its hub with.
     pub(in super::super) session_id: &'a SessionId,
     pub(in super::super) asks: &'a Asks,
 }
 
 impl Proxy {
-    /// Passes a request on to its server, and the answer back as it comes, or says why there's none.
     pub(in super::super) async fn forward(&self, id: &ToolServerId, asked: Asked<'_>) -> Response<AnswerBody> {
         let Some(server) = self.server(id) else { return failure::not_set(&asked.body) };
         let counted = match self.under_way.counted(&server.id) {
@@ -53,8 +49,6 @@ impl Proxy {
         }
     }
 
-    /// The server's answer, unless it refuses. One that refuses its access token is asked once more, if the hub has another
-    /// for it.
     async fn answered(&self, server: &Server, asked: &Asked<'_>) -> Result<Response<Incoming>, Failure> {
         let target = server.target.as_ref().map_err(|unusable| *unusable)?;
         let response = self.ask(target, asked).await?;
@@ -67,8 +61,6 @@ impl Proxy {
         unless_refused(server, target, response, asked).await
     }
 
-    /// The server's answer to the agent's request without the session's token, which isn't among the headers passed
-    /// on, following a redirect as [`tool_server_http::Server::send`] says.
     async fn ask(&self, target: &Target, asked: &Asked<'_>) -> Result<Response<Incoming>, Failure> {
         let (headers, sent) = (headers::to_server(asked.headers), target.sent());
         let sending = |request| self.upstream.send(request, sent);
@@ -77,9 +69,8 @@ impl Proxy {
     }
 }
 
-/// The answer to a request to `server`, which has as many under way as it may. The agent's connection is closed with it,
-/// so a CLI that keeps its connections open, and goes on asking, doesn't hold one more of those the worker takes for
-/// each request that's refused. Logged only if it's the `first` since one ended, since a CLI can go on asking.
+/// Closes the agent's connection, so a CLI that keeps it open and goes on asking holds no more of the worker's. Logged
+/// only for the `first` since one ended.
 fn too_many(server: &Server, asked: &Asked<'_>, first: bool) -> Response<AnswerBody> {
     if first {
         warn!(name: "tool_server.too_many_under_way", server_id = %server.id, "A tool server is sent nothing more for now");
@@ -89,7 +80,7 @@ fn too_many(server: &Server, asked: &Asked<'_>, first: bool) -> Response<AnswerB
     refused
 }
 
-/// Where `server` is now that it has refused the access token `target` has, if the hub has another for it.
+/// `None` unless the hub has another access token for it.
 async fn renewed(server: &Server, target: &Target, asked: &Asked<'_>) -> Result<Option<Target>, Failure> {
     let Some(refused) = target.token() else { return Ok(None) };
     let renewing = RenewToolServer { server: server.id.clone(), refused };
@@ -110,7 +101,6 @@ async fn renewed(server: &Server, target: &Target, asked: &Asked<'_>) -> Result<
     }
 }
 
-/// What `server`, at `target`, answered, unless that's a 401 or a 403.
 async fn unless_refused(
     server: &Server,
     target: &Target,
@@ -132,8 +122,8 @@ async fn unless_refused(
     Err(Failure::Refused { sent: target.sent(), status })
 }
 
-/// What the hub makes of a server that `wants` more access. The hub isn't told of one that doesn't say which, since
-/// signing in again would ask for nothing more. One the hub couldn't be told of now it's told of at the next call.
+/// The hub isn't told of a server that doesn't say which access it wants, since signing in again would ask for nothing
+/// more.
 async fn access_to(wants: AskForToolAccess, asked: &Asked<'_>) -> ToolAccess {
     if wants.wants.is_empty() {
         return ToolAccess::NotAskedFor;

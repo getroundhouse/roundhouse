@@ -17,14 +17,13 @@ fn delta() -> WorkerFrame {
     WorkerFrame::AgentDelta { session_id: "s".into(), run: RunId::new(1), delta }
 }
 
-/// Thinking that the agent of `run` writes in its message, `m` and the run.
+/// Thinking in message `m{run}`.
 fn thinking(run: u64, text: &str) -> WorkerFrame {
     let change = DeltaChange::Thinking { index: 0, text: text.into() };
     let delta = StreamDelta { run: None, message_id: format!("m{run}").into(), subagent: None, change };
     WorkerFrame::AgentDelta { session_id: "s".into(), run: RunId::new(run), delta }
 }
 
-/// The agent of run 1 finishing its message.
 fn finished() -> WorkerFrame {
     let body = EventBody::Assistant {
         message_id: Some("m1".into()),
@@ -43,7 +42,6 @@ fn finished() -> WorkerFrame {
     }
 }
 
-/// The agent of `run` exiting.
 fn exited(run: u64) -> WorkerFrame {
     let body = EventBody::AgentExited { reason: ExitReason::Requested, code: None, signal: None, stderr_tail: vec![] };
     WorkerFrame::AgentEvent {
@@ -56,7 +54,7 @@ fn exited(run: u64) -> WorkerFrame {
     }
 }
 
-/// The runs each frame says something is being written by, and what, in the order they were sent.
+/// The runs something is being written by, and what, in the order sent.
 fn being_written(frames: &[Arc<WorkerFrame>]) -> Vec<(u64, String)> {
     let written = |frame: &Arc<WorkerFrame>| {
         let WorkerFrame::AgentTail { run, tail, .. } = frame.as_ref() else { return None };
@@ -70,7 +68,6 @@ fn number(frame: &WorkerFrame) -> Option<u64> {
     if let WorkerFrame::AgentReport { seq, .. } = frame { *seq } else { None }
 }
 
-/// What a hub on a channel of its own has been sent so far.
 fn sent(hub: &mut mpsc::Receiver<Outgoing>) -> Vec<Arc<WorkerFrame>> {
     std::iter::from_fn(|| hub.try_recv().ok().map(|sent| sent.frame)).collect()
 }
@@ -169,8 +166,6 @@ async fn a_hub_hears_of_each_run_still_writing_and_of_no_message_that_s_finished
     assert_eq!(written, [(1, "old".to_string()), (2, "new".to_string())], "a replaced run's message isn't over yet");
 }
 
-/// What a worker keeps of a session goes once nothing is being written in it, as its message finishes or its agent
-/// exits, so it lasts no longer than the run.
 #[tokio::test]
 async fn nothing_is_kept_of_a_session_once_its_message_finishes_or_its_agent_exits() {
     let outbox = Outbox::default();
@@ -188,12 +183,10 @@ async fn nothing_is_kept_of_a_session_once_its_message_finishes_or_its_agent_exi
     assert!(!kept_of_any().await, "the agent took what it was writing with it");
 }
 
-/// What the adapter of run 1 says of the line said for its agent.
 fn cover(report: Report) -> WorkerFrame {
     WorkerFrame::AgentReport { session_id: "s".into(), run: RunId::new(1), report, seq: None }
 }
 
-/// The line a hub that connects is handed, if any.
 async fn handed_over(outbox: &Outbox) -> Option<CoverLine> {
     let (hub, mut hub_hears) = mpsc::channel(8);
     outbox.attach(hub, true).await;
@@ -205,8 +198,6 @@ async fn handed_over(outbox: &Outbox) -> Option<CoverLine> {
     said
 }
 
-/// A line said for the agent is kept until its adapter closes its wait, which a hub that missed it might never hear,
-/// so a hub that connects meanwhile has it, and one that connects after has none.
 #[tokio::test]
 async fn a_hub_that_connects_has_the_line_said_for_the_agent_until_its_wait_closes() {
     let outbox = Outbox::default();
@@ -221,8 +212,7 @@ async fn a_hub_that_connects_has_the_line_said_for_the_agent_until_its_wait_clos
     assert!(outbox.0.lock().await.writing.0.is_empty(), "nothing is kept of it");
 }
 
-/// A terminal's pictures are for the hub that watches it, so one that connects after is sent none until it watches
-/// too, and the room each held is let go of either way.
+/// A terminal's pictures go only to the hub that watches it, and the room each held is let go of either way.
 #[tokio::test]
 async fn what_is_for_one_hub_goes_to_no_other() {
     let outbox = Outbox::default();

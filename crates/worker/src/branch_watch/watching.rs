@@ -13,25 +13,17 @@ use std::time::Duration;
 use tokio::sync::{Notify, oneshot, watch};
 use tracing::{debug, warn};
 
-/// How the branches wait for git to stop writing: 100 ms, short enough that the hub hears of a push at once, with no
-/// limit, since git writes a ref in a moment, and every five minutes whatever the OS has said.
+/// Quiet short enough that the hub hears of a push at once, with no `at_most`, since git writes a ref in a moment.
 const SETTLING: Settling =
     Settling { quiet: Duration::from_millis(100), at_most: None, at_least_every: Duration::from_mins(5) };
 
-/// How often it looks again for the worktree's repository while it can't find it, which is only while something's
-/// wrong with the worktree.
 const LOOK_FOR_THE_REPOSITORY_EVERY: Duration = Duration::from_mins(1);
 
-/// How often the watcher that looks at the files itself does, where the OS's own can't be had, such as once a Linux
-/// user has used up their inotify instances.
 const POLL_EVERY: Duration = Duration::from_secs(1);
 
-/// Whose branches a watch is of, which says which frame they go in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Whose {
-    /// The workspace's own worktree's.
     Own,
-    /// Another worktree's, made for the workspace's work.
     Child,
 }
 
@@ -44,18 +36,15 @@ impl Whose {
     }
 }
 
-/// What the OS's watcher and the loop that reads share.
 pub(super) struct Wakes {
     pub(super) places: Places,
     /// The last read, which says which refs' files matter.
     pub(super) last: Mutex<Option<Read>>,
-    /// Holds one wake for the loop, however many changes came while it was reading.
     pub(super) wake: Notify,
 }
 
-/// Sends what the worktree's branches are at once, and again each time they change, to whichever hub is connected,
-/// until the worker stops or another watch replaces this one. `first` is told once the first is sent, or can't be.
-/// What's sent while no hub is connected is lost, since the next hub to connect watches them again.
+/// Runs until the worker stops or another watch replaces this one. `first` is told once the first is sent, or can't
+/// be. What's sent while no hub is connected is lost, since the next hub to connect watches them again.
 pub(crate) async fn watch(
     given: watch::Receiver<Arc<Environment>>,
     worktree: PathBuf,
@@ -82,8 +71,7 @@ pub(crate) async fn watch(
     }
 }
 
-/// The worktree's repository, looked for until it's found or the worker stops. `first` is told if it isn't found at
-/// once, since then there's nothing to send.
+/// `first` is told if the repository isn't found at once, since then there's nothing to send.
 #[expect(
     clippy::disallowed_methods,
     reason = "how often a worktree whose repository can't be found yet is looked at again"
@@ -117,8 +105,8 @@ async fn repository(
     }
 }
 
-/// The OS's own watcher, or one that looks at the files itself where that can't be had. `None` when neither can,
-/// which leaves only the reads every few minutes.
+/// The OS's own watcher, or one that polls where that can't be had. `None` when neither can, which leaves only the
+/// reads every few minutes.
 pub(super) fn start(wakes: &Arc<Wakes>) -> Option<Box<dyn Watcher + Send>> {
     let heard = {
         let wakes = wakes.clone();
@@ -153,7 +141,6 @@ pub(super) fn start(wakes: &Arc<Wakes>) -> Option<Box<dyn Watcher + Send>> {
     }
 }
 
-/// The watcher, watching each of [`branches::watched`] that's there.
 fn watching<W: Watcher>(mut watcher: W, places: &Places) -> notify::Result<W> {
     for watched in branches::watched(places).into_iter().filter(|watched| watched.directory.is_dir()) {
         let depth = if watched.deep { RecursiveMode::Recursive } else { RecursiveMode::NonRecursive };
@@ -162,7 +149,6 @@ fn watching<W: Watcher>(mut watcher: W, places: &Places) -> notify::Result<W> {
     Ok(watcher)
 }
 
-/// Whether what the watcher heard may have changed the branches, as [`Told`] says, and by which files it's of.
 pub(super) fn mattered(wakes: &Wakes, event: &notify::Result<Event>) -> bool {
     match Told::of(event) {
         Told::LostTrack => true,
@@ -174,7 +160,6 @@ pub(super) fn mattered(wakes: &Wakes, event: &notify::Result<Event>) -> bool {
     }
 }
 
-/// Reads the branches and sends them if they've changed.
 async fn read_and_send(given: &Environment, worktree: &Path, whose: Whose, wakes: &Wakes, outbox: &Outbox) {
     let read = match branches::read(given, worktree, &wakes.places).await {
         Ok(read) => read,

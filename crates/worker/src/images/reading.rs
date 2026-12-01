@@ -7,10 +7,8 @@ use std::path::Path;
 /// Far bigger than any screenshot, and small enough that one in a frame is nothing to the hub.
 const MAX_IMAGE_BYTES: u64 = 32 * 1024 * 1024;
 
-/// The image or video at `path`, which is absolute or relative to the worktree at `worktree`, and what kind it is by
-/// its bytes, if it's no bigger than `room`. A video can be as big as any file a session keeps, since a recording of a
-/// few minutes can be tens of megabytes, where an image is at most a third of that. No more of it is read than it can
-/// be.
+/// A video can be as big as any file a session keeps, since a recording of a few minutes can be tens of megabytes. No
+/// more of a file is read than can be kept.
 pub(crate) fn read(worktree: &Path, path: &str, room: u64) -> Result<(MediaType, Vec<u8>), ApiError> {
     let refused = |why: &str| ApiError::new(ErrorCode::InvalidRequest, format!("{path} {why}"));
     let file = crate::worktree_file::find(worktree, path)?;

@@ -37,7 +37,6 @@ fn a_recommendation_is_read_by_its_letter_in_either_case() {
     assert_eq!((question.options[1].label.as_str(), read.context.as_str()), ("In each client", "Chats get long."));
 }
 
-/// The agent reads why, and writes it again.
 #[test]
 fn what_doesnt_fit_the_schema_is_refused_saying_why() {
     let mut extra = written(&Value::Null);
@@ -113,7 +112,6 @@ fn a_proposal_read_back_once_answered_says_what_was_chosen_and_the_note() {
     assert!(newer.ends_with("in a way this version of Roundhouse can't describe."), "not waiting: {newer}");
 }
 
-/// Once withdrawn, the agent reads that it withdrew it, and why, rather than that the person hasn't answered.
 #[test]
 fn a_withdrawn_proposal_read_back_says_so() {
     let mut proposal = fixtures::proposal("p1");
@@ -128,8 +126,7 @@ fn a_withdrawn_proposal_read_back_says_so() {
     );
 }
 
-/// Once revised, the agent reads which revision it's reading, what changed in it, and, for one it revised before the
-/// person answered, that they didn't.
+/// One revised before the person answered says they didn't.
 #[test]
 fn a_revision_read_back_says_which_it_is_and_what_changed() {
     let first = fixtures::proposal("p1");

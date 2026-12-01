@@ -4,10 +4,8 @@ use std::time::Duration;
 use super::*;
 use crate::tools::pull_request::tests::{checked, open_pr, with};
 
-/// How often a test's CLI is told to ask after a wait.
 const POLL: Duration = crate::Timers::DEFAULT.wait_poll;
 
-/// A wait on [`open_pr`] that hasn't ended, for the tests of the tools that answer one.
 pub(in crate::tools) fn waiting() -> Wait {
     Wait {
         id: "w1".into(),

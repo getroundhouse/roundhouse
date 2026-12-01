@@ -1,5 +1,4 @@
-//! One file's diff against a worktree's base, as [`protocol::model::FileDiff`] says, read a page at a time, for a
-//! client showing the file that a change summary names.
+//! One file's diff against a worktree's base, read a page at a time, as [`protocol::model::FileDiff`] says.
 
 mod diffing;
 mod finding;

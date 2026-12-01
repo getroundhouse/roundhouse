@@ -22,8 +22,8 @@ use tracing::debug;
 /// Far more than any call to these tools carries, which is a few kilobytes.
 const MAX_BODY_BYTES: usize = 1024 * 1024;
 
-/// A call to a tool server can carry a file, and is held whole. This is four times the 4 MB that MCP's TypeScript SDK
-/// has a server take unless it's told otherwise, so a message that's too large is nearly always its server's to refuse.
+/// A call to a tool server can carry a file. Four times the 4 MB a server on MCP's TypeScript SDK takes by default, so
+/// a message too large is nearly always its server's to refuse.
 const MAX_PROXIED_BODY_BYTES: usize = 16 * 1024 * 1024;
 
 /// An agent on this machine sends a request's headers at once, so a connection that hasn't is closed, rather than
@@ -49,7 +49,6 @@ pub(in super::super) async fn serve_connection(stream: TcpStream, tools: Arc<Too
     }
 }
 
-/// What a path on the listener reaches.
 pub(super) enum Route {
     Tools,
     Server(ToolServerId),
@@ -75,7 +74,7 @@ impl Route {
     }
 }
 
-/// Refuses what isn't from one of this worker's agents before reading the body, then answers the message in it.
+/// Refuses what isn't from one of this worker's agents before reading the body.
 pub(super) async fn respond<B>(
     tools: &Tools,
     port: u16,
@@ -115,7 +114,6 @@ where
     }
 }
 
-/// Answers a message to the worker's own tools.
 async fn call(tools: &Tools, caller: &Arc<Caller>, headers: &HeaderMap, body: &Bytes) -> Response<AnswerBody> {
     match mcp::answer(&tools.asks, tools.build, tools.wait_poll, caller, &headers_of(headers), body).await {
         Reply::Accepted => empty(StatusCode::ACCEPTED),
@@ -137,7 +135,6 @@ fn not_allowed(allowed: &[Method]) -> Response<AnswerBody> {
     refused
 }
 
-/// Whether the request was sent to this server by its own address, as the agents' config names it.
 fn is_local(host: Option<&HeaderValue>, port: u16) -> bool {
     let Some(host) = host.and_then(|host| host.to_str().ok()) else { return false };
     host.eq_ignore_ascii_case(&format!("127.0.0.1:{port}")) || host.eq_ignore_ascii_case(&format!("localhost:{port}"))

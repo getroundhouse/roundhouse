@@ -25,7 +25,6 @@ fn an_image_in_the_worktree_reads_by_a_path_relative_to_it_or_in_full() {
     assert_eq!(full, relative);
 }
 
-/// What the agent's text points to is untrusted, so the worktree's own check comes first.
 #[test]
 fn an_image_outside_the_worktree_can_t_be_read_through_a_link() {
     let dir = tempfile::tempdir().unwrap();
@@ -53,7 +52,6 @@ fn only_an_image_the_transcript_draws_or_a_video_it_plays_can_be_read() {
     assert_eq!(refused(dir.path(), "missing.png"), ErrorCode::NotFound);
 }
 
-/// A video can be as big as any file a session keeps, and an image a third of that, each read only as far as its limit.
 #[test]
 fn an_image_or_a_video_past_its_limit_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -72,7 +70,6 @@ fn an_image_or_a_video_past_its_limit_is_refused() {
     assert_eq!(refused(dir.path(), "huge.png"), ErrorCode::InvalidRequest);
 }
 
-/// One bigger than the room it's given is refused, read no further than that.
 #[test]
 fn a_file_bigger_than_its_room_is_refused() {
     let dir = tempfile::tempdir().unwrap();

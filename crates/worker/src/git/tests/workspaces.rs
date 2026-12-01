@@ -1,6 +1,4 @@
-//! Making a workspace's own worktree and putting it back, and what git says of a workspace. What making any worktree
-//! decides is tested in `making`, so these have one example of it, and what making a workspace adds: its path, its
-//! branch and its base.
+//! What a workspace's worktree adds to what `making` tests: its path, its branch and its base.
 
 use super::super::{command, diff, git_ok, names_git_has, prepare_workspace, restore_workspace, status};
 use super::support::{cloned, new_repo, prepare, run};
@@ -10,9 +8,6 @@ use protocol::client::ErrorCode;
 use protocol::model::CommitId;
 use std::path::Path;
 
-/// From the branch checked out in a repository with no remote, as the branches it reads back say. With no base asked
-/// for, from `origin`'s default branch, else `origin/main`, else `origin/master`, else the branch checked out, else the
-/// commit that is.
 #[tokio::test]
 async fn creates_a_worktree_on_a_new_branch_from_the_current_branch_unless_origin_has_one() {
     let dir = tempfile::tempdir().unwrap();
@@ -41,7 +36,6 @@ async fn creates_a_worktree_on_a_new_branch_from_the_current_branch_unless_origi
     assert_eq!(bases, ["HEAD", "origin/master", "origin/main", "origin/trunk"]);
 }
 
-/// From `origin`'s default branch, where there's a remote, as fetched.
 #[tokio::test]
 async fn a_clone_s_workspace_starts_from_the_latest_of_origin_s_default_branch() {
     let dir = tempfile::tempdir().unwrap();
@@ -57,7 +51,6 @@ async fn a_clone_s_workspace_starts_from_the_latest_of_origin_s_default_branch()
     assert_eq!(run(Path::new(&prepared.path), &["rev-parse", "HEAD"]), latest);
 }
 
-/// Before anything is made. What git can't make is refused in `making`.
 #[tokio::test]
 async fn a_workspace_s_path_that_s_taken_or_a_branch_git_can_t_name_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -72,9 +65,7 @@ async fn a_workspace_s_path_that_s_taken_or_a_branch_git_can_t_name_is_refused()
     assert_eq!(bad.err().map(|e| e.code), Some(ErrorCode::InvalidRequest), "a branch git can't name");
 }
 
-/// A workspace's folder of branches is its own, so the hub skips a name git has a branch by or in, here or among
-/// `origin`'s as last fetched, a remote by, or a directory by. As they're spelled, for the hub to compare whatever
-/// their case.
+/// As they're spelled, for the hub to compare whatever their case.
 #[tokio::test]
 async fn the_names_git_has_are_each_branch_s_first_part_here_and_among_origin_s_each_remote_and_each_directory() {
     let dir = tempfile::tempdir().unwrap();
@@ -93,8 +84,7 @@ async fn the_names_git_has_are_each_branch_s_first_part_here_and_among_origin_s_
     assert_eq!(names, ["Alder", "Dogwood", "HEAD", "birch", "cedar", "main", "origin"], "each once, as it's spelled");
 }
 
-/// A remote has a `HEAD` no branch can sit beside, where case isn't told apart, even before a fetch has recorded it,
-/// as for a remote added by hand. A repository with no remote has none.
+/// Even before a fetch has recorded it, as for a remote added by hand.
 #[tokio::test]
 async fn head_is_a_name_git_has_once_there_s_a_remote() {
     let dir = tempfile::tempdir().unwrap();
@@ -156,7 +146,6 @@ async fn diff_covers_commits_uncommitted_and_untracked_work() {
     assert!(!diff.truncated);
 }
 
-/// HEAD's commit is what such a diff is taken from, so it's named, and a client can read what the diff replaced.
 #[tokio::test]
 async fn a_diff_with_no_base_names_head_s_commit() {
     let dir = tempfile::tempdir().unwrap();
@@ -177,8 +166,6 @@ async fn a_diff_with_no_base_names_head_s_commit() {
     assert!(diff(&given(), empty.to_str().unwrap(), None).await.is_err(), "no commit at HEAD, so nothing to diff from");
 }
 
-/// Commits on a detached HEAD that no branch holds would go with the worktree, which the status says, and a detached
-/// HEAD on a commit a branch holds has none.
 #[tokio::test]
 async fn a_detached_head_has_commits_to_lose_only_where_no_branch_holds_them() {
     let dir = tempfile::tempdir().unwrap();
@@ -207,11 +194,8 @@ async fn restoring_a_workspace_waits_for_a_worktree_being_made() {
     assert!(Path::new(&path).join("a.txt").exists());
 }
 
-/// What a test gives the worker's git takes the place of the test's own environment, so the git the worker runs has
-/// only what it's told to set, and what the test gives it, which keeps where to find programs and temporary files: not
-/// what Cargo sets for a test, which stands here for a `GIT_DIR` from a hook or the person's `GIT_CONFIG_GLOBAL`,
-/// since a test can't set either in its own environment. And that git reads no config but the repository's. Git runs
-/// `env` itself, with no shell, which would add its own.
+/// Cargo's variables stand here for a `GIT_DIR` from a hook or the person's `GIT_CONFIG_GLOBAL`, which a test can't set
+/// in its own environment. Git runs `env` itself, with no shell, which would add its own.
 #[cfg(unix)]
 #[tokio::test]
 async fn the_worker_s_git_in_a_test_has_none_of_the_test_s_environment() {

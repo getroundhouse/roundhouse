@@ -1,6 +1,3 @@
-//! Summarizing a worktree's changes, for whoever asks: its hub, or the watch on the worktree as its files change. And
-//! a page of the files past those a summary lists, which a client asks for through its hub.
-
 use super::listing::{Listed, listed};
 use super::seen::Seen;
 use parking_lot::Mutex;
@@ -14,8 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-/// What the worker last read of each worktree it summarized or paged through, which each clone shares, so whatever
-/// summarizes a worktree, or reads a page of its files, reads only the files that have changed since any did.
+/// Shared by every clone, so whatever summarizes a worktree or pages through its files reads only those changed since.
 #[derive(Clone)]
 pub(crate) struct ChangeSummaries {
     seen: Arc<Mutex<HashMap<PathBuf, Seen>>>,
@@ -30,15 +26,13 @@ impl Default for ChangeSummaries {
 }
 
 impl ChangeSummaries {
-    /// The same, listing at most `most` files in a summary or a page, for a test with fewer files than a real bound.
     #[cfg(test)]
     pub(super) fn listing_at_most(most: usize) -> Self {
         Self { most_listed: most, ..Self::default() }
     }
 
-    /// What the worktree at `worktree` changes against `base_ref`, as [`ChangeSummary`] says, with at most
-    /// [`MOST_FILES_LISTED`] files listed. What it keeps of the worktree's files is only of those the worktree changes,
-    /// including those the summary leaves out, whose lines its totals count.
+    /// As [`ChangeSummary`] says. It keeps what it read of every changed file, including those the summary leaves out,
+    /// whose lines its totals count.
     pub(crate) async fn summarize(
         &self,
         given: &Environment,
@@ -49,9 +43,8 @@ impl ChangeSummaries {
         Ok(ChangeSummary::listing_at_most(base, files, self.most_listed))
     }
 
-    /// The page of the files the worktree at `worktree` changes against `base_ref` that follows the file `after` names,
-    /// as [`ChangedFilesPage`] says. It reads every changed file, as a summary does, since the order puts untracked
-    /// files last and git lists neither kind in it.
+    /// As [`ChangedFilesPage`] says. It reads every changed file, as a summary does, since the page's order puts
+    /// untracked files last and git lists neither kind in it.
     pub(crate) async fn page_after(
         &self,
         given: &Environment,
@@ -63,18 +56,15 @@ impl ChangeSummaries {
         Ok(ChangedFilesPage::after(base, files, after, self.most_listed))
     }
 
-    /// Lets go of what was read of the worktree at `worktree`, which has been removed.
     pub(crate) fn forget(&self, worktree: &Path) {
         self.seen.lock().remove(worktree);
     }
 
-    /// Whether anything read of the worktree at `worktree` is kept.
     #[cfg(test)]
     pub(crate) fn keeps(&self, worktree: &Path) -> bool {
         self.seen.lock().contains_key(worktree)
     }
 
-    /// The commit the worktree at `worktree` is compared with, and every file it changes, each with its version.
     async fn changed(
         &self,
         given: &Environment,
@@ -94,8 +84,6 @@ impl ChangeSummaries {
     }
 }
 
-/// Each file of `files` with its version, and an untracked one with its lines, from what the worktree holds of it, and
-/// what was read of them.
 fn versioned(worktree: &Path, files: Vec<Listed>, before: &Seen) -> (Vec<ChangedFile>, Seen) {
     let at = SystemTime::now();
     let mut seen = Seen::default();

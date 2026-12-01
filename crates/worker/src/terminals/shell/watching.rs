@@ -1,7 +1,5 @@
-//! Pictures of what a terminal shows, sent to the hub while it watches, one frame on its way at a time, at most about
-//! 60 a second, and fewer of a screen that takes long to read. Under a flood the worker goes on taking in all its
-//! program writes, and the hub is sent the newest of what the terminal shows whenever there's room, rather than all
-//! that came between.
+//! Pictures of what a terminal shows, sent to the hub while it watches, one frame on its way at a time. Under a flood
+//! the hub is sent the newest of what the terminal shows whenever there's room, rather than all that came between.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,34 +14,26 @@ use tracing::warn;
 
 use crate::serve::{HubConnection, Outbox};
 
-/// How long after a picture begins the next can, which is about 60 a second. A change to a terminal that has been
-/// still for longer than the next may wait, such as a key's echo, goes at once.
+/// About 60 a second. A change to a terminal that has been still for longer, such as a key's echo, goes at once.
 const PICTURE_EVERY: Duration = Duration::from_millis(16);
 /// How many times as long as the last picture took to make the next waits at least, so pictures take at most about a
-/// tenth of the terminal's thread, and the rest goes to taking in what its program writes. Reading a screen of 600 by
-/// 200 with a colour in every cell takes about 14 ms in a release build, which would be most of a core at 60 a second.
+/// tenth of the terminal's thread, and the rest goes to taking in what its program writes.
 const PICTURE_SHARE: u32 = 10;
-/// The longest the next picture waits for the last's share, so one that took long, as on a thread made to wait for a
-/// core, holds back none for long.
+/// So one picture that took long, as on a thread made to wait for a core, holds back the next only so long.
 const SHARE_AT_MOST: Duration = Duration::from_millis(500);
-/// The longest a program that asked for its output to be shown all at once holds pictures back, as Ghostty holds its
-/// own drawing back.
+/// For a program that asked for its output to be shown all at once, as Ghostty holds its own drawing back.
 const SYNCHRONIZED_AT_MOST: Duration = Duration::from_secs(1);
 
 pub(super) struct Watching {
     terminal: TerminalId,
     outbox: Arc<Outbox>,
-    /// The hub that watches, while one does.
     hub: Option<HubConnection>,
     sending: PictureSending,
     /// Room for the one frame of the terminal's pictures that can be on its way.
     room: Arc<Semaphore>,
-    /// Whether what the terminal shows may have changed since the last picture began.
     changed: bool,
-    /// When the last picture began, and how long it took to make.
     began: Option<Instant>,
     took: Duration,
-    /// Since when the program has asked for its output to be shown all at once.
     synchronized: Option<Instant>,
 }
 
@@ -61,7 +51,6 @@ impl Watching {
         self.changed = true;
     }
 
-    /// Notes that what the terminal shows may have changed.
     pub(super) fn changed(&mut self, mirror: &Mirror) {
         self.changed = true;
         self.synchronized = mirror.synchronized().then(|| self.synchronized.unwrap_or_else(Instant::now));
@@ -83,7 +72,6 @@ impl Watching {
         Some(paced.into_iter().chain(held).fold(now, Instant::max))
     }
 
-    /// Room for the next frame, to wait for with whatever else the terminal waits for.
     pub(super) fn room(&self) -> Arc<Semaphore> {
         self.room.clone()
     }

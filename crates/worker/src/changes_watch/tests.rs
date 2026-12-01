@@ -1,6 +1,3 @@
-//! A worktree's watch, on this platform's own watcher and, where one platform's way needs none of its APIs, on the
-//! others' too, against real repositories made with a git that reads none of the person's config.
-
 use super::each_folder::EachFolder;
 use super::from_the_top::FromTheTop;
 use super::heard::{Heard, News};
@@ -27,14 +24,11 @@ use tokio::time::Instant;
 /// Long enough for a busy machine, and only waited out when the watch has failed to send.
 const PATIENCE: Duration = Duration::from_secs(20);
 
-/// How long a watch has to stay asleep to count as not woken, which is waited out each time.
 const QUIET: Duration = Duration::from_millis(500);
 
-/// Each way a platform watches, so each is tested here whichever platform runs the tests: Linux's, a watch on each
-/// folder, and macOS's and Windows', from the top, as one watch or one for each folder at the top.
+/// Each way a platform watches, tested whichever platform runs the tests.
 const WAYS: [&str; 3] = ["each folder", "from the top", "each folder at the top"];
 
-/// A watch of the worktree `heard` is of, the way `way` names.
 fn watching(heard: &Arc<Heard>, way: &str) -> Box<dyn Watching> {
     match way {
         "each folder" => Box::new(EachFolder::start(heard, usize::MAX).unwrap()),
@@ -43,7 +37,7 @@ fn watching(heard: &Arc<Heard>, way: &str) -> Box<dyn Watching> {
     }
 }
 
-/// A workspace's worktree of a repository that ignores `ignored/` and `build/` wherever it is, with `src/` tracked.
+/// A worktree of a repository that ignores `ignored/` and `build/` wherever they are, with `src/` tracked.
 async fn worktree(dir: &Path) -> PathBuf {
     let repo = new_repo(dir);
     std::fs::write(repo.join(".gitignore"), "ignored/\nbuild/\n").unwrap();
@@ -56,30 +50,22 @@ async fn worktree(dir: &Path) -> PathBuf {
     PathBuf::from(prepared.path)
 }
 
-/// What the watch of `worktree` shares with the OS.
 async fn heard(worktree: &Path) -> Arc<Heard> {
     heard_of(&given(), worktree).await
 }
 
-/// How many folders [`marked`] has made, so each has a name of its own.
 static MARKS: AtomicUsize = AtomicUsize::new(0);
 
-/// What was heard before a mark.
 struct UpToMark {
-    /// The paths that may change the summary, the marks' own left out.
+    /// The marks' own left out.
     paths: Vec<PathBuf>,
     news: News,
 }
 
-/// Makes a folder at the top of the worktree `heard` is of, which the OS tells of in one event, and waits for it to be
-/// heard, so whatever was heard before it has been heard too, and takes what was. The wake the mark brings is used up,
-/// so what's heard next is only of what comes after.
-///
-/// The OS tells of what it watches in the order it happened, but for Windows across the folders that each have a watch
-/// of their own, where nothing runs these. A file's close is one exception: it happens once every process holding the
-/// file has closed it, and one forked while it was open, as for git in a test beside this one, holds it until it starts
-/// git. So a file written before a mark can be told of again after it, and a test looks for what it wrote, rather than
-/// for nothing at all.
+/// Makes a folder at the top and waits until it's heard, so everything before it has been too, and takes what was.
+/// A file written before a mark can still be told of after it, since its close comes once every process holding it has
+/// closed it, as a git forked by a test beside this one does only on starting, so a test looks for what it wrote rather
+/// than for nothing at all.
 async fn marked(heard: &Heard) -> UpToMark {
     let mark = format!("{MARK}{}", MARKS.fetch_add(1, Ordering::Relaxed));
     std::fs::create_dir(heard.root.join(&mark)).unwrap();
@@ -95,15 +81,12 @@ async fn marked(heard: &Heard) -> UpToMark {
     UpToMark { paths, news: heard.take() }
 }
 
-/// How each folder [`marked`] makes is named.
 const MARK: &str = "zz-mark-";
 
-/// Whether any of `paths` is `wanted`, from the top of the worktree.
 fn named(paths: &[PathBuf], wanted: &str) -> bool {
     paths.iter().any(|path| path.ends_with(wanted))
 }
 
-/// Those of `paths` in the folder `folder` of the worktree `heard` is of.
 fn in_folder<'a>(heard: &Heard, paths: &'a [PathBuf], folder: &str) -> Vec<&'a PathBuf> {
     paths.iter().filter(|path| path.starts_with(heard.root.join(folder))).collect()
 }
@@ -113,8 +96,6 @@ fn write(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-/// A build writing into a folder git ignores wakes nothing, whichever way the worktree is watched, and an edit to a
-/// file git tracks does, so a build costs no summaries.
 #[tokio::test]
 async fn an_ignored_folder_wakes_no_summary() {
     let dir = tempfile::tempdir().unwrap();
@@ -140,8 +121,7 @@ async fn an_ignored_folder_wakes_no_summary() {
     }
 }
 
-/// What makes the summary's index and HEAD change, which are in the worktree's git directory outside it, wakes it,
-/// as staging a file does.
+/// The index is in the worktree's git directory, outside the worktree.
 #[tokio::test]
 async fn staging_a_file_wakes_a_summary() {
     let dir = tempfile::tempdir().unwrap();
@@ -162,8 +142,7 @@ async fn staging_a_file_wakes_a_summary() {
     }
 }
 
-/// A folder that appears is watched once git is found not to ignore it, with each folder in it, and one it ignores, as
-/// `build/` anywhere is here, isn't, so what's written there afterwards wakes nothing.
+/// `build/` is ignored wherever it is, so one in a new folder isn't watched, while the new folder's other folders are.
 #[tokio::test]
 async fn a_new_folder_is_watched_unless_git_ignores_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -192,8 +171,6 @@ async fn a_new_folder_is_watched_unless_git_ignores_it() {
     }
 }
 
-/// A `.gitignore` changed has the watch start again with what git ignores now, so a folder newly ignored wakes
-/// nothing.
 #[tokio::test]
 async fn a_gitignore_changed_changes_what_wakes_a_summary() {
     let dir = tempfile::tempdir().unwrap();
@@ -219,10 +196,6 @@ async fn a_gitignore_changed_changes_what_wakes_a_summary() {
     );
 }
 
-/// A folder git tracks that a link in the worktree also reaches is heard of by its own path, whichever way it's
-/// watched, since no watch follows a link. inotify keeps one watch for each folder, so a watch that followed the link
-/// would have what's heard named under whichever name it watched last, as `docs/reference/file-watching.md` says of the
-/// Linux kernel's tree.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_folder_reached_through_a_link_is_heard_by_its_own_path() {
@@ -242,9 +215,6 @@ async fn a_folder_reached_through_a_link_is_heard_by_its_own_path() {
     }
 }
 
-/// A watch on each folder that would need more than it may hold holds none, and one that's asked to watch a folder
-/// past that says so, so the loop lets go of the OS's watch, rather than taking the watches the person's editor and
-/// the other workers share, and reads every ten seconds instead of hearing.
 #[tokio::test]
 async fn a_watch_of_more_folders_than_it_may_hold_holds_none_and_reads_on_a_timer() {
     let dir = tempfile::tempdir().unwrap();
@@ -269,7 +239,6 @@ async fn a_watch_of_more_folders_than_it_may_hold_holds_none_and_reads_on_a_time
     assert_eq!(settling(os.as_deref()).at_least_every, Duration::from_secs(10));
 }
 
-/// What reached the hub through a watch's outbox.
 struct Watched {
     frames: mpsc::Receiver<Outgoing>,
     _stopping: watch::Sender<bool>,
@@ -289,7 +258,7 @@ impl Watched {
         Self { frames: received, _stopping: stopping }
     }
 
-    /// The next summary it sent, once it's been written, so the watch can send the next.
+    /// Drops the frame, so the watch can send the next.
     async fn next(&mut self, within: Duration) -> Option<ChangeSummary> {
         let outgoing = tokio::time::timeout(within, self.frames.recv()).await.ok()??;
         let WorkerFrame::Changes { summary, .. } = &*outgoing.frame else {
@@ -303,8 +272,7 @@ fn status_of(summary: &ChangeSummary, path: &str) -> Option<ChangeStatus> {
     summary.files.iter().find(|file| file.path == path).map(|file| file.status)
 }
 
-/// The watch sends the summary at once, and again once a file changes, outside any turn, and sends nothing for a
-/// write that leaves the summary as it was, as writing a file's own content back does.
+/// Writing a file's own content back leaves the summary as it was.
 #[tokio::test]
 async fn the_watch_sends_a_summary_at_once_and_again_only_when_it_differs() {
     let dir = tempfile::tempdir().unwrap();
@@ -322,9 +290,7 @@ async fn the_watch_sends_a_summary_at_once_and_again_only_when_it_differs() {
     assert_eq!(same, None, "the same summary was sent again");
 }
 
-/// Files already in a folder as it appears, as in one moved into the worktree, or written into one as soon as it's
-/// made, are in the next summary, though the OS tells only of the folder, and what's written in the folders in it later
-/// is heard too.
+/// The OS tells only of the folder, not of the files already in it, as in one moved into the worktree.
 #[tokio::test]
 async fn a_file_in_a_new_folder_is_in_the_next_summary() {
     let dir = tempfile::tempdir().unwrap();
@@ -349,8 +315,6 @@ async fn a_file_in_a_new_folder_is_in_the_next_summary() {
     assert_eq!(status_of(&late, "fresh/deeper/late.rs"), Some(ChangeStatus::Untracked));
 }
 
-/// On Windows, where a watch can end without saying, the OS's watch is started again as often as the watch reads
-/// anyway, by the time since it last was, so a worktree that's never quiet is watched again too.
 #[test]
 fn the_os_s_watch_is_due_again_by_the_time_since_it_last_started() {
     let (started, every) = (Instant::now(), Duration::from_mins(5));

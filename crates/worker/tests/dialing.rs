@@ -1,6 +1,3 @@
-//! A worker that dials its hub, and outlives it, with hubs played by the tests, each on a stream in memory that the
-//! worker's dial takes, as it takes the connection a hub admits it on.
-
 #![cfg(test)]
 // Its agent is a shell script, which only a Unix runs. The daemon's end-to-end tests have a worker dial on Windows.
 #![cfg(unix)]
@@ -24,10 +21,9 @@ use worker::{Config, CredentialHelper, Deleter, DialFailed, serve_dialing};
 
 const WAIT: Duration = Duration::from_secs(10);
 
-/// How much a stream in memory holds before a write waits, plenty for any frame these send.
+/// Plenty for any frame these send.
 const STREAM_BYTES: usize = 1 << 20;
 
-/// The worker's end of a hub's stream.
 type Dialed = (ReadHalf<DuplexStream>, WriteHalf<DuplexStream>);
 
 /// A worker in a directory of its own, whose agent runs until a file named `done` appears beside it, and which dials
@@ -39,12 +35,10 @@ struct Dialing {
 }
 
 impl Dialing {
-    /// With no test to stop with, as a worker of the product's has.
     fn start(idle_limit: Duration) -> Self {
         Self::stopping_with(idle_limit, std::future::pending())
     }
 
-    /// Stopping with a test once `test_gone` returns, as a test's worker does.
     fn stopping_with(idle_limit: Duration, test_gone: impl Future<Output = ()> + Send + 'static) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let cli = dir.path().join("fake-cli");
@@ -81,7 +75,6 @@ impl Dialing {
         Self { dir, hubs, running }
     }
 
-    /// A hub the worker dials next, once it dials.
     fn hub(&self) -> Hub {
         let (hub_end, worker_end) = tokio::io::duplex(STREAM_BYTES);
         self.hubs.send(tokio::io::split(worker_end)).unwrap();
@@ -110,7 +103,6 @@ impl Dialing {
     }
 }
 
-/// A hub, played by the test, on the stream the worker dialed.
 struct Hub {
     calls: WriteHalf<DuplexStream>,
     frames: Lines<BufReader<ReadHalf<DuplexStream>>>,
@@ -154,7 +146,6 @@ impl Hub {
         Some(frame::decode(line.as_bytes()).unwrap())
     }
 
-    /// What the worker sends up to the agent's exit.
     async fn until_exited(&mut self) -> Vec<WorkerFrame> {
         let mut sent = Vec::new();
         while exited(&sent).is_empty() {
@@ -163,7 +154,6 @@ impl Hub {
         sent
     }
 
-    /// Goes, with nothing more to say, and reads whatever the worker still sends.
     async fn go(mut self) -> Vec<WorkerFrame> {
         self.calls.shutdown().await.unwrap();
         let mut rest = Vec::new();
@@ -182,8 +172,6 @@ fn exited(frames: &[WorkerFrame]) -> Vec<Option<u64>> {
     frames.iter().filter_map(exit).collect()
 }
 
-/// A hub restarting, as for an update, asks its workers to keep running without it, so their agents carry on, and the
-/// next hub the worker dials gets what the agents said meanwhile, until a hub says it has recorded it.
 #[tokio::test]
 async fn a_worker_asked_to_keep_running_carries_on_without_its_hub_and_sends_the_next_what_it_missed() {
     let worker = Dialing::start(WAIT);
@@ -216,7 +204,6 @@ async fn a_worker_asked_to_keep_running_carries_on_without_its_hub_and_sends_the
     worker.stopped().await;
 }
 
-/// As a hub that's stopping for good expects, and one from before workers could outlive it.
 #[tokio::test]
 async fn a_hub_that_didnt_ask_the_worker_to_keep_running_stops_it_by_going() {
     let worker = Dialing::start(WAIT);
@@ -229,8 +216,6 @@ async fn a_hub_that_didnt_ask_the_worker_to_keep_running_stops_it_by_going() {
     worker.stopped().await;
 }
 
-/// So a hub that was killed doesn't leave agents running unrecorded for good: once the worker has had no hub for its
-/// limit, or, for a test's worker, once the test has gone, as a run that's killed before the test stops them leaves it.
 #[tokio::test]
 async fn a_worker_left_without_a_hub_stops_its_agents_in_time_or_with_its_test() {
     for with_its_test in [false, true] {
@@ -260,7 +245,6 @@ async fn a_worker_left_without_a_hub_stops_its_agents_in_time_or_with_its_test()
     }
 }
 
-/// What a Claude chat starts with, as a launch says it.
 fn claude_defaults() -> protocol::capability::settings::Settings {
     agents::claude::description().defaults()
 }

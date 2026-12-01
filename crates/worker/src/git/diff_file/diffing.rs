@@ -1,5 +1,3 @@
-//! Taking one page of one file's diff, with the version of the file it's of.
-
 use super::super::changes::version_now;
 use super::super::{command, compared_base, off_thread};
 use super::finding::{Entry, Found, NOTHING, Patch, found};
@@ -11,11 +9,9 @@ use protocol::model::{CommitId, FileDiff, FileDiffBody, FileVersion, MOST_PATCH_
 use protocol::worker::DiffFile;
 use std::path::{Path, PathBuf};
 
-/// What git's diff is told, whatever a person's config says: no program of theirs runs, a patch has no colours and
-/// three lines of context, and a path with `*` or `:` in it names only itself.
+/// Whatever a person's config says, so no program of theirs runs and a path with `*` or `:` names only itself.
 const DIFF: &[&str] = &["--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=3"];
 
-/// The page `asked` names of the diff of one file of a worktree, against the base its change summary is taken from.
 pub(crate) async fn diff_file(given: &Environment, asked: &DiffFile) -> Result<FileDiff, ApiError> {
     let worktree = Path::new(&asked.path);
     relative(&asked.file)?;
@@ -27,8 +23,7 @@ pub(crate) async fn diff_file(given: &Environment, asked: &DiffFile) -> Result<F
     Ok(FileDiff { base_commit: base, version: version.filter(|_| !deleted), body })
 }
 
-/// What `reading` gives, with the version of the file at `path` of the worktree at `worktree` while it ran, which is
-/// read before and after, and is `None` if the two differ.
+/// The file's version, read before and after `reading`, or `None` if the two differ.
 pub(super) async fn of_one_version<T>(
     worktree: &Path,
     path: &str,
@@ -40,7 +35,7 @@ pub(super) async fn of_one_version<T>(
     Ok((before.filter(|before| after.as_ref() == Some(before)), read))
 }
 
-/// The page of the entry `asked` names, and whether that entry is a deletion, which has no version.
+/// The page, and whether the entry is a deletion.
 async fn body(
     given: &Environment,
     worktree: &Path,
@@ -65,7 +60,7 @@ async fn body(
     Ok((FileDiffBody::Patch { patch: page.patch, next_line: page.next_line }, deleted))
 }
 
-/// As [`version_now`] reads it, off the async threads, since it reads the whole file.
+/// Off the async threads, since [`version_now`] reads the whole file.
 async fn version(worktree: &Path, path: &str) -> Result<Option<FileVersion>, ApiError> {
     let path = path.to_string();
     let read = off_thread(worktree.to_path_buf(), move |worktree: PathBuf| Ok(version_now(&worktree, &path))).await;

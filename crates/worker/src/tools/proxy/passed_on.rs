@@ -11,19 +11,15 @@ const LISTEN: &str = "subscriptions/listen";
 
 pub(super) type Gone = Pin<Box<dyn Future<Output = ()> + Send>>;
 
-/// The body of a server's answer, as it comes. A server's stream of events, which a GET asks for, or a POST of
-/// [`LISTEN`], stays open for as long as an agent is connected, so it ends as the server is moved to another URL, or
-/// removed. A call's answer goes on as it began, and the call is counted as under way until it ends.
+/// A stream of events, which a GET or a POST of [`LISTEN`] asks for, stays open while an agent is connected, so it ends
+/// as the server is moved or removed.
 pub(in super::super) struct PassedOn {
     body: Incoming,
     of: Of,
 }
 
-/// What an answer is the body of.
 pub(super) enum Of {
-    /// A stream of events, which ends once its server has moved or been removed.
     Events(Option<Gone>),
-    /// A call, which counts until its answer is passed on.
     Call { _counted: Counted },
 }
 
@@ -33,7 +29,6 @@ impl PassedOn {
     }
 }
 
-/// Whether `asked` asks for a stream of the server's events.
 pub(super) fn is_for_events(asked: &Asked<'_>) -> bool {
     let listens = || Message::of(&asked.body).is_some_and(|message| message.method == LISTEN);
     *asked.method == Method::GET || (*asked.method == Method::POST && listens())

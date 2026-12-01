@@ -1,6 +1,5 @@
-//! The tools over HTTP: MCP's Streamable HTTP, with each request answered as JSON, and beside them each of the hub's
-//! tool servers, whose answers the proxy passes on. Only from this machine, and only with a token the hub gave one of
-//! this worker's agents.
+//! MCP's Streamable HTTP, for the worker's tools and the hub's tool servers, only from this machine and only with a
+//! token the hub gave one of this worker's agents.
 
 #[cfg(test)]
 use super::Tools;

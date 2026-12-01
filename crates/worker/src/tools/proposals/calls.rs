@@ -12,7 +12,7 @@ pub(in crate::tools) const REVISE: &str = "revise_proposal";
 pub(in crate::tools) const WITHDRAW: &str = "withdraw_proposal";
 pub(in crate::tools) const GET: &str = "get_proposal";
 
-/// When to propose rather than ask, and how, which the agent reads before it first calls it. *Unconfirmed.*
+/// *Unconfirmed:* the words.
 const PROPOSE_DESCRIPTION: &str = "Asks the person to decide something too large for a question, as a proposal they \
     read in a tab of its own in Roundhouse and answer when they're ready. Use it rather than asking in the chat, or \
     with a tool that asks questions, when an option needs more than a sentence to describe, or the person needs a \
@@ -28,7 +28,7 @@ const PROPOSE_DESCRIPTION: &str = "Asks the person to decide something too large
     doesn't wait for the person. Don't ask them the same in the chat, or wait or poll for the answer: carry on with \
     other work, or end your turn.";
 
-/// When to revise a proposal, and how. *Unconfirmed.*
+/// *Unconfirmed:* the words.
 const REVISE_DESCRIPTION: &str = "Writes a new revision of a proposal you made in this chat with the propose tool, \
     by its ID, whether or not the person has answered the newest, such as when they asked for another round, you \
     learned something that changes the options, or they want to decide again what they answered. To change a proposal \
@@ -38,7 +38,7 @@ const REVISE_DESCRIPTION: &str = "Writes a new revision of a proposal you made i
     they did: dropping B leaves C as C. The person reads the newest revision in its tab, and an answer to an earlier \
     one they hadn't sent is refused. It returns at once, as propose does.";
 
-/// When to withdraw a proposal, which the owner asked agents be told. *Unconfirmed:* the words.
+/// *Unconfirmed:* the words.
 const WITHDRAW_DESCRIPTION: &str = "Withdraws a proposal you made in this chat with the propose tool, by its ID, once \
     it's obsolete or you won't use it, such as when the person decided another way in the chat, or the work it was \
     for moved on, so it no longer waits for them. Withdraw every proposal of yours that won't be answered, rather than \
@@ -101,8 +101,8 @@ pub(in crate::tools) fn definitions() -> Vec<Value> {
     ]
 }
 
-/// Makes the proposal the agent wrote, keyed by its call when its CLI names it, so a hub asked again makes it once,
-/// and by a key of its own otherwise, with the images what it wrote points to in its worktree, as they are now.
+/// Keyed by the agent's call when its CLI names it, so a hub asked again makes it once, and carrying the images it
+/// points to in its worktree, as they are now.
 pub(in crate::tools) async fn propose(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Called {
     let proposed = match proposed(params) {
         Ok(proposed) => proposed,
@@ -124,9 +124,8 @@ pub(in crate::tools) async fn propose(asks: &Asks, caller: &Caller, params: &Map
     }
 }
 
-/// Writes the revision the agent wrote of one of its proposals, keyed as `propose` keys a proposal, with the images
-/// what it wrote points to in its worktree, as they are now. Its reply says when the person had responded to the
-/// revision before, since the prompt that says so may not have reached the agent yet.
+/// Keyed, and carrying images, as `propose` is. Its reply says when the person had responded to the revision before,
+/// since the prompt that says so may not have reached the agent yet.
 pub(in crate::tools) async fn revise(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Called {
     let (id, changed, proposed) = match revised(params) {
         Ok(revised) => revised,
@@ -143,8 +142,6 @@ pub(in crate::tools) async fn revise(asks: &Asks, caller: &Caller, params: &Map<
     }
 }
 
-/// What the agent is told once it's revised: which revision it wrote, and what the person said to the one before, if
-/// they'd said anything.
 fn revised_in_words(proposal: &Proposal) -> String {
     let responded = responded_before(proposal).map_or_else(String::new, |responded| format!(" {responded}"));
     format!(
@@ -159,13 +156,11 @@ fn call_of(params: &Map<String, Value>) -> Option<ToolUseId> {
     params.get("_meta").and_then(|meta| meta.get("claudecode/toolUseId")).and_then(Value::as_str).map(Into::into)
 }
 
-/// The key the hub knows an ask by: the agent's call, or a key of its own when its CLI doesn't name it.
 fn key_of(call: Option<&ToolUseId>) -> AskKey {
     call.map_or_else(|| AskKey::from(uuid::Uuid::new_v4().to_string()), |call| call.as_str().into())
 }
 
-/// Withdraws the proposal the agent names, for the reason it gives, keyed by nothing, since withdrawing again leaves it
-/// as it was withdrawn.
+/// Keyed by nothing, since withdrawing again leaves it as it was.
 pub(in crate::tools) async fn withdraw(asks: &Asks, caller: &Caller, params: &Map<String, Value>) -> Called {
     let arguments = params.get("arguments");
     let read = |name: &str| arguments.and_then(|args| args.get(name)).and_then(Value::as_str).map(str::trim);

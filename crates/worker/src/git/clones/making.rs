@@ -12,18 +12,14 @@ use super::super::{Hold, exists, git, git_error, git_ok, held, off_thread, rejec
 use super::Clones;
 use crate::deleting::delete_trees;
 
-/// Long enough to clone a repository of a few gigabytes over a connection of a few megabytes a second, and short
-/// enough that a remote that never answers doesn't keep its repository's first workspace, and every worker waiting its
-/// turn behind it, from being made or refused for good. *Unconfirmed*
+/// Long enough to clone a few gigabytes at a few megabytes a second, and short enough that a remote that never answers
+/// doesn't hold up every worker waiting its turn for good. *Unconfirmed*
 const CLONE_TIMEOUT: Duration = Duration::from_mins(30);
 
-/// What a worker logs when it waits for another to finish cloning a repository, since that's why making a workspace
-/// can take a while.
 pub(super) const WAITING: &str = "waiting for another worker to finish cloning the repository";
 
 impl Clones {
-    /// Where git runs for `source`'s repository, as [`Clones::repository`] says, once there's a clone of an address,
-    /// made first if there's none: by this worker, or by another that's making it already, whose turn this waits for.
+    /// As [`Clones::repository`], once a clone of an address is made, waiting for another worker already making it.
     pub(crate) async fn made_for(&self, given: &Environment, source: &RepoSource) -> Result<PathBuf, ApiError> {
         match source {
             RepoSource::Checkout { path } => Ok(PathBuf::from(path)),
@@ -63,7 +59,6 @@ impl Clones {
     }
 }
 
-/// The turn at making a clone, held alone, by its lock's file at `lock`, once no other worker on the machine holds it.
 async fn turn(lock: &Path) -> Result<File, ApiError> {
     let failed = |e: io::Error| git_error(format!("couldn't take a turn at cloning, {}: {e}", lock.display()));
     let folder = lock.parent().map_or_else(PathBuf::new, Path::to_path_buf);
@@ -71,9 +66,6 @@ async fn turn(lock: &Path) -> Result<File, ApiError> {
     held(lock, Hold::Alone, WAITING).await.map_err(failed)
 }
 
-/// Makes a bare clone of `url` at `making`, as `git clone` sets one up but for a branch and files of its own: with
-/// `origin`'s branches and tags, and `origin`'s `HEAD`, which a workspace is made from unless it's asked for another
-/// base. Every git it runs is given `given`, which holds the git credential the worker's hub set.
 async fn clone(given: &Environment, url: &str, making: &Path) -> Result<(), ApiError> {
     let folder = making.parent().unwrap_or(making);
     git_ok(given, folder, &["init", "--quiet", "--bare", &making.to_string_lossy()]).await?;
@@ -81,14 +73,13 @@ async fn clone(given: &Environment, url: &str, making: &Path) -> Result<(), ApiE
     git_ok(given, making, &["fetch", "--quiet", "origin"]).await?;
     let head = git(given, making, &["remote", "set-head", "origin", "--auto"]).await?;
     if !head.status.success() {
-        // A workspace's base is `origin`'s `HEAD` only by default, and then `origin/main` or `origin/master`, so a clone
-        // of a remote with none, as an empty one is, is whole without it.
+        // A workspace falls back to `origin/main` or `origin/master`, so a clone of a remote with no `HEAD`, as an
+        // empty one is, is whole without it.
         info!(name: "clone.without_head", url, stderr = head.stderr, "Cloned a repository without origin's HEAD");
     }
     Ok(())
 }
 
-/// Deletes what's at `making`, if anything is.
 async fn cleared(making: &Path) -> Result<(), ApiError> {
     let deleted =
         off_thread(making.to_path_buf(), |making| delete_trees(&[making]).pop().map_or(Ok(()), |(_, e)| Err(e)));

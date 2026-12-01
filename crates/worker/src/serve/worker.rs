@@ -43,41 +43,27 @@ const SETUP_LOG_TAIL_BYTES: u64 = 256 * 1024;
 const QUEUED_ASKS: usize = 64;
 
 pub struct Config {
-    /// Which build this worker is, which its hello tells the hub.
     pub build: Build,
     pub workspaces_root: PathBuf,
-    /// The worker's state directory, where it records what it runs, so it can be stopped if this process is killed, and
-    /// keeps the setup log and each run's files. It's there before the worker serves, as claiming the instance makes
-    /// it.
     pub state_dir: PathBuf,
-    /// Where the worker keeps its clones of the repositories it's told of by their address, which every worker on the
-    /// machine that its provider runs shares, and which outlives any instance. Its provider names it, as it does the
-    /// state directory.
+    /// Shared by every worker its provider runs on the machine, and outlives any instance.
     pub clones_dir: PathBuf,
-    /// Holds the user's own settings, and the places agent CLIs install to.
     pub home: Option<PathBuf>,
-    /// Where to search for agent CLIs.
     pub path: Option<OsString>,
     /// An agent CLI to use without searching.
     pub claude_bin: Option<PathBuf>,
     pub codex_bin: Option<PathBuf>,
     pub antigravity_bin: Option<PathBuf>,
-    /// Where a one-off call to an agent runs, each in an empty directory of its own. The system's temporary
-    /// directory suits, since no project's instructions are above it.
+    /// Where one-off agent calls run, each in an empty directory of its own, with no project's instructions above it.
     pub scratch_dir: PathBuf,
-    /// Deletes the worktrees archiving moves aside.
     pub deleter: Deleter,
-    /// What git runs for a credential for github.com, in every process the worker gives the git credential its hub
-    /// set.
     pub credential_helper: CredentialHelper,
-    /// What every process the worker starts is given beyond what it inherits from the worker, as the machine's own,
-    /// before the git credential its hub sets: `Environment::NONE` in the product, which leaves it the worker's own
-    /// environment, and a test's own whole environment in a test. Whatever it is, the worker takes git's variables of
-    /// a repository out of it, as `git::in_no_repository` says, since each workspace is a repository of its own.
+    /// What every process the worker starts is given beyond the worker's own environment, before the hub's git
+    /// credential: `Environment::NONE` in the product, and a test's whole environment in a test. The worker takes git's
+    /// repository variables out of it, as `git::in_no_repository` says.
     pub machine: process::Environment,
-    /// Why this worker can't serve its instance, which is another worker serving it already. It answers every request
-    /// by saying so, rather than exiting, so the hub can tell it from a worker that failed to start. The hub cleans up
-    /// after one of those by ending the instance, which would end the worker serving it.
+    /// Set when another worker serves the instance already. This one answers every request with it rather than exit,
+    /// since the hub ends the instance of a worker that failed to start, which would end the one serving it.
     pub refused: Option<String>,
     pub timers: crate::Timers,
 }
@@ -85,7 +71,6 @@ pub struct Config {
 pub(super) struct RunningAgent {
     pub(super) process: Arc<dyn AgentProcess>,
     pub(super) run: RunId,
-    /// What it holds of the agent's line, as [`holding`](super::holding) says.
     pub(super) holding: Arc<Holding>,
 }
 
@@ -97,46 +82,35 @@ pub(super) struct State {
     /// Set under `start_lock` once the worker is stopping, so a start still in flight can't add an agent after the
     /// worker has decided what to stop.
     pub(super) shutting_down: AtomicBool,
-    /// The setup script, so it can be stopped.
     pub(super) setup: Arc<Mutex<Setup>>,
     /// Set once the worker is stopping, so a one-off call under way gives up rather than keep it running.
     pub(super) stopping: watch::Sender<bool>,
-    /// How many one-off calls have started, which numbers their records.
     pub(super) calls: AtomicU64,
-    /// One at a time for each worktree: making another of the workspace's, removing any, or putting the workspace's
-    /// own back, each of which goes on when the hub that asked has gone, and the next hub's question of whether one is
-    /// there, so the answer is how that ended.
     pub(super) moves: Moves,
     pub(super) watches: Mutex<Watches>,
-    /// What agents say, what the worker asks, what happens in its terminals, and the branches it watches, on its way
-    /// to the hub.
     pub(super) outbox: Arc<Outbox>,
-    /// What the worker has asked its hub and waits to hear.
     pub(super) asks: Arc<Asks>,
     pub(super) tools: Arc<Tools>,
-    /// The git credential its hub set, which every process it starts is given.
     pub(super) credentials: GitCredentials,
     pub(super) clones: Clones,
-    /// What the worker last read of each worktree's changed files, so a summary reads only those that changed since.
     pub(super) changes: ChangeSummaries,
     pub(super) terminals: Terminals,
 }
 
 impl State {
-    /// What the worker holds of the session's agent's line, if it has an agent.
     pub(super) fn holding(&self, session_id: &SessionId) -> Option<Arc<Holding>> {
         self.agents.lock().get(session_id).map(|agent| agent.holding.clone())
     }
 
-    /// The session's agent, unless its process has gone. Its entry can outlast the process by a
-    /// while, because its last output is still on the way to the hub.
+    /// The session's agent, unless its process has gone. Its entry can outlast the process while its last output is
+    /// on the way to the hub.
     pub(super) fn live_agent(&self, session_id: &SessionId) -> Option<Arc<dyn AgentProcess>> {
         let agents = self.agents.lock();
         agents.get(session_id).filter(|agent| !agent.process.is_gone()).map(|agent| agent.process.clone())
     }
 }
 
-/// What a worker keeps for as long as it runs, whichever hub is connected.
+/// Outlives each hub's connection.
 #[derive(Clone)]
 pub(super) struct Worker {
     pub(super) state: Arc<State>,
@@ -147,8 +121,7 @@ pub(super) struct Worker {
 impl Worker {
     pub(super) fn new(config: Config) -> Self {
         let outbox = Arc::new(Outbox::default());
-        // What the worker asks goes the way what agents say does, to whichever hub is connected. It isn't kept, since
-        // the asks are asked again of each hub that connects until they're answered.
+        // Asks go through the outbox unkept, since each hub that connects is asked again until they're answered.
         let (asking, asked) = mpsc::channel::<WorkerFrame>(QUEUED_ASKS);
         tokio::spawn(send_asks(asked, outbox.clone()));
         let asks = Arc::new(Asks::new(asking));
@@ -179,8 +152,6 @@ impl Worker {
         Self { state, forwarders: Arc::new(tokio::sync::Mutex::new(JoinSet::new())) }
     }
 
-    /// Stops every agent, terminal and the setup script, and sends what the agents said and the terminals' ends to the
-    /// hub on `last`, if there's one.
     pub(super) async fn stop(&self, last: Option<Closing>) {
         stop_everything(&self.state, &self.forwarders).await;
         self.state.outbox.detach().await;
@@ -190,10 +161,8 @@ impl Worker {
     }
 }
 
-/// Serves the hub on `reader` and `writer`, which are the worker's stdin and stdout, until the hub closes them, then
-/// stops every agent and terminal and sends the hub what they said as they stopped. They're the hub's pipes, so a
-/// worker on them can't outlive its hub, and it stops whatever the hub asked. One that can is served by
-/// `serve_dialing`.
+/// Serves the hub on the worker's stdin and stdout until the hub closes them, then stops everything, so the worker
+/// can't outlive its hub. `serve_dialing` serves one that can.
 pub async fn serve<R, W>(reader: R, writer: W, config: Config)
 where
     R: AsyncRead + Send + Unpin + 'static,
@@ -206,7 +175,6 @@ where
     worker.stop(Some(last)).await;
 }
 
-/// Until the worker has gone, and with it every way to ask.
 async fn send_asks(mut asked: mpsc::Receiver<WorkerFrame>, outbox: Arc<Outbox>) {
     while let Some(ask) = asked.recv().await {
         outbox.send(ask).await;
@@ -246,8 +214,8 @@ pub(super) async fn handle(
     forwarders: &Arc<tokio::sync::Mutex<JoinSet<()>>>,
     request: Result<WorkerRequest, serde_json::Error>,
 ) -> Result<WorkerResponse, ApiError> {
-    // One this build can't read is a newer hub's, which does without whatever this worker refuses, where leaving it
-    // unanswered would hold the hub's call until the connection closes.
+    // One this build can't read is a newer hub's, which does without what this worker refuses, where no answer would
+    // hold the hub's call until the connection closes.
     let build = state.config.build.version();
     let unsupported =
         |unreadable: Option<&serde_json::Error>| ApiError::unsupported_request("this worker", build, unreadable);

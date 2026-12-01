@@ -1,6 +1,3 @@
-//! The `bash` a workspace's setup and archive scripts run in, which is the one they're written for: the system's on
-//! Unix, and Git for Windows' on Windows.
-
 #[cfg(any(windows, test))]
 use std::path::Path;
 use std::path::PathBuf;
@@ -10,17 +7,14 @@ use protocol::client::ApiError;
 #[cfg(windows)]
 use protocol::client::ErrorCode;
 
-/// The system's own, which Unix finds on `PATH`, as the script finds the programs it runs.
 #[cfg(unix)]
 #[expect(clippy::unused_async, reason = "Windows' asks git where it's installed, which this takes the place of")]
 pub(crate) async fn find(_given: &Environment) -> Result<PathBuf, ApiError> {
     Ok(PathBuf::from("bash"))
 }
 
-/// Git for Windows' own, beside the git the worker runs, by its whole path rather than by its name. For a program
-/// whose command doesn't set `PATH`, as the worker's don't, Windows looks in System32 before `PATH`, and System32 has
-/// WSL's `bash`, which runs a script in Linux, without the workspace's variables and with the worktree at another
-/// path. A git with no `bash` beside it, as Git for Windows' smallest edition has none, fails the script, saying why.
+/// Git for Windows' own, by its whole path, since for a command that doesn't set `PATH` Windows looks first in
+/// System32, which has WSL's `bash`, which runs a script in Linux.
 #[cfg(windows)]
 pub(crate) async fn find(given: &Environment) -> Result<PathBuf, ApiError> {
     let exec_path = crate::git::exec_path(given)
@@ -29,16 +23,13 @@ pub(crate) async fn find(given: &Environment) -> Result<PathBuf, ApiError> {
     beside_git(&exec_path).ok_or_else(|| missing(&format!("there's none beside the git at {}", exec_path.display())))
 }
 
-/// How many folders above git's programs the folder Git for Windows is installed in can be: three, above
-/// `mingw64\libexec\git-core`, or `clangarm64` in place of `mingw64` on ARM64. No further, so a `bash` that happens to
-/// be in a folder above that isn't taken for Git's.
+/// Three, above `mingw64\libexec\git-core`, or `clangarm64` in place of `mingw64` on ARM64, and no further, so a
+/// `bash` in a folder above Git's isn't taken for Git's.
 #[cfg(any(windows, test))]
 const INSTALLED_AT_MOST_ABOVE: usize = 3;
 
-/// Git for Windows' `bash` for the git whose programs are at `exec_path`, as `git --exec-path` says, which is in a
-/// folder inside the one Git is installed in. It's the `bash` in `bin`, which puts Git's own programs, such as `touch`
-/// and `sleep`, first on the script's `PATH`, as Git Bash does. The one in `usr\bin` doesn't, so a script it runs on
-/// Windows' own `PATH` has none of them.
+/// The one in `bin`, which puts Git's own programs, such as `touch`, first on the script's `PATH`, where the one in
+/// `usr\bin` doesn't.
 #[cfg(any(windows, test))]
 fn beside_git(exec_path: &Path) -> Option<PathBuf> {
     let folders = exec_path.ancestors().take(INSTALLED_AT_MOST_ABOVE + 1);

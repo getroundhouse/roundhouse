@@ -12,23 +12,18 @@ use tracing::{error, info, warn};
 
 /// Beside the worktrees, so moving one in is a rename on the same disk. No workspace's name starts with a dot.
 pub(crate) const DELETING: &str = ".deleting";
-/// In [`DELETING`], and never deleted, since workers that archive at once share it. See [`Deleting`].
+/// In [`DELETING`], and never deleted, since workers that archive at once share it.
 pub(crate) const LOCK: &str = ".lock";
 
-/// How hard git is told to remove a worktree.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Force {
     No,
     Yes,
-    /// And past git's own lock on one it was stopped part way through making, which nothing will finish, and git
-    /// removes only when told twice. A lock a person put on a worktree is still theirs to take off.
+    /// Past git's own lock on one it was stopped part way through making, which git removes only when told twice.
     PartMade,
 }
 
-/// Removes the worktree asked, a workspace's own or another made for it, and keeps its branch, so committed work is
-/// never lost by archiving. Returns once the worktree's path is free and git has forgotten it, which can be before its
-/// files are deleted. `repo` is the repository the worktree was made from, the checkout or the clone that `asked`
-/// names.
+/// Keeps the branch. Returns once the path is free and git has forgotten it, which can be before its files are deleted.
 pub async fn remove_workspace(
     given: &Environment,
     repo: &Path,
@@ -43,7 +38,7 @@ pub async fn remove_workspace(
     if asked.own.is_some()
         && let Some(folder) = worktree.parent()
     {
-        // Its workspace's folder of `.children/`, once this was the last in it, which is the only time it goes.
+        // Its workspace's folder in `.children/`, if this was the last in it.
         let _ = off_thread(folder.to_path_buf(), std::fs::remove_dir).await;
     }
     Ok(())
@@ -59,9 +54,7 @@ async fn remove(
 ) -> Result<(), ApiError> {
     let path = &*worktree.to_string_lossy();
     if !off_thread(worktree.to_path_buf(), |worktree| Ok(worktree.exists())).await.unwrap_or(true) {
-        // Already gone, perhaps deleted by hand, or moved aside by a worker that stopped before git forgot it, which
-        // was to be deleted next. Under `Deleting`'s lock, so this prune can't forget one moved aside meanwhile.
-        // Without it, a worktree moved aside meanwhile is still safe, since `forget` sees git has forgotten it.
+        // Already gone, as by hand. Under `Deleting`'s lock, so the prune can't forget one moved aside meanwhile.
         let held = match Deleting::lock(deleting).await {
             Ok(held) => Some(held),
             // The folder it was in has gone too, and with it anything waiting.
@@ -82,7 +75,6 @@ async fn remove(
         }
         return Ok(());
     }
-    // Where git keeps its record of this worktree, which goes when git forgets it.
     let found = git(given, worktree, &["rev-parse", "--absolute-git-dir"]).await?;
     if !found.status.success() && forgotten(given, repo, worktree).await? {
         return remove_forgotten(given, worktree, force, deleting, deleter).await;
@@ -113,7 +105,6 @@ async fn remove(
     Ok(())
 }
 
-/// Why a worktree can't be moved into `deleting`, whose lock couldn't be taken.
 pub(super) fn couldnt_lock(deleting: &Path, e: &io::Error) -> ApiError {
     git_error(format!("couldn't lock {} to move the worktree there: {e}", deleting.display()))
 }
@@ -128,11 +119,9 @@ async fn remove_in_place(given: &Environment, repo: &Path, path: &str, force: Fo
     Worktrees::of(given, repo).await?.changing().await?.remove(&args).await
 }
 
-/// Removes the worktree at `worktree` if it's one a `git worktree add` was stopped part way through, as when the
-/// worker or the machine went, and says whether it was. Git leaves such a one with its branch checked out, only some of
-/// its files, and its own lock, and nothing finishes it. Once git has forgotten it, what's left of the directory goes
-/// too, since git's own checkout can still be writing there for a moment after git is stopped, which fails git's
-/// removal after it has forgotten the worktree. One git won't forget, such as another repository's, is left as it is.
+/// Removes the worktree if a `git worktree add` was stopped part way through making it, which nothing finishes, and
+/// says whether it was. The directory is deleted after git forgets it, since git's checkout can still be writing there
+/// a moment after git is stopped.
 pub(in super::super) async fn remove_part_made(
     given: &Environment,
     repo: &Path,
@@ -159,16 +148,12 @@ pub(in super::super) async fn remove_part_made(
     }
 }
 
-/// Whether git's record of a worktree, at `record`, has the lock git holds while it makes one, which it only leaves
-/// behind when it's stopped part way.
+/// Git locks a worktree with `initializing` while it makes it, and leaves that only when stopped part way.
 pub(in super::super) async fn locked_part_made(record: &Path) -> bool {
     let reason = off_thread(record.join("locked"), std::fs::read_to_string).await;
     reason.is_ok_and(|reason| reason.trim() == "initializing")
 }
 
-/// Whether the worktree has submodules, as git's own `git worktree remove` decides, which refuses them unless forced: a
-/// submodule's repository in its git directory, `record`, or a gitlink in its index with a repository checked out at
-/// its path.
 async fn has_submodules(given: &Environment, worktree: &Path, record: &Path) -> Result<bool, ApiError> {
     if off_thread(record.join("modules"), |modules| Ok(modules.is_dir())).await.unwrap_or(true) {
         return Ok(true);
@@ -187,10 +172,8 @@ async fn has_submodules(given: &Environment, worktree: &Path, record: &Path) -> 
     Ok(off_thread(worktree.to_path_buf(), checked_out).await.unwrap_or(true))
 }
 
-/// Has git forget the worktree moved aside to `moved`. With its directory gone, git removes only its own record of
-/// it. If git refuses, such as for a locked worktree, it goes back, so a refusal changes nothing. Git may have
-/// forgotten it already, since a `git worktree prune` forgets a worktree whose directory is missing, as restoring a
-/// workspace beside this one does, and `git gc` does too. Then there's nothing to put back.
+/// If git refuses, as for a locked worktree, it goes back, so a refusal changes nothing. Git may have forgotten it
+/// already, as `git worktree prune` and `git gc` do a worktree whose directory is missing.
 pub(super) async fn forget(
     given: &Environment,
     repo: &Path,
@@ -226,18 +209,14 @@ pub(super) async fn forget(
     }
 }
 
-/// A [`DELETING`], locked from moving a worktree in until git has forgotten it or it has gone back, and while what's
-/// there is listed to be deleted. So a worktree that may yet go back is never listed, even by another worker
-/// archiving beside it at the same time.
+/// Locked from moving a worktree in until git has forgotten it or it has gone back, and while listing what's there,
+/// so no worker deletes a worktree that may yet go back.
 pub(super) struct Deleting {
     pub(super) dir: PathBuf,
     pub(super) _lock: File,
 }
 
 impl Deleting {
-    /// Waits for the lock, which another archive holds for a rename and a quick git command, and while that git command
-    /// waits for whatever else holds the repository's worktrees: a `git worktree add`, with its checkout and its hook,
-    /// a fetch, for up to its 15 s, or a worktree removed in place.
     /// Makes the directory if it isn't there, but not the one it's in.
     pub(super) async fn lock(dir: &Path) -> io::Result<Self> {
         let lock = off_thread(dir.to_path_buf(), |dir| {
@@ -252,11 +231,8 @@ impl Deleting {
         Ok(Self { dir: dir.to_path_buf(), _lock: lock })
     }
 
-    /// Moves the worktree in, under a name nothing else there has. Fails if it can't go there, such as when the
-    /// worktree is a disk of its own, or on Windows, while a process has a file in it open, or works in a folder in it.
-    /// Names each process it finds running from a program in it, the likeliest to hold it, so whoever asked knows which
-    /// to stop. The worktree is then left as it was, since deleting it where it is could stop part way, leaving half of
-    /// it.
+    /// Fails if the worktree is a disk of its own or, on Windows, a process holds a file in it, and then leaves it as
+    /// it was, since deleting it in place could stop part way.
     pub(super) async fn move_in(&self, worktree: &Path) -> Result<PathBuf, ApiError> {
         let moved = self.dir.join(format!("{}-{}", file_name(worktree), stamp()));
         let Err(e) = rename(worktree, &moved).await else { return Ok(moved) };
@@ -268,8 +244,6 @@ impl Deleting {
         )))
     }
 
-    /// Deletes everything waiting, including what an earlier archive left, such as one a shutdown cut short. What
-    /// can't be deleted stays, to be tried again by the next archive beside it.
     pub(super) async fn delete_waiting(self, given: &Environment, deleter: &Deleter) {
         let listed = off_thread(self.dir.clone(), |dir| {
             let mut waiting = Vec::new();
@@ -300,7 +274,6 @@ impl Deleting {
     }
 }
 
-/// What a refusal says to stop before archiving again, which is nothing when no process runs from the worktree.
 fn stop_first(running: &[RunningProgram]) -> String {
     if running.is_empty() {
         return String::new();
@@ -312,7 +285,6 @@ fn stop_first(running: &[RunningProgram]) -> String {
     format!(". Running from it, so perhaps holding it: {}. Stop them, and archive again", each.join(", "))
 }
 
-/// When it was moved aside, which keeps names apart.
 fn stamp() -> u128 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos())
 }

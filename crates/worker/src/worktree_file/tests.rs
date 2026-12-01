@@ -77,7 +77,7 @@ fn a_path_through_a_folder_that_s_now_a_file_isn_t_there() {
     assert_eq!(refused(dir.path(), "was-a-folder/inside.txt"), ErrorCode::NotFound);
 }
 
-/// A name longer than any file's can be is a request no list would make, rather than the worker failing.
+/// A request no list would make, rather than the worker failing.
 #[test]
 fn a_name_too_long_to_be_one_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -85,7 +85,6 @@ fn a_name_too_long_to_be_one_is_refused() {
     assert_eq!(refused(dir.path(), &"a".repeat(300)), ErrorCode::InvalidRequest);
 }
 
-/// A path is taken only as a list writes one: names between single slashes, from the top, with no `.` or `..`.
 #[test]
 fn a_path_no_list_would_give_is_refused() {
     let refused = ["/src/a.txt", "./src/a.txt", "src/../src/a.txt", "src/./a.txt", "src//a.txt", "src/a.txt/", ".", ""];
@@ -98,9 +97,7 @@ fn a_path_no_list_would_give_is_refused() {
     }
 }
 
-/// With its last name taken as itself, as git takes a link it tracks, a path is inside the worktree once the folders on
-/// the way are, followed: a link there that leads out, and a name with nothing there, are inside, and a link to a
-/// folder outside on the way isn't.
+/// A link there that leads out, and a name with nothing there, are inside, and a link out on the way isn't.
 #[cfg(unix)]
 #[test]
 fn a_path_whose_last_name_is_taken_as_itself_is_inside_once_its_folders_are() {

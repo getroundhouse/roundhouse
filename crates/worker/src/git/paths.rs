@@ -2,21 +2,18 @@
 
 use std::path::{Component, Path, PathBuf};
 
-/// A path git writes, which on Unix is the bytes it has, whether or not they're UTF-8.
 #[cfg(unix)]
 pub(crate) fn path_from_git(path: &[u8]) -> PathBuf {
     use std::os::unix::ffi::OsStrExt as _;
     PathBuf::from(std::ffi::OsStr::from_bytes(path))
 }
 
-/// A path git writes, which Git for Windows writes as UTF-8, since a Windows path is always Unicode.
+/// Git for Windows writes paths as UTF-8, since a Windows path is always Unicode.
 #[cfg(windows)]
 pub(crate) fn path_from_git(path: &[u8]) -> PathBuf {
     PathBuf::from(String::from_utf8_lossy(path).into_owned())
 }
 
-/// A path from the top of the worktree as git reads one: its parts with `/` between them, each as the bytes it has on
-/// Unix, and as UTF-8 on Windows, as [`path_from_git`] reads them back.
 pub(crate) fn path_for_git(path: &Path) -> Vec<u8> {
     let mut written = Vec::new();
     for part in path.components() {
@@ -29,7 +26,6 @@ pub(crate) fn path_for_git(path: &Path) -> Vec<u8> {
     written
 }
 
-/// Each path in what git listed with a NUL after each, as `-z` has it write them, such as `git ls-files -z`.
 pub(crate) fn nul_separated(listed: &[u8]) -> impl Iterator<Item = &[u8]> {
     listed.split(|byte| *byte == 0).filter(|path| !path.is_empty())
 }

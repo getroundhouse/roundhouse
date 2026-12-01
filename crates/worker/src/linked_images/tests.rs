@@ -12,7 +12,6 @@ fn said(texts: &[&str]) -> EventBody {
     EventBody::Assistant { message_id: None, subagent: None, model: None, blocks, first_index: None }
 }
 
-/// What each text block in `body` names, by address.
 fn named(body: &EventBody) -> Vec<Vec<&str>> {
     let EventBody::Assistant { blocks, .. } = body else { panic!("{body:?}") };
     blocks
@@ -53,7 +52,6 @@ fn an_image_a_text_points_to_is_named_in_its_block_and_sent_with_its_bytes() {
     assert_eq!(images[0].attachment, image.attachment, "the block names the attachment sent beside it");
 }
 
-/// A drawing is kept as one, since the transcript draws it as it does a bitmap.
 #[test]
 fn a_drawing_a_text_points_to_is_kept_as_one() {
     let drawing: &[u8] =

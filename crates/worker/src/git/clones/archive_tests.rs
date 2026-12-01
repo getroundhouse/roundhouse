@@ -74,7 +74,7 @@ async fn deleting_a_pushed_remote_branch_before_restore_still_restores_cleanly()
     run(wt, &["push", "-q", "origin", branch.as_str()]);
     let expected_head = run(wt, &["rev-parse", "HEAD"]);
 
-    // Simulate GitHub deleting the remote PR branch after squash-merge without this clone fetching again.
+    // As GitHub deletes a merged PR's branch, without this clone fetching again.
     run(&remote, &["branch", "-D", branch.as_str()]);
 
     let archived = capture_archived(&env, &repo_a, false).await.unwrap();
@@ -104,7 +104,6 @@ async fn restore_never_overwrites_an_existing_branch_that_moved_on() {
     run(wt, &["commit", "-q", "--allow-empty", "-m", "first"]);
     let archived = capture_archived(&env, &repo, false).await.unwrap();
 
-    // Advance the branch in the surviving clone after capture, then restore.
     run(wt, &["commit", "-q", "--allow-empty", "-m", "newer"]);
     let newer_head = run(wt, &["rev-parse", "HEAD"]);
     restore_archived(&env, &repo, &archived, &branch).await.unwrap();
@@ -163,7 +162,6 @@ async fn oversized_bundle_refuses_with_needs_force_and_forced_restore_falls_back
     assert_eq!(forced.bundle, None, "forced archive over the cap drops the bundle");
     assert!(forced.bundle_omitted);
 
-    // Restoring into a fresh clone falls back to origin/HEAD rather than leaving the workspace stuck.
     let clones_b = Clones::new(dir.path().join("clones-b"));
     let repo_b = clones_b.made_for(&env, &source).await.unwrap();
     let origin_head = run(&repo_b, &["rev-parse", "refs/remotes/origin/HEAD"]);

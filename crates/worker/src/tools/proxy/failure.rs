@@ -6,35 +6,22 @@ use hyper::{Response, StatusCode};
 use protocol::worker::ToolAccess;
 use serde_json::json;
 
-/// JSON-RPC's code for an error inside whoever answers, which a server that can't be used is to its client.
 const INTERNAL_ERROR: i32 = -32603;
 
-/// Why a request got no answer from its server, or one that isn't passed on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Failure {
-    /// Its URL or its header isn't one HTTP can be sent with.
     Unusable,
-    /// It's signed in to, and needs the person to again, so it wasn't asked.
     NeedsSignIn,
-    /// It answered 401 or 403 to a request that carried `sent`.
     Refused { sent: Sent, status: StatusCode },
-    /// It answered 403 to its access token, saying it wants more access, which the hub made this of.
     WantsAccess(ToolAccess),
-    /// It sent the request somewhere else.
     Redirected,
-    /// It's signed in to over plain `http`, and isn't at a private address, so it wasn't connected to.
     NotPrivate,
-    /// There was no connecting to it.
     Unreachable,
-    /// It was connected to, and went before it answered.
     Lost,
-    /// It has as many calls under way as it may, so it wasn't sent another.
     TooManyUnderWay,
-    /// Nothing says which servers this machine trusts.
     NoCertificates,
 }
 
-/// What a request told a server of who's asking.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Sent {
     Nothing,
@@ -43,8 +30,7 @@ pub(super) enum Sent {
 }
 
 impl Failure {
-    /// What the agent reads, where `label` is what the person calls the server. It's made of these words alone, so it
-    /// holds no key, and nothing of a URL.
+    /// Made of these words and `label` alone, so it holds no key and nothing of a URL.
     fn said(self, label: &str) -> String {
         match self {
             Failure::Unusable => {
@@ -103,22 +89,19 @@ impl Failure {
         }
     }
 
-    /// The answer to a request whose body is `asked`, where `label` is what the person calls the server.
     pub(super) fn answer(self, label: &str, asked: &[u8]) -> Response<AnswerBody> {
         answer(self.said(label), asked)
     }
 }
 
-/// The answer to a request whose body is `asked`, to a server the hub hasn't set the worker with, as when the person has
-/// removed it, or the hub can't read its key, so nothing is known of what it's called.
 pub(super) fn not_set(asked: &[u8]) -> Response<AnswerBody> {
     let said =
         "Roundhouse can't use this MCP server now. It may have been removed, or its key or sign-in can't be read.";
     answer(said.to_string(), asked)
 }
 
-/// The answer to a request whose body is `asked`, saying `said`: a JSON-RPC error for a request with an ID, and otherwise
-/// a status that says it's the server that failed, which isn't one a CLI takes for the session's token being rejected.
+/// A JSON-RPC error for a request with an ID, and otherwise a status that says the server failed, which a CLI doesn't
+/// take for the session's token being rejected.
 fn answer(said: String, asked: &[u8]) -> Response<AnswerBody> {
     match Message::of(asked).and_then(|message| message.id) {
         Some(id) => {

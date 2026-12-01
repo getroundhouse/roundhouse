@@ -19,10 +19,8 @@ pub(super) const MAX_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 /// How far into a file git looks for a NUL byte, which says it isn't text.
 pub(super) const SNIFF_BYTES: usize = 8000;
 
-/// The files in the worktree at `worktree`: those git tracks, apart from any deleted since, new ones, and ignored ones.
-/// A folder git ignores whole, or that's a repository of its own, whether a submodule or one git doesn't know, is
-/// listed as a folder rather than by its files, since one such as `target` can hold hundreds of thousands, and so is a
-/// link that leads to a folder.
+/// A folder git ignores whole, or that's a repository of its own, is listed as a folder rather than by its files, since
+/// one such as `target` can hold hundreds of thousands.
 pub(crate) async fn list(given: &Environment, worktree: &Path) -> Result<WorktreeFiles, ApiError> {
     let entries = entries(given, worktree).await?;
     let (mut tracked, mut folders) = (Vec::new(), Vec::new());
@@ -46,8 +44,8 @@ pub(crate) async fn list(given: &Environment, worktree: &Path) -> Result<Worktre
     Ok(WorktreeFiles { paths, folders, truncated })
 }
 
-/// Leaves out what's inside a folder that's listed whole, which git also lists when a pattern for files ignores a
-/// folder's every file, as `*.log` does `logs/`: the folder, and then each file in it.
+/// Leaves out what's inside a folder listed whole, which git also lists when a pattern for files ignores a folder's
+/// every file, as `*.log` does `logs/`.
 fn outside(mut files: Vec<String>, mut folders: Vec<String>) -> (Vec<String>, Vec<String>) {
     let whole: HashSet<String> = folders.iter().cloned().collect();
     let outside = |path: &String| !path.match_indices('/').any(|(at, _)| whole.contains(&path[..at]));
@@ -56,15 +54,13 @@ fn outside(mut files: Vec<String>, mut folders: Vec<String>) -> (Vec<String>, Ve
     (files, folders)
 }
 
-/// The files git lists that are files, with each link that leads to a folder put in `folders` instead, since git lists
-/// a link as a file whatever it leads to, and it opens as a folder.
+/// Git lists a link as a file whatever it leads to.
 fn links_to_folders(worktree: &Path, files: Vec<String>, folders: &mut Vec<String>) -> Vec<String> {
     let (links, files): (Vec<String>, Vec<String>) = files.into_iter().partition(|path| worktree.join(path).is_dir());
     folders.extend(links);
     files
 }
 
-/// What git lists, as files and folders, which git ends with a slash.
 fn split_folders(entries: impl IntoIterator<Item = String>) -> (Vec<String>, Vec<String>) {
     let (mut files, mut folders) = (Vec::new(), Vec::new());
     for entry in entries {
@@ -76,9 +72,7 @@ fn split_folders(entries: impl IntoIterator<Item = String>) -> (Vec<String>, Vec
     (files, folders)
 }
 
-/// At most `max` of the files, in order, and whether any were left out. Each of `kinds` gives way to those before it,
-/// so ignored files are left out first and then new ones, and no file git tracks goes missing to make room for build
-/// output, or for one that isn't ignored, such as a `node_modules` without a `.gitignore`.
+/// Each of `kinds` gives way to those before it, so no file git tracks goes missing to make room for build output.
 pub(super) fn bounded<const N: usize>(kinds: [Vec<String>; N], max: usize) -> (Vec<String>, bool) {
     let (mut kept, mut truncated) = (Vec::new(), false);
     for mut paths in kinds {
@@ -94,9 +88,7 @@ pub(super) fn bounded<const N: usize>(kinds: [Vec<String>; N], max: usize) -> (V
     (kept, truncated)
 }
 
-/// What's directly in the folder at `folder`, relative to the worktree at `worktree`: its files, and its folders, which
-/// are read in turn. Refused unless it's a folder inside the worktree. A repository's own `.git` is left out, as git
-/// leaves it out, and so is a name that isn't UTF-8, since it couldn't be asked for again.
+/// A name that isn't UTF-8 is left out, since it couldn't be asked for again.
 pub(crate) fn read_folder(worktree: &Path, folder: &str) -> Result<WorktreeFiles, ApiError> {
     relative(folder)?;
     let found = crate::worktree_file::find_folder(worktree, folder)?;
@@ -124,10 +116,8 @@ pub(crate) fn read_folder(worktree: &Path, folder: &str) -> Result<WorktreeFiles
     Ok(WorktreeFiles { paths, folders, truncated })
 }
 
-/// What the file at `path`, relative to the worktree at `worktree`, holds. Refused unless it's a file inside the
-/// worktree. It reads any kind of file there, where [`crate::images::read`] reads only an image or a video, since a
-/// person chose this path, and the agent's text chose that one. A video is only said to be one, and read in parts with
-/// [`super::read_range`].
+/// Reads any kind of file, where [`crate::images::read`] reads only an image or a video, since a person chose this
+/// path, and the agent's text chose that one.
 pub(crate) fn read(worktree: &Path, path: &str) -> Result<FileContents, ApiError> {
     relative(path)?;
     let file = crate::worktree_file::find(worktree, path)?;
@@ -153,8 +143,7 @@ pub(crate) fn read(worktree: &Path, path: &str) -> Result<FileContents, ApiError
     Ok(contents(data))
 }
 
-/// What the file at `path` held in `commit`, from the repository of the worktree at `worktree`, as [`read`] gives a
-/// file as it is now. A link isn't followed, so it holds the path it leads to.
+/// A link isn't followed, so it holds the path it leads to.
 pub(crate) async fn read_at(
     given: &Environment,
     worktree: &Path,
@@ -171,13 +160,10 @@ pub(crate) async fn read_at(
     Ok(contents(blob.read(worktree).await?))
 }
 
-/// The most of a file that starts with `start` that a client is sent: an image's limit, or text's.
 fn most_sent(start: &[u8]) -> u64 {
     if MediaType::sniff(&start[..start.len().min(SNIFF_BYTES)]).is_bitmap() { MAX_IMAGE_BYTES } else { MAX_TEXT_BYTES }
 }
 
-/// What a file holds, from all of it: an image made of pixels by what it starts with, and otherwise text, such as a
-/// drawing's, unless it's too big for text or has a NUL byte near its start.
 fn contents(data: Vec<u8>) -> FileContents {
     let start = &data[..data.len().min(SNIFF_BYTES)];
     let media_type = MediaType::sniff(start);

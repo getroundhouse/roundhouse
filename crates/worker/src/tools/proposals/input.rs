@@ -1,5 +1,3 @@
-//! What the agent writes as `propose`'s arguments, which the tool's schema describes, read into what the hub keeps.
-
 use protocol::model::ProposalId;
 use protocol::model::{
     MAX_HEADER_CHARS, MAX_OPTIONS, MAX_QUESTIONS, MIN_OPTIONS, OptionLetter, ProposalOption, ProposalQuestion,
@@ -18,8 +16,7 @@ struct Written {
     questions: Vec<WrittenQuestion>,
 }
 
-/// What the agent writes for one question. It writes the question as `question`, the word Claude's own question tool
-/// uses, which the hub keeps as its `text`.
+/// The question is `question`, the word Claude's own question tool uses, which the hub keeps as its `text`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WrittenQuestion {
@@ -46,8 +43,6 @@ struct WrittenOption {
     letter: Option<String>,
 }
 
-/// What the agent writes as `revise_proposal`'s arguments: the proposal it revises and what changed, besides what it
-/// writes to propose.
 #[derive(Deserialize)]
 struct WrittenRevision {
     proposal: String,
@@ -56,7 +51,6 @@ struct WrittenRevision {
     written: Written,
 }
 
-/// The arguments the agent wrote to revise a proposal: which, what changed, and the revision, as what the hub keeps.
 pub(super) fn revised(params: &Map<String, Value>) -> Result<(ProposalId, String, Proposed), String> {
     let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
     let revision: WrittenRevision =
@@ -68,11 +62,8 @@ pub(super) fn revised(params: &Map<String, Value>) -> Result<(ProposalId, String
     Ok((id.into(), revision.changed, revision.written.read()?))
 }
 
-/// The arguments the agent wrote, as what the hub keeps. The hub checks the rest, as `Proposed::check` says, so a
-/// count or a length the schema gives isn't checked twice.
-///
-/// An option's letter is only for keeping the one it had when revising, as `revise_proposal`'s schema says, so a new
-/// proposal that names one is refused, rather than taking what `propose`'s schema leaves out.
+/// Leaves counts and lengths to the hub, as `Proposed::check` says. A new proposal that names an option's letter is
+/// refused, since a letter only keeps the one an option had when revising.
 pub(super) fn proposed(params: &Map<String, Value>) -> Result<Proposed, String> {
     let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
     let written: Written = serde_json::from_value(arguments).map_err(|e| format!("the arguments don't fit: {e}"))?;
@@ -123,13 +114,10 @@ impl WrittenQuestion {
     }
 }
 
-/// The arguments' schema for proposing, which says what each part is for, since the agent reads it to write them.
 pub(super) fn schema() -> Value {
     written_schema(false)
 }
 
-/// The arguments' schema for revising: which proposal, what changed, and the revision as it would be proposed, with
-/// a letter for each option that keeps the one it had.
 pub(super) fn revise_schema() -> Value {
     let mut schema = written_schema(true);
     schema["properties"]["proposal"] =

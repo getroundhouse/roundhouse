@@ -1,5 +1,4 @@
-//! A file as a commit has it, read from the repository rather than the worktree, so a client can show what a change
-//! replaced: where it is, how big it is, and its bytes.
+//! A file as a commit has it, so a client can show what a change replaced.
 
 use std::ops::ControlFlow;
 use std::path::Path;
@@ -12,22 +11,19 @@ use tokio::io::AsyncReadExt as _;
 
 use super::{command, git_error, run};
 
-/// How much of a file is read from git at a time when it's streamed: a pipe's worth, a few times over.
+/// A pipe's worth, a few times over.
 const CHUNK_BYTES: usize = 256 * 1024;
 
-/// A file in a commit, by the object that holds it.
 #[derive(Debug)]
 pub(crate) struct Blob {
     object: String,
     pub(crate) bytes: u64,
-    /// What the git that reads it is given.
     given: Environment,
 }
 
-/// The file at `path` in `commit`, from the repository of the worktree at `worktree`. Refused as an invalid request
-/// unless `commit` is a full object ID, so it can't be taken for an option or name a branch that has moved since the
-/// diff, and when the commit has a folder or a submodule there. Refused as not found when the repository has no such
-/// commit, or the commit has nothing there. A link isn't followed, and is the path it leads to, as the commit holds it.
+/// Refused as an invalid request unless `commit` is a full object ID, so it can't be taken for an option or name a
+/// branch that has moved since the diff, and when the commit has a folder or a submodule at `path`. Refused as not
+/// found when there's no such commit, or nothing at `path`. A link isn't followed: its file is the path it leads to.
 pub(crate) async fn find(
     given: &Environment,
     worktree: &Path,
@@ -55,7 +51,6 @@ pub(crate) async fn find(
 }
 
 impl Blob {
-    /// Its bytes, all of them.
     pub(crate) async fn read(&self, worktree: &Path) -> Result<Vec<u8>, ApiError> {
         let output = run(&self.given, worktree, &["cat-file", "blob", &self.object]).await?;
         if !output.status.success() {
@@ -65,7 +60,6 @@ impl Blob {
         Ok(output.stdout)
     }
 
-    /// Its bytes, a chunk at a time, as [`stream`] gives them.
     pub(crate) async fn stream(
         &self,
         worktree: &Path,
@@ -74,7 +68,7 @@ impl Blob {
         stream(&self.given, worktree, &self.object, each).await
     }
 
-    /// Its first `most` bytes, or all of it if it's shorter, and no more, so a big file costs only its start.
+    /// Its first `most` bytes, reading no more of a big file than that.
     pub(crate) async fn start(&self, worktree: &Path, most: usize) -> Result<Vec<u8>, ApiError> {
         let mut start = Vec::new();
         self.stream(worktree, |chunk| {
@@ -86,16 +80,14 @@ impl Blob {
     }
 }
 
-/// How much of a file was streamed, and whether it stopped before the end.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Streamed {
     pub(crate) bytes: u64,
     pub(crate) stopped: bool,
 }
 
-/// The bytes of the blob `object`, given to `each` a chunk at a time as git writes them, until `each` says to stop,
-/// when git is stopped too. So a big file is never held whole by the worker, and what's past the part needed isn't
-/// read. Refused as not found when git reads nothing of it and fails, as for an object that isn't there.
+/// Stops git when `each` says to stop, so a big file is never held whole. Refused as not found when git fails having
+/// written nothing, as for an object that isn't there.
 async fn stream(
     given: &Environment,
     worktree: &Path,
@@ -144,7 +136,6 @@ fn is_object_id(id: &str) -> bool {
     matches!(id.len(), 40 | 64) && id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// One entry of `ls-tree -l`.
 struct Entry<'a> {
     kind: &'a [u8],
     object: String,
@@ -153,8 +144,7 @@ struct Entry<'a> {
     path: &'a [u8],
 }
 
-/// An entry of `ls-tree -l -z`, which is its mode, its kind, its object and its size, with spaces between, then a tab
-/// and its path. A folder's size, or a submodule's, is `-`.
+/// An entry of `ls-tree -l -z`: its mode, kind, object and size, with spaces between, then a tab and its path.
 fn entry(line: &[u8]) -> Option<Entry<'_>> {
     let tab = line.iter().position(|byte| *byte == b'\t')?;
     let (about, path) = (std::str::from_utf8(&line[..tab]).ok()?, &line[tab + 1..]);

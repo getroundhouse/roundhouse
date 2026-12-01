@@ -1,5 +1,3 @@
-//! Summaries of real repositories' changes.
-
 use super::super::ChangeSummaries;
 use crate::git::tests::{new_repo, prepare, run};
 use crate::testing::given;
@@ -29,8 +27,6 @@ async fn summarize(summaries: &ChangeSummaries, worktree: &Path, base_ref: Optio
     summaries.summarize(&given(), worktree, base_ref).await.unwrap()
 }
 
-/// What a commit on the workspace's branch did and what's not committed yet, against where the branch left its base,
-/// though the base has moved on since. Not what git ignores.
 #[tokio::test]
 async fn a_summary_has_every_change_against_the_merge_base_and_its_lines_are_their_sums() {
     let dir = tempfile::tempdir().unwrap();
@@ -76,9 +72,7 @@ async fn a_summary_has_every_change_against_the_merge_base_and_its_lines_are_the
     assert_eq!(version(&summary, "untracked.txt"), Some(&FileVersion::from(blob)), "as git hashes the file");
 }
 
-/// Whether a file has changed is told by its size and modified time, and a time too recent to tell by, which a write
-/// in the same tick of the filesystem's clock can leave as it was. Then by its content, so a file only touched keeps
-/// its version.
+/// A write in the same tick of the filesystem's clock can leave a file's time as it was.
 #[tokio::test]
 async fn a_file_s_version_changes_with_its_content_and_is_read_again_only_once_its_size_or_time_does() {
     let dir = tempfile::tempdir().unwrap();
@@ -120,7 +114,6 @@ async fn a_file_s_version_changes_with_its_content_and_is_read_again_only_once_i
     assert_ne!(of(&same_tick), of(&recent), "the same size and time, but too recent to tell by");
 }
 
-/// A base ref git finds no merge base with, as one that's gone, gives what HEAD's commit has, as a diff does.
 #[tokio::test]
 async fn a_summary_against_a_base_ref_that_s_gone_is_against_head() {
     let dir = tempfile::tempdir().unwrap();
@@ -133,9 +126,7 @@ async fn a_summary_against_a_base_ref_that_s_gone_is_against_head() {
     assert_eq!(rows(&summary), [("a.txt", None, ChangeStatus::Modified, Some((1, 0)))]);
 }
 
-/// A name with a byte that isn't UTF-8, which Linux lets a file have, and macOS and Windows don't, so it's tested only
-/// on Linux. The file is counted and versioned as its bytes name it, named with the byte replaced, and marked, as a file
-/// renamed from such a name is, since neither can be asked for by the name sent.
+/// Only Linux lets a name have a byte that isn't UTF-8.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_file_whose_name_isn_t_utf_8_is_read_by_its_bytes_and_marked() {

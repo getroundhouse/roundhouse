@@ -1,6 +1,3 @@
-//! A worker handing what it starts the git credential its hub set, and none of git's variables of a repository, and
-//! leaving no token behind.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -28,12 +25,10 @@ fn ada() -> GithubCredential {
     })
 }
 
-/// The directory a worker in `dir` keeps the files in.
 fn files(dir: &Path) -> std::path::PathBuf {
     dir.join("state").join("git-credential")
 }
 
-/// What the CLI in `dir` wrote of each time it started, sorted, once it has started `times` times.
 async fn started(dir: &Path, times: usize) -> Vec<String> {
     let ran = dir.join("ran");
     waiting::task::until_ok(Duration::from_secs(10), || {
@@ -128,7 +123,6 @@ async fn a_worker_removes_what_the_last_left_as_it_starts_and_its_own_as_it_exit
     assert!(!files(dir.path()).exists(), "this worker's files were still there once it had exited");
 }
 
-/// One that another worker already serves the instance for, whose files are that worker's.
 #[tokio::test]
 async fn a_worker_refused_the_instance_leaves_the_files_of_the_one_serving_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -147,7 +141,7 @@ async fn a_worker_refused_the_instance_leaves_the_files_of_the_one_serving_it() 
     assert!(files(dir.path()).join("credential.json").exists());
 }
 
-/// A repository at `dir` on `main`, with a commit of `file`, by its path with every link followed, as git names it.
+/// With every link in its path followed, as git names it.
 fn repository(dir: &Path, file: &str) -> PathBuf {
     std::fs::create_dir_all(dir).unwrap();
     process::testing::git(dir, &["init", "-q", "-b", "main"]);
@@ -157,8 +151,7 @@ fn repository(dir: &Path, file: &str) -> PathBuf {
     dir.canonicalize().unwrap()
 }
 
-/// As for a worker started from inside a git hook in another repository, or from a shell with `GIT_DIR` exported. Its
-/// own git, and an agent's, under the machine's own and under an account, are each in the workspace's repository.
+/// As for a worker started from inside a git hook in another repository, or from a shell with `GIT_DIR` exported.
 #[tokio::test]
 async fn what_the_worker_starts_is_in_the_workspace_s_repository_whichever_its_environment_names() {
     let dir = tempfile::tempdir().unwrap();

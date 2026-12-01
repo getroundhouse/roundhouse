@@ -1,5 +1,3 @@
-//! How git has a file changed against the base, which says which of git's diffs is the file's.
-
 use super::super::changes::{tracked, untracked};
 use super::super::git;
 use process::Environment;
@@ -7,40 +5,31 @@ use protocol::client::ApiError;
 use protocol::model::{ChangeStatus, CommitId};
 use std::path::Path;
 
-/// What an untracked file is compared with, which `git diff --no-index` reads as no file on every platform.
+/// `git diff --no-index` reads this as no file on every platform.
 pub(super) const NOTHING: &str = "/dev/null";
 
-/// What git finds of the entry asked about.
 pub(super) struct Entry {
     pub(super) found: Found,
-    /// It's a deletion, so it has no version, whatever the worktree holds at its path, as it holds the untracked file
-    /// of its own that a file taken out of git's index and left there is.
+    /// A deletion has no version, even where the worktree still holds the file, untracked.
     pub(super) deleted: bool,
 }
 
-/// What git finds of the file asked about.
 pub(super) enum Found {
-    /// A change with lines, whose patch is git's diff of these paths.
     Patch(Patch),
-    /// A change git counts no lines of, since it takes the file as binary or it's larger than git reads to compare.
+    /// A change git counts no lines of: binary, or larger than git compares.
     Binary,
     /// No change: the file is as the base has it, or it's in neither, or git ignores it.
     Unchanged,
 }
 
-/// Which of git's diffs is the file's patch.
 pub(super) enum Patch {
-    /// Of a file git tracks, against the base, at these paths: where a rename moved it from and then its own, or its
-    /// own alone.
+    /// A rename's old path then its new one, or the file's alone.
     Tracked(Vec<String>),
-    /// Of a file git neither tracks nor ignores, against [`NOTHING`].
     Untracked(String),
 }
 
-/// How git has the entry at `file` of the worktree at `worktree` changed against `base`: the untracked one where
-/// `untracked` says so, and otherwise the tracked one, or the untracked one where git tracks no change there, as a
-/// request from before `untracked` names either. `from` is where the summary says a rename moved it from. If git no
-/// longer finds that rename, it's what git now says of `file` alone.
+/// Falls back to the untracked entry where git tracks no change at `file`, as a request from before `untracked` names
+/// either. Where git no longer finds the rename from `from`, it's `file` alone.
 pub(super) async fn found(
     given: &Environment,
     worktree: &Path,
@@ -54,7 +43,6 @@ pub(super) async fn found(
     Ok(Entry { found: found_untracked(given, worktree, file).await?, deleted: false })
 }
 
-/// How git has the tracked entry at `file` changed, if git tracks a change there.
 async fn found_tracked(
     given: &Environment,
     worktree: &Path,
@@ -75,13 +63,12 @@ async fn found_tracked(
     Ok(Some(Entry { found, deleted }))
 }
 
-/// How git has the untracked entry at `file` changed: as added, unless git ignores it or it isn't there.
 async fn found_untracked(given: &Environment, worktree: &Path, file: &str) -> Result<Found, ApiError> {
     let untracked = untracked(given, worktree, &[file]).await?;
     if !untracked.iter().any(|listed| listed.path == file.as_bytes()) {
         return Ok(Found::Unchanged);
     }
-    // git counts no lines of an untracked file but against nothing, as its patch is taken.
+    // git counts an untracked file's lines only against nothing.
     let args = ["diff", "--no-index", "--numstat", "--no-ext-diff", "--no-textconv", "--", NOTHING, file];
     let counted = git(given, worktree, &args).await?.compared()?;
     if counted.starts_with("-\t-\t") {

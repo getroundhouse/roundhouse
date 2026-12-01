@@ -1,5 +1,3 @@
-//! A server that takes calls and never answers them, which holds only so many of the connections the worker takes.
-
 use std::iter::repeat_n;
 use std::net::Ipv4Addr;
 use std::time::Duration;
@@ -22,7 +20,6 @@ const CALL: &str = r#"{"jsonrpc":"2.0","id":"call-7","method":"tools/call","para
 const NOTIFICATION: &str = r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#;
 const TOO_MANY: &str = "Linear (Northwind) has 8 calls under way that it hasn't answered, so Roundhouse sends it no more until one of them ends.";
 
-/// A server that takes each connection and never answers on it, and the server as the hub sets it.
 async fn never_answering(within: Duration) -> (ProxiedServer, mpsc::UnboundedReceiver<()>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -45,9 +42,7 @@ async fn never_answering(within: Duration) -> (ProxiedServer, mpsc::UnboundedRec
     (server, taking)
 }
 
-/// Calls and streams of events it never begins, and then more calls than the worker takes connections, each on a
-/// connection the agent keeps open, as a CLI that doesn't close one does. They're refused at once, past the limit, so
-/// the worker's own tools still answer.
+/// Each call on a connection the agent keeps open, as a CLI that doesn't close one does.
 #[tokio::test]
 async fn a_server_that_never_answers_is_sent_only_so_many_calls_and_the_workers_own_tools_still_answer() {
     let logs = Logs::capture();
@@ -82,8 +77,7 @@ async fn a_server_that_never_answers_is_sent_only_so_many_calls_and_the_workers_
     assert_eq!(logged, 1, "it's logged once, since a CLI can go on asking");
 }
 
-/// One that answers each call with a stream, and never ends it, holds its call as one that never answers does. Its own
-/// streams of events, which stay open for as long as each agent is connected, count only until they're begun.
+/// One that answers each call with a stream it never ends holds the call as one that never answers does.
 #[tokio::test]
 async fn a_call_counts_until_its_answer_ends_and_a_stream_of_events_until_its_begun() {
     let within = Duration::from_secs(10);
@@ -116,7 +110,6 @@ async fn a_call_counts_until_its_answer_ends_and_a_stream_of_events_until_its_be
     drop((answers, streams));
 }
 
-/// What an agent's CLI sends to list the worker's own tools.
 const LISTING: [(&str, &str); 2] = [("mcp-protocol-version", "2026-07-28"), ("mcp-method", "tools/list")];
 
 fn list() -> String {

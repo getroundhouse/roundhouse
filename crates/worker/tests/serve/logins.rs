@@ -1,5 +1,3 @@
-//! A worker running an agent's CLI under the login its hub sent, rather than the one on its machine.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -25,7 +23,6 @@ fn login(token: &str) -> AgentLogin {
     AgentLogin { token: LoginToken::new(token) }
 }
 
-/// What the CLI in `dir` wrote of each time it ran, sorted, once it has run `times` times.
 async fn ran(dir: &Path, times: usize) -> Vec<String> {
     let ran = dir.join("ran");
     waiting::task::until_ok(Duration::from_secs(10), || {
@@ -40,8 +37,7 @@ async fn ran(dir: &Path, times: usize) -> Vec<String> {
     .await
 }
 
-/// Each carries its own, so a worker never has to remember one between them. What a launch sets in the agent's
-/// environment besides can't put another token in its place, or an API key before it.
+/// What a launch sets in the agent's environment can't put another token in its place, or an API key before it.
 #[tokio::test]
 async fn an_agent_a_title_and_an_account_read_each_run_under_the_login_they_came_with() {
     let dir = tempfile::tempdir().unwrap();
@@ -81,8 +77,6 @@ async fn an_agent_a_title_and_an_account_read_each_run_under_the_login_they_came
     timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
 }
 
-/// So a worker on a machine with a login of its own goes on using it for a hub that holds none, and a call under a
-/// login leaves nothing behind for the next.
 #[tokio::test]
 async fn without_a_login_the_cli_is_given_no_token_even_after_a_call_that_had_one() {
     let dir = tempfile::tempdir().unwrap();

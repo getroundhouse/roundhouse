@@ -1,5 +1,3 @@
-//! Reading what the worktree holds of a changed file: a version of it, and, as git would count them, its lines.
-
 use crate::worktree_file::{self, Last};
 use protocol::model::FileVersion;
 use sha1_smol::Sha1;
@@ -8,9 +6,8 @@ use std::io::{self, Read as _};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
-/// What git's `core.bigFileThreshold` is unless a person sets it: git takes a file larger than this as binary, and
-/// counts none of its lines. The worker reads none of such a file either, so a build's output it doesn't ignore isn't
-/// read whole each time it grows.
+/// git's default `core.bigFileThreshold`, past which git takes a file as binary. The worker reads none of such a file
+/// either, so a growing build output git doesn't ignore isn't read whole each time.
 pub(super) const MAX_READ_BYTES: u64 = 512 * 1024 * 1024;
 
 /// How far into a file git looks for a NUL byte, which makes it binary.
@@ -23,8 +20,8 @@ pub(super) struct Read {
     pub(super) lines: Option<u64>,
 }
 
-/// What the worktree holds at `path`, which `meta` says, unfollowed, is there: a file's content, or the path a link
-/// names, which is what git keeps of a link. `None` for anything else, such as a submodule, which is a folder.
+/// What the worktree holds at `path`, by `meta` read without following a link: a file's content, or the path a link
+/// names, as git keeps a link. `None` for anything else, such as a submodule's folder.
 pub(super) fn read(path: &Path, meta: &Metadata) -> io::Result<Option<Read>> {
     if meta.is_symlink() {
         let target = std::fs::read_link(path)?;
@@ -52,23 +49,20 @@ pub(super) fn read(path: &Path, meta: &Metadata) -> io::Result<Option<Read>> {
     }
 }
 
-/// The version of what the worktree at `worktree` holds at `path` now, as a summary names it, or `None` where there's
-/// nothing to read there, or it's outside the worktree, as [`worktree_file::inside`] finds it with the last link taken
-/// as itself, since git tracks a link as itself.
+/// `None` where there's nothing to read at `path`, or it's outside the worktree.
 pub(in crate::git) fn version_now(worktree: &Path, path: &str) -> Option<FileVersion> {
     let found = worktree_file::inside(worktree, path, Last::AsItself).ok()?;
     let meta = std::fs::symlink_metadata(&found).ok()?;
     Some(read(&found, &meta).ok()??.version)
 }
 
-/// For a file too large to read, which changes when either does, so it changes when the file is only touched too. It
-/// can't be taken for a hash, which has no `-`.
+/// For a file too large to read, so it changes when the file is only touched too. Its `-` keeps it from being taken for
+/// a hash.
 fn by_size_and_time(meta: &Metadata) -> io::Result<FileVersion> {
     let modified = meta.modified()?.duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos());
     Ok(FileVersion::from(format!("{}-{modified}", meta.len())))
 }
 
-/// A file's bytes as they're read, hashed and counted as they come.
 struct Content {
     hash: Sha1,
     read: usize,

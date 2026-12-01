@@ -1,5 +1,3 @@
-//! A server the person moves to another URL while an agent is connected to it.
-
 use std::time::Duration;
 
 use http_body_util::{BodyExt, Full};
@@ -17,7 +15,6 @@ const INITIALIZE: &str = r#"{"jsonrpc":"2.0","id":0,"method":"initialize","param
 const CALL: &str = r#"{"jsonrpc":"2.0","id":"call-7","method":"tools/call","params":{"name":"list"}}"#;
 const LISTEN: &str = r#"{"jsonrpc":"2.0","id":"listen-1","method":"subscriptions/listen","params":{}}"#;
 
-/// One that gives each agent the session `session`, and answers a message with itself.
 async fn giving(session: &'static str) -> StandIn {
     StandIn::answering(move |asked| {
         let reply = Response::builder().header("mcp-session-id", session);
@@ -31,7 +28,6 @@ async fn send(agent: &Agent, method: Method, session: &str, body: &'static str) 
     Answer::of(agent.request(method, &path, &[("mcp-session-id", session)], body).await).await
 }
 
-/// Connected to `server`, in the session it gave.
 async fn connected(server: &StandIn, session: &'static str) -> Agent {
     let agent = Agent::with(vec![as_set(server)]).await;
     let answer = send(&agent, Method::POST, "", INITIALIZE).await;
@@ -43,8 +39,8 @@ fn move_to(agent: &Agent, server: &StandIn) {
     agent.tools.proxy.set(vec![as_set(server)]);
 }
 
-/// As the hub has set it, in whatever session the agent sends. A server answers one it didn't give with 404, as MCP has
-/// it, after which Claude and Codex each connect to it afresh and send the call again.
+/// In whatever session the agent sends. A server answers one it didn't give with 404, as MCP has it, after which
+/// Claude and Codex connect afresh and send the call again.
 #[tokio::test]
 async fn an_agents_call_goes_where_its_server_is_moved_at_once() {
     let (before, after) = (giving("before").await, giving("after").await);
@@ -60,8 +56,7 @@ async fn an_agents_call_goes_where_its_server_is_moved_at_once() {
     assert_eq!(before.heard().len(), 1, "nor does it reach the old one");
 }
 
-/// Its messages come from the server before, and it's open for as long as the agent runs, whichever way its protocol
-/// has it asked for. A call under way goes on. The same once the server is removed, or left out of the set.
+/// Whichever way its protocol asks for the stream, and once the server is left out of the set too.
 #[tokio::test]
 async fn a_servers_stream_ends_as_its_moved_or_removed_and_a_calls_answer_goes_on() {
     let after = giving("after").await;
@@ -100,8 +95,6 @@ async fn a_servers_stream_ends_as_its_moved_or_removed_and_a_calls_answer_goes_o
     }
 }
 
-/// A call refused by the server before, whose sign-in the hub renews where it's moved to meanwhile, is made again there,
-/// as any call made after the move is.
 #[tokio::test]
 async fn a_call_is_made_again_where_its_server_has_moved_as_its_sign_in_is_renewed() {
     let refusing =

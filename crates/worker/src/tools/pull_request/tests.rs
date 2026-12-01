@@ -2,7 +2,7 @@ use protocol::model::{Local, PrState, Review, Summary};
 
 use super::*;
 
-/// An open pull request that's ready to merge, with four checks passed, for the tests of the tools that describe one.
+/// Ready to merge, with four checks passed.
 pub(in crate::tools) fn open_pr() -> OwnPullRequest {
     let mut pull_request = protocol::fixtures::pull_request(605);
     let said = &mut pull_request.summary.said;
@@ -13,12 +13,10 @@ pub(in crate::tools) fn open_pr() -> OwnPullRequest {
     checked(own, 4, 0, 0)
 }
 
-/// `own` with this many checks passed, failed and still running.
 pub(in crate::tools) fn checked(own: OwnPullRequest, passed: usize, failed: usize, pending: usize) -> OwnPullRequest {
     OwnPullRequest { pull_request: protocol::fixtures::checked(own.pull_request, passed, failed, pending), ..own }
 }
 
-/// `own` with its summary changed by `change`.
 pub(in crate::tools) fn with(mut own: OwnPullRequest, change: impl FnOnce(&mut Summary)) -> OwnPullRequest {
     change(&mut own.pull_request.summary.said);
     own

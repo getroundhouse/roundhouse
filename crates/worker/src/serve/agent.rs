@@ -1,6 +1,3 @@
-//! Starting and stopping agents, forwarding what they say to the hub, and the one-off calls that title a prompt and
-//! read the agent's account.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -35,8 +32,7 @@ pub(crate) async fn title_for(
     Ok(WorkerResponse::Title(TitleReply { title: title?.to_string() }))
 }
 
-/// What a one-off call to an agent's CLI runs with: a record of its own, numbered, so the provider can stop the call
-/// if this worker is killed, and the login its hub sent with it, which goes with the call.
+/// The call gets a numbered record of its own, so the provider can stop it if this worker is killed.
 fn one_off(state: &State, agent: AgentKind, what: &str, login: Option<AgentLogin>) -> AgentOptions {
     let call = state.calls.fetch_add(1, Ordering::Relaxed);
     AgentOptions {
@@ -50,8 +46,7 @@ fn one_off(state: &State, agent: AgentKind, what: &str, login: Option<AgentLogin
     }
 }
 
-/// What `call` answers, unless the worker starts stopping first, which drops the call and so stops what it started.
-/// Nobody is left to hear the answer then, and waiting for it would hold the worker up.
+/// Stopping drops the call, which stops what it started, since nobody is left to hear the answer.
 async fn until_stopping<T>(state: &State, call: impl Future<Output = T>) -> Result<T, ApiError> {
     let mut stopping = state.stopping.subscribe();
     tokio::select! {
@@ -62,7 +57,6 @@ async fn until_stopping<T>(state: &State, call: impl Future<Output = T>) -> Resu
     }
 }
 
-/// The account the agent's CLI runs under here, with `login` or with this machine's own.
 pub(crate) async fn account_for(
     state: &State,
     agent: AgentKind,
@@ -84,7 +78,6 @@ pub(crate) async fn start_agent(
     }
     let session_id = spec.session_id.clone();
     let run = spec.run;
-    // The agent works in the worktree, which is where what its text points to is read from.
     let worktree = PathBuf::from(&spec.cwd);
     if let Some(agent) = state.agents.lock().get(&session_id).filter(|a| !a.process.is_gone()) {
         return Ok(WorkerResponse::AgentStarted(AgentStarted {
@@ -107,8 +100,7 @@ pub(crate) async fn start_agent(
             text: instructions(spec.agent, spec.repository.as_ref()),
             file: agent_file("instructions.txt"),
         }),
-        // Taken out of the launch, as the tools' token is, so it's in one place: what the agent is started with, and
-        // started again with, which goes when the agent does.
+        // Taken out of the spec, so the agent's options hold the one copy.
         login: spec.login.take(),
         environment: (*state.credentials.given()).clone(),
         drain_grace: DrainGrace(state.config.timers.agent_drain),
@@ -126,12 +118,9 @@ pub(crate) async fn start_agent(
     Ok(WorkerResponse::AgentStarted(AgentStarted { pid, run, already_running: false, capabilities }))
 }
 
-/// The name of a file a run keeps, ending in `extension`. Named by run, because a replaced agent removes its own files
-/// as it finishes, which can be after its replacement has started, and a CLI whose `--mcp-config` file has gone doesn't
-/// start at all. It starts with the worktree's folder name, so a CLI given the files on its command line, as Claude's is,
-/// says which worktree it works in, and a listing of processes, such as `ps`'s, finds it by that name. Codex and
-/// Antigravity are given the tools and their instructions over their protocols, so nothing on their command lines names
-/// the worktree.
+/// Named by run, since a replaced agent can remove its files after its replacement started, and a CLI whose
+/// `--mcp-config` file has gone doesn't start. Starts with the worktree's folder name, so `ps` shows which worktree
+/// a Claude CLI works in.
 fn run_file_name(worktree: &Path, session_id: &SessionId, run: RunId, extension: &str) -> String {
     let name = format!("{session_id}-{run}.{extension}");
     match worktree.file_name() {
@@ -140,9 +129,8 @@ fn run_file_name(worktree: &Path, session_id: &SessionId, run: RunId, extension:
     }
 }
 
-/// Makes the folder the agent's instructions send it to for what it makes for its own use. An agent can work without
-/// it, though what it keeps there may then show as changes, or go elsewhere, so failing is logged rather than stopping
-/// the start.
+/// An agent can work without the folder its instructions send its own files to, so failing is logged rather than
+/// stopping the start.
 async fn make_context_folder(session_id: &SessionId, worktree: &Path) {
     let at = worktree.to_path_buf();
     let made = tokio::task::spawn_blocking(move || Folder::Context.make(&at).map(drop))
@@ -159,11 +147,8 @@ async fn make_context_folder(session_id: &SessionId, worktree: &Path) {
     }
 }
 
-/// Where the agent reaches the worker's tools, and the hub's tool servers as it last set them: at the addresses they're
-/// served on, with the token its hub gave it, which lets its calls through from then on, told to its CLI in `config`.
-/// `None` when the hub gave it none. An agent its hub gave a token never starts without the tools, so one is refused
-/// while they aren't served, as once the worker is stopping, which a hub that had it serve them just before can still
-/// find.
+/// `None` when the hub gave no token. An agent given one is refused while the tools aren't served, rather than
+/// started without them.
 async fn tools_for(state: &State, spec: &mut AgentSpec, config: PathBuf) -> Result<Option<ToolServers>, ApiError> {
     let Some(token) = spec.tools_token.take() else { return Ok(None) };
     let Some(crate::tools::Addresses { tools: tools_url, servers: hubs }) = state.tools.addresses().await else {
@@ -175,8 +160,6 @@ async fn tools_for(state: &State, spec: &mut AgentSpec, config: PathBuf) -> Resu
     Ok(Some(ToolServers { tools_url, hubs, token, config }))
 }
 
-/// Sends on what the agent says, in order, with the images its text points to in `worktree`, and with which of its tool
-/// servers are the hub's, as it was launched with `tools`.
 async fn forward_output(
     state: Arc<State>,
     session_id: SessionId,
@@ -255,8 +238,7 @@ fn binary(state: &State, agent: AgentKind) -> BinaryLookup {
     }
 }
 
-/// Hands the agent what its hub asks, noting what it's handed of the line before it is, since the agent can say it took it
-/// before the reply comes, as [`holding`](super::holding) says.
+/// Notes what's handed of the line first, since the agent can say it took it before the reply comes.
 pub(crate) async fn control_agent(state: &State, request: AgentControl) -> Result<WorkerResponse, ApiError> {
     let Some(agent) = state.live_agent(&request.session_id) else {
         return Ok(WorkerResponse::AgentNotRunning);
@@ -285,8 +267,6 @@ pub(crate) async fn control_agent(state: &State, request: AgentControl) -> Resul
     }
 }
 
-/// Those whose process hasn't gone, which is every one whose session a hub connecting again can carry on with, with what
-/// the worker holds of each one's line.
 pub(crate) fn running_agents(state: &State) -> WorkerResponse {
     let agents = state.agents.lock();
     let running = agents.iter().filter(|(_, agent)| !agent.process.is_gone());

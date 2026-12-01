@@ -1,6 +1,3 @@
-//! What the OS says of a watched worktree, which the watch's loop reads: whether it may change the summary, which
-//! folders appeared or went, and whether the watch lost track.
-
 use super::ignored::Ignored;
 use crate::settling::Told;
 use notify::event::{ModifyKind, RemoveKind};
@@ -10,23 +7,19 @@ use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 use tokio::sync::Notify;
 
-/// The files in a worktree's own git directory that change its summary: the index, as a file is added or taken out of
-/// it, and `HEAD`, as a commit is checked out, which can change the base. git writes each by renaming a lock onto it.
+/// The files in a worktree's own git directory that change its summary: the index, and `HEAD`, which can change the
+/// base. git writes each by renaming a lock onto it.
 const GIT_STATE: [&str; 2] = ["index", "HEAD"];
 
-/// What the OS's watcher and the loop that reads share.
 pub(super) struct Heard {
     /// The worktree, as the OS names it in what it says, with every link in it followed, as macOS names `/tmp` as
     /// `/private/tmp`.
     pub(super) root: PathBuf,
-    /// The worktree's own git directory, named as the OS does, if git said where it is.
     pub(super) git_dir: Option<PathBuf>,
     pub(super) ignored: RwLock<Ignored>,
     pub(super) news: Mutex<News>,
-    /// Holds one wake for the loop, however much was heard while it was reading.
     pub(super) wake: Notify,
-    /// Every path it's heard of that may change the summary, for a test, to see which path the OS names, and what it
-    /// heard before a path the test waits for.
+    /// Every path heard that may change the summary, so a test sees which path the OS names, and what came before.
     #[cfg(test)]
     pub(super) paths: Mutex<Vec<PathBuf>>,
 }
@@ -36,9 +29,7 @@ pub(super) struct Heard {
 pub(super) struct News {
     /// Folders that appeared, by their full paths, which git may or may not ignore.
     pub(super) folders_made: Vec<PathBuf>,
-    /// Folders that went, or moved away, by their full paths.
     pub(super) folders_gone: Vec<PathBuf>,
-    /// A `.gitignore` changed, so what git ignores may have.
     pub(super) ignores_changed: bool,
     /// The OS dropped what it had to say, as when its queue fills, or the watcher failed, so the watch starts again.
     pub(super) lost_track: bool,
@@ -57,13 +48,11 @@ impl Heard {
         }
     }
 
-    /// What was heard since the last time, taken, so the next look has only what's heard after it.
     pub(super) fn take(&self) -> News {
         std::mem::take(&mut self.news.lock())
     }
 
-    /// Takes in what the OS said, waking the loop if it may change the summary, as [`Told`] says. What git ignores
-    /// wakes nothing either, so a build writing into `target/` costs no summaries.
+    /// Wakes the loop if what the OS said may change the summary, as [`Told`] says, and isn't of what git ignores.
     pub(super) fn hear(&self, event: &notify::Result<Event>) {
         let event = match Told::of(event) {
             Told::LostTrack => {
@@ -94,7 +83,6 @@ impl Heard {
         }
     }
 
-    /// Where `path` is, for what's heard of it.
     fn place(&self, path: &Path) -> Place {
         if let Some(git_dir) = &self.git_dir {
             if path.parent() == Some(git_dir)
@@ -114,7 +102,6 @@ impl Heard {
         Place::Worktree(from_top.to_path_buf())
     }
 
-    /// Notes what a change at `path`, which git doesn't ignore, says besides that something changed.
     fn note(&self, kind: EventKind, path: &Path, from_top: &Path) {
         let mut news = self.news.lock();
         if from_top.file_name() == Some(OsStr::new(".gitignore")) {
@@ -138,24 +125,21 @@ impl Heard {
 }
 
 impl Heard {
-    /// Keeps that it heard of `path`, for a test.
     #[cfg(test)]
     fn keep_for_a_test(&self, path: &Path) {
         self.paths.lock().push(path.to_path_buf());
     }
 
-    /// Keeps nothing outside a test.
     #[cfg(not(test))]
     #[expect(clippy::unused_self, reason = "a test's version keeps it on `self`")]
     fn keep_for_a_test(&self, _path: &Path) {}
 }
 
-/// Where a path the OS names is, as the watch sees it.
 enum Place {
     /// Outside the worktree, in git's own files, or ignored.
     Elsewhere,
     /// One of [`GIT_STATE`].
     GitState,
-    /// In the worktree, where git doesn't ignore it, from the top of the worktree.
+    /// Not ignored by git, as a path from the top of the worktree.
     Worktree(PathBuf),
 }

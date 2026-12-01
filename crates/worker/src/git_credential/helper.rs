@@ -1,5 +1,4 @@
-//! The worker's credential helper, which git runs for github.com in every process the worker gives its git config,
-//! as a hidden command of the worker's own binary, and not `gh auth git-credential`, so pushing doesn't need `gh`
+//! A hidden command of the worker's own binary, rather than `gh auth git-credential`, so pushing doesn't need `gh`
 //! installed.
 
 use std::collections::HashMap;
@@ -11,14 +10,11 @@ use protocol::worker::GithubCredential;
 
 use super::files::ANSWER;
 
-/// Said when what the helper answers with can't be read, which only a worker that's stopping, or a file from a newer
-/// worker, leaves.
 const UNREADABLE: &str =
     "Roundhouse couldn't read which GitHub account agents on this machine push as, so they push as nobody.";
 
-/// The program a worker's git config names as git's credential helper for github.com, and its arguments, after which
-/// it's given the worker's directory of files, and git the action it asks for. The worker's own binary, whose hidden
-/// command runs [`answer_credential_request`].
+/// The program and arguments, after which the helper is given the worker's directory of files, and then git's action.
+/// The worker's own binary, whose hidden command runs [`answer_credential_request`].
 #[derive(Clone, Debug)]
 pub struct CredentialHelper {
     pub(super) program: PathBuf,
@@ -35,12 +31,10 @@ impl CredentialHelper {
     }
 }
 
-/// Answers git's `action` as its credential helper, for the worker whose files are in `dir`, reading what git asks
-/// from `asked`. For `get` of `https://github.com`, it answers with the account the worker was given, whatever
-/// username the remote names. For a block, it says why on `said`, and tells git to stop, so git asks no other helper
-/// and prompts for nothing. With nothing given, as once the worker has gone, it answers nothing. `store`, `erase` and
-/// anything else git asks are only acknowledged, since what's given is the worker's to change. *Unconfirmed:* telling
-/// git to stop, with `quit=1`.
+/// For `get` of `https://github.com`, answers with the account the worker was given, whatever username the remote
+/// names. For a block, says why on `said` and tells git to stop, so git asks no other helper and prompts for nothing.
+/// Anything else is only acknowledged, since what's given is the worker's to change. *Unconfirmed:* telling git to
+/// stop, with `quit=1`.
 pub fn answer_credential_request(
     dir: &Path,
     action: &str,
@@ -74,7 +68,6 @@ pub fn answer_credential_request(
     writeln!(answer, "quit=1")
 }
 
-/// What git asks, a `key=value` on each line until an empty one or the end.
 fn request(asked: impl BufRead) -> io::Result<HashMap<String, String>> {
     let mut fields = HashMap::new();
     for line in asked.lines() {
@@ -89,7 +82,7 @@ fn request(asked: impl BufRead) -> io::Result<HashMap<String, String>> {
     Ok(fields)
 }
 
-/// What the worker was given, or `None` once its files have gone.
+/// `None` once the worker's files have gone.
 fn given(dir: &Path) -> io::Result<Option<GithubCredential>> {
     let bytes = match std::fs::read(dir.join(ANSWER)) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),

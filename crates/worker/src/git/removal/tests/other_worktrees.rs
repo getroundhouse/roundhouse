@@ -1,8 +1,7 @@
 use super::*;
 use crate::testing::given;
 
-/// Another of a workspace's worktrees waits to be deleted where the workspace's own would, beside the workspaces,
-/// where every archive clears what waits, and the last of them to go takes its workspace's folder with it.
+/// The last of them to go takes its workspace's folder in `.children/` with it.
 #[tokio::test]
 async fn another_of_a_workspace_s_worktrees_is_moved_aside_beside_the_workspaces() {
     let archived = Archived::ready().await;

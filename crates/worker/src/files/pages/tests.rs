@@ -13,11 +13,9 @@ use crate::git::tests::{new_repo, run};
 /// Each page's index and lines, as text and whether each was cut.
 type Texts = Vec<(u32, Vec<(String, bool)>)>;
 
-/// No limit to speak of.
 const ANY: Limits = Limits { line: usize::MAX, reply: u64::MAX };
 
-/// What `paging` keeps of `text`, given to it `chunk` bytes at a time until it says to stop: its pages, how many lines
-/// it counted, whether it's text, and whether it stopped early.
+/// `text` given `chunk` bytes at a time: the pages, the lines counted, whether it's text, and whether it stopped early.
 fn paged(mut paging: Paging, text: &[u8], chunk: usize) -> (Texts, u32, bool, bool) {
     let mut stopped = false;
     for part in text.chunks(chunk) {
@@ -108,7 +106,6 @@ fn a_file_with_a_nul_near_its_start_isn_t_text() {
     assert!(!short, "and one shorter than what's looked at");
 }
 
-/// `text`'s lines, without their endings, and cut to `line` bytes.
 fn lines_of(text: &str, line: usize) -> Vec<(String, bool)> {
     text.split_inclusive('\n')
         .map(|whole| whole.trim_suffix('\n'))
@@ -142,8 +139,8 @@ fn pages_of(lines: &[(String, bool)], wanted: Option<Vec<u32>>, size: u32, reply
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// However the file comes in, each page kept is the file's own lines, cut to the limit for a line, in the order
-    /// the file has them while they fit in a reply, and it counts as many lines as a split at each line's end makes.
+    /// However the file comes in, cut to the limit for a line and kept while they fit in a reply, with its lines
+    /// counted as a split at each line's end makes.
     #[test]
     fn the_pages_kept_are_the_file_s_own_lines(
         text in "[ab\r\n]{0,60}",
@@ -166,7 +163,6 @@ proptest! {
     }
 }
 
-/// Past text's limit, so it couldn't be sent whole.
 #[tokio::test]
 async fn a_file_too_big_to_send_whole_is_opened_and_read_a_page_at_a_time() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,5 +1,3 @@
-//! A worker serving a workspace's worktrees, and what the tests ask of it and read back.
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -22,13 +20,11 @@ pub(super) fn watch() -> AbortHandle {
     tokio::spawn(std::future::pending::<()>()).abort_handle()
 }
 
-/// Waits for the task to end, as it does once it has been stopped and the runtime has run it.
 pub(super) async fn ends(watch: &AbortHandle, which: &str) {
     let failure = format!("the watch {which} was never stopped");
     waiting::task::until(Duration::from_secs(10), failure, || watch.is_finished()).await;
 }
 
-/// The next frame `wanted` takes, of what the worker sent its hub, skipping the rest.
 pub(super) async fn next_frame<T>(
     frames: &mut mpsc::Receiver<Outgoing>,
     wanted: impl Fn(&WorkerFrame) -> Option<T>,
@@ -87,19 +83,16 @@ pub(super) async fn served() -> Served {
 }
 
 impl Served {
-    /// Where a hub puts the workspace's other worktree `try`.
     pub(super) fn child(&self) -> String {
         let children = Path::new(&self.own).with_file_name(".children");
         children.join("alder").join("try").to_str().unwrap().to_string()
     }
 
-    /// The request for that worktree, on a new branch from what the workspace has checked out.
     pub(super) fn adding(&self) -> AddChildWorktree {
         let on = ChildBranch::New { branch: BranchName::from("alder/try"), base: "HEAD".into() };
         AddChildWorktree { source: self.source.clone(), own: self.own.clone(), path: self.child(), on }
     }
 
-    /// The request to remove the worktree at `path`, the workspace's own or that other one.
     pub(super) fn removing(&self, path: &str, force: bool) -> RemoveWorkspace {
         let own = (path != self.own).then(|| self.own.clone());
         RemoveWorkspace { source: self.source.clone(), path: path.to_string(), force, own }
@@ -113,7 +106,6 @@ pub(super) fn added(response: Result<WorkerResponse, ApiError>) -> ChildWorktree
     }
 }
 
-/// Commits in `worktree`, and waits for its watch to send the new commit, in the frame `whose` watch sends.
 pub(super) async fn committed(frames: &mut mpsc::Receiver<Outgoing>, worktree: &str, whose: Whose) {
     run(Path::new(worktree), &["commit", "-q", "--allow-empty", "-m", "more"]);
     let tip = run(Path::new(worktree), &["rev-parse", "HEAD"]);

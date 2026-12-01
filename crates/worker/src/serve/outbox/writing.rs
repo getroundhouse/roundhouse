@@ -9,8 +9,6 @@ use tokio::sync::{Mutex, OwnedSemaphorePermit, mpsc};
 #[derive(Default)]
 pub(crate) struct Outbox(pub(super) Mutex<Inner>);
 
-/// A frame on its way to the hub, and what it holds until it has been written, as a terminal holds its room for its
-/// next frame.
 #[derive(Debug)]
 pub(crate) struct Outgoing {
     pub(crate) frame: Arc<WorkerFrame>,
@@ -23,36 +21,30 @@ impl From<Arc<WorkerFrame>> for Outgoing {
     }
 }
 
-/// Which of the hubs to connect to the worker one is, so what's only for the hub that asked for it, such as a
-/// terminal's pictures, goes to no other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct HubConnection(u64);
 
 #[derive(Default)]
 pub(super) struct Inner {
     pub(super) hub: Option<mpsc::Sender<Outgoing>>,
-    /// The connection `hub` is, and how many hubs have connected.
     pub(super) connection: Option<HubConnection>,
     pub(super) connections: u64,
-    /// Whether to number and keep what's sent, as the last hub to say hello asked.
     pub(super) keeping: bool,
     /// The number the last frame kept was given. The first is 1.
     pub(super) numbered: u64,
-    /// What the hub hasn't said it recorded, oldest first, each with its number. In memory, since a local worker lives
-    /// through its hub's restart. *Unconfirmed.*
+    /// What the hub hasn't said it recorded, oldest first.
     pub(super) kept: VecDeque<(u64, Arc<WorkerFrame>)>,
     pub(super) writing: Writing,
 }
 
 impl Outbox {
-    /// Sends `frame` to the hub connected, after everything sent before it, and numbers and keeps it first if the hub
-    /// asked. Under one lock, so frames reach the hub in the order they were numbered.
+    /// Numbers and keeps `frame` first if the hub asked, under one lock, so frames reach the hub in the order they were
+    /// numbered.
     pub(crate) async fn send(&self, frame: WorkerFrame) {
         self.send_holding(frame, None).await;
     }
 
-    /// Sends `frame`, as [`Outbox::send`] does, holding `written` until it has been written, or there's no hub to write
-    /// it to.
+    /// Holds `written` until the frame has been written, or there's no hub to write it to.
     pub(crate) async fn send_holding(&self, mut frame: WorkerFrame, written: Option<OwnedSemaphorePermit>) {
         let mut inner = self.0.lock().await;
         let number = inner.keeping.then(|| number_of(&mut frame)).flatten().map(|seq| {
@@ -68,13 +60,11 @@ impl Outbox {
         inner.write(Outgoing { frame, written }).await;
     }
 
-    /// The hub connected now, if one is.
     pub(crate) async fn connection(&self) -> Option<HubConnection> {
         self.0.lock().await.connection
     }
 
-    /// Sends `frame`, which is never numbered or kept, holding `written` until it has been written, but only while the
-    /// hub connected is still `connection`. False once it isn't.
+    /// Never numbered or kept, and sent only while the hub connected is still `connection`. False once it isn't.
     pub(crate) async fn send_to(
         &self,
         connection: HubConnection,
@@ -89,7 +79,7 @@ impl Outbox {
         inner.connection == Some(connection)
     }
 
-    /// Lets go of what the hub has recorded, which is every frame through the one numbered `through`.
+    /// Lets go of every frame through the one numbered `through`.
     pub(crate) async fn received(&self, through: u64) {
         let mut inner = self.0.lock().await;
         while inner.kept.front().is_some_and(|(number, _)| *number <= through) {
@@ -97,8 +87,7 @@ impl Outbox {
         }
     }
 
-    /// Sends `hub` whatever is kept, oldest first, then what each agent is writing, and then each frame as it's sent,
-    /// numbered and kept if `keeping`.
+    /// Sends `hub` whatever is kept, oldest first, then what each agent is writing, then each frame as it's sent.
     pub(crate) async fn attach(&self, hub: mpsc::Sender<Outgoing>, keeping: bool) {
         let mut inner = self.0.lock().await;
         inner.keeping = keeping;
@@ -114,7 +103,6 @@ impl Outbox {
         inner.connection = Some(HubConnection(inner.connections));
     }
 
-    /// So nothing more goes to the hub that was connected.
     pub(crate) async fn detach(&self) {
         let mut inner = self.0.lock().await;
         inner.hub = None;
@@ -123,7 +111,6 @@ impl Outbox {
 }
 
 impl Inner {
-    /// To the hub connected, and lets go of it if it has gone.
     async fn write(&mut self, outgoing: Outgoing) {
         if let Some(hub) = &self.hub
             && hub.send(outgoing).await.is_err()
@@ -134,12 +121,10 @@ impl Inner {
     }
 }
 
-/// What each session's agent is writing, as the frames sent so far make it, whether or not a hub was there for them.
 #[derive(Default)]
 pub(super) struct Writing(pub(super) HashMap<SessionId, Tail>);
 
 impl Writing {
-    /// Takes in what `frame` changes of what an agent is writing.
     pub(super) fn note(&mut self, frame: &WorkerFrame) {
         match frame {
             WorkerFrame::AgentDelta { session_id, run, delta } => {
@@ -171,8 +156,7 @@ impl Writing {
         }
     }
 
-    /// Makes `change` to what's being written in `session_id`, keeping it only while something is, so a session
-    /// nothing is being written in costs nothing.
+    /// Keeps a session's tail only while something is being written in it, so an idle session costs nothing.
     pub(super) fn change(&mut self, session_id: &SessionId, change: impl FnOnce(&mut Tail)) {
         if let Some(tail) = self.0.get_mut(session_id) {
             change(tail);
@@ -188,7 +172,7 @@ impl Writing {
         }
     }
 
-    /// A frame for each run with something being written, each session's oldest run first.
+    /// Each session's oldest run first.
     pub(super) fn frames(&self) -> impl Iterator<Item = WorkerFrame> + '_ {
         self.0.iter().flat_map(|(session_id, tail)| {
             let of_run = |run| WorkerFrame::AgentTail { session_id: session_id.clone(), run, tail: tail.of_run(run) };
@@ -197,16 +181,11 @@ impl Writing {
     }
 }
 
-/// Where the frame's number goes, if it's one the hub records.
 fn number_of(frame: &mut WorkerFrame) -> Option<&mut Option<u64>> {
     match frame {
         WorkerFrame::AgentEvent { seq, .. } => Some(seq),
         WorkerFrame::AgentReport { report, seq, .. } if kept(report.keeper()) => Some(seq),
-        // A reply is only for the hub that asked, an ask is asked again of each hub until it's answered, the branches
-        // and a worktree's changes are read again for each hub that watches them, what an agent is writing is sent
-        // again to each hub that connects, a report kept nowhere is only for the hub there, a hub that connects lists
-        // the terminals that run rather than hearing which ended, and it watches a terminal again, and is sent a whole
-        // picture.
+        // Not recorded: each is only for the hub there, or is asked, read or sent again for each hub that connects.
         WorkerFrame::AgentDelta { .. }
         | WorkerFrame::AgentRetrying { .. }
         | WorkerFrame::AgentReport { .. }
@@ -221,7 +200,6 @@ fn number_of(frame: &mut WorkerFrame) -> Option<&mut Option<u64>> {
     }
 }
 
-/// Whether a hub keeps a report that `keeper` keeps, so one that missed it is sent it.
 fn kept(keeper: Keeper) -> bool {
     match keeper {
         Keeper::Log | Keeper::Session | Keeper::Account => true,

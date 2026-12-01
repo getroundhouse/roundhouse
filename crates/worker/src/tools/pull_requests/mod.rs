@@ -1,5 +1,3 @@
-//! Explicit remote PR reads and background waits, with the same dependency expansion and result vocabulary.
-
 use super::mcp::Called;
 use crate::asks::Asks;
 use protocol::model::{

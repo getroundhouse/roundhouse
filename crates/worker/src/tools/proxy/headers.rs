@@ -3,14 +3,10 @@ use hyper::header::{
     HeaderName, RETRY_AFTER, USER_AGENT,
 };
 
-/// What each of MCP's own headers begins with, such as `Mcp-Session-Id`, `MCP-Protocol-Version`, and the `Mcp-Param-…`
-/// a tool's arguments can be sent in.
 const MCP: &str = "mcp-";
 
-/// What a server is sent of a request's headers, beside MCP's own. `traceparent` and `tracestate` are the trace Claude
-/// sends with a call. Naming what's passed on keeps everything else back, such as the session's token, a cookie, and
-/// what's only about one connection, such as `Connection` and `Transfer-Encoding`. With no `Accept-Encoding`, an answer
-/// comes as it is.
+/// Naming them keeps everything else back, such as the session's token and a cookie. With no `Accept-Encoding`, an
+/// answer comes as it is.
 const TO_SERVER: [HeaderName; 8] = [
     ACCEPT,
     ACCEPT_LANGUAGE,
@@ -22,8 +18,7 @@ const TO_SERVER: [HeaderName; 8] = [
     USER_AGENT,
 ];
 
-/// What an agent is sent of an answer's headers, beside MCP's own, which keeps back the same, and `WWW-Authenticate`,
-/// `Set-Cookie` and `Location`.
+/// Keeps back `WWW-Authenticate`, `Set-Cookie` and `Location` too.
 const TO_AGENT: [HeaderName; 6] = [ALLOW, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_TYPE, RETRY_AFTER];
 
 pub(super) fn to_server(headers: &HeaderMap) -> HeaderMap {

@@ -1,6 +1,3 @@
-//! A worktree's files, for a client to browse: tracked, new and ignored, what's in one of its folders, and what one
-//! file holds, now or in a commit, whole or in parts.
-
 mod pages;
 
 pub(crate) use pages::{open_at, pages};

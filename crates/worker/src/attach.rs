@@ -1,18 +1,12 @@
-//! What a hub runs to reach a worker an earlier build left listening on a socket, which doesn't dial: a command that
-//! connects its own stdin and stdout to the worker's socket. So the hub's end is a command's stdin and stdout, and when
-//! the hub goes, only the command goes with it. Nothing starts a worker that listens any more.
-//!
-//! It goes at the next break of the worker protocol, as `docs/decisions/hub-speaks-previous-version.md` says of what
-//! the hub keeps for workers of an earlier build.
+//! For a worker an earlier build left listening on a socket. It goes at the next break of the worker protocol, as
+//! `docs/decisions/hub-speaks-previous-version.md` says.
 
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
-/// Copies this process's stdin to the worker serving `socket`, and what the worker sends to its stdout, until the
-/// worker closes the connection. Once stdin ends, the worker hears that nothing more is coming, and what it still
-/// sends is copied on, such as what its agents said as they stopped. Fails if no worker serves it.
+/// Once stdin ends, what the worker still sends, such as what its agents said as they stopped, is copied on.
 pub fn attach(socket: &Path) -> io::Result<()> {
     let stream = UnixStream::connect(socket)?;
     let mut to_worker = stream.try_clone()?;
@@ -24,10 +18,8 @@ pub fn attach(socket: &Path) -> io::Result<()> {
     relay(&mut &stream, &mut io::stdout().lock())
 }
 
-/// Copies `from` to `to` until `from` ends, passing on each read as it comes. Not `io::copy`, which on Linux splices
-/// when either end is a pipe, as the hub's ends are, and a splice from a socket into a pipe holds the pipe's lock while
-/// it waits for more from the socket. The hub couldn't read the worker's reply already in the pipe until the worker
-/// sent something else, and the worker sends nothing until the hub's next call.
+/// Not `io::copy`, which on Linux splices when either end is a pipe, and a splice from a socket into a pipe holds the
+/// pipe's lock while it waits on the socket, so the hub couldn't read a reply already in the pipe.
 fn relay(from: &mut impl Read, to: &mut impl Write) -> io::Result<()> {
     let mut buffer = vec![0; 64 * 1024];
     loop {

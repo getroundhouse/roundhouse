@@ -1,9 +1,6 @@
-//! What the worker says when git fails, which reaches a person as the reason a request failed.
-
 use super::super::{git_failed, git_ok};
 use crate::testing::given;
 
-/// It says how git ended, beside what git printed, so a failure says whether git exited or was ended.
 #[tokio::test]
 async fn a_git_that_fails_is_said_with_how_it_ended_and_what_it_printed() {
     let dir = tempfile::tempdir().unwrap();
@@ -16,7 +13,6 @@ async fn a_git_that_fails_is_said_with_how_it_ended_and_what_it_printed() {
     assert!(said.contains("not a git repository"), "{said}");
 }
 
-/// One ended by a signal can print nothing, and then says so.
 #[cfg(unix)]
 #[test]
 fn a_git_ended_by_a_signal_having_printed_nothing_says_so() {
