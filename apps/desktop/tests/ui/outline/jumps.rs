@@ -5,36 +5,24 @@
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, ScrollDelta, TestAppContext, point, px};
 
-use protocol::model::CompactionLine;
+use protocol::model::{CompactionLine, SettledAt};
 
 use super::worlds::{Turns, open_on_a_chat};
 use super::{
     loaded_prompt_rows, open_the_list, prompt_rows, row_id, scrolled_to, scrolled_to_exactly, selected,
     wait_out_the_list,
 };
-use crate::support::{Stack, Ui};
+use crate::support::Ui;
 
-/// On a real hub, since the window draws a prompt that isn't loaded where the hub's list of prompts says the agent took
-/// it, and a fake hub's list doesn't say.
 #[gpui_kit::test]
 fn prompts_too_far_back_to_be_loaded_are_listed_and_jumped_to(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let session = stack.chat_in_a_new_workspace();
-    // Long enough for the second prompt to come to the bottom.
-    stack.run(&session, "prose:4:0");
-    stack.run(&session, "say:the second turn");
-    // Far more events than the transcript loads to start with, so the prompts before it aren't among them.
-    let script = Vec::from_fn(700, |i| format!("say:message {i}"));
-    stack.run(&session, &script.join("; "));
-    stack.run(&session, "say:the last turn");
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the workspace", |ui| ui.transcript().is_some());
+    // Long enough for the second prompt to come to the bottom, followed by far more events than the transcript loads
+    // to start with, so the prompts before it aren't among them.
+    let turns = Turns::default().prose(4, 0).turn(&["the second turn"]).messages(700).turn(&["the last turn"]);
+    let (_fake, mut ui, log) = open_on_a_chat(cx, turns);
     let transcript = ui.transcript().unwrap();
-    ui.wait("the outline", |ui| ui.has("outline"));
-    let listed = stack.client().session_prompt_list(&session).unwrap();
-    // Each is drawn where the agent took it, which the hub lists with it.
-    let took = |line: &protocol::model::PromptLine| stack.event(&session, line.settled().unwrap().seq);
-    let rows: Vec<usize> = listed.iter().map(|line| ui.row_of(&took(line))).collect();
+    // Each prompt is drawn where the agent took it, which the hub's prompt list names with it.
+    let rows: Vec<usize> = log.iter().filter_map(|event| SettledAt::of(event).map(|_| ui.row_of(event))).collect();
     let (first, second) = (rows[0], rows[1]);
     assert!(ui.cx.read_entity(&transcript, |t, _| t.event_at(second).is_none()), "the second prompt isn't loaded");
     // The outline is drawn once the loaded rows have a prompt, and the prompts that aren't loaded come in the hub's list,

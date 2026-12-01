@@ -7,15 +7,17 @@
 
 use std::time::Duration;
 
+use client_core::fake_hub::events::{first_turn, mcp, mcp_said, replied, text, user_prompt};
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
 use protocol::event::EventBody;
-use protocol::model::{OptionPlace, SessionStatus};
+use protocol::model::{OptionPlace, Proposal, ProposalId, Record, Rev, SessionStatus};
+use serde_json::json;
 
 use crate::menus::items;
 use crate::queue::queued;
 use crate::subagents::showing;
-use crate::support::{Gate, Stack, Ui};
+use crate::support::{FakeHub, Gate, Stack, Ui, one_chat, open_on_the_chat};
 use crate::tools::in_a_new_workspace;
 
 /// What the fake agent proposes: one question with two options, the first recommended.
@@ -40,17 +42,57 @@ fn proposing(ui: &mut Ui<'_>, propose: &str) -> SharedString {
     open
 }
 
+/// A two-option proposal matching [`PROPOSE`], for fake-hub tests.
+fn fake_proposal(
+    ui: &Ui<'_>,
+    chat: &protocol::model::SessionId,
+    (call, id, title): (&str, &str, &str),
+    context: &str,
+    rev: u64,
+) -> Proposal {
+    let view = ui.view();
+    let session = view.records().session(chat).unwrap();
+    let mut first = spec_screens::proposal_chats::first(None);
+    first.call = Some(call.into());
+    first.proposed.title = title.into();
+    first.proposed.context = context.into();
+    first.proposed.questions[0].options.truncate(2);
+    let mut proposal = spec_screens::proposal_chats::proposal(session, vec![first]);
+    proposal.id = id.into();
+    proposal.rev = Rev::new(rev);
+    proposal
+}
+
+/// Opens a fake-hub chat whose log already contains MCP `propose` calls for `calls`, returning `(fake, ui, chat)`.
+fn open_with_propose_calls<'a>(
+    cx: &'a mut TestAppContext,
+    calls: &[(&str, &str, &str)],
+) -> (FakeHub, Ui<'a>, protocol::model::SessionId) {
+    let mut did = Vec::new();
+    for (idx, (call, id, title)) in calls.iter().enumerate() {
+        did.push(mcp(&format!("m{idx}"), call, "roundhouse", "propose", json!({ "title": title })));
+        did.push(mcp_said(call, &format!("Proposed \"{title}\" as {id}."), false));
+    }
+    did.extend([text("done", "done"), replied("done", 2, 0.01)]);
+    let (world, chat) = one_chat(SessionStatus::Idle, first_turn(user_prompt("propose"), did));
+    let (fake, ui) = open_on_the_chat(cx, world, &chat);
+    (fake, ui, chat)
+}
+
 #[gpui_kit::test]
 fn a_proposal_opens_its_tab_behind_the_chat_and_open_brings_it_to_the_front(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = in_a_new_workspace(cx, &stack);
-    let open = a_proposal(&mut ui);
+    let call = ("toolu-p1", "prop-1", "Holding a train");
+    let (_fake, mut ui, chat) = open_with_propose_calls(cx, &[call]);
+    let record = fake_proposal(&ui, &chat, call, "Trains wait a minute.", 10);
+    ui.view().feed().unwrap().take_record(Record::Proposal(record));
+    let open = SharedString::from("open-proposal/prop-1");
+    ui.wait("the line's Open", |ui| ui.has(open.clone()));
     ui.wait("the tab to open by itself", |ui| ui.has("show-proposal-tab"));
     assert_eq!(showing(&ui), Showing::Chat, "behind the chat");
     let line = open.replace("open-proposal/", "proposed/");
     assert!(ui.has(SharedString::from(line)), "a line that doesn't open, since the tab shows what it would");
     // As Open on an answer's line does before the proposal's record has come.
-    let (pane, chat) = (ui.pane().unwrap(), ui.active_chat());
+    let pane = ui.pane().unwrap();
     ui.cx.update_entity(&pane, |pane, cx| pane.open_proposal_tab(chat, &"not-come-yet".into(), true, cx));
     assert_eq!(showing(&ui), Showing::Chat, "not the tab, with another proposal in it");
 
@@ -115,12 +157,13 @@ fn a_video_a_proposal_points_to_in_the_worktree_plays_on_its_page(cx: &mut TestA
 /// A Mermaid diagram in what the agent proposed is drawn on its page, as in a reply.
 #[gpui_kit::test]
 fn a_diagram_in_a_proposal_is_drawn_on_its_page(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = in_a_new_workspace(cx, &stack);
-    let diagram = "\\n\\n```mermaid\\nflowchart TD\\n  A[Wait] --> B[Go]\\n```";
-    let propose = PROPOSE.replace("Trains wait a minute.", &format!("Trains wait a minute.{diagram}"));
-
-    let open = proposing(&mut ui, &propose);
+    let call = ("toolu-p1", "prop-1", "Holding a train");
+    let (_fake, mut ui, chat) = open_with_propose_calls(cx, &[call]);
+    let context = "Trains wait a minute.\n\n```mermaid\nflowchart TD\n  A[Wait] --> B[Go]\n```";
+    let record = fake_proposal(&ui, &chat, call, context, 10);
+    ui.view().feed().unwrap().take_record(Record::Proposal(record));
+    let open = SharedString::from("open-proposal/prop-1");
+    ui.wait("the line's Open", |ui| ui.has(open.clone()));
     ui.click(open);
 
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
@@ -189,18 +232,7 @@ fn an_answer_chosen_in_the_tab_is_sent_and_drawn_in_the_chat_as_the_proposals_li
     assert!(!ui.labelled("Prompt 1 of 1").is_empty(), "and not counted among the person's prompts");
 }
 
-/// Has the agent propose `title`, from outside the app, so the composer needn't show, and waits for its record. Its ID.
-fn another(ui: &mut Ui<'_>, stack: &Stack, title: &str) -> protocol::model::ProposalId {
-    let chat = ui.active_chat();
-    let proposals = |ui: &mut Ui<'_>| ui.view().records().proposals(&chat).to_vec();
-    let before = proposals(ui).len();
-    let propose = PROPOSE.replace("Holding a train", title);
-    stack.client().session_prompt(&chat, &propose, None).unwrap();
-    ui.wait("the new proposal's record", |ui| proposals(ui).len() > before);
-    proposals(ui).last().unwrap().id.clone()
-}
-
-fn tab_shows(ui: &Ui<'_>) -> Option<protocol::model::ProposalId> {
+fn tab_shows(ui: &Ui<'_>) -> Option<ProposalId> {
     ui.cx.read_entity(&ui.pane().unwrap(), desktop::workspace_pane::WorkspacePane::proposal_tab)
 }
 
@@ -208,20 +240,30 @@ fn tab_shows(ui: &Ui<'_>) -> Option<protocol::model::ProposalId> {
 /// in front, and not over an answer they've chosen or written and not sent.
 #[gpui_kit::test]
 fn a_new_proposal_takes_the_tabs_place_only_where_nothing_is_lost(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = in_a_new_workspace(cx, &stack);
-    a_proposal(&mut ui);
+    let calls = [
+        ("toolu-p1", "prop-1", "Holding a train"),
+        ("toolu-p2", "prop-2", "Clearing a platform"),
+        ("toolu-p3", "prop-3", "Closing a line"),
+        ("toolu-p4", "prop-4", "Opening a line"),
+    ];
+    let (_fake, mut ui, chat) = open_with_propose_calls(cx, &calls);
+    let send_proposal = |ui: &mut Ui<'_>, idx: usize, rev: u64| -> ProposalId {
+        let record = fake_proposal(ui, &chat, calls[idx], "Trains wait a minute.", rev);
+        ui.view().feed().unwrap().take_record(Record::Proposal(record));
+        calls[idx].1.into()
+    };
+    send_proposal(&mut ui, 0, 10);
     ui.wait("the tab to open by itself", |ui| ui.has("show-proposal-tab"));
 
-    let second = another(&mut ui, &stack, "Clearing a platform");
+    let second = send_proposal(&mut ui, 1, 11);
     ui.wait("the second to take the place of the first, behind the chat", |ui| tab_shows(ui) == Some(second.clone()));
     let open = SharedString::from(format!("open-proposal/{second}"));
     ui.wait("the second's line, which the record can come before", |ui| ui.has(open.clone()));
     ui.click(open);
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
 
-    let third = another(&mut ui, &stack, "Closing a line");
-    let (pane, chat) = (ui.pane().unwrap(), ui.active_chat());
+    let third = send_proposal(&mut ui, 2, 12);
+    let pane = ui.pane().unwrap();
     ui.wait("the pane to have the third, with the tab in front", |ui| {
         ui.cx.read_entity(&pane, |pane, _| pane.has_proposal(&chat, &third))
     });
@@ -236,7 +278,7 @@ fn a_new_proposal_takes_the_tabs_place_only_where_nothing_is_lost(cx: &mut TestA
     ui.click("choose-0-0");
     ui.click("proposal-band-chat");
     ui.wait("the chat", |ui| showing(ui) == Showing::Chat);
-    let fourth = another(&mut ui, &stack, "Opening a line");
+    let fourth = send_proposal(&mut ui, 3, 13);
     ui.wait("the fourth's line", |ui| ui.has(SharedString::from(format!("open-proposal/{fourth}"))));
     assert_eq!(tab_shows(&ui), Some(second), "not over what's chosen and not sent");
 }

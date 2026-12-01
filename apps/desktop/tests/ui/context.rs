@@ -38,16 +38,42 @@ fn after_a_turn<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
 /// with nothing in the app asking for either, so the bars come even while another app is in front.
 #[gpui_kit::test]
 fn the_ring_and_the_limits_bars_follow_what_the_agent_says_even_while_another_app_is_in_front(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let account = account("claude-0000000000000001");
+    let account_id = account.id.clone();
+    world.accounts.push(account);
+    world.sessions.last_mut().unwrap().account = Some(account_id.clone());
+    let later = world.after();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     assert!(!ui.has("context"), "a chat whose agent has said nothing has no ring");
-    ui.input("say:hello");
     ui.send_to_back();
 
-    // The agent hears of the week's limit as it works, with nobody looking.
-    ui.press("enter");
-    ui.wait_idle_with("the turn to finish", |text| text.contains("hello"));
+    // The agent hears of the week's limit and its context usage while another app is in front.
+    let week = UsageLimit {
+        window: LimitWindow::SevenDays,
+        model: None,
+        used_percent: 4,
+        resets_at_ms: None,
+        heard_at_ms: None,
+    };
+    let usage = |used_tokens| ContextUsage {
+        used_tokens,
+        max_tokens: 200_000,
+        model_tokens: None,
+        max_set_by: None,
+        parts: Vec::new(),
+    };
+    let with_rev = |mut obs: protocol::model::Observation, r: protocol::model::Rev| {
+        match &mut obs {
+            protocol::model::Observation::AccountLimits { rev, .. }
+            | protocol::model::Observation::SessionContext { rev, .. } => *rev = r,
+            _ => unreachable!(),
+        }
+        obs
+    };
+    let feed = ui.view().feed().unwrap();
+    feed.take_observation(with_rev(observed::limits(account_id, vec![week]), later));
+    feed.take_observation(with_rev(observed::context(chat.clone(), usage(16_000)), later));
 
     ui.wait("the limits' bars", |ui| ui.has("usage"));
     assert!(
@@ -55,13 +81,11 @@ fn the_ring_and_the_limits_bars_follow_what_the_agent_says_even_while_another_ap
             .iter()
             .any(|bars| bars.path().last().is_some_and(|id| *id == "usage".into()))
     );
-    // The fake agent's context holds 15,000 tokens before anything is said, and 1,000 more for each prompt, of 200,000.
     ui.wait("the agent to say how full its context is", |ui| context(ui).is_some_and(|c| c.used_tokens == 16_000));
     assert!(ring_says(&mut ui, "Context 8.0% used"));
     ui.bring_to_front();
-    ui.input("say:more");
-    ui.press("enter");
-    ui.wait_idle_with("the next turn to finish", |text| text.contains("more"));
+    let next = protocol::model::Rev::new(later.get() + 1);
+    ui.view().feed().unwrap().take_observation(with_rev(observed::context(chat, usage(17_000)), next));
     ui.wait("the ring to follow", |ui| ring_says(ui, "Context 8.5% used"));
 }
 

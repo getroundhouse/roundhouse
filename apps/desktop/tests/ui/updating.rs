@@ -142,15 +142,45 @@ fn restart_question(ui: &Ui<'_>) -> Option<(&'static str, String)> {
     Some((question.title(), question.detail()))
 }
 
+/// Opens a fake-hub chat with `typed` in its composer and an update downloaded.
+fn typing_with_an_update_ready_on_a_fake_hub<'a>(
+    cx: &'a mut TestAppContext,
+    typed: &str,
+) -> (crate::support::FakeHub, Ui<'a>, client_core::fake_hub::Asked) {
+    let (mut world, chat) = crate::support::one_chat(protocol::model::SessionStatus::Idle, Vec::new());
+    let workspace = world.workspaces[0].id.clone();
+    let patch = "diff --git a/a.txt b/a.txt\nindex 5626abf..814f4a4 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n one\n+two\n";
+    world.diffs.insert(
+        workspace,
+        protocol::model::GitDiff {
+            base_commit: protocol::model::CommitId::from("3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5"),
+            patch: patch.to_string(),
+            truncated: false,
+        },
+    );
+    let asked = world.asked.clone();
+    let (fake, mut ui) = crate::support::open_on_the_chat(cx, world, &chat);
+    ui.input(typed);
+    ui.cx.update(|cx| desktop::updates::show_ready("9.9.9", cx));
+    (fake, ui, asked)
+}
+
 /// In the card, in place of its button, rather than in a dialog.
 #[gpui_kit::test]
 fn restarting_to_update_asks_first_when_something_would_be_lost(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = typing_with_an_update_ready(cx, &stack, "say:not sent yet");
-    let _frozen = start_a_comment(&mut ui, &stack);
+    let (_fake, mut ui, _) = typing_with_an_update_ready_on_a_fake_hub(cx, "say:not sent yet");
+    ui.view().drafts().flushed().recv().unwrap();
+    ui.give_up_on_a_frozen_hub_soon();
+    let diff = ui.open_changes();
+    ui.open_diff_of(&diff, "a.txt");
+    ui.start_comment(&diff, "a.txt", 2);
+    // The fake hub answers `session_draft` so the composer text is kept, and leaves `workspace_comment_draft`
+    // unanswered so the comment stays unsent.
+    ui.input("Why this word?");
 
     ui.click("restart-to-update");
 
+    ui.wait("the question", |ui| restart_question(ui).is_some());
     let (title, detail) = restart_question(&ui).unwrap();
     assert_eq!(title, "Restart to update?");
     assert_eq!(detail, "Something in 1 comment hasn't been sent, and restarting loses it.");
@@ -184,9 +214,7 @@ fn restarting_to_update_doesnt_ask_about_whats_typed_or_attached_in_a_composer(c
 /// rather than asking.
 #[gpui_kit::test]
 fn restarting_to_update_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = typing_with_an_update_ready(cx, &stack, "say:kept");
-    let chat = ui.active_chat();
+    let (_fake, mut ui, asked) = typing_with_an_update_ready_on_a_fake_hub(cx, "say:kept");
     ui.view().drafts().flushed().recv().unwrap();
     // Once the hub has answered a change, the one after it waits for typing to pause. One letter, as typing several
     // can take longer than the pause in a test.
@@ -196,7 +224,8 @@ fn restarting_to_update_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppCo
 
     ui.wait("it to go ahead", |ui| ui.has("update-problem"));
     assert_eq!(restart_question(&ui), None);
-    assert_eq!(stack.client().session_get(&chat).unwrap().draft.text, "say:kept!");
+    let sent = asked.last("session_draft").and_then(|v| v.get("draft")?.get("text")?.as_str().map(str::to_string));
+    assert_eq!(sent.as_deref(), Some("say:kept!"));
 }
 
 /// The hub keeps a comment being written too, so restarting doesn't ask about one it has.
@@ -282,8 +311,7 @@ fn restarting_anyway_asks_again_when_more_would_be_lost_since_it_asked(cx: &mut 
 /// Only an app Velopack installed can install an update, so here it says it couldn't, which shows it went ahead.
 #[gpui_kit::test]
 fn restarting_to_update_with_nothing_typed_asks_nothing(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = typing_with_an_update_ready(cx, &stack, "  ");
+    let (_fake, mut ui, _) = typing_with_an_update_ready_on_a_fake_hub(cx, "  ");
     assert!(!ui.has("update-problem"));
 
     ui.click("restart-to-update");

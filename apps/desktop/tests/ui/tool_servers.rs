@@ -5,15 +5,13 @@
 
 use client_core::fake_hub::events::{first_turn, replied, task, text, user_prompt};
 use client_core::fake_hub::{Asked, World};
-use fetching::serving::NOWHERE;
 use gpui_kit::{AppContext as _, ElementId, ScrollDelta, TestAppContext, point, px};
 use hub::{ToolServerPerson, ToolServerRefreshing};
 use protocol::capability::setup::{ServerState, ToolServerState};
-use protocol::client::tool_servers::ToolServerEdit;
 use protocol::client::tool_sign_ins::{ToolSignInBegun, ToolSignInPage};
 use protocol::event::{EventBody, TaskKind, TaskTool};
 use protocol::fixtures::{observed, tool_server, tool_server_needing_sign_in, tool_server_wanting_more_access};
-use protocol::model::{SessionId, SessionStatus, ToolServer, ToolServerAuthGiven, ToolServerName};
+use protocol::model::{SessionId, SessionStatus, ToolServer, ToolServerName};
 
 use desktop::workspace_pane::WorkspacePane;
 
@@ -35,35 +33,34 @@ fn called(ui: &Ui<'_>, server: &str) -> String {
 /// agent runs is from its next start, and one that's renamed is still the one the agent has, which its calls show too.
 #[gpui_kit::test]
 fn the_card_follows_the_hubs_servers_and_what_the_agent_says_of_them(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let client = stack.client();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let later = world.after();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     assert!(!ui.has("mcp"), "a chat with no servers has no plug");
-    // Nothing listens there, so the agent can't reach it.
-    let add = |id: &str, name: &str| {
-        client.tool_server_add(&id.into(), name, &format!("{NOWHERE}/mcp"), ToolServerAuthGiven::Neither).unwrap();
-    };
+    let feed = ui.view().feed().unwrap();
 
-    add("t-1", "Linear (Northwind)");
+    let t1 = ToolServer { rev: later, ..named("Linear (Northwind)", tool_server("t-1")) };
+    feed.take_record(protocol::model::Record::ToolServer(t1.clone()));
     ui.wait("the plug", |ui| plug_says(ui, "MCP servers"));
     ui.hover("mcp");
     ui.wait_out_a_tooltip();
     assert!(ui.shows_label("mcp-card", "Linear (Northwind)"), "nobody has said anything of it");
-    ui.input("say:hello");
-    ui.press("enter");
-    ui.wait_idle_with("the turn to finish", |text| text.contains("hello"));
-    // The ring and the bars come between the plug and Send, so it moves from under the pointer.
-    ui.wait("the ring and the bars", |ui| ui.has("context") && ui.has("usage"));
+
+    let failed = said("Linear_Northwind", Some("t-1"), ServerState::Failed);
+    let mut obs = observed::tool_servers(chat, vec![failed]);
+    if let protocol::model::Observation::SessionToolServers { rev, .. } = &mut obs {
+        *rev = protocol::model::Rev::new(later.get() + 1);
+    }
+    feed.take_observation(obs);
     ui.hover("mcp");
     ui.wait_out_a_tooltip();
     ui.wait("what the agent says", |ui| ui.shows_label("mcp-card", "Linear (Northwind), Can't be reached"));
     assert_eq!(called(&ui, "Linear_Northwind"), "Linear (Northwind)");
 
-    add("t-2", "Docs");
-    let renamed =
-        ToolServerEdit { id: "t-1".into(), name: Some("Linear".into()), url: None, auth: None, saved_anyway: false };
-    client.tool_server_edit(renamed).unwrap();
+    let t2 = ToolServer { rev: protocol::model::Rev::new(later.get() + 2), ..named("Docs", tool_server("t-2")) };
+    let t1_renamed = ToolServer { rev: protocol::model::Rev::new(later.get() + 3), ..named("Linear", t1) };
+    feed.take_record(protocol::model::Record::ToolServer(t2));
+    feed.take_record(protocol::model::Record::ToolServer(t1_renamed));
 
     ui.wait("the server added", |ui| ui.shows_label("mcp-card", "Docs, From its next start"));
     ui.wait("the server renamed", |ui| ui.shows_label("mcp-card", "Linear, Can't be reached"));

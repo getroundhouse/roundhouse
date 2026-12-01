@@ -105,10 +105,18 @@ fn return_restarts_now(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn not_now_leaves_the_older_hub_running(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.hub.build_number = Some(2);
-    let mut older = stack.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--running", "1"]);
-    let mut ui = Ui::open(cx, &stack);
+    let mut world = client_core::fake_hub::World::default();
+    let repo = world.repo("signals");
+    let workspace = world.workspace(&repo, "ledger");
+    world.chat(&workspace, protocol::model::SessionStatus::Running, Vec::new());
+    world.hub = Some(client_core::fake_hub::HubBuild {
+        version: "0.9.0",
+        number: client_core::fake_hub::BUILD_NUMBER - 1,
+        on_demand: true,
+    });
+    let asked = world.asked.clone();
+    let fake = crate::support::FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
 
     ask_to_finish(&mut ui);
     ui.click("restart-now-not-now");
@@ -116,7 +124,7 @@ fn not_now_leaves_the_older_hub_running(cx: &mut TestAppContext) {
     assert!(!ui.has_dialog());
     assert_eq!(ui.view().update_question, None);
     assert!(matches!(ui.view().linking(), Linking::Ready));
-    assert!(older.0.try_wait().unwrap().is_none());
+    assert_eq!(asked.count("hub_shutdown"), 0);
     assert!(ui.has("finish-update"), "the card is as it was, so it can still be restarted later");
 
     // Escape is the same as Not now.
@@ -125,7 +133,7 @@ fn not_now_leaves_the_older_hub_running(cx: &mut TestAppContext) {
 
     assert!(!ui.has_dialog());
     assert_eq!(ui.view().update_question, None);
-    assert!(older.0.try_wait().unwrap().is_none());
+    assert_eq!(asked.count("hub_shutdown"), 0);
 }
 
 /// The hub it asked about went, and the app started its own, which finishing mustn't stop.
