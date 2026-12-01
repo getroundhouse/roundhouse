@@ -8,12 +8,13 @@ license.workspace = true
 
 [dependencies]
 client-core.workspace = true
-dialing.workspace = true
+client-endpoint.workspace = true
 protocol.workspace = true
 serde.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+dialing.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 

@@ -15,7 +15,8 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-use dialing::{WorkerEndpoint, read_frame, write_frame};
+use client_endpoint::{read_frame, write_frame};
+use dialing::WorkerEndpoint;
 use process::testing::TestProcess;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::WorkerTicket;

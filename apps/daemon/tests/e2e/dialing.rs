@@ -1,7 +1,8 @@
 use std::path::Path;
 use std::process::{Child, Stdio};
 
-use dialing::{HubEndpoint, LOOPBACK_PORTS, Relays, read_frame, remote_key, write_frame};
+use client_endpoint::{read_frame, write_frame};
+use dialing::{HubEndpoint, LOOPBACK_PORTS, Relays, remote_key};
 use process::testing::WholeEnvironment;
 use protocol::client::Outcome;
 use protocol::dialing::{Admission, Admitted, Ticket, TicketSecret, WorkerTicket};
@@ -34,7 +35,7 @@ fn start_worker(dir: &Path, ticket: &WorkerTicket) -> Child {
 /// Admitted as instance `i` whatever it says, passing over a handshake the worker cut short, as the hub does.
 async fn admit(
     hub: &HubEndpoint,
-) -> (dialing::Connection, dialing::SendStream, dialing::RecvStream, String, Admission) {
+) -> (client_endpoint::Connection, client_endpoint::SendStream, client_endpoint::RecvStream, String, Admission) {
     let connection = loop {
         if let Ok(connection) = hub.accept().await.unwrap().await {
             break connection;
@@ -48,8 +49,8 @@ async fn admit(
 }
 
 async fn call(
-    send: &mut dialing::SendStream,
-    recv: &mut dialing::RecvStream,
+    send: &mut client_endpoint::SendStream,
+    recv: &mut client_endpoint::RecvStream,
     id: u64,
     request: WorkerRequest,
 ) -> WorkerOutcome {
@@ -67,9 +68,9 @@ async fn call(
 pub(crate) struct NextHub {
     runtime: tokio::runtime::Runtime,
     hub: HubEndpoint,
-    _connection: dialing::Connection,
-    send: dialing::SendStream,
-    recv: dialing::RecvStream,
+    _connection: client_endpoint::Connection,
+    send: client_endpoint::SendStream,
+    recv: client_endpoint::RecvStream,
 }
 
 impl NextHub {

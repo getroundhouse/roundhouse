@@ -4,8 +4,9 @@
 
 use std::path::Path;
 
+use client_endpoint::ClientKey;
 use gpui_kit::App;
-use local_hub::{ClientKey, ClientKeys, KeyGiven};
+use local_hub::{ClientKeys, KeyGiven};
 
 use super::saved_hubs::client_key_credential;
 

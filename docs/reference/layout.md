@@ -75,7 +75,8 @@ crates/
   worker/          The worker
   agents/          An adapter for each agent's CLI
   providers/       The trait a provider implements, and the local provider
-  dialing/         The iroh endpoints a worker or a client dials its hub with, the list of clients the hub admits, and pairing's dial
+  client-endpoint/ The iroh endpoint a client dials a hub with and the client's key, which the phone links, with nothing of `private-files`
+  dialing/         The hub's iroh endpoints, the list of clients it admits, and the worker's endpoint, built on client-endpoint
   process/         Starting, signalling and recording processes
   private-files/   Files and sockets only their user can open
   client-core/     A client's connection, its copy of each hub's state, and what an app keeps on its device

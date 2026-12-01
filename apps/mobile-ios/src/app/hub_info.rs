@@ -32,11 +32,14 @@ impl MobileApp {
             .child(heading("Connection"))
             .child(div().typeset(Type::Body).child(chrome::connection(link.state())))
             .when_some(why, |d, why| d.child(detail(why)))
-            .child(heading("Looks for it at"))
-            .child(div().typeset_code(cx).child(hub.hosts.join("\n")))
+            .child(heading("Looks for it by its key"))
+            .child(
+                div()
+                    .typeset_code(cx)
+                    .child(client_dial::where_it_is(hub.hub_key.as_str(), hub.relay.as_deref()).join("\n")),
+            )
             .child(detail(
-                "The phone needs the hub's network, or a VPN to it such as Tailscale, and the hub's computer awake."
-                    .into(),
+                "The hub's computer needs to be awake and online, and the phone too. It needs no VPN.".into(),
             ))
             .child(div().flex_1())
             .child(forget);
