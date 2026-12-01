@@ -1,11 +1,12 @@
 //! Workspaces whose order changes as they're worked in, as the sidebar and Home list them: three to put in order, more
 //! than the sidebar has room for, working in one, and the order their rows are drawn in.
 
+use client_core::fake_hub::World;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, TestAppContext};
-use protocol::model::{Session, SessionId, SetupStatus, Workspace, WorkspaceId};
+use protocol::model::{Record, Rev, SessionId, SetupStatus, Workspace, WorkspaceId, WorkspaceStatus};
 
-use super::{Stack, Ui, wait_until};
+use super::{FakeHub, Stack, Ui, open_on_the_world, wait_until, with_a_chat};
 
 /// More workspaces than the sidebar has room for in the window, which shows 15, and few enough that a test makes
 /// them quickly.
@@ -44,6 +45,19 @@ pub(crate) fn three_workspaces<'a>(
     (ui, workspaces.try_into().unwrap(), chats.try_into().unwrap())
 }
 
+/// A window on a fake hub with three workspaces in one repository, made in the order they're returned, each with a
+/// chat, so the last made is at the top. The hub goes with the test, so it's returned to be kept.
+pub(crate) fn three_workspaces_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [WorkspaceId; 3]) {
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let made = ["first", "second", "third"].map(|name| with_a_chat(&mut world, &repo, name));
+    let (fake, mut ui) = open_on_the_world(cx, world);
+    ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == 3);
+    let times = last_active(&ui, &made);
+    assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "each made after the one before: {times:?}");
+    (fake, ui, made)
+}
+
 /// Waits until every workspace's setup has ended. A workspace's mark moves while its setup is running, and the hub
 /// starts it a moment after it says the workspace is ready, so until it has ended, a mark can still ask for a frame
 /// after every frame for as long as motion is allowed, and nothing could be seen to come to rest.
@@ -52,24 +66,24 @@ pub(crate) fn wait_out_setup(ui: &mut Ui) {
     ui.wait("every workspace's setup to end", |ui| ui.view().records().workspaces().iter().all(ended));
 }
 
-/// Sends `chat` its first prompt, as the person would, once the clock has passed every workspace's last activity, and
-/// waits until the app has heard its agent reply, so nothing in the window is still at work, and heard from its
-/// workspace's record that it was worked in then, which makes it the workspace last worked in.
-pub(crate) fn worked_in(ui: &mut Ui, stack: &Stack, chat: &SessionId) {
-    after_every_workspace(ui);
-    stack.client().session_prompt(chat, "say:done", None).unwrap();
-    let replied = |c: &Session| c.user_active_at_ms.is_some() && c.has_reply() && !c.status.in_turn();
-    let caught_up = |ui: &mut Ui| {
-        let view = ui.view();
-        let Some(c) = view.records().session(chat).filter(|c| replied(c)) else { return false };
-        view.records().workspace(&c.workspace_id).is_some_and(|w| w.user_active_at_ms == c.user_active_at_ms)
-    };
-    ui.wait("the reply", caught_up);
-    let worked = ui.view().records().session(chat).unwrap().workspace_id.clone();
-    let others: Vec<_> =
-        ui.view().records().workspaces().iter().map(|w| w.id.clone()).filter(|id| *id != worked).collect();
-    let (at, others) = (last_active(ui, &[worked])[0], last_active(ui, &others));
-    assert!(others.iter().all(|&other| other < at), "it's the one last worked in, at {at}, after {others:?}");
+/// Delivers a workspace record whose `user_active_at_ms` is past every workspace's last activity, as the hub sends
+/// when someone works in it, which makes it the workspace last worked in.
+pub(crate) fn worked_in(ui: &mut Ui, workspace: &WorkspaceId) {
+    let latest = ui.view().records().workspaces().iter().map(Workspace::last_active_at_ms).max().unwrap_or(0);
+    let at = latest + 1;
+    let current = ui.view().records().workspace(workspace).unwrap().clone();
+    let updated = Workspace { user_active_at_ms: Some(at), rev: Rev::new(current.rev.get() + 1), ..current };
+    ui.view().feed().unwrap().take_record(Record::Workspace(updated));
+    ui.wait("the workspace activity", |ui| {
+        ui.view().records().workspace(workspace).and_then(|w| w.user_active_at_ms) == Some(at)
+    });
+}
+
+/// Delivers a workspace record saying `workspace` was archived elsewhere.
+pub(crate) fn archive_elsewhere(ui: &mut Ui, workspace: &WorkspaceId) {
+    let current = ui.view().records().workspace(workspace).unwrap().clone();
+    let archived = Workspace { status: WorkspaceStatus::Archived, rev: Rev::new(current.rev.get() + 1), ..current };
+    ui.view().feed().unwrap().take_record(Record::Workspace(archived));
 }
 
 /// How far down the window the last frame drew `row`.

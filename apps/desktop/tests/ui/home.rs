@@ -8,7 +8,7 @@ use client_core::fake_hub::World;
 use gpui_kit::{SharedString, TestAppContext};
 use protocol::model::{LineCounts, Observation, Observed, Rev, WorkspaceId, WorkspaceStatus};
 
-use crate::support::{FakeHub, Held, Stack, Ui, home_row, open_on_the_world, with_a_chat};
+use crate::support::{FakeHub, Held, Stack, Ui, archive_elsewhere, home_row, open_on_the_world, with_a_chat};
 
 fn has(ui: &Ui, id: &WorkspaceId, status: WorkspaceStatus) -> bool {
     ui.view().records().workspaces().iter().any(|w| &w.id == id && w.status == status)
@@ -142,12 +142,11 @@ fn an_archived_row_says_its_being_restored_until_it_is(cx: &mut TestAppContext) 
 /// pane, and Home's search has the keys again once Settings goes.
 #[gpui_kit::test]
 fn going_back_from_settings_gives_homes_search_the_keys_after_the_selection_moved_under_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, first, second) = open_home(cx, &stack);
+    let (_fake, mut ui, first, second) = open_home_on_a_fake_hub(cx);
     ui.press("secondary-,");
     ui.wait("Settings", |ui| ui.has("settings-back"));
 
-    stack.client().workspace_archive(&second, false).unwrap();
+    archive_elsewhere(&mut ui, &second);
     ui.wait("the other one, under Home", |ui| ui.view().selected() == Some(&first) && ui.pane().is_some());
     ui.press("escape");
 

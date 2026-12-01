@@ -14,7 +14,7 @@ use protocol::model::{WorkspaceId, WorkspaceStatus};
 
 use crate::support::{
     FakeHub, Held, MORE_THAN_FIT, Stack, Ui, after_every_workspace, open_on_the_world, order, sidebar_row,
-    three_workspaces, top, with_a_chat, worked_in,
+    three_workspaces, three_workspaces_on_a_fake_hub, top, with_a_chat, worked_in,
 };
 
 /// A workspace the hub is making, other than those in `known`, once the app has heard of it and the last frame drew its
@@ -91,13 +91,12 @@ fn the_sidebar_starts_last_active_first_and_the_heading_chooses_another_and_the_
 /// As the hub hears a workspace was worked in, which sends it to the top.
 #[gpui_kit::test]
 fn a_row_slides_to_its_new_place_and_comes_to_rest_there(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, [first, second, third], [_, chat, _]) = three_workspaces(cx, &stack);
+    let (_fake, mut ui, [first, second, third]) = three_workspaces_on_a_fake_hub(cx);
     let (was, goes) = (top(&mut ui, sidebar_row(&second)), top(&mut ui, sidebar_row(&third)));
     assert!(goes < was, "the newest is at the top: {goes:?}, {was:?}");
     ui.allow_motion();
 
-    worked_in(&mut ui, &stack, &chat);
+    worked_in(&mut ui, &second);
 
     assert_eq!(top(&mut ui, sidebar_row(&second)), was, "it starts from where it was, since no time has passed");
     ui.play(look::motion::PANEL / 2);
@@ -157,12 +156,11 @@ fn a_row_going_out_of_sight_is_drawn_on_its_way_and_one_coming_into_sight_is_bui
 fn the_order_holds_still_while_the_pointer_is_on_the_list_or_a_rows_menu_is_open_and_changes_once_neither_is(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let (mut ui, [first, second, third], [first_chat, second_chat, third_chat]) = three_workspaces(cx, &stack);
+    let (_fake, mut ui, [first, second, third]) = three_workspaces_on_a_fake_hub(cx);
     let made = [first.clone(), second.clone(), third.clone()];
     ui.hover(sidebar_row(&first));
 
-    worked_in(&mut ui, &stack, &second_chat);
+    worked_in(&mut ui, &second);
 
     let shown = order(&mut ui, sidebar_row, &made);
     assert_eq!(
@@ -178,7 +176,7 @@ fn the_order_holds_still_while_the_pointer_is_on_the_list_or_a_rows_menu_is_open
 
     ui.right_click(sidebar_row(&third));
     ui.hover("send");
-    worked_in(&mut ui, &stack, &first_chat);
+    worked_in(&mut ui, &first);
 
     let shown = order(&mut ui, sidebar_row, &made);
     assert_eq!(shown, [second.clone(), third.clone(), first.clone()], "a row's menu open: or the menu would go");
@@ -188,7 +186,7 @@ fn the_order_holds_still_while_the_pointer_is_on_the_list_or_a_rows_menu_is_open
     assert_eq!(shown, [first.clone(), second.clone(), third.clone()], "a row's menu open: until it closes");
 
     ui.hover(sidebar_row(&third));
-    worked_in(&mut ui, &stack, &third_chat);
+    worked_in(&mut ui, &third);
     // With nothing typed into, so no cursor blinks and draws the window again meanwhile, and the order shows only if
     // the end of the hold draws it.
     ui.cx.update_window(ui.handle, |_, window, cx| window.blur(cx)).unwrap();
@@ -211,15 +209,14 @@ fn the_order_holds_still_while_the_pointer_is_on_the_list_or_a_rows_menu_is_open
 fn the_order_doesnt_hold_for_a_pointer_from_before_settings_hid_the_list_or_one_resting_while_keys_are_pressed(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let (mut ui, [first, second, third], [first_chat, second_chat, _]) = three_workspaces(cx, &stack);
+    let (_fake, mut ui, [first, second, third]) = three_workspaces_on_a_fake_hub(cx);
     let made = [first.clone(), second.clone(), third.clone()];
     ui.hover(sidebar_row(&first));
     // From the menu bar, since a key would end the hold by itself.
     ui.cx.update(|cx| cx.dispatch_action(&desktop::OpenSettings));
     ui.frame();
 
-    worked_in(&mut ui, &stack, &second_chat);
+    worked_in(&mut ui, &second);
     ui.press("escape");
 
     let shown = order(&mut ui, sidebar_row, &made);
@@ -232,7 +229,7 @@ fn the_order_doesnt_hold_for_a_pointer_from_before_settings_hid_the_list_or_one_
     ui.hover("send");
     ui.hover(sidebar_row(&first));
     ui.press("a");
-    worked_in(&mut ui, &stack, &first_chat);
+    worked_in(&mut ui, &first);
 
     assert_eq!(order(&mut ui, sidebar_row, &made), [first, second, third], "after a key: so it goes on changing");
 }

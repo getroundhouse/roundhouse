@@ -1,14 +1,14 @@
 //! Back and Forward, through the workspaces the window has shown. What they come to is `app::selection`'s rule, which
 //! its unit tests pin, so this shows that the keys reach it, from the sidebar and from Home, and that the menus grey out
-//! the way there's nowhere to go, past a workspace archived since too. Archiving is the hub's, so this opens on a real
-//! one.
+//! the way there's nowhere to go, past a workspace archived since too.
 
 #![cfg(test)]
 
+use client_core::fake_hub::{NOW_MS, World};
 use gpui_kit::{Action, TestAppContext};
 use protocol::model::{WorkspaceId, WorkspaceStatus};
 
-use crate::support::{Stack, Ui, sidebar_row};
+use crate::support::{Ui, archive_elsewhere, open_on_the_world, sidebar_row, with_a_chat};
 
 /// Whether the menus offer `action`, which is whether anything where focus is takes it.
 fn offered(ui: &mut Ui<'_>, action: &dyn Action) -> bool {
@@ -29,11 +29,17 @@ fn show_home(ui: &mut Ui<'_>) {
 
 #[gpui_kit::test]
 fn back_and_forward_go_through_the_workspaces_shown_in_the_order_they_were(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    let [first, second, third] = [(); 3].map(|()| ui.new_workspace());
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let [first, second, third] = ["first", "second", "third"].map(|name| with_a_chat(&mut world, &repo, name));
+    // Start on the first workspace, then visit the second and third so history is [first, second, third].
+    world.workspace_mut(&first).user_active_at_ms = Some(NOW_MS);
+    let (_fake, mut ui) = open_on_the_world(cx, world);
+    ui.wait("the first workspace", |ui| ui.view().selected() == Some(&first) && ui.pane().is_some());
+    ui.click(sidebar_row(&second));
+    ui.wait("the second", |ui| ui.view().selected() == Some(&second));
+    ui.click(sidebar_row(&third));
+    ui.wait("the third", |ui| ui.view().selected() == Some(&third));
     assert!(!offered(&mut ui, &desktop::GoForward), "nowhere to go forward to yet");
 
     press_to(&mut ui, "secondary-[", &second);
@@ -52,7 +58,7 @@ fn back_and_forward_go_through_the_workspaces_shown_in_the_order_they_were(cx: &
     assert!(!offered(&mut ui, &desktop::GoForward), "choosing one forgets what Back came back from");
     assert!(offered(&mut ui, &desktop::GoBack), "and Back comes back to the second");
 
-    stack.client().workspace_archive(&second, false).unwrap();
+    archive_elsewhere(&mut ui, &second);
     ui.wait("the second to be archived", |ui| {
         ui.view().records().workspaces().iter().any(|w| w.id == second && w.status == WorkspaceStatus::Archived)
     });

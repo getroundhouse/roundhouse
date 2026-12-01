@@ -4,12 +4,16 @@
 
 #![cfg(test)]
 
+use client_core::fake_hub::World;
 use desktop::review::Listing;
 use desktop::sidebar_tabs::SidebarTab;
 use gpui_kit::{AppContext as _, TestAppContext};
-use protocol::model::WorkspaceId;
+use protocol::model::{
+    ChangeStatus, ChangeSummary, ChangedFile, CommitId, LineCounts, Observation, Observed, Rev, WorkspaceId,
+    WorktreeFiles,
+};
 
-use crate::support::{Stack, Ui};
+use crate::support::{Stack, Ui, open_on_the_world, with_a_chat};
 
 fn tab(ui: &Ui<'_>) -> Option<SidebarTab> {
     ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.sidebar_tab())
@@ -29,24 +33,55 @@ fn changed(ui: &Ui<'_>) -> Option<usize> {
     ui.cx.read_entity(&review, |r, _| r.listing().map(Listing::changed))
 }
 
+fn changed_file(path: &str) -> ChangedFile {
+    ChangedFile {
+        path: path.into(),
+        from: None,
+        status: ChangeStatus::Added,
+        lines: Some(LineCounts { added: 1, removed: 0 }),
+        version: None,
+        name_not_utf8: false,
+    }
+}
+
 /// While the hub keeps the workspace's changes current, a tab clicked in a workspace that changes nothing gives way to
 /// Changes at the workspace's first change, made outside a turn, and one clicked after that stays through later
 /// changes.
 #[gpui_kit::test]
 fn a_tab_clicked_gives_way_to_the_first_change_and_one_clicked_after_it_stays(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, workspace) = in_a_new_workspace(cx, &stack);
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let workspace = with_a_chat(&mut world, &repo, "ledger");
+    world.worktree = WorktreeFiles { paths: vec!["a.txt".to_string()], folders: Vec::new(), truncated: false };
+    let summary = |files: Vec<ChangedFile>| Observed::Current {
+        value: ChangeSummary::listing_at_most(CommitId::from("base"), files, 100),
+    };
+    world.observations = vec![Observation::WorkspaceChanges {
+        workspace_id: workspace.clone(),
+        changes: summary(Vec::new()),
+        rev: Rev::new(1),
+    }];
+    let (_fake, mut ui) = open_on_the_world(cx, world);
+    ui.wait("All files to list them", |ui| ui.has("all-file-a.txt"));
     let review = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.diff.as_ref().map(|d| d.review.clone())).unwrap();
     ui.wait("the hub's summary", |ui| ui.cx.read_entity(&review, |r, _| r.listing().is_some()));
     ui.click("sidebar-tab-all-files");
     assert_eq!(tab(&ui), Some(SidebarTab::AllFiles));
 
-    std::fs::write(ui.worktree(&workspace).join("new.txt"), "new\n").unwrap();
+    ui.view().feed().unwrap().take_observation(Observation::WorkspaceChanges {
+        workspace_id: workspace.clone(),
+        changes: summary(vec![changed_file("new.txt")]),
+        rev: Rev::new(2),
+    });
 
     ui.wait("the first change", |ui| changed(ui) == Some(1));
     assert_eq!(tab(&ui), Some(SidebarTab::Changes), "the first change shows Changes");
     ui.click("sidebar-tab-all-files");
-    std::fs::write(ui.worktree(&workspace).join("newer.txt"), "newer\n").unwrap();
+    ui.view().feed().unwrap().take_observation(Observation::WorkspaceChanges {
+        workspace_id: workspace,
+        changes: summary(vec![changed_file("new.txt"), changed_file("newer.txt")]),
+        rev: Rev::new(3),
+    });
     ui.wait("the later change", |ui| changed(ui) == Some(2));
     assert_eq!(tab(&ui), Some(SidebarTab::AllFiles), "a later change leaves the tab clicked");
 }
