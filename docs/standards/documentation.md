@@ -4,7 +4,7 @@ Where each kind of information goes. There are two places: markdown in this repo
 
 **The test:** would it still be true if nobody changed the code or the design? Then it goes in a doc. If it can be finished, closed or go out of date on its own, it goes on GitHub.
 
-Two things belong in neither place. Why a piece of code is the way it is goes in a comment beside it, and what a change did and how it was checked goes in its PR, written as `docs/standards/pull-requests.md` says.
+Two things belong in neither place. Why a piece of code is the way it is goes in a comment beside it, as `docs/standards/comments.md` says, and what a change did and how it was checked goes in its PR, written as `docs/standards/pull-requests.md` says.
 
 ## Docs
 

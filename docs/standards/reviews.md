@@ -125,7 +125,7 @@ In how the change is written, it looks for:
 - Repetition within the diff.
 - Dead code, unused parameters, debugging left in, and stale comments.
 - Names that don't say what a thing is, or that use a word in a sense `docs/reference/terms.md` doesn't give it.
-- A doc that only repeats an item's name and type, which "Docs" in `docs/standards/rust.md` rules out, and a comment that only repeats the code beside it.
+- A doc that only repeats an item's name and type, which "Docs" in `docs/standards/rust.md` rules out, and a comment `docs/standards/comments.md` rules out, such as one that repeats the code or tells the story of the change.
 - Code that breaks a rule in `docs/standards/rust.md` or `docs/standards/gpui.md` that the lints don't enforce. It skips what `rustfmt` and Clippy catch.
 
 When it would have built the change differently, it says how, and what that would take.
