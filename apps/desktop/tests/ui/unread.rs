@@ -200,7 +200,7 @@ fn a_chat_marked_unread_stays_so_until_its_shown_again_even_across_a_hub_restart
     assert!(unread_at_the_hub(&stack, &chat), "showing it still doesn't read it");
 
     let pid = stack.client().hub_status().unwrap().pid;
-    client_core::stop_hub(&stack.hub.paths.socket).unwrap();
+    local_hub::stop_hub(&stack.hub.paths).unwrap();
     ui.wait_for_new_hub(&stack, pid);
     for _ in 0..50 {
         ui.frame();
@@ -227,7 +227,7 @@ fn a_chat_marked_unread_stays_so_when_the_hub_is_lost_and_found_again(cx: &mut T
     ui.wait("the hub to have it read", |_| read_at_the_hub(&stack, &chat));
     mark_unread_from_its_tab(&mut ui, &workspace, &chat);
 
-    client_core::stop_hub(&stack.hub.paths.socket).unwrap();
+    local_hub::stop_hub(&stack.hub.paths).unwrap();
     ui.wait("the app to find no hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
     local_hub::connect_or_start(&stack.hub.paths, &daemon, "test").unwrap();
     ui.click("try-hub-again");

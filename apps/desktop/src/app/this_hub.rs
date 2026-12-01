@@ -2,7 +2,6 @@
 //! bar asks: stop it, restart it, or start it again. Stopping it holds the app back from starting another, so it stays
 //! stopped until someone starts it, from the item or the window, as `stopped_hub` says.
 
-use client_core::HubAdmin;
 use gpui_kit::Context;
 use protocol::client::{HubStart, HubStatus, admin};
 
@@ -56,9 +55,9 @@ impl AppView {
     fn stop_this_hub_now(&mut self, pid: u32, cx: &mut Context<Self>) {
         let stopped = self.hub.stopped.clone();
         stopped.hold();
-        self.stop_then_connect(cx, move |socket| {
+        self.stop_then_connect(cx, move |paths| {
             // A hub that didn't stop is still running, and the app shows why rather than that it's stopped.
-            client_core::stop_hub_if_still(socket, pid).inspect_err(|_| stopped.release())
+            local_hub::stop_hub_if_still(paths, pid).inspect_err(|_| stopped.release())
         });
     }
 
@@ -69,7 +68,7 @@ impl AppView {
         self.read_the_hub(cx, |t, status, cx| {
             let Some(status) = status.filter(|status| status.start() == HubStart::OnDemand) else { return };
             if status.keeps_workers {
-                return t.stop_then_connect(cx, |socket| HubAdmin::connect(socket)?.restart().map(drop));
+                return t.stop_then_connect(cx, |paths| local_hub::admin(paths)?.restart().map(drop));
             }
             let pid = status.pid;
             let Some(stops) = stopping_note(&status) else { return t.restart_hub(pid, cx) };

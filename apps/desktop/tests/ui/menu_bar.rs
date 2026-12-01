@@ -5,7 +5,6 @@
 
 #![cfg(test)]
 
-use client_core::HubAdmin;
 use client_core::fake_hub::{BUILD, BUILD_NUMBER, HubBuild, World};
 use desktop::app::{AppView, HubSource, Linking, Quitting, StoppedHub};
 use desktop::menu_bar::{Choice, Entry};
@@ -60,7 +59,7 @@ fn in_the_menu_bar(ui: &mut Ui<'_>) -> bool {
 }
 
 fn hub_runs(hub: &HubSource) -> bool {
-    HubAdmin::connect(&hub.paths.socket).is_ok()
+    local_hub::admin(&hub.paths).is_ok()
 }
 
 /// Quitting from the menu and closing the window send the window to the menu bar and quit nothing, Open Roundhouse
@@ -207,7 +206,7 @@ fn a_stopped_hub_keeps_the_workspace_on_screen_and_offers_start_along_the_top(cx
 fn restarting_the_app_s_hub_from_the_item_connects_to_the_next(cx: &mut gpui_kit::TestAppContext) {
     let stack = Stack::new();
     let mut ui = kept_in_the_menu_bar(cx, &stack);
-    let pid = |stack: &Stack| HubAdmin::connect(&stack.hub.paths.socket).and_then(|hub| hub.status()).map(|s| s.pid);
+    let pid = |stack: &Stack| local_hub::admin(&stack.hub.paths).and_then(|hub| hub.status()).map(|s| s.pid);
     let before = pid(&stack).unwrap();
 
     use_the_item(&mut ui, Some(Choice::Restart));

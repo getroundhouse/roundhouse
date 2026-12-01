@@ -106,17 +106,22 @@ impl Drop for HubLock {
 /// briefly while the system closes its files; a second hub started while one is really running waits this long.
 const LOCK_LOOK_AGAIN_FOR: Duration = Duration::from_millis(500);
 
-/// One hub at a time per data directory. It holds what's returned for as long as it runs.
+/// One hub at a time per data directory. It holds what's returned for as long as it runs, and has its process ID in it,
+/// as [`take_lock_at`] says.
 async fn take_lock(paths: &Paths) -> Result<std::fs::File, HubError> {
     take_lock_at(&paths.lock, &paths.socket).await
 }
 
-/// Takes the exclusive hub lock at `lock_path`, retrying briefly for [`LOCK_LOOK_AGAIN_FOR`] if it's held.
+/// Takes the exclusive hub lock at `lock_path`, retrying briefly for [`LOCK_LOOK_AGAIN_FOR`] if it's held. Once it has it,
+/// the hub empties the file and writes its process ID in it, which a client reads to tell this hub from the next, since
+/// the lock alone says only that a hub runs, and the app starts the next as soon as it finds one gone. The file isn't
+/// truncated as it's opened, so a hub that's refused leaves the first's ID there.
 #[expect(
     clippy::disallowed_methods,
     reason = "the pace a held hub lock is looked at again, in case a client is probing it or a dying hub is releasing it"
 )]
 pub(super) async fn take_lock_at(lock_path: &Path, socket_path: &Path) -> Result<std::fs::File, HubError> {
+    use std::io::Write as _;
     let lock_file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -126,7 +131,13 @@ pub(super) async fn take_lock_at(lock_path: &Path, socket_path: &Path) -> Result
     let deadline = Instant::now() + LOCK_LOOK_AGAIN_FOR;
     loop {
         match lock_file.try_lock() {
-            Ok(()) => return Ok(lock_file),
+            Ok(()) => {
+                lock_file.set_len(0).map_err(|e| HubError::io("writing the hub lock", e))?;
+                (&lock_file)
+                    .write_all(std::process::id().to_string().as_bytes())
+                    .map_err(|e| HubError::io("writing the hub lock", e))?;
+                return Ok(lock_file);
+            }
             Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }

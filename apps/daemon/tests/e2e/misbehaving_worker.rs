@@ -23,7 +23,7 @@ fn hub_from_copy(stack: &mut Stack) -> PathBuf {
     let exe = stack.path(&format!("roundhoused-copy{}", std::env::consts::EXE_SUFFIX));
     process::testing::install_program(crate::support::daemon(), &exe).unwrap();
     stack.hub = Some(stack.command_at(&exe).spawn().unwrap().into());
-    wait_until("the hub", || Connection::connect(&stack.socket(), "test").is_ok());
+    wait_until("the hub", || local_hub::connect_local(&stack.paths(), "test").is_ok());
     exe
 }
 

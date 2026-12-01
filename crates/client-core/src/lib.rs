@@ -66,7 +66,7 @@ pub use drafts::{CameBack, DraftChange, DraftKey, Drafts, FilesFor, KeptDraft, N
 #[cfg(any(test, feature = "testing"))]
 pub use hub::LinkHeld;
 #[cfg(any(test, feature = "testing"))]
-pub use hub::OnSocket;
+pub use hub::OnHub;
 pub use hub::{Hub, Round, StopIfIdle};
 pub use new_chat::new_chat_settings;
 pub use sending::{NotTaken, Taking, Written};
@@ -77,7 +77,7 @@ pub use client::{
     Pointer, RecordsFeed, Reply, Restart, Result, Search, Searched, SelectBy, Stretch, Subscription, SubscriptionItem,
     ToolServerSaving, Transport, View, hub_is_missing, new_attachment_id, new_device_id, new_github_sign_in_id,
     new_message_id, new_request_id, new_terminal_id, new_tool_server_id, new_tool_sign_in_id, restart_hub, stop_hub,
-    stop_hub_if_idle, stop_hub_if_still,
+    stop_hub_by, stop_hub_if_idle, stop_hub_if_still, stop_hub_if_still_by,
 };
 
 #[cfg(any(test, feature = "testing"))]

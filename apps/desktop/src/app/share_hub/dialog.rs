@@ -2,7 +2,7 @@
 //! device connects.
 
 use protocol::client::devices::PairingStart;
-use std::path::PathBuf;
+use protocol::paths::Paths;
 use std::time::Duration;
 
 use client_core::{Hub, PairingWait};
@@ -49,12 +49,12 @@ pub(crate) fn open(window: &mut Window, cx: &mut App) {
     look::open_dialog(window, cx, move |_, cx| ShareHub::dialog(&sharing, cx));
 }
 
-fn local_hub(cx: &App) -> Option<(Hub, PathBuf)> {
+fn local_hub(cx: &App) -> Option<(Hub, Paths)> {
     let view = hubs::local_view(cx)?;
     let app = view.read(cx);
     // Pairing is local administration. Never send this request on a saved remote connection.
     let hub = app.hub().clone();
-    (app.is_connected() && app.hub.remote.is_none()).then(|| (hub, app.hub.paths.socket.clone()))
+    (app.is_connected() && app.hub.remote.is_none()).then(|| (hub, app.hub.paths.clone()))
 }
 
 impl ShareHub {
@@ -66,7 +66,7 @@ impl ShareHub {
 
     fn generate(&mut self, cx: &mut Context<Self>) {
         self.closed(cx);
-        let Some((hub, socket)) = local_hub(cx) else {
+        let Some((hub, paths)) = local_hub(cx) else {
             self.state = State::Failed("This hub is disconnected. Try again once it reconnects.".into());
             cx.notify();
             return;
@@ -75,12 +75,12 @@ impl ShareHub {
         let creating = hub.ask(PairingStart);
         self.work = Some(cx.spawn(async move |this, cx| {
             let result = creating.recv().await;
-            let _ = this.update(cx, |this, cx| this.started(result, socket, cx));
+            let _ = this.update(cx, |this, cx| this.started(result, paths, cx));
         }));
         cx.notify();
     }
 
-    fn started(&mut self, result: client_core::Result<Pairing>, socket: PathBuf, cx: &mut Context<Self>) {
+    fn started(&mut self, result: client_core::Result<Pairing>, paths: Paths, cx: &mut Context<Self>) {
         let pairing = match result {
             Ok(pairing) => pairing,
             Err(error) => {
@@ -91,7 +91,7 @@ impl ShareHub {
         };
         let wait_ms = pairing.expires_at_ms.saturating_sub(look::now_ms(cx)).max(0).unsigned_abs();
         let qr = QrMatrix::of(&pairing.link.to_string());
-        let wait = PairingWait::start(socket, pairing.code.clone());
+        let wait = PairingWait::start(move || local_hub::connect_local(&paths, "pairing-wait"), pairing.code.clone());
         let paired_rx = wait.recv().clone();
         self.waiting = Some(wait);
         self.state = State::Ready { pairing, qr, copied: false };

@@ -298,7 +298,7 @@ fn a_stop_while_a_restart_waits_for_a_setup_script_stops_the_agents() {
     let mut stack = Stack::start();
     let agent = an_agent_at_work_while_a_restart_waits(&stack);
 
-    client_core::stop_hub(&stack.socket()).unwrap();
+    local_hub::stop_hub(&stack.paths()).unwrap();
 
     stack.hub.take().unwrap().wait().unwrap();
     wait_until("the agent to stop with the hub", || !is_alive(agent));

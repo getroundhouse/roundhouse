@@ -12,6 +12,13 @@ use std::path::Path;
 pub trait Ends: Send + Sync {
     /// Closes the connection, which ends what's reading it. Called again if it's closed already.
     fn end(&self);
+
+    /// Whether the hub has gone by `deadline`, which a client that asked it to stop waits on once the connection has
+    /// closed, for a transport whose connection closes before the hub is done, as an endpoint's does. A socket's closes
+    /// as the hub's process ends.
+    fn hub_has_gone(&self, _deadline: std::time::Instant) -> bool {
+        true
+    }
 }
 
 /// The bytes between a client and its hub, which `Connection::over` carries a connection on.
@@ -60,6 +67,14 @@ impl Closer {
     /// Whether it's the socket of a hub on this machine.
     pub(super) fn is_local(&self) -> bool {
         matches!(self.0, Socket::Local(_) | Socket::Other(_))
+    }
+
+    /// Whether the hub has gone by `deadline`, once the connection has closed, as [`Ends::hub_has_gone`] says.
+    pub(super) fn hub_has_gone(&self, deadline: std::time::Instant) -> bool {
+        match &self.0 {
+            Socket::Other(ends) => ends.hub_has_gone(deadline),
+            Socket::Local(_) | Socket::Tcp(_) => true,
+        }
     }
 
     pub(super) fn close(&self) {

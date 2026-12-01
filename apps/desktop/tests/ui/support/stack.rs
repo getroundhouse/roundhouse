@@ -41,6 +41,7 @@ impl Stack {
 
     /// With every hub the app starts in `environment`, which [`hub_environment`] gives with what a test adds.
     pub(crate) fn in_environment(environment: &WholeEnvironment) -> Self {
+        super::client_key::keep_this_processs_client_key_apart();
         let dir = process::testing::tmp_dir("ahui-");
         let root = dir.path();
         process::testing::repository_with_a_commit(&root.join("repo"));

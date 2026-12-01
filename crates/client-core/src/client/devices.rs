@@ -1,6 +1,5 @@
 //! Requests that only a client on the hub's machine may make.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -42,13 +41,13 @@ pub struct PairingWait {
 }
 
 impl PairingWait {
-    pub fn start(socket: PathBuf, code: PairingCode) -> Self {
+    pub fn start(connect: impl FnOnce() -> Result<Connection> + Send + 'static, code: PairingCode) -> Self {
         let (tx, paired) = flume::bounded(1);
         let slot = Arc::new(Mutex::new(Slot::Connecting));
         let shared = slot.clone();
         let on_spawn_error = tx.clone();
         let spawned = std::thread::Builder::new().name("pairing-wait".to_string()).spawn(move || {
-            let connection = match Connection::connect(&socket, "pairing-wait") {
+            let connection = match connect() {
                 Ok(connection) => connection,
                 Err(err) => {
                     let _ = tx.send(Err(err));
@@ -104,7 +103,8 @@ mod tests {
         let socket = dir.path().join("hub.sock");
         let listener = UnixListener::bind(&socket).unwrap();
 
-        let wait = PairingWait::start(socket, PairingCode::from("code-123"));
+        let wait =
+            PairingWait::start(move || Connection::connect(&socket, "pairing-wait"), PairingCode::from("code-123"));
         let (stream, _) = listener.accept().unwrap();
         stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
         let mut writer = stream.try_clone().unwrap();

@@ -166,10 +166,9 @@ fn an_older_hub_that_is_busy_once_asked_to_stop_is_kept(cx: &mut TestAppContext)
     older.set_running(0);
 
     // It says an agent is running again once it has been asked to stop and refused.
-    let socket = stack.hub.paths.socket.clone();
+    let paths = stack.hub.paths.clone();
     ui.wait("the app to be back on the older hub after it refused", |ui| {
-        let refused =
-            client_core::HubAdmin::connect(&socket).is_ok_and(|hub| hub.status().unwrap().running_sessions == 1);
+        let refused = local_hub::admin(&paths).is_ok_and(|hub| hub.status().unwrap().running_sessions == 1);
         refused && matches!(ui.view().linking(), Linking::Ready)
     });
     assert!(older.0.try_wait().unwrap().is_none());
@@ -211,7 +210,7 @@ fn a_hub_started_by_hand_is_explained_and_left_alone(cx: &mut TestAppContext) {
     assert!(!ui.has("restart-hub"));
     assert!(other.0.try_wait().unwrap().is_none());
     // Whoever runs it stops it, and the app can then start one of its own.
-    client_core::stop_hub(&stack.hub.paths.socket).unwrap();
+    local_hub::stop_hub(&stack.hub.paths).unwrap();
     ui.click("try-hub-again");
     ui.wait("a new hub", |ui| matches!(ui.view().linking(), Linking::Ready));
 }
@@ -268,7 +267,7 @@ fn a_service_stopped_under_an_open_workspace_keeps_it_under_the_strip(cx: &mut T
     ui.new_workspace();
 
     install_a_service(&stack.hub.paths, &service);
-    client_core::stop_hub(&stack.hub.paths.socket).unwrap();
+    local_hub::stop_hub(&stack.hub.paths).unwrap();
 
     ui.wait("the app to see the service stopped", |ui| {
         matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Service(_)))
@@ -295,7 +294,7 @@ fn restarting_a_hub_that_has_already_gone_still_connects(cx: &mut TestAppContext
     let _other = stack.start_stand_in_hub(&[]);
     let mut ui = Ui::open_without_waiting(cx, &stack);
     ui.wait("the app to see the hub", |ui| matches!(ui.view().linking(), Linking::AcrossABreak(_)));
-    client_core::stop_hub(&stack.hub.paths.socket).unwrap();
+    local_hub::stop_hub(&stack.hub.paths).unwrap();
 
     ui.click("restart-hub");
 

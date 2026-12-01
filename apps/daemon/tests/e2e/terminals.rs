@@ -5,7 +5,7 @@
 
 use std::time::{Duration, Instant};
 
-use client_core::{Connection, OnSocket, OpenTerminal};
+use client_core::{Connection, OnHub, OpenTerminal};
 use process::ProcessRecord;
 use protocol::model::{TerminalId, WorkspaceId};
 use protocol::paths::AGENTS_DIR;
@@ -76,10 +76,13 @@ fn recorded_in_front(stack: &Stack) -> Option<u32> {
 
 /// Opens terminal `t` in `workspace`, and follows it from the hub on `stack`, as a view does, which it does for as long
 /// as the hub's returned with it is held.
-fn open_terminal(stack: &Stack, client: &Connection, workspace: &WorkspaceId) -> (OnSocket, OpenTerminal) {
+fn open_terminal(stack: &Stack, client: &Connection, workspace: &WorkspaceId) -> (OnHub, OpenTerminal) {
     let id = TerminalId::from("t");
     client.terminal_open(workspace, &id, SIZE).unwrap();
-    let hub = OnSocket::connect(&stack.socket());
+    let hub = OnHub::connect({
+        let paths = stack.paths();
+        move || local_hub::connect_local(&paths, "test")
+    });
     let open = hub.hub().open_terminal(&id);
     // One that can't be followed says why at once, rather than once the wait gives up. A follow drops an error that
     // says the connection went, which the client says instead.
@@ -140,7 +143,10 @@ fn a_terminal_outlasts_its_client_and_its_hub() {
 
     assert!(is_alive(pid), "the restart left the shell running");
     assert_eq!(terminals_open(&client), 1, "the next hub carries on with it");
-    let hub = OnSocket::connect(&stack.socket());
+    let hub = OnHub::connect({
+        let paths = stack.paths();
+        move || local_hub::connect_local(&paths, "test")
+    });
     let open = hub.hub().open_terminal(&"t".into());
     // What it shows, which is what it showed.
     shown_until(&open, "before-42");

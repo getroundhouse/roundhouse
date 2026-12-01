@@ -2,7 +2,7 @@
 
 use super::examples;
 use super::processes::Hub;
-use client_core::{Connection, OnSocket, SubscriptionItem};
+use client_core::{Connection, OnHub, SubscriptionItem};
 use examples::fake_agent;
 use hub::{Timers, Watchers};
 #[cfg(unix)]
@@ -157,13 +157,16 @@ impl Stack {
     }
 
     pub(crate) fn client(&self) -> Connection {
-        Connection::connect(&self.socket(), "test").unwrap()
+        local_hub::connect_dialed(&self.paths(), "test").unwrap()
     }
 
     /// This stack's hub as a view holds it, once it has caught up on the hub's records, connecting again by itself
     /// whenever the connection goes, for as long as it's held.
-    pub(crate) fn hub(&self) -> OnSocket {
-        let hub = OnSocket::connect(&self.socket());
+    pub(crate) fn hub(&self) -> OnHub {
+        let hub = OnHub::connect({
+            let paths = self.paths();
+            move || local_hub::connect_local(&paths, "test")
+        });
         wait_until("the hub to be caught up on", || hub.hub().caught_up());
         hub
     }

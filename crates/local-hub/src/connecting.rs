@@ -60,7 +60,7 @@ pub fn connect(
     starting: Starting,
 ) -> std::result::Result<Connection, ConnectError> {
     let introduction = introduction.into();
-    match Connection::connect(&paths.socket, introduction.clone()) {
+    match crate::connect_local(paths, introduction.clone()) {
         Ok(client) => return Ok(client),
         Err(e) if hub_is_missing(&e) => {}
         Err(e) => return Err(e.into()),
@@ -76,9 +76,9 @@ pub fn connect(
     }
     if let Err(couldnt) = start_hub(paths, daemon) {
         // Another client may have started one meanwhile, and removed the copy this one was about to start.
-        return Connection::connect(&paths.socket, introduction).map_err(|_| ClientError::from(couldnt).into());
+        return crate::connect_local(paths, introduction).map_err(|_| ClientError::from(couldnt).into());
     }
-    let client = once_listening(STARTING, || Connection::connect(&paths.socket, introduction.clone()))?;
+    let client = once_listening(STARTING, || crate::connect_local(paths, introduction.clone()))?;
     // A client starts a hub once the one before has gone, as for an update, which is when a copy goes out of use.
     if let Some(build) = &daemon.build {
         old_copies::remove_unused(paths, build);

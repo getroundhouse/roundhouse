@@ -296,7 +296,7 @@ fn what_s_opened_as_the_hub_goes_shows_once_it_s_back(cx: &mut TestAppContext) {
 
     ui.click_and_leave("all-folder-build");
     ui.click_and_leave("all-file-src/lib.rs");
-    client_core::stop_hub(&stack.hub.paths.socket).unwrap();
+    local_hub::stop_hub(&stack.hub.paths).unwrap();
     ui.wait("the app to find no hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
 
     assert_eq!(ui.view().error.as_deref(), None);
