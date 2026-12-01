@@ -1,5 +1,3 @@
-//! The tool servers of the agent's own thread, as Codex says each starts, and what it answers of each.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -13,12 +11,10 @@ use super::why::why;
 use crate::codex::{running::Shared, subagents::Scope};
 use crate::{AgentError, AgentOutput};
 
-/// What Codex last said of each server, in order of their names, so two reports of the same are equal. Held while what
-/// it says is reported too, so a report never follows a newer one.
+/// By name, so two reports of the same are equal. Held while it's reported, so a report never follows a newer one.
 #[derive(Default)]
 pub(in crate::codex) struct ToolServers {
     servers: BTreeMap<ServerName, Server>,
-    /// How many times one's startup has moved.
     moves: u64,
 }
 
@@ -27,13 +23,10 @@ struct Server {
     state: ServerState,
     error: Option<String>,
     tools: Option<u32>,
-    /// What the startup it's as of came to, which the same again says nothing new of.
     came_to: CameTo,
-    /// Which of [`ToolServers::moves`] it's as of.
     moved: u64,
 }
 
-/// What a startup of a server is at, as Codex says it, with why it failed as it's shown.
 #[derive(Clone, PartialEq, Eq)]
 enum CameTo {
     Starting,
@@ -58,19 +51,15 @@ impl CameTo {
     }
 }
 
-/// What a startup's moving says.
 #[derive(Debug, PartialEq, Eq)]
 enum Moved {
-    /// Nothing that wasn't said: it came to what it had, or it's being tried again, which is told once that's settled.
     NothingNew,
-    /// Something new, and no more to ask of it.
     Said,
-    /// Something new, as of this move, of which Codex can say more.
+    /// Codex can say more of it, as of this move.
     MoreToAsk(u64),
 }
 
 impl Server {
-    /// Whether the startup it's as of is over.
     fn settled(&self) -> bool {
         match self.came_to {
             CameTo::Ready | CameTo::Failed { .. } | CameTo::Cancelled => true,
@@ -80,10 +69,8 @@ impl Server {
 }
 
 impl ToolServers {
-    /// Takes what `params`, a startup's, say of the server `name`. A server that has settled is shown as it settled until
-    /// it settles otherwise, but for the one asked for, which is starting from then: having every failed one tried again,
-    /// as [`reload`] does, has Codex say that each is starting and has failed, and that each connected one is ready, which
-    /// is nothing new of any but one that now starts.
+    /// A settled server is shown as it settled until it settles otherwise, since [`reload`] has Codex start every
+    /// failed server again and say each connected one is ready. The one asked for is starting from then.
     fn moved(&mut self, name: &ServerName, params: &Value) -> Moved {
         let came_to = CameTo::of(params);
         let again = |had: &Server| had.settled() && came_to == CameTo::Starting;
@@ -107,8 +94,6 @@ impl ToolServers {
         if more { Moved::MoreToAsk(self.moves) } else { Moved::Said }
     }
 
-    /// Codex is being asked to connect to the server `name` again, so it's starting, where Codex has said it isn't
-    /// connected to it. Returns how it was.
     fn asked_for(&mut self, name: &ServerName) -> Option<Server> {
         let server = self.servers.get_mut(name)?;
         match server.state {
@@ -128,8 +113,6 @@ impl ToolServers {
         Some(std::mem::replace(server, starting))
     }
 
-    /// Codex refused to connect to the server `name` again, so it's as it `was`, unless Codex has said otherwise. Returns
-    /// whether it is.
     fn refused(&mut self, name: &ServerName, was: Server) -> bool {
         let Some(server) = self.servers.get_mut(name).filter(|server| server.came_to == CameTo::Starting) else {
             return false;
@@ -138,8 +121,6 @@ impl ToolServers {
         true
     }
 
-    /// Takes what Codex answered of the server `name`, `status`, unless its startup has moved since `moved`. Returns
-    /// whether that says more than it had said.
     fn answered(&mut self, name: &ServerName, moved: u64, status: &Value) -> bool {
         let Some(server) = self.servers.get_mut(name).filter(|server| server.moved == moved) else { return false };
         match status["runtimeStatus"].as_str() {
@@ -169,13 +150,10 @@ impl ToolServers {
     }
 }
 
-/// How Codex says one of a thread's servers is starting, ready, stopped or failed. Its line is never kept, since the
-/// `error` of one that failed can hold its URL with its query, and the body of what it replied.
+/// Its line is never kept, since a failed server's `error` can hold its URL with its query, and the body of its reply.
 pub(in crate::codex) const STARTUP_MOVED: &str = "mcpServer/startupStatus/updated";
 
-/// [`STARTUP_MOVED`]: one of the thread's servers starting, ready, stopped or failed, which is reported with the rest,
-/// and again once Codex has answered what it doesn't say here, unless it's nothing new. A subagent's thread starts the
-/// servers again for itself, which says nothing of the agent's.
+/// A subagent's thread starts the servers again for itself, which says nothing of the agent's.
 pub(in crate::codex) async fn moved(shared: &Arc<Shared>, params: &Value, scope: &Scope) {
     let Some(name) = params["name"].as_str().filter(|name| scope.parent.is_none() && *name != TOOLS_SERVER) else {
         return;
@@ -194,9 +172,8 @@ pub(in crate::codex) async fn moved(shared: &Arc<Shared>, params: &Value, scope:
     }
 }
 
-/// Has Codex connect to `server` again, by trying each of its servers that failed, which is all it can be asked: it leaves
-/// the connected ones, and their running calls, alone. It answers before they've started, and then says how each comes
-/// to.
+/// Codex can only be asked to retry every server that failed, as "While an agent runs" in `docs/reference/codex-cli.md`
+/// says.
 pub(in crate::codex) async fn reload(shared: &Shared, server: &ServerName) -> Result<(), AgentError> {
     let mut servers = shared.tool_servers.lock().await;
     // Before it's asked, since it can say what the server comes to before it answers.
@@ -215,16 +192,14 @@ pub(in crate::codex) async fn reload(shared: &Shared, server: &ServerName) -> Re
     reloaded.map(drop)
 }
 
-/// Reports the servers as a turn of the agent's own starts, whole, with none where it has none. The hub drops what a
-/// run says before its launch is answered, and forgets it where it lost the worker's connection meanwhile, and Codex
-/// says each server's startup only once.
+/// Reported again at each turn, since the hub drops what a run says before its launch is answered, and Codex says each
+/// server's startup only once.
 pub(in crate::codex) async fn turn_started(shared: &Shared) {
     let servers = shared.tool_servers.lock().await;
     shared.run.emit(servers.report()).await;
 }
 
-/// Asks how many tools the server `name` has, and whether it needs signing in to. Codex answers of one server of a
-/// thread from the connection the thread has. Asked of all of them, it connects to each again.
+/// Asked of the one server, since asked of every server, Codex connects to each again.
 async fn ask(shared: Arc<Shared>, thread: String, name: ServerName, moved: u64) {
     let params = json!({"threadId":thread,"serverName":name,"detail":"toolsAndAuthOnly"});
     let Ok(answer) = shared.rpc.ask("mcpServerStatus/list", params).await else {
@@ -245,14 +220,12 @@ async fn ask(shared: Arc<Shared>, thread: String, name: ServerName, moved: u64) 
 mod tests {
     use super::*;
 
-    /// What's kept of the server `docs`, which was just said to be `status`, for `reason` where that's said.
     fn after(status: &str, reason: Option<&str>) -> (ToolServers, Moved) {
         let mut servers = ToolServers::default();
         let moved = servers.moved(&"docs".into(), &json!({"status":status,"failureReason":reason,"error":"refused"}));
         (servers, moved)
     }
 
-    /// The move of which Codex can say more.
     fn asked(moved: &Moved) -> Option<u64> {
         if let Moved::MoreToAsk(moved) = moved { Some(*moved) } else { None }
     }
@@ -309,7 +282,6 @@ mod tests {
         assert_eq!(kept(&servers), (ServerState::Failed, Some("refused"), None));
     }
 
-    /// As a reload has Codex say of every server, the one that's now well among them.
     #[test]
     fn a_server_tried_again_is_as_it_was_until_it_comes_to_something_else() {
         let docs = ServerName::from("docs");

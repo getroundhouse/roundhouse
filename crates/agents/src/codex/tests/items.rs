@@ -1,5 +1,3 @@
-//! Codex's waits, web searches and compactions, as its adapter records them, and what it leaves out.
-
 use protocol::capability::calls::call::{Fetch, FindInPage, Sleep, WebSearch};
 use protocol::capability::calls::output::WebResult;
 use protocol::capability::calls::{Call, CallOutput};
@@ -9,10 +7,8 @@ use serde_json::{Value, json};
 use super::script::{bodies, item, others, play, turn};
 use crate::AgentOutput;
 
-/// What the adapter recorded, with the raw line it was recorded with.
 type Recorded<'a, T> = Vec<(&'a T, &'a str)>;
 
-/// Each call among `output`, and each result, with the raw line each was recorded with.
 fn calls(output: &[AgentOutput]) -> (Recorded<'_, Call>, Recorded<'_, CallOutput>) {
     let (mut calls, mut results) = (Vec::new(), Vec::new());
     for out in output {
@@ -51,8 +47,6 @@ async fn a_wait_is_a_call_to_wait_for_as_long_as_it_says() {
     assert_eq!(others(&output), Vec::<&str>::new());
 }
 
-/// A search's start says nothing of what it searches for, so its call is recorded as it completes, with the line that
-/// started it, and what came back with the line that completed it.
 #[tokio::test]
 async fn a_web_search_is_recorded_as_what_it_did_once_its_done() {
     let started = |id: &str| json!({"type":"webSearch","id":id,"query":"","action":null,"results":null});
@@ -105,8 +99,6 @@ async fn a_web_search_is_recorded_as_what_it_did_once_its_done() {
     assert_eq!(others(&output), Vec::<&str>::new());
 }
 
-/// A completed Codex `webSearch` item with `results: null` records empty `Words` (results unavailable) instead of
-/// zero-match `WebResults`, while `results: []` records zero-match `WebResults`.
 #[tokio::test]
 async fn codex_web_search_distinguishes_omitted_results_from_zero_matches() {
     let started = |id: &str| json!({"type":"webSearch","id":id,"query":"","action":null,"results":null});
@@ -163,8 +155,7 @@ async fn codex_compacting_its_context_is_a_compaction_it_started() {
     assert_eq!(others(&output), Vec::<&str>::new());
 }
 
-/// Codex waiting on a running command with nothing to write leaves nothing, and neither do the thread's settings as it
-/// starts, which the adapter sets with each turn. What's written to a command is kept for a later build.
+/// What's written to a running command is still kept.
 #[tokio::test]
 async fn a_wait_on_a_command_and_the_threads_settings_leave_nothing() {
     let interaction = |stdin: &str| {

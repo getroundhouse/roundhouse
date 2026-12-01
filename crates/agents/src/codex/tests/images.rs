@@ -1,5 +1,3 @@
-//! Codex's looks at an image and the images it makes, which it names only by their files, as its adapter records them.
-
 use protocol::attachment::{MediaType, NewAttachment};
 use protocol::capability::calls::call::{GenerateImage, ViewImage};
 use protocol::capability::calls::{Call, CallOutput};
@@ -11,7 +9,6 @@ use crate::AgentOutput;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
-/// Codex's items, `started` then `completed`, in a turn of their own, played to the adapter.
 async fn played(started: Value, completed: Value) -> Vec<AgentOutput> {
     let actions = vec![
         turn("thread", "root-turn", "inProgress"),
@@ -22,7 +19,6 @@ async fn played(started: Value, completed: Value) -> Vec<AgentOutput> {
     play(actions).await
 }
 
-/// What came back from a call, whether it failed, and the images the event that says it names for the hub to keep.
 #[derive(Debug)]
 struct Settled<'a> {
     output: &'a CallOutput,
@@ -30,7 +26,6 @@ struct Settled<'a> {
     kept: &'a [NewAttachment],
 }
 
-/// Each call the adapter recorded, and what came back from each.
 fn calls(output: &[AgentOutput]) -> (Vec<&Call>, Vec<Settled<'_>>) {
     let (mut calls, mut results) = (Vec::new(), Vec::new());
     for out in output {
@@ -51,7 +46,6 @@ fn calls(output: &[AgentOutput]) -> (Vec<&Call>, Vec<Settled<'_>>) {
     (calls, results)
 }
 
-/// The image a result is, and that it's the one its event has the hub keep, with the bytes the file held.
 fn image_of<'a>(settled: &Settled<'a>) -> Option<&'a str> {
     let CallOutput::Image { image, prompt } = settled.output else { panic!("not an image: {settled:?}") };
     let [kept] = settled.kept else { panic!("{} images kept", settled.kept.len()) };
@@ -61,8 +55,6 @@ fn image_of<'a>(settled: &Settled<'a>) -> Option<&'a str> {
     prompt.as_deref()
 }
 
-/// A look at an image is a typed look at its file, and what came back is the image, which the hub keeps, so the chat
-/// can draw it after the file is gone.
 #[tokio::test]
 async fn a_look_at_an_image_keeps_the_image() {
     let dir = tempfile::tempdir().unwrap();
@@ -80,8 +72,6 @@ async fn a_look_at_an_image_keeps_the_image() {
     assert_eq!(image.name, "shot.png", "named for its file");
 }
 
-/// An image Codex made starts with nothing said of what it was asked for, and comes back as the image, which the hub
-/// keeps, with the prompt it was made from.
 #[tokio::test]
 async fn an_image_codex_made_is_kept_with_what_it_was_asked_for() {
     let dir = tempfile::tempdir().unwrap();
@@ -100,8 +90,6 @@ async fn an_image_codex_made_is_kept_with_what_it_was_asked_for() {
     assert_eq!(image_of(made), Some("A railway signal at caution"));
 }
 
-/// An image that can't be kept says why, and keeps nothing, and one Codex couldn't make fails, saying why when Codex
-/// says it to more than the model.
 #[tokio::test]
 async fn an_image_not_kept_or_not_made_says_why() {
     let dir = tempfile::tempdir().unwrap();

@@ -90,8 +90,7 @@ fn first_launch_names_the_conversation_and_later_ones_resume_it() {
     assert!(!later.contains(&"--session-id".to_string()));
 }
 
-/// A chat that's planning too, since a launch straight into plan mode would leave it for a mode that asks before every
-/// tool, and a chat in a mode of the CLI's own, since a chat can't be given that.
+/// Even a chat that's planning, and one in a mode of the CLI's own, which a chat can't be given.
 #[test]
 fn every_launch_has_full_access() {
     let full_access = spec(None, crate::claude::claims::full_access());

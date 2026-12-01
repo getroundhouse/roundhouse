@@ -1,31 +1,24 @@
-//! What the agent has been doing lately, as its own events say, which the stand-in is told so it says only what the
-//! agent is doing.
-
 use std::collections::VecDeque;
 
 use protocol::event::{AgentRunState, ContentBlock, EventBody};
 
-/// How many of the agent's latest doings the stand-in is told, oldest first.
 const KEPT: usize = 16;
 
-/// What the agent has been doing, and whether it's on a turn.
 #[derive(Default)]
 pub(super) struct Lately {
     doings: VecDeque<String>,
-    /// Whether it's on a turn, from when it takes a prompt or starts one by itself until the turn ends, as the CLI says
-    /// it's at work, so what's said meanwhile finds it busy with something else, rather than thinking about it.
+    /// From when it takes a prompt or starts a turn by itself until the turn ends, so what's said meanwhile finds it
+    /// busy with something else, rather than thinking about it.
     pub(super) in_turn: bool,
-    /// How many of its tasks run in the background, as it last said.
     in_background: usize,
 }
 
 impl Lately {
-    /// Takes in one of the agent's events. A subagent's own are left out, since the stand-in speaks for the agent, and
-    /// a subagent's start and end say what the agent needs to of it.
+    /// A subagent's own events are left out, since the stand-in speaks for the agent.
     pub(super) fn heard(&mut self, body: &EventBody) {
         match body {
-            // The CLI says whenever it's at work, so a turn the agent starts by itself is one too, whatever started it. A
-            // turn that starts straight after another ends has a new `init` and no change of state between.
+            // The CLI says whenever it's at work, so a turn the agent starts by itself is one too, whatever started it.
+            // A turn that starts straight after another ends has a new `init` and no change of state between.
             EventBody::PromptTaken { .. }
             | EventBody::AgentInit { .. }
             | EventBody::AgentState { state: AgentRunState::Running | AgentRunState::RequiresAction } => {
@@ -86,12 +79,10 @@ impl Lately {
         }
     }
 
-    /// The person said `text`, typed or out loud.
     pub(super) fn said_to(&mut self, text: &str) {
         self.note(format!("the person said: {}", clip(text, 160)));
     }
 
-    /// What the stand-in is asked, of the person having just said `text`.
     pub(super) fn asking(&self, text: &str) -> String {
         let doing = if self.in_turn {
             "You're in the middle of something else."
@@ -119,7 +110,6 @@ impl Lately {
     }
 }
 
-/// A call, in a line: its kind, and what it's on, as the first of the fields that say so in its serde form.
 fn called(call: &protocol::capability::calls::Call) -> String {
     let form = serde_json::to_value(call).unwrap_or_default();
     let kind = form["kind"].as_str().unwrap_or("tool").replace('_', " ");
@@ -130,7 +120,6 @@ fn called(call: &protocol::capability::calls::Call) -> String {
     format!("called {kind}{on}")
 }
 
-/// `text` on one line, cut to `most` characters.
 fn clip(text: &str, most: usize) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if line.chars().count() <= most { line } else { format!("{}…", line.chars().take(most).collect::<String>()) }

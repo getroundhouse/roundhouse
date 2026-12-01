@@ -1,5 +1,3 @@
-//! A prompt sent while the agent works: it's recorded at once, and the agent takes it when it can.
-
 #![cfg(test)]
 
 use client_core::Connection;
@@ -13,9 +11,8 @@ fn position(events: &[SessionEvent], wanted: impl Fn(&EventBody) -> bool) -> Opt
     events.iter().find(|e| wanted(&e.body)).map(|e| e.seq)
 }
 
-/// A prompt sent while the agent runs a long tool, which it hasn't taken yet.
-/// A prompt sent mid-turn, once the agent has read it. Recording it isn't enough, since the hub delivers it after: an
-/// agent that went away first would have the prompt delivered to the one that replaces it, which takes it.
+/// Returns once the agent has read the prompt, which it hasn't taken yet. Recording it isn't enough, since the hub
+/// delivers it after, and an agent that went away first would have it delivered to the one that replaces it.
 fn waiting_prompt(stack: &Stack, client: &Connection, session_id: &SessionId) -> Seq {
     client.session_prompt(session_id, "hang", None).unwrap();
     wait_for_tool(client, session_id);
@@ -24,8 +21,7 @@ fn waiting_prompt(stack: &Stack, client: &Connection, session_id: &SessionId) ->
     steered
 }
 
-/// Waits until the agent has read the prompt `text`, which the fake agent notes as it says it queued it. The adapter
-/// records nothing of that, since the prompt's being taken says more.
+/// The fake agent notes the prompt as it says it queued it, which the adapter doesn't record.
 fn wait_for_read(stack: &Stack, text: &str) {
     let read = stack.agent_state().join("read-prompts");
     wait_until("the agent to read the prompt", || {
@@ -131,8 +127,7 @@ fn a_prompt_the_agent_hadnt_taken_when_it_went_with_its_hub_is_dropped() {
     wait_for_drop(&stack.client(), &session.id, steered);
 }
 
-/// The next hub knows the agent it carries on with hadn't taken it, so it's dropped if the agent's worker is lost first,
-/// which leaves the agent no way to say so, as it would have been with the hub there.
+/// The agent has no way to say so once its worker is lost, as it would have with the hub there.
 #[test]
 fn a_prompt_the_agent_hadnt_taken_when_its_hub_went_away_is_dropped_if_its_worker_is_lost_first() {
     let mut stack = Stack::start();
@@ -150,7 +145,6 @@ fn a_prompt_the_agent_hadnt_taken_when_its_hub_went_away_is_dropped_if_its_worke
     wait_for_drop(&client, &session.id, steered);
 }
 
-/// The agent the next hub carries on with takes it, once its tool has finished, as it would have with the hub there.
 #[test]
 fn a_prompt_the_agent_hadnt_taken_when_its_hub_went_away_is_taken_once_the_next_hub_carries_on() {
     let mut stack = Stack::start();

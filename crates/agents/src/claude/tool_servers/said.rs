@@ -1,7 +1,5 @@
-//! What the CLI says of its tool servers: `init`, which it sends as each turn starts, lists each with its status, and
-//! every tool the agent has, and what it answers of one it's asked to connect to again says how that one is until the
-//! next. The adapter never asks with `mcp_status`, since its answer has each server's
-//! `Authorization` header in it, and the hub keeps the CLI's lines.
+//! The adapter never asks with `mcp_status`, since its answer has each server's `Authorization` header in it, and the
+//! hub keeps the CLI's lines.
 
 use std::collections::HashMap;
 
@@ -13,8 +11,7 @@ use serde_json::Value;
 
 use super::super::normalize::value_of;
 
-/// What the CLI last said of its tool servers, whole, with what it has answered of one since, and which of them it's been
-/// asked to connect to again, by the request that asked.
+/// The servers being connected to again are by the id of the request that asked.
 #[derive(Default)]
 pub(in crate::claude) struct ToolServers {
     last: Vec<ToolServerState>,
@@ -22,35 +19,30 @@ pub(in crate::claude) struct ToolServers {
 }
 
 impl ToolServers {
-    /// Takes `servers`, as an `init` lists them, and returns them to report.
     pub(in crate::claude) fn listed(&mut self, servers: Vec<ToolServerState>) -> Report {
         self.last.clone_from(&servers);
         Report::ToolServers { servers }
     }
 
-    /// The CLI is being asked to connect to `server` again, in the request `request_id`. Returns the servers to report,
-    /// with that one starting, whether or not the CLI is connected to it, since it lets go of one it is.
+    /// Reports `server` starting even if the CLI is connected to it, since it lets go of one it is.
     pub(in crate::claude) fn reconnecting(&mut self, request_id: String, server: ServerName) -> Option<Report> {
         let report = self.came_to(server.clone(), ServerState::Starting);
         self.reconnecting.insert(request_id, server);
         report
     }
 
-    /// The request `request_id` wasn't written, so nothing answers it, and the CLI has gone.
     pub(in crate::claude) fn unasked(&mut self, request_id: &str) {
         self.reconnecting.remove(request_id);
     }
 
-    /// Takes the CLI's answer to the request `request_id`, if it's one to connect to a server again: that it
-    /// `connected`, or that it failed. Returns the servers to report, whole. How many tools the server gives isn't known
-    /// until the next `init` lists them, which can be none, as for a server that connects and lists nothing. Why it failed
-    /// isn't kept, since no `init` says it, and the CLI's words for it can hold what a server said.
+    /// How many tools the server gives isn't known until the next `init` lists them. Why it failed isn't kept, since no
+    /// `init` says it, and the CLI's words for it can hold what a server said.
     pub(in crate::claude) fn answered(&mut self, request_id: &str, connected: bool) -> Option<Report> {
         let name = self.reconnecting.remove(request_id)?;
         self.came_to(name, if connected { ServerState::Connected } else { ServerState::Failed })
     }
 
-    /// The servers with `name` as `state`, or `None` for one the CLI never listed, which it doesn't have.
+    /// `None` for a server the CLI never listed.
     fn came_to(&mut self, name: ServerName, state: ServerState) -> Option<Report> {
         let server = self.last.iter_mut().find(|server| server.name == name)?;
         if server.state != state {
@@ -60,8 +52,7 @@ impl ToolServers {
     }
 }
 
-/// What `body`, which the CLI said in `line`, says of the agent's tool servers, or `None` unless it's an `init` that
-/// lists them.
+/// `None` unless `body` is an `init` that lists them.
 pub(in crate::claude) fn said(body: &EventBody, line: &str) -> Option<Vec<ToolServerState>> {
     let EventBody::AgentInit { .. } = body else { return None };
     let init = value_of(line)?;
@@ -98,15 +89,13 @@ fn state(status: &Value) -> ServerState {
     }
 }
 
-/// How many tools the agent has from each server, by what starts their names.
 struct ToolCounts {
-    /// Each server's prefix, and how many tools have it and no longer one.
     by_prefix: Vec<(String, u32)>,
 }
 
 impl ToolCounts {
-    /// Of `tools`, `init`'s list of names, for the servers `names`. A tool is the server's whose prefix is the longest
-    /// its name starts with, since a server `docs__old` has tools whose names start with the server `docs`'s prefix too.
+    /// A tool is the server's whose prefix is the longest its name starts with, since a server `docs__old` has tools
+    /// whose names start with the server `docs`'s prefix too.
     fn of<'a>(tools: &Value, names: impl Iterator<Item = &'a str>) -> Self {
         let mut by_prefix: Vec<(String, u32)> = names.map(|name| (prefix(name), 0)).collect();
         for tool in tools.as_array().into_iter().flatten().filter_map(Value::as_str) {
@@ -118,7 +107,7 @@ impl ToolCounts {
         Self { by_prefix }
     }
 
-    /// How many tools the server `name` gives, or `None` if another server's tools have names that start the same way.
+    /// `None` if another server's tools have names that start the same way.
     fn of_server(&self, name: &str) -> Option<u32> {
         let prefix = prefix(name);
         let mut of_it = self.by_prefix.iter().filter(|(with, _)| *with == prefix);
@@ -129,8 +118,7 @@ impl ToolCounts {
     }
 }
 
-/// What the CLI starts the name of each of the server `name`'s tools with. The names of claude.ai's connectors have
-/// each run of `_` made one, and none at either end.
+/// The CLI makes each run of `_` in a claude.ai connector's name one, and drops those at either end.
 pub(super) fn prefix(name: &str) -> String {
     let mut spelled = spelled(name);
     if name.starts_with("claude.ai ") {
@@ -139,8 +127,7 @@ pub(super) fn prefix(name: &str) -> String {
     format!("mcp__{spelled}__")
 }
 
-/// `name`, a server's or a tool's, as the CLI has it in a tool's name: anything but a letter, digit, `-` or `_` of
-/// ASCII is a `_`, one for each of its UTF-16 units, since the CLI's regular expression reads those.
+/// One `_` for each UTF-16 unit, since the CLI's regular expression reads those.
 pub(super) fn spelled(name: &str) -> String {
     let mut spelled = String::new();
     for c in name.chars() {
@@ -160,7 +147,6 @@ mod tests {
     use super::*;
     use crate::claude::normalize::{Normalizer, Parsed};
 
-    /// What the adapter reports of the line `init`.
     fn reported(init: &Value) -> Option<Vec<ToolServerState>> {
         let line = init.to_string();
         let Parsed::Event(body) = Normalizer::default().line(&line).parsed else { panic!("not an event") };
@@ -221,8 +207,6 @@ mod tests {
         assert_eq!(counts(&["docs \u{1f5c2}"], &["mcp__docs_____x"]), [Some(1)], "an emoji is two UTF-16 units");
     }
 
-    /// What's reported of having the CLI connect to `server` again, as it's asked and as it answers, after an `init` that
-    /// listed one that's connected and one that isn't.
     fn asked_for(server: &str, connected: bool) -> [Option<Vec<ToolServerState>>; 2] {
         let mut servers = ToolServers::default();
         servers.listed(vec![is("docs", ServerState::Connected, Some(2)), is("linear", ServerState::Failed, None)]);
@@ -248,8 +232,7 @@ mod tests {
         assert_eq!(asked_for("nothing", false), [None, None], "a server it doesn't have");
     }
 
-    /// The CLI answers one whose tools it can't list as it does one that works, so how many is the next `init`'s to say,
-    /// or the one that came as it was connecting.
+    /// The CLI answers for a server whose tools it can't list as it does for one that works.
     #[test]
     fn how_many_tools_a_server_connected_to_again_has_is_what_an_init_says() {
         let mut servers = ToolServers::default();
@@ -267,7 +250,6 @@ mod tests {
         assert_eq!(servers.last, [is("docs", ServerState::Connected, Some(3))]);
     }
 
-    /// So a chat with none says so, and one whose CLI doesn't say is not known.
     #[test]
     fn an_init_that_lists_none_says_there_are_none_and_one_with_no_list_says_nothing() {
         assert_eq!(reported(&init(&json!([]), &[])), Some(Vec::new()));

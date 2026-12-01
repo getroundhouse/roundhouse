@@ -1,5 +1,3 @@
-//! Workspaces.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
@@ -30,7 +28,6 @@ fn archiving_protects_uncommitted_work_keeps_the_branch_and_restoring_brings_it_
     let err = client.workspace_archive(&workspace.id, false).unwrap_err();
     assert!(matches!(err, ClientError::Api(e) if e.code == ErrorCode::NeedsForce));
     assert!(worktree.join("work.txt").exists());
-    // Its record said it was being archived, and is put back.
     assert_eq!(client.workspace_list(false).unwrap()[0].status, WorkspaceStatus::Ready);
     client.session_prompt(&session.id, "say:the agent was left running by the refused archive", None).unwrap();
     let events = wait_for_turn_end(&client, &session.id, 2);
@@ -51,11 +48,9 @@ fn archiving_protects_uncommitted_work_keeps_the_branch_and_restoring_brings_it_
     assert_eq!(client.workspace_list(true).unwrap().len(), 1);
     assert!(!git(&stack.repo(), &["branch", "--list", workspace.branch.as_str()]).is_empty());
 
-    // Archiving it again can't work, and force wouldn't change that.
     let err = client.workspace_archive(&workspace.id, false).unwrap_err();
     assert!(matches!(err, ClientError::Api(e) if e.code == ErrorCode::Conflict));
 
-    // An archived workspace takes no prompts, and its history stays readable.
     let err = client.session_prompt(&session.id, "say:no", None).unwrap_err();
     assert!(matches!(err, ClientError::Api(e) if e.code == ErrorCode::Conflict));
     let before = read_all(&client, &session.id);
@@ -137,8 +132,6 @@ fn status_and_diff_come_from_the_worker() {
     }
 }
 
-/// The worker lists and reads them, as they are and as the diff's base has them, whole or a page at a time, or a video
-/// a part at a time, and its own tests cover what it leaves out and refuses.
 #[test]
 fn a_client_browses_the_worktree_s_files_through_the_hub() {
     let stack = Stack::start();
@@ -192,8 +185,8 @@ fn comments_are_kept_by_the_hub_and_survive_a_restart() {
     assert_eq!(client.comment_list(&workspace.id).unwrap(), vec![]);
 }
 
-/// So a client that loses the reply can send it again without making a second one. An example of each request that
-/// carries one: the hub's own tests, in its `hub/workspaces`, have that it holds however things have changed since.
+/// So a client that loses the reply can send it again without making a second one. The hub's own tests, in its
+/// `hub/workspaces`, have that it holds however things have changed since.
 #[test]
 fn creating_again_with_the_same_request_id_returns_what_the_first_made() {
     let stack = Stack::start();
@@ -235,12 +228,8 @@ fn a_workspace_with_no_pull_request_reports_none_rather_than_failing() {
     assert_eq!(client.workspace_pull_request(&workspace.id).unwrap(), None);
 }
 
-/// A name git has a branch by, or a folder of branches, is refused before anything is made, so the workspace takes
-/// another name in place, and a client following the feed sees one workspace on its way throughout, rather than one
-/// going and another coming. That's the same station with a number, which the worker's list of every name git has,
-/// whatever their case, shows is free, though here git has every station. Its instance and its worker stay as they are
-/// through the rename, since an instance is known by its ID alone, and the instance is recorded as made, like any
-/// other.
+/// Refused before anything is made, so a client following the feed sees one workspace on its way throughout. Here git
+/// has every station, so it takes the station with a number, and its instance and worker stay through the rename.
 #[test]
 fn a_workspace_whose_name_git_has_takes_its_station_with_a_number_keeping_its_id() {
     let mut stack = Stack::start();
@@ -286,14 +275,12 @@ fn an_archive_refused_for_work_it_would_lose_changes_nothing() {
     wait_for_turn_end(&client, &session.id, 1);
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
 
-    // Commits on no branch.
     git(&worktree, &["checkout", "-q", "--detach"]);
     git(&worktree, &["commit", "-q", "--allow-empty", "-m", "on no branch"]);
     let err = client.workspace_archive(&workspace.id, false).unwrap_err();
     assert!(matches!(err, ClientError::Api(e) if e.code == ErrorCode::NeedsForce));
     assert!(!marker.exists(), "the archive script mustn't run");
 
-    // Uncommitted changes.
     std::fs::write(worktree.join("work.txt"), "work\n").unwrap();
     let err = client.workspace_archive(&workspace.id, false).unwrap_err();
     assert!(matches!(err, ClientError::Api(e) if e.code == ErrorCode::NeedsForce));

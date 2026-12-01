@@ -65,7 +65,7 @@ fn read(dir: &Path, script: &Value, mode: &str, attempt: u32) {
     }
 }
 
-/// Records the environment at the worker boundary; account probes do not use stream controls.
+/// Returns true for an `auth` call, which uses no stream controls.
 fn record_login(dir: &Path) -> bool {
     let args: Vec<_> = std::env::args().collect();
     let what = if args.iter().any(|arg| arg == "auth") {

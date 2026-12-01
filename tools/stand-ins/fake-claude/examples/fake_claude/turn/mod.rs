@@ -1,5 +1,3 @@
-//! One turn: running a prompt's script, one command at a time.
-
 mod prose;
 
 use prose::prose;

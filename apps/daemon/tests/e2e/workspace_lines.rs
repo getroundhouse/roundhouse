@@ -1,6 +1,4 @@
-//! Each workspace's lines added and removed, which the hub reads from the workspace's worker as a turn ends there, and
-//! sends every client that follows the hub, and the files it changes, read at the same time, which it sends every
-//! client that follows the workspace. The hub's own tests cover when it reads them, and what it keeps of a refusal.
+//! The hub's own tests cover when it reads a workspace's lines, and what it keeps of a refusal.
 
 #![cfg(test)]
 
@@ -13,13 +11,11 @@ use protocol::model::{ChangeStatus, ChangeSummary, LineCounts, Observation, Obse
 
 use crate::support::{Stack, changes_in, following, wait_for_turn_end, wait_until};
 
-/// A turn that changes a tracked file and adds an untracked one, in a workspace no client has open, has a client that
-/// follows only the hub hold the lines they add and remove, as of when the hub read them.
+/// In a workspace no client has open.
 #[test]
 fn a_turn_that_changes_files_has_a_client_that_follows_the_hub_hold_its_workspace_s_lines() {
     let stack = Stack::start();
     let client = stack.client();
-    // On a connection of its own, so only the feed, and not the replies it would take in, can bring them.
     let feed = RecordsFeed::start(&stack.client());
     let (workspace, session) = stack.workspace(&client);
     let before = now_ms();
@@ -36,9 +32,8 @@ fn a_turn_that_changes_files_has_a_client_that_follows_the_hub_hold_its_workspac
     assert!((before..=now_ms()).contains(&as_of_ms), "read at {as_of_ms}, after {before}");
 }
 
-/// A turn that changes a tracked file and adds an untracked one has a client that follows the workspace hold the files
-/// it changes without asking, current, since its worker watches the worktree once the turn has started it, and a client
-/// that follows only the hub is sent the lines and none of the files.
+/// Current without asking, since the worker watches the worktree once the turn has started it. A client that follows
+/// only the hub is sent the lines and none of the files.
 #[test]
 fn a_turn_that_changes_files_has_a_client_that_follows_the_workspace_hold_its_files() {
     let stack = Stack::start();
@@ -71,7 +66,6 @@ fn a_turn_that_changes_files_has_a_client_that_follows_the_workspace_hold_its_fi
     assert!(!hub_only.sent.iter().any(|frame| changes_in(frame).is_some()), "{:#?}", hub_only.sent);
 }
 
-/// The lines `frame` tells of, if it tells of them, current or as of a read.
 fn lines_in(frame: &HubFrame) -> Option<LineCounts> {
     let HubFrame::Notice { notice: HubNotice::Observation(Observation::WorkspaceLines { lines, .. }), .. } = frame
     else {
@@ -86,7 +80,6 @@ fn renamed(frame: &HubFrame) -> bool {
     workspace.title.as_ref().map(protocol::model::Title::as_str) == Some("Renamed")
 }
 
-/// The time by this machine's clock, which is the hub's, in milliseconds since the Unix epoch.
 fn now_ms() -> i64 {
     let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap();
     i64::try_from(since.as_millis()).unwrap()

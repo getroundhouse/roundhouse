@@ -1,9 +1,5 @@
-//! Tracks Claude's task list from confirmed `TaskCreate`, `TaskUpdate`, `TaskList` results and
-//! `system/task_list_statuses`.
-//!
-//! Claude's CLI updates one task at a time and assigns each task's ID only in the tool's result, so
-//! pending calls are held until their result confirms what changed. Subagents' own calls are left
-//! out so they don't overwrite the parent chat's checklist.
+//! The CLI assigns each task's ID only in the tool's result, so a call is held until its result confirms what
+//! changed. Subagents' own calls are left out, so they don't overwrite the agent's checklist.
 
 use std::collections::HashMap;
 
@@ -13,7 +9,6 @@ use serde_json::Value;
 
 use super::super::{id_of, str_of, string_of};
 
-/// What a pending top-level task tool call asked for, held until its `tool_result` confirms it.
 #[derive(Debug)]
 enum Pending {
     Create {
@@ -31,7 +26,6 @@ enum Pending {
     List,
 }
 
-/// The main agent's task list as the CLI's lines have updated it so far.
 #[derive(Debug, Default)]
 pub(in super::super) struct Todos {
     items: Vec<Todo>,
@@ -39,7 +33,7 @@ pub(in super::super) struct Todos {
 }
 
 impl Todos {
-    /// Notes one stdout line and returns the updated checklist whenever the list changed.
+    /// `None` unless the list changed.
     pub(in super::super) fn note(&mut self, value: &Value, by: Option<&SubagentId>) -> Option<TodoList> {
         match str_of(value, "type") {
             Some("command_lifecycle") if str_of(value, "state") == Some("started") => {
@@ -62,7 +56,6 @@ impl Todos {
         }
     }
 
-    /// Drops unanswered calls when a turn ends, keeping the confirmed checklist intact.
     pub(in super::super) fn turn_ended(&mut self) {
         self.pending.clear();
     }
@@ -263,7 +256,6 @@ impl Todos {
     }
 }
 
-/// Parses a task status string from Claude's task tools or `system/task_list_statuses`.
 pub(in crate::claude) fn parse_status(raw: &str) -> TodoStatus {
     match raw {
         "pending" => TodoStatus::Pending,

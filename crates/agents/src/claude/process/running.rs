@@ -36,41 +36,27 @@ pub(super) struct Shared {
     /// Also held while a prompt is noted and written, and while a relaunch swaps this and replays.
     /// Either a prompt is on the list before the swap or it's written after, never both.
     pub(super) stdin: tokio::sync::Mutex<Option<ChildStdin>>,
-    /// The CLI's group, whether it's gone and whether its stop was asked for, which a relaunch carries on with the new
-    /// CLI's pid. Only the run's `Exited` goes out through it, and that a tool server is being connected to again, which
-    /// the CLI has listed by then. The rest goes out on the output the readers and the supervisor hold, once `confirmed`
-    /// lets it.
+    /// A relaunch carries it on with the new CLI's pid. Only the run's `Exited`, and a tool server's reconnecting, go
+    /// out through it. The rest goes out on the readers' and the supervisor's output, once `confirmed` lets it.
     pub(super) run: Run,
-    /// True once the CLI has opened the conversation, which its `init` says, and so does its taking or dropping a
-    /// prompt, since a launch with the wrong conversation flag exits without reading one. Before that, output is held
-    /// back and prompts are kept, because the launch may still need retrying.
+    /// Set by the CLI's `init`, or its taking or dropping a prompt, since a launch with the wrong conversation flag
+    /// exits without reading one. Until then output is held back and prompts are kept, since the launch may be retried.
     pub(super) confirmed: AtomicBool,
     pub(super) held_output: Mutex<Vec<AgentOutput>>,
-    /// Each as the line that was written, ready to write again.
     pub(super) unconfirmed_prompts: Mutex<Vec<Value>>,
-    /// Prompts the CLI hasn't taken yet, by the `uuid` each was sent with, and where each is recorded.
+    /// By the `uuid` each prompt was sent with.
     pub(super) untaken: Mutex<HashMap<String, Seq>>,
-    /// Which of them is a `/compact`, and which one the CLI took, so its compaction can name it.
     pub(super) compacts: Mutex<AskedToCompact>,
-    /// Requests waiting on the person, with the tool's input, which allowing one sends back to the CLI, and what each
-    /// asks, which answering one goes by.
     pub(super) waiting: Mutex<HashMap<ApprovalId, Waiting>>,
-    /// Control requests of ours waiting on the CLI's answer. Emptied when the process exits, which
-    /// tells whoever's waiting.
+    /// Emptied when the process exits, which tells whoever's waiting.
     pub(super) pending_controls: Mutex<HashMap<String, oneshot::Sender<Result<Value, String>>>>,
-    /// What the CLI last said of its tool servers, and which of them it's connecting to again.
     pub(super) tool_servers: Mutex<ToolServers>,
-    /// Where asking how full the context is has got to.
     pub(super) context: Mutex<ContextWatch>,
-    /// Where asking what's left of the account's limits has got to.
     pub(super) usage: Mutex<UsageWatch>,
-    /// Set from asking a launch into plan mode until the CLI next reports its mode, starts a turn or refuses. `plan` says
-    /// what each of those means.
+    /// Set from asking a launch into plan mode until the CLI next reports its mode, starts a turn or refuses, as `plan`
+    /// says.
     pub(super) entering_plan: AtomicBool,
-    /// Told each launch and exit of the CLI, and each line the adapter writes to it and reads from it, in order, for a
-    /// conformance trial.
     pub(super) tap: Option<Tap>,
-    /// What's said for the agent while it can't answer what was said out loud.
     pub(super) covering: super::covering::Covering,
 }
 
@@ -87,7 +73,6 @@ pub async fn spawn(
     spawn_at(bin, spec, output, options).await
 }
 
-/// Runs a specific binary, without looking for one.
 pub async fn spawn_at(
     bin: PathBuf,
     spec: AgentSpec,
@@ -97,7 +82,7 @@ pub async fn spawn_at(
     begin(bin, spec, output, options, None).await
 }
 
-/// Writes `value` as a line to `stdin`, telling `tap` first, since the CLI can answer before the write returns.
+/// Tells `tap` before writing, since the CLI can answer before the write returns.
 pub(super) async fn write_to(
     tap: Option<&Tap>,
     stdin: &mut Option<ChildStdin>,
@@ -114,7 +99,7 @@ pub(super) async fn write_to(
     Ok(())
 }
 
-/// A control request, registered for its answer before it's written, so an answer can't arrive first and be missed.
+/// Registered for its answer before it's written, so an answer can't arrive first and be missed.
 pub(super) struct Asked {
     pub(super) request_id: String,
     pub(super) line: Value,
@@ -129,7 +114,6 @@ pub(super) fn ask(shared: &Shared, request: &Value) -> Asked {
     Asked { request_id, line, answer }
 }
 
-/// Waits for the CLI's answer to `asked`, once it has been written: what it sent back, or `null` if nothing.
 async fn answered(shared: &Shared, asked: Asked) -> Result<Value, AgentError> {
     match tokio::time::timeout(CONTROL_REPLY_TIMEOUT, asked.answer).await {
         Ok(Ok(Ok(answer))) => Ok(answer),
@@ -145,13 +129,11 @@ async fn answered(shared: &Shared, asked: Asked) -> Result<Value, AgentError> {
 /// How the CLI refuses a request it doesn't know, as `docs/reference/claude-cli.md` records and a contract test checks.
 const UNKNOWN_REQUEST: &str = "Unsupported control request subtype";
 
-/// What the CLI's refusal of a control request was, in its own words: a request it doesn't know, or one it said no
-/// to.
 pub(super) fn refused(why: String) -> AgentError {
     if why.contains(UNKNOWN_REQUEST) { AgentError::UnknownRequest(why) } else { AgentError::Refused(why) }
 }
 
-/// Sends a control request and waits for the CLI's answer, which is what it sent back, or `null` if nothing.
+/// Returns what the CLI sent back, or `null` if nothing.
 pub(super) async fn control(shared: &Shared, request: Value) -> Result<Value, AgentError> {
     let asked = ask(shared, &request);
     if let Err(e) = write_line(shared, &asked.line).await {
@@ -161,8 +143,7 @@ pub(super) async fn control(shared: &Shared, request: Value) -> Result<Value, Ag
     answered(shared, asked).await
 }
 
-/// Changes the effort, and reads it back. The CLI answers success to a level it doesn't know, and changes nothing, so
-/// only the level it reports applying says the change took.
+/// Reads the effort back, since the CLI answers success to a level it doesn't know and changes nothing.
 async fn set_effort(shared: &Shared, effort: Effort) -> Result<(), AgentError> {
     let asked = super::super::effort::level(&effort).ok_or(AgentError::UnknownEffort)?;
     let settings = json!({"effortLevel": asked});
@@ -178,8 +159,6 @@ pub(super) async fn write_line(shared: &Shared, value: &Value) -> Result<(), Age
     write_to(shared.tap.as_ref(), &mut *shared.stdin.lock().await, value).await
 }
 
-/// Writes `message` as what's recorded at `prompt`, so the CLI says when it takes it and when it drops it, and notes
-/// it's a compaction someone asked for when it's `asked`.
 async fn send(
     process: &ClaudeProcess,
     prompt: Seq,
@@ -210,9 +189,8 @@ async fn send(
             Ok(())
         }
         Err(e) => {
-            // Its stdin is broken, so it can't be told anything more. If it's somehow still
-            // running, it mustn't be working alongside the replacement that's coming. The prompt
-            // goes to that replacement, so this one mustn't say it dropped it.
+            // If it's somehow still running, it mustn't work alongside the replacement that's coming. The prompt goes
+            // to that replacement, so this one mustn't say it dropped it.
             process.shared.untaken.lock().remove(&uuid);
             process.shared.compacts.lock().dropped(&uuid);
             process.shared.run.mark_gone();
@@ -224,8 +202,7 @@ async fn send(
 }
 
 impl ClaudeProcess {
-    /// Tells the CLI what the person decided of the request `approval_id`, in its own form. One the CLI has no form
-    /// for is refused, and the request stays open.
+    /// A decision the CLI has no form for is refused, and the request stays open.
     pub(in super::super) async fn decide(
         &self,
         approval_id: &ApprovalId,
@@ -247,11 +224,7 @@ impl ClaudeProcess {
         .await
     }
 
-    /// Changes the model, approval mode or effort of the running CLI to what `settings` name, and resolves once it
-    /// has agreed. A setting they leave out is left alone. An error with [`AgentProcess::is_gone`] false is a refusal,
-    /// of the first setting refused, and the ones before it may already have been taken.
-    /// Sends the prompt recorded at `seq`, as a user message carrying its files. An error means this process didn't take
-    /// it.
+    /// An error means this process didn't take the prompt.
     pub(in super::super) async fn send_prompt(
         &self,
         seq: Seq,
@@ -263,7 +236,6 @@ impl ClaudeProcess {
             let prompt = prompt.clone();
             match tokio::task::spawn_blocking(move || user_message(&prompt)).await {
                 Ok(message) => message,
-                // As if it had run here.
                 Err(e) => std::panic::resume_unwind(e.into_panic()),
             }
         };
@@ -272,13 +244,10 @@ impl ClaudeProcess {
         Ok(())
     }
 
-    /// The person talks with the agent as `mode` says from now on.
     pub(in super::super) async fn interaction(&self, mode: protocol::model::InteractionMode) {
         super::covering::Covering::mode(&self.shared, mode).await;
     }
 
-    /// Asks it to compact, by typing `/compact`, with what to keep after it. `asked` is where that's recorded, which the
-    /// process names when it reports taking or dropping it, and on the compaction.
     pub(in super::super) async fn ask_to_compact(&self, asked: Seq, keeping: Option<&str>) -> Result<(), AgentError> {
         let text = keeping.map_or_else(|| "/compact".to_string(), |keeping| format!("/compact {keeping}"));
         let asked_for = ToCompact { keeping: keeping.map(str::to_string) };
@@ -292,13 +261,14 @@ impl ClaudeProcess {
             &json!({
                 "type": "control_request",
                 "request_id": uuid::Uuid::new_v4().to_string(),
-                // Stop means stop: messages queued for later turns go too.
                 "request": {"subtype": "interrupt", "cancel_queued": true},
             }),
         )
         .await
     }
 
+    /// An error with [`AgentProcess::is_gone`] false is a refusal of the first setting refused, and the ones before it
+    /// may already have been taken.
     pub(crate) async fn change(&self, settings: &Settings) -> Result<(), AgentError> {
         if let Some(model) = &settings.model {
             control(&self.shared, json!({"subtype": "set_model", "model": model.as_str()})).await?;
@@ -332,15 +302,13 @@ impl AgentProcess for ClaudeProcess {
         self.shared.run.is_gone()
     }
 
-    /// Sends SIGTERM rather than closing stdin, because on EOF the CLI finishes the whole turn first. It stops its tools
-    /// itself on SIGTERM. They run in their own groups, out of reach of a signal to its own.
+    /// Sends SIGTERM rather than closing stdin, because on EOF the CLI finishes the whole turn first. On SIGTERM it
+    /// stops its tools itself, which run in groups of their own.
     async fn stop(&self) {
         self.shared.run.stop().await;
     }
 }
 
-/// As [`spawn_at`], telling `tap` each launch and exit of the CLI, and each line written to it and read from it, in
-/// order, for [`crate::conformance`] to capture a trial with.
 #[cfg(any(test, feature = "testing"))]
 pub async fn spawn_tapped(
     bin: PathBuf,

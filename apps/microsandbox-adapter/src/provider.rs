@@ -1,7 +1,3 @@
-//! The provider: one sandbox for each instance, made from [`guest::IMAGE`] and set up by the adapter's script, with a
-//! UDP port forwarded into it, which runs the worker the hub gives it and starts it with its ticket, so it dials the
-//! hub itself.
-
 use std::io;
 use std::time::Duration;
 
@@ -21,22 +17,19 @@ use crate::guest;
 use crate::naming::{HUB_LABEL, Names};
 use crate::sandbox::{forwarded_port, free_udp_port, run, run_worker};
 
-/// What a sandbox gets when the hub doesn't say.
 const DEFAULT_SIZE: Size = Size { cpus: 4, memory_mib: 4096 };
 
-/// Booting a sandbox takes seconds, and putting a new worker in it, which is tens of megabytes, a few more. It's also
-/// how long the hub waits for a worker started there to dial it.
+/// Booting a sandbox takes seconds, and putting a new worker in it a few more. It's also how long the hub waits for a
+/// worker started there to dial it.
 const STARTS_OR_STOPS_WITHIN: Duration = Duration::from_mins(2);
 
-/// How long the setup script gets, which installs packages and the agents' command lines, about twenty seconds on the
-/// Studio, before it's ended and making the sandbox fails, rather than the hub waiting on it until the provider
-/// protocol's own limit.
+/// A setup script that runs longer is ended and making the sandbox fails, rather than the hub waiting on it until the
+/// provider protocol's own limit.
 const SET_UP_WITHIN: Duration = Duration::from_mins(10);
 
 pub(crate) struct Microsandbox {
     names: Names,
     hub_id: HubId,
-    /// Which build the hub is, which the worker it gives has to be.
     hub_build: String,
 }
 
@@ -45,7 +38,6 @@ impl Microsandbox {
         Self { names: Names::of(&hello.hub_id), hub_id: hello.hub_id.clone(), hub_build: hello.build.clone() }
     }
 
-    /// The instance's sandbox, if there is one.
     async fn handle(&self, instance_id: &InstanceId) -> Result<Option<SandboxHandle>, ProviderError> {
         match Sandbox::get(&self.names.sandbox(instance_id)).await {
             Ok(handle) => Ok(Some(handle)),
@@ -54,8 +46,6 @@ impl Microsandbox {
         }
     }
 
-    /// Makes the instance's sandbox from the image, with a free UDP port on the hub's machine forwarded to the worker's
-    /// in the sandbox, and boots it.
     async fn make(&self, instance_id: &InstanceId, Size { cpus, memory_mib }: Size) -> Result<Sandbox, ProviderError> {
         let name = self.names.sandbox(instance_id);
         let forwarded = free_udp_port()?;
@@ -75,7 +65,6 @@ impl Microsandbox {
             .map_err(|e| failed("making the sandbox", &e))
     }
 
-    /// Sets the sandbox up, unless it was set up before.
     async fn set_up(sandbox: &Sandbox) -> Result<(), ProviderError> {
         if run(sandbox, "checking it's set up", &format!("test -e {}", guest::SET_UP), None).await.is_ok() {
             return Ok(());
@@ -85,8 +74,6 @@ impl Microsandbox {
         Ok(())
     }
 
-    /// Ends the worker and what it left, if the sandbox is running, as the worker finds them. One that has no worker in
-    /// place yet has nothing to end.
     async fn end(&self, instance_id: &InstanceId, now: bool) -> Result<(), ProviderError> {
         let Some(handle) = self.handle(instance_id).await? else { return Ok(()) };
         if handle.status_snapshot() != SandboxStatus::Running {
@@ -98,9 +85,7 @@ impl Microsandbox {
         ended.map(drop)
     }
 
-    /// Puts the worker for its target in place if it holds another, checks it's the hub's build, and starts it with
-    /// `ticket`, advertising the port forwarded to it. A worker running there already holds the instance, so the one
-    /// this starts leaves it to that one and exits.
+    /// A worker running there already holds the instance, so the one this starts leaves it to that one and exits.
     async fn start_worker(
         &self,
         sandbox: &Sandbox,
@@ -201,7 +186,7 @@ impl Provider for Microsandbox {
         }
     }
 
-    /// From what microsandbox keeps of each sandbox, without asking any, so a starting hub has its answer at once.
+    /// Without asking any sandbox, so a starting hub has its answer at once.
     async fn list(&self) -> Result<Vec<Instance>, ProviderError> {
         let mut instances = Vec::new();
         let mut cursor = None;
@@ -232,7 +217,6 @@ impl Provider for Microsandbox {
     }
 }
 
-/// The target of the workers its sandboxes run: Linux, on the processor of the machine the adapter runs on.
 fn guest_target() -> &'static str {
     if cfg!(target_arch = "aarch64") { "aarch64-unknown-linux-gnu" } else { "x86_64-unknown-linux-gnu" }
 }

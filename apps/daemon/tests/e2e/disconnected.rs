@@ -1,6 +1,5 @@
-//! A worker an earlier hub left that dials the next hub only after it serves, as one on another machine does that keeps
-//! its connection to a hub that was killed until iroh's idle timeout ends it. An adapter's worker in a test has no relay
-//! to keep, so it notices a dead hub within 3 s, which the next hub's `before_serving` here is far shorter than.
+//! An adapter's worker in a test has no relay to keep, so it notices a dead hub within 3 s, which the next hub's
+//! `before_serving` here is far shorter than.
 
 #![cfg(test)]
 
@@ -12,8 +11,6 @@ use protocol::event::EventBody;
 use crate::carrying_on::{assert_one_agent_said_it_all_once, count};
 use crate::support::{Gate, Stack, assistant_text, is_alive, read_all, started_pid, wait_for_turn_end, wait_until};
 
-/// A stack whose workspaces run through an adapter, whose hub serves as soon as it's started rather than wait for a
-/// worker.
 fn through_an_adapter() -> Stack {
     let quick = Timers { before_serving: Duration::from_millis(100), ..Timers::FOR_TESTS };
     let mut stack = Stack::start_with(vec![quick.env()]);
@@ -54,8 +51,7 @@ fn a_worker_that_dials_after_the_next_hub_serves_carries_on_with_its_agent() {
     assert_one_agent_said_it_all_once(&events, "beforeafter");
 }
 
-/// A prompt sent to a workspace whose worker hasn't dialed yet doesn't start a worker, which would end the agent that's
-/// at work there. It's recorded, and its agent takes it once the worker has dialed.
+/// Starting a worker would end the agent that's at work there.
 #[test]
 fn a_prompt_sent_before_the_worker_dials_goes_to_its_agent_once_it_has() {
     let mut stack = through_an_adapter();

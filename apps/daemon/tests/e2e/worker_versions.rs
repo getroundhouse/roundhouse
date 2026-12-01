@@ -1,5 +1,3 @@
-//! What the daemon says of its build for the release workflow.
-
 #![cfg(test)]
 
 use process::testing::WholeEnvironment;

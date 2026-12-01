@@ -37,12 +37,10 @@ pub(super) async fn initialize(shared: &Shared) -> Result<(), AgentError> {
     shared.rpc.write(&json!({"method":"initialized"})).await
 }
 
-/// What a thread is started for, which decides whether it's kept and what it's told.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Purpose {
-    /// An agent's work, which is kept, so it can be resumed, and told what every agent is told.
     Agent,
-    /// Naming a task, in a thread that isn't kept, told how in place of Codex's own instructions.
+    /// Naming a task, told how in place of Codex's own instructions.
     Title(&'static str),
 }
 
@@ -92,7 +90,6 @@ pub(super) async fn conversation(
         .run
         .event(
             EventBody::AgentInit {
-                // The worker says what the run claims as it starts it.
                 agent_session_id: Some(id.into()),
                 model: response["model"].as_str().map(str::to_owned),
                 cwd: Some(spec.cwd.clone()),
@@ -105,7 +102,6 @@ pub(super) async fn conversation(
     Ok(())
 }
 
-/// A thread's parameters, told `instructions` as its developer's.
 fn configuration(spec: &AgentSpec, settings: &Launch, options: &AgentOptions, instructions: Option<&str>) -> Value {
     let plan = settings.mode.plan;
     let mut config = json!({"features.memories":false,"features.goals":false,"features.default_mode_request_user_input":true,
@@ -125,8 +121,8 @@ fn configuration(spec: &AgentSpec, settings: &Launch, options: &AgentOptions, in
         "developerInstructions":instructions,"config":config,"experimentalRawEvents":false})
 }
 
-/// Native config overrides merge tables, so an empty `mcp_servers` table leaves the user's servers enabled. Disable
-/// each named server and plugin loading for title generation without changing the person's configuration on disk.
+/// Codex merges config overrides into the person's tables, so an empty `mcp_servers` would leave their servers on, and
+/// each is turned off by name.
 async fn title_configuration(shared: &Shared, params: &mut Value, instructions: &str) -> Result<(), AgentError> {
     let native = shared.rpc.ask("config/read", json!({"cwd":params["cwd"],"includeLayers":false})).await?;
     let mut servers = serde_json::Map::new();
@@ -142,9 +138,8 @@ async fn title_configuration(shared: &Shared, params: &mut Value, instructions: 
     params["config"]["features.plugins"] = json!(false);
     params["config"]["features.hooks"] = json!(false);
     params["config"]["features.apps"] = json!(false);
-    // Nothing answers a title's questions, and it has no use for subagents, a browser, the computer or making images.
-    // Codex offers its model the same tools with these off, and refuses a call to one that's off, so they keep a title
-    // from asking where Codex honours them, and `read_title` ends one that asks anyway.
+    // A title has no use for these. Codex still offers their tools with them off, but refuses a call to one, and
+    // `read_title` ends a title that asks a question anyway.
     params["config"]["features.default_mode_request_user_input"] = json!(false);
     params["config"]["features.multi_agent"] = json!(false);
     params["config"]["features.browser_use"] = json!(false);

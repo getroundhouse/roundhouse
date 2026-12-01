@@ -1,6 +1,5 @@
-//! A worker that dials its hub with a ticket, as `protocol::dialing` says, and dials again whenever the connection
-//! drops, so it outlives a hub that restarts. A provider whose machines sit behind a port mapping, such as a VM with a
-//! forwarded port, has it bind the port and advertise the mapped address, so the hub opens a direct path to it.
+//! A provider whose machines sit behind a port mapping, such as a VM with a forwarded port, has its worker bind the
+//! port and advertise the mapped address, so the hub opens a direct path to it.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -17,33 +16,24 @@ use worker::DialFailed;
 use crate::runtime::run_to_end;
 use crate::worker_role::{Given, config};
 
-/// How long a worker that dials goes on without reaching its hub before it stops its agents, so nothing runs for good
-/// with no hub to record it, as `docs/principles/failure.md` says. Longer than a hub takes to restart, a migration
-/// included, as for a worker that listens.
+/// A worker this long without its hub stops its agents, so nothing runs for good with no hub to record it, as
+/// `docs/principles/failure.md` says. Longer than a hub takes to restart, a migration included.
 const WITHOUT_A_HUB: Duration = Duration::from_mins(10);
 
-/// How long one dial has, after which it's tried again, so a hub that's gone doesn't hold the worker in one attempt.
+/// So a hub that's gone doesn't hold the worker in one attempt.
 const DIAL_WITHIN: Duration = Duration::from_secs(10);
 
-/// How the worker dials its hub.
 pub(crate) struct Dial {
     pub(crate) ticket: WorkerTicket,
-    /// The UDP port to bind, such as one forwarded into the VM it runs in. Any, if `None`.
+    /// Any, if `None`.
     pub(crate) port: Option<u16>,
-    /// Where the hub can reach it directly, such as the host's end of that forwarded port.
     pub(crate) advertise: Option<SocketAddr>,
-    /// Where the hub says its loopback endpoint is now, as `dialing::address_file` says, for a local worker.
     pub(crate) hub_address_file: Option<PathBuf>,
-    /// Whether to start it apart from whatever ran this, and return once it has started.
     pub(crate) detach: bool,
 }
 
-/// What `--ticket` names in place of a ticket for the worker to read it from its stdin, as the local provider gives it,
-/// since any user on the machine can read a process's arguments.
 pub(crate) const TICKET_ON_STDIN: &str = "-";
 
-/// In the worker's state directory, which it claims first, so a second worker started there by mistake leaves the
-/// first to serve it.
 pub(crate) fn dial(
     mut given: Given,
     Dial { ticket, port, advertise, hub_address_file, detach }: Dial,
@@ -97,16 +87,12 @@ pub(crate) fn dial(
     })?
 }
 
-/// Where to look the hub up again once a dial has failed, as `dialing::address_file` says.
 struct LookingUp {
     file: Option<PathBuf>,
-    /// Whether the worker has said the file names another hub than its ticket, which it says once.
     told_of_another: AtomicBool,
 }
 
 impl LookingUp {
-    /// Has `endpoint` dial the hub where the file says it is now, if it says somewhere else, and it's the ticket's hub,
-    /// and says whether it does.
     fn again(&self, endpoint: &WorkerEndpoint) -> bool {
         let Some(file) = &self.file else { return false };
         let address = match dialing::address_file::read(file) {
@@ -133,11 +119,7 @@ impl LookingUp {
     }
 }
 
-/// This command again, without `--detach`, apart from this process, as `process::detach` starts it, so nothing that
-/// ends what ran this reaches it: on Unix in a session of its own, and on Windows with a console of its own, out of the
-/// job object whatever ran this is in, where the job lets it. It writes its log to the file `--log` names, and nothing
-/// to what this was given. `on_stdin`, the ticket this read from its stdin, goes on the worker's, which the same
-/// arguments have it read from.
+/// `on_stdin`, the ticket this read from its stdin, goes on the worker's, which the same arguments have it read from.
 fn start_detached(on_stdin: Option<&WorkerTicket>) -> anyhow::Result<()> {
     let exe = std::env::current_exe().context("finding this binary to start the worker with")?;
     let mut command = std::process::Command::new(exe);
@@ -156,26 +138,21 @@ fn start_detached(on_stdin: Option<&WorkerTicket>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The stream a worker writes to its hub on, with the connection it's on, which closes once both are dropped. Closing a
-/// connection drops whatever the hub hasn't yet acknowledged, such as what agents said as they stopped, so shutting
-/// this finishes the stream and then waits, up to [`HUB_HAS_IT_WITHIN`], until the hub has acknowledged all of it.
+/// Closing a connection drops whatever the hub hasn't yet acknowledged, such as what agents said as they stopped, so
+/// shutting this waits, up to [`HUB_HAS_IT_WITHIN`], until the hub has acknowledged all of it.
 struct Holding {
     send: dialing::SendStream,
     _connection: dialing::Connection,
     acknowledged: Acknowledged,
 }
 
-/// How far shutting a [`Holding`] has got.
 enum Acknowledged {
-    /// Not started, so the stream is still to be finished.
     Finishing,
-    /// Finished, and waiting for the hub to acknowledge it all.
     Waiting(std::pin::Pin<Box<dyn Future<Output = ()> + Send>>),
     Done,
 }
 
-/// How long a worker that's done waits for its hub to acknowledge the last of what it sent, which a hub that's there
-/// does within milliseconds, and one that's gone never does.
+/// A hub that's there acknowledges within milliseconds, and one that's gone never does.
 const HUB_HAS_IT_WITHIN: Duration = Duration::from_secs(5);
 
 impl Holding {

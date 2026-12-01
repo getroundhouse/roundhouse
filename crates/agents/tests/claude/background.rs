@@ -1,8 +1,6 @@
-//! Checks the adapter against the real `claude` CLI's work in the background. `../fixtures/claude_background.jsonl`
-//! was captured by `tools/smoke/capture_claude_fixture.py --background`: a command the agent left running, which
-//! finished once its turn had ended, and the turn the agent started by itself to take that in, then another, still
-//! running when SIGTERM stopped the CLI. Rerun it after a CLI upgrade. The hub keeps a session at work from the last of
-//! that work going until the agent says what it does next, so a failure here means it may wait for nothing.
+//! `../fixtures/claude_background.jsonl` was captured by `tools/smoke/capture_claude_fixture.py --background`: a
+//! command that finished after its turn had ended, the turn the agent started by itself to take that in, then another
+//! command, still running when SIGTERM stopped the CLI. Rerun it after a CLI upgrade.
 
 #![cfg(test)]
 
@@ -22,14 +20,13 @@ fn events() -> Vec<EventBody> {
         .collect()
 }
 
-/// The first of what comes after `at` that says how the agent stands: running, idle, a turn starting or ending.
 fn next_word_on_the_agent(events: &[EventBody], at: usize) -> Option<&EventBody> {
     events[at + 1..].iter().find(|body| {
         matches!(body, EventBody::AgentState { .. } | EventBody::AgentInit { .. } | EventBody::TurnEnded { .. })
     })
 }
 
-/// Where each list that left nothing running is, with whether a turn had ended before it, since the last started.
+/// Each with whether a turn had ended before it, since the last started.
 fn emptied(events: &[EventBody]) -> Vec<(usize, &EventBody, bool)> {
     let mut between_turns = false;
     let mut found = Vec::new();
@@ -57,7 +54,7 @@ fn once_its_work_finishes_between_turns_the_agent_says_next_that_its_running_aga
     assert!(matches!(next, Some(EventBody::AgentState { state: AgentRunState::Running })), "{next:?}");
 }
 
-/// As the worker stops an agent, with work still going. The CLI exits next, which the capture doesn't hold.
+/// The CLI exits next, which the capture doesn't hold.
 #[test]
 fn sigterm_stops_the_agents_work_and_says_so_before_it_exits() {
     let events = events();
@@ -79,7 +76,6 @@ fn every_line_is_understood_or_deliberately_kept() {
     }
 }
 
-/// The turn the CLI took by itself names the command whose end started it, and the turn the prompt started names none.
 #[test]
 fn the_turn_the_cli_takes_by_itself_names_the_command_that_started_it() {
     let turns = super::contract::own_turns(BACKGROUND);

@@ -1,5 +1,3 @@
-//! The selectable catalog from this app-server, in its own order, across every page.
-
 use std::collections::HashSet;
 use std::path::Path;
 

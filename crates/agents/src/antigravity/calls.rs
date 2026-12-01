@@ -70,8 +70,8 @@ fn command_call(args: &Value, wire: &ToolCallWire) -> Call {
         command: given.or_else(|| wire.title.clone()).unwrap_or_default(),
         cwd: None,
         description: str_field(args, &["toolSummary", "description"]),
-        // `agy` has no time limit for a command. Its `WaitMsBeforeAsync` is how long it waits before it moves
-        // the command to the background, as its tool says, and the command goes on.
+        // `agy` has no time limit for a command. Its `WaitMsBeforeAsync` is how long it waits before it moves the
+        // command to the background.
         timeout_ms: None,
         runs: if args.get("IsDaemon").and_then(Value::as_bool) == Some(true) { Runs::Background } else { Runs::Waits },
         parts,
@@ -112,8 +112,7 @@ fn step_todo(item: &Value) -> Option<Todo> {
     Some(Todo { id: None, text, status, doing: None, priority: None, after: Vec::new() })
 }
 
-/// A message to the subagent whose conversation `Recipient` names, as `invoke_subagent` gave its ID. One to a name
-/// that starts with `@`, such as `@children`, is to several at once, or none, so it's told as it is.
+/// A `Recipient` that starts with `@`, such as `@children`, is several subagents at once, or none.
 fn message_call(name: &str, args: &Value) -> Call {
     match (str_field(args, &["Recipient"]), str_field(args, &["Message"])) {
         (Some(recipient), Some(message)) if !recipient.starts_with('@') => {
@@ -123,8 +122,6 @@ fn message_call(name: &str, args: &Value) -> Call {
     }
 }
 
-/// Stopping the one subagent `kill` names in `ConversationIds`. Listing them, or stopping several, or all, is told as
-/// it is.
 fn stop_call(name: &str, args: &Value) -> Call {
     let named = args.get("ConversationIds").and_then(Value::as_array).map(Vec::as_slice);
     match (str_field(args, &["Action"]).as_deref(), named) {
@@ -273,9 +270,8 @@ fn command_output(raw: &Value, wire: &ToolCallWire, cancelling: bool, was_denied
     };
     let (output, parsed_exit) = parse_command_envelope(raw_out);
     let exit_code = raw.get("exit_code").and_then(Value::as_i64).and_then(|c| i32::try_from(c).ok()).or(parsed_exit);
-    // `agy` reports both `session/cancel` and `manage_task` (`Action: "kill"`) as `status: "failed"` with
-    // `rawOutput: {"output": ""}` and no `exit_code`, whereas commands that ran to an exit carry `exit_code`
-    // and spawn or validation failures carry error text.
+    // `agy` reports a cancelled or killed command as failed, with empty output and no `exit_code`, where one that ran
+    // carries `exit_code`, and one that couldn't start carries error text.
     let stopped = wire.status == Some(ToolStatusWire::Failed)
         && exit_code.is_none()
         && !was_denied
@@ -322,8 +318,8 @@ fn parse_read_lines(raw: &str) -> Option<Lines> {
     Some(Lines { first, lines, total: Some(total) })
 }
 
-/// Strips `agy`'s `Created At: …\nCompleted At: …\nCommand exited with code N.\n\nCommand output:\n` envelope (with or
-/// without timestamp lines) so the transcript shows only what the command printed and recovers its exit code.
+/// `agy` wraps a command's output in
+/// `Created At: …\nCompleted At: …\nCommand exited with code N.\n\nCommand output:\n`, with or without the timestamps.
 fn parse_command_envelope(raw: &str) -> (String, Option<i32>) {
     if !raw.starts_with("Created At:") && !raw.starts_with(EXIT_CODE_PREFIX) {
         return (raw.to_owned(), None);

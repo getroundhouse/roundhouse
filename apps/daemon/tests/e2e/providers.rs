@@ -1,5 +1,3 @@
-//! Providers other than the local one, which a hub reaches through their adapters.
-
 use std::time::Duration;
 
 use hub::{GithubAnswer, GithubRepositories, GithubScript, GithubStandIn, Timers, Watchers};
@@ -13,9 +11,8 @@ use protocol::testing::ENV_TEST_GITHUB_API;
 use crate::support::gh::{LOGGED_IN_AS, LOGGED_IN_WITH};
 use crate::support::{Stack, assistant_text, git, is_alive, read_all, started_pid, wait_for_turn_end, wait_until};
 
-/// The hub waits for an adapter's hello, which mustn't keep clients waiting for the hub. Its limit here is far longer
-/// than the test waits for the hub to serve, so a hub that waited for the hello first fails the wait, however fast or
-/// slow the machine.
+/// Its limit for the hello here is far longer than the test waits for the hub to serve, so a hub that waited for the
+/// hello first fails, however fast or slow the machine.
 #[test]
 fn a_hub_serves_while_a_providers_adapter_has_yet_to_say_hello() {
     let patient = Timers { adapter_hello_within: Duration::from_mins(10), ..Timers::FOR_TESTS };
@@ -33,9 +30,6 @@ fn a_hub_serves_while_a_providers_adapter_has_yet_to_say_hello() {
     assert!(client.repo_list().is_ok());
 }
 
-/// A provider whose workers run on a separate filesystem clones from the repository's remote address, which links a
-/// repository that isn't on github.com, rather than using the hub's checkout, so creating a workspace works even once
-/// the hub's checkout is gone.
 #[test]
 fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout() {
     let mut stack = Stack::start();
@@ -55,7 +49,6 @@ fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout()
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 
-    // Switch default provider to a separate-filesystem adapter and remove the hub's checkout entirely.
     stack.make_through_separate_adapter();
     std::fs::remove_dir_all(stack.repo()).unwrap();
 
@@ -69,10 +62,8 @@ fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout()
     );
 }
 
-/// A project on github.com is cloned on a separate machine from where GitHub says the repository it's linked to is now,
-/// so once the repository is renamed, and the hub that starts again has read it, the clone comes from its new address,
-/// with the hub's checkout gone, as #2406 asks of a workspace on a machine of its own. The stand-in for GitHub says git
-/// reaches it at a repository of the test's own.
+/// Once the repository is renamed and the hub that starts again has read it. The stand-in for GitHub says git reaches
+/// it at a repository of the test's own.
 #[test]
 fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_now() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -116,9 +107,7 @@ fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_n
     assert_eq!(std::fs::read_to_string(cloned).unwrap(), "from GitHub\n");
 }
 
-/// A project added from the list of the repositories the hub's GitHub accounts can see, with no checkout on the hub's
-/// machine, is cloned on a separate machine from where GitHub says its repository is, as #2484 asks of its first
-/// workspace. The stand-in for GitHub says git reaches it at a repository of the test's own.
+/// The stand-in for GitHub says git reaches it at a repository of the test's own.
 #[test]
 fn a_separate_provider_clones_a_project_added_from_the_list_of_what_githubs_accounts_see() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -148,8 +137,6 @@ fn a_separate_provider_clones_a_project_added_from_the_list_of_what_githubs_acco
     assert_eq!(std::fs::read_to_string(cloned).unwrap(), "from GitHub\n");
 }
 
-/// An ephemeral provider destroys its instance and repository clone on archive, while the hub keeps unpushed commits
-/// in a bundle and restores them into a fresh clone on restore.
 #[test]
 fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
     let mut stack = Stack::start();
@@ -191,8 +178,7 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
     assert_eq!(std::fs::read_to_string(restored_wt.join("unpushed.txt")).unwrap(), "kept in hub bundle\n");
 }
 
-/// So an adapter puts the hub's own build of the worker on a machine other than the hub's, as the provider protocol's
-/// `Start` asks, from the builds the providers file names.
+/// As the provider protocol's `Start` asks, so an adapter can put the hub's own build of the worker on another machine.
 #[test]
 fn a_hub_gives_an_adapter_the_worker_builds_its_providers_file_names() {
     let mut stack = Stack::start();
@@ -215,8 +201,6 @@ fn a_hub_gives_an_adapter_the_worker_builds_its_providers_file_names() {
     assert_eq!(stack.workers_started(), [vec![given]]);
 }
 
-/// So a hub restarting for an update leaves an adapter's workers at work, as it does the local provider's: each dials
-/// the next hub, which admits it by its key and carries on with its agent.
 #[test]
 fn an_adapters_worker_dials_the_next_hub_after_a_restart_and_its_agent_carries_on() {
     let mut stack = Stack::start();
@@ -244,8 +228,6 @@ fn an_adapters_worker_dials_the_next_hub_after_a_restart_and_its_agent_carries_o
     assert_eq!(stack.tickets_given().len(), 1, "the worker dialed the next hub without a ticket of its own");
 }
 
-/// A ticket admits one worker, once, so a second worker given the ticket an adapter was given is refused, and says so
-/// as it exits, while the first serves on.
 #[test]
 fn a_ticket_an_adapter_was_given_admits_no_second_worker() {
     let mut stack = Stack::start();
@@ -272,8 +254,6 @@ fn a_ticket_an_adapter_was_given_admits_no_second_worker() {
     assert_eq!(assistant_text(&wait_for_turn_end(&client, &session.id, 1)), "still here");
 }
 
-/// So a worker that dials its hub is sent the hub's tool servers as one the hub runs itself is, and its agent calls
-/// one with the person's key.
 #[test]
 fn an_adapters_worker_that_dials_is_sent_the_hubs_tool_servers() {
     use crate::tool_servers::{CALL, KEY, Took, add, stand_in};

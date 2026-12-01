@@ -1,6 +1,3 @@
-//! What playing a scenario on Codex needs that's its own: its scripted model, the sandbox a scripted trial's CLI runs
-//! in, and deleting the thread a trial on the real model made.
-
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -84,7 +81,7 @@ impl JsonRpcAgent for Codex {
         named
     }
 
-    /// Only the conversation this trial created, whose ID its initialization reported. No user history is enumerated.
+    /// Only the conversation this trial created. No history of the person's is listed.
     async fn forget(&self, options: &Options, work: &Path, id: &AgentSessionId) -> Result<(), Failed> {
         let (output, mut receiver) = mpsc::channel(64);
         let reader = tokio::spawn(async move { while receiver.recv().await.is_some() {} });
@@ -108,8 +105,8 @@ impl JsonRpcAgent for Codex {
     }
 }
 
-/// The CLI a scripted trial in `room` launches, which runs Codex in macOS's sandbox, able to reach only `model`, and
-/// not this machine's home, on the scripted model's provider, and the home it's launched with.
+/// Codex in macOS's sandbox, able to reach only `model` and not this machine's home, and the environment it's launched
+/// with.
 fn sandboxed(room: &Path, options: &Options, model: &Server) -> std::io::Result<(PathBuf, Vec<(String, String)>)> {
     if !cfg!(target_os = "macos") {
         return Err(std::io::Error::other("scripted Codex trials need macOS's sandbox-exec"));

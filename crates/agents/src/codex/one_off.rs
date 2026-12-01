@@ -15,7 +15,7 @@ use super::running;
 use crate::title::{NAMING, read_title};
 use crate::{AgentError, AgentOptions, AgentProcess};
 
-/// What a one-off call runs, which starts no chat, so it's none a chat is offered: a small model, at a low effort.
+/// A small model, which needn't be one a chat is offered, since a one-off call starts no chat.
 pub(super) const ONE_OFF_MODEL: ModelName = ModelName::named("gpt-6-luna");
 
 pub async fn account(options: &AgentOptions, scratch_dir: &Path) -> Result<AgentAccount, AgentError> {
@@ -35,7 +35,7 @@ pub async fn account(options: &AgentOptions, scratch_dir: &Path) -> Result<Agent
     })
 }
 
-/// Initialize app-server without creating or resuming a thread. Unsolicited output has no session to receive it.
+/// What it sends unasked goes nowhere, since there's no session to receive it.
 pub(super) async fn open(
     options: &AgentOptions,
     cwd: &Path,
@@ -46,7 +46,6 @@ pub(super) async fn open(
     running::transport(&binary(options)?, cwd, &[], settings, tx, options, None).await
 }
 
-/// A read-only conversation in an empty directory, without persistent history or worker tools.
 pub async fn title_for(
     prompt: &Prompt<NewAttachment>,
     options: &AgentOptions,

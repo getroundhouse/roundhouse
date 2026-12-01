@@ -121,10 +121,8 @@ pub(super) async fn send_prompt_rpc(
         Ok((session_id, rpc_id, idle && seq.is_some()))
     })
     .await?;
-    // `agy` sends no ACP intake notification on `session/prompt` and writes `USER_INPUT` immediately when idle. Take
-    // idle prompts once the request reaches stdin (keeping mid-turn steers untaken until the next model step) while
-    // holding `intake` so fast replies or chunks cannot beat `PromptTaken`, and drop `intake` before `stop()` on write
-    // errors so supervision can drain `notifications::read`.
+    // `agy` says nothing as it takes a prompt, and takes one at once when idle, so an idle prompt is taken once it's
+    // written. `intake` is released before a failed write stops `agy`, so supervision can drain `notifications::read`.
     let wrote = if take_on_write {
         let _intake = shared.intake.lock().await;
         let wrote = write_prompt_line(&rpc, rpc_id, &session_id, blocks).await;
@@ -173,9 +171,8 @@ async fn stop_on_write_error(shared: &Shared, error: AgentError) {
     shared.run.stop().await;
 }
 
-/// Runs `act` on the conversation once no turn is part way through being recorded as ended, under the lock that saw
-/// none was, so a turn's last prompt can't finish between the check and `act`. Returns what `act` returned, and
-/// `Shared::turn_done` as it was then, for a wait on the next end. A turn still ending after `END_WAIT` stops `agy`.
+/// Runs `act` under the lock that saw no turn being recorded as ended, so a turn's last prompt can't finish between
+/// the check and `act`. Also returns `Shared::turn_done` as it was then, for a wait on the next end.
 pub(super) async fn between_endings<T>(
     shared: &Shared,
     mut act: impl FnMut(&mut Conversation) -> Result<T, AgentError>,

@@ -1,5 +1,3 @@
-//! The session commands.
-
 use std::io::Write;
 
 use anyhow::bail;
@@ -72,7 +70,6 @@ pub(crate) fn session_command(client: &Connection, command: SessionCmd) -> anyho
     Ok(())
 }
 
-/// One that names the hub's tool servers as the hub has them now, in `session`.
 fn printer(client: &Connection, session: &SessionId) -> anyhow::Result<render::Printer> {
     Ok(render::Printer::naming(held(client.records()?).tool_server_names(session)))
 }
@@ -91,13 +88,10 @@ pub(crate) fn print_log(client: &Connection, session: &str, from: Seq, limit: u3
     Ok(())
 }
 
-/// What the session runs with.
 fn options(session: &Session) -> String {
     format!("model={} mode={} effort={}", session.model.as_str(), mode_name(session.mode), effort_name(&session.effort))
 }
 
-/// What the hub says `kind` offers. Fails for a kind this build can't name, and when the hub refused to describe its
-/// agents or its reply couldn't be read.
 fn described(agents: &Agents, kind: AgentKind) -> anyhow::Result<&AgentDescription> {
     match agents.of(kind) {
         Some(agent) => Ok(agent),
@@ -110,7 +104,6 @@ pub(crate) fn effort_name(effort: &Effort) -> &str {
     if effort == &Effort::Unset { "unset" } else { effort.as_str().unwrap_or("unknown") }
 }
 
-/// A session ID or prefix, or a workspace name for that workspace's newest session.
 pub(crate) fn find_session(client: &Connection, query: &str) -> anyhow::Result<Session> {
     if let Ok(session) = client.session_get(&query.into()) {
         return Ok(session);
@@ -134,8 +127,6 @@ pub(crate) fn find_session(client: &Connection, query: &str) -> anyhow::Result<S
     }
 }
 
-/// Prints a session from `from` on, and keeps following until told otherwise. Exits if the hub goes
-/// away. Running it again with `--from` picks up where it stopped.
 pub(crate) fn follow(
     client: &Connection,
     session_id: &SessionId,
@@ -145,8 +136,7 @@ pub(crate) fn follow(
 ) -> anyhow::Result<()> {
     let mut printer = printer(client, session_id)?;
     let mut following = Following::starting_at(from);
-    // Nothing is left to wait for if the agent is done and everything recorded has been seen. A status from a newer
-    // hub doesn't say it's done, so following goes on.
+    // A status from a newer hub doesn't say it's done, so following goes on.
     let finished = |following: Following| -> anyhow::Result<bool> {
         let session = client.session_get(session_id)?;
         Ok(following.has_all(session.last_seq) && session.status.is_done())
@@ -173,14 +163,12 @@ pub(crate) fn follow(
                     }
                     false
                 }
-                // A tail arrives once the subscription has caught up with the log.
                 SubscriptionItem::Tail(tail) => {
                     if !json {
                         printer.tail(&tail);
                     }
                     true
                 }
-                // The session's own records, which this doesn't print.
                 SubscriptionItem::Listed(_)
                 | SubscriptionItem::Notice(_)
                 | SubscriptionItem::Terminal(_)
@@ -199,31 +187,25 @@ pub(crate) fn follow(
     }
 }
 
-/// Where following a session's log has got to: the event to print next, as the hub's own subscription keeps it.
 #[derive(Clone, Copy)]
 struct Following {
     next: Seq,
 }
 
 impl Following {
-    /// From `from`, or from the first event for 0, which is before it, as the hub reads it. From 0, nothing would have
-    /// every event until one was printed, since no `last_seq` is before 0, so `--until-idle` on a chat with none would
-    /// wait for good.
+    /// From 0, no `last_seq` would be before `next`, so `--until-idle` on a chat with no events would wait for good.
     fn starting_at(from: Seq) -> Self {
         Self { next: from.max(Seq::FIRST) }
     }
 
-    /// The event at `seq` has been printed.
     fn saw(&mut self, seq: Seq) {
         self.next = seq.next();
     }
 
-    /// The event to print next, which is where to follow from, and to say to resume from.
     fn next(self) -> Seq {
         self.next
     }
 
-    /// Whether every event of a session whose newest is `last_seq` has been printed.
     fn has_all(self, last_seq: Seq) -> bool {
         last_seq < self.next
     }

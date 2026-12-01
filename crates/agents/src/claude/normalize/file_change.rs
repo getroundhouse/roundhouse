@@ -1,17 +1,12 @@
-//! What an edit or a write changed, from the `tool_use_result` Claude puts beside a tool's result. Claude sends the
-//! change as a structured patch, with the file's own line numbers, and says whether a write made the file.
-
 use protocol::event::{FileChange, Hunk, HunkLine, LineMark};
 use serde_json::Value;
 
 use super::str_of;
 
-/// The most lines of a change carried on a result. Each event is stored in the log and sent to every client that
-/// shows it, and a change bigger than this is too long to read in a transcript anyway. It's left to the result's
-/// text and the call, and the raw line still has it.
+/// Each event is stored in the log and sent to every client, and a bigger change is too long to read in a transcript
+/// anyway. The raw line still has it.
 const MAX_LINES: usize = 4000;
 
-/// The change in a line's `tool_use_result`, if it says what changed in a file.
 pub(in crate::claude) fn read(line: &Value) -> Option<FileChange> {
     let result = line.get("tool_use_result")?;
     let patch = result.get("structuredPatch")?.as_array()?;
@@ -30,8 +25,7 @@ fn hunk(value: &Value) -> Option<Hunk> {
     Some(Hunk { old_start: start("oldStart")?, new_start: start("newStart")?, lines })
 }
 
-/// A line of a unified diff, by its first character. Anything else, such as `\ No newline at end of file`, is about
-/// the diff rather than the file, so it's left out.
+/// `None` for a line about the diff rather than the file, such as `\ No newline at end of file`.
 fn hunk_line(line: &str) -> Option<HunkLine> {
     let mut chars = line.chars();
     let mark = match chars.next()? {

@@ -1,6 +1,4 @@
-//! Model, approval mode and effort, through to a real agent: full access, unless the agent is planning. What the hub
-//! saves, logs and refuses of a change, and what it gives the next launch, are its own tests', in
-//! `hub/sessions/tests/settings.rs`, on stand-ins for its workers.
+//! What the hub saves, logs and refuses of a change are its own tests', in `hub/sessions/tests/settings.rs`.
 
 #![cfg(test)]
 
@@ -19,7 +17,6 @@ use crate::support::{
     Stack, approve_plan, assistant_text, in_mode, read_all, wait_for_approval, wait_for_turn_end, wait_until,
 };
 
-/// The changes of mode in the log.
 fn mode_changes(client: &client_core::Connection, session: &protocol::model::SessionId) -> Vec<ApprovalMode> {
     read_all(client, session)
         .into_iter()
@@ -30,24 +27,19 @@ fn mode_changes(client: &client_core::Connection, session: &protocol::model::Ses
         .collect()
 }
 
-/// Settings that set only the model.
 fn on_model(model: &'static str) -> Settings {
     Settings { model: Some(ModelName::named(model)), ..Settings::default() }
 }
 
-/// Settings that set only the effort.
 fn at(effort: Effort) -> Settings {
     Settings { effort: Some(effort), ..Settings::default() }
 }
 
-/// What the fake agent's CLI was last launched with.
 fn last_args(stack: &Stack) -> String {
     std::fs::read_to_string(stack.agent_state().join("last-args")).unwrap()
 }
 
-/// The first launch names what the agent's description gives a new chat. A change then reaches the agent that's
-/// running, which takes it without being started again, and one started after the hub restarts, from the hub's own
-/// record.
+/// The first launch names what the agent's description gives a new chat.
 #[test]
 fn a_change_of_model_mode_and_effort_reaches_the_running_agent_and_the_next_launch() {
     let mut stack = Stack::start();
@@ -67,7 +59,6 @@ fn a_change_of_model_mode_and_effort_reaches_the_running_agent_and_the_next_laun
     let changed = client.session_configure(&session.id, change).unwrap();
     assert_eq!((changed.model, changed.mode, changed.effort), (ModelName::named("sonnet"), full_access(), Medium));
 
-    // The same process, and it no longer asks, at the new level.
     client.session_prompt(&session.id, "tool:echo second > second.txt;effort", None).unwrap();
     let events = wait_for_turn_end(&client, &session.id, 2);
     // The agent reports its new mode after taking it, so the report can come after the reply. It comes before what the
@@ -84,7 +75,6 @@ fn a_change_of_model_mode_and_effort_reaches_the_running_agent_and_the_next_laun
     });
     assert_eq!(last_init, Some((Some("sonnet".to_string()), Some(full_access()))));
 
-    // A new process starts with what was chosen, from the hub's own record.
     drop(client);
     stack.stop_hub();
     stack.start_hub();
@@ -99,9 +89,8 @@ fn a_change_of_model_mode_and_effort_reaches_the_running_agent_and_the_next_laun
     assert!(args.contains("--effort medium"), "{args}");
 }
 
-/// The agent's own refusals, which reach a client as a worker's error, so only the message says which this is: a model
-/// its CLI doesn't know, and an effort it says it took and didn't, which only reading the level back shows. That a
-/// refused change saves nothing is the hub's, and in its own tests.
+/// They reach a client as a worker's error, so only the message says which this is. An effort the CLI says it took
+/// and didn't shows only by reading the level back.
 #[test]
 fn a_change_the_agent_refuses_or_doesnt_take_is_refused_and_changes_nothing() {
     let stack = Stack::start();

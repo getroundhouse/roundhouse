@@ -1,5 +1,3 @@
-//! Questions from the agent.
-
 #![cfg(test)]
 
 use client_core::Connection;
@@ -10,7 +8,6 @@ use protocol::model::{ApprovalId, SessionId, SessionStatus};
 
 use crate::support::{Stack, read_all, wait_for_approval, wait_for_turn_end};
 
-/// Whether a tool's result among `events` says `said`.
 fn told(events: &[SessionEvent], said: &str) -> bool {
     events.iter().any(|e| match &e.body {
         EventBody::AgentUser { blocks, .. } => {
@@ -20,7 +17,6 @@ fn told(events: &[SessionEvent], said: &str) -> bool {
     })
 }
 
-/// What the person decided of `approval`, as the hub recorded it.
 fn recorded(events: &[SessionEvent], approval: &ApprovalId) -> Option<Decision> {
     events.iter().find_map(|e| match &e.body {
         EventBody::ApprovalResolved { approval_id, decision: Some(decision), by_setting: false }
@@ -32,8 +28,6 @@ fn recorded(events: &[SessionEvent], approval: &ApprovalId) -> Option<Decision> 
     })
 }
 
-/// Has the agent ask what `asking` says, in the chat's `turn`th turn, decides it with `decision`, and returns the
-/// question, and what that turn recorded.
 fn answered(
     client: &Connection,
     chat: &SessionId,
@@ -49,9 +43,7 @@ fn answered(
     (approval, events[before..].to_vec())
 }
 
-/// Each way a question is answered, one after another in one chat, each from a question of its own: what the agent is
-/// told, and what the hub keeps on the record, as it was given, so the transcript can say what was decided, whatever
-/// the agent was told.
+/// The hub keeps each answer as it was given, so the transcript can say what was decided, whatever the agent was told.
 #[test]
 fn an_answer_gets_back_to_the_agent_and_is_kept_as_it_was_given_however_it_was_given() {
     let stack = Stack::start();

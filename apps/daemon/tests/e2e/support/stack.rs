@@ -26,14 +26,10 @@ pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
 pub(crate) struct Stack {
     pub(crate) dir: TempDir,
     pub(crate) hub: Option<Hub>,
-    /// The whole environment of every hub this starts, and so of its workers, and of anything else a test starts in
-    /// the stack, such as a worker of its own. A test about one of the hub's time limits sets the hub's timers here,
-    /// which go in place of [`Timers::FOR_TESTS`], and the workers' the same way.
+    /// What every hub this starts runs in, and so its workers. A test about a time limit sets the timers here.
     pub(crate) env: WholeEnvironment,
 }
 
-/// Has every client of this test process keep its key in a directory of its own, not the user's, once. One key for the
-/// run, as the command line has one for the user.
 fn keep_this_processs_client_key_apart() {
     static KEYS: std::sync::Once = std::sync::Once::new();
     KEYS.call_once(|| {
@@ -48,18 +44,14 @@ impl Stack {
         Stack::start_with(Vec::new())
     }
 
-    /// With `env` set for every hub, as setting it in [`Stack::env`] does for the hubs started after.
     pub(crate) fn start_with(env: Vec<(&'static str, String)>) -> Stack {
         let mut stack = Stack::unstarted(env);
-        // So its first hub opens a store that has run every migration, rather than running them all on nothing, which
-        // only `Stack::start_from_nothing`'s tests are about. A hub started again opens what the one before left.
+        // So its first hub opens a migrated store rather than running every migration on nothing.
         hub::store::give_a_migrated_database(&stack.paths());
         stack.start_hub();
         stack
     }
 
-    /// With its hub's data directory and database left for the hub to make, as a hub started by hand on a machine that
-    /// has never run one makes them, for a test of what it makes.
     #[cfg(unix)]
     pub(crate) fn start_from_nothing() -> Stack {
         let mut stack = Stack::unstarted(Vec::new());
@@ -67,7 +59,6 @@ impl Stack {
         stack
     }
 
-    /// Its directory, its environment and its repository, with no hub, nor anything of one's, yet.
     fn unstarted(env: Vec<(&'static str, String)>) -> Stack {
         keep_this_processs_client_key_apart();
         let dir = process::testing::tmp_dir("ah-");
@@ -88,12 +79,10 @@ impl Stack {
         self.path("repo")
     }
 
-    /// The hub's socket, or on Windows its pipe.
     pub(crate) fn socket(&self) -> PathBuf {
         self.paths().socket
     }
 
-    /// Where a client looks for this stack's hub, and starts one if there's none.
     pub(crate) fn paths(&self) -> Paths {
         protocol::paths::resolve(|name| match name {
             protocol::paths::ENV_HOME => Some(self.path("home").to_str().unwrap().to_string()),
@@ -111,7 +100,6 @@ impl Stack {
         self.command_at(crate::support::daemon())
     }
 
-    /// A hub from `exe`, in the stack's environment, logging where [`Stack::hub_log`] says.
     pub(crate) fn command_at(&self, exe: &Path) -> Command {
         let log = File::options().create(true).append(true).open(self.hub_log()).unwrap();
         let mut command = self.env.command(exe);
@@ -119,26 +107,21 @@ impl Stack {
         command
     }
 
-    /// The daemon at `path`, for a client to start a hub from, which runs in the stack's environment as the stack's
-    /// own hubs do.
     #[cfg(unix)]
     pub(crate) fn daemon(&self, path: impl Into<PathBuf>) -> Daemon {
         Daemon::in_place(path).in_environment(self.env.vars())
     }
 
-    /// Where every hub this starts writes its log. Beside its data rather than in it, since making the hub's directory
-    /// first would leave it as open as this user's other files, where the hub keeps its own to this user alone.
+    /// Beside its data rather than in it, since making the hub's directory first would leave it as open as this user's
+    /// other files.
     pub(crate) fn hub_log(&self) -> PathBuf {
         self.path("hub.log")
     }
 
-    /// Starts a hub, and waits until it accepts connections. One that exits first fails the test at once, with what it
-    /// wrote to its log, rather than once the wait has run out.
     pub(crate) fn start_hub(&mut self) {
         self.start_hub_with(&[]);
     }
 
-    /// Starts a hub with `args` after `hub`, as [`Stack::start_hub`] does.
     pub(crate) fn start_hub_with(&mut self, args: &[&str]) {
         let (socket, log) = (self.socket(), self.hub_log());
         let logged_before = std::fs::metadata(&log).map_or(0, |log| log.len());
@@ -160,8 +143,7 @@ impl Stack {
         local_hub::connect_dialed(&self.paths(), "test").unwrap()
     }
 
-    /// This stack's hub as a view holds it, once it has caught up on the hub's records, connecting again by itself
-    /// whenever the connection goes, for as long as it's held.
+    /// Connects again by itself whenever the connection goes, for as long as it's held.
     pub(crate) fn hub(&self) -> OnHub {
         let hub = OnHub::connect({
             let paths = self.paths();
@@ -179,7 +161,6 @@ impl Stack {
         self.workspace_with(client, Settings::default())
     }
 
-    /// A workspace, with a chat in it that's planning, so its agent asks before a call that changes anything.
     pub(crate) fn workspace_planning(&self, client: &Connection) -> (Workspace, Session) {
         self.workspace_with(client, in_mode(protocol::fixtures::plan_mode()))
     }
@@ -192,9 +173,7 @@ impl Stack {
     }
 }
 
-/// What every hub of a stack in `dir` runs in: what [`WholeEnvironment::for_a_test`] gives, with a home of its own, so
-/// a real ~/.conductor/settings.toml or `gh` login can't change what these tests do, a `gh` that's logged in to
-/// nothing, the fake agent, the timers that only make a test wait shortened, and no relay for workers to dial through.
+/// With a home of its own, so a real ~/.conductor/settings.toml or `gh` login can't change what these tests do.
 fn hub_environment(dir: &Path) -> WholeEnvironment {
     let (timers, short) = Timers::FOR_TESTS.env();
     let (watchers, none) = Watchers::NONE.env();
@@ -205,8 +184,7 @@ fn hub_environment(dir: &Path) -> WholeEnvironment {
         .put_first_on_path(process::testing::logged_out_gh())
         .set(protocol::paths::ENV_HOME, dir.join("home"))
         .set(protocol::paths::ENV_WORKSPACES, dir.join("workspaces"))
-        // Include the hub's decisions and the worker's credential steps in a failed stack's logs. A hub that times
-        // out after hello can only say that no reply came back, so the worker's log has where it reached.
+        // The worker's credential steps too, since a hub that times out after hello can only say that no reply came.
         .set(protocol::paths::ENV_LOG, "info,hub=debug,github=debug,worker::git_credential=debug")
         .set("ROUNDHOUSE_CLAUDE_BIN", fake_agent())
         .set("FAKE_CLAUDE_STATE", dir.join("agent-state"))
@@ -221,15 +199,11 @@ fn hub_environment(dir: &Path) -> WholeEnvironment {
     environment
 }
 
-/// A hub's timers for a test that a stop, an archive or a start that gives up doesn't wait for a worker to stop by
-/// itself: [`Timers::FOR_TESTS`], with ten minutes for a worker to stop before the hub ends it as stuck. That's so much
-/// longer than [`TIMEOUT`] that a hub that gets through one within a wait of the test's can't have sat through it,
-/// however slow the machine, where a test against the product's 15 s by the clock fails a slow machine with no bug.
+/// So much longer than [`TIMEOUT`] that a hub that gets through it within a test's wait can't have sat through it.
 pub(crate) fn patient_with_workers() -> Timers {
     Timers { shutdown_grace: Duration::from_mins(10), ..Timers::FOR_TESTS }
 }
 
-/// Settings that set only the approval mode.
 pub(crate) fn in_mode(mode: ApprovalMode) -> Settings {
     Settings { mode: Some(mode), ..Settings::default() }
 }
@@ -238,16 +212,13 @@ pub(crate) fn wait_until(what: &str, condition: impl FnMut() -> bool) {
     wait_while_progressing(what, || (), condition);
 }
 
-/// Waits for `condition` for as long as `progress` keeps changing, and gives up once it has stayed the
-/// same for `TIMEOUT`. For work long enough that a busy machine can take more than `TIMEOUT` over it, so
-/// the wait fails when the work stops rather than when it's slow.
+/// Gives up once `progress` has stayed the same for `TIMEOUT`, so it fails when the work stops, not when it's slow.
 pub(crate) fn wait_while_progressing<P: PartialEq>(
     what: &str,
     mut progress: impl FnMut() -> P,
     mut condition: impl FnMut() -> bool,
 ) {
     let mut last = progress();
-    // Each wait ends once the condition holds, or once the progress has moved on, which starts the next.
     loop {
         let held = waiting::thread::until_ok(TIMEOUT, || {
             if condition() {
@@ -284,13 +255,10 @@ pub(crate) fn wait_for_status(client: &Connection, session_id: &SessionId, statu
     wait_until(&format!("session to be {status:?}"), || client.session_get(session_id).unwrap().status == status);
 }
 
-/// Waits until the agent has finished the turn, and everything it said is in the log.
 pub(crate) fn wait_for_turn_end(client: &Connection, session_id: &SessionId, count: usize) -> Vec<SessionEvent> {
     wait_for_turn_end_while_progressing(client, session_id, count, || ())
 }
 
-/// Like `wait_for_turn_end`, but giving up only once `progress` stops changing, as `wait_while_progressing`
-/// does.
 pub(crate) fn wait_for_turn_end_while_progressing<P: PartialEq>(
     client: &Connection,
     session_id: &SessionId,
@@ -341,7 +309,6 @@ pub(crate) fn assistant_text(events: &[SessionEvent]) -> String {
     text
 }
 
-/// Commits Conductor-style settings to the test repository.
 pub(crate) fn commit_settings(stack: &Stack, toml: &str) {
     let dir = stack.repo().join(".conductor");
     std::fs::create_dir_all(&dir).unwrap();
@@ -350,7 +317,6 @@ pub(crate) fn commit_settings(stack: &Stack, toml: &str) {
     git(&stack.repo(), &["commit", "-qm", "settings"]);
 }
 
-/// The workspace as the hub has it now, archived or not.
 pub(crate) fn workspace(client: &Connection, id: &WorkspaceId) -> protocol::model::Workspace {
     client.workspace_list(true).unwrap().into_iter().find(|w| &w.id == id).unwrap()
 }
@@ -364,7 +330,6 @@ pub(crate) fn wait_for_setup(client: &Connection, id: &WorkspaceId) -> protocol:
     status
 }
 
-/// The records of the session `id`, its subagents, proposals and replies heard, as following it lists them first.
 pub(crate) fn session_records(client: &Connection, id: &SessionId) -> SessionRecords {
     let followed = client.follow_session(id, Seq::new(1)).unwrap();
     match followed.items.recv_timeout(super::TIMEOUT) {

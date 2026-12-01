@@ -1,5 +1,3 @@
-//! What the tests share: a running stack, and ways to wait on and read what it does.
-
 #![cfg(test)]
 
 pub(crate) use approvals::{approve_plan, pending_approval, wait_for_approval};

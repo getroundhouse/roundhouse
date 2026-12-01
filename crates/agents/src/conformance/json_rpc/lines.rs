@@ -3,7 +3,6 @@ use serde_json::{Value, json};
 use crate::conformance::lines::Lines;
 use crate::jsonrpc::Dialect;
 
-/// The lines of a JSON-RPC conversation in `dialect`, where a reply names the request it answers by its ID.
 pub(super) struct JsonRpc {
     dialect: Dialect,
 }

@@ -1,5 +1,4 @@
-//! Which results say their call was denied, in the capture that denies one request and stops a turn while each of two
-//! more waits.
+//! The capture denies one request, and stops a turn while each of two more waits.
 
 use protocol::event::{ContentBlock, Denied, EventBody};
 use protocol::model::{ApprovalId, ToolUseId};

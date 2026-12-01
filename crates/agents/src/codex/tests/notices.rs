@@ -1,13 +1,10 @@
-//! What Codex says for the person to read, as its adapter records it.
-
 use protocol::event::{EventBody, NoticeLevel};
 use serde_json::json;
 
 use super::script::{bodies, others, play, turn};
 use crate::AgentOutput;
 
-/// Codex says why a server failed with what can be secret, such as its URL's query, so none of it is kept, whichever
-/// thread it's of: the agent's own, none, or one the adapter doesn't know.
+/// Whichever thread it's of: the agent's own, none, or one the adapter doesn't know.
 #[tokio::test]
 async fn a_warning_is_a_notice_and_nothing_codex_says_of_an_mcp_server_starting_is_recorded() {
     let mcp = |name: &str, status: &str, thread: Option<&str>| {

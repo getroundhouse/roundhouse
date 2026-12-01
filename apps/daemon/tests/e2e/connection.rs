@@ -1,5 +1,3 @@
-//! The connection to the hub.
-
 #![cfg(test)]
 
 use std::path::Path;
@@ -25,9 +23,8 @@ impl Request for FromANewerClient {
     }
 }
 
-/// What a hub does with each of a connection's first frames is tested in the hub, in `crates/hub/src/server/tests.rs`.
-/// These show the wiring, on a real hub's socket, each on a connection of its own. None changes the hub, so they share
-/// one.
+/// What a hub does with each of a connection's first frames is tested in `crates/hub/src/server/tests.rs`. None of
+/// these changes the hub, so they share one.
 #[test]
 fn a_real_hub_says_which_build_it_is_and_carries_on_past_what_it_refuses() {
     let stack = Stack::start();
@@ -131,7 +128,6 @@ fn dropping_a_subscription_stops_its_stream_but_not_the_connection() {
     let (_, session) = stack.workspace(&client);
     let first = client.follow_session(&session.id, Seq::new(1)).unwrap();
     drop(first);
-    // The connection still works, and a new subscription gets everything from the start.
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
     let second = client.follow_session(&session.id, Seq::new(1)).unwrap();

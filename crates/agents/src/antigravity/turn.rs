@@ -131,8 +131,7 @@ async fn finish_last_ok(shared: &Arc<Shared>, entry: &InFlightPrompt, result: &V
     record_end(shared, outcome, None, parsed.tokens, Some(raw)).await;
 }
 
-/// Settles an idle `OwnTurn` once `transcript.jsonl` records its final `PLANNER_RESPONSE` or `ERROR_MESSAGE`. Returns
-/// `true` when the wakeup was consumed so the watcher returns to `Idle`.
+/// Returns `true` where the wakeup was settled, for the watcher to go back to `Idle`.
 pub(super) async fn settle_idle_wakeup(shared: &Arc<Shared>, outcome: TurnOutcome, watch_offset: u64) -> bool {
     let _ordered = shared.controls.lock().await;
     let active = {

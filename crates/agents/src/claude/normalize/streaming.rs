@@ -1,13 +1,9 @@
-//! What the CLI streams of a message as its model writes it.
-
 use protocol::model::SubagentId;
 use protocol::tail::{BlockKind, DeltaChange, StreamDelta};
 use serde_json::Value;
 
 use super::{Parsed, request, str_of, string_of};
 
-/// What a `stream_event` line says, which is `subagent`'s if it's one's: a piece of what the agent is writing, or one
-/// of its requests to its model.
 pub(super) fn event(value: &Value, subagent: Option<SubagentId>) -> Parsed {
     let event = value.get("event").unwrap_or(&Value::Null);
     if let Some(request) = request::request(value, event) {

@@ -1,5 +1,4 @@
-//! The scenarios, in Roundhouse's terms. Each agent's binding gives each a script for its scripted model, from the
-//! words here that the script answers to.
+//! Each agent's binding gives each scenario a script for its scripted model, which answers to the words here.
 
 use std::time::Duration;
 
@@ -11,10 +10,8 @@ use super::driver::INTERRUPTED;
 use super::scenario::{BOTH, Check, SCRIPTED_ONLY, Scenario};
 use super::trial::Trial;
 
-/// Every scenario, in the order they're played.
 pub static ALL: &[&Scenario] = &[&PLAIN_TURN, &CANCEL_COMMAND, &RESUME, &THINKING, &PLAN_APPROVED];
 
-/// A prompt, one command, what it printed, and a reply.
 pub static PLAIN_TURN: Scenario = Scenario {
     name: "plain_turn",
     against: BOTH,
@@ -41,12 +38,10 @@ pub static PLAIN_TURN: Scenario = Scenario {
     ],
 };
 
-/// What [`PLAIN_TURN`]'s command is, whose output isn't in its text, so a result that only quotes the command doesn't
-/// pass for what it printed.
+/// Its output isn't in its text, so a result that only quotes the command doesn't pass for what it printed.
 pub const ECHO: &str = "echo hello-from-$((6*7))";
 pub const PRINTED: &str = "hello-from-42";
 
-/// An interrupt while a command runs, then the next prompt, to the same process.
 pub static CANCEL_COMMAND: Scenario = Scenario {
     name: "cancel_command",
     against: BOTH,
@@ -86,16 +81,12 @@ pub static CANCEL_COMMAND: Scenario = Scenario {
     ],
 };
 
-/// What [`CANCEL_COMMAND`]'s command makes as it starts, so the driver knows it's running.
 pub const STARTED: &str = "started";
-/// A command that runs for longer than the scenario waits. It isn't a plain `sleep`, which a CLI can refuse, as
-/// Claude's does, telling the model to wait with a tool of its own instead.
+/// Not a plain `sleep`, which a CLI can refuse, as Claude's does, telling the model to wait with a tool of its own.
 pub const SLOW: &str = "touch started && perl -e 'sleep 30'";
 const CANCELLED: &str = "cancelled";
-/// A prompt the scripted model answers with `ready`, and the real one is asked to.
 pub const READY: &str = "Reply with the single word: ready";
 
-/// A conversation carried from one process to the next.
 pub static RESUME: Scenario = Scenario {
     name: "resume",
     against: BOTH,
@@ -139,7 +130,6 @@ pub static RESUME: Scenario = Scenario {
 pub const WORD: &str = "pineapple";
 pub const ASKED: &str = "What word did I ask you to remember? Reply with just the word.";
 
-/// What the model thought, recorded with its reply. Only the scripted model can be told to think.
 pub static THINKING: Scenario = Scenario {
     name: "thinking",
     against: SCRIPTED_ONLY,
@@ -166,7 +156,6 @@ pub static THINKING: Scenario = Scenario {
 
 pub const THOUGHT: &str = "Weighing it up.";
 
-/// A chat in plan mode, whose agent presents a plan, which the driver approves, so the agent leaves plan mode.
 pub static PLAN_APPROVED: Scenario = Scenario {
     name: "plan_approved",
     against: BOTH,
@@ -224,13 +213,11 @@ fn holds(condition: bool, otherwise: impl FnOnce() -> String) -> Result<(), Stri
     if condition { Ok(()) } else { Err(otherwise()) }
 }
 
-/// Whether the trial's turns ended with `outcomes`, in order.
 fn turns(trial: &Trial, outcomes: &[TurnOutcome]) -> Result<(), String> {
     let ended = trial.outcomes();
     holds(ended == outcomes, || format!("the turns ended {ended:?}"))
 }
 
-/// What each of the trial's requests for approval asks, in order.
 fn asks_of(trial: &Trial) -> impl Iterator<Item = &Asks> {
     trial.events().filter_map(|event| {
         let EventBody::ApprovalRequested { request, .. } = event else { return None };

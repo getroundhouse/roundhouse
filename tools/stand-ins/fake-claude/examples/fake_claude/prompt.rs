@@ -1,9 +1,6 @@
-//! What a prompt carries: its script, and what each file or image that came with it was.
-
 use parking_lot::Mutex;
 use serde_json::Value;
 
-/// What the newest prompt carried besides its script, as `attached` says it.
 static LAST_ATTACHED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 pub(crate) fn attached() -> String {
@@ -11,7 +8,7 @@ pub(crate) fn attached() -> String {
     if attached.is_empty() { "nothing attached".to_string() } else { format!("attached: {}", attached.join(" | ")) }
 }
 
-/// A prompt's script, which is its last text block, and what the blocks before it carried.
+/// A prompt's script is its last text block.
 pub(crate) fn read_prompt(content: &Value) -> String {
     let blocks = content.as_array().cloned().unwrap_or_default();
     let script_at = blocks.iter().rposition(|block| {

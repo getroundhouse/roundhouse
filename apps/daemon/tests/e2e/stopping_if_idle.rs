@@ -1,6 +1,5 @@
-//! Asking a hub to stop only if that cuts nothing off, which is how the app replaces an older one without stopping
-//! anything. The hub decides, since a prompt can be sent between a client seeing it idle and stopping it, which the
-//! hub's own tests, in its `hub/sessions`, have it refuse.
+//! The hub decides, since a prompt can be sent between a client seeing it idle and stopping it, which the hub's own
+//! tests, in its `hub/sessions`, have it refuse.
 
 #![cfg(test)]
 

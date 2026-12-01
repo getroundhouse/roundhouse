@@ -5,12 +5,7 @@
 //! cargo run -p agents --example conformance -- [--agent KIND] [--paid] [--save] [--out DIR] [--cli PATH] [SCENARIO ...]
 //! ```
 //!
-//! Each plays against the scripted model, which is free, and with `--paid` against the real one too, under this
-//! machine's login, or under `ROUNDHOUSE_CONFORMANCE_TOKEN`, a token `claude setup-token` made, with a config of its
-//! own. `--save` keeps each passing scripted trial's fixture for `cargo test` to replay, and `--out` keeps every
-//! scripted trial's in `DIR`, with what the scripted model was asked, to see what happened in one that failed. A
-//! fixture's IDs are numbered and its times zeroed, as `docs/reference/conformance.md` says. One on the real model is never
-//! kept. `docs/reference/conformance.md` says more.
+//! `docs/reference/conformance.md` says what each option does.
 
 #![expect(
     clippy::unwrap_used,
@@ -27,10 +22,9 @@ use agents::conformance::scenario::{Against, Scenario};
 use agents::conformance::scenarios::ALL;
 use protocol::model::{AgentKind, LoginToken};
 
-/// Asks a run of this program to play only the scripted trials, in the environment it was started with, which holds
-/// only [`KEPT_ENV`]. It's a process of its own rather than this one with its environment cleared, which Rust can't
-/// do safely once threads run. And it's started with what it keeps, rather than having the sandboxed CLI start with
-/// `env -i`, which would drop what the adapter itself gives the CLI, such as a login's token.
+/// Asks a run of this program to play only the scripted trials, started with only [`KEPT_ENV`]. A process of its own,
+/// since Rust can't clear this one's environment safely once threads run, and not the CLI started with `env -i`, which
+/// would drop what the adapter gives it, such as a login's token.
 const SCRIPTED_ONLY: &str = "--scripted-only";
 
 struct Args {
@@ -138,7 +132,6 @@ fn exit(passed: bool) -> ExitCode {
     if passed { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
-/// Plays each scenario against `against` that plays there, and says whether they all passed.
 async fn play(args: &Args, against: Against, options: &Options) -> bool {
     let mut passed = true;
     for scenario in args.scenarios().filter(|scenario| scenario.against.contains(&against)) {

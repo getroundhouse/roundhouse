@@ -1,6 +1,3 @@
-//! What Codex says of the agent's turn that isn't an event, as its adapter reports it, and what it asks Codex not to
-//! send.
-
 use protocol::capability::Report;
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use serde_json::{Value, json};
@@ -10,7 +7,6 @@ use super::script::{others, play, turn};
 use crate::AgentOutput;
 use crate::codex::notifications::UNUSED;
 
-/// The reports among `output`.
 fn reports(output: &[AgentOutput]) -> Vec<&Report> {
     output.iter().filter_map(|out| if let AgentOutput::Report(report) = out { Some(report) } else { None }).collect()
 }
@@ -36,8 +32,6 @@ async fn codexs_plan_is_reported_as_its_to_do_list() {
     assert_eq!(reports(&output), [&servers, &todos]);
 }
 
-/// So none of them is read, or kept as a line the adapter doesn't understand, and a Codex that sends one anyway has it
-/// dropped.
 #[tokio::test]
 async fn codex_is_asked_not_to_send_what_the_adapter_doesnt_use_and_what_it_sends_anyway_is_dropped() {
     let mut h = Harness::new(&json!([]));

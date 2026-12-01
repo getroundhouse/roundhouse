@@ -1,5 +1,4 @@
-//! Check the actual invocation before handing it a prompt. Settings replies are consumed here,
-//! before any transcript or conformance tap can see their credentials.
+//! Settings replies are consumed here, before any transcript or conformance tap can see their credentials.
 
 use std::collections::VecDeque;
 use std::time::Duration;

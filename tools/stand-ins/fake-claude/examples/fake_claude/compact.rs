@@ -1,25 +1,19 @@
-//! A typed `/compact`, as the real CLI answers one: a turn of its own that says it's compacting, that it went well,
-//! then the boundary with what it freed, the summary for the model, and `Compacted`, and nothing else.
-
 use serde_json::json;
 
 use crate::turn::{begin, state_event};
 use crate::{Config, Out, Prompt, emit, lifecycle};
 
-/// Compacts, if `prompt` is `/compact`, and says whether it was.
 pub(crate) fn if_asked(config: &Config, out: &Out, prompt: &Prompt) -> bool {
     let Some(keeping) = asked(&prompt.text) else { return false };
     compact(config, out, prompt, keeping);
     true
 }
 
-/// What follows `/compact` in `text`, which is what to keep, if it's a compaction.
 fn asked(text: &str) -> Option<&str> {
     let rest = text.trim().strip_prefix("/compact")?;
     (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim())
 }
 
-/// Compacts, with a summary that says what it was told to keep.
 fn compact(config: &Config, out: &Out, prompt: &Prompt, keeping: &str) {
     let session_id = &config.session_id;
     state_event(config, out, "running");

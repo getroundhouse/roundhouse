@@ -1,5 +1,3 @@
-//! The first workspace's model choices come from the same CLI as its first turn.
-
 use crate::support::{Stack, git, known, wait_until};
 use protocol::capability::settings::{Effort, Settings};
 use protocol::client::admin::{ModelTarget, ModelsFor};
@@ -79,8 +77,6 @@ fn as_offered(catalog: &protocol::capability::settings::ModelCatalog, model: &Mo
     (effort, no_effort.model.clone())
 }
 
-/// The catalog of the list at `key`, as every client lists it, once the agent has been asked for it `times` in all,
-/// and has answered.
 fn answered(stack: &Stack, key: &ModelListKey, times: usize) -> protocol::capability::settings::ModelCatalog {
     let client = stack.client();
     let mut catalog = None;
@@ -96,13 +92,11 @@ fn answered(stack: &Stack, key: &ModelListKey, times: usize) -> protocol::capabi
     catalog.unwrap()
 }
 
-/// What the agent's CLI was asked in the project's checkout, where the hub asks it what it offers, each request whole.
 fn requests(stack: &Stack) -> Vec<Value> {
     let asked = std::fs::read_to_string(stack.repo().join("native-requests.jsonl")).unwrap_or_default();
     asked.lines().filter_map(|line| serde_json::from_str(line).ok()).collect()
 }
 
-/// How many times the agent's CLI was asked for its first page of models.
 fn lists_asked(stack: &Stack) -> usize {
     requests(stack).iter().filter(|v| v["method"] == "model/list" && v["params"]["cursor"].is_null()).count()
 }

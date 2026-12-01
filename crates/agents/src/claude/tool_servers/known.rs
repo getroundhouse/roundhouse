@@ -4,8 +4,6 @@ use serde_json::Value;
 use super::said::{prefix, spelled};
 use crate::ToolServers;
 
-/// The tool servers the CLI has, and the tools, as its newest `init` lists them. Before one, the servers it was launched
-/// with.
 #[derive(Debug, Default)]
 pub(in crate::claude) struct Servers {
     names: Vec<String>,
@@ -18,7 +16,6 @@ impl Servers {
         Self { names: names.unwrap_or_default(), tools: Vec::new() }
     }
 
-    /// Notes what this line lists, if it's an `init` that lists any.
     pub(in crate::claude) fn note(&mut self, value: &Value) {
         if value["type"] != "system" || value["subtype"] != "init" {
             return;
@@ -31,9 +28,8 @@ impl Servers {
         }
     }
 
-    /// The tool whose task the CLI describes as `description`, which is the server's name, a `/` and the tool's. Either
-    /// name can have a `/` of its own, so where there are several, it's the one after a server there is, and where two
-    /// servers fit, the one whose tool there is. `None` where that doesn't say which, rather than a guess.
+    /// `description` is the server's name, a `/` and the tool's, and either name can have a `/` of its own. `None`
+    /// where the servers and tools the CLI has don't say which, rather than a guess.
     pub(in crate::claude) fn tool_of(&self, description: &str) -> Option<TaskTool> {
         let halves = description.match_indices('/').map(|(at, _)| (&description[..at], &description[at + 1..]));
         let halves: Vec<(&str, &str)> =
@@ -54,7 +50,6 @@ impl Servers {
     }
 }
 
-/// The one of `halves` that `fits`, if only one does.
 fn only<'a>(halves: &[(&'a str, &'a str)], fits: impl Fn(&(&'a str, &'a str)) -> bool) -> Option<(&'a str, &'a str)> {
     let mut fitting = halves.iter().filter(|half| fits(half));
     match (fitting.next(), fitting.next()) {

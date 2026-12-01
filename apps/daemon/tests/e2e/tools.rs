@@ -1,6 +1,3 @@
-//! The worker's tools, which an agent calls over MCP, and the hub answers, here with a pull request the hub reads from
-//! a stand-in for GitHub, and the comments on the workspace's diff.
-
 #![cfg(test)]
 
 use client_core::{IdleStop, stop_hub_if_idle};
@@ -20,9 +17,8 @@ use crate::support::{
 const READ: &str = r#"mcp:get_pull_requests {"pull_requests":[7]}"#;
 const WAIT: &str = r#"mcp:wait_for_pull_requests {"pull_requests":[7],"until":"merged"}"#;
 
-/// Where the agent's CLI was last told the worker's tools are, and the header that carries its token, from the copy
-/// the fake agent keeps. Read rather than compared as text, since a hub started again in a run of every package's tests
-/// can be a build with other features, which writes the same file with its keys in another order.
+/// Read rather than compared as text, since a hub started again in a run of every package's tests can be a build with
+/// other features, which writes the same file with its keys in another order.
 fn last_told(stack: &Stack) -> (String, String) {
     let told: serde_json::Value =
         serde_json::from_slice(&std::fs::read(stack.agent_state().join("last-mcp-config")).unwrap()).unwrap();
@@ -70,8 +66,7 @@ fn an_agent_started_after_the_hub_restarts_reaches_the_tools_where_it_did_with_t
     let before = last_told(&stack);
     let worker = parent_of(started_pid(&wait_for_turn_end(&client, &chat.id, 1)).unwrap());
 
-    // As when the machine goes down, so a new worker starts, and its port is the one to have again, though its
-    // connections may still be closing. A hub that only crashed leaves its worker serving the tools.
+    // As when the machine goes down, so a new worker starts, and its port is the one to have again.
     stack.kill_hub_and_workers();
     wait_until("the worker to exit", || !is_alive(worker));
     stack.start_hub();
@@ -83,8 +78,6 @@ fn an_agent_started_after_the_hub_restarts_reaches_the_tools_where_it_did_with_t
     assert!(text.contains("#7: Change 7"), "{text}");
 }
 
-/// A hub that crashes leaves its worker serving the tools, so the agent the next hub carries on with reaches them as it
-/// did, and the next hub answers what the worker asks for it.
 #[test]
 fn the_agent_the_next_hub_carries_on_with_reaches_the_tools_as_it_did() {
     let github = StandInGithub::start();
@@ -107,9 +100,6 @@ fn the_agent_the_next_hub_carries_on_with_reaches_the_tools_as_it_did() {
     assert_eq!(latest_started_pid(&read_all(&client, &chat.id)), Some(agent), "the agent the last hub started");
 }
 
-/// The call comes back at once, saying it's in the background, and the turn ends with the wait listed there. Once a
-/// read finds the pull request merged, the agent picks up again by itself, from what its CLI asked of the task, and
-/// hears how the wait ended.
 #[test]
 fn an_agent_waiting_on_its_pull_request_hears_once_it_has_merged() {
     let github = StandInGithub::start();
@@ -142,8 +132,6 @@ fn an_agent_waiting_on_its_pull_request_hears_once_it_has_merged() {
     assert_eq!(client.session_get(&chat.id).unwrap().waits, [], "and none once it has ended");
 }
 
-/// The person calls the wait off while the agent's CLI runs. It hears as it next asks after its task, takes the task
-/// off its list as one that failed, and picks up again by itself, saying what the hub last said of it.
 #[test]
 fn an_agent_whose_wait_the_person_calls_off_hears_and_the_chat_goes_idle() {
     let github = StandInGithub::start();
@@ -169,11 +157,8 @@ fn an_agent_whose_wait_the_person_calls_off_hears_and_the_chat_goes_idle() {
     assert!(client.session_get(&chat.id).unwrap().background_tasks.is_empty());
 }
 
-/// The wait is the hub's, so a hub started again has it, however the last one went, with the chat at work in the
-/// background and the wait listed. Once the new hub's own read finds the pull request merged, the agent's CLI hears as
-/// it next asks after its task, and says how it ended. A hub that dies leaves the agent running, so the next hub
-/// carries on with it. One that stops, or goes with the machine, takes the agent with it, so the next hub starts it
-/// again, whose CLI asks after its task as it starts.
+/// A hub that dies leaves the agent running, so the next hub carries on with it. One that stops, or goes with the
+/// machine, takes the agent with it, so the next hub starts it again.
 fn a_wait_lasts_across_a_restart(stop: impl FnOnce(&mut Stack), carried_on: bool) {
     let github = StandInGithub::start();
     github.say(7, Open);
@@ -185,10 +170,9 @@ fn a_wait_lasts_across_a_restart(stop: impl FnOnce(&mut Stack), carried_on: bool
     let agent = started_pid(&read_all(&client, &chat.id)).unwrap();
     drop(client);
 
-    // Merged only once the last hub has gone, since a read it began as the turn ended would find it merged and end the
-    // wait. Held from then, so the new hub can't read it until it's been looked at, and then reads it merged by itself,
-    // as the first it reads. Not before the last hub has gone, since that read, held, would keep its worker from
-    // stopping until the read timed out, or the hub gave up on the worker, 15 s on either way.
+    // Merged only once the last hub has gone, since a read it began as the turn ended would end the wait, and, held,
+    // would keep its worker from stopping for 15 s. Held from then, so the new hub reads it merged by itself, as the
+    // first it reads.
     stop(&mut stack);
     github.hold();
     github.say(7, Merged);
@@ -213,13 +197,11 @@ fn a_wait_lasts_across_the_hub_dying_and_starting_again() {
     a_wait_lasts_across_a_restart(Stack::kill_hub, true);
 }
 
-/// As the machine going down takes the hub, and its workers with it, so the next hub finds the agent gone.
 #[test]
 fn a_wait_lasts_across_the_hub_going_with_its_workers() {
     a_wait_lasts_across_a_restart(Stack::kill_hub_and_workers, false);
 }
 
-/// As `roundhouse hub stop` stops it, with its workers and their agents, which records what they say as they go.
 #[test]
 fn a_wait_lasts_across_the_hub_stopping_and_starting_again() {
     let stop = |stack: &mut Stack| {

@@ -21,7 +21,7 @@ pub(super) async fn requested(
     scope: &super::subagents::Scope,
     raw: String,
 ) -> Result<(), AgentError> {
-    // A call's request names the call, as Claude's do, so a client ties the call's result to it.
+    // A call's request names the call, so a client ties the call's result to it.
     let (asks, native, call_id) = match method {
         "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => {
             let id: ToolUseId = params["itemId"].as_str().unwrap_or_default().into();
@@ -73,8 +73,6 @@ pub(super) async fn plan(shared: &Shared, plan: String) {
     ask(shared, id, Waiting { request, native: NativeRequest::Plan, parent: None }, None, None).await;
 }
 
-/// Records the request `waiting`, as `id`, naming the call it asks to make, if it asks to make one, and waits on its
-/// answer.
 async fn ask(shared: &Shared, id: ApprovalId, waiting: Waiting, call: Option<ToolUseId>, raw: Option<String>) {
     let (request, parent) = (waiting.request.clone(), waiting.parent.clone());
     shared.state.lock().waiting.insert(id.clone(), waiting);
@@ -93,8 +91,7 @@ async fn ask(shared: &Shared, id: ApprovalId, waiting: Waiting, call: Option<Too
     shared.run.event(EventBody::AgentState { state: AgentRunState::RequiresAction }, None).await;
 }
 
-/// Passes the person's decision on to Codex. The hub has recorded it already, with any secret answer taken out, so
-/// nothing of it is recorded here.
+/// The hub has recorded the decision already, with any secret answer taken out, so nothing of it is recorded here.
 pub(super) async fn decide(shared: &Shared, id: &ApprovalId, decision: &Decision) -> Result<(), AgentError> {
     let waiting = shared
         .state
@@ -184,8 +181,7 @@ async fn answer(shared: &Shared, waiting: &Waiting, decision: &Decision) -> Resu
     }
 }
 
-/// What Codex is told was answered to `question`: the options picked, as many as it lets be picked, and what was typed
-/// where it lets an answer be typed, so nothing it ruled out reaches it.
+/// Only what `question` allows, so nothing it ruled out reaches Codex.
 fn words<'a>(question: &'a Question, answer: &'a protocol::capability::asking::QuestionAnswer) -> Vec<&'a str> {
     let picked = answer.picked.iter().filter_map(|&index| question.options.get(usize::try_from(index).ok()?));
     let picked = picked.take(if question.choose == Choose::Several { usize::MAX } else { 1 });

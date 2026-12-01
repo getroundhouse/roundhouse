@@ -1,9 +1,5 @@
-//! The whole stack with real processes: a real hub binary, real workers, real git worktrees and a
-//! real socket. Only the agent is fake. See `tools/stand-ins/fake-claude/`.
-//!
-//! Those only on Unix reach the hub or what it runs through a Unix socket, a signal or `ps`, which the tests have no
-//! way of on Windows yet, but `attaching` and `hub_copies`, whose worker an earlier build left listening on a Unix
-//! socket, as only Unix's did.
+//! Tests only on Unix reach the hub or what it runs through a Unix socket, a signal or `ps`, which the tests have no
+//! way of on Windows yet, but for `attaching` and `hub_copies`, as only Unix's earlier builds left a worker listening.
 
 #![cfg(test)]
 

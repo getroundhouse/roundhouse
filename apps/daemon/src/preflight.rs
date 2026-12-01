@@ -1,5 +1,3 @@
-//! The local provider's single-use preflight command. Its stdin stays open while the hub awaits the answer.
-
 use agents::{AgentOptions, BinaryLookup};
 use protocol::capability::settings::ModelCatalog;
 use protocol::client::{ApiError, ErrorCode, Outcome};

@@ -1,11 +1,6 @@
-//! Calls to tools the API runs itself, such as the advisor, that have had no result, and which of them the agent went
-//! on without.
-//!
-//! The API's reference calls such a call pending when its message ends for another reason, such as to hand the CLI a
-//! call to one of the agent's own tools. The CLI has been seen to send the message back without the call, so to the
-//! model it was never made, and nothing in the stream says so. What shows it is the sender's next message beginning
-//! with something other than the call's result, which is where the result of a call still pending would be expected.
-//! `docs/reference/claude-cli.md` has what was seen, and what hasn't been.
+//! The CLI can send a message back to the model without a call to a tool the API runs itself, such as the advisor,
+//! and nothing says so. The sender's next message beginning with something other than the call's result shows it, as
+//! `docs/reference/claude-cli.md` says.
 
 use std::collections::HashMap;
 
@@ -14,12 +9,10 @@ use serde_json::Value;
 
 use super::{id_of, str_of};
 
-/// The calls waiting on a result, by who made them: the agent, or the subagent started by a call. Their messages
-/// arrive mixed together.
+/// By sender: `None` for the agent, or the call that started a subagent.
 #[derive(Debug, Default)]
 pub(super) struct PendingCalls(HashMap<Option<ToolUseId>, Pending>);
 
-/// One sender's calls with no result, all from its newest message that made any.
 #[derive(Debug)]
 struct Pending {
     message: MessageId,
@@ -27,9 +20,8 @@ struct Pending {
 }
 
 impl PendingCalls {
-    /// Notes the calls an `assistant` line makes and the results it holds, and returns the calls it shows were
-    /// dropped: those its sender made in an earlier message that are still waiting, when this line holds something
-    /// other than a result for one of them. Any other line shows nothing.
+    /// Returns the calls this line shows were dropped: those its sender made in an earlier message, when this line
+    /// holds something other than their results.
     pub(super) fn note(&mut self, line: &Value) -> Vec<ToolUseId> {
         let message = line.get("message").unwrap_or(&Value::Null);
         let (Some("assistant"), Some(id)) = (str_of(line, "type"), id_of::<MessageId>(message, "id")) else {
@@ -63,8 +55,7 @@ impl PendingCalls {
         dropped
     }
 
-    /// The agent's turn ended, which says as much about the calls it left waiting as anything could. A subagent
-    /// works on across the agent's turns, so its calls stay.
+    /// A subagent works on across the agent's turns, so its calls stay.
     pub(super) fn turn_ended(&mut self) {
         self.0.remove(&None);
     }
@@ -77,7 +68,6 @@ mod tests {
 
     use super::super::{Normalizer, Parsed};
 
-    /// A line of the message `message` from `sender`, holding `block`.
     fn line(sender: Option<&str>, message: &str, block: &Value) -> String {
         json!({"type":"assistant","parent_tool_use_id":sender,"message":{"id":message,"content":[block]}}).to_string()
     }
@@ -94,7 +84,6 @@ mod tests {
         json!({"type":"tool_use","id":id,"name":"Bash","input":{"command":"ls"}})
     }
 
-    /// The calls each of `lines` showed were dropped, in order.
     fn dropped_by(lines: &[String]) -> Vec<Vec<String>> {
         let mut normalizer = Normalizer::default();
         let ids = |line: &String| normalizer.line(line).dropped.iter().map(|id| id.as_str().to_string()).collect();

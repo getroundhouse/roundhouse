@@ -1,13 +1,10 @@
-//! What the hub keeps of a repository that only a worker on its machine can read.
-
 #![cfg(test)]
 
 use protocol::model::{RepoOrigin, RepoUrl};
 
 use crate::support::{Stack, git, wait_until};
 
-/// One example of the wiring, from a checkout's config through the first worker that links: what a worker says and
-/// what the hub keeps are each tested by their own crates.
+/// One example of the wiring: what a worker says and what the hub keeps are each tested by their own crates.
 #[test]
 fn a_checkouts_address_is_read_by_the_first_worker_on_the_hubs_machine_without_its_credential() {
     let stack = Stack::start();

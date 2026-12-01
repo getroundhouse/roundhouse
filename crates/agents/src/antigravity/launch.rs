@@ -182,10 +182,8 @@ async fn open_session(
     }
 }
 
-/// Whether `agy` refused to resume `conversation` because it no longer has it. `agy` returns `-32603`, "Failed to
-/// read session <id>; retry, or load it with session/load", whether the conversation's file is gone, unreadable or
-/// corrupt, so only its file being gone says the conversation is. Without the machine's home to look in, nothing does,
-/// and the resume fails rather than lose a conversation that may still be there.
+/// `agy` gives the same error whether the conversation's file is gone, unreadable or corrupt, so only the file being
+/// gone says the conversation is. Without a home to look in, the resume fails rather than lose a conversation.
 async fn conversation_gone(error: &AgentError, conversation: &AgentSessionId, home: Option<&Path>) -> bool {
     let AgentError::Failed(message) = error else { return false };
     if !message.starts_with("Failed to read session") {

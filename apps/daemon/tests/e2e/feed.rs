@@ -1,5 +1,3 @@
-//! The feed: a notice for each record that changes, and a client's copy of the records kept from it.
-
 #![cfg(test)]
 
 use client_core::records::{HubRecords, Snapshot};
@@ -11,24 +9,18 @@ use protocol::model::{
 
 use crate::support::{Stack, next_notice_of, session_of, wait_for_setup, wait_for_turn_end, wait_until, workspace_of};
 
-/// What a sidebar shows of the chat the feed last told of, its status and title, and the copy of its record that
-/// said so.
 #[derive(Default)]
 struct Sidebar {
     chat: Option<(SessionStatus, Option<String>)>,
     told: Option<Session>,
 }
 
-/// A record without what every event moves, so two copies are the same if nothing about the chat changed between
-/// them.
+/// So two copies are the same if nothing about the chat changed between them.
 fn apart_from_the_log(session: &Session) -> Session {
     Session { rev: Rev::default(), last_seq: Seq::default(), updated_at_ms: 0, ..session.clone() }
 }
 
-/// Whether `notice` is of what a sidebar shows: a repository, a workspace or a chat, or one's going. Not of an account,
-/// which a chat runs under, or of the GitHub login found on the local provider's machine, which a sidebar doesn't
-/// show, and which come anywhere among the others, whenever the agent says which account it runs under and the hub's
-/// first worker says who `gh` is logged in as.
+/// Not of an account or of the GitHub login found on the machine, which a sidebar doesn't show.
 fn shown(notice: &HubNotice) -> bool {
     match notice {
         HubNotice::Repo(_) | HubNotice::Workspace(_) | HubNotice::Session(_) => true,
@@ -40,10 +32,7 @@ fn shown(notice: &HubNotice) -> bool {
 }
 
 impl Sidebar {
-    /// The next notice that changes what a sidebar shows. A chat's record also says how full its agent's context is,
-    /// which the agent says whenever it gets to it, and which account it runs under, so a notice of only that comes
-    /// anywhere among the others. Each notice of a chat has to be a newer copy than the last and say something the
-    /// last didn't, so nothing is announced twice, or for an event that changed nothing.
+    /// Each notice of a chat has to be a newer copy that says something the last didn't, so nothing is announced twice.
     fn next_notice(&mut self, feed: &Subscription, what: &str) -> HubNotice {
         loop {
             let notice = next_notice_of(feed, what, shown);
@@ -91,13 +80,11 @@ fn the_feed_reports_what_a_sidebar_shows() {
     let made_a_chat = workspace_of(next_notice_of(&feed, "a chat made in it", shown));
     assert_eq!(made_a_chat.user_active_at_ms, Some(session.created_at_ms));
 
-    // One notice per change of status, not one per event. Once the first prompt is recorded, it titles the
-    // workspace and the chat.
+    // One notice per change of status, not one per event.
     client.session_prompt(&session.id, "say:hello", None).unwrap();
     let mut sidebar = Sidebar::default();
     let running = session_of(sidebar.next_notice(&feed, "running"));
     assert_eq!((running.id.as_str(), running.status), (session.id.as_str(), SessionStatus::Running));
-    // And so is sending its agent something.
     let sent = workspace_of(sidebar.next_notice(&feed, "a prompt sent in it"));
     assert_eq!(sent.user_active_at_ms, running.user_active_at_ms);
     let titled = workspace_of(sidebar.next_notice(&feed, "the workspace's title"));
@@ -138,8 +125,7 @@ fn a_client_copy_of_the_records_keeps_up_with_the_hub() {
     let removed = client.comment_add(&workspace.id, "a.txt", DiffSide::New, 2, "Removed", None).unwrap();
     client.comment_delete(&removed.id).unwrap();
 
-    // Everything the feed announces. A session's newest event moves without a notice, so it's left out, and so is each
-    // record's revision, so the copy is compared by what it says.
+    // A session's newest event and each record's revision move without a notice, so they're left out.
     let shown = |records: &Snapshot| {
         let mut workspaces = records.workspaces().to_vec();
         let mut sessions: Vec<_> = workspaces.iter().map(|w| records.sessions(&w.id).to_vec()).collect();
@@ -160,7 +146,6 @@ fn a_client_copy_of_the_records_keeps_up_with_the_hub() {
     assert_eq!(feed.snapshot().comments(&workspace.id), [kept]);
 }
 
-/// What the hub's agents offer reaches a client's copy from the adapters the daemon was built with.
 #[test]
 fn a_client_copy_holds_what_each_kind_of_agent_offers_as_its_adapter_describes_it() {
     let stack = Stack::start();

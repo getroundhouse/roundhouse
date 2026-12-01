@@ -1,5 +1,3 @@
-//! The approval modes the CLI reports, in the captured output.
-
 use protocol::capability::approvals::ApprovalMode;
 use protocol::event::EventBody;
 use protocol::fixtures::plan_mode;

@@ -1,9 +1,5 @@
-//! Watches `brain/<sessionId>/.system_generated/logs/transcript.jsonl` to settle between-turn idle wakeups.
-//!
-//! Workaround (`docs/standards/reviews.md`): `agy` streams between-turn updates, permission requests and elicitations
-//! asynchronously over ACP while idle, but emits no ACP turn-end notification for an idle wakeup. This module tails
-//! `transcript.jsonl` to notice `PLANNER_RESPONSE DONE` (with no tool calls) or `ERROR_MESSAGE` and settle the idle
-//! `OwnTurn`. Remove once `agy` emits ACP turn-end notifications for idle wakeups.
+//! `agy` sends no turn-end notification for a wakeup between turns, so this tails `transcript.jsonl` for
+//! `PLANNER_RESPONSE DONE` with no tool calls, or `ERROR_MESSAGE`, to settle it. Remove once `agy` sends one.
 
 use std::io::SeekFrom;
 use std::path::Path;

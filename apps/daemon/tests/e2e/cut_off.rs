@@ -1,6 +1,5 @@
-//! What a chat does while the hub can't reach its worker, which is alive and running its agent: the worker is stopped
-//! with SIGSTOP, so the hub keeps answering while its idle timer ends the connection. Once the worker gets SIGCONT it
-//! finds its connection gone, as its own timer says, and dials again. Where a process can be stopped by a signal.
+//! The worker is stopped with SIGSTOP, so the hub keeps answering while its idle timer ends the connection. Where a
+//! process can be stopped by a signal.
 
 #![cfg(test)]
 #![cfg(unix)]
@@ -22,8 +21,8 @@ fn hub_logged(stack: &Stack, event: &str) -> usize {
     log.lines().filter(|line| line.contains(&format!("\"event\":\"{event}\""))).count()
 }
 
-/// The worker, stopped until the hub has lost its connection to it, which takes the hub's idle timer, since a worker
-/// that's stopped sends no keep-alives.
+/// Returns once the hub has lost its connection, which takes the hub's idle timer, since a stopped worker sends no
+/// keep-alives.
 pub(crate) fn cut_off(stack: &Stack) -> u32 {
     let worker = stack.worker_pid();
     signal(worker, libc::SIGSTOP);
@@ -33,7 +32,6 @@ pub(crate) fn cut_off(stack: &Stack) -> u32 {
     worker
 }
 
-/// The worker running again, which finds its connection gone, dials, and is carried on with.
 pub(crate) fn mended(stack: &Stack, worker: u32) {
     let before = hub_logged(stack, "recovery.worker_connected");
     signal(worker, libc::SIGCONT);
@@ -42,7 +40,6 @@ pub(crate) fn mended(stack: &Stack, worker: u32) {
     });
 }
 
-/// What the person sees at once: how long a request takes, and the result.
 fn quickly<T>(what: &str, request: impl FnOnce() -> T) -> T {
     let began = Instant::now();
     let answered = request();

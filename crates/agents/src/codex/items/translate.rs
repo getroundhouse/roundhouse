@@ -72,8 +72,7 @@ impl Reader<'_> {
                 self.tool(id, Call::Sleep(Sleep { duration_ms }), output, Status::Completed, completed, raw).await;
             }
             Item::WebSearch(searched) => self.searched(searched, completed, raw).await,
-            // A subagent's says nothing of the agent's own context, so it's kept as it is, as Claude's adapter keeps
-            // a subagent's.
+            // A subagent's says nothing of the agent's own context, so it's kept as it is.
             Item::ContextCompaction { started_at_ms, completed_at_ms } if self.scope.parent.is_none() => {
                 let took_ms = completed_at_ms.zip(started_at_ms).map(|(ended, began)| ended.saturating_sub(began));
                 self.compacted(completed, took_ms, raw).await;
@@ -83,21 +82,17 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// An item of a kind not translated yet, kept as it is for a later build to translate.
     async fn other(&self, value: &Value, raw: String) {
         let kind = value["type"].as_str().unwrap_or("item").into();
         let subagent = self.scope.parent.clone();
         self.shared.run.event(EventBody::AgentOther { kind, subagent }, Some(raw)).await;
     }
 
-    /// Codex compacting the agent's context, or having compacted it, in `took_ms`. The turn Codex compacts in when
-    /// asked holds the compaction, which names the request.
     async fn compacted(&self, completed: bool, took_ms: Option<u64>, raw: String) {
         let asked = completed.then(|| self.answered_compaction()).flatten();
         self.shared.run.event(compaction(completed, took_ms, asked), Some(raw)).await;
     }
 
-    /// The request the compaction answers, if it's the one asked for, whose turn has started.
     fn answered_compaction(&self) -> Option<Seq> {
         let mut state = self.shared.state.lock();
         let asked = state.compaction.as_mut().filter(|asked| asked.turn.is_some() && !asked.answered)?;
@@ -190,7 +185,6 @@ impl Reader<'_> {
         }
     }
 
-    /// A look at the image at `path`, or once it's `completed`, the image it saw.
     async fn looked(&self, id: String, path: String, completed: bool, raw: String) {
         if completed {
             let kept = images::looked_at(&path).await;
@@ -200,7 +194,6 @@ impl Reader<'_> {
         }
     }
 
-    /// Making an image, or once it's `completed`, the image it made, or why there isn't one.
     async fn made(&self, made: images::Made, completed: bool, raw: String) {
         if completed {
             let (id, ended) = (made.id.clone(), made.ended());
@@ -211,8 +204,7 @@ impl Reader<'_> {
         }
     }
 
-    /// A web search, whose start is held, since it says nothing of what it searches for. Once it completes, its call is
-    /// recorded with the line that started it, then what it found.
+    /// A search's start is held, since it says nothing of what it searches for.
     async fn searched(&self, search: super::web::Searched, completed: bool, raw: String) {
         let id: ToolUseId = search.id.clone().into();
         let started = {
@@ -230,7 +222,6 @@ impl Reader<'_> {
         self.settled(id, search.output(), Vec::new(), Status::Completed, raw).await;
     }
 
-    /// A call Codex started, or, once it's `completed`, what came back from it.
     async fn tool(&self, id: String, call: Call, output: CallOutput, status: Status, completed: bool, raw: String) {
         if completed {
             self.settled(id.into(), output, Vec::new(), status, raw).await;
@@ -256,8 +247,6 @@ impl Reader<'_> {
             .await;
     }
 
-    /// What came back from the call `id`, with `images` it names for the hub to keep, such as the one a look at an
-    /// image saw.
     async fn settled(
         &self,
         id: ToolUseId,
@@ -290,8 +279,7 @@ impl Reader<'_> {
     }
 }
 
-/// Codex compacting the agent's context, by itself as it fills or as `asked`, or, once it has, how long that took. It
-/// says nothing of the tokens before or after, or the summary.
+/// Codex says nothing of the tokens before or after, or the summary.
 fn compaction(completed: bool, took_ms: Option<u64>, asked: Option<Seq>) -> EventBody {
     if !completed {
         return EventBody::AgentCompacting { written_chars: None };

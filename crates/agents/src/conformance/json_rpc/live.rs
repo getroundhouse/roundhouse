@@ -1,5 +1,3 @@
-//! Playing a scenario on Codex's or Antigravity's real CLI, through the adapter, capturing what crosses its stdio.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -19,15 +17,13 @@ use crate::conformance::scenario::{Against, Failed, Scenario};
 use crate::conformance::trial::{Live, Played, Report, Trial};
 use crate::{AgentOutput, AgentProcess};
 
-/// What a live trial uses.
 pub struct Options {
     pub cli: PathBuf,
-    /// This machine's home, which a scripted trial's Codex can't read, and where a trial of Antigravity on the real
-    /// model leaves the files of its conversation, which are removed once it ends. `None` leaves both alone.
+    /// A scripted trial's Codex can't read it, and a trial of Antigravity on the real model leaves the files of its
+    /// conversation there, which are removed once it ends. `None` leaves both alone.
     pub home: Option<PathBuf>,
 }
 
-/// Plays `scenario` against `against` on `agent`'s real CLI, through its adapter.
 pub(crate) async fn live(
     agent: &'static dyn JsonRpcAgent,
     scenario: &'static Scenario,
@@ -94,8 +90,6 @@ async fn play(
     Ok(Live { report, fixture, requests: model.map_or_default(|model| model.requests()) })
 }
 
-/// Launches the agent's real CLI for each of a trial's processes, keeping the conversation its first one reports for
-/// a step that resumes it.
 struct RealCli {
     agent: &'static dyn JsonRpcAgent,
     bin: PathBuf,

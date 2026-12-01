@@ -1,10 +1,6 @@
-//! Stands in for the adapter of a provider other than the local one, which a test can't otherwise get. It serves the
-//! local provider over the provider protocol, as an adapter does, whose workers dial the hub with the ticket it's
-//! given, as every provider's do. It writes the ID of each instance it makes to
-//! `--made`, and of each it starts a worker on, with the worker's ticket, to `--tickets`, one to a line, since the
-//! local provider has no tools of its own to show either in. An instance that's there already isn't made again, as
-//! with any provider, so asking for it again writes nothing. The workers it's given at each start go beside `--made`,
-//! as `.started`.
+//! Stands in for the adapter of a provider other than the local one, which a test can't otherwise get, serving the
+//! local provider over the provider protocol. It writes what it made and started to files, since the local provider
+//! has no tools of its own to show either in.
 
 #![expect(clippy::unwrap_used, reason = "a test program, so failing loudly is what it should do")]
 
@@ -139,13 +135,11 @@ impl Provider for Recording {
 }
 
 impl Recording {
-    /// Where it writes the workers it's given at each start, as a line of JSON.
     fn started(&self) -> PathBuf {
         self.made.with_extension("started")
     }
 }
 
-/// Adds `instance_id` to the end of the file at `path`, on a line of its own.
 fn note(path: &std::path::Path, instance_id: &InstanceId) {
     let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
     writeln!(file, "{instance_id}").unwrap();

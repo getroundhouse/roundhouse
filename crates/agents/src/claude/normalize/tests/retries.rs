@@ -1,11 +1,8 @@
-//! The CLI trying a failed request to its model again, which is live, as the session's tail holds it.
-
 use super::super::*;
 use protocol::tail::Retrying;
 use serde_json::json;
 
-/// The CLI says before each try of a request that failed which try comes next, of how many, the status the last failed
-/// with and how long it waits, which is live, until the agent writes again. One with no try is kept for a later build.
+/// One with no try is kept for a later build.
 #[test]
 fn a_request_tried_again_is_live() {
     let line = |more: Value| {

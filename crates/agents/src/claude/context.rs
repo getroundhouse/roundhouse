@@ -1,21 +1,18 @@
-//! How full the CLI's context is, from what it answers `get_context_usage`, and how much each model holds, from its
-//! `result` lines. `docs/reference/claude-cli.md` has how it behaves.
+//! `docs/reference/claude-cli.md` has how `get_context_usage` behaves.
 
 use protocol::model::{ContextPart, ContextPartKind, ContextUsage, MaxSetBy, ModelName};
 use protocol::short_text::start_of;
 use serde_json::Value;
 
-/// More parts than the CLI names, and longer than any name it gives one, so a record can't grow without limit on a
-/// reply that lists far more or names them at length. It goes out with every notice of its session.
+/// More parts than the CLI names, and longer than any name it gives one, so a record, which goes out with every notice
+/// of its session, can't grow without limit.
 const MAX_PARTS: usize = 32;
 const MAX_NAME_CHARS: usize = 64;
-/// More models than a CLI uses, so what's kept of them can't grow without limit on lines that name far more.
+/// More models than a CLI uses, so what's kept can't grow without limit.
 const MAX_MODELS: usize = 16;
 
-/// What the reply says the context holds, or `None` for one that doesn't say how much is used and of how much. Only
-/// this is kept of the reply, which also lists the user's skills, memory files and MCP tools by name and path. The
-/// reply gives a context that a setting made smaller as if that were all there is, so how much its model holds comes
-/// from `windows`.
+/// `None` for a reply that doesn't say how much is used and of how much. The reply gives a context that a setting made
+/// smaller as if that were all there is, so how much its model holds comes from `windows`.
 pub fn context_usage(reply: &Value, windows: &ModelWindows) -> Option<ContextUsage> {
     let used_tokens = reply.get("totalTokens")?.as_u64()?;
     let max_tokens = reply.get("maxTokens")?.as_u64()?;
@@ -31,13 +28,12 @@ pub fn context_usage(reply: &Value, windows: &ModelWindows) -> Option<ContextUsa
     Some(ContextUsage { used_tokens, max_tokens, model_tokens, max_set_by, parts })
 }
 
-/// How much each model holds, as the CLI's newest `result` line said, which is the only kind of line that says.
 #[derive(Debug, Default)]
 pub struct ModelWindows(Vec<(ModelName, u64)>);
 
 impl ModelWindows {
-    /// Takes what a `result` line says each model holds. Its `modelUsage` counts every model the CLI has used since
-    /// it started, so it replaces what earlier lines said, unless it has none.
+    /// A `result` line's `modelUsage` counts every model the CLI has used since it started, so it replaces what earlier
+    /// lines said, unless it has none.
     pub fn heard(&mut self, result: &Value) {
         let Some(models) = result.get("modelUsage").and_then(Value::as_object) else { return };
         let window = |(model, usage): (&String, &Value)| {
@@ -51,7 +47,6 @@ impl ModelWindows {
     }
 }
 
-/// A category that has a name and holds something. The CLI lists some that are empty, which say nothing.
 fn part(category: &Value) -> Option<ContextPart> {
     let name = category.get("name")?.as_str()?.trim();
     let tokens = category.get("tokens")?.as_u64()?;
@@ -110,7 +105,6 @@ mod tests {
         );
     }
 
-    /// What the CLI says of a context that a setting made half its model's, once a turn with that model has ended.
     #[test]
     fn a_context_made_smaller_than_its_model_says_how_much_the_model_holds_and_what_made_it_smaller() {
         let mut windows = ModelWindows::default();

@@ -1,7 +1,5 @@
-//! Turns one line of Claude's stdout into a normalized event.
-//!
-//! This has to survive the CLI changing underneath it, so it reads loosely typed JSON and never
-//! fails. Anything it doesn't recognize still reaches the log as `AgentOther` with the raw line.
+//! This has to survive the CLI changing underneath it, so it reads loosely typed JSON and never fails. Anything it
+//! doesn't recognize still reaches the log as `AgentOther` with the raw line.
 
 pub(super) use limits::{whole_percent, window_named};
 pub(crate) use prompt::PromptProgress;

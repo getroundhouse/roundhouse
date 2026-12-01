@@ -24,7 +24,6 @@ pub(super) struct LaunchContext {
     pub(super) purpose: launch::Purpose,
 }
 
-/// The CLI the run is in now: whether it's being replaced, and whether it has exited.
 pub(super) struct ChildSlot {
     pub(super) replacing: Arc<AtomicBool>,
     pub(super) exited: watch::Receiver<bool>,
@@ -36,12 +35,10 @@ pub(super) struct Shared {
     pub(super) context: LaunchContext,
     pub(super) state: Mutex<Conversation>,
     pub(super) controls: tokio::sync::Mutex<()>,
-    /// Serializes emitting `PromptTaken` on an idle prompt write against `notifications::read` handling stdout chunks
-    /// or prompt replies, so model output or turn settlement can't race ahead of `PromptTaken`.
+    /// So nothing `notifications::read` handles can come before an idle prompt's `PromptTaken`.
     pub(super) intake: tokio::sync::Mutex<()>,
     pub(super) run: Run,
-    /// How many times a turn's end, or its plan, has been recorded, for whatever waits on one. It changes only under
-    /// the lock on `state`, with `Conversation.ending`, by `count_end`.
+    /// How many turn ends, or plans, have been recorded. It changes only in `count_end`, under the lock on `state`.
     pub(super) turn_done: watch::Sender<u64>,
     pub(super) tap: Option<crate::tap::Tap>,
 }
@@ -51,8 +48,6 @@ impl Shared {
         self.rpc_slot.lock().clone()
     }
 
-    /// Sets how far the turn has got to ending, once its end or its plan is recorded, and counts that for whatever
-    /// waits on it, under the lock `state` is held by, so whoever reads both under it finds them agree.
     pub(super) fn count_end(&self, state: &mut Conversation, ending: Ending) {
         state.ending = ending;
         self.turn_done.send_modify(|n| *n = n.saturating_add(1));
@@ -214,9 +209,8 @@ pub(super) fn ensure_model_offers_effort(model: &ModelName, effort: &settings::E
     Ok(())
 }
 
-/// Refuses a model the conversation's `model` option doesn't list, which is what this machine's sign-in offers, rather
-/// than leave `agy` to answer `Unknown model ID`. The catalog's Claude models come only with a Google account's
-/// sign-in, so a Gemini API key's conversation doesn't list them. A conversation that lists no models is left to `agy`.
+/// The `model` option lists what this machine's sign-in offers, and is checked rather than leave `agy` to answer
+/// `Unknown model ID`. A conversation that lists no models is left to `agy`.
 pub(super) fn ensure_sign_in_offers_model(options: &[acp::ConfigOption], model: &ModelName) -> Result<(), AgentError> {
     let listed = options.iter().any(|option| option.id == "model");
     if !listed || acp::config_offers_value(options, "model", model.as_str()) {

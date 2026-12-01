@@ -3,7 +3,6 @@ use serde_json::{Value, json};
 
 use super::super::{Normalizer, Parsed, parse_line};
 
-/// A line the CLI wrote itself in the model's place, as it writes one saying the API failed, with `more` on it.
 fn written_by_the_cli(text: &str, more: &Value) -> Value {
     let mut line = json!({
         "type": "assistant",
@@ -14,7 +13,6 @@ fn written_by_the_cli(text: &str, more: &Value) -> Value {
     line
 }
 
-/// A usage limit, as the CLI says one, which it ends the turn on.
 fn limit_reached() -> Value {
     written_by_the_cli(
         "You've reached your limit. Manage usage at https://example.com/usage, to continue.",
@@ -102,7 +100,6 @@ fn what_a_command_printed_is_a_notice_as_the_cli_wrote_it_and_what_it_printed_as
     assert!(matches!(parsed(&typed), EventBody::AgentUser { .. }), "only a replayed line is the CLI's");
 }
 
-/// The CLI ends the turn for the API's error, with the failure's words as its result.
 fn ended_for_an_error_from_the_api() -> String {
     json!({"type": "result", "subtype": "success", "is_error": true, "terminal_reason": "api_error", "result": "x"})
         .to_string()
@@ -139,8 +136,7 @@ fn a_turn_that_ends_after_a_subagents_failed_request_says_why_it_ended_itself() 
     assert!(!request_failed(&ended.parsed));
 }
 
-/// The CLI ends a turn on its own failed request for more than an error from the API, as for a conversation that
-/// keeps filling up as fast as it's compacted, which its code says is a `blocking_limit`.
+/// As for a conversation that fills up as fast as it's compacted, which the CLI calls a `blocking_limit`.
 #[test]
 fn a_turn_that_ends_on_its_failed_request_for_any_reason_has_nothing_to_add_to_it() {
     let mut normalizer = Normalizer::default();

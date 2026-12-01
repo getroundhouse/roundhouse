@@ -1,5 +1,3 @@
-//! Claude's binding for [`crate::conformance`]: the scripted model's API and each scenario's script, how a scenario's
-//! processes are launched on the real CLI, and how a capture of them is replayed through the adapter.
 //! `docs/reference/conformance.md` says what a trial is for, and how to play one.
 
 mod fixture;

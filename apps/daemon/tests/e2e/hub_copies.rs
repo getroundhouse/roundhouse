@@ -1,5 +1,3 @@
-//! The copies of the daemon that stamped builds start their hubs from.
-
 #![cfg(test)]
 
 use std::fs::File;

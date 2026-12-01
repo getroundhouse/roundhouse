@@ -1,6 +1,3 @@
-//! What a hub observes, as a client reads it: each observation of a level the client follows, as the level last said
-//! it.
-
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -12,20 +9,17 @@ use protocol::model::{Branches, Observation, ObservationKey, Observed, Workspace
 
 use super::stack::TIMEOUT;
 
-/// A level a client follows, and each of its observations as it last said it.
 pub(crate) struct Observing {
     followed: Subscription,
     held: HashMap<ObservationKey, Observation>,
 }
 
 impl Observing {
-    /// Follows `level`, which lists its observations at once.
     pub(crate) fn at(client: &Connection, level: Follow) -> Self {
         Self { followed: client.follow(level).unwrap(), held: HashMap::new() }
     }
 
-    /// What `pick` picks out of the level's observations, once `holds` is true of it, as the level tells of each
-    /// change. Fails the test after [`TIMEOUT`].
+    /// Fails the test after [`TIMEOUT`].
     pub(crate) fn until<T>(
         &mut self,
         what: &str,
@@ -44,7 +38,6 @@ impl Observing {
         }
     }
 
-    /// Keeps what `item` says of the level's observations.
     fn take(&mut self, item: SubscriptionItem) {
         match item {
             SubscriptionItem::Listed(listed) => {
@@ -71,7 +64,6 @@ impl Observing {
     }
 }
 
-/// What `observed` says, whether current or as of a read, or `None` while it isn't known.
 pub(crate) fn known<T>(observed: &Observed<T>) -> Option<&T> {
     match observed {
         Observed::Current { value } | Observed::AsOf { value, .. } => Some(value),
@@ -79,7 +71,6 @@ pub(crate) fn known<T>(observed: &Observed<T>) -> Option<&T> {
     }
 }
 
-/// The branches of the workspace `id`, as its level says them, once `holds` is true of them.
 pub(crate) fn branches_once(
     client: &Connection,
     id: &WorkspaceId,
@@ -93,7 +84,6 @@ pub(crate) fn branches_once(
     Observing::at(client, Follow::Workspace { id: id.clone() }).until(what, branches, holds)
 }
 
-/// What the hub's level says, as `pick` picks it out, which a client reads in the list of every record.
 pub(crate) fn at_the_hub<T>(client: &Connection, pick: impl Fn(&Observation) -> Option<T>) -> Option<T> {
     client.records().unwrap().observations.iter().find_map(pick)
 }

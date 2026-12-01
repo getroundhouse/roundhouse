@@ -1,8 +1,5 @@
-//! Subagents that each ask to run a command, one after another, each while those before it still wait. Each request
-//! names the task its subagent runs as, in `agent_id`, and no parent, as the one captured from the real CLI does, in
-//! `claude_full_access.jsonl`. That capture has one subagent, in the foreground, so several waiting at once, and one
-//! asking from the background, are taken to be the same and weren't seen. Each can be answered in any order, at any
-//! time. A subagent runs its command if it's allowed, and its task ends either way.
+//! Each request names its subagent's task in `agent_id`, and no parent, as the one in `claude_full_access.jsonl`
+//! does. That capture has one subagent, in the foreground, so several waiting at once from the background weren't seen.
 
 use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, RecvError};
@@ -13,7 +10,6 @@ use crate::tools::{asks_before, execute, request_to_run};
 use crate::turn::{Turn, Within, state_event};
 use crate::{Input, Prompt, background, emit};
 
-/// A subagent with a request waiting.
 struct Asking {
     /// The call that started it.
     agent: String,
@@ -23,8 +19,7 @@ struct Asking {
     request_id: String,
 }
 
-/// Starts as many subagents as `spec` says, as `N:COMMAND`, each for `Check N`. Returns whether the turn was
-/// interrupted while any waited.
+/// Returns whether the turn was interrupted while any waited.
 pub(crate) fn start(
     turn: &mut Turn,
     spec: &str,
@@ -57,7 +52,6 @@ pub(crate) fn start(
     false
 }
 
-/// Starts the subagent `Check n` in the background, which makes its call and asks to be allowed it.
 fn ask(turn: &mut Turn, n: usize, command: &str) -> Asking {
     let description = format!("Check {n}");
     let prompt = format!("{description}.");
@@ -82,8 +76,6 @@ fn ask(turn: &mut Turn, n: usize, command: &str) -> Asking {
     Asking { agent, task, call, request_id }
 }
 
-/// Takes the answer to one of the requests waiting: its subagent's call fails with what it's told, or runs, and its
-/// task ends.
 fn answer(turn: &Turn, waiting: &mut Vec<Asking>, response: &Value, command: &str) {
     let answered = waiting.iter().position(|asking| response["request_id"] == asking.request_id.as_str());
     let asking = waiting.remove(answered.unwrap());

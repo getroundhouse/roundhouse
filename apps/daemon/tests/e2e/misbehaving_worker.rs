@@ -1,6 +1,3 @@
-//! A worker binary that misbehaves once its hub has admitted it. `misbehaving_worker` stands in for it, as the stack's
-//! `MISBEHAVING_WORKER` says.
-
 #![cfg(test)]
 
 use std::path::{Path, PathBuf};
@@ -12,12 +9,10 @@ use process::ProcessRecord;
 
 use crate::support::{Stack, TIMEOUT, assistant_text, patient_with_workers, wait_for_turn_end, wait_until};
 
-/// The stack's workers, once a test has put the stand-in in place, misbehave as `how` says.
 fn misbehaving(how: &str) -> (&'static str, String) {
     ("MISBEHAVING_WORKER", how.to_string())
 }
 
-/// Runs the hub from a copy of its binary, so a test can replace what it starts next.
 fn hub_from_copy(stack: &mut Stack) -> PathBuf {
     stack.kill_hub();
     let exe = stack.path(&format!("roundhoused-copy{}", std::env::consts::EXE_SUFFIX));
@@ -35,7 +30,6 @@ fn replace_with_misbehaving(exe: &Path) {
     process::testing::install_program(crate::support::misbehaving_worker(), exe).unwrap();
 }
 
-/// The worker running on each of the stack's instances, as it recorded itself once it had claimed it.
 fn workers(stack: &Stack) -> Vec<ProcessRecord> {
     let instances = std::fs::read_dir(stack.paths().instances_dir).unwrap().flatten();
     let recorded = instances
@@ -43,8 +37,6 @@ fn workers(stack: &Stack) -> Vec<ProcessRecord> {
     recorded.filter(ProcessRecord::is_running).collect()
 }
 
-/// Kills each of the stack's workers, and waits until the hub has noticed, which it does once a worker's connection
-/// has gone quiet.
 fn kill_workers(stack: &Stack, client: &Connection) {
     for worker in workers(stack) {
         process::signal_group(worker.pid, process::Signal::Kill);
@@ -52,8 +44,7 @@ fn kill_workers(stack: &Stack, client: &Connection) {
     wait_until("the hub to notice", || client.hub_status().unwrap().workers == 0);
 }
 
-/// What `call` gives, or `None` if it hasn't within [`TIMEOUT`], which only one waiting for something that never comes
-/// runs out.
+/// `None` if it hasn't returned within [`TIMEOUT`].
 fn answer<T: Send + 'static>(call: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -84,8 +75,7 @@ fn a_worker_speaking_another_version_only_blocks_until_it_is_replaced() {
     assert!(assistant_text(&wait_for_turn_end(&client, &session.id, 1)).ends_with("recovered"));
 }
 
-/// The workers' hello has a limit far longer than the test waits, so whatever waited for one fails the test, however
-/// slow the machine. That the limit is reached is the next test's.
+/// The workers' hello has a limit far longer than the test waits, so whatever waited for one fails the test.
 #[test]
 fn a_worker_that_never_answers_holds_up_neither_the_hub_nor_another_workspace() {
     let patient = Timers { hello_within: Duration::from_mins(10), ..patient_with_workers() };
@@ -108,9 +98,7 @@ fn a_worker_that_never_answers_holds_up_neither_the_hub_nor_another_workspace() 
             let _ = answered.send((id, answer.map_err(|e| e.to_string())));
         });
     }
-    // Both starts are under way at once, so neither waits for the other. Neither is answered meanwhile, since its
-    // worker never says hello, so an answer is a start that failed, and says why, where waiting on would only find a
-    // worker missing.
+    // Neither is answered meanwhile, since its worker never says hello, so an answer is a start that failed.
     wait_until("both of them to be starting a worker, beside the one that's fine", || {
         let answer = answers.try_recv().ok();
         assert!(answer.is_none(), "the hub answered for a workspace whose worker never says hello: {answer:?}");
@@ -139,7 +127,6 @@ fn a_worker_that_never_answers_its_hello_is_given_up_on_and_ended() {
     let (hung, _) = stack.workspace(&client);
     kill_workers(&stack, &client);
 
-    // The next worker to start never says hello.
     replace_with_misbehaving(&exe);
     let (socket, hung_id) = (stack.socket(), hung.id.clone());
     let status = answer(move || Connection::connect(&socket, "test").unwrap().workspace_status(&hung_id).map(drop));
@@ -153,10 +140,8 @@ fn a_worker_that_never_answers_its_hello_is_given_up_on_and_ended() {
     client.workspace_status(&hung.id).unwrap();
 }
 
-/// A hub that starts finds a worker an earlier hub left, and its connection drops as the hub takes it up: asking which
-/// agents it runs. That says nothing of the worker, which dials again, so it's left running and carried on with, rather
-/// than ended and its sessions' agents recorded as lost. What's checked is what the hub logged until it carried on, since
-/// then it ends the worker, which runs no agent and has no chat open on it, as one nothing wants.
+/// The connection drops as the hub asks which agents the worker runs. What's checked is the hub's log until it carried
+/// on, since it then ends the worker, which nothing wants.
 #[test]
 fn a_connection_that_drops_as_its_worker_is_taken_up_leaves_the_worker_waited_for_and_not_ended() {
     let mut stack = Stack::start_with(vec![misbehaving("drops-when-asked-what-it-runs")]);
@@ -191,9 +176,8 @@ fn a_connection_that_drops_as_its_worker_is_taken_up_leaves_the_worker_waited_fo
     kill_workers(&stack, &client);
 }
 
-/// A worker from before workers said what they hold of an agent's line can't be sent a prompt to keep for when it's
-/// reached: a hub that restarted before then couldn't tell what it was handed. So a prompt sent while the hub can't reach
-/// one is recorded as dropped, as `main` does, rather than left for a restart to wedge.
+/// A worker from before workers said what they hold of an agent's line can't keep a prompt for when it's reached, so a
+/// prompt sent while the hub can't reach one is recorded as dropped rather than left for a restart to wedge.
 #[test]
 #[cfg(unix)]
 fn a_prompt_sent_while_an_older_worker_cant_be_reached_is_recorded_as_dropped() {
@@ -214,8 +198,7 @@ fn a_prompt_sent_while_an_older_worker_cant_be_reached_is_recorded_as_dropped() 
     wait_until("the hub to lose the stand-in", || client.hub_status().unwrap().workers == 0);
     let (sent, _) = client.session_prompt(&session.id, "say:hello", None).unwrap();
 
-    // The hub answers once the prompt is recorded, and records that it wasn't sent after that, as every failure to deliver
-    // one is, so it's waited for.
+    // The hub records that it wasn't sent after it answers, as every failure to deliver one is, so it's waited for.
     let dropped = |e: &protocol::event::SessionEvent| matches!(e.body, protocol::event::EventBody::PromptDropped { prompt } if prompt == sent);
     wait_until("the prompt to be recorded as dropped", || {
         crate::support::read_all(&client, &session.id).iter().any(dropped)

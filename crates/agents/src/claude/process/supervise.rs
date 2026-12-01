@@ -1,5 +1,3 @@
-//! Watching a running process until it's gone, starting it again if the launch needs correcting.
-
 use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::sync::Arc;
@@ -53,10 +51,9 @@ pub(super) async fn supervise(
         stdio::drain(out_task, options.drain_grace).await;
         let stderr_tail = drain_errors(err_task, options.drain_grace).await;
 
-        // The hub decides between --session-id and --resume from its own records, and those can
-        // disagree with the CLI's: a launch can crash right after the CLI saved the conversation,
-        // or the user can delete it. Either way the CLI exits at once saying so, and the other flag
-        // is right.
+        // The hub picks --session-id or --resume from its own records, which can disagree with the CLI's, as when a
+        // launch crashed right after the CLI saved the conversation. The CLI then exits at once, and the other flag is
+        // right.
         if shared.confirmed.load(Ordering::SeqCst) || shared.run.requested() {
             break (status, stderr_tail);
         }
@@ -106,7 +103,6 @@ pub(super) async fn supervise(
     finish(&shared, files, &output, status, stderr_tail).await;
 }
 
-/// Reestablishes the permission mode before replaying prompts the previous process never took.
 async fn replay(
     mode: ApprovalMode,
     shared: &Arc<Shared>,
@@ -129,7 +125,6 @@ async fn replay(
     }
 }
 
-/// Closes up after the last process has exited, then reports what it held back and how it ended.
 async fn finish(
     shared: &Shared,
     files: RunFiles,

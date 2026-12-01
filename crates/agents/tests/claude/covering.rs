@@ -1,5 +1,4 @@
-//! The line said for the agent while it can't answer what was said out loud, with a script standing in for the CLI:
-//! both the agent, and the stand-in when it's started on Haiku.
+//! The line said for the agent while it can't answer what was said out loud.
 
 use std::time::Duration;
 
@@ -16,7 +15,6 @@ use tokio::time::timeout;
 
 use super::process::{script, spec};
 
-/// The next of the agent's output that `picked` picks, passing over the rest.
 async fn next<T>(output: &mut mpsc::Receiver<AgentOutput>, picked: impl Fn(&AgentOutput) -> Option<T>) -> T {
     loop {
         let item = timeout(Duration::from_secs(20), output.recv()).await.expect("more output").expect("output");
@@ -26,11 +24,7 @@ async fn next<T>(output: &mut mpsc::Receiver<AgentOutput>, picked: impl Fn(&Agen
     }
 }
 
-/// Something said out loud that the agent hasn't answered when its time is up opens a wait with a line said in it,
-/// which a CLI started on Haiku writes, and the agent's answer closes the wait, after the answer, never before. The
-/// agent takes it at once, as the CLI says of a prompt sent with a `uuid`, and answers once the test has the line, as a
-/// file it makes says. The mode is on from its launch, or as it's told
-/// after.
+/// The line comes from the CLI started on Haiku. The wait closes after the agent's answer, never before.
 #[tokio::test]
 async fn what_was_said_out_loud_and_not_answered_in_time_gets_a_line_until_the_agent_answers() {
     let dir = tempfile::tempdir().unwrap();
@@ -66,7 +60,6 @@ esac"#,
     }
 }
 
-/// The agent is asked something out loud, and gets a line said for it, which its answer, once `gate` is there, ends.
 async fn a_line_until_the_answer(
     agent: &dyn agents::AgentProcess,
     rx: &mut mpsc::Receiver<AgentOutput>,

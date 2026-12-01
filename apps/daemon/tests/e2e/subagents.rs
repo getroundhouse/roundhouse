@@ -1,6 +1,5 @@
-//! Reading and following the agent's own events apart from a subagent's, through a real adapter and a socket, and a
-//! client's views and its copy of each subagent's record. What the hub keeps of each subagent, and sends a follower of
-//! one, is the hub's, in `hub::sessions::tests::subagents`, `hub::sessions::tests::background` and `server::pump::tests`.
+//! What the hub keeps of each subagent, and sends a follower of one, is tested in `hub::sessions::tests::subagents`,
+//! `hub::sessions::tests::background` and `server::pump::tests`.
 
 #![cfg(test)]
 
@@ -13,7 +12,6 @@ use protocol::model::{Place, SessionId, Subagent, SubagentId, SubagentStatus, To
 
 use crate::support::{Follower, Gate, Stack, read_all, wait_for_turn_end, wait_until};
 
-/// The call that started the subagent, once it's in the log.
 fn subagent_call(client: &Connection, session_id: &SessionId) -> ToolUseId {
     let mut call = None;
     wait_until("the subagent's call", || {
@@ -29,8 +27,7 @@ fn subagent_call(client: &Connection, session_id: &SessionId) -> ToolUseId {
     call.unwrap()
 }
 
-/// The call that started the subagent, and the subagent, as the agent named it when it said it started, once that's
-/// in the log. The CLI names it by the task it runs as, which isn't the call.
+/// The CLI names the subagent by the task it runs as, which isn't the call.
 fn subagent(client: &Connection, session_id: &SessionId) -> (ToolUseId, SubagentId) {
     let call = subagent_call(client, session_id);
     let mut id = None;
@@ -46,7 +43,6 @@ fn subagent(client: &Connection, session_id: &SessionId) -> (ToolUseId, Subagent
     (call, id)
 }
 
-/// Checks that `events` are all from `subagent`, or the agent's own, in place order from the first.
 fn assert_placed(events: &[SessionEvent], subagent: Option<&SubagentId>) {
     for (place, event) in (1..).zip(events) {
         assert_eq!((event.subagent.as_ref(), event.place), (subagent, Place::new(place)), "{event:?}");
@@ -60,7 +56,6 @@ fn reported(follower: &Follower) -> bool {
     })
 }
 
-/// Follows the agent's own events in session `id`, or the subagent `subagent`'s, from the first.
 fn follow_places(client: &Connection, id: &SessionId, subagent: Option<&SubagentId>) -> Subscription {
     let from = LogFrom::Place { subagent: subagent.cloned(), place: Place::new(1) };
     client.follow(Follow::Session { id: id.clone(), from: Some(from) }).unwrap()

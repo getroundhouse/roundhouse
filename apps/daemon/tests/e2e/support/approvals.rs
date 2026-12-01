@@ -1,5 +1,3 @@
-//! The requests for approval a chat waits on, and answering them as a client does.
-
 use client_core::Connection;
 use protocol::event::{EventBody, SessionEvent};
 use protocol::model::{ApprovalId, SessionId};
@@ -27,7 +25,6 @@ pub(crate) fn wait_for_approval(client: &Connection, session_id: &SessionId) -> 
     found.unwrap()
 }
 
-/// Approves the plan waiting in `session_id` under `approval`, as a client does.
 pub(crate) fn approve_plan(client: &Connection, session_id: &SessionId, approval: &ApprovalId) {
     let session = client.session_get(session_id).unwrap();
     let asked = client.waiting_request(&session, approval).unwrap().expect("the plan waits");

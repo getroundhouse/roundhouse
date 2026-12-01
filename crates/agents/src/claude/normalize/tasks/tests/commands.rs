@@ -4,8 +4,7 @@ use serde_json::{Value, json};
 use super::super::super::{Normalizer, Parsed};
 use super::listed::event;
 
-/// The lines the CLI sends around a command a subagent starts in the background, with no word on what it's for: the
-/// CLI describes it as the whole of itself, and lists it one line before `task_started` names the call.
+/// In the CLI's order, for a command with no description, which the CLI describes as itself.
 #[test]
 fn a_subagents_undescribed_command_says_what_it_runs_and_is_part_of_its_work_until_it_ends() {
     let script = "python3 - <<'EOF'\nprint('done')\nEOF";
@@ -53,7 +52,6 @@ fn a_subagents_undescribed_command_says_what_it_runs_and_is_part_of_its_work_unt
     }
 }
 
-/// A command whose caller said what it's for keeps that, and the agent's own is part of no subagent's work.
 #[test]
 fn the_agents_own_undescribed_command_says_what_it_runs_and_a_described_one_what_its_for() {
     let mut normalizer = Normalizer::default();
@@ -99,8 +97,6 @@ fn a_subagents_described_command_is_part_of_its_work_from_the_line_that_names_it
     assert_eq!(list, EventBody::AgentTasks { tasks: vec![command], stopped: vec![] });
 }
 
-/// A task the CLI starts again names its call, which can have been answered long before, so what's known of who
-/// started it stays.
 #[test]
 fn a_subagents_task_started_again_under_an_answered_call_is_still_its_own() {
     let mut normalizer = Normalizer::default();

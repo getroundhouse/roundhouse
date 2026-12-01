@@ -101,8 +101,7 @@ fn string_command_output_and_underscore_mcp_servers_preserve_their_fields() {
     );
 }
 
-/// `agy` names a subagent by the ID of its conversation, which `invoke_subagent` gives it, so a message to one, or a
-/// stop of one, names it so. Listing them, or stopping several, isn't about one.
+/// Listing subagents, or stopping several, isn't about one.
 #[test]
 fn a_message_to_a_subagent_or_a_stop_of_one_names_it_by_its_conversation() {
     let wire = |name: &str, args: serde_json::Value| ToolCallWire {
@@ -148,7 +147,6 @@ fn what_agy_does_its_own_way_is_told_as_it_is_rather_than_as_another_kind_does_i
     assert_eq!(edit.edits[0].replaces, Replaces::Every, "agy replaces every place its target is");
 }
 
-/// A command says what it does from the command it was given, and nothing from a title alone, which needn't be it.
 #[test]
 fn a_command_says_what_it_does_from_its_own_words() {
     let wire = |args: serde_json::Value, title: &str| ToolCallWire {
@@ -247,7 +245,6 @@ fn invoke_subagent_populates_explicit_model_and_leaves_inherit_or_absent_unset()
     assert_eq!(model_of(json!({ "Prompt": "go" })), None);
 }
 
-/// A command left going that the agent gave no description, or a blank one, is listed by what it runs.
 #[test]
 fn a_command_left_going_is_listed_by_its_description_or_else_by_what_it_runs() {
     use super::super::state::{Conversation, OpenCall};

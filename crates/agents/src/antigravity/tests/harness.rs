@@ -20,7 +20,6 @@ use crate::{AgentError, AgentOptions, AgentOutput, BinaryLookup, ToolServers};
 pub(super) static PROGRAM: process::testing::Example = process::testing::Example::new("native_standin");
 
 pub(super) struct Harness {
-    /// The agent's working directory, and its home, where the stand-in records what it was asked.
     pub(super) room: tempfile::TempDir,
     pub(super) rx: mpsc::Receiver<AgentOutput>,
     pub(super) launch: JoinHandle<Result<Arc<AntigravityProcess>, AgentError>>,
@@ -35,13 +34,12 @@ impl Harness {
         Self::launching(rules, mode, start, tools, |_| {}, None)
     }
 
-    /// A new conversation in full access on `model` rather than the kind's default.
     pub(super) fn on_model(rules: &Value, model: &'static str) -> Self {
         let start = Start::New { conversation: None };
         Self::launching(rules, super::super::claims::full_access(), start, None, |_| {}, Some(ModelName::named(model)))
     }
 
-    /// One whose home already has `conversation`'s own file, as `agy` keeps it, before the launch.
+    /// With `conversation`'s file already in the home, as `agy` keeps it.
     pub(super) fn keeping(rules: &Value, mode: ApprovalMode, start: Start, conversation: &str) -> Self {
         Self::seeded(rules, mode, start, |room| {
             let kept = room.join(".gemini").join("antigravity-cli").join("conversations");
@@ -137,7 +135,6 @@ impl Harness {
         tokio::time::timeout(Duration::from_secs(10), &mut self.launch).await.unwrap().unwrap().unwrap()
     }
 
-    /// Why the launch failed, once it has.
     pub(super) async fn refused(&mut self) -> AgentError {
         let launched = tokio::time::timeout(Duration::from_secs(10), &mut self.launch).await.unwrap().unwrap();
         launched.err().expect("the launch failed")

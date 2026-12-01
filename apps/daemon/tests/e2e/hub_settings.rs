@@ -1,5 +1,3 @@
-//! The hub's own settings, which it keeps and tells every client.
-
 #![cfg(test)]
 
 use client_core::RecordsFeed;

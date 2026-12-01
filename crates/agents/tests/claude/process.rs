@@ -1,5 +1,3 @@
-//! The adapter's process handling, with small scripts standing in for the CLI.
-
 #![cfg(test)]
 
 use agents::testing::Asking;
@@ -19,7 +17,6 @@ use protocol::worker::AgentSpec;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
-/// A script standing in for the CLI, which runs `body`.
 pub(crate) fn script(dir: &Path, body: &str) -> PathBuf {
     let script = dir.join("fake-cli");
     process::testing::write_program(&script, format!("#!/bin/sh\n{body}\n")).unwrap();
@@ -94,9 +91,7 @@ printf '{"type":"assistant","message":{"id":"m","content":[{"type":"text","text"
     assert!(got_it, "{seen:?}");
 }
 
-/// The CLI reports `init` only as a turn starts, so stopping the agent before its first turn gets none, and the prompt
-/// it dropped has to be said without one, while the process is still up, or its chat stays at work on a prompt no
-/// agent has.
+/// The CLI reports `init` only as a turn starts, so a prompt dropped before the first turn is said without one.
 #[tokio::test]
 async fn a_prompt_cancelled_before_the_first_turn_is_said_to_be_dropped_without_the_agent_exiting() {
     let dir = tempfile::tempdir().unwrap();
@@ -131,10 +126,8 @@ fn in_plan_mode(dir: &Path) -> AgentSpec {
     AgentSpec { settings: Settings { mode: Some(fixtures::plan_mode()), ..defaults }, ..spec(dir) }
 }
 
-/// Reads the first two lines the agent is sent into `lines`, then waits to be stopped.
 const READS_TWO_LINES: &str = "read first; read second; printf '%s\\n%s\\n' \"$first\" \"$second\" > lines.tmp; mv lines.tmp lines; exec sleep 100";
 
-/// The two lines [`READS_TWO_LINES`] read.
 async fn two_lines_read(dir: &Path) -> Vec<serde_json::Value> {
     let read = dir.join("lines");
     waiting::task::until(Duration::from_secs(10), "the script to read two lines", || read.exists()).await;
@@ -161,8 +154,8 @@ async fn an_agent_starting_in_plan_mode_is_asked_into_it_before_its_first_prompt
     agent.stop().await;
 }
 
-/// A launch that has to be corrected, here because the conversation to resume isn't there, is a new process, which
-/// starts with full access too.
+/// A corrected launch, here because the conversation to resume isn't there, is a new process, which starts with full
+/// access too.
 #[tokio::test]
 async fn an_agent_relaunched_in_plan_mode_is_asked_into_it_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -181,7 +174,6 @@ async fn an_agent_relaunched_in_plan_mode_is_asked_into_it_again() {
     agent.stop().await;
 }
 
-/// Its switch into plan mode is how it starts there, not a change to report. A later one is.
 #[tokio::test]
 async fn an_agent_starting_in_plan_mode_reports_only_the_changes_after() {
     let dir = tempfile::tempdir().unwrap();
@@ -235,8 +227,7 @@ exec sleep 100"#;
     assert!(matches!(seen.last(), Some(AgentOutput::Exited { signal: Some(15), requested: false, .. })), "{seen:?}");
 }
 
-/// One that starts a turn first may be about to use a tool with full access. It's stopped before the turn's start goes
-/// on, since that would say the chat isn't planning.
+/// One that starts a turn first may be about to use a tool with full access.
 #[tokio::test]
 async fn an_agent_that_starts_on_a_prompt_before_going_into_plan_mode_is_stopped_and_says_why() {
     let dir = tempfile::tempdir().unwrap();
@@ -259,8 +250,6 @@ exec sleep 100"#;
     assert!(matches!(seen.last(), Some(AgentOutput::Exited { signal: Some(15), requested: false, .. })), "{seen:?}");
 }
 
-/// What stands in for the CLI's answers to control requests: success to each, with nothing to say, but for
-/// `get_settings`, which it answers with what `dir/settings.json` holds.
 fn answering_with_settings(dir: &Path) -> String {
     let settings = dir.join("settings.json");
     format!(
@@ -303,8 +292,6 @@ async fn an_effort_the_cli_says_it_took_and_doesnt_report_in_use_is_refused_as_n
     }
 }
 
-/// Only the adapter knows how Claude is asked to compact, and which recorded request each line it sent is, so the
-/// compaction names the request, and what it said to keep, and the turn's end says it was only that.
 #[tokio::test]
 async fn a_compaction_names_the_request_for_it_and_its_turn_says_it_was_only_that() {
     let dir = tempfile::tempdir().unwrap();
@@ -341,8 +328,7 @@ printf '{"type":"result","subtype":"success","num_turns":0,"result":""}\n'
     assert!(only, "{seen:?}");
 }
 
-/// What the CLI says by itself of its account's limits goes to the hub as a report, outside the log, since the hub keeps
-/// only the newest of each, by the account.
+/// Since the hub keeps only the newest of each, by the account.
 #[tokio::test]
 async fn the_limits_the_cli_says_by_itself_are_a_report_and_not_an_event() {
     let dir = tempfile::tempdir().unwrap();

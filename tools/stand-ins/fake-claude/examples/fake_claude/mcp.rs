@@ -1,13 +1,5 @@
-//! The MCP servers `--mcp-config` names, reached as the real CLI reaches one over HTTP, on protocol `2026-07-28`, with
-//! every header the version asks for. As it launches, it reads the file once, and asks each server `server/discover`
-//! and `tools/list`, and a server that refuses either has failed, as the real CLI marks it, until `mcp_reconnect` has it
-//! asked again. Each `init` lists which is which. `mcp:TOOL JSON` calls one of the worker's tools, and
-//! `mcp:SERVER/TOOL JSON` one of another server's, and what the tool says comes back as the call's result. With
-//! `CLAUDE_AUTO_BACKGROUND_TASKS=1`, a call offers to take an MCP task, and one answered with a task goes on in the
-//! background, as the real CLI's does.
-//!
-//! `crates/worker/tests/serve/main.rs` writes the same request by hand, so a change to what the real CLI sends goes in
-//! both.
+//! Reaches the MCP servers `--mcp-config` names as the real CLI does. `crates/worker/tests/serve/main.rs` writes the
+//! same request by hand, so a change to what the real CLI sends goes in both.
 
 use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
@@ -23,24 +15,18 @@ use crate::settings::flag;
 use crate::turn::Turn;
 use crate::{Config, Out, background};
 
-/// The server the hub's worker serves, as the agent adapter names it.
 const SERVER: &str = "roundhouse";
 
 const VERSION: &str = "2026-07-28";
 
-/// MCP's tasks extension, which the real CLI offers in every request's `_meta` but a call's, and in a call's too with
-/// [`TAKES_TASKS`] set.
 const TASKS: &str = "io.modelcontextprotocol/tasks";
 
 const TAKES_TASKS: &str = "CLAUDE_AUTO_BACKGROUND_TASKS";
 
-/// The real CLI's bounds on how often it asks after a task, and what it takes when the server doesn't say.
+/// The real CLI's bounds on how often it asks after a task, and its default.
 const POLL_BOUNDS_MS: (u64, u64) = (250, 30_000);
 const POLL_DEFAULT_MS: u64 = 2_000;
 
-/// What the CLI takes for how often to ask after a task when the server hasn't said, as after a `--resume`: the real
-/// CLI's, unless a test has `FAKE_CLAUDE_POLL_DEFAULT_MS` say a shorter one, so it doesn't sit through the CLI's while
-/// it waits on what the server says.
 fn poll_default_ms() -> u64 {
     std::env::var("FAKE_CLAUDE_POLL_DEFAULT_MS").ok().and_then(|ms| ms.parse().ok()).unwrap_or(POLL_DEFAULT_MS)
 }
@@ -49,10 +35,8 @@ fn poll_default_ms() -> u64 {
 /// the call that reached it, rather than the test waiting on the turn.
 const PATIENCE: Duration = Duration::from_secs(15);
 
-/// Each server `--mcp-config` names.
 static SERVERS: Mutex<BTreeMap<String, Given>> = Mutex::new(BTreeMap::new());
 
-/// A server as `--mcp-config` spells it, and as it answered last, or why it failed.
 struct Given {
     spelled: Value,
     connected: Result<Arc<Server>, String>,
@@ -64,8 +48,7 @@ impl Given {
     }
 }
 
-/// Held while the tasks kept beside the conversation are read and written again, since each is followed on a thread
-/// of its own.
+/// Held while the kept tasks are read and written again, since each is followed on a thread of its own.
 static KEEPING: Mutex<()> = Mutex::new(());
 
 struct Server {
@@ -76,9 +59,7 @@ struct Server {
     tools: Vec<String>,
 }
 
-/// Connects to the servers `--mcp-config` names, if it's given, and keeps a copy of the file as `last-mcp-config`, so
-/// a test can see what each launch was given, since the adapter removes the file once the agent exits. A launch given
-/// none leaves none.
+/// Keeps a copy of the file as `last-mcp-config`, since the adapter removes it once the agent exits.
 pub(crate) fn connect(args: &[String], state: &Path) {
     let kept = state.join("last-mcp-config");
     let Some(config) = flag(args, "--mcp-config") else {
@@ -92,8 +73,6 @@ pub(crate) fn connect(args: &[String], state: &Path) {
     *SERVERS.lock() = given.collect();
 }
 
-/// Connects to the server `name` again, as `mcp_reconnect` asks, and answers once it has, or with why it failed, as the
-/// real CLI does.
 pub(crate) fn reconnect(name: &str) -> Result<Value, String> {
     let spelled = SERVERS.lock().get(name).map(|given| given.spelled.clone());
     let again = Given::connect(name, &spelled.ok_or(format!("Server not found: {name}"))?);
@@ -102,8 +81,7 @@ pub(crate) fn reconnect(name: &str) -> Result<Value, String> {
     answer
 }
 
-/// The servers it was launched with, and whether each connected, with every server's tools, as the real CLI's `init` lists
-/// them, or `None` with only the worker's, so only a test that gives it another is told of any.
+/// `None` when only the worker's server was given, so only a test that gives another sees `init` list any.
 pub(crate) fn listed() -> Option<(Vec<Value>, Vec<String>)> {
     let given = SERVERS.lock();
     given.keys().find(|name| *name != SERVER)?;
@@ -117,7 +95,6 @@ pub(crate) fn listed() -> Option<(Vec<Value>, Vec<String>)> {
     Some((servers, tools))
 }
 
-/// Calls a tool, which the model knows as `mcp__SERVER__TOOL`, as the real CLI names a server's tools.
 pub(crate) fn call(turn: &mut Turn, command: &str) {
     let (tool, arguments) = command.split_once(' ').unwrap_or((command, "{}"));
     let (server, tool) = tool.split_once('/').unwrap_or((SERVER, tool));
@@ -130,29 +107,22 @@ pub(crate) fn call(turn: &mut Turn, command: &str) {
     }
 }
 
-/// How a server answered a call.
 enum Answered {
     /// What the tool said, and whether it failed.
     Result(String, bool),
-    /// An MCP task, which ends later.
     Task(Value),
 }
 
-/// The worker's server, as [`connected`] says.
 fn server() -> Result<Arc<Server>, String> {
     connected(SERVER)
 }
 
-/// The server `name`, once it has answered. `Err` with why when it can't be reached, as the real CLI says when a server
-/// isn't there.
 fn connected(name: &str) -> Result<Arc<Server>, String> {
     let servers = SERVERS.lock();
     let given = servers.get(name).ok_or("no such MCP server was given")?;
     given.connected.clone().map_err(|failed| format!("{name} failed: {failed}"))
 }
 
-/// How `server` answered a call to `tool`, for the agent's call `tool_use_id`. `Err` with why when it can't be
-/// called, as the real CLI says when the server doesn't have the tool.
 fn ask(server: &str, tool: &str, tool_use_id: &str, arguments: Value) -> Result<Answered, String> {
     let server = connected(server)?;
     if !server.tools.iter().any(|listed| listed == tool) {
@@ -167,8 +137,7 @@ fn ask(server: &str, tool: &str, tool_use_id: &str, arguments: Value) -> Result<
     Ok(Answered::Result(text.to_string(), result["isError"].as_bool().unwrap_or(false)))
 }
 
-/// A task the agent follows, kept beside its conversation until it ends, as the real CLI keeps one, so a launch with
-/// `--resume` follows it again.
+/// Kept beside the conversation until the task ends, as the real CLI keeps one, so `--resume` follows it again.
 #[derive(Clone)]
 struct Followed {
     /// The CLI's own ID for it.
@@ -177,13 +146,11 @@ struct Followed {
     task_id: String,
     tool_use_id: String,
     description: String,
-    /// Where the server was, and the token it was reached with. A launch follows the task again only at the same, as
-    /// is all that's been seen of the real CLI, which the hub gives it.
+    /// A launch follows the task again only at the same URL and token, the only case seen of the real CLI.
     url: String,
     authorization: String,
 }
 
-/// Lists the task in the background, as the real CLI does, with the call's result saying so, and follows it.
 fn in_the_background(turn: &mut Turn, tool: &str, tool_use_id: &str, task: &Value) {
     let server = server().unwrap();
     let followed = Followed {
@@ -201,8 +168,7 @@ fn in_the_background(turn: &mut Turn, tool: &str, tool_use_id: &str, task: &Valu
     follow(turn.config, turn.out, followed, poll_interval(task));
 }
 
-/// On `--resume`, lists again the tasks a launch before this one left, before any prompt, with the `task_started` of
-/// each, and follows them, as the real CLI does.
+/// Lists the tasks a launch before this one left before any prompt, as the real CLI does.
 pub(crate) fn follow_again(args: &[String], config: &Config, out: &Out) {
     let Ok(server) = server() else { return };
     if flag(args, "--resume").is_none() {
@@ -221,10 +187,7 @@ pub(crate) fn follow_again(args: &[String], config: &Config, out: &Out) {
     }
 }
 
-/// Asks after the task every `pollIntervalMs` the server last gave, asking again after an error. Once it has
-/// completed, the agent picks up again by itself and says the first line of what the tool said, as the CLI starts a
-/// turn with a `<task-notification>`. Once the server has called it off, the CLI says it failed, and the agent picks up
-/// again the same way, saying what the server last said of it.
+/// Once the task ends, the agent picks up by itself, as the real CLI starts a turn with a `<task-notification>`.
 #[expect(
     clippy::disallowed_methods,
     reason = "the interval the server last gave between asks after a task, as the real CLI keeps to"
@@ -242,7 +205,7 @@ fn follow(config: &Config, out: &Out, followed: Followed, mut poll: Duration) {
             poll = poll_interval(&task);
             let (status, said) = match task["status"].as_str() {
                 Some("completed") => ("completed", task["result"]["content"][0]["text"].as_str()),
-                // As the real CLI has it, which tells the agent what the server last said of the task.
+                // The real CLI calls a cancelled task failed too.
                 Some("cancelled" | "failed") => ("failed", task["statusMessage"].as_str()),
                 _ => continue,
             };
@@ -258,7 +221,6 @@ fn kept_at(config: &Config) -> PathBuf {
     config.conversation.with_extension("mcp-tasks")
 }
 
-/// Changes the tasks kept, read and written again whole.
 fn change_kept(config: &Config, change: impl FnOnce(&mut Vec<Followed>)) {
     let _keeping = KEEPING.lock();
     let mut kept = kept(config);
@@ -299,7 +261,6 @@ fn poll_interval(task: &Value) -> Duration {
 }
 
 impl Server {
-    /// The server `name`, as `--mcp-config` spells it, with the tools it lists. `Err` with why when it refuses.
     fn connect(name: &str, spelled: &Value) -> Result<Self, String> {
         let url = spelled["url"].as_str().unwrap();
         let (address, path) = url.strip_prefix("http://").unwrap().split_once('/').unwrap();
@@ -321,8 +282,6 @@ impl Server {
         format!("http://{}{}", self.address, self.path)
     }
 
-    /// Sends one request and returns its result, or why there wasn't one. `name` goes in `Mcp-Name`, which the real
-    /// CLI sends with a call and with a request about a task.
     fn request(&self, method: &str, name: Option<&str>, mut params: Value) -> Result<Value, String> {
         let server = &self.name;
         let offers_tasks = method != "tools/call" || std::env::var(TAKES_TASKS).is_ok_and(|set| set == "1");

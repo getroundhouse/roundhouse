@@ -1,4 +1,4 @@
-//! Plain text for a terminal. This is a debugging view, not the product's transcript.
+//! A debugging view, not the product's transcript.
 
 mod approval;
 

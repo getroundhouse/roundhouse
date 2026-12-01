@@ -1,5 +1,3 @@
-//! The daemon as a hub: what it's told from the environment and this build, and running it until it stops.
-
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -9,13 +7,9 @@ use protocol::client::HubStart;
 use crate::Config;
 use crate::runtime::run_to_end;
 
-/// What a hub exits with once it has left its workers for the next hub, as for an update: `EX_TEMPFAIL`, a failure the
-/// service a hub can be installed as starts it again after, as it doesn't after a success. A client that starts a hub
-/// starts the next one itself, and reads nothing from how the last one exited.
+/// `EX_TEMPFAIL`, a failure the service manager starts a hub again after, as it doesn't after a success.
 const RESTARTING: u8 = 75;
 
-/// Runs a hub until it's asked to stop, saying what started it, and says by how it exits whether it stopped or left
-/// its workers for the next hub.
 pub(crate) fn run(start: HubStart, given: Config) -> anyhow::Result<ExitCode> {
     let paths = protocol::paths::resolve(|name| std::env::var(name).ok()).map_err(anyhow::Error::msg)?;
     if let (HubStart::AsService, Some(build)) = (start, given.build.stamped()) {
@@ -62,11 +56,10 @@ pub(crate) fn run(start: HubStart, given: Config) -> anyhow::Result<ExitCode> {
     })
 }
 
-/// What this hub's workers run from: `build`'s copy, if it runs from [`Paths::fixed_hub`], as a Windows hub a client
-/// started does, or else `running`, the file it runs from. The fixed path can have another build by the time a worker
-/// starts, and Windows goes on giving a program the path it was started from after it's been moved. The copy is marked
-/// as run from too, since what was marked as this process started can have been another build's by then. A copy
-/// that's gone is still what the workers run from, so they fail to start rather than run another build.
+/// `build`'s copy, if this runs from [`Paths::fixed_hub`], since the fixed path can have another build by the time a
+/// worker starts, and Windows goes on giving a program the path it was started from after it's moved. The copy is
+/// marked as run from too, since what was marked as this process started can have been another build's. A copy that's
+/// gone is still used, so workers fail to start rather than run another build.
 ///
 /// [`Paths::fixed_hub`]: protocol::paths::Paths::fixed_hub
 fn workers_from(
@@ -104,7 +97,6 @@ mod tests {
         protocol::paths::resolve(env).unwrap()
     }
 
-    /// The build's copy, and the fixed path linked to it, as a client that starts a hub on Windows leaves them.
     fn placed(paths: &Paths, build: &StampedBuild) -> PathBuf {
         let copy = paths.hub_copy(build);
         std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
@@ -133,7 +125,6 @@ mod tests {
         let paths = paths_in(dir.path());
         let build = StampedBuild::new("0.1.7", 7).unwrap();
         placed(&paths, &build);
-        // A daemon started where it is, such as beside an install.
         let elsewhere = dir.path().join("install").join("roundhoused");
         std::fs::create_dir_all(elsewhere.parent().unwrap()).unwrap();
         std::fs::write(&elsewhere, "hub").unwrap();

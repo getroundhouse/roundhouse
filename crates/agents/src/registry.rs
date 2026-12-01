@@ -9,8 +9,6 @@ use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
-/// What each kind of agent this build runs is called and offers, as its adapter describes it, for the hub to give each
-/// chat what its agent starts with and to tell clients what to offer.
 pub fn descriptions() -> Vec<AgentDescription> {
     vec![claude::description(), codex::description(), antigravity::description()]
 }
@@ -32,7 +30,6 @@ pub async fn spawn(
     }
 }
 
-/// What a launch runs its agent with, as [`launch`] reads it from the launch's typed settings.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Launch {
     pub(crate) model: ModelName,
@@ -40,16 +37,14 @@ pub(crate) struct Launch {
     pub(crate) effort: Effort,
 }
 
-/// What `spec` runs its agent with: the model it names, which every launch does, and the mode and effort it names, or
-/// what its kind's claims start a chat in and that model at, where it leaves them out, as a one-off call does. A mode or
-/// an effort this build doesn't know is refused, since the adapter couldn't tell its agent. Which mode the kind offers
-/// the hub checked, as `spawn` does.
+/// Where `spec` leaves out the mode or effort, as a one-off call does, it's what its kind's claims start a chat with. A
+/// mode or an effort this build doesn't know is refused, since the adapter couldn't tell its agent. The hub has checked
+/// that the kind offers the mode.
 pub(crate) fn launch(spec: &AgentSpec) -> Result<Launch, AgentError> {
     launching(&described(spec.agent)?, &spec.settings)
 }
 
-/// What `kind` runs `model` with where nothing else names a setting, as a connection to its CLI that starts no
-/// conversation does.
+/// For a connection to `kind`'s CLI that starts no conversation.
 pub(crate) fn on(kind: AgentKind, model: ModelName) -> Result<Launch, AgentError> {
     launching(&described(kind)?, &Settings { model: Some(model), ..Settings::default() })
 }
@@ -66,8 +61,6 @@ fn described(kind: AgentKind) -> Result<AgentDescription, AgentError> {
     descriptions().into_iter().find(|description| description.kind == kind).ok_or(AgentError::UnknownKind)
 }
 
-/// The account `kind`'s CLI runs under here, with `options.login` or with this machine's own, from a one-off call
-/// that runs in `scratch_dir`.
 pub async fn account(kind: AgentKind, options: &AgentOptions, scratch_dir: &Path) -> Result<AgentAccount, AgentError> {
     match kind {
         AgentKind::Claude => claude::account(options, scratch_dir).await,
@@ -77,8 +70,7 @@ pub async fn account(kind: AgentKind, options: &AgentOptions, scratch_dir: &Path
     }
 }
 
-/// A short title for a prompt, with the images it carried, from a one-off call to `kind`'s CLI that runs in an empty
-/// directory made inside `scratch_dir`. `options.pid_file` records it while it runs.
+/// The one-off call runs in an empty directory made inside `scratch_dir`.
 pub async fn title_for(
     kind: AgentKind,
     prompt: &Prompt<NewAttachment>,
@@ -117,8 +109,6 @@ mod tests {
         }
     }
 
-    /// A launch runs its agent with the model it names and the mode and effort it names, or the kind's where it names
-    /// none, and with nothing this build doesn't know.
     #[test]
     fn a_launch_runs_with_its_model_and_what_it_names_or_the_kinds() {
         let opus = ModelName::named("opus");
@@ -154,8 +144,6 @@ mod tests {
         }
     }
 
-    /// A kind claims its modes, and either the models it offers, with the one a chat starts on at an effort it's
-    /// offered, or that it discovers them where a chat would launch.
     #[test]
     fn a_kind_claims_what_a_chat_starts_with_or_discovers_its_models() {
         for agent in super::descriptions() {

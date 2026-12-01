@@ -35,8 +35,7 @@ enum Tool {
 
 impl Collaboration {
     pub(super) fn call(&self, shared: &Shared, value: &Value) -> Call {
-        // Each subagent is named by its thread, so a call names it whether or not the adapter heard it start, as
-        // before it started again. Only the root's thread isn't a subagent's.
+        // Each subagent is named by its thread, so a call names it whether or not the adapter heard it start.
         let root = shared.state.lock().thread.clone();
         let subagent = |thread: &ThreadId| (Some(thread) != root.as_ref()).then(|| thread.subagent());
         let targets: Option<Vec<_>> = self.receiver_thread_ids.iter().map(subagent).collect();
@@ -59,8 +58,7 @@ impl Collaboration {
                 _ => {}
             }
         }
-        // Some collaboration items target the root. Keep the operation visible with its native arguments rather than
-        // inventing a subagent call to link to.
+        // Some target the root's thread, which isn't a subagent to link to.
         Call::Other { tool: value["tool"].as_str().unwrap_or("collaboration").into(), input: value.clone() }
     }
 

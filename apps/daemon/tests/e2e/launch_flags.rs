@@ -1,5 +1,3 @@
-//! Launch flags disagreeing with the CLI's records.
-
 #![cfg(test)]
 
 use protocol::event::EventBody;

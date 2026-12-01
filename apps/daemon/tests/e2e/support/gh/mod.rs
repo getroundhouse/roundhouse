@@ -1,5 +1,3 @@
-//! A stand-in for `gh`, since GitHub can't be reached from a test.
-
 use super::Stack;
 use std::path::PathBuf;
 

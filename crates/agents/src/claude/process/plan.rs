@@ -1,7 +1,6 @@
-//! Starting an agent in plan mode. Launched straight into it, the CLI leaves it for `default` once the plan is
-//! approved, which asks before every tool, while entered from full access, it goes back to full access. So an agent
-//! that's to plan is launched with full access, as every agent is, and asked into plan mode before anything else is
-//! written to it. One that may not have gone into it is stopped, rather than left with full access, and says why.
+//! Launched straight into plan mode, the CLI leaves it for `default` once the plan is approved, which asks before every
+//! tool, while entered from full access, it goes back to full access. So an agent that's to plan is launched with full
+//! access and asked into plan mode before anything else is written to it.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -18,9 +17,7 @@ use super::{Shared, ask, write_to};
 use crate::AgentOutput;
 use crate::claude::mode;
 
-/// Asks a CLI just launched for a chat in `chat_mode` into plan mode, if that's the mode, on `stdin`, before anything
-/// else is written there, so no prompt can reach it first. One that has gone already can't take a prompt either, and a
-/// relaunch asks again.
+/// For before anything else is written to `stdin`, so no prompt can reach the CLI first.
 pub(super) async fn start_in(
     chat_mode: ApprovalMode,
     shared: &Arc<Shared>,
@@ -58,10 +55,8 @@ pub(super) async fn start_in(
     );
 }
 
-/// Whether `event` goes on to whoever started the agent, while it's being asked into plan mode. Its report of going
-/// into plan mode doesn't, since to them, it started there. Nor does the start of a turn in any other mode, which
-/// means it took a prompt before going into plan mode, and may be about to use a tool with full access, so it's
-/// stopped.
+/// Its report of going into plan mode isn't passed on, since to the person it started there. A turn starting in any
+/// other mode means it took a prompt first and may use a tool with full access, so it's stopped rather than passed on.
 pub(super) async fn passed_on(shared: &Shared, output: &mpsc::Sender<AgentOutput>, event: &EventBody) -> bool {
     if let EventBody::AgentMode { mode } = event {
         return !(shared.entering_plan.swap(false, Ordering::SeqCst) && mode.plan);

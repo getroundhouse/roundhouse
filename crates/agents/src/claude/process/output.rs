@@ -1,5 +1,3 @@
-//! Reading what the CLI writes.
-
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -18,7 +16,6 @@ use crate::AgentOutput;
 use crate::claude::approvals::Waiting;
 use crate::claude::normalize::{Normalized, Normalizer, Parsed, PromptProgress};
 
-/// Reads what the CLI writes to `stdout` until it's done, as `normalizer`, which is new, makes of it.
 pub(super) async fn read_stdout(
     mut stdout: Output,
     mut normalizer: Normalizer,
@@ -79,7 +76,6 @@ pub(super) async fn read_stdout(
     }
 }
 
-/// Filters and annotates one normalized event before delivery, returning `None` if it's suppressed.
 async fn event_item(
     shared: &Arc<Shared>,
     output: &mpsc::Sender<AgentOutput>,
@@ -101,8 +97,6 @@ async fn event_item(
     Some(AgentOutput::event(body, Some(line)))
 }
 
-/// Sends on the tool servers the CLI's answer to `request_id` says otherwise of, if it was asked there to connect to one
-/// again. False once nobody is reading.
 async fn deliver_reconnected(
     shared: &Shared,
     output: &mpsc::Sender<AgentOutput>,
@@ -116,9 +110,6 @@ async fn deliver_reconnected(
     }
 }
 
-/// Sends on `item`, what a line said, and then what it showed without saying, `after`, the tool servers it lists, and
-/// any checklist update `todos`. What was held goes first, once it shows the CLI has opened the conversation. False
-/// once nobody is reading.
 async fn deliver_said(
     shared: &Shared,
     output: &mpsc::Sender<AgentOutput>,
@@ -158,13 +149,12 @@ async fn deliver_todos(shared: &Shared, output: &mpsc::Sender<AgentOutput>, todo
     }
 }
 
-/// Whether the CLI has taken a prompt that no request has answered yet, so the request that does can say it's the
-/// first for it.
+/// Whether the CLI has taken a prompt that no request has answered yet.
 #[derive(Default)]
 struct Answering(bool);
 
 impl Answering {
-    /// The CLI took a prompt, or ended a turn, which forgets it, since a turn the agent starts by itself answers none.
+    /// A turn's end forgets the prompt, since a turn the agent starts by itself answers none.
     fn note(&mut self, body: &EventBody) {
         if let EventBody::PromptTaken { .. } = body {
             self.0 = true;
@@ -173,20 +163,17 @@ impl Answering {
         }
     }
 
-    /// What the CLI said of a prompt, `body`, in `line`, noted.
     fn took(&mut self, body: EventBody, line: String) -> AgentOutput {
         self.note(&body);
         AgentOutput::event(body, Some(line))
     }
 
-    /// `request`, saying whether it's the first for a prompt.
     fn name(&mut self, mut request: CacheRequest) -> CacheRequest {
         request.first_for_prompt = std::mem::take(&mut self.0);
         request
     }
 }
 
-/// Sends on what a line showed without saying, which has no raw line of its own. False once nobody is reading.
 async fn deliver_shown(
     shared: &Shared,
     output: &mpsc::Sender<AgentOutput>,
@@ -200,14 +187,12 @@ async fn deliver_shown(
     true
 }
 
-/// Whether `body` shows the CLI has opened the conversation, so its launch stands: its `init`, which the start of a turn
-/// brings, or what became of a prompt, which it reads only once it has opened. A prompt cancelled before the first turn
-/// gets no `init`, so by `init` alone a chat stopped as it started would stay at work on a prompt the CLI dropped.
+/// The CLI reads a prompt only once it has opened the conversation. A prompt cancelled before the first turn gets no
+/// `init`, so by `init` alone a chat stopped as it started would stay at work on a prompt the CLI dropped.
 fn opens(body: &EventBody) -> bool {
     matches!(body, EventBody::AgentInit { .. } | EventBody::PromptTaken { .. } | EventBody::PromptDropped { .. })
 }
 
-/// The CLI has opened the conversation, so what was held for it goes on. False once nobody is reading.
 async fn confirm(shared: &Shared, output: &mpsc::Sender<AgentOutput>) -> bool {
     if shared.confirmed.swap(true, Ordering::SeqCst) {
         return true;
@@ -222,9 +207,7 @@ async fn confirm(shared: &Shared, output: &mpsc::Sender<AgentOutput>) -> bool {
     true
 }
 
-/// Sends `item` on, or holds it until the CLI has confirmed the session, and then the closing of the wait it answers,
-/// if a line was said in it. False once nobody is reading. Under the cover line's `saying`, so a line is sent before
-/// the words that answer what it covers, or not at all.
+/// False once nobody is reading.
 pub(super) async fn deliver(shared: &Shared, output: &mpsc::Sender<AgentOutput>, item: AgentOutput) -> bool {
     let _saying = shared.covering.saying.lock().await;
     let closed = shared.covering.took_in(&item);
@@ -237,7 +220,7 @@ pub(super) async fn deliver(shared: &Shared, output: &mpsc::Sender<AgentOutput>,
     }
 }
 
-/// Sends `item` on, or holds it until the CLI has confirmed the session. False once nobody is reading.
+/// False once nobody is reading.
 pub(super) async fn send_on(shared: &Shared, output: &mpsc::Sender<AgentOutput>, item: AgentOutput) -> bool {
     if !shared.confirmed.load(Ordering::SeqCst) {
         shared.held_output.lock().push(item);
@@ -246,8 +229,8 @@ pub(super) async fn send_on(shared: &Shared, output: &mpsc::Sender<AgentOutput>,
     output.send(item).await.is_ok()
 }
 
-/// What the CLI's report on a prompt means for the log. Only a prompt the CLI hasn't taken can be taken or dropped, so
-/// the cancel that ends a turn says nothing of the prompts it took.
+/// Only a prompt the CLI hasn't taken can be taken or dropped, so the cancel that ends a turn says nothing of the
+/// prompts it took.
 fn prompt_progress(shared: &Shared, uuid: &str, progress: PromptProgress) -> EventBody {
     let unchanged = || EventBody::AgentOther { kind: "command_lifecycle".to_string(), subagent: None };
     let moved = match progress {
@@ -280,15 +263,11 @@ async fn refuse_control(shared: &Shared, request_id: &str, subtype: &str) {
     }
 }
 
-/// Keeps what the adapter needs of an event before it goes on, and adds what only the adapter knows: which prompt
-/// asked for a compaction.
 fn note(shared: &Shared, body: &mut EventBody, line: &str) {
     shared.compacts.lock().answer(body);
     track_approval(shared, body, line);
 }
 
-/// Keeps each open approval's input, which is what allowing it sends back, from the CLI's `line`, and what it asks,
-/// which answering it goes by, for as long as it's open, as [`EventBody::approval_change`] says.
 fn track_approval(shared: &Shared, body: &EventBody, line: &str) {
     match body.approval_change() {
         Some(ApprovalChange::Opens { approval_id, request }) => {
@@ -374,7 +353,6 @@ mod tests {
         assert_eq!(updated.parsed, Parsed::Drop);
         assert_eq!(updated.todos.expect("status event updates checklist").items[0].status, TodoStatus::InProgress);
 
-        // Legacy TodoWrite is no longer parsed into checklist updates.
         let legacy = json!({"type": "assistant", "message": {"id": "m2", "content": [
             {"type": "tool_use", "id": "c2", "name": "TodoWrite", "input": {"todos": [{"content": "Old", "status": "pending"}]}}
         ]}});

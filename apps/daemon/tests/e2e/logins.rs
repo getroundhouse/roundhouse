@@ -1,7 +1,5 @@
-//! The logins a hub holds for agents' accounts, through a real hub, and the agents it launches under them on another
-//! provider's machine, with no login of its own: what spans processes, a restart of the hub and the login reaching the
-//! agent through an adapter. Which login a launch is handed, which account a chat is on and when every client hears
-//! an account was used are the hub's, and its own tests in `hub/logins/tests/` prove them on stand-ins for its workers.
+//! Which login a launch is handed, which account a chat is on and when every client hears an account was used are
+//! proved in the hub's own tests in `hub/logins/tests/`.
 
 #![cfg(test)]
 
@@ -17,7 +15,6 @@ fn listed(client: &Connection, id: &AccountId) -> Account {
     client.records().unwrap().accounts.into_iter().find(|account| account.id == *id).unwrap()
 }
 
-/// Every file in the hub's logins directory, by what's in it.
 fn tokens_kept(stack: &Stack) -> Vec<String> {
     let entries = std::fs::read_dir(stack.paths().logins_dir).unwrap();
     let mut tokens: Vec<_> = entries.map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap()).collect();
@@ -46,14 +43,11 @@ fn a_login_a_client_connects_is_kept_through_a_restart_until_its_disconnected() 
     assert_eq!(tokens_kept(&stack), Vec::<String>::new());
 }
 
-/// Connects a made-up Claude login, named Work.
 fn connect_work(client: &Connection) -> Account {
     client.account_connect(AgentKind::Claude, "Work", LoginToken::new("a-made-up-token"), None).unwrap()
 }
 
-/// Whether anything asked the fake agent's CLI who's logged in while it was given a token, which only the hub's record
-/// can say whose it is. Asking with none, as the hub does before a launch to learn whether the machine has a login of
-/// its own, is another matter.
+/// Only the hub's record can say whose a token is. Asking with none, as before a launch, is another matter.
 fn asked_under_a_token(stack: &Stack) -> bool {
     let calls = std::fs::read_to_string(stack.agent_state().join("auth-status-calls")).unwrap_or_default();
     calls.lines().any(|call| call.starts_with("asked under"))

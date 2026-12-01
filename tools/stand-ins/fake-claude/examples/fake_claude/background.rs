@@ -1,7 +1,4 @@
-//! Work left running in the background, listed whole each time it changes, as the real CLI does. It outlives the
-//! turn that started it. When it finishes, the agent picks up again by itself, and on SIGTERM it stops and the list
-//! empties before the process exits, as with the real CLI. A monitor is the same, started by a `Monitor` call, which
-//! only the `task_started` after the list says. A subagent in the background is listed here too, while it works.
+//! Work left running in the background, listed whole each time it changes, as the real CLI does.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,14 +10,11 @@ use serde_json::json;
 use crate::turn::Turn;
 use crate::{Config, Input, Out, Prompt, emit};
 
-/// How often a task looks for its file, and for SIGTERM.
 const POLL: Duration = Duration::from_millis(20);
 
-/// What's running, in the order it started.
 static TASKS: Mutex<Vec<Task>> = Mutex::new(Vec::new());
 static TERMINATED: AtomicBool = AtomicBool::new(false);
 
-/// A task in the list, as the CLI lists it.
 struct Task {
     id: String,
     /// Its `task_type`: `local_bash` for a command or a monitor, `local_agent` for a subagent, and `mcp_task` for a
@@ -29,7 +23,6 @@ struct Task {
     description: String,
 }
 
-/// The call that starts a task.
 #[derive(Clone, Copy)]
 pub(crate) enum Call {
     Command,
@@ -37,16 +30,14 @@ pub(crate) enum Call {
 }
 
 impl Call {
-    /// The call and the file its task waits for, if `command` starts one.
     pub(crate) fn read(command: &str) -> Option<(Call, &str)> {
         let command_for = command.strip_prefix("background:").map(|file| (Call::Command, file));
         command_for.or_else(|| command.strip_prefix("monitor:").map(|file| (Call::Monitor, file)))
     }
 }
 
-/// Starts a task that finishes once `file` exists. The turn goes on without waiting for it, so it's never
-/// interrupted here. The lines come in the real CLI's order: the call, the list with its task, the `task_started`
-/// that names the call, then the call's result.
+/// The lines come in the real CLI's order: the call, the list with its task, the `task_started` that names the call,
+/// then the call's result.
 #[expect(
     clippy::disallowed_methods,
     reason = "the pace a background task looks again for the file it waits for, as the real CLI's command does"
@@ -70,9 +61,7 @@ pub(crate) fn start(turn: &mut Turn, call: Call, file: &str) -> bool {
         while !file.exists() {
             std::thread::sleep(POLL);
         }
-        // Once the file it names exists, if it names one, so a test can see what the moment before the agent picks up
-        // again is taken for for as long as it needs. Anything else it says is the script the agent picks up with,
-        // such as a failure.
+
         let said = std::fs::read_to_string(&file).unwrap_or_default();
         let said = said.trim();
         let (after, told) = match said.strip_prefix("after:") {
@@ -89,8 +78,6 @@ pub(crate) fn start(turn: &mut Turn, call: Call, file: &str) -> bool {
     false
 }
 
-/// Lists a task the call `tool_use_id` started, then says which call started it, in the real CLI's order, which the
-/// call's result comes after.
 pub(crate) fn started(config: &Config, out: &Out, id: &str, kind: &'static str, tool_use_id: &str, description: &str) {
     listed(config, out, id, kind, description);
     emit(
@@ -100,37 +87,29 @@ pub(crate) fn started(config: &Config, out: &Out, id: &str, kind: &'static str, 
     );
 }
 
-/// Ends a task that `completed` or `failed` by itself, taking it out of the list. The agent then picks up again, by
-/// [`pick_up_again`].
 pub(crate) fn finished(config: &Config, out: &Out, id: &str, status: &str) {
     notify(config, out, id, status);
     unlisted(config, out, id);
 }
 
-/// Has the agent pick up again with `told`, the prompt it gives, as the real CLI tells the agent a task has ended
-/// either way, which starts a turn of its own, or joins the one that's running.
 pub(crate) fn pick_up_again(config: &Config, told: String) {
     let _ = config.input.send(Input::Resume(Prompt { text: told, uuid: None }));
 }
 
-/// Adds a task to the list, and lists them all.
 pub(crate) fn listed(config: &Config, out: &Out, id: &str, kind: &'static str, description: &str) {
     let mut tasks = TASKS.lock();
     tasks.push(Task { id: id.to_string(), kind, description: description.to_string() });
     list(config, out, &tasks);
 }
 
-/// Takes a task out of the list, and lists the rest.
 pub(crate) fn unlisted(config: &Config, out: &Out, id: &str) {
     let mut tasks = TASKS.lock();
     tasks.retain(|task| task.id != id);
     list(config, out, &tasks);
 }
 
-/// Writes the list as it stands. Whoever changed it still holds it, so the lists are written in the order the list
-/// changed, and the last one written is the list as it is. A command, a monitor and a tool's task each end on a thread
-/// of their own here, and several can end at once. The real CLI's lists are taken not to cross, since it's one thread
-/// that changes its list, though no capture shows it ending several at once.
+/// Takes the list locked, so with several tasks ending at once on threads of their own, the last list written is the
+/// list as it is.
 fn list(config: &Config, out: &Out, tasks: &[Task]) {
     let tasks: Vec<_> = tasks
         .iter()
@@ -154,7 +133,7 @@ extern "C" fn on_sigterm(_: libc::c_int) {
     TERMINATED.store(true, Ordering::SeqCst);
 }
 
-/// From the first task on, SIGTERM stops every task and reports it, then exits as the real CLI does.
+/// From the first task on, SIGTERM stops every task and reports it, then exits, as the real CLI does.
 #[expect(
     clippy::disallowed_methods,
     reason = "the pace the agent looks again whether SIGTERM has come, since a signal's handler can only set a flag"

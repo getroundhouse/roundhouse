@@ -1,13 +1,9 @@
-//! The files a run of the CLI keeps on disk while it runs.
-
 use std::path::PathBuf;
 
 use crate::AgentOptions;
 
-/// The record of a run's process, so the provider can stop it if the worker is killed, the file that tells its CLI
-/// where its worker's tool servers are, which holds the agent's token, and the one its CLI reads Roundhouse's
-/// instructions from. Removed when this is dropped: as the run ends, when it never started, and when supervising it
-/// panicked. A launch started again writes them again, where they were.
+/// Removed when this is dropped, even when the run never started or supervising it panicked. A launch started again
+/// writes them again, where they were.
 pub(super) struct RunFiles {
     pid_file: Option<PathBuf>,
     tools_config: Option<PathBuf>,

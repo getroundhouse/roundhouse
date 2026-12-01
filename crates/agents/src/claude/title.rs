@@ -1,6 +1,5 @@
-//! A title for a prompt, from a one-off call to a small model, outside any session, so it costs the session nothing
-//! and never shows in its chat. The prompt's images go with its words, since a prompt such as "how do we fix this?"
-//! is often about a screenshot. See `docs/reference/claude-cli.md`.
+//! A one-off call outside any session, so it costs the session nothing and never shows in its chat. The prompt's images
+//! go with its words, since a prompt such as "how do we fix this?" is often about a screenshot.
 
 use std::path::Path;
 use std::process::Output;
@@ -16,7 +15,7 @@ use super::process::{image_block, resolve_binary, user_line_saying};
 use crate::{AgentError, AgentOptions, NoTitle};
 
 /// Haiku answers in a second or two, and in about three with a full screenshot to read, so a call taking this long is
-/// stuck. Stopping the worker cancels one sooner.
+/// stuck.
 const TITLE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Given an example, Haiku starts a title with a verb, as the spec's titles do, rather than with its "-ing" form. Told
@@ -55,18 +54,14 @@ pub async fn title_for(
     Ok(title_from_output(&output.stdout)?)
 }
 
-/// What the call reads: the prompt's images, then its words, which is where Anthropic's guidance puts images, as a
-/// session's prompt does. Anything that isn't an image, such as a kind from a newer hub, is left out.
+/// The images go before the words, where Anthropic's guidance puts them.
 fn asked(prompt: &Prompt<NewAttachment>) -> Value {
     let images = prompt.files.iter().filter(|image| image.attachment.media_type.is_bitmap());
     user_line_saying(images.map(|image| image_block(image.attachment.media_type, &image.data)).collect(), prompt)
 }
 
-/// No tools, MCP servers, slash commands, hooks or project settings, and nothing saved, so the call only writes a
-/// title. The user's hooks are for their own sessions, such as one that announces a finished turn, so none runs. The
-/// effort is named, as an agent's always is, so the user's own level doesn't apply. Haiku at High named tasks as well
-/// as Sonnet at Low did, judged blind, at a seventeenth of the cost, and about as fast. It reads a `user` line, as a
-/// session does, since that's the only way to give it an image, and the CLI then prints only lines too.
+/// Haiku at High names tasks as well as Sonnet at Low, for a fraction of the cost. It reads a `user` line, since that's
+/// the only way to give the CLI an image.
 fn title_args() -> Vec<String> {
     [
         "-p",
@@ -95,14 +90,12 @@ fn title_args() -> Vec<String> {
     .to_vec()
 }
 
-/// What the CLI said about failing: what its `result` line says, or else its stderr. Not being logged in exits with an
-/// error and says so only in that line.
+/// Not being logged in exits with an error and says so only in the `result` line.
 fn said(output: &Output) -> String {
     let reason = result_line(&output.stdout).and_then(|value| reason(&value));
     reason.unwrap_or_else(|| String::from_utf8_lossy(&output.stderr).trim().to_string())
 }
 
-/// The `result` of the CLI's `result` line, tidied.
 fn title_from_output(stdout: &[u8]) -> Result<Title, NoTitle> {
     let value = result_line(stdout).ok_or(NoTitle::NoResult)?;
     if value["is_error"].as_bool() != Some(false) {
@@ -111,14 +104,13 @@ fn title_from_output(stdout: &[u8]) -> Result<Title, NoTitle> {
     crate::title::tidy(value["result"].as_str().unwrap_or_default()).ok_or(NoTitle::Empty)
 }
 
-/// The line that ends the call, with its answer, or how it failed. The CLI prints a line or two after it.
+/// The CLI prints a line or two after it.
 fn result_line(stdout: &[u8]) -> Option<Value> {
     let lines = stdout.split(|byte| *byte == b'\n').rev();
     lines.filter_map(|line| serde_json::from_slice::<Value>(line).ok()).find(|value| value["type"] == "result")
 }
 
-/// Why the CLI's `result` line says it failed: its `result`, such as "Not logged in", or else the kind of error, since
-/// an error can come with the subtype `success`.
+/// The `result` comes before the subtype, since an error can come with the subtype `success`.
 fn reason(value: &Value) -> Option<String> {
     let result = value["result"].as_str().map(str::trim).filter(|result| !result.is_empty());
     result.or_else(|| value["subtype"].as_str()).map(str::to_string)
@@ -145,7 +137,6 @@ mod tests {
         assert_eq!(tidied(" \n \"\" "), None);
     }
 
-    /// Lines as the CLI prints them for a title, cut down to what's read, with one after the result.
     fn printed(result: &str) -> Vec<u8> {
         let lines = [
             r#"{"type":"system","subtype":"init","session_id":"s"}"#,
@@ -171,7 +162,6 @@ mod tests {
         assert!(matches!(title_from_output(&printed("")), Err(NoTitle::NoResult)), "nothing but the lines around it");
     }
 
-    /// The CLI says it isn't logged in only on stdout, in its `result` line, and exits with an error.
     #[test]
     fn a_failure_says_why_from_the_result_line_or_else_stderr() {
         use std::os::unix::process::ExitStatusExt as _;
@@ -210,7 +200,6 @@ mod tests {
         assert_eq!(images_alone["message"]["content"], json!([block(&shot)]), "no empty words after them");
     }
 
-    /// What keeps the call to writing a title: nothing it could do, no session saved, and none of the user's hooks.
     #[test]
     fn the_call_can_do_nothing_but_answer() {
         let args = title_args();

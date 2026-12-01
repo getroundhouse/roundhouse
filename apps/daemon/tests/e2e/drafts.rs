@@ -1,6 +1,3 @@
-//! What's typed and not sent, in a chat's composer, in answer to its question, in a comment on a workspace's diff and
-//! in the new-workspace dialog, which the hub keeps for whoever opens it next.
-
 #![cfg(test)]
 
 use std::time::Duration;
@@ -14,7 +11,6 @@ use protocol::model::{
 
 use crate::support::{Stack, wait_for_setup, wait_until};
 
-/// What client-core's copy says is typed in this session.
 fn draft_in(feed: &RecordsFeed, id: &SessionId) -> Option<String> {
     feed.snapshot().session(id).map(|s| s.draft.text.clone())
 }
@@ -62,9 +58,7 @@ fn a_drafts_files_are_kept_across_a_restart_until_its_let_go_of_them() {
     assert!(client.attachment_read(id, file).is_err());
 }
 
-/// A change typed while the hub couldn't be reached, as on a phone away from it, gives way to one typed after it in
-/// another client, and the client that held it shows that one in its place. The hub starting again comes between the
-/// two, so they can't be typed in the same millisecond.
+/// The hub starting again comes between the two, so they can't be typed in the same millisecond.
 #[test]
 fn a_change_held_while_the_hub_was_gone_gives_way_to_one_typed_after_it_elsewhere() {
     let mut stack = Stack::start();
@@ -87,8 +81,6 @@ fn a_change_held_while_the_hub_was_gone_gives_way_to_one_typed_after_it_elsewher
     assert!(phone.from_elsewhere(&KeptDraft::composer(&kept)), "so the phone shows it in place of its own");
 }
 
-/// The other way round: a change typed while the hub couldn't be reached, after one typed in another client, replaces
-/// that one once it reaches the hub.
 #[test]
 fn a_change_held_while_the_hub_was_gone_replaces_one_typed_before_it_elsewhere() {
     let mut stack = Stack::start();
@@ -108,18 +100,14 @@ fn a_change_held_while_the_hub_was_gone_replaces_one_typed_before_it_elsewhere()
     assert_eq!(stack.client().session_get(&session.id).unwrap().draft.text, "typed on the train");
 }
 
-/// The comment being written on the workspace's diff, as client-core's copy has it.
 fn comment_in(feed: &RecordsFeed, id: &WorkspaceId) -> Option<String> {
     feed.snapshot().workspace(id).and_then(|w| w.comment_draft.as_ref()).map(|draft| draft.text.clone())
 }
 
-/// What's typed in a chat's composer and in answer to its question, and the comment being written on its workspace's
-/// diff, each of which every client hears of as it's kept, and the next hub has.
 #[test]
 fn a_draft_a_decision_and_a_comment_being_written_are_kept_across_a_restart_and_every_client_hears_of_them() {
     let mut stack = Stack::start();
     let client = stack.client();
-    // On a connection of its own, so the replies it would take in can't bring what's kept.
     let feed = RecordsFeed::start(&stack.client());
     let (workspace, session) = stack.workspace(&client);
     let comment =
@@ -162,10 +150,8 @@ fn a_draft_a_decision_and_a_comment_being_written_are_kept_across_a_restart_and_
 fn whats_in_the_new_workspace_dialog_is_kept_with_its_files_across_a_restart_and_every_client_hears_of_it() {
     let mut stack = Stack::start();
     let client = stack.client();
-    // On a connection of its own, so the reply it would take in can't bring what's kept.
     let feed = RecordsFeed::start(&stack.client());
     let dialog_in = || feed.snapshot().new_workspace_draft().map(|draft| draft.text.clone());
-    // So only the notice of what's kept can bring it, rather than the feed's first list.
     wait_until("client-core's first list", || dialog_in().is_some());
     let notes = FileToSend::checked("notes.txt", MediaType::Text, b"one\n".to_vec()).unwrap();
     let file = &notes.attachment.id;

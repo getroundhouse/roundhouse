@@ -21,8 +21,7 @@ pub(super) struct ChildPipes {
     pub(super) exited_tx: watch::Sender<bool>,
 }
 
-/// Waits for one `agy` child to exit. When `replacing` is set for a mode-switch respawn, settles only that child's
-/// background tasks without ending the run; otherwise settles the run and ends it.
+/// Where `replacing` is set, for a change of mode, only this child's background tasks are settled, and the run goes on.
 pub(super) async fn supervise(pipes: ChildPipes, shared: Arc<Shared>) {
     let ChildPipes { mut child, stdout, stderr, rpc, replacing, child_gone, exited_tx } = pipes;
     let (tx, rx) = mpsc::channel(256);

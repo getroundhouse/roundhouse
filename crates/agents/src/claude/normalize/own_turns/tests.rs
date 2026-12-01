@@ -29,14 +29,13 @@ fn prompt_started() -> String {
     json!({"type":"command_lifecycle","command_uuid":"u1","state":"started"}).to_string()
 }
 
-/// A call `subagent`'s subagent makes, as the CLI streams it.
 fn subagents_call(subagent: &str, call: &str) -> String {
     json!({"type":"assistant","parent_tool_use_id":subagent,
            "message":{"id":"m9","role":"assistant","content":[{"type":"tool_use","id":call,"name":"Bash","input":{}}]}})
     .to_string()
 }
 
-/// The result of a call `subagent`'s subagent made, which the CLI sends before the task the call started ends.
+/// The CLI sends this before the task the call started ends.
 fn subagents_result(subagent: &str, call: &str) -> String {
     json!({"type":"user","parent_tool_use_id":subagent,
            "message":{"role":"user","content":[{"type":"tool_result","tool_use_id":call,"content":"Running in the background."}]}})
@@ -51,7 +50,6 @@ fn init() -> String {
     json!({"type":"system","subtype":"init","session_id":"s"}).to_string()
 }
 
-/// A task as the agent heard it ended. A subagent's names the subagent, which is the task it runs as.
 fn task(id: &str, kind: TaskKind, description: &str, call: &str, outcome: TaskOutcome) -> EndedTask {
     let task = AgentTask {
         description: Some(description.into()),
@@ -66,8 +64,7 @@ fn own_turn(ended: Vec<EndedTask>) -> EventBody {
     EventBody::OwnTurn(OwnTurn::TaskEnded { ended })
 }
 
-/// As the CLI sends them: a task's notification once it ends, then the shorter list, then the turn's `init`. Each says
-/// what its list said of it, and how it ended.
+/// In the CLI's order: a task's notification, then the shorter list, then the turn's `init`.
 #[test]
 fn a_turn_the_agent_starts_by_itself_says_which_tasks_it_heard_had_ended() {
     let mut normalizer = Normalizer::default();
@@ -88,7 +85,6 @@ fn a_turn_the_agent_starts_by_itself_says_which_tasks_it_heard_had_ended() {
     assert_eq!(started.after, Some(own_turn(ended)), "after its init");
 }
 
-/// One started again with `--resume` lists its tasks again before any prompt, and a wait that ends then starts a turn.
 #[test]
 fn a_process_started_again_starts_a_turn_for_a_task_that_ends_before_any_prompt() {
     let mut normalizer = Normalizer::default();
@@ -102,8 +98,6 @@ fn a_process_started_again_starts_a_turn_for_a_task_that_ends_before_any_prompt(
     assert_eq!(started.after, Some(own_turn(vec![wait])));
 }
 
-/// A task that ends mid-turn is taken in by the turn's next request, and one that ends after its last request starts
-/// a turn of its own once it ends.
 #[test]
 fn a_task_that_ended_mid_turn_starts_a_turn_only_when_no_request_took_it_in() {
     let mut normalizer = Normalizer::default();
@@ -123,8 +117,6 @@ fn a_task_that_ended_mid_turn_starts_a_turn_only_when_no_request_took_it_in() {
     assert_eq!(after.after, Some(own_turn(vec![build])), "only what no request took in");
 }
 
-/// A prompt the CLI starts on starts the next turn, whatever ended before it, and one taken mid-turn goes with that
-/// turn, so the turn after it can still be the agent's own.
 #[test]
 fn a_prompt_starts_the_turn_after_it_but_not_one_after_the_turn_it_was_taken_in() {
     let mut normalizer = Normalizer::default();
@@ -146,8 +138,6 @@ fn a_prompt_starts_the_turn_after_it_but_not_one_after_the_turn_it_was_taken_in(
     assert_eq!(after_the_steered_turn.after, Some(own_turn(vec![build])), "the prompt was taken mid-turn");
 }
 
-/// A task no list held ran in the foreground, as a subagent's commands do, and the call it ran for took it in, so a
-/// turn the agent starts by itself doesn't name it, though no request of the agent's came after it.
 #[test]
 fn a_task_no_list_held_is_not_named() {
     let mut normalizer = Normalizer::default();
@@ -164,9 +154,6 @@ fn a_task_no_list_held_is_not_named() {
     assert_eq!(started.after, Some(own_turn(vec![review])), "only the listed one");
 }
 
-/// A subagent's command in the background is on the agent's list, but the CLI tells the subagent how it ended, so a
-/// turn the agent starts by itself doesn't name it, though no request of the agent's came after it. The call's result
-/// comes before its end, so who made the call is known only until then.
 #[test]
 fn a_task_a_subagents_call_started_is_not_named() {
     let mut normalizer = Normalizer::default();

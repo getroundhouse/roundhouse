@@ -1,15 +1,10 @@
 use super::{PathBuf, Stack};
 
-/// Who it says it's logged in to github.com as, for `gh auth status`, in the form `gh` 2.103 prints, with only what's
-/// read of it.
 pub(crate) const LOGGED_IN_AS: &str = "ada";
-/// The token it says it uses for that login, for `gh auth token`.
 pub(crate) const LOGGED_IN_WITH: &str = "gho_made_up_for_ada";
 
-/// A `gh` at the front of the hub's `PATH`, which says it's logged in as [`LOGGED_IN_AS`], with the token
-/// [`LOGGED_IN_WITH`], so nothing an agent or the hub asks `gh` reaches GitHub. Other commands fail. And an `ssh`
-/// beside it, which answers as GitHub does a key it takes as [`LOGGED_IN_AS`]'s, so nothing the hub asks `ssh` leaves
-/// the machine.
+/// With an `ssh` beside it, which answers as GitHub does, so nothing an agent or the hub asks `gh` or `ssh` leaves the
+/// machine.
 pub(crate) struct StandInGh {
     bin: PathBuf,
 }
@@ -28,7 +23,6 @@ impl StandInGh {
         gh
     }
 
-    /// The stand-in for `ssh`, as a shell script.
     fn ssh_script() -> String {
         format!(
             "#!/bin/sh\necho \"Hi {LOGGED_IN_AS}! You've successfully authenticated, but GitHub does not provide shell \
@@ -36,7 +30,6 @@ impl StandInGh {
         )
     }
 
-    /// The stand-in itself, as a shell script.
     fn script() -> String {
         format!(
             r#"#!/bin/sh

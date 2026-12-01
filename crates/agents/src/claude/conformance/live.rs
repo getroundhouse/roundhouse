@@ -1,5 +1,3 @@
-//! Playing a scenario on the real CLI, through the adapter, capturing what crosses its stdio.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -18,38 +16,32 @@ use crate::conformance::scenario::{Against, Failed, Scenario};
 use crate::conformance::trial::{Live, Played, Report, Trial};
 use crate::{AgentOptions, AgentOutput, AgentProcess, BinaryLookup};
 
-/// What a scripted trial's environment can hold of this machine's: only what the CLI and its tools need to run, so
-/// nothing of the machine's login, settings or providers reaches the CLI, and what macOS gives every process, even
-/// one started with nothing. A program that plays trials on the scripted model starts the process they're played in
-/// with only these.
+/// Only what the CLI and its tools need, and what macOS gives every process, so nothing of the machine's login,
+/// settings or providers reaches the CLI. A program that plays scripted trials starts their process with only these.
 pub const KEPT_ENV: &[&str] =
     &["PATH", "TMPDIR", "LANG", "TERM", "USER", "LOGNAME", "SHELL", "__CF_USER_TEXT_ENCODING"];
 
-/// How long a step waits for the adapter on the scripted model, which answers at once, so it's only the CLI's own
-/// work, such as starting.
+/// The scripted model answers at once, so this is only the CLI's own work, such as starting.
 const SCRIPTED_PATIENCE: Duration = Duration::from_secs(30);
-/// How long a step waits on the real model, which can take minutes, as it plans.
+/// The real model can take minutes, as it plans.
 const REAL_PATIENCE: Duration = Duration::from_secs(180);
 
-/// The CLI the hub would find with `lookup`.
 pub fn find_cli(lookup: &BinaryLookup) -> Option<PathBuf> {
     crate::claude::process::resolve_binary(lookup)
 }
 
-/// What a live trial uses.
 #[derive(Clone, Debug)]
 pub struct Options {
     pub cli: PathBuf,
     /// This machine's home, which a scripted trial's CLI can't read, and where a trial on the real model without a
     /// token leaves the files it's cleared of. `None` leaves both alone.
     pub home: Option<PathBuf>,
-    /// A token `claude setup-token` made, for trials on the real model to sign in with and keep to a config of their
-    /// own. Without one, they run under this machine's login and config.
+    /// Made by `claude setup-token`, for trials on the real model. Without one, they run under this machine's login
+    /// and config.
     pub token: Option<LoginToken>,
 }
 
-/// Plays `scenario` against `against` on the real CLI, through the adapter. A trial on the scripted model has to be
-/// played in a process whose environment holds only [`KEPT_ENV`].
+/// A trial on the scripted model has to be played in a process whose environment holds only [`KEPT_ENV`].
 pub async fn live(scenario: &'static Scenario, against: Against, options: &Options) -> Live {
     let started = Instant::now();
     let played = Played::Live(against);
@@ -96,8 +88,6 @@ pub async fn live(scenario: &'static Scenario, against: Against, options: &Optio
     Live { report, fixture, requests: model.map_or_default(|model| model.requests()) }
 }
 
-/// What a live trial needs before its first step: the scratch project, the scripted model when it's against that, and
-/// the CLI to launch, sandboxed there.
 async fn prepare(
     scenario: &'static Scenario,
     against: Against,
@@ -116,11 +106,9 @@ async fn prepare(
     }
 }
 
-/// What a fixture calls a trial's scratch directory.
 const SCRATCH: &str = "/scratch";
 
-/// Where a trial's project and home are, outside every checkout, so the CLI finds no repository's instructions or
-/// settings but its own. Removed once the trial has finished.
+/// Outside every checkout, so the CLI finds no repository's instructions or settings but its own.
 struct Scratch {
     dir: tempfile::TempDir,
 }
@@ -147,8 +135,8 @@ impl Scratch {
         self.dir.path().join("home")
     }
 
-    /// Its directory, as given and as the OS resolves it, such as macOS's `/private/var` for `/var`, and as the name
-    /// Claude gives a project's folder, each with the name a fixture gives it, since it differs every trial.
+    /// Each way the CLI may write the directory, which differs every trial, with the name a fixture gives it. That's
+    /// as given and as the OS resolves it, such as macOS's `/private/var` for `/var`, and as a project's folder name.
     fn named(&self) -> Vec<(String, String)> {
         Self::as_given_and_resolved(self.dir.path())
             .iter()
@@ -159,12 +147,10 @@ impl Scratch {
             .collect()
     }
 
-    /// The CLI's config directory, which is its own.
     fn config(&self) -> PathBuf {
         self.home().join(".claude")
     }
 
-    /// Where the CLI keeps its plans, as given and as the OS resolves it.
     fn plans(&self) -> Vec<PathBuf> {
         Self::as_given_and_resolved(&self.config()).iter().map(|config| config.join("plans")).collect()
     }
@@ -175,9 +161,7 @@ impl Scratch {
     }
 }
 
-/// What a scripted trial's CLI can reach, read and write: the scripted model on its `port`, and nothing else on the
-/// network, not even a Unix socket, such as another Claude session's, and nothing of `home`, not even the directory
-/// itself, but the CLI, which it can only read.
+/// Denies Unix sockets too, such as another Claude session's.
 fn profile(port: &str, home: Option<&Path>, cli: &Path) -> String {
     let mut profile = format!(
         "(version 1)\n(allow default)\n(deny network-outbound)\n(allow network-outbound (remote ip \"localhost:{port}\"))\n(deny network-bind (local unix-socket))\n"
@@ -197,8 +181,7 @@ fn profile(port: &str, home: Option<&Path>, cli: &Path) -> String {
     profile
 }
 
-/// The CLI, run under `sandbox-exec` with [`profile`], by a script the adapter runs in its place, which execs it, so
-/// the adapter's process is the CLI's.
+/// The script execs the CLI, so the adapter's process is the CLI's.
 fn sandboxed(scratch: &Scratch, cli: &Path, port: &str, home: Option<&Path>) -> std::io::Result<PathBuf> {
     if !cfg!(target_os = "macos") {
         return Err(std::io::Error::other(
@@ -213,9 +196,6 @@ fn sandboxed(scratch: &Scratch, cli: &Path, port: &str, home: Option<&Path>) -> 
     Ok(bin)
 }
 
-/// What the CLI is given beyond what it inherits: on the scripted model, a home of its own and the model, with a key
-/// that's no one's, and on the real one, a home of its own only when it signs in with a token. Each turns off what
-/// the CLI would otherwise fetch or report as it starts.
 fn env(scratch: &Scratch, model: Option<&ScriptedModel>, own_home: bool) -> Vec<(String, String)> {
     let path = |path: PathBuf| path.to_string_lossy().into_owned();
     let mut env = vec![
@@ -240,8 +220,7 @@ fn env(scratch: &Scratch, model: Option<&ScriptedModel>, own_home: bool) -> Vec<
     env.into_iter().map(|(name, value)| (name.to_string(), value)).collect()
 }
 
-/// Removes what a trial on the real model left in `home`'s `.claude`: its conversation's folder, which the CLI names
-/// by the project's path and shortens when it's long, and each plan it wrote, which the capture names.
+/// The CLI names a conversation's folder by the project's path, shortened when it's long, so this matches its tail.
 fn forget(home: &Path, work: &Path, captured: &[Entry]) {
     let claude = home.join(".claude");
     let resolved = work.canonicalize().unwrap_or_else(|_| work.to_path_buf());
@@ -260,7 +239,6 @@ fn forget(home: &Path, work: &Path, captured: &[Entry]) {
     }
 }
 
-/// Launches the real CLI, capturing what crosses its stdio.
 struct RealCli {
     scenario: &'static Scenario,
     bin: PathBuf,

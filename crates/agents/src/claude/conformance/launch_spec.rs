@@ -8,7 +8,6 @@ use std::path::Path;
 /// `docs/reference/claude-cli.md` says. The scripted model answers to any name, and says it's the one asked for.
 pub(super) const MODEL: ModelName = ModelName::named("claude-haiku-5-5");
 
-/// What a scenario's process for `run` is launched with: the chat's mode, the cheapest model, and the least effort.
 pub(super) fn spec(
     scenario: &Scenario,
     run: RunId,
@@ -37,8 +36,7 @@ pub(super) fn spec(
     })
 }
 
-/// What Claude names the folder it keeps a project's conversations in: its path, with every character but a letter
-/// or digit made `-`.
+/// How Claude names the folder it keeps a project's conversations in.
 pub(super) fn project_folder(path: &str) -> String {
     path.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
 }

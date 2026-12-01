@@ -17,7 +17,6 @@ fn paths_in(dir: &Path) -> Paths {
     .unwrap()
 }
 
-/// A build's programs, as files that say which build they are, in a directory of their own.
 fn unpacked(dir: &Path, which: &str) -> std::path::PathBuf {
     let from = dir.join(which);
     std::fs::create_dir_all(&from).unwrap();
@@ -53,7 +52,6 @@ fn placing_a_build_points_the_service_at_it_and_leaves_the_build_before_it_as_it
     assert!(paths.log.exists());
 }
 
-/// Only its user can open what it makes, as the rest of the hub's data directory.
 #[cfg(unix)]
 #[test]
 fn a_placed_build_is_only_its_user_s() {

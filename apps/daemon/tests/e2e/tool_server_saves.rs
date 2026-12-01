@@ -1,6 +1,3 @@
-//! Adding a tool server with `tool_server_save`: a running hub asks it for its tools with the key it's to have, and
-//! adds it once it lists them, or once the person has it added anyway. The server is a stand-in in the test's process.
-
 #![cfg(test)]
 
 use protocol::client::tool_server_checks::{NoToolList, ToolServerToCheck};

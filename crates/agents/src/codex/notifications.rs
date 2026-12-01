@@ -15,8 +15,7 @@ pub(super) async fn read(shared: Arc<Shared>, mut input: mpsc::Receiver<(Value, 
             shared.rpc.answered(&value);
             continue;
         }
-        // Kept with the notice of a line that can't be read, as every other line is kept with its event, so what it
-        // said can be read again once a newer Codex's shape is known.
+        // Kept with the notice, so the line can be read again once a newer Codex's shape is known.
         let line = raw.clone();
         if let Err(error) = notification(&shared, &value, raw).await {
             shared
@@ -53,8 +52,7 @@ async fn notification(shared: &Arc<Shared>, value: &Value, raw: String) -> Resul
         return Ok(());
     }
     let Some(scope) = scope else {
-        // Preserve unsupported foreign-thread data without letting it consume a prompt, settle the root turn,
-        // or appear as the root assistant. No call association means it cannot be normalized safely.
+        // With no call that started its thread, it can't be normalized without taking a prompt or settling the turn.
         shared
             .run
             .event(
@@ -77,21 +75,18 @@ async fn notification(shared: &Arc<Shared>, value: &Value, raw: String) -> Resul
     dispatch(shared, method, params, &scope, raw).await
 }
 
-/// What Codex says that the adapter has no use for, which it asks Codex not to send as it initializes, rather than
-/// dropping each as it comes.
+/// Codex is asked not to send these as it initializes.
 pub(super) const UNUSED: [&str; 11] = [
     // Idle can precede turn/completed. Only the normalized outcome makes Roundhouse idle.
     "thread/status/changed",
     "thread/started",
-    // What the finished item says whole: a command's output and a reasoning summary's parts, which would otherwise put
-    // an event that draws nothing in the log for every chunk, thousands between a call and its result.
+    // What the finished item says whole, in chunks that can number thousands between a call and its result.
     "item/reasoning/textDelta",
     "item/commandExecution/outputDelta",
     "item/reasoning/summaryPartAdded",
     // The turn's diff, which its file changes and the worktree hold.
     "turn/diff/updated",
-    // State Codex keeps for its own interfaces: which of a thread's turns its app has read, whether its remote
-    // control is connected, and how its moderation classified the turn.
+    // State Codex keeps for its own interfaces.
     "thread/readState/changed",
     "remoteControl/status/changed",
     "turn/moderationMetadata",
@@ -222,15 +217,14 @@ async fn complete(shared: &Shared, turn: &Value, raw: String) -> Result<(), Agen
     Ok(())
 }
 
-/// Records how the agent's own turn ended, with what it last replied, and what the agent's doing now. A cancelled turn
-/// has no reply, since what it last said was cut off.
+/// A cancelled turn has no reply, since what it last said was cut off.
 pub(super) async fn record_end(shared: &Shared, outcome: TurnOutcome, error: Option<String>, raw: Option<String>) {
     let (reply, compacted) = {
         let mut state = shared.state.lock();
         (state.reply.take(), state.compaction.take_if(|asked| asked.turn.is_some()))
     };
-    // A turn that was only the compaction asked for, as Codex's is, whose end is drawn as the compaction is. One that
-    // went wrong says so, and what's wrong, so its end is drawn.
+    // Codex compacts in a turn of its own, whose end is drawn as the compaction's. One that went wrong is drawn, to say
+    // what went wrong.
     let only_compacted = outcome == TurnOutcome::Success && compacted.is_some_and(|asked| asked.answered);
     let end = EventBody::TurnEnded {
         outcome,

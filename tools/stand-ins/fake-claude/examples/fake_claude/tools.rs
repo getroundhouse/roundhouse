@@ -1,5 +1,3 @@
-//! The commands that ask for an answer: tools, plans and questions.
-
 use std::collections::VecDeque;
 use std::sync::mpsc::Receiver;
 
@@ -115,25 +113,20 @@ pub(crate) fn present_plan(
     }
 }
 
-/// What a command holds that removes whatever another command prints, which the real CLI can't check before it runs.
+/// Removes whatever another command prints, which the real CLI can't check before it runs, so it always asks.
 const UNCHECKED_REMOVAL: &str = "rm -rf \"$(";
 
 /// The real CLI's words for why it asks about one, on 2.1.322.
 const UNCHECKED_REMOVAL_REASON: &str =
     "Dangerous rm operation on statically-unresolvable target: command substitution output";
 
-/// What the request for any command says it's for, which isn't the command, as the real CLI's is the agent's own line
-/// about it.
+/// Not the command, as the real CLI's is the agent's own line about it.
 const SAYS_ITS_FOR: &str = "Run a command the test asked for";
 
-/// Whether the agent asks before running `command`: in any mode but full access, and in every mode for a removal
-/// whose target is only known once it runs, as the real CLI does.
 pub(crate) fn asks_before(command: &str) -> bool {
     command.contains(UNCHECKED_REMOVAL) || current_mode() != "bypassPermissions"
 }
 
-/// The request to run `command` as the call `tool_use_id`, and its ID. One from a subagent names the task the
-/// subagent runs as, and one for an unchecked removal says why it's asked, as the real CLI's do.
 pub(crate) fn request_to_run(tool_use_id: &str, command: &str, task: Option<&str>) -> (String, Value) {
     let mut request = json!({"subtype":"can_use_tool","tool_name":"Bash","display_name":"Bash",
         "input":{"command":command,"description":SAYS_ITS_FOR},"description":SAYS_ITS_FOR,"tool_use_id":tool_use_id,
@@ -191,7 +184,6 @@ pub(crate) fn run_tool(
     execute(turn, &tool_use_id, command)
 }
 
-/// Changes each of the lines of `notes.txt` that `size` says, `N` or `N:WIDTH`, each at least `WIDTH` characters long.
 pub(crate) fn edit_file(turn: &mut Turn, size: &str) -> bool {
     let (lines, width) = size.split_once(':').unwrap_or((size, "0"));
     let (lines, width): (u32, usize) = (lines.parse().unwrap(), width.parse().unwrap());
@@ -215,20 +207,17 @@ pub(crate) fn execute(turn: &mut Turn, tool_use_id: &str, command: &str) -> bool
     let output = std::process::Command::new("sh").args(["-c", command]).output().unwrap();
     let (stdout, stderr) = (String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     let worked = output.status.success();
-    // As the CLI does, a command that worked and printed nothing says so in a sentence of its own, and one that exited
-    // with an error says how on a line of its own, before what it printed. Which stream the CLI puts first isn't
-    // checked.
+    // As the CLI writes it. Which stream the CLI puts first isn't checked.
     let text = match output.status.code() {
         _ if worked && stdout.is_empty() && stderr.is_empty() => NOTHING_PRINTED.to_string(),
         Some(code) if !worked => format!("Exit code {code}\n{stdout}{stderr}"),
         _ => stdout.to_string(),
     };
-    // With the record of what it printed that the CLI puts beside it.
+
     let mut line = turn.result_line(tool_use_id, &text, !worked);
     line["tool_use_result"] = json!({ "stdout": stdout, "stderr": stderr, "interrupted": false });
     emit(turn.out, line);
     false
 }
 
-/// What the CLI sends as a command's result when the command printed nothing.
 const NOTHING_PRINTED: &str = "(Bash completed with no output)";

@@ -1,16 +1,12 @@
-//! Running the CLI under a login its hub holds, rather than the one on this machine. `docs/reference/claude-cli.md` has what the
-//! CLI does with one.
+//! `docs/reference/claude-cli.md` has what the CLI does with a login its hub holds.
 
 use protocol::model::AgentLogin;
 use tokio::process::Command;
 
-/// Where the CLI reads a token `claude setup-token` made. A hook the CLI started didn't have it in its environment,
-/// with nothing set to ask for that. Whether a Bash call's has it wasn't seen.
 const TOKEN_ENV: &str = "CLAUDE_CODE_OAUTH_TOKEN";
 
-/// What the CLI would use before that token, by its own order: another provider's credentials, a bearer token and an
-/// API key. A machine that sets one would otherwise run the agent under it, whatever login its hub chose. Each was
-/// seen to take over from a token, in what `auth status` says.
+/// What the CLI would use before the token. A machine that sets one would otherwise run the agent under it, whatever
+/// login its hub chose.
 pub(super) const OUTRANKS_THE_TOKEN: &[&str] = &[
     "CLAUDE_CODE_USE_BEDROCK",
     "CLAUDE_CODE_USE_VERTEX",
@@ -23,15 +19,12 @@ pub(super) const OUTRANKS_THE_TOKEN: &[&str] = &[
     "ANTHROPIC_CUSTOM_HEADERS",
 ];
 
-/// Where the CLI sends its requests instead of Anthropic's API, which would get the token with them.
+/// Requests sent elsewhere would carry the token with them.
 const SENDS_IT_ELSEWHERE: &str = "ANTHROPIC_BASE_URL";
 
-/// Has `command` run the CLI under `login`, at Anthropic's own API, and under nothing that would outrank it. With
-/// none, the command is left as it is, so the CLI uses this machine's own login, whatever the person's environment
-/// gives it, such as an API key, another provider, another base URL or a token `claude setup-token` made, as GitHub's
-/// tokens pass to an agent unless its hub holds a GitHub login. [`start`](super::process::start)
-/// calls it just before the CLI starts, so nothing set after it puts back what this takes out. The stream startup then pins these settings in the CLI's memory and verifies them with `login_check`,
-/// since settings can otherwise put credentials back after the process starts.
+/// With no login, the CLI uses whatever this machine's environment gives it, as GitHub's tokens pass to an agent unless
+/// its hub holds a GitHub login. The stream startup then checks the login with `login_check`, since the CLI's settings
+/// can put credentials back after the process starts.
 pub(in crate::claude) fn run_under(command: &mut Command, login: Option<&AgentLogin>) {
     let Some(login) = login else { return };
     for name in OUTRANKS_THE_TOKEN.iter().chain([&SENDS_IT_ELSEWHERE]) {
@@ -48,12 +41,10 @@ mod tests {
 
     use super::*;
 
-    /// What `command` gives the CLI as `name`, if it sets it.
     fn given<'a>(command: &'a Command, name: &str) -> Option<&'a OsStr> {
         command.as_std().get_envs().find(|(set, _)| *set == OsStr::new(name)).and_then(|(_, value)| value)
     }
 
-    /// Whether `command` takes `name` out of the environment the CLI would inherit.
     fn taken_out(command: &Command, name: &str) -> bool {
         command.as_std().get_envs().any(|(set, value)| set == OsStr::new(name) && value.is_none())
     }
@@ -71,7 +62,6 @@ mod tests {
         }
     }
 
-    /// Whatever login the person's environment gives the CLI, such as a profile's key, base URL or token.
     #[test]
     fn without_a_login_the_machines_own_is_left_alone() {
         let mut command = Command::new("claude");

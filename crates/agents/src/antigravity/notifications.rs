@@ -130,7 +130,7 @@ pub(super) async fn ensure_prompt_taken(shared: &Shared) {
     take_front_prompt_locked(shared).await;
 }
 
-/// Takes the front untaken prompt while the caller already holds `shared.intake`.
+/// The caller holds `shared.intake`.
 pub(super) async fn take_front_prompt_locked(shared: &Shared) {
     let Some(taken) = shared.state.lock().take_front_prompt() else { return };
     flush_streams(shared).await;
@@ -244,9 +244,8 @@ async fn flush_text(shared: &Shared) {
     }
 }
 
-/// `agy` keeps backgrounded `run_command`, `schedule` and `run_workflow` calls in `in_progress` across `session/prompt`
-/// endings and settles them later under the same `toolCallId`, whereas `invoke_subagent` completes its own call on
-/// spawn and all other tools are turn-local (`docs/reference/antigravity-cli.md`).
+/// `agy` keeps a backgrounded command, schedule or workflow `in_progress` past the end of its `session/prompt`, and
+/// settles it later, as `docs/reference/antigravity-cli.md` says.
 fn outlives_turn(call: &Call, status: ToolStatusWire) -> bool {
     status == ToolStatusWire::InProgress && matches!(call, Call::Command(_) | Call::Schedule(_) | Call::Workflow(_))
 }

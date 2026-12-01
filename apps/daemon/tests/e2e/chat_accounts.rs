@@ -1,8 +1,5 @@
-//! Which login a chat is on, the hub's for an account or the ambient one, and moving it to another account the hub
-//! holds a login for, through a real hub, on a machine with no login of its own, so every launch runs under a login
-//! the hub hands out. Which account a chat is on, and what a move does, are the hub's, and its own tests in
-//! `hub/logins/tests/` prove them on stand-ins for its workers. These are what spans processes: a restart of the hub,
-//! the login reaching the agent's process, and a wait on a pull request through the hub's tools.
+//! Which account a chat is on, and what a move does, are proved in the hub's own tests in `hub/logins/tests/`. These
+//! are what spans processes, on a machine with no login of its own.
 
 #![cfg(test)]
 
@@ -21,8 +18,8 @@ const TOKEN: &str = "env:CLAUDE_CODE_OAUTH_TOKEN";
 const WAIT: &str = r#"mcp:wait_for_pull_requests {"pull_requests":[7],"until":"merged"}"#;
 const READ: &str = r#"mcp:get_pull_requests {"pull_requests":[7]}"#;
 
-/// A stack whose machine has no login, with two accounts the hub holds, Work, which is the default as the first added,
-/// and Personal, and a chat that has had a turn under Work, which put it on Work.
+/// Two accounts the hub holds, Work, the default as the first added, and Personal, and a chat that has had a turn
+/// under Work.
 struct TwoAccounts {
     stack: Stack,
     personal: Account,
@@ -48,27 +45,24 @@ impl TwoAccounts {
         self.stack.client()
     }
 
-    /// Another chat in the same workspace, on no account until its agent first starts.
+    /// On no account until its agent first starts.
     fn another_chat(&self, client: &Connection) -> SessionId {
         let workspace = client.session_get(&self.session).unwrap().workspace_id;
         client.session_create(&workspace, AgentKind::Claude, Settings::default(), None).unwrap().id
     }
 }
 
-/// Has the hub hold a login for Claude called `name`, whose token is its name in lower case, then `-token`.
 fn connect(client: &Connection, name: &str) -> Account {
     let token = LoginToken::new(format!("{}-token", name.to_lowercase()));
     client.account_connect(AgentKind::Claude, name, token, None).unwrap()
 }
 
-/// The token the agent runs under, as it says once it has done `then` in the `turn`th turn.
 fn token_in_turn(client: &Connection, session: &SessionId, turn: usize, then: &str) -> String {
     client.session_prompt(session, &format!("{then};{TOKEN}"), None).unwrap();
     let text = assistant_text(&wait_for_turn_end(client, session, turn));
     text.rsplit("CLAUDE_CODE_OAUTH_TOKEN=").next().unwrap().to_string()
 }
 
-/// Whether each launch resumed the conversation, in order.
 fn launches(events: &[SessionEvent]) -> Vec<bool> {
     let resumed = |e: &SessionEvent| match e.body {
         EventBody::AgentStarted { resumed, .. } => Some(resumed),
@@ -90,9 +84,7 @@ fn a_chat_stays_on_the_account_it_was_moved_to_once_the_hub_restarts() {
     assert_eq!(under, "personal-token");
 }
 
-/// An agent that's only waiting on a pull request doesn't count as running, so moving its chat doesn't ask. It's
-/// started again at once under the account the chat was moved to, and goes on waiting, so it hears however soon the
-/// wait ends.
+/// An agent only waiting on a pull request doesn't count as running, so moving its chat doesn't ask.
 #[test]
 fn a_chat_only_waiting_on_a_pull_request_moves_without_asking_and_waits_on_under_its_account() {
     let github = StandInGithub::start();

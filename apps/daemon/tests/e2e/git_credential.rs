@@ -1,6 +1,3 @@
-//! What git uses for github.com in what a real worker starts, once its hub has set the git credential: real git,
-//! asking the worker's own binary as its helper, in a workspace's setup script.
-
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -14,15 +11,13 @@ use protocol::worker::{
     WORKER_PROTOCOL_VERSION, WorkerCall, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse,
 };
 
-/// Says it's started, then waits for `go` in the workspace, and asks git for a credential for a remote on github.com
-/// whose URL names another user, and where a remote over SSH goes.
+/// Asks for a remote on github.com whose URL names another user, and where a remote over SSH goes.
 const ASKS_GIT: &str = r": > started
 while [ ! -e go ]; do sleep 0.01; done
 printf 'protocol=https\nhost=github.com\nusername=someone-else\n\n' | git credential fill > filled 2> said
 git ls-remote --get-url git@github.com:ada/repo.git > url";
 
-/// A worker serving its hub on its pipes, in a directory of its own whose `home` has a git config that stands in for
-/// the machine's own login, and whose workspace's setup script runs [`ASKS_GIT`].
+/// Its `home` has a git config that stands in for the machine's own login.
 struct Worker {
     dir: tempfile::TempDir,
     child: Child,
@@ -35,7 +30,6 @@ impl Worker {
         Self::start_with(|_| {})
     }
 
-    /// The same, with what `change` changes of its environment.
     fn start_with(change: impl FnOnce(&mut WholeEnvironment)) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("home");
@@ -83,12 +77,10 @@ impl Worker {
         self.to.write_all(&frame::encode(&WorkerCall { id, request }).unwrap()).unwrap();
     }
 
-    /// The replies to `ids`, in whatever order they come.
     fn replies(&mut self, ids: &[u64]) -> BTreeMap<u64, WorkerOutcome> {
         self.replies_in_order(ids).into_iter().collect()
     }
 
-    /// The replies to `ids`, in the order they came.
     fn replies_in_order(&mut self, ids: &[u64]) -> Vec<(u64, WorkerOutcome)> {
         let mut replies = Vec::new();
         while replies.len() < ids.len() {
@@ -112,8 +104,7 @@ impl Worker {
         })
     }
 
-    /// What the script's git said, once the worker has set each of `credentials` in turn: what it filled in, what it
-    /// said, and where it sends a remote over SSH.
+    /// What the script's git filled in, what it said, and where it sends a remote over SSH.
     fn git_after(mut self, credentials: Vec<GithubCredential>) -> (String, String, String) {
         let ids: Vec<u64> = (1..).take(credentials.len()).collect();
         for (&id, credential) in ids.iter().zip(credentials) {

@@ -1,6 +1,3 @@
-//! What playing a scenario on Antigravity needs that's its own: its scripted model, the home a scripted trial's CLI
-//! runs in, the times its output carries, and removing the files of the conversation a trial on the real model made.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -114,7 +111,6 @@ impl JsonRpcAgent for Antigravity {
     }
 }
 
-/// `value` with the time in each of its `Created At: ` and `Completed At: ` lines made the same in every trial.
 fn scrub_times(value: &mut Value) {
     match value {
         Value::String(s) if s.contains("Created At: ") || s.contains("Completed At: ") => {

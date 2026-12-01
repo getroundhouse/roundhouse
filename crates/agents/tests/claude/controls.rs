@@ -1,6 +1,5 @@
-//! Checks the adapter against the real `claude` CLI's answers to control requests. `../fixtures/claude_controls.jsonl`
-//! was captured by `tools/smoke/capture_claude_fixture.py --controls`, which spends nothing. Rerun it after a CLI
-//! upgrade: a failure here means the CLI answers in a way the adapter doesn't expect.
+//! `../fixtures/claude_controls.jsonl` was captured by `tools/smoke/capture_claude_fixture.py --controls`. Rerun it
+//! after a CLI upgrade.
 
 #![cfg(test)]
 
@@ -8,13 +7,10 @@ use agents::claude::{ModelWindows, Normalizer, Parsed};
 use protocol::model::{LimitWindow, MaxSetBy, UsageLimit};
 use serde_json::Value;
 
-/// Control requests and the CLI's replies, from `../fixtures/claude_controls.jsonl`, by the same script with
-/// `--controls`. Its process was launched with the adapter's flags, which include `--effort high`.
+/// Its process was launched with the adapter's flags, which include `--effort high`.
 const CONTROLS: &str = include_str!("../fixtures/claude_controls.jsonl");
-/// A conversation's lines, from `../fixtures/claude.jsonl`, by the same script without `--controls`.
 const CONVERSATION: &str = include_str!("../fixtures/claude.jsonl");
 
-/// Each request sent, with what the adapter makes of the CLI's reply to it.
 fn exchanges() -> Vec<(Value, Result<Value, String>)> {
     let mut normalizer = Normalizer::default();
     let lines: Vec<&str> = CONTROLS.lines().collect();
@@ -31,7 +27,6 @@ fn exchanges() -> Vec<(Value, Result<Value, String>)> {
         .collect()
 }
 
-/// The CLI's answer to `request`, and to the `get_settings` sent next.
 fn and_then_settings(request: &Value) -> (Result<Value, String>, Value) {
     let exchanges = exchanges();
     let at = exchanges.iter().position(|(sent, _)| sent == request).unwrap();
@@ -58,7 +53,6 @@ fn an_effort_the_cli_takes_is_the_one_it_then_reports_in_use() {
     assert_eq!(agents::claude::applied_effort(&settings), Some("low"));
 }
 
-/// Why the adapter reads the level back: success alone doesn't say the level took.
 #[test]
 fn an_effort_the_cli_doesnt_know_is_answered_success_and_changes_nothing() {
     let request = serde_json::json!({"subtype": "apply_flag_settings", "settings": {"effortLevel": "ultra"}});
@@ -81,7 +75,6 @@ fn a_new_model_keeps_the_effort_in_use() {
     assert_eq!(agents::claude::applied_effort(&settings), Some("low"));
 }
 
-/// The CLI's answer to the request with this subtype.
 fn answer_to(subtype: &str) -> Result<Value, String> {
     let (_, answer) = exchanges().into_iter().find(|(sent, _)| sent["subtype"] == subtype).unwrap();
     answer
@@ -110,15 +103,12 @@ fn the_cli_says_how_full_its_context_is_and_what_its_made_of() {
 }
 
 /// Its numbers are made up as it's captured, since they're the account's, so this checks the keys the adapter reads.
-/// The five hours' window is there only when the account has been used in them, and a model's own week only when the
-/// account has one.
 #[test]
 fn the_cli_says_how_much_is_used_of_each_of_its_accounts_limits_and_when_it_starts_again() {
     let answer = answer_to("get_usage").unwrap();
     let limits = agents::claude::usage_limits(&answer);
 
     assert!(limits.iter().any(|limit| limit.window == LimitWindow::SevenDays), "{limits:?}");
-    // The rows are every model's week, and each is a limit, named by the model's label.
     assert!(agents::claude::lists_every_models_week(&answer), "the CLI passes the usage endpoint's rows on");
     // A model's on one surface isn't its own week, and two rows with one label are one.
     let rows = answer["rate_limits"]["limits"].as_array().unwrap();

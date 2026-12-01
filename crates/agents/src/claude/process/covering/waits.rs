@@ -1,6 +1,3 @@
-//! The waits a line is said in: one opened for each thing said out loud that the agent can't answer yet, until it
-//! answers, as [`protocol::capability::output::CoverLine`] says.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,44 +15,36 @@ use super::stand_in::{StandIn, Starting};
 use crate::AgentOutput;
 use tracing::Instrument as _;
 
-/// How long a busy agent has to answer before its line is said, and one that's only thinking about what was said,
-/// whose answer usually comes by then, as the spec's cover-line rule says.
+/// How long a busy agent, and one only thinking about what was said, has to answer before its line is said, as the
+/// spec's cover-line rule says.
 pub(super) const BUSY: Duration = Duration::from_millis(1_000);
 pub(super) const THINKING: Duration = Duration::from_millis(2_500);
 
-/// The wait open for the newest thing said out loud, until the agent answers it.
 struct Wait {
     number: CoverWait,
     prompt: Seq,
-    /// The CLI has taken it, so the end of a turn is the end of the turn it was in. One sent while a turn runs can be
-    /// taken only once that turn ends, and then its own turn starts.
+    /// Until the CLI takes it, a turn ending is the end of the turn before, since one sent mid-turn is taken only once
+    /// that turn ends.
     taken: bool,
-    /// A line has been said in it, so its closing is said too.
     said: bool,
 }
 
 #[derive(Default)]
 struct State {
     lately: Lately,
-    /// Whether the person talks with the agent out loud, as the hub last said.
     on: bool,
-    /// The agent has gone, so nothing more is said, and no spare is kept.
     gone: bool,
-    /// One wait at a time, for the newest thing said.
     open: Option<Wait>,
-    /// How many waits have been opened, which numbers the next.
     opened: u32,
 }
 
 impl State {
-    /// Closes the wait that's open, and says what to report of it: that it's over, if a line was said in it.
     fn close(&mut self) -> Option<Report> {
         let wait = self.open.take()?;
         wait.said.then_some(Report::Covered { wait: wait.number })
     }
 }
 
-/// One agent's cover lines.
 pub(in super::super) struct Covering {
     state: Mutex<State>,
     /// Held while a line is checked and sent, and while each of the agent's output is taken in and sent on, so a line
@@ -67,7 +56,6 @@ pub(in super::super) struct Covering {
 }
 
 impl Covering {
-    /// The cover lines of an agent launched with the person talking with it as `mode` says.
     pub(in super::super) fn new(starting: Starting, mode: InteractionMode, output: &mpsc::Sender<AgentOutput>) -> Self {
         let covering = Self {
             state: Mutex::new(State::default()),
@@ -79,15 +67,12 @@ impl Covering {
         covering
     }
 
-    /// The person talks with the agent as `mode` says from now on. While the mode is on, a spare is kept ready. Once
-    /// it's off, nobody is listening, so the wait open is closed, which says so if a line was said in it.
     pub(in super::super) async fn mode(shared: &Shared, mode: InteractionMode) {
         if let Some(closed) = shared.covering.turned(mode) {
             shared.covering.say(shared, closed).await;
         }
     }
 
-    /// Sends `report` on, under `saying`, unless nobody is reading.
     async fn say(&self, shared: &Shared, report: Report) {
         let _saying = self.saying.lock().await;
         if let Some(output) = self.output.upgrade() {
@@ -95,7 +80,6 @@ impl Covering {
         }
     }
 
-    /// Notes `mode`, and returns the closing of the wait it ends, if a line was said in it.
     pub(super) fn turned(&self, mode: InteractionMode) -> Option<Report> {
         let on = mode == InteractionMode::Conversation;
         let closed = {
@@ -115,7 +99,6 @@ impl Covering {
         closed
     }
 
-    /// The agent has gone, so its spare stops, and nothing more is said.
     pub(in super::super) fn stop(&self) {
         let mut state = self.state.lock();
         state.gone = true;
@@ -123,8 +106,7 @@ impl Covering {
         self.stand_in.lock().stop();
     }
 
-    /// Takes in what the agent said, before it's sent on, and returns the closing of the wait it answers, if a line was
-    /// said in it, to send after it. For a caller holding `saying`.
+    /// For a caller holding `saying`, before `output` is sent on. The closing it returns goes after `output`.
     pub(in super::super) fn took_in(&self, output: &AgentOutput) -> Option<Report> {
         let mut state = self.state.lock();
         let answers = match output {
@@ -144,8 +126,6 @@ impl Covering {
         if answers { state.close() } else { None }
     }
 
-    /// The prompt recorded at `prompt`, which says `text`, has been sent to the agent. One said out loud while the mode
-    /// is on opens a wait, in place of any open, and a line is said in it if the agent hasn't answered in time.
     pub(in super::super) fn sent(shared: &Arc<Shared>, prompt: Seq, text: &str, spoken: bool) {
         let Some((number, asked, wait, closed)) = shared.covering.opening(prompt, text, spoken) else { return };
         let shared = shared.clone();
@@ -171,9 +151,8 @@ impl Covering {
         );
     }
 
-    /// Notes that the prompt at `prompt`, which says `text`, was sent, and for one said out loud while the mode is on,
-    /// opens a wait for it, and says its number, what to ask the stand-in, how long the agent has to answer before the
-    /// line is said, and the closing of the wait it replaced, if a line was said in that.
+    /// Returns the new wait's number, what to ask the stand-in, how long the agent has to answer, and the closing of
+    /// the wait it replaced.
     pub(super) fn opening(
         &self,
         prompt: Seq,
@@ -192,8 +171,7 @@ impl Covering {
         Some((number, asked, wait, closed))
     }
 
-    /// The line `text` to say in the wait `number`, if it's still open: the agent hasn't answered, and the mode hasn't
-    /// gone off. It's the wait's one line. For a caller holding `saying`, which sends it before anything else.
+    /// For a caller holding `saying`, which sends it before anything else.
     pub(super) fn unanswered(&self, number: CoverWait, text: String) -> Option<Report> {
         let mut state = self.state.lock();
         // Turning the mode off closes it, so one still open is in the mode.
@@ -203,10 +181,8 @@ impl Covering {
     }
 }
 
-/// Whether `body` ends the open wait, `open`: the agent has taken what it was opened for and written words of its own,
-/// or ended that turn, or the CLI dropped it, as stopping the agent does. Words written before the agent took it are
-/// of what it was busy with, since the CLI takes something said mid-turn only at its next request to the model.
-/// Thinking, calls and a subagent's words don't end it either, since the agent is still busy.
+/// Words written before the agent took the prompt are of what it was busy with, since the CLI takes something said
+/// mid-turn only at its next request to the model. Thinking, calls and a subagent's words don't end it either.
 fn answers(body: &EventBody, open: Option<&Wait>) -> bool {
     let Some(open) = open else { return false };
     let wrote = matches!(body, EventBody::Assistant { subagent: None, blocks, .. }
@@ -215,7 +191,6 @@ fn answers(body: &EventBody, open: Option<&Wait>) -> bool {
     open.taken && (wrote || matches!(body, EventBody::TurnEnded { .. })) || dropped
 }
 
-/// Whether `delta` is the agent starting to write words of its own.
 fn writes_words(delta: &StreamDelta) -> bool {
     let words =
         matches!(delta.change, DeltaChange::Text { .. } | DeltaChange::BlockStart { kind: BlockKind::Text, .. });

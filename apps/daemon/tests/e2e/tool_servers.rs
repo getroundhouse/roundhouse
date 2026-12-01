@@ -1,5 +1,3 @@
-//! The hub's tool servers, which an agent calls through its worker, here a stand-in for one in the test's process.
-
 #![cfg(test)]
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
@@ -26,12 +24,10 @@ use crate::support::{Stack, calls, read_all, session_records, wait_until};
 
 pub(crate) const KEY: &str = "made-up-key-of-a-person";
 
-/// Another of theirs.
 pub(crate) const ANOTHER: &str = "made-up-other-key-of-a-person";
 
 pub(crate) const CALL: &str = "mcp:Linear_Northwind/find_issue {}";
 
-/// A request a stand-in took: its method, the key it came with, and its path, with its query.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Took {
     pub(crate) method: String,
@@ -39,8 +35,7 @@ pub(crate) struct Took {
     pub(crate) path: String,
 }
 
-/// An MCP server with one tool, which refuses a request without [`KEY`] or [`ANOTHER`], and says each with one. It's
-/// there until the test's process exits.
+/// Refuses a request without [`KEY`] or [`ANOTHER`]. It's there until the test's process exits.
 pub(crate) fn stand_in() -> (String, Receiver<Took>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let url = format!("http://{}/mcp", listener.local_addr().unwrap());
@@ -54,7 +49,6 @@ pub(crate) fn stand_in() -> (String, Receiver<Took>) {
     (url, heard)
 }
 
-/// Answers one connection's one request, and closes it.
 pub(crate) fn serve(mut stream: &TcpStream, took: &Sender<Took>) {
     let mut from = BufReader::new(stream);
     let mut lines = Vec::new();
@@ -93,8 +87,6 @@ pub(crate) fn serve(mut stream: &TcpStream, took: &Sender<Took>) {
     stream.write_all(format!("{head}\r\nConnection: close\r\n\r\n{body}").as_bytes()).unwrap();
 }
 
-/// Every file under `dir` that holds `text`, such as the hub's database, its log and the agent's copy of what it was
-/// launched with.
 pub(crate) fn holding(dir: &Path, text: &str) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -111,7 +103,7 @@ pub(crate) fn holding(dir: &Path, text: &str) -> Vec<PathBuf> {
     found
 }
 
-/// Adds the server at `url` as `Linear (Northwind)`, which agents call `Linear_Northwind`, with [`KEY`].
+/// As `Linear (Northwind)`, which agents call `Linear_Northwind`.
 pub(crate) fn add(client: &Connection, url: String) {
     let auth = ToolServerAuthGiven::Key { header: "X-Key".into(), key: ToolServerKey::new(KEY) };
     client.call(ToolServerAdd { id: "t".into(), name: "Linear (Northwind)".into(), url, auth }).unwrap();
@@ -161,13 +153,11 @@ fn an_agent_that_has_a_server_the_person_removes_is_told_it_cant_be_used() {
     assert!(answered[0].0.contains("Roundhouse can't use this MCP server now"), "{answered:?}");
 }
 
-/// The server at the stand-in, as `Linear (Northwind)`.
 fn new(stand_in: &ToolServerStandIn) -> ToolSignInTo {
     let url = stand_in.server().as_str().to_string();
     ToolSignInTo::New { id: "t".into(), name: "Linear (Northwind)".into(), url }
 }
 
-/// Signs in `to` the stand-in's server, as the person does in their browser, and gives the page they did on.
 fn sign_in(client: &Connection, stand_in: &ToolServerStandIn, to: ToolSignInTo) -> String {
     let id = client_core::new_tool_sign_in_id();
     let begun = client.tool_sign_in_start(&id, to, redirect(17867)).unwrap();
@@ -241,8 +231,7 @@ fn a_tool_that_wants_more_access_than_its_services_default_gets_it_and_the_defau
     assert!(again.ends_with("&scope=read+write+admin"), "{again}");
 }
 
-/// Has an agent call both tools of a server that answers as `script` says, one of which wants `admin` besides, before
-/// and after the person signs in again. Gives each sign-in's page.
+/// One of the two tools wants `admin` besides. Returns each sign-in's page.
 fn signed_in_again_for_more_access(script: ToolServerScript) -> [String; 2] {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let wants = |tool, scope| ToolServerWants { tool, scope };
@@ -283,7 +272,6 @@ fn signed_in_again_for_more_access(script: ToolServerScript) -> [String; 2] {
     [first, again]
 }
 
-/// How the chat's agent last said each of its servers is, where the hub knows.
 pub(crate) fn states(client: &Connection, chat: &SessionId) -> Vec<(String, ServerState)> {
     let listed = session_records(client, chat).observations.into_iter();
     let servers = listed.filter_map(|observation| match observation {
@@ -293,9 +281,8 @@ pub(crate) fn states(client: &Connection, chat: &SessionId) -> Vec<(String, Serv
     servers.flatten().map(|server| (server.name.to_string(), server.state)).collect()
 }
 
-/// Each agent was given the server as it launched, the second one that needed signing in to by then, so the CLI of each
-/// failed to connect to it. The worker refuses it until it has the token, and each is asked once, so it's connected only
-/// if the worker had the token first. The server has been given another name since, which neither agent knows it by.
+/// Each agent was given the server as it launched, the second needing a sign-in by then, so each CLI failed to connect.
+/// Each is asked once, so it's connected only if the worker had the token first.
 #[test]
 fn a_running_agent_is_connected_to_a_server_once_the_person_signs_in_to_it() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -334,7 +321,6 @@ fn a_running_agent_is_connected_to_a_server_once_the_person_signs_in_to_it() {
     }
 }
 
-/// The next hub has which servers the agent was given, and how each is, as the last hub heard.
 #[test]
 fn an_agent_the_hub_carried_on_with_is_connected_to_a_server_signed_in_to_since() {
     let runtime = tokio::runtime::Runtime::new().unwrap();

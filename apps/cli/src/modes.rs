@@ -1,11 +1,8 @@
-//! The names the command line gives approval modes.
-
 use anyhow::bail;
 use protocol::capability::approvals::ApprovalMode;
 use protocol::model::AgentDescription;
 
-/// A mode as the command line names it, by Claude's names for its two, whatever the agent: `plan`, in which it plans
-/// first, and `bypassPermissions`, full access. Each names the mode of its kind among those an agent offers.
+/// Claude's names for its two modes, whatever the agent. Each names the mode of its kind among those an agent offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ModeName {
     FullAccess,
@@ -26,7 +23,6 @@ impl ModeName {
         ModeName::ALL.into_iter().find(|mode| mode.as_str() == name)
     }
 
-    /// What names `mode`, if anything does.
     pub(crate) fn of(mode: ApprovalMode) -> Option<ModeName> {
         if !mode.is_known() {
             None
@@ -39,7 +35,6 @@ impl ModeName {
         }
     }
 
-    /// The mode it names among those `agent` offers.
     pub(crate) fn among(self, agent: &AgentDescription) -> anyhow::Result<ApprovalMode> {
         match agent.modes().into_iter().find(|&mode| ModeName::of(mode) == Some(self)) {
             Some(mode) => Ok(mode),

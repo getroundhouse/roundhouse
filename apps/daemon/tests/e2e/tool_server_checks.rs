@@ -1,6 +1,4 @@
-//! Checking a tool server as it's added and edited, as a client from before saves has the hub do: a running hub asks it
-//! for its tools with what workers would send it, and nothing it's asked with is kept. The server is a stand-in in the
-//! test's process.
+//! Checking a tool server as it's added and edited, as a client from before saves has the hub do.
 
 #![cfg(test)]
 

@@ -1,5 +1,3 @@
-//! The typed runtime boundary, translated into Claude's existing protocol operations.
-
 use protocol::capability::Control;
 
 use super::process::ClaudeProcess;

@@ -1,5 +1,4 @@
-//! A workspace's setup script, which a real worker runs and stops. What the hub records of it, and what waits on it,
-//! are the hub's own tests, in its `hub/workspaces`.
+//! What the hub records of a setup script, and what waits on it, are the hub's own tests, in its `hub/workspaces`.
 
 #![cfg(test)]
 
@@ -121,8 +120,7 @@ fn stopping_setup_before_its_script_has_started_still_stops_it() {
     assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None });
 }
 
-/// The PID of a process running a command line containing `pattern`, once there is one. From the look that found it,
-/// rather than a second, which can find nothing just after the first found it, as it once did here under load.
+/// From the look that found it, rather than a second, which can find nothing just after the first found it.
 fn wait_for_pid(what: &str, pattern: &str) -> u32 {
     let mut found = None;
     wait_until(what, || {
@@ -133,16 +131,14 @@ fn wait_for_pid(what: &str, pattern: &str) -> u32 {
     found.unwrap()
 }
 
-/// A sleep for a time unique to this run, since another checkout's tests can be running at once, so [`wait_for_pid`]
-/// finds only the script this run started. It's found once, and then followed by its PID.
+/// Unique to this run, since another checkout's tests can be running at once.
 fn a_sleep_of_this_runs_own() -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
     format!("sleep {}.{:09}", 7000 + std::process::id() % 1000, now.subsec_nanos())
 }
 
-/// A workspace whose agent is idle, and whose setup script sleeps as it's run again: the workspace, and the PIDs of
-/// the agent and of the script. The script ends at once the first time, since a prompt waits for setup. The hub keeps
-/// the worker of a workspace that has an agent, where it ends one that has none, and its script with it.
+/// Returns the workspace and the PIDs of the agent and of the script. The script ends at once the first time, since a
+/// prompt waits for setup, and the hub keeps the worker only of a workspace that has an agent.
 fn an_idle_agent_beside_a_running_setup(stack: &Stack, client: &Connection) -> (Workspace, u32, u32) {
     let (sleep, long) = (a_sleep_of_this_runs_own(), stack.path("long-setup"));
     commit_settings(stack, &format!("[scripts]\nsetup = \"test -f {} && exec {sleep}; true\"\n", long.display()));
@@ -154,9 +150,8 @@ fn an_idle_agent_beside_a_running_setup(stack: &Stack, client: &Connection) -> (
     (workspace, agent, wait_for_pid("the script to start", &sleep))
 }
 
-/// The hub can't hear how a setup script ends once the connection it asked on has dropped, so it records the setup as
-/// failed. The script was left running beside the agent, where running setup again would start a second, so the hub
-/// stops it as it takes the worker up again.
+/// The hub can't hear how the script ends once the connection it asked on has dropped, and running setup again would
+/// start a second, so it stops the script as it takes the worker up again.
 #[test]
 fn a_setup_script_running_as_its_workers_connection_drops_is_stopped_once_the_worker_is_back() {
     let stack = Stack::start();
@@ -172,8 +167,6 @@ fn a_setup_script_running_as_its_workers_connection_drops_is_stopped_once_the_wo
     assert!(is_alive(agent), "by asking the worker, which went on with its agent");
 }
 
-/// A hub that's killed leaves the same, and the next hub records the setup as failed as it starts, and stops the
-/// script as it takes up the worker.
 #[test]
 fn a_setup_script_left_running_by_a_hub_that_was_killed_is_stopped_by_the_next_hub() {
     let mut stack = Stack::start();

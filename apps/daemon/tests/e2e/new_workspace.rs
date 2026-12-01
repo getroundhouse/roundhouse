@@ -1,6 +1,4 @@
-//! Making a workspace from what's in the new-workspace dialog, as the hub keeps it, files and all, so a client sends
-//! none of them again. One example, through a client, a hub and a worker: the hub's own tests, in its
-//! `hub/new_workspace`, have what it does with each thing a dialog can say.
+//! The hub's own tests, in its `hub/new_workspace`, have what it does with each thing a dialog can say.
 
 #![cfg(test)]
 
@@ -13,7 +11,6 @@ use protocol::prompt::Prompt;
 
 use crate::support::{Stack, read_all, wait_until};
 
-/// Keeps a task in the dialog, with a file, for the stack's repository, planning on Sonnet at low effort.
 fn kept_in_the_dialog(stack: &Stack, client: &Connection) -> NewWorkspaceDraftToKeep {
     let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
     let notes = FileToSend::checked("notes.txt", MediaType::Text, b"one\n".to_vec()).unwrap();
@@ -31,7 +28,6 @@ fn kept_in_the_dialog(stack: &Stack, client: &Connection) -> NewWorkspaceDraftTo
     draft
 }
 
-/// Each prompt the chat has been sent: what it said, and the files it carried.
 fn prompts(client: &Connection, session: &SessionId) -> Vec<Prompt<Attachment>> {
     let events = read_all(client, session);
     let prompts = events.into_iter().filter_map(|event| match event.body {

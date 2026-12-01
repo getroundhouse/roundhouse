@@ -1,6 +1,3 @@
-//! Whether a worker a hub left is still running, as its provider says, which a hub that has just started asks for the
-//! workers that haven't dialed it.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
@@ -11,9 +8,8 @@ use protocol::event::EventBody;
 
 use crate::support::{Stack, assert_gapless, assistant_text, is_alive, wait_for_turn_end, wait_until};
 
-/// The hub waits ten minutes for a worker the last hub left to dial it, far longer than the test waits for it to serve, so
-/// a hub that waited for this worker, which can't dial, fails the wait however fast or slow the machine. The local
-/// provider says a worker is gone once the system has let go of its claim, which is proof.
+/// The hub waits ten minutes for a worker the last hub left to dial it, far longer than the test waits for it to serve.
+/// The local provider says a worker is gone once the system has let go of its claim.
 #[test]
 fn a_worker_that_died_while_its_hub_was_gone_is_known_gone_and_the_next_prompt_gets_a_new_one() {
     let patient = Timers { before_serving: Duration::from_mins(10), ..Timers::FOR_TESTS };
@@ -39,7 +35,6 @@ fn a_worker_that_died_while_its_hub_was_gone_is_known_gone_and_the_next_prompt_g
     assert!(assistant_text(&events).ends_with("second"));
 }
 
-/// What the hub's provider says of a worker a hub that crashed left, and of the same one once it's killed.
 #[test]
 fn the_local_provider_says_a_worker_the_last_hub_left_is_running_until_it_is_killed() {
     use providers::local::{LocalConfig, LocalProvider};

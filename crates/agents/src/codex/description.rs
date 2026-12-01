@@ -7,7 +7,7 @@ pub fn description() -> AgentDescription {
         capabilities: super::claims::claims(),
         name: "Codex".into(),
         usage_heading: "Codex usage".into(),
-        // The native CLI owns and refreshes this machine's login. It is never read or copied by Roundhouse.
+        // `codex` keeps this machine's login, which Roundhouse never reads.
         login: None,
     }
 }

@@ -1,15 +1,12 @@
-//! The flags each program may be given and still do nothing more, and what a program's words give it beside them.
+//! The flags each program may be given and still do nothing more.
 
-/// The flags a program may be given and still do nothing more, and which of them take a value, so what it's given
-/// beside them can be counted.
 pub(super) struct Flags {
-    /// Those it may be given, such as `-n` and `--line-number`. `None` for a program none of whose flags does more.
+    /// `None` for a program none of whose flags does more.
     allowed: Option<&'static [&'static str]>,
-    /// Those that take a value: the next word, or what's joined on, as in `-C3` or `--context=3`.
+    /// Each takes the next word, or what's joined on, as in `-C3` or `--context=3`.
     valued: &'static [&'static str],
 }
 
-/// Any flag, none of which takes a value, as `cat`'s don't.
 pub(super) const ANY: Flags = Flags { allowed: None, valued: &[] };
 
 pub(super) const HEAD: Flags = Flags { allowed: None, valued: &["-n", "-c", "--lines", "--bytes"] };
@@ -99,8 +96,7 @@ pub(super) const GREP: Flags = Flags {
     ],
 };
 
-/// `rg`'s flags that only change what it searches or how it prints what it found, from its help at 15.2.0. Others run
-/// another program, as `--pre`, `--hostname-bin` and `-z` do.
+/// From `rg`'s help at 15.2.0. Others run another program, as `--pre`, `--hostname-bin` and `-z` do.
 pub(super) const RG: Flags = Flags {
     allowed: Some(&[
         "-0",
@@ -225,8 +221,7 @@ pub(super) const RG: Flags = Flags {
     ],
 };
 
-/// `git grep`'s flags that only change what it searches or how it prints what it found, from its help at 2.54.0.
-/// Others run another program, as `-O` and `--textconv` do.
+/// From `git grep`'s help at 2.54.0. Others run another program, as `-O` and `--textconv` do.
 pub(super) const GIT_GREP: Flags = Flags {
     allowed: Some(&[
         "-A",
@@ -299,23 +294,19 @@ pub(super) const GIT_GREP: Flags = Flags {
     ],
 };
 
-/// What a program is given beside its flags.
 #[derive(Default)]
 pub(super) struct Given<'a> {
-    /// The flags it's given, each by its name, such as `-n` or `--files`.
     flags: Vec<String>,
-    /// Its words that aren't flags or their values: the files it's given, and a search's pattern where no flag gives
-    /// it.
+    /// Includes a search's pattern where no flag gives it.
     pub(super) operands: Vec<&'a str>,
-    /// How many of `operands` come before a `--`, which is all of them without one.
+    /// All of them without a `--`.
     pub(super) before_dashes: usize,
-    /// The patterns a flag gives it: one `-e` or `--regexp` gives, or `None` for those `-f` or `--file` reads from a
-    /// file.
+    /// `None` for those `-f` or `--file` reads from a file.
     pub(super) patterns: Vec<Option<&'a str>>,
 }
 
-/// What `words`, a program's words after its name, give it, read by its `flags`. `None` where it's given a flag it
-/// may not be, or a flag that takes a value without one.
+/// `words` follow the program's name. `None` where it's given a flag it may not be, or a flag that takes a value
+/// without one.
 pub(super) fn given<'a>(words: &[&'a str], flags: &Flags) -> Option<Given<'a>> {
     let mut given = Given::default();
     let mut words = words.iter().copied();
@@ -373,7 +364,6 @@ impl<'a> Given<'a> {
         self.flags.iter().any(|given| given == flag)
     }
 
-    /// Its one operand, where it's given one.
     pub(super) fn one_operand(&self) -> Option<&'a str> {
         match self.operands.as_slice() {
             [operand] => Some(operand),

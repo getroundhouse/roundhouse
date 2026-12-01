@@ -1,7 +1,4 @@
-//! Made-up prose, for `prose:`, which writes a long reply.
-
-/// `paragraphs` paragraphs of made-up prose, the same for the same `seed`, of lengths as a reply's vary: some a line,
-/// some several, with now and then a list or a block of code. One chunk to a paragraph.
+/// One chunk to a paragraph.
 pub(super) fn prose(paragraphs: usize, seed: u64) -> Vec<String> {
     const WORDS: [&str; 16] = [
         "signal", "box", "keeps", "the", "ledger", "of", "every", "train", "that", "passes", "and", "lever", "frame",

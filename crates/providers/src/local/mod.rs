@@ -1,7 +1,3 @@
-//! Runs workers on this machine. Each one is a separate process, the daemon's own `worker --ticket`, started apart
-//! from the hub so it outlives it, which dials the hub at its endpoint on loopback, as every provider's worker dials
-//! the hub.
-
 #[cfg(test)]
 use crate::{Feature, InstanceState, Provider, ProviderError};
 #[cfg(test)]

@@ -1,14 +1,10 @@
-//! How much of the account's limits is used, which the CLI says in a `rate_limit_event` line as it works.
-
 use protocol::event::EventBody;
 use protocol::model::{LimitWindow, UsageLimit};
 use serde_json::Value;
 
 use super::{Parsed, str_of};
 
-/// A line that says how much of some limit is used is the limits it names, which go to the hub as a report, outside
-/// the log, since they're the account's and the hub keeps only the newest. One that doesn't, such as one with only the
-/// limit's status, is kept as it came, like any line with no form of its own.
+/// Limits go to the hub outside the log, since they're the account's and the hub keeps only the newest.
 pub(super) fn rate_limit_event(value: &Value) -> Parsed {
     let limits = limits(value.get("rate_limit_info").unwrap_or(&Value::Null));
     if limits.is_empty() {
@@ -17,10 +13,8 @@ pub(super) fn rate_limit_event(value: &Value) -> Parsed {
     Parsed::Limits(limits)
 }
 
-/// Each window the line says how much is used of, shortest first. It names every window under `unifiedWindows`, and
-/// a line without that names one, as `rateLimitType`. A window with no name here is left out. That includes a model's
-/// own week, such as `seven_day_overage_included`, which the CLI's code calls Fable's: the line names no model, and
-/// what `get_usage` answers says whose each is, as its provider labels it.
+/// Shortest first. A model's own week, such as `seven_day_overage_included`, is left out, since the line names no
+/// model and `get_usage` says whose it is.
 fn limits(info: &Value) -> Vec<UsageLimit> {
     let mut limits: Vec<UsageLimit> = match info.get("unifiedWindows").and_then(Value::as_object) {
         Some(windows) => windows.iter().filter_map(|(name, window)| limit(name, window)).collect(),
@@ -44,8 +38,6 @@ fn limit(name: &str, window: &Value) -> Option<UsageLimit> {
     })
 }
 
-/// The window the CLI calls `name`, in this line and in what it answers `get_usage` alike. `None` for one with no
-/// name here.
 pub(in crate::claude) fn window_named(name: &str) -> Option<LimitWindow> {
     match name {
         "five_hour" => Some(LimitWindow::FiveHours),
@@ -54,7 +46,6 @@ pub(in crate::claude) fn window_named(name: &str) -> Option<LimitWindow> {
     }
 }
 
-/// A percent of a limit used, as a whole one. More than all of it reads as all of it.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,

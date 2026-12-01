@@ -7,8 +7,7 @@ use crate::ToolServers;
 
 const PROTOCOL_VERSION: u32 = 1;
 
-/// Client capabilities telling an ACP server to execute its own filesystem and terminal tools while routing structured
-/// multiple-choice and free-text questions over `elicitation/create`.
+/// With `fs` and `terminal` off, the server runs its own file and terminal tools.
 pub(crate) fn initialize_params(client_name: &str, client_version: &str) -> Value {
     json!({
         "protocolVersion": PROTOCOL_VERSION,
@@ -21,8 +20,7 @@ pub(crate) fn initialize_params(client_name: &str, client_version: &str) -> Valu
     })
 }
 
-/// The HTTP MCP server entries for ACP `session/new` and `session/resume`, one for each server, keeping the bearer token
-/// off the command line and off disk.
+/// The bearer token goes in a header, which keeps it off the command line and off disk.
 pub(crate) fn mcp_http_servers(tools: &ToolServers) -> Vec<Value> {
     let headers = json!([{ "name": "Authorization", "value": tools.authorization() }]);
     let server = |(name, url)| json!({ "type": "http", "name": name, "url": url, "headers": headers });
@@ -43,7 +41,6 @@ struct AgentInfo {
     version: Option<String>,
 }
 
-/// Reads `agentInfo.version` from an ACP `initialize` response when present and non-empty.
 pub(crate) fn parse_agent_version(value: &Value) -> Option<String> {
     serde_json::from_value::<InitializeResponse>(value.clone())
         .ok()
@@ -89,7 +86,6 @@ pub(crate) fn parse_session_response(value: &Value) -> Option<SessionResponse> {
     serde_json::from_value::<SessionResponse>(value.clone()).ok().filter(|r| !r.session_id.is_empty())
 }
 
-/// Whether `options` exposes a `ConfigOption` with `config_id` whose choices include `target`.
 pub(crate) fn config_offers_value(options: &[ConfigOption], config_id: &str, target: &str) -> bool {
     options
         .iter()
@@ -97,8 +93,6 @@ pub(crate) fn config_offers_value(options: &[ConfigOption], config_id: &str, tar
         .is_some_and(|option| option.options.iter().any(|choice| choice.value == target))
 }
 
-/// Builds ACP `session/prompt` content blocks, reading small text and image attachments off async threads when needed.
-/// A spoken prompt has how to talk before it.
 pub(crate) fn prompt_blocks(prompt: &Prompt<AttachmentFile>) -> Vec<Value> {
     let mut content: Vec<Value> =
         crate::spoken::how_to_talk(prompt).map(|told| json!({ "type": "text", "text": told })).into_iter().collect();

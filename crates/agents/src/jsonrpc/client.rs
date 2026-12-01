@@ -14,7 +14,7 @@ pub(crate) const REPLY_WAIT: Duration = Duration::from_secs(30);
 
 pub(crate) type RpcReply = Result<Value, AgentError>;
 
-/// Whether outgoing messages include `"jsonrpc": "2.0"`. ACP requires it; Codex's app-server omits it.
+/// ACP requires `"jsonrpc": "2.0"`, and Codex's app-server omits it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Dialect {
     Bare,
@@ -22,7 +22,6 @@ pub(crate) enum Dialect {
 }
 
 impl Dialect {
-    /// `message` with the `"jsonrpc": "2.0"` member, in the dialect that has one.
     pub(crate) fn framed(self, mut message: Value) -> Value {
         if self == Dialect::JsonRpc2 {
             message["jsonrpc"] = json!("2.0");
@@ -31,9 +30,8 @@ impl Dialect {
     }
 }
 
-/// Whether `error` turned the request down, so nothing came of it: the CLI refused it or didn't know it, or the
-/// adapter refused it before asking. Not a request that may not have reached the CLI, one whose answer didn't come, or
-/// one the CLI took and failed on.
+/// Whether nothing came of the request. Not one that may not have reached the CLI, one whose answer didn't come, or one
+/// the CLI took and failed on.
 pub(crate) fn refused(error: &AgentError) -> bool {
     matches!(error, AgentError::Refused(_) | AgentError::UnknownRequest(_))
 }
@@ -64,18 +62,16 @@ impl Rpc {
         }
     }
 
-    /// Allocates the next client request ID for a caller that tracks the response on the ordered event stream.
     pub(crate) fn next_id(&self) -> u64 {
         self.next.fetch_add(1, Ordering::Relaxed)
     }
 
-    /// Writes a client request frame with a pre-allocated `id` without registering a oneshot waiter.
+    /// Registers no waiter, for a caller that reads the reply on the ordered event stream.
     pub(crate) async fn write_request(&self, id: u64, method: &str, params: Value) -> Result<(), AgentError> {
         self.write(&self.dialect.framed(json!({ "id": id, "method": method, "params": params }))).await
     }
 
-    /// Sends a request without awaiting its reply, returning its allocated ID and reply receiver for turn-spanning
-    /// calls.
+    /// Doesn't wait for the reply, for a call that spans a turn.
     pub(crate) async fn send_request(
         &self,
         method: &str,
@@ -111,7 +107,7 @@ impl Rpc {
         self.write(&self.dialect.framed(json!({ "id": id, "result": result }))).await
     }
 
-    /// Answers the peer's request `id` as one this side has no method for, JSON-RPC's -32601, saying `why`.
+    /// As a request this side has no method for, JSON-RPC's -32601.
     pub(crate) async fn refuse(&self, id: Value, why: &str) -> Result<(), AgentError> {
         self.write(&self.dialect.framed(json!({ "id": id, "error": { "code": -32601, "message": why } }))).await
     }
@@ -129,8 +125,6 @@ impl Rpc {
         Ok(())
     }
 
-    /// Decodes a JSON-RPC response frame into `(id, reply)` when `value` has no `method` and carries a numeric/string
-    /// `u64` request ID.
     pub(crate) fn decode_reply(&self, value: &Value) -> Option<(u64, RpcReply)> {
         if value.get("method").is_some() {
             return None;
@@ -153,8 +147,7 @@ impl Rpc {
         Some((id, reply))
     }
 
-    /// Routes `value` to a waiting caller if it is a JSON-RPC response (no `method` field). Returns `true` when
-    /// `value` is a response rather than a notification or server-initiated request.
+    /// `true` when `value` is a response, which goes to its waiting caller, rather than a notification or a request.
     pub(crate) fn answered(&self, value: &Value) -> bool {
         if value.get("method").is_some() {
             return false;

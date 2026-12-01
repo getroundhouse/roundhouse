@@ -1,5 +1,5 @@
-//! A capture: each launch of an agent's CLI in a trial, each line its adapter wrote to it and read from it, in the
-//! order the adapter did, and how each exited. A fixture keeps a scripted trial's, and a replay plays one back.
+//! A capture: each launch of an agent's CLI in a trial, and each line its adapter wrote to it and read from it, in the
+//! order the adapter did.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -28,12 +28,10 @@ pub enum Entry {
     Exit { code: Option<i32>, signal: Option<i32>, requested: bool },
 }
 
-/// What the adapter tells each launch, exit and line, which it sends on as an [`Entry`], in order.
 #[derive(Clone, Debug)]
 pub struct Tap(mpsc::UnboundedSender<Entry>);
 
 impl Tap {
-    /// A tap, and where what it's told arrives.
     pub fn new() -> (Tap, mpsc::UnboundedReceiver<Entry>) {
         let (sender, receiver) = mpsc::unbounded_channel();
         (Tap(sender), receiver)
@@ -61,13 +59,9 @@ impl Tap {
     }
 }
 
-/// A fixture's text: one entry a line, with each of `named`'s strings replaced by the name it's given, such as a
-/// directory that differs every trial, and the machine's name by `host`, since a fixture is public and a CLI can say
-/// which machine it's on, as Codex's remote control does. Each UUID by one numbered in the order it first appears, since the CLI and
-/// the adapter make them afresh every trial. The IDs of each kind of request the adapter makes by itself, as `lines`
-/// say, are numbered in a range of their own, since where it makes them and how often varies, so how they fall
-/// renumbers nothing else. A range is the fourth group of a version 4 UUID, from `8000`. Both look in every string and
-/// key, at what the string holds rather than how JSON writes it.
+/// The machine's name becomes `host`, since a fixture is public and a CLI can say which machine it's on. Each UUID is
+/// renumbered in the order it first appears, since the CLI and the adapter make them afresh every trial. The IDs of
+/// each kind of request the adapter makes by itself get a range of their own, since how often it makes them varies.
 pub fn fixture(entries: &[Entry], named: &[(String, String)], lines: &dyn Lines) -> String {
     let mut kinds: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     for (kind, id) in asked_by_itself(lines, entries) {
@@ -118,8 +112,6 @@ pub fn fixture(entries: &[Entry], named: &[(String, String)], lines: &dyn Lines)
     text
 }
 
-/// The machine's name as `hostname` says it, such as `Someones-Mac.local`, and without its domain, each named `host`,
-/// the longer first. None where it can't be told.
 fn this_machine() -> Vec<(String, String)> {
     let Ok(out) = std::process::Command::new("hostname").output() else { return Vec::new() };
     let full = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -127,7 +119,6 @@ fn this_machine() -> Vec<(String, String)> {
     [full, short].into_iter().filter(|name| name.len() > 2).map(|name| (name, "host".to_string())).collect()
 }
 
-/// Changes each string in `value`, and each key.
 fn each_string(value: &mut Value, change: &mut impl FnMut(&mut String)) {
     match value {
         Value::String(text) => change(text),
@@ -143,8 +134,8 @@ fn each_string(value: &mut Value, change: &mut impl FnMut(&mut String)) {
     }
 }
 
-/// Where each UUID in `text` is, in order, and what it is, as the CLI and the adapter write them: lowercase, with
-/// hyphens, and apart from the letters and digits around it.
+/// Only UUIDs as the CLI and the adapter write them: lowercase, with hyphens, and apart from the letters and digits
+/// around them.
 fn uuids(text: &str) -> impl Iterator<Item = (usize, &str)> {
     const LENGTH: usize = 36;
     let bytes = text.as_bytes();
@@ -172,7 +163,6 @@ fn uuids(text: &str) -> impl Iterator<Item = (usize, &str)> {
     })
 }
 
-/// A fixture's entries, split into each process's, each starting with its [`Entry::Launch`].
 pub fn processes(fixture: &str) -> Result<Vec<Vec<Entry>>, String> {
     let mut processes: Vec<Vec<Entry>> = Vec::new();
     for (number, line) in fixture.lines().enumerate().filter(|(_, line)| !line.trim().is_empty()) {
@@ -193,7 +183,6 @@ mod tests {
     use super::{Entry, fixture};
     use crate::conformance::lines::Lines;
 
-    /// Lines whose `type` is their kind, where an `ask` is a request the adapter makes by itself, with a `request_id`.
     struct Typed;
 
     impl Lines for Typed {

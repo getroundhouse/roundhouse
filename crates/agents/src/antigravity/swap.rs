@@ -1,6 +1,3 @@
-//! Swapping the underlying `agy acp` child process via `session/resume` once idle so `--dangerously-skip-permissions`
-//! is active in full access and omitted in plan mode.
-
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -19,8 +16,7 @@ use crate::run::stop_group;
 use crate::starting::start_piped;
 use tracing::Instrument as _;
 
-/// Restarts the underlying `agy acp` child via `session/resume` once idle so `--dangerously-skip-permissions` matches
-/// `state.mode`. Callers hold `shared.controls`.
+/// Callers hold `shared.controls`.
 pub(super) async fn ensure_mode_process(shared: &Arc<Shared>) -> Result<(), AgentError> {
     let swap = {
         let state = shared.state.lock();

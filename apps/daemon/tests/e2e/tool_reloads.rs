@@ -1,6 +1,3 @@
-//! Having a chat's agent connect again to one of its tool servers, which a stand-in in the test's process is, while the
-//! agent runs.
-
 #![cfg(test)]
 
 use std::net::{Ipv4Addr, TcpListener};
@@ -17,7 +14,6 @@ use protocol::model::SessionId;
 use crate::support::{Stack, calls, read_all, wait_until};
 use crate::tool_servers::{CALL, Took, add, serve, states};
 
-/// A stand-in as `tool_servers` has, that answers nothing while it's down.
 struct Server {
     up: Arc<AtomicBool>,
     url: String,
@@ -25,7 +21,6 @@ struct Server {
 }
 
 impl Server {
-    /// One that answers from the start if `up`.
     fn new(up: bool) -> Self {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let url = format!("http://{}/mcp", listener.local_addr().unwrap());
@@ -45,7 +40,6 @@ impl Server {
     }
 }
 
-/// A stack whose one chat has `server`, as `Linear_Northwind`.
 fn chat_with(server: &Server) -> (Stack, Connection, SessionId) {
     let stack = Stack::start();
     let client = stack.client();
@@ -54,7 +48,6 @@ fn chat_with(server: &Server) -> (Stack, Connection, SessionId) {
     (stack, client, chat.id)
 }
 
-/// Waits until the chat's agent says the server is `state`.
 fn comes_to(client: &Connection, chat: &SessionId, state: ServerState) {
     let is = [("Linear_Northwind".to_string(), state)];
     wait_until("what comes of it", || states(client, chat) == is);
@@ -64,8 +57,7 @@ fn reload(client: &Connection, chat: &SessionId) -> Result<(), ClientError> {
     client.session_reload_tool_server(chat, &"Linear_Northwind".into())
 }
 
-/// Refused while its agent isn't running, failed as the agent launched, and connected to once it's reloaded, by the
-/// agent that's running.
+/// Refused while its agent isn't running.
 #[test]
 fn a_server_that_failed_as_its_agent_launched_is_connected_to_once_its_reloaded() {
     let server = Server::new(false);
@@ -98,7 +90,6 @@ fn a_server_thats_connected_has_its_tools_read_again_as_its_reloaded() {
     wait_until("its tools to be read again", || server.took.try_iter().any(|took| took.method == "tools/list"));
 }
 
-/// Lost when it's reloaded as it's down, and connected to again when it's reloaded once it's up.
 #[test]
 fn a_server_reloaded_as_its_down_is_lost_until_its_reloaded_once_its_up() {
     let server = Server::new(true);

@@ -1,5 +1,3 @@
-//! Finding a hub.
-
 #![cfg(test)]
 
 use std::fs::File;
@@ -46,7 +44,6 @@ fn a_hub_started_with_every_signal_blocked_still_works() {
     let workspace = result.recv_timeout(Duration::from_secs(20)).expect("creating a workspace hung").unwrap();
     assert_eq!(workspace.status, WorkspaceStatus::Ready);
 
-    // An agent started under it works too, and stopping it by signal still does.
     let session = client.session_create(&workspace.id, AgentKind::Claude, Settings::default(), None).unwrap();
     client.session_prompt(&session.id, "tool:echo done > done.txt", None).unwrap();
     wait_for_turn_end(&client, &session.id, 1);
@@ -98,8 +95,7 @@ fn a_client_can_start_a_new_hub_as_soon_as_stopping_the_last_one_returns() {
     assert!(status.on_demand, "a client started this one because it needed it");
 }
 
-/// `roundhouse hub install` has the service manager start the hub with `--service`, and the hub's status says so, so
-/// a client leaves its restarts to the service.
+/// So a client leaves its restarts to the service.
 #[test]
 fn a_hub_its_service_manager_started_says_so() {
     let mut stack = Stack::start();
@@ -113,8 +109,7 @@ fn a_hub_its_service_manager_started_says_so() {
     assert!(!status.on_demand, "so a client doesn't restart it");
 }
 
-/// Only a hub of a service does it, since whoever starts any other opens its log. The service manager opens the log of
-/// this one as what the hub writes to, as it does each time it starts it.
+/// Only a hub of a service does it, since whoever starts any other opens its log.
 #[test]
 fn a_hub_of_a_service_moves_its_log_aside_once_its_long_and_goes_on_to_a_new_one() {
     const LONG: u64 = 11 * 1024 * 1024;
@@ -152,7 +147,6 @@ fn a_hub_that_restarts_exits_for_its_service_to_start_it_again_and_one_stopped_d
     assert_eq!(restarted.code(), Some(75), "EX_TEMPFAIL");
 }
 
-/// Installing a new version moves the `current` link, and a running hub stays on the one it came from.
 #[test]
 fn a_hub_started_through_a_link_stays_on_its_version_when_the_link_moves() {
     use std::os::unix::fs::symlink;
@@ -179,8 +173,8 @@ fn a_hub_started_through_a_link_stays_on_its_version_when_the_link_moves() {
     wait_for_turn_end(&client, &session.id, 1);
 }
 
-/// An update replaces the app's files, its daemon among them. A hub that an installed build started runs from that
-/// build's copy, so it keeps starting workers from the code it started with, and so does the next hub a client starts.
+/// An update replaces the app's files, its daemon among them, so a hub an installed build started runs from that
+/// build's copy, and so does the next hub a client starts.
 #[test]
 fn a_stamped_build_runs_its_hub_from_a_copy_that_updating_the_app_leaves_alone() {
     let mut stack = Stack::start();
@@ -188,7 +182,6 @@ fn a_stamped_build_runs_its_hub_from_a_copy_that_updating_the_app_leaves_alone()
     let app = stack.path("app");
     std::fs::create_dir_all(&app).unwrap();
     process::testing::install_program(crate::support::daemon(), &app.join("roundhoused")).unwrap();
-    // The version this daemon gives, which its copy is checked against.
     let build = StampedBuild::new(protocol::this_build!().version(), 1).unwrap();
     let mut daemon = stack.daemon(app.join("roundhoused"));
     daemon.build = Some(build);
@@ -197,7 +190,6 @@ fn a_stamped_build_runs_its_hub_from_a_copy_that_updating_the_app_leaves_alone()
     let started = local_hub::connect_or_start(&stack.paths(), &daemon, "test")
         .and_then(|client| client.hub_status().map_err(Into::into));
     let command = started.map(|status| command_line(status.pid));
-    // Before the assertion, because nothing else would stop this hub if it failed.
     local_hub::stop_hub(&stack.paths()).unwrap();
     let command = command.unwrap();
     assert!(command.starts_with(&format!("{} hub", copy.display())), "{command}");
@@ -208,7 +200,6 @@ fn a_stamped_build_runs_its_hub_from_a_copy_that_updating_the_app_leaves_alone()
     // The update, with a daemon that can run neither a hub nor a worker.
     std::fs::write(stack.path("broken"), "#!/bin/sh\nexit 1\n").unwrap();
     process::testing::install_program(&stack.path("broken"), &app.join("roundhoused")).unwrap();
-    // This is the first thing since the update to need a worker.
     let client = stack.client();
     let (_, session) = stack.workspace(&client);
     client.session_prompt(&session.id, "say:still here", None).unwrap();
@@ -224,7 +215,6 @@ fn a_stamped_build_runs_its_hub_from_a_copy_that_updating_the_app_leaves_alone()
     assert!(next.is_ok(), "{next:?}");
 }
 
-/// What a process was started with, its executable first.
 fn command_line(pid: u32) -> String {
     let output =
         std::process::Command::new("ps").args(["-ww", "-o", "args=", "-p", &pid.to_string()]).output().unwrap();

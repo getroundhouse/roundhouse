@@ -1,8 +1,4 @@
-//! `roundhouse-microsandbox`, the adapter of the microsandbox provider, which runs each workspace in a microVM of its
-//! own on the hub's machine, through microsandbox. The hub runs it as `serve`, named in its `providers.json`. Each
-//! sandbox's worker dials the hub with the ticket the hub gives at `start`, so the adapter is never in its stream, as
-//! `docs/decisions/microsandbox-adapter.md` says. `docs/decisions/remote-workspace-vm.md` says why a workspace has a
-//! VM of its own.
+//! The adapter of the microsandbox provider, as `docs/decisions/microsandbox-adapter.md` says.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -73,7 +69,6 @@ fn run(args: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// microsandbox runs VMs only on a Mac with Apple silicon and on Linux with KVM.
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn run(_args: &Args) -> Result<ExitCode, String> {
     Err("microsandbox runs only on macOS and Linux".to_owned())

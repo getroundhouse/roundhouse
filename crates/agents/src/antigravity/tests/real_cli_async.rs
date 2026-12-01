@@ -1,5 +1,4 @@
-//! End-to-end daemon wakeup, cancel and subagent forwarding probes against the real `agy` binary.
-//! Run by hand with: `cargo test -p agents --lib real_cli -- --ignored --nocapture --test-threads=1`
+//! Run by hand: `cargo test -p agents --lib real_cli -- --ignored --nocapture --test-threads=1`
 
 #![cfg(test)]
 

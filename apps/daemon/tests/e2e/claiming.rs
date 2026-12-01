@@ -1,5 +1,3 @@
-//! One worker per instance, however many times a provider's `connect` is asked.
-
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, Stdio};
@@ -26,7 +24,7 @@ fn worker(dir: &Path) -> Child {
         .unwrap()
 }
 
-/// Says hello, and returns the answer. A worker sends nothing else until it's asked for more.
+/// A worker sends nothing else until it's asked for more.
 fn hello(worker: &mut Child) -> WorkerOutcome {
     let request = WorkerRequest::Hello(Hello {
         protocol_version: WORKER_PROTOCOL_VERSION,
