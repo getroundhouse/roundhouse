@@ -4,17 +4,13 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
 use iroh::endpoint::PortmapperConfig;
-use iroh::endpoint::{Connection, IdleTimeout, QuicTransportConfig, RecvStream, SendStream, presets};
+use iroh::endpoint::{Connection, RecvStream, SendStream, presets};
 use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl};
 use parking_lot::Mutex;
 use protocol::dialing::{HubAddress, TicketSecret, WORKER_ALPN};
 use protocol::model::InstanceId;
 
-use crate::DialError;
-
-/// How often a worker that dials a hub with no relay, as one on the hub's own machine does, makes sure its connection
-/// is still there when nothing else crosses it.
-const KEEP_ALIVE_EVERY: Duration = Duration::from_secs(1);
+use crate::{DialError, no_relay_transport};
 
 /// How long such a worker's connection goes without a word from the hub before the worker takes it for gone and dials
 /// again. A hub that's killed says nothing, and the next one can't end what the last had, so this is how a worker finds
@@ -30,13 +26,6 @@ const NO_RELAY_IDLE_WITHIN: Duration = Duration::from_secs(3);
 /// it stalls this long, is cut short and dialed again, after a pause that grows to a second, so the worker reaches its
 /// hub once the machine lets a handshake through in time, and the hub drops the half it saw.
 const NO_RELAY_HANDSHAKE_WITHIN: Duration = Duration::from_millis(250);
-
-/// How a connection with no relay behaves, which a hub that's killed can't end: it's kept alive, and given up on once
-/// the hub has said nothing for `idle_within`.
-pub(crate) fn no_relay_transport(idle_within: Duration) -> Result<QuicTransportConfig, DialError> {
-    let idle = IdleTimeout::try_from(idle_within).map_err(|e| DialError::Bind(e.to_string()))?;
-    Ok(QuicTransportConfig::builder().keep_alive_interval(KEEP_ALIVE_EVERY).max_idle_timeout(Some(idle)).build())
-}
 
 /// A worker its hub admitted, with the stream the hub did so on.
 pub struct Admitted {

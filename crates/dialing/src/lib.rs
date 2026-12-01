@@ -10,10 +10,7 @@
 
 pub mod address_file;
 mod admission;
-mod client_endpoint;
-mod client_key;
 pub mod client_list;
-mod error;
 mod hub_endpoint;
 mod key_file;
 mod private_file;
@@ -23,12 +20,12 @@ mod worker_endpoint;
 #[cfg(test)]
 mod tests;
 
-pub use admission::{read_frame, write_frame};
-pub use client_endpoint::{ClientEndpoint, Dialed};
-pub use client_key::ClientKey;
-pub use error::DialError;
+pub use client_endpoint::{
+    ClientEndpoint, ClientKey, DialError, Dialed, Incoming, RecvStream, SendStream, no_relay_transport, read_frame,
+    write_frame,
+};
+pub use client_endpoint::{Connection, ConnectionError};
 pub use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Ports};
-pub use iroh::endpoint::{Connection, ConnectionError, Incoming, RecvStream, SendStream};
 pub use relays::{RelayUrls, Relays, RelaysError};
 pub use worker_endpoint::{Admitted, WorkerEndpoint};
 

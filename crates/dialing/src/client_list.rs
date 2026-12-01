@@ -18,9 +18,7 @@ use tracing::{info, warn};
 
 use crate::DialError;
 
-/// What the hub closes a connection with when its client isn't on the list, as QUIC's application error code, which
-/// the client reads in why its connection closed.
-pub const NOT_LISTED: u32 = 2;
+pub use client_endpoint::NOT_LISTED;
 
 /// One line of the list: a client's key, and the name it was listed under.
 #[derive(Clone, Debug, PartialEq, Eq)]

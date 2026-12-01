@@ -7,8 +7,7 @@ use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl};
 use protocol::client::Outcome;
 use protocol::dialing::{CLIENT_ALPN, DevicePaired, HubAddress, PAIR_ALPN, PairRequest};
 
-use crate::worker_endpoint::no_relay_transport;
-use crate::{ClientKey, DialError, address_file, client_list};
+use crate::{ClientKey, DialError, address_file, no_relay_transport};
 
 /// How long a dial to the hub's loopback endpoint has to finish its handshake. On loopback that takes about a
 /// millisecond, and a few in a debug build on a busy machine, so this is far longer than it needs, and short enough
@@ -97,11 +96,6 @@ impl ClientEndpoint {
     /// The public key the hub knows this client by, as iroh writes it.
     pub fn key(&self) -> String {
         self.endpoint.id().to_string()
-    }
-
-    /// Puts this client's key, under `name`, on the list of clients at `list`, which the hub admits those on.
-    pub fn list_on(&self, list: &Path, name: &str) -> Result<(), DialError> {
-        client_list::add(list, &self.key(), name)
     }
 
     /// Dials the hub where the address file at `address_file` says it is now, which it reads each time, so a hub that

@@ -4,9 +4,11 @@
 
 use std::sync::Arc;
 
+use crate::vault::Vault;
 use client_core::link::{Connect, Link, Lost, Refused, Waits};
 use client_core::records::Snapshot;
-use client_core::{ClientError, Connection, Drafts, Hub, OlderSide, RecordsFeed, RemoteHub};
+use client_core::{ClientError, Connection, Drafts, Hub, OlderSide, RecordsFeed};
+use client_dial::PairedHub;
 use client_ui::{NeedsUpdating, needs_updating};
 use gpui_kit::{Context, Task};
 use protocol::model::{Workspace, WorkspaceStatus};
@@ -16,11 +18,15 @@ const CLIENT_NAME: &str = "roundhouse-ios";
 
 /// How the app reaches the hub it paired with. It's given to the app as it opens, so a test can have it connect to a
 /// hub of its own, such as the gallery's, which answers from fixed data on a socket.
-pub(crate) type ConnectTo = Arc<dyn Fn(&RemoteHub) -> Result<Connection, ClientError> + Send + Sync>;
+pub(crate) type ConnectTo = Arc<dyn Fn(&PairedHub) -> Result<Connection, ClientError> + Send + Sync>;
 
-/// As the app connects on a phone: over the network, to whichever of the hub's addresses answers first.
-pub(crate) fn over_the_network() -> ConnectTo {
-    Arc::new(|hub| Connection::connect_remote(hub, CLIENT_NAME))
+/// As the app connects on a phone: through the hub's relay, by this phone's key, which the hub lists, and which is the
+/// Keychain's, as `vault` says.
+pub(crate) fn over_the_network(vault: Arc<dyn Vault>) -> ConnectTo {
+    Arc::new(move |hub| {
+        let key = vault.key().map_err(|e| ClientError::Unexpected(e.to_string()))?;
+        client_dial::connect(hub, &key, CLIENT_NAME)
+    })
 }
 
 /// How the connection stands, as the phone says it.
@@ -41,8 +47,8 @@ pub(crate) enum LinkState {
 }
 
 pub(crate) struct HubLink {
-    paired: RemoteHub,
-    link: Link<PairedHub>,
+    paired: PairedHub,
+    link: Link<Dialing>,
     /// The hub the link connects to, as every screen of it holds it: its records, and what's asked of it, kept over
     /// every connection.
     hub: Hub,
@@ -62,7 +68,7 @@ enum Failure {
 
 impl Failure {
     /// What `error` says of `hub`.
-    fn of(hub: &RemoteHub, error: &ClientError) -> Failure {
+    fn of(hub: &PairedHub, error: &ClientError) -> Failure {
         let Some(older) = error.older_side() else { return Failure::Other(error.to_string()) };
         let NeedsUpdating { heading, says } = needs_updating(&hub.hub_name, "iPhone", None, &older);
         let why = format!("{heading}. {says}");
@@ -74,12 +80,12 @@ impl Failure {
 }
 
 /// The hub as the phone paired with it, which the link connects to as the app was given.
-struct PairedHub {
-    hub: RemoteHub,
+struct Dialing {
+    hub: PairedHub,
     connect: ConnectTo,
 }
 
-impl Connect for PairedHub {
+impl Connect for Dialing {
     type With = ();
     type Failure = Failure;
 
@@ -106,9 +112,9 @@ pub(crate) struct Ready {
 }
 
 impl HubLink {
-    pub(crate) fn new(paired: RemoteHub, connect: ConnectTo, cx: &mut Context<Self>) -> HubLink {
+    pub(crate) fn new(paired: PairedHub, connect: ConnectTo, cx: &mut Context<Self>) -> HubLink {
         let waits = cx.default_global::<RetryWaits>().0;
-        let link = Link::start_waiting(PairedHub { hub: paired.clone(), connect }, waits);
+        let link = Link::start_waiting(Dialing { hub: paired.clone(), connect }, waits);
         let changed = link.changed().clone();
         let following = cx.spawn(async move |this, cx| {
             while changed.recv_async().await.is_ok() {
@@ -122,7 +128,7 @@ impl HubLink {
     }
 
     /// The hub as the phone paired with it.
-    pub(crate) fn paired(&self) -> &RemoteHub {
+    pub(crate) fn paired(&self) -> &PairedHub {
         &self.paired
     }
 

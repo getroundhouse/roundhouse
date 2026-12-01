@@ -7,5 +7,6 @@
 mod paired;
 mod wire;
 
+pub use client_endpoint::ClientKey;
 pub use paired::{PairedHub, connect, pair};
 pub use wire::{Wire, block_on, wire};

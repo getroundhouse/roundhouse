@@ -4,8 +4,11 @@
 
 #![cfg(test)]
 
+use std::sync::Arc;
+
+use client_core::this_device::Preferences;
 use gpui_kit::{ElementId, TestAppContext};
-use mobile::Vault as _;
+use mobile::{MemoryVault, Vault as _};
 use protocol::capability::settings::Settings;
 use protocol::model::{AgentKind, Workspace, WorkspaceStatus};
 
@@ -29,6 +32,20 @@ fn opens_on_pairing_and_pairs_from_a_link_the_phone_opens(cx: &mut TestAppContex
     // The hub lists every client it admits by its key, so only the phone's own line is looked at.
     let named_so: Vec<_> = devices.iter().filter(|d| d.name == "iPhone").map(|d| &d.id).collect();
     assert_eq!(named_so, [&paired.device_id]);
+    // The hub knows the phone by its one key, the one the vault keeps for every hub.
+    assert_eq!(paired.device_id.as_str(), phone.vault.key().unwrap().public());
+}
+
+/// A phone updated from a build that paired with a token has a hub the hub no longer takes a token from. It says so, and
+/// asks to pair again, without dialing: there's no hub for it to reach in this test.
+#[gpui_kit::test]
+fn a_hub_paired_with_a_token_asks_to_pair_again_without_dialing(cx: &mut TestAppContext) {
+    let vault = Arc::new(MemoryVault::default());
+    vault.paired_with_a_token_as("Studio");
+    let mut phone = Phone::open(cx, vault, Preferences::in_memory());
+
+    assert!(phone.has("pair") && phone.has("pairing-failed"));
+    assert!(!phone.is_connected());
 }
 
 #[gpui_kit::test]
@@ -36,20 +53,23 @@ fn a_link_opened_while_paired_asks_before_replacing_the_hub(cx: &mut TestAppCont
     let stack = Stack::new();
     let mut phone = Phone::paired(cx, &stack);
     phone.wait("the connection", |phone| phone.is_connected());
-    let first = phone.vault.load().unwrap().device_id;
+    let first = phone.vault.load().unwrap();
 
     // Any app can open a link, so one arriving changes nothing until it's confirmed.
     phone.links.send(stack.pairing_link()).unwrap();
     phone.wait("the question", |phone| phone.has("confirm-pair"));
     phone.tap("keep-hub");
     assert!(phone.has("hub"));
-    assert_eq!(phone.vault.load().unwrap().device_id, first);
+    assert_eq!(phone.vault.load().unwrap(), first);
 
     phone.links.send(stack.pairing_link()).unwrap();
     phone.wait("the question", |phone| phone.has("confirm-pair"));
     phone.tap("confirm-pair");
-    phone.wait("the new pairing", |phone| phone.vault.load().is_some_and(|hub| hub.device_id != first));
-    phone.wait("its workspaces", |phone| phone.has("hub") && phone.is_connected());
+    phone.wait("the new pairing", |phone| !phone.has("confirm-pair") && phone.has("hub") && phone.is_connected());
+    // The phone has one key for every hub, so pairing the same hub again lists it once, as the one device.
+    let phones: Vec<_> = stack.client().device_list().unwrap().into_iter().filter(|d| d.name == "iPhone").collect();
+    assert_eq!(phones.len(), 1, "{phones:?}");
+    assert_eq!(phones[0].id, first.device_id);
 }
 
 #[gpui_kit::test]
