@@ -54,6 +54,7 @@ Setup runs in the background once the worktree exists.
 
 - **A prompt sent meanwhile is recorded at once,** and delivered when setup finishes.
 - **A failure warns, and never blocks.**
+- **Setup fails if the hub loses its connection to the workspace's machine while it runs, or the hub crashes.** The line above the composer says `Setup didn't finish`, with **Run again**. The script is stopped once the hub reaches the machine again.
 - **Restoring a workspace runs it again.**
 
 [Repository settings](repository-settings.md) says where the script and the patterns go.

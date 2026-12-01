@@ -6,13 +6,14 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use client_core::ClientError;
+use client_core::{ClientError, Connection};
 use protocol::client::ErrorCode;
-use protocol::model::PORTS_PER_WORKSPACE;
+use protocol::model::{PORTS_PER_WORKSPACE, SetupStatus, Workspace};
 
+use crate::cut_off::{cut_off, mended};
 use crate::support::{
     Gate, Stack, assistant_text, commit_settings, git, is_alive, parent_of, patient_with_workers, read_all, signal,
-    wait_for_setup, wait_for_turn_end, wait_until,
+    started_pid, wait_for_setup, wait_for_turn_end, wait_until,
 };
 
 #[test]
@@ -33,7 +34,7 @@ echo "$CONDUCTOR_WORKSPACE_NAME $CONDUCTOR_PORT $CONDUCTOR_ROOT_PATH" > setup-ra
     );
     let client = stack.client();
     let (workspace, _) = stack.workspace(&client);
-    assert_eq!(wait_for_setup(&client, &workspace.id), protocol::model::SetupStatus::Succeeded);
+    assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Succeeded);
 
     let worktree = PathBuf::from(workspace.path.clone().unwrap());
     assert_eq!(std::fs::read_to_string(worktree.join(".env.local")).unwrap(), "SECRET=1\n");
@@ -93,7 +94,7 @@ fn stopping_interrupts_a_running_setup_and_it_can_be_run_again() {
     let (waiting, _) = client.session_prompt(&session.id, "say:hello", None).unwrap();
 
     client.session_cancel(&session.id).unwrap();
-    assert_eq!(wait_for_setup(&client, &workspace.id), protocol::model::SetupStatus::Failed { code: None });
+    assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None });
     // The prompt that waited for setup is taken back by the stop, so it never reaches the agent.
     let events = read_all(&client, &session.id);
     let dropped = |e: &protocol::event::SessionEvent| matches!(e.body, protocol::event::EventBody::PromptDropped { prompt } if prompt == waiting);
@@ -117,7 +118,7 @@ fn stopping_setup_before_its_script_has_started_still_stops_it() {
 
     client.session_cancel(&session.id).unwrap();
 
-    assert_eq!(wait_for_setup(&client, &workspace.id), protocol::model::SetupStatus::Failed { code: None });
+    assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None });
 }
 
 /// The PID of a process running a command line containing `pattern`, once there is one. From the look that found it,
@@ -132,15 +133,69 @@ fn wait_for_pid(what: &str, pattern: &str) -> u32 {
     found.unwrap()
 }
 
+/// A sleep for a time unique to this run, since another checkout's tests can be running at once, so [`wait_for_pid`]
+/// finds only the script this run started. It's found once, and then followed by its PID.
+fn a_sleep_of_this_runs_own() -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+    format!("sleep {}.{:09}", 7000 + std::process::id() % 1000, now.subsec_nanos())
+}
+
+/// A workspace whose agent is idle, and whose setup script sleeps as it's run again: the workspace, and the PIDs of
+/// the agent and of the script. The script ends at once the first time, since a prompt waits for setup. The hub keeps
+/// the worker of a workspace that has an agent, where it ends one that has none, and its script with it.
+fn an_idle_agent_beside_a_running_setup(stack: &Stack, client: &Connection) -> (Workspace, u32, u32) {
+    let (sleep, long) = (a_sleep_of_this_runs_own(), stack.path("long-setup"));
+    commit_settings(stack, &format!("[scripts]\nsetup = \"test -f {} && exec {sleep}; true\"\n", long.display()));
+    let (workspace, session) = stack.workspace(client);
+    client.session_prompt(&session.id, "say:hello", None).unwrap();
+    let agent = started_pid(&wait_for_turn_end(client, &session.id, 1)).unwrap();
+    std::fs::write(&long, "").unwrap();
+    client.workspace_rerun_setup(&workspace.id).unwrap();
+    (workspace, agent, wait_for_pid("the script to start", &sleep))
+}
+
+/// The hub can't hear how a setup script ends once the connection it asked on has dropped, so it records the setup as
+/// failed. The script was left running beside the agent, where running setup again would start a second, so the hub
+/// stops it as it takes the worker up again.
+#[test]
+fn a_setup_script_running_as_its_workers_connection_drops_is_stopped_once_the_worker_is_back() {
+    let stack = Stack::start();
+    let client = stack.client();
+    let (workspace, agent, script) = an_idle_agent_beside_a_running_setup(&stack, &client);
+
+    let worker = cut_off(&stack);
+    assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None });
+    assert!(is_alive(script), "the drop left the script running");
+    mended(&stack, worker);
+
+    wait_until("the hub to stop the script", || !is_alive(script));
+    assert!(is_alive(agent), "by asking the worker, which went on with its agent");
+}
+
+/// A hub that's killed leaves the same, and the next hub records the setup as failed as it starts, and stops the
+/// script as it takes up the worker.
+#[test]
+fn a_setup_script_left_running_by_a_hub_that_was_killed_is_stopped_by_the_next_hub() {
+    let mut stack = Stack::start();
+    let client = stack.client();
+    let (workspace, agent, script) = an_idle_agent_beside_a_running_setup(&stack, &client);
+    drop(client);
+
+    stack.kill_hub();
+    assert!(is_alive(script), "the crash left the script running");
+    stack.start_hub();
+
+    let client = stack.client();
+    wait_until("the next hub to stop the script", || !is_alive(script));
+    assert!(is_alive(agent), "by asking the worker, which it kept for its agent");
+    assert_eq!(wait_for_setup(&client, &workspace.id), SetupStatus::Failed { code: None }, "it never finished");
+}
+
 #[test]
 fn a_setup_script_stops_with_its_hub_and_with_a_killed_worker() {
     let mut stack = Stack::start_with(vec![patient_with_workers().env()]);
-    // Unique to this run, since another checkout's can be running at once, so it finds only the script this run
-    // started. It's once found, and then followed by its PID.
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
-    let seconds = format!("{}.{:09}", 7000 + std::process::id() % 1000, now.subsec_nanos());
-    commit_settings(&stack, &format!("[scripts]\nsetup = \"sleep {seconds}\"\n"));
-    let needle = format!("sleep {seconds}");
+    let needle = a_sleep_of_this_runs_own();
+    commit_settings(&stack, &format!("[scripts]\nsetup = \"{needle}\"\n"));
     let client = stack.client();
     let (workspace, _) = stack.workspace(&client);
     let script = wait_for_pid("the script to start", &needle);
@@ -157,7 +212,7 @@ fn a_setup_script_stops_with_its_hub_and_with_a_killed_worker() {
     let client = stack.client();
     assert_eq!(
         client.workspace_list(false).unwrap().into_iter().find(|w| w.id == workspace.id).unwrap().setup,
-        protocol::model::SetupStatus::Failed { code: None },
+        SetupStatus::Failed { code: None },
         "it never finished"
     );
     client.workspace_rerun_setup(&workspace.id).unwrap();
