@@ -11,7 +11,7 @@ use gpui_kit::{
     ParentElement as _, Pixels, Render, SharedString, Styled as _, Subscription, Task, TestSupportExt as _, Window,
     div,
 };
-use look::{ButtonKind, Lined as _, Space};
+use look::{ButtonKind, ControlSize, Lined as _, Space, Type, Typeset as _};
 use protocol::capability::output::TodoList;
 use protocol::client::sessions::SessionEnsure;
 use protocol::model::{Session, SessionId, Workspace, WorkspaceId};
@@ -311,7 +311,13 @@ impl ChatView {
                     .id("composer")
                     .flex_1()
                     .min_w_0()
-                    .child(Textarea::new(&self.composer).aria_label("Message"))
+                    .child(
+                        // In the body's lines, and with one line as tall as the button beside it, so they line up.
+                        Textarea::new(&self.composer)
+                            .typeset(Type::Body)
+                            .min_h(ControlSize::Large.height())
+                            .aria_label("Message"),
+                    )
                     .test_support(),
             )
             .children(actions);
