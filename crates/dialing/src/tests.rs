@@ -142,15 +142,25 @@ fn the_relays_a_hub_is_told_are_urls_of_relays_or_none() {
     let env = |value: &'static str| move |name: &str| (name == protocol::paths::ENV_RELAYS).then(|| value.to_owned());
     let urls = |value: &str| RelayUrls::parse(value).unwrap();
 
-    assert_eq!(Relays::from_env(|_| None, Relays::N0), Ok(Relays::N0));
+    assert_eq!(Relays::from_env(|_| None, Relays::Roundhouse), Ok(Relays::Roundhouse));
     assert_eq!(Relays::from_env(env(" "), Relays::None), Ok(Relays::None));
     assert_eq!(
-        Relays::from_env(env("https://relay.example, http://127.0.0.1:3340"), Relays::N0),
+        Relays::from_env(env("https://relay.example, http://127.0.0.1:3340"), Relays::Roundhouse),
         Ok(Relays::Named(urls("https://relay.example,http://127.0.0.1:3340")))
     );
     for not_a_relay in ["relay.example", "ftp://relay.example", "file:///relay", "https://relay.example,nope"] {
-        let read = Relays::from_env(env(not_a_relay), Relays::N0);
+        let read = Relays::from_env(env(not_a_relay), Relays::Roundhouse);
         assert!(matches!(read, Err(RelaysError::NotARelay { .. })), "{not_a_relay}: {read:?}");
     }
-    assert_eq!(Relays::from_env(env(", ,"), Relays::N0), Err(RelaysError::None));
+    assert_eq!(Relays::from_env(env(", ,"), Relays::Roundhouse), Err(RelaysError::None));
+}
+
+/// So the product's default always binds, and every relay in it is asked which address an endpoint is seen at, which
+/// only an `https` relay is.
+#[test]
+fn roundhouses_relays_are_https_urls_of_relays() {
+    assert!(matches!(Relays::Roundhouse.urls(), Ok(Some(_))));
+    for url in relays::ROUNDHOUSE_RELAYS.split(',') {
+        assert!(url.trim().starts_with("https://"), "{url}");
+    }
 }

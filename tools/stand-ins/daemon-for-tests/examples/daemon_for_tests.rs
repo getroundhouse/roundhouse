@@ -25,7 +25,11 @@ fn main() -> anyhow::Result<ExitCode> {
                 .ok_or_else(|| anyhow::anyhow!("{first} isn't the first of a test hub's ports"))?,
             None => hub::EndpointPorts::PRODUCT,
         },
-        relays: if var(protocol::testing::ENV_TEST_NO_RELAYS).is_some() { hub::Relays::None } else { hub::Relays::N0 },
+        relays: if var(protocol::testing::ENV_TEST_NO_RELAYS).is_some() {
+            hub::Relays::None
+        } else {
+            hub::Relays::Roundhouse
+        },
         stops_with: Box::pin(TestProcess::until_gone(TestProcess::from_env(var))),
         also_forgotten: &protocol::testing::ENV_TEST,
         ..Config::new(build)

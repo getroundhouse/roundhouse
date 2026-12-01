@@ -1,11 +1,15 @@
 use iroh::{RelayConfig, RelayMap, RelayMode, RelayUrl};
 use protocol::paths::ENV_RELAYS;
 
+/// The relays Roundhouse runs, one for each region, as `infra/relay.tf` defines them, which a hub uses unless
+/// [`ENV_RELAYS`] names others. A test parses it, so [`Relays::Roundhouse`] always binds.
+pub(crate) const ROUNDHOUSE_RELAYS: &str = "https://usw1.relay.getroundhouse.dev";
+
 /// Which relays the hub's endpoint uses, which the tickets it makes name, so its workers use them too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Relays {
-    /// iroh's default, n0's public relays, which a hub uses unless [`ENV_RELAYS`] names others.
-    N0,
+    /// [`ROUNDHOUSE_RELAYS`], which a hub uses unless [`ENV_RELAYS`] names others.
+    Roundhouse,
     /// The ones [`ENV_RELAYS`] names, as [`Relays::from_env`] reads them.
     Named(RelayUrls),
     /// None, so every connection is direct, and the endpoint binds only to loopback, at a port in the range it's
@@ -23,10 +27,19 @@ impl Relays {
         }
     }
 
+    /// The relays an endpoint on these binds with, or none for [`Relays::None`].
+    pub(crate) fn urls(&self) -> Result<Option<RelayUrls>, RelaysError> {
+        match self {
+            Self::Roundhouse => RelayUrls::parse(ROUNDHOUSE_RELAYS).map(Some),
+            Self::Named(urls) => Ok(Some(urls.clone())),
+            Self::None => Ok(None),
+        }
+    }
+
     /// Whether the endpoint uses any, and so reaches the internet.
     pub(crate) fn any(&self) -> bool {
         match self {
-            Self::N0 | Self::Named(_) => true,
+            Self::Roundhouse | Self::Named(_) => true,
             Self::None => false,
         }
     }
