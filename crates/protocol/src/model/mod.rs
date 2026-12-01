@@ -76,9 +76,9 @@ pub use level::Level;
 pub use model_list::{CliVersion, ModelList, ModelListKey, ModelLookup};
 pub use model_name::{ModelName, ModelNameError};
 pub use observation::{
-    AccountIdentity, ConversationCache, GithubAppSaid, IssueSaid, Observation, ObservationKey, Observed, OtherBuild,
-    OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PullRequestDetail, PullRequestSaid, ReferenceSaid,
-    ReleaseOffer, WaitRead,
+    AccountIdentity, ConversationCache, GithubAppSaid, GithubRepositorySaid, IssueSaid, Observation, ObservationKey,
+    Observed, OtherBuild, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PullRequestDetail, PullRequestSaid,
+    ReferenceSaid, ReleaseOffer, WaitRead,
 };
 pub use prompt_line::{PromptLine, SettledAt, Settlement};
 pub use proposal::{
@@ -116,9 +116,10 @@ pub(crate) use ids::ids;
 mod tokens;
 pub use ids::{
     AccountId, AgentSessionId, ApprovalId, AskKey, AttachmentId, BranchName, ChildWorktreeId, ClientMessageId,
-    ClientRequestId, CommentId, CommitId, DeviceId, GithubAccountId, GithubAppSlug, GithubSignInId, GithubUserCode,
-    GithubUsername, HubId, InstanceId, MessageId, ProposalId, ProviderName, RemoteName, RepoId, SessionId, SubagentId,
-    TaskId, TerminalId, ToolServerId, ToolServerSaveId, ToolSignInId, ToolUseId, WaitId, WorkerTarget, WorkspaceId,
+    ClientRequestId, CommentId, CommitId, DeviceId, GithubAccountId, GithubAppSlug, GithubRepositoryId, GithubSignInId,
+    GithubUserCode, GithubUsername, HubId, InstanceId, MessageId, ProposalId, ProviderName, RemoteName, RepoId,
+    SessionId, SubagentId, TaskId, TerminalId, ToolServerId, ToolServerSaveId, ToolSignInId, ToolUseId, WaitId,
+    WorkerTarget, WorkspaceId,
 };
 mod repo;
 pub use repo::{Repo, RepoOrigin, RepoUrl, RepoUrlError};

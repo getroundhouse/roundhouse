@@ -16,7 +16,8 @@ mod wait;
 mod workspace;
 pub use account::AccountIdentity;
 pub use github::{
-    IssueSaid, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PullRequestDetail, PullRequestSaid, ReferenceSaid,
+    GithubRepositorySaid, IssueSaid, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PullRequestDetail,
+    PullRequestSaid, ReferenceSaid,
 };
 pub use github_app::GithubAppSaid;
 pub use kinds::{Observation, ObservationKey};
