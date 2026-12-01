@@ -17,8 +17,8 @@ pub(crate) struct Args {
 #[derive(Subcommand)]
 pub(crate) enum Cmd {
     /// Pair and manage devices that can reach this hub over the network.
-    #[command(subcommand, alias = "device")]
-    Phone(PhoneCmd),
+    #[command(subcommand)]
+    Device(DeviceCmd),
     /// Inspect or stop the hub. It starts by itself when a command needs it.
     #[command(subcommand)]
     Hub(HubCmd),
@@ -273,8 +273,8 @@ mod tests {
 }
 
 #[derive(Subcommand)]
-pub(crate) enum PhoneCmd {
+pub(crate) enum DeviceCmd {
     Pair,
     List,
-    Revoke { phone: String },
+    Revoke { device: String },
 }

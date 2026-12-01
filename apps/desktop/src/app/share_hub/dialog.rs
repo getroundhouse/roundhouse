@@ -293,7 +293,7 @@ fn paired_body(device_name: &str, cx: &App) -> AnyElement {
             div()
                 .typeset(Type::Detail)
                 .text_color(colors.text_faint)
-                .child("To remove access later, run roundhouse phone revoke in a terminal."),
+                .child("To remove access later, run roundhouse device revoke in a terminal."),
         )
         .into_any_element()
 }

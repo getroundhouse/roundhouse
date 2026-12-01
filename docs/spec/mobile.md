@@ -4,7 +4,7 @@ One hub's workspaces and chats, on a phone or an iPad, for keeping work moving a
 
 ## Reaching the hub
 
-- **A phone pairs with one hub, by scanning a QR code with the Camera app.** `roundhouse phone pair`, on the hub's computer, shows the code and waits. The code opens the app with a link, and the app pairs without anything to type. The link can be pasted too, for a phone that can't scan. Pairing with another hub replaces the first, so a link opened while paired asks first, since any app can open one. *Unconfirmed.*
+- **A phone pairs with one hub, by scanning a QR code with the Camera app.** `roundhouse device pair`, on the hub's computer, shows the code and waits. The code opens the app with a link, and the app pairs without anything to type. The link can be pasted too, for a phone that can't scan. Pairing with another hub replaces the first, so a link opened while paired asks first, since any app can open one. *Unconfirmed.*
 
   **A phone that has never paired.** *Unconfirmed.*
 
@@ -24,7 +24,7 @@ One hub's workspaces and chats, on a phone or an iPad, for keeping work moving a
 
   ![The app saying it can't reach the hub](screens/phone/unreachable.png)
 
-- **What the phone keeps is enough to connect again and open where it was left, and no more.** The phone's own key is in the Keychain, for this phone only, so no backup carries it to another, and it's the same for every hub. The hub's name, key and relay, and which workspace the app was left on, are in the app's own files, and none is secret. Forgetting the hub, or replacing it, forgets them, but not the key. Removing the phone on the hub, with `roundhouse phone revoke`, closes its connections at once and has the hub refuse the phone's key until it pairs again. *Unconfirmed.*
+- **What the phone keeps is enough to connect again and open where it was left, and no more.** The phone's own key is in the Keychain, for this phone only, so no backup carries it to another, and it's the same for every hub. The hub's name, key and relay, and which workspace the app was left on, are in the app's own files, and none is secret. Forgetting the hub, or replacing it, forgets them, but not the key. Removing the phone on the hub, with `roundhouse device revoke`, closes its connections at once and has the hub refuse the phone's key until it pairs again. *Unconfirmed.*
 - **A lost connection comes back without asking, unless only a person can bring it back,** by the rule every client follows, in `hubs.md`, and the app says it's trying. A hub that doesn't list the phone's key, or is ahead of this app across a protocol break isn't tried again until the app comes back to the front, and the hub screen says why. Coming back to the app after 20 seconds away connects again at once, since a phone that slept may hold a connection that's gone without a word. What's typed and what's shown stay as they were. *Unconfirmed.*
 
   **Connecting, before the hub has answered.** *Unconfirmed.*
