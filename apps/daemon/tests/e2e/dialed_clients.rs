@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use dialing::{ClientEndpoint, DialError, client_list};
+use client_endpoint::{ClientEndpoint, ClientKey, DialError, not_listed};
 
 use crate::support::Stack;
 
@@ -32,7 +32,7 @@ fn a_client_lists_its_key_and_the_hub_serves_it_over_iroh() {
 async fn a_client_that_hasnt_listed_its_key_is_refused() {
     let stack = Stack::start();
     let paths = stack.paths();
-    let client = ClientEndpoint::bind(&dialing::ClientKey::make()).await.unwrap();
+    let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
     let address_file = paths.data_dir.join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE);
     assert!(address_file.exists(), "the hub writes where its endpoint is as it starts");
 
@@ -40,7 +40,7 @@ async fn a_client_that_hasnt_listed_its_key_is_refused() {
         Err(e) => matches!(e, DialError::NotListed),
         Ok(dialed) => tokio::time::timeout(Duration::from_secs(5), dialed.connection.closed())
             .await
-            .is_ok_and(|closed| client_list::not_listed(&closed)),
+            .is_ok_and(|closed| not_listed(&closed)),
     };
 
     assert!(refused);

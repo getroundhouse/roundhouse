@@ -95,7 +95,7 @@ struct LookingUp {
 impl LookingUp {
     fn again(&self, endpoint: &WorkerEndpoint) -> bool {
         let Some(file) = &self.file else { return false };
-        let address = match dialing::address_file::read(file) {
+        let address = match client_endpoint::address_file::read(file) {
             Ok(address) => address,
             Err(e) => {
                 debug!(name: "hub.address_unread", error = %e, "Couldn't read where the hub is now");
@@ -141,8 +141,8 @@ fn start_detached(on_stdin: Option<&WorkerTicket>) -> anyhow::Result<()> {
 /// Closing a connection drops whatever the hub hasn't yet acknowledged, such as what agents said as they stopped, so
 /// shutting this waits, up to [`HUB_HAS_IT_WITHIN`], until the hub has acknowledged all of it.
 struct Holding {
-    send: dialing::SendStream,
-    _connection: dialing::Connection,
+    send: client_endpoint::SendStream,
+    _connection: client_endpoint::Connection,
     acknowledged: Acknowledged,
 }
 
@@ -156,7 +156,7 @@ enum Acknowledged {
 const HUB_HAS_IT_WITHIN: Duration = Duration::from_secs(5);
 
 impl Holding {
-    fn new(send: dialing::SendStream, connection: dialing::Connection) -> Self {
+    fn new(send: client_endpoint::SendStream, connection: client_endpoint::Connection) -> Self {
         Self { send, _connection: connection, acknowledged: Acknowledged::Finishing }
     }
 }

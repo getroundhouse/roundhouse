@@ -1,3 +1,5 @@
+use client_endpoint::{ClientEndpoint, ClientKey, DialError as ClientDialError, not_listed};
+
 use super::*;
 
 #[tokio::test]
@@ -84,8 +86,8 @@ async fn a_worker_dials_where_the_address_file_says_its_hub_is_and_no_other_hub(
     let other = HubEndpoint::bind(&dir.path().join("other.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
 
     let refused = worker.moved_to(&other.address().await);
-    let moved = worker.moved_to(&address_file::read(&address_file).unwrap()).unwrap();
-    let again = worker.moved_to(&address_file::read(&address_file).unwrap()).unwrap();
+    let moved = worker.moved_to(&client_endpoint::address_file::read(&address_file).unwrap()).unwrap();
+    let again = worker.moved_to(&client_endpoint::address_file::read(&address_file).unwrap()).unwrap();
     let (dialed, accepted) = tokio::join!(worker.dial(), async { next.accept().await.unwrap().await.unwrap() });
 
     assert!(matches!(refused, Err(DialError::OtherHub { .. })), "{refused:?}");
@@ -169,7 +171,7 @@ async fn a_listed_client_dials_the_hub_and_the_hub_sees_its_key() {
     let hub = hub_admitting_clients(dir.path()).await;
     let address = dir.path().join("address.json");
     let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
-    client.list_on(&dir.path().join("list"), "test").unwrap();
+    client_list::add(&dir.path().join("list"), &client.key(), "test").unwrap();
 
     let hub_side = tokio::spawn(async move {
         let connection = hub.accept().await.unwrap().await.unwrap();
@@ -199,7 +201,7 @@ async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
     let hub = hub_admitting_clients(dir.path()).await;
     // So the list is there, and the refusal isn't for a missing one.
     let other = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
-    other.list_on(&dir.path().join("list"), "other").unwrap();
+    client_list::add(&dir.path().join("list"), &other.key(), "other").unwrap();
     let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
 
     let (seen, mut hub_saw) = tokio::sync::mpsc::unbounded_channel();
@@ -211,10 +213,10 @@ async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
     });
     let dialed = client.dial(&dir.path().join("address.json")).await;
     let refused = match dialed {
-        Err(e) => matches!(e, DialError::NotListed),
+        Err(e) => matches!(e, ClientDialError::NotListed),
         Ok(dialed) => tokio::time::timeout(std::time::Duration::from_secs(5), dialed.connection.closed())
             .await
-            .is_ok_and(|closed| client_list::not_listed(&closed)),
+            .is_ok_and(|closed| not_listed(&closed)),
     };
     let saw = tokio::time::timeout(std::time::Duration::from_secs(5), hub_saw.recv()).await;
     client.close().await;
@@ -230,7 +232,7 @@ async fn a_client_finds_a_hub_that_moved_by_its_address_file() {
     let first = hub_admitting_clients(dir.path()).await;
     let moved_from = first.address().await.direct[0];
     let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
-    client.list_on(&dir.path().join("list"), "test").unwrap();
+    client_list::add(&dir.path().join("list"), &client.key(), "test").unwrap();
     // The next hub, with the same key, while the port it kept is held.
     let next = hub_admitting_clients(dir.path()).await;
     first.close().await;

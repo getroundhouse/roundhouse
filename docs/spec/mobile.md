@@ -18,14 +18,14 @@ One hub's workspaces and chats, on a phone or an iPad, for keeping work moving a
 
   ![Asking before pairing with another hub](screens/phone/pairing-another.png)
 
-- **The phone reaches the hub from anywhere it has the internet,** while the hub's computer is awake, as `hubs.md` says. *Not built:* reaching the hub away from its network. Until then, the phone needs the same network as the hub or a VPN to it, such as Tailscale. The hub's QR code holds every address the phone might reach it at, and the phone tries them all, each a moment after the last, and uses whichever answers first, so an address it can't reach doesn't hold it up. *Unconfirmed.*
+- **The phone reaches the hub from anywhere it has the internet,** while the hub's computer is awake, as `hubs.md` says. The hub's QR code holds the hub's key and its relay, or, for a hub that has reached no relay, the addresses it has on its own network, so that a phone on that network still reaches it. The phone dials the hub by its key through the relay, and iroh moves it to a direct path once one forms, so it needs no VPN, and no address of the hub's but that. *Unconfirmed.*
 
   **A hub the phone can't reach.** *Unconfirmed.*
 
   ![The app saying it can't reach the hub](screens/phone/unreachable.png)
 
-- **What the phone keeps is enough to connect again and open where it was left, and no more.** The token the hub gave it is in the Keychain, for this phone only, so no backup carries it to another, and the hub's name, addresses and key, and which workspace the app was left on, are in the app's own files. Forgetting the hub, or replacing it, forgets them. Removing the phone on the hub, with `roundhouse phone revoke`, closes its connections and stops the token working. *Unconfirmed.*
-- **A lost connection comes back without asking, unless only a person can bring it back,** by the rule every client follows, in `hubs.md`, and the app says it's trying. A hub that refuses the phone's token, answers with another key, or is ahead of this app across a protocol break isn't tried again until the app comes back to the front, and the hub screen says why. Coming back to the app after 20 seconds away connects again at once, since a phone that slept may hold a connection that's gone without a word. What's typed and what's shown stay as they were. *Unconfirmed.*
+- **What the phone keeps is enough to connect again and open where it was left, and no more.** The phone's own key is in the Keychain, for this phone only, so no backup carries it to another, and it's the same for every hub. The hub's name, key and relay, and which workspace the app was left on, are in the app's own files, and none is secret. Forgetting the hub, or replacing it, forgets them, but not the key. Removing the phone on the hub, with `roundhouse phone revoke`, closes its connections at once and has the hub refuse the phone's key until it pairs again. *Unconfirmed.*
+- **A lost connection comes back without asking, unless only a person can bring it back,** by the rule every client follows, in `hubs.md`, and the app says it's trying. A hub that doesn't list the phone's key, or is ahead of this app across a protocol break isn't tried again until the app comes back to the front, and the hub screen says why. Coming back to the app after 20 seconds away connects again at once, since a phone that slept may hold a connection that's gone without a word. What's typed and what's shown stay as they were. *Unconfirmed.*
 
   **Connecting, before the hub has answered.** *Unconfirmed.*
 
@@ -39,7 +39,7 @@ One hub's workspaces and chats, on a phone or an iPad, for keeping work moving a
 
   ![The workspaces, with the hub lost](screens/phone/hub-lost.png)
 
-- **The hub screen says how the connection stands and where the phone looks for the hub,** with a reminder that the phone needs the hub's network or a VPN to it, and a button to forget the hub and pair again. A hub the phone couldn't forget, such as when the Keychain refuses, stays, with why, since the app would follow it again the next time it starts. Forgetting leaves the token working on the hub until it's revoked there. *Unconfirmed.*
+- **The hub screen says how the connection stands and where the phone looks for the hub,** with a reminder that the hub's computer needs to be awake and online, and the phone too, and no VPN, and a button to forget the hub and pair again. A hub the phone couldn't forget, such as when the Keychain refuses, stays, with why, since the app would follow it again the next time it starts. Forgetting leaves the phone's key listed on the hub until it's revoked there. *Unconfirmed.*
 
   **The hub screen.** *Unconfirmed.*
 

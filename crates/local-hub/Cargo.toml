@@ -13,6 +13,7 @@ testing = []
 [dependencies]
 client-core.workspace = true
 client-dial.workspace = true
+client-endpoint.workspace = true
 dialing.workspace = true
 logging.workspace = true
 parking_lot.workspace = true

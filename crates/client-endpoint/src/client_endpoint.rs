@@ -7,8 +7,7 @@ use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl};
 use protocol::client::Outcome;
 use protocol::dialing::{CLIENT_ALPN, DevicePaired, HubAddress, PAIR_ALPN, PairRequest};
 
-use crate::worker_endpoint::no_relay_transport;
-use crate::{ClientKey, DialError, address_file, client_list};
+use crate::{ClientKey, DialError, address_file, no_relay_transport, not_listed};
 
 /// Far longer than a loopback handshake needs, and short enough that a client sent to a gone hub by a stale address
 /// file finds out at once.
@@ -69,10 +68,7 @@ impl ClientEndpoint {
         self.endpoint.id().to_string()
     }
 
-    pub fn list_on(&self, list: &Path, name: &str) -> Result<(), DialError> {
-        client_list::add(list, &self.key(), name)
-    }
-
+    /// Reads the address file each time, so a hub that came back on another port is found.
     pub async fn dial(&self, address_file: &Path) -> Result<Dialed, DialError> {
         let hub = address_file::read(address_file)?;
         let named = |e: &dyn std::fmt::Display| DialError::Ticket(e.to_string());
@@ -190,7 +186,7 @@ async fn open(connection: Connection) -> Result<Dialed, DialError> {
 fn dial_error(error: &(dyn std::error::Error + 'static)) -> DialError {
     let mut cause = Some(error);
     while let Some(error) = cause {
-        if error.downcast_ref::<ConnectionError>().is_some_and(client_list::not_listed) {
+        if error.downcast_ref::<ConnectionError>().is_some_and(not_listed) {
             return DialError::NotListed;
         }
         cause = error.source();

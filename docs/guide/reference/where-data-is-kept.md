@@ -50,7 +50,7 @@ The app keeps what's its own in its Application Support folder, which only it ca
 | `settings.json` | What's chosen in its Settings, such as Dictation and its language |
 | `dictation/` | Dictation's model, 1.2 GB, downloaded once dictation is on. iCloud's backups leave it out, since it can be downloaded again. **Delete the model**, in Settings, deletes it |
 
-The token a hub gave it is in the Keychain. Nothing you dictate on it is kept.
+The phone's own key, which every hub it pairs with knows it by, is in the Keychain. Nothing you dictate on it is kept.
 
 ## Worktrees
 

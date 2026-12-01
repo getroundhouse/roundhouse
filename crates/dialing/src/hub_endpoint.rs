@@ -148,7 +148,7 @@ async fn bind_another(
             Err(e) => last = Some(e),
         }
     }
-    Err(last.unwrap_or_else(|| DialError::Bind("no port to try".into())))
+    Err(last.unwrap_or_else(|| client_endpoint::DialError::Bind("no port to try".into()).into()))
 }
 
 async fn bind(
@@ -167,7 +167,7 @@ async fn bind(
         builder = builder.hooks(client_list::OnTheList::new(&clients.list));
     }
     let builder = builder.alpns(alpns);
-    let builder = match relays.urls().map_err(|e| DialError::Bind(e.to_string()))? {
+    let builder = match relays.urls().map_err(|e| client_endpoint::DialError::Bind(e.to_string()))? {
         Some(urls) => builder.relay_mode(urls.mode()).bind_addr(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))),
         None => builder
             .relay_mode(RelayMode::Disabled)
@@ -175,6 +175,6 @@ async fn bind(
             .clear_ip_transports()
             .bind_addr(SocketAddr::from((Ipv4Addr::LOCALHOST, port))),
     };
-    let builder = builder.map_err(|e| DialError::Bind(e.to_string()))?;
-    builder.bind().await.map_err(|e| DialError::Bind(e.to_string()))
+    let builder = builder.map_err(|e| client_endpoint::DialError::Bind(e.to_string()))?;
+    Ok(builder.bind().await.map_err(|e| client_endpoint::DialError::Bind(e.to_string()))?)
 }

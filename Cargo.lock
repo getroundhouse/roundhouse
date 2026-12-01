@@ -1771,11 +1771,25 @@ name = "client-dial"
 version = "0.1.0"
 dependencies = [
  "client-core",
+ "client-endpoint",
  "dialing",
  "protocol",
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "client-endpoint"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "iroh",
+ "protocol",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
  "tokio",
 ]
 
@@ -2505,6 +2519,7 @@ dependencies = [
  "anyhow",
  "clap",
  "client-core",
+ "client-endpoint",
  "dialing",
  "flume",
  "hub",
@@ -2769,6 +2784,7 @@ dependencies = [
  "block2 0.6.2",
  "client-core",
  "client-dial",
+ "client-endpoint",
  "client-ui",
  "conversation",
  "desktop",
@@ -2831,6 +2847,7 @@ name = "dialing"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
+ "client-endpoint",
  "iroh",
  "iroh-relay",
  "parking_lot",
@@ -5447,6 +5464,7 @@ dependencies = [
  "async-trait",
  "base64 0.23.1",
  "client-core",
+ "client-endpoint",
  "dialing",
  "fastrand",
  "fetching",
@@ -6685,6 +6703,7 @@ version = "0.1.0"
 dependencies = [
  "client-core",
  "client-dial",
+ "client-endpoint",
  "dialing",
  "libc",
  "logging",
@@ -7610,6 +7629,7 @@ dependencies = [
 name = "misbehaving-worker"
 version = "0.1.0"
 dependencies = [
+ "client-endpoint",
  "dialing",
  "process",
  "protocol",
@@ -7624,6 +7644,8 @@ dependencies = [
  "anyhow",
  "block2 0.6.2",
  "client-core",
+ "client-dial",
+ "client-endpoint",
  "client-ui",
  "dictation",
  "dictation-ui",

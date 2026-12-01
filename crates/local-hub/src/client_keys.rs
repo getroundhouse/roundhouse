@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use dialing::ClientKey;
+use client_endpoint::ClientKey;
 use parking_lot::{Condvar, Mutex};
 
 const WAITS_FOR_THE_APP: Duration = Duration::from_secs(10);
@@ -157,7 +157,8 @@ fn key_in_file(name: &str) -> io::Result<ClientKey> {
 
 /// Written whole and linked into place, so clients that start together agree on one, and none reads half of one.
 fn read_or_make(path: &Path) -> io::Result<ClientKey> {
-    let bad = |e: dialing::DialError| io::Error::new(io::ErrorKind::InvalidData, format!("{}: {e}", path.display()));
+    let bad =
+        |e: client_endpoint::DialError| io::Error::new(io::ErrorKind::InvalidData, format!("{}: {e}", path.display()));
     match std::fs::read_to_string(path) {
         Ok(text) => return ClientKey::from_text(&text).map_err(bad),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}

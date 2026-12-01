@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use dialing::{Connection, RecvStream, SendStream};
+use client_endpoint::{Connection, RecvStream, SendStream};
 use parking_lot::Mutex;
 use protocol::model::InstanceId;
 use tokio::sync::watch;

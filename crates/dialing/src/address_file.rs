@@ -13,14 +13,7 @@ use crate::DialError;
 
 /// Writes `address` to `path`, whole, readable only by this user, as every local worker runs as the hub's own user.
 pub fn write(path: &Path, address: &HubAddress) -> Result<(), DialError> {
-    let failed = |why: String| DialError::AddressFile { path: path.to_path_buf(), why };
+    let failed = |why: String| client_endpoint::DialError::AddressFile { path: path.to_path_buf(), why };
     let json = serde_json::to_vec(address).map_err(|e| failed(e.to_string()))?;
-    crate::private_file::write(path, &json).map_err(|e| failed(e.to_string()))
-}
-
-/// What the hub last wrote to `path`.
-pub fn read(path: &Path) -> Result<HubAddress, DialError> {
-    let failed = |why: String| DialError::AddressFile { path: path.to_path_buf(), why };
-    let json = std::fs::read(path).map_err(|e| failed(e.to_string()))?;
-    serde_json::from_slice(&json).map_err(|e| failed(e.to_string()))
+    Ok(crate::private_file::write(path, &json).map_err(|e| failed(e.to_string()))?)
 }
