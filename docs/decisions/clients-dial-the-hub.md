@@ -5,7 +5,7 @@
 
 A client reaches a hub only over iroh, on the hub's machine or anywhere else, as a worker does. iroh's handshake makes both ends prove their key, so the hub knows which client dialed it before any stream opens. The hub admits a client whose key is on its list of clients, `authorized-clients`, and refuses any other in the handshake, on either of its endpoints. A key reaches the list in one of two ways:
 - **A client on the hub's machine** writes its public key to the file in the hub's data directory. Only the hub's user can write there, so being listed proves that the client is the hub's user.
-- **A phone or another computer** sends its public key when it pairs, with the single-use code in the link from `roundhouse phone pair`, on an ALPN of its own, and the hub lists it. Revoking a device takes its line off the list and closes its connections at once.
+- **A phone or another computer** sends its public key when it pairs, with the single-use code in the link from `roundhouse device pair`, on an ALPN of its own, and the hub lists it. Revoking a device takes its line off the list and closes its connections at once.
 
 The hub keeps only public keys, so a copy of its data directory opens nothing. A client's secret key stays in the Keychain on a phone, and in a file only its user can read on a computer.
 

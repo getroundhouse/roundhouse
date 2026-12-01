@@ -13,7 +13,7 @@ Add a project to the other machine's hub from here, with `Add project`: pick one
 
 The link expires after ten minutes and works once. Once this machine connects, the other machine's dialog confirms the paired device by this computer's name. A paired device can do what you can in the app on the hub's machine: work in its workspaces, change the hub's settings and accounts, and open a terminal there. A device paired by key can also stop, restart and update the hub, and pair and revoke other devices, as you can there. So share a link only with a device you trust with that machine. The app saves the connection and returns to the selected hub when reopened. The hub knows this app by its key, which stays in the operating system's credential store, the one the app dials its own machine's hub with.
 
-Choose **Create new link** if the link expired before a device connected. Each link keeps its own expiry; creating another does not invalidate earlier links. You can also generate a link and QR code from a terminal on the hub's machine with `roundhouse phone pair`.
+Choose **Create new link** if the link expired before a device connected. Each link keeps its own expiry; creating another does not invalidate earlier links. You can also generate a link and QR code from a terminal on the hub's machine with `roundhouse device pair`.
 
 ## When it cannot connect
 
@@ -30,4 +30,4 @@ Pairing again with the same hub reconnects the existing view, including drafts w
 
 ## Revoke a device
 
-On the hub's machine, run `roundhouse phone list`, then `roundhouse phone revoke NAME-OR-ID`. The list holds the devices you paired, and not the app and command line on the hub's own machine, which the hub admits without pairing. Revoking closes that device's connections at once and prevents it from reconnecting, until it pairs again. It does not stop the hub's agents.
+On the hub's machine, run `roundhouse device list`, then `roundhouse device revoke NAME-OR-ID`. The list holds the devices you paired, and not the app and command line on the hub's own machine, which the hub admits without pairing. Revoking closes that device's connections at once and prevents it from reconnecting, until it pairs again. It does not stop the hub's agents.

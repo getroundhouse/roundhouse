@@ -37,7 +37,7 @@ pub(crate) fn install(user: &str) -> anyhow::Result<()> {
     println!("pid {}  version {}", status.pid, status.hub_version);
     println!("its log is {}", paths.log.display());
     let cli = paths.service_current().join(paths::cli_file());
-    println!("pair a device with it: sudo -u {user} -H '{}' phone pair", cli.display());
+    println!("pair a device with it: sudo -u {user} -H '{}' device pair", cli.display());
     Ok(())
 }
 
