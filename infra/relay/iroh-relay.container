@@ -1,0 +1,33 @@
+# The relay, as a Quadlet unit, which systemd runs at boot from /etc/containers/systemd. It's upstream's image, pinned
+# by tag and digest, which Renovate updates, on the host's network, so the relay binds its ports itself and sees each
+# client's own address, which QUIC address discovery reports back.
+[Unit]
+Description=iroh relay for Roundhouse
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=docker.io/n0computer/iroh-relay:v1.5.0@sha256:50a2f5697d8f69537037503c81b989be17eeb694dbb2d3fdfd5418c9a71c8ec6
+Exec=--config-path /etc/iroh-relay/iroh-relay.toml
+Network=host
+Volume=/etc/iroh-relay:/etc/iroh-relay:ro,Z
+# The certificate and the Let's Encrypt account, kept across restarts and the OS's updates.
+Volume=/var/lib/iroh-relay:/var/lib/iroh-relay:Z
+Environment=RUST_LOG=info NO_COLOR=1
+# The relay stops on SIGINT alone, so without this a stop waits out podman's 10 s and kills it.
+StopSignal=SIGINT
+DropCapability=ALL
+AddCapability=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ReadOnly=true
+# Each client holds a connection open, so it needs many more files than the default.
+Ulimit=nofile=1048576:1048576
+
+[Service]
+Restart=always
+RestartSec=2
+# The first start pulls the image.
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

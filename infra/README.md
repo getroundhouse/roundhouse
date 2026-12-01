@@ -2,15 +2,21 @@
 
 Terraform for Roundhouse's AWS account, in `us-east-2`. It holds [RunsOn](https://runs-on.com)'s stack, which launches an EC2 instance for each CI job that names one of its runners, the bucket this root's state is kept in, and the key its secrets are encrypted with. Nothing applies it but a person, by hand.
 
+`relay.tf` and `relay/` are the relay Roundhouse runs, on machines outside this account, which `relay/README.md` describes.
+
 | File | What it holds |
 |---|---|
 | `main.tf` | The backend, and the providers' versions |
-| `aws.tf` | The AWS provider, which refuses any other account |
+| `aws.tf` | The AWS provider, which refuses any other account, and the same in us-east-1 for what has to be there |
 | `runs-on.tf` | RunsOn's stack, and the VPC its runners start in |
 | `state.tf` | The bucket this root's state is kept in |
 | `quotas.tf` | Service Quotas' notice when a quota nears its limit, and the Region notifications are stored in |
 | `secrets.tf` | The KMS key that encrypts `secrets.enc.yaml`, and the values Terraform reads from it |
-| `secrets.enc.yaml` | RunsOn's license key, and the address alerts go to, encrypted with SOPS |
+| `vultr.tf` | The provider for the relay's machines, with the API key from `secrets.enc.yaml` |
+| `dns.tf` | The domain's DNS zone, which its registration names as its nameservers, and the site's records |
+| `relay.tf` | The relay's machines, their reserved addresses, their firewall and their DNS records, their health checks and alarms, as `relay/README.md` says |
+| `alerts.tf` | The topic alarms email the address alerts go to through |
+| `secrets.enc.yaml` | RunsOn's license key, the API key for the relay's machines, and the address alerts go to, which is also the relay's Let's Encrypt contact, encrypted with SOPS |
 | `.sops.yaml` | The key SOPS encrypts a new file with |
 | `../.github/runs-on.yml` | The runners a job's label can name |
 
