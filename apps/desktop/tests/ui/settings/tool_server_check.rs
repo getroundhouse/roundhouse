@@ -1,7 +1,3 @@
-//! A server asked for its tools as it's added or edited in Settings: what the panel says and does while it's asked and
-//! once it hasn't listed them, and where its key is. Against a real hub and a stand-in for the
-//! server, and against a fake hub in `tool_server_saves`. Every server and key is plainly made up.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
@@ -23,7 +19,6 @@ use crate::support::{Serving, Stack, Ui, files_holding};
 
 const REFUSED_KEY: &str = "Runbooks refused this key.";
 
-/// What its main button says, and whether there's one beside it that goes on anyway.
 pub(super) fn buttons(ui: &mut Ui<'_>) -> (String, Option<String>) {
     let goes = label_of(ui, "mcp-panel-go");
     (goes, ui.has("mcp-anyway").then(|| label_of(ui, "mcp-anyway")))
@@ -33,19 +28,16 @@ fn added(ui: &mut Ui<'_>, name: &str) {
     ui.wait("it to be added or saved", |ui| named(ui, name).is_some() && !ui.has("mcp-panel"));
 }
 
-/// A server that refuses any key, until its script says otherwise.
 fn refusing() -> Serving {
     Serving::with(ToolServerScript { asks: ToolServerAsks::Answers(401), ..ToolServerScript::default() })
 }
 
-/// Opens the panel for adding `serving` as Runbooks, with a key.
 fn fill_in_with_a_key(ui: &mut Ui<'_>, serving: &Serving) {
     fill_in(ui, "Runbooks", &serving.url());
     choose(ui, KEY_WAY);
     ui.input(KEY);
 }
 
-/// A server anyone can use, which holds its answers back until `gate` opens.
 fn held_by(gate: &ToolServerGate) -> Serving {
     Serving::with(ToolServerScript {
         asks: ToolServerAsks::Nothing,
@@ -54,8 +46,6 @@ fn held_by(gate: &ToolServerGate) -> Serving {
     })
 }
 
-/// Cancelled, then as Settings closes, and the last time typed in while it's asked, which changes nothing of what's
-/// then added anyway.
 #[gpui_kit::test]
 fn a_server_is_asked_for_its_tools_before_its_added_with_its_panel_off_and_nothing_is_added_once_thats_let_go_of(
     cx: &mut TestAppContext,
@@ -110,8 +100,6 @@ fn a_server_is_asked_for_its_tools_before_its_added_with_its_panel_off_and_nothi
     assert_eq!(the_hubs(&stack), ["Docs"], "as it was typed before it was asked");
 }
 
-/// Tried again with Enter, then changed, then added anyway. What's typed of the key stays throughout, is sent as it's
-/// added, and is nowhere but with the hub after.
 #[gpui_kit::test]
 fn a_server_that_refuses_its_key_says_so_and_its_tried_again_changed_or_added_anyway(cx: &mut TestAppContext) {
     let (stack, serving) = (Stack::new(), refusing());
@@ -180,8 +168,6 @@ fn a_server_that_takes_its_key_the_next_time_is_added_and_a_key_goes_as_its_pane
     assert!(asked.iter().all(|asked| asked.headers["authorization"] == key.as_str()), "each with the key");
 }
 
-/// A key that's kept, then a server that has none. Its name alone is saved without asking it anything, and a header the
-/// server refuses is saved anyway.
 #[gpui_kit::test]
 fn an_edit_is_checked_where_it_changes_what_the_server_is_sent_and_is_saved_anyway(cx: &mut TestAppContext) {
     let (stack, serving) = (Stack::new(), refusing());
@@ -218,7 +204,6 @@ fn an_edit_is_checked_where_it_changes_what_the_server_is_sent_and_is_saved_anyw
     ui.wait("neither", |ui| named(ui, "Northwind").unwrap().auth == ToolServerAuth::Neither && !ui.has("mcp-panel"));
 }
 
-/// The server has gone meanwhile from where it was, and from the hub.
 #[gpui_kit::test]
 fn a_server_that_cant_be_reached_says_so_and_one_the_hub_wont_have_is_refused_as_it_would_be(cx: &mut TestAppContext) {
     let stack = Stack::new();

@@ -1,5 +1,3 @@
-//! Opening Home, which shows in place of the workspace, and choosing what its list shows.
-
 use gpui_kit::{Context, Window};
 use protocol::model::RepoId;
 
@@ -7,13 +5,11 @@ use super::{AppView, Linking};
 use crate::home::{ArchiveFilter, Home};
 use client_core::workspace_order::Sort;
 
-/// What shows beside the sidebar, while Settings doesn't fill the window.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum Main {
-    /// The selected workspace.
     #[default]
     Workspace,
-    /// Home, with the selected workspace still selected under it.
+    /// With the selected workspace still selected under it.
     Home,
 }
 
@@ -22,9 +18,8 @@ impl AppView {
         self.main == Main::Home
     }
 
-    /// Whether Home is drawn this frame: it's showing, Settings doesn't fill the window, and there's a hub, or the
-    /// workspace stays drawn while the app connects to one again, or while this machine's hub is stopped. Otherwise what there is to say about the hub shows
-    /// in its place.
+    /// Not while there's no hub, unless the workspace stays drawn while the app connects to one again, or while this
+    /// machine's hub is stopped. Otherwise what there is to say about the hub shows in its place.
     pub(super) fn home_drawn(&self) -> bool {
         let hub = match self.linking() {
             Linking::Ready => true,
@@ -34,8 +29,7 @@ impl AppView {
         self.home_showing() && !self.settings_open() && hub
     }
 
-    /// Shows Home, with its search focused, since the composer under it is hidden. It shows what it did when it was
-    /// last open.
+    /// With its search focused, since the composer under it is hidden. It shows what it did when it was last open.
     pub(crate) fn open_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.main = Main::Home;
         self.home.search.update(cx, |search, cx| search.focus(window, cx));
@@ -44,12 +38,11 @@ impl AppView {
         cx.notify();
     }
 
-    /// Puts Home away, for the selected workspace to show, which also gives it the keys and reads it.
+    /// Showing the selected workspace also gives it the keys and reads it.
     pub(super) fn close_home(&mut self) {
         self.main = Main::Workspace;
     }
 
-    /// The repository Home's list is narrowed to, while it's still there.
     pub(crate) fn home_repo(&self) -> Option<&RepoId> {
         self.home.repo.as_ref().filter(|id| self.repo(id).is_some())
     }

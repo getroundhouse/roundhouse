@@ -1,5 +1,3 @@
-//! The model picker, plan mode, and approving a plan.
-
 #![cfg(test)]
 
 use gpui_kit::test::ElementSnapshot;
@@ -12,10 +10,8 @@ use protocol::model::{ModelName, Seq, SessionStatus};
 
 use crate::support::{CLAUDE_STARTS_WITH, Stack, Ui};
 
-/// The composer's `+`.
 const ADD: &str = "add";
 
-/// Whether the composer shows plan mode, as assistive apps hear it.
 fn planning(ui: &mut Ui<'_>) -> bool {
     !ui.labelled("Plan mode").is_empty()
 }
@@ -37,7 +33,6 @@ fn shift_tab_turns_plan_mode_on_and_off_and_the_model_picker_changes_a_running_c
     ui.wait("the first tool", |ui| ui.session_status() == Some(SessionStatus::Idle) && path.join("one.txt").exists());
     assert!(!planning(&mut ui));
 
-    // Plan mode, on the agent that's already running, asks before a call that writes.
     ui.press("shift-tab");
     ui.wait("plan mode", |ui| ui.chat_mode() == Some(plan_mode()));
     assert!(planning(&mut ui), "the composer shows it's planning");
@@ -48,14 +43,12 @@ fn shift_tab_turns_plan_mode_on_and_off_and_the_model_picker_changes_a_running_c
     ui.allow_tool_use();
     ui.wait("the second tool", |ui| ui.session_status() == Some(SessionStatus::Idle) && path.join("two.txt").exists());
 
-    // Out of plan mode, and another model, on the same agent.
     ui.press("shift-tab");
     ui.wait("full access", |ui| ui.chat_mode() == Some(full_access()));
     assert!(!planning(&mut ui));
     ui.pick_item("model-picker", "Sonnet");
     ui.wait("the model", |_| client.session_get(&chat).unwrap().model == ModelName::named("sonnet"));
-    // An agent started again would be in the chat's events, which come apart from its record. Once the picker's call has
-    // ended, whatever it started is in the log ahead of the next turn, so that turn drawn to its end shows it.
+    // Once the picker's call has ended, any agent it started again is in the log ahead of the next turn.
     ui.wait_for_every_call();
     ui.input("say:on sonnet");
     ui.press("enter");
@@ -73,15 +66,12 @@ fn shift_tab_turns_plan_mode_on_and_off_and_the_model_picker_changes_a_running_c
     assert_eq!(ui.cx.read_entity(&pane, |p, _| p.session().map(|s| s.model.clone())), Some(ModelName::named("sonnet")));
 }
 
-/// The item labelled Plan mode in the `+` menu, which is open.
 fn plan_item(ui: &mut Ui<'_>) -> ElementSnapshot {
     let menu = ElementId::Name("popup-menu".into());
     let found = ui.labelled("Plan mode").into_iter().find(|found| found.path().contains(&menu));
     found.expect("the menu has plan mode")
 }
 
-/// The second of two presses of Shift-Tab undoes the first, even before the agent has answered it. The `+` menu's Plan
-/// mode does as Shift-Tab does, is checked while it's on, and leaves focus where the prompt is typed.
 #[gpui_kit::test]
 fn shift_tab_twice_at_once_leaves_plan_mode_off_and_the_add_menu_turns_it_on_and_off(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -112,8 +102,7 @@ fn shift_tab_twice_at_once_leaves_plan_mode_off_and_the_add_menu_turns_it_on_and
     ui.wait("full access after Shift-Tab twice", |ui| ui.chat_mode() == Some(full_access()));
     assert!(!planning(&mut ui), "Shift-Tab twice leaves plan mode off");
 
-    // With nothing focused, so the menu, rather than whatever had focus before it opened, is what puts it in the
-    // text field.
+    // With nothing focused, so it's the menu that puts focus in the text field.
     ui.cx.update_window(ui.handle, |_, window, cx| window.blur(cx)).unwrap();
     ui.click(SharedString::from(ADD));
     assert_ne!(plan_item(&mut ui).checked(), Some(true), "the menu's plan mode is off");

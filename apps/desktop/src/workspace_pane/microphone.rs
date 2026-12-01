@@ -1,5 +1,3 @@
-//! The optional microphone in the composer bar, sharing its presentation with the new-workspace prompt.
-
 use super::{WorkspacePane, composer::Slot};
 use gpui_kit::Context;
 

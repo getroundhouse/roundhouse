@@ -4,7 +4,6 @@ use super::{Answer, Warning};
 
 const APPROVE_AT: &str = "https://github.com/settings/connections/applications/an-app";
 
-/// `railworks/roundhouse` unseen as `ada`, whose login is held as `login`.
 fn unseen(login: GithubLoginKind) -> RepositoryUnseen {
     RepositoryUnseen {
         repository: GithubRepositoryName::named("railworks/roundhouse"),
@@ -16,10 +15,6 @@ fn unseen(login: GithubLoginKind) -> RepositoryUnseen {
     }
 }
 
-/// What's wrong names the repository and the account, then says what can't be shown, in GitHub's words ended as a
-/// sentence, and what the account's kind of login can do: a sign-in's is approving Roundhouse, on its app's page, a
-/// token's is being given the repository, and `gh`'s is logging in as someone else. Each can be given access, and
-/// every warning opens Git.
 #[test]
 fn what_to_do_goes_by_how_the_default_s_login_is_held() {
     let signed_in = Warning::unseen(&unseen(GithubLoginKind::SignIn));
@@ -51,8 +46,6 @@ fn what_to_do_goes_by_how_the_default_s_login_is_held() {
     }
 }
 
-/// An app of your own's bot reaches only what it's given where it's installed: on the repository's owner, the app
-/// is given the repository there, and on another owner, it can't be, so only another account will do.
 #[test]
 fn an_app_of_your_own_is_given_the_repository_where_it_s_installed() {
     let installed_on = |on: &str| RepositoryUnseen {

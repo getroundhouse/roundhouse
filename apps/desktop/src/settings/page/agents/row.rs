@@ -1,8 +1,3 @@
-//! An account's row, in the design of every account page's: a mark for an agent's account, what it's called, with
-//! Default by the default of its kind, how its login was made, what else there is to say, and a menu, which only an
-//! account whose login the person added has, and its card, for what its line has no room for. The panel for renewing
-//! its login, or connecting it again, opens under it.
-
 use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::h_flex;
@@ -17,15 +12,13 @@ use super::super::account_row::{self, Columns, Detail, Picture, Row, Tone};
 use super::words::{self, Says, Standing};
 use super::{Drawing, account_menu, card, panel, reserving};
 
-/// How wide a row's middle columns are: how its login was made, such as `Max · Claude account`, and what else there is
-/// to say, which is as long as `Ends in 30 days, on Dec 1, 2026` after its warning sign.
+/// Room for `Max · Claude account`, and for `Ends in 30 days, on Dec 1, 2026` after its warning sign.
 const COLUMNS: Columns = Columns { how: px(160.), detail: px(240.) };
-/// How wide a limit's bar is, beside its window and how much of it is left.
+/// Beside its window and how much of it is left.
 const BAR_WIDTH: Pixels = px(32.);
-/// How tall a limit's bar is: as small as the bars beside Send.
+/// As small as the bars beside Send.
 const BAR: Pixels = px(4.);
 
-/// `account`'s row.
 pub(super) fn row(drawing: &Drawing<'_>, account: &Account, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let standing = account.login_agent.map(|_| words::standing(account.held_login.as_ref(), drawing.now_ms, cx));
@@ -60,9 +53,7 @@ pub(super) fn row(drawing: &Drawing<'_>, account: &Account, cx: &App) -> AnyElem
     account_row::row(shown, COLUMNS, cx)
 }
 
-/// How much is left of each of `limits`: its window, a bar that empties as it's used, as the chat's card of them has,
-/// and how much is left, said in words too, as one label, for assistive apps, which can't see the bars. Tests find it
-/// by the row's `id` and `-says`, as they find what else a row says in words.
+/// Said in words too, as one label, for assistive apps, which can't see the bars.
 fn limits_left(id: &SharedString, limits: &[(SharedString, u8, Option<Reserve>)], cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let muted = colors.text_muted;
@@ -89,10 +80,8 @@ fn limits_left(id: &SharedString, limits: &[(SharedString, u8, Option<Reserve>)]
         .into_any_element()
 }
 
-/// When what the rows of `accounts` and their cards say of a time next changes, after `now_ms`: as a login starts to
-/// warn of its end, as it ends, as a limit shown starts again, so it's no longer shown, and as the next day starts, at
-/// `next_day_at_ms`, for a row that says how many days its login has left, or a card that says which day the account
-/// was last used, or the day a limit starts again.
+/// As a login starts to warn of its end or ends, as a limit shown starts again, and at `next_day_at_ms` for what
+/// says a day.
 pub(super) fn changes_at_ms<'a>(
     records: &Snapshot,
     accounts: impl Iterator<Item = &'a Account>,

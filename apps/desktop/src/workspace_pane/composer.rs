@@ -1,7 +1,3 @@
-//! Where a prompt is written: what's attached, what's typed, and the bar under them, with the `+` menu and the model
-//! picker at one end, and at the other what the agent says of itself and the microphone, then Send or Stop. Shift-Tab
-//! turns plan mode on and off, as the `+` menu does, and the composer shows it.
-
 use client_ui::{Picked, model_picker};
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::component::{IconName, h_flex, v_flex};
@@ -22,7 +18,6 @@ use super::{PaneEvent, WorkspacePane};
 use crate::composing::{self, Plan};
 use crate::{StopAgent, attached, prompt_cache};
 
-/// Whether there's a hub to send what's typed to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Hub {
     Here,
@@ -30,8 +25,7 @@ pub(super) enum Hub {
     Away,
 }
 
-/// The box a prompt is typed in, and what Enter does there: while the agent works, Enter steers it, and Cmd-Enter
-/// queues what's typed for after it finishes. What's typed is kept as it changes.
+/// While the agent works, Enter steers it, and Cmd-Enter queues what's typed for after it finishes.
 pub(super) fn new_input(window: &mut Window, cx: &mut Context<WorkspacePane>) -> (Entity<TextareaState>, Subscription) {
     let input = cx.new(|cx| {
         TextareaState::new(window, cx)
@@ -55,16 +49,14 @@ pub(super) fn new_input(window: &mut Window, cx: &mut Context<WorkspacePane>) ->
 }
 
 impl WorkspacePane {
-    /// For when the app starts connecting to a hub again, with this still on screen, so what's typed meanwhile isn't
-    /// lost. Until a new connection has caught up, nothing typed is sent, and it stays in the composer: the hub may be
-    /// one that's being stopped, which would take a prompt and then cut its agent off.
+    /// Until a new connection has caught up, nothing typed is sent: the hub may be one that's being stopped, which
+    /// would take a prompt and then cut its agent off.
     pub fn hub_went_away(&mut self, cx: &mut Context<Self>) {
         self.hub = Hub::Away;
         cx.notify();
     }
 
-    /// Sends what's typed, as Enter and Send do, unless the hub is away, when it stays typed for when it's back. While
-    /// something's being dictated, that's once the last of it has gone in.
+    /// While something's being dictated, that's once the last of it has gone in.
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.once_dictated(Then::Send, cx) {
             return;
@@ -93,8 +85,7 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Empties the composer once what was in it has gone, sent or queued: at once, so it can't come back as a draft,
-    /// and ending what's being dictated, which leaves nothing for Esc to put back.
+    /// At once, so it can't come back as a draft.
     pub(super) fn emptied_by_sending(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.end_dictation(cx);
         self.sent_from_composer(self.composer.read(cx).text().to_string(), false, cx);
@@ -102,14 +93,12 @@ impl WorkspacePane {
         self.keep_typed(true, cx);
     }
 
-    /// Changes the showing chat's model or effort. The hub only agrees once a running agent has, so the picker changes
-    /// when this comes back, and a refusal leaves it as it was.
+    /// The hub only agrees once a running agent has, so the picker changes when this comes back.
     pub fn configure(&mut self, change: Settings, cx: &mut Context<Self>) {
         let Some(id) = self.active.clone() else { return };
         self.configure_chat(id, change, cx, |_, _, _| {});
     }
 
-    /// Changes what `id` runs with, then calls `answered` with whether the hub accepted the change.
     fn configure_chat(
         &mut self,
         id: SessionId,
@@ -131,13 +120,12 @@ impl WorkspacePane {
         .detach();
     }
 
-    /// Whether the chat showing is planning. Its agent has full access otherwise.
     fn planning(&self) -> bool {
         self.session().is_some_and(|s| s.mode.plan)
     }
 
-    /// Plan mode as the `+` menu shows it. Only a chat has a mode, so there's none to change while the workspace's
-    /// first is being made, or before the chat showing has loaded, and none in a chat whose agent can't plan.
+    /// Only a chat has a mode, so there's none to change while the workspace's first is being made, or before the chat
+    /// showing has loaded.
     fn plan(&self) -> Plan {
         match self.session() {
             Some(s) if self.mode_planning(&s.id, true).is_some() => Plan::of(self.planning()),
@@ -145,17 +133,15 @@ impl WorkspacePane {
         }
     }
 
-    /// The mode `session`'s agent plans in if `planning`, and otherwise the one it starts a chat in, as the hub
-    /// describes it. `None` if it has no such mode, for a kind this build can't name, and when the hub refused to
-    /// describe its agents or its reply couldn't be read.
+    /// `None` if it has no such mode, for a kind this build can't name, and when the hub refused to describe its
+    /// agents.
     fn mode_planning(&self, session: &SessionId, planning: bool) -> Option<ApprovalMode> {
         let agent = self.sessions().iter().find(|s| s.id == *session)?.agent;
         let held = self.records.snapshot();
         held.agents().of(agent)?.mode_for(planning)
     }
 
-    /// Plan mode on or off for the chat showing, as Shift-Tab does. It changes once the agent has agreed. A press while
-    /// the hub hasn't answered the one before goes from what that asked, so it undoes it.
+    /// It changes once the agent has agreed. A press while the hub hasn't answered the one before undoes that one.
     fn toggle_plan_mode(&mut self, cx: &mut Context<Self>) {
         let Some(session) = self.session().map(|s| s.id.clone()) else { return };
         let asked = self.chats.get(&session).and_then(|chat| chat.plan_asked);
@@ -163,15 +149,13 @@ impl WorkspacePane {
         self.want_plan_mode(session, planning, cx);
     }
 
-    /// Asks for plan mode on or off in `session`, after any change already on its way there, which this then replaces.
     pub(super) fn want_plan_mode(&mut self, session: SessionId, planning: bool, cx: &mut Context<Self>) {
         if self.held(&session).plan_asked.replace(planning).is_none() {
             self.ask_plan_mode(session, planning, cx);
         }
     }
 
-    /// Asks for plan mode on or off in `session`, and once the hub has answered, for what the presses meanwhile asked,
-    /// if that's different. One at a time, so the hub takes them in the order they were pressed.
+    /// One at a time, so the hub takes them in the order they were pressed.
     fn ask_plan_mode(&mut self, session: SessionId, planning: bool, cx: &mut Context<Self>) {
         let Some(mode) = self.mode_planning(&session, planning) else {
             if let Some(chat) = self.chats.get_mut(&session) {
@@ -196,7 +180,6 @@ impl WorkspacePane {
         });
     }
 
-    /// The model and its effort of the chat showing, and what its agent is offered.
     fn picker(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let (now_ms, agent) = (look::now_ms(cx), self.picker_agent());
         let model_and_effort = self
@@ -219,11 +202,8 @@ impl WorkspacePane {
             })
     }
 
-    /// What's attached, what's typed, and below them the bar, over plan mode's texture while the agent is planning.
-    /// Files dropped anywhere on it are attached, and so is a paste that holds images or files. It's centred under the
-    /// transcript's column and a little wider, so the transcript's text sits inside its edges. While the agent waits on
-    /// a question, or to be allowed to use a tool, that's asked here instead, and what's typed and attached waits for
-    /// it to go.
+    /// It's centred under the transcript's column and a little wider, so the transcript's text sits inside its edges.
+    /// While the agent waits on a question or a tool's use, that's asked here instead.
     pub(super) fn composer_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let tray = self.composer_tray(cx);
         let around = |inside: AnyElement| transcript::around_column(v_flex().w_full().children(tray).child(inside));
@@ -254,10 +234,7 @@ impl WorkspacePane {
         around(composer.into_any_element()).flex_none().pb(look::Space::Large).pt(transcript::ABOVE_THE_COMPOSER)
     }
 
-    /// The row along the composer's bottom, which has two ends. The left one sets up the prompt: the `+` menu, then
-    /// the model picker, which takes whatever room is left. The right one has what's beside the main action, each in
-    /// a [`Slot`], and last the one main action, twice as far from them as they are from each other, so it stands
-    /// apart.
+    /// The main action is twice as far from the rest as they are from each other, so it stands apart.
     fn bar(&self, cx: &mut Context<Self>) -> AnyElement {
         let bar = h_flex()
             .w_full()
@@ -279,10 +256,7 @@ impl WorkspacePane {
         bar.child(add).child(picker).child(agents).into_any_element()
     }
 
-    /// What sits beside the main action, in the order it's drawn: what the agent says of itself, then conversation
-    /// mode's button, unless dictation or speech is off, then the microphone, nearest Send, unless dictation is off or
-    /// this Mac can't run its model. Something new for the bar's right end goes here, and being a [`Slot`] is what
-    /// lines it up and spaces it.
+    /// Something new for the bar's right end goes here, and being a [`Slot`] is what lines it up and spaces it.
     fn beside_the_main_action(&self, cx: &mut Context<Self>) -> Vec<Slot> {
         let usage = self.usage(cx);
         let agents = self.plug(cx).into_iter().chain(self.usage_bars(usage.as_ref(), cx));
@@ -292,8 +266,7 @@ impl WorkspacePane {
         agents.chain(conversation).chain(microphone).collect()
     }
 
-    /// Send, or Stop while the agent is in a turn. Work left in the background isn't one, since stopping a turn
-    /// doesn't reach it.
+    /// Work left in the background isn't a turn, since stopping a turn doesn't reach it.
     fn main_action(&self, cx: &mut Context<Self>) -> AnyElement {
         let working = self.session().is_some_and(|s| s.status.in_turn());
         if working {
@@ -312,19 +285,16 @@ impl WorkspacePane {
     }
 }
 
-/// Stop as the main action, the same square as Send, with a filled square rather than an icon, which would only be
-/// outlined. Conversation mode's bar has it too.
+/// A filled square rather than an icon, which would only be outlined.
 pub(super) fn stop_button(id: &'static str, cx: &App) -> look::Button {
     look::stop_button(id, Slot::SIZE, cx)
 }
 
-/// A place beside the main action: a square as big as it, with what it holds in its middle, or filling it if it's
-/// made to. So things of different sizes line up with the main action, sit the same distance apart, and are as easy
-/// to point at as each other. The bar takes only these, so nothing is put there any other way.
+/// So things of different sizes line up with the main action, sit the same distance apart, and are as easy to point
+/// at as each other.
 pub(super) struct Slot(Div);
 
 impl Slot {
-    /// How wide and tall a slot is, which is the main action's size: a small button's.
     pub(super) const SIZE: look::ControlSize = look::ControlSize::Small;
 
     pub(super) fn holding(holds: impl IntoElement) -> Self {
@@ -340,12 +310,11 @@ impl IntoElement for Slot {
     }
 }
 
-/// Something with whatever it's given in its middle.
 pub(super) fn middle() -> Div {
     div().flex().items_center().justify_center()
 }
 
-/// What a typed `/compact` says after it, which is what to keep, and empty for a bare one. `None` for anything else.
+/// What to keep, and empty for a bare one. `None` for anything else.
 fn after_compact(text: &str) -> Option<&str> {
     let rest = text.trim().strip_prefix("/compact")?;
     (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim())

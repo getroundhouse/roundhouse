@@ -1,7 +1,3 @@
-//! Every way a line is drawn, in one picture, as `look::line` and `look::Lined` draw them: under a bar, under each of a
-//! list's rows, as Settings' are, between a card's parts, on a card washed in a colour, and across the chat with what
-//! happened there in its middle.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -16,9 +12,8 @@ use look::{BarKind, BarSize, CardKind, CardWidth, Lined as _, Type, Typeset as _
 use super::capture::Picture;
 use super::headless;
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "lines";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
 const MARGIN: f32 = 32.;
 const BETWEEN: f32 = 24.;
@@ -29,7 +24,6 @@ fn muted(words: &'static str, cx: &App) -> AnyElement {
     div().text_color(look::colors(cx).text_muted).child(words).into_any_element()
 }
 
-/// A bar, and a list of rows under it, each with a line under it, as Settings' are.
 fn bar_and_rows(cx: &App) -> AnyElement {
     let row =
         |words: &'static str| h_flex().h(px(48.)).px(look::Space::Large).line_under(cx).child(words).into_any_element();
@@ -42,7 +36,6 @@ fn bar_and_rows(cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// A card with a line between its parts, a washed card with one over its last part, and a line across the chat.
 fn cards_and_chat(cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let card = look::card(CardKind::Over, CardWidth::Fills)

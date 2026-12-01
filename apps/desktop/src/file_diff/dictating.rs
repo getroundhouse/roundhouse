@@ -1,5 +1,4 @@
-//! A comment uses the shared field; final words take the same draft path as typing. Hidden or repurposed comments
-//! cannot keep the microphone, even though their input is retained by the diff.
+//! Hidden or repurposed comments can't keep the microphone, even though the diff keeps their input.
 
 use client_core::hints::Field;
 use gpui_kit::component::input::TextareaState;

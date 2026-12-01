@@ -1,6 +1,5 @@
-//! Back and Forward, through the workspaces the window has shown. What they come to is `app::selection`'s rule, which
-//! its unit tests pin, so this shows that the keys reach it, from the sidebar and from Home, and that the menus grey out
-//! the way there's nowhere to go, past a workspace archived since too.
+//! What Back and Forward come to is `app::selection`'s rule, which its unit tests pin, so this shows that the keys
+//! reach it.
 
 #![cfg(test)]
 
@@ -10,13 +9,12 @@ use protocol::model::{WorkspaceId, WorkspaceStatus};
 
 use crate::support::{Ui, archive_elsewhere, open_on_the_world, sidebar_row, with_a_chat};
 
-/// Whether the menus offer `action`, which is whether anything where focus is takes it.
+/// Which is whether anything where focus is takes it.
 fn offered(ui: &mut Ui<'_>, action: &dyn Action) -> bool {
     ui.frame();
     ui.cx.update(|cx| cx.is_action_available(action))
 }
 
-/// Presses `key` and waits until `workspace` shows, with Home put away.
 fn press_to(ui: &mut Ui<'_>, key: &str, workspace: &WorkspaceId) {
     ui.press(key);
     ui.wait(key, |ui| ui.view().selected() == Some(workspace) && !ui.has("home-page"));
@@ -32,7 +30,6 @@ fn back_and_forward_go_through_the_workspaces_shown_in_the_order_they_were(cx: &
     let mut world = World::default();
     let repo = world.repo("signals");
     let [first, second, third] = ["first", "second", "third"].map(|name| with_a_chat(&mut world, &repo, name));
-    // Start on the first workspace, then visit the second and third so history is [first, second, third].
     world.workspace_mut(&first).user_active_at_ms = Some(NOW_MS);
     let (_fake, mut ui) = open_on_the_world(cx, world);
     ui.wait("the first workspace", |ui| ui.view().selected() == Some(&first) && ui.pane().is_some());

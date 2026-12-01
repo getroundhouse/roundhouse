@@ -9,20 +9,17 @@ use protocol::client::queue::{SessionChangeQueued, SessionSendQueued, SessionUnq
 use protocol::model::{ClientMessageId, QueuedPrompt, SessionId};
 use protocol::prompt::{Prompt, says_or_carries};
 
-/// A queued prompt being changed, in place of its text.
 pub(in super::super) struct Editing {
     pub(super) session_id: SessionId,
-    /// The prompt when this started, so a change can be told from none, and what it carries still shows.
+    /// So a change can be told from none, and what it carries still shows.
     pub(super) was: QueuedPrompt,
     pub(in super::super) input: Entity<TextareaState>,
     pub(super) _enter: Subscription,
 }
 
 impl WorkspacePane {
-    /// Puts what's typed and attached at the end of the showing chat's queue, for the hub to send once the agent has
-    /// finished. It shows at once, faint, until the hub has it, as client-core says, and if the hub can't take it, it
-    /// goes back to its chat's composer, so nothing typed or attached is lost. While something's being dictated, that's
-    /// once the last of it has gone in.
+    /// It shows at once, faint, until the hub has it, and if the hub can't take it, it goes back to its chat's
+    /// composer, so nothing is lost. While something's being dictated, that's once the last of it has gone in.
     pub fn queue_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.once_dictated(Then::Queue, cx) {
             return;
@@ -49,7 +46,7 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Sends a queued prompt now: into the turn the agent is working on, which steers it, or as a turn of its own.
+    /// Into the turn the agent is working on, which steers it, or as a turn of its own.
     pub fn send_queued_now(&mut self, client_msg_id: ClientMessageId, cx: &mut Context<Self>) {
         let Some(session_id) = self.active.clone() else { return };
         let sending = self.linked.ask(SessionSendQueued { id: session_id, client_msg_id });
@@ -74,7 +71,7 @@ impl WorkspacePane {
         .detach();
     }
 
-    /// Shows the queued prompt's text in an editor of its own. Enter saves it and Escape leaves it as it was.
+    /// Enter saves it and Escape leaves it as it was.
     pub fn edit_queued(&mut self, queued: &QueuedPrompt, window: &mut Window, cx: &mut Context<Self>) {
         let Some(session_id) = self.active.clone() else { return };
         let input = cx.new(|cx| {
@@ -92,9 +89,8 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Keeps the change, unless it leaves the prompt saying nothing and carrying nothing, which keeps what was there.
-    /// While the hub is away, the editor stays open with what's typed, as the composer's Enter leaves what's typed, for
-    /// when it's back.
+    /// A change that leaves the prompt saying nothing and carrying nothing keeps what was there. While the hub is away,
+    /// the editor stays open with what's typed, for when it's back.
     pub(super) fn save_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.hub == Hub::Away {
             return;
@@ -108,7 +104,7 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Changes a queued prompt's text, unless the agent has it or it's been taken out by then.
+    /// Unless the agent has it or it's been taken out by then.
     pub(super) fn change_queued(
         &mut self,
         session_id: SessionId,
@@ -131,7 +127,7 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Lets go of an edit whose prompt has left the queue, which the hub does when it sends it.
+    /// The hub takes a prompt out of the queue when it sends it.
     pub(in super::super) fn keep_edit_valid(&mut self, cx: &mut Context<Self>) {
         let Some(editing) = &self.queue_edit else { return };
         let session = self.shown.session(&editing.session_id);
@@ -148,7 +144,6 @@ impl WorkspacePane {
     }
 }
 
-/// Why a change to a queued prompt wasn't kept, for the person who made it.
 fn not_changed(error: &ClientError) -> String {
     match error {
         ClientError::Api(e) if e.code == ErrorCode::Conflict => {

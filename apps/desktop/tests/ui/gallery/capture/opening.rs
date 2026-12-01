@@ -1,5 +1,3 @@
-//! Opening the real app on a screen's hub, in a window of its own that's never on screen.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -13,11 +11,9 @@ use client_core::fake_hub;
 use crate::gallery::frame;
 use crate::support::hub_source;
 
-/// The device the app is on in every screen, by its ID, which a world puts a chat's conversation on to have it here.
+/// A world puts a chat's conversation on it to have it here.
 pub(crate) const THIS_MAC: &str = "this-mac";
 
-/// The real app, connected to a hub that holds `world`, if there's one, in a directory of its own, which goes with it,
-/// and in a [`frame::WIDE`] window if it's `wide`.
 pub(super) fn open(
     world: Option<fn() -> fake_hub::World>,
     wide: bool,
@@ -79,9 +75,8 @@ pub(super) fn open(
     (dir, app)
 }
 
-/// Has the app be on the device [`THIS_MAC`], with its voice's files here, so a chat whose conversation is on it
-/// reads nothing from Hugging Face. They're as big as they say they are and empty, which only their size says is there,
-/// and nothing reads from them unless something is read out, which no screen does.
+/// With its voice's files here, empty but as big as they say they are, so a chat whose conversation is on it reads
+/// nothing from Hugging Face.
 fn this_mac(data_dir: &Path) {
     std::fs::write(data_dir.join("device-id"), THIS_MAC).unwrap();
     let voice = conversation::FILES.dir(&data_dir.join("speaking").join("phonon"));
@@ -111,8 +106,7 @@ fn write_saved_hubs(data_dir: &Path, hubs: &[(&str, &str)]) {
 }
 
 impl Driver {
-    /// Makes the window [`frame::WIDE`] wide, and as tall as it was. A headless window has no edge to drag, so it's
-    /// resized, and then told so, as the platform's resize callback would tell it.
+    /// A headless window has no edge to drag, so it's resized, then told so, as the platform's resize callback would.
     fn widen(&mut self) {
         self.cx
             .update_window(self.handle, |_, window, cx| {

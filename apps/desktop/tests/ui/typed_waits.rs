@@ -1,8 +1,3 @@
-//! What's typed in a rename, or in a queued prompt's editor, waits while a new connection catches up on the hub's
-//! records, as with no connection: Rename is off and Enter does nothing, so what's typed stays where it is, and the
-//! same press goes through once the connection has caught up. Each opens on a fake hub that holds back its list of
-//! records on a new connection until the test lets it go.
-
 #![cfg(test)]
 
 use client_core::fake_hub::World;
@@ -13,22 +8,18 @@ use protocol::prompt::{Prompt, PromptFrom};
 use crate::catching_up::{connect_again, throughout};
 use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat};
 
-/// Right-clicks `id` and picks Rename…, then types `title` in place of what the dialog starts with.
 fn start_renaming(ui: &mut Ui<'_>, id: &str, title: &str) {
     ui.right_click(SharedString::from(id.to_string()));
     ui.click_label("Rename…");
     ui.input(title);
 }
 
-/// Holds the next connection's list back, and connects again, so it's held catching up.
 fn catching_up(ui: &mut Ui<'_>, held: &client_core::fake_hub::HeldList) {
     held.hold();
     connect_again(ui);
     crate::support::wait_until("the new connection's list to be held", || held.held() > 0);
 }
 
-/// While it catches up, Rename is off and Enter keeps the dialog open, with nothing asked of the hub. Once it has,
-/// Rename comes on, and Enter renames to what was typed.
 fn a_rename_waits(
     ui: &mut Ui<'_>,
     world_asked: &client_core::fake_hub::Asked,
@@ -86,9 +77,7 @@ fn a_workspace_s_rename_keeps_what_s_typed_while_a_new_connection_catches_up(cx:
     a_rename_waits(&mut ui, &asked, &held, "workspace_rename");
 }
 
-/// Rename is drawn off once the window hears the link has stopped being caught up, though the window showed Connecting,
-/// and drew Rename, before the link had: Try again shows Connecting at once, and the link's own change then shows
-/// nothing new. The workspace has no chat, so nothing else in the window changes to draw it again meanwhile.
+/// The workspace has no chat, so nothing else in the window changes to draw it again meanwhile.
 #[gpui_kit::test]
 fn rename_goes_off_once_the_link_stops_being_caught_up_after_connecting_was_shown(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -114,8 +103,6 @@ fn rename_goes_off_once_the_link_stops_being_caught_up_after_connecting_was_show
     assert!(ui.off("rename-confirm"), "once the window has heard the link let go");
 }
 
-/// While it catches up, Enter in a queued prompt's editor leaves it open with what's typed, and nothing is asked of
-/// the hub. Once it has, Enter changes the prompt to what was typed.
 #[gpui_kit::test]
 fn a_queued_prompt_s_edit_keeps_what_s_typed_while_a_new_connection_catches_up(cx: &mut TestAppContext) {
     let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());

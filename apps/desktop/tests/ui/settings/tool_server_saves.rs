@@ -1,6 +1,3 @@
-//! What the app asks of the hub as a server is added or edited in Settings, and what the panel shows as the hub answers,
-//! against a fake hub. Every server and key is plainly made up.
-
 #![cfg(test)]
 
 use client_core::fake_hub::{ToolServerSaveWorld, World};
@@ -17,7 +14,7 @@ use super::tool_servers::{KEY, KEY_WAY, choose, fill_in, type_in};
 use super::tool_sign_in::refused;
 use crate::support::{FakeHub, Ui};
 
-/// The window on a fake hub that holds `world`, with Add's panel filled in, with a key.
+/// With a key.
 pub(super) fn filled_in_on(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
     let fake = FakeHub::holding(world);
     let mut ui = Ui::open_on(cx, &fake);
@@ -30,8 +27,7 @@ pub(super) fn filled_in_on(cx: &mut TestAppContext, world: World) -> (FakeHub, U
     (fake, ui)
 }
 
-/// It's refused as any request the hub doesn't know is, which client-core's `refusals` words, and nothing else is
-/// asked of it.
+/// Refused as any request the hub doesn't know is, which client-core's `refusals` words.
 #[gpui_kit::test]
 fn a_hub_from_before_saves_is_to_be_updated_to_add_a_server(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -48,7 +44,7 @@ fn a_hub_from_before_saves_is_to_be_updated_to_add_a_server(cx: &mut TestAppCont
     assert_eq!(asked_each, [1, 0, 0]);
 }
 
-/// So that running agents are asked to connect to it again. The fake hub saves nothing.
+/// So that running agents are asked to connect to it again.
 #[gpui_kit::test]
 fn an_edit_thats_saved_anyway_says_so_to_the_hub(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -74,7 +70,6 @@ fn an_edit_thats_saved_anyway_says_so_to_the_hub(cx: &mut TestAppContext) {
     assert_eq!((save["of"]["id"].as_str(), save["when"].as_str()), (Some("runbooks"), Some("anyway")));
 }
 
-/// Under the last row of more servers than fit, where the panel's end is at the page's end as it opens.
 #[gpui_kit::test]
 fn a_panel_thats_longer_with_the_reason_why_has_its_end_in_sight(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -103,8 +98,7 @@ fn a_panel_thats_longer_with_the_reason_why_has_its_end_in_sight(cx: &mut TestAp
     assert!(panel <= page, "with the reason: {panel:?}, {page:?}");
 }
 
-/// The hub saves a server's name alone without asking it anything, which client-core's `is_asked` table has with the
-/// rest, so the panel doesn't say it's asked. The fake hub goes on saving it.
+/// The panel goes by client-core's `is_asked` table, which has the hub save a name alone without asking.
 #[gpui_kit::test]
 fn the_panel_says_the_server_is_asked_only_where_the_hub_asks_it_and_cancel_lets_go_of_the_save(
     cx: &mut TestAppContext,

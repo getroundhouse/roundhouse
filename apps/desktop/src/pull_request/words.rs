@@ -1,19 +1,15 @@
-//! What the bar says for each standing, and the one thing it offers to do about it. Its colour is
-//! [`client_ui::work`]'s, which a workspace's mark shows in every app.
+//! Its colour is [`client_ui::work`]'s, which a workspace's mark shows in every app.
 
 use protocol::model::Standing;
 
-/// The bar's main action.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
     /// Asks the agent, which knows why the changes were made and how this repository works.
     Ask(Ask),
     Archive,
-    /// Opens Git in Settings, where an account that can see the repository is connected or made the default.
     OpenGit,
 }
 
-/// Something the agent is asked to do with the branch or its pull request.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Ask {
     CreatePr,
@@ -29,8 +25,7 @@ pub enum Ask {
     Merge,
 }
 
-/// What there is to do, if anything is ours to do. What waits on GitHub or on someone else offers nothing, and so
-/// does what can't be told.
+/// `None` for what waits on GitHub or on someone else, and for what can't be told.
 pub(crate) fn action(standing: Standing) -> Option<Action> {
     let ask = match standing {
         Standing::Merged | Standing::Closed => return Some(Action::Archive),
@@ -79,7 +74,7 @@ impl Action {
 }
 
 impl Ask {
-    /// What the agent is asked. `base` is the branch the pull request merges into, or the workspace started from.
+    /// `base` is the branch the pull request merges into, or the workspace started from.
     pub(crate) fn prompt(self, base: &str) -> String {
         match self {
             Ask::CreatePr => format!(

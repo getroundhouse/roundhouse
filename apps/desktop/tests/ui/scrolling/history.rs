@@ -15,11 +15,10 @@ use protocol::model::SessionId;
 use std::time::Duration;
 use transcript::Place;
 
-/// A frame's length, for letting the list measure what it does a few rows to a frame.
+/// For letting the list measure what it does a few rows to a frame.
 pub(super) const A_FRAME: Duration = Duration::from_millis(16);
 
-/// On a real hub, as the one window test of pages of history coming from where the hub keeps them. What the window
-/// does as they come is tested on a fake hub, which pages its made-up chats the same way.
+/// The one window test of pages of history coming from where a real hub keeps them.
 #[gpui_kit::test]
 fn long_history_loads_a_page_at_a_time_as_it_is_scrolled_to(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -30,7 +29,6 @@ fn long_history_loads_a_page_at_a_time_as_it_is_scrolled_to(cx: &mut TestAppCont
     let transcript = ui.transcript().unwrap();
     let total = wait_for_the_tail(&mut ui, &newest);
     assert!(total > 700);
-    // Only the tail so far. The start of the session isn't held.
     let loaded = ui.cx.read_entity(&transcript, |t, _| t.loaded_events());
     assert!(loaded < total, "{loaded} of {total}");
     assert!(ui.cx.read_entity(&transcript, |t, _| t.event_at(0).is_none()));
@@ -45,10 +43,8 @@ fn long_history_loads_a_page_at_a_time_as_it_is_scrolled_to(cx: &mut TestAppCont
 
 #[gpui_kit::test]
 fn the_scrollbar_s_thumb_goes_up_a_long_session_as_steadily_as_the_wheel_does(cx: &mut TestAppContext) {
-    // Replies of a line, a paragraph or a few, and a few screens, in no order, since rows alike hide what an estimate
-    // gets wrong. As many as take the chat past the two pages that load as it opens, so an older page arrives on the
-    // way up, which is what bounds the walk, since the wheel goes through every row. The few screens long are only
-    // as long as being parsed on another thread takes, which the wheel's check below is about.
+    // Rows of unlike lengths in no order, since rows alike hide what an estimate gets wrong, and enough that an older
+    // page arrives on the way up.
     let (_fake, mut ui) = open_on_a_chat_saying(cx, 450, |i| match i {
         _ if i % 100 == 50 => {
             just_over_4_kb(&format!("Train {i} keeps to the main line through the junction. ").repeat(6))
@@ -60,7 +56,6 @@ fn the_scrollbar_s_thumb_goes_up_a_long_session_as_steadily_as_the_wheel_does(cx
     ui.frame();
     assert!((thumb(&ui) - 1.).abs() < f32::EPSILON, "it starts at the end, not at {}", thumb(&ui));
 
-    // All the way up, which takes in every page of the session's history.
     let read = |ui: &Ui<'_>| {
         ui.cx.read_entity(&transcript, |t, _| {
             let (thumb, tall) = t.list().thumb();
@@ -69,7 +64,7 @@ fn the_scrollbar_s_thumb_goes_up_a_long_session_as_steadily_as_the_wheel_does(cx
     };
     let mut steps = vec![read(&ui)];
     let top = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().top());
-    // A quick turn, under half as far as the window is tall, so every row still passes through it.
+    // Under half as far as the window is tall, so every row still passes through it.
     let wheel = px(300.);
     while top(&ui) != Place::default() {
         ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), wheel)));
@@ -79,27 +74,21 @@ fn the_scrollbar_s_thumb_goes_up_a_long_session_as_steadily_as_the_wheel_does(cx
         assert!(steps.len() < 5000, "the top is never reached");
     }
 
-    // An older page arrived on the way, and each long reply was parsed on another thread, which keeps what it's parsed
-    // as for as long as its row is loaded.
     assert!(steps[0].in_the_list < steps[steps.len() - 1].in_the_list, "no older page arrived");
     let long =
         ui.cx.read_entity(&transcript, |t, _| t.kept_texts().iter().filter(|text| text.len() > 4 * 1024).count());
     assert_eq!(long, 4, "the long replies, parsed on another thread");
 
-    // The wheel went as far as the session is tall, so the list passed through every row and jumped over none. A
-    // long prompt or reply was once measured before its text had been read, and skipped.
+    // So the list passed through every row and jumped over none.
     let (travelled, tall) = (wheel * (steps.len() - 1), steps[steps.len() - 1].tall);
     assert!(travelled > tall * 0.95 && travelled < tall * 1.05, "{travelled:?} of wheel through {tall:?}");
     assert!(thumb(&ui).abs() < f32::EPSILON, "it ends at the top, not at {}", thumb(&ui));
     let steady = went_up_steadily(&steps);
     assert!(steady > steps.len() / 2, "only {steady} of {} steps had no page arriving to excuse them", steps.len());
 
-    // With every row loaded and measured, back down is as steady as can be, however far a turn goes.
     goes_back_down_steadily(&mut ui, wheel * 3.);
 }
 
-/// Turns the wheel down by `turn` at a time from where the list is to the end, and checks every turn moved the thumb
-/// as far as the others, but the last, which stops at the end however far that is.
 fn goes_back_down_steadily(ui: &mut Ui<'_>, turn: Pixels) {
     let mut down = vec![thumb(ui)];
     while thumb(ui) < 1. {
@@ -113,34 +102,26 @@ fn goes_back_down_steadily(ui: &mut Ui<'_>, turn: Pixels) {
     assert!(most - least < most * 0.01, "steps from {least} to {most}");
 }
 
-/// What the scrollbar says after a turn of the wheel, and how much of the session is loaded.
 struct Step {
-    /// How far down its track the thumb is, from 0 to 1.
+    /// From 0 to 1.
     pub(super) thumb: f32,
-    /// How tall the scrollbar takes the session to be.
     pub(super) tall: Pixels,
-    /// How many rows the session's log holds, with the row that shows what's streaming.
+    /// With the row that shows what's streaming.
     pub(super) in_the_log: usize,
-    /// How many of them the list has been told of. A page goes into the log on another thread, and the list is told
-    /// of it as the transcript catches up with the log, which it draws the rows from.
+    /// A page goes into the log on another thread, and the list is told of it as the transcript catches up.
     pub(super) in_the_list: usize,
 }
 
 impl Step {
-    /// Whether a page is on its way in: the log holds rows the list hasn't been told of.
     pub(super) fn is_loading(&self) -> bool {
         self.in_the_log != self.in_the_list
     }
 }
 
-/// The thumb only ever goes up, and as far each time, and the session's height stays as it is, but for while an
-/// older page arrives and takes the place of the guess at it. Then the thumb moves by however unlike the guess the
-/// page is.
-///
-/// Returns how many steps were held to that, with no page arriving.
+/// The session's height stays as it is but while an older page arrives and takes the place of the guess at it. Returns
+/// how many steps were held to that, with no page arriving.
 fn went_up_steadily(steps: &[Step]) -> usize {
     let (mut usual, mut steady): (Option<f32>, usize) = (None, 0);
-    // The last step stops at the top, however far that is.
     for (step, pair) in steps[..steps.len() - 1].windows(2).enumerate() {
         let (before, after) = (&pair[0], &pair[1]);
         let paged = before.in_the_list != after.in_the_list || before.is_loading() || after.is_loading();
@@ -169,7 +150,6 @@ fn went_up_steadily(steps: &[Step]) -> usize {
 fn dragging_the_scrollbar_s_thumb_stops_part_way_through_a_long_reply(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_few_very_long_rows(cx);
     let transcript = ui.transcript().unwrap();
-    // The bar shows once the transcript has moved.
     ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(20.))));
     let bar = ui.cx.update_window(ui.handle, |_, window, _| window.find("transcript").bounds()).unwrap();
     let thumb_at = point(bar.right() - px(8.), bar.bottom() - px(30.));
@@ -188,8 +168,7 @@ fn dragging_the_scrollbar_s_thumb_stops_part_way_through_a_long_reply(cx: &mut T
 
 #[gpui_kit::test]
 fn the_scrollbar_s_thumb_keeps_its_length_through_a_few_very_long_rows(cx: &mut TestAppContext) {
-    // Whichever of the long rows is drawn first says little about the height of the rest unless their lengths are gone
-    // by.
+    // The long rows' lengths have to be gone by, since whichever is drawn first says little about the rest.
     let (_fake, mut ui) = open_on_a_few_very_long_rows(cx);
     let transcript = ui.transcript().unwrap();
     ui.frame();
@@ -211,14 +190,11 @@ fn the_scrollbar_s_thumb_keeps_its_length_through_a_few_very_long_rows(cx: &mut 
 
 #[gpui_kit::test]
 fn dragging_the_scrollbar_s_thumb_goes_through_the_session_only_the_way_the_thumb_goes(cx: &mut TestAppContext) {
-    // Short prompts, and replies from a line to a couple of screens long, more than a transcript loads at once, which
-    // is what bounds how many. Each is as long as rows of heights far apart need, and no longer, since every row that
-    // loads is laid out as the drag goes through the session.
+    // Each is as long as rows of heights far apart need, and no longer, since every row that loads is laid out.
     let (_fake, mut ui) = open_on_a_chat_saying(cx, 450, |i| prose([1, 2, 4, 1, 2, 10][i % 6], i));
     let transcript = ui.transcript().unwrap();
     let total = ui.cx.read_entity(&transcript, |t, _| t.row_count());
     assert!(ui.cx.read_entity(&transcript, |t, _| t.event_at(0).is_none()), "the start isn't loaded yet");
-    // The bar shows once the transcript has moved, with the thumb at the bottom of its track.
     ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(20.))));
     let bar = ui.cx.update_window(ui.handle, |_, window, _| window.find("transcript").bounds()).unwrap();
     let mut at = point(bar.right() - px(8.), bar.bottom() - px(30.));
@@ -228,7 +204,6 @@ fn dragging_the_scrollbar_s_thumb_goes_through_the_session_only_the_way_the_thum
     };
     press(&mut ui, MouseDownEvent { button: MouseButton::Left, position: at, click_count: 1, ..Default::default() });
 
-    // Up the track a few pixels at a time, as a hand does, stopping half way for the rows there to load.
     let mut tops = vec![top(&ui)];
     let mut half_way = None;
     while at.y > bar.top() + px(30.) {
@@ -247,8 +222,8 @@ fn dragging_the_scrollbar_s_thumb_goes_through_the_session_only_the_way_the_thum
     let (fraction, row) = half_way.unwrap();
     assert!((0.4..0.6).contains(&fraction), "half way up the track, the thumb is at {fraction}");
     assert!((total * 2 / 5..total * 3 / 5).contains(&row), "and row {row} of {total} is at the top");
-    // Older pages arrive as the thumb reaches them, and take the place of the guess at them, which can move what's
-    // under the thumb a little either way. Otherwise the transcript only goes up.
+    // An older page that arrives can move what's under the thumb a little either way. Otherwise the transcript only
+    // goes up.
     let back: Vec<_> = tops.windows(2).filter(|pair| pair[1] > pair[0]).collect();
     assert!(back.len() <= total / 250 + 1, "the transcript went back down {back:?}");
     assert!(
@@ -258,15 +233,12 @@ fn dragging_the_scrollbar_s_thumb_goes_through_the_session_only_the_way_the_thum
     );
 }
 
-/// Waits for the list to settle with the last event the chat of `session` shows, the newest of the agent's own as the
-/// hub recorded it, loaded in its row.
 pub(super) fn settle_at_the_end(ui: &mut Ui<'_>, stack: &Stack, session: &SessionId) {
     let last = ui.row_of(&stack.newest_event(session));
     wait_for_the_list_to_settle(ui, last);
 }
 
-/// Waits for `newest`, the newest of the agent's own events as the hub recorded it, to load in the log the transcript
-/// draws from, which it does live as the chat opens at its end, and says how many rows the chat has, as its log says.
+/// Returns how many rows the chat has, as its log says.
 #[track_caller]
 pub(super) fn wait_for_the_tail(ui: &mut Ui<'_>, newest: &SessionEvent) -> usize {
     let (transcript, last) = (ui.transcript().unwrap(), ui.row_of(newest));
@@ -277,9 +249,7 @@ pub(super) fn wait_for_the_tail(ui: &mut Ui<'_>, newest: &SessionEvent) -> usize
     last + 1
 }
 
-/// Waits for `row` to be loaded in the log the transcript draws from, which can be behind the session's log, and for
-/// the list to settle with it, as [`Ui::wait_for_the_chat_to_settle`] says. Nothing is drawn after that, since that
-/// could bring another page.
+/// Nothing is drawn after that, since that could bring another page.
 #[track_caller]
 pub(super) fn wait_for_the_list_to_settle(ui: &mut Ui<'_>, row: usize) {
     let transcript = ui.transcript().unwrap();
@@ -290,9 +260,8 @@ pub(super) fn wait_for_the_list_to_settle(ui: &mut Ui<'_>, row: usize) {
     ui.wait_for_the_chat_to_settle();
 }
 
-/// The scrollbar's thumb is put where the pointer is, and the list goes to the row that's that far down the session.
-/// Rows load under the thumb and turn out other heights than they were taken to be, and how far down a row is goes
-/// with them. Going by that while the thumb is held moved the page under a pointer that was holding still.
+/// Rows load under the thumb and turn out other heights than they were taken to be, which mustn't move the page under
+/// a pointer that holds still.
 #[gpui_kit::test]
 fn a_place_on_the_scrollbars_track_is_the_same_row_however_long_the_thumb_rests_there(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_long_chat(cx);
@@ -303,27 +272,22 @@ fn a_place_on_the_scrollbars_track_is_the_same_row_however_long_the_thumb_rests_
     let top = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().top().row);
     let tall = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().thumb().1);
     let held = Some(MouseButton::Left);
-    // How tall the session is taken to be with only its end loaded, before the thumb asks for any more of it.
     let before = tall(&ui);
     press(&mut ui, MouseDownEvent { button: MouseButton::Left, position: from, click_count: 1, ..Default::default() });
 
-    // Up to the middle of the track, into rows that haven't been fetched. The row is the one the move sends the list
-    // to, read before anything else runs. Read after a frame, it's that row only if the page there hasn't been taken
-    // up yet: once it has, the list keeps what's on screen still, which can leave a row before it at the top until the
-    // pointer says where it is again, two rows from where it then rests.
+    // Into rows that haven't been fetched. The row is read before anything else runs, since after a frame the list
+    // keeps what's on screen still.
     let rest = point(from.x, bar.center().y);
     let moved = MouseMoveEvent { position: rest, pressed_button: held, ..Default::default() };
     ui.cx.update_window(ui.handle, |_, window, cx| window.dispatch_event(moved.to_platform_input(), cx)).unwrap();
     let row = top(&ui);
-    // The scrollbar draws a drag no more often than the display does, so the list is drawn there a frame on.
+    // The scrollbar draws a drag no more often than the display does.
     ui.play(A_FRAME);
-    // And the list to be told of them, since the rows are drawn from the log as the transcript last caught up with it.
     ui.wait("the rows there to load", |ui| {
         ui.cx.read_entity(&transcript, |t, _| t.event_at(row).is_some() && t.list().loaded_rows() == t.loaded_rows())
     });
 
-    // The pointer says where it is again and again, as a hand resting on it does, while the rows that loaded are
-    // measured a few to a frame.
+    // As a hand resting on it does, while the rows that loaded are measured a few to a frame.
     let mut tops = vec![top(&ui)];
     for _ in 0..40 {
         press(&mut ui, MouseMoveEvent { position: rest, pressed_button: held, ..Default::default() });
@@ -335,22 +299,20 @@ fn a_place_on_the_scrollbars_track_is_the_same_row_however_long_the_thumb_rests_
     assert!(tops.iter().all(|top| top.abs_diff(row) <= 1), "the page moved under a thumb held still: {tops:?}");
 }
 
-/// Sends the window a pointer event, and lets it draw.
 pub(super) fn press(ui: &mut Ui<'_>, event: impl gpui_kit::InputEvent) {
     ui.cx.update_window(ui.handle, |_, window, cx| window.dispatch_event(event.to_platform_input(), cx)).unwrap();
     ui.frame();
 }
 
-/// How far down the session the transcript's scrollbar says it is.
 pub(super) fn thumb(ui: &Ui<'_>) -> f32 {
     ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.list().thumb().0)
 }
 
-/// A chat held by a fake hub of a prompt screens long, as one is that holds the fake agent's script, and three replies
-/// as long, open at its end. The hub goes with the test, so it's returned to be kept.
+/// A prompt screens long and three replies as long, open at its end. The hub goes with the test, so it's returned to
+/// be kept.
 fn open_on_a_few_very_long_rows(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
-    // Each reply a few windows tall, which is all a row whose length is gone by needs, and what a short drag of the
-    // thumb needs to stay in one, and no taller, since the wheel goes through all of them.
+    // A few windows tall each, which is all a row whose length is gone by needs, and no taller, since the wheel goes
+    // through all of them.
     let reply = vec!["the signal box keeps a ledger. ".repeat(40); 8].join("\n\n");
     let script = vec![format!("whole:{reply}"); 3].join("; ");
     let said = Vec::from_fn(3, |i| text(&format!("msg-{i}"), &reply));
@@ -358,8 +320,6 @@ fn open_on_a_few_very_long_rows(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     (fake, ui)
 }
 
-/// Starts a session and has the agent say [`LONG`] things in it, which is more than a transcript loads at once.
-/// Returns the newest of the agent's own events in it, as the hub recorded it.
 fn long_session(stack: &Stack) -> SessionEvent {
     session_saying(stack, LONG, |i| format!("message {i}"))
 }

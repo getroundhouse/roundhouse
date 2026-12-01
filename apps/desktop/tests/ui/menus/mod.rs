@@ -1,6 +1,5 @@
-//! The menus: what each holds, the key beside each item, and what the items do. Hiding, minimizing and zooming happen
-//! in macOS, which a headless window doesn't have, so for those the tests stop at the action. On a Mac the menus are
-//! the menu bar, and elsewhere the app draws them, behind the button `drawn.rs` tests.
+//! Hiding, minimizing and zooming happen in macOS, which a headless window doesn't have, so for those the tests stop at
+//! the action.
 
 #![cfg(test)]
 

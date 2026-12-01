@@ -1,6 +1,3 @@
-//! Every spacing of code's lines, in one picture, as `look::CodeLines` has them: each by its name, as a block of the
-//! same code at its height, and how far apart its lines are, as the spec's table writes it.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -16,11 +13,9 @@ use super::capture::Picture;
 use super::headless;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "code-lines";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "look.md";
-/// What the spec's table calls the type that names each spacing.
 const KIND: &str = "look::CodeLines";
 const NAME_WIDTH: f32 = 80.;
 const SAMPLE_WIDTH: f32 = 360.;
@@ -31,7 +26,6 @@ const BETWEEN: f32 = 16.;
 const CODE: [&str; 4] =
     ["pub struct Workspace {", "    /// As the hub last saw it.", "    pub pull_request: Option<PullRequest>,", "}"];
 
-/// A block of `CODE` with its lines `lines` apart, found by its name.
 fn sample(lines: CodeLines, cx: &Context<Sheet>) -> AnyElement {
     let colors = look::colors(cx);
     let [name, apart, _] = lines.written();
@@ -65,7 +59,7 @@ impl Render for Sheet {
     }
 }
 
-/// At the app's scale, as the screens are, with where it draws each spacing's block.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let names: Vec<String> = CodeLines::ALL.iter().map(|lines| lines.written()[0].clone()).collect();

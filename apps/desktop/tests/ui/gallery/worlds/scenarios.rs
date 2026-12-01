@@ -12,17 +12,14 @@ use protocol::model::{
 };
 use spec_screens::chats;
 
-/// The conversation, on an older hub that a client started, with chats still running on it.
 pub(in super::super) fn finishing_update() -> World {
     older_hub(true)
 }
 
-/// The conversation, on an older hub that someone runs themselves.
 pub(in super::super) fn own_hub() -> World {
     older_hub(false)
 }
 
-/// The conversation, on an older hub installed as a service, which has found the app's release in the update feed.
 pub(in super::super) fn hub_update_found() -> World {
     let mut world = older_hub(false);
     world.observe(protocol::fixtures::observed::release_offered(Some(client_core::fake_hub::BUILD)));
@@ -41,9 +38,7 @@ fn older_hub(on_demand: bool) -> World {
     world
 }
 
-/// Two repositories, with a workspace in each state a sidebar row can show, and an archived one that stays hidden,
-/// and the files in a worktree, which All files lists in a workspace that changes nothing. Returns the screen's own
-/// workspace, which comes after the first repository's others.
+/// Returns the screen's own workspace, which comes after the first repository's others.
 pub(in super::super) fn sidebar(world: &mut World) -> WorkspaceId {
     let roundhouse = world.repo("roundhouse");
     let signal_box = world.repo("signal-box");
@@ -71,20 +66,16 @@ pub(in super::super) fn conversation() -> World {
     world
 }
 
-/// The conversation, with the first workspace being archived, as its record says, whichever app asked.
 pub(in super::super) fn archiving() -> World {
     let mut world = conversation();
     world.workspace_mut(&WorkspaceId::from("ws-1")).status = WorkspaceStatus::Archiving;
     world
 }
 
-/// The conversation, in a chat whose agent has said how full its context is, on an account with a five-hour limit
-/// that starts again in three hours and a week's limit that starts again in six days.
 pub(in super::super) fn context() -> World {
     context_on(accounts::found(), how_full())
 }
 
-/// The conversation, in a chat whose agent has said its context is as `context` says, on `account`.
 fn context_on(account: accounts::Heard, context: ContextUsage) -> World {
     let mut world = conversation();
     let chat = world.sessions.last_mut().unwrap();
@@ -95,7 +86,6 @@ fn context_on(account: accounts::Heard, context: ContextUsage) -> World {
     world
 }
 
-/// How full the chat's context is in the context's world.
 fn how_full() -> ContextUsage {
     let part = |name: &str, tokens, kind| ContextPart { name: name.to_string(), tokens, kind };
     ContextUsage {
@@ -117,7 +107,6 @@ fn how_full() -> ContextUsage {
     }
 }
 
-/// The same, on an account that also has a week's limit of Fable's own, most of it used.
 pub(in super::super) fn context_with_a_models_limit() -> World {
     let fables = UsageLimit {
         window: LimitWindow::ModelSevenDays,
@@ -131,7 +120,6 @@ pub(in super::super) fn context_with_a_models_limit() -> World {
     context_on(found, how_full())
 }
 
-/// The same, nearly full, where the agent's settings make the context half of what its model holds.
 pub(in super::super) fn context_capped() -> World {
     let mut context = how_full();
     (context.used_tokens, context.model_tokens, context.max_set_by) =
@@ -146,24 +134,20 @@ pub(in super::super) fn context_capped() -> World {
     context_on(accounts::found(), context)
 }
 
-/// The same, before any agent under the account has heard of a limit.
 pub(in super::super) fn context_without_limits() -> World {
     context_on(accounts::Heard { limits: None, ..accounts::found() }, how_full())
 }
 
-/// A chat whose one turn is over. It took a little longer as the hub saw it than the agent counted, and the hub's count
-/// is the one shown.
+/// It took a little longer as the hub saw it than the agent counted, and the hub's count is the one shown.
 pub(in super::super) fn finished_chat(world: &mut World, workspace: &WorkspaceId) {
     let chat = world.chat(workspace, SessionStatus::Idle, chats::finished());
     world.last_turn_took(&chat, 108_000);
 }
 
-/// The conversation, with the screen's chat in plan mode.
 pub(in super::super) fn planning() -> World {
     in_plan_mode(conversation())
 }
 
-/// `world`, with the screen's chat in plan mode.
 pub(in super::super) fn in_plan_mode(mut world: World) -> World {
     let focus = world.workspaces.iter().find(|w| w.name == FOCUS).unwrap().id.clone();
     let chat = world.sessions.iter_mut().find(|s| s.workspace_id == focus).unwrap();
@@ -171,7 +155,6 @@ pub(in super::super) fn in_plan_mode(mut world: World) -> World {
     world
 }
 
-/// The finished turn in the screen's own workspace, on a branch with a pull request open.
 pub(in super::super) fn converse(world: &mut World, focus: &WorkspaceId) {
     world.workspace_mut(focus).branch = "sidebar-pr-state".into();
     finished_chat(world, focus);
@@ -183,8 +166,7 @@ pub(in super::super) fn converse(world: &mut World, focus: &WorkspaceId) {
     world.github_says.pull_requests.insert(focus.clone(), open);
 }
 
-/// Replies nobody has read: in a workspace that isn't showing, and in the chat that isn't showing in this one. The chat
-/// showing is read, as it is on screen.
+/// The chat showing is read, as it is on screen.
 pub(in super::super) fn unread() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);
@@ -206,11 +188,9 @@ pub(in super::super) fn unread() -> World {
     world
 }
 
-/// Three chats in the screen's own workspace, the conversation showing, all of them read.
 pub(in super::super) fn chat_tabs() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);
-    // Older than the conversation, so the app opens the workspace on that, as it opens the chat last worked in.
     for (prompt, reply) in [
         (
             "Which colours does GitHub use for a PR's state?",
@@ -227,7 +207,6 @@ pub(in super::super) fn chat_tabs() -> World {
     world
 }
 
-/// The conversation showing, and two chats in its workspace that were closed, one a few minutes ago and one hours ago.
 pub(in super::super) fn closed_chats() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);
@@ -250,12 +229,11 @@ pub(in super::super) fn closed_chats() -> World {
     world
 }
 
-/// The conversation, with every workspace titled from its first prompt.
 pub(in super::super) fn titled() -> World {
     with_titles(conversation())
 }
 
-/// [`unread`], with every workspace titled, so a row's menu offers a new title.
+/// So a row's menu offers a new title.
 pub(in super::super) fn unread_titled() -> World {
     with_titles(unread())
 }
@@ -276,7 +254,6 @@ fn with_titles(mut world: World) -> World {
     world
 }
 
-/// A chat in the screen's own workspace, and nothing else to see.
 pub(in super::super) fn chat_world(status: SessionStatus, events: Vec<protocol::event::EventBody>) -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);
@@ -284,7 +261,6 @@ pub(in super::super) fn chat_world(status: SessionStatus, events: Vec<protocol::
     world
 }
 
-/// The screen's chat, with a prompt that carried a screenshot and a log.
 pub(in super::super) fn attachments() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);
@@ -303,7 +279,6 @@ pub(in super::super) fn attachments() -> World {
     world
 }
 
-/// The screen's chat, with the agent reading a screenshot, which the hub keeps.
 pub(in super::super) fn read_image() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);
@@ -321,7 +296,6 @@ pub(in super::super) fn read_image() -> World {
     world
 }
 
-/// The screen's chat, with Codex looking at a screenshot and making an image, both of which the hub keeps.
 pub(in super::super) fn made_image() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);
@@ -330,8 +304,6 @@ pub(in super::super) fn made_image() -> World {
     world
 }
 
-/// The screenshot Codex looks at and the image it makes in [`typed_chats::images`], kept in `world` as the hub keeps
-/// them.
 pub(in super::super) fn codex_images(world: &mut World) -> (Attachment, Attachment) {
     let mut kept = |id: &str, name: &str, bytes: Vec<u8>| {
         let size_bytes = u64::try_from(bytes.len()).unwrap();
@@ -346,7 +318,6 @@ pub(in super::super) fn codex_images(world: &mut World) -> (Attachment, Attachme
     )
 }
 
-/// [`diff`], with two recordings in the gallery's own folder.
 pub(in super::super) fn videos() -> World {
     let mut world = diff();
     worktree::put_videos_in(&mut world);
@@ -363,7 +334,6 @@ pub(in super::super) fn diff() -> World {
     );
     // So the lines git left out of the file the screens open can be shown.
     world.base_files.insert(worktree::OPENED.to_string(), FileContents::Text { text: worktree::MODEL.to_string() });
-    // And the spec it changes, rendered.
     world.base_files.insert(patch::SPEC.to_string(), FileContents::Text { text: patch::SPEC_BEFORE.to_string() });
     world.comments.insert(
         focus.clone(),
@@ -381,7 +351,6 @@ pub(in super::super) fn diff() -> World {
     world
 }
 
-/// A new workspace whose setup script failed, with its log open and nothing said in its chat yet.
 pub(in super::super) fn setup_failed() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);

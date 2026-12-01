@@ -103,7 +103,6 @@ impl Hubs {
         cx.notify();
     }
 
-    /// Re-renders the selected hub's switcher when a background hub gains an unread reply or loses its connection.
     fn watch_background(view: &Entity<AppView>, cx: &mut Context<Self>) {
         cx.observe(view, |host, changed, cx| {
             let active = host.active();
@@ -165,7 +164,6 @@ pub(crate) fn local_view(cx: &App) -> Option<Entity<AppView>> {
     view_of(None, cx)
 }
 
-/// The view the window shows, of whichever hub is selected.
 pub(crate) fn shown_view(cx: &App) -> Option<Entity<AppView>> {
     let host = cx.try_global::<OpenHubs>()?.0.upgrade()?;
     Some(host.read(cx).active())

@@ -1,6 +1,4 @@
-//! A prompt's microphone, beside Send or Create, as the person's choice of dictation and how it stands have it: it dictates
-//! once dictation is ready, and until then opens a popover, which offers to turn dictation on while it asks first, or
-//! says how it stands once it's on, as `docs/spec/chats.md` says.
+//! It dictates once dictation is ready, and until then opens a popover, as `docs/spec/chats.md` says.
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::popover::Popover;
@@ -15,29 +13,23 @@ use crate::dictating;
 use crate::settings::{change, get};
 use client_core::this_device::Choice;
 
-/// The microphone, whichever it is, for tests to find it by, and its popover's buttons.
 pub const MICROPHONE: &str = "dictate";
 pub const TURN_ON: &str = "dictation-turn-on";
 pub const HIDE: &str = "dictation-hide";
 
-/// The popover's title, whether it offers dictation or says how it stands.
 const TITLE: &str = "Dictation";
-/// What the popover says while dictation asks first.
 const OFFER: &str = "Hold Space, or click the microphone, and say what you want to write. Dictation needs a model of \
                      1.2 GB, downloaded once, which hears you on this Mac, so nothing you say leaves it.";
 
-/// What the microphone does when it's pressed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Microphone {
-    /// Starts dictating, or stops.
     Dictates,
-    /// Offers to turn dictation on, while it asks first.
     Offers,
-    /// Says how dictation stands, while it's on and not ready.
+    /// While it's on and not ready.
     Stands,
 }
 
-/// What the microphone is, or `None` where there's none: dictation is off, or this Mac can't run it.
+/// `None` where dictation is off, or this Mac can't run it.
 fn state(cx: &App) -> Option<Microphone> {
     if !dictating::runs_here(cx) {
         return None;
@@ -50,7 +42,7 @@ fn state(cx: &App) -> Option<Microphone> {
     }
 }
 
-/// A microphone for any attached field. Question answers use the attachment without drawing this button.
+/// Question answers use the attachment without drawing this button.
 pub(crate) fn microphone(field: &Entity<dictation_ui::Field>, cx: &mut App) -> Option<AnyElement> {
     let underway = field.read(cx).is_dictating();
     let colors = look::colors(cx);
@@ -88,13 +80,11 @@ pub(crate) fn microphone(field: &Entity<dictation_ui::Field>, cx: &mut App) -> O
     )
 }
 
-/// Kept while the popover is drawn, so its popover draws again as the model's download gets further, and only then.
+/// Kept while the popover is drawn, so it draws again as the model's download gets further, and only then.
 struct FollowsTheDownload {
     _following: Subscription,
 }
 
-/// What the popover says: the offer to turn dictation on, while it asks first, and how it stands once it's on, with
-/// what can be done about it.
 fn popover(window: &mut Window, cx: &mut App) -> AnyElement {
     window.use_keyed_state("dictation-card-follows", cx, |_, cx| FollowsTheDownload {
         _following: dictating::observe_progress(cx, |_, _| true),
@@ -109,7 +99,6 @@ fn popover(window: &mut Window, cx: &mut App) -> AnyElement {
     let turn_on = look::button(TURN_ON, look::ButtonKind::Main, look::ControlSize::Regular, "Turn on")
         .on_click(|_, _, cx| change(cx, |settings| settings.dictation = Choice::On));
     let hide = look::button(HIDE, look::ButtonKind::Outlined, look::ControlSize::Regular, "Hide the microphone");
-    // The microphone goes, and its popover with it. The app returns focus to the visible prompt.
     let hide = hide.on_click(|_, _, cx| change(cx, |settings| settings.dictation = Choice::Off));
     card.under_heading(div().text_color(colors.text_muted).child(OFFER))
         .child(h_flex().gap(look::Space::Small).child(turn_on).child(hide))

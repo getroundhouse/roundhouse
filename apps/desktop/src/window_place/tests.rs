@@ -9,7 +9,6 @@ fn display(number: u64, uuid: &str, width: f32, height: f32) -> Attached {
     }
 }
 
-/// A laptop's own display, and a larger one beside it.
 fn displays() -> Vec<Attached> {
     vec![display(1, "built-in", 1512., 982.), display(2, "desk", 2560., 1440.)]
 }
@@ -22,20 +21,16 @@ fn bounds((x, y): (f32, f32), (width, height): (f32, f32)) -> Bounds<Pixels> {
     Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
 }
 
-/// A window left windowed on the laptop's own display.
 fn on_the_laptop(x_y: (f32, f32), size: (f32, f32)) -> Place {
     place("built-in", x_y, size, Mode::Windowed)
 }
 
-/// Where a window opens: on which display and as what, or `None` for its usual place.
 type Opens = Option<(DisplayId, WindowBounds)>;
 
-/// Opening windowed on display `number`.
 fn windowed(number: u64, x_y: (f32, f32), size: (f32, f32)) -> (DisplayId, WindowBounds) {
     (DisplayId::new(number), WindowBounds::Windowed(bounds(x_y, size)))
 }
 
-/// Where each window left somewhere opens.
 fn openings() -> Vec<(String, Place, Opens)> {
     let (x_y, size) = ((96., 61.), (1320., 860.));
     let opened_as = |mode| Some((DisplayId::new(1), mode));
@@ -45,7 +40,6 @@ fn openings() -> Vec<(String, Place, Opens)> {
             place("desk", (40., 60.), (1800., 1200.), Mode::Windowed),
             Some(windowed(2, (40., 60.), (1800., 1200.))),
         ),
-        // Each mode opens as itself, with where it goes back to.
         (
             "in full screen",
             place("built-in", x_y, size, Mode::FullScreen),
@@ -79,8 +73,6 @@ fn openings() -> Vec<(String, Place, Opens)> {
     named.chain(not_sizes.into_iter().map(not_a_size)).collect()
 }
 
-/// A window opens where it was left, on the display it was on, unless that display is gone, or too little of the
-/// window would be on it to reach, or what was saved isn't a place.
 #[test]
 fn a_window_opens_where_it_was_left_unless_it_would_be_out_of_reach() {
     for (name, left, want) in openings() {

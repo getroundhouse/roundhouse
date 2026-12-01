@@ -1,6 +1,3 @@
-//! The branch the screens of changed images review: it fixes a badge in the sidebar, so the spec's screen of it changes,
-//! and it adds another screen.
-
 #![cfg(test)]
 
 use protocol::model::{CommitId, GitDiff};
@@ -10,9 +7,7 @@ use super::worlds::{finished_chat, sidebar};
 use super::{patch, pictures};
 use client_core::fake_hub::World;
 
-/// The screen the branch changes, which the screens open.
 pub(crate) const CHANGED: &str = "docs/spec/screens/sidebar.png";
-/// The screen it adds.
 const ADDED: &str = "docs/spec/screens/sidebar-narrow.png";
 
 pub(super) fn changed_images() -> World {

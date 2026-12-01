@@ -1,5 +1,3 @@
-//! The steps that open files: a changed one from Changes, the list of All files, one from it, and a comment on a line.
-
 use desktop::file_diff::LineAt;
 use protocol::model::DiffSide;
 

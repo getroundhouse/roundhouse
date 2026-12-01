@@ -1,6 +1,3 @@
-//! Shared dictation through the real dialog and question panel: draft saving, selecting the typed answer, deferred
-//! submission, and the lifetime of inputs that remain alive while hidden.
-
 use dictation::fake::FakeEngine;
 use gpui_kit::{AppContext as _, Focusable as _, TestAppContext};
 use protocol::event::EventBody;
@@ -9,7 +6,7 @@ use protocol::model::{AnswerSoFar, DecisionDraft, SoFar};
 use super::support::{SCRIPT, ended, hearing, hold_option_space, let_go, live, press_space, ready, ready_with, say};
 use crate::support::{Stack, Ui};
 
-/// What's chosen and typed on each question asked, as the panel would have it kept, or `None` with nothing.
+/// `None` with nothing.
 fn answer(ui: &Ui) -> Option<Vec<AnswerSoFar>> {
     let draft = ui.cx.read_entity(&ui.transcript().unwrap(), |t, cx| t.question().and_then(|p| p.read(cx).so_far(cx)));
     answers_of(&draft?)
@@ -249,8 +246,8 @@ fn dictating_feedback_never_turns_an_empty_denial_into_allow(cx: &mut TestAppCon
     hold_option_space(&mut ui);
     ui.press("enter");
     ended(&mut ui);
-    // An answer sent is a call of the app's, and the hub records it before it replies, so once every call has ended
-    // the hub's record says whether one was sent. The window's copy of the record comes on the feed, and can be later.
+    // The hub records an answer before it replies, so once every call has ended its record says whether one was sent.
+    // The window's copy of the record comes on the feed, and can be later.
     ui.wait_for_every_call();
     let status = stack.client().session_get(&chat).unwrap().status;
     assert_eq!(status, protocol::model::SessionStatus::WaitingApproval, "the empty denial sent nothing");

@@ -27,31 +27,25 @@ pub(in super::super) enum Row {
     Draft,
 }
 
-/// Lines git left out that aren't open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in super::super) struct Fold {
     /// By their numbers on the old side.
     pub(in super::super) old: Range<u32>,
-    /// Where they start on the new side.
     pub(in super::super) new_start: u32,
     /// Whether they're the file's first lines, so there's no change above them to open them down from.
     pub(in super::super) top: bool,
-    /// Whether they're its last.
     pub(in super::super) end: bool,
-    /// Whether they can be opened, which they can once the file as it was has been read.
+    /// Once the file as it was has been read.
     pub(in super::super) opens: bool,
 }
 
-/// What's on a line below it: a comment, or the one being written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in super::super) struct Note {
     pub(in super::super) side: DiffSide,
     pub(in super::super) line: u32,
-    /// [`Row::Comment`] or [`Row::Draft`].
     pub(in super::super) row: Row,
 }
 
-/// What the rows are made from.
 pub(in super::super) struct Shape<'a> {
     pub(in super::super) file: &'a FilePatch,
     pub(in super::super) old: Old<'a>,
@@ -59,12 +53,10 @@ pub(in super::super) struct Shape<'a> {
     /// The commit the diff is taken from, which what's opened is numbered on.
     pub(in super::super) commit: Option<&'a CommitId>,
     pub(in super::super) split: bool,
-    /// Every line shows, with nothing folded.
     pub(in super::super) everything: bool,
     pub(in super::super) notes: &'a [Note],
 }
 
-/// What's known of the old side's lines, so what git left out can show.
 #[derive(Clone, Copy, Debug)]
 pub(in super::super) enum Old<'a> {
     /// Only the hunks'.
@@ -103,7 +95,6 @@ pub(in super::super) fn same_row(was: &[Row], now: &[Row], row: usize) -> Option
     }
 }
 
-/// The rows, and the lines of the old side they'd show that haven't been read, in order and apart from each other.
 pub(in super::super) struct Laid {
     pub(in super::super) rows: Vec<Row>,
     pub(in super::super) missing: Vec<Range<u32>>,
@@ -122,7 +113,6 @@ pub(in super::super) fn rows(shape: &Shape<'_>) -> Laid {
     rows.finish()
 }
 
-/// The rows as they're laid out, and which notes have found their line.
 struct Rows<'a> {
     pub(super) shape: &'a Shape<'a>,
     pub(super) laid_out: Vec<Row>,
@@ -148,7 +138,6 @@ impl<'a> Rows<'a> {
         Self { shape, laid_out: Vec::new(), missing: Vec::new(), notes, placed: vec![false; shape.notes.len()] }
     }
 
-    /// The notes on `line` of a side, after whatever's drawn of it.
     pub(super) fn notes_on(&mut self, old: bool, line: u32) {
         for &ix in self.notes.get(&(old, line)).map_or(&[][..], Vec::as_slice) {
             if !std::mem::replace(&mut self.placed[ix], true) {
@@ -157,7 +146,6 @@ impl<'a> Rows<'a> {
         }
     }
 
-    /// A line both sides have, and its notes.
     pub(super) fn same(&mut self, old: u32, new: u32) {
         let row = if self.shape.split {
             Row::Pair { old: Some(old), new: Some(new), same: true }
@@ -169,9 +157,8 @@ impl<'a> Rows<'a> {
         self.notes_on(false, new);
     }
 
-    /// Lines between hunks, or before the first or after the last. They show where they're open, where
-    /// there's a note on one, or everywhere when everything shows, and fold everywhere else, and where they haven't
-    /// been read. What would show unless everything shows, and hasn't been read, is missing.
+    /// They show where open, where there's a note on one, or when everything shows, and fold elsewhere and where they
+    /// haven't been read. What would show unless everything shows, and hasn't been read, is missing.
     pub(super) fn gap(&mut self, gap: &Unchanged) {
         let old = gap.old.clone();
         if old.is_empty() {
@@ -209,7 +196,6 @@ impl<'a> Rows<'a> {
         }
     }
 
-    /// A fold of `old`, some of `gap`, and then the notes on its lines, which can't show.
     pub(super) fn fold(&mut self, gap: &Unchanged, old: Range<u32>) {
         let length = self.shape.old.lines();
         let (top, end, opens) =
@@ -275,7 +261,6 @@ impl<'a> Rows<'a> {
         }
     }
 
-    /// The rows, with the notes whose lines aren't there now at the end.
     pub(super) fn finish(mut self) -> Laid {
         let left = self.shape.notes.iter().zip(&self.placed).filter(|(_, placed)| !**placed);
         self.laid_out.extend(left.map(|(note, _)| note.row.clone()));

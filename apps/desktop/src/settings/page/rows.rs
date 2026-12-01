@@ -1,6 +1,3 @@
-//! A setting's row: what it's called and what it does on the left, its control on the right, how it stands in a box
-//! under them when there's something to say, and a line under it all that sets it apart from the next.
-
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{Anchor, AnyElement, App, IntoElement, ParentElement as _, Styled as _, div};
 use look::Lined as _;

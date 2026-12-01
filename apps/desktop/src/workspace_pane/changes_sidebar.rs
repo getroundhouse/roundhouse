@@ -1,6 +1,3 @@
-//! The sidebar of changes on the right: the pull request's bar, then the workspace's changes or all its files, as the
-//! tabs under the bar choose. Clicking a file in either shows it in the workspace's file tab.
-
 use gpui_kit::component::v_flex;
 use gpui_kit::{AnyElement, App, AppContext as _, Context, IntoElement as _, ParentElement as _, Styled as _, div};
 use look::LineText;
@@ -17,21 +14,18 @@ use crate::sidebar_tabs::{self, SidebarTab, TabShown};
 use crate::sides::{self, Side, Sidebar};
 
 impl WorkspacePane {
-    /// The sidebar of changes shows, in every workspace.
     pub fn changes_open(&self, cx: &App) -> bool {
         Side::Right.chosen(cx).sidebar == Sidebar::Open
     }
 
-    /// Shows or hides the sidebar of changes, in every workspace, reading again what it shows as it opens.
     pub fn toggle_changes(&mut self, cx: &mut Context<Self>) {
         Side::Right.toggle(cx);
         self.load_changes(cx);
         cx.notify();
     }
 
-    /// Shows the workspace's changes or all its files in the sidebar of changes, reading again what it shows, as
-    /// opening the sidebar does. What that finds is what the tab clicked is told the workspace changes, which a
-    /// summary the hub keeps current says without a read.
+    /// What the read finds is what the tab clicked is told the workspace changes, which a summary the hub keeps current
+    /// says without a read.
     pub fn show_sidebar_tab(&mut self, tab: SidebarTab, cx: &mut Context<Self>) {
         let Some(diff) = &mut self.diff else { return };
         diff.sidebar_tab.click(tab);
@@ -39,12 +33,10 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Which of the two the sidebar of changes shows, once the workspace's changes are read or a tab is clicked.
     pub fn sidebar_tab(&self) -> Option<SidebarTab> {
         self.diff.as_ref().and_then(|diff| diff.sidebar_tab.tab())
     }
 
-    /// Tells the tab shown something that may move it, and lists the files if All files is what shows now.
     fn tell_tab(&mut self, tell: impl FnOnce(&mut TabShown), cx: &mut Context<Self>) {
         let Some(diff) = &mut self.diff else { return };
         let before = diff.sidebar_tab.tab();
@@ -55,22 +47,17 @@ impl WorkspacePane {
         }
     }
 
-    /// Whether the worktree can be read, which the hub refuses once the workspace is on its way out, so what was last
-    /// read of it stays until it's gone.
+    /// The hub refuses once the workspace is on its way out, so what was last read of it stays until it's gone.
     fn worktree_readable(&self) -> bool {
         self.workspace().status == WorkspaceStatus::Ready
     }
 
-    /// Tells the diff whether the worktree can be read, for when the workspace's status may have changed, so it reads
-    /// nothing, such as a file clicked, once it can't.
     pub(super) fn tell_review_whether_readable(&self, cx: &mut Context<Self>) {
         let Some(diff) = &self.diff else { return };
         let readable = self.worktree_readable();
         diff.review.update(cx, |r, cx| r.set_worktree_readable(readable, cx));
     }
 
-    /// Loads the diff, or loads it again, if the sidebar of changes or the file tab shows it, with what else they show
-    /// of the worktree.
     pub(super) fn load_changes(&mut self, cx: &mut Context<Self>) {
         if !self.worktree_readable() {
             return;
@@ -84,9 +71,6 @@ impl WorkspacePane {
         }
     }
 
-    /// Reads again what the sidebar of changes and the file tab show of the worktree, for when it may have changed,
-    /// such as at the end of a turn: the diff, all the files if they show, and the file the file tab shows, if it's
-    /// opened from them.
     pub(super) fn reread_worktree(&mut self, cx: &mut Context<Self>) {
         let Some(diff) = self.diff.as_ref().filter(|_| self.worktree_readable()) else { return };
         diff.review.update(cx, Review::refresh);
@@ -96,11 +80,9 @@ impl WorkspacePane {
         self.list_files_if_shown(cx);
     }
 
-    /// Reads again what the agent may have changed when a turn ends. The files are listed again only if the pane is on
-    /// screen, and otherwise once it is, since listing the files of every workspace that shows All files at every
-    /// turn would be wasted.
+    /// The files are listed again only once the pane is on screen, since listing the files of every workspace that
+    /// shows All files at every turn would be wasted.
     pub(super) fn turn_ended(&mut self, cx: &mut Context<Self>) {
-        // Such as the agents archiving stops.
         if !self.worktree_readable() {
             return;
         }
@@ -116,15 +98,13 @@ impl WorkspacePane {
         }
     }
 
-    /// Lists the files again if a turn ended while the pane wasn't on screen, for when it comes on screen.
     pub(super) fn catch_up_files(&mut self, cx: &mut Context<Self>) {
         if self.diff.as_ref().is_some_and(|diff| diff.files_behind) {
             self.list_files_if_shown(cx);
         }
     }
 
-    /// Lists the worktree's files again while All files shows, and not otherwise, since a big repository has
-    /// thousands.
+    /// Not otherwise, since a big repository has thousands.
     fn list_files_if_shown(&mut self, cx: &mut Context<Self>) {
         let shown = self.changes_open(cx) && self.sidebar_tab() == Some(SidebarTab::AllFiles);
         let Some(diff) = self.diff.as_mut().filter(|_| shown) else { return };
@@ -132,7 +112,6 @@ impl WorkspacePane {
         diff.all_files.update(cx, AllFiles::refresh);
     }
 
-    /// Makes the diff, and the views of the worktree, of which the diff's start loading it.
     fn make_diff(&mut self, cx: &mut Context<Self>) {
         let (hub, id) = (self.linked.clone(), self.workspace().id.clone());
         let comments = self.shown.comments().to_vec();
@@ -167,32 +146,25 @@ impl WorkspacePane {
         self.subscriptions.extend([review_events, file_events, changes_events, all_files_events]);
         let (tab, files_behind, sidebar_tab) = (None, false, TabShown::default());
         self.diff = Some(Diff { review, file, viewer, changes, all_files, sidebar_tab, tab, files_behind });
-        // From the hub's summary, where it sends one, rather than waiting for the whole diff, which is read where
-        // there's none that's current.
+        // From the hub's summary, where it sends one, rather than waiting for the whole diff.
         self.take_changed_files(cx);
         if let Some(diff) = &self.diff {
             diff.review.update(cx, Review::refresh);
         }
-        // The comment being written, as the hub kept it.
         self.take_writing(cx);
     }
 
-    /// Takes what client-core holds of the workspace's changed files, which it holds while the pane follows the
-    /// workspace.
     pub(super) fn take_changed_files(&mut self, cx: &mut Context<Self>) {
         let Some(diff) = &self.diff else { return };
         let summary = self.shown.all().workspace_changes(&self.workspace().id);
         diff.review.update(cx, |r, cx| r.take_summary(summary, cx));
     }
 
-    /// Whether there's a sidebar of changes to draw beside the chat, shown or hidden.
     pub(crate) fn lists_changes(&self) -> bool {
         self.diff.is_some()
     }
 
-    /// The sidebar of changes, beside the chat and the file tab, with the pull request's bar at its top, level with the
-    /// workspace's header, and the tabs that choose what it lists under that, level with the chat tabs. `None` while
-    /// none of it shows, or there's nothing to show in it yet.
+    /// `None` while none of it shows, or there's nothing to show in it yet.
     pub(super) fn changes_sidebar(&self, line_text: &LineText, cx: &mut Context<Self>) -> Option<AnyElement> {
         let diff = self.diff.as_ref()?;
         let shown = Side::Right.shown(cx)?;
@@ -207,7 +179,7 @@ impl WorkspacePane {
                 Some(diff.changes.clone().into_any_element()),
             ),
             Some(SidebarTab::AllFiles) => (None, Some(diff.all_files.clone().into_any_element())),
-            // Neither, for the moment until the changes are read, rather than one that the other then replaces.
+            // Neither, until the changes are read, rather than one that the other then replaces.
             None => (None, None),
         };
         let on_pick = cx.listener(|t, tab: &SidebarTab, _, cx| t.show_sidebar_tab(*tab, cx));

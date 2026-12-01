@@ -1,6 +1,4 @@
-//! Settings' search, which finds a setting by what it's called or what it does. What a search leaves is
-//! `settings::page`'s rule, which its unit tests pin, so this shows that what's typed reaches it, and where the cursor
-//! and the keys go, on a fake hub, since a search asks the hub for nothing.
+//! What a search leaves is `settings::page`'s rule, which its unit tests pin.
 
 #![cfg(test)]
 
@@ -15,26 +13,21 @@ use crate::support::Ui;
 
 const THINKING: &str = "Always expand thinking";
 
-/// Whether each setting is left: always expanding thinking, then keeping the computer awake.
 fn left(ui: &mut Ui<'_>) -> (bool, bool) {
     (!ui.labelled(THINKING).is_empty(), !ui.labelled(KEEP_AWAKE).is_empty())
 }
 
-/// Types into the search, with the cursor put there as Cmd-F does.
 fn search_for(ui: &mut Ui<'_>, typed: &str) {
     ui.press("secondary-f");
     ui.input(typed);
     ui.frame();
 }
 
-/// Types after whatever has the cursor.
 fn type_after(ui: &mut Ui<'_>, typed: &str) {
     ui.input(typed);
     ui.frame();
 }
 
-/// One walk through one window, each step a case of what's typed reaching the search, or of where the cursor and the
-/// keys go, each named in its assertion. Nothing here waits, since nothing goes to the hub.
 #[gpui_kit::test]
 fn the_search_leaves_what_matches_what_is_typed_there_and_the_keys_still_reach_settings(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx);

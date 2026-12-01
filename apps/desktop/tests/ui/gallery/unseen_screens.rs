@@ -1,7 +1,3 @@
-//! The screens of a workspace whose repository GitHub shows the default none of, as for a private one in an
-//! organization that hasn't approved Roundhouse: the warning in the card the workspace's name opens, and the pull
-//! request's bar, which says it can't see the pull request, with the warning open from it.
-
 #![cfg(test)]
 
 use look::Region;
@@ -36,8 +32,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-/// GitHub unseen as `ada`, signed in with GitHub, so the warning offers to approve Roundhouse, as the hub says
-/// for a repository GitHub shows a sign-in's token none of.
 pub(crate) fn signed_in_unseen() -> RepositoryUnseen {
     RepositoryUnseen {
         repository: GithubRepositoryName::named("railworks/roundhouse"),
@@ -49,7 +43,6 @@ pub(crate) fn signed_in_unseen() -> RepositoryUnseen {
     }
 }
 
-/// A workspace with changes and no pull request known, whose repository GitHub showed `ada` none of.
 fn unseen() -> World {
     let mut world = diff();
     let focus = world.workspaces.iter().find(|workspace| workspace.name == FOCUS).unwrap().id.clone();

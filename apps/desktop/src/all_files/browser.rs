@@ -19,39 +19,31 @@ use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub enum AllFilesEvent {
-    /// Show this file in the file tab.
     Open(SharedString),
     Error(String),
 }
 
-/// What All files has to show.
 pub(super) enum Listing {
     Loading,
     Listed(Listed),
-    /// It couldn't, and there was no list from before to keep showing.
+    /// And there was no list from before to keep showing.
     Failed(String),
 }
 
 pub struct AllFiles {
-    /// What the files are read from.
     pub(super) hub: Hub,
     pub(super) workspace_id: WorkspaceId,
-    /// What the hub last said is in the worktree, shared with the thread that lays it out rather than copied.
     pub(super) worktree: Option<Arc<WorktreeFiles>>,
-    /// What's in each folder read since, by its path, for the folders open.
     pub(super) read: BTreeMap<String, Arc<WorktreeFiles>>,
     pub(super) listing: Listing,
-    /// Folders opened, by path. They start closed, since a whole repository open at once is too much to look through.
+    /// They start closed, since a whole repository open at once is too much to look through.
     pub(super) open: HashSet<String>,
-    /// The file the file tab shows, as the pane says, which its row marks.
     pub(super) showing: Option<SharedString>,
-    /// The rows as last laid out, which the list draws from as it scrolls. They change only when the files or the open
-    /// folders do.
     pub(super) rows: Vec<Row>,
-    /// How many times the worktree has been listed, and its files laid out, so only the newest of each is shown.
+    /// So only the newest list and layout are shown.
     pub(super) asks: u64,
     pub(super) builds: u64,
-    /// The folders being read, each by which read is the newest, so an older one that comes back later is dropped.
+    /// Each by which read is the newest, so an older one that comes back later is dropped.
     pub(super) reading: HashMap<String, u64>,
     pub(super) reads: u64,
 }
@@ -77,21 +69,18 @@ impl AllFiles {
         }
     }
 
-    /// Whether the folder at `path` is open.
     #[cfg(any(test, feature = "testing"))]
     pub fn is_open(&self, path: &str) -> bool {
         self.open.contains(path)
     }
 
-    /// Whether the hub has listed the files, so they show.
     #[cfg(any(test, feature = "testing"))]
     pub fn is_listed(&self) -> bool {
         matches!(self.listing, Listing::Listed(_))
     }
 
-    /// Lists the files again, and reads again each folder that's open and in view and is read when it's opened,
-    /// keeping the files shown and the folders open until the new list is ready. It needs nothing more once a new
-    /// connection has caught up: a list or a folder asked for before is dropped as it's asked for again.
+    /// Keeps the files shown and the folders open until the new list is ready. A list or a folder asked for on an older
+    /// connection is dropped as it's asked for again.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.asks += 1;
         let (ask, hub, id) = (self.asks, self.hub.clone(), self.workspace_id.clone());
@@ -122,7 +111,6 @@ impl AllFiles {
         .detach();
     }
 
-    /// Reads each of `folders` that's open and in view, so it shows what's in it now.
     pub(super) fn read_open(&mut self, folders: &[String], cx: &mut Context<Self>) {
         let shown: Vec<String> =
             folders.iter().filter(|folder| self.open.contains(*folder) && self.in_view(folder)).cloned().collect();
@@ -131,13 +119,10 @@ impl AllFiles {
         }
     }
 
-    /// Whether every folder `path` is in is open, so its row shows.
     pub(super) fn in_view(&self, path: &str) -> bool {
         path.match_indices('/').all(|(at, _)| self.open.contains(&path[..at]))
     }
 
-    /// Reads what's in a folder whose files weren't listed, and shows them in it, reading in turn each folder in it
-    /// that's open.
     pub(super) fn read_folder(&mut self, path: String, cx: &mut Context<Self>) {
         self.reads += 1;
         let read = self.reads;
@@ -156,8 +141,7 @@ impl AllFiles {
                         t.read.insert(path, Arc::new(files));
                         t.read_open(&folders, cx);
                     }
-                    // With no connection that has caught up, so the folder stays as it was, and is read again once
-                    // the pane catches up on the next.
+                    // The folder stays as it was, and is read again once the pane catches up on the next connection.
                     Err(ClientError::Disconnected) => {}
                     Err(e) => {
                         t.read.remove(&path);
@@ -177,7 +161,7 @@ impl AllFiles {
         .detach();
     }
 
-    /// Lays the files out in their folders again, off the main thread, since a big repository has thousands.
+    /// Off the main thread, since a big repository has thousands.
     pub(super) fn lay_out_files(&mut self, cx: &mut Context<Self>) {
         let Some(worktree) = self.worktree.clone() else { return };
         self.builds += 1;
@@ -195,14 +179,12 @@ impl AllFiles {
         .detach();
     }
 
-    /// Marks the row of the file the file tab shows, or none.
     pub fn set_showing(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
         self.showing = path;
         cx.notify();
     }
 
-    /// Opens or closes a folder's row, and each folder it stands for. One whose files weren't listed is read each time
-    /// it opens, so it shows what's in it now, with each open folder inside it.
+    /// One whose files weren't listed is read each time it opens, so it shows what's in it now.
     pub(super) fn toggle_folder(&mut self, path: &str, names: &[String], cx: &mut Context<Self>) {
         let folders = chain(path, names);
         if self.open.contains(path) {
@@ -246,7 +228,6 @@ impl AllFiles {
         self.rows = rows;
     }
 
-    /// The rows in `range`, for the list to draw.
     pub(super) fn draw_rows(&mut self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let Listing::Listed(listed) = &self.listing else { return Vec::new() };
         let rows = self.rows.get(range).unwrap_or_default();

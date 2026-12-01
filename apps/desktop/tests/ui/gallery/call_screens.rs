@@ -1,6 +1,3 @@
-//! More of the screens about what a chat's calls show, a plan waiting to be approved, and the context while the agent
-//! works, each of a state its rules in `chats.md` say, apart from the rest only to keep each list a readable length.
-
 #![cfg(test)]
 
 use look::Region;
@@ -53,7 +50,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-/// What the sidebar's tests printed, as a background run's result comes back to a chat that no longer has its call.
 const TEST_OUTPUT: &str = "running 42 tests
 test sidebar::rows_follow_the_hub ... ok
 test sidebar::badge_keeps_its_width ... FAILED
@@ -64,7 +60,6 @@ failures:
 
 test result: FAILED. 41 passed; 1 failed; 0 ignored";
 
-/// A turn whose first event is a result from a call too far back for the chat to have, so it's drawn on its own.
 fn output_alone() -> Vec<EventBody> {
     let reply = "One failed: `badge_keeps_its_width`. The badge is drawn after the name, which doesn't shrink, so at \
                  this width it runs over the name.";
@@ -74,7 +69,6 @@ fn output_alone() -> Vec<EventBody> {
     )
 }
 
-/// The agent at work, having asked the advisor, which hasn't replied yet.
 fn advisor_waiting() -> World {
     let events = first_turn(
         user_prompt(tool_chats::ASK),
@@ -89,7 +83,6 @@ fn advisor_waiting() -> World {
     world
 }
 
-/// What the agent plans in [`planned`].
 const PLAN: &str = "**Show each workspace's PR state in the sidebar**
 
 1. Add `pull_request: Option<PullRequest>` to `Workspace`, which the hub fills in from GitHub for each branch.
@@ -97,7 +90,6 @@ const PLAN: &str = "**Show each workspace's PR state in the sidebar**
 3. Draw it as a badge after the name in the sidebar's row, kept at its own width.
 4. Draw each state of the badge in the gallery.";
 
-/// A chat in plan mode, its agent having looked around and asking for its plan to be approved.
 fn planned() -> Vec<EventBody> {
     let mut events = chats::looked_around();
     for event in &mut events {
@@ -114,7 +106,6 @@ fn planned() -> Vec<EventBody> {
     events
 }
 
-/// The context's card, with the agent at work on a turn, when it can't be compacted.
 fn context_working() -> World {
     let mut world = context();
     let chat = world.sessions.last_mut().unwrap();

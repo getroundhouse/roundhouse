@@ -1,6 +1,3 @@
-//! Every kind of empty pane, in one picture, as `look::EmptyKind` has them, with the words the app says before there's
-//! a project and with no hub, and a line saying there's nothing to show, as Settings' search says it.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -16,21 +13,18 @@ use super::capture::Picture;
 use super::headless;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "empty-kinds";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::EmptyKind";
 const MARGIN: f32 = 32.;
 const BETWEEN: f32 = 24.;
 const PANE: (f32, f32) = (480., 380.);
 
-/// A pane of the size the sheet draws each in, holding `inside`.
 fn pane(inside: impl IntoElement, cx: &App) -> gpui_kit::Div {
     div().w(px(PANE.0)).h(px(PANE.1)).flex().bg(look::colors(cx).pane).child(inside)
 }
 
-/// A pane of `kind`, found by its kind's name.
 fn empty(kind: EmptyKind, cx: &App) -> AnyElement {
     let [name, ..] = kind.written();
     let main = |words: &'static str| look::button(words, ButtonKind::Main, ControlSize::Large, words);
@@ -66,7 +60,7 @@ impl Render for Sheet {
     }
 }
 
-/// At the app's scale, as the screens are, with where it draws each kind.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let kinds: Vec<String> = EmptyKind::ALL.iter().map(|each| each.written()[0].clone()).collect();

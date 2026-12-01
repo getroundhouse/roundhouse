@@ -97,7 +97,6 @@ fn every_screen_looks_as_approved() {
         if capture_problems.is_empty() {
             problems.extend(DESKTOP.look_at(screen.name, screen.spec, &picture));
         } else {
-            // Keep the last picture to look at when capture or framing fails.
             DESKTOP.keep_to_look_at(screen.name, &picture);
             problems.extend(capture_problems.into_iter().map(|problem| format!("{}: {problem}", screen.name)));
         }
@@ -156,7 +155,6 @@ impl Drop for CheckingScreen {
 }
 
 /// Each name is an image, so two screens with one would share it, and the second would only ever redraw the first.
-/// Apart from drawing them, so it fails at once.
 #[test]
 fn every_screen_has_a_name_of_its_own() {
     let mut seen = std::collections::HashSet::new();
@@ -168,7 +166,6 @@ fn every_screen_has_a_name_of_its_own() {
     report(&twice);
 }
 
-/// Every screen the gallery draws.
 fn screens() -> impl Iterator<Item = &'static steps::Screen> {
     SCREENS
         .iter()

@@ -1,8 +1,5 @@
-//! Videos: one a reply points to, which plays where it is, and one the file tab opens from the worktree, which plays
-//! there if it's a WebM the app plays, and otherwise says what it is, for the system's player. The worker keeps a
-//! reply's videos and reads the worktree's, and how the window plays them is the app's, so they're played on a fake
-//! hub holding made-up replies and files, with no worker to wait for. Each frame is decoded on the player's own thread,
-//! by the system's clock, while the window takes each as it's due by the test's, which the test moves.
+//! Each frame is decoded on the player's own thread, by the system's clock, while the window takes each as it's due
+//! by the test's, which the test moves.
 
 #![cfg(test)]
 
@@ -23,13 +20,10 @@ use desktop::file_view::opened_with_system;
 /// the fixture's ten a second.
 const STEP: Duration = Duration::from_millis(120);
 
-/// The window on a fake hub holding a chat whose one reply points to a two-second WebM, the copy the hub kept. The hub
-/// goes with the test, so it's returned to be kept.
 fn replied<'a>(cx: &'a mut TestAppContext, reply: &str) -> (FakeHub, Ui<'a>) {
     replied_with(cx, reply, TWO_SECONDS)
 }
 
-/// The same, with the kept copy holding `video`.
 fn replied_with<'a>(cx: &'a mut TestAppContext, reply: &str, video: &[u8]) -> (FakeHub, Ui<'a>) {
     let mut world = World::default();
     let id = AttachmentId::from("kept-demo".to_string());
@@ -49,7 +43,6 @@ fn replied_with<'a>(cx: &'a mut TestAppContext, reply: &str, video: &[u8]) -> (F
     (fake, ui)
 }
 
-/// Draws a frame `STEP` later each time until `done`, as a display would while the video plays.
 fn play_until(ui: &mut Ui<'_>, what: &str, done: impl Fn(&mut Ui<'_>) -> bool) {
     ui.wait(what, |ui| {
         ui.play(STEP);
@@ -57,8 +50,6 @@ fn play_until(ui: &mut Ui<'_>, what: &str, done: impl Fn(&mut Ui<'_>) -> bool) {
     });
 }
 
-/// The still shows with the play mark over it until it's played, and it plays to its end and stops there, each frame
-/// taken from the player's thread as it's due.
 #[gpui_kit::test]
 fn a_video_a_reply_points_to_plays_where_it_is_to_its_end(cx: &mut TestAppContext) {
     let (_hub, mut ui) = replied(cx, "![The demo](demo.webm)");
@@ -72,7 +63,6 @@ fn a_video_a_reply_points_to_plays_where_it_is_to_its_end(cx: &mut TestAppContex
     assert!(ui.texts_shown().contains("0:02 / 0:02"), "stopped at its end");
 }
 
-/// One that doesn't say how long it is plays to its last frame, and again from its start.
 #[gpui_kit::test]
 fn a_video_that_doesn_t_say_how_long_it_is_plays_to_its_end_and_again(cx: &mut TestAppContext) {
     let (_hub, mut ui) = replied_with(cx, "![The demo](demo.webm)", UNKNOWN_LENGTH);
@@ -86,8 +76,6 @@ fn a_video_that_doesn_t_say_how_long_it_is_plays_to_its_end_and_again(cx: &mut T
     play_until(&mut ui, "its end again", |ui| ui.labelled("Play").len() == 1);
 }
 
-/// A video that isn't drawn for a while, such as one scrolled out of sight, stops where it was last seen, rather than
-/// playing on unseen.
 #[gpui_kit::test]
 fn a_video_that_goes_undrawn_stops_where_it_was(cx: &mut TestAppContext) {
     let (_hub, mut ui) = replied(cx, "![The demo](demo.webm)");
@@ -103,8 +91,6 @@ fn a_video_that_goes_undrawn_stops_where_it_was(cx: &mut TestAppContext) {
     assert!(ui.texts_shown().contains("0:00 / 0:02"), "where it was last drawn, not a second on");
 }
 
-/// Expand opens the same video over the window, carrying on from where it is, with no Expand of its own, and the one
-/// in the chat stays.
 #[gpui_kit::test]
 fn expand_opens_the_video_over_the_window(cx: &mut TestAppContext) {
     let (_hub, mut ui) = replied(cx, "![The demo](demo.webm)");
@@ -118,14 +104,10 @@ fn expand_opens_the_video_over_the_window(cx: &mut TestAppContext) {
     assert!(!ui.has_dialog());
 }
 
-/// The window on a fake hub on this machine holding a workspace at `/workspaces/ledger`, whose worker is on the hub's
-/// machine, whose worktree has `path`, of `media_type`, holding `bytes`, opened from All files. The hub goes with the
-/// test, so it's returned to be kept.
 fn opened<'a>(cx: &'a mut TestAppContext, path: &str, media_type: MediaType, bytes: &[u8]) -> (FakeHub, Ui<'a>) {
     opened_by(cx, path, media_type, bytes, "local")
 }
 
-/// The same, with the workspace's worker run by `provider`.
 fn opened_by<'a>(
     cx: &'a mut TestAppContext,
     path: &str,
@@ -152,7 +134,6 @@ fn opened_by<'a>(
     (fake, ui)
 }
 
-/// What the file tab says of the video it shows, and whether it plays it there.
 fn shown(ui: &Ui<'_>) -> Option<(String, bool)> {
     ui.cx.read_entity(&viewer(ui), |v, _| v.shown_video())
 }
@@ -167,8 +148,6 @@ fn drawn(ui: &Ui<'_>) -> (Option<Duration>, bool) {
     ui.cx.read_entity(&player, |p, _| (p.frame_drawn(), p.decodes()))
 }
 
-/// A WebM plays in the tab, which says what kind it is, how big and how long, read from its first frame, drawing each
-/// frame as it's due, to its last, after which it lets go of its decoder.
 #[gpui_kit::test]
 fn a_webm_opened_from_all_files_plays_in_the_tab(cx: &mut TestAppContext) {
     let (_hub, mut ui) = opened(cx, "demo.webm", MediaType::Webm, TWO_SECONDS);
@@ -186,8 +165,6 @@ fn a_webm_opened_from_all_files_plays_in_the_tab(cx: &mut TestAppContext) {
     assert_eq!(drawn(&ui), (Some(Duration::from_millis(1900)), false), "its last frame, and no decoder");
 }
 
-/// Paused, a video keeps its decoder for a while, so it plays on at once, and then lets it go, and played after that,
-/// it carries on from where it was.
 #[gpui_kit::test]
 fn a_paused_video_lets_go_of_its_decoder_after_a_while(cx: &mut TestAppContext) {
     let (_hub, mut ui) = opened(cx, "demo.webm", MediaType::Webm, TWO_SECONDS);
@@ -210,8 +187,6 @@ fn a_paused_video_lets_go_of_its_decoder_after_a_while(cx: &mut TestAppContext) 
     assert!(ui.texts_shown().contains("0:02 / 0:02"));
 }
 
-/// An MP4 says what it says of itself, from its `moov` box, which this one has at its end, and plays in the system's
-/// player, as does a WebM the app can't play.
 #[gpui_kit::test]
 fn a_video_the_app_doesn_t_play_says_what_it_is_for_the_system_s_player(cx: &mut TestAppContext) {
     let (_hub, mut ui) = opened(cx, "demo.mp4", MediaType::Mp4, MP4);
@@ -222,7 +197,6 @@ fn a_video_the_app_doesn_t_play_says_what_it_is_for_the_system_s_player(cx: &mut
     assert_eq!(ui.labelled("Open in system player").len(), 1);
 }
 
-/// One on this machine, named for its kind, opens where it is.
 #[gpui_kit::test]
 fn a_video_on_this_machine_named_for_its_kind_opens_where_it_is(cx: &mut TestAppContext) {
     let (_hub, mut ui) = opened(cx, "demo.mp4", MediaType::Mp4, MP4);
@@ -233,7 +207,6 @@ fn a_video_on_this_machine_named_for_its_kind_opens_where_it_is(cx: &mut TestApp
     assert_eq!(opened, [std::path::PathBuf::from("/workspaces/ledger/demo.mp4")]);
 }
 
-/// One whose worker is on another machine is opened as a copy, though the hub's on this one.
 #[gpui_kit::test]
 fn a_video_on_another_machine_opens_as_a_copy(cx: &mut TestAppContext) {
     let (_hub, mut ui) = opened_by(cx, "demo.mp4", MediaType::Mp4, MP4, "cloud");
@@ -246,8 +219,6 @@ fn a_video_on_another_machine_opens_as_a_copy(cx: &mut TestAppContext) {
     assert_eq!(std::fs::read(&opened[0]).unwrap(), MP4);
 }
 
-/// One with no name the system would know it by is opened as a copy, read from the hub and named for its kind, since
-/// the system picks what opens a file by its name.
 #[gpui_kit::test]
 fn a_video_named_for_no_kind_opens_as_a_copy_named_for_its_kind(cx: &mut TestAppContext) {
     let (_hub, mut ui) = opened(cx, "demo", MediaType::Mp4, MP4);
@@ -261,7 +232,6 @@ fn a_video_named_for_no_kind_opens_as_a_copy_named_for_its_kind(cx: &mut TestApp
     assert_eq!(std::fs::read(copy).unwrap(), MP4, "the whole of it");
 }
 
-/// One in a codec the app doesn't decode is for the system's player.
 #[gpui_kit::test]
 fn a_webm_the_app_can_t_play_is_for_the_system_s_player(cx: &mut TestAppContext) {
     let (_hub, ui) = opened(cx, "demo.webm", MediaType::Webm, AV1);
@@ -281,8 +251,6 @@ fn a_webm_whose_frames_don_t_decode_is_for_the_system_s_player(cx: &mut TestAppC
     assert!(said.starts_with("WebM · "), "{said}");
 }
 
-/// A video playing in the tab as the app connects again stops where it was, and lets go of its decoder, once the new
-/// connection has caught up, since what it was reading went with the last.
 #[gpui_kit::test]
 fn a_video_playing_in_the_tab_stops_where_it_was_on_a_new_connection(cx: &mut TestAppContext) {
     let (_hub, mut ui) = opened(cx, "demo.webm", MediaType::Webm, TWO_SECONDS);

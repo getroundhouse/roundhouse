@@ -1,9 +1,5 @@
-//! The card at the chat's end once it couldn't start, since Automatic found no account with usage to spare: each is
-//! down to what it reserves of its week, or out of a limit. The hub dropped what was sent, and its record says why, so
-//! the card is there until the chat is on an account. It's amber, as a plan's card is, since it waits on the person,
-//! and lists the accounts the chat could go on, each with how much of its week is left and what's reserved, and a
-//! button that puts the chat on it, for one with usage left, after which the person sends it again. One out of a limit
-//! says when it's back instead.
+//! Automatic found no account with usage to spare, and the hub dropped what was sent, so the card stays until the chat
+//! is on an account, after which the person sends it again.
 
 use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
@@ -18,20 +14,17 @@ use protocol::model::{Account, Reserve, SessionId};
 use super::WorkspacePane;
 use super::composer::Hub;
 
-/// How wide an account's name is, so the bars line up from row to row.
+/// So the bars line up from row to row.
 const NAME: Pixels = px(104.);
-/// How wide the bar of an account's week is.
 const BAR: Pixels = px(80.);
 
-/// How an account stands for starting the chat on it.
 enum Standing {
-    /// It has usage left, of which `left` percent of its week, with `reserve` of it reserved.
+    /// `left` percent of its week, with `reserve` of it reserved.
     Left { left: u8, reserve: Option<Reserve> },
-    /// A limit is used up, until `until`, if an agent heard when it starts again.
+    /// Until `until`, if an agent heard when it starts again.
     Out { until: Option<i64> },
 }
 
-/// Who the buttons ask to put the chat on an account, and whether there's a hub to ask.
 struct Starting {
     pane: WeakEntity<WorkspacePane>,
     session: SessionId,
@@ -39,7 +32,7 @@ struct Starting {
 }
 
 impl WorkspacePane {
-    /// The card, while the chat showing needs an account, as its record says.
+    /// While the chat showing needs an account, as its record says.
     pub(super) fn account_wait(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let session = self.session().filter(|session| session.needs_an_account)?;
         let now_ms = look::now_ms(cx);
@@ -55,7 +48,6 @@ impl WorkspacePane {
     }
 }
 
-/// The card, with a row for each of `standings`.
 fn card(standings: &[(&Account, String, Standing)], starting: &Starting, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let any_left = standings.iter().any(|(_, _, standing)| matches!(standing, Standing::Left { .. }));
@@ -80,7 +72,7 @@ fn card(standings: &[(&Account, String, Standing)], starting: &Starting, cx: &Ap
         .into_any_element()
 }
 
-/// What the card says when every account is out of a limit: which is back first, and when, if an agent heard.
+/// Which is back first, and when, if an agent heard.
 fn out_until(standings: &[(&Account, String, Standing)], cx: &App) -> String {
     const OUT: &str = "Nothing can start this chat until a limit resets, so your message wasn't sent.";
     let soonest = standings
@@ -97,8 +89,6 @@ fn out_until(standings: &[(&Account, String, Standing)], cx: &App) -> String {
     }
 }
 
-/// An account's row: what it's `called`, its week as a bar with what's reserved split off, and how much is left, then
-/// the button that puts the chat on it, while it has usage left, or when it's back.
 fn row(account: &Account, called: &str, standing: &Standing, starting: &Starting, cx: &App) -> Div {
     let colors = look::colors(cx);
     let called = called.to_string();
@@ -131,7 +121,6 @@ fn row(account: &Account, called: &str, standing: &Standing, starting: &Starting
     }
 }
 
-/// The button that puts the chat on `account`, called `called`.
 fn start_on(account: &Account, called: &str, starting: &Starting) -> AnyElement {
     let id = SharedString::from(format!("start-on-{}", account.id));
     let (pane, session, account) = (starting.pane.clone(), starting.session.clone(), account.clone());
@@ -143,8 +132,8 @@ fn start_on(account: &Account, called: &str, starting: &Starting) -> AnyElement 
         .into_any_element()
 }
 
-/// How `account` stands at `now_ms`, as `records`, the copy it's from, reads its limits: out while any limit it has
-/// heard of is used up, and otherwise how much of its week is left, all of it if no agent has heard.
+/// Out while any limit it has heard of is used up, and otherwise how much of its week is left, all of it if no agent
+/// has heard.
 fn standing(records: &Snapshot, account: &Account, now_ms: i64) -> Standing {
     let limits = records.account_limits(account);
     if limits.used_up(now_ms).next().is_some() {

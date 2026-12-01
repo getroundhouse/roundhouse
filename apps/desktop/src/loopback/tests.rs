@@ -1,6 +1,3 @@
-//! The listener alone, on real sockets on `127.0.0.1`, asked as a browser would ask it. What it listens for is made up
-//! here: a word, at `/heard`.
-
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::time::Duration;
 
@@ -9,10 +6,8 @@ use super::{Answer, Asked, Bound, Ended, Listening, Query, page};
 
 /// Longer than any test here waits for what it's waiting on.
 const NEVER: Duration = Duration::from_secs(600);
-/// How long a test waits for the listener to do what it should at once, at most.
 const SOON: Duration = Duration::from_secs(5);
 
-/// A listener for a word, until `limit`.
 fn listening(limit: Duration) -> (Listening<String>, SocketAddr) {
     let bound = Bound::new().unwrap();
     let address = bound.address();
@@ -25,7 +20,6 @@ fn listening(limit: Duration) -> (Listening<String>, SocketAddr) {
     (bound.serve(answers, limit).unwrap(), address)
 }
 
-/// Waits until nothing listens at `address` any more.
 fn until_refused(address: SocketAddr) {
     waiting::thread::until(SOON, format!("still listening at {address}"), || TcpStream::connect(address).is_err());
 }

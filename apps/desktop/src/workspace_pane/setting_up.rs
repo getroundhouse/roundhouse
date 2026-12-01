@@ -1,7 +1,3 @@
-//! Setting up conversation mode, as `docs/spec/chats.md` says: until dictation and speech are both ready, turning the
-//! mode on opens a card that says how each stands, turns on what isn't, and starts the mode once both are ready. What
-//! each part's state is called, and what turning on says, are `client-core`'s, so every client says the same.
-
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -21,44 +17,35 @@ use super::WorkspacePane;
 use crate::settings::change;
 use client_core::this_device::Choice;
 
-/// The card's buttons, for tests to find them by.
 pub const CONVERSATION_TURN_ON: &str = "conversation-turn-on";
 pub const CONVERSATION_NOT_NOW: &str = "conversation-not-now";
 pub const CONVERSATION_RETRY: &str = "conversation-retry";
 pub const CONVERSATION_CARD: &str = Region::ConversationCard.id();
-/// How far each part's download has got, while it's downloading.
 pub const DICTATION_PROGRESS: &str = "conversation-dictation-progress";
 pub const SPEECH_PROGRESS: &str = "conversation-speech-progress";
 
-/// What the card says the mode is, and what it needs.
 const SAYS: &str = "Talk with the agent and hear its replies. It needs dictation and speech, downloaded once, which \
                     run on this Mac, so nothing you say leaves it.";
 
-/// A chat waiting on dictation and speech to start its conversation, while its card is open.
 pub(super) struct SettingUp {
     chat: SessionId,
-    /// Held by the card while it's drawn, so the mode starts by itself only while the card shows, and not once its
-    /// workspace or tab has gone from view.
+    /// Held by the card while it's drawn, so the mode starts by itself only while the card shows.
     shown: Rc<()>,
-    /// Which card this is, so a card opened again doesn't keep what an earlier one held.
+    /// So a card opened again doesn't keep what an earlier one held.
     number: usize,
 }
 
-/// The number of the next card.
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
-/// What the card holds while it's drawn.
 struct Shown(#[expect(dead_code, reason = "held only to be counted")] Rc<()>);
 
 impl WorkspacePane {
-    /// Whether the chat showing is waiting on dictation and speech to start its conversation, with the card open.
     fn setting_up_here(&self) -> bool {
         self.setting_up.as_ref().is_some_and(|setting_up| Some(&setting_up.chat) == self.active.as_ref())
     }
 
-    /// Opens the card for the chat showing, as turning the mode on does before dictation and speech are ready, where
-    /// it can open: from the mode's button, while the mode is off and the button is there, or from Take over and
-    /// Take back, while the conversation is on another device and this Mac can hear. Elsewhere, nothing happens.
+    /// It opens only from the mode's button, or from Take over and Take back while this Mac can hear. Elsewhere,
+    /// nothing happens.
     pub(super) fn set_up(&mut self, cx: &mut Context<Self>) {
         let Some(chat) = self.active.clone() else { return };
         let card_shows = self.showing() == super::Showing::Chat
@@ -73,8 +60,7 @@ impl WorkspacePane {
         }
     }
 
-    /// Starts the mode in the chat whose card is showing, once dictation and speech are both ready, as the card says
-    /// it will. A card for another chat than the one showing has closed.
+    /// A card for another chat than the one showing has closed.
     pub(super) fn start_once_ready(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.setting_up.is_some() && !self.setting_up_here() {
             self.setting_up = None;
@@ -87,8 +73,6 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// `trigger`, such as the mode's button or Take over, with the card opening from it while the chat showing is
-    /// waiting on dictation and speech.
     pub(super) fn with_setup_card(
         &self,
         trigger: impl Selectable + IntoElement + 'static,
@@ -123,7 +107,6 @@ impl WorkspacePane {
     }
 }
 
-/// The card: what the mode needs, how each part stands, and what can be done about it.
 fn card(needs: &Needs, pane: gpui_kit::WeakEntity<WorkspacePane>, cx: &mut App) -> AnyElement {
     let colors = look::colors(cx);
     let rows = Part::ALL.into_iter().map(|part| row(part, needs.of(part), cx));
@@ -154,7 +137,6 @@ fn card(needs: &Needs, pane: gpui_kit::WeakEntity<WorkspacePane>, cx: &mut App) 
         .into_any_element()
 }
 
-/// One part's row: what it is, how big, how it stands, and how far its download has got.
 fn row(part: Part, readiness: &Readiness, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let (icon, color) = match readiness {
@@ -196,7 +178,7 @@ fn row(part: Part, readiness: &Readiness, cx: &App) -> AnyElement {
     v_flex().w_full().gap(look::Space::XSmall).child(line).children(bar).into_any_element()
 }
 
-/// Turns on each of `parts`, as the person said to, in Settings too.
+/// In Settings too.
 pub(super) fn turn_on(parts: &[Part], cx: &mut App) {
     change(cx, |settings| {
         for part in parts {
@@ -208,7 +190,6 @@ pub(super) fn turn_on(parts: &[Part], cx: &mut App) {
     });
 }
 
-/// Tries getting `part` ready again, after it failed.
 pub(super) fn retry(part: Part, cx: &mut App) {
     match part {
         Part::Dictation => crate::dictating::retry(cx),

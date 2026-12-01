@@ -1,6 +1,3 @@
-//! A terminal's keys: each is its program's, as in terminal apps, but for the app's own, and on a Mac the keys Ghostty
-//! gives a meaning edit the shell's line as they do there.
-
 use desktop::workspace_pane::Showing;
 use gpui_kit::{Action, AppContext as _, ClipboardItem, TestAppContext};
 use protocol::model::WorkspaceStatus;
@@ -9,28 +6,21 @@ use super::selecting::with_a_made_up_terminal;
 use super::{rows, showing, stack, type_keys, type_line, type_text, wait_for_a_row, with_a_terminal};
 use crate::support::Ui;
 
-/// A way the keys reach a terminal's shell, each printing what only it prints.
+/// Each prints what only it prints.
 #[derive(Clone, Copy, Debug)]
 enum Reaching {
-    /// What's typed in a terminal opened from the `+`, which has the keys.
+    /// In a terminal opened from the `+`, which has the keys.
     Typed,
-    /// Off the Mac, where the app's shortcuts are on Ctrl, as Ctrl-W closes a chat, in a terminal it deletes the word
-    /// before it, as a shell has it. On a Mac, where Ctrl-W was never the app's, the same holds.
+    /// Off the Mac, where Ctrl-W closes a chat, in a terminal it deletes the word before it.
     CtrlW,
-    /// Ctrl-C interrupts the program, as in terminal apps, though off the Mac it's Copy everywhere else, so `tr` ends
-    /// and the shell runs what's typed after.
+    /// Off the Mac it's Copy everywhere else, but here it interrupts the program.
     CtrlC,
-    /// On a Mac, the keys Ghostty gives a meaning there edit the shell's line as they do in Ghostty: Command-Backspace
-    /// deletes back to its start, as `/bin/sh`, which is bash, reads it, Command-Left and Command-Right go to its start
-    /// and its end, and Option-Left and Option-Right go back a word and on one. Each puts what's typed after it
-    /// somewhere only it would.
+    /// Command-Backspace, Command-Left and Command-Right, and Option-Left and Option-Right edit the shell's line as in
+    /// Ghostty.
     GhosttysMacKeys,
-    /// What's copied goes to the shell as if it were typed, with the terminal's paste key.
     ThePasteKey,
-    /// As the paste key does.
     TheEditMenusPaste,
-    /// Ctrl-Tab moves between chats, coming to the terminals after them, and wrapping round, so it goes to the chat,
-    /// whose composer then has the keys, and back.
+    /// Ctrl-Tab goes round the chats to the terminals and back.
     BackFromTheChat,
 }
 
@@ -44,9 +34,8 @@ impl Reaching {
             }
             Reaching::CtrlC => {
                 type_line(ui, "tr a b");
-                // Once the program is running, since the interrupt goes to whatever is in front as the key is pressed:
-                // a shell still starting the program takes it, and the program then reads what's typed after. A row
-                // only `tr` prints shows it's running, where what `cat` gives back is the line as typed.
+                // Once the program is running, since the interrupt goes to whatever is in front as the key is pressed.
+                // A row only `tr` prints shows it's running.
                 type_line(ui, "aaa");
                 wait_for_a_row(ui, "CtrlC: the program to be running", "bbb");
                 ui.press("ctrl-c");
@@ -80,7 +69,6 @@ impl Reaching {
         }
     }
 
-    /// The row the shell prints for it, and nothing else does.
     fn prints(self) -> &'static str {
         match self {
             Reaching::Typed => "typed",
@@ -94,8 +82,7 @@ impl Reaching {
     }
 }
 
-/// Each way in turn, in one terminal, then Tab and Shift-Tab, then archiving from the File menu, which ends it. Each
-/// waits for the row only it prints, a line of a few words, so the terminal has little to draw again.
+/// Each waits for the row only it prints, a line of a few words, so the terminal has little to draw again.
 #[gpui_kit::test]
 fn whats_typed_and_pasted_in_a_terminal_reaches_its_shell(cx: &mut TestAppContext) {
     let stack = stack();
@@ -116,8 +103,8 @@ fn whats_typed_and_pasted_in_a_terminal_reaches_its_shell(cx: &mut TestAppContex
     the_file_menu_archives_the_workspace_a_terminal_is_in(&mut ui);
 }
 
-/// Tab and Shift-Tab are the program's, as in terminal apps, rather than moving the keys to what's next on screen, as
-/// the kit has them do everywhere else. `cat` gives back each line it reads, so a tab shows where it took the cursor.
+/// The kit has them move the keys everywhere else. `cat` gives back each line it reads, so a tab shows where it took
+/// the cursor.
 fn tab_and_shift_tab_reach_the_program(ui: &mut Ui<'_>) {
     let tabbed = |ui: &Ui<'_>, text: &str| rows(ui).iter().filter(|row| row.trim_end() == text).count() == 2;
 
@@ -128,7 +115,7 @@ fn tab_and_shift_tab_reach_the_program(ui: &mut Ui<'_>) {
     ui.wait("Shift-Tab: the line after it, as typed and as given back", |ui| tabbed(ui, "y"));
 }
 
-/// Archive's key is a terminal's Select All off the Mac, so there the File menu archives the workspace a terminal is in.
+/// Archive's key is a terminal's Select All off the Mac.
 fn the_file_menu_archives_the_workspace_a_terminal_is_in(ui: &mut Ui<'_>) {
     crate::menus::choose(ui, "File", "Archive Workspace");
 
@@ -137,11 +124,8 @@ fn the_file_menu_archives_the_workspace_a_terminal_is_in(ui: &mut Ui<'_>) {
     });
 }
 
-/// A terminal's keys are its program's, as in terminal apps, but the app's on Command on a Mac and on Ctrl and Shift
-/// elsewhere, Ctrl-Tab and Ctrl-Shift-Tab on both, and the terminal's own. So every key bound where a terminal has the
-/// keys is one of those, whatever shortcuts the app has, and off the Mac, the app's others, such as Ctrl-W, Ctrl-, and
-/// F10, aren't bound there. The terminal's Copy, Paste and Select All count only on the app's keys, since off the Mac
-/// the kit binds Ctrl-C to Copy. Which keys are bound is the app's own, so a fake hub's terminal does.
+/// The terminal's Copy, Paste and Select All count only on the app's keys, since off the Mac the kit binds Ctrl-C to
+/// Copy. Which keys are bound is the app's own, so a fake hub's terminal does.
 #[gpui_kit::test]
 fn a_terminal_leaves_its_program_every_key_but_the_apps_own(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_made_up_terminal(cx);
@@ -165,8 +149,7 @@ fn a_terminal_leaves_its_program_every_key_but_the_apps_own(cx: &mut TestAppCont
     }
 }
 
-/// Stop Agent acts on the chat showing, so a terminal in front of it doesn't take it, and its key, Ctrl-. off the Mac,
-/// goes to the program. Which chat shows is the app's own, so a fake hub's terminal does.
+/// Which chat shows is the app's own, so a fake hub's terminal does.
 #[gpui_kit::test]
 fn stop_agent_is_left_to_the_chat_showing(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_made_up_terminal(cx);
@@ -182,8 +165,6 @@ fn stop_agent_is_left_to_the_chat_showing(cx: &mut TestAppContext) {
     assert!(can_stop(&mut ui));
 }
 
-/// A terminal is shown only while it's in front, so one behind the chat is let go after a while, and the chat in front
-/// of it again tells it so.
 #[gpui_kit::test]
 fn a_terminal_is_shown_only_while_its_in_front(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_made_up_terminal(cx);

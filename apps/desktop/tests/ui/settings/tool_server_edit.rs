@@ -1,6 +1,3 @@
-//! Editing an MCP server in Settings, against a real hub, and stand-ins for servers: what's kept, what's asked for
-//! again, and what the panel says of it. Every server, key and sign-in is plainly made up.
-
 #![cfg(test)]
 
 use gpui_kit::TestAppContext;
@@ -17,7 +14,6 @@ use super::tool_sign_in::{NEEDS_SIGN_IN, WORKS, auth_of, page_opened, refused, s
 use crate::support::{Serving, Stack, Ui, files_holding, renewing_often};
 
 const ANOTHER_SIGN_IN: &str = "That's another server, so you sign in to it. Nothing changes until you have.";
-/// What the panel says running agents have of an edit, whatever is changed.
 const EDIT_SAYS: &str = "Running agents have the change by their next start.";
 
 pub(super) fn edit(ui: &mut Ui<'_>, id: &ToolServerId) {
@@ -26,7 +22,6 @@ pub(super) fn edit(ui: &mut Ui<'_>, id: &ToolServerId) {
     ui.wait("its panel", |ui| ui.has("mcp-panel-go"));
 }
 
-/// Saves what's typed, and waits for the panel to go.
 fn save(ui: &mut Ui<'_>) {
     assert_eq!(label_of(ui, "mcp-panel-go"), "Save");
     ui.click("mcp-panel-go");
@@ -37,13 +32,10 @@ fn url_of(ui: &Ui<'_>, name: &str) -> String {
     named(ui, name).unwrap().url.as_str().to_owned()
 }
 
-/// How many of the hub's files have `secret`.
 fn kept(stack: &Stack, secret: &str) -> usize {
     files_holding(stack.dir.path(), secret, "").len()
 }
 
-/// Its name taken, then changed elsewhere meanwhile, and last removed elsewhere while it's edited, which leaves its panel
-/// open under Added's heading, with what's typed in it.
 #[gpui_kit::test]
 fn a_server_is_edited_under_its_row_and_its_new_name_is_for_agents_next_start(cx: &mut TestAppContext) {
     let (stack, serving, elsewhere) = (Stack::new(), open_to_anyone(), open_to_anyone());
@@ -110,7 +102,6 @@ fn a_server_is_edited_under_its_row_and_its_new_name_is_for_agents_next_start(cx
     assert_eq!(refused(&mut ui), "The hub no longer has this MCP server.");
 }
 
-/// With its header changed, and then its query.
 #[gpui_kit::test]
 fn a_key_left_empty_is_kept_until_its_for_another_server(cx: &mut TestAppContext) {
     let (stack, serving, moved) = (Stack::new(), open_to_anyone(), open_to_anyone());
@@ -146,8 +137,6 @@ fn a_key_left_empty_is_kept_until_its_for_another_server(cx: &mut TestAppContext
     assert_eq!((header(&ui).as_str(), kept(&stack, KEY), kept(&stack, "another-made-up-one")), ("X-Key", 0, 1));
 }
 
-/// Its query, with nothing in its menu to take the panel's place, then how it's signed in to, which is forgotten once
-/// the key is saved.
 #[gpui_kit::test]
 fn a_server_stays_signed_in_to_as_its_query_changes_and_until_another_way_is_saved(cx: &mut TestAppContext) {
     let (stack, serving) = (Stack::new(), Serving::with(ToolServerScript::default()));
@@ -209,7 +198,6 @@ fn a_server_that_needs_signing_in_to_isnt_said_to_stay_signed_in_and_still_does_
     ui.wait("its name", |ui| auth_of(ui, "Linear (Ada)") == Some(NEEDS_SIGN_IN));
 }
 
-/// Refused first, which is the panel again, as it was typed.
 #[gpui_kit::test]
 fn a_server_thats_signed_in_to_moves_once_its_signed_in_to_where_it_moves(cx: &mut TestAppContext) {
     let script = ToolServerScript { person: ToolServerPerson::Refuses, ..ToolServerScript::default() };
@@ -246,7 +234,6 @@ fn a_server_thats_signed_in_to_moves_once_its_signed_in_to_where_it_moves(cx: &m
     assert_eq!(named(&ui, "Linear (Europe)").unwrap().id, linear, "the same server");
 }
 
-/// One with no sign-in first, which says how else it's saved.
 #[gpui_kit::test]
 fn a_server_with_a_key_is_signed_in_to_from_its_edit_and_then_its_key_is_forgotten(cx: &mut TestAppContext) {
     let script = ToolServerScript { asks: ToolServerAsks::Nothing, ..ToolServerScript::default() };

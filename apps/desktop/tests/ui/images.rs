@@ -1,7 +1,5 @@
-//! Images in the workspace's file tab: one opened from All files, drawn with what kind it is and how big, and one the
-//! workspace changes, as it was and as it is, side by side, one side at a time, or as what changed. The worker reads
-//! each side, and how the window shows them is the app's, so those open on a fake hub holding made-up images, with no
-//! worker to wait for. Only reading an image again once it's changed needs the real one.
+//! How the window shows images is the app's, so most open on a fake hub holding made-up images. Only reading an image
+//! again once it's changed needs the real one.
 
 #![cfg(test)]
 
@@ -16,12 +14,11 @@ use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus, WorktreeFi
 
 use crate::support::{Diff, FakeHub, Stack, Ui, git};
 
-/// A PNG `width` by `height` pixels, all one colour.
 fn png(width: u32, height: u32) -> Vec<u8> {
     marked_png(width, height, &[])
 }
 
-/// A PNG `width` by `height` pixels, all one colour but for each of `marks`, which is another.
+/// All one colour but for each of `marks`, which is another.
 fn marked_png(width: u32, height: u32, marks: &[(u32, u32)]) -> Vec<u8> {
     let mut image = image::RgbaImage::from_pixel(width, height, image::Rgba([200, 30, 30, 255]));
     for (x, y) in marks {
@@ -32,32 +29,28 @@ fn marked_png(width: u32, height: u32, marks: &[(u32, u32)]) -> Vec<u8> {
     bytes.into_inner()
 }
 
-/// Where the image after differs from the one before, inside what both cover: six pixels, close together.
+/// Inside what both cover: six pixels, close together.
 const MARKS: [(u32, u32); 6] = [(5, 5), (6, 5), (7, 5), (5, 6), (6, 6), (7, 6)];
 
-/// What the file tab says of a PNG.
 fn described(png: &[u8], width: u32, height: u32) -> String {
     format!("PNG · {width} × {height} · {}", describe_size(png.len() as u64))
 }
 
-/// What the file tab shows of each side of the changed file it shows, before and after.
 fn sides(ui: &Ui<'_>, diff: &Diff) -> (String, String) {
     let image = ui.cx.read_entity(&diff.file, |f, _| f.image.clone());
     ui.cx.read_entity(&image, |image, _| image.described())
 }
 
-/// What the strip under the changed file's bar says of what's shown of it, part by part.
 fn said(ui: &mut Ui<'_>, diff: &Diff) -> Vec<String> {
     let image = ui.cx.read_entity(&diff.file, |f, _| f.image.clone());
     ui.cx.update(|cx| image.read(cx).said_in_strip(cx))
 }
 
-/// How big a PNG is, in pixels and bytes, as the strip says when there's no need to say what kind it is.
+/// As the strip says when there's no need to say what kind it is.
 fn sized(png: &[u8], width: u32, height: u32) -> String {
     format!("{width} × {height} · {}", describe_size(png.len() as u64))
 }
 
-/// Opens `path` from Changes, and waits for both its sides to be read.
 fn compare(ui: &mut Ui<'_>, diff: &Diff, path: &str) -> (String, String) {
     ui.open_diff_of(diff, path);
     ui.wait("both sides", |ui| {
@@ -67,7 +60,7 @@ fn compare(ui: &mut Ui<'_>, diff: &Diff, path: &str) -> (String, String) {
     sides(ui, diff)
 }
 
-/// What git says of the change [`changing_an_image`] makes, which only says each image differs.
+/// It only says each image differs.
 const PATCH: &str = "diff --git a/gone.png b/gone.png
 deleted file mode 100644
 index 1a2b3c4..0000000
@@ -81,13 +74,10 @@ index 9a8b7c6..5e4d3c2 100644
 Binary files a/shot.png and b/shot.png differ
 ";
 
-/// An image, as the worker reads one.
 fn read_as_image(data: &[u8]) -> FileContents {
     FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(data.to_vec()) }
 }
 
-/// The window on a fake hub holding `world`, once it's put one workspace in it, showing, with its chat, with nothing in
-/// it. The hub goes with the test, so it's returned to be kept.
 fn in_a_workspace(
     cx: &mut TestAppContext,
     world: impl FnOnce(&mut World, &protocol::model::WorkspaceId),
@@ -103,9 +93,8 @@ fn in_a_workspace(
     (fake, ui)
 }
 
-/// The window on a fake hub holding a workspace whose base has `shot.png`, 30 by 20, which the workspace makes 40 by
-/// 20 with [`MARKS`] in it, and `gone.png`, which it removes, and which adds `new.png`, with its sidebar of changes
-/// open, and the images before, after and added.
+/// `shot.png`, 30 by 20, which the workspace makes 40 by 20 with [`MARKS`] in it, `gone.png`, which it removes, and
+/// `new.png`, which it adds.
 fn changing_an_image(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff, [Vec<u8>; 3]) {
     let (before, after, added) = (png(30, 20), marked_png(40, 20, &MARKS), png(10, 10));
     let (fake, mut ui) = in_a_workspace(cx, |world, workspace| {
@@ -120,8 +109,7 @@ fn changing_an_image(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff, [Vec<u8
     (fake, ui, diff, [before, after, added])
 }
 
-/// A workspace whose repository has `shot.png`, 30 by 20, which the workspace makes 40 by 20 with [`MARKS`] in it, with
-/// its worktree, and the image before.
+/// `shot.png`, 30 by 20, which the workspace makes 40 by 20 with [`MARKS`] in it.
 fn changing_an_image_on_disk<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, Diff, PathBuf, Vec<u8>) {
     let (before, after) = (png(30, 20), marked_png(40, 20, &MARKS));
     std::fs::write(stack.repo().join("shot.png"), &before).unwrap();
@@ -137,8 +125,7 @@ fn changing_an_image_on_disk<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (
     (ui, diff, worktree, before)
 }
 
-/// What it is goes by its bytes, which is how the worker reads it, as its own tests pin, so a screenshot saved without
-/// `.png` is still drawn.
+/// What it is goes by its bytes, so a screenshot saved without `.png` is still drawn.
 #[gpui_kit::test]
 fn an_image_opened_from_all_files_says_what_kind_it_is_and_how_big(cx: &mut TestAppContext) {
     let shot = png(30, 20);
@@ -156,7 +143,6 @@ fn an_image_opened_from_all_files_says_what_kind_it_is_and_how_big(cx: &mut Test
     assert_eq!(ui.cx.read_entity(&viewer, |v, _| v.shown_image()), Some(described(&shot, 30, 20)));
 }
 
-/// Before is as the diff's base has it, and after as the worktree does.
 #[gpui_kit::test]
 fn a_changed_image_shows_as_it_was_and_as_it_is_side_by_side_to_start_with(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, [before, after, _]) = changing_an_image(cx);
@@ -170,7 +156,6 @@ fn a_changed_image_shows_as_it_was_and_as_it_is_side_by_side_to_start_with(cx: &
     assert_eq!(said(&mut ui, &diff), each, "each over its column");
 }
 
-/// Before and After in its bar, a click on it, and Space each flip it, and the strip under the bar names the side shown.
 #[gpui_kit::test]
 fn a_changed_image_flips_between_its_sides_in_one_place(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, [before, after, _]) = changing_an_image(cx);
@@ -193,8 +178,7 @@ fn a_changed_image_flips_between_its_sides_in_one_place(cx: &mut TestAppContext)
     assert_eq!(ui.cx.update(|cx| comparison(cx)), Comparison::Flip, "kept for every workspace");
 }
 
-/// From their top left, so only the thirty by twenty both have is compared, and the ten columns only the image after
-/// has aren't counted, and the strip says how big each is.
+/// From their top left, so the ten columns only the image after has aren't counted.
 #[gpui_kit::test]
 fn a_changed_image_shows_what_changed_pixel_for_pixel(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, [before, after, _]) = changing_an_image(cx);
@@ -235,7 +219,6 @@ fn a_removed_image_has_only_the_side_before(cx: &mut TestAppContext) {
     assert_eq!(said(&mut ui, &diff), [format!("Removed {}", described(&gone, 20, 10))]);
 }
 
-/// So a file opened from Changes shows as it is now first, as every other comparison does.
 #[gpui_kit::test]
 fn a_file_opened_while_before_is_chosen_starts_at_after(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, _) = changing_an_image(cx);
@@ -251,8 +234,7 @@ fn a_file_opened_while_before_is_chosen_starts_at_after(cx: &mut TestAppContext)
     assert_eq!(ui.cx.update(|cx| comparison(cx)), Comparison::Flip, "still flipped between them");
 }
 
-/// Each window keeps a copy on the GPU of each image it draws, which stays until it's let go of. Cmd-W closes the tab
-/// while the window is being updated, which GPUI leaves out of letting go of an image then.
+/// Cmd-W closes the tab while the window is being updated, which GPUI leaves out of letting go of an image then.
 #[gpui_kit::test]
 fn a_changed_image_lets_go_of_its_pictures_once_its_tab_closes(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, _) = changing_an_image(cx);

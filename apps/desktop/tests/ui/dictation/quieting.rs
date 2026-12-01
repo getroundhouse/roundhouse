@@ -1,6 +1,5 @@
-//! Mute sound and Pause media while dictating, once each is chosen, quiet what's playing from when dictating starts,
-//! which for held Space is once it dictates rather than once it listens, so a press let go of before then doesn't cut
-//! what's playing.
+//! For held Space, quieting starts once it dictates rather than once it listens, so a press let go of before then
+//! doesn't cut what's playing.
 
 use gpui_kit::{ScrollDelta, TestAppContext, point, px};
 use sound::Quieting;
@@ -9,17 +8,14 @@ use super::support::{dictating, hold_option_space, let_go, open_on_a_chat, open_
 use crate::support::Ui;
 use desktop::workspace_pane::{SPACE_DICTATES_AFTER, SPACE_LISTENS_AFTER};
 
-/// Whether what's being dictated quiets what's playing `how` says.
 fn quiets(ui: &mut Ui, how: Quieting) -> bool {
     ui.cx.read(|cx| dictation_ui::quiets_while_dictating(how, cx))
 }
 
-/// Which of `Quieting::ALL` what's being dictated quiets what's playing in.
 fn quieted(ui: &mut Ui) -> Vec<Quieting> {
     Quieting::ALL.into_iter().filter(|how| quiets(ui, *how)).collect()
 }
 
-/// Chooses the switch for `how` in Settings, at the bottom of Voice, and goes back to the composer.
 fn choose(ui: &mut Ui, how: Quieting) {
     open_voice_settings(ui);
     ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.), px(-10_000.))));
@@ -30,7 +26,6 @@ fn choose(ui: &mut Ui, how: Quieting) {
     ui.press("escape");
 }
 
-/// Chooses every switch.
 fn choose_all(ui: &mut Ui) {
     for how in Quieting::ALL {
         choose(ui, how);

@@ -1,4 +1,4 @@
-//! What the hub's feed does to a screen's proposal tab, which a hub that holds one world from start to finish can't.
+//! A hub that holds one world from start to finish can't revise a screen's proposal, so these do as its feed would.
 
 use std::sync::Arc;
 
@@ -7,7 +7,6 @@ use client_core::fake_hub::World;
 use super::Driver;
 
 impl Driver {
-    /// Gives the proposal tab its proposal's record as `world` holds it, as the feed would once the agent revised it.
     pub(super) fn proposal_revised(&mut self, world: fn() -> World) {
         let records = world().proposals.into_values().flatten();
         self.update_pane(|pane, cx| {

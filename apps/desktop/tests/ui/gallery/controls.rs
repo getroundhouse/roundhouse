@@ -1,7 +1,3 @@
-//! Every size of a control, in one picture, as `look::ControlSize` has them: each by its name, as an outlined button
-//! with words and an icon, the main button and an outlined button that's only an icon, so each one's edges show, with
-//! how tall it is, the room beside its words and their kind of text, as the spec's table writes them.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -17,11 +13,9 @@ use super::capture::Picture;
 use super::foundation_sheet::Columns;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "controls";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "look.md";
-/// What the spec's table calls the type that names each.
 const KIND: &str = "look::ControlSize";
 /// Its samples wide enough for the three buttons of the largest size, apart.
 const COLUMNS: Columns = Columns { name: 90., sample: 260., written: 150., row: 56. };
@@ -40,7 +34,7 @@ fn rows(cx: &App) -> Vec<AnyElement> {
     ControlSize::ALL.iter().map(row).collect()
 }
 
-/// At the app's scale, as the screens are, with where it draws each size's buttons.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let names: Vec<String> = ControlSize::ALL.iter().map(|each| each.written()[0].clone()).collect();
     COLUMNS.draw(text_system, &[(KIND, &names)], rows)

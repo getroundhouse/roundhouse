@@ -1,5 +1,4 @@
-//! The page a person approves a sign-in on, as the hub gives it, checked before the browser is opened on it, since a
-//! server anyone can name leads to it.
+//! Checked before the browser is opened on it, since a server anyone can name leads to it.
 
 use protocol::client::tool_sign_ins::ToolSignInPage;
 use url::Url;
@@ -7,11 +6,10 @@ use url::Url;
 use crate::loopback::Query;
 
 protocol::tokens!(
-    /// What's in the page's address that the person is sent back with, which says the redirect is this sign-in's.
+    /// It says the redirect is this sign-in's.
     State,
 );
 
-/// A page a browser can be opened on, which says what the person is sent back with.
 pub(super) struct SignInPage {
     url: Url,
     host: String,
@@ -19,8 +17,8 @@ pub(super) struct SignInPage {
 }
 
 impl SignInPage {
-    /// `page`, where it's on the web, with no login in its address, and has one `state` in it. A page with none would
-    /// have any redirect taken for this sign-in's.
+    /// On the web, with no login in its address, and one `state` in it. A page with none would have any redirect taken
+    /// for this sign-in's.
     pub(super) fn checked(page: &ToolSignInPage) -> Option<SignInPage> {
         let url = Url::parse(page.as_str()).ok()?;
         let on_the_web = matches!(url.scheme(), "http" | "https");
@@ -30,7 +28,6 @@ impl SignInPage {
         (on_the_web && bare).then(|| SignInPage { url, host, state: State::new(state) })
     }
 
-    /// The host it's on, to say where the person approves it.
     pub(super) fn host(&self) -> &str {
         &self.host
     }
@@ -39,7 +36,6 @@ impl SignInPage {
         &self.state
     }
 
-    /// Its address, for the browser and nothing else.
     pub(super) fn url(&self) -> &str {
         self.url.as_str()
     }

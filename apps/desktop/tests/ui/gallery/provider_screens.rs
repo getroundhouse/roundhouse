@@ -1,6 +1,3 @@
-//! Providers' screens in Settings, each of a state its rules in `settings.md` say: this Mac with `gh` and its SSH key in
-//! each state, how its pushes go, and a provider whose GitHub Roundhouse sets up.
-
 #![cfg(test)]
 
 use super::frame::Frame;
@@ -12,7 +9,6 @@ use super::worlds::{
 };
 use client_core::fake_hub::World;
 
-/// Shows Providers, once Settings is open.
 const PROVIDERS: Step = Step::Click("settings-page-providers");
 
 const fn providers(name: &'static str, world: fn() -> World) -> Screen {

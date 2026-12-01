@@ -1,5 +1,3 @@
-//! The dialog as it's drawn: the search, the list or why there's none, the address field, what failed, and its foot.
-
 use std::ops::Range;
 
 use client_core::add_project::{Listed, Toward};
@@ -15,14 +13,11 @@ use look::{ButtonKind, ControlSize, DialogWidth, Space, Type, Typeset as _};
 use super::dialog::{Adding, InPlace};
 use super::rows;
 
-/// How tall the list is, whatever it shows, so the address field stays where it is as the list is read, and in sight
-/// under a long one.
+/// Whatever the list shows, so the address field stays where it is as the list is read, and in sight under a long one.
 const LIST: Pixels = px(280.);
 
-/// What the dialog says under its title.
 const LEAD: &str = "Pick a repository your GitHub accounts can see. Its workspaces clone it.";
 
-/// The dialog, built each time it's drawn, with Choose a Folder… at its foot where there's a `folder` to pick.
 pub(super) fn dialog(adding: &Entity<Adding>, folder: Option<InPlace>, cx: &App) -> look::Dialog {
     let state = &adding.read(cx).state;
     let (can_add, waiting) = (state.can_add(), state.adding());
@@ -95,7 +90,6 @@ impl Render for Adding {
 }
 
 impl Adding {
-    /// The repositories read, or why there are none to pick from.
     fn list(&self, cx: &mut Context<Self>) -> AnyElement {
         let count = match self.state.listed() {
             Listed::NoAccount => return self.no_account(),
@@ -121,7 +115,7 @@ impl Adding {
             .into_any_element()
     }
 
-    /// The rows in `range`, as the list is scrolled to them, asking for the next page once its row is reached.
+    /// Asks for the next page once its row is reached.
     fn rows(&mut self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let listed = self.state.listed().repositories().len();
         if range.end > listed {
@@ -142,7 +136,6 @@ impl Adding {
             .collect()
     }
 
-    /// With no GitHub account connected to list repositories as, the way to connect one.
     fn no_account(&self) -> AnyElement {
         let connect = self.connect.clone();
         look::empty(look::EmptyKind::Missing, "No GitHub account")
@@ -160,7 +153,6 @@ impl Adding {
     }
 }
 
-/// Why the hub couldn't list the repositories, such as GitHub failing, with a way to ask again.
 fn unlisted(why: &str, cx: &mut Context<Adding>) -> AnyElement {
     look::empty(look::EmptyKind::Failed, "Couldn't read GitHub")
         .id("add-project-unlisted")
@@ -172,7 +164,6 @@ fn unlisted(why: &str, cx: &mut Context<Adding>) -> AnyElement {
         .into_any_element()
 }
 
-/// What the list says when nothing the accounts can see matches `search`.
 fn nothing_matches(search: &str) -> String {
     match search.trim() {
         "" => "Your GitHub accounts can't see any repository.".to_owned(),

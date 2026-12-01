@@ -1,5 +1,3 @@
-//! Passing each field's surrounding workspace, repository, chat and question terms as hint words when dictating.
-
 use client_core::fake_hub::World;
 use client_core::fake_hub::events::{finished_turn, first_turn, text, user_prompt};
 use dictation::fake::FakeEngine;
@@ -75,7 +73,6 @@ fn composer_dialog_and_question_answers_pass_their_surrounding_terms_as_hints(cx
     assert!(engine.last_hints().words().iter().any(|h| h == "Postgres"));
 }
 
-/// What's typed in answer to the first question in `draft`, if it's a draft of answers.
 fn typed_first(draft: &DecisionDraft) -> Option<&str> {
     let SoFar::Answers { answers } = &draft.so_far else { return None };
     answers.first().map(|answer| answer.typed.as_str())

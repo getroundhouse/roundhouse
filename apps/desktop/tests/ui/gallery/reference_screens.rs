@@ -1,6 +1,3 @@
-//! A reply that links to issues and pull requests, each drawn as a chip from what the hub found of it, and the card a
-//! chip shows under the pointer and the menu a right-click on it opens.
-
 #![cfg(test)]
 
 use client_core::fake_hub::{NOW_MS, World};
@@ -21,8 +18,8 @@ use spec_screens::chats;
 
 const ASK: &str = "Where are we with the sidebar's pull request badges?";
 
-/// Links to each of [`references`], one of them twice, one with words of its own and one in bold, which its chip
-/// doesn't take, and to `#1999`, which GitHub has no issue for, so it stays the link it's written as.
+/// One with words of its own and one in bold, which its chip doesn't take, and `#1999`, which GitHub has no issue for,
+/// so it stays the link it's written as.
 const REPLY: &str = "[#1158](https://github.com/example/roundhouse/pull/1158) is merged, so the hub reads every \
      workspace's pull request now, and [#1162](https://github.com/example/roundhouse/pull/1162) takes the sidebar's \
      last read of GitHub out of the client. Its checks are still running.\n\n\
@@ -41,8 +38,6 @@ fn repository(name: &str) -> GithubRepositoryName {
     GithubRepositoryName::new("example", name).unwrap()
 }
 
-/// What an issue or a pull request in `example/{name}`, at `kind_in_url`, says of itself: opened by ana-p `days` ago,
-/// with nothing more to it.
 fn about(name: &str, kind_in_url: &str, number: u64, title: &str, days: i64) -> About {
     About {
         url: format!("https://github.com/example/{name}/{kind_in_url}/{number}"),
@@ -55,7 +50,6 @@ fn about(name: &str, kind_in_url: &str, number: u64, title: &str, days: i64) -> 
     }
 }
 
-/// An issue in `example/{name}`.
 fn issue(name: &str, number: u64, title: &str, state: IssueState, days: i64) -> Reference {
     Reference::Issue(Issue {
         repository: repository(name),
@@ -67,8 +61,7 @@ fn issue(name: &str, number: u64, title: &str, state: IssueState, days: i64) -> 
     })
 }
 
-/// A pull request in this repository, standing as `change` leaves its summary, found by a chip, so with its summary
-/// alone.
+/// Found by a chip, so with its summary alone.
 fn pull(number: u64, title: &str, days: i64, change: impl FnOnce(&mut Summary)) -> Reference {
     let fixture = protocol::fixtures::pull_request(number);
     let mut said = fixture.summary.said;
@@ -84,7 +77,6 @@ fn pull(number: u64, title: &str, days: i64, change: impl FnOnce(&mut Summary)) 
     })
 }
 
-/// `reference`, saying more of itself as `change` has it.
 fn saying(mut reference: Reference, change: impl FnOnce(&mut About)) -> Reference {
     match &mut reference {
         Reference::Issue(issue) => change(&mut issue.summary.said.about),
@@ -94,7 +86,6 @@ fn saying(mut reference: Reference, change: impl FnOnce(&mut About)) -> Referenc
     reference
 }
 
-/// What the hub found of each issue and pull request the reply links to.
 fn references() -> Vec<Reference> {
     let label = |name: &str, color: &str| ReferenceLabel { name: name.to_string(), color: color.to_string() };
     let changes = |state, (added, removed), rollup, review| {
@@ -129,8 +120,7 @@ fn references() -> Vec<Reference> {
     ]
 }
 
-/// Puts each of `world`'s repositories on GitHub, as `example/{name}`, so a chip names one in the chat's own by its
-/// number alone.
+/// So a chip names one in the chat's own by its number alone.
 fn on_github(world: &mut World) {
     for repo in &mut world.repos {
         let path = repo.origin.checkout().unwrap_or_default().to_string();
@@ -143,7 +133,6 @@ fn on_github(world: &mut World) {
     }
 }
 
-/// The screen's chat, whose reply links to [`references`], with #1162 open in birch.
 fn named() -> World {
     let mut world = chat_world(SessionStatus::Idle, chats::answered(ASK, REPLY));
     on_github(&mut world);
@@ -160,8 +149,6 @@ fn named() -> World {
     world
 }
 
-/// The proposal of the gallery's proposal screens, whose context links to #1021 and #1162, with [`references`] on
-/// GitHub.
 fn proposal_naming() -> World {
     let mut world = proposal_chats::world();
     on_github(&mut world);

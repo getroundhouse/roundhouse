@@ -1,7 +1,3 @@
-//! Agents in Settings, against a real hub: connecting a login, renewing it, disconnecting it, choosing the default,
-//! reserving part of an account's week, and what the hub refuses. What the page draws of logins a hub holds is in
-//! `agents_page.rs`, on a fake hub. Every token is plainly made up.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
@@ -17,7 +13,7 @@ use crate::support::{Stack, Ui, click, files_holding};
 
 const TOKEN: &str = "a-made-up-token";
 
-/// Opens Agents in Settings, once the hub has said what makes a login, so Connect account is on.
+/// Once the hub has said what makes a login, so Connect account is on.
 pub(super) fn in_agents<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     let mut ui = Ui::open(cx, stack);
     to_agents(&mut ui);
@@ -30,22 +26,19 @@ pub(super) fn to_agents(ui: &mut Ui<'_>) {
     ui.wait("Connect account to be on", |ui| ui.on("accounts-connect"));
 }
 
-/// The hub's record of the account `id`, as the app shows it.
 pub(super) fn record(ui: &Ui<'_>, id: &AccountId) -> Option<Account> {
     ui.view().records().account(id).cloned()
 }
 
-/// The account the person called `name`, as the app shows it.
 fn called(ui: &Ui<'_>, name: &str) -> Option<Account> {
     ui.view().records().accounts().find(|account| account.name.as_deref() == Some(name)).cloned()
 }
 
-/// Every account the hub has, as it says when asked, rather than as the app shows them.
+/// As the hub says when asked, rather than as the app shows them.
 pub(super) fn the_hubs(stack: &Stack) -> Vec<Account> {
     stack.client().records().unwrap().accounts
 }
 
-/// A login the hub was given from elsewhere, called `name`.
 pub(super) fn connected(stack: &Stack, name: &str, token: &str) -> AccountId {
     stack.client().account_connect(AgentKind::Claude, name, LoginToken::new(token), None).unwrap().id
 }
@@ -54,14 +47,12 @@ pub(super) fn id(prefix: &str, account: &AccountId) -> SharedString {
     format!("{prefix}-{account}").into()
 }
 
-/// What an account's row says after how its login was made, as it tells assistive apps.
 pub(super) fn says(ui: &mut Ui<'_>, account: &AccountId) -> String {
     ui.frame();
     let said = format!("account-{account}-says");
     ui.cx.update_window(ui.handle, |_, window, _| window.find(said).label().unwrap().to_string()).unwrap()
 }
 
-/// What's in the field that has the cursor.
 fn typed_where_the_cursor_is(ui: &mut Ui<'_>) -> Option<String> {
     ui.frame();
     ui.cx
@@ -167,8 +158,6 @@ fn reserving_part_of_a_week_waits_for_save_then_the_hub_and_the_app_have_it(cx: 
     ui.wait("none reserved", |ui| record(ui, &work).is_some_and(|account| account.reserve.is_none()));
 }
 
-/// One walk through connecting a login: first what the hub refuses as no token, then the token in the same panel,
-/// then the same token again for another account, which the hub refuses as connected already.
 #[gpui_kit::test]
 fn a_login_connected_here_is_listed_under_added_its_token_the_hubs_alone_and_a_refused_one_says_why(
     cx: &mut TestAppContext,
@@ -290,14 +279,12 @@ fn disconnecting_asks_first_and_leaves_the_account_to_connect_again(cx: &mut Tes
     assert!(accounts[0].held_login.is_some());
 }
 
-/// What the panel says the hub refused, as it tells assistive apps.
 fn refused(ui: &mut Ui<'_>) -> String {
     ui.frame();
     ui.cx.update_window(ui.handle, |_, window, _| window.find("accounts-refused").label().unwrap().to_string()).unwrap()
 }
 
-/// A first token the hub refuses, for a panel cancelled before the hub answers, then a second in another panel, all
-/// before any answer is taken, so the refusal comes while the second waits.
+/// The refusal of a cancelled panel's token comes while a second panel waits.
 #[gpui_kit::test]
 fn what_the_hub_answers_a_panel_that_went_lands_on_no_other(cx: &mut TestAppContext) {
     let stack = Stack::new();

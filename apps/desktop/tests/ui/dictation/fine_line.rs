@@ -1,5 +1,3 @@
-//! The native treatment keeps recording actions alone, follows real audio and stops requesting frames at rest.
-
 use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
@@ -12,7 +10,7 @@ use crate::support::{Ui, one_chat, open_on_the_chat};
 #[gpui_kit::test]
 fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut TestAppContext) {
     let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
-    // Multiple agents so the new-workspace dialog draws its agent picker before the model picker.
+    // Several agents, so the new-workspace dialog draws its agent picker before the model picker.
     world.agents = Some(agents::descriptions());
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     let engine = ready(&mut ui);
@@ -59,7 +57,7 @@ fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut Te
     assert_eq!(ui.dialog_text(), "Keep the prompt here");
 }
 
-/// Native control keys, without forcing a whole-window redraw that could repair focus left on a removed button.
+/// Without forcing a whole-window redraw, which could repair focus left on a removed button.
 fn press_control(ui: &mut Ui<'_>, key: &'static str) {
     let keystroke = Keystroke::parse(key).unwrap();
     ui.cx

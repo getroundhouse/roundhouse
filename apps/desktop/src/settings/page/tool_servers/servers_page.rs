@@ -1,6 +1,3 @@
-//! MCP servers as Settings lists it, and the page as it's drawn: Added, in a column, each frame from the hub's records as
-//! client-core holds them, with what the page keeps from one frame to the next.
-
 use client_core::records::Snapshot;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::v_flex;
@@ -14,7 +11,7 @@ use super::kept::Kept;
 use super::{Asking, Body, OfHub, Page, PageId, Within, added, words};
 use crate::tool_sign_in::ToolSigningIn;
 
-/// How wide a row's middle columns are: the server's address, and what else there is to say, such as `Key`.
+/// Room for the server's address, and for `Key`.
 pub(super) const COLUMNS: Columns = Columns { how: px(190.), detail: px(190.) };
 
 pub(in super::super) fn page(hub: &OfHub) -> Page {
@@ -27,7 +24,6 @@ pub(in super::super) fn page(hub: &OfHub) -> Page {
     Page { id: PageId::ToolServers, name: "MCP servers", icon: Lucide::Plug, body }
 }
 
-/// The page, drawn from the hub's records, with the hub to ask while there's one, within Settings.
 #[derive(IntoElement)]
 struct ServersPage {
     records: Snapshot,
@@ -36,28 +32,25 @@ struct ServersPage {
     within: Within,
 }
 
-/// What every part of the page is drawn with.
 pub(super) struct Drawing<'a> {
     pub(super) kept: &'a Entity<Kept>,
     pub(super) records: &'a Snapshot,
-    /// The scroll of Settings' page, to bring a panel into sight as it opens.
+    /// To bring a panel into sight as it opens.
     pub(super) scroll: &'a ScrollHandle,
-    /// The panel open, which Escape closes.
     pub(super) open_panel: &'a OpenPanel,
 }
 
 impl Drawing<'_> {
-    /// Whether the hub's records have arrived, so one that lists no server has none.
+    /// So one that lists no server has none.
     pub(super) fn arrived(&self) -> bool {
         self.records.hub_settings().is_some()
     }
 
-    /// Whether the page can ask the hub to change something now: there's a hub, and its records have arrived.
+    /// There's a hub, and its records have arrived.
     pub(super) fn can_ask(&self, cx: &App) -> bool {
         self.arrived() && self.kept.read(cx).can_ask()
     }
 
-    /// What a panel's button does to the page's state.
     pub(super) fn act(
         &self,
         act: fn(&mut Kept, &mut Window, &mut Context<Kept>),

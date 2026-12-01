@@ -1,7 +1,5 @@
-//! The workspace's terminals: a tab for each open one, after the chats', and the view each shows, made the first time
-//! it shows and kept while it's open, so it keeps its place. Each is told whether it's shown, so one that isn't for a
-//! while is sent nothing until it is again. Closing a tab ends the shell, and a shell that ends, however it does, takes
-//! its tab with it, since the hub drops the terminal's record.
+//! A terminal's view is made the first time it shows and kept while it's open, so it keeps its place. A shell that
+//! ends, however it does, takes its tab with it, since the hub drops the terminal's record.
 
 use std::collections::HashMap;
 
@@ -20,22 +18,19 @@ use terminal_view::{Room, TerminalView};
 use super::{Next, PaneEvent, Showing, WorkspacePane, tab};
 use crate::sides;
 
-/// The size a terminal opens at, which its view changes to the size it has room for as soon as it's drawn, or as a
-/// sidebar sliding beside it then stops.
+/// Its view changes it to the size it has room for as soon as it's drawn.
 const OPENING_SIZE: TerminalSize = TerminalSize { cols: 80, rows: 24 };
 
-/// The room a terminal has, which changes on every frame of a sidebar's slide beside it, and is settled otherwise.
+/// Changes on every frame of a sidebar's slide beside it.
 fn room(cx: &App) -> Room {
     if sides::sliding(cx) { Room::Moving } else { Room::Settled }
 }
 
 #[derive(Default)]
 pub(super) struct Terminals {
-    /// The one in front under the tabs, while one is.
     in_front: Option<TerminalId>,
-    /// The view of each one shown so far, while it's open.
     views: HashMap<TerminalId, Entity<TerminalView>>,
-    /// One is on its way, so another press doesn't open a second.
+    /// So another press doesn't open a second.
     opening: bool,
 }
 
@@ -50,18 +45,16 @@ impl WorkspacePane {
         self.shown.terminals()
     }
 
-    /// The terminal in front under the tabs, as long as it's still open.
     pub(super) fn terminal_in_front(&self) -> Option<&TerminalId> {
         let id = self.terminals.in_front.as_ref()?;
         self.open_terminals().iter().any(|open| &open.id == id).then_some(id)
     }
 
-    /// The view of the terminal in front, if a terminal is.
     pub(super) fn view_in_front(&self) -> Option<&Entity<TerminalView>> {
         self.terminal_in_front().and_then(|id| self.terminals.views.get(id))
     }
 
-    /// Opens a terminal in the workspace's worktree, and shows it once client-core's copy of the records has it.
+    /// Shows it once client-core's copy of the records has it.
     pub fn new_terminal(&mut self, cx: &mut Context<Self>) {
         if std::mem::replace(&mut self.terminals.opening, true) {
             return;
@@ -73,8 +66,7 @@ impl WorkspacePane {
             let _ = this.update(cx, |t, cx| {
                 t.terminals.opening = false;
                 match opened {
-                    // As a new chat's is, so it shows once what the pane shows of the records has it, which client-core
-                    // took in from the reply before it came.
+                    // Shown once the pane's records have it, which client-core took in from the reply before it came.
                     Ok(terminal) => t.show_terminal(terminal.id, cx),
                     Err(e) => cx.emit(PaneEvent::Error(format!("Couldn't open a terminal: {e}"))),
                 }
@@ -83,7 +75,6 @@ impl WorkspacePane {
         .detach();
     }
 
-    /// Brings the terminal to the front, with a view made for it the first time it shows, or once the records have it.
     pub(super) fn show_terminal(&mut self, id: TerminalId, cx: &mut Context<Self>) {
         if !self.open_terminals().iter().any(|open| open.id == id) {
             self.showing_next = Some(Next::Terminal(id));
@@ -94,12 +85,12 @@ impl WorkspacePane {
             return;
         }
         self.with_window(cx, move |t, window, cx| {
-            // Closed before this ran, which would make a view of a terminal gone.
+            // Closed before this ran.
             if !t.open_terminals().iter().any(|open| open.id == id) {
                 return;
             }
-            // Asked for again before this ran, which made its view, so it isn't made twice, but it comes to the front,
-            // since another may have been asked for between.
+            // Asked for again before this ran, which made its view, but it comes to the front, since another may
+            // have been asked for between.
             if !t.terminals.views.contains_key(&id) {
                 let open = t.linked.open_terminal(&id);
                 let view = cx.new(|cx| TerminalView::new(open, room, window, cx));
@@ -109,7 +100,6 @@ impl WorkspacePane {
         });
     }
 
-    /// Tells each terminal whether it's shown: the one in front, while it's in front of the chat and this pane is drawn.
     /// One that isn't shown for a while is let go, as `OpenTerminal::set_shown` says.
     pub(super) fn terminals_shown(&self, cx: &mut Context<Self>) {
         let shown = self.terminal_in_front().filter(|_| self.drawn() && self.showing() == Showing::Terminal);
@@ -123,7 +113,6 @@ impl WorkspacePane {
         self.bring_to_front(Showing::Terminal, cx);
     }
 
-    /// Ends the terminal's shell, which closes it, and shows the chat if it was in front.
     pub(super) fn close_terminal(&mut self, id: TerminalId, cx: &mut Context<Self>) {
         let was_in_front = self.terminal_in_front() == Some(&id);
         self.terminals.views.remove(&id);
@@ -142,8 +131,6 @@ impl WorkspacePane {
         }
     }
 
-    /// Lets go of the views of terminals that have closed, here or elsewhere, and shows the chat in place of one that
-    /// was in front.
     pub(super) fn set_terminals(&mut self, cx: &mut Context<Self>) {
         let open: Vec<TerminalId> = self.open_terminals().iter().map(|terminal| terminal.id.clone()).collect();
         self.terminals.views.retain(|id, _| open.contains(id));
@@ -158,20 +145,18 @@ impl WorkspacePane {
         }
     }
 
-    /// The view of the terminal in front.
     #[cfg(any(test, feature = "testing"))]
     pub fn terminal(&self) -> Option<Entity<TerminalView>> {
         self.view_in_front().cloned()
     }
 
-    /// The terminal in front, under the tabs, in place of the chat.
     pub(super) fn terminal_view(&self) -> Option<AnyElement> {
         let inset =
             div().size_full().pl(look::Space::Medium).pt(look::Space::Small).child(self.view_in_front()?.clone());
         Some(div().region(Region::Terminal).flex_1().min_h_0().w_full().child(inset).into_any_element())
     }
 
-    /// A tab for each open terminal, in the order they were opened, numbered by its place among them after the first.
+    /// Numbered by its place among them after the first.
     pub(super) fn terminal_tabs(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let ids: Vec<TerminalId> = self.open_terminals().iter().map(|terminal| terminal.id.clone()).collect();
         (1..).zip(ids).map(|(number, id)| self.terminal_tab(&id, number, cx)).collect()

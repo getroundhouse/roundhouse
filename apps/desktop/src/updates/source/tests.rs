@@ -4,16 +4,13 @@ use super::*;
 use crate::updates::signing::{key_pair, public};
 use fetching::serving::{Reply, Server, serve};
 
-/// The shape `vpk` writes, with one release.
 const FEED: &str = r#"{"Assets":[{"PackageId":"Roundhouse","Version":"0.1.50","Type":"Full","FileName":"Roundhouse-0.1.50-macos-arm64-full.nupkg","SHA1":"AD4CF1813CB4589407AEEB7DA69063A25FF84566","SHA256":"0F568A995C5F5474207B3A3225F7B4059D2A268C35ED32310F1083E59CA286B7","Size":18889777}]}"#;
 
-/// A feed, its signature, and the key that checks it, as the release workflow makes them.
 fn signed(feed: &str) -> (Vec<u8>, Vec<u8>, UpdateFeedKey) {
     let pair = key_pair();
     (feed.as_bytes().to_vec(), pair.sign(feed.as_bytes()).as_ref().to_vec(), public(&pair))
 }
 
-/// Serves a feed and its signature, each as a list of replies in turn.
 fn serve_feed(feed: Vec<Reply>, signature: Vec<Reply>) -> Server {
     serve(vec![
         ("releases.macos-arm64.json".to_string(), feed),
@@ -22,13 +19,11 @@ fn serve_feed(feed: Vec<Reply>, signature: Vec<Reply>) -> Server {
     .unwrap()
 }
 
-/// Reads the feed through Velopack's interface, without waiting to read it again.
 fn read_feed(server: &Server, key: UpdateFeedKey) -> Result<VelopackAssetFeed, velopack::Error> {
     let source = SignedSource::waiting(&server.base, key, ToKeep::oldest_at(None), Duration::ZERO);
     source.get_release_feed("macos-arm64", &Manifest::default(), "")
 }
 
-/// The source's own error, which Velopack passes on inside its `Io` variant.
 fn source_error<T: std::fmt::Debug>(result: Result<T, velopack::Error>) -> SourceError {
     match result {
         Err(velopack::Error::Io(io)) => *io.into_inner().unwrap().downcast::<SourceError>().unwrap(),
@@ -138,7 +133,6 @@ fn a_redirect_is_not_followed() {
     assert!(elsewhere.asked().is_empty());
 }
 
-/// A package the feed says is `size` bytes, served as `reply`, downloaded to a file of its own.
 fn download(size: u64, reply: Reply) -> (Result<(), velopack::Error>, tempfile::TempDir) {
     let name = "Roundhouse-0.1.50-macos-arm64-full.nupkg";
     let server = serve(vec![(name.to_string(), vec![reply])]).unwrap();
@@ -187,7 +181,6 @@ const SPEAKING: &str = r#"{"Assets":[
     {"PackageId":"Roundhouse","Version":"0.1.7","Type":"Full","FileName":"d","SHA1":"","Size":1,"WorkerVersions":{"oldest":4,"newest":5}}
 ]}"#;
 
-/// What Velopack is given of `feed` by an app on `version` that keeps workers as old as `workers`.
 fn kept_of(feed: &str, version: &str, workers: Option<u32>) -> Vec<String> {
     let releases: VelopackAssetFeed = serde_json::from_str(feed).unwrap();
     let kept = only_taking_over(
@@ -198,7 +191,6 @@ fn kept_of(feed: &str, version: &str, workers: Option<u32>) -> Vec<String> {
     kept.Assets.iter().map(|package| format!("{} {}", package.Version, package.Type)).collect()
 }
 
-/// What Velopack is given of [`SPEAKING`] while workers as old as `oldest` are kept.
 fn kept_for(oldest: u32) -> Vec<String> {
     kept_of(SPEAKING, "0.1.4", Some(oldest))
 }
@@ -211,7 +203,6 @@ fn the_feed_keeps_only_releases_whose_hub_speaks_the_workers_to_keep() {
     assert!(kept_for(2).is_empty(), "none speaks workers that old");
 }
 
-/// Releases that say the oldest release each updates from, after one that says none.
 const UPDATING_FROM: &str = r#"{"Assets":[
     {"PackageId":"Roundhouse","Version":"0.1.6","Type":"Full","FileName":"a","SHA1":"","Size":1,"WorkerVersions":{"oldest":3,"newest":4}},
     {"PackageId":"Roundhouse","Version":"0.1.7","Type":"Delta","FileName":"b","SHA1":"","Size":1},
@@ -238,7 +229,6 @@ fn with_no_workers_to_keep_every_release_that_says_no_floor_is_kept() {
     assert_eq!(kept_of(SPEAKING, "0.1.4", None), ["0.1.5 Full", "0.1.6 Full", "0.1.7 Delta", "0.1.7 Full"]);
 }
 
-/// What the app knows of this computer's hub, for [`read_from`].
 #[derive(Clone, Copy)]
 enum Hub<'a> {
     NotHeard,
@@ -246,7 +236,6 @@ enum Hub<'a> {
     FailedToStart,
 }
 
-/// What Velopack is given of [`UPDATING_FROM`], as the source reads it, by an app on `app` that knows this of its hub.
 fn read_from(app: &str, hub: Hub<'_>) -> Vec<String> {
     let (feed, signature, key) = signed(UPDATING_FROM);
     let server = serve_feed(vec![Reply::file(feed)], vec![Reply::file(signature)]);
@@ -262,9 +251,8 @@ fn read_from(app: &str, hub: Hub<'_>) -> Vec<String> {
     releases.Assets.iter().map(|package| format!("{} {}", package.Version, package.Type)).collect()
 }
 
-/// The app's own release, as Velopack's manifest says it, is where its update goes from, and so is its hub's, whose
-/// database the update's hub migrates, while that's older. Until the app has heard from its hub, that database may be
-/// older than any floor, so the update takes no release that says the oldest release it updates from.
+/// Until the app has heard from its hub, its database may be older than any floor, so the update takes no release
+/// that says the oldest release it updates from.
 #[test]
 fn the_app_s_release_and_its_hub_s_are_where_its_update_goes_from() {
     assert_eq!(read_from("0.1.5", Hub::Heard("0.1.5")), ["0.1.6 Full"]);
@@ -280,9 +268,7 @@ fn once_its_hub_has_failed_to_start_the_app_s_update_goes_by_the_app_s_release_a
     assert_eq!(read_from("0.1.5", Hub::FailedToStart), ["0.1.6 Full"], "0.1.7 updates from 0.1.6 and nothing older");
 }
 
-/// What the update took before the app heard from its hub updates from any release, so the first hub heard from is
-/// more to keep only for its workers. A hub on an older release than before may have a database that an update that
-/// kept the last one's can't migrate, so it's more to keep.
+/// A hub on an older release than before may have a database that an update that kept the last one's can't migrate.
 #[test]
 fn hearing_from_a_hub_on_an_older_release_is_more_to_keep() {
     let on = |workers, hub: &str| Heard { workers: Some(workers), hub: hub.to_owned() };
@@ -297,9 +283,7 @@ fn hearing_from_a_hub_on_an_older_release_is_more_to_keep() {
     assert_eq!(older_workers.set(on(2, "0.1.5")), Kept::Older, "heard from for the first time, with older workers");
 }
 
-/// An update the app took while its hub had failed to start may not update from the hub's release, so hearing from a
-/// hub on an older one than the app's drops it. A hub that fails, starts and fails again changes what's ready only as
-/// far as it must.
+/// An update the app took while its hub had failed to start may not update from the hub's release.
 #[test]
 fn hearing_from_a_hub_older_than_the_app_after_it_failed_to_start_is_more_to_keep() {
     let on = |hub: &str| Heard { workers: Some(3), hub: hub.to_owned() };

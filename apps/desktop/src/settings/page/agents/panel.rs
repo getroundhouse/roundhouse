@@ -1,7 +1,3 @@
-//! The panel for connecting a login: the command that makes a token, to copy and run in a terminal of the person's own,
-//! a field to paste the token into, and for a new account one for its name. Roundhouse never runs the command, signs
-//! anyone in, or reads a terminal. It's brought into sight as it opens, wherever it is on the page.
-
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::h_flex;
 use gpui_kit::{
@@ -34,7 +30,6 @@ pub(super) fn panel(drawing: &Drawing<'_>, panel: &Panel, cx: &App) -> AnyElemen
         )),
         To::Account { .. } => None,
     };
-    // An alert, so assistive apps say it as it comes.
     let refused = panel.refused.clone().map(|refused| {
         let refused = SharedString::from(refused);
         let said = div().id("accounts-refused").role(Role::Alert).aria_label(refused.clone());
@@ -63,7 +58,6 @@ pub(super) fn panel(drawing: &Drawing<'_>, panel: &Panel, cx: &App) -> AnyElemen
         .into_any_element()
 }
 
-/// What a panel says of itself, and what its main button does.
 struct Said {
     title: String,
     lead: String,
@@ -71,8 +65,6 @@ struct Said {
 }
 
 impl Said {
-    /// For a panel connecting a login to `to`, of the kind of agent `called`, whose token lasts as long as `lasting`
-    /// says, where the hub says.
     fn of(to: &To, called: Option<&str>, lasting: Option<&str>) -> Said {
         let lasting = lasting.map_or_default(|lasting| format!(", which lasts {lasting}"));
         let run = "Run this in a terminal of your own, and sign in";
@@ -103,8 +95,6 @@ impl Said {
     }
 }
 
-/// The command that makes a token, as the person would type it, in code's font on a code block's colour, with a button
-/// that copies it.
 fn command(made_with: &str, cx: &App) -> Div {
     let colors = look::colors(cx);
     h_flex()
@@ -124,8 +114,6 @@ fn command(made_with: &str, cx: &App) -> Div {
         .child(look::copy_button("accounts-copy-command", made_with.to_string(), "Copy command", cx))
 }
 
-/// Cancel, which `closes` the panel, then the panel's main action, `act`, which is off until there's what connecting
-/// takes, and while the hub hasn't answered.
 fn buttons(drawing: &Drawing<'_>, act: &'static str, closes: &Closes, cx: &App) -> Div {
     let (off, kept) = (!drawing.kept.read(cx).can_connect(cx), drawing.kept.clone());
     let connect = button("accounts-panel-connect", act, true, off, move |window, cx| {

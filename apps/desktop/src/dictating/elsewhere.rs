@@ -1,7 +1,3 @@
-//! Dictate in other apps, under Voice: holding the right Command key in another app dictates into its field while the
-//! person has chosen it and dictation is on, as `docs/spec/settings.md` says. Turning it on asks for what it needs, and
-//! the box under it says what's still missing. `dictation_ui` does the dictating.
-
 use gpui_kit::App;
 use gpui_kit::assets::IconName as Lucide;
 
@@ -10,11 +6,10 @@ use crate::settings::get;
 use client_core::this_device::Choice;
 use client_ui::{Action, StatusBox, Tone};
 
-/// The box's, and its button's, for tests and a screen reader to find them by.
+/// For tests and a screen reader to find them by.
 pub const STATUS: &str = "dictate-elsewhere-status";
 pub const FIX: &str = "dictate-elsewhere-fix";
 
-/// Has dictating into other apps follow the person's choices, and what the system allows. Once, as the app starts.
 pub(super) fn start(cx: &mut App) {
     crate::settings::observe_in_app(cx, follow).detach();
     // The watch can start only once the person has let the app monitor input, which they do in System Settings.
@@ -30,7 +25,7 @@ fn follow(cx: &mut App) {
     );
 }
 
-/// Turns it on, or off, as its switch does, and on, has the system ask for what it needs that isn't allowed.
+/// Turned on, the system asks for what it needs that isn't allowed.
 pub(crate) fn choose(on: bool, cx: &mut App) {
     crate::settings::change(cx, |settings| settings.dictate_elsewhere = on);
     if on {
@@ -39,8 +34,7 @@ pub(crate) fn choose(on: bool, cx: &mut App) {
     }
 }
 
-/// What's still missing while it's on, as a box, with what fixes it: dictation, then Accessibility, then Input
-/// Monitoring.
+/// Dictation, then Accessibility, then Input Monitoring.
 pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     let settings = get(cx);
     if !settings.dictate_elsewhere {

@@ -1,5 +1,3 @@
-//! Parsing a typed pairing link for instant preview, and explaining why pairing couldn't finish.
-
 use client_core::ClientError;
 use protocol::pairing::{LinkError, PairingLink};
 
@@ -28,7 +26,7 @@ pub(super) fn parse_input(raw: &str) -> ParsedInput {
     }
 }
 
-/// Returns `(message, select_field_for_replacement)` for an unsuccessful `client_core::pair` attempt.
+/// Returns `(message, select_field_for_replacement)`.
 pub(super) fn connect_failure(link: &PairingLink, error: &ClientError) -> (String, bool) {
     let hub = &link.hub_name;
     match error {

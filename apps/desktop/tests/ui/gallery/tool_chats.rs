@@ -1,6 +1,3 @@
-//! Chats that show each kind of tool call, closed and opened, for the screens about them. Made up, about a small
-//! change to a signalling crate, so they read like real work.
-
 #![cfg(test)]
 
 use protocol::capability::calls::call::{Fetch, WebSearch};
@@ -14,7 +11,6 @@ use client_core::fake_hub::events::{
     said, text, typed_call, typed_result, user_prompt,
 };
 
-/// What the chats about the signalling crate were asked.
 pub(crate) const ASK: &str = "Make signals say whether a train may pass, and add a test for it.";
 
 const TEST_OUTPUT: &str = "   Compiling signals v0.1.0 (/workspaces/aspen/crates/signals)
@@ -34,27 +30,22 @@ Diff in /workspaces/aspen/crates/signals/src/signal_test.rs:4:
 +    assert!(!Aspect::Stop.may_pass());
  }";
 
-/// A command too long for its line: two searches, one after the other, as an agent writes them.
 const SEARCH: &str = "\
     gh search issues --repo example/signals \"stuck at stop\" --sort created --order desc --limit 5 \
     --json number,title,createdAt,state --jq '.[] | \"\\(.number) \\(.state) \\(.createdAt) \\(.title)\"' \
     2>&1; gh search issues --repo example/signals \"may_pass\" --sort created --order desc --limit 5 \
     --json number,title,createdAt,state --jq '.[] | \"\\(.number) \\(.state) \\(.createdAt) \\(.title)\"' 2>&1";
 
-/// What the agent said the searches are for.
 pub(crate) const SEARCH_LINE: &str = "Search the signal issues for trains stuck at stop";
 
-/// A command that prints nothing when it works.
+/// It prints nothing when it works.
 pub(crate) const FORMAT_LINE: &str = "Format the workspace";
 
-/// What the searches printed, each line too long for the block.
 const SEARCH_OUTPUT: &str = "\
 271 open 2026-11-11T15:09:45Z Trains stay stuck at a stop signal after the depot's check moved to may_pass, since 14:00 UTC
 268 open 2026-11-11T14:46:52Z signal_test: stop_may_not_pass fails on the depot branch, so the build has been red since 13:48
 204 closed 2025-08-03T13:48:53Z Stop signals ignore caution in the depot";
 
-/// Commands: one that failed, one that printed nothing, one with no description, and two too long for their line,
-/// one opened to its output.
 pub(crate) fn commands() -> Vec<EventBody> {
     let reply = "The tests pass, and the formatting passes once `cargo fmt` has run.";
     first_turn(
@@ -84,7 +75,6 @@ pub(crate) fn commands() -> Vec<EventBody> {
     )
 }
 
-/// Tools without a drawing of their own: one from an MCP server opened, one that failed, and a built-in one.
 pub(crate) fn any_tool() -> Vec<EventBody> {
     let reply = "Filed as #271.";
     first_turn(
@@ -126,8 +116,6 @@ pub(crate) fn any_tool() -> Vec<EventBody> {
     )
 }
 
-/// Asking the advisor: a reply encrypted for the model alone, a call the agent went on without and made again, whose
-/// reply can be read, and a call that failed.
 pub(crate) fn advisor() -> Vec<EventBody> {
     let reply = "`Aspect::may_pass` now says whether a train may pass, with a test for each aspect.";
     let advice = "Every aspect is covered now. Run `cargo test -p signals` before **finishing**.";
@@ -150,10 +138,8 @@ pub(crate) fn advisor() -> Vec<EventBody> {
     )
 }
 
-/// The page the web search found that's fetched.
 const WIKIPEDIA: &str = "https://en.wikipedia.org/wiki/Railway_signal";
 
-/// A web search, a fetch of a page it found, and a fetch a site refused.
 pub(crate) fn web() -> Vec<EventBody> {
     let reply = "A flashing yellow means the train may go on, but should be ready to stop at the next signal.";
     let query = "flashing yellow railway signal meaning";

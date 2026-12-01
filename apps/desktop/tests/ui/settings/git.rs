@@ -1,8 +1,3 @@
-//! Git in Settings, against a real hub that calls a stand-in for GitHub: connecting a token, which becomes the
-//! default, one GitHub refuses, disconnecting, which asks first and removes the account, leaving no default, renewing
-//! an account's token from its menu, and choosing the default from an account's menu.
-//! Every token is plainly made up.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
@@ -17,7 +12,6 @@ use crate::support::{Stack, Ui, files_holding};
 pub(super) const TOKEN: &str = "github_pat_made_up_for_a_test";
 const ANOTHER: &str = "github_pat_another_made_up";
 
-/// GitHub, which knows `ada` by [`TOKEN`] and `grace` by [`ANOTHER`], and refuses any other token.
 pub(super) fn knowing_two() -> GithubScript {
     GithubScript {
         users: vec![(TOKEN, GithubAnswer::user(7, "ada", None)), (ANOTHER, GithubAnswer::user(8, "grace", None))],
@@ -25,7 +19,7 @@ pub(super) fn knowing_two() -> GithubScript {
     }
 }
 
-/// Opens Git in Settings, once the hub's settings have said it keeps GitHub accounts, so Connect account is on.
+/// Once the hub's settings have said it keeps GitHub accounts, so Connect account is on.
 pub(super) fn in_git<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     let mut ui = Ui::open(cx, stack);
     open_settings(&mut ui);
@@ -34,22 +28,19 @@ pub(super) fn in_git<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     ui
 }
 
-/// The default GitHub account, as the app shows it, or `None` for none.
 pub(super) fn default(ui: &Ui<'_>) -> Option<GithubAccountId> {
     ui.view().records().hub_settings()?.github.as_ref()?.account.clone()
 }
 
-/// The default GitHub account, as the hub says when asked, rather than as the app shows it.
+/// As the hub says when asked, rather than as the app shows it.
 fn the_hubs_default(stack: &Stack) -> Option<GithubAccountId> {
     stack.client().records().unwrap().hub_settings.unwrap().github.unwrap().account
 }
 
-/// Every GitHub account the hub has, as it says when asked.
 fn the_hubs(stack: &Stack) -> Vec<GithubAccount> {
     stack.client().records().unwrap().github_accounts
 }
 
-/// An account whose token the hub was given from elsewhere.
 pub(super) fn connected(stack: &Stack, token: &str) -> GithubAccountId {
     stack.client().github_account_connect(GithubToken::new(token), None).unwrap().id
 }
@@ -58,7 +49,6 @@ pub(super) fn more(account: &GithubAccountId) -> SharedString {
     format!("git-more-{account}").into()
 }
 
-/// One walk through connecting a token: first one GitHub refuses, then one it knows, in the same panel.
 #[gpui_kit::test]
 fn a_token_connected_here_becomes_the_default_only_the_hub_keeps_it_and_one_github_refuses_says_why(
     cx: &mut TestAppContext,
@@ -132,7 +122,6 @@ fn disconnecting_asks_first_and_removes_the_account_leaving_no_default_until_one
 /// Another token of ada's, which GitHub knows as hers.
 const ADAS_NEXT: &str = "github_pat_ada_made_up_next";
 
-/// A token for the account itself, rather than a new account for the same user.
 #[gpui_kit::test]
 fn renew_from_an_accounts_menu_puts_the_token_in_place_of_the_accounts_own(cx: &mut TestAppContext) {
     let stack = Stack::new();

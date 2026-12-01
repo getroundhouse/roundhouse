@@ -1,5 +1,3 @@
-//! How much room the kept recordings take, as the box under Keep recordings in Settings says it, and deleting them.
-
 use std::io;
 
 use gpui_kit::assets::IconName as Lucide;
@@ -9,11 +7,10 @@ use super::kept::Recordings;
 use crate::asking::Question;
 use client_ui::{Action, StatusBox, Tone};
 
-/// The box's, and its button's, for tests and a screen reader to find them by.
+/// For tests and a screen reader to find them by.
 pub const STATUS: &str = "recordings-status";
 pub const DELETE: &str = "recordings-delete";
 
-/// How much room the recordings take, as a box, while there are any.
 pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     let recordings = cx.try_global::<Recordings>()?;
     let being_deleted = recordings.deleting.is_some();
@@ -29,7 +26,7 @@ pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     Some(StatusBox { id: STATUS, icon, tone, lead: None, detail: detail.into(), progress: None, action: Some(delete) })
 }
 
-/// `bytes` as a person reads them: in megabytes until there's a gigabyte.
+/// In megabytes until there's a gigabyte.
 fn room(bytes: u64) -> String {
     if bytes < 999_500_000 {
         return format!("{} MB", (bytes.max(1) + 500_000).max(1_000_000) / 1_000_000);
@@ -37,7 +34,7 @@ fn room(bytes: u64) -> String {
     format!("{} GB", client_ui::dictation_status::gigabytes(bytes))
 }
 
-/// Deletes them once the person says so, since they can't be had back.
+/// Asks first, since they can't be had back.
 fn ask_to_delete(cx: &mut App) {
     let asked = Question {
         id: DELETE,
@@ -71,7 +68,6 @@ fn delete(cx: &mut App) {
     cx.global_mut::<Recordings>().deleting = Some(deleting);
 }
 
-/// They're gone, or couldn't all be, which the person is told.
 fn deleted(gone: &io::Result<()>, left_bytes: u64, cx: &mut App) {
     let recordings = cx.global_mut::<Recordings>();
     recordings.deleting = None;

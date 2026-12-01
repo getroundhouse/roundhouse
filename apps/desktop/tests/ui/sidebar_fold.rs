@@ -1,8 +1,3 @@
-//! A project's row in the sidebar: collapsing the project, which puts its workspaces away under the row, and bringing
-//! them back. `sidebar_drag` has dragging it to another place among the projects. Which projects are collapsed is the
-//! app's own, kept in its settings, so a test of only that opens on a fake hub, and one of what follows a hub's change,
-//! such as a workspace made or archived, on a real one.
-
 #![cfg(test)]
 
 use client_core::fake_hub::World;
@@ -15,13 +10,11 @@ use crate::support::{
     sidebar_row as row, top, two_projects_world, with_a_chat,
 };
 
-/// Where the next project's row starts once `project` is collapsed: under its row, as it's drawn, and the 8px between
-/// projects.
+/// Under its row, and the 8px between projects.
 fn after_collapsed(ui: &mut Ui, project: &RepoId) -> Pixels {
     ui.bounds(project_row(project)).bottom() + px(8.)
 }
 
-/// The window on `world`, once it shows every one of its workspaces.
 fn open_on(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
     let listed = world.workspaces.len();
     let (fake, mut ui) = open_on_the_world(cx, world);
@@ -53,9 +46,6 @@ fn pressing_a_projects_row_collapses_it_and_pressing_it_again_brings_its_workspa
     ui.wait("that to be saved", |_| !saved().contains(first.as_str()));
 }
 
-/// A project with no workspaces has nothing to collapse, and a collapsed one brings its workspaces back for a new
-/// one, so either way the workspace made shows. The button for a new workspace is on the project's row, and pressing it
-/// doesn't collapse the project.
 #[gpui_kit::test]
 fn a_new_workspace_shows_in_a_project_whose_row_was_pressed_with_nothing_to_collapse_or_collapsed(
     cx: &mut TestAppContext,
@@ -87,7 +77,6 @@ fn a_new_workspace_shows_in_a_project_whose_row_was_pressed_with_nothing_to_coll
     assert!(ui.has(row(&made)), "collapsed: with the project's other");
 }
 
-/// With both projects collapsed, only the one with a reply nobody has read says so.
 #[gpui_kit::test]
 fn a_collapsed_project_says_how_many_of_its_workspaces_need_a_look(cx: &mut TestAppContext) {
     let (mut world, [first, second], [.., last]) = two_projects_world();
@@ -122,8 +111,6 @@ fn opening_a_workspace_from_home_brings_back_its_projects_workspaces(cx: &mut Te
     assert!(ui.has(row(&last)) && ui.has(row(&third)), "so the workspace showing has its row");
 }
 
-/// The one in its place is the first of its project, which stays collapsed if it is. `last_workspace` has a project with
-/// none left beside one that shows.
 #[gpui_kit::test]
 fn once_the_workspace_showing_has_gone_the_first_of_its_project_is_in_its_place_or_else_the_first_of_another(
     cx: &mut TestAppContext,
@@ -183,8 +170,6 @@ fn the_keys_pass_over_a_collapsed_projects_workspaces_and_go_on_from_where_the_o
     assert_eq!(ui.view().selected(), Some(&upper), "around to the first, over the collapsed project's two");
 }
 
-/// A fold turned back partway goes on from where it had got to, and one left to run comes to rest. Each starts from the
-/// project open, at rest.
 #[gpui_kit::test]
 fn a_projects_workspaces_fold_away_under_what_slides_up_over_them_and_a_fold_turned_back_goes_on_from_where_it_got_to(
     cx: &mut TestAppContext,
@@ -230,8 +215,6 @@ fn a_projects_workspaces_fold_away_under_what_slides_up_over_them_and_a_fold_tur
     assert_eq!(ui.play(look::motion::PANEL), 0, "left to run: and nothing asks for another frame");
 }
 
-/// The list builds the lines drawn in sight, wherever their places are, so what comes after a long project, whose
-/// place is far below the window as the project opens, is drawn on its way there.
 #[gpui_kit::test]
 fn what_comes_after_a_long_project_slides_out_of_sight_as_it_opens_rather_than_going_at_once(cx: &mut TestAppContext) {
     let (mut world, [first, second], _) = two_projects_world();

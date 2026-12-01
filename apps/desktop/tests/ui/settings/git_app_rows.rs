@@ -1,8 +1,3 @@
-//! An app of your own's rows in Git, against a real hub that calls a stand-in for GitHub, with the app made by asking
-//! the hub as the panel would: an installation's row as the default, its menu disconnecting it and connecting it
-//! again, removing the app, which asks first, and an app installed nowhere, whose row says so and installs it. The app
-//! and its key are plainly made up.
-
 #![cfg(test)]
 
 use gpui_kit::{ElementId, SharedString, TestAppContext};
@@ -13,33 +8,27 @@ use super::git::{default, in_git};
 use super::git_app::{CODE, installed_as_set, making, on_adalabs};
 use crate::support::{MENU, Stack, Ui};
 
-/// How the hub asks GitHub where an app is installed, as the stand-in has the request.
 const LOOKED: &str = "get /app/installations?";
 
-/// The app, made as GitHub sent the person back with [`CODE`].
 fn made(stack: &Stack) -> GithubApp {
     stack.client().github_app_make(GithubManifestCode::new(CODE)).unwrap()
 }
 
-/// The app's installation's account, as the hub has it.
 fn installation(stack: &Stack) -> GithubAccountId {
     let accounts = stack.client().records().unwrap().github_accounts;
     accounts.into_iter().find(|account| account.installation.is_some()).unwrap().id
 }
 
-/// Whether the menu that's open has an item labelled `label`.
 fn offers(ui: &mut Ui<'_>, label: &str) -> bool {
     let menu = ElementId::Name(MENU.into());
     ui.labelled(label).iter().any(|found| found.path().contains(&menu))
 }
 
-/// Opens the menu whose button is `button`.
 fn open_menu(ui: &mut Ui<'_>, button: impl Into<SharedString>) {
     ui.click(ElementId::Name(button.into()));
     ui.wait("the menu", |ui| ui.has(MENU));
 }
 
-/// Whether the hub still holds a login for the installation `id`.
 fn held(stack: &Stack, id: &GithubAccountId) -> bool {
     let accounts = stack.client().records().unwrap().github_accounts;
     accounts.iter().any(|account| &account.id == id && account.held_login.is_some())

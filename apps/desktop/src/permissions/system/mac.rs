@@ -1,6 +1,5 @@
-//! What a Mac says of the app's permissions, and having it ask the person. A permission a Mac doesn't ask for with a
-//! dialog lists the app in System Settings, switched off, once the app has tried what it guards, so the app tries it
-//! before opening the place there, where the person then only switches it on.
+//! A permission a Mac doesn't ask for with a dialog lists the app in System Settings only once the app has tried what
+//! it guards, so the app tries it before opening the place there.
 
 use std::collections::HashMap;
 use std::io::ErrorKind;
@@ -14,13 +13,10 @@ use sound::Permission as Said;
 use super::super::{Badges, Permission, Standing};
 use super::notifications;
 
-/// Folders in the home folder that only Full Disk Access opens, which a Mac refuses without a dialog, listing the app
-/// under Full Disk Access as it does: Safari's, then Mail's, for a Mac whose Safari has never made its own. Both were
-/// seen refused so. Some others it guards, such as its own records of what's allowed, it hides instead, as if they
-/// weren't there, which can't tell refused from missing.
+/// A Mac refuses these without a dialog, listing the app under Full Disk Access: Safari's, then Mail's, for a Mac
+/// whose Safari has never made its own. Others it guards it hides instead, which can't tell refused from missing.
 const ONLY_FULL_DISK_ACCESS_OPENS: [&str; 2] = ["Library/Safari", "Library/Mail"];
 
-/// Where System Settings lists the apps allowed what's guarded, by the anchor of each permission's list.
 const PRIVACY: &str = "x-apple.systempreferences:com.apple.preference.security?";
 
 pub(in crate::permissions) fn read(cx: &mut App) -> Task<HashMap<Permission, Standing>> {
@@ -106,8 +102,7 @@ pub(in crate::permissions) fn ask_for_badges(cx: &mut App) -> Task<Badges> {
     cx.background_spawn(notifications::ask_for_badges())
 }
 
-/// Whether the first of the folders only Full Disk Access opens that's there can be read. A refusal is the system's,
-/// and a Mac with none of them leaves it unknown.
+/// The first of those folders that's there. A Mac with none of them leaves it unknown.
 fn full_disk_access() -> Standing {
     let home = NSHomeDirectory().to_string();
     for folder in ONLY_FULL_DISK_ACCESS_OPENS {
@@ -120,8 +115,7 @@ fn full_disk_access() -> Standing {
     Standing::Unknown
 }
 
-/// A permission a Mac says only whether it's allowed, as of recording the screen or Accessibility, so one never asked
-/// reads as off.
+/// A Mac says only whether these are allowed, so one never asked reads as off.
 fn allowed_or_off(allowed: bool) -> Standing {
     if allowed { Standing::Allowed } else { Standing::Off }
 }

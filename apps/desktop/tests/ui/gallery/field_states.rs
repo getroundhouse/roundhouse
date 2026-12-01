@@ -1,6 +1,4 @@
-//! Every kind of field in every state, in one picture, as `look::FieldKind` has them: each by its name, as a search at
-//! a regular size, empty, with something typed, typed in, and off. Each typed in is pressed for real, one at a time,
-//! so the cursor is in it as the app draws it.
+//! Each field typed in is pressed for real, one at a time, so the cursor is in it as the app draws it.
 
 #![cfg(test)]
 
@@ -18,11 +16,9 @@ use super::capture::Picture;
 use super::headless::{self, Pointer};
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "field-states";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
-/// What the spec's table calls the type that names each.
 const KIND: &str = "look::FieldKind";
 const NAME_WIDTH: f32 = 90.;
 const STATE_WIDTH: f32 = 200.;
@@ -31,7 +27,6 @@ const HEADING: f32 = 32.;
 const ROW: f32 = 56.;
 const MARGIN: f32 = 16.;
 
-/// Each state a field is drawn in, by what the sheet's heading calls it.
 #[derive(Clone, Copy)]
 enum State {
     Empty,
@@ -52,7 +47,6 @@ impl State {
         }
     }
 
-    /// What it says, typed in it.
     fn typed(self) -> &'static str {
         match self {
             State::Empty => "",
@@ -61,8 +55,7 @@ impl State {
     }
 }
 
-/// The ID of the box around one of the fields, which a field typed in is pressed in the middle of, and whose pixels
-/// the sheet takes from the picture where it's pressed.
+/// A field typed in is pressed in its middle, and the sheet takes its pixels from the picture where it's pressed.
 fn cell(kind: FieldKind, state: State) -> ElementId {
     ElementId::Name(format!("{kind:?}-{}", state.heading()).into())
 }
@@ -114,7 +107,7 @@ impl Render for Sheet {
     }
 }
 
-/// At the app's scale, as the screens are, with where it draws each kind's field.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "a handful of rows and states")]

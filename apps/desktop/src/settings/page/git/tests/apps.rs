@@ -1,6 +1,3 @@
-//! What the page says of apps of your own: the name an app is first given, how an installation's login stands, as its
-//! record and the hub say, and which refusals are worth trying again.
-
 use client_core::ClientError;
 use gpui_kit::TestAppContext;
 use protocol::client::{ApiError, ErrorCode};
@@ -13,7 +10,6 @@ use super::super::app_words;
 use super::super::words::{self, Standing};
 use super::made_up::{NOW_MS, held, listed, named};
 
-/// `name`'s account, `id`, as an installation of the app 9 on GitHub's user 2, and what GitHub calls its user.
 pub(super) fn installed(id: &str, name: &str) -> (GithubAccount, Observation) {
     let on = protocol::fixtures::github_user(2);
     let installation = GithubInstallation { app: GithubAppId::new(9), id: GithubInstallationId::new(70), on };
@@ -37,8 +33,8 @@ fn an_app_is_first_named_after_someone_added() {
     assert_eq!(named_for(vec![bot], Some("g0")), "", "with nobody to name it after");
 }
 
-/// Its record says nothing of when its token ends, as the hub keeps it, so only the hub can say it's making the next,
-/// which it says only of the default, as what workers are sent.
+/// Its record says nothing of when its token ends, so only the hub can say it's making the next, and only of the
+/// default.
 #[gpui_kit::test]
 fn an_installations_record_says_it_works_while_the_hub_holds_it_and_only_the_hub_says_its_renewing(
     cx: &mut TestAppContext,

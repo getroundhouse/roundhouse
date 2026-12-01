@@ -1,6 +1,3 @@
-//! Every kind of row a menu has, in one picture, as the app draws it: a menu at rest, a shorter one with the pointer
-//! on a row, and each kind of note at a row's end, by its name in `look::NoteKind`.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -17,11 +14,9 @@ use super::capture::Picture;
 use super::headless::{self, Pointer};
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "menu-rows";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
-/// What the spec's table calls the type that names each kind of note.
 const KIND: &str = "look::NoteKind";
 const MENU_WIDTH: f32 = 280.;
 const COLUMN: f32 = 320.;
@@ -29,13 +24,10 @@ const NAME_WIDTH: f32 = 90.;
 const NOTE_ROW: f32 = 64.;
 const MARGIN: f32 = 24.;
 const HEIGHT: f32 = 300.;
-/// The shorter menu, with the pointer on the row at its middle.
 const POINTED: &str = "menu-pointed";
 
 actions!(menu_rows, [MarkRead, Archive]);
 
-/// Every kind of row: one with an icon and a key, ones with only an icon, one that's off, a label, rows to choose one
-/// of with the first chosen, and one with a note.
 fn every_row(menu: look::Menu, _: &mut Window, _: &mut gpui_kit::App) -> look::Menu {
     menu.row(look::menu_row("Mark as read").icon(Lucide::MailOpen).key(Box::new(MarkRead)))
         .row(look::menu_row("Rename…").icon(Lucide::Pencil))
@@ -48,14 +40,12 @@ fn every_row(menu: look::Menu, _: &mut Window, _: &mut gpui_kit::App) -> look::M
         .row(look::menu_row("Mac Studio").icon(Lucide::Server).note("100.64.0.7", NoteKind::Detail))
 }
 
-/// A shorter menu, whose middle, where the pointer is, is a row: Rename….
 fn pointed(menu: look::Menu, _: &mut Window, _: &mut gpui_kit::App) -> look::Menu {
     menu.row(look::menu_row("Mark as read").icon(Lucide::MailOpen).key(Box::new(MarkRead)))
         .row(look::menu_row("Rename…").icon(Lucide::Pencil))
         .row(look::menu_row("Archive").icon(Lucide::Archive).key(Box::new(Archive)))
 }
 
-/// A row with a note of `kind`.
 fn noted(kind: NoteKind) -> impl Fn(look::Menu, &mut Window, &mut gpui_kit::App) -> look::Menu {
     move |menu, _, _| {
         let (words, note) = match kind {
@@ -103,7 +93,7 @@ impl Render for Sheet {
     }
 }
 
-/// At the app's scale, as the screens are, with where it draws each kind of note.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     cx.update(|cx| {

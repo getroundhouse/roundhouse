@@ -1,7 +1,3 @@
-//! Chats whose agent compacted its conversation, and the screens about them, which the gallery takes after the
-//! subagents': once when asked, once by itself partway through a turn, once still at it, and once when it couldn't, and
-//! the outline's dots for them.
-
 #![cfg(test)]
 
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody, TurnOutcome};
@@ -18,7 +14,6 @@ use client_core::fake_hub::events::{
 };
 use spec_screens::chats::{finished, looked_around};
 
-/// The screens about compacting.
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "compacted",
@@ -88,8 +83,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-/// The long chat's twenty turns, with the agent compacting by itself partway through the tenth, and someone asking it
-/// to after the sixteenth.
 fn long_with_compactions() -> Vec<EventBody> {
     let mut events = Vec::new();
     for (turn, (asked, said)) in (1..).zip(super::long_chats::TURNS) {
@@ -103,11 +96,9 @@ fn long_with_compactions() -> Vec<EventBody> {
     events
 }
 
-/// The label of the compaction someone asked for in [`asked`] and [`asked_last`], which opens its summary.
 const ASKED_LABEL: &str = "Compacted, 226k to 9k tokens, 51s";
 
-/// What the agent carries on from, in the shape Claude writes one: numbered sections, each a few lines, so it's taller
-/// than the box it opens in.
+/// In the shape Claude writes one, so it's taller than the box it opens in.
 const SUMMARY: &str = "1. Primary Request and Intent:\n\
      \x20  Show each workspace's pull request state in the sidebar, as a badge on its row.\n\n\
      2. Key Technical Concepts:\n\
@@ -132,24 +123,21 @@ const SUMMARY: &str = "1. Primary Request and Intent:\n\
      9. Optional Next Step:\n\
      \x20  Add the field, then fill it in on the hub.";
 
-/// The conversation, then a compaction someone asked for, then the next turn, which carries on from the summary.
 fn asked() -> Vec<EventBody> {
     asked_as(None)
 }
 
-/// The same, saying what to keep.
 fn asked_keeping() -> Vec<EventBody> {
     asked_as(Some("Keep the decision to put the PR state on Workspace, and the files we looked at"))
 }
 
-/// The conversation, then a compaction someone asked for, with nothing after it, so its summary opens in view.
+/// Nothing after it, so its summary opens in view.
 fn asked_last() -> Vec<EventBody> {
     let mut events = finished();
     compact_asked(&mut events, None);
     events
 }
 
-/// The conversation, then a compaction asked for keeping `keeping`, then the next turn.
 fn asked_as(keeping: Option<&str>) -> Vec<EventBody> {
     let mut events = finished();
     compact_asked(&mut events, keeping);
@@ -169,7 +157,7 @@ fn asked_as(keeping: Option<&str>) -> Vec<EventBody> {
     events
 }
 
-/// A compaction asked for keeping `keeping`, after `events`, as the hub and the adapter record it.
+/// As the hub and the adapter record it.
 fn compact_asked(events: &mut Vec<EventBody>, keeping: Option<&str>) {
     let asked = start_turn(events, EventBody::CompactionAsked { keeping: keeping.map(str::to_string) });
     events.extend([
@@ -178,7 +166,6 @@ fn compact_asked(events: &mut Vec<EventBody>, keeping: Option<&str>) {
     ]);
 }
 
-/// Partway through a turn, with the context full, so the agent compacts by itself before going on.
 fn by_itself() -> Vec<EventBody> {
     let mut events = so_far();
     events.push(compacted(CompactedBy::Agent, 467_499, 15_694, 89_120));
@@ -193,7 +180,6 @@ fn by_itself() -> Vec<EventBody> {
     events
 }
 
-/// Partway through a turn, compacting, three minutes in.
 fn compacting_world() -> World {
     let mut events = so_far();
     events.push(EventBody::AgentCompacting { written_chars: Some(16_464) });
@@ -205,7 +191,7 @@ fn compacting_world() -> World {
     world
 }
 
-/// The conversation, then a compaction asked for that the agent couldn't do, as the CLI says when there's too little.
+/// As the CLI says when there's too little.
 fn failed() -> Vec<EventBody> {
     let mut events = finished();
     let asked = start_turn(&mut events, EventBody::CompactionAsked { keeping: None });
@@ -218,7 +204,6 @@ fn failed() -> Vec<EventBody> {
     events
 }
 
-/// The end of a turn that was only a compaction someone asked for, which has nothing to say.
 fn only_compacted(duration_ms: u64) -> EventBody {
     EventBody::TurnEnded {
         outcome: TurnOutcome::Success,
@@ -235,8 +220,6 @@ fn only_compacted(duration_ms: u64) -> EventBody {
     }
 }
 
-/// A turn that has looked around and added the field, and is about to draw the badge.
-/// The file both edits change, and what each puts in it.
 const MODEL: &str = "/workspaces/aspen/crates/protocol/src/model.rs";
 const WITH_PULL_REQUEST: &str = "    pub branch: String,\n    pub pull_request: Option<PullRequest>,\n";
 
@@ -263,7 +246,6 @@ fn compacted(by: CompactedBy, before: u64, after: u64, took_ms: u64) -> EventBod
     EventBody::AgentCompacted { asked: None, keeping: None, outcome }
 }
 
-/// `compacted` as the compaction asked for at `asked`, saying `keeping`.
 fn asked_for(mut compacted: EventBody, asked: Seq, keeping: Option<&str>) -> EventBody {
     if let EventBody::AgentCompacted { asked: named, keeping: kept, .. } = &mut compacted {
         *named = Some(asked);

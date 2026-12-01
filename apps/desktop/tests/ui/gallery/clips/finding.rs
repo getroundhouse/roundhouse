@@ -1,5 +1,3 @@
-//! Clips of finding text in a chat.
-
 #![cfg(test)]
 
 use client_core::fake_hub::World;
@@ -11,9 +9,8 @@ use crate::gallery::screens::FOCUS;
 use crate::gallery::steps::{Clip, Frames, Shot, Step};
 use crate::gallery::worlds::chat_world;
 
-/// Find goes on to a match far down a long reply, and `Option-Up` is pressed in the next frame, while the chat is
-/// still on its way there. The chat goes where `Option-Up` sends it, since the step takes over from bringing the
-/// match into view.
+/// `Option-Up` is pressed while the chat is still on its way to a match far down a long reply, and takes over from
+/// bringing the match into view.
 const A_STEP_AS_FIND_GOES_TO_A_MATCH: Clip = Clip {
     name: "a-step-as-find-goes-to-a-match",
     world: a_reply_with_a_match_at_each_end,
@@ -33,7 +30,6 @@ fn a_step_as_find_goes_to_a_match() {
     record_into_its_folder(&A_STEP_AS_FIND_GOES_TO_A_MATCH);
 }
 
-/// A chat of two turns: a long reply, and a longer one with `needle` at its start and at its end.
 pub(super) fn a_reply_with_a_match_at_each_end() -> World {
     let paragraphs = |word: &str| Vec::from_fn(60, |n| format!("{word} {}.", n + 1)).join("\n\n");
     let mut events = Vec::new();

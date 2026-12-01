@@ -1,6 +1,5 @@
-//! The system permissions the app uses on a Mac, how each stands, and what fixes one that isn't allowed, for
-//! Settings' Permissions page, as `docs/spec/settings.md` says. Also the Dock's badge, which a Mac shows only once the
-//! app's notifications are allowed with badges, so the app asks for those once notifications are allowed.
+//! A Mac shows the Dock's badge only once notifications are allowed with badges, so the app asks for those once
+//! notifications are allowed.
 
 mod permission;
 mod standings;

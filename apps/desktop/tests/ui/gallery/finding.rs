@@ -1,5 +1,3 @@
-//! Finding text in a chat with every kind of call in it, to check that what each kind draws is what finding counts.
-
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -12,8 +10,6 @@ use super::{capture, file_chats, tool_chats, typed_chats};
 use client_core::fake_hub::World;
 use spec_screens::subagent_chats;
 
-/// What finding counts in each kind of call is what the call draws, so every match drawn is one that can be gone to,
-/// and the count is of what's there.
 #[test]
 fn what_each_kind_of_call_draws_is_what_finding_counts() {
     let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
@@ -40,7 +36,6 @@ fn what_each_kind_of_call_draws_is_what_finding_counts() {
     assert!(texts_counted > 100, "with plenty to compare: {texts_counted}");
 }
 
-/// A chat with every kind of call the transcript draws in it, for finding in.
 fn every_kind_of_call() -> World {
     let mut world = World::default();
     let (looked_at, made) = codex_images(&mut world);
@@ -68,8 +63,6 @@ fn every_kind_of_call() -> World {
     world
 }
 
-/// A notice, a request that failed, a turn that failed, and the agent stopping unexpectedly, each saying what went
-/// wrong.
 fn what_went_wrong() -> Vec<EventBody> {
     let failed = EventBody::TurnEnded {
         outcome: TurnOutcome::Error,

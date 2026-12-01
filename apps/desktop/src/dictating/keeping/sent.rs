@@ -1,6 +1,5 @@
-//! What's sent from where a recording was kept, kept beside it, so what dictation wrote can be set against what the
-//! person made of it. What's only typed is never kept: one thing sent is kept for each field and chat that something was
-//! dictated into since the last thing sent from there, which outlasts the app.
+//! What's sent is kept beside a recording, so what dictation wrote can be set against what the person made of it. One
+//! thing sent is kept for each field and chat dictated into since the last thing sent from there.
 
 use std::collections::HashSet;
 use std::io::{self, Write as _};
@@ -14,21 +13,17 @@ use kept_recordings::{SENT, SENT_VERSION, Sent, SentFrom, UNSENT};
 use super::files::{gone_already, replace};
 use super::kept::{Recordings, field, keeps, now_ms};
 
-/// Where recordings were kept and nothing sent since.
 pub(super) struct Unsent {
     from: HashSet<SentFrom>,
     saver: Saver<Save>,
 }
 
-/// What changed in the folder, written in the order it did.
 struct Save {
     unsent: Vec<SentFrom>,
-    /// A line of what was sent.
     sent: Option<Vec<u8>>,
 }
 
 impl Unsent {
-    /// What waited in `folder` when the app last went.
     pub(super) fn read(folder: &Path) -> Self {
         let read = read_json(&folder.join(UNSENT)).unwrap_or_else(|error| {
             tracing::warn!(name: "dictation.unsent_unread", %error, "Couldn't read which recordings were unsent");
@@ -40,14 +35,13 @@ impl Unsent {
         Self { from: read.unwrap_or_default(), saver: Saver::start(write, failed) }
     }
 
-    /// A recording was kept from there, so the next thing sent from there is too.
     pub(super) fn recorded(&mut self, from: SentFrom) {
         if self.from.insert(from) {
             self.save(None);
         }
     }
 
-    /// Keeps `text` if a recording waited for it, and gives how much room that takes.
+    /// Only if a recording waited for it. Gives how much room that takes.
     fn sent(&mut self, from: SentFrom, text: String) -> u64 {
         if !self.from.remove(&from) {
             return 0;
@@ -63,7 +57,6 @@ impl Unsent {
         room_bytes
     }
 
-    /// Nothing sent from here on is for a recording kept before now.
     pub(super) fn forget(&mut self) {
         if !self.from.is_empty() {
             self.from.clear();
@@ -81,7 +74,6 @@ impl Unsent {
     }
 }
 
-/// Keeps what was sent, if a recording waits for it and the person still chooses to keep them.
 pub(in crate::dictating) fn sent(sent: dictation_ui::Sent, cx: &mut App) {
     if !keeps(cx) {
         return;
@@ -92,8 +84,7 @@ pub(in crate::dictating) fn sent(sent: dictation_ui::Sent, cx: &mut App) {
     recordings.room_bytes += recordings.unsent.sent(from, text);
 }
 
-/// Where something sent from the field at `place`, `within` there, is sent from, or `None` for another app's field,
-/// which the app never sees send anything, and whose recording keeps what went in instead.
+/// `None` for another app's field, which the app never sees send anything, and whose recording keeps what went in.
 pub(super) fn sent_from(place: dictation_ui::Place, within: Within) -> Option<SentFrom> {
     let Within { workspace, chat, said_out_loud } = within;
     (place != dictation_ui::Place::OtherApp).then(|| SentFrom { field: field(place), workspace, chat, said_out_loud })
@@ -105,8 +96,8 @@ fn line(sent: &Sent) -> serde_json::Result<Vec<u8>> {
     Ok(line)
 }
 
-/// What waits is written first, so the app going in between loses what was sent rather than keeping the next, which may
-/// only be typed.
+/// What waits is written first, so the app going in between loses what was sent rather than keeping the next, which
+/// may only be typed.
 fn write(folder: &Path, save: &Save) -> Result<(), NotKept> {
     let unsent = folder.join(UNSENT);
     write_unsent(folder, &unsent, &save.unsent).map_err(|error| NotKept::new(&unsent, error))?;

@@ -1,7 +1,5 @@
-//! The comment being written on a line of the diff, or a saved one being edited, in a box below the line. The box is
-//! made when the comment is started, and goes once it's saved or cancelled. The hub keeps what's in it, as
-//! [`FileDiffEvent::Writing`] asks, so a comment kept there, from before the app last stopped or from another client,
-//! opens the box again where it was left.
+//! The hub keeps what's in the box, as [`FileDiffEvent::Writing`] asks, so a comment kept there, from before the app
+//! last stopped or from another client, opens the box again where it was left.
 
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::{
@@ -11,7 +9,6 @@ use protocol::model::{CommentDraft, CommentId, DiffComment, DiffSide};
 
 use super::{FileDiff, FileDiffEvent};
 
-/// A line of a file's diff, on one side.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LineAt {
     pub path: SharedString,
@@ -19,7 +16,6 @@ pub struct LineAt {
     pub line: u32,
 }
 
-/// Who puts the box away, and why: whoever's here, cancelling it or saving it, or another client, through the hub.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Away {
     Cancelled,
@@ -28,9 +24,7 @@ enum Away {
 }
 
 pub struct Draft {
-    /// The line it's on.
     pub position: LineAt,
-    /// The saved comment it edits, rather than adding one.
     pub editing: Option<CommentId>,
     pub input: Entity<TextareaState>,
     pub dictation: Entity<dictation_ui::Field>,
@@ -44,7 +38,6 @@ impl FileDiff {
         cx.emit(FileDiffEvent::Writing { at_once: true });
     }
 
-    /// Opens a comment for editing where it was left, in place of how it shows.
     pub fn edit_comment(&mut self, id: &CommentId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(comment) = self.review.read(cx).comment(id).cloned() else { return };
         let position = LineAt { path: comment.path.into(), side: comment.side, line: comment.line };
@@ -53,7 +46,6 @@ impl FileDiff {
         cx.emit(FileDiffEvent::Writing { at_once: true });
     }
 
-    /// The comment being written, as the hub keeps it, or `None` with none.
     pub fn writing(&self, cx: &App) -> Option<CommentDraft> {
         let draft = self.draft.as_ref()?;
         let at = &draft.position;
@@ -66,9 +58,7 @@ impl FileDiff {
         })
     }
 
-    /// Opens the box where a comment kept on the hub was left, with what was in it, in place of the one being written
-    /// here, or takes the box away for `None`. It doesn't take the focus, since whoever's here may be typing elsewhere,
-    /// and an open box keeps it, as the same box moves. The hub has it already, so nothing is kept again.
+    /// It doesn't take the focus, since whoever's here may be typing elsewhere.
     pub fn take_writing(&mut self, kept: Option<&CommentDraft>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(kept) = kept else {
             self.put_away_draft(Away::Taken, window, cx);
@@ -99,8 +89,7 @@ impl FileDiff {
         self.draft.as_ref().map_or_else(|| self.focus.clone(), |draft| draft.input.focus_handle(cx))
     }
 
-    /// Opens the box for writing at `position`, with `text` in it, for a new comment or the one being edited. It
-    /// takes the place of any comment being written, and leaves the focus where it is.
+    /// It leaves the focus where it is.
     fn write(
         &mut self,
         position: LineAt,
@@ -142,8 +131,7 @@ impl FileDiff {
         self.put_away_draft(Away::Cancelled, window, cx);
     }
 
-    /// Takes the box away and asks for what's in it to be saved. The hub goes on keeping it until the save reaches it,
-    /// which lets go of it there, so a save that fails loses nothing.
+    /// The hub goes on keeping it until the save reaches it, so a save that fails loses nothing.
     pub fn save_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(draft) = &self.draft {
             let content = !draft.input.read(cx).text().to_string().trim().is_empty();
@@ -160,9 +148,7 @@ impl FileDiff {
         cx.emit(FileDiffEvent::Save(saving));
     }
 
-    /// Opens the box again with a comment that couldn't be saved, unless another has opened since, such as one started
-    /// here or taken from the hub. The hub still keeps it, so nothing is kept again. It takes the focus back only from
-    /// the diff, where saving left it.
+    /// Unless another has opened since. It takes the focus back only from the diff, where saving left it.
     pub fn give_back_writing(&mut self, saving: CommentDraft, window: &mut Window, cx: &mut Context<Self>) {
         if self.draft.is_some() {
             return;
@@ -175,9 +161,7 @@ impl FileDiff {
         }
     }
 
-    /// Takes the box away. Put away here, it takes the focus it had with it, which comes back to the diff so the window's
-    /// keys still work. Cancelled, the hub is told, and saved, the save tells it. Taken from the hub, which has it
-    /// already, the focus moves only if the box had it.
+    /// Put away here, its focus comes back to the diff so the window's keys still work.
     fn put_away_draft(&mut self, away: Away, window: &mut Window, cx: &mut Context<Self>) {
         let Some(draft) = self.draft.take() else { return };
         draft.dictation.update(cx, dictation_ui::Field::end);
@@ -194,8 +178,6 @@ impl FileDiff {
         self.review.update(cx, |r, cx| r.delete_comment(id, cx));
     }
 
-    /// Puts a comment in the chat's composer, for the agent with whatever else is said there. It stays on the diff
-    /// until it's deleted, like any other.
     pub fn add_to_chat(&self, id: &CommentId, cx: &mut Context<Self>) {
         let Some(line) = self.review.read(cx).comment(id).map(DiffComment::for_agent) else { return };
         cx.emit(FileDiffEvent::AddToChat(line));

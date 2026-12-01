@@ -1,7 +1,3 @@
-//! Holding the right Command key in another app, once Dictate in other apps is on: it hears from the press, dictates
-//! once it's been held alone a moment, and what was said goes into that app's field once it's let go of. Another key
-//! pressed meanwhile makes it a shortcut, which leaves nothing in, quieted or kept.
-
 use std::time::Duration;
 
 use client_core::fake_hub::World;
@@ -17,8 +13,7 @@ use super::keeping::kept;
 use super::support::{dictating, hearing, hold_option_space, open_on_a_chat, open_voice_settings, ready, say};
 use crate::support::{FakeHub, Ui};
 
-/// Has `TextEdit` be in front, turns Dictate in other apps on, with muting while dictating, and waits for the key to be
-/// heard in other apps.
+/// With muting while dictating.
 fn turn_on(ui: &mut Ui) {
     ui.cx.update(|cx| dictation_ui::focus_another_app(Some("TextEdit"), cx));
     open_voice_settings(ui);
@@ -37,7 +32,6 @@ fn muted(ui: &mut Ui) -> bool {
     ui.cx.read(|cx| dictation_ui::quiets_while_dictating(Quieting::MuteOutput, cx))
 }
 
-/// How many windows the app has open: its own, and the strip while it floats.
 fn windows(ui: &mut Ui) -> usize {
     ui.cx.update(|cx| cx.windows().len())
 }
@@ -46,7 +40,6 @@ fn inserted(ui: &mut Ui) -> Vec<String> {
     ui.cx.update(dictation_ui::inserted_elsewhere)
 }
 
-/// Holds the key long enough to dictate, says "fix the test", lets go, and waits for it to be the `nth` to go in.
 fn dictate(ui: &mut Ui, engine: &FakeEngine, nth: usize) {
     hold(ui, true);
     ui.cx.executor().advance_clock(RIGHT_COMMAND_DICTATES_AFTER);
@@ -56,7 +49,7 @@ fn dictate(ui: &mut Ui, engine: &FakeEngine, nth: usize) {
     ui.wait("what was said to go in", |ui| inserted(ui).len() == nth);
 }
 
-/// The text on the clipboard other apps paste from, and how many times what it held has been put back.
+/// And how many times what it held has been put back.
 fn clipboard(ui: &mut Ui) -> (String, usize) {
     ui.cx.update(|cx| (dictation_ui::clipboard_elsewhere(cx), dictation_ui::clipboard_put_back(cx)))
 }
@@ -116,13 +109,10 @@ fn holding_the_right_command_key_puts_what_was_said_into_the_app_in_front_and_ke
     assert_eq!(ui.quits(), 1, "its own window closing quits it");
 }
 
-/// Asks the app's own window to close, as the person's closing it does, saying whether it may.
 fn close(ui: &mut Ui) -> bool {
     VisualTestContext::from_window(ui.handle, ui.cx).simulate_close()
 }
 
-/// Kept running in the menu bar, the strip going quits nothing, and nor does closing the app's own window, which goes
-/// there instead, and holding the key dictates into another app as before.
 #[gpui_kit::test]
 fn kept_in_the_menu_bar_neither_the_strip_nor_the_apps_window_closing_quits(cx: &mut TestAppContext) {
     let fake = FakeHub::holding(World::default());
@@ -142,7 +132,6 @@ fn kept_in_the_menu_bar_neither_the_strip_nor_the_apps_window_closing_quits(cx: 
     assert_eq!(ui.quits(), 0);
 }
 
-/// The strip, while it floats.
 fn strip(ui: &mut Ui) -> AnyWindowHandle {
     let main = ui.handle.window_id();
     let strips: Vec<AnyWindowHandle> =

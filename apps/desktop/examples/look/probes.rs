@@ -1,7 +1,5 @@
-//! Scrolling a real window's transcript the way a person would, printing where the list and its scrollbar are after
-//! every step, or jumping to a prompt from the outline and printing where the list lands. A test window draws
-//! everything there is to draw between events, and a real one draws when it's ready, so these show what a test can't,
-//! such as a row whose text is still being read when it scrolls into view.
+//! A real window draws when it's ready, where a test window draws everything between events, so these show what a
+//! test can't, such as a row whose text is still being read when it scrolls into view.
 
 use std::time::{Duration, Instant};
 
@@ -162,7 +160,6 @@ fn dispatch(handle: &AnyWindowHandle, cx: &mut AsyncApp, event: impl InputEvent)
     });
 }
 
-/// Prints where things are, and returns the thumb's place and the row at the top with how far into it.
 fn report(
     transcript: &Entity<Transcript>,
     start: Instant,

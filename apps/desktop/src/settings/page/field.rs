@@ -1,6 +1,3 @@
-//! A field of a panel on a page of its own, such as the one a token is pasted into, which does what the panel does as
-//! Enter is pressed in it, and how it's drawn: what it's called above it, and what goes in it under it.
-
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::v_flex;
 use gpui_kit::{
@@ -9,10 +6,10 @@ use gpui_kit::{
 };
 use look::Typeset as _;
 
-/// How wide a field is at most, so a token's isn't as wide as a wide window.
+/// So a token's isn't as wide as a wide window.
 pub(super) const FIELDS_WIDTH: Pixels = px(560.);
 
-/// A field, kept by the page's state `T`, which has `entered` done to it as Enter is pressed in the field.
+/// `entered` is done to the page's state `T` as Enter is pressed in it.
 pub(super) struct Field {
     pub(super) input: Entity<InputState>,
     _entered: Subscription,
@@ -20,7 +17,6 @@ pub(super) struct Field {
 }
 
 impl Field {
-    /// A field made with `made`, with the cursor in it.
     pub(super) fn new<T: 'static>(
         window: &mut Window,
         cx: &mut Context<T>,
@@ -37,7 +33,6 @@ impl Field {
         Field { input, _entered: entered, _changed: None }
     }
 
-    /// The field, which has `changed` done to the page's state as what's typed in it changes.
     pub(super) fn on_change<T: 'static>(
         self,
         window: &mut Window,
@@ -52,7 +47,7 @@ impl Field {
         Field { _changed: Some(changed), ..self }
     }
 
-    /// A field for a token or a key, whose text shows only as dots, and can't be copied from.
+    /// Its text shows only as dots, and can't be copied from.
     pub(super) fn token<T: 'static>(
         window: &mut Window,
         cx: &mut Context<T>,
@@ -61,7 +56,6 @@ impl Field {
         Field::new(window, cx, |input| input.masked(true), entered)
     }
 
-    /// Whether anything but spaces is in it.
     pub(super) fn filled(&self, cx: &App) -> bool {
         !self.input.read(cx).value().trim().is_empty()
     }
@@ -71,10 +65,9 @@ impl Field {
     }
 }
 
-/// What's said under a field.
 pub(super) enum Says {
     Plain(SharedString),
-    /// In amber, for what's typed that may not be meant, and stops nothing.
+    /// For what's typed that may not be meant, and stops nothing.
     Warning(SharedString),
 }
 
@@ -90,8 +83,6 @@ impl From<SharedString> for Says {
     }
 }
 
-/// A field `called` something, of what `input` holds, with what goes in it said under it. `id` is its own, for tests to
-/// find it by, and what's said under it by that and `-says`.
 pub(super) fn labelled(
     called: &'static str,
     id: &'static str,
@@ -102,14 +93,12 @@ pub(super) fn labelled(
     captioned(called, id, setting_field(called, id, input), says, cx)
 }
 
-/// The field of what `input` holds, `called` something, as [`labelled`] draws it, for a panel that turns it off. It's a
-/// setting's, so it's a regular one, as tall as the panel's buttons.
+/// A setting's, so it's a regular one, as tall as the panel's buttons.
 pub(super) fn setting_field(called: &'static str, id: &'static str, input: &Entity<InputState>) -> look::Field {
     look::field(id, input, look::FieldKind::Boxed, look::ControlSize::Regular).accessibility_label(called)
 }
 
-/// A control `called` something, such as a dropdown among the panel's fields, with what it does said under it, laid out
-/// as a [`labelled`] field is. An assistive app calls it what it calls itself, and is told what's said under it.
+/// An assistive app calls it what it calls itself, and is told what's said under it.
 pub(super) fn captioned(
     called: &'static str,
     id: &'static str,

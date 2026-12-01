@@ -1,6 +1,3 @@
-//! More of the screens about a chat's turns, what's sent while the agent works, and a chat's title, each of a state
-//! its rules in `chats.md` say, apart from the rest in `screens.rs` only to keep each list a readable length.
-
 #![cfg(test)]
 
 use protocol::event::{EventBody, TurnOutcome};
@@ -14,7 +11,6 @@ use client_core::fake_hub::World;
 use client_core::fake_hub::events::{command, printed, text, turn_ending_with, user_prompt};
 use spec_screens::chats;
 
-/// The tab of the chat nothing has been asked in yet, the seventh made in [`untitled`].
 const UNTITLED_TAB: &str = "chat-chat-7";
 
 pub(crate) const SCREENS: &[Screen] = &[
@@ -61,7 +57,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-/// Three turns, one ending each way a turn ends: done, stopped, and failed.
 fn endings() -> Vec<EventBody> {
     let mut events = chats::answered(
         "Which colours does GitHub use for a PR's state?",
@@ -87,7 +82,6 @@ fn endings() -> Vec<EventBody> {
     events
 }
 
-/// Running the UI tests, with a prompt sent meanwhile, then stopped before the agent read it.
 fn dropped() -> Vec<EventBody> {
     let mut events = chats::steered();
     let steer = Seq::new(u64::try_from(events.len()).unwrap());
@@ -95,7 +89,6 @@ fn dropped() -> Vec<EventBody> {
     events
 }
 
-/// The conversation, and a chat in its workspace that nothing has been asked in yet, so it has no title.
 fn untitled() -> World {
     let mut world = conversation();
     let focus = world.workspaces.iter().find(|workspace| workspace.name == FOCUS).unwrap().id.clone();
@@ -103,7 +96,6 @@ fn untitled() -> World {
     world
 }
 
-/// The end of a turn that went no further than `outcome` says, with what went wrong, after `took_ms`.
 fn ended(outcome: TurnOutcome, errors: Vec<String>, took_ms: u64) -> EventBody {
     EventBody::TurnEnded {
         outcome,

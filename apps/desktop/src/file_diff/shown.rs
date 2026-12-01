@@ -1,9 +1,6 @@
-//! What the file tab shows of a changed file: its patch, and its two sides as they're drawn. A file shows plain from
-//! its patch at once, then in colour, and then with the file as it was in the diff's commit, which client-core's
-//! `OpenFile` opens through the hub, to fill in what git left out. A small file comes whole when it's opened. One too
-//! big to send whole is read a page at a time, as its lines are to show, and each page is coloured as it comes. The
-//! sides are made off the main thread, always from one patch, which is what shows with them. The file as it was stays
-//! open while the same file shows from the same commit, however the diff loads again.
+//! A file shows plain from its patch at once, then in colour, then with the file as it was in the diff's commit, to
+//! fill in what git left out. One too big to send whole is read a page at a time. The sides are made off the main
+//! thread, always from one patch, which is what shows with them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -19,23 +16,19 @@ use super::sides::{Extent, Run, Sides, Versions};
 use crate::file_view::HIGHLIGHT_UP_TO;
 use crate::patch::{FilePatch, Hunk};
 
-/// Where the file as it was is opened from: the diff's commit, and its path there.
 type Base = (CommitId, SharedString);
 
 pub(super) struct Shown {
     pub(super) file: FilePatch,
     pub(super) sides: Arc<Sides>,
-    /// The file whole, as it was and as it is, as they're written, once enough is known to make it, without waiting
-    /// for its lines to be highlighted.
+    /// Once enough is known to make it, without waiting for its lines to be highlighted.
     pub(super) versions: Option<Arc<Versions>>,
     /// `None` for a file the change adds, which wasn't there.
     base: Option<Base>,
-    /// The file as it was, opened or being opened, and the task that hears when it has more to show.
     old: Option<(OpenFile, Task<()>)>,
     /// The sides were made once the file as it was had been opened, or with nothing to open.
     settled: bool,
-    /// The pages of the file as it was that have been coloured, by number, which the sides have too when they have it
-    /// in part, and are made again with, and those being coloured.
+    /// Coloured pages of the file as it was, by number, for making the sides again, and those being coloured.
     runs: BTreeMap<u32, Arc<Run>>,
     colouring: BTreeSet<u32>,
 }
@@ -45,14 +38,11 @@ pub(super) struct Shown {
 #[derive(Default)]
 pub(super) struct Making {
     count: u64,
-    /// What the newest are being made from, until they're shown.
     from: Option<(FilePatch, Option<Base>)>,
-    /// Whether the newest are being made with the file as it was already opened, or with none to open.
     settled: bool,
 }
 
 impl FileDiff {
-    /// Shows the file as the diff last loaded has it, or nothing once it no longer changes anything.
     pub(super) fn show_file(&mut self, cx: &mut Context<Self>) {
         self.set_dictation_enabled(self.dictation_enabled, cx);
         let review = self.review.read(cx);
@@ -91,8 +81,6 @@ impl FileDiff {
         self.make_sides(file, cx);
     }
 
-    /// Makes the sides off the main thread, from `file` and as much of the file as it was as is open, and shows them
-    /// with it if nothing has been shown since.
     fn make_sides(&mut self, file: FilePatch, cx: &mut Context<Self>) {
         let Some(shown) = self.shown.as_ref() else { return };
         let old = shown.old.as_ref().map(|(old, _)| old.read(Opening::clone));
@@ -124,8 +112,6 @@ impl FileDiff {
         .detach();
     }
 
-    /// Shows sides that were made, with the patch they were made from, and with the pages of the file as it was
-    /// coloured since, when they have it in part.
     fn made(&mut self, file: FilePatch, mut sides: Sides, settled: bool, cx: &mut Context<Self>) {
         let Some(shown) = self.shown.as_mut() else { return };
         if matches!(sides.extent, Extent::InPart(_)) {
@@ -138,8 +124,6 @@ impl FileDiff {
         self.old_changed(cx);
     }
 
-    /// Takes in what's new of the file as it was: once it's open, the versions for Rendered and the sides with it, and
-    /// then each page read of it, coloured off the main thread.
     fn old_changed(&mut self, cx: &mut Context<Self>) {
         let Some(shown) = self.shown.as_mut() else { return };
         let Some(opening) = shown.old.as_ref().map(|(old, _)| old.read(Opening::clone)) else { return };
@@ -186,7 +170,6 @@ impl FileDiff {
         }
     }
 
-    /// Colours the pages of the file as it was that haven't been, off the main thread, and adds them to the sides.
     fn colour_pages(&mut self, text: &FileText, cx: &mut Context<Self>) {
         let Some(shown) = self.shown.as_mut() else { return };
         let new: Vec<(u32, Range<u32>, Vec<PageLine>)> = text
@@ -213,7 +196,6 @@ impl FileDiff {
         .detach();
     }
 
-    /// Adds pages of the file as it was that were coloured, if it still shows.
     fn coloured(&mut self, base: Option<&Base>, runs: Vec<(u32, Run)>, cx: &mut Context<Self>) {
         let Some(shown) = self.shown.as_mut().filter(|shown| shown.base.as_ref() == base) else { return };
         let in_part = matches!(shown.sides.extent, Extent::InPart(_));
@@ -227,8 +209,7 @@ impl FileDiff {
         self.lay_out_again(cx);
     }
 
-    /// Asks for the pages of the file as it was that `missing`, lines that are to show, are on, when the sides have
-    /// it in part. They show once they've come and been coloured.
+    /// They show once their pages have come and been coloured.
     pub(super) fn read_lines(&mut self, missing: &[Range<u32>]) {
         let Some(shown) = self.shown.as_ref().filter(|shown| matches!(shown.sides.extent, Extent::InPart(_))) else {
             return;
@@ -240,13 +221,11 @@ impl FileDiff {
         }
     }
 
-    /// Whether the file shows as it will, in colour, and with the file as it was if that could be opened, so what git
-    /// left out can be opened.
+    /// Whether the file shows as it will: in colour, and with the file as it was if that could be opened.
     pub fn is_ready(&self) -> bool {
         self.making.from.is_none() && self.shown.as_ref().is_some_and(|shown| shown.settled)
     }
 
-    /// Whether the file as it was has been opened.
     #[cfg(any(test, feature = "testing"))]
     pub fn has_read_the_base(&self) -> bool {
         let old = self.shown.as_ref().and_then(|shown| shown.old.as_ref());
@@ -255,8 +234,6 @@ impl FileDiff {
 }
 
 impl Shown {
-    /// The patch alone, plain, as it shows before anything's been made, hearing when `old`, the file as it was, has
-    /// more to show.
     fn plain(file: FilePatch, base: Option<Base>, old: Option<OpenFile>, cx: &mut Context<FileDiff>) -> Self {
         let old = old.map(|old| {
             let changed = old.changed().clone();
@@ -275,8 +252,7 @@ impl Shown {
         Self { file, sides, versions, base, old, settled, runs: BTreeMap::new(), colouring: BTreeSet::new() }
     }
 
-    /// Recomputes `versions` from `file` and `old`, keeping the same `Arc` when unchanged so the rendered document
-    /// isn't rebuilt for nothing. Returns whether `versions` changed.
+    /// Keeps the same `Arc` when unchanged, so the rendered document isn't rebuilt for nothing.
     fn refresh_versions(&mut self, file: &FilePatch) -> bool {
         let versions = match &self.old {
             None => Versions::from_patch(file),
@@ -296,18 +272,15 @@ impl Shown {
         true
     }
 
-    /// Whether there is no base file to open, or it has finished opening.
     pub(super) fn old_opened(&self) -> bool {
         self.old.as_ref().is_none_or(|(old, _)| old.read(|opening| !matches!(opening, Opening::Opening)))
     }
 }
 
-/// Whether every line of the file as it was is held as the file has it, so the sides can be made whole with it.
 fn is_whole(text: &FileText) -> bool {
     text.is_whole() && !text.has_cut_lines()
 }
 
-/// All of a file whose every page is held, a line apart.
 fn whole(text: &FileText) -> String {
     text.pages().flat_map(|(_, _, lines)| lines).fold(String::new(), |mut whole, line| {
         whole.push_str(&line.text);

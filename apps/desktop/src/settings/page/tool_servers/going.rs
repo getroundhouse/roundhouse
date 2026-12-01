@@ -1,9 +1,5 @@
-//! Adding or saving what's in a form, with one request. The hub asks a server with a key or with None for its tools
-//! first, and one that doesn't list them is added or saved only if the person has it done anyway. What a save comes to
-//! is client-core's `tool_server_checks` to say, and the save is let go of as it goes with the form's state.
-//!
-//! Nothing in the panel changes what was sent while the hub saves it: its fields and its dropdown are off, as its button
-//! is, and Cancel, or the panel going, lets go of the save.
+//! Nothing in the panel changes what was sent while the hub saves it, and Cancel, or the panel going, lets go of the
+//! save.
 
 use client_core::ToolServerSaving;
 use client_core::tool_server_checks::Saved;
@@ -14,22 +10,19 @@ use protocol::client::tool_server_saves::SaveWhen;
 use super::kept::Kept;
 use super::words;
 
-/// How a form stands. A wait in it goes with the panel, so an answer to a panel that was closed, or replaced by
-/// another, lands on none.
+/// A wait in it goes with the panel, so an answer to a panel that was closed, or replaced by another, lands on none.
 pub(super) enum FormStands {
     /// To be filled in and sent.
     Open,
-    /// The hub is adding or saving it, as `when` says, once it has asked the server for its tools where it asks. The
-    /// save is let go of if it goes before the hub has answered, as it does with the panel.
+    /// Once the hub has asked the server for its tools where it asks.
     Saving { when: SaveWhen, _saving: ToolServerSaving, _wait: Task<()> },
-    /// It wasn't added or saved, for this reason, for the person to read.
+    /// For the person to read.
     Refused(String),
-    /// The server didn't list its tools, for this reason, for the person to read. They choose whether to go on anyway.
+    /// They choose whether to go on anyway.
     NotListed(String),
 }
 
 impl FormStands {
-    /// Whether the hub is adding or saving it, while which nothing in the panel can be changed.
     pub(super) fn is_waiting(&self) -> bool {
         match self {
             FormStands::Saving { .. } => true,
@@ -37,7 +30,6 @@ impl FormStands {
         }
     }
 
-    /// Why it wasn't added or saved when it was last tried.
     pub(super) fn why_not(&self) -> Option<&str> {
         match self {
             FormStands::Refused(why) | FormStands::NotListed(why) => Some(why),
@@ -45,7 +37,7 @@ impl FormStands {
         }
     }
 
-    /// Why it wasn't added or saved goes, since it may be for the way there was.
+    /// It may be for the way there was.
     pub(super) fn way_chosen(&mut self) {
         match self {
             FormStands::Refused(_) | FormStands::NotListed(_) => *self = FormStands::Open,
@@ -53,7 +45,7 @@ impl FormStands {
         }
     }
 
-    /// What was sent isn't what's in the form any more, so a server that didn't list its tools is to be asked again.
+    /// So a server that didn't list its tools is asked again.
     pub(super) fn field_changed(&mut self) {
         match self {
             FormStands::NotListed(_) => *self = FormStands::Open,
@@ -61,8 +53,7 @@ impl FormStands {
         }
     }
 
-    /// Whether the hub is asking the server for its tools, as far as the app can tell, for a form that `is_asked`. The
-    /// hub doesn't say when it has done, so it's for as long as the save is under way.
+    /// The hub doesn't say when it has done, so it's for as long as the save is under way.
     pub(super) fn asks(&self, is_asked: impl FnOnce() -> bool) -> bool {
         match self {
             FormStands::Saving { when, .. } => *when == SaveWhen::Listed && is_asked(),
@@ -72,14 +63,12 @@ impl FormStands {
 }
 
 impl Kept {
-    /// Whether the form has what its button takes, and isn't waiting on the hub, with a hub to ask.
     pub(super) fn can_go(&self, cx: &App) -> bool {
         let Some(form) = self.form() else { return false };
         self.can_ask() && !form.stands.is_waiting() && form.filled(cx)
     }
 
-    /// Adds the server the form says, or saves what's changed of it, once the hub has asked it for its tools where it
-    /// asks, or signs in to it, which does either once it's approved. It's what Try again does too.
+    /// It's what Try again does too.
     pub(super) fn go(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.can_go(cx) {
             return;
@@ -94,7 +83,6 @@ impl Kept {
         }
     }
 
-    /// Adds or saves it, though the server didn't list its tools.
     pub(super) fn go_anyway(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.can_go(cx) {
             return;
@@ -104,7 +92,6 @@ impl Kept {
         self.save(SaveWhen::Anyway, window, cx);
     }
 
-    /// Has the hub add it, or save it, as `when` says.
     fn save(&mut self, when: SaveWhen, window: &mut Window, cx: &mut Context<Self>) {
         let Some((hub, form)) = self.asking.clone().zip(self.form()) else {
             return self.stand(FormStands::Open, cx);
@@ -120,8 +107,7 @@ impl Kept {
         self.stand(FormStands::Saving { when, _saving: saving, _wait: wait }, cx);
     }
 
-    /// Closes the panel once the hub has added or saved it, and what's typed of a key goes with it, and otherwise says
-    /// why it didn't. The panel is the one that asked, since the wait goes with it.
+    /// The panel is the one that asked, since the wait goes with it.
     fn answered(&mut self, answer: client_core::Result<Saved>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(form) = self.form() else { return };
         let does = form.does(cx);

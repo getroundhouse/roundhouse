@@ -1,6 +1,3 @@
-//! The steps tray above the composer: collapsed by default, expanding in place on click, scrolling long lists inside
-//! its fixed max height, stacking above queued prompts, and hiding `Call::Todos` rows from the transcript.
-
 #![cfg(test)]
 
 use client_core::fake_hub::events::{command, first_turn, printed, text, user_prompt};

@@ -1,4 +1,3 @@
-//! Each kind of text a line can mix, set on body text's baseline, in rows of several heights, drawn at several scales.
 //! Where a glyph lands depends on how GPUI rounds a line and a move to whole device pixels, which differs from one
 //! scale to another, so this finds where each letter was drawn, rather than working it out again.
 
@@ -19,7 +18,6 @@ use super::headless;
 pub(crate) const SCALES: [f32; 5] = [1., 1.25, 1.5, 1.75, 2.];
 /// So each row's middle falls on a whole device pixel at some scales and between two at others.
 const ROWS: [f32; 4] = [28., 35., 36., 41.];
-/// Each kind's column: body, small and code.
 const CELL: f32 = 40.;
 const KINDS: usize = 3;
 
@@ -37,8 +35,7 @@ impl Render for Sheet {
     }
 }
 
-/// For each row, the lowest row of device pixels each kind's letter is drawn in, at `scale`. An "H" stands on the
-/// baseline, and is flat along it.
+/// The lowest row of device pixels each kind's "H" is drawn in, since an "H" stands flat on the baseline.
 pub(crate) fn bottoms(text_system: &Arc<dyn PlatformTextSystem>, scale: f32) -> Vec<[u32; KINDS]> {
     let mut cx = headless::app(text_system);
     let (width, height) = (CELL * 3., ROWS.iter().sum::<f32>() * 2.);

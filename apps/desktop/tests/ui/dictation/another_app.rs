@@ -1,5 +1,4 @@
-//! Another app coming in front while Space is held: held to dictate, it goes on until Space is let go of, which the
-//! system says where the app may monitor input. Otherwise it stops as letting go does, and held Space types nothing.
+//! Space let go of in another app is heard only where the system says, as where the app may monitor input.
 
 use std::time::Duration;
 

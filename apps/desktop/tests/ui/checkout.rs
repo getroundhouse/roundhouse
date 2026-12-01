@@ -1,5 +1,4 @@
-//! What a build from a checkout says about itself, so that several open at once can be told apart. It says what the
-//! app is told it was built from, and nothing a hub holds, so each window opens on a fake hub.
+//! It says nothing a hub holds, so each window opens on a fake hub.
 
 #![cfg(test)]
 

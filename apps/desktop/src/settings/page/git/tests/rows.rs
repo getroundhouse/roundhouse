@@ -1,6 +1,3 @@
-//! What an account's row says of its login, as its record says and, for the default, as the hub says what workers are
-//! sent, what a found login's row says, the order Added lists accounts in, and when the page is drawn again.
-
 use gpui_kit::TestAppContext;
 use protocol::fixtures::github_account;
 use protocol::model::{GithubAccount, GithubLoginKind, HeldGithubLogin, SentCredential, UnusableLogin};
@@ -10,7 +7,6 @@ use super::super::git_page::changes_at_ms;
 use super::super::words::Standing;
 use super::made_up::{FEB_3_MS, HOUR_MS, NOW_MS, OCT_29_MS, held, named, records};
 
-/// How `held` stands at [`NOW_MS`], with days in UTC.
 fn standing(cx: &mut TestAppContext, held: Option<HeldGithubLogin>) -> Standing {
     cx.update(|cx| {
         look::hold_still(NOW_MS, cx);
@@ -40,8 +36,7 @@ fn a_tokens_row_says_when_it_ends_and_a_sign_ins_says_nothing_of_it_since_the_hu
     assert!(![Standing::Renewing, Standing::SignInAgain, Standing::Disconnected].iter().any(Standing::works));
 }
 
-/// The default's row says what the hub says of it, whatever its record says at the page's moment, but for when a
-/// token ends, which only its record says.
+/// But for when a token ends, which only its record says.
 #[gpui_kit::test]
 fn the_defaults_row_says_how_it_stands_as_the_hub_says_what_workers_are_sent(cx: &mut TestAppContext) {
     let token = held(GithubLoginKind::Token, Some(OCT_29_MS), false);

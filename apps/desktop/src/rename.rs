@@ -1,15 +1,10 @@
-//! Renaming a workspace or a chat, in a dialog with its title in a field, selected, so typing replaces it, and what
-//! to say when a title asked of the hub doesn't come.
-
 use client_core::{ClientError, Hub};
 use gpui_kit::component::input::InputState;
 use gpui_kit::{App, AppContext as _, ParentElement as _, Window};
 use protocol::model::{Title, TitleError};
 
-/// Opens the dialog over the window. `rename` gets what was typed once it's confirmed, for the hub to tidy. A title
-/// that would be empty keeps the dialog open, and any other the hub refuses comes back as an error from it. Without a
-/// connection to `hub` that has caught up, Rename is off and confirming keeps the dialog open with what's typed, as it
-/// reads each time it's drawn, so Rename comes on once one has.
+/// A title that would be empty keeps the dialog open. Without a connection to `hub` that has caught up, Rename is off,
+/// and it reads that each time it's drawn, so Rename comes on once one has.
 pub(crate) fn open(
     what: Renaming,
     hub: Hub,
@@ -45,12 +40,10 @@ pub(crate) fn open(
     });
 }
 
-/// What to say when the hub couldn't title a workspace again.
 pub(crate) fn regenerating_failed(e: &ClientError) -> String {
     client_core::refusals::couldnt("regenerate the title", e)
 }
 
-/// What's being renamed, which the dialog's title says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Renaming {
     Workspace,
@@ -58,7 +51,6 @@ pub(crate) enum Renaming {
 }
 
 impl Renaming {
-    /// What to say when renaming fails.
     pub(crate) fn failed(self, e: &ClientError) -> String {
         client_core::refusals::couldnt(&format!("rename the {}", self.noun()), e)
     }

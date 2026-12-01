@@ -1,9 +1,5 @@
-//! Git, the page of who Roundhouse is on GitHub. Added has the accounts the person gave the hub, by signing in with
-//! GitHub, with a token, as an app of your own's installation, or as `gh`'s login on the hub's machine, one of which
-//! can be the default, which the hub reads GitHub as and hands to agents on the providers it sets up GitHub on, and
-//! each app installed nowhere yet. Who agents are on a provider whose machines are their owner's is on Providers. The
-//! page shows the hub's records and settings as they are: which is the
-//! default, how each login stands, how a sign-in goes and where an app's installed are the hub's to say.
+//! The page shows the hub's records and settings as they are: which is the default, how each login stands, how a
+//! sign-in goes and where an app's installed are the hub's to say.
 
 use super::{Asking, Body, OfHub, Page, PageId, Within};
 

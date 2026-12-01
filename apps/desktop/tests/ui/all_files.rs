@@ -1,7 +1,5 @@
-//! All files in the sidebar of changes, and a file opened from it, which the workspace's one file tab shows as it is.
-//! The worker lists and reads a worktree, and what the window shows of it is the app's, so those open on a fake hub
-//! holding a made-up worktree, with no worker to wait for. What's read again once the worktree changes, and what's
-//! opened as the hub goes, need the real ones.
+//! What the window shows of a worktree is the app's, so most open on a fake hub holding a made-up worktree. What's read
+//! again once the worktree changes, and what's opened as the hub goes, need the real ones.
 
 #![cfg(test)]
 
@@ -16,7 +14,7 @@ use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus, WorkspaceI
 
 use crate::support::{FakeHub, Stack, Ui};
 
-/// What git says of the change [`browse`] makes, which adds its files but for the folder git ignores.
+/// It adds its files but for the folder git ignores.
 const PATCH: &str = "diff --git a/.gitignore b/.gitignore
 new file mode 100644
 index 0000000..1e2f3a4
@@ -40,14 +38,12 @@ index 0000000..5d6e7f8
 +mod app;
 ";
 
-/// A workspace that adds two files in folders to the repository's `a.txt`, and a folder git ignores that holds only a
-/// folder, with All files showing them.
+/// Two files in folders added to the repository's `a.txt`, and a folder git ignores that holds only a folder.
 fn browsing<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
     browse(cx, stack)
 }
 
-/// The app open on a workspace like [`browsing`]'s, in a repository that's already added.
 fn browse<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     let mut ui = Ui::open(cx, stack);
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
@@ -59,15 +55,14 @@ fn browse<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     std::fs::create_dir_all(worktree.join("build/out")).unwrap();
     std::fs::write(worktree.join("build/out/app.txt"), "built\n").unwrap();
     std::fs::write(worktree.join(".gitignore"), "build/\n").unwrap();
-    // Found by the hub's summary of the changes, which a click on All files doesn't wait for, so only once they're
-    // found is All files the tab clicked after the workspace's first change.
+    // The summary of the changes, which a click on All files doesn't wait for, so only once they're found is All files
+    // the tab clicked after the workspace's first change.
     ui.wait("the changes", |ui| ui.has("file-src/lib.rs"));
     show_all_files(&mut ui);
     ui
 }
 
-/// [`browsing`] on a fake hub, which goes with the test, so it's returned to be kept, in one of two workspaces that
-/// each make that change, with the other workspace.
+/// Two workspaces each make that change.
 fn browsing_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId) {
     let strings = |names: &[&str]| Vec::from_iter(names.iter().map(ToString::to_string));
     let listed = |paths: &[&str], folders: &[&str]| WorktreeFiles {
@@ -101,13 +96,11 @@ fn browsing_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Workspac
     (fake, ui, other)
 }
 
-/// A Markdown file in the fake hub's worktree.
 const NOTES: &str = "# Notes\n\nThe **sidebar** lists them.\n";
 
-/// How many paragraphs the fake hub's `long.md` has, far more than the window shows.
+/// Far more than the window shows.
 const LONG: usize = 300;
 
-/// `count` paragraphs of Markdown, each saying which it is.
 fn paragraphs(count: usize) -> String {
     (1..=count).fold(String::new(), |mut text, ix| {
         _ = write!(text, "Paragraph **{ix}**.\n\n");
@@ -128,20 +121,17 @@ fn shown_text(ui: &Ui<'_>) -> Option<String> {
     ui.cx.read_entity(&viewer(ui), |viewer, _| viewer.shown_text())
 }
 
-/// The file the diff shows, and the file the file view shows.
 fn views(ui: &Ui<'_>) -> (Option<String>, Option<String>) {
     let diff = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.diff.as_ref().map(|d| d.file.clone())).unwrap();
     let diffed = ui.cx.read_entity(&diff, |f, _| f.path.as_ref().map(ToString::to_string));
     (diffed, ui.cx.read_entity(&viewer(ui), |v, _| v.path.as_ref().map(ToString::to_string)))
 }
 
-/// What's in front under the tabs, the file tab's file, and what it shows of it.
 fn tab(ui: &Ui<'_>) -> (Showing, Option<String>, Option<Opened>) {
     let pane = ui.pane().unwrap();
     ui.cx.read_entity(&pane, |p, _| (p.showing(), p.file_tab().map(String::from), p.file_tab_opened()))
 }
 
-/// Opens `src/lib.rs` from All files, and waits for its text to show.
 fn open_lib(ui: &mut Ui<'_>) {
     ui.click("all-folder-src");
     ui.click("all-file-src/lib.rs");
@@ -180,7 +170,6 @@ fn a_file_clicked_in_all_files_shows_as_it_is_in_the_file_tab(cx: &mut TestAppCo
     assert_eq!(views(&ui), (Some("src/lib.rs".to_string()), None), "the diff in place of the file");
 }
 
-/// Either one takes the other's place in the one tab, whichever comes first.
 #[gpui_kit::test]
 fn a_file_clicked_in_all_files_takes_the_place_of_a_diff(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = browsing_on_a_fake_hub(cx);
@@ -196,7 +185,7 @@ fn a_file_clicked_in_all_files_takes_the_place_of_a_diff(cx: &mut TestAppContext
     assert_eq!(views(&ui), (None, Some("src/lib.rs".to_string())), "the file in place of the diff");
 }
 
-/// A folder git ignores whole, such as `target`, can hold hundreds of thousands of files, so it's read as it opens.
+/// It can hold hundreds of thousands of files.
 #[gpui_kit::test]
 fn a_folder_git_ignores_is_read_as_it_opens(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = browsing_on_a_fake_hub(cx);
@@ -212,8 +201,7 @@ fn a_folder_git_ignores_is_read_as_it_opens(cx: &mut TestAppContext) {
     ui.wait("the file to show", |ui| shown_text(ui).as_deref() == Some("built"));
 }
 
-/// The composer isn't drawn while the file tab shows a file, so coming back to the workspace gives the file the focus,
-/// or the window's keys reach nothing.
+/// The composer isn't drawn while the file tab shows a file, so the file has to get the focus.
 #[gpui_kit::test]
 fn the_window_keys_work_on_a_file_after_coming_back_to_it(cx: &mut TestAppContext) {
     let (_hub, mut ui, other) = browsing_on_a_fake_hub(cx);
@@ -229,7 +217,6 @@ fn the_window_keys_work_on_a_file_after_coming_back_to_it(cx: &mut TestAppContex
     assert_eq!(tab(&ui).0, Showing::Chat, "Ctrl-Tab moved on from the file");
 }
 
-/// The agent changes files as it works, so the end of its turn reads again what's shown of them.
 #[gpui_kit::test]
 fn a_turn_s_end_reads_the_files_and_the_one_shown_again(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -244,15 +231,12 @@ fn a_turn_s_end_reads_the_files_and_the_one_shown_again(cx: &mut TestAppContext)
     ui.wait("the file to show what changed", |ui| shown_text(ui).as_deref() == Some("mod app;\n// more"));
 }
 
-/// Choosing All files again lists the files again, as a turn's end does, without running a turn.
 fn list_again(ui: &mut Ui<'_>, file: &str) {
     ui.click("sidebar-tab-all-files");
     ui.wait("the files to be listed again", |ui| ui.has(SharedString::from(format!("all-file-{file}"))));
 }
 
-/// Each step writes what only it waits for: listing again reads again each folder open inside one read as it opens,
-/// a folder open stays open when a new file splits its row, and a folder left open inside a closed one is read again
-/// when it shows again.
+/// Each step writes what only it waits for.
 #[gpui_kit::test]
 fn what_s_open_in_all_files_is_read_again_and_stays_open_as_the_worktree_changes(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -282,8 +266,7 @@ fn what_s_open_in_all_files_is_read_again_and_stays_open_as_the_worktree_changes
     ui.wait("what's in the folder left open, now", |ui| ui.has("all-file-build/out/again.txt"));
 }
 
-/// A folder opened, or a file clicked, just as the hub goes can't be read only because the connection has gone, so the
-/// folder stays open and the file isn't said to be unreadable, and both show what's in them once the hub's back.
+/// It can't be read only because the connection has gone, so it isn't said to be unreadable.
 #[gpui_kit::test]
 fn what_s_opened_as_the_hub_goes_shows_once_it_s_back(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -308,8 +291,7 @@ fn what_s_opened_as_the_hub_goes_shows_once_it_s_back(cx: &mut TestAppContext) {
     ui.wait("the file", |ui| shown_text(ui).as_deref() == Some("mod app;"));
 }
 
-/// A Markdown file opens rendered, as the chat draws Markdown, so a copy has its words and not its marks, and Source
-/// shows its lines as any file's, until Preview is chosen again.
+/// So a copy has its words and not its marks.
 #[gpui_kit::test]
 fn a_markdown_file_opens_rendered_and_source_shows_its_lines(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);
@@ -324,8 +306,6 @@ fn a_markdown_file_opens_rendered_and_source_shows_its_lines(cx: &mut TestAppCon
     ui.wait("the file, rendered again", |ui| rendered(ui).is_some());
 }
 
-/// A long Markdown file is drawn as far as the window shows, and a copy of all of it has the blocks it hasn't drawn
-/// too.
 #[gpui_kit::test]
 fn a_long_markdown_file_draws_what_s_in_sight_and_copies_all_of_it(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = browsing_on_a_fake_hub(cx);

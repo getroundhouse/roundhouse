@@ -1,6 +1,3 @@
-//! What a workspace says when agents can't push to its repository on GitHub as the default GitHub account: nothing on
-//! a provider that leaves GitHub to its machines, and a line on a provider where Roundhouse sets up GitHub.
-
 #![cfg(test)]
 
 use client_core::fake_hub::World;
@@ -11,8 +8,6 @@ use protocol::model::{GithubRepositoryName, GithubSettings, InstalledApp, Provid
 
 use crate::support::open_on_the_world;
 
-/// GitHub refused `ada` on `cli/cli`, but a workspace on the local provider says nothing of it when the hub's settings
-/// leave GitHub on this machine to the machine.
 #[gpui_kit::test]
 fn a_workspace_on_this_machine_says_nothing_of_whether_the_default_can_push(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -39,8 +34,6 @@ fn a_workspace_on_this_machine_says_nothing_of_whether_the_default_can_push(cx: 
     assert!(!ui.has(OPEN_GIT), "no line on this machine");
 }
 
-/// A token's refusal, on a provider where Roundhouse sets up GitHub, which a fake hub's workspace is on, since its
-/// settings name no provider left to its machine: the line, and from its button to where it says what to do.
 #[gpui_kit::test]
 fn a_workspace_says_why_agents_cant_push_and_its_line_opens_git(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -62,10 +55,6 @@ fn a_workspace_says_why_agents_cant_push_and_its_line_opens_git(cx: &mut TestApp
     assert!(!installs, "a token's line has no way to an app's page");
 }
 
-/// An app of your own's installation on adalabs, the default, refused `adalabs/app`, which the person didn't give it
-/// there, so the line has a way to GitHub's page for installing the app, where they do that. Which installation the
-/// hub finds, and what it says of it, is the hub's own tests', `github_reach`'s among them, so this opens on a fake hub
-/// that says it.
 #[gpui_kit::test]
 fn an_installations_line_opens_where_its_app_is_installed(cx: &mut TestAppContext) {
     let mut world = World::default();

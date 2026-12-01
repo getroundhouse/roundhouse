@@ -1,6 +1,3 @@
-//! Every colour the app draws with, in one picture, by its name and in its group, as `look::Colors` has them: a
-//! swatch of each on the pane, with its name and its value.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -16,11 +13,9 @@ use super::capture::Picture;
 use super::headless;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "colours";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "look.md";
-/// What the spec's table calls the type that names each colour.
 const KIND: &str = "look::Colors";
 const COLUMNS: usize = 3;
 const COLUMN: f32 = 300.;
@@ -28,7 +23,6 @@ const ROW: f32 = 28.;
 const SWATCH: f32 = 20.;
 const MARGIN: f32 = 16.;
 
-/// The groups, in order, each with its colours.
 fn groups(roles: &[NamedColor]) -> Vec<(&'static str, Vec<NamedColor>)> {
     let mut groups: Vec<(&'static str, Vec<NamedColor>)> = Vec::new();
     for role in roles {
@@ -40,7 +34,6 @@ fn groups(roles: &[NamedColor]) -> Vec<(&'static str, Vec<NamedColor>)> {
     groups
 }
 
-/// The groups in columns, filled in order, each about as tall as the others.
 fn columns(groups: Vec<(&'static str, Vec<NamedColor>)>) -> Vec<Vec<(&'static str, Vec<NamedColor>)>> {
     let rows = |group: &(&str, Vec<NamedColor>)| group.1.len() + 1;
     let total: usize = groups.iter().map(rows).sum();
@@ -88,7 +81,7 @@ impl Render for Sheet {
     }
 }
 
-/// At the app's scale, as the screens are, with where it draws each colour's swatch.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let roles = cx.update(|cx| look::colors(cx).roles());

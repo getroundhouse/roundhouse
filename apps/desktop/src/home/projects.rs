@@ -16,31 +16,26 @@ use look::{InRegion as _, LineText, Placed, Region, RowSize};
 use protocol::model::{RepoId, Workspace, WorkspaceId, WorkspaceStatus};
 use std::rc::Rc;
 
-/// How tall a row is, as a table's. The list places each row by its size, so what's drawn there takes it from here too.
+/// As a table's. The list places each row by its size, so what's drawn there takes it from here too.
 const ROW_SIZE: RowSize = RowSize::Large;
-/// The repository's column, wide enough for most names.
+/// Wide enough for most names.
 const REPO_WIDTH: Pixels = px(160.);
 
-/// What Home shows, which stays the same from one time it's open to the next.
 pub(crate) struct Home {
     pub(crate) search: Entity<InputState>,
-    /// Only this repository's workspaces, or every repository's.
+    /// `None` for every repository's.
     pub(crate) repo: Option<RepoId>,
     pub(crate) archived: ArchiveFilter,
     pub(crate) sort: Sort,
-    /// Where the list is scrolled to. The list is made again each frame, so it can't keep that itself.
+    /// The list is made again each frame, so it can't keep that itself.
     pub(super) scroll: ScrollHandle,
-    /// Where each row is going, and has got to, so one that moves slides there, as in the sidebar.
     pub(super) places: Places<WorkspaceId>,
-    /// What holds the order still while someone is using the list, as in the sidebar, for as long as it shows the
-    /// same workspaces in the same order.
+    /// For as long as it shows the same workspaces in the same order.
     pub(super) hold: Hold<Showing>,
-    /// Lists again as the search is typed.
     pub(super) _following: Subscription,
 }
 
-/// What the list is showing: everything that chooses which workspaces it lists, and in what order. Changing any of it
-/// lists them again at once, even while the order holds.
+/// Changing any of it lists them again at once, even while the order holds.
 #[derive(Clone, PartialEq, Debug)]
 pub(super) struct Showing {
     pub(super) repo: Option<RepoId>,
@@ -69,15 +64,13 @@ impl Home {
         }
     }
 
-    /// Home isn't drawn this frame, as while the workspace shows instead, so it hears nothing of the pointer, and the
-    /// rows are in their places at once when it's drawn again, rather than sliding from where they were last time.
+    /// So it hears nothing of the pointer, and the rows are in their places at once when it's drawn again.
     pub(crate) fn not_drawn(&mut self) {
         self.hold.not_drawn();
         self.places.forget();
     }
 }
 
-/// Which workspaces the list shows, by whether they're archived.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ArchiveFilter {
     Hide,
@@ -96,9 +89,8 @@ impl ArchiveFilter {
         }
     }
 
-    /// A workspace still being made isn't listed, since there's nothing to open yet, and the sidebar says it's on its
-    /// way. Neither is one in a state this app doesn't know. One being archived is listed as it was until it's gone, and
-    /// one being restored until it's back.
+    /// One still being made isn't listed, since there's nothing to open yet. One being archived is listed as it was
+    /// until it's gone, and one being restored until it's back.
     pub(super) fn lists(self, status: WorkspaceStatus) -> bool {
         use ArchiveFilter::{Hide, Only, Show};
         use WorkspaceStatus::{Archived, Archiving, Creating, Ready, Restoring, Unknown};
@@ -109,11 +101,9 @@ impl ArchiveFilter {
     }
 }
 
-/// The orders the list can be in.
 pub(crate) const SORTS: [Sort; 3] = [Sort::LastActive, Sort::Newest, Sort::Name];
 
-/// The workspaces the list shows, by where they are in `workspaces`, in its order. The search matches the name or the
-/// branch, in any case.
+/// The search matches the name or the branch, in any case.
 pub(super) fn listed(
     workspaces: &[Workspace],
     repo: Option<&RepoId>,
@@ -137,18 +127,14 @@ pub(super) fn listed(
     listed
 }
 
-/// The workspaces listed in this frame, by where they are in the app's list, where each row is drawn on its way to its
-/// place, and how far down the list ends.
 pub(crate) struct Rows {
     pub(super) listed: Rc<[usize]>,
     pub(super) drawn: Rc<[Drawn]>,
     pub(super) end: Pixels,
 }
 
-/// Works out the workspaces the list shows, in its order, and sends each row to its place, so one that has moved slides
-/// there. While someone is using the list, the workspaces stay in the order they were in, and any that come meanwhile
-/// go after them, as in the sidebar. The rows a search keeps go straight to their places as it's typed, rather than
-/// sliding at every key.
+/// While someone is using the list, the workspaces stay in the order they were in, and any that come meanwhile go
+/// after them. The rows a search keeps go straight to their places as it's typed.
 pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &App) -> Rows {
     let home = &app.home;
     let showing = Showing {
@@ -197,10 +183,6 @@ pub(crate) fn page(app: &AppView, rows: Rows, cx: &mut Context<AppView>) -> impl
         .when(!empty, |d| d.child(list))
 }
 
-/// A workspace's row: its mark and name, when one of its chats' caches is about to expire, its lines added and removed,
-/// its repository, and a button to archive it or bring it back, which says so while it does. Clicking the rest of the
-/// row shows the workspace, as its row in the sidebar does, or brings an archived one back. The repository, the lines
-/// and what the row says are smaller, on the name's baseline.
 fn row(app: &AppView, workspace: &Workspace, line_text: &LineText, cx: &mut Context<AppView>) -> AnyElement {
     let muted = look::colors(cx).text_muted;
     let Standing { signal, work, needs_a_look } = standing(app, workspace, cx);
@@ -218,7 +200,6 @@ fn row(app: &AppView, workspace: &Workspace, line_text: &LineText, cx: &mut Cont
             line_text
                 .body
                 .set(div().flex_1().min_w_0().truncate())
-                // As in the sidebar, what needs a look stands out, and everything else recedes.
                 .when(needs_a_look, look::Typeset::emphasis)
                 .when(!needs_a_look, |d| d.text_color(muted))
                 .child(workspace.label().to_string()),
@@ -231,7 +212,6 @@ fn row(app: &AppView, workspace: &Workspace, line_text: &LineText, cx: &mut Cont
     div().w_full().px(look::ROWS_INSET).child(row).into_any_element()
 }
 
-/// The button that archives the workspace or brings it back, or what the row says in its place while it does.
 fn row_button(app: &AppView, workspace: &Workspace, small: &Placed, cx: &mut Context<AppView>) -> AnyElement {
     if let Some(waiting) = client_core::moving::doing(workspace.status) {
         return doing(format!("home-doing-{}", workspace.id), waiting, small, cx).into_any_element();

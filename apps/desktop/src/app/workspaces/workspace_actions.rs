@@ -15,7 +15,6 @@ use protocol::client::workspaces::{WorkspaceArchive, WorkspaceRegenerateTitle, W
 use protocol::model::{Repo, RepoId, WorkspaceId, WorkspaceStatus};
 
 impl AppView {
-    /// Makes the selected workspace's pane if it has none, shows it, and focuses it.
     pub(in super::super) fn make_selected_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.selected().cloned() else { return };
         if !self.panes.contains_key(&id) {
@@ -70,8 +69,7 @@ impl AppView {
         cx.notify();
     }
 
-    /// The repository a new workspace goes in when nothing says which: the one Home's list shows, while Home shows,
-    /// or else the selected workspace's, or the first.
+    /// Home's repository while Home shows, or else the selected workspace's, or the first.
     pub fn current_repo(&self) -> Option<RepoId> {
         let home = self.home_repo().filter(|_| self.home_showing());
         let selected = self.selected().and_then(|id| self.records.workspace(id));
@@ -79,8 +77,6 @@ impl AppView {
         home.or(selected).or_else(|| self.records.repos().first().map(|r| &r.id)).cloned()
     }
 
-    /// Opens the new-workspace dialog where nothing else says which repository, as `Cmd-N` and Home's and the
-    /// sidebar's New do.
     pub(crate) fn new_workspace_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(repo) = self.current_repo() {
             self.open_new_workspace(repo, window, cx);
@@ -91,8 +87,7 @@ impl AppView {
         self.records.repo(id)
     }
 
-    /// Shows the workspace, or brings it back first if it's archived, as clicking its row does. One on its way back
-    /// shows once it's there.
+    /// One on its way back shows once it's there.
     pub(crate) fn open_workspace(&mut self, id: WorkspaceId, cx: &mut Context<Self>) {
         match self.status_of(&id) {
             Some(WorkspaceStatus::Archived) => self.restore(id, cx),
@@ -101,22 +96,16 @@ impl AppView {
         }
     }
 
-    /// The workspace's status, as its record says.
     pub(super) fn status_of(&self, id: &WorkspaceId) -> Option<WorkspaceStatus> {
         self.records.workspace(id).map(|w| w.status)
     }
 
-    /// Whether a workspace can be made now: there's a hub, and nothing else is being made, archived or restored.
     pub(super) fn can_create(&self) -> bool {
         self.is_connected() && self.busy.is_free()
     }
 
-    /// Makes a workspace from what the dialog held, and sends its first chat the prompt, if there is one, with the
-    /// model, effort and mode chosen. The hub says it's on its way meanwhile, which the sidebar shows, and it shows
-    /// once it's made, unless the person has gone elsewhere since. Nothing typed is lost: if the workspace couldn't
-    /// be made, the prompt goes back to the dialog, and if it was made and the prompt couldn't be sent, it goes to the
-    /// chat's composer, which is asked into plan mode if the prompt was to be planned. Returns the request, untouched,
-    /// when a workspace can't be made now.
+    /// Nothing typed is lost: if the workspace couldn't be made, the prompt goes back to the dialog, and if the prompt
+    /// couldn't be sent, it goes to the chat's composer. Returns the request when a workspace can't be made now.
     pub fn create_workspace(&mut self, request: Request, cx: &mut Context<Self>) -> Result<(), Box<Request>> {
         if !self.can_create() {
             return Err(Box::new(request));
@@ -140,15 +129,12 @@ impl AppView {
         Ok(())
     }
 
-    /// What the window shows now, for [`InView::still`] to compare with what it showed when a workspace was asked for.
     pub(super) fn in_view(&self) -> InView {
         InView { selected: self.selected().cloned(), main: self.main, settings: self.settings_open() }
     }
 
-    /// Shows the workspace that was made, if the person is still where they were when it was asked for, which was
-    /// `asked_from`, and puts back whatever couldn't be sent. Where they went meanwhile stays as it is, since that's
-    /// where they chose to be, unless the prompt couldn't be sent, which goes to the new chat's composer for them to
-    /// see.
+    /// Where the person went meanwhile stays as it is, since that's where they chose to be, unless the prompt couldn't
+    /// be sent, which goes to the new chat's composer for them to see.
     pub(super) fn made(&mut self, made: made::Made, asked_from: &InView, cx: &mut Context<Self>) {
         let made::Made { workspace, session, unsent } = made;
         let made_id = workspace.map(|workspace| workspace.id);
@@ -191,7 +177,6 @@ impl AppView {
         });
     }
 
-    /// Asks what to call the workspace, and renames it.
     pub fn start_renaming(&mut self, id: WorkspaceId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(current) = self.records.workspace(&id).map(|w| w.label().to_string()) else {
             return;
@@ -202,7 +187,6 @@ impl AppView {
         });
     }
 
-    /// Renames the workspace, as the rename dialog asks once there's a connection that has caught up.
     pub(super) fn rename(&mut self, id: WorkspaceId, title: String, cx: &mut Context<Self>) {
         let renaming = self.linked.ask(WorkspaceRename { id, title });
         cx.spawn(async move |this, cx| {
@@ -213,8 +197,7 @@ impl AppView {
         .detach();
     }
 
-    /// Asks the hub to title the workspace again from what's been asked in it, which waits on a model. Its row and its
-    /// header say so meanwhile, and asking again before the answer does nothing.
+    /// Asking again before the answer does nothing.
     pub fn regenerate_title(&mut self, id: WorkspaceId, cx: &mut Context<Self>) {
         if !self.is_connected() {
             return;
@@ -239,7 +222,6 @@ impl AppView {
         .detach();
     }
 
-    /// Tells the workspace's pane, if it has one, whether a new title is on its way.
     pub(super) fn tell_retitling(&self, id: &WorkspaceId, cx: &mut Context<Self>) {
         let retitling = self.retitling.contains(id);
         if let Some(pane) = self.panes.get(id) {
@@ -248,9 +230,7 @@ impl AppView {
         cx.notify();
     }
 
-    /// Archives, and asks before losing uncommitted work. Does nothing while the app is making, archiving or restoring
-    /// a workspace, so a key pressed twice archives once, nor for one that isn't ready, such as one already on its way
-    /// out, whoever asked. Its record says it's being archived from the moment the hub has the request.
+    /// Does nothing while the app is making, archiving or restoring a workspace, so a key pressed twice archives once.
     pub fn archive(&mut self, id: WorkspaceId, force: bool, cx: &mut Context<Self>) {
         if !self.is_connected() || !self.busy.is_free() || self.status_of(&id) != Some(WorkspaceStatus::Ready) {
             return;
@@ -293,8 +273,6 @@ impl AppView {
         });
     }
 
-    /// Restores an archived workspace. Does nothing while the app is making, archiving or restoring a workspace, nor
-    /// for one that isn't archived, as [`AppView::archive`] doesn't.
     pub fn restore(&mut self, id: WorkspaceId, cx: &mut Context<Self>) {
         if !self.is_connected() || !self.busy.is_free() || self.status_of(&id) != Some(WorkspaceStatus::Archived) {
             return;
@@ -318,9 +296,7 @@ impl AppView {
         .detach();
     }
 
-    /// Says whether the app is making, archiving or restoring a workspace, which greys out every button that archives:
-    /// in the sidebar, in Home, and on every pane's pull request bar. What the one being archived or restored says in
-    /// place of its button is its record's to say.
+    /// What the one being archived or restored says in place of its button is its record's to say.
     pub(super) fn set_busy(&mut self, busy: Busy, cx: &mut Context<Self>) {
         for pane in self.panes.values() {
             pane.update(cx, |pane, cx| pane.set_busy(busy.clone(), cx));
@@ -329,8 +305,7 @@ impl AppView {
         cx.notify();
     }
 
-    /// Lets go of the panes of workspaces that have gone or been archived. A pane's chats close with it, and each lets
-    /// go of what it followed of its session as its transcript goes.
+    /// A pane's chats close with it, and each lets go of what it followed of its session.
     pub(in super::super) fn drop_hidden_panes(&mut self, records: &Snapshot) {
         self.panes.retain(|id, _| records.workspace(id).is_some_and(|w| w.status != WorkspaceStatus::Archived));
     }

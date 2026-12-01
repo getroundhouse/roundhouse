@@ -1,7 +1,5 @@
-//! What the chat composer and new-workspace prompt share: their writing area, live dictation, plan mode and the `+`
-//! menu. `Shift-Tab` turns plan mode on and off, as its menu item does, and plan mode shows in copper over its texture.
-//! A chat's mode is the hub's, and the dialog's is its own until the workspace is made, so each place says whether it's
-//! on and handles [`TogglePlanMode`] itself.
+//! A chat's plan mode is the hub's, and the dialog's is its own until the workspace is made, so each place says whether
+//! it's on and handles [`TogglePlanMode`] itself.
 
 use std::path::PathBuf;
 
@@ -19,16 +17,14 @@ use look::Shaped as _;
 use crate::TogglePlanMode;
 use crate::attached;
 
-/// Where `Shift-Tab` turns plan mode on and off, in place of the text field's own outdent.
+/// In place of the text field's own outdent.
 pub(crate) const KEY_CONTEXT: &str = "Composer";
 const PLAN_LABEL: &str = "Plan mode";
-/// What the `+` is called, since it shows only its icon.
 const PLUS_LABEL: &str = "Attachments and plan mode";
 
-/// Plan mode where a prompt is written, as the `+` menu's item shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Plan {
-    /// There's no chat to change, as while a workspace's first is being made, so the item is greyed out.
+    /// There's no chat to change, as while a workspace's first is being made.
     Unavailable,
     Off,
     On,
@@ -40,9 +36,8 @@ impl Plan {
     }
 }
 
-/// `place`, a place where a prompt is written, made into one: `Shift-Tab` and the `+` menu's Plan mode reach `toggle`
-/// through it, its corners are rounded as `corner`, and while `planning`, plan mode's texture lies under everything
-/// put in it after this, inside those corners. The texture is named, so assistive apps can say what it shows.
+/// While `planning`, plan mode's texture lies under everything put in it after this. The texture is named, so assistive
+/// apps can say what it shows.
 pub(crate) fn place<T: 'static, E: InteractiveElement + IntoElement + ParentElement + Styled>(
     place: E,
     planning: bool,
@@ -66,15 +61,14 @@ pub(crate) fn place<T: 'static, E: InteractiveElement + IntoElement + ParentElem
         .when(planning, |place| place.child(texture))
 }
 
-/// The surface and edge of a place where a prompt is written, whose edge is `edge` otherwise: the composer's surface,
-/// or in plan mode, both in its copper.
+/// `edge` is the edge outside plan mode.
 pub(crate) fn colors(planning: bool, edge: Hsla, cx: &App) -> (Hsla, Hsla) {
     let surface = look::colors(cx).inset;
     if planning { look::plan_colors(surface, cx) } else { (surface, edge) }
 }
 
-/// The prompt and its live words, with one inset and keyboard context. The caller chooses the minimum height;
-/// spare room below the current lines still focuses the input rather than selecting text elsewhere in the window.
+/// The caller chooses the minimum height. Spare room below the lines still focuses the input rather than selecting text
+/// elsewhere in the window.
 pub(crate) fn writing_area(
     input: &Entity<TextareaState>,
     textarea: Textarea,
@@ -103,10 +97,8 @@ pub(crate) fn writing_area(
     )
 }
 
-/// The `+` with ID `id`, and its menu of what goes with a prompt besides its text: files, handed to `attach`, and plan
-/// mode, as `plan` says, with its key. Plan mode is asked for from `field`, the text field, which is where `Shift-Tab`
-/// is bound, so the item does as the key does and the menu finds the key to show. However the menu closes, focus goes
-/// to the field.
+/// Plan mode is asked for from `field`, where `Shift-Tab` is bound, so the item does as the key does and the menu finds
+/// the key to show. However the menu closes, focus goes to the field.
 pub(crate) fn plus_menu<T, A>(
     id: &'static str,
     plan: Plan,

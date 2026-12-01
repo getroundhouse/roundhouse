@@ -1,5 +1,3 @@
-//! A request to use a tool, asked in the composer's place.
-
 #![cfg(test)]
 
 use client_core::fake_hub::World;
@@ -21,7 +19,6 @@ use crate::support::{FakeHub, Stack, Ui, id, one_chat, open_on_the_chat};
 /// A removal the agent asks about even with full access, since what it removes is only known once it runs.
 const REMOVAL: &str = r#"rm -rf "$(cat gone-path)""#;
 
-/// What was decided of each request so far, with `None` for one nobody decided.
 fn outcomes(ui: &Ui) -> Vec<Option<Decision>> {
     let outcome = |event: &protocol::event::SessionEvent| match &event.body {
         EventBody::ApprovalResolved { decision, .. } => Some(decision.as_deref().cloned()),
@@ -30,8 +27,6 @@ fn outcomes(ui: &Ui) -> Vec<Option<Decision>> {
     ui.events().iter().filter_map(outcome).collect()
 }
 
-/// A chat with full access, in a worktree with a directory `gone` for [`REMOVAL`] to remove. Making it isn't asked
-/// about, which is what says the chat has full access.
 fn with_something_to_remove<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, std::path::PathBuf) {
     let mut ui = Ui::open_with_a_repository(cx, stack);
     let workspace = ui.new_workspace();
@@ -47,16 +42,13 @@ fn a_tools_use_is_asked_in_the_composers_place_and_denied_in_the_persons_words(c
     let stack = Stack::new();
     let (mut ui, gone) = with_something_to_remove(cx, &stack);
 
-    // It's asked in the composer's place, with the command and why it's asked about, and what it's for apart from
-    // them. Denying it is one of its answers, so there's nothing to skip it with.
     ui.ask(&format!("tool:{REMOVAL}"));
     assert!(!ui.has(id("add")), "the composer is put away");
     assert!(ui.shows_label("question-given", REMOVAL), "the command, whole");
     assert!(ui.has(id("question-reason")) && !ui.has(id("question-skip")));
     assert!(ui.shows_label("question-text", "Run a command the test asked for"), "what the agent said it's for");
 
-    // Enter in the typing row sends only what's typed there: with Allow chosen and nothing typed, it sends nothing,
-    // since the row says it denies.
+    // With Allow chosen and nothing typed, Enter in the typing row sends nothing, since the row says it denies.
     ui.click(id("question-answer-0"));
     ui.click(id("question-other"));
     ui.press("enter");
@@ -76,7 +68,6 @@ fn a_tools_use_is_asked_in_the_composers_place_and_denied_in_the_persons_words(c
     assert_eq!(ui.session_status(), Some(SessionStatus::WaitingApproval), "nothing was sent");
     assert!(gone.exists() && outcomes(&ui).is_empty());
 
-    // What's typed there denies it in those words.
     ui.click(id("question-other"));
     ui.input("Remove it by its full path");
     ui.press("enter");
@@ -94,19 +85,16 @@ fn subagents_that_ask_at_once_are_asked_in_turn_with_who_asks_and_how_many_wait(
     let stack = Stack::new();
     let (mut ui, gone) = with_something_to_remove(cx, &stack);
 
-    // Two subagents ask before either is answered. The first is asked, by what it's for, and the other waits.
     ui.ask(&format!("agents-ask:2:{REMOVAL}"));
     ui.wait("who asks", |ui| ui.shows_label("question-header", "Command · Check 1"));
     ui.wait("the count of what waits", |ui| ui.shows_label("question-more-waiting", "1 more waiting"));
 
-    // Denied, the next is asked, with nothing waiting behind it.
     ui.click(id("question-answer-1"));
     ui.click(id("question-send"));
     ui.wait("the second to be asked", |ui| ui.shows_label("question-header", "Command · Check 2"));
     assert!(!ui.has(id("question-more-waiting")));
     assert!(gone.exists(), "the first was denied");
 
-    // Allowed, its command runs, and the turn ends.
     ui.click(id("question-answer-0"));
     ui.click(id("question-send"));
     // The chat's record says it's idle on the hub's feed, apart from its events, and the worktree changes on the disk,
@@ -117,7 +105,6 @@ fn subagents_that_ask_at_once_are_asked_in_turn_with_who_asks_and_how_many_wait(
     assert_eq!(outcomes(&ui), [Some(deny(None)), Some(allow_once())]);
 }
 
-/// Only what's asked matters here, and nothing is answered, so the chat is made up for a fake hub.
 #[gpui_kit::test]
 fn the_command_asked_about_can_be_selected_and_copied_while_the_typing_row_has_focus(cx: &mut TestAppContext) {
     let (_fake, mut ui) = asked_to_remove(cx);
@@ -135,8 +122,6 @@ fn the_command_asked_about_can_be_selected_and_copied_while_the_typing_row_has_f
     assert_eq!(copied.as_deref(), Some(REMOVAL));
 }
 
-/// The server is named as the hub has it now, so one removed while the request waits, or added again under another
-/// name, shows so. The panel stays the one it was, with what's chosen and typed in it.
 #[gpui_kit::test]
 fn a_request_to_use_a_servers_tool_names_it_as_the_person_does_and_follows_the_hubs_servers(cx: &mut TestAppContext) {
     let input = json!({ "title": "Signals should say why a train stopped" });
@@ -172,8 +157,6 @@ fn a_request_to_use_a_servers_tool_names_it_as_the_person_does_and_follows_the_h
     assert_eq!(panel(&ui), before);
 }
 
-/// A chat held by a fake hub whose agent asks to run [`REMOVAL`], as the hub records it from Claude, open with the
-/// request asked in the composer's place. The hub goes with the test, so it's returned to be kept.
 fn asked_to_remove(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     let says_its_for = "Run a command the test asked for";
     let removal = Command { description: Some(says_its_for.to_string()), ..typed_command(REMOVAL) };

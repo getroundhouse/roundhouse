@@ -1,7 +1,6 @@
 use super::*;
 use crate::patch::parse;
 
-/// The rows alone.
 fn laid(shape: &Shape<'_>) -> Vec<Row> {
     rows(shape).rows
 }

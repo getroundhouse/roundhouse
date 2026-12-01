@@ -1,7 +1,4 @@
-//! Git's screens of an app of your own, each of a state its rules in `settings.md` say: each step of the panel that
-//! makes one, as far as a screen can take it, since GitHub never sends anyone back here; why the hub couldn't look for
-//! where it's installed; and its rows, installed as the default, as the default whose token has ended, and installed
-//! nowhere, with their menus.
+//! The panel's steps go only as far as a screen can take them, since GitHub never sends anyone back here.
 
 #![cfg(test)]
 
@@ -13,21 +10,15 @@ use super::worlds::{
 };
 use client_core::fake_hub::World;
 
-/// Shows Git, once Settings is open.
 const GIT: Step = Step::Click("settings-page-git");
 
-/// Opens Connect account's panel.
 const CONNECT: Step = Step::Click("git-connect");
-/// Opens the panel for making an app, at its first step, from Connect account's.
 const MAKE: Step = Step::Click("git-make-app");
 
-/// Opens the menu of the app installed nowhere.
 const MENU: Step = Step::Click("git-more-app-9");
-/// Opens the panel at its last step, from the menu of the app installed nowhere.
 const INSTALL: Step = Step::ClickItem("Install on GitHub");
 
-/// Rests the pointer on what the panel says under its title, which has no hover of its own, so the picture shows the
-/// step rather than the button that was pressed. Settings has no sidebar version to move it to.
+/// What the panel says under its title has no hover of its own, so the picture shows the step rather than the button.
 const AWAY: Step = Step::Point("git-panel-says");
 
 const fn git(name: &'static str, world: fn() -> World, steps: &'static [Step]) -> Screen {

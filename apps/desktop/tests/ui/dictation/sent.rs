@@ -1,6 +1,3 @@
-//! What's sent from where something was dictated is kept beside its recordings, once for each time something was dictated
-//! there, and what's only typed never is.
-
 use desktop::dictating::{DELETE_RECORDINGS, RECORDINGS_STATUS};
 use desktop::workspace_pane::{CONVERSATION_BAR, SPACE_TALKS_AFTER};
 use dictation::fake::FakeEngine;
@@ -18,24 +15,21 @@ use crate::queue::queued;
 use crate::support::{Stack, Ui};
 use crate::tools::in_a_new_workspace;
 
-/// Turns Keep recordings on, or off.
 fn keep(ui: &mut Ui, on: bool) {
     ui.cx.update(|cx| desktop::dictating::keep_recordings(on, cx));
 }
 
-/// Turns it on, or leaves it on, where there's already a folder, so something kept that shouldn't be is seen.
+/// Where there's already a folder, so something kept that shouldn't be is seen.
 fn keep_in_its_folder(ui: &mut Ui, stack: &Stack) {
     std::fs::create_dir_all(folder(&stack.hub)).unwrap();
     keep(ui, true);
 }
 
-/// Everything kept of what was sent, in the order it was.
 fn all_sent(stack: &Stack) -> Vec<Sent> {
     let lines = std::fs::read_to_string(folder(&stack.hub).join(SENT)).unwrap_or_default();
     lines.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
 }
 
-/// Waits for as many to have been kept as `texts`, and checks they're those.
 fn sent_is(ui: &mut Ui, stack: &Stack, texts: &[&str]) -> Vec<Sent> {
     ui.wait("what was sent to be kept", |_| all_sent(stack).len() >= texts.len());
     let sent = all_sent(stack);
@@ -43,7 +37,6 @@ fn sent_is(ui: &mut Ui, stack: &Stack, texts: &[&str]) -> Vec<Sent> {
     sent
 }
 
-/// Dictates "fix the test" into the field in focus, and waits for it to go in.
 fn dictate(ui: &mut Ui, engine: &FakeEngine) {
     hold_option_space(ui);
     say(ui, engine, "fix the test");

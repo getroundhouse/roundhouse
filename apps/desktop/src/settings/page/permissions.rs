@@ -1,6 +1,4 @@
-//! Permissions, the page that shows how each system permission the app uses stands, and fixes one that isn't
-//! allowed, as `docs/spec/settings.md` says. Only where `HAS_PERMISSIONS`, so elsewhere there's no page rather than an
-//! empty one.
+//! Only where `HAS_PERMISSIONS`, so elsewhere there's no page rather than an empty one.
 
 use gpui_kit::assets::IconName as Lucide;
 

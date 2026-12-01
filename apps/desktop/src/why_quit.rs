@@ -1,30 +1,27 @@
-//! Why a build from a checkout quit, said on stderr as it goes. Whoever opened it there, often an agent showing
-//! someone a change, sees only that it exited and with what code, which is 0 whether someone quit it or it finished
-//! by itself. A stamped build says nothing, since it's the app someone uses, and nobody reads what it prints.
+//! Whoever opened a build from a checkout, often an agent, sees only its exit code, which is 0 whether someone quit it
+//! or it finished by itself. A stamped build says nothing, since nobody reads what it prints.
 
 use gpui_kit::{App, Global};
 
 use crate::checkout::Checkout;
 
-/// What the app had done when it quit by itself. With none, someone quit it.
+/// With none, someone quit it.
 struct Done(&'static str);
 
 impl Global for Done {}
 
-/// Has the app say why it quit, if it's from a checkout, which the line ends by naming as the window's title does.
 pub fn say(checkout: Option<&Checkout>, cx: &mut App) {
     say_to(checkout, |line| eprintln!("{line}"), cx);
 }
 
-/// Quits because the app has done what it was opened for, such as `look` once its probe is over, and `what` says
-/// which, after "since".
+/// `what` says which, after "since".
 pub fn done(what: &'static str, cx: &mut App) {
     cx.set_global(Done(what));
     cx.quit();
 }
 
-/// Every way out runs what waits on the app quitting: the menu, its key, the Dock, and closing the window. An app
-/// that's killed or that panics says nothing here, and its exit code tells those apart.
+/// Every way out runs what waits on the app quitting. An app that's killed or that panics says nothing here, and its
+/// exit code tells those apart.
 fn say_to(checkout: Option<&Checkout>, mut say: impl FnMut(String) + 'static, cx: &mut App) {
     let Some(title) = checkout.map(Checkout::window_title) else { return };
     cx.on_app_quit(move |cx| {
@@ -47,7 +44,6 @@ mod tests {
 
     use super::*;
 
-    /// What an app from `checkout` says as it quits, after `before` has happened in it.
     fn said(checkout: Option<&Checkout>, before: impl FnOnce(&mut App), cx: &mut TestAppContext) -> Vec<String> {
         let lines = Rc::new(RefCell::new(Vec::new()));
         let heard = lines.clone();

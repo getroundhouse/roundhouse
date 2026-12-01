@@ -1,7 +1,3 @@
-//! The card a finished turn's line shows while the pointer rests on it. What it says is what the hub holds of the turn,
-//! and where it goes is the app's own, so these open on a fake hub. The backend's `prompt_cache` tests have what the
-//! hub keeps of a turn's request.
-
 #![cfg(test)]
 
 use client_core::fake_hub::World;
@@ -11,9 +7,7 @@ use protocol::model::SessionStatus;
 
 use crate::support::{FakeHub, Ui, open_on_the_world};
 
-/// A workspace whose agent has finished one turn, saying each of `said`, with its cache used a minute before now and
-/// the time held there, with the pointer resting on the line the turn ended with, which this returns. The hub goes with
-/// the test, so it's returned to be kept.
+/// The cache was used a minute before now, and the time is held there. Returns the line the turn ended with.
 fn resting_on_a_turn<'a>(cx: &'a mut TestAppContext, said: &[&str]) -> (FakeHub, Ui<'a>, SharedString) {
     let mut world = World::default();
     let repo = world.repo("signals");

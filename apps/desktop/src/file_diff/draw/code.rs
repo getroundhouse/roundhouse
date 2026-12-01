@@ -1,6 +1,3 @@
-//! A line's code as it's drawn: in its colours, with what changed within it tinted under them, and what's selected of
-//! it under that, scrolled sideways as far as the diff is. Each line drawn is noted, so the pointer can be found in it.
-
 use std::ops::Range;
 
 use gpui_kit::{
@@ -11,17 +8,14 @@ use super::Drawing;
 use crate::file_diff::selection::Drawn;
 use crate::file_view::Line;
 
-/// A line's code, and where it is.
 pub(super) struct Code<'a> {
     pub(super) row: usize,
-    /// Whether it's the old side's.
     pub(super) old: bool,
     pub(super) line: Option<&'a Line>,
-    /// What changed within it.
     pub(super) changed: &'a [Range<usize>],
 }
 
-/// `code`, with what changed in it in `tint`, in a box as wide as there's room for, which it's scrolled sideways in.
+/// In a box as wide as there's room for, which it's scrolled sideways in.
 pub(super) fn code(code: &Code<'_>, tint: Option<Hsla>, drawing: &Drawing, cx: &App) -> AnyElement {
     let text = code.line.map(|line| {
         let selected = drawing.selection.and_then(|selection| selection.within(code.row, code.old, line.text.len()));
@@ -40,8 +34,7 @@ pub(super) fn code(code: &Code<'_>, tint: Option<Hsla>, drawing: &Drawing, cx: &
         .into_any_element()
 }
 
-/// The line's syntax colours, with what changed within it in `tint` under them, and what's `selected` of it in the
-/// selection's colour, over the tint.
+/// What changed is in `tint` under the syntax colours, and what's `selected` is over the tint.
 fn styled(
     line: &Line,
     changed: &[Range<usize>],

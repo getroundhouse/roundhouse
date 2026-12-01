@@ -1,6 +1,3 @@
-//! Every kind of card and every width, in one picture, as `look::CardKind` and `look::CardWidth` have them: each kind
-//! with what a card of it holds in the app, on the pane, then a card of each width.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -17,13 +14,11 @@ use super::capture::Picture;
 use super::headless;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "card-kinds";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::CardKind";
 const WIDTH: &str = "look::CardWidth";
-/// How wide the column a card that fills is set in is.
 const COLUMN: f32 = 520.;
 const MARGIN: f32 = 32.;
 const BETWEEN: f32 = 48.;
@@ -40,7 +35,6 @@ fn answer(id: &'static str, kind: ButtonKind, size: ControlSize, words: &'static
     look::button(id, kind, size, words)
 }
 
-/// A card of `kind`, as the app draws one, filling what it's set in unless it opens over the rest.
 fn of_kind(kind: CardKind, cx: &App) -> look::Card {
     match kind {
         CardKind::Over => look::card(kind, CardWidth::Small)
@@ -80,7 +74,6 @@ fn of_kind(kind: CardKind, cx: &App) -> look::Card {
     }
 }
 
-/// A card of `width` over the rest, saying what it's for.
 fn of_width(width: CardWidth, cx: &App) -> look::Card {
     let said = match width {
         CardWidth::Content => "As wide as what it holds, such as a turn's card.",
@@ -100,7 +93,6 @@ fn of_width(width: CardWidth, cx: &App) -> look::Card {
     look::card(CardKind::Over, width).heading(heading).under_heading(detail(said, cx))
 }
 
-/// `sample`, under its name, faint, with its place found by `kind` and `name`.
 fn named(kind: &str, name: &str, sample: impl IntoElement, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     v_flex()
@@ -144,7 +136,7 @@ impl Render for Sheet {
     }
 }
 
-/// At the app's scale, as the screens are, with where it draws each kind and each width.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let kinds: Vec<String> = CardKind::ALL.iter().map(|each| each.written()[0].clone()).collect();

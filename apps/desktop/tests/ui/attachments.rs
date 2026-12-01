@@ -1,5 +1,3 @@
-//! Attaching files in the composer, sending them with a prompt, and opening an image a prompt carried.
-
 #![cfg(test)]
 
 use std::io::Cursor;
@@ -21,7 +19,7 @@ use transcript::TranscriptEvent;
 use crate::support::{FakeHub, Stack, Ui};
 use protocol::prompt::PromptFrom;
 
-/// A real PNG, so the app can read its size, as it does for any image it shows.
+/// Real, so the app can read its size, as it does for any image it shows.
 pub(crate) fn png() -> Vec<u8> {
     encoded(image::ImageFormat::Png)
 }
@@ -44,7 +42,7 @@ fn open_a_chat<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     ui
 }
 
-/// A TIFF, as some apps copy a screenshot, goes as a PNG, since the agent can't be given a TIFF.
+/// As some apps copy a screenshot. The agent can't be given a TIFF.
 #[gpui_kit::test]
 fn a_pasted_image_goes_with_the_prompt_and_the_agent_sees_it_and_a_tiff_goes_as_a_png(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -71,13 +69,12 @@ fn a_pasted_image_goes_with_the_prompt_and_the_agent_sees_it_and_a_tiff_goes_as_
     ui.wait("the TIFF to be attached", |ui| ui.attached() == ["Pasted image.png"]);
     ui.input("attached");
     ui.press("enter");
-    // The first turn's words start the same, so it's the second turn's that are waited for, after them.
+    // The first turn's words start the same, so it's the second turn's that are waited for.
     ui.wait_idle_with("the agent to see the TIFF as a PNG", |text| {
         text.strip_prefix(said.as_str()).is_some_and(|second| second.starts_with("attached: image/png "))
     });
 }
 
-/// A fake-hub workspace with two empty chats, opened on the first.
 fn open_two_chats_on_a_fake_hub(
     cx: &mut TestAppContext,
 ) -> (FakeHub, Ui<'_>, protocol::model::SessionId, protocol::model::SessionId) {
@@ -134,7 +131,7 @@ fn copied_files_of_any_kind_attach_by_name_and_a_folder_says_why_it_cant(cx: &mu
     ui.wait_idle_with("the agent to see the files", |text| text == said);
 }
 
-/// Even when the file comes once someone has switched chats, since a file can take a while to read.
+/// A file can take a while to read.
 #[gpui_kit::test]
 fn attachments_stay_with_their_own_chat_even_read_after_switching_chats(cx: &mut TestAppContext) {
     let (_fake, mut ui, first, second) = open_two_chats_on_a_fake_hub(cx);
@@ -172,7 +169,6 @@ fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppCont
         ),
     };
 
-    // The chat that didn't send isn't showing.
     first_transcript.update(ui.cx, |_, cx| cx.emit(not_sent("why does this fail?")));
     ui.frame();
     assert!(ui.attached().is_empty(), "the chat showing gets nothing");
@@ -181,7 +177,6 @@ fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppCont
     ui.wait("the prompt back in its chat", |ui| ui.attached() == ["build.log"]);
     assert_eq!(ui.composer_text(), "why does this fail?");
 
-    // The chat that didn't send is showing, and something's been typed since.
     ui.show_chat(&second);
     ui.input("and this");
     let second_transcript = ui.transcript().unwrap();
@@ -191,11 +186,10 @@ fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppCont
 }
 
 /// Over the window rather than in the chat, so nothing in the chat moves, and it shows even when its prompt is at the
-/// bottom of the window, as one jumped to from the outline is. What a prompt carried is the hub's, so this opens on a
-/// fake hub holding a chat whose prompt carried an image, with no worker or agent to wait for.
+/// bottom of the window.
 #[gpui_kit::test]
 fn a_prompts_image_opens_over_the_window_as_big_as_fits_and_a_click_or_escape_closes_it(cx: &mut TestAppContext) {
-    // Wider than any window, so it has to shrink to fit.
+    // Wider than any window.
     let shot = sized(4000, 100, image::ImageFormat::Png);
     let size_bytes = u64::try_from(shot.len()).unwrap();
     let carried = Attachment {
@@ -217,8 +211,7 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_and_a_click_or_escape_cl
     let fake = FakeHub::holding(world);
     let mut ui = Ui::open_on(cx, &fake);
     let thumbnail = ElementId::Name(format!("picture/attachment/{}", carried.id).into());
-    // Drawn from the hub's copy, as wide as a thumbnail goes, since the image is forty times as wide as it's tall, and
-    // until then as wide as a thumbnail's guessed to be, which is under twice its height.
+    // The image is forty times as wide as it's tall, and a thumbnail is guessed to be under twice its height.
     ui.wait("the image's thumbnail", |ui| {
         ui.transcript().is_some() && ui.has(thumbnail.clone()) && {
             let drawn = ui.bounds(thumbnail.clone());
@@ -236,7 +229,6 @@ fn a_prompts_image_opens_over_the_window_as_big_as_fits_and_a_click_or_escape_cl
     let room =
         Bounds::new(point(TITLE_BAR_HEIGHT, TITLE_BAR_HEIGHT), size(window.width - clear, window.height - clear));
     assert!(room.contains(&opened.origin) && room.contains(&opened.bottom_right()), "{opened:?} fits in {room:?}");
-    // To the pixel, which layout rounds to.
     assert!((opened.size.height - opened.size.width / 40.).abs() < px(1.), "{opened:?} keeps its shape");
     assert_eq!(dialog, opened.dilate(px(1.)), "the dialog is the image and its edge");
     let off_middle = opened.center() - point(window.width / 2., window.height / 2.);

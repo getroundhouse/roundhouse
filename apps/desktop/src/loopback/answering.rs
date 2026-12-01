@@ -1,6 +1,3 @@
-//! Answering one connection to the listener: what it asks for is read, and answered as the caller says. Only a `GET` is
-//! answered that way, and for anything else there's nothing here.
-
 use std::io::{Read as _, Write as _};
 use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,55 +8,47 @@ use url::form_urlencoded;
 use super::listening::Ended;
 use super::page::{self, Status};
 
-/// How long a connection has to send its request, so one that sends nothing doesn't keep its thread for long.
+/// So a connection that sends nothing doesn't keep its thread for long.
 const READ_LIMIT: Duration = Duration::from_secs(10);
 
-/// The most of a request read, which a browser's address and headers fit in many times over.
+/// A browser's address and headers fit in it many times over.
 const LONGEST_HEAD: usize = 16 * 1024;
 
 protocol::tokens!(
-    /// The query of an address the browser was sent to, as it came, which can hold a code that's as good as a login.
+    /// It can hold a code that's as good as a login.
     Query,
 );
 
-/// What a `GET` asks for.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Asked {
     pub(crate) path: String,
     pub(crate) query: Query,
 }
 
-/// How a request is answered.
 pub(crate) enum Answer<H> {
-    /// With this page, and the listener goes on.
+    /// The listener goes on.
     Page(Status, String),
-    /// It's what was listened for, which ends the listener, and it's answered with the page `taken`, or with `late` once
-    /// the listener has ended already.
+    /// What was listened for, which ends the listener. `late` is the page once the listener has ended already.
     Heard { heard: H, taken: String, late: String },
 }
 
 impl<H> Answer<H> {
-    /// How a request at a path the caller has nothing at is answered.
     pub(crate) fn nothing_here() -> Self {
         Answer::Page(Status::NotFound, page::nothing_here())
     }
 }
 
-/// What each request is answered by.
 pub(super) type Answers<H> = Box<dyn Fn(&Asked) -> Answer<H> + Send + Sync>;
 
-/// What every connection is answered from.
 pub(super) struct Serving<H> {
     pub(super) answers: Answers<H>,
-    /// Whether the listener has ended: it heard what it listened for, it was let go of, or its limit passed.
+    /// It heard what it listened for, it was let go of, or its limit passed.
     pub(super) ended: AtomicBool,
     pub(super) heard: flume::Sender<Ended<H>>,
-    /// Ends the wait for the limit.
     pub(super) stop: flume::Sender<()>,
 }
 
 impl<H> Serving<H> {
-    /// Reads what `stream` asks, and answers it, then closes it.
     pub(super) fn answer(&self, mut stream: TcpStream) {
         let _ = stream.set_read_timeout(Some(READ_LIMIT));
         let Some(line) = request_line(&mut stream) else { return };
@@ -69,7 +58,6 @@ impl<H> Serving<H> {
         let _ = stream.shutdown(Shutdown::Write);
     }
 
-    /// The response `answer` is, having ended the listener where it's what was listened for.
     fn answered(&self, answer: Answer<H>) -> String {
         match answer {
             Answer::Page(status, page) => page::answer(status, &page),
@@ -84,7 +72,7 @@ impl<H> Serving<H> {
 }
 
 impl Asked {
-    /// What the request line `line`, such as `GET /made?code=…&state=… HTTP/1.1`, asks for, if it's a `GET`.
+    /// Such as `GET /made?code=…&state=… HTTP/1.1`. `None` unless it's a `GET`.
     pub(super) fn of(line: &str) -> Option<Asked> {
         let mut parts = line.split(' ');
         let (Some("GET"), Some(target), Some(version), None) = (parts.next(), parts.next(), parts.next(), parts.next())
@@ -100,7 +88,7 @@ impl Asked {
 }
 
 impl Query {
-    /// What it says `name` is, as a form's encoding has it, or `None` where it says that twice, or not at all.
+    /// As a form's encoding has it, or `None` where it says that twice, or not at all.
     pub(crate) fn value(&self, name: &str) -> Option<String> {
         let mut said = form_urlencoded::parse(self.as_str().as_bytes()).filter(|(named, _)| named == name);
         let (_, value) = said.next()?;
@@ -108,9 +96,8 @@ impl Query {
     }
 }
 
-/// The first line of the request `stream` sends, once its head has come, so nothing it sent is left unread when it's
-/// answered and closed, which would have the system reset the connection rather than let the browser read the answer.
-/// `None` when nothing came in time, or the head is too long.
+/// Once its head has come, so nothing it sent is left unread when it's closed, which would have the system reset the
+/// connection rather than let the browser read the answer. `None` when nothing came in time, or the head is too long.
 fn request_line(stream: &mut TcpStream) -> Option<String> {
     let mut head = Vec::new();
     let mut chunk = [0_u8; 1024];

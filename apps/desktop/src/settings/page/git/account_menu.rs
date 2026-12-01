@@ -1,8 +1,3 @@
-//! An added account's `…` menu: Make default, but on the default, which is off while its login can't be used; then
-//! Renew for a token, Sign in again for a sign-in, nothing for `gh`'s login, which `gh` renews, or both ways of
-//! connecting it again once it was disconnected; then Disconnect, while the hub holds a login for it. The menu is off
-//! with no hub to ask.
-
 use gpui_kit::{AnyElement, App, Context, SharedString, Window};
 use protocol::model::{GithubAccount, GithubLoginKind};
 
@@ -12,7 +7,6 @@ use super::kept::Kept;
 use super::token::Renewing;
 use super::words;
 
-/// What an item does to the page's state, for `account`, whose user is called `name`, the default when `default`.
 type Act = fn(&mut Kept, &GithubAccount, &str, bool, &mut Window, &mut Context<Kept>);
 
 pub(super) fn menu(drawing: &Drawing<'_>, account: &GithubAccount, works: bool, cx: &App) -> AnyElement {
@@ -50,12 +44,10 @@ fn make_default(kept: &mut Kept, account: &GithubAccount, _: &str, _: bool, _: &
     kept.make_default(account.id.clone(), cx);
 }
 
-/// Opens the panel for a token in place of the account's login, under its row.
 fn renew(kept: &mut Kept, account: &GithubAccount, name: &str, _: bool, window: &mut Window, cx: &mut Context<Kept>) {
     kept.open_token(Some(Renewing::of(account, name)), window, cx);
 }
 
-/// Starts a sign-in, which renews the account's login once it's approved as the account's user.
 fn sign_in_again(kept: &mut Kept, _: &GithubAccount, name: &str, _: bool, _: &mut Window, cx: &mut Context<Kept>) {
     kept.sign_in(Some(name.to_string()), cx);
 }

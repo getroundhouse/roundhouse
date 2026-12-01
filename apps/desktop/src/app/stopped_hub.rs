@@ -1,8 +1,5 @@
-//! This machine's hub, stopped, which the app starts no hub in place of until someone asks: the app's own, which
-//! someone stopped from the app, or a service's. The workspace showing stays on screen, as it does while the app
-//! connects again, with a strip along the window's top that says the hub is stopped, with Start. With no workspace to
-//! show, a pane says so in its place. Both are the same for either hub but for their words, and Start lets the app start
-//! its own, and has the service manager start a service.
+//! The workspace showing stays on screen while this machine's hub is stopped, as it does while the app connects again,
+//! with a strip that says so, with Start.
 
 use gpui_kit::{
     AnyElement, AppContext as _, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, div,
@@ -14,13 +11,10 @@ use super::{AppView, Linking, StoppedHub};
 use crate::names::THIS_MACHINE;
 use crate::sides::{self, AtTheTop};
 
-/// What the pane and the strip say a service does, after saying the hub is stopped.
 const KEPT_STOPPED: &str = "It's installed as a service, so the app starts none in its place.";
 
 impl AppView {
-    /// What shows in place of a workspace while this machine's hub is stopped and there's none to show: Start, as its
-    /// main button, or, for a service whose manager doesn't start it for whoever asks, the command that starts it,
-    /// with Try again.
+    /// For a service whose manager doesn't start it for whoever asks, the command that starts it, with Try again.
     pub(super) fn stopped(&self, stopped: StoppedHub, cx: &mut Context<Self>) -> AnyElement {
         let shown = look::empty(look::EmptyKind::Missing, format!("{THIS_MACHINE}'s hub is stopped"));
         let shown = match stopped {
@@ -37,9 +31,7 @@ impl AppView {
         shown.answer(start).into_any_element()
     }
 
-    /// The strip along the window's top that says this machine's hub is stopped, with Start, or the command that starts
-    /// a service the app can't, while what's on screen stays, rather than the pane. Clear of the window's buttons when
-    /// it's `at_the_top`, with nothing above it.
+    /// While what's on screen stays, rather than the pane. Clear of the window's buttons when it's `at_the_top`.
     pub(super) fn stopped_strip(&self, at_the_top: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         let Linking::Stopped(stopped) = self.linking() else { return None };
         let stopped = *stopped;
@@ -64,8 +56,6 @@ impl AppView {
         Some(strip.child(div().id("stopped-strip-text").child(says)).answer(start).into_any_element())
     }
 
-    /// Starts this machine's hub, as Start asks, in the window or the item in the menu bar: lets the app start its own
-    /// and connects, which starts it, or has the service manager start a service's.
     pub(crate) fn start_this_hub(&mut self, cx: &mut Context<Self>) {
         match self.linking {
             Linking::Stopped(StoppedHub::Service(manager)) => self.start_service(manager, cx),
@@ -80,8 +70,7 @@ impl AppView {
         }
     }
 
-    /// Has the service manager start the service, off the window's thread, and connects once its hub listens, so the
-    /// window doesn't show the hub as stopped again while it starts. What went wrong shows above the window.
+    /// Connects once its hub listens, so the window doesn't show the hub as stopped again while it starts.
     fn start_service(&mut self, manager: Manager, cx: &mut Context<Self>) {
         if self.starting_service.is_some() {
             return;
@@ -110,8 +99,7 @@ impl AppView {
 
 #[cfg(any(test, feature = "testing"))]
 impl AppView {
-    /// Shows this machine's hub as `stopped`, as if the app had found it so, for a picture of a hub that nothing can
-    /// stop, as the gallery's is.
+    /// As if the app had found it so, for a picture of a hub that nothing can stop.
     pub fn show_stopped(&mut self, stopped: StoppedHub, cx: &mut Context<Self>) {
         self.set_linking(Linking::Stopped(stopped), cx);
         cx.notify();

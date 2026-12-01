@@ -1,6 +1,3 @@
-//! The steps that dictate into the composer, to a stand-in for the model, for a picture of what's heard as it's said,
-//! and that give dictation a made-up model, for pictures of how it stands.
-
 use std::path::Path;
 
 use desktop::workspace_pane::LIVE_LINE;
@@ -14,7 +11,6 @@ use super::Driver;
 use crate::support::made_up_model::{made_up, put};
 
 impl Driver {
-    /// Dictates `said`, starting as `with` says, and waits for the line under what's typed to show `shows`.
     pub(super) fn dictate(&mut self, with: &DictateWith, said: &str, shows: &str) {
         let words: Vec<&str> = said.split(' ').collect();
         let engine = FakeEngine::new(&words);
@@ -46,8 +42,7 @@ impl Driver {
         });
     }
 
-    /// Gives dictation half of a made-up model, and the rest from a server that sends nothing of it, so turning
-    /// dictation on shows a download under way that gets no further.
+    /// Half the model is here and the rest comes from a server that sends nothing of it, so the download stalls.
     pub(super) fn stall_dictation_download(&mut self) {
         // Says the file is all there, and sends none of it until the gallery ends.
         let (stalled, _never) =
@@ -59,8 +54,7 @@ impl Driver {
         self.cx.update(|cx| desktop::dictating::use_model(models, MODEL, server.base, load, cx));
     }
 
-    /// Gives dictation a made-up model that's here, as big as the real one says it is, so turning dictation on has it
-    /// ready at once.
+    /// As big as the real one says it is, so turning dictation on has it ready at once.
     pub(super) fn dictation_model_here(&mut self) {
         let models = self.dir.join("models");
         empty_model::put(&models, MODEL.files).unwrap();
@@ -68,7 +62,6 @@ impl Driver {
         self.cx.update(|cx| desktop::dictating::use_model(models, MODEL, String::new(), load, cx));
     }
 
-    /// Gives dictation a made-up model from a server that doesn't have it, so turning dictation on fails.
     pub(super) fn fail_dictation_download(&mut self) {
         let (files, bodies) = made_up(&["coreml/vocab.json", "coreml/encoder.mlmodelc/weights/weight.bin"], 1000);
         let models = self.dir.join("models");
@@ -78,7 +71,6 @@ impl Driver {
         self.cx.update(|cx| desktop::dictating::use_model(models, files, server.base, load, cx));
     }
 
-    /// Turns Keep recordings on, with recordings kept that take `bytes`.
     pub(super) fn keep_recordings(&mut self, bytes: u64) {
         self.cx.update(|cx| {
             desktop::dictating::keep_recordings(true, cx);

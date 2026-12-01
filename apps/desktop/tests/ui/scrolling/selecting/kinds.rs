@@ -1,8 +1,4 @@
-//! Selecting each kind of text the chat records, besides the agent's replies and the person's prompts, which are
-//! selected with the rest, as `super` checks: a plan, and what shows only while it's open, a thought, what shows of a
-//! compaction's summary, and what a call shows of its own, in a row of its own, which is what the advisor said, what a
-//! subagent was asked and reported, and a command and what it printed, each in a chat of its own. Only what the hub
-//! recorded matters, so each chat is made up for a fake hub, as the hub records the fake agent's scripts.
+//! Each chat is made up for a fake hub, as the hub records the fake agent's scripts.
 
 use client_core::fake_hub::events::{self, said, text, typed_call};
 use gpui_kit::test::TestWindowExt as _;
@@ -18,34 +14,29 @@ use super::{COMMAND_LINE, LAST, PRINTED, everything, on_the_reply_saying};
 use crate::support::Ui;
 
 pub(super) const ADVISOR_LINE: &str = "Ask the advisor";
-/// What the advisor says, in words nothing else in the chat says as its own text.
+/// In words nothing else in the chat says as its own text.
 const ADVICE: &str = "Test the points before the timetable changes.";
-/// The fake agent's subagent's call, and what it's asked, which the prompt that starts it doesn't say with the stop.
+/// The prompt that starts the subagent doesn't say what it's asked with the stop.
 pub(super) const SUBAGENT_LINE: &str = "Look around";
 pub(super) const ASKED: &str = "Look around.";
-/// What it reports, once it's done.
 pub(super) const REPORT: &str = "There's a README here.";
-/// What a compaction is told to keep, which its summary says too.
+/// Its summary says it too.
 const KEEP: &str = "the timetables and the sidings";
 const PLAN: &str = "Timetables first, then the sidings, then each junction.";
-/// What the agent thinks, in words nothing else in the chat says.
+/// In words nothing else in the chat says.
 const THOUGHT: &str = "The junction comes before the sidings, and each lever frame in its turn.\n\n";
 
-/// How a text that shows only while it's open is opened, and closed again.
 enum Opens {
-    /// By a click on its call's line, labelled this.
+    /// Labelled this.
     Call(&'static str),
-    /// By the transcript's setting for every thought.
+    /// The transcript's setting for every thought.
     Thinking,
-    /// By a click on the compaction's line.
     Summary,
 }
 
-/// A kind of text that shows only while it's open, and what a copy of everything has of it either way.
 struct Kind {
     name: &'static str,
-    /// The chat that has it, and then the reply after it, which [`after`] says, as the hub records the fake agent's
-    /// scripts that write them.
+    /// Then the reply after it, which [`after`] says.
     chat: Vec<EventBody>,
     opens: Opens,
     copied: fn(&Ui<'_>) -> Copied,
@@ -55,9 +46,7 @@ struct Kind {
 /// closed again, for what else in the chat says them.
 type Copied = (String, Vec<(String, usize)>);
 
-/// A chat for each kind of text a call shows of its own, a thought, and a compaction, and then one with a plan. Each
-/// but the plan is copied with the rest while it's open, between what comes before and after it, and isn't once it's
-/// closed, though the rest is. A plan is selected with the rest, once it's approved.
+/// A plan is selected with the rest, once it's approved.
 #[gpui_kit::test]
 fn each_kind_of_text_is_selected_with_the_rest_and_one_that_opens_only_while_it_s_open(cx: &mut TestAppContext) {
     let kinds = kinds();
@@ -71,9 +60,7 @@ fn each_kind_of_text_is_selected_with_the_rest_and_one_that_opens_only_while_it_
         let (between, closed_has) = (kind.copied)(&ui);
         open_or_close(&mut ui, &kind.opens, true);
         if matches!(kind.opens, Opens::Call(SUBAGENT_LINE)) {
-            // The subagent works in the background, kept apart, so its report is its record's, which comes on a
-            // request of its own, apart from the chat's events, and is waited for rather than copied as soon as the
-            // chat's last event is in.
+            // The subagent's report comes on a request of its own, apart from the chat's events, so it's waited for.
             ui.wait("the subagent's report", |ui| !ui.shown("report/").is_empty());
         }
         let opened = everything_at_the_end(&mut ui, &reply);
@@ -94,7 +81,6 @@ fn each_kind_of_text_is_selected_with_the_rest_and_one_that_opens_only_while_it_
     assert!(all.ends_with(LAST), "to the last reply");
 }
 
-/// Each kind of text that shows only while it's open, each in a chat of its own.
 fn kinds() -> [Kind; 5] {
     [
         Kind {
@@ -156,16 +142,12 @@ fn kinds() -> [Kind; 5] {
     ]
 }
 
-/// A chat of one turn, as the hub records the fake agent's `script` followed by a reply after the kind of text
-/// `name`: what the script did, `did`, and then that reply.
 fn asked(script: &str, name: &str, mut did: Vec<EventBody>) -> Vec<EventBody> {
     let reply = after(name);
     did.push(text("msg-after", &reply));
     turns(vec![(format!("{script}; say:{reply}"), did)])
 }
 
-/// A chat whose agent presented [`PLAN`], which was approved, and then said [`LAST`], as the hub records the fake
-/// agent's scripts.
 fn planned() -> Vec<EventBody> {
     let (call, approval) = ("toolu-plan", "approval-plan");
     let request =
@@ -180,7 +162,6 @@ fn planned() -> Vec<EventBody> {
     turns(vec![(format!("plan:{PLAN}"), planning), (format!("say:{LAST}"), vec![text("msg-last", LAST)])])
 }
 
-/// Opens the newest text `opens` says, or closes it.
 fn open_or_close(ui: &mut Ui<'_>, opens: &Opens, open: bool) {
     match opens {
         Opens::Call(line) => {
@@ -200,13 +181,11 @@ fn open_or_close(ui: &mut Ui<'_>, opens: &Opens, open: bool) {
     }
 }
 
-/// The reply after the text of the kind `name`, which no other reply says.
 fn after(name: &str) -> String {
     format!("After {name}: {LAST}")
 }
 
-/// Everything Cmd-A selects, with the chat kept to its end and given the focus by a click on the reply that says
-/// `reply`, the newest.
+/// The chat is given the focus by a click on the newest reply, which says `reply`.
 fn everything_at_the_end(ui: &mut Ui<'_>, reply: &str) -> String {
     ui.keep_to_the_end();
     let window = settled_at_its_last_row(ui);
@@ -214,15 +193,13 @@ fn everything_at_the_end(ui: &mut Ui<'_>, reply: &str) -> String {
     everything(ui, on_it)
 }
 
-/// Where the transcript is, once its list has settled at the chat's last row, for a chat whose rows the window has
-/// all taken in. A subagent's events have places in the log the chat's rows don't, so this goes by the rows.
+/// A subagent's events have places in the log the chat's rows don't, so this goes by the rows.
 pub(super) fn settled_at_its_last_row(ui: &mut Ui<'_>) -> Bounds<Pixels> {
     let rows = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.row_count());
     wait_for_the_list_to_settle(ui, rows - 1);
     ui.cx.update_window(ui.handle, |_, window, _| window.find("transcript").bounds()).unwrap()
 }
 
-/// What the agent thought in the chat `ui` shows.
 pub(super) fn thought(ui: &Ui<'_>) -> String {
     let thought = ui.events().into_iter().find_map(|event| match event.body {
         EventBody::Assistant { blocks, .. } => blocks.iter().find_map(|block| match block {

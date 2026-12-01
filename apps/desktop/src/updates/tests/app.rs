@@ -1,6 +1,5 @@
 use super::*;
 
-/// The app's window, where an alert would show.
 struct Blank;
 
 impl Render for Blank {
@@ -9,8 +8,6 @@ impl Render for Blank {
     }
 }
 
-/// An app that looks for updates at `base`, as `start` has it look, with its window open, and the directory where it
-/// notes how long the server has been out of reach.
 fn app_looking_at(
     base: &str,
     key: UpdateFeedKey,
@@ -20,7 +17,6 @@ fn app_looking_at(
     app_keeping(base, key, installed, ToKeep::oldest_at(None), cx)
 }
 
-/// The same, keeping `workers` until the app says otherwise.
 fn app_keeping(
     base: &str,
     key: UpdateFeedKey,
@@ -38,12 +34,10 @@ fn app_keeping(
     state
 }
 
-/// What the app hears from a hub on the app's own release, 0.1.5, running workers as old as `workers`.
 fn on_the_app_s_release(workers: Option<u32>) -> Heard {
     Heard { workers, hub: "0.1.5".to_owned() }
 }
 
-/// Waits for the update a quit would install to be `version`, and checks the card says the same.
 fn ready_to_be(version: Option<&str>, cx: &mut TestAppContext) {
     crate::executor_waits::until(cx, LOOK_TIMEOUT, format!("{version:?} never got ready"), |cx| {
         cx.read(|cx| installs(cx).map(str::to_string)).as_deref() == version
@@ -51,7 +45,6 @@ fn ready_to_be(version: Option<&str>, cx: &mut TestAppContext) {
     assert_eq!(cx.read(|cx| ready(cx).map(str::to_string)).as_deref(), version, "what the card says");
 }
 
-/// Checks for updates, and waits for the look that answers.
 fn check(cx: &mut TestAppContext) {
     cx.update(check_now);
     answered_by_the_look(cx);
@@ -124,9 +117,7 @@ fn checking_shows_at_once_that_the_update_server_is_out_of_reach(cx: &mut TestAp
     assert_eq!(cx.read(answered), None);
 }
 
-/// Has the stand-in for Velopack's updater write down what it was asked to do, and returns where. It writes the note
-/// beside that and renames it into place, so the note is there only once it's whole, and a test that waits for it
-/// reads all of it.
+/// It writes the note beside that and renames it into place, so a test that waits for it reads all of it.
 fn updater_that_notes(installed: &VelopackLocatorConfig) -> std::path::PathBuf {
     let noted = installed.RootAppDir.with_file_name("asked");
     let script = format!("#!/bin/sh\necho \"$@\" > '{0}.part' && mv '{0}.part' '{0}'\n", noted.display());
@@ -134,7 +125,6 @@ fn updater_that_notes(installed: &VelopackLocatorConfig) -> std::path::PathBuf {
     noted
 }
 
-/// An app that has downloaded 0.1.6, and the server it came from.
 fn with_an_update_ready(installed: &VelopackLocatorConfig, cx: &mut TestAppContext) -> (Server, tempfile::TempDir) {
     let pair = key_pair();
     let new = b"0.1.6, packaged".as_slice();
@@ -184,9 +174,8 @@ fn an_update_that_cant_install_says_so_and_stays_ready(cx: &mut TestAppContext) 
     assert_eq!(cx.read(|cx| ready(cx).map(str::to_string)).as_deref(), Some("0.1.6"));
 }
 
-/// Until the app hears from its hub, its update crosses no break in the worker protocol, and as soon as the hub says no
-/// worker as old is at work, it looks again and takes the newest. Should it come to keep older workers again, it drops
-/// the update at once, before the look that finds it can't keep them, and takes nothing.
+/// Should it come to keep older workers again, it drops the update at once, before the look that finds it can't keep
+/// them.
 #[gpui_kit::test]
 fn the_update_ready_is_the_newest_whose_hub_speaks_the_workers_to_keep(cx: &mut TestAppContext) {
     let (_dir, installed) = installed();
@@ -210,9 +199,8 @@ fn the_update_ready_is_the_newest_whose_hub_speaks_the_workers_to_keep(cx: &mut 
     ready_to_be(None, cx);
 }
 
-/// A look reads which workers to keep as it reads the feed, so one that changes while the look downloads what it found
-/// has the look followed by another at once, rather than at the end of the hour, though the look takes the asks that
-/// came while it ran as answered.
+/// A look reads which workers to keep as it reads the feed, so a change while it downloads has it followed by another
+/// at once, though it takes the asks that came while it ran as answered.
 #[gpui_kit::test]
 fn workers_to_keep_that_change_during_a_look_are_looked_for_again_at_once(cx: &mut TestAppContext) {
     let (_dir, installed) = installed();

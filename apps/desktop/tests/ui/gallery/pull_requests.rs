@@ -1,6 +1,5 @@
-//! Every state a pull request's bar can show, in one picture: the bar as the top of the sidebar of changes shows
-//! it, and beside it what the header shows while the sidebar is hidden. Each is drawn by the app's own bar, from a
-//! made-up pull request that stands that way, so the picture can't show a state the app doesn't reach.
+//! Each state is drawn by the app's own bar from a made-up pull request, so the picture can't show a state the app
+//! doesn't reach.
 
 #![cfg(test)]
 
@@ -22,11 +21,10 @@ use protocol::model::{
 use super::capture::Picture;
 use super::headless;
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "pull-request-states";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "workspaces.md";
-/// As wide as the sidebar of changes usually is, `Side::Right.usual_width()`.
+/// `Side::Right.usual_width()`.
 const SIDEBAR: f32 = 432.;
 /// Enough for the widest number and action the header shows.
 const HEADER: f32 = 300.;
@@ -34,8 +32,7 @@ const ROW: f32 = 40.;
 const GAP: f32 = 8.;
 const MARGIN: f32 = 16.;
 
-/// An open pull request with nothing in the way of merging it, with 9 checks passed, which each state changes one
-/// thing about.
+/// Each state changes one thing about it.
 pub(crate) fn open() -> OwnPullRequest {
     let mut pull_request = protocol::fixtures::pull_request(327);
     let about = &mut pull_request.summary.said.about;
@@ -44,27 +41,23 @@ pub(crate) fn open() -> OwnPullRequest {
     checked(OwnPullRequest { pull_request, local: Local::default() }, 9, 0, 0)
 }
 
-/// `own` with this many checks passed, failed and still running.
 pub(crate) fn checked(own: OwnPullRequest, passed: usize, failed: usize, pending: usize) -> OwnPullRequest {
     OwnPullRequest { pull_request: protocol::fixtures::checked(own.pull_request, passed, failed, pending), ..own }
 }
 
-/// [`open`], with its summary changed by `change`.
 fn with(change: impl FnOnce(&mut Summary)) -> Said {
     let mut own = open();
     change(&mut own.pull_request.summary.said);
     Said::found(&own)
 }
 
-/// [`open`], changed by `change`.
 fn with_own(change: impl FnOnce(&mut OwnPullRequest)) -> Said {
     let mut own = open();
     change(&mut own);
     Said::found(&own)
 }
 
-/// What the hub could say of a workspace's pull request, for the bar to find. Boxed, as a pull request is many times the
-/// size of the rest.
+/// Boxed, as a pull request is many times the size of the rest.
 enum Said {
     Looking,
     NoPullRequest,
@@ -73,7 +66,6 @@ enum Said {
 }
 
 impl Said {
-    /// `own`, as the hub sends it.
     fn found(own: &OwnPullRequest) -> Self {
         Said::Found(Box::new((OwnSummary::of(own), PullRequestDetail::of(&own.pull_request))))
     }
@@ -91,10 +83,8 @@ impl Said {
     }
 }
 
-/// In the order the app looks for them, after the three with no pull request to show, the last of them a repository
-/// GitHub shows the default none of, and then the one it can't tell.
-/// Merged shows twice more: while the app archives another workspace, which greys out its Archive, and while this one
-/// is being archived, when it says Archiving…, from its record. Every other state is drawn with nothing under way.
+/// In the order the app looks for them. Merged shows twice more: while the app archives another workspace, and while
+/// this one is being archived.
 fn states() -> Vec<State> {
     let merged = || with(|pr| pr.state = PrState::Merged);
     let free = [
@@ -164,14 +154,11 @@ kinds![
     Standing::Unknown,
 ];
 
-/// The kinds of standing the picture doesn't draw.
 pub(crate) fn missing() -> Vec<&'static str> {
     let drawn: Vec<&str> = states().iter().filter_map(|(said, ..)| said.lookup().standing()).map(kind).collect();
     KINDS.iter().copied().filter(|k| !drawn.contains(k)).collect()
 }
 
-/// A pull request as the bar finds it, what the app is waiting on the hub for, and the status of the workspace the bar
-/// is for.
 type State = (Said, Busy, WorkspaceStatus);
 
 struct Sheet {

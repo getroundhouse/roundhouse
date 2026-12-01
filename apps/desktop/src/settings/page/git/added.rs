@@ -1,7 +1,3 @@
-//! Added, the GitHub accounts the person gave the hub: Connect account by its heading, the panel for a new account
-//! under that, what stops the default being used, as the hub says, if anything does, a row for each account, with its
-//! menu, and one for each app of your own installed nowhere yet.
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, v_flex};
 use gpui_kit::{AnyElement, App, Div, IntoElement, ParentElement as _, SharedString, Styled as _, div};
@@ -35,8 +31,7 @@ pub(super) fn list(drawing: &Drawing<'_>, cx: &App) -> Div {
     v_flex().child(heading("Added", None, words::added_says(), Some(connect.into_any_element()), cx)).child(list)
 }
 
-/// The accounts in the order Added lists them: the default first, since it's the one used, then those the hub holds a
-/// login for, then those it doesn't, each by username, as client-core lists them.
+/// The default first, since it's the one used, then those the hub holds a login for, then the rest.
 pub(super) fn listed<'a>(
     mut listed: Vec<&'a GithubAccount>,
     default: Option<&GithubAccountId>,
@@ -45,7 +40,6 @@ pub(super) fn listed<'a>(
     listed
 }
 
-/// The panel that's open, whichever it is.
 pub(super) fn draw_panel(drawing: &Drawing<'_>, panel: &Panel, cx: &App) -> AnyElement {
     match &panel.shows {
         Shows::Choosing(choosing) => connect_panels::choosing(drawing, panel, choosing, cx),
@@ -55,10 +49,8 @@ pub(super) fn draw_panel(drawing: &Drawing<'_>, panel: &Panel, cx: &App) -> AnyE
     }
 }
 
-/// What stops the default being used, and what to do about it, while the hub blocks every worker: agents can't push
-/// until it's put right, rather than push as the machine's own. In the hub's words, as the block gives them to git,
-/// and as a workspace's line says them. So is there being no default while there are accounts, as once the default was
-/// disconnected, whose rows `has_accounts` says there are. With none, Added says to connect one in place of its rows.
+/// Agents can't push until it's put right, rather than push as the machine's own. Said in the hub's words, as the block
+/// gives them to git.
 fn blocked(drawing: &Drawing<'_>, has_accounts: bool, cx: &App) -> Option<AnyElement> {
     let (lead, reason) = match drawing.sent()? {
         SentCredential::Blocked { reason, .. } => ("Roundhouse can't use its GitHub account.", reason),
@@ -77,7 +69,6 @@ fn blocked(drawing: &Drawing<'_>, has_accounts: bool, cx: &App) -> Option<AnyEle
     Some(div().py(look::Space::Large).child(said.draw(cx)).into_any_element())
 }
 
-/// `account`'s row, with why the hub couldn't do what was asked of it under it, and the panel renewing its login.
 fn account_row(drawing: &Drawing<'_>, account: &GithubAccount, cx: &App) -> AnyElement {
     let standing = drawing.standing(account, cx);
     let tone = match standing {

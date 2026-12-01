@@ -1,5 +1,3 @@
-//! The composer tray above a chat's composer: the agent's current steps stacked above any queued prompts.
-
 use client_core::records::Snapshot;
 use gpui_kit::{AnyElement, Context};
 use protocol::model::SessionId;
@@ -7,8 +5,7 @@ use protocol::model::SessionId;
 use super::WorkspacePane;
 
 impl WorkspacePane {
-    /// What's docked directly above the composer: the agent's current steps on top, then queued prompts against the
-    /// composer, sharing one tray frame when both are active.
+    /// The steps on top, then queued prompts against the composer, sharing one tray frame when both are active.
     pub(super) fn composer_tray(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let mut sections = Vec::new();
         if let Some(steps) = self.steps_section(cx) {
@@ -43,7 +40,6 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Keeps each chat's steps tray toggle state in sync with its current `SessionTodos` observation.
     pub(super) fn sync_steps_state(&mut self, records: &Snapshot) {
         for (id, chat) in &mut self.chats {
             let todos = self.shown.session(id).and_then(|session| records.todos(session));

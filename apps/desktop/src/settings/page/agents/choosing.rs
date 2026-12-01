@@ -12,12 +12,9 @@ pub(super) struct Choosing {
     pub(super) error: Option<String>,
 }
 
-/// What the person chose for a kind's chats on none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Choice {
-    /// The account, as the kind's default.
     Account(AccountId),
-    /// Automatic, which puts each on the account with the most of its week to spare.
     Automatic,
 }
 

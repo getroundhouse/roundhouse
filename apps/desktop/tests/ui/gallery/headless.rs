@@ -1,6 +1,3 @@
-//! A view of its own, rather than the whole app, drawn in a window that's never on screen, at the app's scale. The
-//! app icon, the pull request's states and the mark's are drawn this way.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -15,7 +12,6 @@ use image::imageops;
 
 use super::capture::Picture;
 
-/// With the app's theme and assets.
 pub(crate) fn app(text_system: &Arc<dyn PlatformTextSystem>) -> HeadlessAppContext {
     let mut cx = HeadlessAppContext::with_platform(
         text_system.clone(),
@@ -27,8 +23,7 @@ pub(crate) fn app(text_system: &Arc<dyn PlatformTextSystem>) -> HeadlessAppConte
     cx
 }
 
-/// The view, in a window exactly as big as `size`. Drawn twice, since one that changes from one frame to the next,
-/// such as by moving, can't match from run to run.
+/// Drawn twice, since one that changes from one frame to the next, such as by moving, can't match from run to run.
 pub(crate) fn draw<V: Render>(
     cx: &mut HeadlessAppContext,
     size: Size<Pixels>,
@@ -37,8 +32,7 @@ pub(crate) fn draw<V: Render>(
     draw_at(cx, size, None, view)
 }
 
-/// As [`draw`], and at `scale` device pixels to each of the window's where it's given, rather than at the app's. The
-/// picture stays as big as it is at the app's scale, with what's drawn at a smaller scale in its top left corner.
+/// The picture stays as big as it is at the app's scale, with what's drawn at a smaller scale in its top left corner.
 pub(crate) fn draw_at<V: Render>(
     cx: &mut HeadlessAppContext,
     size: Size<Pixels>,
@@ -48,7 +42,6 @@ pub(crate) fn draw_at<V: Render>(
     draw_and_measure(cx, size, scale, view, |_| ()).0
 }
 
-/// As [`draw_at`], with what `measure` finds in the window once it's drawn, such as where it drew something.
 pub(crate) fn draw_and_measure<V: Render, T>(
     cx: &mut HeadlessAppContext,
     size: Size<Pixels>,
@@ -59,16 +52,14 @@ pub(crate) fn draw_and_measure<V: Render, T>(
     draw_pointing(cx, size, scale, view, &[], measure)
 }
 
-/// What the pointer does to a part of a sheet, such as a button: rests over its middle, or presses it there and holds.
 #[derive(Clone, Copy)]
 pub(crate) enum Pointer {
     Over,
     Pressing,
 }
 
-/// As [`draw_and_measure`], with each of `pointed` drawn under the pointer: it's pointed at or pressed for real, one at
-/// a time, and its box, by its ID, is taken from that picture into the one with nothing under the pointer. So a sheet
-/// shows its parts hovered and pressed side by side, as no one picture of a window could.
+/// Each of `pointed` is pointed at or pressed for real, one at a time, and its box is taken from that picture into the
+/// one with nothing under the pointer.
 pub(crate) fn draw_pointing<V: Render, T>(
     cx: &mut HeadlessAppContext,
     size: Size<Pixels>,
@@ -132,8 +123,7 @@ pub(crate) fn draw_pointing<V: Render, T>(
     (Picture { image, settled }, measured)
 }
 
-/// A box in the window, in a picture's pixels: its left and top edges, and how wide and tall it is, taking in every
-/// pixel it reaches into.
+/// Taking in every pixel it reaches into.
 fn in_pixels(bounds: Bounds<Pixels>, scale: f32) -> (u32, u32, u32, u32) {
     #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a box inside a sheet's window")]
     let to = |points: Pixels, rounding: fn(f32) -> f32| rounding(f32::from(points) * scale) as u32;

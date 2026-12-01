@@ -1,5 +1,3 @@
-//! Where the app finds its hub.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,39 +13,30 @@ use protocol::paths::Paths;
 
 use super::{ConnectionFailure, StoppedHub, Unconnected};
 
-/// Where to find the hub, and how to start one if none is running.
 #[derive(Clone, Debug)]
 pub struct HubSource {
     pub paths: Paths,
-    /// A paired hub, or this machine when absent.
+    /// `None` for this machine's.
     pub remote: Option<client_core::RemoteHub>,
     pub daemon: Daemon,
-    /// Which build this app is, for telling whether a hub is older.
     pub build_number: Option<u64>,
-    /// Which build this app is, for telling people. A picture of the app sets its own, so it doesn't change
-    /// with the version.
+    /// A picture of the app sets its own, so it doesn't change with the version.
     pub build_version: &'static str,
-    /// Whether someone has stopped this machine's hub from the app, so it starts none, though it connects to one
-    /// that's running.
     pub stopped: Stopped,
 }
 
-/// Whether someone has stopped this machine's hub from the app, so the app starts none until they start it again,
-/// rather than starting one as soon as the last has gone, as it does for a hub that went by itself. One that's running
-/// meanwhile, such as one the command line started, is connected to. Every copy of a
-/// [`HubSource`] shares it, the link's among them, since the link connects with a copy of its own. It lasts only while
-/// the app runs, since opening the app is asking for its hub.
+/// The app starts no hub until someone starts it again, though it connects to one that's running. Every copy of a
+/// [`HubSource`] shares it, since the link connects with a copy of its own.
 #[derive(Clone, Debug, Default)]
 pub struct Stopped(Arc<AtomicBool>);
 
 impl Stopped {
-    /// Holds the app back from starting a hub, from before the hub is asked to stop, so the link, which connects again
-    /// as soon as the hub has gone, finds it held.
+    /// From before the hub is asked to stop, so the link, which connects again as soon as the hub has gone, finds it
+    /// held.
     pub fn hold(&self) {
         self.0.store(true, Ordering::SeqCst);
     }
 
-    /// Lets the app start a hub again, as Start asks.
     pub(crate) fn release(&self) {
         self.0.store(false, Ordering::SeqCst);
     }
@@ -57,40 +46,31 @@ impl Stopped {
     }
 }
 
-/// Whether this app may restart this hub. Only one a client started, and only an older one, so two versions
-/// can't keep replacing each other's. A newer hub may have written what this app's own can't open. Older is by build
-/// number, which a build without one never is, or by protocol, which every build has. A hub only takes a client on
-/// its own protocol, so that only counts across a real break.
+/// Only an older hub a client started, so two versions can't keep replacing each other's. A build without a number is
+/// never older by build, and a protocol only counts across a real break.
 pub(super) fn may_restart(hub: &HubStatus, app_build: Option<u64>) -> bool {
     let older_build = matches!((hub.build_number, app_build), (Some(hub), Some(app)) if hub < app);
     hub.on_demand && (older_build || hub.protocol_version < protocol::client::CLIENT_PROTOCOL_VERSION)
 }
 
-/// Whether to replace this hub with this app's own without asking: one it may restart, and only if that cuts nothing
-/// off. Nothing is running on it, and this app's request for the status is the one thing the hub is doing, whoever
-/// else is connected, as [`HubStatus::is_idle`] says.
+/// Only if that cuts nothing off, as [`HubStatus::is_idle`] says.
 pub(super) fn should_replace(hub: &HubStatus, app_build: Option<u64>) -> bool {
     may_restart(hub, app_build) && hub.is_idle()
 }
 
-/// Whether more is running on the hub `now` than when it `said` what restarting it would stop, so restarting it would
-/// stop what nobody was asked about: more agents at work, setup scripts or terminals.
 pub(super) fn runs_more_than(now: &HubStatus, said: &HubStatus) -> bool {
     now.running_sessions > said.running_sessions
         || now.running_setups > said.running_setups
         || now.open_terminals > said.open_terminals
 }
 
-/// Whether to restart this hub at once, whatever is running on it: one the app may restart that keeps its workers
-/// running for the next hub, so a restart stops none of its agents. It goes once no setup script is running.
+/// One that keeps its workers running for the next hub, so a restart stops none of its agents.
 pub(super) fn restarts_at_once(hub: &HubStatus, app_build: Option<u64>) -> bool {
     may_restart(hub, app_build) && hub.keeps_workers
 }
 
-/// Which workers the app's update has to keep running on this hub, as [`crate::updates::keep`] takes it: those
-/// of the oldest worker protocol it's running, if it's a hub the app restarts once it has updated, and whose workers
-/// outlive the restart. A hub from before it said is taken to run workers as old as this app's own hub speaks.
-/// *Unconfirmed:* how old they're taken to be.
+/// For a hub the app restarts once it has updated, and whose workers outlive the restart. A hub from before it said
+/// is taken to run workers as old as this app's own hub speaks. *Unconfirmed:* how old they're taken to be.
 pub(super) fn workers_to_keep(hub: &HubStatus) -> Option<u32> {
     (hub.on_demand && hub.keeps_workers)
         .then(|| hub.oldest_running_worker_protocol.unwrap_or(protocol::worker::HUB_SPEAKS.oldest))
@@ -103,17 +83,14 @@ pub(super) fn runs_older_workers(hub: &HubStatus) -> bool {
 }
 
 impl HubSource {
-    /// Which paired hub it is, or `None` for this machine's.
     pub(crate) fn fingerprint(&self) -> Option<&Fingerprint> {
         self.remote.as_ref().map(|hub| &hub.fingerprint)
     }
 
-    /// Where this user's hub keeps everything, and the app beside it.
     pub fn paths() -> anyhow::Result<Paths> {
         protocol::paths::resolve(|name| std::env::var(name).ok()).map_err(anyhow::Error::msg)
     }
 
-    /// The hub at `paths`, with the daemon next to this binary, for an app that's `build`.
     pub fn local(paths: Paths, build: Build) -> anyhow::Result<Self> {
         let named = std::env::var_os(protocol::paths::ENV_DAEMON_BIN).map(PathBuf::from);
         let daemon = Daemon::find(named, build).context("finding the daemon next to this binary")?;
@@ -121,11 +98,8 @@ impl HubSource {
         Ok(Self { paths, remote: None, daemon, build_number, build_version, stopped: Stopped::default() })
     }
 
-    /// Connects, starting a hub if there's none, restarting one that [`restarts_at_once`] says to, and replacing one
-    /// that [`should_replace`] says to, which is only an idle one, so nothing running is lost. The hub has the last
-    /// word on whether it's idle, and one that's busy after all is kept. One restarting that's still finishing, as with
-    /// a setup script running, is used until it goes, and then the app connects again. The panes stay, with what's
-    /// typed in them. Also returns the hub's status as it connected.
+    /// The hub has the last word on whether it's idle, and one that's busy after all is kept. One restarting that's
+    /// still finishing, as with a setup script running, is used until it goes.
     fn connect_or_replace(&self) -> Result<(Connection, Option<HubStatus>), ConnectError> {
         if let Some(remote) = &self.remote {
             return Ok((Connection::connect_remote(remote, "desktop")?, None));
@@ -149,8 +123,7 @@ impl HubSource {
         Ok((client, Some(status)))
     }
 
-    /// Starts none while someone has stopped this machine's hub from the app. Says in its hello which device this is,
-    /// so the hub knows which has a chat's conversation.
+    /// Says in its hello which device this is, so the hub knows which has a chat's conversation.
     fn connect_or_start(&self) -> Result<Connection, ConnectError> {
         let introduction = match super::this_device::this_device(&self.paths.data_dir) {
             Some(device) => Introduction::on("desktop", device),
@@ -161,10 +134,8 @@ impl HubSource {
     }
 }
 
-/// The link connects with this. A failure of this machine's hub waits for a person, since only one can start a hub
-/// that failed to start, and one across a protocol break says which hub is running, so the app can offer to restart it.
-/// So does a hub someone stopped from the app, which it starts only once they ask. A stopped service is tried again by
-/// itself, so the app connects once it's started, whoever starts it.
+/// A failure of this machine's hub waits for a person, since only one can start a hub that failed to start. A stopped
+/// service is tried again by itself, so the app connects once it's started, whoever starts it.
 impl Connect for HubSource {
     type With = Option<HubStatus>;
     type Failure = Unconnected;
@@ -193,7 +164,6 @@ impl Connect for HubSource {
     }
 }
 
-/// Refused with this machine's hub stopped, and tried again by itself only where [`StoppedHub::is_tried_again`] says.
 fn refused_stopped(stopped: StoppedHub) -> Refused<Unconnected> {
     Refused { failure: Unconnected::Stopped(stopped), again: stopped.is_tried_again() }
 }
@@ -227,7 +197,6 @@ mod tests {
         }
     }
 
-    /// Each of what restarting it stops counts, and less of any doesn't.
     #[test]
     fn more_agents_setups_or_terminals_than_were_said_is_more_running() {
         let said = HubStatus { running_sessions: 1, running_setups: 1, open_terminals: 1, ..older_idle_hub() };
@@ -267,11 +236,9 @@ mod tests {
     const ASKED: [bool; 3] = [true, false, false];
     /// Restarted at once, as a busy one that keeps its workers is.
     const AT_ONCE: [bool; 3] = [true, false, true];
-    /// Left alone.
     const LEFT: [bool; 3] = [false; 3];
 
-    /// What the app does with each hub, for an app of the build given, as `[may_restart, should_replace,
-    /// restarts_at_once]` say: restart it if asked, replace it without asking, or restart it at once.
+    /// As `[may_restart, should_replace, restarts_at_once]`.
     fn restarts() -> Vec<(&'static str, HubStatus, Option<u64>, [bool; 3])> {
         let idle = older_idle_hub;
         let busy = HubStatus { running_sessions: 2, running_setups: 1, clients: 3, requests: 2, ..idle() };
@@ -307,7 +274,6 @@ mod tests {
         ]
     }
 
-    /// It's tried again by itself, so the app connects once the service is started, however it's started.
     #[test]
     fn a_stopped_service_is_tried_again_by_itself() {
         let dir = tempfile::Builder::new().prefix("stopped-").tempdir_in("/tmp").unwrap();
@@ -340,8 +306,6 @@ mod tests {
         assert!(refused.again);
     }
 
-    /// The app restarts only an older hub a client started, replaces one without asking only while that cuts nothing
-    /// off, and restarts one at once only if it keeps its workers.
     #[test]
     fn the_app_restarts_only_an_older_hub_a_client_started_and_without_asking_only_one_that_loses_nothing() {
         for (name, hub, app, want) in restarts() {

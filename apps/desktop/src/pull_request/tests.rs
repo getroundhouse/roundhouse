@@ -33,8 +33,6 @@ fn until_the_pull_request_is_known_nothing_is_offered_and_the_mark_shows_none() 
     assert_eq!(Lookup::Found(None).standing(), Some(Standing::NoPullRequest));
 }
 
-/// GitHub not showing the repository stands in for none found, and for not having looked, since neither is known then,
-/// but not for a pull request found before, which is still the workspace's.
 #[test]
 fn an_unseen_repository_hides_only_what_isn_t_known() {
     let unseen = protocol::model::RepositoryUnseen {
@@ -70,7 +68,6 @@ fn an_unseen_repository_hides_only_what_isn_t_known() {
     assert_eq!((lookups[0].standing(), lookups[0].work()), (None, Work::NoPr), "nothing to judge, and no colour");
 }
 
-/// What's in the way of merging it is read from its checks, which until they're known are being read.
 #[test]
 fn the_standing_takes_the_checks_from_the_detail_where_they_re_known() {
     let pull_request = protocol::fixtures::pull_request(7);

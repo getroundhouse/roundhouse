@@ -1,8 +1,3 @@
-//! MCP servers in Settings, against a real hub, and a stand-in for one that's asked for its tools as it's added: one
-//! another client adds, adding one with a key and one with neither, a name that's taken, changing the way before one is
-//! added, the hub going while one is typed, and removing one, which asks first. What Escape closes, against a fake hub,
-//! since it asks the hub nothing. Every server and key is plainly made up.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
@@ -21,15 +16,13 @@ use crate::support::{MENU, Serving, Stack, Ui, files_holding};
 pub(super) const URL: &str = "https://mcp.example.com/mcp";
 pub(super) const KEY: &str = "a-made-up-key";
 
-/// The dropdown's ways, as its menu lists them.
 pub(super) const SIGN_IN_WAY: &str = "Sign in, In your browser";
 pub(super) const KEY_WAY: &str = "Key, Sent with every request";
 pub(super) const NONE_WAY: &str = "None, Anyone can use it";
 
-/// What the dropdown says while a sign-in is chosen.
 pub(super) const SIGN_IN_CHOSEN: &str = "Authentication: Sign in";
 
-/// Opens MCP servers in Settings, once the hub's records have arrived, so Add server is on.
+/// Once the hub's records have arrived, so Add server is on.
 pub(super) fn in_servers<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     let mut ui = Ui::open(cx, stack);
     open_settings(&mut ui);
@@ -38,7 +31,6 @@ pub(super) fn in_servers<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a
     ui
 }
 
-/// A server another client adds.
 pub(super) fn added_elsewhere(
     stack: &Stack,
     id: &str,
@@ -49,7 +41,6 @@ pub(super) fn added_elsewhere(
     stack.client().tool_server_add(&id.into(), name, url, auth).unwrap().id
 }
 
-/// A server that anyone can use, with a key or with none.
 pub(super) fn open_to_anyone() -> Serving {
     Serving::with(ToolServerScript { asks: ToolServerAsks::Nothing, ..ToolServerScript::default() })
 }
@@ -66,24 +57,21 @@ pub(super) fn more(id: &ToolServerId) -> SharedString {
     format!("mcp-more-{id}").into()
 }
 
-/// The server the app shows by this name.
 pub(super) fn named(ui: &Ui<'_>, name: &str) -> Option<ToolServer> {
     ui.view().records().tool_servers().iter().find(|server| server.name.as_str() == name).cloned()
 }
 
-/// Every server the hub has, by name, as it says when asked, rather than as the app shows it.
+/// As the hub says when asked, rather than as the app shows it.
 pub(super) fn the_hubs(stack: &Stack) -> Vec<String> {
     stack.client().records().unwrap().tool_servers.iter().map(|server| server.name.to_string()).collect()
 }
 
-/// Types into the field `id`, in place of what's in it.
 pub(super) fn type_in(ui: &mut Ui<'_>, id: &'static str, typed: &str) {
     ui.click(id);
     ui.press("secondary-a");
     ui.input(typed);
 }
 
-/// Opens the panel for adding a server, with the cursor in its name, and types its name and its URL.
 pub(super) fn fill_in(ui: &mut Ui<'_>, name: &str, url: &str) {
     ui.click("mcp-add");
     assert_eq!(label_of(ui, "mcp-way"), SIGN_IN_CHOSEN);
@@ -92,13 +80,11 @@ pub(super) fn fill_in(ui: &mut Ui<'_>, name: &str, url: &str) {
     type_in(ui, "mcp-url", url);
 }
 
-/// Chooses how the server knows the person, from the dropdown.
 pub(super) fn choose(ui: &mut Ui<'_>, way: &str) {
     ui.click("mcp-way");
     ui.click_menu_item(way);
 }
 
-/// One walk through adding servers, with one another client adds first, whose name is then taken.
 #[gpui_kit::test]
 fn a_server_is_added_with_a_key_only_the_hub_keeps_or_with_neither_and_a_name_thats_taken_says_so(
     cx: &mut TestAppContext,
@@ -140,7 +126,6 @@ fn a_server_is_added_with_a_key_only_the_hub_keeps_or_with_neither_and_a_name_th
     assert_eq!(the_hubs(&stack), ["Docs", "Linear", "Runbooks"]);
 }
 
-/// The name that's kept is taken, so the hub's refusal of it says it was.
 #[gpui_kit::test]
 fn changing_how_a_server_knows_you_keeps_its_name_and_url_and_drops_the_key_and_a_refusal(cx: &mut TestAppContext) {
     let (stack, serving) = (Stack::new(), open_to_anyone());
@@ -174,8 +159,6 @@ fn changing_how_a_server_knows_you_keeps_its_name_and_url_and_drops_the_key_and_
     assert_eq!((docs.url.as_str(), docs.auth), (serving.url().as_str(), ToolServerAuth::Neither));
 }
 
-/// The hub stops while a key is typed, and the app can't start another, so the panel waits, with what's typed, until
-/// there's a hub to ask again.
 #[gpui_kit::test]
 fn a_panel_keeps_whats_typed_while_theres_no_hub_and_adds_it_once_theres_one_again(cx: &mut TestAppContext) {
     let (mut stack, serving) = (Stack::new(), open_to_anyone());
@@ -226,8 +209,6 @@ fn a_servers_menu_removes_it_once_asked_forgetting_its_key(cx: &mut TestAppConte
     assert!(files_holding(&keys, KEY, "").is_empty(), "the hub forgot its key");
 }
 
-/// One walk through what Escape closes in Settings, from the inside out: the dropdown's menu, then the panel, with the
-/// cursor in its key, as its Cancel does, then Settings, once no panel is open.
 #[gpui_kit::test]
 fn escape_closes_a_menu_then_its_panel_then_settings(cx: &mut TestAppContext) {
     let (_fake, mut ui) = filled_in_on(cx, World::default());

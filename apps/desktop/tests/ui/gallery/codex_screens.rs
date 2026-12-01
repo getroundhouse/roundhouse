@@ -17,7 +17,6 @@ const MODELS: [(&str, &str, Effort, bool); 8] = [
     ("gpt-5.6-luna", "GPT-5.6 Luna", Effort::Medium, false),
 ];
 
-/// What Codex offers, as its own list does.
 pub(super) fn models() -> protocol::capability::settings::ModelCatalog {
     use protocol::capability::settings::{Input, ModelCatalog, ModelOffer, Stage};
     ModelCatalog {
@@ -45,7 +44,6 @@ pub(super) fn models() -> protocol::capability::settings::ModelCatalog {
     }
 }
 
-/// The same, but for Codex's list in the project, whose lookup has answered and whose models haven't come yet.
 fn answered_unlisted() -> World {
     let mut world = offered();
     let codexs = |observation: &Observation| matches!(observation, Observation::ModelCatalog { list, .. } if list.agent == AgentKind::Codex);

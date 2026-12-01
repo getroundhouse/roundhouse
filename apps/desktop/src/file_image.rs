@@ -1,8 +1,4 @@
-//! An image the file tab draws, from a file as it is or as a commit held it: its first frame, decoded once, off the
-//! main thread, and turned as a photo's orientation says, what kind of image it is and how big, and how it's drawn.
-//! It's fitted to the room there is, both ways and at its own shape, and never drawn bigger than it is, on a
-//! checkerboard that shows what's clear in it. Each window that draws it keeps a copy of it on the GPU until it's
-//! released.
+//! Each window that draws an image keeps a copy of it on the GPU until it's released.
 
 use std::io::Cursor;
 use std::sync::Arc;
@@ -16,27 +12,24 @@ use image::{DynamicImage, Frame, ImageDecoder as _, ImageReader, RgbaImage};
 use look::{fit, pixels};
 use protocol::attachment::{MediaType, describe_size};
 
-/// How big each square of the checkerboard behind an image is.
 const SQUARE: f32 = 8.;
 
 #[derive(Clone)]
 pub(crate) struct FileImage {
-    /// Its first frame, in GPUI's order of channels.
+    /// In GPUI's order of channels.
     picture: Arc<RenderImage>,
     media_type: MediaType,
-    /// Its pixels, the way it's drawn.
+    /// The way it's drawn, as a photo's orientation turns it.
     pub(crate) width: u32,
     pub(crate) height: u32,
     bytes: u64,
-    /// A hash of its bytes, as [`crate::file_view::hash`] makes it, which tells an image read again that hasn't
-    /// changed before it's decoded.
+    /// As [`crate::file_view::hash`] makes it, which tells an image read again that hasn't changed before it's decoded.
     pub(crate) hash: u64,
 }
 
 impl FileImage {
-    /// Decodes `data`, whose bytes hash to `hash`, which takes a while for a big image, so it's for a background thread.
-    /// `None` when it isn't a kind that's drawn, or it can't be decoded, or decoding it would take more memory than
-    /// the image crate allows. Only its first frame is decoded, which is all that's drawn of one that moves.
+    /// Takes a while for a big image, so it's for a background thread. `None` when it isn't a kind that's drawn, or it
+    /// can't be decoded within the memory the image crate allows.
     pub(crate) fn read(media_type: MediaType, data: &[u8], hash: u64) -> Option<FileImage> {
         let format = match media_type {
             MediaType::Png => image::ImageFormat::Png,
@@ -64,36 +57,32 @@ impl FileImage {
         Some(FileImage { picture, media_type, width, height, bytes, hash })
     }
 
-    /// Its pixels, red first, as an image is read, to compare it with another. Copying a big one takes a while, so it's
-    /// for a background thread.
+    /// Red first, as an image is read. Copying a big one takes a while, so it's for a background thread.
     pub(crate) fn pixels(&self) -> Option<RgbaImage> {
         let mut pixels = RgbaImage::from_raw(self.width, self.height, self.picture.as_bytes(0)?.to_vec())?;
         swap_red_and_blue(&mut pixels);
         Some(pixels)
     }
 
-    /// What's drawn of it, for a test to find on the GPU.
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn picture(&self) -> Arc<RenderImage> {
         self.picture.clone()
     }
 
-    /// Lets each window's copy of it on the GPU go, as [`release`] says. The rest goes once the last of it is dropped.
     pub(crate) fn release(&self, cx: &mut App) {
         release(self.picture.clone(), cx);
     }
 
-    /// What kind it is, its size in pixels and in bytes, as `PNG · 1440 × 900 · 214 KB`.
+    /// As `PNG · 1440 × 900 · 214 KB`.
     pub(crate) fn describe(&self) -> String {
         format!("{} · {}", self.kind(), self.sizes())
     }
 
-    /// Its size in pixels and in bytes, as `1440 × 900 · 214 KB`.
+    /// As `1440 × 900 · 214 KB`.
     pub(crate) fn sizes(&self) -> String {
         format!("{} × {} · {}", self.width, self.height, describe_size(self.bytes))
     }
 
-    /// Whether it's the same kind of image as `other`.
     pub(crate) fn same_kind(&self, other: &FileImage) -> bool {
         self.kind() == other.kind()
     }
@@ -114,13 +103,12 @@ impl FileImage {
         }
     }
 
-    /// It on its checkerboard, `scale` times its size, inside its edge.
     pub(crate) fn whole(&self, scale: f32, cx: &App) -> Div {
         edged(on_checkerboard(self.picture.clone(), (self.width, self.height), scale, cx), cx)
     }
 
-    /// It at the top left of a box `scale` times the size of `covers`, such as what two images cover between them, and
-    /// the edge around that, so each pixel of it is where the same pixel of the other is.
+    /// `covers` is such as what two images cover between them, so each pixel of it is where the same pixel of the other
+    /// is.
     pub(crate) fn within(&self, covers: (u32, u32), scale: f32, cx: &App) -> Div {
         let (width, height) = covers;
         let edged = |side: u32| px(pixels(side) * scale + 2. * f32::from(look::EDGE));
@@ -128,8 +116,7 @@ impl FileImage {
     }
 }
 
-/// Lets each window's copy of `picture` on the GPU go, once the window being updated, which GPUI leaves out, is back
-/// among the rest.
+/// Once the window being updated, which GPUI leaves out, is back among the rest.
 pub(crate) fn release(picture: Arc<RenderImage>, cx: &mut App) {
     cx.defer(move |cx| cx.drop_image(picture, None));
 }
@@ -141,39 +128,34 @@ fn swap_red_and_blue(pixels: &mut RgbaImage) {
     }
 }
 
-/// `picture`, of `covers` pixels, `scale` times its size, over a checkerboard that what's clear in it shows, in a box
-/// what's drawn over it can be laid in from its top left.
 pub(crate) fn on_checkerboard(picture: Arc<RenderImage>, covers: (u32, u32), scale: f32, cx: &App) -> Div {
     let drawn = img(picture).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Fill);
     frame(covers, scale).relative().child(checkered(cx)).child(drawn)
 }
 
-/// A box `scale` times the size of something `width` by `height` pixels.
 fn frame((width, height): (u32, u32), scale: f32) -> Div {
     div().w(px(pixels(width) * scale)).h(px(pixels(height) * scale))
 }
 
-/// A checkerboard filling what it's in, which what's clear in an image drawn over it shows.
 fn checkered(cx: &App) -> Div {
     let colors = look::colors(cx);
     div().size_full().bg(colors.inset).child(div().size_full().bg(checkerboard(colors.edge, SQUARE)))
 }
 
-/// `drawn` inside a thin edge, so an image shows where it ends even when its own colour at its sides is the pane's.
+/// So an image shows where it ends even when its own colour at its sides is the pane's.
 pub(crate) fn edged(drawn: Div, cx: &App) -> Div {
     div().flex_none().border(look::EDGE).border_color(look::colors(cx).edge).child(drawn)
 }
 
-/// Where in the room what's fitted to it is put, down: across, it's always in the middle.
+/// Down: across, it's always in the middle.
 #[derive(Clone, Copy)]
 pub(crate) enum Placed {
     Top,
     Middle,
 }
 
-/// What `draw` makes at the scale that fits `covers` pixels into the room this element is given, inside an edge, and
-/// never bigger than they are. Fitting takes the room's size, which layout alone can't give, so it's laid out once
-/// that's known, and the element takes no room of its own, so it's given a size by what it's in.
+/// Never bigger than `covers`. Fitting takes the room's size, which layout alone can't give, so it's laid out once
+/// that's known, and the element takes no room of its own.
 pub(crate) fn fitted(
     covers: (u32, u32),
     placed: Placed,
@@ -182,8 +164,7 @@ pub(crate) fn fitted(
     fitted_over(covers, px(0.), placed, draw)
 }
 
-/// What `draw` makes at the scale that fits `covers` pixels into the room this element is given, less `below` at its
-/// foot for what's drawn under them at its own size, such as a video's bar, as [`fitted`] fits them.
+/// Less `below` at its foot for what's drawn under them at its own size, such as a video's bar.
 pub(crate) fn fitted_over(
     covers: (u32, u32),
     below: Pixels,

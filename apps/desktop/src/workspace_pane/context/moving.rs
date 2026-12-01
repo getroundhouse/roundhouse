@@ -1,6 +1,5 @@
-//! Moving the chat showing to another account the hub holds a login for, from a menu beside whose account it is, on
-//! whichever card says that. The hub decides whether moving needs the person's say, since only it knows whether the
-//! chat's agent is at work, so this asks them only once it's refused.
+//! The hub decides whether moving needs the person's say, since only it knows whether the chat's agent is at work, so
+//! this asks them only once it's refused.
 
 use client_core::records::Snapshot;
 use gpui_kit::{Anchor, AnyElement, Context, IntoElement, SharedString, WeakEntity, Window};
@@ -12,38 +11,30 @@ use super::super::composer::Hub;
 use super::super::{PaneEvent, WorkspacePane};
 use crate::asking::{self, Question};
 
-/// How wide the menu is, so what's left of each account's week fits beside its name.
+/// So what's left of each account's week fits beside its name.
 const MENU_WIDTH: gpui_kit::Pixels = gpui_kit::px(240.);
 
-/// What the menu offers for the chat showing, worked out each time the pane is drawn.
 #[derive(Clone)]
 pub(in super::super) struct Moves {
     session: SessionId,
-    /// Each account the chat can be moved to, by what it's called: those added for its kind whose login works, and the
-    /// one it's on, whatever its login, so the menu says which it's on.
+    /// The one it's on is listed whatever its login, so the menu says which it's on.
     accounts: Vec<Choice>,
-    /// The account the chat is on, as [`Session::hub_account`] says. `None` for a chat on the ambient login, which
-    /// nothing moves a chat to, or on none yet.
+    /// `None` for a chat on the ambient login, which nothing moves a chat to, or on none yet.
     on: Option<AccountId>,
-    /// Whether there's no hub to ask.
     off: bool,
     pane: WeakEntity<WorkspacePane>,
 }
 
-/// An account the menu offers, by what it's called.
 #[derive(Clone, Debug, PartialEq)]
 struct Choice {
     id: AccountId,
     called: SharedString,
-    /// Whether its login works, so the chat could run under it. One that doesn't is offered off.
+    /// One that doesn't work is offered off.
     works: bool,
-    /// How much of its week is left, as the menu says beside it, so moving can go by it.
     week: Option<SharedString>,
 }
 
-/// What the menu offers a chat of `agent`'s kind that's `on` an account, of `accounts` at `now_ms`, in order of what
-/// they're called: each login added for its kind that works, and the one it's on, whatever its login, so the menu says
-/// which it's on. `None` when there's nowhere else to move it: no login that works but the one it's on.
+/// `None` when there's nowhere else to move it: no login that works but the one it's on.
 fn offered(agent: AgentKind, on: Option<&AccountId>, records: &Snapshot, now_ms: i64) -> Option<Vec<Choice>> {
     let mut choices: Vec<Choice> = (records.accounts())
         .filter(|account| account.login_agent == Some(agent))
@@ -63,7 +54,6 @@ fn offered(agent: AgentKind, on: Option<&AccountId>, records: &Snapshot, now_ms:
 }
 
 impl WorkspacePane {
-    /// What the menu offers for `session`, as [`offered`] says. `None` when there's nowhere else to move it.
     pub(super) fn moves(&self, session: &Session, cx: &Context<Self>) -> Option<Moves> {
         let all = self.shown.all();
         let on = session.hub_account().cloned();
@@ -72,8 +62,7 @@ impl WorkspacePane {
         Some(Moves { session: session.id.clone(), accounts, on, off, pane: cx.weak_entity() })
     }
 
-    /// Moves `session` to the account `to`. Refused while its agent is at work under another account, since moving
-    /// stops it, so the person is asked, and it's moved anyway if they say to.
+    /// Refused while its agent is at work under another account, since moving stops it, so the person is asked.
     fn move_chat(&mut self, session: SessionId, to: Choice, force: bool, window: &mut Window, cx: &mut Context<Self>) {
         let (id, account) = (session.clone(), to.id.clone());
         let moving = self.linked.ask(SessionAssignAccount { id, account, force });
@@ -94,7 +83,6 @@ impl WorkspacePane {
         .detach();
     }
 
-    /// Puts `session`, a chat on none, on `account`, as moving it does.
     pub(in super::super) fn put_on(
         &mut self,
         session: SessionId,
@@ -107,7 +95,6 @@ impl WorkspacePane {
         self.move_chat(session, to, false, window, cx);
     }
 
-    /// Asks the person whether to stop the agent of `session`, which is working, to move the chat to the account `to`.
     fn confirm_forced_move(session: SessionId, to: Choice, window: &mut Window, cx: &mut Context<Self>) {
         let called = &to.called;
         let said = format!(
@@ -128,8 +115,7 @@ impl WorkspacePane {
     }
 }
 
-/// The button that opens the menu, above it, which holds the card it's on open while the menu is, since the menu is
-/// drawn outside the card.
+/// Holds the card it's on open while the menu is, since the menu is drawn outside the card.
 pub(super) fn button(moves: &Moves, hold: &HoldOpen) -> AnyElement {
     let (moves, hold) = (moves.clone(), hold.clone());
     look::button("account-move", look::ButtonKind::Borderless, look::ControlSize::Small, "Move")
@@ -142,7 +128,6 @@ pub(super) fn button(moves: &Moves, hold: &HoldOpen) -> AnyElement {
         .into_any_element()
 }
 
-/// `Move`, for the banner above the composer, which opens the same menu above it.
 pub(in super::super) fn line_button(moves: &Moves) -> look::MenuButton {
     let moves = moves.clone();
     look::button("reserve-move", look::ButtonKind::Borderless, look::ControlSize::Small, "Move")
@@ -150,8 +135,7 @@ pub(in super::super) fn line_button(moves: &Moves) -> look::MenuButton {
         .menu(Anchor::BottomRight, move |menu, _, _| menu_of(&moves, menu))
 }
 
-/// The accounts, each with how much of its week is left, and a check on the one the chat is on. One whose login
-/// doesn't work is off, since the hub would refuse it.
+/// One whose login doesn't work is off, since the hub would refuse it.
 fn menu_of(moves: &Moves, menu: look::Menu) -> look::Menu {
     moves.accounts.iter().fold(menu.width(MENU_WIDTH), |menu, choice| {
         let (pane, session, to) = (moves.pane.clone(), moves.session.clone(), choice.clone());
@@ -179,7 +163,6 @@ mod tests {
 
     const NOW: i64 = 1_000;
 
-    /// A login added for `agent`, called `name`, which the hub holds as `held_login`, or doesn't, once disconnected.
     fn added(id: &str, name: &str, agent: AgentKind, held_login: Option<HeldLogin>) -> Account {
         Account {
             name: Some(name.to_string()),
@@ -189,12 +172,10 @@ mod tests {
         }
     }
 
-    /// A login the hub holds that ends at `ends_at_ms`, or never.
     fn ending(ends_at_ms: Option<i64>) -> HeldLogin {
         HeldLogin { connected_at_ms: 0, ends_at_ms }
     }
 
-    /// What's offered, as (what it's called, whether it works), of `accounts` for a Claude chat on `on`.
     fn offered_to(on: Option<&str>, accounts: &[Account]) -> Option<Vec<(String, bool)>> {
         let on = on.map(AccountId::from);
         let mut held = HubRecords::default();

@@ -19,37 +19,30 @@ use gpui_kit::{
 use look::Typeset as _;
 use std::rc::Rc;
 
-/// The key context Settings' own keys are bound in.
 pub(crate) const KEY_CONTEXT: &str = "Settings";
 
-/// The key that puts the cursor in the search, which the search shows at its right end.
 pub(crate) const FIND_KEY: &str = "secondary-f";
 
-/// What Settings shows of the hub, and the hub to ask for a change.
 pub(crate) struct OfHub {
-    /// What's shown of the hub's records, as of the last change to them: its own settings, its accounts, and what it
-    /// says of its agents. Kept while the hub is out of reach, and empty until they've arrived.
+    /// Kept while the hub is out of reach, and empty until they've arrived.
     pub(crate) records: Snapshot,
     /// `None` while there's no hub to ask.
     pub(crate) asking: Option<Asking>,
-    /// Signing in to one of its MCP servers.
     pub(crate) tool_sign_in: Entity<ToolSigningIn>,
 }
 
-/// The hub to ask, and client-core's copy of its records, which has taken in the record an answer carries by the time
-/// the answer comes, so what's read of it then needn't wait for the hub to say the same.
+/// Client-core's copy of the hub's records has taken in the record an answer carries by the time the answer comes, so
+/// what's read of it then needn't wait.
 #[derive(Clone)]
 pub(crate) struct Asking {
     pub(crate) hub: Hub,
     pub(crate) feed: RecordsFeed,
 }
 
-/// What goes back from Settings to where the person was.
 type Back = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-/// Settings, with `back` going back to where the person was. Keys reach it through `focus`. `width` is how wide the
-/// sidebar it stands in for is, whether or not that's showing. `hub` is what it shows of the hub. `chosen` is the page
-/// chosen, which the app keeps while Settings shows, so it can open Settings at a page, and `None` is the first.
+/// `width` is how wide the sidebar it stands in for is, whether or not that's showing. `chosen` is kept by the app
+/// while Settings shows, and `None` is the first page.
 pub(crate) fn page(
     focus: &FocusHandle,
     width: Pixels,
@@ -114,27 +107,19 @@ impl RenderOnce for SettingsView {
     }
 }
 
-/// Where keys reach Settings through `focus`, which a press on the page that nothing in it takes puts there, as it
-/// takes the cursor out of the search. Under all of the page, and only below the strip along the top, since taking
-/// focus marks a press as taken, and a press on the strip has to reach the window to move it, leaving focus where it
-/// was.
+/// Only below the strip along the top, since taking focus marks a press as taken, and a press on the strip has to reach
+/// the window to move it.
 fn takes_focus(focus: &FocusHandle) -> impl IntoElement {
     div().absolute().top(TOP_STRIP.height()).left_0().right_0().bottom_0().track_focus(focus)
 }
 
-/// Whether a setting is on, or `None` for one that can't be read or changed just now, such as a hub's while the hub
-/// is out of reach.
+/// `None` for a setting that can't be read or changed just now, such as a hub's while it's out of reach.
 type IsOn = Box<dyn Fn(&App) -> Option<bool>>;
-/// Turns a setting on or off.
 type Set = Rc<dyn Fn(bool, &mut App)>;
-/// What's chosen now, as its button says it.
 type Chosen = Box<dyn Fn(&App) -> SharedString>;
-/// How things stand with a setting, as a box under its row, when there's something to say.
 type StatusBoxOf = Box<dyn Fn(&App) -> Option<StatusBox>>;
-/// Fills the menu a setting chooses from, as it opens.
 type Menu = Rc<dyn Fn(look::Menu, &mut Window, &mut App) -> look::Menu>;
 
-/// A setting, as a row on its page.
 pub(super) struct Setting {
     pub(super) name: &'static str,
     pub(super) does: &'static str,
@@ -142,19 +127,13 @@ pub(super) struct Setting {
     pub(super) status_box: Option<StatusBoxOf>,
 }
 
-/// How a setting is changed.
 pub(super) enum Control {
-    /// It's on or off.
     Switch { is_on: IsOn, set: Set },
-    /// It's one of a list, from a button that says which and opens a menu of them. `id` is the button's.
     Choice { id: &'static str, chosen: Chosen, menu: Menu },
-    /// It's a system permission, which says how it stands and has the button that fixes it, as the system has it.
     Permission(crate::permissions::Permission),
 }
 
 impl Control {
-    /// Ask first, On or Off, from the button `id`, as `of` reads the choice from the app's settings and `set` changes
-    /// it, with the one chosen ticked.
     pub(super) fn ask_first(
         id: &'static str,
         of: fn(&crate::settings::Settings) -> client_core::this_device::Choice,
@@ -178,13 +157,12 @@ impl Control {
 }
 
 impl Setting {
-    /// Whether the search is in what it's called or what it does.
     pub(super) fn matches(&self, search: &str) -> bool {
         matches(search, &[self.name, self.does])
     }
 }
 
-/// Whether `search` is in any of what's `said`, in any case. A search of nothing is in everything.
+/// In any case. A search of nothing is in everything.
 fn matches(search: &str, said: &[&str]) -> bool {
     let search = search.trim().to_lowercase();
     said.iter().any(|said| said.to_lowercase().contains(&search))
@@ -204,7 +182,6 @@ pub(crate) enum PageId {
 }
 
 impl PageId {
-    /// What its row in the sidebar is known by.
     pub(super) fn row_id(self) -> &'static str {
         match self {
             PageId::General => "settings-page-general",
@@ -226,21 +203,15 @@ pub(super) struct Page {
     pub(super) body: Body,
 }
 
-/// What a page shows under its name.
 pub(super) enum Body {
-    /// Settings, a row each, which a search narrows to those that match it.
+    /// A search narrows them to those that match it.
     Settings(Vec<Setting>),
-    /// What the page draws itself, which a search finds whole, by the page's name or by what it's `about`, since a
-    /// setting's row can't show it.
+    /// A search finds it whole, by the page's name or by what it's `about`, since a setting's row can't show it.
     Own { about: &'static str, draw: Draw },
 }
 
-/// Draws what's on a page of its own, each time it's the page showing.
 type Draw = Box<dyn Fn(&Within) -> AnyElement>;
 
-/// What a page is drawn within: Settings' focus, where keys reach it, for something on the page that goes while it
-/// has the focus to give it back to, the scroll of the page under its name, to bring something on it into sight, and
-/// the panel open on it, which Escape closes.
 #[derive(Clone)]
 pub(super) struct Within {
     pub(super) focus: FocusHandle,
@@ -249,7 +220,7 @@ pub(super) struct Within {
 }
 
 impl Page {
-    /// Leaves on the page what `search` finds there, and says whether that's anything.
+    /// Whether `search` left anything on the page.
     pub(super) fn narrow(&mut self, search: &str) -> bool {
         match &mut self.body {
             Body::Settings(settings) => {
@@ -261,13 +232,11 @@ impl Page {
     }
 }
 
-/// Pages under a heading.
 pub(super) struct Section {
     pub(super) heading: &'static str,
     pub(super) pages: Vec<Page>,
 }
 
-/// Every page, under its heading.
 pub(super) fn sections(hub: &OfHub) -> Vec<Section> {
     let mut pages = vec![general::page(hub)];
     pages.extend(voice::page());
@@ -277,8 +246,7 @@ pub(super) fn sections(hub: &OfHub) -> Vec<Section> {
     vec![Section { heading: "Personal", pages }]
 }
 
-/// What a search leaves: the settings that match it, on their pages, and the pages of their own it finds, under their
-/// headings. A page with nothing left on it goes, and so does a heading with no page left under it.
+/// A page with nothing left on it goes, and so does a heading with no page left under it.
 pub(super) fn found(mut sections: Vec<Section>, search: &str) -> Vec<Section> {
     for section in &mut sections {
         section.pages.retain_mut(|page| page.narrow(search));
@@ -287,15 +255,13 @@ pub(super) fn found(mut sections: Vec<Section>, search: &str) -> Vec<Section> {
     sections
 }
 
-/// The page to show: the one chosen, unless the search has left nothing on it, and then the first the search has
-/// left. What was chosen stays chosen, so it shows again once the search no longer hides it.
+/// The first page the search leaves, if it has left nothing on the chosen one, which stays chosen.
 pub(super) fn shown(sections: &[Section], chosen: Option<PageId>) -> Option<&Page> {
     let pages = || sections.iter().flat_map(|section| &section.pages);
     chosen.and_then(|id| pages().find(|page| page.id == id)).or_else(|| pages().next())
 }
 
-/// In the strip along the top, level with the window's buttons at the other end, and muted, since it's not what
-/// Settings is for. A press on it is the button's, so it doesn't move the window.
+/// Muted, since it's not what Settings is for. A press on it is the button's, so it doesn't move the window.
 fn way_back(width: Pixels, back: Back) -> impl IntoElement {
     div()
         .absolute()
@@ -314,10 +280,8 @@ fn way_back(width: Pixels, back: Back) -> impl IntoElement {
         )
 }
 
-/// The page's name, large, below the strip along the top, which stays clear for moving the window, and what's on it
-/// under that, which scrolls once there's more than fits. It scrolls by `within`'s handle, which a page of its own can
-/// bring something into sight by, so it's made of the parts of the kit's own way, which keeps its handle to itself:
-/// the kit's scrollbar over it, and its bounce at the ends, on a Mac.
+/// Made of the kit's parts rather than its scrolling element, which keeps its handle to itself, since a page of its own
+/// brings something into sight by `within`'s handle.
 fn settings_page(page: &Page, within: &Within, cx: &App) -> impl IntoElement {
     let title = div()
         .flex_none()
@@ -346,7 +310,6 @@ fn settings_page(page: &Page, within: &Within, cx: &App) -> impl IntoElement {
     v_flex().size_full().child(title).child(body)
 }
 
-/// What shows in place of a page when the search matches no setting.
 fn nothing_found() -> impl IntoElement {
     look::nothing_to_show("No settings match").id("settings-nothing-found")
 }

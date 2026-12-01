@@ -1,11 +1,5 @@
-//! Tells macOS accessibility which element has keyboard focus, which GPUI leaves out. Dictation apps such as Spokenly
-//! ask it before they paste, and won't paste unless a text box has focus, and a screen reader asks it to follow focus.
-//!
-//! GPUI builds an accessibility tree with AccessKit, and hangs it on the window's content view. GPUI's own view, which
-//! has keyboard focus, sits inside the content view, and macOS asks the view with keyboard focus what has focus. With no
-//! answer of its own, that view names the whole window, so the composer never looks focused, even though AccessKit
-//! knows it is. Zed's GPUI does the same, so upgrading won't fix it. This gives GPUI's view the answer AccessKit gives on
-//! its parent, until GPUI hangs AccessKit on its own view.
+//! Dictation apps paste only into a focused text box, and GPUI leaves out which element has focus. macOS asks GPUI's
+//! own view, which names the whole window, so this gives that view the answer AccessKit gives on its parent.
 
 use std::ptr::null_mut;
 use std::sync::OnceLock;
@@ -14,22 +8,18 @@ use objc2::ffi::class_addMethod;
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{class, msg_send, sel};
 
-/// GPUI's view, which `gpui_macos` registers as it loads.
+/// `gpui_macos` registers it as it loads.
 const GPUI_VIEW: &std::ffi::CStr = c"GPUIView";
 
-/// What installing found in GPUI.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Installed {
-    /// GPUI's view now says what AccessKit says has focus.
     Added,
-    /// GPUI's view has an answer of its own, so GPUI may have fixed this, and `accessibility_focus` can go.
+    /// GPUI may have fixed this, and `accessibility_focus` can go.
     GpuiAnswers,
-    /// GPUI has no view by that name any more, so this does nothing.
     NoGpuiView,
 }
 
-/// Has GPUI's view answer what has focus with what AccessKit says. It changes the class rather than a window, so it
-/// holds for every window, and only the first call does anything. Later calls return what that one found.
+/// It changes the class rather than a window, so it holds for every window, and only the first call does anything.
 pub(super) fn install() -> Installed {
     static INSTALLED: OnceLock<Installed> = OnceLock::new();
     *INSTALLED.get_or_init(|| match AnyClass::get(GPUI_VIEW) {
@@ -39,8 +29,7 @@ pub(super) fn install() -> Installed {
     })
 }
 
-/// Gives `view`, a class of `NSView`, an `accessibilityFocusedUIElement` that answers with its parent's. Returns false,
-/// and changes nothing, if the class already has one of its own.
+/// Returns false, and changes nothing, if the class already has one of its own.
 fn answer_from_parent(view: &AnyClass) -> bool {
     let method: extern "C-unwind" fn(&AnyObject, Sel) -> *mut AnyObject = focused_element;
     // SAFETY: `Imp` is the type-erased form the runtime keeps every method in, and it calls this one as the encoding
@@ -52,8 +41,7 @@ fn answer_from_parent(view: &AnyClass) -> bool {
     unsafe { class_addMethod(class, sel!(accessibilityFocusedUIElement), method, c"@@:".as_ptr()) }.as_bool()
 }
 
-/// What the view's parent, which carries AccessKit's tree, says has focus. AccessKit says nothing until its tree is
-/// built, and then the view answers as it did before, with the window.
+/// AccessKit says nothing until its tree is built, and then the view answers as it did before, with the window.
 extern "C-unwind" fn focused_element(this: &AnyObject, _: Sel) -> *mut AnyObject {
     // SAFETY: `this` is an `NSView`, and `superview` takes nothing and returns a view, or nil.
     let parent: *mut AnyObject = unsafe { msg_send![this, superview] };
@@ -109,14 +97,13 @@ mod tests {
         assert!(!answer_from_parent(class));
     }
 
-    /// A view class with the answer added, as GPUI's view has.
     fn child_class(name: &str) -> &'static AnyClass {
         let class = ClassBuilder::new(&std::ffi::CString::new(name).unwrap(), class!(NSView)).unwrap().register();
         assert!(answer_from_parent(class));
         class
     }
 
-    /// A view class that says it has focus itself, as AccessKit's content view says what in its tree does.
+    /// As AccessKit's content view says what in its tree does.
     fn parent_naming_itself() -> &'static AnyClass {
         static CLASS: std::sync::OnceLock<&'static AnyClass> = std::sync::OnceLock::new();
         CLASS.get_or_init(|| {

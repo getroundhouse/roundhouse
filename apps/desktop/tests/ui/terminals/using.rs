@@ -1,6 +1,3 @@
-//! Opening a terminal, and its ending, as it's closed, as its shell ends, and as the hub restarts under it, with a real
-//! shell, and what the terminal tests share.
-
 use desktop::app::Linking;
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext, WeakEntity};
@@ -9,10 +6,8 @@ use terminal_view::TerminalView;
 
 use crate::support::{Stack, Ui, hub_environment};
 
-/// A stack whose hubs start each terminal's shell as `/bin/sh`, so it's the same shell for everyone, with the prompt
-/// these tests wait for, rather than whichever one whoever runs the tests uses, or the login shell that says nothing,
-/// which [`hub_environment`] gives every other test. It's through a stand-in for a login shell that reads none of the
-/// machine's setup, so what the hub reads of it doesn't turn on that either.
+/// `/bin/sh`, so it's the same shell for everyone, with the prompt these tests wait for. It's through a stand-in for a
+/// login shell that reads none of the machine's setup.
 pub(super) fn stack() -> Stack {
     let mut environment = hub_environment();
     #[cfg(unix)]
@@ -20,7 +15,6 @@ pub(super) fn stack() -> Stack {
     Stack::in_environment(&environment)
 }
 
-/// The app on a new workspace, with a terminal opened in it from the `+`, once its shell is ready.
 pub(super) fn with_a_terminal<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     let mut ui = Ui::open_with_a_repository(cx, stack);
     ui.new_workspace();
@@ -29,39 +23,34 @@ pub(super) fn with_a_terminal<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> 
     ui
 }
 
-/// Waits for the shell's prompt, which `/bin/sh` ends with `$`, or `#` as root. What's typed before it is echoed as it
-/// arrives, so what it prints would follow the prompt on the same row, rather than have a row of its own, where a
-/// shell such as dash, which shows nothing typed again, starts slowly, as its login does on Ubuntu.
+/// What's typed before it is echoed as it arrives, so what it prints would follow the prompt on the same row, where a
+/// shell such as dash starts slowly.
 fn wait_for_the_prompt(ui: &mut Ui<'_>) {
     ui.wait("the shell's prompt", |ui| {
         ui.has(terminal_view::SHOWN_ID) && rows(ui).iter().any(|row| row.trim_end().ends_with(['$', '#']))
     });
 }
 
-/// What closes the terminal in front: Cmd-W on a Mac, and elsewhere Ctrl-Shift-W, since Ctrl-W is its program's there.
+/// Elsewhere Ctrl-W is its program's.
 const CLOSE: &str = if cfg!(target_os = "macos") { "cmd-w" } else { "ctrl-shift-w" };
 
-/// Each key, pressed as a hand presses it, into what has focus.
 pub(super) fn type_keys(ui: &mut Ui<'_>, keys: &[&str]) {
     for key in keys {
         ui.press(key);
     }
 }
 
-/// Types `text`, a key for each character.
 pub(super) fn type_text(ui: &mut Ui<'_>, text: &str) {
     let typed = Vec::from_iter(text.chars().map(|key| if key == ' ' { "space".to_owned() } else { key.to_string() }));
     type_keys(ui, &Vec::from_iter(typed.iter().map(String::as_str)));
 }
 
-/// Types `line`, and Return.
 pub(super) fn type_line(ui: &mut Ui<'_>, line: &str) {
     type_text(ui, line);
     ui.press("enter");
 }
 
-/// Waits for the terminal in front to show a row that says `text` and nothing else, as the shell prints it, which the
-/// row with the command typed for it never is.
+/// As the shell prints it, which the row with the command typed for it never is.
 pub(super) fn wait_for_a_row(ui: &mut Ui<'_>, what: &str, text: &str) {
     ui.wait(what, |ui| rows(ui).iter().any(|row| row.trim_end() == text));
 }
@@ -75,8 +64,7 @@ pub(super) fn showing(ui: &Ui<'_>) -> Showing {
     ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.showing())
 }
 
-/// The view of the terminal in front, which shouldn't outlive the terminal, since the terminal it holds keeps
-/// client-core's copy of all it shows.
+/// It shouldn't outlive the terminal, since the terminal it holds keeps client-core's copy of all it shows.
 fn view(ui: &Ui<'_>) -> WeakEntity<TerminalView> {
     ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.terminal()).unwrap().downgrade()
 }
@@ -86,17 +74,14 @@ fn type_echo_hi(ui: &mut Ui<'_>) {
     wait_for_a_row(ui, "what the shell printed", "hi");
 }
 
-/// Checks that the composer showing has the keys, by typing into it, whatever it held before.
 fn the_composer_has_the_keys(ui: &mut Ui<'_>, case: &str) {
     let before = ui.composer_text();
     ui.input("next");
     assert_eq!(ui.composer_text(), format!("{before}next"), "{case}: the chat's composer has the keys");
 }
 
-/// However a terminal ends, its tab goes with it, and the chat comes back with the keys. Each way is taken in turn,
-/// in one window, each with a terminal of its own: its shell ending, as `exit` ends it, so the tab doesn't stay for a
-/// terminal that's gone, then closing one opened with ⇧⌘T, as ⌘T opens a chat, which ends its shell, then one that
-/// ends in a workspace behind, whose pane isn't drawn, so the keys stay with the workspace that is.
+/// Each way is taken in turn, in one window: its shell ending, closing it, and one ending in a workspace behind, whose
+/// pane isn't drawn, so the keys stay with the workspace that is.
 #[gpui_kit::test]
 fn a_terminal_that_ends_takes_its_tab_with_it_and_leaves_the_keys_to_the_chat(cx: &mut TestAppContext) {
     let stack = stack();
@@ -107,9 +92,7 @@ fn a_terminal_that_ends_takes_its_tab_with_it_and_leaves_the_keys_to_the_chat(cx
     ending_in_a_workspace_behind(&mut ui, &stack);
 }
 
-/// A reply that came while the terminal covered its chat is read once the chat shows in the terminal's place, though
-/// nothing on the chat's record changes then. Only a chat in the window in front is read, so the window is brought
-/// there first.
+/// Only a chat in the window in front is read, so the window is brought there first.
 fn its_shell_ending(ui: &mut Ui<'_>, stack: &Stack) {
     let view = view(ui);
     ui.bring_to_front();
@@ -166,10 +149,8 @@ fn ending_in_a_workspace_behind(ui: &mut Ui<'_>, stack: &Stack) {
     the_composer_has_the_keys(ui, "behind: the composer on screen");
 }
 
-/// The worker carries on with its shell through the hub's crash, so the terminal is still there, and the view takes it
-/// up on the new hub. Then, as the hub restarts for an update, the workspace stays on screen while the app reconnects,
-/// so the chat's tab brought to the front then gives its composer the keys, rather than leave them with the terminal it
-/// covers.
+/// The worker carries on with its shell through the hub's crash. Then, as the hub restarts for an update, the workspace
+/// stays on screen while the app reconnects.
 #[gpui_kit::test]
 fn a_terminal_carries_on_as_the_hub_restarts_and_a_tab_brought_in_front_of_it_takes_the_keys(cx: &mut TestAppContext) {
     let stack = stack();

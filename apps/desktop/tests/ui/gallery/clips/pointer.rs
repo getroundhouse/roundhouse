@@ -1,6 +1,5 @@
-//! The pointer, drawn over a clip's video, since the system draws it rather than the window, so a window's picture
-//! doesn't have it: a white ring, edged dark to show on light and dark alike, where it is, filled for a moment after
-//! it clicks. The clip's frames are kept without it, as the app drew them.
+//! The system draws the pointer rather than the window, so a window's picture doesn't have it. The clip's frames are
+//! kept without it.
 
 #![cfg(test)]
 
@@ -10,20 +9,18 @@ use crate::gallery::capture::Pointer;
 use crate::gallery::frame::to_pixels;
 use crate::gallery::steps::Frames;
 
-/// The ring's radius, to its outside, in points.
+/// To its outside, in points.
 const RADIUS: f32 = 9.;
-/// How wide the ring is, in points.
+/// In points.
 const RING: f32 = 2.;
-/// How wide the dark edge on each side of it is, in points.
+/// On each side of it, in points.
 const EDGE: f32 = 0.75;
-/// How long a click fills the ring for, fading as it goes.
+/// Fading as it goes.
 const CLICK_SHOWS: Frames = Frames(15);
-/// How much the fill covers what's under it, as a click starts.
+/// As a click starts.
 const FILL: f32 = 0.6;
-/// How much the dark edge covers what's under it.
 const DARK: f32 = 0.5;
 
-/// Draws `pointer` over `frame`.
 pub(crate) fn draw(frame: &mut RgbaImage, pointer: Pointer) {
     let scale = pointer.scale;
     let (centre_x, centre_y) = (pointer.x * scale, pointer.y * scale);
@@ -45,19 +42,16 @@ pub(crate) fn draw(frame: &mut RgbaImage, pointer: Pointer) {
     }
 }
 
-/// How much of a pixel whose centre is `distance` from the pointer's lies between `from` and `to`, softened over a
-/// pixel so the ring's edges aren't jagged.
+/// Softened over a pixel so the ring's edges aren't jagged.
 fn cover(distance: f32, from: f32, to: f32) -> f32 {
     (distance - from + 0.5).clamp(0., 1.) * (to - distance + 0.5).clamp(0., 1.)
 }
 
-/// How far `part` is through `whole`.
 fn through(Frames(part): Frames, Frames(whole): Frames) -> f32 {
     let float = |frames: u32| f32::from(u16::try_from(frames).unwrap());
     float(part) / float(whole)
 }
 
-/// `colour` laid over `pixel`, covering `amount` of it.
 fn over(pixel: Rgba<u8>, colour: [f32; 3], amount: f32) -> Rgba<u8> {
     let [r, g, b, a] = pixel.0;
     let mix = |under: u8, over: f32| byte(f32::from(under) * (1. - amount) + over * amount);

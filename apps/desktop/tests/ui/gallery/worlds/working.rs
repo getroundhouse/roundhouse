@@ -1,5 +1,3 @@
-//! The screen's chat at work: writing a reply, thinking, working in the background, steered, and with prompts queued.
-
 use protocol::attachment::{Attachment, MediaType};
 use protocol::fixtures::observed;
 use protocol::model::{
@@ -23,7 +21,6 @@ pub(in crate::gallery) fn streaming() -> World {
     world
 }
 
-/// Still working, with a prompt sent meanwhile that it hasn't taken yet.
 pub(in crate::gallery) fn steered() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);
@@ -32,7 +29,6 @@ pub(in crate::gallery) fn steered() -> World {
     world
 }
 
-/// Still working on a turn, with what it started going in the background, and writing its next call.
 pub(in crate::gallery) fn working_background() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);
@@ -42,8 +38,6 @@ pub(in crate::gallery) fn working_background() -> World {
     world
 }
 
-/// A turn that's over, with the agent waiting on its pull request's required checks in the background, two of them
-/// still running, as the hub last read them.
 pub(in crate::gallery) fn waiting_on_checks() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);
@@ -67,8 +61,6 @@ pub(in crate::gallery) fn waiting_on_checks() -> World {
     world
 }
 
-/// Two independent remote waits: one on a stack's required checks, and one until a merge, on a pull request whose
-/// checks are running in the merge queue.
 pub(in crate::gallery) fn waiting_on_stacks() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);
@@ -104,12 +96,10 @@ pub(in crate::gallery) fn waiting_on_stacks() -> World {
     world
 }
 
-/// What a wait last read: `pull_requests`, as it read them when it started.
 fn read(pull_requests: Vec<PullRequest>) -> WaitRead {
     WaitRead { pull_requests, observed_at_ms: 1, read_error: None, last_attempt_at_ms: 1, affected: Vec::new() }
 }
 
-/// Partway through a thought.
 pub(in crate::gallery) fn thinking_streaming() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);
@@ -119,7 +109,6 @@ pub(in crate::gallery) fn thinking_streaming() -> World {
     world
 }
 
-/// Partway through a thought, with a prompt sent meanwhile that it hasn't taken yet, under the thought.
 pub(in crate::gallery) fn steered_thinking() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);
@@ -161,14 +150,12 @@ fn three_queued() -> Vec<QueuedPrompt> {
     ]
 }
 
-/// Writing a reply, with three prompts queued for after it.
 pub(in crate::gallery) fn queued() -> World {
     let mut world = streaming();
     world.sessions.last_mut().unwrap().queued = three_queued();
     world
 }
 
-/// Stopped, with three prompts the queue holds since, the last of them carrying two files.
 pub(in crate::gallery) fn queue_held() -> World {
     let mut world = chat_world(SessionStatus::Idle, chats::stopped());
     let chat = world.sessions.last_mut().unwrap();

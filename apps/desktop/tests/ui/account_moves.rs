@@ -1,5 +1,4 @@
-//! Moving a chat to another account the hub holds a login for, from the menu beside whose account it is, against a real
-//! hub with two added accounts. Every token is plainly made up.
+//! Every token is plainly made up.
 
 #![cfg(test)]
 
@@ -9,13 +8,11 @@ use protocol::model::{AccountId, AgentKind, LoginToken, SessionStatus};
 
 use crate::support::{Gate, MENU, Stack, Ui};
 
-/// A login the hub was given from elsewhere, called `name`.
 fn connected(stack: &Stack, name: &str, token: &str) -> AccountId {
     stack.client().account_connect(AgentKind::Claude, name, LoginToken::new(token), None).unwrap().id
 }
 
-/// A new workspace whose chat has had a turn under Work, which is the default, being added first, so the chat is on it,
-/// with Personal added too, so there's somewhere to move it. Its agent heard of Work's limits, so they have bars.
+/// Work is the default, being added first, so the chat is on it. Its agent heard of Work's limits, so they have bars.
 fn under_work<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, AccountId, AccountId) {
     let work = connected(stack, "Work", "work-token");
     let personal = connected(stack, "Personal", "personal-token");
@@ -24,24 +21,22 @@ fn under_work<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, Account
     ui.input("say:hello");
     ui.press("enter");
     ui.wait_idle_with("the turn to finish", |text| text.contains("hello"));
-    // The context observation can arrive after the bars. Its ring takes their old place beside Send.
+    // The context observation can arrive after the bars.
     ui.wait("the limits' bars and the context ring", |ui| ui.has("usage") && ui.has("context"));
     (ui, work, personal)
 }
 
-/// The account the chat showing is on, as the app shows it.
 fn on(ui: &Ui<'_>) -> Option<AccountId> {
     let pane = ui.pane()?;
     ui.cx.read_entity(&pane, |pane, _| pane.session().and_then(|session| session.hub_account().cloned()))
 }
 
-/// The account the chat showing names, as the app shows it.
 fn named(ui: &Ui<'_>) -> Option<AccountId> {
     let pane = ui.pane()?;
     ui.cx.read_entity(&pane, |pane, _| pane.session().and_then(|session| session.account.clone()))
 }
 
-/// Rests on `slot`, the bars or the ring, whose card says whose account it is, and opens the menu beside that.
+/// The card of `slot`, the bars or the ring, says whose account it is.
 fn open_the_menu(ui: &mut Ui<'_>, slot: &str) {
     ui.hover(slot.to_string());
     ui.wait_out_a_tooltip();
@@ -75,9 +70,7 @@ fn moving_a_chat_whose_agent_is_working_asks_first_and_moves_it_only_if_told_to(
     assert_eq!(kept, (Some(work), Some(SessionStatus::Running)), "kept working, and not moved");
 }
 
-/// The chat moves to Personal from the menu beside the bars, and back from the one beside the ring. Personal is
-/// disconnected meanwhile, which the chat says until it's moved back, and once it's back on Work, there's no other
-/// login that works, so nowhere to move it.
+/// Personal is disconnected meanwhile, which the chat says until it's moved back.
 #[gpui_kit::test]
 fn the_menu_beside_whose_account_it_is_moves_the_chat_and_back_and_a_lost_login_says_so_until_then(
     cx: &mut TestAppContext,
@@ -86,8 +79,7 @@ fn the_menu_beside_whose_account_it_is_moves_the_chat_and_back_and_a_lost_login_
     let (mut ui, work, personal) = under_work(cx, &stack);
     let before = on(&ui);
     open_the_menu(&mut ui, "usage");
-    // The menu is drawn outside the card, so with the pointer on it, only the menu keeps the card open, and with it
-    // the menu.
+    // The menu is drawn outside the card, so with the pointer on it, only the menu keeps the card open.
     ui.hover(MENU);
     ui.wait_out_a_tooltip();
     let held = ui.visible("usage-card") && ui.visible(MENU);
@@ -133,8 +125,7 @@ fn failed_to_start(body: &EventBody) -> bool {
     matches!(body, EventBody::AgentExited { reason: ExitReason::StartFailed, .. })
 }
 
-/// A new chat that Automatic finds no account to spare for says so in a card, without starting, and `Start on` puts it
-/// on the account, where what's sent again goes.
+/// Automatic finds no account to spare for it.
 #[gpui_kit::test]
 fn a_chat_with_no_account_to_spare_says_so_until_its_started_on_one(cx: &mut TestAppContext) {
     let stack = Stack::new();

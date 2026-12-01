@@ -1,5 +1,5 @@
-//! Linux, whose system tray the app puts no item in yet, so Settings doesn't offer keeping it running there, and
-//! closing the window and quitting quit, as `docs/spec/settings.md` says.
+//! Linux's system tray gets no item yet, so Settings doesn't offer keeping the app running there, as
+//! `docs/spec/settings.md` says.
 
 use std::path::Path;
 
@@ -7,18 +7,15 @@ use gpui_kit::App;
 
 use super::super::entries::{Entry, Heard, Reading};
 
-/// Whether the app has an item in the system's menu bar here.
 pub(crate) const SHOWS: bool = false;
 
-/// The setting's name, and what it says it does, which Settings doesn't offer here.
+/// Settings doesn't offer it here.
 pub(crate) const SETTING: &str = "Keep running in the system tray";
 pub(crate) const SETTING_DOES: &str = "Closing the window or quitting leaves Roundhouse in the system tray, showing this computer's hub. Quit from there to quit.";
 
-/// No item can be made here.
 pub(in super::super) enum Item {}
 
 impl Item {
-    /// `None`, since there's no item here.
     pub(in super::super) fn add(_heard: flume::Sender<Heard>, _data_dir: &Path) -> Option<Self> {
         None
     }

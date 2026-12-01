@@ -1,6 +1,4 @@
-//! A file's lines in the file tab: the lines git left out, which fold and open, how they're shown, and selecting
-//! them to copy. The worker reads a diff and the file it was taken from, and how the window shows them is the app's,
-//! so these open on a fake hub holding a made-up diff and base, with no worker to wait for.
+//! How the window shows a diff is the app's, so these open on a fake hub holding a made-up diff and base.
 
 #![cfg(test)]
 
@@ -20,8 +18,8 @@ use crate::support::{Diff, FakeHub, Ui};
 
 const BASE: &str = "3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5";
 
-/// What git says of a change to line 30 of `long.txt`, 40 lines long, with three lines either side, and of one that
-/// adds `other.txt`, and one that adds a line to `a.txt`.
+/// A change to line 30 of `long.txt`, 40 lines long, with three lines either side, one that adds `other.txt`, and one
+/// that adds a line to `a.txt`.
 const PATCH: &str = "diff --git a/a.txt b/a.txt
 index 5626abf..814f4a4 100644
 --- a/a.txt
@@ -51,9 +49,7 @@ index 0000000..9d8c7b6
 +other
 ";
 
-/// The window on a fake hub holding two workspaces that each make the changes in `patch` to a base that holds each of
-/// `base`, by its path, with one showing, and its sidebar of changes open, and the other workspace. The hub goes with
-/// the test, so it's returned to be kept.
+/// With one of two workspaces showing.
 fn changed_on_a_fake_hub<'a>(
     cx: &'a mut TestAppContext,
     patch: &str,
@@ -80,7 +76,6 @@ fn changed_on_a_fake_hub<'a>(
     (fake, ui, diff, other)
 }
 
-/// [`changing_a_long_file`] on a fake hub, in the first of [`changed_on_a_fake_hub`]'s workspaces, with the other.
 fn a_long_file_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff, WorkspaceId) {
     let long = Vec::from_fn(40, |n| format!("line {}\n", n + 1)).concat();
     let (fake, mut ui, diff, other) =
@@ -89,12 +84,10 @@ fn a_long_file_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff,
     (fake, ui, diff, other)
 }
 
-/// The arrow on the fold of the lines above the first change, which opens the lines just above it.
 fn up_at_the_top() -> ElementId {
     ("fold-up", 1_usize).into()
 }
 
-/// The arrow on the fold of the lines below the change, which opens the lines just below it.
 fn down_at_the_end() -> ElementId {
     ("fold-down", 34_usize).into()
 }
@@ -118,7 +111,6 @@ fn the_lines_git_left_out_open_from_the_change_a_step_at_a_time(cx: &mut TestApp
     assert!(!ui.has(down_at_the_end()), "the seven below show at once, as there are fewer than twenty");
 }
 
-/// A summary observation listing `path` at `version` as modified.
 fn summary_of(workspace: &WorkspaceId, path: &str, version: &str, rev: u64) -> Observation {
     let file = ChangedFile {
         path: path.into(),
@@ -136,7 +128,6 @@ fn summary_of(workspace: &WorkspaceId, path: &str, version: &str, rev: u64) -> O
     }
 }
 
-/// A fake-hub workspace whose `path` starts with `base` and serves `diffs` across successive file-diff reads.
 fn reloading_file_on_a_fake_hub<'a>(
     cx: &'a mut TestAppContext,
     path: &str,
@@ -168,7 +159,7 @@ fn reloading_file_on_a_fake_hub<'a>(
     (fake, ui, diff, workspace)
 }
 
-/// Over the 4 MB of text the hub sends at once, so its lines are read as they open, rather than with the file.
+/// Over the 4 MB of text the hub sends at once.
 #[gpui_kit::test]
 fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut TestAppContext) {
     let lines = (1..=200_000).fold(String::new(), |mut text, n| {
@@ -274,7 +265,7 @@ fn the_view_chosen_shows_in_every_workspace(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn lines_dragged_across_are_copied_as_the_file_has_them(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, _) = a_long_file_on_a_fake_hub(cx);
-    // Just before the start of a line's code, in its numbers, since its button to add a comment is over the start.
+    // In its numbers, since its button to add a comment is over the start of its code.
     let start = |ui: &mut Ui<'_>, line: u32| {
         ui.frame();
         let id = ElementId::Name(format!("add-comment-new-{line}").into());
@@ -304,8 +295,7 @@ fn lines_dragged_across_are_copied_as_the_file_has_them(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn a_long_line_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
-    // Far wider than the diff, by much more than the most it's scrolled, which is all this needs: a longer line would
-    // only cost time to lay out.
+    // Far wider than the diff, by more than the most it's scrolled. A longer line would only cost time to lay out.
     let long = "long ".repeat(60);
     let added = |file: &str| {
         format!(
@@ -335,7 +325,6 @@ fn a_long_line_scrolls_sideways_under_its_numbers(cx: &mut TestAppContext) {
     assert_eq!(across(&ui), px(0.), "another file starts at the start of its lines");
 }
 
-/// What git says of a change to a paragraph of `notes.md`, and of one that adds `new.md`.
 const MARKDOWN: &str = "diff --git a/notes.md b/notes.md
 index 1a2b3c4..5d6e7f8 100644
 --- a/notes.md
@@ -356,8 +345,6 @@ index 0000000..9d8c7b6
 +A new file.
 ";
 
-/// A changed Markdown file can show rendered, with what it removed and then what it added where they were, one it adds
-/// as all added, and another file, which has no such view, shows its lines while it's chosen.
 #[gpui_kit::test]
 fn a_markdown_file_s_diff_shows_rendered_and_another_file_its_lines(cx: &mut TestAppContext) {
     let notes = "# Notes\n\nOne.\n\nThe end.\n".to_string();
@@ -371,8 +358,6 @@ fn a_markdown_file_s_diff_shows_rendered_and_another_file_its_lines(cx: &mut Tes
     ui.open_diff_of(&diff, "new.md");
     ui.wait("the file it adds, rendered", |ui| rendered(ui).as_deref() == Some("A new file."));
 
-    // Reopening a modified Markdown file while Rendered is already chosen renders it as soon as the base opens, and
-    // switching back to Unified shows its lines too.
     ui.open_diff_of(&diff, "notes.md");
     ui.wait("the modified file opened in Rendered", |ui| {
         rendered(ui).as_deref() == Some("Notes\n\nOne.\n\nOne, changed.\n\nThe end.")

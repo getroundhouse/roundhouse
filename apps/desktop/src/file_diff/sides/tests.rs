@@ -64,7 +64,6 @@ fn a_line_cut_short_in_a_page_ends_in_an_ellipsis() {
     assert_eq!((run.numbers(), texts), (8..10, vec!["short", "lo…"]));
 }
 
-/// The text marked on each of lines `numbers` of `side`.
 fn marked(side: &Side, numbers: Range<u32>) -> Vec<Vec<String>> {
     let line = |number| side.line(number).map_or_default(|line| line.text.to_string());
     numbers.map(|n| side.changed(n).iter().map(|range| line(n)[range.clone()].to_string()).collect()).collect()

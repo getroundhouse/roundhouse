@@ -1,6 +1,5 @@
-//! Making an app of your own against a stand-in hub: from GitHub's code, which it refuses the first time as if GitHub
-//! couldn't be reached, so a test can see what Try again gives it, and opening GitHub's form again once the listener
-//! has stopped waiting for GitHub to send the person back.
+//! The stand-in refuses GitHub's code the first time, as if GitHub couldn't be reached, so a test can see what Try
+//! again gives it.
 
 use std::sync::mpsc;
 use std::time::Duration;
@@ -19,7 +18,6 @@ use super::stand_in::WithStandIn;
 use crate::manifest_flow::Under;
 use crate::timers::Timers;
 
-/// Why the hub couldn't make the app, and whether the panel offers the same code again, once it says.
 fn not_made(kept: &Kept) -> Option<(String, bool)> {
     let Some(AppStep::OnGithub { stands: OnGithub::Making { failed: Some(failed), .. }, .. }) =
         kept.app_panel().map(|app| &app.step)
@@ -61,7 +59,6 @@ fn trying_again_gives_the_hub_the_same_code_and_goes_on_to_installing_once_its_m
     assert_eq!(codes.try_iter().collect::<Vec<_>>(), ["a-made-up-code", "a-made-up-code"], "the same code, twice");
 }
 
-/// How making it on GitHub stands, once it's that far.
 fn on_github(kept: &Kept) -> Option<&OnGithub> {
     let Some(AppStep::OnGithub { stands, .. }) = kept.app_panel().map(|app| &app.step) else { return None };
     Some(stands)

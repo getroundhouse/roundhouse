@@ -1,30 +1,27 @@
-//! A file's text as the lines the file view draws: each tab drawn as spaces, and each line with its own colours, cut
-//! from the colours of the whole file, since a comment or a string can run across lines.
+//! Each line's colours are cut from the colours of the whole file, since a comment or a string can run across lines.
 
 use std::ops::Range;
 
 use gpui_kit::{HighlightStyle, SharedString};
 
-/// What a tab is drawn as, as the transcript draws a file's lines.
+/// As the transcript draws a file's lines.
 pub(crate) const TAB: &str = "    ";
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Line {
     pub(crate) text: SharedString,
-    /// Its colours, by byte range within it, in order and not overlapping.
+    /// By byte range within it, in order and not overlapping.
     pub(crate) styles: Vec<(Range<usize>, HighlightStyle)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Lines {
     pub(crate) lines: Vec<Line>,
-    /// Which line is widest, which sets how far the view scrolls sideways.
     pub(crate) widest: usize,
 }
 
 impl Lines {
-    /// `text`'s lines, coloured as `language` if it's given, which waits for the highlighter, so it's for a background
-    /// thread. A line ending at the very end doesn't start another line.
+    /// Waits for the highlighter, so it's for a background thread. A line ending at the very end doesn't start another.
     pub(crate) fn new(text: &str, language: Option<&str>) -> Self {
         let text = text.replace('\t', TAB);
         let spans = language.map_or_default(|language| look::highlight(language, &text));

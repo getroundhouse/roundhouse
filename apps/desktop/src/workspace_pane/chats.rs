@@ -1,5 +1,3 @@
-//! Which chats a workspace has, which one is showing, and what each is called.
-
 use protocol::client::sessions::{SessionClose, SessionCreate, SessionEnsure, SessionRename, SessionReopen};
 use std::time::Duration;
 
@@ -16,7 +14,6 @@ use crate::asking::{self, Question};
 use crate::prompt_cache;
 use crate::rename::{self, Renaming};
 
-/// What to show once `gone`, which was open, isn't: the first chat after it that's still open, or else the last open.
 /// It counts from the chats open before, since one closed before anything was sent in it is deleted, and so is in
 /// neither list now.
 pub(super) fn neighbor(was_open: &[SessionId], gone: &SessionId, open: &[SessionId]) -> Option<SessionId> {
@@ -26,8 +23,8 @@ pub(super) fn neighbor(was_open: &[SessionId], gone: &SessionId, open: &[Session
 }
 
 impl WorkspacePane {
-    /// For a workspace with no open chat. Another client, or whoever is making this workspace, may be
-    /// about to give it one, so this joins that rather than making a second.
+    /// Another client, or whoever is making this workspace, may be about to give it a chat, so this joins that rather
+    /// than making a second.
     pub(super) fn ensure_chat(&mut self, cx: &mut Context<Self>) {
         if self.creating_chat {
             return;
@@ -42,7 +39,6 @@ impl WorkspacePane {
         .detach();
     }
 
-    /// Starts another chat in this workspace and shows it.
     pub fn new_chat(&mut self, cx: &mut Context<Self>) {
         let agent = self.session().map_or_else(|| self.new_chat_agent(), |s| s.agent);
         self.new_chat_with(agent, cx);
@@ -78,7 +74,6 @@ impl WorkspacePane {
         }
     }
 
-    /// Shows a chat, keeping what was being typed in the one it replaces.
     pub fn activate(&mut self, id: SessionId, cx: &mut Context<Self>) {
         if self.active.as_ref() == Some(&id) {
             self.show_chat(cx);
@@ -102,14 +97,12 @@ impl WorkspacePane {
         self.show_chat(cx);
     }
 
-    /// Brings the active chat to the front, in place of the file tab, with what was typed in it still there.
     pub(super) fn show_chat(&mut self, cx: &mut Context<Self>) {
         self.bring_to_front(Showing::Chat, cx);
     }
 
-    /// Puts the active chat's draft in the composer, once there's the window to do it with, or for a chat with none, a
-    /// prompt waiting for the first chat to show, and plan mode if it was to be planned. Files can come for the chat
-    /// between its being made active and this, such as with a prompt handed back, and they go after the draft's.
+    /// Once there's the window to do it with. Files can come for the chat between its being made active and this, such
+    /// as with a prompt handed back, and they go after the draft's.
     fn show_draft(&mut self, cx: &mut Context<Self>) {
         self.with_window(cx, |t, window, cx| {
             let draft = t.active.as_ref().and_then(|id| t.chats.get_mut(id)?.draft.take());
@@ -134,8 +127,7 @@ impl WorkspacePane {
                 c.set_value(text, window, cx);
                 c.set_selected_range(end..end, cx);
             });
-            // Only for what came with it, since the hub has the rest, and another client may have changed it since this
-            // one read it.
+            // Only for what came with it, since the hub has the rest, and another client may have changed it since.
             if arrived {
                 t.keep_typed(true, cx);
             }
@@ -163,18 +155,15 @@ impl WorkspacePane {
             TranscriptEvent::OpenProposal { proposal } => this.open_proposal_tab(chat.clone(), proposal, true, cx),
             TranscriptEvent::TurnEnded => this.turn_ended(cx),
             TranscriptEvent::Asking { left } => {
-                // The question takes the composer's place.
                 this.dictation_follows_its_composer(cx);
                 if this.transcript().as_ref() == Some(&transcript) {
                     let left = left.clone();
                     this.with_window(cx, move |t, window, cx| t.follow_question(left.as_ref(), window, cx));
                 }
-                // What was chosen and typed in answer to it, before the app last stopped or in another client.
                 this.take_answer(&chat, cx);
                 cx.notify();
             }
             TranscriptEvent::Answering { at_once } => this.keep_answer(&chat, *at_once, cx),
-            // Typing goes back to the message box, as it would have before the bar opened.
             TranscriptEvent::GoToWorkspace { workspace } => cx.emit(PaneEvent::GoToWorkspace(workspace.clone())),
             TranscriptEvent::FindClosed => this.with_window(cx, |t, window, cx| t.focus_showing(window, cx)),
         });
@@ -182,13 +171,11 @@ impl WorkspacePane {
         let chat_entry = self.chats.entry(session.id).or_default();
         chat_entry.transcript = Some((view.clone(), events));
         chat_entry.steps.sync(todos.as_ref());
-        // The records go in only once the pane follows the transcript, since GPUI starts a subscription after what was
-        // emitted before it, and a chat whose log the client holds already asks its question as it takes them.
+        // Only once the pane follows the transcript, since GPUI starts a subscription after what was emitted before it.
         view.update(cx, |transcript, cx| transcript.records_changed(&records, cx));
         self.pass_on_agents(cx);
     }
 
-    /// Asks first if it would stop an agent that's working.
     pub fn close_chat(&mut self, id: SessionId, window: &mut Window, cx: &mut Context<Self>) {
         let working = self.shown.session(&id).is_some_and(|s| s.status.is_active());
         if !working {
@@ -234,7 +221,6 @@ impl WorkspacePane {
         .detach();
     }
 
-    /// Asks what to call the chat, and renames it, starting from `current`.
     pub fn start_renaming_chat(&mut self, id: SessionId, current: &str, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
         rename::open(Renaming::Chat, self.linked.clone(), current, window, cx, move |title, cx| {
@@ -253,19 +239,16 @@ impl WorkspacePane {
         .detach();
     }
 
-    /// Shows the chat `id` once what the pane shows of the records has it open, which it may already, since client-core
-    /// takes in the record a reply carries before the reply comes.
+    /// It may be open already, since client-core takes in the record a reply carries before the reply comes.
     fn show_chat_once_open(&mut self, id: SessionId, cx: &mut Context<Self>) {
         self.showing_next = Some(Next::Chat(id));
         self.show_next(cx);
     }
 
-    /// The workspace's sessions have changed since `earlier`, which the pane showed before.
     pub(super) fn set_sessions(&mut self, earlier: &InWorkspace, cx: &mut Context<Self>) {
         let was_open = earlier.sessions().iter().filter(|s| s.is_open()).map(|s| s.id.clone());
         let was_open: Vec<SessionId> = was_open.collect();
-        // While the chat that shows is still the one that did, so a draft taken for the chat that shows next goes to
-        // that chat's own, and moves into the composer with it.
+        // While the chat that shows is still the one that did, so a draft for the chat that shows next goes to it.
         self.take_drafts_from_elsewhere(cx);
         self.keep_active_valid(&was_open, cx);
         self.keep_subagent_tab_valid(cx);
@@ -276,8 +259,7 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Draws the pane again when the line above the composer next says something else of the shown chat's cache, as
-    /// [`prompt_cache::composer_line_changes_in_ms`] says, then winds itself for the change after.
+    /// Then winds itself for the change after.
     fn wind_cache_clock(&mut self, cx: &mut Context<Self>) {
         let now_ms = look::now_ms(cx);
         let records = self.shown.all();
@@ -294,13 +276,10 @@ impl WorkspacePane {
         });
     }
 
-    /// Moves off a chat that's been closed or deleted, here or anywhere else, to its neighbor among the chats that
-    /// were open, and starts one if none are left.
+    /// Starts one if none are left.
     fn keep_active_valid(&mut self, was_open: &[SessionId], cx: &mut Context<Self>) {
         let open: Vec<SessionId> = self.open_sessions().map(|s| s.id.clone()).collect();
-        // A chat that's gone takes everything the pane held for it: its transcript, and with it its subagents' and
-        // proposals' records, and what was typed and attached in it, as the hub's draft does as it closes, rather than
-        // going to the chat that shows instead.
+        // A chat that's gone takes everything the pane held for it, rather than going to the chat that shows instead.
         let gone: Vec<(SessionId, Chat)> = self.chats.extract_if(|id, _| !open.contains(id)).collect();
         for (id, chat) in gone {
             if let Some(draft) = chat.draft {

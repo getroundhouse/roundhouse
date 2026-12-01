@@ -1,6 +1,4 @@
-//! Voice, the page for talking and listening: dictation, with the language it hears, dictating in other apps where this
-//! platform can, and how it quiets what's playing, then speech, with how fast it reads. Only where `sound::HEARS`,
-//! since conversation mode needs both, so a device that can't hear has no Voice page rather than an empty one.
+//! Only where `sound::HEARS`, so a device that can't hear has no Voice page rather than an empty one.
 
 use gpui_kit::assets::IconName as Lucide;
 

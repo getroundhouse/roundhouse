@@ -1,6 +1,3 @@
-//! The screens about a workspace's terminals: the menu the `+` after the tabs opens, a terminal in front, in the chat's
-//! place, and what's selected in one.
-
 #![cfg(test)]
 
 use protocol::terminal::TerminalSize;
@@ -12,7 +9,6 @@ use super::worlds::{conversation, converse, sidebar};
 use crate::support::Cells;
 use client_core::fake_hub::World;
 
-/// The screens about terminals.
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "new-tab-menu",
@@ -49,10 +45,9 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-/// The size the screen's terminal is, which the gallery's hub doesn't let the view change.
+/// The gallery's hub doesn't let the view change it.
 const SIZE: TerminalSize = TerminalSize { cols: 100, rows: 16 };
 
-/// A test run in the screen's workspace, with colours, and the prompt after it.
 const TEST_RUN: &[u8] = b"\x1b[1;32maspen\x1b[0m $ cargo test -p hub\r\n\
 \x20  \x1b[1;32mCompiling\x1b[0m hub v0.1.0 (/workspaces/aspen/crates/hub)\r\n\
 \x20   \x1b[1;32mFinished\x1b[0m `test` profile [unoptimized + debuginfo] target(s) in 4.21s\r\n\
@@ -67,7 +62,6 @@ test result: \x1b[32mok\x1b[0m. 3 passed; 0 failed; 0 ignored\r\n\
 \r\n\
 \x1b[1;32maspen\x1b[0m $ ";
 
-/// The conversation, with a terminal open beside it that has run the tests.
 fn with_a_terminal() -> World {
     let mut world = World::default();
     let focus = sidebar(&mut world);

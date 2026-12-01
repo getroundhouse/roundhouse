@@ -9,7 +9,6 @@ fn white(width: u32, height: u32) -> RgbaImage {
     RgbaImage::from_pixel(width, height, WHITE)
 }
 
-/// `image` with each of `pixels` a shade off white.
 fn with_changes(mut image: RgbaImage, pixels: &[(u32, u32)]) -> RgbaImage {
     for (x, y) in pixels {
         image.put_pixel(*x, *y, Rgba([255, 255, 254, 255]));

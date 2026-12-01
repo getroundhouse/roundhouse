@@ -1,6 +1,3 @@
-//! Home: every workspace in one list, shown in place of the workspace, to find one by its name, narrow it to a
-//! repository or to what's archived, and sort.
-
 mod bar;
 
 #[cfg(test)]

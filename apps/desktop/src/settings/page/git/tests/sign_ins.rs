@@ -1,5 +1,3 @@
-//! How a sign-in's panel shows it, from the hub's record of it, and what it offers and says.
-
 use client_core::ClientError;
 use gpui_kit::TestAppContext;
 use protocol::client::{ApiError, ErrorCode};

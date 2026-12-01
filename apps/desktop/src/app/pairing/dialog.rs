@@ -1,6 +1,3 @@
-//! Connecting to another machine's hub from a short-lived pairing link: previews the target machine before connecting,
-//! keeps the dialog open while reaching it, and reports failures inline.
-
 use std::path::PathBuf;
 
 use gpui_kit::assets::IconName as Lucide;
@@ -134,7 +131,7 @@ impl ConnectHub {
 }
 
 impl ConnectHub {
-    /// The dialog, as it stands now, built each time it's drawn, so it shows what's typed and how connecting goes.
+    /// Built each time it's drawn, so it shows what's typed and how connecting goes.
     fn dialog(this: &Entity<Self>, cx: &App) -> look::Dialog {
         let connect = this.read(cx);
         let parsed = parse_input(&connect.input.read(cx).value());

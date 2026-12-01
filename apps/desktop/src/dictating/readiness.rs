@@ -1,6 +1,4 @@
-//! How dictation stands, as `dictation::Model` says, which follows the person's choice in Settings: off, downloading
-//! the model, preparing it, ready, failed, or on a macOS too old for it. `client_ui` holds the model, as every app
-//! does. Each recording belongs to its field attachment, which ends it when the field goes, so the model keeps none.
+//! Each recording belongs to its field attachment, which ends it when the field goes, so the model keeps none.
 
 use std::path::Path;
 
@@ -11,18 +9,14 @@ use gpui_kit::{App, Global, Subscription};
 use super::keeping;
 use client_core::this_device::Choice;
 
-/// This device, as what's said of the model names it.
 pub(super) const HERE: &str = "this Mac";
 
-/// Turns dictation on or off as the person's choice in Settings changes.
 struct FollowingTheChoice {
     _following: Subscription,
 }
 
 impl Global for FollowingTheChoice {}
 
-/// Has dictation follow the person's choices, with the model, and what they dictate, kept in `data_dir`, by `build`.
-/// Once, as the app starts.
 pub(crate) fn start(data_dir: &Path, build: &'static str, cx: &mut App) {
     if cx.has_global::<FollowingTheChoice>() {
         return;
@@ -41,7 +35,7 @@ fn begin(model: Model, audio: AudioIn, cx: &mut App) {
     follow_the_choice(cx);
 }
 
-/// Turns dictation on or off as the person chose, once that changes. Turning it off ends any recording first.
+/// Turning it off ends any recording first.
 pub(super) fn follow_the_choice(cx: &mut App) {
     let on = sound::HEARS && crate::settings::get(cx).dictation == Choice::On;
     let model = dictating(cx).model.clone();
@@ -54,22 +48,19 @@ pub(super) fn follow_the_choice(cx: &mut App) {
     model.turn_off();
 }
 
-/// How dictation stands.
 pub(super) fn readiness(cx: &App) -> Readiness {
     dictating(cx).model.readiness()
 }
 
-/// Whether this Mac can run the model, so prompts can offer dictation.
 pub(crate) fn runs_here(cx: &App) -> bool {
     sound::HEARS && dictating(cx).model.runs_here()
 }
 
-/// Whether opted-in fields can be dictated to.
 pub(crate) fn ready(cx: &App) -> bool {
     dictating(cx).model.is_ready()
 }
 
-/// How dictation stands, as conversation mode says it on every client, which needs it to hear the person.
+/// As conversation mode says it on every client.
 pub(crate) fn for_conversation(cx: &App) -> client_core::conversation::Readiness {
     use client_core::conversation::Readiness as Says;
     match readiness(cx) {
@@ -89,10 +80,7 @@ pub(crate) fn for_conversation(cx: &App) -> client_core::conversation::Readiness
     }
 }
 
-/// Has dictation use the model `files`, kept in `model_dir`, downloading any that aren't there from `from`, and loading
-/// them with `load`, from the folder the product loads them from, on the thread that hears what's dictated. Each
-/// recording hears only what a test gives it, as `WorkspacePane::hear` does. It follows the choice from now, as it
-/// does once the app starts.
+/// Loaded from the folder the product loads them from. Each recording hears only what a test gives it.
 #[cfg(any(test, feature = "testing"))]
 pub fn use_model(
     model_dir: std::path::PathBuf,
@@ -106,9 +94,7 @@ pub fn use_model(
     begin(Model::new(setup), AudioIn::Fed, cx);
 }
 
-/// Turns dictation on with `engine` as its model, which has no files, so it's prepared as soon as the thread starts,
-/// and ready once [`is_ready`] says so. Each recording hears only what a test gives it. The model's folder is the
-/// app's, in the test's own data directory.
+/// Prepared as soon as the thread starts, since it has no files. Each recording hears only what a test gives it.
 #[cfg(any(test, feature = "testing"))]
 pub fn use_engine(engine: dictation::fake::FakeEngine, cx: &mut App) {
     let files = models::ModelFiles { repository: "none", revision: "none", files: &[] };
@@ -117,14 +103,12 @@ pub fn use_engine(engine: dictation::fake::FakeEngine, cx: &mut App) {
     crate::settings::change(cx, |settings| settings.dictation = Choice::On);
 }
 
-/// Turns dictation on, or off, as the person can in Settings.
 #[cfg(any(test, feature = "testing"))]
 pub fn set_on(on: bool, cx: &mut App) {
     let choice = if on { Choice::On } else { Choice::Off };
     crate::settings::change(cx, |settings| settings.dictation = choice);
 }
 
-/// Whether opted-in fields can be dictated to, for a test to wait for.
 #[cfg(any(test, feature = "testing"))]
 pub fn is_ready(cx: &App) -> bool {
     ready(cx)

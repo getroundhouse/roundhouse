@@ -1,5 +1,3 @@
-//! Where an update has got to, as a card over the build line.
-
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -13,11 +11,8 @@ use look::{Hand as _, Typeset as _};
 use super::update_details::{Details, Shown};
 use crate::app::{Agents, AppView, BuildLine, UpdateQuestion, Updating};
 
-/// Where an update has got to, when there's something to say, as a card with the app's icon over the build line,
-/// and a mark in its corner that says which versions, and what happens next, on hover. Installing an update is the
-/// card's main action, and when that would lose what's typed, the card asks first, as its title, in place of its
-/// button. Finishing one happens by itself, and doing it now stops agents, so that's a quiet button under what it's
-/// waiting on, and a dialog asks first.
+/// When installing would lose what's typed, the card asks first, as its title, in place of its button. Finishing an
+/// update now stops agents, so that's a quiet button, and a dialog asks first.
 pub(super) fn update_card(
     line: &BuildLine,
     question: Option<&UpdateQuestion>,
@@ -34,14 +29,11 @@ pub(super) fn update_card(
     Some(UpdateCard { about, details, action }.into_any_element())
 }
 
-/// A component of its own, rather than a function, because it keeps whether its details show, and where it was last
-/// drawn, which places them.
+/// A component of its own, since it keeps whether its details show and where it was last drawn.
 #[derive(IntoElement)]
 struct UpdateCard {
-    /// Beside the icon.
     about: Stateful<Div>,
     details: Details,
-    /// Under the rest, across the card.
     action: Option<AnyElement>,
 }
 
@@ -69,7 +61,6 @@ impl RenderOnce for UpdateCard {
     }
 }
 
-/// What the card says beside the icon: its title, and a detail under it.
 fn card_text(title: &str, detail: impl IntoElement, cx: &App) -> Stateful<Div> {
     v_flex()
         .id("update-about")
@@ -78,9 +69,7 @@ fn card_text(title: &str, detail: impl IntoElement, cx: &App) -> Stateful<Div> {
         .child(div().typeset(look::Type::Detail).text_color(look::colors(cx).text_muted).child(detail))
 }
 
-/// Where a version's changes are linked from: beside the version of an update that's waiting to be installed, which
-/// is when someone is deciding to take it. The page it opens doesn't exist yet, so for now it opens nothing, as
-/// `docs/spec/updates.md` says.
+/// The page it opens doesn't exist yet, so it opens nothing, as `docs/spec/updates.md` says.
 fn whats_new(cx: &App) -> Stateful<Div> {
     div()
         .id("whats-new")
@@ -91,7 +80,6 @@ fn whats_new(cx: &App) -> Stateful<Div> {
         .child("What's new")
 }
 
-/// An update is downloaded, and restarting installs it, unless the card is asking first.
 fn ready_card(
     next: &str,
     question: Option<&UpdateQuestion>,
@@ -112,9 +100,6 @@ fn ready_card(
     (about, Some(action))
 }
 
-/// The hub, installed as a service, has found a newer release, which updating it to is the card's main action, and
-/// the card says so while it's updating. Why the last update to it didn't go ahead, if it didn't, takes the version's
-/// place.
 fn hub_card(
     next: &str,
     updating: bool,
@@ -134,15 +119,12 @@ fn hub_card(
     (about, Some(button))
 }
 
-/// The app has updated, and the older hub is still busy, so it finishes by itself once it isn't, or now if asked.
 fn finishing_card(agents: Agents, terminals: usize, cx: &mut Context<AppView>) -> Stateful<Div> {
     // Under the text, and in line with it, past the button's own room.
     let now = h_flex().pt(look::Space::XSmall).ml(-look::ControlSize::Small.padding()).child(restart_now(cx));
     card_text("Finishing update", waiting_on(agents, terminals), cx).child(now)
 }
 
-/// What the card asks before going ahead: what that loses, then a quiet button that leaves things as they are, and
-/// the main one, which goes ahead.
 fn asking(
     question: &UpdateQuestion,
     stay: &'static str,
@@ -166,9 +148,7 @@ fn asking(
         .into_any_element()
 }
 
-/// What finishing an update is waiting on. An agent that's waiting on you is said apart, since the update waits on
-/// you then, and reads as stuck otherwise: nothing in the sidebar shows as working. So are the terminals restarting
-/// the hub would end, since a terminal never ends by itself, so it's clear what to close.
+/// An agent waiting on you is said apart, since the update waits on you then and would read as stuck.
 fn waiting_on(agents: Agents, terminals: usize) -> String {
     let working = match agents.working {
         0 => None,
@@ -195,7 +175,6 @@ fn waiting_on(agents: Agents, terminals: usize) -> String {
     }
 }
 
-/// A quiet button, since finishing an update now stops the agents it's waiting on, which a dialog says first.
 fn restart_now(cx: &mut Context<AppView>) -> look::Button {
     let finish = cx.listener(|t, _, _, cx| t.offer_hub_restart(cx));
     look::button("finish-update", look::ButtonKind::Borderless, look::ControlSize::Small, "Restart now")
@@ -230,8 +209,7 @@ mod tests {
         assert_eq!(says(0, 0), "Waiting on other work");
     }
 
-    /// A terminal never ends by itself, so "Waiting on other work" would have the update wait for good, with nothing
-    /// to say what to close.
+    /// A terminal never ends by itself, so the update would wait for good, with nothing to say what to close.
     #[test]
     fn the_terminals_restarting_would_end_are_said_to_be_open() {
         let (none, working) = (Agents::default(), Agents { working: 2, waiting_on_you: 1 });

@@ -1,6 +1,3 @@
-//! What an account's card says, in the words assistive apps are told: which day it was last used, when its login ends,
-//! and every limit with what's left, whatever its row has room for.
-
 use gpui_kit::TestAppContext;
 use protocol::fixtures::{account, observed};
 use protocol::model::{Account, HeldLogin, LimitWindow, Observation};
@@ -9,8 +6,7 @@ use super::super::card::card;
 use super::super::words;
 use super::made_up::{DAY_MS, MINUTE_MS, NOW_MS, added, holding, limit};
 
-/// What the card of `account` says at [`NOW_MS`], with what `observed` says of it, with days in UTC, or `None` for no
-/// card.
+/// `None` for no card. Days are in UTC.
 fn said(cx: &mut TestAppContext, account: &Account, observed: &[Observation]) -> Option<String> {
     cx.update(|cx| {
         look::hold_still(NOW_MS, cx);
@@ -20,7 +16,6 @@ fn said(cx: &mut TestAppContext, account: &Account, observed: &[Observation]) ->
     })
 }
 
-/// An account the person added, last used yesterday, whose login ends at `ends_at_ms` a year after it was connected.
 fn used(ends_at_ms: i64) -> Account {
     Account {
         used_at_ms: Some(NOW_MS - DAY_MS),
@@ -29,7 +24,6 @@ fn used(ends_at_ms: i64) -> Account {
     }
 }
 
-/// Two limits heard of the account `a`.
 fn two_limits() -> Observation {
     let limits = vec![
         limit(LimitWindow::FiveHours, 29, NOW_MS + 120 * MINUTE_MS),

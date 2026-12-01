@@ -1,6 +1,3 @@
-//! The page's panels: the one a server is added or edited in, with what the way it knows the person takes, and the
-//! sign-in's.
-
 use client_core::tool_server_checks;
 use client_core::tool_server_edits::{self, Way};
 use gpui_kit::component::{h_flex, v_flex};
@@ -18,19 +15,16 @@ use super::kept::{Kept, Panel, Shows};
 use super::{sign_in_panel, words};
 use crate::waiting_line::waiting_line;
 
-/// The page's name, which its panels' parts are known by.
 const PAGE: &str = "mcp";
 
-/// What the dropdown of the ways a server can know the person is called.
 const AUTHENTICATION: &str = "Authentication";
 
-/// How wide that dropdown is, and the header's field under it, so their ends line up.
+/// As wide as the header's field under it, so their ends line up.
 const WAY_WIDTH: Pixels = px(200.);
 
-/// How wide the dropdown's menu is, for a way and its note.
+/// Room for a way and its note.
 const WAYS_WIDTH: Pixels = px(320.);
 
-/// `open`, whichever it is.
 pub(super) fn draw(drawing: &Drawing<'_>, open: &Panel, cx: &App) -> AnyElement {
     let framed = match &open.shows {
         Shows::Form(form) => self::form(drawing, form, cx),
@@ -47,10 +41,6 @@ pub(super) fn draw(drawing: &Drawing<'_>, open: &Panel, cx: &App) -> AnyElement 
     panel::framed(PAGE, &open.place, framed, laid_out, drawing.open_panel, cx)
 }
 
-/// The panel a server is added or edited in: its name, its URL and how it knows the person, with the header and the key
-/// it takes for a key, which are off while the hub saves it, that the server is being asked for its tools while it is,
-/// and its buttons. A URL that's already there says which server it is, and one that looks like it has a key in it says
-/// so, and neither stops anything.
 fn form(drawing: &Drawing<'_>, form: &Form, cx: &App) -> Framed {
     let (url, edit, chosen) = (form.url.value(cx), form.edit(cx), form.auth.way());
     let had = match &form.of {
@@ -90,15 +80,12 @@ fn form(drawing: &Drawing<'_>, form: &Form, cx: &App) -> Framed {
     }
 }
 
-/// That the server at `url` is being asked for its tools, as assistive apps say it, and tests find it.
 fn asking(url: &str, cx: &App) -> AnyElement {
     let said = SharedString::from(tool_server_checks::asking(url));
     let line = waiting_line(said.clone(), cx);
     line.id("mcp-asking").role(Role::Status).aria_label(said).test_support().into_any_element()
 }
 
-/// Cancel, which `closes`, and the form's main button, which is off while it can't be pressed. Once the server hasn't
-/// listed its tools, that's Try again, with a button beside it that adds or saves it anyway.
 fn form_buttons(drawing: &Drawing<'_>, form: &Form, closes: &Closes, cx: &App) -> Div {
     let off = !drawing.kept.read(cx).can_go(cx);
     let does = words::does(form.does(cx));
@@ -113,7 +100,6 @@ fn form_buttons(drawing: &Drawing<'_>, form: &Form, closes: &Closes, cx: &App) -
     buttons().child(cancel).children(anyway).child(button("mcp-panel-go", goes, true, off, drawing.act(Kept::go)))
 }
 
-/// The dropdown of the ways a server can know the person, with `chosen` in it, greyed out while `off`.
 fn ways(drawing: &Drawing<'_>, chosen: Way, off: bool) -> look::MenuButton {
     let kept = drawing.kept.clone();
     look::button("mcp-way", look::ButtonKind::Outlined, look::ControlSize::Regular, words::way_called(chosen))
@@ -131,8 +117,6 @@ fn ways(drawing: &Drawing<'_>, chosen: Way, off: bool) -> look::MenuButton {
         })
 }
 
-/// The header a key is sent in and the key, which `key_says` is said under, in a row as wide as the fields over it, both
-/// greyed out while `off`.
 fn key_row(header: &Field, key: &Field, key_says: &'static str, off: bool, cx: &App) -> Div {
     let header = labelled("Header", "mcp-header", header, words::HEADER_SAYS, off, cx);
     let key = labelled("Key", "mcp-key", key, key_says, off, cx);
@@ -145,8 +129,6 @@ fn key_row(header: &Field, key: &Field, key_says: &'static str, off: bool, cx: &
         .child(div().flex_1().min_w_0().child(key))
 }
 
-/// `field`, `called` something, with what goes in it said under it, greyed out while `off`, as Settings' fields are
-/// laid out.
 fn labelled(called: &'static str, id: &'static str, field: &Field, says: impl Into<Says>, off: bool, cx: &App) -> Div {
     captioned(called, id, setting_field(called, id, &field.input).off(off), says, cx)
 }

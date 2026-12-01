@@ -1,5 +1,3 @@
-//! The app's log, which is a file beside the hub's, and stderr, for whoever opened the app from a checkout.
-
 use std::fs::File;
 use std::io;
 use std::sync::Arc;
@@ -7,7 +5,7 @@ use std::sync::Arc;
 use logging::{Levels, Log};
 use protocol::paths::{ENV_LOG, Paths};
 
-/// Starts the app's log. With no file to write, it's on stderr alone, which it says.
+/// With no file to write, it's on stderr alone, which it says.
 pub(crate) fn start(paths: Option<&Paths>) {
     let directives = std::env::var(ENV_LOG).ok();
     let log = Log::new(Levels::new(directives.as_deref())).text_to(io::stderr);

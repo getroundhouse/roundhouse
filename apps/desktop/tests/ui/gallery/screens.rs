@@ -1,6 +1,3 @@
-//! The screens the gallery draws: what the hub holds for each, from `worlds/mod.rs`, and what to do in the app before
-//! taking it, in the steps `steps.rs` has.
-
 #![cfg(test)]
 
 use look::Region;
@@ -20,11 +17,10 @@ use super::{long_chats, pictures};
 use client_core::fake_hub::World;
 use spec_screens::{chats, question_chats};
 
-/// The workspace each screen is about, in the first repository, below the ones the sidebar always has.
+/// In the first repository, below the ones the sidebar always has.
 pub(super) const FOCUS: &str = "aspen";
 
-/// What the system says of each permission on the Permissions page's screen: one of each way a row can stand that has
-/// something to fix, beside those allowed.
+/// One of each way a row can stand that has something to fix, beside those allowed.
 const PERMISSIONS: &[(desktop::Permission, desktop::Standing)] = &[
     (desktop::Permission::Notifications, desktop::Standing::Allowed),
     (desktop::Permission::FullDiskAccess, desktop::Standing::Off),
@@ -34,11 +30,9 @@ const PERMISSIONS: &[(desktop::Permission, desktop::Standing)] = &[
     (desktop::Permission::Accessibility, desktop::Standing::Allowed),
 ];
 
-/// A task described in the new-workspace dialog.
 const NEW_WORKSPACE_PROMPT: &str = "When the sidebar is narrow, the PR badge runs over the workspace's name. Let the name \
                                     shrink and end in an ellipsis, and keep the badge at its own width.";
 
-/// A log pasted into the composer, as a file.
 const HUB_LOG: &str = "INFO hub: listening\nWARN layout: row fir overflows by 4 px\n";
 
 pub(crate) const SCREENS: &[Screen] = &[
@@ -82,7 +76,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         name: "attachments",
         spec: "chats.md",
         world: Some(attachments),
-        // The prompt that carried them, and the files waiting in the composer.
         frame: Frame::Transcript(&[Part::Region(Region::Composer)]),
         steps: &[
             Step::Select(FOCUS),
@@ -391,7 +384,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-/// A screenshot of a bug, pasted into the new-workspace dialog.
 fn badge_to_paste() -> Vec<u8> {
     pictures::badge(450, true)
 }

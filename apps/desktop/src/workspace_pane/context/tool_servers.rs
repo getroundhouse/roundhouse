@@ -1,6 +1,5 @@
-//! The plug beside Send, and its card, which lists the MCP servers the chat has: the hub's, then the ones its agent's CLI
-//! has of its own. What's said of each, and whether a reload is offered, is `client_core::tool_servers`'s, and signing in
-//! to one is the hub's view's, in `crate::tool_sign_in`, so every chat's card says the same of it.
+//! What's said of each server is `client_core::tool_servers`'s, and signing in to one is the hub's view's, so every
+//! chat's card says the same of it.
 
 use client_core::tool_servers::{
     ChatToolServer, ChatToolServers, Offered, OwnToolServers, Reload, ReloadRequest, Tone,
@@ -22,19 +21,18 @@ use super::card::surface;
 use super::usage::card_over;
 use crate::tool_sign_in::{SignInTo, UnderWay};
 
-/// How tall the card's servers get before they scroll, so a long list stays in the window: about ten rows.
+/// About ten rows, so a long list stays in the window.
 const MOST_HEIGHT: Pixels = px(360.);
 
 impl WorkspacePane {
-    /// The plug for the chat showing, while there's something to say of its servers. It's as quiet as the ring, or amber
-    /// while one of the hub's needs the person to sign in to it. It's one of Tab's stops, since its card has buttons.
+    /// It's one of Tab's stops, since its card has buttons.
     pub(in super::super) fn plug(&self, cx: &mut Context<Self>) -> Option<Slot> {
         let sign_in = self.tool_sign_in.read(cx).under_way().and_then(UnderWay::of_a_server);
         let servers = ChatToolServers::of(self.shown.all(), self.session()?, sign_in.as_ref(), self.reload_request)?;
         let colors = look::colors(cx);
         let color = if servers.needs_sign_in() { colors.warning } else { colors.text_muted };
         let icon = Icon::new(IconName::Plug).sized(look::IconSize::Large).text_color(color);
-        // The whole slot is the plug's to point at, as it is the ring's. A press on it leaves the focus in the composer.
+        // A press on it leaves the focus in the composer.
         let plug = middle()
             .size(Slot::SIZE.height())
             .child(icon)
@@ -49,7 +47,6 @@ impl WorkspacePane {
             machine: crate::names::runs_on(self.workspace()),
         };
         let offers = Offers { pane: cx.weak_entity(), off: self.hub == Hub::Away };
-        // With a button in it, it waits for the pointer to cross to it.
         let kind = if servers.offers() { look::hover_card_with_a_button } else { look::hover_card };
         let hover = card_over(kind("mcp-hover"), plug)
             .on_focus(Role::Group, said.clone(), servers.each_said())
@@ -57,7 +54,6 @@ impl WorkspacePane {
         Some(Slot::holding(div().id("mcp").role(Role::Status).aria_label(said).child(hover).test_support()))
     }
 
-    /// Signs in to the hub's `server` again, for every chat, if the hub has it still.
     fn sign_in_to(&mut self, server: &ToolServerId, cx: &mut Context<Self>) {
         if let Some(server) = self.shown.all().tool_server(server) {
             let again = SignInTo::again(server);
@@ -65,8 +61,7 @@ impl WorkspacePane {
         }
     }
 
-    /// Has the chat's agent connect again to the server it has as `server`. The row says how that goes, as the agent says
-    /// it's starting and then what came of it, and what the hub refuses is said as the pane's other refusals are.
+    /// The row says how that goes, as the agent says it's starting and then what came of it.
     fn reload_tool_server(&mut self, server: ServerName, cx: &mut Context<Self>) {
         let Some(session) = self.session().map(|session| session.id.clone()) else { return };
         let asking = self.linked.ask(SessionReloadToolServer { id: session, server });
@@ -84,15 +79,12 @@ impl WorkspacePane {
     }
 }
 
-/// What the rows' buttons do what they do through.
 struct Offers {
     pane: WeakEntity<WorkspacePane>,
-    /// With no hub to ask.
     off: bool,
 }
 
 impl Offers {
-    /// The button that signs in to `server`, which the person calls `name`.
     fn sign_in(&self, server: &ToolServerId, name: &str) -> look::Button {
         let (pane, to) = (self.pane.clone(), server.clone());
         let id = SharedString::from(format!("mcp-sign-in-{server}"));
@@ -104,7 +96,6 @@ impl Offers {
             })
     }
 
-    /// The button that has the agent connect again to the server called `name`, in its row, `row`.
     fn reload(&self, reload: &Reload, name: &str, row: &SharedString) -> look::Button {
         let (pane, server) = (self.pane.clone(), reload.server.clone());
         let id = SharedString::from(format!("mcp-reload-{server}"));
@@ -122,7 +113,6 @@ impl Offers {
     }
 }
 
-/// What's over the servers the CLI has of its own: whose they are, and the machine they're set up on.
 struct Heading {
     own: SharedString,
     machine: SharedString,
@@ -146,7 +136,6 @@ fn card(servers: &ChatToolServers, own: Heading, offers: &Offers, cx: &App) -> A
     surface(Region::ToolServersCard).child(listed.test_support()).into_any_element()
 }
 
-/// Some of the servers, in rows with IDs that start `id`, under whose they are and where they're kept.
 fn section(
     whose: SharedString,
     kept: SharedString,
@@ -165,10 +154,7 @@ fn section(
     v_flex().gap(look::Space::Small).child(heading).children(rows)
 }
 
-/// A server, with how it stands at its end, or the button that signs in to it or that has the agent connect to it again.
-/// Under it is why it can't be reached or signed in to, or what it's to be signed in to again for, after how it stands
-/// where a Reload is in that's place. The name is a person's, so it's the one cut off if they don't both fit, and how it
-/// stands always shows.
+/// The name is a person's, so it's the one cut off if they don't both fit, and how it stands always shows.
 fn row(id: SharedString, server: &ChatToolServer, offers: &Offers, cx: &App) -> impl IntoElement {
     let colors = look::colors(cx);
     let color = match server.stands.tone() {
@@ -197,7 +183,7 @@ fn row(id: SharedString, server: &ChatToolServer, offers: &Offers, cx: &App) -> 
         .gap(look::Space::Medium)
         .child(div().min_w_0().truncate().text_color(colors.text_muted).child(server.name.clone()))
         .child(h_flex().flex_none().items_center().gap(look::Space::Small).children(at_the_end));
-    // Read out whole, since a screen reader would read its parts apart, and one to sign in to says so only here.
+    // Read out whole, since a screen reader would read its parts apart.
     v_flex()
         .id(id.clone())
         .role(Role::Label)
@@ -208,7 +194,6 @@ fn row(id: SharedString, server: &ChatToolServer, offers: &Offers, cx: &App) -> 
         .test_support()
 }
 
-/// The line under a server: how it stands, where that isn't at its end, and why, cut off if it doesn't fit.
 fn under(stands: Option<AnyElement>, why: Option<&str>, cx: &App) -> Option<impl IntoElement> {
     if stands.is_none() && why.is_none() {
         return None;

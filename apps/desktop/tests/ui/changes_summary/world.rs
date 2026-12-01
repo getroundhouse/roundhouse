@@ -1,5 +1,3 @@
-//! A workspace whose hub keeps a summary of its changed files, on a fake hub, and what its worker reads on request.
-
 #![cfg(test)]
 
 use client_core::fake_hub::{Asked, WorkerReads, World};
@@ -13,9 +11,8 @@ use desktop::review::Listing;
 
 use crate::support::{Diff, FakeHub, Ui};
 
-/// What git says of the change, which is the whole diff: `a.txt` and `src/new.rs` of the summary, with other lines
-/// than one file's diff gives `a.txt`, and without `vendor/`, which it leaves out, as it leaves out untracked files
-/// past a bound.
+/// With other lines than one file's diff gives `a.txt`, and without `vendor/`, which it leaves out, as it leaves out
+/// untracked files past a bound.
 const PATCH: &str = "diff --git a/a.txt b/a.txt
 index 5626abf..814f4a4 100644
 --- a/a.txt
@@ -45,7 +42,7 @@ pub(super) fn file(path: &str, status: ChangeStatus, added: u64) -> ChangedFile 
     }
 }
 
-/// Every file the workspace changes: two it lists, and two past them, which it leaves out.
+/// Two it lists, and two past them, which it leaves out.
 pub(super) fn every_file() -> Vec<ChangedFile> {
     vec![
         file("a.txt", ChangeStatus::Modified, 1),
@@ -55,32 +52,28 @@ pub(super) fn every_file() -> Vec<ChangedFile> {
     ]
 }
 
-/// The pages of a diff of `path`'s one line with `added` after it, at `version`: its headers, then its hunk.
 pub(super) fn pages_of(path: &str, added: &[&str], version: &str) -> [FileDiff; 2] {
     let [head, hunk] = patch_of(path, added);
     [page(&head, version, Some(4)), page(&hunk, version, None)]
 }
 
-/// The patch of `path`'s one line with `added` after it: its headers, which are 4 lines, then its hunk.
+/// Its headers are 4 lines.
 pub(super) fn patch_of(path: &str, added: &[&str]) -> [String; 2] {
     let head = format!("diff --git a/{path} b/{path}\nindex 5626abf..814f4a4 100644\n--- a/{path}\n+++ b/{path}\n");
     let lines: String = added.iter().map(|line| ["+", line, "\n"].concat()).collect();
     [head, format!("@@ -1 +1,{} @@\n one\n{lines}", added.len() + 1)]
 }
 
-/// A page of one file's diff, against [`BASE`], of `version`.
 pub(super) fn page(patch: &str, version: &str, next_line: Option<u32>) -> FileDiff {
     let body = FileDiffBody::Patch { patch: patch.to_string(), next_line };
     FileDiff { base_commit: CommitId::from(BASE), version: Some(FileVersion::from(version.to_string())), body }
 }
 
-/// A page of one file's diff, against [`BASE`], of `version`, or of none, with `body`.
 pub(super) fn page_with(body: FileDiffBody, version: Option<&str>) -> FileDiff {
     FileDiff { base_commit: CommitId::from(BASE), version: version.map(|version| version.to_string().into()), body }
 }
 
-/// What a worker reads on request of [`every_file`]: `a.txt`'s diff, in two pages, of [`VERSION`] and then of
-/// `814f4a4`, once it's written again, each with a line the whole diff lacks.
+/// Two pages, of [`VERSION`] and then of `814f4a4`, once it's written again, each with a line the whole diff lacks.
 pub(super) fn reading_a_txt() -> WorkerReads {
     let mut reads = WorkerReads::default();
     let [head, hunk] = pages_of("a.txt", &["read on its own"], VERSION);
@@ -90,20 +83,15 @@ pub(super) fn reading_a_txt() -> WorkerReads {
     reads
 }
 
-/// The tracked file at `path`, as a summary names it.
 pub(super) fn tracked(path: &str) -> ChangedFileAt {
     ChangedFileAt { untracked: false, path: path.to_string() }
 }
 
-/// The commit the changes are against.
 pub(super) const BASE: &str = "3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5";
 
-/// The version of `a.txt` the summary names first.
 pub(super) const VERSION: &str = "5626abf";
 
-/// A workspace whose summary lists the first `most` of `files` and leaves out the rest, with its totals over all of
-/// them, on a fake hub whose worker reads what `reads` says on request, and is otherwise from before the requests, and
-/// the diff Changes lists, and what the hub was asked.
+/// Its worker reads what `reads` says on request, and is otherwise from before the requests.
 pub(super) fn summarized(
     cx: &mut TestAppContext,
     (files, most): (Vec<ChangedFile>, usize),
@@ -131,7 +119,6 @@ pub(super) fn summarized(
     (fake, ui, diff, asked)
 }
 
-/// `files`, with `a.txt` at `version`.
 pub(super) fn versioned(mut files: Vec<ChangedFile>, version: &str) -> Vec<ChangedFile> {
     files[0].version = Some(FileVersion::from(version.to_string()));
     files
@@ -141,20 +128,17 @@ pub(super) fn current(value: ChangeSummary) -> Observed<ChangeSummary> {
     Observed::Current { value }
 }
 
-/// What Changes lists of the workspace's changes, once they're read.
 pub(super) fn listing(ui: &Ui<'_>) -> Option<Listing> {
     let review = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.diff.as_ref().map(|d| d.review.clone()))?;
     ui.cx.read_entity(&review, |r, _| r.listing().cloned())
 }
 
-/// How many files the tab over the list counts, and the lines Changes says the workspace adds.
 pub(super) fn counted(ui: &Ui<'_>) -> (usize, usize) {
     let review = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.diff.as_ref().map(|d| d.review.clone())).unwrap();
     let added = ui.cx.read_entity(&review, |r, _| r.totals().0);
     (listing(ui).map_or(0, |listing| listing.changed()), added)
 }
 
-/// The text of line `new` of the new side of the file the file tab shows, if it draws it.
 pub(super) fn drawn_line(ui: &Ui<'_>, diff: &Diff, new: u32) -> Option<String> {
     ui.cx.read_entity(&diff.file, |view, _| view.shows_line(new).map(|line| line.to_string()))
 }

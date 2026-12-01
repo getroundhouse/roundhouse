@@ -1,6 +1,4 @@
-//! What's running in the background, by whose work it's part of: the agent's has its lines at the chat's end, and a
-//! subagent's at the end of its tab, until the subagent ends and what it left going is the agent's. And what each line
-//! says, on one line whatever its task is called. The app's alone, so a fake hub will do.
+//! The app's alone, so a fake hub will do.
 
 #![cfg(test)]
 
@@ -17,7 +15,6 @@ use crate::support::{one_chat, open_on_the_chat};
 const AGENT: &str = "toolu-1";
 const SCRIPT: &str = "python3 - <<'EOF'\nprint('done')\nEOF";
 
-/// A turn that left a subagent at work, with `tasks` listed beside it.
 fn left_going(tasks: Vec<AgentTask>) -> Vec<EventBody> {
     let mut listed = vec![task(TaskKind::Subagent, AGENT, "Move the points")];
     listed.extend(tasks);
@@ -68,8 +65,7 @@ fn what_a_subagent_has_in_the_background_shows_in_its_tab_until_it_ends_and_then
     ui.wait("its line, in the chat", |ui| ui.has(line("theirs")));
 }
 
-/// A command the agent said nothing of, and one recorded before tasks said their commands, which gives the whole of it
-/// as what it's for.
+/// One recorded before tasks said their commands gives the whole of it as what it's for.
 #[gpui_kit::test]
 fn a_background_tasks_line_is_one_line_however_many_its_command_is_on(cx: &mut TestAppContext) {
     let tasks = vec![

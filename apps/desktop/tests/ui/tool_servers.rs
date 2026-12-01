@@ -1,6 +1,3 @@
-//! The plug beside Send, and its card of the MCP servers the chat has: the hub's and the ones its agent's CLI has of its
-//! own.
-
 #![cfg(test)]
 
 use client_core::fake_hub::events::{first_turn, replied, task, text, user_prompt};
@@ -18,19 +15,15 @@ use desktop::workspace_pane::WorkspacePane;
 use crate::settings::open_settings;
 use crate::support::{Serving, Stack, Ui, one_chat, open_on_the_chat, renewing_often};
 
-/// Whether the plug is there, saying `said` to assistive apps, which is as much as its colour says.
 pub(crate) fn plug_says(ui: &mut Ui<'_>, said: &str) -> bool {
     ui.labelled(said).iter().any(|plug| plug.path().last().is_some_and(|id| *id == "mcp".into()))
 }
 
-/// What the transcript calls the server its agent calls `server`.
 fn called(ui: &Ui<'_>, server: &str) -> String {
     let transcript = ui.transcript().unwrap();
     ui.cx.read_entity(&transcript, |transcript, _| transcript.server_shown(&server.into()))
 }
 
-/// What the hub has and what the agent says of it both reach the card, with nothing asked: a server added while the
-/// agent runs is from its next start, and one that's renamed is still the one the agent has, which its calls show too.
 #[gpui_kit::test]
 fn the_card_follows_the_hubs_servers_and_what_the_agent_says_of_them(cx: &mut TestAppContext) {
     let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
@@ -83,7 +76,6 @@ pub(crate) fn said(name: &str, hubs: Option<&str>, state: ServerState) -> ToolSe
     }
 }
 
-/// A call to one of the hub's that went on in the background, as its agent lists it.
 #[gpui_kit::test]
 fn the_line_of_a_background_task_of_an_mcp_servers_tool_has_the_persons_name_for_the_server(cx: &mut TestAppContext) {
     let mut export = task(TaskKind::Command, "toolu-1", "Linear_Northwind/export_issues");
@@ -98,13 +90,11 @@ fn the_line_of_a_background_task_of_an_mcp_servers_tool_has_the_persons_name_for
     ui.wait("the task's line", |ui| !ui.labelled("Linear (Northwind): Export issues").is_empty());
 }
 
-/// A chat whose agent has answered once.
 pub(crate) fn chat() -> (World, SessionId) {
     let events = first_turn(user_prompt("say:hello"), [text("msg-1", "hello"), replied("hello", 2, 0.01)]);
     one_chat(SessionStatus::Idle, events)
 }
 
-/// The card opens as the ring's does, once the pointer rests on the plug, and goes once it leaves.
 #[gpui_kit::test]
 fn the_plugs_card_shows_once_the_pointer_rests_and_the_plug_says_whats_to_be_signed_in_to(cx: &mut TestAppContext) {
     let (mut world, chat) = chat();
@@ -139,21 +129,17 @@ fn the_plugs_card_shows_once_the_pointer_rests_and_the_plug_says_whats_to_be_sig
     ui.wait("the card to go", |ui| !ui.has("mcp-card"));
 }
 
-/// Rests the pointer on the plug until its card shows.
 pub(crate) fn open_card(ui: &mut Ui<'_>) {
     ui.hover("mcp");
     ui.wait_out_a_tooltip();
     assert!(ui.visible("mcp-card"));
 }
 
-/// Waits for the browser to be opened on a page, other than `before`.
 fn page_opened(ui: &mut Ui<'_>, before: Option<&str>) -> String {
     ui.wait("the server's page", |ui| ui.cx.opened_url().as_deref() != before);
     ui.cx.opened_url().unwrap()
 }
 
-/// One walk: a sign-in started in one workspace's chat shows in another's, where it's refused and started again, and
-/// the plug turns quiet once the hub's record says it works.
 #[gpui_kit::test]
 fn a_sign_in_from_the_card_is_every_chats_and_can_be_tried_again_until_the_hub_says_it_works(cx: &mut TestAppContext) {
     let (stack, serving) = (Stack::in_environment(&renewing_often()), Serving::with_short_tokens());
@@ -190,7 +176,6 @@ fn a_sign_in_from_the_card_is_every_chats_and_can_be_tried_again_until_the_hub_s
     assert!(!ui.has(button()));
 }
 
-/// A fake hub's chat, with two of the hub's servers to sign in to, and a hub that answers a sign-in with `answer`.
 fn two_to_sign_in_to(answer: ToolSignInBegun) -> (World, SessionId) {
     let (mut world, chat) = chat();
     world.tool_servers =
@@ -238,7 +223,6 @@ fn the_button_is_off_while_the_hub_is_away_and_says_why_where_theres_no_way_to_s
     assert!(ui.off("mcp-sign-in-notion") && ui.off("mcp-sign-in-linear"));
 }
 
-/// It works, so it's as one that needs signing in to is, but for saying what for.
 #[gpui_kit::test]
 fn a_server_that_wants_more_access_is_signed_in_to_again_from_the_card_or_from_settings(cx: &mut TestAppContext) {
     let (mut world, chat) = chat();

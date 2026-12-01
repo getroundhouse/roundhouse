@@ -1,5 +1,3 @@
-//! The top of the sidebar, above the workspaces: Home, a new workspace, and search.
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, IconNamed, h_flex, v_flex};
 use gpui_kit::{Context, IntoElement, ParentElement, Styled};
@@ -8,8 +6,7 @@ use look::Lined as _;
 use super::{LIST_PAD, ROW_SIZE, row_icon};
 use crate::app::AppView;
 
-/// The block of items, with a line under it before the workspaces, and as much room around it as around the list, so
-/// their icons line up.
+/// As much room around it as around the list, so their icons line up.
 pub(super) fn nav(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
     // The dialog opens while another workspace is being made, and its Create waits.
     let can_create = app.current_repo().is_some();

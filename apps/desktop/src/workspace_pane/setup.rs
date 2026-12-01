@@ -1,5 +1,3 @@
-//! The workspace's setup script: its status line and its log.
-
 use gpui_kit::{
     AnyElement, App, Context, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px,
 };
@@ -29,7 +27,7 @@ pub(super) fn setup_log_view(text: String, cx: &App) -> impl IntoElement {
 }
 
 impl WorkspacePane {
-    /// Shows or hides the setup log. It stays current until setup finishes.
+    /// It stays current until setup finishes.
     pub fn toggle_setup_log(&mut self, cx: &mut Context<Self>) {
         if self.setup_log.take().is_some() {
             self.setup_log_refresh = None;
@@ -82,7 +80,7 @@ impl WorkspacePane {
         .detach();
     }
 
-    /// A line above the composer while setup matters: when it's running, or if it failed.
+    /// When it's running, or if it failed.
     pub(super) fn setup_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (message, running) = match self.workspace().setup {
             SetupStatus::Running => ("Setting up this workspace. Messages you send now wait until it's ready.", true),

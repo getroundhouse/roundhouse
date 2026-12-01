@@ -1,6 +1,4 @@
-//! Selecting at the end of the chat: what the agent is still writing, and a prompt it hasn't read yet, which are
-//! selected with the rest, and stay selected once they're recorded, or taken, in the rows they move to. Each moves as
-//! the hub records what the agent does, which a fake hub's fixed chat can't, so this is on a real hub.
+//! What the agent writes moves as the hub records it, which a fake hub's fixed chat can't do, so this is on a real hub.
 
 use gpui_kit::{AppContext as _, Bounds, Entity, Pixels, TestAppContext};
 use protocol::model::{SessionId, SessionStatus};
@@ -12,11 +10,8 @@ use super::{
 };
 use crate::support::{Gate, Stack, Ui, wait_until};
 
-/// One chat, in two steps. Cmd-A while the agent writes a reply selects as far as it's got, and what's selected of
-/// the reply stays selected once it's recorded, in its record's row. Then a prompt sent while the agent thinks waits
-/// at the end of the chat, after the thought it's writing, until the agent takes it once the thought's done. It's
-/// copied after the thought there, and from the row where it was taken once it has been, which is after the thought
-/// too, where it's drawn, as a new selection of everything has it.
+/// One chat, in two steps: a reply being written, and then a prompt sent while the agent thinks, which waits at the
+/// end of the chat until the agent takes it.
 #[gpui_kit::test]
 fn what_the_agent_is_writing_and_a_prompt_it_has_not_read_are_selected_with_the_rest_and_once_recorded(
     cx: &mut TestAppContext,
@@ -31,7 +26,6 @@ fn what_the_agent_is_writing_and_a_prompt_it_has_not_read_are_selected_with_the_
     a_prompt_the_agent_has_not_read(&mut ui, &stack, &session);
 }
 
-/// The first step: a reply that goes on until the test has selected some of it.
 fn what_the_agent_is_writing(ui: &mut Ui<'_>, stack: &Stack, session: &SessionId, window: Bounds<Pixels>) {
     let transcript = ui.transcript().unwrap();
     let reply_done = Gate::new(stack, "reply-done");
@@ -41,7 +35,6 @@ fn what_the_agent_is_writing(ui: &mut Ui<'_>, stack: &Stack, session: &SessionId
 
     let on_it = on_the_reply_saying(ui, window, LAST);
     let all = everything(ui, on_it);
-    // From the reply before to a little way into this one.
     let (on_it, writing) = (on_the_reply_saying(ui, window, LAST), on_the_end_of_the_chat(ui, window));
     click(ui, on_it, 1);
     shift_click(ui, writing);
@@ -63,14 +56,12 @@ fn what_the_agent_is_writing(ui: &mut Ui<'_>, stack: &Stack, session: &SessionId
     assert_eq!(recorded, some, "the same, once it's recorded");
 }
 
-/// The second step: a thought that goes on until the test has copied the prompt waiting after it.
 fn a_prompt_the_agent_has_not_read(ui: &mut Ui<'_>, stack: &Stack, session: &SessionId) {
     let transcript = ui.transcript().unwrap();
     ui.cx.update_entity(&transcript, |t, cx| t.set_thinking_open(true, cx));
     let window = settled(ui, stack, session);
     let thought_done = Gate::new(stack, "thought-done");
     let thinking = format!("think-until:{thought_done}:idea");
-    // The step before left the focus in the chat.
     ui.click("composer");
     ui.paste_text(&thinking);
     ui.press("enter");
@@ -82,7 +73,6 @@ fn a_prompt_the_agent_has_not_read(ui: &mut Ui<'_>, stack: &Stack, session: &Ses
 
     let on_it = on_the_reply_saying(ui, window, LAST);
     let waiting = everything(ui, on_it);
-    // The agent takes the prompt once it's done thinking.
     let untaken = still_writing(ui, &transcript);
     thought_done.open_once_the_agent_has_a_prompt();
     ui.wait_idle_with("waiting: the answer", |text| text.contains("Then the sidings."));
@@ -104,12 +94,10 @@ fn a_prompt_the_agent_has_not_read(ui: &mut Ui<'_>, stack: &Stack, session: &Ses
     assert_eq!(all, answered, "and a new selection of everything has it there, in the order they're drawn");
 }
 
-/// Whether the agent is still writing something the session's log hasn't recorded.
 fn still_writing(ui: &Ui<'_>, transcript: &Entity<Transcript>) -> bool {
     ui.cx.read_entity(transcript, |t, _| !t.streaming_text().is_empty())
 }
 
-/// Whether the transcript has drawn a text that says `text` from the kit's blocks.
 fn drawn(ui: &Ui<'_>, transcript: &Entity<Transcript>, text: &str) -> bool {
     ui.cx.read_entity(transcript, |t, _| t.kept_texts()).iter().any(|kept| kept.contains(text))
 }

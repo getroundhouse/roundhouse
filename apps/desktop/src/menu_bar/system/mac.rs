@@ -1,6 +1,5 @@
-//! The item in a Mac's menu bar, which GPUI has no way to make, so it's `AppKit`'s status item: an icon whose menu
-//! lists the entries it's given. `AppKit` tells what's done with it to an object of its own, which passes it on to the
-//! app over a channel, since nothing `AppKit` calls can reach the app's state.
+//! GPUI has no way to make a menu bar item, so it's `AppKit`'s status item. `AppKit` tells what's done with it to an
+//! object of its own, which passes it on over a channel, since nothing `AppKit` calls can reach the app's state.
 
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject, Sel};
@@ -17,16 +16,13 @@ use gpui_kit::{App, px};
 
 use super::super::entries::{Choice, Entry, Heard, Reading};
 
-/// Whether the app has an item in the system's menu bar here.
 pub(crate) const SHOWS: bool = true;
 
-/// The setting's name, and what it says it does, which name the menu bar.
 pub(crate) const SETTING: &str = "Keep running in the menu bar";
 pub(crate) const SETTING_DOES: &str = "Closing the window or quitting leaves Roundhouse in the menu bar, showing this Mac's hub. Quit from there to quit.";
 
-/// The item's icon, the sidebar's mark in black, which the gallery draws with `look::template_mark` and checks in
-/// `apps/desktop/icons/menu-bar/`: for one pixel to a point, and for two. Shown as a template, so the menu bar draws it
-/// in its own colours, light or dark.
+/// Drawn by the gallery with `look::template_mark`, and shown as a template, so the menu bar draws it in its own
+/// colours.
 const ICON: [&[u8]; 2] = [
     include_bytes!("../../../icons/menu-bar/icon_26x16.png"),
     include_bytes!("../../../icons/menu-bar/icon_26x16@2x.png"),
@@ -68,7 +64,6 @@ impl Listener {
     }
 }
 
-/// The item, which leaves the menu bar as it's dropped.
 pub(in super::super) struct Item {
     status: Retained<NSStatusItem>,
     menu: Retained<NSMenu>,
@@ -78,9 +73,8 @@ pub(in super::super) struct Item {
 }
 
 impl Item {
-    /// Puts the item in the menu bar, which tells `heard` of its menu opening and of each entry chosen. `None` off the
-    /// main thread, where `AppKit` can't be used, which the app's views never are. macOS finds a copy of the app that's
-    /// running itself, so the item needs no name for its hub's data directory.
+    /// `None` off the main thread, where `AppKit` can't be used. macOS finds a copy of the app that's running itself,
+    /// so the item needs no name for its hub's data directory.
     pub(in super::super) fn add(heard: flume::Sender<Heard>, _data_dir: &Path) -> Option<Self> {
         let main = MainThreadMarker::new()?;
         let item = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
@@ -100,8 +94,6 @@ impl Item {
         Some(Self { status: item, menu, listener, main })
     }
 
-    /// Has the menu list `entries`, in place of what it listed, which shows at once if it's open, so it shows them
-    /// whether or not the hub's status has been read.
     pub(in super::super) fn show(&self, entries: &[Entry], _reading: Reading) {
         self.menu.removeAllItems();
         for entry in entries {
@@ -136,13 +128,11 @@ impl Drop for Item {
     }
 }
 
-/// The item's icon, with a drawing for each scale, as a template.
 fn icon() -> Retained<NSImage> {
     let size = look::template_mark_size();
     let points = NSSize::new(f64::from(size.width / px(1.)), f64::from(size.height / px(1.)));
     let image = NSImage::initWithSize(NSImage::alloc(), points);
     for png in ICON {
-        // Each is a PNG the gallery wrote, which `AppKit` reads.
         if let Some(drawing) = NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(png)) {
             drawing.setSize(points);
             image.addRepresentation(&drawing);
@@ -152,7 +142,6 @@ fn icon() -> Retained<NSImage> {
     image
 }
 
-/// An entry named `title`, which sends `action` to its target when it's chosen, with no key.
 fn titled(title: &str, action: Option<Sel>, main: MainThreadMarker) -> Retained<NSMenuItem> {
     let (title, no_key) = (NSString::from_str(title), NSString::from_str(""));
     // SAFETY: `action` is `choose:`, which the listener the entry is given answers, taking the entry, or none.
@@ -165,8 +154,7 @@ pub(crate) fn bring_back_running(_data_dir: &Path) -> bool {
     false
 }
 
-/// How the window leaves for the menu bar and comes back, which `AppKit` does by hiding the app as a whole, on the
-/// main thread, which is where the app's views run, so this always has it. `None` off it.
+/// `AppKit` hides the app as a whole, on the main thread. `None` off it.
 pub(in super::super) struct Hiding(Option<MainThreadMarker>);
 
 impl Hiding {
@@ -174,8 +162,6 @@ impl Hiding {
         Self(MainThreadMarker::new())
     }
 
-    /// Hides the window, and takes the app out of the Dock and the app switcher, as an app that lives in the menu bar
-    /// is.
     pub(in super::super) fn leave(&self, _cx: &App) {
         let Some(main) = self.0 else { return };
         let app = NSApplication::sharedApplication(main);
@@ -183,7 +169,6 @@ impl Hiding {
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     }
 
-    /// Puts the app back in the Dock and the app switcher, and shows its window, which the app then brings in front.
     pub(in super::super) fn come_back(&self, _cx: &App) {
         let Some(main) = self.0 else { return };
         let app = NSApplication::sharedApplication(main);

@@ -10,13 +10,11 @@ use gpui_kit::{
 use look::motion::Sliding;
 use look::{InRegion as _, Region};
 
-/// How close to its usual width a dragged sidebar has to come to take it, so the usual width is easy to get back to.
-/// A Mac's trackpad taps as it takes it, so it can be felt as well as seen.
+/// Close enough that the usual width is easy to get back to.
 const SNAP: Pixels = px(8.);
-/// The least room the sidebars leave between them while the window has it, so a chat can still be read beside them.
+/// So a chat can still be read between the sidebars.
 const BETWEEN: Pixels = px(360.);
 
-/// One of the two sidebars, by the edge of the window it's on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Side {
     /// The workspaces.
@@ -25,50 +23,42 @@ pub(crate) enum Side {
     Right,
 }
 
-/// Whether a sidebar shows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Sidebar {
     Open,
     Hidden,
 }
 
-/// What's chosen for one sidebar.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Chosen {
     pub(crate) sidebar: Sidebar,
-    /// How wide its edge was dragged to, which it is while it's open and the window has the room. Its inner edge is
-    /// included.
+    /// As dragged, its inner edge included. It's this wide only while the window has the room.
     pub(super) width: Pixels,
-    /// How far open it is, from 0 to 1, which is on its way for as long as it slides.
+    /// From 0 to 1.
     pub(super) open: Sliding,
 }
 
-/// What the window draws beside the sidebars in a frame, which they're fitted around.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Beside {
-    /// Whether the sidebar on the right is there to draw: a workspace is showing, with changes to list. Otherwise it
-    /// takes none of the window, whatever's chosen for it.
+    /// A workspace is showing, with changes to list. Otherwise the right sidebar takes none of the window, whatever's
+    /// chosen for it.
     pub(crate) changes: bool,
-    /// Whether something sits above the header and fills the strip along the window's top, as an error does, so the
-    /// header is below the window's buttons rather than beside them.
+    /// Something fills the strip above the header, as an error does.
     pub(crate) above_the_header: bool,
 }
 
-/// Where both sidebars are in the frame being drawn.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Placed {
     pub(super) beside: Beside,
-    /// How wide each is, left then right, whether or not all of it shows.
+    /// Left then right, whether or not all of each shows.
     pub(super) widths: (Pixels, Pixels),
-    /// How much of each shows, from the window's edge.
+    /// From the window's edge.
     pub(super) shown: (Pixels, Pixels),
-    /// What the strip along the window's top keeps clear of.
     pub(super) clearance: Clearance,
-    /// Whether either is still sliding, so what's beside them is laid out again on the next frame.
+    /// So what's beside them is laid out again on the next frame.
     pub(super) sliding: bool,
 }
 
-/// What's chosen for both, which every workspace shares until the app quits.
 #[derive(Clone, Copy)]
 pub(super) struct Sides {
     pub(super) left: Chosen,
@@ -79,8 +69,7 @@ pub(super) struct Sides {
 impl Global for Sides {}
 
 impl Default for Sides {
-    /// Both start open, so the workspaces, and a workspace's changes and where its pull request stands, are in view
-    /// from the start.
+    /// Both start open, so the workspaces and a workspace's changes are in view from the start.
     fn default() -> Self {
         let open = |side: Side| Chosen { sidebar: Sidebar::Open, width: side.usual_width(), open: Sliding::at(1.) };
         Self { left: open(Side::Left), right: open(Side::Right), placed: Placed::default() }
@@ -92,28 +81,19 @@ impl Sides {
         cx.try_global::<Sides>().copied().unwrap_or_default()
     }
 
-    /// How wide each sidebar is in a window `across` wide, left then right, with each `open` this far, from 0 to 1.
-    /// Each is as wide as chosen, unless both open would leave less than [`BETWEEN`] between them. Then the one on
-    /// the right gives way first, since it has more to give, and then the one on the left, each no further than its
-    /// narrowest. A window too small even for that squeezes what's between.
-    ///
-    /// A sidebar is as wide as it is with the other's room as much of it as shows, so one sliding away gives up its
-    /// room as it goes and the other widens into it, and nothing jumps when a slide sets off or arrives. A sliding
-    /// sidebar's own width goes by how far the other is open and not by how far it is, so it slides as one piece and
-    /// nothing in it is laid out again on the way. A hidden one is as wide as it will be when it opens.
+    /// To leave [`BETWEEN`], the right one gives way first, since it has more to give, then the left, each no further
+    /// than its narrowest. A sliding sidebar's width goes by how far the other is open, not by its own, so it slides
+    /// as one piece and nothing in it is laid out again.
     pub(super) fn fitted(self, across: Pixels, open: (f32, f32)) -> (Pixels, Pixels) {
         let room = across - BETWEEN;
         let (left_limits, right_limits) = (Side::Left.limits(), Side::Right.limits());
-        // The one on the right as it is beside the one on the left all the way open.
         let right_beside_the_left = (room - self.left.width).clamp(right_limits.narrowest, self.right.width);
         let left = (room - right_beside_the_left * open.1).clamp(left_limits.narrowest, self.left.width);
         let right = (room - left * open.0).clamp(right_limits.narrowest, self.right.width);
         (left, right)
     }
 
-    /// How much of the window the other sidebar keeps however far `side` is dragged, which goes by what's chosen
-    /// and not by how the two are fitted now, so dragging an edge back gets back the width it had. The one on the
-    /// right gives way to the one on the left, as far as its narrowest, and the one on the left gives way to nothing.
+    /// Goes by what's chosen, not by how the two are fitted now, so dragging an edge back gets back the width it had.
     pub(super) fn kept_beside(self, side: Side) -> Pixels {
         let open = |chosen: Chosen| chosen.sidebar == Sidebar::Open;
         match side {
@@ -124,32 +104,25 @@ impl Sides {
     }
 }
 
-/// Works out where both sidebars are for the frame the window is starting to draw, with `beside` them, the window's
-/// `buttons` where they are, and the button that opens the `menus` where it is, and asks for the next frame for as long
-/// as either slides. Reduce Motion skips the slide.
 pub(crate) fn place(beside: Beside, buttons: WindowButtons, menus: MenusButton, window: &mut Window, cx: &mut App) {
     let mut sides = Sides::of(cx);
-    // The one on the right slides only where it's drawn.
     let right = if beside.changes { sides.right.open.draw(window, cx) } else { 0. };
     let open = (sides.left.open.draw(window, cx), right);
     // Read after `draw`, which asks for the next frame while a slide is on its way, so a frame that finds one still
     // sliding has asked for the next, which finds it at rest.
     let sliding = sides.left.open.moving(cx) || (beside.changes && sides.right.open.moving(cx));
     let widths = sides.fitted(window.viewport_size().width, open);
-    // How far open each is, rather than how wide, so a drag moves its edge at once. In whole pixels, so what's beside
-    // it stays on them as it moves.
+    // In whole pixels, so what's beside it stays on them as it moves.
     let shown = ((widths.0 * open.0).round(), (widths.1 * open.1).round());
     let clearance = Clearance::new(buttons, menus, shown, beside.above_the_header);
     sides.placed = Placed { beside, widths, shown, clearance, sliding };
     cx.set_global(sides);
 }
 
-/// Whether either sidebar is sliding in the frame being drawn, so the room beside them is still changing.
 pub(crate) fn sliding(cx: &App) -> bool {
     Sides::of(cx).placed.sliding
 }
 
-/// How narrow and how wide a sidebar's edge drags.
 pub(super) struct Limits {
     /// Still fits a workspace's name, or a file's.
     pub(super) narrowest: Pixels,
@@ -157,8 +130,8 @@ pub(super) struct Limits {
 }
 
 impl Side {
-    /// Its inner edge included. As wide as the sidebars `docs/reference/inspiration.md` measures, so the layout feels familiar,
-    /// which on the right is wide enough for a long path and its counts on one line.
+    /// Its inner edge included. As wide as the sidebars `docs/reference/inspiration.md` measures, so the layout feels
+    /// familiar.
     pub(super) const fn usual_width(self) -> Pixels {
         match self {
             Side::Left => px(290.),
@@ -190,8 +163,7 @@ impl Side {
         cx.set_global(sides);
     }
 
-    /// Shows it if it's hidden, and hides it if it shows, sliding from wherever it has got to. The view that draws it
-    /// has to be told to draw again.
+    /// The view that draws it has to be told to draw again.
     pub(crate) fn toggle(self, cx: &mut App) {
         let mut chosen = self.chosen(cx);
         let (sidebar, open) = match chosen.sidebar {
@@ -203,8 +175,6 @@ impl Side {
         self.choose(chosen, cx);
     }
 
-    /// How wide it is in the frame being drawn, which is as wide as chosen unless the window is too narrow for both.
-    /// Settings stands in for the one on the left at this width.
     pub(crate) fn width(self, cx: &App) -> Pixels {
         let (left, right) = Sides::of(cx).placed.widths;
         match self {
@@ -213,8 +183,7 @@ impl Side {
         }
     }
 
-    /// How much of it is drawn in this frame, from the window's edge: all of it while it's open, and less for as long
-    /// as it slides. `None` once none of it shows.
+    /// `None` once none of it shows.
     pub(crate) fn shown(self, cx: &App) -> Option<Pixels> {
         let (left, right) = Sides::of(cx).placed.shown;
         let shown = match self {
@@ -224,7 +193,7 @@ impl Side {
         (shown > px(0.)).then_some(shown)
     }
 
-    /// Takes the width its edge was dragged to, in a window `across` wide. Says how that changed it.
+    /// `across` is the window's width.
     pub(super) fn drag_to(self, width: Pixels, across: Pixels, cx: &mut App) -> Change {
         let width = dragged(self, width, across - Sides::of(cx).kept_beside(self));
         let chosen = self.chosen(cx);
@@ -236,19 +205,15 @@ impl Side {
     }
 }
 
-/// How a drag of a sidebar's edge changed its width.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Change {
     Unchanged,
-    /// It's as wide as its edge was dragged to.
     Dragged,
-    /// It took its usual width, from another, which the trackpad taps for. Only arriving there taps, so the pointer
-    /// moving on while it holds that width doesn't tap again.
+    /// Only arriving at the usual width, so the trackpad doesn't tap again as the pointer moves on.
     ToUsual,
 }
 
 impl Change {
-    /// What going `from` one width `to` another is, for `side`.
     pub(super) fn of(side: Side, from: Pixels, to: Pixels) -> Self {
         if to == from {
             Change::Unchanged
@@ -260,9 +225,7 @@ impl Change {
     }
 }
 
-/// The width a sidebar takes when its edge is dragged to `width`, with `room` for it and what's between the sidebars:
-/// its usual width when that's close, and otherwise a whole number of pixels within its limits that leaves the
-/// middle room. A window too small for that leaves it at its narrowest.
+/// `room` is what the other sidebar leaves of the window.
 pub(super) fn dragged(side: Side, width: Pixels, room: Pixels) -> Pixels {
     let Limits { narrowest, widest } = side.limits();
     let widest = widest.min(room - BETWEEN).max(narrowest);
@@ -273,30 +236,24 @@ pub(super) fn dragged(side: Side, width: Pixels, room: Pixels) -> Pixels {
     width.round().clamp(narrowest, widest)
 }
 
-/// What a drag of a sidebar's edge carries: whose edge it is.
 #[derive(Clone, Copy)]
 struct Resizing(pub(super) Side);
 
-/// A drag of an edge shows nothing under the pointer.
 impl Render for Resizing {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         Empty
     }
 }
 
-/// A sidebar in its place at the window's edge, `shown` wide, with the rest of it out of sight past the edge it slides
-/// from, and its inner edge to drag. What's beside it has the rest of the room, so it moves as the sidebar slides.
 pub(crate) fn frame(side: Side, shown: Pixels, content: impl IntoElement, cx: &App) -> AnyElement {
     let (region, handle, edge) = match side {
         Side::Left => (Region::LeftSidebar, "left-sidebar-edge", HandleEdge::Trailing),
         Side::Right => (Region::RightSidebar, "right-sidebar-edge", HandleEdge::Leading),
     };
-    // The band along the sidebar's own edge, over its line, so the line it draws is the one already there.
+    // Over the sidebar's own edge, so the line it draws is the one already there.
     let handle = resize_handle(handle, Axis::Horizontal)
         .inside(edge)
         .on_drag(Resizing(side), |drag, _, _, cx| cx.new(|_| *drag));
-    // Kept at its whole width while it slides, which `Sides::fitted` keeps the same, so nothing in it is laid out
-    // again on the way.
     let whole = div().absolute().top_0().bottom_0().w(side.width(cx)).child(content).child(handle);
     let whole = match side {
         Side::Left => whole.right_0(),

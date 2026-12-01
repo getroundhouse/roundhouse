@@ -1,7 +1,3 @@
-//! What goes in the composer from the microphone button: final text at the cursor, nothing on an Enter with nothing to
-//! send, all that was said once Enter sends or queues it, nothing more after, and what's told when nothing is heard or
-//! hearing fails.
-
 use client_core::fake_hub::Asked;
 use desktop::workspace_pane::{MICROPHONE, NOTHING_HEARD, TURN_ON};
 use dictation::fake::FakeEngine;

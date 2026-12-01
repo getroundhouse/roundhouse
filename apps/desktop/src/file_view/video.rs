@@ -1,8 +1,5 @@
-//! A video the file tab shows. A WebM plays in the tab, as one in a reply does. Another, an MP4 or a QuickTime file,
-//! which the app doesn't play, or a WebM it can't, says what kind it is, how big and how long, with Open in system
-//! player. That opens the file where it is when it's on this machine and named for the kind it is, since the system
-//! picks what opens a file by its name. Otherwise it opens a copy, read from the hub a part at a time and named for its
-//! kind, of which the tab keeps one at a time, in the system's temporary files.
+//! A WebM plays in the tab. Another opens in the system's player: where it is when it's on this machine and named for
+//! its kind, since the system picks what opens a file by its name, and otherwise as a copy read from the hub.
 
 use gpui_kit::component::v_flex;
 use gpui_kit::{
@@ -19,7 +16,6 @@ use super::FileView;
 use super::viewer::Contents;
 use crate::file_image::{Placed, fitted_over};
 
-/// A video the file tab shows.
 pub(crate) struct FileVideo {
     media_type: MediaType,
     bytes: u64,
@@ -27,39 +23,30 @@ pub(crate) struct FileVideo {
     plays: Plays,
 }
 
-/// Where a video plays.
 enum Plays {
-    /// In the tab.
     Here(Entity<VideoPlayer>),
-    /// In the system's player, which Open in system player opens it in.
     Elsewhere(Opening),
 }
 
-/// Where Open in system player is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Opening {
     Not,
-    /// Reading a copy of it from the hub.
     Copying,
-    /// Why it couldn't be opened.
     Failed(String),
 }
 
 impl FileVideo {
-    /// One the tab plays, of `bytes` bytes, whose still says how big and how long it is.
     pub(super) fn playing(media_type: MediaType, bytes: u64, player: Entity<VideoPlayer>, cx: &App) -> Self {
         let still = player.read(cx).still();
         let about = About { size: Some(still.covers), duration: still.length };
         FileVideo { media_type, bytes, about, plays: Plays::Here(player) }
     }
 
-    /// One the system's player plays, of `bytes` bytes, which says `about` of itself.
     pub(super) fn elsewhere(media_type: MediaType, bytes: u64, about: About) -> Self {
         FileVideo { media_type, bytes, about, plays: Plays::Elsewhere(Opening::Not) }
     }
 
-    /// What kind it is, how big, how long, and its size in bytes, as `MP4 · 1920 × 1080 · 0:12 · 24 MB`, as much as it
-    /// says.
+    /// As `MP4 · 1920 × 1080 · 0:12 · 24 MB`, as much as it says.
     pub(crate) fn describe(&self) -> String {
         let size = self.about.size.map(|(width, height)| format!("{width} × {height}"));
         let length = self.about.duration.map(look::length);
@@ -70,29 +57,24 @@ impl FileVideo {
             .join(" · ")
     }
 
-    /// Stops the video playing in the tab where it was, as a new connection does, and says whether it's one that plays
-    /// there.
+    /// Says whether it's one that plays there.
     pub(super) fn stop_for_new_connection(&self, cx: &mut App) -> bool {
         let Plays::Here(player) = &self.plays else { return false };
         player.update(cx, VideoPlayer::stop_for_new_connection);
         true
     }
 
-    /// Whether it plays in the tab.
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn plays_here(&self) -> bool {
         matches!(self.plays, Plays::Here(_))
     }
 
-    /// What plays it in the tab, if it plays there.
     #[cfg(any(test, feature = "testing"))]
     pub(crate) fn player(&self) -> Option<Entity<VideoPlayer>> {
         let Plays::Here(player) = &self.plays else { return None };
         Some(player.clone())
     }
 
-    /// It, in the middle of the tab, as big as it is, or smaller to fit, with its bar, or what it says and Open in
-    /// system player.
     pub(super) fn drawn(&self, cx: &mut Context<FileView>) -> AnyElement {
         let body = match &self.plays {
             Plays::Here(player) => {
@@ -109,7 +91,6 @@ impl FileVideo {
     }
 }
 
-/// What a video the system plays says in the tab, and Open in system player.
 fn elsewhere(opening: &Opening, cx: &mut Context<FileView>) -> AnyElement {
     let colors = look::colors(cx);
     let said = match opening {
@@ -131,8 +112,6 @@ fn elsewhere(opening: &Opening, cx: &mut Context<FileView>) -> AnyElement {
 }
 
 impl FileView {
-    /// Opens the video it shows in the system's player: where it is, if it's on this machine and named for its kind,
-    /// and otherwise a copy, named for its kind, read from the hub first.
     pub(crate) fn open_in_system_player(&mut self, cx: &mut Context<Self>) {
         let (Some(path), Contents::Video(video)) = (self.path.clone(), &mut self.contents) else { return };
         let Plays::Elsewhere(opening) = &mut video.plays else { return };
@@ -176,13 +155,11 @@ impl FileView {
     }
 }
 
-/// What opens a file in another app, as the system picks it. Only the app as it runs has one, since a test's platform
-/// can't, so a test or a picture of the app opens nothing.
+/// Only the app as it runs has one, since a test's platform can't, so a test or a picture of the app opens nothing.
 pub(crate) struct SystemOpens;
 
 impl Global for SystemOpens {}
 
-/// Opens `path` in the app the system picks for it.
 fn open_with_system(path: &Path, cx: &mut App) {
     #[cfg(any(test, feature = "testing"))]
     cx.default_global::<Opened>().0.push(path.to_path_buf());
@@ -191,7 +168,6 @@ fn open_with_system(path: &Path, cx: &mut App) {
     }
 }
 
-/// The files opened in another app, oldest first, for a test to read.
 #[cfg(any(test, feature = "testing"))]
 #[derive(Default)]
 struct Opened(Vec<std::path::PathBuf>);
@@ -199,14 +175,12 @@ struct Opened(Vec<std::path::PathBuf>);
 #[cfg(any(test, feature = "testing"))]
 impl Global for Opened {}
 
-/// The files opened in another app so far, oldest first, whether or not there was one to open them.
 #[cfg(any(test, feature = "testing"))]
 pub fn opened_with_system(cx: &App) -> Vec<std::path::PathBuf> {
     cx.try_global::<Opened>().map_or_default(|opened| opened.0.clone())
 }
 
-/// A copy of the video from `source`, named for `media_type`, in the system's temporary files, read a part at a time.
-/// It goes when what's returned is dropped.
+/// Read a part at a time. It goes when what's returned is dropped.
 fn copy(source: &VideoSource, media_type: MediaType) -> Result<TempPath, String> {
     let mut copy = tempfile::Builder::new()
         .prefix("video-")
@@ -218,7 +192,6 @@ fn copy(source: &VideoSource, media_type: MediaType) -> Result<TempPath, String>
     Ok(copy.into_temp_path())
 }
 
-/// Whether `path` is named for `media_type`, by its extension, so the system opens it as that kind.
 fn named_for(path: &str, media_type: MediaType) -> bool {
     let Some((_, named)) = path.rsplit_once('.') else { return false };
     let named = named.to_ascii_lowercase();
@@ -230,7 +203,6 @@ fn named_for(path: &str, media_type: MediaType) -> bool {
     }
 }
 
-/// The extension a copy of a video of `media_type` is named with.
 fn extension(media_type: MediaType) -> &'static str {
     match media_type {
         MediaType::Mov => "mov",
@@ -239,7 +211,6 @@ fn extension(media_type: MediaType) -> &'static str {
     }
 }
 
-/// What kind of video it is, as the tab's header says.
 fn kind(media_type: MediaType) -> &'static str {
     match media_type {
         MediaType::Webm => "WebM",

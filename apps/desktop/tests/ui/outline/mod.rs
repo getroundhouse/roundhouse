@@ -1,6 +1,3 @@
-//! The outline at the right of a chat: a tick for each prompt and a dot for each compaction, and the list that opens
-//! over them.
-
 #![cfg(test)]
 
 mod jumps;

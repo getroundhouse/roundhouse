@@ -1,6 +1,4 @@
-//! Turning dictation on in Settings: the model downloaded and prepared, the microphone dimmed until it's ready, what
-//! went wrong with Retry, and turning it off, which stops a download and keeps what came. With a made-up model, from
-//! a server on this computer, and a stand-in for the model.
+//! With a made-up model, from a server on this computer, and a stand-in for the model.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 

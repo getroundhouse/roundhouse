@@ -1,7 +1,3 @@
-//! The panels for connecting a GitHub account: Connect account's, with the ways to connect one, and the one a token is
-//! pasted into, for a new account or in place of an account's own login. The panel for making an app of your own is
-//! `app_panel`'s.
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
@@ -18,17 +14,12 @@ use super::panel::{Closes, Framed, button, buttons, choice, choices, framed};
 use super::token::TokenPanel;
 use super::{app_words, words};
 
-/// The guide's page on who agents are on GitHub, which Connect account's panel links to.
 const WHICH: &str = "https://getroundhouse.dev/docs/concepts/who-agents-are-on-github/";
 
-/// Where GitHub makes a fine-grained token.
 const MAKE_A_TOKEN: &str = "https://github.com/settings/personal-access-tokens/new";
 
-/// Who agents act as with an account the person connects as themselves.
 const AS_YOU: &str = "Agents act as you";
 
-/// Connect account, open: each way to connect an account, with who agents act as and what it takes, `gh`'s login on
-/// the hub's machine first, once the hub has said it's logged in, and while no account holds it.
 pub(super) fn choosing(drawing: &Drawing<'_>, panel: &Panel, choosing: &ChoosingPanel, cx: &App) -> AnyElement {
     let off = !drawing.can_ask(cx);
     let (signing_in, pasting, making) = (drawing.kept.clone(), drawing.kept.clone(), drawing.kept.clone());
@@ -86,7 +77,6 @@ pub(super) fn choosing(drawing: &Drawing<'_>, panel: &Panel, choosing: &Choosing
     framed(drawing, panel, framed_as, cx)
 }
 
-/// The link to the guide's page on which way to choose.
 fn which(cx: &App) -> impl IntoElement {
     h_flex()
         .id("git-which")
@@ -99,9 +89,6 @@ fn which(cx: &App) -> impl IntoElement {
         .test_support()
 }
 
-/// The panel a token is pasted into, for a new account or in place of an account's own login: what makes one, the
-/// field, which has the cursor and shows only dots, and Connect, or Renew, which is off until there's a token, and
-/// while the hub hasn't answered.
 pub(super) fn token(drawing: &Drawing<'_>, panel: &Panel, token: &TokenPanel, cx: &App) -> AnyElement {
     let (title, lead, act): (SharedString, SharedString, _) = match &token.renewing {
         None => (
@@ -141,7 +128,6 @@ pub(super) fn token(drawing: &Drawing<'_>, panel: &Panel, token: &TokenPanel, cx
     framed(drawing, panel, framed_as, cx)
 }
 
-/// What Cancel does: puts the panel away, and any wait for the hub's answer with it.
 fn cancels(kept: &gpui_kit::Entity<Kept>) -> Closes {
     let kept = kept.clone();
     Closes::new(move |window: &mut Window, cx| kept.update(cx, |kept, cx| kept.put_away_panel(window, cx)))

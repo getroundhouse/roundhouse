@@ -1,8 +1,4 @@
-//! The card an account's row in Agents shows, on a fake hub, since it asks the hub for nothing: once the pointer has
-//! rested on the row, or at once as the keyboard's focus comes to it, saying what the row's one line has no room for,
-//! which assistive apps are told too. What a card says of an account is `settings::page::agents`' rule, which its unit
-//! tests pin, and that a turn records an account's use and its limits is the backend's, which its tests pin. Every
-//! account is plainly made up.
+//! What a card says of an account is `settings::page::agents`' rule, which its unit tests pin.
 
 #![cfg(test)]
 
@@ -21,7 +17,6 @@ use crate::support::{FakeHub, Ui};
 const MOST_TABS: usize = 40;
 const HOUR_MS: i64 = 60 * 60_000;
 
-/// What the card that's open says, line by line, as it tells assistive apps.
 fn card_says(ui: &mut Ui<'_>) -> Vec<String> {
     ui.frame();
     let card = ElementId::Name(Region::AccountCard.id().into());
@@ -30,7 +25,6 @@ fn card_says(ui: &mut Ui<'_>) -> Vec<String> {
     in_card.filter_map(|found| found.label().map(str::to_string)).collect()
 }
 
-/// The line of `account`'s row, as assistive apps are told it: what it is, with what its card says.
 fn line(ui: &mut Ui<'_>, account: &AccountId) -> ElementSnapshot {
     ui.frame();
     let row = ElementId::Name(id("account", account));
@@ -42,7 +36,6 @@ fn limit(window: LimitWindow, used_percent: u8, resets_in_ms: i64) -> UsageLimit
     UsageLimit { window, model: None, used_percent, resets_at_ms: Some(NOW_MS + resets_in_ms), heard_at_ms: None }
 }
 
-/// Work, the default, which nobody has used yet, listed first, then Workstation, used an hour ago.
 fn work_and_workstation() -> (Account, Account) {
     let work = added("claude-login-0001", "Work", 200 * DAY_MS);
     let workstation =
@@ -50,14 +43,11 @@ fn work_and_workstation() -> (Account, Account) {
     (work, workstation)
 }
 
-/// The limits Workstation's agent heard.
 fn workstations_limits() -> Observation {
     let limits = vec![limit(LimitWindow::FiveHours, 29, 2 * HOUR_MS), limit(LimitWindow::SevenDays, 4, 3 * DAY_MS)];
     observed::limits("claude-login-0002", limits)
 }
 
-/// One walk through one window: the card of a used account by the pointer, then the card of one nobody has used by
-/// the keyboard.
 #[gpui_kit::test]
 fn an_agent_accounts_card_shows_as_the_pointer_rests_on_its_row_or_at_once_as_the_keyboards_focus_comes_to_it(
     cx: &mut TestAppContext,

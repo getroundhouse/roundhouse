@@ -1,8 +1,6 @@
-//! The desktop app's own secret key, kept in the system's credential store beside the tokens of the hubs it has paired
-//! with, and read before the app connects, as a paired hub's token is. The hub on this machine admits the app by its
-//! public key, which the app lists in the hub's data directory, as `docs/decisions/clients-dial-the-hub.md` says. Where the
-//! store refuses it, such as on a Linux desktop with no secret service, the app keeps its key in a file of its own in
-//! the user's config directory, as the command line does, and says why in its log, so it still reaches its own hub.
+//! The hub on this machine admits the app by its public key, which the app lists in the hub's data directory. Where the
+//! credential store refuses the key, such as on a Linux desktop with no secret service, the app keeps it in a file of
+//! its own, as the command line does.
 
 use std::path::Path;
 
@@ -11,11 +9,10 @@ use local_hub::{ClientKey, ClientKeys, KeyGiven};
 
 use super::saved_hubs::client_key_credential;
 
-/// What the app calls its key in the file it keeps one in where the credential store refuses it.
 const FILE: &str = "desktop";
 
-/// Has every client of this process use the app's key from now on, and reads it, or makes and keeps it, off the window's
-/// thread. A client that connects before it's read waits for it.
+/// Has every client of this process use the app's key from now on. A client that connects before it's read waits for
+/// it.
 pub(crate) fn start(data: &Path, cx: &mut App) {
     let (keys, given) = ClientKeys::given_or_in_file(FILE);
     if !local_hub::use_client_keys(keys) {
@@ -55,8 +52,6 @@ mod tests {
 
     use super::*;
 
-    /// A development checkout, or any other data directory, never uses the installed app's key, and it isn't a paired
-    /// hub's token.
     #[test]
     fn the_key_is_kept_apart_for_each_data_directory() {
         let installed = client_key_credential(Path::new("/installed"));

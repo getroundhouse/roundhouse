@@ -1,6 +1,3 @@
-//! Going back down to a long session's latest row, by the wheel and by the button that comes up once it's scrolled
-//! away from.
-
 use client_core::fake_hub::events::{
     self, launched, printed, subagent_ended, subagent_started, subagents_listed, text, within,
 };
@@ -13,13 +10,11 @@ use protocol::capability::calls::call::Runs;
 use super::{A_FRAME, open_on_a_chat, open_on_a_long_chat, thumb, turns};
 use crate::support::{FakeHub, Ui};
 
-/// The fake agent's commands come with no description, so their line says they run something.
+/// The fake agent's commands come with no description.
 const COMMAND_LINE: &str = "Run";
-/// The call the fake agent's subagent makes.
 const SUBAGENT_CALL: &str = "List what's here";
 
-/// Someone who scrolls back down to the latest row is keeping to it again, and the button that would take them
-/// there goes. The list finds the end in sight as it lays the rows out, which is after the button is drawn.
+/// The list finds the end in sight as it lays the rows out, which is after the button is drawn.
 #[gpui_kit::test]
 fn scrolling_back_down_to_the_latest_row_takes_away_the_button_to_it(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_long_chat(cx);
@@ -28,13 +23,12 @@ fn scrolling_back_down_to_the_latest_row_takes_away_the_button_to_it(cx: &mut Te
     ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(300.))));
     assert!(shows(&mut ui));
 
-    // Not quite as far as the scrollbar goes, which is near enough that the latest row's end is in sight.
+    // Near enough that the latest row's end is in sight.
     ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(-299.5))));
     assert!(!shows(&mut ui), "the button is still there with the latest row's end in sight");
 }
 
-/// The button slides the chat down to the latest row, slowing as it arrives, and goes as soon as it's clicked, so
-/// it isn't pressed again on the way.
+/// It goes as soon as it's clicked, so it isn't pressed again on the way.
 #[gpui_kit::test]
 fn the_button_slides_the_chat_down_to_the_latest_row(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_long_chat(cx);
@@ -56,7 +50,6 @@ fn the_button_slides_the_chat_down_to_the_latest_row(cx: &mut TestAppContext) {
     assert_eq!(ui.play(A_FRAME), 0, "and nothing asks for another frame");
 }
 
-/// Under Reduce Motion the button goes straight to the latest row, in the frame its click draws.
 #[gpui_kit::test]
 fn reduce_motion_takes_the_button_straight_to_the_latest_row(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_long_chat(cx);
@@ -69,7 +62,6 @@ fn reduce_motion_takes_the_button_straight_to_the_latest_row(cx: &mut TestAppCon
     assert!(!shows(&mut ui));
 }
 
-/// Reduce Motion turned on partway through the scroll takes it the rest of the way in the next frame.
 #[gpui_kit::test]
 fn reduce_motion_turned_on_partway_takes_the_scroll_the_rest_of_the_way_at_once(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_long_chat(cx);
@@ -87,10 +79,8 @@ fn reduce_motion_turned_on_partway_takes_the_scroll_the_rest_of_the_way_at_once(
     assert!(!shows(&mut ui));
 }
 
-/// The button sits at the chat's bottom left, on the composer's left edge, which reaches a little past the column's,
-/// so it's over the edge of the chat, and it rests 8px above the composer. In a pane too narrow for the composer to be
-/// centred, the composer keeps a margin from the pane's edge, which the button could match without following the
-/// composer, so the button is checked again in a pane the composer is centred in, with the diff hidden.
+/// In a pane too narrow for the composer to be centred, the button could match its margin without following the
+/// composer, so it's checked again in a pane the composer is centred in.
 #[gpui_kit::test]
 fn the_button_sits_on_the_composers_left_edge_just_above_it(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_long_chat(cx);
@@ -106,8 +96,7 @@ fn the_button_sits_on_the_composers_left_edge_just_above_it(cx: &mut TestAppCont
     on_the_composers_edge_just_above_it(&mut ui);
 }
 
-/// The button takes the pointer from what's under it, so a click on it over a tool call's line, which a narrow pane
-/// has under it, doesn't open the call too.
+/// A narrow pane has a tool call's line under it.
 #[gpui_kit::test]
 fn a_click_on_the_button_leaves_the_call_under_it_closed(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_chat_of_commands(cx);
@@ -124,8 +113,7 @@ fn a_click_on_the_button_leaves_the_call_under_it_closed(cx: &mut TestAppContext
     assert_eq!(open, Some(false), "the call under the button opened");
 }
 
-/// A subagent's tab has nothing under it, since a subagent can't be prompted, so there the button rests 8px above the
-/// tab's bottom edge, as it rests above a chat's composer.
+/// A subagent can't be prompted, so its tab has no composer.
 #[gpui_kit::test]
 fn in_a_subagent_s_tab_the_button_rests_above_the_tab_s_bottom_edge(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_subagent_s_work(cx);
@@ -143,7 +131,6 @@ fn in_a_subagent_s_tab_the_button_rests_above_the_tab_s_bottom_edge(cx: &mut Tes
     assert!((room - px(8.)).abs() < px(0.5), "it rests {room:?} above the tab's bottom edge, not 8px");
 }
 
-/// Checks that the button is on the composer's left edge, and 8px above it.
 fn on_the_composers_edge_just_above_it(ui: &mut Ui<'_>) {
     let (button, composer) = (ui.bounds(Region::LatestButton.id()), ui.bounds(Region::Composer.id()));
     assert!(
@@ -156,9 +143,8 @@ fn on_the_composers_edge_just_above_it(ui: &mut Ui<'_>) {
     assert!((room - px(8.)).abs() < px(0.5), "it rests {room:?} above the composer, not 8px");
 }
 
-/// A chat held by a fake hub of sixty commands, a few to a prompt, as a person would ask, and as the hub records the
-/// fake agent's, open at its end, so a call's line can be scrolled under the button. The hub goes with the test, so
-/// it's returned to be kept.
+/// A few commands to a prompt, as a person would ask, open at its end. The hub goes with the test, so it's returned to
+/// be kept.
 fn open_on_a_chat_of_commands(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     let ran = |n: usize| {
         let call = format!("toolu-{n}");
@@ -170,8 +156,7 @@ fn open_on_a_chat_of_commands(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     (fake, ui)
 }
 
-/// A chat held by a fake hub where a subagent made sixty calls and reported, as the hub records the fake agent's
-/// `agent-calls:60:`, open at its end. The hub goes with the test, so it's returned to be kept.
+/// As the hub records the fake agent's `agent-calls:60:`. The hub goes with the test, so it's returned to be kept.
 fn open_on_a_subagent_s_work(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     let (agent, asked) = ("toolu-agent", "Look around");
     let mut did = vec![
@@ -194,7 +179,6 @@ fn open_on_a_subagent_s_work(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     (fake, ui)
 }
 
-/// The wheel over the button scrolls the chat under it, as it does anywhere else in it.
 #[gpui_kit::test]
 fn the_wheel_over_the_button_scrolls_the_chat(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_a_long_chat(cx);
@@ -208,13 +192,12 @@ fn the_wheel_over_the_button_scrolls_the_chat(cx: &mut TestAppContext) {
     assert!(thumb(&ui) < before, "it went on up, to {} from {before}", thumb(&ui));
 }
 
-/// The button back down to the latest row of the session shown.
 fn button(ui: &Ui<'_>) -> ElementId {
     let session = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.session_id().to_string());
     ElementId::from((ElementId::Name(session.into()), "jump-to-latest"))
 }
 
-/// Whether the button shows, once everything has come to rest.
+/// Once everything has come to rest.
 fn shows(ui: &mut Ui<'_>) -> bool {
     ui.settle(A_FRAME);
     let button = button(ui);

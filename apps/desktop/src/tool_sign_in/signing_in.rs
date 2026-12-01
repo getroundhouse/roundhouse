@@ -1,5 +1,3 @@
-//! The sign-in a hub's view has, if it has one: starting it, following it, opening its page again and putting it away.
-
 use client_core::tool_sign_ins::{Begun, begun, couldnt_finish, couldnt_start};
 use client_core::{ClientError, Hub, new_tool_sign_in_id};
 use gpui_kit::Context;
@@ -15,21 +13,18 @@ use super::{sent_back, words};
 use crate::loopback::{Bound, Ended};
 use crate::timers::Timers;
 
-/// Signing in to the hub's MCP servers from this device, one at a time.
 #[derive(Default)]
 pub(crate) struct ToolSigningIn {
-    /// The hub to ask, while the app is connected to it.
     hub: Option<Hub>,
     under_way: Option<UnderWay>,
 }
 
 impl ToolSigningIn {
-    /// The sign-in there is, from its start until it has signed in or it's put away, and how it stands.
+    /// From its start until it has signed in or it's put away.
     pub(crate) fn under_way(&self) -> Option<&UnderWay> {
         self.under_way.as_ref()
     }
 
-    /// Signs in to what `to` says, in place of any sign-in there is, which is put away.
     pub(crate) fn start(&mut self, to: SignInTo, cx: &mut Context<Self>) {
         self.put_away(cx);
         let id = new_tool_sign_in_id();
@@ -41,14 +36,12 @@ impl ToolSigningIn {
         cx.notify();
     }
 
-    /// Opens the page again, as the browser was first opened on it, while it waits there.
     pub(crate) fn open_page(&self, cx: &mut Context<Self>) {
         if let Some(UnderWay { stands: Stands::Waiting(waiting), .. }) = &self.under_way {
             cx.open_url(waiting.page.url());
         }
     }
 
-    /// Ends the sign-in there is, having the hub forget it where it may have it waiting. Nothing listens from then on.
     pub(crate) fn put_away(&mut self, cx: &mut Context<Self>) {
         let Some(ended) = self.under_way.take() else { return };
         if ended.stands.may_wait() {
@@ -57,15 +50,12 @@ impl ToolSigningIn {
         cx.notify();
     }
 
-    /// The hub to ask from now on is `hub`, while the app is connected to it. What the person was sent back with,
-    /// which a connection lost, is sent again once a new one has caught up, as the hub's round says.
+    /// What the person was sent back with, which a connection lost, is sent again once a new one has caught up.
     pub(crate) fn hub_is(&mut self, hub: Option<Hub>, cx: &mut Context<Self>) {
         self.hub = hub;
         self.finish(cx);
     }
 
-    /// Has the hub start the sign-in `id`, with the person sent back to a listener of this device's, or says why it
-    /// can't be asked.
     fn ask_to_start(&self, id: &ToolSignInId, to: &SignInTo, cx: &mut Context<Self>) -> Result<Starting, String> {
         let hub = self.hub.clone().ok_or(words::NO_HUB)?;
         let bound = Bound::first_free(&REDIRECT_PORTS).map_err(|e| words::couldnt_listen(&e))?;
@@ -80,7 +70,6 @@ impl ToolSigningIn {
         Ok(Starting { bound })
     }
 
-    /// Takes in what the hub answered the start of `id` with: opens its page, or says why there's none.
     fn started(&mut self, id: ToolSignInId, answer: client_core::Result<ToolSignInBegun>, cx: &mut Context<Self>) {
         let Some(UnderWay { to, stands, .. }) = self.under_way.take_if(|under_way| under_way.id == id) else {
             // Put away before the hub answered, which may have been before the hub had it to forget.
@@ -99,8 +88,6 @@ impl ToolSigningIn {
         cx.notify();
     }
 
-    /// Opens `page` in the browser and listens on `bound` for the person to be sent back, or says why not, having the
-    /// hub forget `id`.
     fn wait(&self, id: &ToolSignInId, page: &ToolSignInPage, bound: Bound, cx: &mut Context<Self>) -> Stands {
         let failed = |why: String| {
             self.cancel_at_hub(id.clone());
@@ -122,8 +109,6 @@ impl ToolSigningIn {
         Stands::Waiting(Waiting { page, _sent_back: sent_back })
     }
 
-    /// Takes in how the listener of the sign-in `id` ended: with what the person was sent back with, which the hub is
-    /// given, or as its limit passed.
     fn sent_back(&mut self, id: &ToolSignInId, ended: Option<Ended<ToolSignInReturned>>, cx: &mut Context<Self>) {
         match ended {
             Some(Ended::Heard(returned)) => {
@@ -137,8 +122,7 @@ impl ToolSigningIn {
         }
     }
 
-    /// Gives the hub what the person was sent back with, unless it has been since a connection last caught up, or
-    /// there's no hub to ask now, and then once there is. The hub answers the same again when it's sent twice.
+    /// The hub answers the same again when it's sent twice.
     fn finish(&mut self, cx: &mut Context<Self>) {
         let Some(hub) = self.hub.clone() else { return };
         let Some(UnderWay { id, stands: Stands::Finishing(finishing), .. }) = &mut self.under_way else { return };
@@ -156,7 +140,7 @@ impl ToolSigningIn {
         finishing.sent = Some((round, answering));
     }
 
-    /// Takes in what the hub answered the finish of `id` with. One the connection lost is sent again on the next.
+    /// One the connection lost is sent again on the next.
     fn finished(&mut self, id: &ToolSignInId, answer: client_core::Result<ToolServer>, cx: &mut Context<Self>) {
         match answer {
             Ok(_) => {
@@ -170,7 +154,7 @@ impl ToolSigningIn {
         }
     }
 
-    /// The sign-in `id` came to nothing, as `why` says. The hub forgets it, in case it has it waiting still.
+    /// The hub forgets it, in case it has it waiting still.
     fn failed(&mut self, id: &ToolSignInId, why: String, cx: &mut Context<Self>) {
         let Some(under_way) = self.under_way.as_mut().filter(|under_way| under_way.id == *id) else { return };
         under_way.stands = Stands::Failed(why);
@@ -178,8 +162,7 @@ impl ToolSigningIn {
         cx.notify();
     }
 
-    /// Has the hub forget the sign-in `id`, with a hub to ask, and otherwise it does by itself once it has waited as
-    /// long as one does.
+    /// Without a hub to ask, it forgets it by itself once it has waited as long as one does.
     fn cancel_at_hub(&self, id: ToolSignInId) {
         if let Some(hub) = &self.hub {
             // Not waited for: nothing here goes by it, and it runs to the end whatever the window does.

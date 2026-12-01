@@ -1,7 +1,3 @@
-//! The composer's microphone while dictation asks first, as it does until the person chooses: it offers to turn
-//! dictation on, which downloads the model, or to hide the microphone, which turns it off. However its card goes, the
-//! composer has the keys again.
-
 use desktop::dictating::STATUS;
 use desktop::workspace_pane::{HIDE, MICROPHONE, TURN_ON};
 use dictation::fake::FakeEngine;

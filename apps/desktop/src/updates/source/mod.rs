@@ -1,10 +1,6 @@
-//! Where the app gets updates: the update feed, trusted only once its signature matches the key built into the app, as
-//! `update_feed` checks it, and the packages it names.
-//!
 //! Velopack checks a package's size and checksum against the feed once it has downloaded it, so a changed package is
-//! refused, and nothing longer than the feed says is downloaded at all. Velopack installs whatever is at the package's
-//! path when the app quits, without checking it again, so something running as this user could swap it, but it could
-//! as well change the app itself, which this user owns.
+//! refused. It installs whatever is at the package's path when the app quits without checking it again, so something
+//! running as this user could swap it, but it could as well change the app itself, which this user owns.
 
 #[cfg(test)]
 use std::time::Duration;

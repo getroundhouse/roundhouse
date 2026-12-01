@@ -1,5 +1,3 @@
-//! The heading over the projects: what the list is, the button that chooses its order, and Add project.
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -12,12 +10,9 @@ use look::Typeset as _;
 use super::{HEADING_SIZE, ROW_PAD, SORTS};
 use crate::app::AppView;
 
-/// The heading, whose hover shows the button that chooses the order.
 const GROUP: &str = "workspaces-heading";
 
-/// What the list is, small and faint, as a section's label, and at its right end the Add project button, in words, so
-/// it isn't taken for a repository's button for a new workspace under it. Greyed out while there's no hub to add to.
-/// Before it, the button that chooses the order, while the pointer is on the heading.
+/// The Add project button is in words, so it isn't taken for a repository's button for a new workspace under it.
 pub(super) fn heading(app: &AppView, connected: bool, cx: &mut Context<AppView>) -> AnyElement {
     let faint = look::Strength::XXStrong.of(look::colors(cx).text_muted);
     h_flex()
@@ -38,8 +33,8 @@ pub(super) fn heading(app: &AppView, connected: bool, cx: &mut Context<AppView>)
         .into_any_element()
 }
 
-/// The button whose menu chooses the order, with the one chosen ticked. It shows only while the pointer is on the
-/// heading, or its menu is open, so the list stays quiet, as a row's archive button does.
+/// Shows only while the pointer is on the heading or its menu is open, so the list stays quiet, as a row's archive
+/// button does.
 fn sort_button(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
     let current = crate::settings::get(cx).sidebar_sort;
     let opens = cx.weak_entity();
@@ -47,7 +42,6 @@ fn sort_button(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
         .tooltip("Sort workspaces")
         .when(!app.sidebar.sort_menu_open, |button| button.shown_while_over(GROUP))
         .menu(Anchor::TopRight, move |menu: look::Menu, _: &mut Window, _| {
-            // A setting, which lasts once the app quits, and which the app draws again for when it changes.
             SORTS.into_iter().fold(menu.label("Sort by"), |menu, sort| {
                 let row = look::menu_row(sort.label()).chosen(sort == current).on_choose(move |_, cx| {
                     crate::settings::change(cx, |settings| settings.sidebar_sort = sort);

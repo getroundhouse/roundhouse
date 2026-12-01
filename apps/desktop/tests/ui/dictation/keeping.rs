@@ -1,5 +1,3 @@
-//! What's dictated is kept only once the person chooses, however it ends, and deleted when they ask.
-
 use std::path::PathBuf;
 
 use desktop::app::HubSource;
@@ -20,7 +18,6 @@ pub(super) fn folder(hub: &HubSource) -> PathBuf {
     hub.paths.data_dir.join("recordings")
 }
 
-/// Every kept recording that has ended, in the order they started, with how many samples of audio each has.
 pub(super) fn kept(hub: &HubSource) -> Vec<(Kept, usize)> {
     let Ok(entries) = std::fs::read_dir(folder(hub)) else { return Vec::new() };
     let mut kept: Vec<(Kept, usize)> = entries
@@ -35,7 +32,6 @@ pub(super) fn kept(hub: &HubSource) -> Vec<(Kept, usize)> {
     kept
 }
 
-/// Turns Keep recordings on, or off, in Settings.
 fn choose(ui: &mut Ui) {
     open_voice_settings(ui);
     ui.scroll("settings-body", ScrollDelta::Pixels(point(px(0.), px(-10_000.))));

@@ -1,6 +1,3 @@
-//! Each component's sheet, against its image in `docs/spec/screens`, and where it draws each of its kinds, for the
-//! design system's page. The foundations' sheets and the app's screens are in `screens_approved.rs`.
-
 #![cfg(test)]
 use super::{
     banner_kinds, bar_kinds, button_states, cards, dialog_widths, empty_kinds, field_states, key_kinds, lines,

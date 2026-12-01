@@ -12,41 +12,35 @@ use look::HoverCard;
 use protocol::model::{Account, UsageLimit};
 use std::f32::consts::TAU;
 
-/// As wide as a mark beside text, so it sits with the composer's other small things.
+/// As wide as a mark beside text.
 const RING: Pixels = px(16.);
-/// How thick the ring's line is.
 const LINE: f32 = 2.;
-/// How tall a limit's bar is, on the grid, so the bars come to a whole number of pixels either side of the slot's
-/// middle.
+/// On the grid, so the bars come to a whole number of pixels either side of the slot's middle.
 const LIMIT: Pixels = px(4.);
 
-/// The account the chat showing runs under, as its record says, with each of its limits there's something true to
-/// say of, and what it's called, as [`crate::limits::shown`] says. Worked out once each time the pane is drawn, so the
-/// bars, their card and the ring's card agree on whether there are any.
+/// Worked out once each time the pane is drawn, so the bars, their card and the ring's card agree on whether there are
+/// any.
 #[derive(Clone)]
 pub(in super::super) struct Usage {
     pub(in super::super) account: Account,
-    /// The copy of the hub's records the account is from, which says who it is and what's left of its limits.
     pub(in super::super) records: Snapshot,
     pub(super) limits: Vec<(SharedString, UsageLimit)>,
-    /// What the menu that moves the chat to another account offers, if there's one to move it to.
+    /// `None` with no account to move the chat to.
     pub(in super::super) moves: Option<Moves>,
-    /// Whether Automatic put the chat on the account, as its record says, which its card says.
     pub(super) chosen: Chosen,
 }
 
-/// Who put a chat on its account, as far as its card says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Chosen {
-    /// Automatic, by how much of its week the account had to spare.
+    /// By how much of its week the account had to spare.
     Automatically,
     /// The person, as a default or a move, or the agent's own login.
     Otherwise,
 }
 
 impl WorkspacePane {
-    /// The record of the account the chat showing runs under, and which of its limits are shown. `None` until its
-    /// agent has launched, when the hub couldn't tell whose account it is, and before the account's record has arrived.
+    /// `None` until its agent has launched, when the hub couldn't tell whose account it is, and before the account's
+    /// record has arrived.
     pub(in super::super) fn usage(&self, cx: &Context<Self>) -> Option<Usage> {
         let session = self.session()?;
         let records = self.shown.all().clone();
@@ -56,11 +50,8 @@ impl WorkspacePane {
         Some(Usage { account, records, limits, moves: self.moves(session, cx), chosen })
     }
 
-    /// The ring for the chat showing, once its agent has said how full its context is. Until then there's nothing
-    /// true to draw. It's in muted text's colour however full it is, since amber and red already mean something.
-    ///
-    /// Its card is made from what the pane holds each time the pane is drawn, so it follows the agent while it
-    /// shows. It says whose account it is only when no limits are drawn, since their card says it otherwise.
+    /// It's in muted text's colour however full it is, since amber and red already mean something. It says whose
+    /// account it is only when no limits are drawn, since their card says it otherwise.
     pub(in super::super) fn context_ring(&self, usage: Option<&Usage>, cx: &mut Context<Self>) -> Option<Slot> {
         let session = self.session()?;
         let context = self.shown.all().context(session)?.clone();
@@ -81,10 +72,8 @@ impl WorkspacePane {
         Some(Slot::holding(div().id("context").role(Role::Status).aria_label(said).child(hover).test_support()))
     }
 
-    /// A bar for each of the limits shown, once an agent under the account has heard what's left of them. There are
-    /// none for an account without limits. They follow the account's record, which the hub changes whenever any agent
-    /// under the account hears of a change to its limits, in whichever workspace. They're bars and not a second ring,
-    /// so the two can't be taken for each other, and in the ring's colour for the same reason.
+    /// They're bars and not a second ring, so the two can't be taken for each other, and in the ring's colour for the
+    /// same reason.
     pub(in super::super) fn usage_bars(&self, usage: Option<&Usage>, cx: &mut Context<Self>) -> Option<Slot> {
         // Only beside a chat, as its agent's limits.
         self.session()?;
@@ -111,7 +100,6 @@ impl WorkspacePane {
 }
 
 impl WorkspacePane {
-    /// Asks the agent in the chat showing to compact its conversation now.
     pub(in super::super) fn compact(&mut self, cx: &mut Context<Self>) {
         if let Some(transcript) = self.transcript() {
             transcript.update(cx, |t, cx| t.compact(None, None, cx));
@@ -119,14 +107,12 @@ impl WorkspacePane {
     }
 }
 
-/// `card`, opening above `slot` while the pointer rests on it, with its right edge on the slot's, so it covers nothing
-/// in the bar.
+/// With its right edge on the slot's, so it covers nothing in the bar.
 pub(super) fn card_over(card: HoverCard, slot: Div) -> HoverCard {
     card.anchor(Anchor::BottomRight).trigger(slot)
 }
 
-/// A ring filled clockwise from the top by `used`, from 0 to 1, over a fainter whole ring. It's drawn at once, with
-/// nothing moving, since only a working agent moves anything.
+/// Drawn at once, with nothing moving, since only a working agent moves anything.
 fn ring(used: f32, cx: &App) -> impl IntoElement {
     let color = look::colors(cx).text_muted;
     canvas(
@@ -143,9 +129,7 @@ fn ring(used: f32, cx: &App) -> impl IntoElement {
     .size_full()
 }
 
-/// A bar for each limit, lying flat one above the next and as wide as the ring, filled from the left by how much of
-/// the limit is left, from 0 to 1, over a fainter whole bar. So each is its card's bar made small, and empties as
-/// that does. They lie flat because two upright bars beside Send are a pause button.
+/// They lie flat because two upright bars beside Send are a pause button.
 fn bars(each: &[Bar], cx: &App) -> impl IntoElement {
     let colors = look::colors(cx);
     let (color, warning) = (colors.text_muted, colors.warning);
@@ -157,21 +141,17 @@ fn bars(each: &[Bar], cx: &App) -> impl IntoElement {
     div().flex().flex_col().gap(between_limits(each.len())).children(each.iter().map(bar))
 }
 
-/// A limit's bar beside Send.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Bar {
-    /// How much of the limit is left, from 0 to 1.
+    /// From 0 to 1.
     left: f32,
-    /// Whether it's down to what the account reserves of it, which its fill says in the warning's colour.
     in_reserve: bool,
 }
 
-/// The most bars there's room for in the slot.
 const MOST_BARS: usize = 5;
 
-/// Of how much is left of each limit, in the card's order, what's drawn as bars: all of it while there's room, and
-/// otherwise the limits with the least left, which run out first, in the same order. An account can have a week of
-/// its own for each of several models, and the card lists every limit.
+/// Otherwise the limits with the least left, which run out first. An account can have a week of its own for each of
+/// several models.
 fn drawn(each: &[Bar]) -> Vec<Bar> {
     let mut least: Vec<usize> = (0..each.len()).collect();
     least.sort_by(|&a, &b| each[a].left.total_cmp(&each[b].left));
@@ -180,8 +160,7 @@ fn drawn(each: &[Bar]) -> Vec<Bar> {
     least.into_iter().map(|at| each[at]).collect()
 }
 
-/// How far each of `bars` bars is from the next: as far as a bar is tall while they fit in the slot that way, and
-/// closer for four or five, so they fit a whole number of pixels either side of the slot's middle.
+/// Closer for four or five, so they fit a whole number of pixels either side of the slot's middle.
 fn between_limits(bars: usize) -> Pixels {
     match bars {
         0..=3 => LIMIT,

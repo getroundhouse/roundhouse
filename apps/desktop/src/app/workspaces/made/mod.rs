@@ -1,5 +1,4 @@
-//! Making a workspace from what the new-workspace dialog held, and sending its first chat the prompt. The hub does it
-//! from what it keeps of the dialog, files and all, once that's kept, and this takes in how far it got.
+//! The hub makes the workspace from what it keeps of the dialog, files and all, once that's kept.
 
 #[cfg(test)]
 use crate::new_workspace::Request;

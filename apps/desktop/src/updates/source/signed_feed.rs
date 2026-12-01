@@ -16,8 +16,7 @@ const PACKAGE_TIMEOUT: Duration = Duration::from_mins(15);
 /// Far more than a feed of the releases the workflow keeps, so a broken host can't fill memory.
 pub(super) const FEED_LIMIT_BYTES: u64 = 1024 * 1024;
 const SIGNATURE_BYTES: u64 = 64;
-/// How long to wait before reading a feed again whose signature didn't match. The release workflow uploads the feed
-/// and its signature one after the other, so a check can land between them.
+/// The release workflow uploads the feed and its signature one after the other, so a check can land between them.
 const RETRY_AFTER: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
@@ -37,16 +36,13 @@ impl From<SourceError> for velopack::Error {
     }
 }
 
-/// The releases the feed lists, once its signature matches `key`. Nothing is read from the feed before that.
 pub(crate) fn verified(feed: &[u8], signature: &[u8], key: &UpdateFeedKey) -> Result<VelopackAssetFeed, SourceError> {
     key.verify(feed, signature)?;
     Ok(serde_json::from_slice(feed)?)
 }
 
-/// Where Velopack gets updates: the feed only once its signature checks out, and the packages it names from beside
-/// it. Neither follows a redirect, so the feed and the packages come from where the app was built to look. The feed
-/// it gives Velopack leaves out each release an update from this app's can't take: one whose hub can't talk to the
-/// workers `keeping` says to keep, or that doesn't update from this app's release and its hub's.
+/// Neither the feed nor the packages follow a redirect, so they come from where the app was built to look. The feed it
+/// gives Velopack leaves out each release an update from this app's can't take, as `keeping` says.
 pub(crate) struct SignedSource {
     pub(super) base: String,
     pub(super) key: UpdateFeedKey,
@@ -61,15 +57,12 @@ impl SignedSource {
         Self::waiting(base, key, keeping, RETRY_AFTER)
     }
 
-    /// A source that waits `retry_after` before reading again a feed whose signature didn't match.
     pub(crate) fn waiting(base: &str, key: UpdateFeedKey, keeping: ToKeep, retry_after: Duration) -> Self {
         let base = base.trim_end_matches('/').to_string();
         let (feeds, packages) = (Fetcher::new(FEED_TIMEOUT), Fetcher::new(PACKAGE_TIMEOUT));
         Self { base, key, keeping, feeds, packages, retry_after }
     }
 
-    /// The releases the feed `name` lists that an update from the app's release, `version`, can take, keeping what
-    /// `keeping` says.
     pub(super) fn signed_feed(&self, name: &str, version: &str) -> Result<VelopackAssetFeed, SourceError> {
         let feed = self.fetch(name, FEED_LIMIT_BYTES)?;
         let signature = self.fetch(&format!("{name}.sig"), SIGNATURE_BYTES)?;
@@ -103,8 +96,7 @@ impl UpdateSource for SignedSource {
         }
     }
 
-    /// Velopack checks the package's checksum once this returns. Nothing shows a download's progress, so this doesn't
-    /// report it.
+    /// Velopack checks the package's checksum once this returns.
     fn download_release_entry(
         &self,
         asset: &VelopackAsset,

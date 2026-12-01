@@ -14,7 +14,6 @@ fn png(width: u32) -> Vec<u8> {
     bytes.into_inner()
 }
 
-/// What the hub gives for a PNG of `data`.
 fn image(data: &[u8]) -> FileContents {
     FileContents::Image { media_type: MediaType::Png, data: AttachmentBytes::new(data.to_vec()) }
 }

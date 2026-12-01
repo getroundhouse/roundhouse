@@ -12,11 +12,9 @@ use look::{IconSizing as _, Region, TaskRing, Typeset as _};
 use look::{Lined as _, Tooltipped as _};
 use std::path::Path;
 
-/// How tall the build line is, whatever it says, so a check for updates never moves the sidebar above it: a small
-/// row's.
+/// Whatever it says, so a check for updates never moves the sidebar above it.
 const SIZE: look::RowSize = look::RowSize::Small;
 
-/// What pointing at the version's place shows: all of what it says, which it may cut short, or what goes with it.
 enum Pointed {
     /// The words again, in a tooltip, since they're a few.
     Words,
@@ -24,8 +22,7 @@ enum Pointed {
     Card { heading: String, says: Vec<String> },
 }
 
-/// Something said about updating, in the version's place: an icon in a slot as wide as the ring, so the words start
-/// in one place whichever it is, then the words, cut short before the buttons, and what pointing at it shows.
+/// The icon's slot is as wide as the ring, so the words start in one place whichever it is.
 fn in_the_versions_place(
     id: &'static str,
     icon: impl IntoElement,
@@ -48,8 +45,7 @@ fn in_the_versions_place(
     }
 }
 
-/// `line`, with the card that says `heading` and `says` above it once the pointer rests on it, from its left edge, so
-/// it stays over the sidebar's foot rather than the build line's buttons.
+/// The card is from the line's left edge, so it stays over the sidebar's foot rather than the build line's buttons.
 fn over_the_line(line: impl IntoElement, heading: Option<String>, says: Vec<String>) -> AnyElement {
     let style = StyleRefinement::default().min_w_0().overflow_hidden();
     let card = move |cx: &mut App| crate::says_more::card(Region::BuildLineCard, heading, says, cx);
@@ -57,10 +53,7 @@ fn over_the_line(line: impl IntoElement, heading: Option<String>, says: Vec<Stri
         .into_any_element()
 }
 
-/// What a check is doing or found, or a problem updating. A check under way has a ring whose light goes round until
-/// it's done, as a task's does while it runs. A download that isn't what the release workflow signed is the one
-/// problem that's red, since it may be someone tampering with the update, and a problem's hover says the detail in
-/// its own words too.
+/// A download that isn't what the release workflow signed is red, since it may be someone tampering with the update.
 fn about_updating(said: Said<'_>, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     match said {
@@ -93,7 +86,6 @@ fn about_updating(said: Said<'_>, cx: &App) -> AnyElement {
     }
 }
 
-/// The version, faint, and the hub's too when it's another build the app leaves alone.
 fn version(line: &BuildLine, cx: &App) -> AnyElement {
     let text = div().id("version").truncate().text_color(look::colors(cx).text_faint);
     let BuildLine { app, other_hub, .. } = line;
@@ -106,8 +98,6 @@ fn version(line: &BuildLine, cx: &App) -> AnyElement {
     over_the_line(text.child(format!("{app} · hub {hub}")).test_support(), Some(heading), says)
 }
 
-/// Which checkout this build is from, and why it's open, so that several open at once can be told apart. Where it was
-/// built, and where its hub keeps its data, are on hover.
 fn checkout_card(checkout: &Checkout, data_dir: &Path, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let mut says = checkout.note().map(str::to_string).into_iter().collect::<Vec<_>>();
@@ -122,16 +112,13 @@ fn checkout_card(checkout: &Checkout, data_dir: &Path, cx: &App) -> AnyElement {
         .id("checkout-card")
         .heading(look::card_heading(checkout.name()))
         .when_some(note, look::Card::under_heading);
-    // Above the card, from its left edge, as wide as the sidebar's other cards' details.
     let details = move |cx: &mut App| crate::says_more::card(Region::CheckoutDetails, Some(heading), says, cx);
     let style = StyleRefinement::default().w_full();
     crate::says_more::on_hover(look::hover_card("checkout-hover"), card, Anchor::BottomLeft, style, details)
         .into_any_element()
 }
 
-/// The build line, with what's said about updating in the version's place while there's something to say, and its
-/// two buttons side by side at the end, kept apart by their own room, so they read as a pair, and a message as long as
-/// the update server's being out of reach fits whole before them.
+/// The two buttons are kept apart by their own room, so they read as a pair.
 fn build_line(line: &BuildLine, cx: &mut Context<AppView>) -> impl IntoElement {
     let said = crate::updates::said(cx).map_or_else(|| version(line, cx), |said| about_updating(said, cx));
     h_flex()

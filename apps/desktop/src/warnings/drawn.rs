@@ -1,6 +1,3 @@
-//! How a warning is drawn: what's wrong, after the warning's sign, in its colour, then why and what to do, quieter,
-//! then its buttons, wherever it shows.
-
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName as Lucide;
@@ -10,19 +7,15 @@ use look::{IconSizing as _, Region, Typeset as _};
 
 use super::{Answer, Warning};
 
-/// How far the sign sits below the top of the line of body text it's beside, so it's centred on it, the line being
-/// that much taller than the sign on each side. Not a space: it lines the sign up with the text.
+/// The body line is that much taller than the sign on each side, so this centres the sign on it.
 const SIGN_DOWN: Pixels = px(2.);
 
-/// What a warning's Open Settings does, which only the view that shows it can.
 pub(crate) type OpenGit = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// The warning's sign, in its colour, as big as a sign among body text.
 pub(crate) fn sign(cx: &App) -> Icon {
     Icon::new(Lucide::TriangleAlert).flex_none().sized(look::IconSize::Regular).text_color(look::colors(cx).warning)
 }
 
-/// `warning`, its Open Settings doing what `open_git` does.
 pub(crate) fn drawn(warning: &Warning, open_git: &OpenGit, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     // Beside what's wrong, at its first line, so a second line starts where the first does.
@@ -37,8 +30,7 @@ pub(crate) fn drawn(warning: &Warning, open_git: &OpenGit, cx: &App) -> AnyEleme
         let button = button(answer, open_git);
         if at == 0 { button.stands_out(&[look::Side::Left]) } else { button }
     });
-    // One part of a card, so as close together as a part's lines. Wherever it's shown, its words wrap, as the header it
-    // can be opened from doesn't let its own.
+    // Wraps, since the header it can be opened from doesn't let its own words wrap.
     v_flex()
         .whitespace_normal()
         .gap(look::Space::XSmall)
@@ -48,7 +40,6 @@ pub(crate) fn drawn(warning: &Warning, open_git: &OpenGit, cx: &App) -> AnyEleme
         .into_any_element()
 }
 
-/// `warnings` alone, in a card over what's around it, as the pull request's bar opens it.
 pub(crate) fn card(warnings: &[Warning], open_git: &OpenGit, cx: &App) -> AnyElement {
     let card = look::card(look::CardKind::Over, look::CardWidth::Regular).region(Region::WarningsCard);
     card.children(warnings.iter().map(|warning| drawn(warning, open_git, cx))).into_any_element()

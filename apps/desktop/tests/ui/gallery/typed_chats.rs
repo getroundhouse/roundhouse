@@ -1,5 +1,4 @@
-//! Chats whose calls are recorded typed, as an adapter that types its calls records them, for the screens of how each
-//! kind is drawn from it. Made up, about the same signalling crate as the chats of Claude's calls, so they read alike.
+//! Made up, about the same signalling crate as the chats of Claude's calls, so they read alike.
 
 #![cfg(test)]
 
@@ -17,11 +16,8 @@ use serde_json::json;
 use super::tool_chats::ASK;
 use client_core::fake_hub::events::{first_turn, replied, text, typed_call, typed_result, user_prompt};
 
-/// What the agent said its command in the background is for.
 pub(crate) const BACKGROUND_LINE: &str = "Start the depot simulator";
 
-/// Commands that ended without exiting: one that went on in the background, one that ran past its time, and one that
-/// was stopped.
 pub(crate) fn commands_that_ended() -> Vec<EventBody> {
     let reply = "The slow tests ran past their time, so I stopped the benchmark too. The simulator is still running.";
     let backgrounded = Ended::Backgrounded { task: "simulator".into() };
@@ -53,41 +49,33 @@ pub(crate) fn commands_that_ended() -> Vec<EventBody> {
     )
 }
 
-/// What the simulator printed before it went on in the background.
 const SIMULATOR: &str = "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.38s
      Running `target/debug/simulator`
 depot simulator listening on 127.0.0.1:7341";
 
-/// What the slow tests printed before they ran past their time.
 const SLOW_TESTS: &str = "    Finished `release` profile [optimized] target(s) in 41.20s
      Running unittests src/lib.rs (target/release/deps/signals-91c3e0d2)
 
 running 14 tests
 test depot::caution_holds_for_the_whole_block ... ok";
 
-/// What the benchmark printed before it was stopped.
 const BENCHMARK: &str = "Benchmarking may_pass: Warming up for 3.0000 s";
 
-/// Running `command`, which the agent said is for `description`.
 fn command(command: &str, description: &str, runs: Runs) -> Call {
     Call::Command(Command { description: Some(description.into()), runs, ..typed_command(command) })
 }
 
-/// The line of a patch of two files.
 pub(crate) const PATCH_LINE: &str = "Edit 2 files";
 
 const SIGNAL: &str = "/workspaces/aspen/crates/signals/src/signal.rs";
 const DEPOT: &str = "/workspaces/aspen/crates/depot/src/lib.rs";
 
-/// What the depot's new file holds.
 const DEPOT_RS: &str = "use signals::signal::Aspect;
 
 pub fn may_leave(signal: Aspect) -> bool {
     signal.may_pass()
 }";
 
-/// Calls of files: a command that does nothing but read one, drawn as reading it, a read with its lines' numbers, a
-/// patch of two files, opened to each file's change, and a notebook's cell changed.
 pub(crate) fn files_changed() -> Vec<EventBody> {
     let reply = "Signals now say whether a train may pass, and the depot asks before it lets one out.";
     let reads = vec![CommandPart::Read { path: SIGNAL.into() }];
@@ -122,7 +110,6 @@ pub(crate) fn files_changed() -> Vec<EventBody> {
     )
 }
 
-/// What the signal's first lines are.
 const SIGNAL_START: &str = "//! What a signal on the line shows, and what it tells a train to do.
 
 /// What a signal on the line tells a train to do.
@@ -133,7 +120,7 @@ pub enum Aspect {
     Stop,
 }";
 
-/// The lines `may_pass` adds to the signal, after the end of the function before it, with what's around them.
+/// After the end of the function before it, with what's around them.
 fn may_pass() -> Vec<HunkLine> {
     let same = |text: &str| HunkLine { mark: LineMark::Same, text: text.into() };
     let added = |text: &str| HunkLine { mark: LineMark::Added, text: text.into() };
@@ -148,7 +135,6 @@ fn may_pass() -> Vec<HunkLine> {
     ]
 }
 
-/// Adding `may_pass` to the signal, and a depot that uses it.
 pub(crate) fn patch() -> Patch {
     let update = PatchChange::Update { move_to: None, hunks: vec![PatchHunk { after: None, lines: may_pass() }] };
     Patch {
@@ -159,8 +145,7 @@ pub(crate) fn patch() -> Patch {
     }
 }
 
-/// What the patch did to the file at `path`: changed it where it `was` there, with the file's own line numbers, or
-/// made it.
+/// Changed where it `was` there, with the file's own line numbers, or made.
 fn changed(path: &str, was: bool) -> FileOutcome {
     let change = if was {
         FileChange::Changed { hunks: vec![Hunk { old_start: 28, new_start: 28, lines: may_pass() }] }
@@ -170,8 +155,6 @@ fn changed(path: &str, was: bool) -> FileOutcome {
     FileOutcome { path: path.into(), change: Some(change), moved_to: None, diagnostics: Vec::new() }
 }
 
-/// Patches of one file each, which say what they did to it as an edit or a write does: a file added, one changed, one
-/// moved, and one deleted.
 pub(crate) fn one_file_patches() -> Vec<EventBody> {
     let reply = "The depot has its own module now, and the old yard is gone.";
     let one = |path: &str, change| Call::Patch(Patch { files: vec![FilePatch { path: path.into(), change }] });
@@ -203,14 +186,10 @@ pub(crate) fn one_file_patches() -> Vec<EventBody> {
 
 const DEPOT_DIR: &str = "/workspaces/aspen/crates/depot/src";
 
-/// The line of a command that does nothing but search, drawn as searching.
 pub(crate) const SEARCH_LINE: &str = "Search";
 
-/// The line of a web search.
 pub(crate) const WEB_LINE: &str = "Search the web";
 
-/// Searches and calls of the web: a command that does nothing but search, drawn as searching, a search that only
-/// counts, a find of files by name, a web search whose agent says only words, as Antigravity's does, and a fetch.
 pub(crate) fn searched() -> Vec<EventBody> {
     let reply = "Only the train and the depot ask may_pass, and a flashing yellow should let a train pass.";
     let searches = vec![CommandPart::Search { pattern: Some("may_pass".into()), path: Some("crates".into()) }];
@@ -244,21 +223,17 @@ pub(crate) fn searched() -> Vec<EventBody> {
     )
 }
 
-/// What the command that searched printed, as ripgrep prints its matches.
+/// As ripgrep prints its matches.
 const FOUND: &str = "crates/signals/src/train.rs:53:        if signal.may_pass() {
 crates/signals/src/train.rs:61:        debug_assert!(signal.may_pass());
 crates/depot/src/lib.rs:4:    signal.may_pass()
 ";
 
-/// What a web search said it found, in words alone.
 const WEB_WORDS: &str = "A flashing yellow is a preliminary caution on most railways: the train may pass, and the \
                          next signal shows caution. Some railways use it to warn of a diverging route ahead.";
 
-/// The page the fetch sent back.
 const PAGE: &str = "Signal aspects\n\nStop, caution, preliminary caution and clear.";
 
-/// Calls to the tools of two MCP servers, as Codex's adapter types them: a search of Sentry's issues, from a server of
-/// its CLI's own, then filing one on GitHub, from the hub's `GitHub (Northwind)`, which says what it made.
 pub(crate) fn mcp_tools() -> Vec<EventBody> {
     let said = |text: &str| CallOutput::Mcp { content: vec![McpContent::Text { text: text.into() }], structured: None };
     let search = json!({ "query": "signal stopped without a reason", "project": "signals" });
@@ -278,7 +253,6 @@ pub(crate) fn mcp_tools() -> Vec<EventBody> {
     )
 }
 
-/// Filing an issue on GitHub, from the hub's `GitHub (Northwind)`, as its agent calls it.
 pub(crate) fn filing_an_issue() -> Call {
     let issue = json!({
         "title": "Signals should say why a train stopped",
@@ -288,8 +262,6 @@ pub(crate) fn filing_an_issue() -> Call {
     Call::Mcp { server: "GitHub_Northwind".into(), tool: "create_issue".into(), input: issue }
 }
 
-/// A prompt set for later and a workflow left running, as Antigravity's adapter types them, neither done yet: what the
-/// agent does in the background with no drawing of its own.
 pub(crate) fn later() -> Vec<EventBody> {
     let schedule = Schedule {
         prompt: "Check whether #182's checks passed, and say which failed.".into(),
@@ -307,11 +279,10 @@ pub(crate) fn later() -> Vec<EventBody> {
     )
 }
 
-/// What the agent was asked to make an image of, as Codex says it once the image is made.
+/// Codex says it once the image is made.
 pub(crate) const MADE_FROM: &str = "A flat railway signal at caution on a slate ground: a black head of three lamps \
      on a grey post, the middle lamp lit amber, the others dark.";
 
-/// Codex looking at a screenshot, which the hub keeps as `looked_at`, then making an image, which it keeps as `made`.
 /// Codex says what it was asked to make only once it's made, so the call says nothing of it.
 pub(crate) fn images(looked_at: Attachment, made: Attachment) -> Vec<EventBody> {
     let shot = "/workspaces/aspen/.context/attachments/signal-board.png";

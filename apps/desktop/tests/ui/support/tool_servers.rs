@@ -1,5 +1,4 @@
-//! A stand-in for an MCP server and its authorization server, with the test doing what the browser would: opening the
-//! page the app opens, where the stand-in has the person approve or refuse, and going where that sends them back.
+//! The test does what the browser would: opening the page the app opens, and going where that sends them back.
 
 #![cfg(test)]
 
@@ -14,7 +13,6 @@ use url::Url;
 
 use super::{Stack, hub_environment};
 
-/// The server and its authorization server, which serve until the test ends.
 pub(crate) struct Serving {
     pub(crate) stand_in: ToolServerStandIn,
     _serving: tokio::runtime::Runtime,
@@ -27,7 +25,7 @@ impl Serving {
         Self { stand_in, _serving: serving }
     }
 
-    /// One whose tokens end sooner than a hub [`renewing_often`] renews one, so each check does.
+    /// So each check of a hub [`renewing_often`] renews one.
     pub(crate) fn with_short_tokens() -> Self {
         Self::with(ToolServerScript { lasts: Some(60), ..ToolServerScript::default() })
     }
@@ -36,12 +34,12 @@ impl Serving {
         self.stand_in.server().as_str().to_string()
     }
 
-    /// Where the person is sent back to from `page`, once they've done on it what the script says.
+    /// Once they've done on it what the script says.
     pub(crate) fn sent_back_to(&self, page: &str) -> SentBack {
         SentBack { to: redirect_of(page), query: self.stand_in.visit(&ToolServerPage::new(page)) }
     }
 
-    /// Signs in to it as `Linear`, from another client.
+    /// From another client.
     pub(crate) fn signed_in_elsewhere(&self, stack: &Stack) -> ToolServerId {
         let (client, id) = (stack.client(), client_core::new_tool_sign_in_id());
         let to = ToolSignInTo::New { id: "t".into(), name: "Linear".into(), url: self.url() };
@@ -51,13 +49,11 @@ impl Serving {
         client.tool_sign_in_finish(&id, ToolSignInReturned::new(returned)).unwrap().id
     }
 
-    /// Refuses to renew a sign-in from now on, so the hub finds it's gone.
     pub(crate) fn refuses_to_renew(&self) {
         self.stand_in.change(|script| script.refreshing = ToolServerRefreshing::Refused("invalid_grant"));
     }
 }
 
-/// The environment of a hub that looks very often for the sign-ins to renew.
 pub(crate) fn renewing_often() -> WholeEnvironment {
     let (timers, short) =
         hub::Timers { check_tool_sign_ins_every: Duration::from_millis(50), ..hub::Timers::FOR_TESTS }.env();
@@ -67,7 +63,6 @@ pub(crate) fn renewing_often() -> WholeEnvironment {
     environment
 }
 
-/// Where a page sends the person back to.
 pub(crate) struct SentBack {
     pub(crate) to: String,
     pub(crate) query: String,
@@ -79,7 +74,6 @@ impl SentBack {
     }
 }
 
-/// Where `page` sends the person back to.
 pub(crate) fn redirect_of(page: &str) -> String {
     let page = Url::parse(page).unwrap();
     page.query_pairs().find(|(name, _)| name == "redirect_uri").unwrap().1.into_owned()

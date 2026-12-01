@@ -1,12 +1,9 @@
-//! The menus as the app draws them off the Mac, from what GPUI keeps of them there: one of the kit's popup menus, with
-//! each menu a submenu of it. `with_items` is the kit's `PopupMenu::with_menu_items` again, which the kit keeps to
-//! itself, with each item greyed out where nothing would take its action, as macOS greys it out.
+//! `with_items` is the kit's `PopupMenu::with_menu_items` again, which the kit keeps to itself, with each item greyed
+//! out where nothing would take its action, as macOS greys it out.
 
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::{Action, App, Context, Entity, FocusHandle, OwnedMenu, OwnedMenuItem, Window};
 
-/// `menus` as one popup menu, each a submenu of it. Their items act on what has `focus`, as the menu bar's act on
-/// what has focus, and an item that nothing there would take is greyed out, as macOS greys it out.
 pub(crate) fn popup(
     menus: Vec<OwnedMenu>,
     focus: Option<FocusHandle>,
@@ -27,7 +24,6 @@ pub(crate) fn popup(
     })
 }
 
-/// `menu` with `items` in it, each acting on what has `focus`.
 fn with_items(
     mut menu: PopupMenu,
     items: &[OwnedMenuItem],
@@ -49,15 +45,13 @@ fn with_items(
                     with_items(menu, &items, focus.as_ref(), window, cx)
                 })
             }
-            // macOS's own, such as Services, which only a Mac has.
             OwnedMenuItem::SystemMenu(_) => menu,
         };
     }
     menu
 }
 
-/// Whether anything takes `action` where `focus` is, as macOS asks before it shows an item: the views it goes through
-/// on its way up from there, or the app, wherever focus is.
+/// As macOS asks before it shows an item.
 fn can_act(action: &dyn Action, focus: Option<&FocusHandle>, window: &Window, cx: &mut App) -> bool {
     let in_the_window = match focus {
         Some(focus) => window.is_action_available_in(action, focus),

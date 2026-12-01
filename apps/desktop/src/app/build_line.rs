@@ -1,5 +1,3 @@
-//! What the bottom of the sidebar says about which build is running, and where updating it has got to.
-
 use client_core::records::Snapshot;
 use gpui_kit::App;
 use protocol::event::AgentTask;
@@ -23,48 +21,37 @@ impl AppView {
     }
 }
 
-/// Which build is running, and where an update has got to, which the sidebar draws apart: the build in its line, and
-/// the update as a card over it. One build is all most people need to know about, so the hub only comes up when it
-/// isn't the app's build.
+/// One build is all most people need to know about, so the hub only comes up when it isn't the app's build.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BuildLine {
     pub app: String,
-    /// The hub's build, when it's another that the app leaves alone: one someone started themselves, or a newer one.
+    /// When it's another that the app leaves alone: one someone started themselves, or a newer one.
     pub other_hub: Option<String>,
-    /// Where an update has got to, while there's something to say about it.
     pub update: Option<Updating>,
 }
 
-/// Where an update has got to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Updating {
-    /// A newer build, `next`, is downloaded, which installs when the app restarts or quits.
+    /// Installs when the app restarts or quits.
     Ready { next: String },
-    /// The app has updated, and its hub is still the older build, `hub`, with work on it, such as `agents`, and
-    /// `terminals` open that restarting it would end. The app restarts the hub once that work is done, or sooner if
-    /// asked.
+    /// The app restarts the older `hub` once its work is done, or sooner if asked.
     Finishing { hub: String, agents: Agents, terminals: usize },
-    /// The hub, `hub`, is installed as a service and has found `next`, a newer release, which it updates to when asked,
-    /// or is updating to, as `updating` says. `problem` says why the last update to it didn't go ahead, if it didn't:
-    /// why the hub refused the app's request, or why the update it took failed.
+    /// The hub is installed as a service and has found `next`. `problem` is why the last update to it didn't go ahead.
     Hub { hub: String, next: String, updating: bool, problem: Option<String> },
 }
 
-/// The agents on a turn, which is what keeps an older hub from being replaced. Apart, because an update that waits
-/// on an agent that's waiting on you never finishes by itself, and the card has to say so.
+/// Apart, since an update that waits on an agent that's waiting on you never finishes by itself, and the card has to
+/// say so.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Agents {
-    /// Working, or with work left in the background, so they finish by themselves.
+    /// Including work left in the background, so they finish by themselves.
     pub working: usize,
-    /// Waiting for an answer or an approval, so they only finish after someone gives it, whatever they left running
-    /// meanwhile.
+    /// They only finish after someone gives an answer or an approval.
     pub waiting_on_you: usize,
 }
 
 impl Agents {
-    /// Counts the same chats the hub does, from each one's status and what it has in the background, as
-    /// [`SessionStatus::counts_as_running`] says. One that only waits on its pull request isn't counted, since the next
-    /// hub keeps the wait.
+    /// One that only waits on its pull request isn't counted, since the next hub keeps the wait.
     pub(super) fn of<'a>(chats: impl IntoIterator<Item = (SessionStatus, &'a [AgentTask])>) -> Self {
         let mut agents = Self::default();
         for (status, _) in chats.into_iter().filter(|(status, background)| status.counts_as_running(background)) {
@@ -78,7 +65,6 @@ impl Agents {
     }
 }
 
-/// What holds up restarting an older hub: its agents on a turn, and the terminals restarting it would end.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Holding {
     pub(super) agents: Agents,
@@ -86,9 +72,7 @@ pub(super) struct Holding {
 }
 
 impl Holding {
-    /// What holds up an older hub with these chats and this many `terminals` open: nothing an app can count, on one
-    /// `restarting`, which keeps its workers, so it stops none of its agents, ends no terminal, and waits only on a
-    /// setup script. Otherwise the agents [`Agents::of`] counts, and every terminal, which restarting it ends.
+    /// Nothing on one `restarting`, which keeps its workers, so it stops none of its agents and ends no terminal.
     pub(super) fn of<'a>(
         restarting: bool,
         chats: impl IntoIterator<Item = (SessionStatus, &'a [AgentTask])>,
@@ -99,11 +83,8 @@ impl Holding {
 }
 
 impl BuildLine {
-    /// `hub` is `None` while there's no connection. `may_restart` says whether the app may restart the hub it's
-    /// connected to, `holding` what's on it that holds that up, `ready` is the version of an update that's downloaded,
-    /// `records` the copy of the hub's records, which say what it found in the update feed, as one installed as a service
-    /// reads it, and `asked` the app's own request to update it. A downloaded update comes first, since it's what installs, and the app's own update
-    /// finishing next, since it's under way.
+    /// A downloaded update comes first, since it's what installs, and the app's own update finishing next, since it's
+    /// under way.
     pub(super) fn new(
         app: &str,
         hub: Option<&str>,
@@ -127,9 +108,7 @@ impl BuildLine {
     }
 }
 
-/// Where the update of `hub` has got to, as what it found in the feed says, in `records`, and the app's own request to
-/// update it, while it found one. It's updating from when the app asks, until the hub says the update it took failed, or
-/// refuses.
+/// It's updating from when the app asks, until the hub says the update it took failed, or refuses.
 fn hub_update(hub: &str, records: &Snapshot, asked: Option<&HubUpdateAsk>) -> Option<Updating> {
     let found = records.hub_update()?;
     let under_way = match &found.attempt {
@@ -203,11 +182,9 @@ mod tests {
         }
     }
 
-    /// What a hub installed as a service found in the update feed: its record of how an update is going, with an
-    /// update in `attempt`, at `rev`, and the release the feed offers, `version`, if one is newer.
+    /// Its record of an update in `attempt` at `rev`, and the release the feed offers, `version`, if one is newer.
     type Found = (HubUpdate, Observation);
 
-    /// What a hub found, as [`Found`] says, as the app is connected to it.
     fn found(version: Option<&str>, attempt: Option<UpdateAttempt>, rev: u64) -> Found {
         let update = HubUpdate { looked_at_ms: 1, problem: None, attempt, rev: Rev::new(rev) };
         (update, observed::release_offered(version))
@@ -218,7 +195,6 @@ mod tests {
         Updating::Hub { hub, next, updating, problem }
     }
 
-    /// A client's copy of the records of a hub that found `found`.
     fn holding((update, offered): &Found) -> Snapshot {
         let mut held = HubRecords::default();
         let observations = vec![offered.clone()];
@@ -231,12 +207,10 @@ mod tests {
         held.snapshot()
     }
 
-    /// The line on an app connected to a hub `def` that found `found`, having asked as `asked`.
     fn line_with(downloaded: Option<&str>, found: &Found, asked: Option<&HubUpdateAsk>) -> BuildLine {
         BuildLine::new("abc", Some("def"), false, NOTHING, downloaded, &holding(found), asked)
     }
 
-    /// The hub's update shows once nothing of the app's own is under way, and says when it's updating.
     #[test]
     fn a_hub_s_update_shows_after_the_app_s_own_and_says_when_it_s_updating() {
         let under_way = Some(UpdateAttempt::UnderWay { to: "ghi".to_string() });
@@ -257,8 +231,6 @@ mod tests {
         assert_eq!(unconnected, line(None, None));
     }
 
-    /// The app's request says it's updating, so it isn't sent twice, until the hub refuses it or says the update it
-    /// took failed. A failure from before the app asked is of the update before.
     #[test]
     fn a_hub_s_update_the_app_asked_for_is_updating_until_it_s_refused_or_fails() {
         let asked = HubUpdateAsk::Asked { next: "ghi".to_string(), rev: Rev::new(2) };
@@ -284,7 +256,6 @@ mod tests {
         AgentTask::new("t", kind)
     }
 
-    /// An agent that asked something holds an update up as much as one that's working, and only you can move it on.
     #[test]
     fn an_agent_waiting_on_you_is_counted_apart_from_those_working() {
         let command = [task(TaskKind::Command)];
@@ -295,8 +266,6 @@ mod tests {
         assert_eq!(agents, Agents { working: 2, waiting_on_you: 2 });
     }
 
-    /// The hub only goes idle, and the update only finishes, once none holds up its restart, so the card counts
-    /// those. One that only waits on its pull request doesn't, since the next hub keeps the wait.
     #[test]
     fn the_agents_counted_are_the_ones_the_hub_counts_as_running() {
         let (command, wait) = ([task(TaskKind::Command)], [task(TaskKind::Wait)]);
@@ -309,8 +278,6 @@ mod tests {
         assert_eq!(Agents::of([(Background, &wait[..])]), NONE);
     }
 
-    /// A hub restarting keeps its workers, so it stops none of its agents, ends no terminal, and waits only on a
-    /// setup script. One that doesn't keep them ends both.
     #[test]
     fn an_update_waits_on_no_agent_or_terminal_of_an_older_hub_restarting() {
         let command = [task(TaskKind::Command)];

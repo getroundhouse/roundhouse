@@ -1,5 +1,3 @@
-//! Jumping to a prompt from the outline's list, which puts it at the bottom of the chat, with what it answered above.
-
 #![cfg(test)]
 
 use gpui_kit::test::TestWindowExt as _;
@@ -16,8 +14,7 @@ use crate::support::Ui;
 
 #[gpui_kit::test]
 fn prompts_too_far_back_to_be_loaded_are_listed_and_jumped_to(cx: &mut TestAppContext) {
-    // Long enough for the second prompt to come to the bottom, followed by far more events than the transcript loads
-    // to start with, so the prompts before it aren't among them.
+    // Far more events than the transcript loads to start with, so the prompts before the second aren't among them.
     let turns = Turns::default().prose(4, 0).turn(&["the second turn"]).messages(700).turn(&["the last turn"]);
     let (_fake, mut ui, log) = open_on_a_chat(cx, turns);
     let transcript = ui.transcript().unwrap();
@@ -25,8 +22,7 @@ fn prompts_too_far_back_to_be_loaded_are_listed_and_jumped_to(cx: &mut TestAppCo
     let rows: Vec<usize> = log.iter().filter_map(|event| SettledAt::of(event).map(|_| ui.row_of(event))).collect();
     let (first, second) = (rows[0], rows[1]);
     assert!(ui.cx.read_entity(&transcript, |t, _| t.event_at(second).is_none()), "the second prompt isn't loaded");
-    // The outline is drawn once the loaded rows have a prompt, and the prompts that aren't loaded come in the hub's list,
-    // a reply of its own after the rows', so they're waited for rather than looked for in the list at once.
+    // The prompts that aren't loaded come in the hub's list, a reply of its own after the rows'.
     ui.wait("the hub's list of prompts in the outline", |ui| {
         ui.has(row_id("outline-tick", first)) && ui.has(row_id("outline-tick", second))
     });
@@ -51,7 +47,6 @@ fn from_the_end_of_a_chat_any_prompt_with_a_screen_above_it_comes_to_the_bottom(
     let rows = loaded_prompt_rows(&mut ui, &log);
     ui.wait("the end of the chat", |ui| scrolled_to(ui) > rows[10]);
 
-    // The last too, with its reply below it, and from the end of the chat.
     for prompt in [11, 2, 7, 4, 9] {
         jump_to(&mut ui, rows[prompt]);
         assert_at_the_bottom(&mut ui, rows[prompt], &format!("prompt {prompt}"));
@@ -125,7 +120,7 @@ fn after_a_jump_the_list_opens_again_only_once_the_pointer_moves_over_the_ticks(
 fn a_compaction_too_far_back_to_be_loaded_is_marked_and_jumped_to(cx: &mut TestAppContext) {
     // Long replies, so the compaction after them has more than a screen of chat above it and can come to the bottom.
     let turns = (0..3).fold(Turns::default(), |turns, turn| turns.prose(4, turn));
-    // Far more events than the transcript loads to start with, so the compaction before them isn't among them.
+    // Far more events than the transcript loads to start with.
     let turns = turns.compacted().messages(700).turn(&["the last turn"]);
     let (_fake, mut ui, log) = open_on_a_chat(cx, turns);
     let transcript = ui.transcript().unwrap();
@@ -145,14 +140,10 @@ fn a_compaction_too_far_back_to_be_loaded_is_marked_and_jumped_to(cx: &mut TestA
     assert!(!selected(&mut ui, row_id("outline-dot", row)), "since a compaction never is");
 }
 
-/// Opens the list and clicks the prompt drawn in `row`, turning the wheel over the list first if it doesn't show it,
-/// as someone would.
 fn jump_to(ui: &mut Ui<'_>, row: usize) {
     jump_to_line(ui, row_id("outline-prompt", row));
 }
 
-/// Opens the list and clicks its row `target`, a prompt's or a compaction's, turning the wheel over the list first if
-/// it doesn't show it.
 fn jump_to_line(ui: &mut Ui<'_>, target: ElementId) {
     open_the_list(ui);
     for up in [true, false] {
@@ -171,18 +162,15 @@ fn jump_to_line(ui: &mut Ui<'_>, target: ElementId) {
     ui.frame();
 }
 
-/// Asserts that the end of the row drawn in `row` is at the bottom of the chat, to within a pixel. It waits first for
-/// every row from the top of the chat down to it to have been laid out, over as many frames as that takes, since a row
-/// jumped to can load before the rows above it, which can be in a page that comes after its own, and a row that hasn't
-/// come isn't measured.
+/// It waits first for every row above it to be laid out, since a row jumped to can load before the rows above it,
+/// and a row that hasn't come isn't measured.
 pub(super) fn assert_at_the_bottom(ui: &mut Ui<'_>, row: usize, what: &str) {
     ui.wait("the rows down to it to be laid out", |ui| laid_out_down_to(ui, row));
     let (end, tall) = (place_of(ui, row).1, ui.bounds("transcript").size.height);
     assert!((end - tall).abs() < px(1.), "{what} ends {end:?} down a chat {tall:?} tall");
 }
 
-/// The prompt, of those drawn in `rows`, that's the last with more than a pixel of it in the chat, found from the rows
-/// in the window alone, as the last frame measured them.
+/// As the last frame measured them.
 fn last_prompt_in_sight(ui: &mut Ui<'_>, rows: &[usize]) -> usize {
     let tall = ui.bounds("transcript").size.height - px(1.);
     let (mut row, offset) = scrolled_to_exactly(ui);
@@ -191,18 +179,15 @@ fn last_prompt_in_sight(ui: &mut Ui<'_>, rows: &[usize]) -> usize {
         down += row_height(ui, row);
         row += 1;
     }
-    // Now the first row that starts below that.
     rows.iter().rposition(|prompt| *prompt < row).unwrap()
 }
 
-/// How far below the top of the chat the row drawn in `row` starts and ends, as the last frame measured the rows.
 fn place_of(ui: &Ui<'_>, row: usize) -> (Pixels, Pixels) {
     let (top, offset) = scrolled_to_exactly(ui);
     let start = (top..row).map(|row| row_height(ui, row)).fold(-offset, |down, height| down + height);
     (start, start + row_height(ui, row))
 }
 
-/// Whether the last frame measured every row from the top of the chat down to the one drawn in `row`.
 fn laid_out_down_to(ui: &Ui<'_>, row: usize) -> bool {
     (scrolled_to(ui)..=row).all(|row| measured(ui, row).is_some())
 }
@@ -211,7 +196,6 @@ fn row_height(ui: &Ui<'_>, row: usize) -> Pixels {
     measured(ui, row).unwrap()
 }
 
-/// How tall the row drawn in `row` was when it was last measured, if it has been.
 fn measured(ui: &Ui<'_>, row: usize) -> Option<Pixels> {
     ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.list().row_height(row))
 }

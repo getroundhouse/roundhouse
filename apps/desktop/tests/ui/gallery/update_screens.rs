@@ -1,6 +1,3 @@
-//! The screens of what someone sees when the app or its hub updates, or when there's no hub, and of which version a
-//! workspace is on, apart from the rest in `screens.rs` only to keep each list a readable length.
-
 #![cfg(test)]
 
 use desktop::updates::{Kind, Refusal};
@@ -220,19 +217,15 @@ pub(crate) const UPDATE_SCREENS: &[Screen] = &[
     },
 ];
 
-/// The sidebar, and the card the build line's version or what's said in its place opens.
 const BUILD_LINE_CARD: Frame = Frame::Around(Part::Region(Region::LeftSidebar), &[Part::Region(Region::BuildLineCard)]);
 
-/// A paired hub two protocol breaks ahead of the app.
 fn newer_hub() -> OlderSide {
     OlderSide::Client { hub_version: "1.1.0".to_string() }
 }
 
-/// The workspace's name in its header, which the card opens from.
 const TITLE: &str = "workspace-title";
 
-/// The conversation, in a workspace under a home folder, as one is outside the gallery, with a path too long for the
-/// card.
+/// As a workspace is outside the gallery, with a path too long for the card.
 fn under_a_home_folder() -> World {
     let mut world = conversation();
     let shown = world.workspaces.iter_mut().find(|workspace| workspace.name == FOCUS).unwrap();
@@ -240,8 +233,6 @@ fn under_a_home_folder() -> World {
     world
 }
 
-/// The same, in a workspace whose worker is still the build before the hub's, as after an update while something in
-/// it was at work.
 fn on_the_older_build() -> World {
     let mut world = under_a_home_folder();
     let workspace_id = world.workspaces.iter().find(|workspace| workspace.name == FOCUS).unwrap().id.clone();
@@ -249,8 +240,6 @@ fn on_the_older_build() -> World {
     world
 }
 
-/// A short chat, all of it in sight: a prompt whose agent started on the build before, which says nothing of builds,
-/// then one sent once the app had updated, whose agent started on the new build, which does.
 fn updated() -> World {
     let started = |pid, resumed, build: &str, previous_build: Option<&str>| EventBody::AgentStarted {
         pid,

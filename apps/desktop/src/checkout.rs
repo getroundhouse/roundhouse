@@ -1,16 +1,14 @@
-//! Which checkout a build of the app is from, and why it's open, so that several open at once, each from its own
-//! checkout, can be told apart. Only an unstamped build has one: an install or a package is stamped, as
-//! `protocol::build` says, and is the app someone uses rather than one being tried.
+//! So several builds open at once, each from its own checkout, can be told apart. Only an unstamped build has one,
+//! since a stamped one is the app someone uses rather than one being tried.
 
 use std::path::{Path, PathBuf};
 
 use protocol::Build;
 
-/// Says why the app is open, such as what to try in it: `--note TEXT` or `--note=TEXT`.
+/// `--note TEXT` or `--note=TEXT`.
 pub const NOTE_FLAG: &str = "--note";
 
-/// Where the package was when `build` was built, which is `manifest_dir`, if it isn't stamped. A binary keeps this in
-/// a const, given its own `env!("CARGO_MANIFEST_DIR")`, so a stamped build holds no path.
+/// A binary keeps this in a const, given its own `env!("CARGO_MANIFEST_DIR")`, so a stamped build holds no path.
 pub const fn built_from(build: Build, manifest_dir: &'static str) -> Option<&'static str> {
     match build.stamped() {
         None => Some(manifest_dir),
@@ -26,13 +24,13 @@ pub struct Checkout {
 }
 
 impl Checkout {
-    /// The checkout at `root`, the top of its repository. A note that says nothing is none.
+    /// A note that says nothing is none.
     pub fn new(root: PathBuf, note: Option<String>) -> Self {
         let note = note.map(|note| note.trim().to_string()).filter(|note| !note.is_empty());
         Self { root, note }
     }
 
-    /// The checkout of the package that [`built_from`] says, or `None` for a stamped build.
+    /// `None` for a stamped build.
     pub fn of_this_build(built_from: Option<&str>, note: Option<String>) -> Option<Self> {
         // The package is `apps/desktop`, two below the top.
         let manifest = Path::new(built_from?);
@@ -43,18 +41,17 @@ impl Checkout {
         &self.root
     }
 
-    /// Its directory's name, which for a checkout in a workspace is the workspace's.
+    /// For a checkout in a workspace, it's the workspace's name.
     pub fn name(&self) -> String {
         self.root.file_name().map_or_else(|| self.root.display().to_string(), |name| name.to_string_lossy().into())
     }
 
-    /// Why it's open, in the words of whoever opened it.
     pub fn note(&self) -> Option<&str> {
         self.note.as_deref()
     }
 
-    /// The window's title, which macOS shows where the window itself can't be seen: in the Window menu, in Mission
-    /// Control, and in the menu of the app's icon in the Dock, where every build from a checkout has the same icon.
+    /// macOS shows it where the window itself can't be seen, as in the Dock's menu, where every build from a checkout
+    /// has the same icon.
     pub fn window_title(&self) -> String {
         match &self.note {
             Some(note) => format!("{} — {note}", self.name()),
@@ -63,7 +60,7 @@ impl Checkout {
     }
 }
 
-/// Takes the note out of `args`, leaving the rest in order. The last one given wins.
+/// The rest stays in order. The last one given wins.
 pub fn take_note(args: &mut Vec<String>) -> Option<String> {
     let mut note = None;
     let mut given = std::mem::take(args).into_iter();

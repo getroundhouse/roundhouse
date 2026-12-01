@@ -1,6 +1,5 @@
-//! The shortcuts the window answers for its sidebars, repositories, workspaces and chats, which the File and View
-//! menus' items share, and what those menus say about the sidebars and the selected workspace. macOS greys out an item
-//! when nothing where focus is takes its action, so each shortcut is taken only where it can act.
+//! macOS greys out an item when nothing where focus is takes its action, so each shortcut is taken only where it can
+//! act.
 
 use client_core::marking::Mark;
 use gpui_kit::component::input::Copy;
@@ -19,7 +18,6 @@ use crate::{
 };
 
 impl AppView {
-    /// Takes the shortcuts that can act now.
     pub(super) fn with_shortcuts(&self, root: Div, cx: &mut Context<Self>) -> Div {
         let connected = self.is_connected();
         // Settings, which stands in for the sidebar, leaves these out, so there's always one to hide.
@@ -52,22 +50,19 @@ impl AppView {
             .when(self.chat_showing(cx), |root| with_chat_shortcuts(root, cx))
     }
 
-    /// What marking the workspace showing does, as its row's menu would, or `None` while there's no reply in it to mark,
-    /// or Home hides it.
+    /// `None` while there's no reply in it to mark, or Home hides it.
     fn marking_showing(&self, cx: &Context<Self>) -> Option<Mark> {
         let id = self.selected().filter(|_| self.selected_pane().is_some() && !self.home_showing())?;
         self.workspace_marking(id, cx).map(|(mark, _)| mark)
     }
 
-    /// Whether a chat shows, in front of the selected workspace's tabs, to find text in and stop the agent of.
     fn chat_showing(&self, cx: &Context<Self>) -> bool {
         let pane = self.selected_pane().filter(|_| !self.home_showing()).map(|pane| pane.read(cx));
         pane.is_some_and(|pane| pane.showing() == Showing::Chat && pane.transcript().is_some())
     }
 
-    /// Gives the menu bar again when what it says about the window or the selected workspace changes, such as Show
-    /// Diff becoming Hide Diff, since macOS only shows what it was last given. Cheap when nothing has changed, so every
-    /// frame can ask, which catches every way it can change.
+    /// macOS only shows what it was last given. Cheap when nothing has changed, so every frame can ask, which catches
+    /// every way it can change.
     pub(super) fn keep_menus_current(&mut self, cx: &mut Context<Self>) {
         let pane = self.selected_pane().map(|pane| pane.read(cx));
         let says = menus::Says {
@@ -99,9 +94,8 @@ impl AppView {
     }
 }
 
-/// What acts on the chat showing, which there has to be: finding text in it, and stopping its agent. A terminal, a file
-/// tab or a subagent tab in front hides the chat, so nothing takes their actions then, rather than act on a chat out of
-/// sight, and off the Mac a terminal's program has their keys, as `keys.rs` leaves them out of a terminal.
+/// A terminal, a file tab or a subagent tab in front hides the chat, so nothing takes these then, rather than act on a
+/// chat out of sight.
 fn with_chat_shortcuts(root: Div, cx: &mut Context<AppView>) -> Div {
     root.on_action(cx.listener(|t, _: &StopAgent, _, cx| t.update_selected_pane(cx, WorkspacePane::stop_agent)))
         .on_action(cx.listener(|t, _: &ConversationMode, window, cx| {
@@ -118,7 +112,6 @@ fn with_chat_shortcuts(root: Div, cx: &mut Context<AppView>) -> Div {
         }))
 }
 
-/// What acts on the selected workspace, which there has to be.
 fn with_workspace_shortcuts(root: Div, cx: &mut Context<AppView>) -> Div {
     root.on_action(cx.listener(|t, _: &ToggleDiff, _, cx| t.update_selected_pane(cx, WorkspacePane::toggle_changes)))
         .on_action(cx.listener(|t, _: &CreatePullRequest, _, cx| {
@@ -133,7 +126,6 @@ fn with_workspace_shortcuts(root: Div, cx: &mut Context<AppView>) -> Div {
         .on_action(
             cx.listener(|t, _: &PreviousChat, _, cx| t.update_selected_pane(cx, |pane, cx| pane.step_chat(-1, cx))),
         )
-        // As the selected workspace's row offers them, for the row of the workspace showing.
         .on_action(cx.listener(|t, _: &ArchiveWorkspace, _, cx| {
             if let Some(id) = t.selected().cloned() {
                 t.archive(id, false, cx);

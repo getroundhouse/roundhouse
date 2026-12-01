@@ -1,5 +1,4 @@
-//! The rows in sight, as an element: lays them out from the list's place down, measures the comments among them, and
-//! draws them. It hears the wheel sideways, and leaves it up and down to the bounce at the ends that it's drawn in.
+//! It hears the wheel sideways, and leaves it up and down to the bounce at the ends that it's drawn in.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -13,7 +12,6 @@ use gpui_kit::{
 use super::{Height, State};
 use crate::file_view::line_height;
 
-/// Draws row `ix`.
 type DrawRow = Box<dyn FnMut(usize, &mut Window, &mut App) -> AnyElement>;
 
 pub(super) struct ListElement {
@@ -28,8 +26,7 @@ impl ListElement {
         Self { id: id.into(), state, view, row }
     }
 
-    /// The rows from the list's place down to the bottom of `bounds`, each laid out and where it goes. A comment that
-    /// comes out another height than it had is kept at its new one.
+    /// A comment that comes out another height than it had is kept at its new one.
     fn lay_out(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) -> Vec<(Pixels, AnyElement)> {
         let (mut ix, mut top, rows) = {
             let mut state = self.state.borrow_mut();
@@ -74,7 +71,6 @@ impl ListElement {
 
 impl Element for ListElement {
     type RequestLayoutState = ();
-    /// The rows in sight, to paint, and where the wheel is heard.
     type PrepaintState = (Vec<AnyElement>, Hitbox);
 
     fn id(&self) -> Option<ElementId> {

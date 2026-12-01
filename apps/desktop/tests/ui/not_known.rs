@@ -1,6 +1,3 @@
-//! What the window draws of what a hub sends as observations where one isn't known, which a record's field couldn't
-//! say, on a fake hub.
-
 #![cfg(test)]
 
 use gpui_kit::TestAppContext;
@@ -11,7 +8,6 @@ use protocol::model::{AgentKind, GithubSettings, Observation, Observed, Rev, Ses
 use crate::settings::open_settings;
 use crate::support::{FakeHub, Ui, one_chat};
 
-/// A GitHub account whose username isn't known is drawn by its user's number, after those named.
 #[gpui_kit::test]
 fn a_github_account_whose_username_isnt_known_is_drawn_by_its_number(cx: &mut TestAppContext) {
     let (mut world, _) = one_chat(SessionStatus::Idle, Vec::new());
@@ -43,7 +39,6 @@ fn a_github_account_whose_username_isnt_known_is_drawn_by_its_number(cx: &mut Te
     assert_eq!(order, ["github-0001", "github-0002"], "the unnamed one after the named");
 }
 
-/// The model picker says `Loading models…` while a lookup has answered and its list hasn't come.
 #[gpui_kit::test]
 fn the_model_picker_waits_for_a_list_a_lookup_answered(cx: &mut TestAppContext) {
     let (mut world, _) = one_chat(SessionStatus::Idle, Vec::new());

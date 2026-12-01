@@ -1,6 +1,3 @@
-//! Signing in with GitHub from Git in Settings: the code while it waits, each way it ends as the hub's record says,
-//! and cancelling it.
-
 #![cfg(test)]
 
 use client_core::fake_hub::{Asked, World};
@@ -15,7 +12,6 @@ use super::git::default;
 use super::{open_settings, settings_showing};
 use crate::support::{FakeHub, Ui, open_on_the_world};
 
-/// Opens Git in Settings on a fake hub whose `GithubSignInStart` answers `Waiting`.
 fn in_git(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Asked, Rev) {
     let mut world = World::default();
     let asked = world.asked.clone();
@@ -34,18 +30,15 @@ fn in_git(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Asked, Rev) {
     (fake, ui, asked, later)
 }
 
-/// The sign-in ID the app most recently asked the hub to start.
 fn started_id(asked: &Asked) -> GithubSignInId {
     asked.last("github_sign_in_start").unwrap()["id"].as_str().unwrap().into()
 }
 
-/// What the panel says under its title, as it tells assistive apps.
 fn says(ui: &mut Ui<'_>) -> String {
     ui.frame();
     ui.cx.update_window(ui.handle, |_, window, _| window.find("git-panel-says").label().unwrap().to_string()).unwrap()
 }
 
-/// How each sign-in the app has a record of stands.
 fn statuses(ui: &Ui<'_>) -> Vec<GithubSignInStatus> {
     ui.view().records().github_sign_ins().map(|sign_in| sign_in.status.clone()).collect()
 }
@@ -160,10 +153,8 @@ fn a_sign_in_that_isnt_approved_says_how_it_ended_and_offers_to_sign_in_again(cx
     assert!(ui.view().records().github_accounts().is_empty(), "nothing was connected");
 }
 
-/// A way to cancel a sign-in from its panel.
 type Cancel = fn(&mut Ui<'_>);
 
-/// Cancelled by its button, then by Escape, which does the same, and leaves Settings showing.
 #[gpui_kit::test]
 fn cancelling_a_sign_in_has_the_hub_stop_waiting_and_puts_its_panel_away(cx: &mut TestAppContext) {
     let (_fake, mut ui, asked, later) = in_git(cx);

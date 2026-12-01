@@ -14,8 +14,7 @@ use protocol::model::{SessionStatus, WorkspaceId};
 
 use super::expected::{items_with_their_actions_and_keys, menus_and_their_items};
 
-/// Where the items a Mac has in its app menu are on the system the tests run on, as the menu and the item: in the
-/// app menu on a Mac, and elsewhere in File, or in Help.
+/// As the menu and the item: in the app menu on a Mac, and elsewhere in Help.
 pub(crate) const ABOUT: (&str, &str) =
     if ON_A_MAC { ("Roundhouse", "About Roundhouse") } else { ("Help", "About Roundhouse") };
 pub(crate) const SETTINGS: (&str, &str) =
@@ -31,13 +30,12 @@ pub(crate) const QUIT: (&str, &str) = if ON_A_MAC {
 };
 pub(super) const ON_A_MAC: bool = cfg!(target_os = "macos");
 
-/// A menu from the menu bar, by the name it's given.
 fn menu(ui: &Ui<'_>, name: &str) -> OwnedMenu {
     let menus = ui.cx.update(|cx| cx.get_menus()).unwrap();
     menus.into_iter().find(|menu| menu.name == name).unwrap_or_else(|| panic!("no {name} menu"))
 }
 
-/// A menu's items as macOS lists them, with `-` for each separator.
+/// With `-` for each separator.
 pub(crate) fn items(ui: &Ui<'_>, name: &str) -> Vec<String> {
     let items = menu(ui, name).items.into_iter();
     items
@@ -50,7 +48,6 @@ pub(crate) fn items(ui: &Ui<'_>, name: &str) -> Vec<String> {
         .collect()
 }
 
-/// What choosing an item does.
 pub(super) fn action(ui: &Ui<'_>, menu_name: &str, name: &str) -> Box<dyn Action> {
     let action = menu(ui, menu_name).items.into_iter().find_map(|item| match item {
         OwnedMenuItem::Action { name: shown, action, .. } if shown == name => Some(action),
@@ -59,13 +56,12 @@ pub(super) fn action(ui: &Ui<'_>, menu_name: &str, name: &str) -> Box<dyn Action
     action.unwrap_or_else(|| panic!("no {name} in the {menu_name} menu"))
 }
 
-/// The key shown beside an item, as [`keyed`] writes it.
 pub(super) fn key(ui: &Ui<'_>, menu_name: &str, name: &str) -> Option<String> {
     key_for(ui, action(ui, menu_name, name).as_ref())
 }
 
-/// The key shown beside an item that does `action`: on a Mac the first bound to it, which macOS shows, and elsewhere
-/// the one the kit shows, which is the last bound that works where focus is, or else the last that works anywhere.
+/// On a Mac the first bound to it, which macOS shows, and elsewhere the one the kit shows, which is the last bound that
+/// works where focus is, or else the last that works anywhere.
 fn key_for(ui: &Ui<'_>, action: &dyn Action) -> Option<String> {
     let os = ui.cx.update(|cx| cx.platform_info().os);
     let binding = if os == OperatingSystem::Mac {
@@ -83,14 +79,12 @@ fn key_for(ui: &Ui<'_>, action: &dyn Action) -> Option<String> {
     Some(keystrokes.collect::<Vec<_>>().join(" "))
 }
 
-/// `keys`, written as they're bound, as [`key`] gives them on the system the tests run on, so `secondary-n` is `cmd-n`
-/// on a Mac and `ctrl-n` elsewhere.
+/// So `secondary-n` is `cmd-n` on a Mac and `ctrl-n` elsewhere.
 pub(super) fn keyed(ui: &Ui<'_>, keys: &str) -> String {
     let os = ui.cx.update(|cx| cx.platform_info().os);
     Keystroke::parse_with_os(keys, os).unwrap().unparse(os)
 }
 
-/// What pressing a key would do where focus is, without doing it, or `None` for nothing.
 pub(crate) fn bound_where_focus_is(ui: &mut Ui<'_>, key: &str) -> Option<Box<dyn Action>> {
     ui.frame();
     let os = ui.cx.update(|cx| cx.platform_info().os);
@@ -101,8 +95,7 @@ pub(crate) fn bound_where_focus_is(ui: &mut Ui<'_>, key: &str) -> Option<Box<dyn
     bindings.first().map(|binding| binding.action().boxed_clone())
 }
 
-/// Every key bound to something where focus is, by itself rather than after another, with what pressing it would do
-/// there.
+/// By itself rather than after another.
 pub(crate) fn every_key_bound_where_focus_is(ui: &mut Ui<'_>) -> Vec<(Keystroke, Box<dyn Action>)> {
     ui.frame();
     let keymap = ui.cx.update(|cx| cx.key_bindings());
@@ -123,22 +116,20 @@ pub(crate) fn every_key_bound_where_focus_is(ui: &mut Ui<'_>) -> Vec<(Keystroke,
     keys.into_iter().filter_map(bound).collect()
 }
 
-/// Whether macOS shows the item as one that can be chosen, which is whether anything where focus is takes its action.
+/// Which is whether anything where focus is takes its action.
 pub(super) fn enabled(ui: &mut Ui<'_>, menu_name: &str, name: &str) -> bool {
     let action = action(ui, menu_name, name);
     ui.frame();
     ui.cx.update(|cx| cx.is_action_available(action.as_ref()))
 }
 
-/// Chooses an item, as the menu bar does.
 pub(crate) fn choose(ui: &mut Ui<'_>, menu_name: &str, name: &str) {
     let action = action(ui, menu_name, name);
     ui.cx.update(|cx| cx.dispatch_action(action.as_ref()));
     ui.frame();
 }
 
-/// Opens the app on a repository with no workspace, so there's no composer, for the menus the app draws off the Mac,
-/// whose items reach a real hub.
+/// So there's no composer.
 #[cfg(not(target_os = "macos"))]
 pub(super) fn with_a_repository<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
@@ -147,17 +138,12 @@ pub(super) fn with_a_repository<'a>(cx: &'a mut TestAppContext, stack: &Stack) -
     ui
 }
 
-/// A window on a fake hub holding `world`. What the menus hold, which of their items can act, and what the Edit and
-/// View items do, are the app's alone, so they ask nothing of a hub. The hub goes with the test, so it's returned to
-/// be kept.
 pub(super) fn on(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
     let fake = FakeHub::holding(world);
     let ui = Ui::open_on(cx, &fake);
     (fake, ui)
 }
 
-/// A window on a repository with one workspace, showing, and its chat, with nothing in it. `world` has what else the
-/// test needs, such as the workspace's diff.
 pub(super) fn in_a_workspace(
     cx: &mut TestAppContext,
     world: impl FnOnce(&mut World, &WorkspaceId),
@@ -172,8 +158,7 @@ pub(super) fn in_a_workspace(
     (fake, ui)
 }
 
-/// The Edit menu's items are the kit's own actions, so each does what its key does in a text box. A Mac shows the
-/// kit's keys beside them. Elsewhere the kit binds other keys, and there's no menu bar to show them.
+/// A Mac shows the kit's keys beside them. Elsewhere the kit binds other keys, and there's no menu bar to show them.
 fn the_edit_menu_has_the_text_boxs_actions(ui: &Ui<'_>) {
     let kit: [(&str, &dyn Action, &str); 6] = [
         ("Undo", &Undo, "cmd-z"),
@@ -191,7 +176,6 @@ fn the_edit_menu_has_the_text_boxs_actions(ui: &Ui<'_>) {
     }
 }
 
-/// Chooses About, and reads the alert it opens.
 fn about_says_which_build_this_is(ui: &mut Ui<'_>) {
     choose(ui, ABOUT.0, ABOUT.1);
 
@@ -223,8 +207,7 @@ fn every_menu_has_its_items_each_with_its_action_and_key_and_about_says_which_bu
     about_says_which_build_this_is(&mut ui);
 }
 
-/// Find has a menu of its own under the text box's items, as a Mac app has it, and finds in the chat showing. What it
-/// does is tested by pressing its keys, in `finding.rs`.
+/// What it does is tested by pressing its keys, in `finding.rs`.
 fn has_find_for_the_chat_showing(ui: &Ui<'_>) {
     let Some(OwnedMenuItem::Submenu(find)) = menu(ui, "Edit").items.into_iter().last() else {
         panic!("Find isn't a menu at the end of Edit")
@@ -250,17 +233,13 @@ fn has_find_for_the_chat_showing(ui: &Ui<'_>) {
     }
 }
 
-/// Whether Find can be chosen, which is whether there's a chat showing to find in.
 pub(super) fn can_find(ui: &mut Ui<'_>) -> bool {
     ui.frame();
     ui.cx.update(|cx| cx.is_action_available(&desktop::FindInChat))
 }
 
-/// A text box binds keys of its own, and none of the app's may take them, nor may they take the app's and the
-/// window's. Off the Mac, Cmd is the Windows or Super key, which the system keeps, so what only a Mac does has no key
-/// there, and the others are on Ctrl, as the text box's editing keys are. Choosing the Edit menu's items, rather than
-/// pressing their keys, which the kit's own tests cover, edits the composer. Find works in the chat showing, unless
-/// the subagent tab is in front, which isn't searched.
+/// Off the Mac, Cmd is the Windows or Super key, which the system keeps, so what only a Mac does has no key there. Find
+/// works in the chat showing, unless the subagent tab is in front, which isn't searched.
 #[gpui_kit::test]
 fn in_the_composer_its_keys_are_its_own_and_the_edit_menu_edits_it(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx, |_, _| {});

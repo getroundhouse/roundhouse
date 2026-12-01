@@ -1,7 +1,3 @@
-//! Which of its two tabs the sidebar of changes shows: All files in a workspace that changes nothing, and Changes in
-//! one that changes something, from its first change on. `desktop::sidebar_tabs` tests the rule, and these that the
-//! pane follows it.
-
 #![cfg(test)]
 
 use client_core::fake_hub::World;
@@ -19,7 +15,6 @@ fn tab(ui: &Ui<'_>) -> Option<SidebarTab> {
     ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.sidebar_tab())
 }
 
-/// The app open on a new workspace, which changes nothing, with All files listing its one file.
 fn in_a_new_workspace<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, WorkspaceId) {
     let mut ui = Ui::open_with_a_repository(cx, stack);
     let workspace = ui.new_workspace();
@@ -27,7 +22,6 @@ fn in_a_new_workspace<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>,
     (ui, workspace)
 }
 
-/// How many files the selected workspace changes, once its changes are read.
 fn changed(ui: &Ui<'_>) -> Option<usize> {
     let review = ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.diff.as_ref().map(|d| d.review.clone()))?;
     ui.cx.read_entity(&review, |r, _| r.listing().map(Listing::changed))
@@ -44,9 +38,6 @@ fn changed_file(path: &str) -> ChangedFile {
     }
 }
 
-/// While the hub keeps the workspace's changes current, a tab clicked in a workspace that changes nothing gives way to
-/// Changes at the workspace's first change, made outside a turn, and one clicked after that stays through later
-/// changes.
 #[gpui_kit::test]
 fn a_tab_clicked_gives_way_to_the_first_change_and_one_clicked_after_it_stays(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -86,7 +77,6 @@ fn a_tab_clicked_gives_way_to_the_first_change_and_one_clicked_after_it_stays(cx
     assert_eq!(tab(&ui), Some(SidebarTab::AllFiles), "a later change leaves the tab clicked");
 }
 
-/// Each workspace shows the tab that suits it, so one that changes something isn't on All files because another was.
 #[gpui_kit::test]
 fn each_workspace_starts_on_all_files_and_shows_changes_from_its_own_first_change_on(cx: &mut TestAppContext) {
     let stack = Stack::new();

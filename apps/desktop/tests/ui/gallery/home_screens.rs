@@ -1,6 +1,3 @@
-//! More of Home's screens, each of a state its rules in `home.md` say, apart from the rest in `screens.rs` only to keep
-//! each list a readable length.
-
 #![cfg(test)]
 
 use look::Region;
@@ -12,7 +9,6 @@ use super::steps::{Screen, Step};
 use super::worlds::{titled, unread_titled, with_lines};
 use client_core::fake_hub::World;
 
-/// Home, and nothing more.
 const HOME: Frame = Frame::Exactly(Part::Region(Region::Home), &[]);
 
 pub(crate) const SCREENS: &[Screen] = &[
@@ -53,7 +49,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-/// Every workspace titled, with its lines, and the first being archived, as its record says, whichever app asked.
 fn archiving() -> World {
     let mut world = with_lines(titled());
     world.workspace_mut(&WorkspaceId::from("ws-1")).status = WorkspaceStatus::Archiving;

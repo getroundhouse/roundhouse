@@ -1,7 +1,5 @@
-//! The order of Home's workspaces, which holds still while someone is using the list and slides as it changes, as the
-//! sidebar's does. Both lists are drawn by `desktop::reorder`, whose rules its unit tests pin and `sidebar_order.rs`
-//! shows through the sidebar, so here one walk shows Home wired to each, and a search, which only Home has, is shown
-//! on its own.
+//! Home's list is drawn by `desktop::reorder`, whose rules its unit tests pin and `sidebar_order.rs` shows through the
+//! sidebar, so here one walk shows Home wired to each, and a search, which only Home has.
 
 #![cfg(test)]
 
@@ -16,8 +14,7 @@ use crate::support::{
     worked_in,
 };
 
-/// A window with three workspaces in one repository on a fake hub, made in the order they're returned, each with its
-/// chat, and Home open over the last.
+/// Made in the order they're returned, each with its chat.
 fn home_over_three(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [WorkspaceId; 3]) {
     let (fake, mut ui, workspaces) = three_workspaces_on_a_fake_hub(cx);
     ui.click("home");
@@ -25,9 +22,6 @@ fn home_over_three(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [WorkspaceId; 3
     (fake, ui, workspaces)
 }
 
-/// Each step has another workspace worked in, which comes to the top: first with the pointer on the list, which holds
-/// the order still until it's rested, then with motion allowed, so it slides there, and then while Settings hides
-/// Home, which shows again with the rows in their places at once.
 #[gpui_kit::test]
 fn homes_order_holds_for_the_pointer_slides_as_it_changes_and_is_in_place_at_once_after_settings(
     cx: &mut TestAppContext,
@@ -40,15 +34,12 @@ fn homes_order_holds_for_the_pointer_slides_as_it_changes_and_is_in_place_at_onc
     in_place_after_settings(&mut ui, &made, &first);
 }
 
-/// With the pointer on the list, `workspace`, the second made, is worked in, and the order holds still until the
-/// pointer has rested.
 fn held_for_the_pointer(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
     let [first, second, third] = made.clone();
     ui.hover(home_row(&first));
 
     worked_in(ui, workspace);
-    // With nothing typed into, so the search's cursor doesn't blink and draw the window again meanwhile, and the order
-    // shows only if the end of the hold draws it.
+    // With nothing typed into, so the search's cursor doesn't blink and draw the window again meanwhile.
     ui.cx.update_window(ui.handle, |_, window, cx| window.blur(cx)).unwrap();
     ui.frame();
 
@@ -65,7 +56,6 @@ fn held_for_the_pointer(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &Worksp
     assert_eq!(order(ui, home_row, made), sorted, "the pointer has rested, though it's still there");
 }
 
-/// With motion allowed, `workspace`, the third made, second in the list, is worked in, and slides to the top.
 fn slid(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
     let [first, second, third] = made.clone();
     let (was, goes) = (top(ui, home_row(&third)), top(ui, home_row(&second)));
@@ -84,8 +74,6 @@ fn slid(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
     assert_eq!(order(ui, home_row, made), [third, second, first], "the order the row slid into");
 }
 
-/// With the pointer on the list, Settings is opened over Home, `workspace`, the first made, at the bottom, is worked
-/// in, and Settings goes.
 fn in_place_after_settings(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
     let [first, second, third] = made.clone();
     let goes = top(ui, home_row(&third));
@@ -102,8 +90,7 @@ fn in_place_after_settings(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &Wor
     assert_eq!(shown, [first, third, second], "after Settings, since Home has heard nothing of the pointer since");
 }
 
-/// A search asks nothing of a hub, so a fake one will do, holding three workspaces each with a chat, made one after
-/// another, so the last made is the last worked in.
+/// A search asks nothing of a hub, so a fake one will do.
 #[gpui_kit::test]
 fn the_rows_a_search_keeps_are_in_their_places_at_once_rather_than_sliding_there(cx: &mut TestAppContext) {
     let mut world = World::default();

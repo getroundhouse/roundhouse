@@ -23,7 +23,6 @@ pub(in super::super) fn page(hub: &OfHub) -> Page {
     Page { id: PageId::Agents, name: "Agents", icon: Lucide::Bot, body }
 }
 
-/// The page, drawn from the hub's records, with the hub to ask while there's one, within Settings.
 #[derive(IntoElement)]
 struct AgentsPage {
     pub(super) records: Snapshot,
@@ -31,15 +30,12 @@ struct AgentsPage {
     pub(super) within: Within,
 }
 
-/// What every part of the page is drawn with.
 pub(super) struct Drawing<'a> {
-    /// The copy of the hub's records the accounts are from, which says who each is and what's left of its limits.
     pub(super) records: &'a Snapshot,
     pub(super) kept: &'a Entity<Kept>,
     pub(super) agents: &'a Agents,
-    /// The scroll of Settings' page, to bring a panel into sight as it opens.
+    /// To bring a panel into sight as it opens.
     pub(super) scroll: &'a ScrollHandle,
-    /// The panel open, which Escape closes.
     pub(super) open_panel: &'a OpenPanel,
     /// The one moment every row says a time as of.
     pub(super) now_ms: i64,
@@ -47,8 +43,7 @@ pub(super) struct Drawing<'a> {
 }
 
 impl Drawing<'_> {
-    /// Whether `account` is the default for its kind, as the hub's settings say. While Automatic chooses for the kind,
-    /// no account is, though the hub keeps the one chosen before.
+    /// While Automatic chooses for the kind, no account is, though the hub keeps the one chosen before.
     pub(super) fn is_default(&self, account: &Account) -> bool {
         let chosen = |choice: &AccountDefault| !choice.automatic && choice.account == account.id;
         self.defaults.is_some_and(|defaults| defaults.iter().any(chosen))
@@ -79,8 +74,7 @@ impl RenderOnce for AgentsPage {
     }
 }
 
-/// The accounts of `records` in each list, Found then Added, each by what its row calls it, and in Added, the logins
-/// the hub holds before those that were disconnected, since they're the ones agents can run under.
+/// In Added, the logins the hub holds go before those that were disconnected, since agents can run only under those.
 pub(super) fn listed(records: &Snapshot) -> (Vec<&Account>, Vec<&Account>) {
     let (mut added, mut found): (Vec<&Account>, Vec<&Account>) =
         records.accounts().partition(|account| account.login_agent.is_some());
@@ -98,9 +92,6 @@ fn found_list(drawing: &Drawing<'_>, found: &[&Account], cx: &App) -> Div {
     v_flex().child(heading("Found", None, words::found_says(drawing.agents), None, cx)).child(list)
 }
 
-/// Added, with Connect account by its heading. The panel for a new account is under the heading, where the account
-/// will be, and the one for an account's own login is at its row. Connect account is off without a hub to ask, as it
-/// is with nothing to connect.
 fn added_list(drawing: &Drawing<'_>, added: &[&Account], cx: &App) -> Div {
     let kinds: Vec<&AgentDescription> = drawing.agents.with_logins().collect();
     let kept = drawing.kept.read(cx);
@@ -115,9 +106,6 @@ fn added_list(drawing: &Drawing<'_>, added: &[&Account], cx: &App) -> Div {
     v_flex().child(heading("Added", None, words::ADDED_SAYS, Some(connect), cx)).child(list)
 }
 
-/// Connect account, which opens the panel for a new account of the one kind the hub can hold a login for, or a menu
-/// of the kinds when it can hold one for several, which opens towards the left, so it stays inside the page's column.
-/// It's on only while `on` and there's a kind.
 fn connect_button(drawing: &Drawing<'_>, kinds: &[&AgentDescription], on: bool) -> AnyElement {
     let button =
         look::button("accounts-connect", look::ButtonKind::Outlined, look::ControlSize::Regular, "Connect account")

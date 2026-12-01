@@ -1,6 +1,3 @@
-//! Every kind of banner, in one picture, as `look::BannerKind` has them, each with what the app says in it: the hub's
-//! error, setup that failed, and All files listing only some files.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -16,9 +13,8 @@ use super::capture::Picture;
 use super::headless;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "banner-kinds";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::BannerKind";
 const MARGIN: f32 = 32.;
@@ -26,7 +22,6 @@ const BETWEEN: f32 = 24.;
 /// About a pane's width.
 const WIDTH: f32 = 640.;
 
-/// A banner of `kind`, with what the app says in one, found by its kind's name.
 fn banner(kind: BannerKind) -> AnyElement {
     let [name, ..] = kind.written();
     let small =
@@ -62,7 +57,7 @@ impl Render for Sheet {
     }
 }
 
-/// At the app's scale, as the screens are, with where it draws each kind.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let kinds: Vec<String> = BannerKind::ALL.iter().map(|each| each.written()[0].clone()).collect();

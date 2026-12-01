@@ -5,7 +5,6 @@ use protocol::model::WorkspaceId;
 
 use crate::app::home::Main;
 
-/// What the window shows: the selected workspace, or Home in its place, and whether Settings fills the window.
 pub(super) struct InView {
     pub(super) selected: Option<WorkspaceId>,
     pub(super) main: Main,
@@ -13,13 +12,9 @@ pub(super) struct InView {
 }
 
 impl InView {
-    /// Whether the person is where they were when this was in view, now that `now` is, so `made`, the workspace asked
-    /// for then, can show in place of what they were looking at. Only where they are now counts, so going to another
-    /// workspace and back is still being where they were, while another workspace, Home or Settings in view in its
-    /// place, or the workspace in view in place of Home, is somewhere else. The first workspace is selected as it's
-    /// listed, since there's nothing else, so its being selected isn't. The app can't tell a selection it made itself
-    /// from one the person made, so a workspace selected in place of one archived from elsewhere counts as
-    /// going elsewhere too.
+    /// Only where they are now counts, so going to another workspace and back is still being where they were. The app
+    /// can't tell a selection it made itself from one the person made, so a workspace selected in place of one archived
+    /// from elsewhere counts as going elsewhere too.
     pub(super) fn still(&self, now: &InView, made: &WorkspaceId) -> bool {
         let selected = now.selected == self.selected || now.selected.as_ref() == Some(made);
         selected && now.main == self.main && now.settings == self.settings

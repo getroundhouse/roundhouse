@@ -1,7 +1,3 @@
-//! Reload on the plug's card: what a press does, by the pointer and by the keyboard. Which rows offer it, as their agent's
-//! run claims, is `client-core`'s rule, which its own tests pin, and what comes of it is the hub's and the agent's, which
-//! the daemon's tests pin.
-
 #![cfg(test)]
 
 use client_core::fake_hub::{Asked, World};
@@ -20,8 +16,6 @@ use crate::tool_servers::{chat, named, open_card, plug_says, said};
 /// More than there are stops for Tab in a chat's window before its plug.
 const MOST_TABS: usize = 60;
 
-/// A Claude chat, whose run says it has two of the hub's servers, one that works and one it can't reach, and one of its
-/// CLI's own, which it must be signed in to from the CLI.
 fn with_servers() -> World {
     let (mut world, chat) = chat();
     world.tool_servers = ["Notion", "Runbooks"].map(|name| named(name, tool_server(&name.to_lowercase()))).into();
@@ -40,7 +34,6 @@ fn with_servers() -> World {
     world
 }
 
-/// The window on `world`, with its one chat's plug drawn.
 fn open(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
     let chat = world.sessions.last().unwrap().id.clone();
     let (fake, mut ui) = open_on_the_chat(cx, world, &chat);
@@ -48,7 +41,6 @@ fn open(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
     (fake, ui)
 }
 
-/// Whether the agent is connected to it as it was, or couldn't reach it.
 #[gpui_kit::test]
 fn one_to_be_connected_to_once_the_turn_ends_says_so_under_its_reload(cx: &mut TestAppContext) {
     let mut world = with_servers();
@@ -86,8 +78,6 @@ fn a_chat_whose_agent_isnt_running_has_none(cx: &mut TestAppContext) {
     assert!(ui.shows_label("mcp-card", "Notion") && ui.shown("mcp-reload-").is_empty());
 }
 
-/// The pointer rests on the plug, crosses to a row's button, and presses it. The row says what comes of it as the agent
-/// says, so nothing changes here until it does.
 #[gpui_kit::test]
 fn a_press_asks_the_hub_to_have_the_agent_connect_to_that_server_again(cx: &mut TestAppContext) {
     let world = with_servers();
@@ -117,7 +107,6 @@ fn a_press_asks_the_hub_to_have_the_agent_connect_to_that_server_again(cx: &mut 
     assert!(plug_says(&mut ui, "MCP servers"), "as quiet as before");
 }
 
-/// It's said along the window's top, as the pane's other refusals are, and the card stays open over the composer.
 #[gpui_kit::test]
 fn what_the_hub_refuses_is_said_as_the_panes_other_refusals_are(cx: &mut TestAppContext) {
     let mut world = with_servers();
@@ -175,14 +164,11 @@ fn a_press_on_the_plug_or_its_card_leaves_the_focus_in_the_composer(cx: &mut Tes
     assert_eq!(ui.composer_text(), "abc");
 }
 
-/// Whether the button with `id` has the keyboard's focus.
 fn focused(ui: &mut Ui<'_>, id: &'static str) -> bool {
     ui.frame();
     ui.cx.update_window(ui.handle, |_, window, _| window.try_find(id).and_then(|e| e.focused())).unwrap() == Some(true)
 }
 
-/// One walk, with the pointer nowhere near: Tab comes to the plug, which shows its card, then to each row's button, where
-/// Enter presses it, and on past the last to what's after the plug. Shift-Tab comes back.
 #[gpui_kit::test]
 fn the_keyboard_reaches_every_button_of_the_card_through_the_plug(cx: &mut TestAppContext) {
     let world = with_servers();

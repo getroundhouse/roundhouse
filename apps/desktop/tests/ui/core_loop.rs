@@ -1,5 +1,3 @@
-//! Starting out, and the work a session is for.
-
 #![cfg(test)]
 
 use desktop::app::BuildLine;
@@ -33,19 +31,17 @@ fn starts_empty_and_dark_says_which_build_is_running_and_shows_a_repository_adde
 }
 
 fn review_and_comment(ui: &mut Ui<'_>, stack: &Stack, id: &WorkspaceId) {
-    // Review the diff, opening the changed file from the sidebar.
     let diff = ui.open_changes();
     ui.open_diff_of(&diff, "a.txt");
 
-    // Comment on a line. Enter saves it, and the hub keeps it.
+    // Enter saves it, and the hub keeps it.
     ui.start_comment(&diff, "a.txt", 2);
     ui.input("Why this word?");
     ui.press("enter");
     ui.wait("the comment to be saved", |ui| ui.comments(&diff).len() == 1);
     assert_eq!(stack.client().comment_list(id).unwrap().len(), 1);
 
-    // Add it to the chat, which shows the chat with the comment in its composer, saying where it was left, and send
-    // it. It stays on the diff until it's deleted.
+    // It stays on the diff until it's deleted.
     let comment = ui.comments(&diff).remove(0);
     ui.click(SharedString::from(format!("add-to-chat-{}", comment.id)));
     let pane = ui.pane().unwrap();
@@ -68,13 +64,12 @@ fn the_core_loop(cx: &mut TestAppContext) {
     let mut ui = Ui::open(cx, &stack);
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
 
-    // Create a workspace. The composer is ready to type in straight away.
     let id = ui.new_workspace();
     let worktree = ui.worktree(&id);
     assert!(worktree.join("a.txt").exists());
     let branch = git(&worktree, &["branch", "--show-current"]);
 
-    // Work with the agent, which has full access, so its call runs without asking.
+    // The agent has full access, so its call runs without asking.
     ui.input("say:starting; tool:echo changed >> a.txt; say:finished");
     ui.press("enter");
     ui.wait_idle_with("the turn to finish", |text| text.contains("finished"));
@@ -83,7 +78,7 @@ fn the_core_loop(cx: &mut TestAppContext) {
 
     review_and_comment(&mut ui, &stack, &id);
 
-    // Open a PR, which is the agent's job, once the app knows there isn't one.
+    // Opening a PR is the agent's job, once the app knows there isn't one.
     ui.wait("the offer to create a PR", |ui| ui.has("pull-request-action"));
     let before = ui.reply_seq();
     ui.click("pull-request-action");
@@ -94,7 +89,7 @@ fn the_core_loop(cx: &mut TestAppContext) {
     });
     ui.wait_for_turn_after(before);
 
-    // Archive. Uncommitted work means asking first, and "keep working" leaves it all alone.
+    // Uncommitted work means asking first.
     ui.press("secondary-shift-a");
     ui.wait("the question", |ui| ui.asked().is_some());
     ui.click("archive-anyway-keep");
@@ -113,8 +108,7 @@ fn the_core_loop(cx: &mut TestAppContext) {
     assert!(ui.pane().is_none());
     assert!(!git(&stack.repo(), &["branch", "--list", &branch]).is_empty(), "the branch is kept");
 
-    // Only Home lists it now, and pressing its row there brings the worktree and the history back, and the
-    // conversation continues.
+    // Only Home lists it now.
     ui.click("home");
     ui.click("home-archived");
     ui.click_menu_item("Showing all");
@@ -202,7 +196,6 @@ fn new_shows_its_working_until_the_workspace_is_ready_or_fails(cx: &mut TestAppC
     assert_eq!(ui.view().busy.creating_in(), Some(&repo));
     ui.wait("the workspace", |ui| ui.transcript().is_some() && ui.view().busy.is_free());
 
-    // It can't get stuck showing that if creating one fails.
     std::fs::remove_dir_all(stack.repo()).unwrap();
     ui.cx.update_entity(&view, |v, cx| v.create_workspace(nothing_typed(&repo), cx)).unwrap();
     assert_eq!(ui.view().busy.creating_in(), Some(&repo));
@@ -213,7 +206,6 @@ fn new_shows_its_working_until_the_workspace_is_ready_or_fails(cx: &mut TestAppC
     assert!(error.contains("Couldn't create the workspace"), "the hub's failure is shown rather than lost: {error}");
 }
 
-/// What the new-workspace dialog asks for when Create is pressed with nothing in it.
 fn nothing_typed(repo: &RepoId) -> Request {
     Request::new(repo.clone(), Prompt::default(), AgentKind::Claude, (None, None), None)
 }

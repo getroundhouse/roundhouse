@@ -1,8 +1,4 @@
-//! A hub of another build: one across a real break, an older one the app replaces or finishes an update on by itself,
-//! and one someone runs themselves. Finishing an update by hand is in `restart_now`. Each is a stand-in, as
-//! `tools/stand-ins/stand-in-hub/` describes, since whether the app stops, restarts or keeps a hub shows only on a
-//! process, but for one the sidebar only reads, which is a fake hub. Also a service installed to run the hub, stopped,
-//! which the app starts no hub in place of.
+//! Each hub is a stand-in, since whether the app stops, restarts or keeps one shows only on a process.
 
 #![cfg(test)]
 
@@ -59,7 +55,6 @@ fn an_older_hub_that_keeps_its_workers_is_restarted_at_once_with_agents_running(
     assert!(older.restarted(), "asked to restart, rather than to stop");
 }
 
-/// It goes once the script is done, as a hub asked to restart does, and until then the app uses it.
 #[gpui_kit::test]
 fn an_older_hub_that_keeps_its_workers_restarts_once_its_setup_script_is_done(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -77,8 +72,7 @@ fn an_older_hub_that_keeps_its_workers_restarts_once_its_setup_script_is_done(cx
     assert!(older.restarted(), "asked to restart, rather than to stop");
 }
 
-/// A script can end between the app seeing it running and asking for the restart, so the hub goes while the app is
-/// still joining it, and the app connects to its own.
+/// A script can end between the app seeing it running and asking for the restart, so the hub goes as the app joins it.
 #[gpui_kit::test]
 fn an_older_hub_that_goes_as_the_app_joins_it_leaves_the_app_on_its_own(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -94,9 +88,7 @@ fn an_older_hub_that_goes_as_the_app_joins_it_leaves_the_app_on_its_own(cx: &mut
     assert!(older.restarted(), "asked to restart, rather than to stop");
 }
 
-/// An older hub with an agent running is kept, when the app connects and when it looks again. An agent finishing is
-/// usually what lets an update finish, and the app hears of that at once. It takes the chance even with the window in
-/// front, since waiting for someone to leave had the update look stuck.
+/// It finishes even with the window in front, since waiting for someone to leave had the update look stuck.
 #[gpui_kit::test]
 fn an_older_hub_with_an_agent_running_is_kept_and_the_update_finishes_once_it_is_done(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -133,8 +125,6 @@ fn an_update_finishes_by_itself_once_nothing_else_is_under_way_on_the_older_hub(
     wait_for_the_apps_own_hub(&mut ui, &mut older);
 }
 
-/// A look asked for while another is under way isn't lost: the one under way read the hub while a request was, so it
-/// says it's busy, and the app looks again once it's back, so the update finishes then, with no wait for the next.
 #[gpui_kit::test]
 fn an_update_finishes_on_the_look_after_one_that_was_under_way_as_the_hub_went_idle(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -153,8 +143,7 @@ fn an_update_finishes_on_the_look_after_one_that_was_under_way_as_the_hub_went_i
     wait_for_the_apps_own_hub(&mut ui, &mut older);
 }
 
-/// A prompt sent between the app seeing the hub idle and stopping it starts an agent, which finishing the update by
-/// itself mustn't stop. The hub refuses, and the app carries on with it, and waits on the agent.
+/// A prompt sent between the app seeing the hub idle and stopping it starts an agent, which mustn't be stopped.
 #[gpui_kit::test]
 fn an_older_hub_that_is_busy_once_asked_to_stop_is_kept(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -165,7 +154,6 @@ fn an_older_hub_that_is_busy_once_asked_to_stop_is_kept(cx: &mut TestAppContext)
 
     older.set_running(0);
 
-    // It says an agent is running again once it has been asked to stop and refused.
     let paths = stack.hub.paths.clone();
     ui.wait("the app to be back on the older hub after it refused", |ui| {
         let refused = local_hub::admin(&paths).is_ok_and(|hub| hub.status().unwrap().running_sessions == 1);
@@ -175,7 +163,6 @@ fn an_older_hub_that_is_busy_once_asked_to_stop_is_kept(cx: &mut TestAppContext)
     assert!(matches!(ui.build_line().update, Some(Updating::Finishing { .. })));
 }
 
-/// The app and its hub are the same build, with no update to say anything about.
 pub(crate) fn on_its_own_build(line: &BuildLine) -> bool {
     line.other_hub.is_none() && line.update.is_none()
 }
@@ -186,9 +173,6 @@ pub(crate) fn wait_for_the_apps_own_hub(ui: &mut Ui<'_>, older: &mut StandInHub)
     ui.wait("the app's own hub", |ui| on_its_own_build(&ui.build_line()));
 }
 
-/// The rules for which hub can be restarted are tested in `hub_source`. This is that the sidebar follows them, which
-/// asks nothing of the hub but what it says of itself, so it's a fake hub that says it's an older build someone
-/// started by hand.
 #[gpui_kit::test]
 fn an_older_hub_started_by_hand_is_not_offered_to_finish(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -209,14 +193,11 @@ fn a_hub_started_by_hand_is_explained_and_left_alone(cx: &mut TestAppContext) {
 
     assert!(!ui.has("restart-hub"));
     assert!(other.0.try_wait().unwrap().is_none());
-    // Whoever runs it stops it, and the app can then start one of its own.
     local_hub::stop_hub(&stack.hub.paths).unwrap();
     ui.click("try-hub-again");
     ui.wait("a new hub", |ui| matches!(ui.view().linking(), Linking::Ready));
 }
 
-/// The item's Quit offers to stop only the app's own hub, so it quits leaving one started by hand running, without
-/// asking, since nothing else would be lost.
 #[gpui_kit::test]
 fn the_item_s_quit_leaves_a_hub_started_by_hand_alone(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -238,8 +219,6 @@ fn the_item_s_quit_leaves_a_hub_started_by_hand_alone(cx: &mut TestAppContext) {
     assert!(other.0.try_wait().unwrap().is_none(), "the hub was stopped");
 }
 
-/// With a service installed to run the hub, and no hub running, as once someone stopped it, the app says so, with
-/// Start, and starts no hub of its own in the service's place.
 #[gpui_kit::test]
 fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: &mut TestAppContext) {
     let dir = process::testing::tmp_dir("ahui-service-");
@@ -257,8 +236,6 @@ fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: 
     assert!(Connection::connect(&socket, "test").is_err(), "no hub is running");
 }
 
-/// With a workspace open, a service someone stops keeps it on screen under the strip, with Start, and no hub is started
-/// in its place.
 #[gpui_kit::test]
 fn a_service_stopped_under_an_open_workspace_keeps_it_under_the_strip(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -301,8 +278,6 @@ fn restarting_a_hub_that_has_already_gone_still_connects(cx: &mut TestAppContext
     ui.wait("a new hub", |ui| matches!(ui.view().linking(), Linking::Ready));
 }
 
-/// A hub installed as a service that has found a newer release offers to update, and says why it refused, as the fake
-/// hub does, which changes nothing.
 #[gpui_kit::test]
 fn a_hub_that_found_an_update_offers_it_and_says_why_it_refused(cx: &mut TestAppContext) {
     let mut world = World::default();

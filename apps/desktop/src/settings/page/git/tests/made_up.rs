@@ -1,6 +1,3 @@
-//! What the page's unit tests are drawn from: a moment held still, logins, accounts, the hub's records of them, and
-//! sign-in panels, each plainly made up.
-
 use client_core::records::{HubRecords, Snapshot};
 use protocol::fixtures::{github_account, github_sign_in, observed};
 use protocol::model::{
@@ -22,15 +19,12 @@ pub(super) fn held(how: GithubLoginKind, ends_at_ms: Option<i64>, needs_sign_in:
     HeldGithubLogin { how, connected_at_ms: 0, ends_at_ms, needs_sign_in }
 }
 
-/// The account `id`, whose login the hub holds unless it's disconnected, and what GitHub calls its user, `name`.
 pub(super) fn named(id: &str, name: &str, disconnected: bool) -> (GithubAccount, Observation) {
     let account = github_account(id);
     let account = if disconnected { GithubAccount { held_login: None, ..account } } else { account };
     (account, observed::username(id, name))
 }
 
-/// The hub's records: `accounts`, with what GitHub calls each's user, `sign_ins`, and settings that make `default` the
-/// default.
 pub(super) fn records(
     accounts: Vec<(GithubAccount, Observation)>,
     sign_ins: Vec<GithubSignIn>,
@@ -40,7 +34,6 @@ pub(super) fn records(
     listed(Records { github_accounts, github_sign_ins: sign_ins, observations, ..Records::default() }, default)
 }
 
-/// `records`, with settings that make `default` the default, as the hub lists them.
 pub(super) fn listed(records: Records, default: Option<&str>) -> Snapshot {
     let settings = HubSettings {
         keep_awake: true,

@@ -1,5 +1,3 @@
-//! Losing the hub, and waiting for the next one.
-
 #![cfg(test)]
 
 use std::path::Path;
@@ -15,11 +13,10 @@ use protocol::paths::Paths;
 
 use super::{Stack, Ui, click};
 
-/// What a test's app looks for, in the test's own directory, to tell whether a service is installed to run its hub,
-/// where an app looks where launchd keeps it.
+/// A test's app looks for it in the test's own directory, where an app looks where launchd keeps it.
 pub(crate) const SERVICE: &str = "dev.getroundhouse.hub.plist";
 
-/// A launch daemon to run the hub of `paths`, as `roundhouse hub install` writes one, at `at`.
+/// As `roundhouse hub install` writes one, at `at`.
 pub(crate) fn install_a_service(paths: &Paths, at: &Path) -> Definition {
     let data_dir = &paths.data_dir;
     let service = Service {
@@ -34,21 +31,19 @@ pub(crate) fn install_a_service(paths: &Paths, at: &Path) -> Definition {
 }
 
 impl Stack {
-    /// Kills the hub the way a crash would, with no chance to tidy up. Returns the pid it had.
+    /// With no chance to tidy up. Returns the pid it had.
     pub(crate) fn crash_hub(&self) -> u32 {
         let pid = Connection::connect(&self.hub.paths.socket, "test").unwrap().hub_status().unwrap().pid;
         assert!(Command::new("kill").args(["-9", &pid.to_string()]).status().unwrap().success());
         pid
     }
 
-    /// Gives the app a daemon that isn't there, so it can't start a hub of its own, and waits while the test
-    /// changes things. Returns the real one, for the test to start a hub with.
+    /// So the app can't start a hub of its own. Returns the real one, for the test to start a hub with.
     pub(crate) fn without_a_daemon(&mut self) -> Daemon {
         std::mem::replace(&mut self.hub.daemon, Daemon::in_place("/nonexistent/roundhoused"))
     }
 
-    /// Has the app look for a service in this stack's own directory, where there's none until
-    /// [`install_a_service`] writes one where this says.
+    /// There's none until [`install_a_service`] writes one where this says.
     pub(crate) fn look_for_a_service(&mut self) -> std::path::PathBuf {
         let at = self.dir.path().join(SERVICE);
         let definition = Definition { manager: Manager::Launchd, path: at.clone() };
@@ -58,23 +53,20 @@ impl Stack {
 }
 
 impl Ui<'_> {
-    /// Clicks it in the window as last drawn, and leaves what that starts for the next frame to run, so a test can make
-    /// several such clicks and stop the hub while what they ask for is still to be sent.
+    /// Leaves what that starts for the next frame, so a test can stop the hub while what clicks ask for is still to be
+    /// sent.
     pub(crate) fn click_and_leave(&mut self, id: impl Into<ElementId>) {
         let id = id.into();
         self.cx.update_window(self.handle, |_, window, cx| click(window, id, cx)).unwrap();
     }
 
-    /// Stops the hub, and waits for the app to find it can't start another, as for a stack
-    /// [`without_a_daemon`](Stack::without_a_daemon).
     pub(crate) fn lose_the_hub(&mut self, stack: &Stack) {
         local_hub::stop_hub(&stack.hub.paths).unwrap();
         self.wait("the app to find no hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
     }
 
-    /// Waits for the app to be connected again, to a hub other than the one with this pid. It asks with
-    /// `Connection::connect`, never `stack.client()`, which would start that hub itself if it asked before the app had
-    /// noticed the old one go. The test would then carry on while the app was still reconnecting.
+    /// It asks with `Connection::connect`, never `stack.client()`, which would start that hub itself if it asked before
+    /// the app had noticed the old one go.
     pub(crate) fn wait_for_new_hub(&mut self, stack: &Stack, pid: u32) {
         self.wait_saying(
             "a new hub",

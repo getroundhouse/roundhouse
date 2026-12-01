@@ -11,24 +11,18 @@ use protocol::client::files::{WorkspaceFileRead, WorkspaceFileReadAt};
 use protocol::model::{CommitId, FileContents};
 use std::rc::Rc;
 
-/// The key context the keys of a changed image are bound in, which the file diff has only while it shows a file that
-/// isn't text.
+/// The file diff has it only while it shows a file that isn't text.
 pub const KEY_CONTEXT: &str = "ImageDiff";
 
-/// How the two sides of a changed image are shown.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Comparison {
     #[default]
     SideBySide,
-    /// One side at a time, in one place, flipped between, so what changed jumps out as it flips. It's chosen as the
-    /// side to show, Before or After.
+    /// One side at a time, in one place, so what changed jumps out as it flips. It's chosen as Before or After.
     Flip,
-    /// The image after, faded, with what changed from the one before tinted a colour of its own, and an outline around
-    /// each place that changed.
     Difference,
 }
 
-/// Which side [`Comparison::Flip`] shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shown {
     Before,
@@ -36,7 +30,6 @@ pub enum Shown {
     After,
 }
 
-/// How far comparing the two images shown has got.
 #[derive(Clone, Copy)]
 pub(super) enum Outcome<'a> {
     Comparing,
@@ -45,24 +38,22 @@ pub(super) enum Outcome<'a> {
     Made(&'a Rc<Difference>),
 }
 
-/// What two images were compared to make, by the hashes of their bytes, before and after.
 pub(super) struct Compared {
+    /// The hashes of the two images' bytes, before and after.
     pub(super) of: (u64, u64),
     /// `None` when they couldn't be compared.
     pub(super) difference: Option<Rc<Difference>>,
 }
 
-/// The comparison chosen, which every workspace shares until the app quits, as the layout of the changes is.
+/// Every workspace shares it until the app quits, as the layout of the changes is.
 pub fn comparison(cx: &App) -> Comparison {
     chosen(cx)
 }
 
-/// One side of the change.
 #[derive(Clone)]
 pub(super) enum Side {
-    /// Being read for the first time.
     Loading,
-    /// The change hasn't got it: the side before, for a file it adds, or after, for one it removes.
+    /// The side before, for a file the change adds, or after, for one it removes.
     Absent,
     Image(FileImage),
     /// It can't be drawn, and this says why.
@@ -70,13 +61,11 @@ pub(super) enum Side {
 }
 
 impl Side {
-    /// The hash of the image it shows, if it shows one.
     pub(super) fn hash(&self) -> Option<u64> {
         let Side::Image(image) = self else { return None };
         Some(image.hash)
     }
 
-    /// Shows `next` in its place, letting the image it showed go, if it showed one.
     pub(super) fn set(&mut self, next: Side, cx: &mut App) {
         if let Side::Image(image) = std::mem::replace(self, next) {
             image.release(cx);
@@ -86,19 +75,15 @@ impl Side {
 
 pub struct ImageDiff {
     pub(super) review: Entity<Review>,
-    /// The file it shows, by the path the diff gives it, while the file tab shows one.
     pub(super) path: Option<SharedString>,
     pub(super) before: Side,
     pub(super) after: Side,
-    /// The commit and the path the image before was read from, since what a commit holds can't change, so it isn't
-    /// read again while they're the same.
+    /// What a commit holds can't change, so the image before isn't read again while these are the same.
     pub(super) before_from: Option<(CommitId, String)>,
     /// How many times the sides have been read, so only the newest answer is shown.
     pub(super) reads: u64,
     pub(super) shown: Shown,
-    /// What the two images were last compared to make, which is only done once the comparison is chosen.
     pub(super) compared: Option<Compared>,
-    /// The two being compared, while they are, and the comparing, which stops when it's dropped.
     pub(super) comparing: Option<((u64, u64), Task<()>)>,
     pub(super) _subscriptions: [Subscription; 3],
 }
@@ -111,8 +96,7 @@ impl ImageDiff {
                 t.read(cx);
             }
         });
-        // Chosen here or in another workspace, which this one shows too. Comparing waits until it's drawn, so a
-        // workspace that isn't shown doesn't.
+        // Comparing waits until it's drawn, so a workspace that isn't shown doesn't.
         let choosing = cx.observe_global::<Chosen<Comparison>>(|_, cx| cx.notify());
         let releasing = cx.on_release(|t, cx| {
             t.forget_difference(cx);
@@ -135,8 +119,7 @@ impl ImageDiff {
         }
     }
 
-    /// Shows a file, in place of the one it showed, or none, as the file diff says. Only a file the diff says isn't
-    /// text is read.
+    /// Only a file the diff says isn't text is read.
     pub fn show(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
         if self.path == path {
             return;
@@ -152,13 +135,11 @@ impl ImageDiff {
         cx.notify();
     }
 
-    /// The two images, while both sides are one.
     pub(super) fn images(&self) -> Option<(&FileImage, &FileImage)> {
         let (Side::Image(before), Side::Image(after)) = (&self.before, &self.after) else { return None };
         Some((before, after))
     }
 
-    /// Shows the other side, while one image is flipped between two.
     pub fn flip(&mut self, cx: &mut Context<Self>) {
         let next = match self.shown {
             Shown::Before => Shown::After,
@@ -174,14 +155,11 @@ impl ImageDiff {
         }
     }
 
-    /// Which side it shows while it's flipped between them.
     #[cfg(any(test, feature = "testing"))]
     pub fn shown(&self) -> Shown {
         self.shown
     }
 
-    /// What the strip under its bar says of what it shows, part by part: each side, by its name and then what it is,
-    /// and how much changed, in Difference. Empty when there's no strip.
     #[cfg(any(test, feature = "testing"))]
     pub fn said_in_strip(&self, cx: &App) -> Vec<String> {
         let Some(told) = self.told_now(cx) else { return Vec::new() };
@@ -192,14 +170,12 @@ impl ImageDiff {
         sides.chain(told.changed).collect()
     }
 
-    /// What it says changed between the two images, once they've been compared.
     #[cfg(any(test, feature = "testing"))]
     pub fn difference(&self) -> Option<String> {
         let compared = self.compared.as_ref()?;
         Some(compared.difference.as_ref().map_or_default(|difference| difference.describe()))
     }
 
-    /// The pictures it has to draw: each side's image, and what changed, once that's known.
     #[cfg(any(test, feature = "testing"))]
     pub fn pictures(&self) -> Vec<std::sync::Arc<gpui_kit::RenderImage>> {
         let sides = [&self.before, &self.after].into_iter().filter_map(|side| match side {
@@ -210,7 +186,6 @@ impl ImageDiff {
         sides.chain(changed.map(|difference| difference.picture.clone())).collect()
     }
 
-    /// What changed between the two images it shows, so far.
     pub(super) fn difference_shown(&self) -> Outcome<'_> {
         let Some((before, after)) = self.images() else { return Outcome::Comparing };
         let compared = self.compared.as_ref().filter(|compared| compared.of == (before.hash, after.hash));
@@ -221,7 +196,6 @@ impl ImageDiff {
         }
     }
 
-    /// Compares the two images, off the main thread, if the comparison of what changed is chosen and they haven't been.
     /// Comparing two others in their place stops it.
     pub(super) fn compare_if_wanted(&mut self, cx: &mut Context<Self>) {
         let Some((before, after)) = self.images() else { return };
@@ -243,7 +217,6 @@ impl ImageDiff {
         self.comparing = Some((pair, task));
     }
 
-    /// Lets the picture of what changed go, and stops comparing.
     pub(super) fn forget_difference(&mut self, cx: &mut App) {
         self.comparing = None;
         if let Some(difference) = self.compared.take().and_then(|compared| compared.difference) {
@@ -264,7 +237,7 @@ impl ImageDiff {
         (describe(&self.before), describe(&self.after))
     }
 
-    /// Reads both sides again, keeping what's shown until they're read, and what's shown of one that hasn't changed.
+    /// Keeping what's shown until they're read, and what's shown of one that hasn't changed.
     pub(super) fn read(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.path.as_ref() else { return };
         let review = self.review.read(cx);
@@ -307,9 +280,8 @@ impl ImageDiff {
     }
 }
 
-/// What a read gives one side, made ready to draw, which decodes an image. `None` when what's shown stays: when the
-/// read was lost with the connection, and the side is read again with the diff on the next one, or when it's `shown`,
-/// the hash of the image shown, read again.
+/// Decodes an image. `None` when what's shown stays: when the read was lost with the connection, and the side is read
+/// again with the diff on the next one, or when it's `shown`, the hash of the image shown, read again.
 pub(super) fn side(contents: Result<FileContents, ClientError>, shown: Option<u64>) -> Option<Side> {
     let why = match what_it_gives(contents) {
         Read::Lost => return None,

@@ -1,6 +1,5 @@
-//! How a review comment looks in the diff, and the box for writing one. Both sit on the same raised band, which fills
-//! the diff from edge to edge, with their text in a column of the same width, so a comment stays where it was written
-//! once it's saved.
+//! A comment and the box for writing one share a band and a column of the same width, so a comment stays where it was
+//! written once it's saved.
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::{Textarea, TextareaState};
@@ -14,9 +13,8 @@ use super::FileDiff;
 /// Wide enough to write a sentence or two on one line, and no wider, so a long one still reads easily.
 const WIDTH: f32 = 720.;
 
-/// The raised band across the diff, and the column in it that holds the comment. Less space goes below than above, as
-/// the buttons there carry space of their own, and the eye measures from their labels. It's in the body's font, where
-/// the lines around it are in the code's.
+/// Less space goes below than above, as the buttons there carry space of their own, and the eye measures from their
+/// labels.
 fn band(column: Div, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     div()
@@ -30,8 +28,8 @@ fn band(column: Div, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// The comment being written, or edited. Its box has a thin copper edge the whole time, rather than a ring that comes
-/// and goes with focus, so it's clear where the comment goes.
+/// A thin copper edge the whole time, rather than a ring that comes and goes with focus, so it's clear where the
+/// comment goes.
 pub(super) fn draft_card(
     input: &Entity<TextareaState>,
     dictation: &Entity<dictation_ui::Field>,
@@ -83,7 +81,6 @@ pub(super) fn draft_card(
     band(dictation_ui::Field::keys(v_flex().child(field).child(actions), dictation), cx)
 }
 
-/// A comment for the agent, with what can be done with it.
 pub(super) fn comment_card(comment: DiffComment, view: WeakEntity<FileDiff>, cx: &App) -> AnyElement {
     let id = comment.id.clone();
     let named = |action: &str| ElementId::Name(format!("{action}-{id}").into());

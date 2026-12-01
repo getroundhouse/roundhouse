@@ -1,6 +1,3 @@
-//! What's in the dialog, which the hub keeps until the workspace is made, files and all, so it's there when the app
-//! opens again, and in any other client.
-
 use client_core::fake_hub::World;
 use client_core::{FileToSend, FilesFor};
 use gpui_kit::{AppContext as _, ClipboardEntry, ClipboardItem, ExternalPaths, TestAppContext};
@@ -14,12 +11,10 @@ use protocol::prompt::Prompt;
 use super::open_with_a_repo;
 use crate::support::{CLAUDE_STARTS_WITH, Frozen, Held, Stack, Ui, open_on_the_world, wait_until};
 
-/// What the hub keeps of the dialog.
 fn kept(stack: &Stack) -> NewWorkspaceDraft {
     stack.client().records().unwrap().new_workspace_draft.unwrap()
 }
 
-/// What another client would keep for the dialog with `text` typed in it.
 fn typed_elsewhere(text: &str) -> NewWorkspaceDraftToKeep {
     NewWorkspaceDraftToKeep { text: text.to_string(), ..NewWorkspaceDraftToKeep::default() }
 }
@@ -28,10 +23,7 @@ fn chosen(ui: &Ui<'_>) -> (ModelName, Effort) {
     ui.cx.read_entity(&ui.dialog(), |d, _| d.chosen()).expect("the hub describes the agent the first chat runs")
 }
 
-/// The model and effort picked, plan mode and a file pasted are the first chat's, whose agent runs with them from its
-/// first prompt, and the next workspace starts with the model and effort, and without plan mode or the file. What the
-/// hub gives the first chat from what it keeps, and how it empties what it keeps, is the hub's rule, which its tests in
-/// `new_workspace` pin, so this is the example of what the dialog has the hub keep, and of the agent running with it.
+/// How the hub empties what it keeps is the hub's rule, which its tests in `new_workspace` pin.
 #[gpui_kit::test]
 fn whats_in_the_dialog_is_there_when_the_app_opens_again_and_is_the_first_chats(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -133,8 +125,7 @@ fn a_change_made_to_the_dialog_elsewhere_shows_in_it(cx: &mut TestAppContext) {
     assert_eq!(ui.cx.read_entity(&ui.dialog(), |d, _| d.mode()), None);
 }
 
-/// A change made elsewhere while something from here is on its way to the hub waits for it, and then shows, though
-/// nothing on the record changes again to say so.
+/// Though nothing on the record changes again to say so.
 #[gpui_kit::test]
 fn a_change_made_to_the_dialog_elsewhere_while_something_from_here_is_on_its_way_shows_once_its_arrived(
     cx: &mut TestAppContext,
@@ -163,9 +154,7 @@ fn a_change_made_to_the_dialog_elsewhere_while_something_from_here_is_on_its_way
     ui.wait("what was typed elsewhere", |ui| ui.dialog_text() == "typed elsewhere");
 }
 
-/// Has the dialog take a record kept elsewhere, of `typed` and a file, which it hasn't read back yet. A read is a
-/// task, and a test's tasks run only once it lets them, so the dialog takes the record here, and what the test does
-/// next comes before the read can run.
+/// A read is a task, and a test's tasks run only once it lets them, so what the test does next comes before the read.
 fn kept_elsewhere_with_a_file(ui: &mut Ui<'_>, stack: &Stack, typed: &str) {
     ui.open_new_workspace();
     ui.view().drafts().flushed().recv().unwrap();
@@ -185,9 +174,7 @@ fn kept_elsewhere_with_a_file(ui: &mut Ui<'_>, stack: &Stack, typed: &str) {
         .unwrap();
 }
 
-/// Create doesn't wait while the files the hub kept are read back, as the hub makes the workspace from what it keeps,
-/// and sends them itself. One that wasn't read back before Create was pressed, for a workspace that then can't be
-/// made, is read back with the prompt, which the dialog shows again.
+/// The hub makes the workspace from what it keeps, and sends the files itself.
 #[gpui_kit::test]
 fn files_the_hub_kept_go_with_the_prompt_unread_or_come_back_if_the_workspace_cant_be_made(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -227,7 +214,6 @@ fn files_the_hub_kept_go_with_the_prompt_unread_or_come_back_if_the_workspace_ca
     assert_eq!(kept(&stack).files.iter().map(|file| file.name.as_str()).collect::<Vec<_>>(), ["notes.txt"]);
 }
 
-/// Plan mode comes back with the prompt, and the hub keeps all of it again as what's in the dialog.
 #[gpui_kit::test]
 fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub_keeps_it(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -241,8 +227,6 @@ fn a_workspace_that_cant_be_made_gives_the_prompt_back_to_the_dialog_and_the_hub
 
     ui.wait("the failure", |ui| ui.view().error.is_some() && ui.view().busy.is_free());
     assert!(ui.view().error.clone().unwrap().contains("Couldn't create the workspace"));
-    // The hub's record of the workspace it began goes once making it fails, which the feed tells the app of apart from
-    // the failure's reply.
     ui.wait("no workspace", |ui| ui.view().records().workspaces().is_empty());
     assert!(ui.has_dialog(), "the dialog opens again to show where the prompt went");
     assert_eq!(ui.dialog_text(), "say:never sent");

@@ -1,6 +1,3 @@
-//! Creating a single-use pairing link on this computer's hub, showing its QR code and link, and confirming when a
-//! device connects.
-
 use protocol::client::devices::PairingStart;
 use protocol::paths::Paths;
 use std::time::Duration;
@@ -148,7 +145,7 @@ impl ShareHub {
 }
 
 impl ShareHub {
-    /// The dialog, as it stands now, built each time it's drawn, so it shows each step as `sharing` comes to it.
+    /// Built each time it's drawn, so it shows each step as `sharing` comes to it.
     fn dialog(sharing: &Entity<Self>, cx: &App) -> look::Dialog {
         let default_title = format!("Pair a device with this {MACHINE}");
         let closing = sharing.clone();
@@ -197,12 +194,10 @@ impl ShareHub {
     }
 }
 
-/// What's in the dialog, by the name tests find it by.
 fn body(shown: impl IntoElement) -> AnyElement {
     v_flex().id("share-hub-dialog").w_full().child(shown).test_support().into_any_element()
 }
 
-/// What went wrong, in the error's colour, which an assistive app reads out as it comes.
 fn failure(error: String, cx: &App) -> AnyElement {
     let text = SharedString::from(error);
     div()
@@ -215,12 +210,10 @@ fn failure(error: String, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// One of the dialog's answers, as big as a dialog's.
 fn answer(id: &'static str, kind: look::ButtonKind, words: &'static str) -> look::Button {
     look::button(id, kind, look::ControlSize::Large, words)
 }
 
-/// `dialog`, with Close and Create new link, once a link has expired or couldn't be made.
 fn retrying(dialog: look::Dialog, sharing: &Entity<ShareHub>) -> look::Dialog {
     let generating = sharing.clone();
     dialog.closes(answer("close-share-hub", look::ButtonKind::Edged, "Close")).answer(

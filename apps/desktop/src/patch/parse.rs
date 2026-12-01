@@ -1,6 +1,5 @@
-//! Reading git's patch: each file's headers, then its hunks, each counted out by the line numbers its `@@` line gives.
-//! A hunk's lines are taken by those counts, so a removed line that reads like a header, such as `--- a/x` from
-//! removing `-- a/x`, stays a line. What git says that the diff doesn't use, such as a file's mode, is passed over.
+//! A hunk's lines are taken by the counts its `@@` line gives, so a removed line that reads like a header, such as
+//! `--- a/x` from removing `-- a/x`, stays a line.
 
 use gpui_kit::SharedString;
 
@@ -10,7 +9,6 @@ use super::{FilePatch, FileStatus, Hunk, LineKind, PatchLine};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("line {line}: {problem}")]
 pub struct PatchError {
-    /// Counted from 1.
     pub line: usize,
     pub problem: Problem,
 }
@@ -29,7 +27,6 @@ pub enum Problem {
     NoSides,
 }
 
-/// Every file `patch` changes, in the order it gives them.
 pub fn parse(patch: &str) -> Result<Vec<FilePatch>, PatchError> {
     let lines: Vec<&str> = patch.lines().collect();
     let mut files = Vec::new();
@@ -79,7 +76,6 @@ pub fn parse(patch: &str) -> Result<Vec<FilePatch>, PatchError> {
     Ok(files)
 }
 
-/// Whether a file was moved, or copied, to where it is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Moved {
     #[default]
@@ -88,7 +84,6 @@ enum Moved {
     Copied,
 }
 
-/// A file as its headers are read.
 #[derive(Default)]
 struct Building {
     old: Option<String>,
@@ -96,7 +91,7 @@ struct Building {
     prefixes: Option<Prefixes>,
     moved: Moved,
     binary: bool,
-    /// Its `---` and `+++` lines have been read, which its hunks come after.
+    /// Its hunks come after these.
     headers: bool,
     hunks: Vec<Hunk>,
 }
@@ -109,8 +104,7 @@ impl Building {
         Self { old, new, prefixes, ..Self::default() }
     }
 
-    /// Takes the paths from the `---` and `+++` lines, which say which side is missing. Without a `diff --git` line
-    /// to say what the prefixes are, they're git's own when both paths have them.
+    /// Without a `diff --git` line to say what the prefixes are, they're git's own when both paths have them.
     fn headers(&mut self, old: &str, new: &str) {
         let (old_prefix, new_prefix) = self.prefixes.unwrap_or_else(|| {
             let conventional = |path: &str, prefix| path == "/dev/null" || path.starts_with(prefix);
@@ -121,7 +115,6 @@ impl Building {
         self.headers = true;
     }
 
-    /// One of the lines between a file's `diff` line and its hunks.
     fn extended(&mut self, line: &str) {
         if let Some(path) = line.strip_prefix("rename from ") {
             (self.old, self.moved) = (Some(decode(path)), Moved::Renamed);
@@ -167,7 +160,6 @@ impl Building {
     }
 }
 
-/// The hunk whose `@@` line is `lines[at]`, and where the next line after it is.
 fn hunk(lines: &[&str], at: usize) -> Result<(Hunk, usize), PatchError> {
     let (old_start, old_count, new_start, new_count) =
         hunk_header(lines[at]).ok_or(PatchError { line: at + 1, problem: Problem::HunkHeader })?;
@@ -216,7 +208,7 @@ fn mark_no_newline(taken: &mut [PatchLine]) {
     }
 }
 
-/// The starts and counts of `@@ -12,3 +12,4 @@`, where a count left out is one.
+/// A count left out is one.
 fn hunk_header(line: &str) -> Option<(u32, u32, u32, u32)> {
     let ranges = line.strip_prefix("@@ ")?.split(" @@").next()?;
     let (old, new) = ranges.split_once(' ')?;

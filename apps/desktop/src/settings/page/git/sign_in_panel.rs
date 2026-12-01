@@ -1,6 +1,3 @@
-//! The panel of a sign-in with GitHub, as the hub's record of it stands: while it waits, the code to type, with a
-//! button that copies it, and one that opens where to type it, and then how it ended.
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
@@ -35,8 +32,6 @@ pub(super) fn sign_in(drawing: &Drawing<'_>, panel: &Panel, sign_in: &SignInPane
     framed(drawing, panel, framed_as, cx)
 }
 
-/// Cancel while the hub may still wait for the person, which cancels it there, and otherwise Close, or Done once it's
-/// approved, with Sign in again for one that ended in a way another try might change. With what the first does.
 fn buttons_for(drawing: &Drawing<'_>, stands: &Stands<'_>, again: Option<String>, cx: &App) -> (gpui_kit::Div, Closes) {
     let kept = drawing.kept.clone();
     if stands.may_wait() {
@@ -55,8 +50,6 @@ fn buttons_for(drawing: &Drawing<'_>, stands: &Stands<'_>, again: Option<String>
     (buttons().child(close).children(try_again), closes)
 }
 
-/// The code to type, in code's font, with a button that copies it, beside one that opens `address`, where it's typed,
-/// and under them, that it waits, `until` when the code works.
 fn waiting(code: &GithubUserCode, address: &str, until: Option<&str>, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let code = h_flex()

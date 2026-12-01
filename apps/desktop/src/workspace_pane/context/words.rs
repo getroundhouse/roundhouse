@@ -1,5 +1,3 @@
-//! What the cards beside Send say in words and numbers.
-
 use protocol::model::{AgentDescription, ContextUsage, MaxSetBy};
 
 /// A share from 0 to 1, as a percentage to a tenth: `59.7%`.
@@ -12,16 +10,15 @@ pub(super) fn whole_percent(share: f32) -> String {
     format!("{:.0}%", share * 100.)
 }
 
-/// How much more a context can take. An agent that keeps room back shrinks the conversation once the rest is full,
-/// so for one that `compacts` it's how much until then.
+/// An agent that keeps room back shrinks the conversation once the rest is full, so for one that `compacts` it's how
+/// much until then.
 pub(super) fn room_left(tokens: u64, compacts: bool) -> String {
     let left = written_counts::shortened(tokens);
     if compacts { format!("{left} until it compacts") } else { format!("{left} left") }
 }
 
-/// What made a context smaller than its model's, when something did, such as `Capped at 500k of 1M by your
-/// settings`. It names what did only when the agent said. Nothing, when the agent says its model set the size, since
-/// then the model holding more says something else, such as more than the account may use.
+/// It names what did only when the agent said. Nothing when the agent says its model set the size, since then the
+/// model holding more says something else.
 pub(super) fn capped(context: &ContextUsage) -> Option<String> {
     let model = context.model_holds_more()?;
     let by = match context.max_set_by {
@@ -37,8 +34,7 @@ pub(super) fn capped(context: &ContextUsage) -> Option<String> {
     ))
 }
 
-/// The heading over an account's limits, which are on the use of its agent: what the agent's description says, or
-/// with none, only that it's the usage.
+/// With no description, only that it's the usage.
 pub(super) fn usage_heading(agent: Option<&AgentDescription>) -> &str {
     agent.map_or("Usage", |agent| agent.usage_heading.as_str())
 }

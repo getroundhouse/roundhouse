@@ -1,6 +1,3 @@
-//! The lists a page of its own draws, such as Agents' and Git's: a list's heading, its rows under a line, what it says
-//! in place of rows, and the badge that marks a default.
-
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Div, InteractiveElement as _, IntoElement, ParentElement as _, SharedString, Styled as _,
@@ -9,8 +6,6 @@ use gpui_kit::{
 use look::Lined as _;
 use look::Typeset as _;
 
-/// A list's name, with a badge after it if it has one, what it says of itself under that, and what it does at the far
-/// end, if anything.
 pub(super) fn heading(
     name: impl Into<SharedString>,
     badge: Option<look::Badge>,
@@ -28,12 +23,10 @@ pub(super) fn heading(
     h_flex().items_end().justify_between().gap(look::Space::XLarge).pb(look::Space::Medium).child(said).children(action)
 }
 
-/// The rows of a list, under a line, each with a line under it.
 pub(super) fn list(cx: &App) -> Div {
     v_flex().line_over(cx)
 }
 
-/// What a list says in place of rows, or before them, known to tests by `id`.
 pub(super) fn said_in_the_list(id: &'static str, said: SharedString, cx: &App) -> impl IntoElement + use<> {
     let colors = look::colors(cx);
     div()
@@ -46,7 +39,6 @@ pub(super) fn said_in_the_list(id: &'static str, said: SharedString, cx: &App) -
         .test_support()
 }
 
-/// The badge that marks what's the default, such as beside an account's name.
 pub(super) fn default_badge() -> look::Badge {
     look::badge(look::BadgeKind::Plain, "Default")
 }

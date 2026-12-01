@@ -1,6 +1,3 @@
-//! What the app's log says of each recording: that it started, how it ended, and why it failed, but never what was
-//! typed, hinted or said.
-
 use dictation::fake::FakeEngine;
 use gpui_kit::TestAppContext;
 use logging::testing::Logs;
@@ -8,7 +5,6 @@ use serde_json::Value;
 
 use super::support::{ended, hearing, open_on_a_chat, ready, ready_with, say};
 
-/// What's logged of recordings, by its name, with its fields.
 fn logged(logs: &Logs) -> Vec<(String, Value)> {
     logs.events()
         .iter()

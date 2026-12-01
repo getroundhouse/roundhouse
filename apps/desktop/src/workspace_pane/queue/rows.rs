@@ -1,5 +1,3 @@
-//! How the queue looks: a card above the composer, a line to each prompt, with what it carries after its text.
-
 use gpui_kit::assets::IconName;
 use gpui_kit::component::input::{Escape, Textarea};
 use gpui_kit::component::{Icon, Sizable as _, Size, h_flex, v_flex};
@@ -20,19 +18,16 @@ use crate::workspace_pane::WorkspacePane;
 /// Room for a file's usual name, so a long one doesn't crowd out the prompt's text.
 const CARRIED_MOST_WIDTH: f32 = 180.;
 
-/// Where a prompt in the queue has got to.
 #[derive(Clone, Copy)]
 enum Row {
-    /// On the session's record, so it can be changed, taken out or sent now. Sending it while the agent works steers
-    /// the agent with it.
+    /// On the session's record. Sending it while the agent works steers the agent with it.
     Queued { working: bool },
-    /// Queued from here, and not yet on the record.
+    /// Not yet on the record.
     Pending,
 }
 
 impl WorkspacePane {
-    /// The showing chat's queue, oldest first, then what's been queued from here that the hub hasn't answered for yet,
-    /// or nothing when that's none. A held queue says so.
+    /// Then what's been queued from here that the hub hasn't answered for yet. A held queue says so.
     pub(in crate::workspace_pane) fn queue_card(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let session = self.session()?;
         let pending = self.linked.queueing(session);
@@ -72,13 +67,10 @@ impl WorkspacePane {
         )
     }
 
-    /// One line of the prompt, and once it's on the record, under the pointer, a lit row with buttons to change it,
-    /// take it out, and send it now. A pending prompt is faint, and keeps the same row, so it doesn't move once the hub
-    /// has it. One the hub queued to tell the agent what was chosen in answer to a proposal is that proposal's line,
-    /// and only one the person wrote can be changed.
+    /// A pending prompt is faint, and keeps the same row, so it doesn't move once the hub has it. Only a prompt the
+    /// person wrote can be changed.
     fn queued_row(&self, prompt: &QueuedPrompt, row: Row, cx: &mut Context<Self>) -> AnyElement {
         let id = &prompt.client_msg_id;
-        // Its record, once it's come, for what the line says.
         let answered = |answers| {
             let session = self.session()?;
             self.shown.all().proposals(&session.id).iter().find(|p| &p.id == answers).cloned()
@@ -93,7 +85,7 @@ impl WorkspacePane {
         }
         let group = SharedString::from(format!("queued-{id}"));
         let colors = look::colors(cx);
-        // Muted, so they don't compete with the prompt's text, and the row a step lighter than the card under them.
+        // Muted, so they don't compete with the prompt's text.
         let (text, muted, lit) = match row {
             Row::Queued { .. } => (colors.text, colors.text_muted, colors.inset),
             Row::Pending => (colors.text_faint, colors.text_muted, colors.pane),
@@ -119,8 +111,7 @@ impl WorkspacePane {
     }
 }
 
-/// Hidden rather than left out, so the row keeps its height when they show, and a pending prompt's never show. Edit
-/// is there only for a prompt the person wrote.
+/// Hidden rather than left out, so the row keeps its height when they show.
 fn queued_buttons(
     prompt: &QueuedPrompt,
     row: Row,
@@ -155,8 +146,7 @@ fn queued_buttons(
     buttons.group_hover(group, Styled::visible).when(written, |b| b.child(edit)).child(remove).child(send)
 }
 
-/// What a queued answer to a proposal says: `Answered`, or `Replied` for another round, its title in a chip, and what
-/// was said, as its line in the chat says it once it's sent, or that it answers a proposal, until its record has come.
+/// As its line in the chat says it once it's sent, or that it answers a proposal, until its record has come.
 fn answer_line(proposal: Option<&Proposal>, revision: RevisionNumber, text: Hsla, muted: Hsla) -> impl IntoElement {
     let transcript::ProposalResponseLine { verb, title, said } = transcript::proposal_response_line(proposal, revision);
     let title = title.map(|title| look::chip(look::ChipKind::Proposal, look::ChipSize::Regular, title));
@@ -172,7 +162,7 @@ fn answer_line(proposal: Option<&Proposal>, revision: RevisionNumber, text: Hsla
         .child(div().min_w_0().truncate().text_color(muted).child(said))
 }
 
-/// The editor in place of the prompt's text, with what it carries still beside it, since a change keeps that.
+/// What it carries still shows beside it, since a change keeps that.
 fn editing_row(editing: &Editing, cx: &mut Context<WorkspacePane>) -> AnyElement {
     let muted = look::colors(cx).text_muted;
     // Down by as much as the editor's text is, so the two share a line.
@@ -189,7 +179,7 @@ fn editing_row(editing: &Editing, cx: &mut Context<WorkspacePane>) -> AnyElement
         .into_any_element()
 }
 
-/// The prompt on one line, which Edit shows all of, and after it what it carries. A prompt of only files has no line.
+/// Edit shows all of it. A prompt of only files has no line.
 fn queued_line(prompt: &QueuedPrompt, text: Hsla, muted: Hsla) -> impl IntoElement {
     let line = one_line(&prompt.prompt.text, usize::MAX);
     h_flex()
@@ -203,8 +193,7 @@ fn queued_line(prompt: &QueuedPrompt, text: Hsla, muted: Hsla) -> impl IntoEleme
         .children(carried(prompt, muted))
 }
 
-/// What a queued prompt carries, after its text: the file's name, or how many there are. The text gives way first, so
-/// it shows even after a long line.
+/// The text gives way first, so this shows even after a long line.
 fn carried(prompt: &QueuedPrompt, muted: Hsla) -> Option<AnyElement> {
     let label = match prompt.prompt.files.as_slice() {
         [] => return None,

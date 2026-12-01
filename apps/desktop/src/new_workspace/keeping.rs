@@ -1,6 +1,5 @@
-//! What's in the dialog, which the hub keeps as one record of its own, files and all, so it's there after the app
-//! restarts, and in every client: the dialog has the hub keep each change, shows a change made elsewhere, such as in
-//! another client, and reads back the files it names. Quitting loses only what the hub hasn't had yet.
+//! The hub keeps what's in the dialog as one record of its own, files and all, so it's there after the app restarts,
+//! and in every client. Quitting loses only what the hub hasn't had yet.
 
 use std::collections::HashSet;
 
@@ -13,16 +12,13 @@ use protocol::prompt::says_or_carries;
 use super::{DialogEvent, NewWorkspaceDialog};
 use crate::attached::read_back;
 
-/// What keeps the dialog on the hub, which it asks and reads its files back from.
 pub(crate) struct Keeping {
     hub: Hub,
     keeper: Drafts,
-    /// The hub's round when the dialog last read back its files, so it reads back what it couldn't once the next
-    /// connection has caught up.
+    /// So it reads back what it couldn't once the next connection has caught up.
     round: Round,
-    /// The hub's record as it was last told of, to compare what's here with.
     kept: NewWorkspaceDraft,
-    /// Files the record names that haven't been read back yet, in its order, which come before any here.
+    /// In the record's order, which come before any here.
     restoring: Vec<Attachment>,
 }
 
@@ -32,15 +28,14 @@ impl Keeping {
         Self { hub, keeper, round, kept: NewWorkspaceDraft::default(), restoring: Vec::new() }
     }
 
-    /// The hub the dialog asks.
     pub(super) fn hub(&self) -> &Hub {
         &self.hub
     }
 }
 
 impl NewWorkspaceDialog {
-    /// Has the hub keep what's in the dialog, once typing pauses, or at once for a change nobody's still typing, such
-    /// as something picked, or the dialog emptied by Create. Each file the hub hasn't been given goes first.
+    /// Once typing pauses, or at once for a change nobody's still typing. Each file the hub hasn't been given goes
+    /// first.
     pub(super) fn keep(&mut self, at_once: bool, cx: &App) {
         let keeper = self.keeping.keeper.clone();
         for file in self.attached.not_yet_given(&FilesFor::NewWorkspace) {
@@ -54,9 +49,7 @@ impl NewWorkspaceDialog {
         }
     }
 
-    /// Has the hub let go of files it was given that the dialog no longer has, such as one taken out, or those a
-    /// workspace being made takes with it. It does so after the draft that no longer names them, since the hub keeps a
-    /// file that's named.
+    /// After the draft that no longer names them, since the hub keeps a file that's named.
     pub(super) fn let_go_of(&self, files: &[AttachmentId]) {
         let keeper = &self.keeping.keeper;
         for file in files {
@@ -64,8 +57,7 @@ impl NewWorkspaceDialog {
         }
     }
 
-    /// What's here, as the hub keeps it. Files still being read back come first, where they'll be put back, so the
-    /// draft goes on naming them.
+    /// Files still being read back come first, where they'll be put back, so the draft goes on naming them.
     pub(super) fn to_keep(&self, cx: &App) -> NewWorkspaceDraftToKeep {
         let coming_back = self.keeping.restoring.iter().map(|file| file.id.clone());
         NewWorkspaceDraftToKeep {
@@ -79,8 +71,7 @@ impl NewWorkspaceDialog {
         }
     }
 
-    /// Whether what's here is what the record says, its files in whatever order. What it doesn't say, such as a
-    /// repository it names that isn't offered, can't differ.
+    /// What the record doesn't say, such as a repository it names that isn't offered, can't differ.
     fn has_kept(&self, kept: &NewWorkspaceDraft, cx: &App) -> bool {
         let here = self.to_keep(cx);
         let (files, there): (HashSet<_>, HashSet<_>) =
@@ -99,11 +90,8 @@ impl NewWorkspaceDialog {
         self.offer.repos.iter().any(|(id, _)| id == repo)
     }
 
-    /// Shows what the hub keeps of the dialog in place of what's here, when it was changed elsewhere since, or before
-    /// the app last started, as [`Drafts::from_elsewhere`] says. None is shown while something from here is on its way
-    /// to the hub, so what's typed here is never undone as it's typed, and then that replaces it, since the hub keeps
-    /// the dialog as each change reaches it. Whatever comes in its place is the hub's already, so none of it is kept
-    /// again, and this client says it shows it, as taking a chat's draft does.
+    /// None is shown while something from here is on its way to the hub, so what's typed here is never undone as it's
+    /// typed. Whatever comes in its place is the hub's already, so none of it is kept again.
     pub(crate) fn take_kept(&mut self, kept: NewWorkspaceDraft, window: &mut Window, cx: &mut Context<Self>) {
         let keeper = &self.keeping.keeper;
         let elsewhere = keeper.from_elsewhere(&KeptDraft::new_workspace(&kept));
@@ -147,8 +135,6 @@ impl NewWorkspaceDialog {
         cx.notify();
     }
 
-    /// Reads back the files that couldn't be before, once a new connection to the hub has caught up on its records,
-    /// as the hub's round says. For each time the dialog is told what's changed.
     pub(super) fn bring_back_on_a_new_round(&mut self, cx: &mut Context<Self>) {
         let round = self.keeping.hub.round();
         if std::mem::replace(&mut self.keeping.round, round) != round {
@@ -156,7 +142,6 @@ impl NewWorkspaceDialog {
         }
     }
 
-    /// Reads back the files the record names that aren't here, off the main thread.
     fn bring_back(&self, cx: &mut Context<Self>) {
         let files = self.keeping.restoring.clone();
         if files.is_empty() {
@@ -165,9 +150,8 @@ impl NewWorkspaceDialog {
         read_back(self.keeping.hub.clone(), FilesFor::NewWorkspace, files, Self::brought_back, cx);
     }
 
-    /// Puts the files read back in the dialog, before any attached since, then has the hub keep what's here if that
-    /// isn't what its record says, such as with something typed meanwhile. Keeping it otherwise could undo a change
-    /// made elsewhere that hasn't arrived yet. Without a connection, they're read again on the next.
+    /// Has the hub keep what's here only if that isn't what its record says, since keeping it otherwise could undo a
+    /// change made elsewhere that hasn't arrived yet.
     fn brought_back(&mut self, read: ReadBack, cx: &mut Context<Self>) {
         let Some(CameBack { files, unread }) = read.came_back(&self.keeping.restoring) else { return };
         self.keeping.restoring.clear();
@@ -182,14 +166,12 @@ impl NewWorkspaceDialog {
         cx.notify();
     }
 
-    /// Stops reading back the files the record names that aren't here, as Create takes them with it, and returns them.
     /// A read already on its way is dropped once it's back, as no longer waited for.
     pub(super) fn stop_bringing_back(&mut self) -> Vec<Attachment> {
         std::mem::take(&mut self.keeping.restoring)
     }
 
-    /// Reads back `files` too, such as those a workspace that couldn't be made gives back, before any still being read
-    /// back, leaving out any that's here already.
+    /// Before any still being read back, leaving out any that's here already.
     pub(super) fn bring_back_too(&mut self, files: Vec<Attachment>, cx: &mut Context<Self>) {
         let here: HashSet<AttachmentId> = self.attached.ids().chain(self.restoring_ids()).collect();
         let mut files: Vec<Attachment> = files.into_iter().filter(|file| !here.contains(&file.id)).collect();
@@ -205,22 +187,19 @@ impl NewWorkspaceDialog {
         self.keeping.restoring.iter().map(|file| file.id.clone())
     }
 
-    /// Whether anything is typed or attached that quitting or restarting would lose, because the hub hasn't had it.
     pub(crate) fn would_lose(&self, cx: &App) -> bool {
         let unkept = self.keeping.keeper.unkept(&DraftKey::NewWorkspace);
         unkept && says_or_carries(&self.prompt.read(cx).text().to_string(), self.attached.len())
     }
 }
 
-/// What a test reads.
 #[cfg(any(test, feature = "testing"))]
 impl NewWorkspaceDialog {
-    /// The hub's record as the dialog was last told of it, for a test to see that it has heard of a change.
     pub fn kept(&self) -> &NewWorkspaceDraft {
         &self.keeping.kept
     }
 
-    /// Takes `kept` as the hub's record, as the app does, for a test to act before what that starts has run.
+    /// For a test to act before what that starts has run.
     pub fn take_kept_now(&mut self, kept: NewWorkspaceDraft, window: &mut Window, cx: &mut Context<Self>) {
         self.take_kept(kept, window, cx);
     }

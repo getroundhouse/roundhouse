@@ -1,7 +1,3 @@
-//! Settings as it fills the window: a sidebar with a search at its top and a page for each part of the app under a
-//! heading, with a way back at its top right, and the chosen page beside it. Most pages are a list of settings, and a
-//! page with more to show than a setting's row, such as Agents, draws what's on it itself.
-
 mod account_row;
 mod agents;
 mod dictation_row;
@@ -18,7 +14,7 @@ mod redraw;
 mod rows;
 mod sidebar;
 mod speech_row;
-/// What the pages' tests against a stand-in hub share. The stand-in listens on a Unix socket.
+/// The stand-in listens on a Unix socket.
 #[cfg(all(test, unix))]
 mod stand_in_hub;
 #[cfg(test)]

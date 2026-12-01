@@ -21,20 +21,15 @@ use std::rc::Rc;
 /// Wide enough for a few lines of a task's description, and narrower than the transcript's column.
 const WIDTH: Pixels = px(720.);
 
-/// What the app tells the dialog: the repositories a workspace can be made in, whether one can be made now, what the
-/// hub says of its agents, which the first chat runs one of, and what those that discover their models offer.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Offer {
-    /// Each repository's ID and name, in the sidebar's order.
     pub(crate) repos: Vec<(RepoId, String)>,
     pub(crate) can_create: bool,
     pub(crate) agents: Agents,
-    /// Every list of models the hub holds, and what each offers.
     pub(crate) models: ModelsOffered,
 }
 
-/// The copy of the hub's records an [`Offer`] was made from, for the lists of models it holds and what each offers,
-/// which tells two offers apart by those alone.
+/// Tells two offers apart by the lists of models alone.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ModelsOffered(pub(crate) Snapshot);
 
@@ -46,31 +41,26 @@ impl PartialEq for ModelsOffered {
 
 impl Eq for ModelsOffered {}
 
-/// What the dialog asks of the app.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DialogEvent {
-    /// Create was pressed while the app could make a workspace. The app takes the request with
-    /// [`NewWorkspaceDialog::take_request`].
+    /// Only while the app could make a workspace. It takes the request with [`NewWorkspaceDialog::take_request`].
     Create,
-    /// Something to tell the person, such as a file that couldn't be attached.
     Error(String),
 }
 
 pub struct NewWorkspaceDialog {
     pub(super) model_lookup: client_ui::FollowedModels,
-    /// Where the workspace will be made.
     pub(super) repo: RepoId,
     pub(super) offer: Offer,
     pub(super) prompt: Entity<TextareaState>,
     pub(super) dictation: Entity<dictation_ui::Field>,
     /// The draft outlives the dialog, so retaining it alone doesn't say whether its input can take focus.
     shown: bool,
-    /// What was picked, or kept by the hub. `None` until then, which is what the first chat's agent starts a chat with.
+    /// `None` until then, which is what the first chat's agent starts a chat with.
     pub(super) chosen_agent: Option<AgentKind>,
     pub(super) model: Option<ModelName>,
     pub(super) effort: Option<Effort>,
-    /// The mode the first chat starts in: `None`, the one its agent starts a chat in, for each new workspace, unless plan
-    /// mode is turned on, since it belongs to the task at hand, and then its agent's plan mode.
+    /// `None` is the one its agent starts a chat in, unless plan mode is turned on, and then its agent's plan mode.
     pub(super) mode: Option<ApprovalMode>,
     pub(super) attached: Attachments,
     pub(super) keeping: Keeping,
@@ -79,7 +69,6 @@ pub struct NewWorkspaceDialog {
 
 impl EventEmitter<DialogEvent> for NewWorkspaceDialog {}
 
-/// Opens the dialog over the window, with its prompt focused. `closed` runs once it's closed, however it closes.
 pub(crate) fn open(
     dialog: &Entity<NewWorkspaceDialog>,
     closed: impl Fn(&mut Window, &mut App) + 'static,
@@ -112,13 +101,11 @@ impl NewWorkspaceDialog {
         self.shown
     }
 
-    /// Both dismissal by the kit and successful creation end the visible input's lifetime.
     pub(crate) fn closed(&mut self, cx: &mut Context<Self>) {
         self.shown = false;
         self.dictation.update(cx, |field, cx| field.set_enabled(false, cx));
     }
 
-    /// The words to favour in the prompt: what's typed, its files, then the repository chosen and every one offered.
     fn dictation_about(&self, cx: &App) -> dictation_ui::About {
         let typed = self.prompt.read(cx).text().to_string();
         let attached = self.attached.names();
@@ -191,8 +178,6 @@ impl NewWorkspaceDialog {
         }
     }
 
-    /// Asks the app to make the workspace. Nothing happens while it can't, such as while it's making or archiving
-    /// another, which Create shows by being disabled.
     pub(super) fn create(&mut self, cx: &mut Context<Self>) {
         if self.can_create() {
             // Creating without a first prompt is valid too, so even an empty recording must finish this action.
@@ -208,10 +193,8 @@ impl NewWorkspaceDialog {
             && self.base_agent().is_none_or(|agent| !agent.discovers_models() || self.selection_available())
     }
 
-    /// Empties the dialog of what it was asked to make, and turns plan mode off, keeping the repository, model and
-    /// effort for the next. The hub goes on keeping what's asked for, files and all, until the new workspace's first
-    /// chat has it, so it's kept at once rather than emptied, and the hub makes it once it has been. Emptying the
-    /// prompt here isn't a change the hub hears of, since setting a field's text isn't typing.
+    /// Keeps the repository, model and effort for the next. The hub goes on keeping what's asked for until the new
+    /// workspace's first chat has it, and emptying the prompt here isn't a change the hub hears of.
     pub(crate) fn take_request(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Request {
         if self.base_agent().is_some_and(AgentDescription::discovers_models) {
             (self.model, self.effort) = self.to_run();
@@ -231,8 +214,7 @@ impl NewWorkspaceDialog {
         Request { repo, prompt, coming_back, agent, model, effort, mode, made_of }
     }
 
-    /// Puts back a prompt for a workspace that couldn't be made, before anything typed or attached since, and plan
-    /// mode if it was to be planned, so nothing is lost. Files that were still coming back from the hub are read back.
+    /// Before anything typed or attached since, so nothing is lost. Files still coming back from the hub are read back.
     pub(crate) fn give_back(
         &mut self,
         prompt: Prompt<FileToSend>,
@@ -257,19 +239,17 @@ impl NewWorkspaceDialog {
         cx.notify();
     }
 
-    /// Takes a paste that holds images or copied files, and leaves text to the prompt. Returns whether it took it.
+    /// Leaves text to the prompt. Returns whether it took it.
     pub(super) fn paste(item: &ClipboardItem, cx: &mut Context<Self>) -> bool {
         let Some(reading) = attached::pasted(item) else { return false };
         attached::read_into(reading, cx, |t| &mut t.attached, Self::attached);
         true
     }
 
-    /// Files dropped on the dialog, or chosen from its `+` menu.
     pub(super) fn attach_paths(paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         attached::read_paths_into(paths, cx, |t| &mut t.attached, Self::attached);
     }
 
-    /// Once files have come, has the hub keep them, and says why each that couldn't be attached wasn't.
     pub(super) fn attached(&mut self, problems: Vec<String>, cx: &mut Context<Self>) {
         self.keep(true, cx);
         for problem in problems {
@@ -277,7 +257,7 @@ impl NewWorkspaceDialog {
         }
     }
 
-    /// Takes a file out, and has the hub let go of it once what's kept no longer names it.
+    /// The hub lets go of it once what's kept no longer names it.
     pub(super) fn remove_attached(&mut self, id: &AttachmentId, cx: &mut Context<Self>) {
         let kept_in = self.attached.remove(id);
         self.keep(true, cx);
@@ -291,23 +271,19 @@ impl NewWorkspaceDialog {
         self.mode.is_some_and(|mode| mode.plan)
     }
 
-    /// Whether the first chat's agent can plan, so plan mode can be turned on.
     pub(super) fn can_plan(&self) -> bool {
         self.base_agent().is_some_and(|agent| agent.plan_mode().is_some())
     }
 
-    /// Plan mode on, in the first chat's agent's plan mode, which is none for an agent that can't plan, or off.
     pub(super) fn plan(&mut self, planning: bool) {
         self.mode = if planning { self.base_agent().and_then(AgentDescription::plan_mode) } else { None };
     }
 
-    /// Its surface, and its edge, which the line under the repository is too: the composer's surface and a dialog's
-    /// edge, or in plan mode the composer's copper, on which a dialog's own line would hardly show.
+    /// The line under the repository is the edge too. In plan mode a dialog's own line would hardly show on copper.
     pub(super) fn colors(&self, cx: &App) -> (Hsla, Hsla) {
         composing::colors(self.planning(), look::colors(cx).edge, cx)
     }
 
-    /// Plan mode on or off for the first chat, as `Shift-Tab` and the `+` menu do.
     pub(super) fn toggle_plan_mode(&mut self, cx: &mut Context<Self>) {
         self.plan(!self.planning());
         self.keep(true, cx);
@@ -321,7 +297,6 @@ impl Focusable for NewWorkspaceDialog {
     }
 }
 
-/// What a test reads, and the one choice a test makes that no menu offers.
 #[cfg(any(test, feature = "testing"))]
 impl NewWorkspaceDialog {
     pub fn repo(&self) -> &RepoId {
@@ -332,22 +307,18 @@ impl NewWorkspaceDialog {
         self.prompt.read(cx).text().to_string()
     }
 
-    /// The names of what's attached, in order, for a test to see what a paste or drop did.
     pub fn attached_names(&self) -> Vec<String> {
         self.attached.names()
     }
 
-    /// The model and effort shown, as picked, kept, or what the agent starts a chat with.
     pub fn chosen(&self) -> Option<(ModelName, Effort)> {
         self.shown()
     }
 
-    /// The mode the first chat is to start in.
     pub fn mode(&self) -> Option<ApprovalMode> {
         self.mode
     }
 
-    /// Chooses a level, such as one a hub doesn't know, which no menu offers.
     pub fn choose_effort(&mut self, effort: Effort, cx: &mut Context<Self>) {
         self.effort = Some(effort);
         self.keep(true, cx);

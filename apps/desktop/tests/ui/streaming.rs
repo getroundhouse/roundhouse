@@ -1,5 +1,3 @@
-//! What a session shows as it runs, and its prompts and replies once they're recorded, which a fake hub holds.
-
 #![cfg(test)]
 
 use std::time::Duration;
@@ -12,8 +10,6 @@ use protocol::model::{SessionId, SessionStatus};
 use crate::support::{Gate, Stack, Ui, one_chat, open_on_the_chat, wait_until};
 use crate::tools::in_a_new_workspace;
 
-/// A reply streams in as it's written, while a line says how long the turn has taken, and once the turn ends, the line
-/// goes, the prompt and the reply are each drawn once, as they're recorded, and the reply can be copied.
 #[gpui_kit::test]
 fn a_turn_streams_and_says_how_long_it_s_taken_until_it_ends_and_then_shows_once_as_recorded(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -58,7 +54,6 @@ fn the_stop_button_stops_the_turn(cx: &mut TestAppContext) {
             || ui.session_status() == Some(SessionStatus::Running)
     });
     ui.click("stop");
-    // The session's status and its log arrive separately, in either order.
     ui.wait("the cancelled turn to end", |ui| {
         ui.session_status() == Some(SessionStatus::Idle)
             && ui.events().iter().any(|e| {
@@ -67,8 +62,6 @@ fn the_stop_button_stops_the_turn(cx: &mut TestAppContext) {
     });
 }
 
-/// Once a reply's recorded, it's parsed whole. The rest of it can arrive with the record, after the stream is gone
-/// from the tail, and it shows all of that too, rather than only what streamed.
 #[gpui_kit::test]
 fn a_reply_shows_all_of_itself_once_it_is_recorded_however_its_end_arrived(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -101,9 +94,6 @@ fn a_reply_shows_all_of_itself_once_it_is_recorded_however_its_end_arrived(cx: &
     assert!(shown.contains(&reply), "{reply:?} shows as {shown:?}");
 }
 
-/// A long reply, which the transcript parses on another thread once it's recorded, goes on showing what it was parsed
-/// as while it streamed while that's done, rather than going blank between. So does one drawn once the log's record of
-/// it has taken it from the end of the chat, and before the transcript has caught up with the log.
 #[gpui_kit::test]
 fn a_long_reply_never_goes_blank_as_it_is_recorded(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -139,9 +129,7 @@ fn a_long_reply_never_goes_blank_as_it_is_recorded(cx: &mut TestAppContext) {
     assert!(heights[tall..].iter().all(|height| *height > last / 2.), "and never went blank after: {heights:?}");
 }
 
-/// A frame is drawn from the log as the transcript last caught up with it, and the log can take a reply's record while
-/// the frame is drawn, which takes the reply from the end of the chat. The end of the chat goes on drawing it as it
-/// streamed until the transcript catches up, rather than it being drawn in neither.
+/// The log can take a reply's record while a frame is drawn, which takes the reply from the end of the chat.
 #[gpui_kit::test]
 fn a_reply_recorded_while_a_frame_is_drawn_stays_at_the_end_for_that_frame(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -169,9 +157,7 @@ fn a_reply_recorded_while_a_frame_is_drawn_stays_at_the_end_for_that_frame(cx: &
     assert!(copied.contains("word2"), "the reply is still shown: {copied:?}");
 }
 
-/// Waits, without letting the app run, for the app's log to hold all of the turn the agent has just ended, so nothing
-/// more comes to it until the next prompt, and says which row has the last of it. The turn's end has the chat idle, and
-/// the agent says it's idle after that, the last it sends of a turn, which comes to the log as a row of its own.
+/// Without letting the app run. Returns the row with the last of the turn.
 fn wait_for_the_whole_turn(stack: &Stack, ui: &Ui, session: &SessionId) -> usize {
     stack.wait_for_whole_turn(session);
     let last = ui.row_of(&stack.newest_event(session));
@@ -180,7 +166,6 @@ fn wait_for_the_whole_turn(stack: &Stack, ui: &Ui, session: &SessionId) -> usize
     last
 }
 
-/// Whether the agent's words in `body` say `text`.
 fn says(body: &EventBody, text: &str) -> bool {
     let EventBody::Assistant { blocks, .. } = body else { return false };
     blocks
@@ -188,8 +173,6 @@ fn says(body: &EventBody, text: &str) -> bool {
         .any(|block| matches!(block, protocol::event::ContentBlock::Text { text: said, .. } if said.contains(text)))
 }
 
-/// A chat's turns, each a prompt and what the agent said to it, as the hub records them from the fake agent's `say:`
-/// and `whole:`: the prompt, the agent taking it, the reply, as a message of its own, and the turn's end, which says it.
 fn turns(said: &[(&str, &str)]) -> Vec<EventBody> {
     let mut events = Vec::new();
     for (i, (prompt, reply)) in said.iter().enumerate() {
@@ -212,13 +195,9 @@ fn empty_prompts_are_not_sent(cx: &mut TestAppContext) {
     ui.frame();
     assert_eq!(ui.composer_text(), "   ", "what's typed stays");
     assert!(ui.transcript().is_some_and(|t| ui.cx.read_entity(&t, |t, _| t.row_count() == 0)));
-    // They never reach the hub, so there's nothing to complain about either.
     assert_eq!(ui.view().error, None);
 }
 
-/// A code block in a reply has a button at its top right that copies its code, shown while the block is hovered, and
-/// pressing it selects nothing. A prompt's Copy overlaps its corner without reaching a code-block reply or moving it,
-/// and its outer edge copies, and it stays where it is on a longer prompt.
 #[gpui_kit::test]
 fn a_code_block_s_and_a_prompt_s_copy_buttons_show_while_they_re_hovered_and_copy_what_they_hold(
     cx: &mut TestAppContext,
@@ -259,8 +238,6 @@ fn a_code_block_s_and_a_prompt_s_copy_buttons_show_while_they_re_hovered_and_cop
     assert_eq!(buttons[0].bounds().right(), buttons[1].bounds().right(), "different lengths keep Copy aligned");
 }
 
-/// Copy overlaps the first prompt's corner, which says `prompt`, without reaching its code-block reply or moving it,
-/// and its outer edge copies.
 fn a_prompt_s_copy_button_overlaps_its_corner_and_copies_it(ui: &mut Ui, prompt: &str) {
     let shown = |ui: &mut Ui| match &ui.labelled("Copy prompt")[..] {
         [copy, _] => copy.visible(),
@@ -302,8 +279,7 @@ fn a_prompt_s_copy_button_overlaps_its_corner_and_copies_it(ui: &mut Ui, prompt:
     assert_eq!(copied.as_deref(), Some(prompt));
 }
 
-/// The `markdown` crate the kit parses with panics on some texts, which the agent can write. A reply recorded with one
-/// is drawn as it's written whenever its chat is, rather than ending the app each time.
+/// The `markdown` crate the kit parses with panics on some texts, which the agent can write.
 #[gpui_kit::test]
 fn a_reply_the_markdown_parser_panics_on_is_drawn_as_it_is_written(cx: &mut TestAppContext) {
     let reply = "a\n===\n---\nb\n===";
@@ -316,8 +292,6 @@ fn a_reply_the_markdown_parser_panics_on_is_drawn_as_it_is_written(cx: &mut Test
     });
 }
 
-/// Inline code that's one word too long for a line wraps across the bubble's width rather than early, and the bubble's
-/// height fits every wrapped line (`#1200`).
 #[gpui_kit::test]
 fn a_prompt_with_inline_code_that_is_one_long_word_fills_and_stays_inside_its_bubble(cx: &mut TestAppContext) {
     let token = "0123456789abcdefghijklmnopqrstuvwxyz".repeat(4);
@@ -329,7 +303,7 @@ fn a_prompt_with_inline_code_that_is_one_long_word_fills_and_stays_inside_its_bu
     let [bubble] = &ui.shown("bubble/")[..] else { panic!("one prompt") };
     let [prompt_row] = &ui.shown("prompt-row/")[..] else { panic!("one prompt row") };
     let (bubble_bounds, row_bounds) = (ui.bounds(bubble.clone()), ui.bounds(prompt_row.clone()));
-    // Prompts cap at 80% of the column; an unpadded per-grapheme wrap shrank this to ~42%.
+    // Prompts cap at 80% of the column.
     assert!(
         bubble_bounds.size.width > row_bounds.size.width * 0.7,
         "the wrapped inline code uses the bubble's width: {bubble_bounds:?} in {row_bounds:?}"

@@ -1,6 +1,3 @@
-//! A chat whose agent proposed a decision too large for a question, and the screens about its line, the proposal tab
-//! and its answer. The same made-up railway as the other chats.
-
 #![cfg(test)]
 
 use protocol::event::EventBody;
@@ -18,7 +15,6 @@ use client_core::fake_hub::World;
 use client_core::fake_hub::events::{mcp, mcp_said, replied, start_turn, text, turn_ending_with, user_prompt};
 use spec_screens::proposal_chats::{self, ID, events, first, proposed};
 
-/// The screens about proposals.
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "proposal-line",
@@ -124,26 +120,22 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-/// The call that wrote the second revision.
 const REVISED: &str = "toolu-p2";
 
-/// The prompt that told the agent what was chosen, by its message ID, which the proposal's answer names.
+/// By its message ID, which the proposal's answer names.
 const TOLD: &str = "answer-1";
 
 pub(super) fn world() -> World {
     with_proposal(events(), [first(None)])
 }
 
-/// What the person wrote when they asked for another round.
 const NOTE: &str = "None of these: a hold has to survive a restart, and I'd rather the signal kept no state. Could the \
     dispatcher's board own it?";
 
-/// The person's request for another round of the first revision.
 fn another_round() -> Response {
     Response::AnotherRound(Round { note: NOTE.into(), at_ms: 0 })
 }
 
-/// The chat once the person asked for another round, and the agent took the prompt that told it.
 fn asked_events() -> Vec<EventBody> {
     let mut events = events();
     let told = format!(
@@ -156,13 +148,10 @@ fn asked_events() -> Vec<EventBody> {
     events
 }
 
-/// After the person asked for another round, before the agent has revised.
 fn asked_world() -> World {
     with_proposal(asked_events(), [first(Some(another_round()))])
 }
 
-/// After the person asked for another round, since the proposal didn't have what they wanted, and the agent revised
-/// it: B dropped, C keeping its letter, and D added.
 fn revised_world() -> World {
     let mut events = asked_events();
     events.extend([
@@ -176,14 +165,12 @@ fn revised_world() -> World {
     with_proposal(events, vec![first, second])
 }
 
-/// After the agent revised the proposal without being asked to, while it waited for the person.
 fn revised_unasked_world() -> World {
     let first = first(None);
     let second = second(&first);
     with_proposal(events(), vec![first, second])
 }
 
-/// The second revision, after `first`: B dropped, C keeping its letter, and D added.
 fn second(first: &ProposalRevision) -> ProposalRevision {
     let mut proposed = proposed();
     let question = &mut proposed.questions[0];
@@ -217,7 +204,6 @@ fn second(first: &ProposalRevision) -> ProposalRevision {
     }
 }
 
-/// After the person chose A, with a note, and the agent was told.
 fn answered_world() -> World {
     let mut events = events();
     let told = format!(
@@ -237,10 +223,8 @@ fn answered_world() -> World {
     with_proposal(events, [first(Some(Response::Chose(answered)))])
 }
 
-/// The call that withdrew the proposal.
 const WITHDREW: &str = "toolu-p9";
 
-/// After the person said in the chat that dispatch had decided where holds live, and the agent withdrew the proposal.
 fn withdrawn_world() -> World {
     let mut events = events();
     let why = "Dispatch decides where holds live now, in the timetable service.";
@@ -264,7 +248,6 @@ fn withdrawn_world() -> World {
     world
 }
 
-/// The world of the chat `events`, with the proposal whose revisions are `revisions`, oldest first.
 fn with_proposal(events: Vec<EventBody>, revisions: impl Into<Vec<ProposalRevision>>) -> World {
     let mut world = chat_world(SessionStatus::Idle, events);
     let session = world.sessions.last().unwrap();

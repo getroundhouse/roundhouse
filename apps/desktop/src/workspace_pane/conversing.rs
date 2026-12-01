@@ -1,11 +1,6 @@
-//! Conversation mode in the pane, as `docs/spec/chats.md` says: the button that turns it on, beside the microphone,
-//! and the bar that takes the composer's place while it's on. The conversations themselves are the hub view's, followed
-//! from the records whichever workspace shows, as `crate::conversing` says. What the bar shows, and what's read, are
-//! `client-core`'s, the same for every client, so this only draws them and passes keys on.
-//!
 //! The composer's text field still has the keys while the bar shows, so holding Space hears what's said as dictating
-//! does, into the field, and letting go sends it, said out loud, leaving what was typed there before. Any other key
-//! typed turns the mode off and brings the composer back with it typed there.
+//! does, into the field, and letting go sends it. Any other key typed turns the mode off and brings the composer back
+//! with it typed there.
 
 use client_core::conversation::{Conversation, HereNow, Needs, Readiness, Shows, Stage};
 use gpui_kit::assets::IconName as Lucide;
@@ -24,7 +19,6 @@ use super::setting_up::{self, CONVERSATION_RETRY, CONVERSATION_TURN_ON};
 use super::{PaneEvent, WorkspacePane};
 use crate::{ConversationMode, StopAgent};
 
-/// The button that turns the mode on, and the bar's, for tests to find them by.
 pub const CONVERSATION_MODE: &str = "conversation-mode";
 pub const CONVERSATION_TYPE: &str = "conversation-type";
 pub const CONVERSATION_STOP: &str = "conversation-stop";
@@ -32,19 +26,16 @@ pub const TAKE_OVER: &str = "conversation-take-over";
 pub const CONVERSATION_BAR: &str = Region::ConversationBar.id();
 
 impl WorkspacePane {
-    /// The conversation of the chat showing, while it's on this Mac.
     fn conversation_here<'a>(&self, cx: &'a App) -> Option<&'a Conversation> {
         self.conversation_of(self.active.as_ref()?, cx).filter(|conversation| conversation.is_here())
     }
 
-    /// The conversation of the chat `session`, while it's in conversation mode.
     fn conversation_of<'a>(&self, session: &SessionId, cx: &'a App) -> Option<&'a Conversation> {
         self.conversations.read(cx).get(session)
     }
 
-    /// Turns conversation mode on in the chat showing, with the conversation on this Mac, or moves it here, as the button,
-    /// `⇧⌘Space`, Take over and Take back do, once dictation and speech are ready here. Until then, the card that sets
-    /// them up opens instead, and starts the mode once they are.
+    /// Until dictation and speech are ready here, the card that sets them up opens instead, and starts the mode once
+    /// they are.
     pub fn start_conversation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.active.clone() else { return };
         if !crate::conversing::needs(cx).ready() {
@@ -62,9 +53,8 @@ impl WorkspacePane {
         .detach();
     }
 
-    /// Turns conversation mode off in the chat showing, as Type, ✕ and typing do, once the voice has stopped and the
-    /// hub has been told how far it got. The bar stays until it is. If the hub refuses, the mode is still on, so the
-    /// conversation carries on as before, and the app says why.
+    /// Once the voice has stopped and the hub has been told how far it got. If the hub refuses, the mode is still on,
+    /// and the app says why.
     fn end_conversation(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.active.clone() else { return };
         let Some(ending) = self.conversations.update(cx, |conversations, _| conversations.end(&id)) else { return };
@@ -82,13 +72,11 @@ impl WorkspacePane {
         .detach();
     }
 
-    /// Whether the conversation of the chat showing is on this Mac, so it hears and reads.
     pub fn conversation_is_here(&self, cx: &App) -> bool {
         self.conversation_here(cx).is_some()
     }
 
-    /// Dictation began, so in conversation mode the person is talking: what's being read is talked over. What the
-    /// composer held then isn't part of what they say.
+    /// What the composer held as dictation began isn't part of what they say.
     pub(super) fn talking(&mut self, cx: &mut Context<Self>) {
         if self.dictation_chat != self.active {
             return;
@@ -99,8 +87,8 @@ impl WorkspacePane {
         }
     }
 
-    /// Sends what was heard while Space was held, said out loud, once the last of it has gone into the field, and puts
-    /// back what the composer held before. Returns whether it was said in conversation mode, rather than dictated.
+    /// Puts back what the composer held before. Returns whether it was said in conversation mode, rather than
+    /// dictated.
     pub(super) fn send_said(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((talking_in, before)) = self.typed_before_talking.take() else { return false };
         // Another chat shows now, whose composer holds its own words: nothing of them was said.
@@ -126,8 +114,6 @@ impl WorkspacePane {
         true
     }
 
-    /// The button between the context's ring and the microphone that turns the mode on, with the card that sets it up
-    /// opening from it until dictation and speech are ready.
     pub(super) fn conversation_button(&self, cx: &mut Context<Self>) -> Slot {
         let button = look::icon_button(CONVERSATION_MODE, look::ButtonKind::Borderless, Slot::SIZE, Lucide::AudioLines)
             .accessibility_label("Conversation mode")
@@ -136,7 +122,6 @@ impl WorkspacePane {
         Slot::holding(self.with_setup_card(button, cx))
     }
 
-    /// The bar that takes the composer's place while the mode is on, or `None` while it's off.
     pub(super) fn conversation_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let session = self.session()?.clone();
         let tail = self.transcript()?.read(cx).log().tail().clone();
@@ -166,11 +151,9 @@ impl WorkspacePane {
         })
     }
 
-    /// The bar while the conversation is here, which has the keys: holding Space talks, once dictation and speech are
-    /// ready, and another key types. `words` are what it says, where every client says the same.
+    /// `words` are what it says, where every client says the same.
     fn bar_here(&self, stage: &Stage, needs: &Needs, words: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
         let colors = look::colors(cx);
-        // The way out of the mode, whatever else the bar has.
         let type_ = look::button(CONVERSATION_TYPE, look::ButtonKind::Borderless, look::ControlSize::Small, "Type")
             .icon(Icon::new(Lucide::Keyboard))
             .tooltip("Leave conversation mode to type")
@@ -213,8 +196,7 @@ impl WorkspacePane {
             Stage::Waiting => Self::waiting(needs, says, type_),
         };
         let surface = bar(icon, says, actions, cx);
-        // Holding Space, or Option-Space, talks only once dictation and speech are ready, and does nothing before. Space
-        // types nothing here, so it's held for less before it talks than where it types.
+        // Space types nothing here, so it's held for less before it talks than where it types.
         let surface = if needs.ready() { dictation_ui::Field::keys_to_talk(surface, &self.dictation) } else { surface };
         let surface = surface
             .track_focus(&self.composer.focus_handle(cx))
@@ -223,13 +205,12 @@ impl WorkspacePane {
         surface.into_any_element()
     }
 
-    /// What the bar says while Space is held: what's been heard, and what's being heard, which letting go sends.
     fn hearing(&self, cx: &mut Context<Self>) -> (Lucide, AnyElement, Vec<AnyElement>) {
         let field = self.dictation.read(cx);
         let now = self.composer.read(cx).text().to_string();
         let before = self.typed_before_talking.as_ref().map_or("", |(_, before)| before.as_str());
         let heard = said_since(before, &now).trim().to_string();
-        // One line, which once it's longer than the bar loses its start, so the words being said now stay in view.
+        // Once it's longer than the bar it loses its start, so the words being said now stay in view.
         let words = h_flex()
             .w_full()
             .min_w_0()
@@ -244,8 +225,6 @@ impl WorkspacePane {
         (Lucide::AudioLines, words.into_any_element(), vec![let_go, esc])
     }
 
-    /// The bar's icon and actions while it waits for the person to talk, or for dictation and speech to be ready, as
-    /// when the conversation came here from another device first: Retry once one failed, and Turn on for what isn't.
     fn waiting(needs: &Needs, says: AnyElement, type_: AnyElement) -> (Lucide, AnyElement, Vec<AnyElement>) {
         if let Some(part) = needs.failed() {
             let retry =
@@ -267,8 +246,7 @@ impl WorkspacePane {
         (if getting_ready { Lucide::Download } else { Lucide::AudioLines }, says, vec![type_])
     }
 
-    /// Take over or Take back, which moves the conversation here, with the card that sets up the mode opening from it
-    /// until dictation and speech are ready, or `None` where this device can't hear, so the mode can't come here.
+    /// `None` where this device can't hear, so the mode can't come here.
     fn take_over(&self, label: &'static str, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !crate::dictating::runs_here(cx) {
             return None;
@@ -278,8 +256,6 @@ impl WorkspacePane {
         Some(self.with_setup_card(button, cx))
     }
 
-    /// A key while the bar has them. Space held is dictation's, which talks once it hears. Esc stops the voice. Anything
-    /// else typed turns the mode off, with it typed into the composer.
     fn key_in_the_bar(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         if keystroke.key == "space" && !keystroke.modifiers.modified() {
@@ -298,7 +274,6 @@ impl WorkspacePane {
         }
     }
 
-    /// Turns the mode off and brings the composer back, with `typed` in it, as Type and typing do.
     fn leave_to_type(&mut self, typed: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
         self.end_conversation(cx);
         window.focus(&self.composer.focus_handle(cx), cx);
@@ -307,7 +282,6 @@ impl WorkspacePane {
         }
     }
 
-    /// Stops what the voice is reading, as Stop and Esc do while it speaks.
     fn stop_voice(&mut self, cx: &mut Context<Self>) {
         if let Some(conversation) = self.conversation_here(cx) {
             conversation.stop_voice();
@@ -315,13 +289,12 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Drops what was said while Space is held, sending nothing, as Esc does.
     fn drop_said(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.dictation.update(cx, |field, cx| field.cancel(window, cx));
     }
 }
 
-/// What's in `now` that wasn't in `before`, the composer's text as dictating began, wherever its cursor put it.
+/// Wherever the composer's cursor put it.
 fn said_since<'a>(before: &str, now: &'a str) -> &'a str {
     let same =
         |a: &mut dyn Iterator<Item = (char, char)>| a.take_while(|(x, y)| x == y).map(|(c, _)| c.len_utf8()).sum();
@@ -331,17 +304,14 @@ fn said_since<'a>(before: &str, now: &'a str) -> &'a str {
     &now[start..now.len() - end]
 }
 
-/// What the bar says, in a line.
 fn says(words: String, cx: &Context<WorkspacePane>) -> AnyElement {
     div().text_color(look::colors(cx).text).truncate().child(words).into_any_element()
 }
 
-/// `words` on one line, which loses its start once it's longer than it has room for.
 fn from_the_end<E: Styled>(words: E) -> E {
     words.min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis_start()
 }
 
-/// The bar: an icon, what it says, and its actions at its right end.
 fn bar(
     icon: Lucide,
     says: AnyElement,
@@ -372,7 +342,6 @@ fn bar(
 mod tests {
     use super::said_since;
 
-    /// What was said is what dictating put in, wherever the cursor was, and none of what was typed before.
     #[test]
     fn what_was_said_is_only_what_went_in() {
         assert_eq!(said_since("", "what's the status"), "what's the status");

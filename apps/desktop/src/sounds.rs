@@ -1,22 +1,19 @@
-//! The sound for a chat that needs a look: the app's own, Chime, or one of this computer's alert sounds, by name. The
-//! app plays it itself rather than through a notification, so it plays with notifications turned off too.
+//! The app plays a chat's sound itself rather than through a notification, so it plays with notifications turned off
+//! too.
 
 use gpui_kit::{App, AppContext as _, Global};
 use serde::{Deserialize, Deserializer, Serialize};
 
-/// A sound to play, as the settings keep it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Sound {
-    /// The app's own.
     #[default]
     Chime,
-    /// One of the computer's alert sounds, or one the person added, by its file's name without the extension.
+    /// Or one the person added, by its file's name without the extension.
     Mac(MacSound),
 }
 
 impl Sound {
-    /// What Settings calls it.
     pub(crate) fn name(&self) -> &str {
         match self {
             Sound::Chime => "Chime",
@@ -24,21 +21,19 @@ impl Sound {
         }
     }
 
-    /// The sound saved, or Chime for one this build can't read, such as one a newer build added, so the rest of the
-    /// settings still read.
+    /// Chime for one this build can't read, such as one a newer build added, so the rest of the settings still read.
     pub(crate) fn or_chime<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let saved = serde_json::Value::deserialize(deserializer)?;
         Ok(serde_json::from_value(saved).unwrap_or_default())
     }
 }
 
-/// An alert sound's name, as macOS finds it in the system's, the computer's and the person's `Library/Sounds`.
+/// As macOS finds it in the system's, the computer's and the person's `Library/Sounds`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub(crate) struct MacSound(String);
 
-/// Every sound there is to choose, Chime first and then this computer's by name, each once. It reads the folders
-/// they're in, so it runs off the main thread, as [`read_list`] has it.
+/// It reads the folders they're in, so it runs off the main thread.
 fn listed() -> Vec<Sound> {
     let mut theirs = computers();
     theirs.sort_by_key(|name| name.to_lowercase());
@@ -46,12 +41,11 @@ fn listed() -> Vec<Sound> {
     std::iter::once(Sound::Chime).chain(theirs.into_iter().map(|name| Sound::Mac(MacSound(name)))).collect()
 }
 
-/// The sounds there are to choose, as last read.
 struct Listed(Vec<Sound>);
 
 impl Global for Listed {}
 
-/// Reads again which sounds there are to choose, off the main thread, as Settings opens, so one added since shows.
+/// As Settings opens, so one added since shows.
 pub(crate) fn read_list(cx: &mut App) {
     let reading = cx.background_spawn(async { listed() });
     cx.spawn(async move |cx| {
@@ -61,8 +55,7 @@ pub(crate) fn read_list(cx: &mut App) {
     .detach();
 }
 
-/// The sounds to choose from, as last read, with `chosen` among them even if it wasn't there to read. Only Chime and
-/// `chosen` before the first read.
+/// With `chosen` among them even if it wasn't there to read.
 pub(crate) fn choices(chosen: &Sound, cx: &App) -> Vec<Sound> {
     let mut choices = cx.try_global::<Listed>().map_or_else(|| vec![Sound::Chime], |listed| listed.0.clone());
     if !choices.contains(chosen) {
@@ -71,13 +64,12 @@ pub(crate) fn choices(chosen: &Sound, cx: &App) -> Vec<Sound> {
     choices
 }
 
-/// What plays sounds. Only the app as it runs has one, so a test or a picture of the app plays nothing.
+/// Only the app as it runs has one, so a test or a picture of the app plays nothing.
 pub(crate) struct Speaker;
 
 impl Global for Speaker {}
 
-/// Plays the sound at once, stopping whatever this played before. One of the computer's that has gone since it was
-/// chosen plays Chime instead.
+/// Stops whatever this played before. One of the computer's that has gone since it was chosen plays Chime instead.
 pub(crate) fn play(sound: &Sound, cx: &mut App) {
     #[cfg(any(test, feature = "testing"))]
     cx.default_global::<Played>().0.push(sound.name().to_string());
@@ -91,11 +83,9 @@ fn speak(sound: &Sound) {
     mac::play(sound);
 }
 
-/// Only a Mac plays one yet.
 #[cfg(not(target_os = "macos"))]
 fn speak(_sound: &Sound) {}
 
-/// The sounds played, by name, oldest first, for a test to read.
 #[cfg(any(test, feature = "testing"))]
 #[derive(Default)]
 struct Played(Vec<String>);
@@ -103,19 +93,16 @@ struct Played(Vec<String>);
 #[cfg(any(test, feature = "testing"))]
 impl Global for Played {}
 
-/// The sounds played so far, by name, oldest first, whether or not there was a speaker to play them.
 #[cfg(any(test, feature = "testing"))]
 pub fn played(cx: &App) -> Vec<String> {
     cx.try_global::<Played>().map_or_default(|played| played.0.clone())
 }
 
-/// The names of this computer's alert sounds, in each `Library/Sounds`.
 #[cfg(target_os = "macos")]
 fn computers() -> Vec<String> {
     mac::sounds()
 }
 
-/// None elsewhere, since only a Mac has them.
 #[cfg(not(target_os = "macos"))]
 fn computers() -> Vec<String> {
     Vec::new()
@@ -135,14 +122,13 @@ mod mac {
 
     use super::Sound;
 
-    /// Chime, which `tools/sounds/chime.py` makes. It's the project's own, synthesized there.
+    /// `tools/sounds/chime.py` makes it.
     const CHIME: &[u8] = include_bytes!("../sounds/chime.wav");
 
-    /// The kinds of file `AppKit` plays that alert sounds come as.
     const KINDS: [&str; 7] = ["aiff", "aif", "aifc", "caf", "wav", "mp3", "m4a"];
 
     thread_local! {
-        /// The sound playing, kept until the next, since `AppKit` stops one that's let go of.
+        /// Kept until the next, since `AppKit` stops one that's let go of.
         static PLAYING: RefCell<Option<Retained<NSSound>>> = const { RefCell::new(None) };
     }
 
@@ -163,7 +149,6 @@ mod mac {
         });
     }
 
-    /// The sounds in each `Library/Sounds`, the person's, the computer's and the system's, by name.
     pub(super) fn sounds() -> Vec<String> {
         let libraries = NSSearchPathForDirectoriesInDomains(
             NSSearchPathDirectory::LibraryDirectory,

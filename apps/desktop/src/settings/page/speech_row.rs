@@ -1,6 +1,4 @@
-//! The Speech row of Voice: Ask first, On or Off, and under it a box that says how the voice stands, then how fast
-//! it reads, as `docs/spec/settings.md` says. Only where `sound::HEARS`, since conversation mode, which reads with it,
-//! needs dictation too.
+//! Only where `sound::HEARS`, since conversation mode, which reads with it, needs dictation too.
 
 use std::rc::Rc;
 
@@ -10,10 +8,8 @@ use gpui_kit::{App, Window};
 use super::{Control, Setting};
 use crate::settings::{change, get};
 
-/// The button that opens the choices.
 const CHOICE: &str = "settings-speech";
 
-/// The button that opens the speeds.
 const SPEED: &str = "settings-speech-speed";
 
 pub(super) fn setting() -> Setting {
@@ -40,7 +36,6 @@ pub(super) fn speed() -> Setting {
     }
 }
 
-/// Every speed, slowest first, with the one chosen ticked.
 fn speeds(mut menu: look::Menu, _: &mut Window, cx: &mut App) -> look::Menu {
     let chosen = get(cx).speech_speed;
     for speed in Speed::ALL {

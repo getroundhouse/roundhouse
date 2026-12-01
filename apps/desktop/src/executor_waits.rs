@@ -1,12 +1,9 @@
-//! How the app's own tests wait for what the app does on the system's clock, such as a real hub or server answering.
-
 use std::fmt::Display;
 use std::time::Duration;
 
 use gpui_kit::TestAppContext;
 
-/// Returns once `done` holds, running what the app has to do each time it doesn't, and panics with `failure` once
-/// `limit` has passed without it, as [`waiting::thread::until`] does.
+/// Panics with `failure` once `limit` has passed, as [`waiting::thread::until`] does.
 #[track_caller]
 pub(crate) fn until(
     cx: &mut TestAppContext,

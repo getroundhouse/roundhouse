@@ -1,6 +1,3 @@
-//! A chat long enough to have an outline worth using: twenty turns, about a change this repo might make, some asked in
-//! a few words and some at more length.
-
 #![cfg(test)]
 
 use client_core::session_log::SessionLog;
@@ -10,7 +7,6 @@ use protocol::model::{Place, PromptLine, Seq, SessionStatus};
 use client_core::fake_hub::World;
 use client_core::fake_hub::events::{replied, text, turn_ending_with, user_prompt};
 
-/// What each turn was asked, and what the agent said.
 pub(crate) const TURNS: [(&str, &str); 20] = [
     (
         "The sidebar should show each workspace's PR state, so I can see at a glance which ones are waiting on review. \
@@ -57,12 +53,10 @@ pub(crate) const TURNS: [(&str, &str); 20] = [
     ("Is CI happy?", "The checks passed, and it's ready for review."),
 ];
 
-/// The fourteenth prompt's row in the outline's list, which is the row of the event that took it, where it's drawn. The
-/// list shows it when it opens at the end of the chat, and it has more than a screen of chat above it, so it can come
-/// to the bottom.
+/// The row of the event that took it. It has more than a screen of chat above it, so the list, opening at the chat's
+/// end, can bring it to the bottom.
 pub(crate) const FOURTEENTH_PROMPT: &str = "outline-prompt/53";
 
-/// The twenty turns, in order.
 pub(crate) fn many_turns() -> Vec<EventBody> {
     let mut events = Vec::new();
     for (turn, (asked, said)) in (1..).zip(TURNS) {
@@ -84,7 +78,6 @@ fn the_fourteenth_prompt_is_in_the_row_named() {
     let mut prompts =
         world.events_from(&chat, Seq::new(1)).filter(|event| matches!(event.body, EventBody::UserPrompt { .. }));
     let fourteenth = PromptLine::of(prompts.nth(13).unwrap()).unwrap();
-    // The agent's own events, as the chat follows them.
     let mut log = SessionLog::new(Place::default());
     for event in world.placed_from(&chat, None, Place::new(1)) {
         log.apply_event(event.clone());

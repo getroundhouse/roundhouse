@@ -17,7 +17,6 @@ fn page(name: &'static str, settings: Vec<Setting>) -> Page {
     Page { id: PageId::General, name, icon: Lucide::Settings2, body: Body::Settings(settings) }
 }
 
-/// A page that draws what's on it itself, about `about`.
 fn own(name: &'static str, about: &'static str) -> Page {
     let draw = Box::new(|_: &_| unreachable!("a search doesn't draw a page"));
     Page { id: PageId::Agents, name, icon: Lucide::Bot, body: Body::Own { about, draw } }
@@ -34,8 +33,6 @@ fn all() -> Vec<Section> {
     ]
 }
 
-/// What's left, as an outline: each heading, then each of its pages, then each of their settings. A page of its own
-/// is left whole, and lists nothing under it.
 fn left(sections: &[Section]) -> Vec<String> {
     let mut lines = Vec::new();
     for section in sections {
@@ -83,7 +80,6 @@ fn a_page_or_heading_with_nothing_left_goes() {
     assert!(found(all(), "nothing like it").is_empty());
 }
 
-/// The real pages, under their headings, as nobody has searched, with no hub yet.
 fn real(cx: &mut TestAppContext) -> Vec<Section> {
     let tool_sign_in = cx.new(|_| ToolSigningIn::default());
     super::sections(&OfHub { records: Snapshot::default(), asking: None, tool_sign_in })
@@ -117,7 +113,6 @@ fn the_page_chosen_shows_or_the_first_with_none_chosen_or_none_with_nothing_left
     }
 }
 
-/// What each real page lists, by name.
 fn names_on(page: PageId, cx: &mut TestAppContext) -> Vec<&'static str> {
     let sections = real(cx);
     let page = sections.iter().flat_map(|section| &section.pages).find(|shown| shown.id == page);
@@ -127,8 +122,7 @@ fn names_on(page: PageId, cx: &mut TestAppContext) -> Vec<&'static str> {
     }
 }
 
-/// Dictation and speech are on Voice, right after General, where a device can hear, and General has none of them. A
-/// device that can't hear has no Voice page.
+/// A device that can't hear has no Voice page.
 #[gpui_kit::test]
 fn dictation_and_speech_are_on_voice_after_general(cx: &mut TestAppContext) {
     let pages: Vec<PageId> = real(cx).iter().flat_map(|section| &section.pages).map(|page| page.id).collect();

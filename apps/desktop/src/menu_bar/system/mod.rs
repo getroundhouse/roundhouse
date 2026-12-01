@@ -1,5 +1,4 @@
-//! The item itself, in the system's menu bar: `AppKit`'s status item on a Mac, an icon in the system tray on Windows,
-//! and none on Linux yet. Each has the same names.
+//! Each platform's has the same names.
 
 #[cfg(target_os = "macos")]
 mod mac;

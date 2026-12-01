@@ -1,6 +1,3 @@
-//! The rows of apps of your own in Added: each installation's, as an account whose user is the app's bot, with the
-//! app's mark, `App`, and where it's installed, and a row for each app installed nowhere yet, which says so.
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{AnyElement, App, SharedString};
 use protocol::model::{GithubAccount, GithubApp, GithubInstallation};
@@ -13,8 +10,6 @@ use super::git_page::COLUMNS;
 use super::kept::Asked;
 use super::words::Standing;
 
-/// What an installation's row shows that an account's doesn't: the app's mark, where it's installed while its login
-/// works, or else how it stands, in `tone`, and its menu, if it has anything in it.
 pub(super) fn installation_parts(
     drawing: &Drawing<'_>,
     account: &GithubAccount,
@@ -33,7 +28,6 @@ pub(super) fn installation_parts(
     (Picture::Mark(Lucide::Bot), Some(detail), installation_menu(drawing, account, installed, standing.works(), cx))
 }
 
-/// A row for each app of your own that no account is an installation of, saying it's installed nowhere.
 pub(super) fn not_installed(drawing: &Drawing<'_>, cx: &App) -> Vec<AnyElement> {
     let accounts = drawing.records.github_accounts();
     let installed = |app: &GithubApp| {
@@ -42,7 +36,6 @@ pub(super) fn not_installed(drawing: &Drawing<'_>, cx: &App) -> Vec<AnyElement> 
     drawing.records.github_apps().iter().filter(|app| !installed(app)).map(|app| app_row(drawing, app, cx)).collect()
 }
 
-/// `app`'s row, with why the hub couldn't do what was asked of it under it.
 fn app_row(drawing: &Drawing<'_>, app: &GithubApp, cx: &App) -> AnyElement {
     let id = SharedString::from(format!("git-app-{}", app.id));
     let failed = drawing.kept.read(cx).failed(&Asked::App(app.id)).map(|said| failed_line(&id, said, cx));

@@ -11,7 +11,6 @@ fn only(patch: &str) -> FilePatch {
     files.remove(0)
 }
 
-/// Each line of a hunk as git writes it, with its sign.
 fn signed(hunk: &Hunk) -> Vec<String> {
     let sign = |kind| match kind {
         LineKind::Same => ' ',
@@ -155,7 +154,6 @@ fn a_merges_diff_is_passed_over() {
     assert!(files.is_empty());
 }
 
-/// What the new side is, from the old side and the file's hunks.
 fn applied(old: &str, file: &FilePatch) -> String {
     let old: Vec<&str> = old.lines().collect();
     let (mut new, mut next) = (Vec::new(), 1_usize);
@@ -169,8 +167,7 @@ fn applied(old: &str, file: &FilePatch) -> String {
     new.join("\n")
 }
 
-/// A patch from `old` to `new`, as git writes one, with `context` lines around each change. `similar`'s own can count
-/// a hunk's lines wrong, so this counts them as it writes them.
+/// `similar`'s own can count a hunk's lines wrong, so this counts them as it writes them.
 fn unified(old: &str, new: &str, context: usize) -> String {
     let diff = similar::TextDiff::from_lines(old, new);
     let mut patch = String::from("--- a/f.txt\n+++ b/f.txt\n");
@@ -211,7 +208,6 @@ fn text() -> impl Strategy<Value = String> {
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// However two files differ, their diff read back turns the old one into the new.
     #[test]
     fn a_diff_read_back_turns_the_old_file_into_the_new(old in text(), new in text(), context in 0_usize..4) {
         let files = parse(&unified(&old, &new, context)).unwrap();

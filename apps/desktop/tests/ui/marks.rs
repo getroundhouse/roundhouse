@@ -1,5 +1,4 @@
-//! A status mark, or a background task's ring, asks for the display's next frame only while it's moving, so it moves as
-//! smoothly as the display can show, and a window of still ones draws nothing.
+//! A status mark asks for the display's next frame only while it's moving, so a window of still ones draws nothing.
 
 #![cfg(test)]
 
@@ -18,9 +17,9 @@ use look::{Moving, MovingMarks, Signal, TaskRing, Work};
 enum Drawn {
     Mark(Signal),
     Ring(TaskRing),
-    /// Room for a mark that moves, which is painted over the view rather than in it.
+    /// Painted over the view rather than in it.
     Room(Moving),
-    /// A steps tray with an in-progress step, open or closed, while the agent is or isn't working.
+    /// With an in-progress step, open or closed, while the agent is or isn't working.
     Steps {
         open: bool,
         working: bool,
@@ -68,7 +67,6 @@ enum Motion {
     HeldStill,
 }
 
-/// How many callbacks the window has waiting for its next frame, after drawing marks with `signals` once.
 fn frames_asked_for(signals: &[Signal], motion: Motion) -> usize {
     frames_for(signals.iter().copied().map(Drawn::Mark).collect(), motion)
 }
