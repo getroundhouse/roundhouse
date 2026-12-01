@@ -60,11 +60,9 @@ pub enum ConnectionFailure {
     /// which is tried again by itself.
     Local(String),
     /// Remote hub couldn't be reached over the network; retried automatically.
-    Unreachable { hosts: Vec<String> },
-    /// Remote hub rejected our saved device token.
+    Unreachable,
+    /// Remote hub doesn't list this device's key: it was revoked, or paired with a token, which hubs no longer take.
     Revoked,
-    /// Remote hub answered with a different TLS key than the pinned one.
-    KeyChanged { host: String },
     /// Remote hub shares no protocol version with this app, with which of the two is older. Retried automatically while
     /// the hub is.
     RemoteProtocolBreak(OlderSide),
@@ -81,9 +79,7 @@ impl ConnectionFailure {
             return Self::RemoteProtocolBreak(older);
         }
         match error {
-            ClientError::Unreachable { hosts, .. } => Self::Unreachable { hosts: hosts.clone() },
-            ClientError::Io(_) | ClientError::Disconnected => Self::Unreachable { hosts: Vec::new() },
-            ClientError::FingerprintMismatch { host } => Self::KeyChanged { host: host.clone() },
+            ClientError::Io(_) | ClientError::Disconnected => Self::Unreachable,
             ClientError::Api(_) if error.is_unauthorized() => Self::Revoked,
             ClientError::Api(api) => Self::RemoteOther(api.message.clone()),
             ClientError::Unexpected(detail) => Self::RemoteOther(detail.clone()),
@@ -96,14 +92,13 @@ impl ConnectionFailure {
 
     pub(crate) fn switcher_label(&self) -> &'static str {
         match self {
-            Self::Local(_) | Self::Unreachable { .. } | Self::RemoteOther(_) => "Offline",
+            Self::Local(_) | Self::Unreachable | Self::RemoteOther(_) => "Offline",
             Self::Revoked => "Access revoked",
-            Self::KeyChanged { .. } => "Key changed",
             Self::RemoteProtocolBreak(_) => "Update required",
         }
     }
 
     pub(crate) fn needs_attention(&self) -> bool {
-        matches!(self, Self::Revoked | Self::KeyChanged { .. } | Self::RemoteProtocolBreak(_))
+        matches!(self, Self::Revoked | Self::RemoteProtocolBreak(_))
     }
 }

@@ -13,7 +13,7 @@ async fn what_a_request_logs_says_which_it_is() {
     let hub = hub_in(dir.path());
     let mut connection = Connection::greeted(&hub, CLIENT_PROTOCOL_VERSION).await;
     let database = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
-    database.execute_batch("ALTER TABLE devices RENAME TO no_devices").unwrap();
+    database.execute_batch("ALTER TABLE paired_devices RENAME TO no_paired_devices").unwrap();
     let logs = Logs::capture();
 
     let outcome = connection.reply(7, &ClientRequest::DeviceList).await;

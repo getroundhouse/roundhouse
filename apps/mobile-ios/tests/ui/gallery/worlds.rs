@@ -7,7 +7,7 @@ use client_core::fake_hub::World;
 use protocol::model::{
     CheckState, Local, OwnPullRequest, PrState, SessionStatus, Summary, Title, WorkspaceId, WorkspaceStatus,
 };
-use protocol::pairing::{Fingerprint, PairingLink};
+use protocol::pairing::PairingLink;
 use spec_screens::{chats, proposal_chats, question_chats, subagent_chats};
 
 /// The row of the workspace each screen about a chat opens: the fourth made, after the first repository's others.
@@ -139,11 +139,9 @@ pub(super) fn several_chats() -> World {
 pub(super) fn link_to_another_hub() -> String {
     PairingLink {
         hub_name: "Studio".to_string(),
-        hub_key: Some("cd".repeat(32)),
+        hub_key: "cd".repeat(32),
         relay: Some("https://usw1.relay.getroundhouse.dev/".to_string()),
         direct: Vec::new(),
-        hosts: vec!["studio.local:7421".to_string()],
-        fingerprint: Fingerprint::of_sha256([2; 32]),
         code: "made-up-code".into(),
     }
     .to_string()

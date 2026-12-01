@@ -1,6 +1,6 @@
 # Every client dials its hub over iroh, and the hub admits it by its key
 
-**Status:** Decided, and built in part: the app and the CLI dial their own machine's hub, which also keeps its socket for builds before, the hub pairs devices by key and lists them, and the desktop app and the phone pair and dial that way. The TLS listener and tokens stay for a build before.
+**Status:** Decided, and built, but for the socket and the named pipe: every client dials a hub over iroh, and the hub keeps its socket for builds before.
 **First recorded:** 2026-11-30.
 
 A client reaches a hub only over iroh, on the hub's machine or anywhere else, as a worker does. iroh's handshake makes both ends prove their key, so the hub knows which client dialed it before any stream opens. The hub admits a client whose key is on its list of clients, `authorized-clients`, and refuses any other in the handshake, on either of its endpoints. A key reaches the list in one of two ways:

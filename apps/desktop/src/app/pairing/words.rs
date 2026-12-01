@@ -16,16 +16,16 @@ pub(super) fn parse_input(raw: &str) -> ParsedInput {
         return ParsedInput::Empty;
     }
     match PairingLink::parse(trimmed) {
-        Ok(link) if link.hub_key.is_none() => ParsedInput::Invalid(
-            "This link is from a hub that can’t pair by key. Update Roundhouse on that machine, then make a new link."
-                .to_string(),
-        ),
         Ok(link) => ParsedInput::Valid(link),
         Err(LinkError::Newer(version)) => ParsedInput::Invalid(format!(
             "This pairing link is from a newer version of Roundhouse (link version {version}). Update this app to use \
              it."
         )),
         Err(LinkError::NotALink) => ParsedInput::Invalid("Paste a roundhouse://pair?… link.".to_string()),
+        Err(LinkError::Missing("hub key")) => ParsedInput::Invalid(
+            "This link is from a hub that can’t pair by key. Update Roundhouse on that machine, then make a new link."
+                .to_string(),
+        ),
         Err(LinkError::Missing(field) | LinkError::Invalid(field)) => {
             ParsedInput::Invalid(format!("This pairing link’s {field} is missing or incomplete."))
         }
@@ -35,28 +35,21 @@ pub(super) fn parse_input(raw: &str) -> ParsedInput {
 /// What a pairing link says of where its hub is, for a person: the start of its key, which is what the app dials it by, and its
 /// relay's host.
 pub(super) fn where_it_is(link: &PairingLink) -> String {
-    let key = link.hub_key.as_deref().map(|key| format!("{}…", key.get(..8).unwrap_or(key)));
+    let key = format!("{}…", link.hub_key.get(..8).unwrap_or(&link.hub_key));
     let relay =
         link.relay.as_deref().and_then(|relay| relay.split("://").nth(1)).map(|rest| rest.trim_end_matches('/'));
-    [key.as_deref(), relay].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    [Some(key.as_str()), relay].into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
-/// Returns `(message, select_field_for_replacement)` for an unsuccessful `client_core::pair` attempt.
+/// Returns `(message, select_field_for_replacement)` for an unsuccessful `client_dial::pair` attempt.
 pub(super) fn connect_failure(link: &PairingLink, error: &ClientError) -> (String, bool) {
     let hub = &link.hub_name;
     match error {
-        ClientError::Unreachable { .. } | ClientError::Io(_) | ClientError::Disconnected => (
+        ClientError::Io(_) | ClientError::Disconnected => (
             format!(
                 "Couldn’t reach {hub}. Check that it’s awake and that both machines have the internet, then try again."
             ),
             false,
-        ),
-        ClientError::FingerprintMismatch { host } => (
-            format!(
-                "{host} answered with a different key than this link’s. Check that you’re reaching {hub}, or create \
-                 a new link there."
-            ),
-            true,
         ),
         ClientError::Api(_) if error.is_unauthorized() => (
             format!("That pairing link has expired or was already used. Create a new link on {hub} and paste it here."),
@@ -71,6 +64,7 @@ pub(super) fn connect_failure(link: &PairingLink, error: &ClientError) -> (Strin
 mod tests {
     use super::*;
 
+    /// What a hub of a build that paired over TLS writes: no key.
     const LINK: &str = "roundhouse://pair?v=1&name=Mac%20Studio&fp=q3B0ZWxsZXJzLWZpbmdlcnByaW50LXNoYTI1Ni1oYXN&code=c0de&host=100.64.0.7:7867";
 
     #[test]
@@ -87,9 +81,8 @@ mod tests {
 
     #[test]
     fn unreachable_errors_keep_the_link_while_unauthorized_asks_for_a_new_one() {
-        let link = PairingLink::parse(LINK).unwrap();
-        let unreachable =
-            ClientError::Unreachable { hosts: vec!["100.64.0.7:7867".into()], last: None, not_pinned: Vec::new() };
+        let link = PairingLink::parse(&format!("{LINK}&key={}", "ab".repeat(32))).unwrap();
+        let unreachable = ClientError::Io(std::io::ErrorKind::ConnectionRefused.into());
         let (msg, replace) = connect_failure(&link, &unreachable);
         assert!(!replace);
         assert!(msg.contains("Check that it’s awake"), "{msg}");

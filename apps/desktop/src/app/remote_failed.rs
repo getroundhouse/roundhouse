@@ -73,29 +73,19 @@ impl AppView {
 /// stands as `own` says.
 fn words(hub_name: &str, app: &str, failure: &ConnectionFailure, own: &OwnUpdate<'_>) -> Failed {
     match failure {
-        ConnectionFailure::Unreachable { hosts } => {
-            let at = if hosts.is_empty() { String::new() } else { format!(" at {}", hosts.join(" or ")) };
-            Failed {
-                heading: format!("Can’t reach {hub_name}"),
-                says: format!(
-                    "Couldn’t connect{at}. Retrying automatically — check that {hub_name} is awake and that both \
-                     machines have the internet."
-                ),
-                then: Then::TryAgain,
-            }
-        }
+        ConnectionFailure::Unreachable => Failed {
+            heading: format!("Can’t reach {hub_name}"),
+            says: format!(
+                "Couldn’t connect. Retrying automatically — check that {hub_name} is awake and that both machines \
+                 have the internet."
+            ),
+            then: Then::TryAgain,
+        },
         ConnectionFailure::Revoked => Failed {
             heading: format!("Access to {hub_name} was revoked"),
             says: format!(
-                "{hub_name} doesn’t list this computer, or no longer does. Create a new pairing link there to \
-                 reconnect."
-            ),
-            then: Then::PairAgain,
-        },
-        ConnectionFailure::KeyChanged { host } => Failed {
-            heading: format!("{hub_name} presented a different key"),
-            says: format!(
-                "{host} no longer matches its saved key. Check that you’re reaching {hub_name} before pairing again."
+                "{hub_name} doesn’t list this computer, as when it was revoked, or when it was paired with a token in a \
+                 version before, which hubs no longer take. Create a new pairing link there to reconnect."
             ),
             then: Then::PairAgain,
         },

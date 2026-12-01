@@ -61,7 +61,6 @@ impl Followed for Credential {
             | ErrorCode::Internal
             | ErrorCode::Unknown
             | ErrorCode::Unauthorized
-            | ErrorCode::LocalOnly
             | ErrorCode::Unsupported => Err(refused),
         }
     }

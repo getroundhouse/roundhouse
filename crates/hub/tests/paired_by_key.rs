@@ -21,10 +21,41 @@ const WITHIN: Duration = Duration::from_secs(10);
 /// device reaches it through.
 struct Running {
     local: Connection,
-    task: std::thread::JoinHandle<()>,
+    task: Option<std::thread::JoinHandle<()>>,
+    url: String,
     paths: Paths,
     _relay: iroh_relay::server::Server,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
+}
+
+/// Starts a hub in this process on `paths`, with the relay at `url`, and connects to it by its socket.
+fn launch(url: &str, root: &std::path::Path, paths: &Paths) -> (std::thread::JoinHandle<()>, Connection) {
+    let config = hub::HubConfig {
+        build: protocol::Build::UNSTAMPED,
+        relays: Relays::Named(dialing::RelayUrls::parse(url).unwrap()),
+        endpoint_ports: hub::EndpointPorts::PRODUCT,
+        worker_exe: root.join("unused-worker"),
+        paths: paths.clone(),
+        shell: None,
+        home: None,
+        path: None,
+        start: protocol::client::HubStart::ByHand,
+        update_feed: None,
+        agents: Vec::new(),
+        timers: hub::Timers::DEFAULT,
+        watchers: hub::Watchers::NONE,
+        github: hub::GithubConfig::at("http://127.0.0.1:9".into()),
+    };
+    let task = std::thread::spawn(move || {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        runtime.block_on(hub::run(config, std::future::pending())).unwrap();
+        runtime.shutdown_timeout(Duration::from_secs(1));
+    });
+    let socket = paths.socket.clone();
+    let local = waiting::thread::until_ok(WITHIN, || {
+        Connection::connect(&socket, "paired-test").map_err(|error| format!("hub did not start: {error}"))
+    });
+    (task, local)
 }
 
 impl Running {
@@ -40,42 +71,27 @@ impl Running {
             _ => None,
         })
         .unwrap();
-        let socket = paths.socket.clone();
-        let config = hub::HubConfig {
-            build: protocol::Build::UNSTAMPED,
-            network_address: ([127, 0, 0, 1], 0).into(),
-            relays: Relays::Named(dialing::RelayUrls::parse(&url).unwrap()),
-            endpoint_ports: hub::EndpointPorts::PRODUCT,
-            worker_exe: dir.path().join("unused-worker"),
-            paths: paths.clone(),
-            shell: None,
-            home: None,
-            path: None,
-            start: protocol::client::HubStart::ByHand,
-            update_feed: None,
-            agents: Vec::new(),
-            timers: hub::Timers::DEFAULT,
-            watchers: hub::Watchers::NONE,
-            github: hub::GithubConfig::at("http://127.0.0.1:9".into()),
-        };
-        let task = std::thread::spawn(move || {
-            let runtime = tokio::runtime::Runtime::new().unwrap();
-            runtime.block_on(hub::run(config, std::future::pending())).unwrap();
-            runtime.shutdown_timeout(Duration::from_secs(1));
-        });
-        let local = waiting::thread::until_ok(WITHIN, || {
-            Connection::connect(&socket, "paired-test").map_err(|error| format!("hub did not start: {error}"))
-        });
-        Self { local, task, paths, _relay: relay, _dir: dir }
+        let (task, local) = launch(&url, dir.path(), &paths);
+        Self { local, task: Some(task), url, paths, _relay: relay, dir }
+    }
+
+    /// Stops the hub by what its clients can ask of it, and starts the next on the same files, as an update does.
+    fn restart(&mut self) {
+        self.local.hub_shutdown().unwrap();
+        self.task.take().unwrap().join().unwrap();
+        let (task, local) = launch(&self.url, self.dir.path(), &self.paths);
+        self.task = Some(task);
+        self.local = local;
+    }
+
+    /// Waits for the hub to have stopped, as a client asked it to.
+    fn stopped(&mut self) {
+        self.task.take().unwrap().join().unwrap();
     }
 
     /// Where a device finds the hub, as its pairing link says.
     fn address(link: &PairingLink) -> HubAddress {
-        HubAddress {
-            key: link.hub_key.clone().expect("the hub gave its key"),
-            relay: link.relay.clone(),
-            direct: Vec::new(),
-        }
+        HubAddress { key: link.hub_key.clone(), relay: link.relay.clone(), direct: Vec::new() }
     }
 
     fn list(&self) -> String {
@@ -224,7 +240,7 @@ async fn a_key_that_isnt_listed_is_refused_in_the_handshake_on_both_endpoints() 
 /// A device is the hub's user: it can stop the hub, which the socket's client can, and a token's connection can't.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_paired_device_can_stop_the_hub_and_manage_devices() {
-    let running = Running::start().await;
+    let mut running = Running::start().await;
     let pairing = running.local.pairing_start().unwrap();
     let device = Device::of(&pairing.link).await;
     device.pair(&pairing.link, pairing.code.as_str(), "Ada’s iPhone").await.unwrap();
@@ -237,7 +253,7 @@ async fn a_paired_device_can_stop_the_hub_and_manage_devices() {
     assert!(matches!(next, ReplyOutcome::Response(ClientResponse::Pairing(_))), "{next:?}");
     assert!(matches!(status, ReplyOutcome::Response(ClientResponse::HubStatus(_))), "{status:?}");
     assert!(matches!(shutdown, ReplyOutcome::Response(_)), "{shutdown:?}");
-    running.task.join().unwrap();
+    running.stopped();
 }
 
 /// Revoking takes the device off the list and closes a connection it has open at once, and a device that dials again is
@@ -258,4 +274,21 @@ async fn revoking_a_device_closes_its_live_connection_at_once() {
     assert!(!running.list().contains(&device.key.public()), "{}", running.list());
     assert!(running.local.device_list().unwrap().iter().all(|listed| listed.id != id));
     assert!(refused(device.endpoint.dial_hub().await).await, "a revoked key was admitted");
+}
+
+/// What lists a device, and the hub's reaching its relay for it, outlast the hub, so an update that restarts it doesn't
+/// have the device pair again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_that_paired_is_admitted_again_by_the_hub_that_follows() {
+    let mut running = Running::start().await;
+    let pairing = running.local.pairing_start().unwrap();
+    let device = Device::of(&pairing.link).await;
+    let id = device.pair(&pairing.link, pairing.code.as_str(), "Ada’s iPhone").await.unwrap();
+
+    running.restart();
+
+    let mut asking = dialed(&device).await;
+    assert!(matches!(asking.ask(ClientRequest::HubStatus).await, ReplyOutcome::Response(_)));
+    let listed = running.local.device_list().unwrap();
+    assert!(listed.iter().any(|listed| listed.id == id && listed.name == "Ada’s iPhone"), "{listed:?}");
 }

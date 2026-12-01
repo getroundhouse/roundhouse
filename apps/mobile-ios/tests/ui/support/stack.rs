@@ -9,7 +9,7 @@ use std::time::Duration;
 use client_core::Connection;
 use process::testing::WholeEnvironment;
 use protocol::model::{Repo, Workspace};
-use protocol::paths::{ENV_HOME, ENV_LISTEN, ENV_WORKSPACES, Paths};
+use protocol::paths::{ENV_HOME, ENV_WORKSPACES, Paths};
 use tempfile::TempDir;
 
 use super::phone::TIMEOUT;
@@ -67,8 +67,6 @@ impl Stack {
         let hub = environment(self.dir.path())
             .set(ENV_HOME, &self.paths.data_dir)
             .set(ENV_WORKSPACES, &self.paths.workspaces_root)
-            // Only on loopback, so no firewall asks, at a port the system gives, which nothing here dials.
-            .set(ENV_LISTEN, "127.0.0.1:0")
             // No relay, so a link names where the hub is on loopback, and the test stays off the internet.
             .set(protocol::testing::ENV_TEST_NO_RELAYS, "1")
             .command(binaries().join("daemon_for_tests"))

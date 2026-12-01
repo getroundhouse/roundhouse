@@ -43,15 +43,9 @@ impl PairedHub {
 /// Pairs with the hub `link` is to, with the code in it, as the device `key` is, called `device_name`, and returns what to
 /// keep to dial it again. A code works once, so if this fails after reaching the hub, pairing again needs a new link.
 pub fn pair(link: &PairingLink, key: &ClientKey, device_name: &str) -> Result<PairedHub> {
-    let Some(hub_key) = link.hub_key.clone() else {
-        return Err(ClientError::Unexpected(
-            "this link is from a hub that can't pair by key. Update Roundhouse on that machine, then make a new link"
-                .into(),
-        ));
-    };
     let hub = PairedHub {
         hub_name: link.hub_name.clone(),
-        hub_key,
+        hub_key: link.hub_key.clone(),
         relay: link.relay.clone(),
         direct: link.direct.clone(),
         device_id: DeviceId::from(key.public()),

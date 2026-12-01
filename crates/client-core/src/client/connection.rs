@@ -30,10 +30,6 @@ pub enum ClientError {
     Io(#[from] std::io::Error),
     #[error("the connection to the hub was lost")]
     Disconnected,
-    #[error("the hub at {host} has another key; pair again only after checking the hub")]
-    FingerprintMismatch { host: String },
-    #[error("the hub could not be reached at {hosts:?}: {last:?}")]
-    Unreachable { hosts: Vec<String>, last: Option<std::io::Error>, not_pinned: Vec<String> },
     #[error("unexpected reply from the hub: {0}")]
     Unexpected(String),
 }
@@ -60,19 +56,16 @@ impl ClientError {
         matches!(self, ClientError::Api(e) if e.code == ErrorCode::VersionMismatch)
     }
 
-    /// The hub refused our pairing code or device token.
+    /// The hub refused our pairing code, or doesn't list our key.
     pub fn is_unauthorized(&self) -> bool {
         matches!(self, ClientError::Api(e) if e.code == ErrorCode::Unauthorized)
     }
 
-    /// Trying again can't fix it, so a person has to: the hub refused this device's token, answered with another key
-    /// than the one it was paired with, or is across a protocol break from this client, which is the older of the two.
-    /// Anything else may be gone by the next try, such as a hub that can't be reached, a connection that went, or an
-    /// older hub, which someone may update.
+    /// Trying again can't fix it, so a person has to: the hub doesn't list this device's key, or is across a protocol
+    /// break from this client, which is the older of the two. Anything else may be gone by the next try, such as a hub
+    /// that can't be reached, a connection that went, or an older hub, which someone may update.
     pub fn needs_a_person(&self) -> bool {
-        self.is_unauthorized()
-            || matches!(self.older_side(), Some(OlderSide::Client { .. }))
-            || matches!(self, ClientError::FingerprintMismatch { .. })
+        self.is_unauthorized() || matches!(self.older_side(), Some(OlderSide::Client { .. }))
     }
 
     /// Why the hub didn't do it, when the only reason is that it would lose something, such as work that isn't pushed,
@@ -332,9 +325,6 @@ pub fn hub_is_missing(error: &ClientError) -> bool {
                 | std::io::ErrorKind::ConnectionReset
                 | std::io::ErrorKind::BrokenPipe
         ),
-        ClientError::Api(_)
-        | ClientError::Unexpected(_)
-        | ClientError::FingerprintMismatch { .. }
-        | ClientError::Unreachable { .. } => false,
+        ClientError::Api(_) | ClientError::Unexpected(_) => false,
     }
 }

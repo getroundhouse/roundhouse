@@ -19,7 +19,6 @@ pub struct ApiError {
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
     Unauthorized,
-    LocalOnly,
     /// The first request wasn't `Hello`, or the versions don't match.
     VersionMismatch,
     NotFound,

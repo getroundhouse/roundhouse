@@ -45,7 +45,7 @@ mod tests {
         AgentKind, AgentLogin, GithubToken, LoginToken, RunId, ToolServerAuthGiven, ToolServerHeader, ToolServerKey,
         ToolServerName, ToolServerUrl,
     };
-    use crate::pairing::{DeviceToken, Fingerprint, Pairing, PairingCode, PairingLink};
+    use crate::pairing::{Pairing, PairingCode, PairingLink};
     use crate::worker::{self, GithubCredential, ToolsToken, WorkerRequest};
 
     #[expect(
@@ -106,11 +106,9 @@ mod tests {
     fn link() -> PairingLink {
         PairingLink {
             hub_name: "hub".to_string(),
-            hub_key: Some("ab".repeat(32)),
+            hub_key: "ab".repeat(32),
             relay: None,
             direct: Vec::new(),
-            hosts: vec!["hub.local:7867".to_string()],
-            fingerprint: Fingerprint::of_sha256([0; 32]),
             code: PairingCode::from(SECRET),
         }
     }
@@ -134,8 +132,6 @@ mod tests {
         let begun = tool_sign_ins::ToolSignInBegun::Page { page: tool_sign_ins::ToolSignInPage::new(SECRET) };
         let returned = tool_sign_ins::ToolSignInReturned::new(SECRET);
         let finish = tool_sign_ins::ToolSignInFinish { id: "i".into(), returned };
-        let pair = devices::Pair { code: PairingCode::from(SECRET), device_name: "phone".into() };
-        let paired = devices::Paired { device_id: "d".into(), token: DeviceToken::from(SECRET) };
         let pairing = Pairing { link: link(), code: PairingCode::from(SECRET), expires_at_ms: 1 };
         vec![
             carrier("AccountConnect", &ClientRequest::AccountConnect(connect)),
@@ -146,16 +142,10 @@ mod tests {
             carrier("ToolServerAdd", &ClientRequest::ToolServerAdd(add)),
             carrier("ToolSignInBegun", &ClientResponse::ToolSignInBegun(begun)),
             carrier("ToolSignInFinish", &ClientRequest::ToolSignInFinish(finish)),
-            carrier("Pair", &ClientRequest::Pair(pair)),
-            carrier(
-                "Authenticate",
-                &ClientRequest::Authenticate(devices::Authenticate { token: DeviceToken::from(SECRET) }),
-            ),
             carrier(
                 "PairingWait",
                 &ClientRequest::PairingWait(devices::PairingWait { code: PairingCode::from(SECRET) }),
             ),
-            carrier("Paired", &ClientResponse::Paired(paired)),
             carrier("Pairing", &ClientResponse::Pairing(pairing)),
             Carrier { name: "PairingLink", wire: link().to_string(), logged: format!("{:?}", link()) },
         ]
@@ -208,6 +198,6 @@ mod tests {
 
             assert!(!logged.contains(SECRET), "{name} gives its secret away, as {logged}");
         }
-        assert!(format!("{:?}", link()).contains("hub.local:7867"), "the rest of a pairing link is still shown");
+        assert!(format!("{:?}", link()).contains(&"ab".repeat(32)), "the rest of a pairing link is still shown");
     }
 }

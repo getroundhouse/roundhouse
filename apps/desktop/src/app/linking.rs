@@ -169,9 +169,8 @@ mod tests {
     /// Connecting.
     #[test]
     fn a_hub_tried_again_by_itself_keeps_showing_why_it_failed() {
-        let unreachable = || Unconnected::Failed(ConnectionFailure::Unreachable { hosts: vec!["127.0.0.1:1".into()] });
-        let failed =
-            |shown: Option<Linking>| matches!(shown, Some(Linking::Failed(ConnectionFailure::Unreachable { .. })));
+        let unreachable = || Unconnected::Failed(ConnectionFailure::Unreachable);
+        let failed = |shown: Option<Linking>| matches!(shown, Some(Linking::Failed(ConnectionFailure::Unreachable)));
 
         assert!(failed(shown(LinkState::Connecting(Some(unreachable())))), "trying again");
         assert!(failed(shown(LinkState::Waiting(unreachable()))), "waiting to");
@@ -187,7 +186,7 @@ mod tests {
     #[test]
     fn only_this_computer_s_hub_stopped_for_a_person_failed_to_start() {
         let local = || Unconnected::Failed(ConnectionFailure::Local("couldn't start the hub".into()));
-        let paired = || Unconnected::Failed(ConnectionFailure::Unreachable { hosts: vec!["127.0.0.1:1".into()] });
+        let paired = || Unconnected::Failed(ConnectionFailure::Unreachable);
 
         assert!(failed_to_start(&LinkState::Stopped(local())));
         assert!(!failed_to_start(&LinkState::Waiting(local())), "a connection that went, tried again by itself");

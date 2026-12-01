@@ -25,8 +25,6 @@ use tracing::{info, warn};
 pub struct HubConfig {
     /// Which build this hub is, which it tells clients, workers and provider adapters.
     pub build: Build,
-    /// Where paired devices can reach this hub, once pairing is enabled.
-    pub network_address: std::net::SocketAddr,
     /// Which relays the endpoint that workers dial uses.
     pub relays: dialing::Relays,
     /// Which ports its endpoints bind where they have no relays, which a test's hub is given apart from every other's.
@@ -193,9 +191,7 @@ pub enum Ended {
 pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Result<Ended, HubError> {
     let (update_feed, relays, watchers) = (config.update_feed, config.relays, config.watchers);
     let endpoint_ports = config.endpoint_ports;
-    let HubConfig {
-        network_address, build, paths, worker_exe, shell, home, path, start, agents, timers, github, ..
-    } = config;
+    let HubConfig { build, paths, worker_exe, shell, home, path, start, agents, timers, github, .. } = config;
     private_files::create_dir_all(&paths.data_dir)
         .map_err(|e| HubError::io(format!("creating {}", paths.data_dir.display()), e))?;
     let lock_file = take_lock(&paths).await?;
@@ -211,7 +207,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     let machine = read_machine_environment(shell.as_deref(), home.as_deref(), &worker_exe, path.as_deref()).await;
     let providers = load_providers(build, &paths, worker_exe, &machine, &store, &timers)?;
     let github = Github::new(github);
-    let dirs = HubDirs { network_address, relays, endpoint_ports, ..HubDirs::of(&paths) };
+    let dirs = HubDirs { relays, endpoint_ports, ..HubDirs::of(&paths) };
     let hub = Arc::new(Hub::new(build, store, dirs, providers, github, machine, agents, start, timers));
     // Before any client is served, so none is told the hub doesn't read the feed while it's starting to.
     read_update_feed(&hub, update_feed, build);
@@ -250,7 +246,6 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     let signalled = asked_to_go(&hub, &mut terminate, stops_with).await;
     accept.abort();
     accept_dialed.iter().for_each(tokio::task::JoinHandle::abort);
-    hub.remote.stop_listening().await;
     serving.abort_all();
     hub.stop_jobs();
     listener::unbind(&paths.socket);

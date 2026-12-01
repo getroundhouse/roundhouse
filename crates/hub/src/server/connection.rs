@@ -1,4 +1,4 @@
-//! Serving clients, on the Unix socket and over TLS for paired devices. Each connection reads its requests in order,
+//! Serving clients, on the Unix socket and over iroh. Each connection reads its requests in order,
 //! and answers them alongside one another, but for what `super::in_order` takes in the order it was sent.
 
 use super::counted::Counted;
@@ -21,7 +21,6 @@ use crate::spans;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{Notify, OwnedSemaphorePermit, mpsc, watch};
 use tokio::task::JoinHandle;
-use tokio::time::Instant;
 use tracing::{Instrument as _, debug, warn};
 
 use crate::worker_dial::{Arrived, Endpoint};
@@ -262,7 +261,7 @@ where
     loop {
         line.clear();
         let read = tokio::select! {
-            read = read_line(&mut reader, &mut line, gate.max_frame_bytes(), gate.deadline()) => read,
+            read = read_line(&mut reader, &mut line, Gate::max_frame_bytes()) => read,
             () = connection.closer.closing() => return Ending::Closed,
         };
         // As well as around the whole connection, so a revoked device can't slip in a request that had already
@@ -289,7 +288,7 @@ where
             Ok(asked) => (asked, None),
             Err(error) => (ClientRequest::Unknown, Some(error)),
         };
-        let (outcome, close) = match gate.admit(hub, asked).await {
+        let (outcome, close) = match gate.admit(hub, asked) {
             Admit::Handle(handled) => {
                 let read = match unreadable {
                     Some(error) => Err(error),
@@ -350,18 +349,14 @@ async fn answer(
     );
 }
 
-/// Reads one line into `line`. False once there's nothing more to read: the connection closed or failed, the line
-/// was too long, or it didn't arrive by the deadline.
-async fn read_line<R>(reader: &mut R, line: &mut Vec<u8>, limit: usize, deadline: Option<Instant>) -> bool
+/// Reads one line into `line`. False once there's nothing more to read: the connection closed or failed, or the line
+/// was too long.
+async fn read_line<R>(reader: &mut R, line: &mut Vec<u8>, limit: usize) -> bool
 where
     R: tokio::io::AsyncBufRead + Unpin,
 {
     let mut limited = reader.take(limit as u64 + 1);
-    let read = limited.read_until(b'\n', line);
-    let read = match deadline {
-        Some(deadline) => tokio::time::timeout_at(deadline, read).await.unwrap_or(Ok(0)),
-        None => read.await,
-    };
+    let read = limited.read_until(b'\n', line).await;
     matches!(read, Ok(n) if n > 0 && line.len() <= limit)
 }
 
@@ -369,12 +364,12 @@ where
 async fn write_frames<W: AsyncWrite + Unpin>(mut write: W, mut queued: mpsc::Receiver<Outgoing>) {
     while let Some(Outgoing { frame, written }) = queued.recv().await {
         let Ok(line) = frame::encode(&frame) else { continue };
-        // Flushed each time, because TLS can hold a write back until the next one.
+        // Flushed each time, so a reply isn't held back until the next.
         if write.write_all(&line).await.is_err() || write.flush().await.is_err() {
             return;
         }
         drop(written);
     }
-    // Says it's finished, which TLS needs to tell a close from a connection that was cut.
+    // Says it's finished, so the other end tells a close from a connection that was cut.
     let _ = write.shutdown().await;
 }

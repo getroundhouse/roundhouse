@@ -79,7 +79,3 @@ pub use client::{
     new_message_id, new_request_id, new_terminal_id, new_tool_server_id, new_tool_sign_in_id, restart_hub, stop_hub,
     stop_hub_by, stop_hub_if_idle, stop_hub_if_still, stop_hub_if_still_by,
 };
-
-#[cfg(any(test, feature = "testing"))]
-pub use client::pair_with_timeout;
-pub use client::{RemoteHub, pair};

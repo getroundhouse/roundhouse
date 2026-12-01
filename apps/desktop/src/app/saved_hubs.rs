@@ -4,7 +4,6 @@
 use client_dial::PairedHub;
 use gpui_kit::{App, AsyncApp, Window};
 use protocol::model::DeviceId;
-use protocol::pairing::Fingerprint;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::net::SocketAddr;
@@ -28,7 +27,7 @@ pub(crate) struct SavedHub {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) hosts: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) fingerprint: Option<Fingerprint>,
+    pub(crate) fingerprint: Option<String>,
 }
 
 impl SavedHub {
@@ -48,7 +47,7 @@ impl SavedHub {
     pub(crate) fn id(&self) -> String {
         match (&self.hub_key, &self.fingerprint) {
             (Some(key), _) => key.clone(),
-            (None, Some(fingerprint)) => fingerprint.as_str().to_string(),
+            (None, Some(fingerprint)) => fingerprint.clone(),
             (None, None) => self.name.clone(),
         }
     }

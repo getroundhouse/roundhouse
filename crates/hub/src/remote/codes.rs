@@ -71,12 +71,6 @@ impl Codes {
         }
     }
 
-    /// Whether a device could still pair with one. One that's being paired counts until it expires, so the hub
-    /// doesn't stop listening before the device it's pairing is saved.
-    pub(crate) fn any_open(&self, now: Instant) -> bool {
-        self.codes.values().any(|code| now < code.expires_at && !matches!(code.state, State::Paired(_)))
-    }
-
     pub(crate) fn forget_expired(&mut self, now: Instant) {
         self.codes.retain(|_, code| now < code.expires_at);
     }
@@ -110,8 +104,6 @@ mod tests {
         let (mut codes, now, code) = (Codes::default(), Instant::now(), PairingCode::from("c"));
         let expires_at = codes.add(code.clone(), now, LIFE);
 
-        assert!(codes.any_open(expires_at.checked_sub(Duration::from_millis(1)).unwrap()));
-        assert!(!codes.any_open(expires_at));
         assert!(!codes.claim(&code, expires_at));
         assert_eq!(codes.waiting(&code, expires_at), Waiting::Gone);
     }
@@ -127,7 +119,6 @@ mod tests {
         codes.paired(&code, phone());
 
         assert_eq!(codes.waiting(&code, now), Waiting::Paired(phone()));
-        assert!(!codes.any_open(now), "a paired code keeps nothing listening");
         codes.forget_expired(expires_at);
         assert_eq!(codes.waiting(&code, expires_at), Waiting::Gone);
     }
