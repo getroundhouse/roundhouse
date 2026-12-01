@@ -285,6 +285,21 @@ async fn a_file_at_a_commit_past_text_s_limit_is_sent_only_if_it_s_an_image() {
     );
 }
 
+/// `git::blob` tests it in full.
+#[tokio::test]
+async fn a_file_git_lfs_keeps_reads_as_the_file_at_a_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = new_repo(dir.path());
+    run(&repo, &["lfs", "install", "--local"]);
+    std::fs::write(repo.join(".gitattributes"), "*.png filter=lfs diff=lfs merge=lfs -text\n").unwrap();
+    let before = [PNG, b"before"].concat();
+    std::fs::write(repo.join("shot.png"), &before).unwrap();
+    let commit = commit_all(&repo);
+    std::fs::write(repo.join("shot.png"), [PNG, b"after"].concat()).unwrap();
+
+    assert_eq!(read_at(&given(), &repo, &commit, "shot.png").await.unwrap(), image(before));
+}
+
 #[tokio::test]
 async fn a_commit_without_the_file_or_not_named_in_full_is_refused() {
     let dir = tempfile::tempdir().unwrap();

@@ -45,6 +45,10 @@ fn write(worktree: &Path, file: &str, content: impl AsRef<[u8]>) {
     std::fs::write(worktree.join(file), content).unwrap();
 }
 
+fn lfs_pointer(oid: &str, bytes: u64) -> String {
+    format!("version https://git-lfs.github.com/spec/v1\noid sha256:{oid}\nsize {bytes}\n")
+}
+
 fn changing_each_kind(dir: &Path) -> std::path::PathBuf {
     let repo = new_repo(dir);
     for file in ["old.txt", "gone.txt"] {
@@ -54,6 +58,9 @@ fn changing_each_kind(dir: &Path) -> std::path::PathBuf {
     write(&repo, "unindexed.txt", "kept on disk\n");
     write(&repo, "put_back.txt", "as it was\n");
     write(&repo, "big.txt", "a line of a file larger than git reads to compare\n".repeat(40));
+    // As `git lfs track` marks a file, and as git holds it, by the text of a pointer to it.
+    write(&repo, ".gitattributes", "in_lfs.png diff=lfs\n");
+    write(&repo, "in_lfs.png", lfs_pointer("3fbfc50b", 182_421));
     run(&repo, &["add", "."]);
     run(&repo, &["commit", "-qm", "more"]);
     run(&repo, &["config", "core.bigFileThreshold", "1k"]);
@@ -61,6 +68,7 @@ fn changing_each_kind(dir: &Path) -> std::path::PathBuf {
     write(&repo, "untracked.txt", "new\n");
     write(&repo, "untracked.bin", b"\0\x01\x02\n");
     write(&repo, "big.txt", "a line of a file larger than git reads to compare, changed\n".repeat(40));
+    write(&repo, "in_lfs.png", lfs_pointer("abb60d0e", 425_627));
     run(&repo, &["mv", "old.txt", "new.txt"]);
     write(&repo, "new.txt", "one\ntwo\nthree\nfour\nfive\nsix\n");
     run(&repo, &["mv", "gone.txt", "rewritten.txt"]);
@@ -88,6 +96,7 @@ async fn diff_file_takes_each_kind_of_change_against_the_summary_s_base_with_its
         (("untracked.txt", false), None, patch(&["+new\n"], &[])),
         (("untracked.bin", true), None, Expected::Binary),
         (("big.txt", false), None, Expected::Binary),
+        (("in_lfs.png", false), None, Expected::Binary),
         (("new.txt", false), Some("old.txt"), patch(&["rename from old.txt\n", "+six\n"], &[])),
         (("rewritten.txt", false), Some("gone.txt"), patch(&["+nothing like it\n"], &["gone.txt", "-one\n"])),
         (("deleted.txt", false), None, patch(&["-doomed\n"], &[])),

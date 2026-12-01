@@ -1,4 +1,5 @@
-//! A file as a commit has it, so a client can show what a change replaced.
+//! A file as a commit has it, so a client can show what a change replaced. It's read as checking it out would write
+//! it, so a file Git LFS keeps is the file rather than the pointer git holds in its place.
 
 use std::ops::ControlFlow;
 use std::path::Path;
@@ -13,10 +14,16 @@ use super::{command, git_error, run};
 
 /// A pipe's worth, a few times over.
 const CHUNK_BYTES: usize = 256 * 1024;
+/// As Git LFS's spec has it.
+const MOST_POINTER_BYTES: u64 = 1024;
+const POINTER_VERSION: &str = "version https://git-lfs.github.com/spec/v1";
 
 #[derive(Debug)]
 pub(crate) struct Blob {
     object: String,
+    /// Which of git's filters it's read through goes by its path.
+    path_option: String,
+    /// For a file Git LFS keeps, the size its pointer gives.
     pub(crate) bytes: u64,
     given: Environment,
 }
@@ -47,12 +54,22 @@ pub(crate) async fn find(
     let (b"blob", Some(bytes)) = (entry.kind, entry.bytes) else {
         return Err(ApiError::new(ErrorCode::InvalidRequest, format!("{path} isn't a file in {commit}")));
     };
-    Ok(Blob { object: entry.object, bytes, given: given.clone() })
+    let mut blob = Blob { object: entry.object, path_option: format!("--path={path}"), bytes, given: given.clone() };
+    if bytes <= MOST_POINTER_BYTES
+        && let Some(bytes) = pointed_to_bytes(&blob.output(worktree, &["cat-file", "blob", &blob.object]).await?)
+    {
+        blob.bytes = bytes;
+    }
+    Ok(blob)
 }
 
 impl Blob {
     pub(crate) async fn read(&self, worktree: &Path) -> Result<Vec<u8>, ApiError> {
-        let output = run(&self.given, worktree, &["cat-file", "blob", &self.object]).await?;
+        self.output(worktree, &self.filtered()).await
+    }
+
+    async fn output(&self, worktree: &Path, args: &[&str]) -> Result<Vec<u8>, ApiError> {
+        let output = run(&self.given, worktree, args).await?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(git_error(format!("couldn't read {}: {}", self.object, stderr.trim())));
@@ -60,12 +77,16 @@ impl Blob {
         Ok(output.stdout)
     }
 
+    fn filtered(&self) -> [&str; 4] {
+        ["cat-file", "--filters", &self.path_option, &self.object]
+    }
+
     pub(crate) async fn stream(
         &self,
         worktree: &Path,
         each: impl FnMut(&[u8]) -> ControlFlow<()>,
     ) -> Result<Streamed, ApiError> {
-        stream(&self.given, worktree, &self.object, each).await
+        stream(&self.given, worktree, &self.object, &self.filtered(), each).await
     }
 
     /// Its first `most` bytes, reading no more of a big file than that.
@@ -92,14 +113,12 @@ async fn stream(
     given: &Environment,
     worktree: &Path,
     object: &str,
+    args: &[&str],
     mut each: impl FnMut(&[u8]) -> ControlFlow<()>,
 ) -> Result<Streamed, ApiError> {
     let failed = |e: std::io::Error| git_error(format!("couldn't read {object}: {e}"));
-    let mut git = command(given, worktree, &["cat-file", "blob", object])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(failed)?;
+    let mut git =
+        command(given, worktree, args).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(failed)?;
     let Some(mut stdout) = git.stdout.take() else {
         return Err(git_error(format!("couldn't read {object}: git's output wasn't piped")));
     };
@@ -129,6 +148,15 @@ async fn stream(
         (false, 0) => Err(ApiError::new(ErrorCode::NotFound, format!("{object} isn't here"))),
         (false, _) => Err(git_error(format!("couldn't read {object}: git ended with {status}"))),
     }
+}
+
+/// The size of the file a Git LFS pointer stands for, if `pointer` is one.
+fn pointed_to_bytes(pointer: &[u8]) -> Option<u64> {
+    let mut lines = std::str::from_utf8(pointer).ok()?.lines();
+    if lines.next()? != POINTER_VERSION {
+        return None;
+    }
+    lines.find_map(|line| line.strip_prefix("size "))?.parse().ok()
 }
 
 /// What git names a commit by in full: 40 hex digits, or 64 in a repository that uses SHA-256.
@@ -180,6 +208,26 @@ mod tests {
 
         assert_eq!(start, b"aaaaaaaaaa");
         assert_eq!(all, b"one\n", "all of one that's shorter");
+    }
+
+    #[tokio::test]
+    async fn a_file_git_lfs_keeps_is_the_file_and_as_big_as_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = new_repo(dir.path());
+        run(&repo, &["lfs", "install", "--local"]);
+        std::fs::write(repo.join(".gitattributes"), "*.log filter=lfs diff=lfs merge=lfs -text\n").unwrap();
+        let file = "a".repeat(2048);
+        std::fs::write(repo.join("kept.log"), &file).unwrap();
+        run(&repo, &["add", "."]);
+        run(&repo, &["commit", "-qm", "kept"]);
+        let commit = CommitId::from(run(&repo, &["rev-parse", "HEAD"]));
+
+        let kept = find(&given(), &repo, &commit, "kept.log").await.unwrap();
+
+        assert!(run(&repo, &["cat-file", "blob", "HEAD:kept.log"]).starts_with("version"), "git holds a pointer");
+        assert_eq!(kept.bytes, 2048);
+        assert_eq!(kept.read(&repo).await.unwrap(), file.as_bytes());
+        assert_eq!(kept.start(&repo, 4).await.unwrap(), b"aaaa");
     }
 
     #[test]
