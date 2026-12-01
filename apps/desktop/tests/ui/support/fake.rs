@@ -78,6 +78,9 @@ impl<'a> Ui<'a> {
     /// The same, told it was built from `checkout`, for a test of what the window says of where it was built.
     pub(crate) fn open_on_from(cx: &'a mut TestAppContext, fake: &FakeHub, checkout: Option<Checkout>) -> Self {
         let mut ui = Self::open_window(cx, fake.hub.clone(), checkout);
+        // The time is held at the moment the fake hub's world is made from, so a login that ends a month on, or a chat
+        // used today, is so whatever day the test runs.
+        ui.cx.update(|cx| look::hold_still(fake_hub::NOW_MS, cx));
         ui.wait_to_connect();
         ui
     }

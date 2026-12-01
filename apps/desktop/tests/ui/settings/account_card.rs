@@ -71,8 +71,6 @@ fn an_agent_accounts_card_shows_as_the_pointer_rests_on_its_row_or_at_once_as_th
     world.observe(workstations_limits());
     let fake = FakeHub::holding(world);
     let mut ui = Ui::open_on(cx, &fake);
-    // Held still after it was used that day, so it was used today, whenever this runs.
-    ui.cx.update(|cx| look::hold_still(NOW_MS, cx));
     let (work_ends, used_ends) = (date(&mut ui, &work), date(&mut ui, &used));
     to_agents(&mut ui);
 

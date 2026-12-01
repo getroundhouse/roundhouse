@@ -11,9 +11,9 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::model::{Account, AccountDefault, AccountId, AgentKind, LoginToken, Record, Reserve, Rev};
 
-use super::made_up::{added, holding_logins};
+use super::made_up::{DAY_MS, added, holding_logins, in_agents_of};
 use super::{open_settings, settings_showing};
-use crate::support::{Stack, Ui, click, files_holding, open_on_the_world};
+use crate::support::{Stack, Ui, click, files_holding};
 
 const TOKEN: &str = "a-made-up-token";
 
@@ -71,13 +71,12 @@ fn typed_where_the_cursor_is(ui: &mut Ui<'_>) -> Option<String> {
 
 #[gpui_kit::test]
 fn choosing_a_default_updates_the_hub_and_other_clients_and_the_badge_moves_with_it(cx: &mut TestAppContext) {
-    let (work, personal) = (added("acc-1", "Work", 30 * 86_400_000), added("acc-2", "Personal", 30 * 86_400_000));
+    let (work, personal) = (added("acc-1", "Work", 30 * DAY_MS), added("acc-2", "Personal", 30 * DAY_MS));
     let (work_id, personal_id) = (work.id.clone(), personal.id.clone());
     let mut world = holding_logins(vec![work, personal]);
     let asked = world.asked.clone();
     let later = world.after();
-    let (_fake, mut ui) = open_on_the_world(cx, world);
-    to_agents(&mut ui);
+    let (_fake, mut ui) = in_agents_of(cx, world);
     let selected =
         |ui: &Ui<'_>| ui.view().records().hub_settings().unwrap().account_defaults.as_ref().unwrap()[0].account.clone();
     let badge = |account: &AccountId| format!("{}-default", id("account", account));
@@ -103,13 +102,12 @@ fn choosing_a_default_updates_the_hub_and_other_clients_and_the_badge_moves_with
 
 #[gpui_kit::test]
 fn choosing_automatic_takes_the_badge_away_until_an_account_is_chosen_again(cx: &mut TestAppContext) {
-    let work = added("acc-1", "Work", 30 * 86_400_000);
+    let work = added("acc-1", "Work", 30 * DAY_MS);
     let work_id = work.id.clone();
     let mut world = holding_logins(vec![work]);
     let asked = world.asked.clone();
     let mut rev = world.after().get();
-    let (_fake, mut ui) = open_on_the_world(cx, world);
-    to_agents(&mut ui);
+    let (_fake, mut ui) = in_agents_of(cx, world);
     let automatic =
         |ui: &Ui<'_>| ui.view().records().hub_settings().unwrap().account_defaults.as_ref().unwrap()[0].automatic;
     let badge = format!("{}-default", id("account", &work_id));

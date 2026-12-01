@@ -23,8 +23,9 @@ const RECORD_GAP_MS: i64 = 60_000;
 pub(super) const EVENT_GAP_MS: i64 = 1_000;
 pub(super) const MINUTE_MS: i64 = 60_000;
 pub const HOUR_MS: i64 = 60 * MINUTE_MS;
-/// What the app takes as the time now, in every picture: an hour after the first record, so later than any record a
-/// world makes, and on the same day, so a turn that ended says only its time.
+/// What the app takes as the time now, in every picture and every desktop window a test opens on the fake hub: an hour
+/// after the first record, so later than any record a world makes, and on the same day, so a turn that ended says only
+/// its time.
 pub const NOW_MS: i64 = START_MS + 60 * MINUTE_MS;
 
 #[derive(Default)]
