@@ -1,16 +1,15 @@
-use std::path::Path;
-
+use client_dial::PairedHub;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::Icon;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::h_flex;
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::{
-    Anchor, AnyElement, App, Context, Entity, Hsla, IntoElement, ParentElement as _, SharedString, Styled as _,
-    WeakEntity, Window, div, px,
+    Anchor, AnyElement, App, Context, Entity, Hsla, IntoElement, ParentElement as _, SharedString, Styled as _, Window,
+    div, px,
 };
 use look::{Hand as _, IconSizing as _, Shaped as _, Typeset};
-use protocol::pairing::Fingerprint;
+use protocol::model::HubKey;
 
 use super::{LIST_PAD, ROW_PAD, needing_a_look, row_icon};
 use crate::app::{AppView, Linking, hubs, pairing, saved_hubs, share_hub};
@@ -18,7 +17,7 @@ use crate::names::{MACHINE, THIS_MACHINE};
 use crate::sides::Side;
 
 pub(super) fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
-    let selected = app.hub.remote.as_ref().map(|hub| hub.fingerprint.clone());
+    let selected = app.hub.remote.as_ref().map(|hub| hub.hub_key.clone());
     let name = app.hub.remote.as_ref().map_or(THIS_MACHINE, |hub| hub.hub_name.as_str());
     let icon = if selected.is_none() { Lucide::Laptop } else { Lucide::Server };
     let colors = look::colors(cx);
@@ -33,9 +32,7 @@ pub(super) fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoEleme
             .filter(|local| local.entity_id() != cx.entity_id())
             .is_some_and(|local| local.read(cx).is_connected())
     };
-    let data_dir = app.hub.paths.data_dir.clone();
     let menu_width = (Side::Left.width(cx) - LIST_PAD.size() * 2.).max(px(180.));
-    let view = cx.weak_entity();
     let a11y =
         status_a11y.map_or_else(|| format!("Switch hub: {name}"), |detail| format!("Switch hub: {name}, {detail}"));
     let variant =
@@ -55,7 +52,7 @@ pub(super) fn render(app: &AppView, cx: &mut Context<AppView>) -> impl IntoEleme
             .dropdown_menu_with_anchor(
                 Anchor::TopLeft,
                 look::menu(move |menu: look::Menu, _: &mut Window, cx| {
-                    hub_menu(menu.width(menu_width), selected.as_ref(), &saved, &view, &data_dir, local_connected, cx)
+                    hub_menu(menu.width(menu_width), selected.as_ref(), &saved, local_connected, cx)
                 }),
             ),
     )
@@ -127,14 +124,12 @@ fn inline_detail(text: &'static str, color: Hsla) -> AnyElement {
 
 fn hub_menu(
     menu: look::Menu,
-    selected: Option<&Fingerprint>,
-    saved: &[saved_hubs::SavedHub],
-    view: &WeakEntity<AppView>,
-    data_dir: &Path,
+    selected: Option<&HubKey>,
+    saved: &[PairedHub],
     local_connected: bool,
     cx: &App,
 ) -> look::Menu {
-    let local = hub_row(Lucide::Laptop, THIS_MACHINE, selected.is_none(), note_for(None, selected.is_none(), None, cx));
+    let local = hub_row(Lucide::Laptop, THIS_MACHINE, selected.is_none(), note_for(None, selected.is_none(), cx));
     let menu = menu.row(local.on_choose(|window, cx| hubs::select(None, window, cx)));
     let menu = match stopped_local(cx) {
         Some(local) => menu.row(
@@ -145,23 +140,18 @@ fn hub_menu(
         None => menu,
     };
     let menu = saved.iter().fold(menu, |menu, hub| {
-        let is_selected = selected == Some(&hub.fingerprint);
-        let note = note_for(Some(&hub.fingerprint), is_selected, hub.hosts.first().map(String::as_str), cx);
-        let (chosen, target) = (hub.clone(), view.clone());
+        let is_selected = selected == Some(&hub.hub_key);
+        let note = note_for(Some(&hub.hub_key), is_selected, cx);
+        let chosen = hub.clone();
         menu.row(
-            hub_row(Lucide::Server, hub.name.clone(), is_selected, note)
-                .on_choose(move |window, cx| saved_hubs::open(chosen.clone(), target.clone(), window, cx)),
+            hub_row(Lucide::Server, hub.hub_name.clone(), is_selected, note)
+                .on_choose(move |window, cx| saved_hubs::open(&chosen, window, cx)),
         )
     });
     let pair = format!("Pair a device with this {MACHINE}…");
-    let connect_data = data_dir.to_path_buf();
     menu.separator()
         .row(look::menu_row(pair).icon(Lucide::QrCode).off(!local_connected).on_choose(share_hub::open))
-        .row(
-            look::menu_row("Connect another hub…")
-                .icon(Lucide::Plus)
-                .on_choose(move |window, cx| pairing::open(connect_data.clone(), window, cx)),
-        )
+        .row(look::menu_row("Connect another hub…").icon(Lucide::Plus).on_choose(pairing::open))
 }
 
 fn hub_row(
@@ -177,13 +167,8 @@ fn hub_row(
     }
 }
 
-fn note_for(
-    fingerprint: Option<&Fingerprint>,
-    is_selected: bool,
-    first_host: Option<&str>,
-    cx: &App,
-) -> Option<(SharedString, look::NoteKind)> {
-    if let Some(view) = hubs::view_of(fingerprint, cx).as_ref().map(|v: &Entity<AppView>| v.read(cx)) {
+fn note_for(hub: Option<&HubKey>, is_selected: bool, cx: &App) -> Option<(SharedString, look::NoteKind)> {
+    if let Some(view) = hubs::view_of(hub, cx).as_ref().map(|v: &Entity<AppView>| v.read(cx)) {
         if !is_selected {
             let count = needing_a_look(view, cx);
             if count > 0 {
@@ -199,11 +184,7 @@ fn note_for(
             Linking::Connecting | Linking::Ready | Linking::AcrossABreak(_) => {}
         }
     }
-    first_host.map(|host| (host_without_port(host).to_string().into(), look::NoteKind::Detail))
-}
-
-fn host_without_port(host: &str) -> &str {
-    host.rsplit_once(':').map_or(host, |(name, _)| name)
+    None
 }
 
 fn attention_words(count: usize) -> String {

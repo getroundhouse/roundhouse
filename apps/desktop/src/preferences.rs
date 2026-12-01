@@ -5,7 +5,6 @@ use crate::window_place::Opens;
 use client_core::this_device::Preferences;
 use gpui_kit::{App, Global};
 use protocol::model::WorkspaceId;
-use protocol::pairing::Fingerprint;
 use std::path::Path;
 
 struct Kept(Preferences);
@@ -24,11 +23,11 @@ pub(crate) fn load(opens: Opens, data_dir: &Path, cx: &mut App) {
 }
 
 /// It may have been archived since.
-pub(crate) fn last_workspace(hub: Option<&Fingerprint>, cx: &App) -> Option<WorkspaceId> {
+pub(crate) fn last_workspace(hub: Option<&protocol::model::HubKey>, cx: &App) -> Option<WorkspaceId> {
     cx.try_global::<Kept>()?.0.last_workspace(hub).cloned()
 }
 
-pub(crate) fn left_on(hub: Option<&Fingerprint>, workspace: &WorkspaceId, cx: &mut App) {
+pub(crate) fn left_on(hub: Option<&protocol::model::HubKey>, workspace: &WorkspaceId, cx: &mut App) {
     if cx.has_global::<Kept>() {
         cx.global_mut::<Kept>().0.left_on(hub, Some(workspace));
     }

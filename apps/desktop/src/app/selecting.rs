@@ -20,7 +20,7 @@ impl AppView {
     /// The one the window was on, if the sidebar lists it, or else the first of its project, or else the top of the
     /// sidebar. A collapsed project stays collapsed, since nobody asked for its workspace now.
     pub(super) fn select_a_fall_back(&mut self, cx: &App) {
-        let left_on = || preferences::last_workspace(self.hub.fingerprint(), cx);
+        let left_on = || preferences::last_workspace(self.hub.hub_key(), cx);
         let last = self.selected().cloned().or_else(left_on);
         let project = last.as_ref().and_then(|id| self.records.workspace(id)).map(|workspace| &workspace.repo_id);
         let instead = last
@@ -34,7 +34,7 @@ impl AppView {
 
     pub(super) fn keep_selected(&self, cx: &mut App) {
         if let Some(id) = self.selected() {
-            preferences::left_on(self.hub.fingerprint(), id, cx);
+            preferences::left_on(self.hub.hub_key(), id, cx);
         }
     }
 

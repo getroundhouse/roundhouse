@@ -38,9 +38,12 @@ impl Connection {
         self.hello_until(introduction, None)
     }
 
-    pub(super) fn hello_until(&self, introduction: Introduction, deadline: Option<Instant>) -> Result<()> {
+    /// Says hello as [`Connection::hello`] does, giving up on the connection if the hub's reply hasn't come by `deadline`.
+    pub fn hello_until(&self, introduction: Introduction, deadline: Option<Instant>) -> Result<()> {
         let Introduction { client, device } = introduction;
-        // Over the network, the hub takes it to be the device it paired as, which is set already.
+        // Remembered as the device this connection is on, which the hub's records of a conversation name, so what
+        // follows them knows which are this device's. Over iroh the hub takes it to be the device its key proves, which
+        // the client names by that key in its hello.
         if let Some(device) = &device {
             let _ = self.inner.device.set(device.id.clone());
         }

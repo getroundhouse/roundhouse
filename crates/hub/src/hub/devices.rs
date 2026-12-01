@@ -91,6 +91,7 @@ impl Hub {
         let link = PairingLink {
             hub_name: machine.name,
             hub_key: Some(hub.key),
+            direct: if hub.relay.is_none() { hub.direct } else { Vec::new() },
             relay: hub.relay,
             hosts: hosts.iter().map(|host| format!("{host}:{port}")).collect(),
             fingerprint,
@@ -203,7 +204,7 @@ impl Hub {
         let (now, paired) = (now_ms(), key.to_string());
         self.blocking(move |store| store.add_paired_device(&paired, now)).await?;
         let (listed, as_name) = (key.to_string(), name.to_string());
-        self.on_the_list(move |list| dialing::client_list::add(list, &listed, &as_name)).await?;
+        self.on_the_list(move |list| dialing::client_list::set_name(list, &listed, &as_name)).await?;
         Ok(now)
     }
 

@@ -69,9 +69,10 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     ui.wait("the previewed computer name", |ui| ui.has("pair-link-device-name"));
     assert_eq!(
         ui.labelled(&format!(
-            "{}, {}, Pairs this computer as Ada’s MacBook Air",
+            // The start of its key, as a hub with no relay shows where it is.
+            "{}, {}…, Pairs this computer as Ada’s MacBook Air",
             wrong_code.hub_name,
-            wrong_code.hosts.join(" · ")
+            &wrong_code.hub_key.as_deref().unwrap()[..16]
         ))
         .len(),
         1
@@ -106,7 +107,9 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
 
     // The remote hub is still listening, so revoking this computer's credential returns Unauthorized.
     let _still_listening = remote.client().pairing_start().unwrap();
-    remote.client().device_revoke(&paired[0].id).unwrap();
+    // This test's client dials with the app's key, so revoking it closes this connection too, which may be before it hears
+    // the answer.
+    let _ = remote.client().device_revoke(&paired[0].id);
     ui.wait("the revoked screen", |ui| ui.has("pair-hub-again") && ui.has("failed-switch-local"));
     ui.click("failed-switch-local");
     ui.wait("back on this computer's hub", |ui| ui.has(sidebar_row(&local_ws.id)));

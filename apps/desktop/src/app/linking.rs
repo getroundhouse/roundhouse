@@ -24,6 +24,7 @@ impl AppView {
         self.link.connect_now();
     }
 
+    /// Connects again, in the way [`AppView::hub`] says.
     pub(crate) fn connect_anew(&mut self, cx: &mut Context<Self>) {
         self.show_connecting(cx);
         self.link.connect_with(self.hub.clone());

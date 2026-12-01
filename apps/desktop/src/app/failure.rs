@@ -53,13 +53,15 @@ pub enum ConnectionFailure {
     Local(String),
     /// Tried again by itself.
     Unreachable { hosts: Vec<String> },
-    /// It rejected our saved device token.
+    /// Remote hub doesn't list this device's key, because it was revoked or never paired.
     Revoked,
     /// It answered with a different TLS key than the pinned one.
     KeyChanged { host: String },
     /// No protocol version in common, with which of the two is older. Tried again by itself while the hub is.
     RemoteProtocolBreak(OlderSide),
-    /// Tried again by itself.
+    /// This device's key couldn't be had, such as where the system's credential store refuses it. Waits for Try again.
+    NoKey(String),
+    /// Any other failure talking to a remote hub, which is tried again by itself.
     RemoteOther(String),
 }
 
@@ -76,6 +78,7 @@ impl ConnectionFailure {
             ClientError::Io(_) | ClientError::Disconnected => Self::Unreachable { hosts: Vec::new() },
             ClientError::FingerprintMismatch { host } => Self::KeyChanged { host: host.clone() },
             ClientError::Api(_) if error.is_unauthorized() => Self::Revoked,
+            ClientError::NoKey(detail) => Self::NoKey(detail.clone()),
             ClientError::Api(api) => Self::RemoteOther(api.message.clone()),
             ClientError::Unexpected(detail) => Self::RemoteOther(detail.clone()),
         }
@@ -90,11 +93,12 @@ impl ConnectionFailure {
             Self::Local(_) | Self::Unreachable { .. } | Self::RemoteOther(_) => "Offline",
             Self::Revoked => "Access revoked",
             Self::KeyChanged { .. } => "Key changed",
+            Self::NoKey(_) => "No key",
             Self::RemoteProtocolBreak(_) => "Update required",
         }
     }
 
     pub(crate) fn needs_attention(&self) -> bool {
-        matches!(self, Self::Revoked | Self::KeyChanged { .. } | Self::RemoteProtocolBreak(_))
+        matches!(self, Self::Revoked | Self::KeyChanged { .. } | Self::NoKey(_) | Self::RemoteProtocolBreak(_))
     }
 }

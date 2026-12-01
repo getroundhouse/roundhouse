@@ -34,6 +34,16 @@ pub struct PairedEndpoint {
     within: Duration,
 }
 
+/// Closes a client's endpoint, which says goodbye to the hub, for a connection that outlives the endpoint's owner.
+#[derive(Clone)]
+pub struct Closer(Endpoint);
+
+impl Closer {
+    pub async fn close(&self) {
+        self.0.close().await;
+    }
+}
+
 pub struct Dialed {
     /// Closes once it's dropped, so it's held as long as the streams are.
     pub connection: Connection,
@@ -72,6 +82,11 @@ impl ClientEndpoint {
             addr = addr.with_ip_addr(*direct);
         }
         open(connect(&self.endpoint, addr, CLIENT_ALPN, HANDSHAKE_WITHIN).await?).await
+    }
+
+    /// What closes this endpoint, once it's no longer in hand.
+    pub fn closer(&self) -> Closer {
+        Closer(self.endpoint.clone())
     }
 
     pub async fn close(&self) {
@@ -139,6 +154,11 @@ impl PairedEndpoint {
             Outcome::Response(paired) => Ok(paired),
             Outcome::Error(refused) => Err(DialError::Refused(refused.message)),
         }
+    }
+
+    /// What closes this endpoint, once it's no longer in hand.
+    pub fn closer(&self) -> Closer {
+        Closer(self.endpoint.clone())
     }
 
     pub async fn close(&self) {

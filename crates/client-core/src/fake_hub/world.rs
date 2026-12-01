@@ -82,8 +82,9 @@ pub struct World {
     pub app_look_refused: Option<ApiError>,
     /// `None` refuses pairing. With no `paired_device`, `PairingWait` is left waiting.
     pub pairing: Option<PairingWorld>,
-    /// Written to `settings.json` before the window opens.
-    pub saved_hubs: Vec<(&'static str, &'static str)>,
+    /// The names of the remote hubs the app has paired with by key, saved to `settings.json` before the window opens.
+    pub saved_hubs: Vec<&'static str>,
+    /// Each open terminal, and what it shows.
     pub terminals: Vec<(Terminal, TerminalShows)>,
     /// `None` as from a hub that doesn't read the update feed.
     pub hub_update: Option<protocol::model::HubUpdate>,

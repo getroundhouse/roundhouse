@@ -1,18 +1,15 @@
 use super::*;
-use crate::app::{AppView, HubSource};
-use client_core::RemoteHub;
+use crate::app::{AppView, HubSource, PairedHub};
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use gpui_kit::{AppContext as _, Entity};
-use protocol::pairing::DeviceToken;
-use protocol::pairing::Fingerprint;
 
-pub(in crate::app) fn remote(device: &str) -> RemoteHub {
-    RemoteHub {
+/// The one hub the tests pair with. `link` names its relay, which is what tells one pairing of it from another.
+pub(in crate::app) fn remote(link: &str) -> PairedHub {
+    PairedHub {
         hub_name: "Test Mac".into(),
-        hosts: vec!["127.0.0.1:1".into()],
-        fingerprint: Fingerprint::of_sha256([1; 32]),
-        device_id: device.into(),
-        token: DeviceToken::from(device),
+        hub_key: "ab".repeat(32).into(),
+        relay: Some(format!("https://{link}.example/")),
+        direct: Vec::new(),
     }
 }
 
@@ -50,7 +47,7 @@ pub(in crate::app) fn host(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWi
 }
 
 pub(in crate::app) fn pick(
-    remote: Option<RemoteHub>,
+    remote: Option<PairedHub>,
     window: AnyWindowHandle,
     host: &Entity<Hubs>,
     cx: &mut TestAppContext,
@@ -68,7 +65,7 @@ pub(in crate::app) fn pick(
 }
 
 #[gpui_kit::test]
-fn re_pairing_reuses_the_view_and_replaces_its_authorization(cx: &mut TestAppContext) {
+fn re_pairing_reuses_the_view_and_replaces_what_it_dials(cx: &mut TestAppContext) {
     let (_dir, window, host) = host(cx);
     let first = pick(Some(remote("revoked")), window, &host, cx);
     first.update(cx, |view, _| view.error = Some("unsent work stays here".into()));
@@ -79,7 +76,7 @@ fn re_pairing_reuses_the_view_and_replaces_its_authorization(cx: &mut TestAppCon
         assert_eq!(host.read(cx).views.len(), 2);
         let view = renewed.read(cx);
         assert_eq!(view.error.as_deref(), Some("unsent work stays here"));
-        assert_eq!(view.hub.remote.as_ref().unwrap().token.as_str(), "renewed");
+        assert_eq!(view.hub.remote, Some(remote("renewed")), "it dials the hub as the new pairing says");
     });
 }
 

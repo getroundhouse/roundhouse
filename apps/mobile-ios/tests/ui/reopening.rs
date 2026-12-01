@@ -6,7 +6,7 @@ use std::sync::Arc;
 use client_core::this_device::Preferences;
 use gpui_kit::{ElementId, TestAppContext};
 use mobile::{MemoryVault, Vault as _};
-use protocol::model::{Workspace, WorkspaceId};
+use protocol::model::{HubKey, Workspace, WorkspaceId};
 use protocol::pairing::Fingerprint;
 
 use crate::support::{Phone, Stack, TIMEOUT, paired_vault};
@@ -21,13 +21,15 @@ fn kept_in(dir: &Path) -> Preferences {
 
 fn left_on(workspace: &Workspace, vault: &MemoryVault, dir: &Path) -> Preferences {
     let mut preferences = kept_in(dir);
-    preferences.left_on(Some(&vault.load().unwrap().fingerprint), Some(&workspace.id));
+    preferences.left_on(Some(&HubKey::from(vault.load().unwrap().fingerprint.as_str())), Some(&workspace.id));
     preferences.saved().recv_timeout(TIMEOUT).unwrap();
     preferences
 }
 
 fn wait_until_kept(phone: &mut Phone, hub: &Fingerprint, dir: &Path, workspace: Option<&WorkspaceId>) {
-    phone.wait("where it was left to be kept", |_| kept_in(dir).last_workspace(Some(hub)) == workspace);
+    phone.wait("where it was left to be kept", |_| {
+        kept_in(dir).last_workspace(Some(&HubKey::from(hub.as_str()))) == workspace
+    });
 }
 
 /// Each test app has its own memory, so each time the app opens it has only what was kept.

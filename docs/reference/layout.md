@@ -79,6 +79,7 @@ crates/
   process/         Starting, signalling and recording processes
   private-files/   Files and sockets only their user can open
   client-core/     A client's connection, its copy of each hub's state, and what an app keeps on its device
+  client-dial/     A client's blocking connection to a hub over iroh, pairing with a hub on another machine, and what a device keeps of one
   local-hub/       Reaching a hub on this machine over iroh, and starting one, for the desktop app and the CLI, unless a service runs it
   logging/         How every process logs: JSON lines, levels, panics, and keeping a log short
   hint-words/      The words a dictation is biased toward, and what they were picked from

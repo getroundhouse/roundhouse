@@ -1,8 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use protocol::model::WorkspaceId;
-use protocol::pairing::Fingerprint;
+use protocol::model::{HubKey, WorkspaceId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -10,7 +9,8 @@ use super::saving::{NotKept, Saver, read_json, write_json};
 
 const FILE: &str = "preferences.json";
 
-/// A hub is named by its fingerprint, and `None` is this machine's.
+/// What an app remembers from how it's used, which it saves as it changes: the workspace it was left on, on each hub it
+/// shows. A hub is the paired one a key names, or this machine's, with none.
 pub struct Preferences {
     kept: Kept,
     saver: Option<Saver<Kept>>,
@@ -29,18 +29,18 @@ struct Kept {
 #[serde(default)]
 struct LastWorkspaces {
     this_machine: Option<WorkspaceId>,
-    paired: HashMap<Fingerprint, WorkspaceId>,
+    paired: HashMap<HubKey, WorkspaceId>,
 }
 
 impl LastWorkspaces {
-    fn on(&self, hub: Option<&Fingerprint>) -> Option<&WorkspaceId> {
+    fn on(&self, hub: Option<&HubKey>) -> Option<&WorkspaceId> {
         match hub {
             Some(hub) => self.paired.get(hub),
             None => self.this_machine.as_ref(),
         }
     }
 
-    fn set(&mut self, hub: Option<&Fingerprint>, workspace: Option<WorkspaceId>) {
+    fn set(&mut self, hub: Option<&HubKey>, workspace: Option<WorkspaceId>) {
         match (hub, workspace) {
             (None, workspace) => self.this_machine = workspace,
             (Some(hub), Some(workspace)) => drop(self.paired.insert(hub.clone(), workspace)),
@@ -67,12 +67,12 @@ impl Preferences {
     }
 
     /// It may have been archived since.
-    pub fn last_workspace(&self, hub: Option<&Fingerprint>) -> Option<&WorkspaceId> {
+    pub fn last_workspace(&self, hub: Option<&HubKey>) -> Option<&WorkspaceId> {
         self.kept.last_workspaces.on(hub)
     }
 
     /// `None` forgets the one it was.
-    pub fn left_on(&mut self, hub: Option<&Fingerprint>, workspace: Option<&WorkspaceId>) {
+    pub fn left_on(&mut self, hub: Option<&HubKey>, workspace: Option<&WorkspaceId>) {
         if self.kept.last_workspaces.on(hub) != workspace {
             self.kept.last_workspaces.set(hub, workspace.cloned());
             self.save();
@@ -106,8 +106,8 @@ mod tests {
         Preferences::in_dir(dir, |failure| panic!("{failure}"))
     }
 
-    fn paired_hub() -> Fingerprint {
-        Fingerprint::of_sha256([1; 32])
+    fn paired_hub() -> HubKey {
+        HubKey::from("hub-one")
     }
 
     #[test]
@@ -125,7 +125,7 @@ mod tests {
         let again = kept_in(dir.path());
         assert_eq!(again.last_workspace(None), Some(&here));
         assert_eq!(again.last_workspace(Some(&paired)), Some(&there));
-        assert_eq!(again.last_workspace(Some(&Fingerprint::of_sha256([2; 32]))), None, "a hub never shown");
+        assert_eq!(again.last_workspace(Some(&HubKey::from("hub-two"))), None, "a hub never shown");
     }
 
     #[test]

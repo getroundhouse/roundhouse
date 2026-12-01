@@ -1,6 +1,6 @@
-//! The hub on this machine admits the app by its public key, which the app lists in the hub's data directory. Where the
-//! credential store refuses the key, such as on a Linux desktop with no secret service, the app keeps it in a file of
-//! its own, as the command line does.
+//! The desktop app's own secret key, one identity for every hub, kept in the system's credential store. Where the store
+//! refuses it, such as on a Linux desktop with no secret service, the key goes in a file in the user's config directory,
+//! as the command line's does, which reaches the hub on this machine but no paired hub, since it wouldn't list that key.
 
 use std::path::Path;
 
@@ -52,6 +52,7 @@ mod tests {
 
     use super::*;
 
+    /// A development checkout, or any other data directory, never uses the installed app's key.
     #[test]
     fn the_key_is_kept_apart_for_each_data_directory() {
         let installed = client_key_credential(Path::new("/installed"));
