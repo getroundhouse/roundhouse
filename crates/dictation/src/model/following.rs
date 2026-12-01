@@ -11,7 +11,7 @@ use parking_lot::{Mutex, MutexGuard};
 
 use super::readiness::{Failure, Readiness};
 use super::{Setup, downloading, loading};
-use crate::{AudioIn, Copied, Dictation, Hints, Language, Recording, Update};
+use crate::{AudioIn, Copied, Dictation, EngineError, Hints, Language, Recording, Update};
 
 /// Dictation's model on this device, which every clone of shares.
 #[derive(Clone)]
@@ -35,6 +35,13 @@ pub(super) struct State {
     readiness: Readiness,
     /// The thread that hears what's dictated, while the model is preparing or ready.
     dictation: Option<Dictation>,
+    /// Which load [`Self::dictation`]'s is, while it's still loading.
+    loading: Option<u64>,
+    /// A thread still loading the model when it was turned off, with which load it is, kept until that load ends, so
+    /// turning it on meanwhile takes it rather than loading a second copy beside it.
+    pub(super) letting_go: Option<(Dictation, u64)>,
+    /// How many loads have been started, so each is told apart.
+    loads: u64,
     /// How much of the model is here while it's being downloaded, once the download has said.
     progress: Option<Progress>,
     /// Whether its files are being deleted.
@@ -55,6 +62,9 @@ impl Model {
             on: false,
             readiness: Readiness::Off,
             dictation: None,
+            loading: None,
+            letting_go: None,
+            loads: 0,
             progress: None,
             deleting: false,
             bytes_on_disk,
@@ -74,8 +84,8 @@ impl Model {
     }
 
     /// Turns it off, as the person did: stops a download, keeping what's come, and lets go of the thread that hears
-    /// what's dictated, and with it the model. A thread still loading the model finishes first, so turning it on again
-    /// meanwhile loads a second copy for as long as the first takes.
+    /// what's dictated, and with it the model. A thread still loading the model is let go of once it's loaded, and
+    /// turning it on again meanwhile takes it, so there's never a second copy beside it.
     pub fn turn_off(&self) {
         let mut state = self.shared.state.lock();
         state.on = false;
@@ -172,27 +182,56 @@ impl Model {
         if setup.files.is_here(&setup.dir) {
             return self.load(state);
         }
+        // What's loading is from files a download is about to change.
+        state.letting_go = None;
         match downloading::start(&self.shared, state.attempt) {
             Ok(()) => self.set(state, Readiness::Downloading),
             Err(e) => self.fail(state, Failure::Start(e)),
         }
     }
 
-    /// Starts the thread that hears what's dictated, which loads the model now, so the first recording doesn't wait.
+    /// Starts the thread that hears what's dictated, which loads the model now, so the first recording doesn't wait,
+    /// or takes the one still loading it since it was turned off.
     pub(super) fn load(&self, state: &mut State) {
-        match loading::start(&self.shared, state.attempt) {
+        if let Some((dictation, load)) = state.letting_go.take() {
+            (state.dictation, state.loading) = (Some(dictation), Some(load));
+            return self.set(state, Readiness::Preparing);
+        }
+        state.loads += 1;
+        match loading::start(&self.shared, state.loads) {
             Ok(dictation) => {
-                state.dictation = Some(dictation);
+                (state.dictation, state.loading) = (Some(dictation), Some(state.loads));
                 self.set(state, Readiness::Preparing);
             }
             Err(e) => self.fail(state, Failure::Start(e)),
         }
     }
 
-    /// Stops whatever is under way, and lets go of the model.
+    /// That `load` has ended, as `loaded` says: the model is ready if it's still wanted, or why it couldn't be, and
+    /// one loading since it was turned off is let go of now. What's let go of is given back, to drop once the state is
+    /// unlocked.
+    pub(super) fn loaded(&self, state: &mut State, load: u64, loaded: Result<(), EngineError>) -> Option<Dictation> {
+        if state.letting_go.as_ref().is_some_and(|(_, letting_go)| *letting_go == load) {
+            return state.letting_go.take().map(|(dictation, _)| dictation);
+        }
+        if state.loading != Some(load) {
+            return None;
+        }
+        state.loading = None;
+        match loaded {
+            Ok(()) => self.set(state, Readiness::Ready),
+            Err(e) => self.fail(state, Failure::Prepare(e)),
+        }
+        None
+    }
+
+    /// Stops whatever is under way, and lets go of the model, or of one still loading once it's loaded.
     pub(super) fn stop(&self, state: &mut State) {
         state.attempt += 1;
-        state.dictation = None;
+        let dictation = state.dictation.take();
+        if let (Some(dictation), Some(load)) = (dictation, state.loading.take()) {
+            state.letting_go = Some((dictation, load));
+        }
         if !matches!(state.readiness, Readiness::Off) {
             self.set(state, Readiness::Off);
             self.reread_whats_on_disk(state);
@@ -209,7 +248,7 @@ impl Model {
     /// That it couldn't be made ready, and why. The client logs it, on the thread it reads it on, as it does what else
     /// goes wrong for the person.
     pub(super) fn fail(&self, state: &mut State, failure: Failure) {
-        state.dictation = None;
+        (state.dictation, state.loading) = (None, None);
         self.set(state, Readiness::Failed(Arc::new(failure)));
     }
 

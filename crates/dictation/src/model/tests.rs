@@ -68,6 +68,59 @@ fn a_model_thats_here_is_prepared_once_its_on_then_heard_with_until_its_off() {
     assert!(model.record(AudioIn::Fed, Hints::default(), Language::Auto).is_none());
 }
 
+/// A stand-in engine whose each load waits for a word from `gate`, and how many times it has been loaded.
+fn gated() -> (Load, flume::Sender<()>, Arc<AtomicUsize>) {
+    let (open, gate) = flume::unbounded::<()>();
+    let loads = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&loads);
+    let load: Load = Arc::new(move |_| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        gate.recv_timeout(LIMIT).map_err(|_| EngineError("nothing opened the gate".to_string()))?;
+        Ok(Box::new(FakeEngine::new(&[])) as Box<dyn Engine>)
+    });
+    (load, open, loads)
+}
+
+#[test]
+fn turned_off_and_on_while_it_loads_it_takes_that_load_rather_than_loading_a_second_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let (load, open, loads) = gated();
+    let model = model(dir.path(), &[], "", load);
+    model.turn_on();
+    waiting::thread::until(LIMIT, "it to start loading", || loads.load(Ordering::SeqCst) == 1);
+
+    model.turn_off();
+    assert!(matches!(model.readiness(), Readiness::Off));
+    model.turn_on();
+    assert!(matches!(model.readiness(), Readiness::Preparing));
+    open.send(()).unwrap();
+
+    until(&model, "it to be ready", |stands| matches!(stands, Readiness::Ready));
+    assert_eq!(loads.load(Ordering::SeqCst), 1, "one copy was loaded");
+    assert!(model.record(AudioIn::Fed, Hints::default(), Language::Auto).is_some());
+}
+
+#[test]
+fn a_load_that_ends_while_its_off_is_let_go_of_and_turning_it_on_after_loads_it_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (load, open, loads) = gated();
+    let model = model(dir.path(), &[], "", load);
+    model.turn_on();
+    waiting::thread::until(LIMIT, "it to start loading", || loads.load(Ordering::SeqCst) == 1);
+    model.turn_off();
+    open.send(()).unwrap();
+    waiting::thread::until(LIMIT, "the load to end and be let go of", || {
+        model.shared.state.lock().letting_go.is_none()
+    });
+    assert!(matches!(model.readiness(), Readiness::Off), "it stayed off");
+
+    model.turn_on();
+    open.send(()).unwrap();
+
+    until(&model, "it to be ready", |stands| matches!(stands, Readiness::Ready));
+    assert_eq!(loads.load(Ordering::SeqCst), 2, "it loaded again");
+}
+
 #[test]
 fn a_model_that_cant_load_says_why_and_loads_again_when_tried_again() {
     let dir = tempfile::tempdir().unwrap();

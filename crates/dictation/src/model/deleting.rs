@@ -28,6 +28,8 @@ impl Model {
             return None;
         }
         self.stop(&mut state);
+        // What's loading is from files about to go.
+        state.letting_go = None;
         let (tell, told) = flume::bounded(1);
         let (shared, dir) = (Arc::downgrade(&self.shared), self.shared.setup.dir.clone());
         let thread = std::thread::Builder::new().name("dictation-delete".to_string()).spawn(move || {
