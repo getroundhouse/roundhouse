@@ -92,12 +92,12 @@ struct Writer {
     connection: Dialed,
 }
 
-/// Connects to the hub on this machine whose files `paths` names, over iroh and not its socket, as the client the
-/// introduction names, which is the name its key is kept under, in the hub's data directory, and listed under. The hub
-/// admits it by its key, which it lists itself, so it works only where the hub serves clients over iroh.
+/// Connects to the hub on this machine whose files `paths` names, over iroh and not its socket. The client lists its key
+/// in the hub's data directory under the name of the client this process is, `cli` or `desktop`, whatever the introduction
+/// names. The hub admits it by its key, so it works only where the hub serves clients over iroh.
 pub fn connect_dialed(paths: &Paths, introduction: impl Into<Introduction>) -> client_core::Result<Connection> {
     let introduction = introduction.into();
-    let connection = Connection::over(transport(paths, &introduction.client)?)?;
+    let connection = Connection::over(transport(paths)?)?;
     connection.hello(introduction)?;
     Ok(connection)
 }
@@ -106,7 +106,7 @@ pub fn connect_dialed(paths: &Paths, introduction: impl Into<Introduction>) -> c
 /// client on the hub's machine does to use the hub.
 pub fn connect_local(paths: &Paths, introduction: impl Into<Introduction>) -> client_core::Result<Connection> {
     let introduction = introduction.into();
-    let connection = open_local(paths, &introduction.client)?;
+    let connection = open_local(paths)?;
     connection.hello(introduction)?;
     Ok(connection)
 }
@@ -117,18 +117,17 @@ pub fn connect_local(paths: &Paths, introduction: impl Into<Introduction>) -> cl
 /// and restart the hub of the build before, as `docs/principles/versions.md` says. Whether a hub runs at all is its
 /// lock's to say, so a hub that isn't there isn't waited for, and a stand-in for a hub, which holds none, is reached
 /// by its socket. It hasn't said hello.
-pub fn open_local(paths: &Paths, client: &str) -> client_core::Result<Connection> {
-    let dialed = hub_runs(&paths.lock).then(|| transport(paths, client)).and_then(Result::ok);
+pub fn open_local(paths: &Paths) -> client_core::Result<Connection> {
+    let dialed = hub_runs(&paths.lock).then(|| transport(paths)).and_then(Result::ok);
     match dialed {
         Some(dialed) => Connection::over(dialed),
         None => Connection::open(&paths.socket),
     }
 }
 
-/// Administers the hub on this machine whose files `paths` names, reached as [`open_local`] says. It's listed under
-/// the name `admin`.
+/// Administers the hub on this machine whose files `paths` names, reached as [`open_local`] says.
 pub fn admin(paths: &Paths) -> client_core::Result<HubAdmin> {
-    Ok(HubAdmin::over(open_local(paths, "admin")?))
+    Ok(HubAdmin::over(open_local(paths)?))
 }
 
 /// Stops the hub on these paths, and returns once it has exited, as [`client_core::stop_hub`] does the hub at a socket.
@@ -142,17 +141,16 @@ pub fn stop_hub_if_still(paths: &Paths, pid: u32) -> client_core::Result<()> {
     client_core::stop_hub_if_still_by(|| admin(paths), pid)
 }
 
-/// The transport to the hub of `paths`, dialed as the client called `client`. An error of kind
+/// The transport to the hub of `paths`. An error of kind
 /// [`io::ErrorKind::NotFound`] is a hub that has never bound its endpoint, as there's no address file.
-fn transport(paths: &Paths, client: &str) -> Result<Transport, ClientError> {
+fn transport(paths: &Paths) -> Result<Transport, ClientError> {
     let other = |e: &dyn std::fmt::Display| io::Error::other(e.to_string());
     let address_file = paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
     if !address_file.exists() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "the hub has no address file").into());
     }
-    let key = crate::client_keys::client_key()?;
+    let (key, name) = crate::client_keys::client_key()?;
     let (list, lock) = (paths.authorized_clients.clone(), paths.lock.clone());
-    let name = client.to_string();
     let (reader, writer, link) = block_on(async move {
         let endpoint = Arc::new(ClientEndpoint::bind(&key).await.map_err(|e| other(&e))?);
         client_list::add(&list, &endpoint.key(), &name).map_err(|e| other(&e))?;

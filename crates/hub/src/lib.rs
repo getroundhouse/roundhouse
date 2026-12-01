@@ -2,6 +2,9 @@
 //! providers say where they run.
 
 #![warn(clippy::wildcard_enum_match_arm)]
+// Proving a request's future is `Send` goes through the futures of every request a hub answers, and into iroh's, which the
+// hub binds as a request makes a ticket or a pairing link. That is deeper than the default 128 allows.
+#![recursion_limit = "256"]
 
 mod attachment_files;
 mod cache_file;

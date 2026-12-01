@@ -27,7 +27,7 @@ pub use admission::{read_frame, write_frame};
 pub use client_endpoint::{ClientEndpoint, Dialed};
 pub use client_key::ClientKey;
 pub use error::DialError;
-pub use hub_endpoint::{HubEndpoint, LOOPBACK_PORTS, Ports};
+pub use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Ports};
 pub use iroh::endpoint::{Connection, ConnectionError, Incoming, RecvStream, SendStream};
 pub use relays::{RelayUrls, Relays, RelaysError};
 pub use worker_endpoint::{Admitted, WorkerEndpoint};

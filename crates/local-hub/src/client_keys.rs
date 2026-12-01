@@ -78,6 +78,17 @@ impl ClientKeys {
         (Self(Source::Given(given.clone(), name)), KeyGiven(given))
     }
 
+    /// What the hub's list calls this process's client, which is the name its key is kept under, `cli` or `desktop`:
+    /// the client that holds the key, whatever a connection of it is for.
+    fn name(&self) -> String {
+        match &self.0 {
+            Source::File(name) | Source::Given(_, name) => (*name).to_string(),
+            Source::At(path) => {
+                path.file_stem().map_or_else(|| CLI.to_string(), |stem| stem.to_string_lossy().into_owned())
+            }
+        }
+    }
+
     fn key(&self) -> io::Result<ClientKey> {
         match &self.0 {
             Source::File(name) => key_in_file(name),
@@ -125,9 +136,10 @@ pub fn use_client_keys(keys: ClientKeys) -> bool {
     KEYS.set(keys).is_ok()
 }
 
-/// The key a client of this process dials with.
-pub(crate) fn client_key() -> io::Result<ClientKey> {
-    KEYS.get_or_init(|| ClientKeys::in_file(CLI)).key()
+/// The key a client of this process dials with, and the name the hub's list gives it.
+pub(crate) fn client_key() -> io::Result<(ClientKey, String)> {
+    let keys = KEYS.get_or_init(|| ClientKeys::in_file(CLI));
+    Ok((keys.key()?, keys.name()))
 }
 
 fn key_in_file(name: &str) -> io::Result<ClientKey> {

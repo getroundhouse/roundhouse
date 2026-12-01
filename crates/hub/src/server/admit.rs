@@ -20,11 +20,13 @@ use crate::remote::{DeviceLink, Revoke};
 /// Where a connection comes from, which decides what it has to do first and what it may ask.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Origin {
-    /// The Unix socket, which only this user can open, as `run::bind_socket` makes sure, or the hub's loopback endpoint,
-    /// where a client is admitted only if its key is on the list only this user can write, as `dialing::client_list` says.
-    Local,
-    /// TLS over TCP, from anything that can reach the port.
-    Network,
+    /// The Unix socket, which only this user can open, as `run::bind_socket` makes sure, or either of the hub's endpoints,
+    /// where a client is admitted only if its key is on the list, which pairing writes to as well as this user, as
+    /// `dialing::client_list` says. Every such client is the hub's user, however its key was listed, and may ask anything.
+    Client,
+    /// TLS over TCP with a token, from anything that can reach the port. It can't stop the hub or manage devices, which
+    /// goes with TLS.
+    Token,
 }
 
 /// Far more than pairing or authenticating needs, and far less than the usual limit, so a connection that hasn't
@@ -49,8 +51,12 @@ enum Stage {
 pub(super) struct Gate {
     origin: Origin,
     stage: Stage,
-    /// The device a connection from the network authenticated as.
+    /// The device a connection is noted as: the one a token connection authenticated as, or the key a client on either
+    /// endpoint was admitted by, under the name it's listed under.
     pub(super) device: Option<DeviceLink>,
+    /// Whether the device a request says it's from is `device`, as a token's and a key through the relays are, and not what
+    /// the hello says. A client on the hub's machine says which device it's on, such as the app's own machine.
+    device_by_key: bool,
     /// The device a client on the hub's machine said in its hello it's on, if it said one the hub can show.
     said: Option<ClientDevice>,
     /// Set if the device the connection authenticated as is revoked.
@@ -77,11 +83,25 @@ impl Gate {
     /// A connection on the Unix socket or from a client admitted by its key on the hub's machine, counted among the hub's clients from the start.
     pub(super) fn local(hub: &Arc<Hub>) -> Gate {
         Gate {
-            origin: Origin::Local,
+            origin: Origin::Client,
             stage: Stage::Admitted { greeted: false, _counted: Counted::client(hub) },
             device: None,
+            device_by_key: false,
             said: None,
             revoke: Arc::new(watch::Sender::new(false)),
+        }
+    }
+
+    /// A connection from a client admitted by the key `link` names, which `revoke` closes. One that came through the
+    /// endpoint with relays is the device its key is, and one on the hub's machine says its device in its hello.
+    pub(super) fn dialed(hub: &Arc<Hub>, link: DeviceLink, revoke: Revoke, device_by_key: bool) -> Gate {
+        Gate {
+            origin: Origin::Client,
+            stage: Stage::Admitted { greeted: false, _counted: Counted::client(hub) },
+            device: Some(link),
+            device_by_key,
+            said: None,
+            revoke,
         }
     }
 
@@ -89,9 +109,10 @@ impl Gate {
     /// authenticates.
     pub(super) fn network(deadline: Instant, unproven: OwnedSemaphorePermit) -> Gate {
         Gate {
-            origin: Origin::Network,
+            origin: Origin::Token,
             stage: Stage::Authenticating { deadline, _unproven: unproven },
             device: None,
+            device_by_key: true,
             said: None,
             revoke: Arc::new(watch::Sender::new(false)),
         }
@@ -106,8 +127,10 @@ impl Gate {
     /// it said in its hello, if any.
     pub(super) fn client_device(&self) -> Option<ClientDevice> {
         match &self.device {
-            Some(link) => Some(ClientDevice { id: link.device_id.clone(), name: link.device_name.clone() }),
-            None => self.said.clone(),
+            Some(link) if self.device_by_key => {
+                Some(ClientDevice { id: link.device_id.clone(), name: link.device_name.clone() })
+            }
+            _ => self.said.clone(),
         }
     }
 
@@ -135,21 +158,21 @@ impl Gate {
         let origin = self.origin;
         match &mut self.stage {
             Stage::Authenticating { .. } => self.authenticate(hub, &request).await,
-            Stage::Admitted { greeted: false, .. } if origin == Origin::Local && works_without_hello(&request) => {
+            Stage::Admitted { greeted: false, .. } if origin == Origin::Client && works_without_hello(&request) => {
                 Admit::Handle(request)
             }
             Stage::Admitted { greeted: greeted @ false, .. } => match hello(hub, &request) {
                 Ok(reply) => {
                     *greeted = true;
-                    // Over the network, the device is the one the connection authenticated as, whatever it says.
-                    if origin == Origin::Local {
+                    // A device known by its key is the one the connection proved, whatever it says.
+                    if !self.device_by_key {
                         self.said = said_device(&request);
                     }
                     Admit::Answer(ReplyOutcome::Response(ClientResponse::Hello(reply)))
                 }
                 Err(error) => Admit::Refuse(ReplyOutcome::Error(error)),
             },
-            Stage::Admitted { greeted: true, .. } if origin == Origin::Network && local_only(&request) => {
+            Stage::Admitted { greeted: true, .. } if origin == Origin::Token && local_only(&request) => {
                 let message = "only a client on the hub's own machine can ask that";
                 Admit::Answer(ReplyOutcome::Error(ApiError::new(ErrorCode::LocalOnly, message)))
             }
@@ -215,14 +238,14 @@ fn said_device(request: &ClientRequest) -> Option<ClientDevice> {
 }
 
 /// What a client of any version can do, so that a hub it can't otherwise talk to can still be seen and stopped.
-/// Anyone who can reach the socket is this user. Only the socket gets this, because a device on the network may never
-/// stop the hub.
+/// Every client but a token's is the hub's user, so it gets this, and a token's connection, which may never stop the
+/// hub, doesn't.
 fn works_without_hello(request: &ClientRequest) -> bool {
     matches!(request, ClientRequest::HubStatus | ClientRequest::HubShutdown | ClientRequest::HubRestart)
 }
 
-/// What only a client on the hub's own machine may ask: stopping the hub, and choosing which devices can reach
-/// it. Every request is listed, so a new one has to be decided here.
+/// What a token's connection may not ask: stopping the hub, and choosing which devices can reach it. Every other client
+/// may. Every request is listed, so a new one has to be decided here.
 #[expect(
     clippy::too_many_lines,
     reason = "every request is classified explicitly so new requests cannot accidentally expose local administration"

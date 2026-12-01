@@ -2,14 +2,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use dialing::{Connection, HubEndpoint, Incoming, read_frame, remote_key, write_frame};
+use dialing::{HubEndpoint, Incoming, read_frame, remote_key, write_frame};
 use protocol::client::{ApiError, ErrorCode, Outcome};
-use protocol::dialing::{Admission, Admitted, CLIENT_ALPN};
+use protocol::dialing::{Admission, Admitted, CLIENT_ALPN, PAIR_ALPN};
 use tokio::sync::mpsc;
 use tracing::{info, warn};
 
 use super::Dialed;
 use super::arrivals::Arrivals;
+use super::dial::{Arrived, Endpoint};
 use crate::store::Store;
 
 /// How long a worker that has connected has to say what admits it, after which the hub closes the connection, so one
@@ -20,14 +21,16 @@ const ADMISSION_WITHIN: Duration = Duration::from_secs(10);
 const REFUSED: u32 = 1;
 
 /// Admits each worker that dials, each on a task of its own, so a slow one holds up no other, until the endpoint
-/// closes, or refuses it once `refusing` is set. A client of the hub's machine, which the endpoint's hook has admitted by
-/// its key already, is passed to `clients`, if the endpoint has any, as `dialing::client_list` says.
+/// closes, or refuses it once `refusing` is set. A client, which the endpoint's hook has admitted by its key already, and a
+/// device that's pairing, are passed to `clients`, if the endpoint has any, with the `which` endpoint they came to, as
+/// `dialing::client_list` says.
 pub(super) async fn admit(
     endpoint: Arc<HubEndpoint>,
+    which: Endpoint,
     store: Arc<Store>,
     arrivals: Arc<Arrivals>,
     refusing: Arc<AtomicBool>,
-    clients: Option<mpsc::UnboundedSender<Connection>>,
+    clients: Option<mpsc::UnboundedSender<Arrived>>,
 ) {
     while let Some(incoming) = endpoint.accept().await {
         if refusing.load(Ordering::SeqCst) {
@@ -38,7 +41,7 @@ pub(super) async fn admit(
         let (store, arrivals, refusing) = (store.clone(), arrivals.clone(), refusing.clone());
         let clients = clients.clone();
         tokio::spawn(async move {
-            if let Err(e) = admit_one(incoming, store, &arrivals, &refusing, clients.as_ref()).await {
+            if let Err(e) = admit_one(incoming, which, store, &arrivals, &refusing, clients.as_ref()).await {
                 warn!(name: "dialed.failed", error = e.message, "A worker's connection to the hub failed");
             }
         });
@@ -47,16 +50,17 @@ pub(super) async fn admit(
 
 async fn admit_one(
     incoming: Incoming,
+    which: Endpoint,
     store: Arc<Store>,
     arrivals: &Arrivals,
     refusing: &AtomicBool,
-    clients: Option<&mpsc::UnboundedSender<Connection>>,
+    clients: Option<&mpsc::UnboundedSender<Arrived>>,
 ) -> Result<(), ApiError> {
     let failed = |e: &dyn std::fmt::Display| ApiError::new(ErrorCode::Worker, e.to_string());
     let connection = incoming.await.map_err(|e| failed(&e))?;
-    if connection.alpn() == CLIENT_ALPN {
+    if connection.alpn() == CLIENT_ALPN || connection.alpn() == PAIR_ALPN {
         match clients {
-            Some(clients) if clients.send(connection.clone()).is_ok() => {}
+            Some(clients) if clients.send(Arrived { connection: connection.clone(), endpoint: which }).is_ok() => {}
             _ => connection.close(REFUSED.into(), b"this endpoint admits no clients"),
         }
         return Ok(());

@@ -97,4 +97,6 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Rust(super::repos::links),
     // A repository's checkout may be none, for one added by its link alone, in `repos`.
     Rust(super::repos::without_checkouts),
+    // When each client that paired did, and was last seen, by its key, in `paired_devices`.
+    Sql(super::devices::PAIRED_DEVICES),
 ];
