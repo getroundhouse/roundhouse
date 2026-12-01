@@ -43,7 +43,7 @@ impl HubDirs {
             data: paths.data_dir.clone(),
             service_builds: paths.service_builds_dir(),
             network_address: std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
-            relays: dialing::Relays::N0,
+            relays: dialing::Relays::Roundhouse,
             endpoint_ports: crate::EndpointPorts::PRODUCT,
         }
     }

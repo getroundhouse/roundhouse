@@ -27,4 +27,4 @@ How a sandbox gets what a workspace needs, until #2198 settles it for every prov
 
 - **About a hundred crates** the rest of the workspace doesn't use. The adapter is left out of the default members, so `cargo test` doesn't build them.
 - **`msb` has to be installed on the hub's machine,** at the library's version. Shipping it with the adapter would need our release to sign it.
-- **A sandbox needs the internet to connect to its hub,** since a worker's connection starts through n0's relay, until a hub can name a relay of its own. Its data then goes over the forwarded port.
+- **A sandbox needs the internet to connect to its hub,** since a worker's connection starts through its hub's relay. Its data then goes over the forwarded port.

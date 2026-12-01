@@ -35,7 +35,7 @@ impl Config {
             hub_watchers: hub::Watchers::ALL,
             worker_timers: worker::Timers::DEFAULT,
             github: hub::GithubConfig::github(),
-            relays: hub::Relays::N0,
+            relays: hub::Relays::Roundhouse,
             endpoint_ports: hub::EndpointPorts::PRODUCT,
             stops_with: Box::pin(std::future::pending()),
             also_forgotten: &[],

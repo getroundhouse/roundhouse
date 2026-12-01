@@ -123,12 +123,12 @@ async fn a_hub_knows_which_providers_workers_dial_it_from_its_instances_records(
 }
 
 /// The owner's: a hub whose workers all run on its own machine reaches nothing beyond loopback, with no relay, no
-/// port mapping and no address lookup, even where its endpoint for other machines' workers would use n0's relays.
+/// port mapping and no address lookup, even where its endpoint for other machines' workers would use Roundhouse's relays.
 #[tokio::test]
 async fn a_ticket_for_a_worker_on_the_hubs_machine_names_loopback_alone_and_no_relay() {
     let dir = tempfile::tempdir().unwrap();
     let store = Arc::new(store_with_session(dir.path()));
-    let dial = WorkerDial::new(dir.path(), Relays::N0, EndpointPorts::PRODUCT, store);
+    let dial = WorkerDial::new(dir.path(), Relays::Roundhouse, EndpointPorts::PRODUCT, store);
 
     let ticket = dial.ticket(&"w".into(), Endpoint::Loopback).await.unwrap().read().unwrap();
 

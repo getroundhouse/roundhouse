@@ -140,12 +140,9 @@ async fn bind_another(key: &iroh::SecretKey, relays: &Relays, Ports(range): Port
 
 async fn bind(key: &iroh::SecretKey, relays: &Relays, port: u16) -> Result<Endpoint, DialError> {
     let builder = Endpoint::builder(presets::Minimal).secret_key(key.clone()).alpns(vec![WORKER_ALPN.to_vec()]);
-    let builder = match relays {
-        Relays::N0 => builder.relay_mode(RelayMode::Default).bind_addr(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))),
-        Relays::Named(urls) => {
-            builder.relay_mode(urls.mode()).bind_addr(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)))
-        }
-        Relays::None => builder
+    let builder = match relays.urls().map_err(|e| DialError::Bind(e.to_string()))? {
+        Some(urls) => builder.relay_mode(urls.mode()).bind_addr(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))),
+        None => builder
             .relay_mode(RelayMode::Disabled)
             .portmapper_config(PortmapperConfig::Disabled)
             .clear_ip_transports()
