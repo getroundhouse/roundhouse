@@ -203,7 +203,7 @@ async fn an_agent_is_asked_only_if_it_claims_it_can_and_was_given_the_server_and
     }
 }
 
-/// So one the server works for stays connected, rather than being put to connecting again, whether it's signed in to
+/// One the server works for stays connected, rather than being put to connecting again, whether it's signed in to
 /// again for more access or for nothing it wanted.
 #[tokio::test(start_paused = true)]
 async fn signing_in_again_is_asked_of_an_agent_that_isnt_connected_and_never_of_one_that_is() {

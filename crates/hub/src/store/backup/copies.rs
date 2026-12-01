@@ -16,7 +16,7 @@ pub(super) const KEPT: usize = 3;
 /// Where a copy is written before it gets its name, so a file with a backup's name is always complete.
 pub(super) const UNFINISHED: &str = "unfinished.db";
 
-/// Then prunes the older ones.
+/// Saves a copy of the database in `dir` and returns its path, then prunes the older ones.
 pub(crate) fn back_up(conn: &Connection, version: usize, dir: &Path) -> Result<PathBuf, BackupError> {
     create_dir_all(dir)?;
     let mut names = list(dir)?;

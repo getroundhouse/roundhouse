@@ -64,8 +64,8 @@ impl ProviderSet {
         }
     }
 
-    /// So the worker on an instance is the hub's build. The local provider runs the hub's own executable, so it takes
-    /// none.
+    /// The worker builds for other machines, so the worker on an instance is the hub's build. The local provider runs
+    /// the hub's own executable, so it takes none.
     pub(crate) fn workers(&self) -> &[WorkerBinary] {
         &self.workers
     }
@@ -164,7 +164,7 @@ impl ProviderSet {
         set
     }
 
-    /// So a problem with an adapter is logged before anything needs it.
+    /// Says hello to every adapter, so a problem with one is logged before anything needs it.
     pub(crate) async fn say_hello(&self) {
         let mut hellos = JoinSet::new();
         for adapter in &self.adapters {

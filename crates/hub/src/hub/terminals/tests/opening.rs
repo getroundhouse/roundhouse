@@ -45,7 +45,7 @@ async fn listed(hub: &Hub) -> Records {
     hub.records_list().await.unwrap()
 }
 
-/// Also that it opens only once however often it's asked.
+/// The terminal opens only once however often it's asked.
 #[tokio::test]
 async fn a_terminal_opens_in_the_worktree_with_the_workspaces_environment() {
     let dir = tempfile::tempdir().unwrap();
@@ -262,7 +262,7 @@ async fn a_hub_carries_on_with_the_terminals_a_worker_it_finds_runs() {
     assert!(hub.open_terminal(&"t".into()).is_ok(), "it isn't the worker's");
 }
 
-/// Also that one whose end comes after the list has its record removed.
+/// A shell whose end comes after the list has its record removed.
 #[tokio::test]
 async fn a_shell_that_ends_as_a_hub_carries_on_with_it_is_given_no_record() {
     let dir = tempfile::tempdir().unwrap();

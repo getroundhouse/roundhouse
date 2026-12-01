@@ -11,7 +11,7 @@ fn connecting<'a>(id: &'a GithubAccountId, user: &'a GithubUser, file: &'a Login
     GithubConnecting { account: id, user, how, file, connected_at_ms, ends_at_ms, installation }
 }
 
-/// Also that the same again moves neither, and that the record names its user by its number.
+/// The record names its user by its number.
 #[test]
 fn connecting_disconnecting_and_choosing_each_move_their_records_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -47,7 +47,7 @@ fn a_row_naming_a_file_the_hub_doesnt_make_holds_no_login_and_is_listed_for_tidy
     assert_eq!(store.github_login_files().unwrap(), [(id, None)]);
 }
 
-/// Also that a token's account isn't listed to renew.
+/// A token's account isn't listed to renew.
 #[test]
 fn renewing_a_sign_in_and_its_needing_signing_in_again_each_move_its_records_revision() {
     let dir = tempfile::tempdir().unwrap();

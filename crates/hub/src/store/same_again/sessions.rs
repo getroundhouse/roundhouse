@@ -62,7 +62,8 @@ pub(super) fn unqueue(store: &Store) -> Said {
     Said::Changed(store.unqueue_prompt(&"s".into(), &"a".into()).unwrap().reading.changed)
 }
 
-/// As a hub carrying on with a run puts them back, and again as the run's next launch finds it running.
+/// Sets the claims of `s`, as a hub carrying on with a run puts them back, and again as the run's next launch finds
+/// it running.
 pub(super) fn claims(store: &Store) -> Said {
     let claims = RunCapabilities::new(RunId::new(1), Capabilities::default());
     Said::Changed(store.set_claims(&"s".into(), &claims).unwrap())
@@ -95,7 +96,7 @@ pub(super) fn holds(store: &Store) -> Said {
     recorded(store, &EventBody::SubagentContext { subagent: "agent".into(), tokens: 1_200 })
 }
 
-/// As a device says again how a reply ended, after a lost reply.
+/// Keeps how a reply ended, as a device says it again after a lost reply.
 pub(super) fn reply_heard(store: &Store) -> Said {
     Said::Changed(
         store.keep_reply_heard(&"s".into(), &"m".into(), Ending::ToTheEnd, SettledBy::Device).unwrap().is_some(),

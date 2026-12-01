@@ -1,8 +1,9 @@
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// So what ran on an earlier connection to the same workspace, such as an agent or a terminal's shell, isn't taken
-/// for what runs on the current one. In memory only, from 1 as the hub starts.
+/// Tells one connection to a worker from another, so what ran on an earlier connection to the same workspace, such as
+/// an agent or a terminal's shell, isn't taken for what runs on the current one. In memory only, from 1 as the hub
+/// starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct WorkerLinkId(u64);
 

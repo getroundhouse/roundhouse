@@ -31,7 +31,8 @@ pub(in crate::server) async fn subscribe(hub: &Arc<Hub>, connection: &Connection
     Subscribed { refused }
 }
 
-/// Unless it already follows the same, as when a request is sent again.
+/// Starts a subscription, unless the connection already follows the same under its ID, as when a request is sent
+/// again.
 async fn start_one(
     hub: &Arc<Hub>,
     connection: &Connection,

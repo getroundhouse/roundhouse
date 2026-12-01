@@ -89,7 +89,7 @@ fn closing_a_chat_or_archiving_its_workspace_ends_its_waits() {
     assert!(store.workspaces_waited_on().unwrap().is_empty());
 }
 
-/// As its workspace starts being archived, before the archive script runs.
+/// A workspace's waits are called off as it starts being archived, before the archive script runs.
 #[test]
 fn a_workspaces_waits_are_called_off_together_and_no_others() {
     let dir = tempfile::tempdir().unwrap();
@@ -235,7 +235,7 @@ fn a_wait_from_before_facets_keeps_its_watch_but_the_pull_requests_it_saw() {
     assert_eq!(left.as_deref(), Some("not a watch"));
 }
 
-/// Also that its chat's revision moves, and that one that had ended keeps how it ended.
+/// Its chat's revision moves too, and one that had ended keeps how it ended.
 #[test]
 fn an_open_wait_the_singular_tool_started_is_called_off_once_as_the_database_migrates() {
     let dir = tempfile::tempdir().unwrap();

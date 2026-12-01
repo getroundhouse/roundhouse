@@ -116,7 +116,7 @@ async fn an_older_worker_goes_without_and_is_sent_no_more_keys_and_nothing_is_st
     assert!(!logs.text().contains("made-up"), "{}", logs.text());
 }
 
-/// So it can't go on with a server that was removed.
+/// A worker that fails a set is ended, so it can't go on with a server that was removed.
 #[tokio::test(start_paused = true)]
 async fn a_worker_that_fails_a_set_or_never_answers_one_is_ended_and_holds_up_no_other() {
     let dir = tempfile::tempdir().unwrap();

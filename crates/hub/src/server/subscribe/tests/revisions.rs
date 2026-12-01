@@ -48,7 +48,7 @@ fn asked() -> Vec<ClientRequest> {
     ]
 }
 
-/// So a request that stops carrying a record fails the test.
+/// The name of the reply's variant, so a request that stops carrying a record fails the test.
 fn kind(reply: &ClientResponse) -> String {
     let named = format!("{reply:?}");
     named.split(['(', ' ']).next().unwrap_or_default().to_string()

@@ -8,8 +8,8 @@ tokio::task_local! {
     static CURRENT: Progress;
 }
 
-/// So the log can say where a job that didn't finish had stopped. Does nothing outside a job, so code that jobs share
-/// with requests can say it all the same.
+/// Records the step the current job is at, so the log can say where a job that didn't finish had stopped. Does nothing
+/// outside a job, so code that jobs share with requests can say it all the same.
 pub(crate) fn step(step: impl Into<String>) {
     let _ = CURRENT.try_with(|progress| *progress.step.lock() = step.into());
 }

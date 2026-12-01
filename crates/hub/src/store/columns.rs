@@ -27,7 +27,7 @@ impl Column {
 
 pub(crate) trait Columns {
     const LIST: &'static str;
-    /// Before those a read adds after them, such as an event's raw line.
+    /// The columns without those a read adds after them, such as an event's raw line.
     const ROW: &'static str;
     /// Where a list read after it starts.
     const COUNT: usize;

@@ -239,7 +239,7 @@ async fn a_start_that_fails_leaves_the_next_to_clear_the_instance() {
     assert!(!*hub.worker_gate(&id).lock().await, "what it started may be on the instance");
 }
 
-/// Also not on an instance whose worker it has ended since.
+/// An instance whose worker the hub has ended since isn't carried on with either.
 #[tokio::test]
 async fn a_starting_hub_carries_on_only_where_a_worker_dialed_it() {
     let dir = tempfile::tempdir().unwrap();

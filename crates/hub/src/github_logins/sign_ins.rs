@@ -55,8 +55,8 @@ impl SignInChange {
 }
 
 impl GithubLogins {
-    /// Unless it has ended already, as when GitHub approved it as a client cancelled it. Under the lock approving
-    /// takes, so one approved is never then ended, and one ended never approved.
+    /// Ends a sign-in, unless it has ended already, as when GitHub approved it as a client cancelled it. Under the lock
+    /// approving takes, so one approved is never then ended, and one ended never approved.
     pub(crate) fn end_sign_in(&self, id: &GithubSignInId, end: SignInEnd) -> Result<SignInChange, ApiError> {
         let _files = self.files.lock();
         let sign_in = self.sign_in(id)?;

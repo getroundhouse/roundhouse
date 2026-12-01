@@ -2,7 +2,7 @@ use protocol::model::WorkspaceStatus;
 
 use super::*;
 
-/// Also that asking again answers that it's gone, and the workspace's own isn't removed for an agent.
+/// Asking again answers that the worktree is gone, and the workspace's own isn't removed for an agent.
 #[tokio::test]
 async fn removing_one_that_would_lose_work_answers_what_it_would_lose_unless_forced() {
     let dir = tempfile::tempdir().unwrap();
@@ -75,7 +75,7 @@ async fn one_that_refuses_its_removal_leaves_the_workspace_s_own_and_the_workspa
     assert_eq!(hub.store.children_of(&"w".into()).unwrap().len(), 1, "and it's still recorded as there");
 }
 
-/// Also that it stays recorded as there, which it is.
+/// The worktree stays recorded as there, which it is.
 #[tokio::test]
 async fn a_forced_archive_goes_on_past_one_that_cant_be_removed() {
     let dir = tempfile::tempdir().unwrap();

@@ -26,7 +26,8 @@ impl Retitle<'_> {
         }
     }
 
-    /// As SQL. [`Retitle::Regenerated`] also needs the title to be the one it names, which [`Store::retitle`] checks.
+    /// The titles this replaces, as an SQL condition. [`Retitle::Regenerated`] also needs the title to be the one it
+    /// names, which [`Store::retitle`] checks.
     pub(super) fn replaces(self) -> &'static str {
         match self {
             Retitle::FirstLine => "title IS NULL",

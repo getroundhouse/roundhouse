@@ -28,10 +28,11 @@ const ASKED_OF_AN_OLDER_GH: [&str; 7] = ["auth", "status", "--active", "--hostna
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GhTokens {
-    /// As agents on the hub's machine have them, so what's read is who `gh` is to an agent there.
+    /// With `GH_TOKEN` and `GITHUB_TOKEN` as agents on the hub's machine have them, so what's read is who `gh` is to an
+    /// agent there.
     AsAgentsHaveThem,
-    /// So what's read is the login `gh auth login` and `gh auth switch` change, whatever the hub was started with or
-    /// the profile exports.
+    /// With `GH_TOKEN` and `GITHUB_TOKEN` taken out, so what's read is the login `gh auth login` and `gh auth switch`
+    /// change, whatever the hub was started with or the profile exports.
     TakenOut,
 }
 
@@ -76,8 +77,8 @@ impl Gh {
         Ok(GhRead::LoggedIn { username: username.into(), token, renews: refreshable })
     }
 
-    /// Once `gh` has renewed one it renews by itself whose time is up, as any run of `gh` the person makes would.
-    /// `None` when it printed none.
+    /// The token `gh` prints once it has renewed one it renews by itself whose time is up, as any run of `gh` the
+    /// person makes would. `None` when it printed none.
     pub(crate) async fn renewed(&self, tokens: GhTokens) -> Option<GithubToken> {
         token(READ_WITHIN, &self.given(tokens), &self.dir, true).await
     }
@@ -122,7 +123,8 @@ fn refused(printed: &Output, flag: &str) -> bool {
     !printed.status.success() && String::from_utf8_lossy(&printed.stderr).contains(&format!("unknown flag: {flag}"))
 }
 
-/// As far as it's read, so nothing else it prints, such as a token, is kept even while it's read.
+/// What `gh auth status` prints, as far as it's read, so nothing else it prints, such as a token, is kept even while
+/// it's read.
 #[derive(Deserialize)]
 struct Status {
     hosts: HashMap<String, Vec<Entry>>,

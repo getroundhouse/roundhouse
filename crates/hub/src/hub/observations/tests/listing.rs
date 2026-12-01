@@ -16,7 +16,7 @@ use crate::store::tests::another_workspace;
 /// How long a test gives a change, or a list, to finish while what it waits for is held, which it mustn't.
 const HELD_FOR: Duration = Duration::from_millis(200);
 
-/// Also that it's told under a newer revision than the list's, so a client keeps the new copy.
+/// The change is told under a newer revision than the list's, so a client keeps the new copy.
 #[tokio::test]
 async fn a_change_made_while_the_records_are_listed_is_told_after_the_list() {
     let dir = tempfile::tempdir().unwrap();
@@ -103,7 +103,7 @@ async fn a_list_waits_for_a_change_made<K: Kind, F: Future<Output = (Vec<Observa
     assert_eq!(Some(changed.clone()), K::observation(&"w".into(), read_then, changed.rev()));
 }
 
-/// Also that its writes land in order once the file is let go, and dropping the hub waits for them.
+/// The writes land in order once the file is let go, and dropping the hub waits for them.
 #[tokio::test]
 async fn a_list_waits_for_no_write_to_the_cache_file() {
     let dir = tempfile::tempdir().unwrap();

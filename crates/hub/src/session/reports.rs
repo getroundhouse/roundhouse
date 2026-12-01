@@ -9,8 +9,8 @@ use super::LiveSession;
 use crate::hub::{Hub, Keeper, Kind, SessionContext, SessionKey, SessionTodos, SessionToolServers};
 
 impl LiveSession {
-    /// Unless the run doesn't claim what it needs. One this hub has nowhere to keep yet is dropped, as one it doesn't
-    /// know is.
+    /// Keeps what the run reports, unless the run doesn't claim what it needs. One this hub has nowhere to keep yet is
+    /// dropped, as one it doesn't know is.
     pub(super) async fn take_report(self: &Arc<Self>, run: RunId, report: Report) {
         if !self.state.lock().run_claims().is_some_and(|claims| report.allowed(claims)) {
             return self.unclaimed(run, &report);
@@ -103,7 +103,7 @@ impl LiveSession {
         kept.await;
     }
 
-    /// So it goes with the run, as [`Self::run_keeps_its_own`] says.
+    /// Keeps what the run said as the run's own, so it goes with the run, as [`Self::run_keeps_its_own`] says.
     async fn run_said_its_own<K: Kind<Of = SessionKey>>(&self, run: RunId, said: K::Value) {
         let Ok(hub) = self.hub() else { return };
         let (of, keeper, now) = (self.observed_as(), Keeper::Run(run), crate::store::now_ms());
@@ -115,14 +115,14 @@ impl LiveSession {
         speaks_for_the_session(self.state.lock().agent.map(|agent| agent.run), run)
     }
 
-    /// So they go with it as its exit is recorded. Those of the run before go now, as it starts, so a replaced run's
-    /// late exit leaves those of the run after it.
+    /// Makes the session's tool servers the run's own, so they go with it as its exit is recorded. Those of the run
+    /// before go now, as it starts, so a replaced run's late exit leaves those of the run after it.
     pub(crate) async fn run_keeps_its_own(&self, hub: &Hub, run: RunId) {
         hub.observation_kept_by::<SessionToolServers>(self.observed_as(), Keeper::Run(run)).await;
     }
 
-    /// Once a new prompt starts and every recorded step is done or cancelled. Unfinished steps stay across a steer
-    /// prompt so the tray keeps showing the agent's plan.
+    /// Clears the todo list if every recorded step is done or cancelled, as a new prompt starts. Unfinished steps stay
+    /// across a steer prompt so the tray keeps showing the agent's plan.
     pub(crate) async fn clear_finished_todos(&self, hub: &Hub) {
         hub.observation_gone_if::<SessionTodos>(self.observed_as(), |list| list.items.is_empty() || list.is_finished())
             .await;

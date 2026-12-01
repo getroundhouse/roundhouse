@@ -92,7 +92,7 @@ fn a_chats_account_is_handed_whatever_the_default_is_and_a_chat_on_the_ambient_l
     assert!(logins.to_hand(AgentKind::Claude, &SessionLogin::Ambient, &Heard::default(), 1700).unwrap().is_none());
 }
 
-/// Also that the refusal says it's the chat's account.
+/// The refusal says it's the chat's account.
 #[test]
 fn a_chats_account_that_cant_be_used_blocks_it_rather_than_falling_back() {
     let dir = tempfile::tempdir().unwrap();

@@ -148,7 +148,7 @@ pub(super) struct Connection {
     pub(super) frames: mpsc::Sender<Outgoing>,
     /// Each ended as it's dropped, which happens as the connection does.
     pub(super) subscriptions: Mutex<HashMap<u64, Served>>,
-    /// So a request that only waits, with nothing to carry on with, can stop.
+    /// True once the connection has closed, so a request that only waits, with nothing to carry on with, can stop.
     pub(super) closed: Arc<watch::Sender<bool>>,
     pub(super) closer: Closer,
 }
@@ -225,7 +225,8 @@ pub(super) async fn serve_connection(
     drop(gate);
 }
 
-/// Then, unless its device was revoked, sends what's queued, such as the error for a version mismatch.
+/// Serves requests until the connection ends, then, unless its device was revoked, sends what's queued, such as the
+/// error for a version mismatch.
 async fn serve_requests<R>(
     hub: &Arc<Hub>,
     connection: Arc<Connection>,

@@ -13,7 +13,8 @@ pub struct Timers {
     /// How long the agent has to pick up again by itself once the last of its work in the background has gone between
     /// turns, before the hub takes it to be idle.
     pub picks_up_within: Duration,
-    /// Before the hub ends it as stuck. As the hub restarts, it's how long its workers have to let it go.
+    /// How long a worker has to stop before the hub ends it as stuck. As the hub restarts, it's how long its workers
+    /// have to let it go.
     pub shutdown_grace: Duration,
     pub hello_within: Duration,
     /// The provider protocol's `HELLO_ANSWERED_WITHIN`.

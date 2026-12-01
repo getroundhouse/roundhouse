@@ -36,7 +36,7 @@ fn issue(repository: &'static str, n: u64) -> Reference {
     titled(repository, n, &format!("Issue {n}"), IssueState::Open)
 }
 
-/// As [`issue`]'s are, since a read takes the time it began.
+/// Sets a found read's time to 1, as [`issue`]'s is, since a read takes the time it began.
 fn at_one(read: ReferenceRead) -> ReferenceRead {
     let ReferenceRead::Found { mut reference } = read else { return read };
     match &mut *reference {

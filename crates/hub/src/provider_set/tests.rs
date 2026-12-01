@@ -125,7 +125,7 @@ async fn a_default_that_isnt_set_up_leaves_no_provider_for_new_workspaces() {
     assert_eq!(default_name(&set).unwrap_err().code, ErrorCode::Unavailable);
 }
 
-/// So an adapter can tell whether an instance holds the worker already. One the hub can't read is left out.
+/// The checksums let an adapter tell whether an instance holds the worker already. One the hub can't read is left out.
 #[tokio::test]
 async fn the_file_names_the_worker_builds_for_other_machines_with_their_checksums() {
     let dir = tempfile::tempdir().unwrap();

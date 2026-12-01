@@ -17,13 +17,13 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 pub(crate) struct Moved {
     /// When naming it brought when the account was last used up to the session's last send.
     pub(crate) account: Option<Account>,
-    /// As [`forgets_cache`] says.
+    /// Whether the session's cache is to be forgotten, as [`forgets_cache`] says.
     pub(crate) forgot_cache: bool,
 }
 
 columns! {
-    /// Then what a read adds: the waits it has open, as JSON, from the waits table, since a session's waits outlive
-    /// each other, and its revision, which the waits' triggers move too.
+    /// A session's columns, then what a read adds: the waits it has open, as JSON, from the waits table, since a
+    /// session's waits outlive each other, and its revision, which the waits' triggers move too.
     pub(in super::super) struct SessionColumns {
         id, workspace_id, agent, model, mode, status, last_seq, created_at_ms, updated_at_ms, agent_session_id,
         agent_opened, title, closed_at_ms, reply_seq, read_seq, background_tasks, title_source, queued, queue_held,
@@ -190,7 +190,7 @@ impl Store {
         })
     }
 
-    /// As [`Session::oldest_first`] orders them.
+    /// The workspace's sessions, in the order [`Session::oldest_first`] gives them.
     pub fn list_sessions(&self, workspace_id: &WorkspaceId) -> Result<Vec<Session>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&format!(
@@ -202,7 +202,7 @@ impl Store {
         Ok(sessions.into_iter().map(|s| s.session).collect())
     }
 
-    /// As [`set_settings`] says, where no event says it changed.
+    /// Changes the session's settings as [`set_settings`] says, where no event says they changed.
     pub fn set_session_settings(&self, id: &SessionId, change: &Settings) -> Result<(), StoreError> {
         set_settings(&lock(&self.writer), id, change)
     }

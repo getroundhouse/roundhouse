@@ -7,7 +7,7 @@ use super::sign_ins::{GIVEN_AT_MS, again, granted, signed_in};
 use super::support::{named, sent, servers_in, with_key, with_neither};
 use crate::store::AddingToolServer;
 
-/// Before any link can follow them, and with no change made.
+/// The servers are there to send before any link can follow them, and with no change made.
 #[test]
 fn a_hub_that_starts_again_has_workers_sent_the_servers_it_had_with_their_keys() {
     let dir = tempfile::tempdir().unwrap();

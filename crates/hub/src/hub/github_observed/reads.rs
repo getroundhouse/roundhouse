@@ -28,7 +28,7 @@ pub(super) struct ReadEnded {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ReadWent {
-    /// Also a read that needed nothing of GitHub, such as of a branch pushed nowhere.
+    /// The read was made, or needed nothing of GitHub, such as of a branch pushed nowhere.
     Read,
     Failed,
     /// It was due and wasn't made, as when GitHub's limit holds it back, so nothing needs working out again.
@@ -41,7 +41,8 @@ pub(crate) enum ReadWent {
 pub(crate) enum Heard {
     Unseen(RepositoryUnseen),
     Seen,
-    /// As from a read that failed otherwise, or GitHub showing none while there's no default to say it of.
+    /// Nothing was heard of the repository, as from a read that failed otherwise, or GitHub showing none while there's
+    /// no default to say it of.
     Nothing,
 }
 

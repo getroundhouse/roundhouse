@@ -6,7 +6,8 @@ use protocol::model::RunId;
 use super::{LiveItem, LiveSession, LiveState, publish};
 
 impl LiveSession {
-    /// While the run is the session's and conversation mode is on, since otherwise nobody is listening for it.
+    /// Puts the run's cover line in the tail while the run is the session's and conversation mode is on, since
+    /// otherwise nobody is listening for it.
     pub(super) fn covering(&self, run: RunId, line: CoverLine) {
         let mut state = self.state.lock();
         if !is_listened_for(&state, run) {

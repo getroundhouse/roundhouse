@@ -97,7 +97,7 @@ async fn archiving_a_workspace_calls_off_its_waits_before_its_archive_script_run
     assert_eq!(*waiting_as_the_script_ran.lock(), Some(false));
 }
 
-/// Also that it says so when it can't be started, and isn't started for a chat that was cut off or is held.
+/// The chat says so when its agent can't be started, and none is started for a chat that was cut off or is held.
 #[tokio::test]
 async fn a_wait_ending_starts_the_agent_of_a_chat_waiting_on_nothing_else() {
     let cases = [

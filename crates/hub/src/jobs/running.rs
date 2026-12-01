@@ -85,7 +85,7 @@ impl<K: Clone + Eq + Hash + Display + Send + Sync + 'static> Jobs<K> {
         Self { running: Arc::new(Mutex::new(Some(HashMap::new()))) }
     }
 
-    /// So whatever decides what's due needn't look while it wouldn't.
+    /// Whether another job of `kind` may run now, so whatever decides what's due needn't look while it wouldn't.
     pub(crate) fn has_room(&self, kind: JobKind) -> bool {
         self.room_for(kind).is_ok()
     }
@@ -103,8 +103,8 @@ impl<K: Clone + Eq + Hash + Display + Send + Sync + 'static> Jobs<K> {
         self.running.lock().as_ref().map_or_default(|running| running.keys().cloned().collect())
     }
 
-    /// Then `after` runs, however the work ended, once the work is gone, within `limits.after`. Neither is waited on
-    /// here, and the key is free again once both are done.
+    /// Starts `work` as a job about `key`. Then `after` runs, however the work ended, once the work is gone, within
+    /// `limits.after`. Neither is waited on here, and the key is free again once both are done.
     pub(crate) fn start<W, A>(
         &self,
         kind: JobKind,
@@ -142,8 +142,9 @@ impl<K: Clone + Eq + Hash + Display + Send + Sync + 'static> Jobs<K> {
         Ok(())
     }
 
-    /// Then runs its after-step, told it was called off. What its work runs [`super::uncut`] runs to its end. One asked
-    /// for again about `key` is let go of, unbegun, since it's for the same.
+    /// Calls off the job about `key`, which then runs its after-step, told it was called off. What its work runs
+    /// [`super::uncut`] runs to its end. One asked for again about `key` is let go of, unbegun, since it's for the
+    /// same.
     pub(crate) fn call_off(&self, key: &K) {
         let mut guard = self.running.lock();
         let Some(job) = guard.as_mut().and_then(|running| running.get_mut(key)) else { return };

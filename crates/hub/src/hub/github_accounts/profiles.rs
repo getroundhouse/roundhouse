@@ -10,7 +10,7 @@ use crate::hub::{GithubProfile, GithubUsername};
 use crate::store::now_ms;
 
 impl Hub {
-    /// As of `checked_at_ms`, when the check that found it due ran, by the wall clock.
+    /// Reads the profile `due` names, as of `checked_at_ms`, when the check that found it due ran, by the wall clock.
     pub(super) async fn read_profile(&self, due: ProfileDue, checked_at_ms: i64) {
         let heard = match &due.from {
             ReadFrom::Github(token) => {
@@ -92,7 +92,8 @@ impl Hub {
         }
     }
 
-    /// Then works out what workers are sent again, since the default's is made from it.
+    /// Records the username and profile heard of an account, then works out what workers are sent again, since the
+    /// default's is made from it.
     pub(super) async fn github_user_heard(&self, heard: Heard) -> Result<(), ApiError> {
         let Heard { account, username, profile, at_ms } = heard;
         self.observation_read::<GithubUsername>(account.clone(), username, at_ms).await.result()?;

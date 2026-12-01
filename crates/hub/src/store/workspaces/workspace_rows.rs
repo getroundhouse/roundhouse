@@ -59,7 +59,7 @@ columns! {
     written as WorkspaceValues with { client_request_id, repo_source, worker_environment }
 }
 
-/// As `conn` reads it, so inside a change its revision is that change's.
+/// The workspace's record as `conn` reads it, so inside a change its revision is that change's.
 pub(in super::super) fn workspace_on(conn: &Connection, id: &WorkspaceId) -> Result<Workspace, StoreError> {
     conn.query_row(
         &format!("SELECT {} FROM workspaces WHERE id = ?", WorkspaceColumns::LIST),
@@ -191,9 +191,9 @@ impl Store {
         self.get_workspace(id)
     }
 
-    /// As when git already has a directory, a branch or a folder of branches by the one it had. Only before it's ready,
-    /// since a workspace's name is its worktree's directory once it has one. `None` if another in its repository has
-    /// the name, or it's no longer being made.
+    /// Gives a workspace another name and branch, as when git already has a directory, a branch or a folder of branches
+    /// by the one it had. Only before it's ready, since a workspace's name is its worktree's directory once it has one.
+    /// `None` if another in its repository has the name, or it's no longer being made.
     pub fn rename_unready_workspace(
         &self,
         id: &WorkspaceId,
@@ -279,7 +279,7 @@ impl Store {
         self.get_workspace(id).map(Some)
     }
 
-    /// As it was if its setup had got there already.
+    /// Sets the workspace's setup and returns its record, which is as it was if its setup had got there already.
     pub fn set_workspace_setup(&self, id: &WorkspaceId, setup: SetupStatus) -> Result<Workspace, StoreError> {
         lock(&self.writer).execute(
             "UPDATE workspaces SET setup = ?1 WHERE id = ?2 AND setup IS NOT ?1",
@@ -316,7 +316,7 @@ impl Store {
         workspace_on(&lock(&self.reader), id)
     }
 
-    /// As [`Workspace::oldest_first`] orders them.
+    /// The workspaces, in the order [`Workspace::oldest_first`] gives them.
     pub fn list_workspaces(&self, include_archived: bool) -> Result<Vec<Workspace>, StoreError> {
         let conn = lock(&self.reader);
         let filter = if include_archived { "" } else { "WHERE status != 'archived'" };

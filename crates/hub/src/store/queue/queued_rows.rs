@@ -43,12 +43,13 @@ pub enum Changed {
 }
 
 impl Store {
-    /// So a request sent again can be told what the first one did.
+    /// Where the prompt with `client_msg_id` was recorded, if it was, so a request sent again can be told what the
+    /// first one did.
     pub fn sent_at(&self, id: &SessionId, client_msg_id: &ClientMessageId) -> Result<Option<Seq>, StoreError> {
         sent_at(&lock(&self.reader), id, client_msg_id)
     }
 
-    /// So queuing it again is a retry.
+    /// Whether the prompt with `client_msg_id` is queued or was sent, so queuing it again is a retry.
     pub fn queued_or_sent(&self, id: &SessionId, client_msg_id: &ClientMessageId) -> Result<bool, StoreError> {
         let conn = lock(&self.reader);
         let queued = read_queue(&conn, id)?.iter().any(|queued| queued.client_msg_id == *client_msg_id);

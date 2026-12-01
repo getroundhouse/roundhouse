@@ -93,7 +93,7 @@ impl Store {
         Ok(())
     }
 
-    /// So the hub forgets what it read of one that has ended.
+    /// The waits that haven't ended, so the hub forgets what it read of one that has.
     pub(crate) fn open_wait_ids(&self) -> Result<HashSet<WaitId>, StoreError> {
         let conn = lock(&self.reader);
         let mut query = conn.prepare_cached("SELECT id FROM waits WHERE ended_at_ms IS NULL")?;

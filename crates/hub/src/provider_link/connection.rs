@@ -70,7 +70,7 @@ impl AdapterProvider {
         }
     }
 
-    /// So a problem with it is found before anything needs it.
+    /// Connects to the adapter, so a problem with it is found before anything needs it.
     pub(crate) async fn say_hello(&self) -> Result<(), ProviderError> {
         self.connection().await.map(drop)
     }

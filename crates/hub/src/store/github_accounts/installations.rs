@@ -30,8 +30,9 @@ impl Store {
         Ok(rows.into_iter().filter_map(|(account, file)| Some((account, file?))).collect())
     }
 
-    /// As `installation`, or else as `connecting.account`, a new account, so an app installed again where it was
-    /// removed is the same account again. On disk before this returns, as connecting a token is.
+    /// Records the installation on the account that already has a record of it, or else on `connecting.account`, a new
+    /// account, so an app installed again where it was removed is the same account again. On disk before this
+    /// returns, as connecting a token is.
     pub(crate) fn connect_github_installation(
         &self,
         connecting: &GithubConnecting<'_>,

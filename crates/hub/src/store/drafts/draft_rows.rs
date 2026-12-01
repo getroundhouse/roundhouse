@@ -94,7 +94,8 @@ impl Store {
         Ok((workspace_on(&conn, id)?, changed))
     }
 
-    /// As [`let_go`] says. Says whether it did, so the caller lets go of its bytes too.
+    /// Lets go of an attachment nothing will send, as [`let_go`] says. Says whether it did, so the caller lets go of
+    /// its bytes too.
     pub fn let_go_of_attachment(&self, session_id: &SessionId, id: &AttachmentId) -> Result<bool, StoreError> {
         let_go(&lock(&self.writer), session_id, id)
     }

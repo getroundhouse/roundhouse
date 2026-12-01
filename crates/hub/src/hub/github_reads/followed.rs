@@ -7,7 +7,8 @@ use super::super::Hub;
 use super::references::FRESH_FOR;
 
 impl Hub {
-    /// Once what the cache has of each is [`FRESH_FOR`] old, so one on screen says it's merged within a minute or two.
+    /// Reads each followed reference again once what the cache has of it is [`FRESH_FOR`] old, so one on screen says
+    /// it's merged within a minute or two.
     #[expect(clippy::disallowed_methods, reason = "the pace what clients follow is looked at")]
     pub(crate) async fn watch_followed_references(self: Arc<Self>) {
         let pace = self.timers.read_pace;

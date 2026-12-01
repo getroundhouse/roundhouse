@@ -19,8 +19,9 @@ use crate::store::{Store, now_ms};
 pub(super) const CHECKED_AGAIN_EVERY: Duration = Duration::from_mins(30);
 
 impl Hub {
-    /// Once a repository and login, not a workspace, and each repository's checks side by side, never under the logins'
-    /// lock. A `pushurl` of the checkout's can send its pushes elsewhere, which this doesn't see. *Unconfirmed.*
+    /// Keeps checking each repository's reach on GitHub, once a repository and login rather than once a workspace, with
+    /// each repository's checks side by side, never under the logins' lock. A `pushurl` of the checkout's can send its
+    /// pushes elsewhere, which this doesn't see. *Unconfirmed.*
     pub(crate) async fn watch_github_reach(self: Arc<Self>) {
         let credential = self.git_credential();
         Checks::new(self, credential).run().await;
@@ -141,8 +142,9 @@ impl Checks {
         Some(named.collect())
     }
 
-    /// So a repository [`Checks::recorded`] can't tell is checked once its address is read, rather than once a worker
-    /// next links.
+    /// Has a worker on the hub's machine, if one is running, read the addresses still to be read, if any isn't known
+    /// yet, so a repository [`Checks::recorded`] can't tell is checked once its address is read, rather than once a
+    /// worker next links.
     async fn read_addresses_left(&self) {
         let to_read = match self.hub.blocking(Store::repos_to_read).await {
             Ok(to_read) => to_read,

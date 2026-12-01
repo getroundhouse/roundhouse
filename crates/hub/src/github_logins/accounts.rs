@@ -31,9 +31,9 @@ pub(crate) struct GithubLogins {
     /// `crate::hub::observations::GithubUsername` says.
     pub(super) observations: Arc<Observations>,
     pub(super) files: LoginFiles<GithubLogin>,
-    /// As of the last change, which is made under the lock.
+    /// The default's credential as of the last change, which is made under the lock.
     pub(super) credential: watch::Sender<DefaultCredential>,
-    /// As of the last time what workers are sent was recorded on them, under the lock.
+    /// The settings as of the last time what workers are sent was recorded on them, under the lock.
     pub(super) recorded: watch::Sender<Option<HubSettings>>,
     /// In memory alone, as `GithubLogins::gh_read` says.
     pub(super) gh: Mutex<Option<GhKept>>,
@@ -225,7 +225,7 @@ impl GithubLogins {
         Ok(self.store.hub_settings()?)
     }
 
-    /// As the hub starts, as [`Locked::tidy`] says.
+    /// Tidies the accounts' and apps' files as the hub starts, as [`Locked::tidy`] says.
     pub(crate) fn tidy(&self, now_ms: i64) -> Result<(), ApiError> {
         self.changing(now_ms, |files| {
             let accounts = self.store.github_login_files()?.into_iter().map(|(id, file)| (KeptFor::Account(id), file));

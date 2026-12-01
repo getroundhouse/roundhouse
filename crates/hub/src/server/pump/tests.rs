@@ -38,8 +38,8 @@ async fn a_subscriber_is_sent_the_tail_again_once_the_hub_takes_what_a_worker_ke
     assert_eq!(tail, writing(RunId::new(1), "Reading the"));
 }
 
-/// As a client that opens it as soon as its call shows does. Once the agent says it started, it's followed by the ID
-/// the agent gives it.
+/// A client opens a subagent as soon as its call shows. Once the agent says it started, it's followed by the ID the
+/// agent gives it.
 #[tokio::test]
 async fn a_subscriber_that_names_a_subagent_by_its_call_before_it_starts_follows_it_once_it_has() {
     let dir = tempfile::tempdir().unwrap();

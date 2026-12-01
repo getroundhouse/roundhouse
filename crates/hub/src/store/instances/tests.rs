@@ -46,7 +46,7 @@ fn a_workspaces_instance_is_recorded_with_it_before_its_made_and_until_its_destr
     assert_eq!(stages(&store), [("w".into(), InstanceStage::Ready)]);
 }
 
-/// As for an ephemeral workspace being restored, whose instance is made again.
+/// Restoring an ephemeral workspace makes its destroyed instance again.
 #[test]
 fn an_instance_destroyed_is_recorded_again_before_its_made_again() {
     let dir = tempfile::tempdir().unwrap();

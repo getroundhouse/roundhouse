@@ -16,7 +16,7 @@ fn observed<K: Kind>(hub: &Hub, of: &K::Of) -> Option<Observed<K::Value>> {
     K::table(&mut hub.observations.tables.lock()).said(of).map(Said::observed)
 }
 
-/// Also that what another keeps is left as it was.
+/// What another keeps is left as it was.
 #[tokio::test]
 async fn whatever_keeps_observations_lets_go_of_every_kind_as_each_says_as_it_goes() {
     let dir = tempfile::tempdir().unwrap();
@@ -63,7 +63,7 @@ fn rev_of(notice: &HubNotice) -> Option<Rev> {
     Some(observation.rev())
 }
 
-/// Also that nothing is kept of a word that's no longer wanted.
+/// Nothing is kept of a word that's no longer wanted.
 #[tokio::test]
 async fn what_only_a_run_keeps_goes_as_another_keeps_it_and_its_late_word_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();

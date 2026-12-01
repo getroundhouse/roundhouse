@@ -256,8 +256,8 @@ impl LiveSession {
         }
     }
 
-    /// Unless the queue waits for the person. For a prompt the hub wrote that the agent should have at its next chance,
-    /// such as the person's answer to a proposal.
+    /// Sends the queued prompt now, unless the queue waits for the person. For a prompt the hub wrote that the agent
+    /// should have at its next chance, such as the person's answer to a proposal.
     pub(crate) async fn send_now_unless_held(&self, client_msg_id: ClientMessageId) -> Result<(), ApiError> {
         if self.state.lock().progress.queue.is_held() {
             return Ok(());

@@ -101,7 +101,7 @@ columns! {
     struct NameColumns { id, name }
 }
 
-/// As a migration in Rust can, where SQL couldn't say how.
+/// Renames every repository by reading and writing its row, as a migration in Rust can where SQL couldn't say how.
 fn renaming(tx: &rusqlite::Transaction<'_>) -> Result<(), StoreError> {
     let c = NameColumns::at(0);
     let names: Vec<(String, String)> = tx
@@ -167,7 +167,7 @@ fn workspaces_from_before_placement_migrate_to_their_repos_checkout_without_movi
     );
 }
 
-/// Also that what GitHub's profile of its user said goes with every other account's.
+/// What GitHub's profile of its user said goes too, with every other account's.
 #[test]
 fn a_github_account_disconnected_before_removal_is_removed_and_as_the_default_but_an_installation_isnt() {
     let dir = tempfile::tempdir().unwrap();

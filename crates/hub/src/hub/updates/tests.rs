@@ -236,8 +236,8 @@ async fn an_update_restarts_only_once_no_request_is_under_way() {
     tokio::time::timeout(TIMEOUT, hub.shutdown.notified()).await.expect("the hub never went to restart");
 }
 
-/// Also that a request sent again after its reply was lost changes nothing, and a read of the feed meanwhile leaves the
-/// update as it is.
+/// A request sent again after its reply was lost changes nothing, and a read of the feed meanwhile leaves the update
+/// as it is.
 #[tokio::test]
 async fn a_hub_updates_once_at_a_time_to_what_it_found_whatever_it_reads_meanwhile() {
     let dir = tempfile::tempdir().unwrap();

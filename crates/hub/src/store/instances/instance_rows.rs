@@ -56,7 +56,8 @@ pub(in super::super) fn record_instance(
 }
 
 impl Store {
-    /// Once it's been destroyed, before its provider is asked to make it again. One still recorded fails.
+    /// Records the instance again as being made, once it's been destroyed, before its provider is asked to make it
+    /// again. One still recorded fails.
     pub fn instance_creating(&self, id: &InstanceId, provider: &ProviderName) -> Result<(), StoreError> {
         record_instance(&lock(&self.writer), id, provider, InstanceStage::Creating, now_ms())?;
         Ok(())
@@ -71,15 +72,15 @@ impl Store {
         Ok(())
     }
 
-    /// Before its provider is asked, so a destroy cut short is finished later.
+    /// Marks the instance as being destroyed before its provider is asked, so a destroy cut short is finished later.
     pub fn instance_destroying(&self, id: &InstanceId) -> Result<(), StoreError> {
         let destroying = text_of(&InstanceStage::Destroying);
         lock(&self.writer).execute("UPDATE instances SET stage = ? WHERE id = ?", params![destroying, id.as_str()])?;
         Ok(())
     }
 
-    /// Before the ticket is given to its provider. It replaces any unused ticket of the instance's, so only the newest
-    /// admits one. False for an instance that isn't recorded or is being destroyed.
+    /// Records the instance's ticket before it's given to its provider. It replaces any unused ticket of the
+    /// instance's, so only the newest admits one. False for an instance that isn't recorded or is being destroyed.
     pub fn instance_ticket(&self, id: &InstanceId, secret: &TicketSecret) -> Result<bool, StoreError> {
         let destroying = text_of(&InstanceStage::Destroying);
         let changed = lock(&self.writer).execute(
@@ -124,13 +125,14 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<Vec<String>>>()?.into_iter().map(InstanceId::from).collect())
     }
 
-    /// So a hub that starts doesn't wait for it to dial again. The next worker there is admitted by its ticket.
+    /// Forgets the key of the instance's worker, so a hub that starts doesn't wait for it to dial again. The next
+    /// worker there is admitted by its ticket.
     pub fn forget_dialing_worker(&self, id: &InstanceId) -> Result<(), StoreError> {
         lock(&self.writer).execute("UPDATE instances SET worker_key = NULL WHERE id = ?", [id.as_str()])?;
         Ok(())
     }
 
-    /// As when the hub stops without leaving them for the next hub.
+    /// Forgets the key of every instance's worker, as when the hub stops without leaving them for the next hub.
     pub fn forget_dialing_workers(&self) -> Result<(), StoreError> {
         lock(&self.writer).execute("UPDATE instances SET worker_key = NULL", [])?;
         Ok(())
@@ -161,8 +163,8 @@ impl Store {
         Ok(())
     }
 
-    /// As it starts, before anything new is made. One it was making is marked to be destroyed, since what it was for
-    /// was left half-made too.
+    /// Returns the instances the last hub left being destroyed, as this one starts, before anything new is made. One
+    /// it was making is marked to be destroyed too, since what it was for was left half-made.
     pub fn take_unfinished_instances(&self) -> Result<Vec<RecordedInstance>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;

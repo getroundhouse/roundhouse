@@ -60,7 +60,7 @@ fn to_keep(keeping: Option<&str>, claims: Option<&Capabilities>) -> Option<Strin
     keeping.and_then(said).filter(|_| reads.is_some_and(|compaction| compaction.keeping == Keeping::Read))
 }
 
-/// So nothing but space is the same as saying nothing.
+/// Trims `keeping`, or returns `None` if nothing is left, so nothing but space is the same as saying nothing.
 fn said(keeping: &str) -> Option<String> {
     let keeping = keeping.trim();
     (!keeping.is_empty()).then(|| keeping.to_string())

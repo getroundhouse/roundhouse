@@ -145,8 +145,8 @@ fn workers_are_sent_a_default_signed_in_with_its_access_token_as_its_approved_an
     assert_eq!(renewed, as_ada("renewed-token"), "signing in as ada again renewed it in place");
 }
 
-/// As after a Mac wakes from a sleep past its token's end. Choosing it as the default is refused meanwhile, saying the
-/// same.
+/// A check can come at or past its token's end before anything has renewed it, as after a Mac wakes from a sleep.
+/// Choosing it as the default is refused meanwhile, saying the same.
 #[test]
 fn a_default_signed_in_blocks_from_its_tokens_end_saying_its_being_renewed_and_once_what_renews_it_ends_to_sign_in() {
     let dir = tempfile::tempdir().unwrap();

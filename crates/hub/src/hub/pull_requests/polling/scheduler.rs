@@ -37,7 +37,8 @@ impl Hub {
         }
     }
 
-    /// While no client follows the hub or a workspace, only those an agent waits on, since nobody would see the rest.
+    /// The workspaces whose pull requests are read in turn. While no client follows the hub or a workspace, they're
+    /// only those an agent waits on, since nobody would see the rest.
     pub(in crate::hub) async fn to_read_in_turn(&self) -> Vec<Workspace> {
         // A store that fails says why as it does, and those waited on wait their turn with the rest meanwhile.
         let waited = self.blocking(Store::workspaces_waited_on).await.unwrap_or_default();
@@ -103,7 +104,8 @@ impl Hub {
         }
     }
 
-    /// Once it ends, each workspace it didn't finish waits longer for its next, and says so on its waits.
+    /// Starts one read of the workspaces' pull requests. Once it ends, each workspace it didn't finish waits longer for
+    /// its next, and says so on its waits.
     async fn start_own_read(self: &Arc<Self>, reads_as: ReadsAs, workspaces: Vec<Workspace>, listed_at: Instant) {
         if workspaces.is_empty() {
             return;

@@ -176,7 +176,7 @@ fn an_event_keeps_its_run_and_no_run_is_handed_out_twice() {
     assert_eq!(events.iter().map(|e| e.run).collect::<Vec<_>>(), vec![Some(first), None]);
 }
 
-/// Also that a list says how far it reaches, so a client can always tell which of two copies is newer.
+/// A list says how far it reaches too, so a client can always tell which of two copies is newer.
 #[test]
 fn every_change_to_a_record_gives_it_a_newer_revision() {
     let dir = tempfile::tempdir().unwrap();

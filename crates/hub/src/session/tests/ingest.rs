@@ -15,7 +15,7 @@ fn only_the_run_going_speaks_for_the_session() {
     assert!(!speaks_for_the_session(None, going), "a run that has exited");
 }
 
-/// As a worker sends a hub that connects to it what it sent the last hub, which may have recorded some of it.
+/// A worker sends a hub that connects to it what it sent the last hub, which may have recorded some of it.
 #[test]
 fn what_a_worker_sends_again_is_taken_in_once() {
     let (first, next) = (RunId::new(3), RunId::new(4));
@@ -186,8 +186,8 @@ async fn finished_todos_clear_on_the_next_prompt_while_unfinished_ones_stay() {
     assert_eq!(kept_todos(&hub, &live).await, None, "finished steps clear on the next prompt");
 }
 
-/// So no hub that stops between two writes can leave the log and the record saying different modes. What a replaced
-/// run says, and a mode the record has already, change nothing.
+/// No hub that stops between two writes can leave the log and the record saying different modes. What a replaced run
+/// says, and a mode the record has already, change nothing.
 #[tokio::test]
 async fn the_mode_the_agent_says_is_written_only_with_the_event_that_says_it() {
     use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, store_of};

@@ -156,8 +156,8 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// As [`connect_login`] says. On disk before this returns, so a login the hub said it holds isn't lost to a power
-    /// cut, and the hub lets go of the replaced login's file only after.
+    /// Records the login on its account, as [`connect_login`] says. On disk before this returns, so a login the hub
+    /// said it holds isn't lost to a power cut, and the hub lets go of the replaced login's file only after.
     pub(crate) fn connect_github_login(
         &self,
         connecting: &GithubConnecting<'_>,
@@ -198,7 +198,8 @@ impl Store {
         Ok(row_of(&conn, id)?.map(|(account, _)| account))
     }
 
-    /// As when GitHub has refused what renews a sign-in's token. Returns the record when that changed it.
+    /// Marks the account's login as needing a sign-in, as when GitHub has refused what renews a sign-in's token.
+    /// Returns the record when that changed it.
     pub(crate) fn github_login_needs_sign_in(&self, id: &GithubAccountId) -> Result<Option<GithubAccount>, StoreError> {
         let conn = lock(&self.writer);
         let changed = conn.execute(

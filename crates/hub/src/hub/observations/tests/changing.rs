@@ -9,7 +9,7 @@ use crate::hub::tests::hub_in;
 use crate::store::now_ms;
 use crate::worker_link::WorkerLink;
 
-/// Also that one that began before the read kept, and lands after it, changes nothing.
+/// A read that began before the one kept, and lands after it, changes nothing.
 #[tokio::test]
 async fn only_a_read_that_finds_something_else_tells_clients_and_moves_the_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -35,8 +35,7 @@ async fn only_a_read_that_finds_something_else_tells_clients_and_moves_the_revis
     assert_eq!(listed(&hub).await.0, [changed], "the late read left it");
 }
 
-/// Also that lines are as of when what kept them let go, and another letting go of what it doesn't keep changes
-/// nothing.
+/// Lines are as of when what kept them let go, and another letting go of what it doesn't keep changes nothing.
 #[tokio::test]
 async fn an_observation_is_current_while_something_keeps_it_and_as_its_kind_says_once_that_lets_go() {
     let dir = tempfile::tempdir().unwrap();
@@ -75,7 +74,7 @@ async fn an_observation_is_current_while_something_keeps_it_and_as_its_kind_says
     );
 }
 
-/// Also that saying so again, or of what was never read, tells nothing.
+/// Saying it's gone again, or of what was never read, tells nothing.
 #[tokio::test]
 async fn an_observation_of_what_is_gone_is_removed() {
     let dir = tempfile::tempdir().unwrap();
@@ -97,7 +96,7 @@ async fn an_observation_of_what_is_gone_is_removed() {
     assert_eq!(listed(&hub).await.0, []);
 }
 
-/// Also that working out the same again tells nothing.
+/// Working out the same again tells nothing.
 #[tokio::test]
 async fn what_is_worked_out_replaces_what_was_though_it_was_read_earlier() {
     let dir = tempfile::tempdir().unwrap();

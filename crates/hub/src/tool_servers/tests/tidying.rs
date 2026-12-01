@@ -24,7 +24,8 @@ fn tidying_removes_a_server_whose_key_is_gone_and_a_file_no_server_names_and_kee
     assert_eq!(files_in(dir.path()), [KEY_FILE, newer_form]);
 }
 
-/// As a hub that stopped once it had written a sign-in's file, and not its server's record, left them.
+/// The files and records are as a hub that stopped once it had written a sign-in's file, and not its server's record,
+/// left them.
 #[test]
 fn tidying_has_a_sign_ins_record_say_what_its_file_does() {
     let dir = tempfile::tempdir().unwrap();

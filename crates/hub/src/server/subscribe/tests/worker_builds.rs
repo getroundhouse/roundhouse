@@ -33,7 +33,7 @@ async fn heard(hub: &Hub, link: &Arc<WorkerLink>) {
     hub.worker_build_heard(&w, &hub.worker_word(&w, link).unwrap()).await;
 }
 
-/// Also that a worker too old to name its build is another all the same.
+/// A worker too old to name its build is another build all the same.
 #[tokio::test]
 async fn which_build_a_worker_is_is_sent_as_an_observation_and_its_removal() {
     let dir = tempfile::tempdir().unwrap();
@@ -52,7 +52,7 @@ async fn which_build_a_worker_is_is_sent_as_an_observation_and_its_removal() {
     assert_eq!(observed_sent(&client), [said(Some("0.9.0")), None, said(None)]);
 }
 
-/// Also that a database from before it left the record opens with the column gone and the workspace as it was.
+/// A database from before the worker's build left the record opens with the column gone and the workspace as it was.
 #[tokio::test]
 async fn which_build_a_worker_is_is_not_known_after_a_restart_nor_from_a_database_from_before() {
     let dir = tempfile::tempdir().unwrap();

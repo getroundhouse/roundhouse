@@ -22,7 +22,8 @@ pub(crate) struct Progress {
     /// Whether the session's only work is a wait the hub keeps, as this hub stops, so its agent's exit cuts nothing
     /// off.
     pub(in super::super) outlives_this_hub: bool,
-    /// Until the agent says anything of that turn, so the hub dropping it before then is a turn that never started.
+    /// The prompt or compaction that opened the turn, until the agent says anything of that turn, so the hub dropping
+    /// it before then is a turn that never started.
     pub(super) opened_by: Option<Seq>,
     /// The agent's own newest failed request, while nothing since has ended its row, so the next can say it repeats it.
     pub(super) failing: Option<Failing>,
@@ -190,7 +191,7 @@ impl Progress {
         self.outlives_this_hub = waiting && self.status.only_waits(&self.background_tasks);
     }
 
-    /// As before the hub serves, with no live copy and no agent running.
+    /// Records `body` from the hub as it's done before the hub serves, with no live copy and no agent running.
     pub(crate) fn record_in(&mut self, store: &Store, id: &SessionId, body: EventBody) -> Result<(), StoreError> {
         let Step { body, change, next, .. } = self.step(Origin::Hub, body, false);
         let appended = store.append(id, None, &body, None, None, Some(change))?;

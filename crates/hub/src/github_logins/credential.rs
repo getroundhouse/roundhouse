@@ -17,7 +17,7 @@ use crate::hub::{GithubProfile, GithubUsername as Username};
 use crate::login_files::{Locked, Stored};
 use crate::store::StoreError;
 
-/// As GitHub's docs give.
+/// The username git gives with an installation's token, as GitHub's docs say.
 const INSTALLATION_USERNAME: &str = "x-access-token";
 
 impl GithubLogins {

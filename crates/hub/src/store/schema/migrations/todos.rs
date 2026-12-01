@@ -1,4 +1,4 @@
-/// As JSON, which its record shows, so it moves the revision.
+/// Each chat's todos, as JSON, which its record shows, so they move the revision.
 pub(super) const TODOS: &str = r"
     ALTER TABLE sessions ADD COLUMN todos TEXT;
     CREATE TRIGGER sessions_rev_on_todos

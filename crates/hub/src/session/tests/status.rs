@@ -145,7 +145,8 @@ fn background_work_finishing_between_turns_leaves_the_agent_at_work_until_it_pic
     assert!(!after_background(Background, Background, 0, 0));
 }
 
-/// As when the hub takes a wait off the list for an agent that's gone, which leaves nothing to pick up again.
+/// The last of the work goes with no agent running when the hub takes a wait off the list for an agent that's gone,
+/// which leaves nothing to pick up again.
 #[test]
 fn the_last_of_the_work_going_with_no_agent_running_leaves_the_chat_idle() {
     let no_agent = Open { agent: false, ..NOTHING };

@@ -102,7 +102,7 @@ async fn a_turn_that_ends_keeps_its_workspace_s_lines_for_every_client_and_its_f
     assert_eq!(asked.requests(summing_up_asked), [wanted]);
 }
 
-/// Also a read that lands once it's archived.
+/// What a read that lands once the workspace is archived brings is forgotten too.
 #[tokio::test]
 async fn an_archived_workspace_forgets_its_lines_its_files_and_its_branches() {
     let dir = tempfile::tempdir().unwrap();

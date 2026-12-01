@@ -39,7 +39,7 @@ impl Hub {
         waits
     }
 
-    /// Unless its call started one before, which it returns instead.
+    /// Starts `wait`, or returns the one an earlier try of the same call already started.
     pub(crate) async fn start_wait(&self, wait: Wait) -> Result<Wait, ApiError> {
         let asked = wait.clone();
         let recorded = self.blocking(move |store| store.start_wait(&asked)).await?;

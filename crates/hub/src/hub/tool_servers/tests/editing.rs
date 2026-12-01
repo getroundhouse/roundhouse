@@ -101,7 +101,7 @@ async fn one_whose_server_is_removed_or_signed_in_to_meanwhile_is_refused_as_its
     assert_eq!(std::fs::read_dir(dir.path().join("tool-servers")).unwrap().count(), 0, "nothing of it is kept");
 }
 
-/// And edited without signing in, told once, and only where that changed it.
+/// An edit without signing in is told once too, and only where it changed the server.
 #[tokio::test]
 async fn a_server_with_a_key_comes_to_be_signed_in_to_and_every_client_is_told_of_each_edit_that_changed_it() {
     let dir = tempfile::tempdir().unwrap();

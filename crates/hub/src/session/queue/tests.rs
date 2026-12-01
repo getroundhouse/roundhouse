@@ -109,7 +109,8 @@ fn a_turn_that_failed_holds_the_queue_until_the_person_sends_a_prompt() {
     assert!(ready(&watch));
 }
 
-/// As when its files couldn't be put in the worktree, or its run refused it, which the next prompt could fail as well.
+/// The hub couldn't give the agent the prompt, as when its files couldn't be put in the worktree, or its run refused
+/// it, which the next prompt could fail as well.
 #[test]
 fn a_turn_whose_prompt_the_hub_couldnt_give_the_agent_holds_the_queue() {
     use SessionStatus::{Idle, Running};

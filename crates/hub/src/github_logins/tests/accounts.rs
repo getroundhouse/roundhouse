@@ -208,7 +208,7 @@ fn choosing_the_default_moves_the_settings_revision_and_choosing_it_again_doesnt
     assert_eq!(again, home);
 }
 
-/// Also that a sign-in's login in a form only a newer build reads is kept with its account, for that build.
+/// A sign-in's login in a form only a newer build reads is kept with its account, for that build.
 #[test]
 fn tidying_removes_an_account_whose_file_isnt_a_token_and_what_no_account_names_but_not_agents_or_a_newer_form() {
     let dir = tempfile::tempdir().unwrap();

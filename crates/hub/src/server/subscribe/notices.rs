@@ -10,7 +10,7 @@ use tracing::warn;
 use crate::hub::Notices;
 use crate::server::{Closer, Outgoing};
 
-/// Before anything else it's sent. False once the connection has gone.
+/// Sends a subscription's list, before anything else it's sent. False once the connection has gone.
 pub(super) async fn send_listed(frames: &mpsc::Sender<Outgoing>, subscription_id: u64, listed: Listed) -> bool {
     frames.send(HubFrame::Listed { subscription_id, listed }.into()).await.is_ok()
 }

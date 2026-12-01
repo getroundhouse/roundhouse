@@ -56,7 +56,7 @@ impl Store {
         Ok(kept)
     }
 
-    /// As it starts being archived. Returns those it ended.
+    /// Ends the workspace's open waits as cancelled, as it starts being archived, and returns them.
     pub fn call_off_workspace_waits(&self, workspace_id: &WorkspaceId, at_ms: i64) -> Result<Vec<Wait>, StoreError> {
         let conn = lock(&self.writer);
         let mut query = conn.prepare_cached(&format!(

@@ -110,7 +110,8 @@ impl Hub {
         self.workers_sent_again(id).await;
     }
 
-    /// Since what workers are sent, and the check of reach, say where the default's installation is.
+    /// Works out again what workers are sent, since what they're sent, and the check of reach, say where the default's
+    /// installation is.
     async fn workers_sent_again(&self, id: GithubAppId) {
         let logins = Arc::clone(&self.github_logins);
         if let Err(e) = off_thread(move || logins.heard_of(now_ms())).await {

@@ -38,7 +38,8 @@ fn store_with_a_login(dir: &Path) -> Store {
     store
 }
 
-/// As one from before chats were put on accounts can. A chat on the hub's login goes on naming the account it's on.
+/// A chat on none can name an account, as one from before chats were put on accounts can. A chat on the hub's login
+/// goes on naming the account it's on.
 #[test]
 fn a_run_given_no_login_stops_a_chat_on_none_naming_a_held_logins_account_but_not_a_chat_on_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -154,8 +155,8 @@ fn a_chats_first_launch_under_a_held_login_puts_it_on_the_hubs_for_that_account_
     assert_eq!(store.get_session(&s).unwrap().session.rev, after.rev, "nothing about it changed");
 }
 
-/// So neither a retry after that launch failed nor a later launch takes the first request under the account for one
-/// that found the cache expired. One whose record named the account already keeps what was cached.
+/// With the cache forgotten, neither a retry after that launch failed nor a later launch takes the first request under
+/// the account for one that found the cache expired. One whose record named the account already keeps what was cached.
 #[test]
 fn a_chats_first_launch_under_a_held_login_forgets_another_accounts_cache_as_a_move_does() {
     let launched = |named: Option<&str>| {
@@ -173,7 +174,7 @@ fn a_chats_first_launch_under_a_held_login_forgets_another_accounts_cache_as_a_m
     assert!(!launched(Some("given")));
 }
 
-/// As when its agent from before a move is still running.
+/// A run filed under another login can be the chat's agent from before a move, still running.
 #[test]
 fn filing_a_run_under_another_login_leaves_a_chat_on_the_hubs_on_its_account() {
     let dir = tempfile::tempdir().unwrap();
@@ -279,7 +280,7 @@ fn a_moved_chat_is_on_its_account_and_names_it_and_forgets_another_accounts_cach
     assert!(fresh_moved.forgot_cache, "a record that named no account can't say whose cache it was");
 }
 
-/// Also that a later launch leaves it.
+/// A later launch leaves the chat saying Automatic put it on its account.
 #[test]
 fn a_chat_automatic_put_on_an_account_says_so_until_its_moved() {
     let dir = tempfile::tempdir().unwrap();
@@ -298,7 +299,7 @@ fn a_chat_automatic_put_on_an_account_says_so_until_its_moved() {
     assert!(!placed(&store), "a move ends it");
 }
 
-/// Also that only a chat on none is marked as needing one.
+/// Only a chat on none is marked as needing one.
 #[test]
 fn a_chat_that_needed_an_account_doesnt_once_a_launch_is_given_one() {
     let dir = tempfile::tempdir().unwrap();

@@ -101,7 +101,7 @@ async fn waits_due_as_one_token_are_read_together_and_end_as_the_read_finds() {
     assert!(hub.workers.lock().is_empty(), "no worker was started to read them");
 }
 
-/// As many as a hundred open workspaces would bring.
+/// Uses as many groups as a hundred open workspaces would bring.
 #[tokio::test]
 async fn more_groups_of_waits_than_a_burst_of_reads_are_read_together_all_the_same() {
     let dir = tempfile::tempdir().unwrap();

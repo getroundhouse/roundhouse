@@ -64,8 +64,8 @@ pub(in super::super) fn account(conn: &Connection, id: &AccountId) -> rusqlite::
 }
 
 impl Store {
-    /// Unless it has one already, as for one nobody has launched under since the database was made. Returns the record
-    /// it made.
+    /// Makes the account's record, unless it has one already, as for one nobody has launched under since the database
+    /// was made. Returns the record it made.
     pub fn account_made(&self, id: &AccountId) -> Result<Option<Account>, StoreError> {
         let conn = lock(&self.writer);
         let made = conn.execute("INSERT INTO accounts (id) VALUES (?) ON CONFLICT DO NOTHING", [id.as_str()])? > 0;

@@ -26,9 +26,9 @@ impl LiveSession {
         self.announce(&hub).await
     }
 
-    /// So the chat is left idle if they were all it had there, rather than at work, keeping the machine awake, until
-    /// the next hub starts. Not while the hub has one open, which they may be the CLI's copy of, since the list has its
-    /// own IDs for them.
+    /// Takes the waits off the list of the agent's tasks, so the chat is left idle if they were all it had there,
+    /// rather than at work, keeping the machine awake, until the next hub starts. Not while the hub has one open, which
+    /// they may be the CLI's copy of, since the list has its own IDs for them.
     pub(crate) async fn unlist_waits(&self) -> Result<(), ApiError> {
         let starts = self.configuring.lock().await;
         self.unlist_waits_holding(&starts).await

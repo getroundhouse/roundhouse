@@ -81,8 +81,8 @@ const ROWS: &[Row] = &[
     row("proposals", "withdrawn again", proposals::proposed, proposals::withdraw, proposals::proposal),
 ];
 
-/// So a record with a revision can't be added without a row, since each table that has one is either among the rows or
-/// says why it isn't.
+/// Each table with a revision is either among the rows or says why it isn't, so a record with a revision can't be
+/// added without a row.
 #[test]
 fn writing_what_a_record_holds_already_leaves_its_revision_and_the_hubs() {
     let dir = tempfile::tempdir().unwrap();

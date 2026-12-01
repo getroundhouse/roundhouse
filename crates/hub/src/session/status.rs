@@ -20,7 +20,8 @@ impl super::LiveSession {
         self.state.lock().progress.outlive_this_hub(true);
     }
 
-    /// So a hub asked to stop only if that cuts nothing off carries on for it.
+    /// Whether the session is running, waiting on an approval, or at work in the background on anything but waits
+    /// alone, so a hub asked to stop only if that cuts nothing off carries on for it.
     pub(crate) fn counts_as_running(&self) -> bool {
         let progress = &self.state.lock().progress;
         progress.status.counts_as_running(&progress.background_tasks)
@@ -31,7 +32,7 @@ impl super::LiveSession {
 pub(crate) struct Open {
     pub(crate) approvals: usize,
     pub(crate) tasks: usize,
-    /// So it can pick up again by itself once the last of that work has gone.
+    /// Whether an agent is running, so it can pick up again by itself once the last of that work has gone.
     pub(crate) agent: bool,
 }
 
@@ -111,14 +112,15 @@ pub(crate) fn next_status(current: SessionStatus, body: &EventBody, open: Open, 
     }
 }
 
-/// So a running agent is between turns again, which it would otherwise never say. With no agent running, the exit that
-/// says why it couldn't be started cuts the turn off instead.
+/// Whether the turn's opening was dropped while an agent runs, which puts it between turns again, since it would
+/// otherwise never say so. With no agent running, the exit that says why it couldn't be started cuts the turn off
+/// instead.
 pub(crate) fn never_started(known: Known, open: Open) -> bool {
     known.opening_dropped && open.agent
 }
 
-/// So the prompt that started the turn is one it had, rather than of its run, as its start and its limits are, or of
-/// before the turn, as a stale `idle` is.
+/// Whether the event shows the agent had the prompt that started the turn, rather than being of its run, as its start
+/// and its limits are, or of before the turn, as a stale `idle` is.
 pub(crate) fn of_the_turn(body: &EventBody, known: Known) -> bool {
     let stale = known.idle_is_stale && matches!(body, EventBody::AgentState { state: AgentRunState::Idle });
     !stale && !matches!(body, EventBody::AgentStarted { .. } | EventBody::AgentLimits { .. })
@@ -130,8 +132,8 @@ pub(crate) fn after_background(from: SessionStatus, to: SessionStatus, had: usiz
     from == SessionStatus::Background && to == from && had > 0 && has == 0
 }
 
-/// So the machine it's on has to stay awake for it. Waiting on an answer or an approval isn't, since it could wait all
-/// night, but what the agent left running before it asked still is.
+/// Whether the agent is at work, so the machine it's on has to stay awake for it. Waiting on an answer or an approval
+/// isn't, since it could wait all night, but what the agent left running before it asked still is.
 pub(crate) fn works_unattended(status: SessionStatus, background_tasks: usize) -> bool {
     match status {
         SessionStatus::Running | SessionStatus::Background => true,
@@ -157,7 +159,7 @@ pub(crate) fn turn_edge(current: SessionStatus, next: SessionStatus, body: &Even
 /// Open approvals, by the run that asked. `None` means an earlier hub's, which can't be answered.
 pub(crate) type Approvals = HashMap<ApprovalId, Option<RunId>>;
 
-/// As [`EventBody::approval_change`] and [`EventBody::sets_background`] say.
+/// The approvals and tasks open after `body`, as [`EventBody::approval_change`] and [`EventBody::sets_background`] say.
 pub(crate) fn open_after(
     approvals: &Approvals,
     tasks: &[AgentTask],

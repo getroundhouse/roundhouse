@@ -4,8 +4,8 @@ use protocol::model::{RunId, ToolServerId};
 
 use crate::tool_servers::{ServerAsSent, ServersAsSent};
 
-/// As its worker had them as it launched, and as each was since it was asked to connect again. What isn't here nothing
-/// says, as of every server of a run carried on with from an earlier hub.
+/// The tool servers a run has, as its worker had them as it launched, and as each was since it was asked to connect
+/// again. What isn't here nothing says, as of every server of a run carried on with from an earlier hub.
 pub(in super::super) struct HadServers {
     run: RunId,
     had: ServersAsSent,
@@ -106,7 +106,7 @@ enum Due {
     /// It has it.
     Nothing,
     Connecting,
-    /// Until the run says otherwise how it stands. One it can't be asked to connect to stays so as long as it runs.
+    /// Not known until the run says how it stands. One it can't be asked to connect to stays so as long as it runs.
     NotKnown,
 }
 

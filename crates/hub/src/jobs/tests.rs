@@ -256,8 +256,8 @@ async fn a_job_called_off_ends_where_it_is_and_its_after_step_runs_once_what_it_
     until(|| jobs.busy().is_empty()).await;
 }
 
-/// Also that a job of another kind about the key is refused, and one asked for again goes with the job about its key
-/// when that's called off.
+/// A job of another kind about the key is refused, and one asked for again goes with the job about its key when that's
+/// called off.
 #[tokio::test(start_paused = true)]
 async fn a_job_asked_for_again_while_one_about_its_key_runs_runs_once_more_after_it() {
     const ONCE_MORE: JobKind = JobKind::ReadWorkspaceChanges;

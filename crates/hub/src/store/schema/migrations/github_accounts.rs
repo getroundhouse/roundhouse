@@ -11,8 +11,9 @@ pub(super) const GITHUB_SET_UP: &str = r"
     DROP TABLE found_github_logins;
 ";
 
-/// So the feed's word that it's gone supersedes every copy of it. An account the person disconnected before, and the
-/// settings' naming it as the default, go too, but for an app's installation.
+/// Moves the revision as a GitHub account is deleted, so the feed's word that it's gone supersedes every copy of it.
+/// An account the person disconnected before, and the settings' naming it as the default, go too, but for an app's
+/// installation.
 pub(super) const GITHUB_ACCOUNT_REMOVAL: &str = r"
     CREATE TRIGGER github_accounts_rev_on_delete AFTER DELETE ON github_accounts BEGIN
         UPDATE counters SET value = value + 1 WHERE name = 'rev';

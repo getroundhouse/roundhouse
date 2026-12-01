@@ -24,12 +24,13 @@ use tracing::warn;
 #[derive(Default)]
 pub(in super::super) struct Sessions {
     pub(in super::super) live: HashMap<SessionId, Arc<LiveSession>>,
-    /// So a session read from the store just before it was deleted isn't brought back once it's gone.
+    /// The sessions deleted, so one read from the store just before it was deleted isn't brought back once it's gone.
     pub(super) deleted: HashSet<SessionId>,
 }
 
 impl Sessions {
-    /// Unless the session has been deleted since.
+    /// Returns the session's live copy, starting one with `start` if there's none, or an error if the session has been
+    /// deleted.
     pub(in super::super) fn keep(
         &mut self,
         id: &SessionId,
@@ -275,7 +276,7 @@ impl Hub {
         self.change_session(move |store| store.mark_unread(&id)).await
     }
 
-    /// Unless what's there was typed after it.
+    /// Keeps the chat's draft, unless what's there was typed after it.
     pub(crate) async fn session_draft(
         &self,
         id: SessionId,

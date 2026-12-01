@@ -56,7 +56,7 @@ async fn dialogs_file(hub: &Hub, id: &str) -> Result<Vec<u8>, ErrorCode> {
     hub.file_read(FileFor::NewWorkspace, id.into()).await.map(AttachmentBytes::into_vec).map_err(|e| e.code)
 }
 
-/// Also that its agent starts only once the worker has put the prompt's file in the worktree.
+/// The workspace's agent starts only once the worker has put the prompt's file in the worktree.
 #[tokio::test]
 async fn a_workspace_made_from_the_dialog_has_what_it_said_and_the_dialog_is_emptied() {
     let dir = tempfile::tempdir().unwrap();

@@ -68,7 +68,8 @@ async fn a_check_renews_a_sign_in_thats_due_and_tells_every_client_of_its_record
     assert!(asked[0].contains(r#""refresh_token":"a-token-refresh""#), "{}", asked[0]);
 }
 
-/// As GitHub answers what renews a token that has ended, been revoked or been used already.
+/// GitHub answers `bad_refresh_token` as it does to a renewal of a token that has ended, been revoked or been used
+/// already.
 #[tokio::test]
 async fn a_check_has_a_sign_in_github_wont_renew_need_signing_in_again_tells_every_client_and_blocks_its_default() {
     let github = renewing(vec![Answer::device_flow_error("bad_refresh_token")]).await;

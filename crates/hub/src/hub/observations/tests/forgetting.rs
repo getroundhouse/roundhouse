@@ -38,7 +38,7 @@ fn kinds_kept(hub: &Hub, id: &str) -> usize {
     kinds.into_iter().filter(|kept| *kept).count()
 }
 
-/// Also that it's one operation under one revision, and forgetting it again tells nothing.
+/// Taking them is one operation under one revision, and forgetting the workspace's again tells nothing.
 #[tokio::test]
 async fn a_workspace_that_s_gone_takes_every_kind_of_observation_of_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -81,7 +81,7 @@ async fn a_workspace_that_s_gone_takes_every_kind_of_observation_of_it() {
     assert_eq!(at_its_level, []);
 }
 
-/// Also that those of a chip, which is of no workspace, stay.
+/// Those of a chip, which is of no workspace, stay.
 #[tokio::test]
 async fn the_observations_of_a_workspace_the_hub_doesn_t_have_are_swept() {
     let dir = tempfile::tempdir().unwrap();

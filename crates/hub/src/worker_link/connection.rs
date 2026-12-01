@@ -198,8 +198,8 @@ impl WorkerLink {
         })
     }
 
-    /// So it isn't stopped after a read nobody asked for. Only where no such read can be deciding to stop it: before
-    /// it's in the hub's map of workers, or while that's locked.
+    /// Marks the worker as kept, so it isn't stopped after a read nobody asked for. Only where no such read can be
+    /// deciding to stop it: before it's in the hub's map of workers, or while that's locked.
     pub(crate) fn keep(&self) {
         self.kept.store(true, Ordering::Relaxed);
     }

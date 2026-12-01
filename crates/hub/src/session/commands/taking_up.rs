@@ -50,8 +50,9 @@ impl LiveSession {
         }
     }
 
-    /// Unless it's open, or the delivery task will give it. An answer to a secret question can't be given again, since
-    /// the hub never kept it, so the question is asked again, and the chat says why.
+    /// Gives the agent the answer recorded to `approval`, unless it's open, or the delivery task will give it. An
+    /// answer to a secret question can't be given again, since the hub never kept it, so the question is asked again,
+    /// and the chat says why.
     async fn give_the_recorded_answer(&self, approval: &ApprovalId) {
         if self.state.lock().kept_answers.contains(approval) {
             return;

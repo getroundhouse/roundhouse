@@ -54,8 +54,8 @@ impl Store {
         keep(&conn, then)
     }
 
-    /// Unless one with its ID is there already. Returns the one recorded, so adding the same ID again returns the
-    /// first.
+    /// Adds a file to the new workspace dialog's draft, unless one with its ID is there already. Returns the one
+    /// recorded, so adding the same ID again returns the first.
     pub fn add_new_workspace_draft_file(&self, file: &Attachment) -> Result<Attachment, StoreError> {
         let conn = lock(&self.writer);
         conn.execute(
@@ -70,7 +70,8 @@ impl Store {
         read_draft_file(&lock(&self.reader), id)
     }
 
-    /// As if just added, such as one a workspace is being made from, which the draft may stop naming meanwhile.
+    /// Dates the files as if just added, such as one a workspace is being made from, which the draft may stop naming
+    /// meanwhile.
     pub fn renew_new_workspace_draft_files(&self, ids: &[AttachmentId]) -> Result<(), StoreError> {
         let conn = lock(&self.writer);
         let mut statement = conn.prepare("UPDATE new_workspace_draft_files SET created_at_ms = ?1 WHERE id = ?2")?;

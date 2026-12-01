@@ -19,7 +19,8 @@ use crate::store::later_ms;
 /// token ends.
 pub(crate) const RENEWED_WITH_LEFT: Duration = Duration::from_mins(5);
 
-/// As it was found, which tells, once its authorization server has answered, whether it's that sign-in still.
+/// A server's sign-in that's due to be renewed, as it was found, which tells, once its authorization server has
+/// answered, whether it's that sign-in still.
 #[derive(Clone, Debug)]
 pub(crate) struct Due {
     pub(crate) server: ToolServerId,

@@ -10,8 +10,9 @@ use super::login_shell::{LoginShell, Unread, Vars, deadline};
 /// would give them in a form of its own.
 const ASKS_A_LOGIN_SHELL: bool = cfg!(unix);
 
-/// So a variable the profile exports reaches what the hub starts however the hub was started, and one it doesn't set
-/// keeps the hub's value. Not `Debug`, since its values can be secrets, such as a `GH_TOKEN` the profile exports.
+/// The environment the login shell's profile gives, on top of the hub's, so a variable the profile exports reaches what
+/// the hub starts however the hub was started, and one it doesn't set keeps the hub's value. Not `Debug`, since its
+/// values can be secrets, such as a `GH_TOKEN` the profile exports.
 #[derive(Clone)]
 pub(crate) struct MachineEnvironment {
     vars: Arc<[(String, String)]>,

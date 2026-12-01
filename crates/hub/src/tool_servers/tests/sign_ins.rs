@@ -101,7 +101,7 @@ fn a_sign_in_is_kept_in_a_file_of_its_own_alone_and_the_record_says_it_works() {
     assert_eq!(holding(dir.path(), "made-up-t"), ["tool-servers"], "nothing else has it, the database least of all");
 }
 
-/// As [`FILE`]'s, with the registration it was made with, which a build that knew of none left out.
+/// The file is [`FILE`]'s with the registration it was made with, which a build that knew of none left out.
 #[test]
 fn a_registration_is_kept_beside_its_sign_in_until_another_takes_its_place_or_its_forgotten() {
     let dir = tempfile::tempdir().unwrap();

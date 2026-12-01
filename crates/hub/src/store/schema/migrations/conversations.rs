@@ -1,4 +1,5 @@
-/// As JSON, which its record shows, so it moves the revision. NULL while the mode is off.
+/// Each chat's conversation mode, as JSON, which its record shows, so it moves the revision. NULL while the mode is
+/// off.
 pub(super) const CONVERSATION: &str = r"
     ALTER TABLE sessions ADD COLUMN conversation TEXT;
     CREATE TRIGGER sessions_rev_on_conversation

@@ -82,8 +82,8 @@ fn one_an_agent_waits_on_that_failed_waits_longer_each_time() {
     );
 }
 
-/// As when a read records it merged between a wait's start reading it and the wait being kept, so the read didn't end
-/// it.
+/// A pull request an agent waits on is last read as done when a read records it merged between the wait's start
+/// reading it and the wait being kept, so the read didn't end the wait.
 #[test]
 fn one_an_agent_waits_on_is_read_even_when_it_was_last_read_as_done() {
     let now = Instant::now();
@@ -150,7 +150,7 @@ fn only_a_ready_workspace_whose_pull_request_can_still_change_is_read() {
     assert_eq!(next(&none, &HashMap::new(), Instant::now()).as_deref(), Some("none"));
 }
 
-/// So two hundred quiet workspaces cost little, and one that moves is back to the soonest.
+/// The wait doubles so that two hundred quiet workspaces cost little, and one that moves is back to the soonest.
 #[test]
 fn the_wait_doubles_while_nothing_changes_and_is_the_soonest_again_once_something_does() {
     let now = Instant::now();
@@ -194,7 +194,8 @@ fn a_read_that_fails_waits_longer_each_time_however_it_was_asked_for() {
     assert_eq!(Schedule::after(Some(first), now, Asked::Waiting, Went::Failed).every, SOONEST * 4);
 }
 
-/// Also where the workspace's row was stored before the hub kept which branch it found it on.
+/// It's read again even where the workspace's row was stored before the hub kept which branch it found the pull
+/// request on.
 #[test]
 fn a_merged_pull_request_found_on_another_branch_is_read_again_in_turn() {
     let now = Instant::now();

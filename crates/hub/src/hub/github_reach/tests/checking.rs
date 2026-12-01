@@ -65,7 +65,7 @@ async fn as_the_hub_starts_each_repository_the_last_run_recorded_is_checked_agai
     assert!(github.asked()[0].starts_with("get /cli/cli.git/info/refs?service=git-receive-pack "));
 }
 
-/// Also that an answer for another login is replaced by not knowing.
+/// An answer for another login is replaced by not knowing.
 #[tokio::test]
 async fn a_check_github_doesnt_answer_keeps_what_it_last_answered_for_the_login() {
     let dir = tempfile::tempdir().unwrap();
@@ -104,7 +104,7 @@ async fn a_repository_is_checked_once_a_worker_reads_its_address_and_every_clien
     assert_eq!(github.asked().len(), 1, "only the account's was asked of GitHub");
 }
 
-/// Also that a repository added again has its address read again, and the new one checked.
+/// A repository added again has its address read again, and the new one checked.
 #[tokio::test]
 async fn a_repository_is_checked_for_what_its_address_names_as_each_is_read() {
     let github = refusing().await;

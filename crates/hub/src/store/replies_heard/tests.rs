@@ -5,7 +5,7 @@ use protocol::model::{ClientDevice, Ending, Interaction, MessageId, ReplyPlace, 
 use crate::store::SessionChange;
 use crate::store::tests::store_with_session;
 
-/// Also that each reply is listed with the newest revision of them all.
+/// The list's revision is the newest of its replies'.
 #[test]
 fn the_first_thing_said_of_a_reply_is_kept_and_listed_by_its_chat() {
     let dir = tempfile::tempdir().unwrap();
@@ -42,8 +42,8 @@ fn reply(message: &str, says: bool, subagent: Option<&str>) -> EventBody {
     }
 }
 
-/// Also that a reply recorded in parts says something if any part does, and that a subagent's, or one from before the
-/// mode, is never read out.
+/// A reply recorded in parts says something if any part does, and a subagent's, or one from before the mode, is never
+/// read out.
 #[test]
 fn the_replies_left_unheard_are_the_agents_own_in_the_mode_that_say_something() {
     let dir = tempfile::tempdir().unwrap();
@@ -86,7 +86,7 @@ fn what_the_device_says_takes_the_place_of_what_the_hub_settled() {
     assert!(put_right.rev > settled.rev);
 }
 
-/// Though it would put right a reply the hub settled as not read out.
+/// A device saying it read none still puts right a reply the hub settled as not read out.
 #[test]
 fn a_device_that_read_none_of_a_reply_does_not_undo_how_far_it_was_heard() {
     let dir = tempfile::tempdir().unwrap();

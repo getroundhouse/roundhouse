@@ -232,7 +232,8 @@ impl LiveSession {
         seq.is_some_and(|seq| heard_before(&mut self.state.lock().recorded, run, seq))
     }
 
-    /// Unless a newer one has already replaced it. Whether it was, so the caller knows what it recorded.
+    /// Records that the agent on `link` has gone, unless a newer one has already replaced it. Returns whether it was
+    /// recorded, so the caller knows what it recorded.
     pub(crate) async fn agent_lost(&self, link: WorkerLinkId, reason: ExitReason) -> bool {
         let lost = {
             let mut state = self.state.lock();

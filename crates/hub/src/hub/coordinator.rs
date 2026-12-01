@@ -75,8 +75,8 @@ pub(crate) struct Hub {
     /// leave it there unrecorded.
     pub(super) child_gates: Mutex<HashMap<WorkspaceId, Arc<tokio::sync::RwLock<()>>>>,
     pub(super) ensuring_session: AsyncMutex<()>,
-    /// So a first chat asked for meanwhile, such as by a client showing the workspace once it's ready, is the one
-    /// chosen.
+    /// The agent whose chat each workspace being made is for, so a first chat asked for meanwhile, such as by a client
+    /// showing the workspace once it's ready, is the one chosen.
     pub(super) first_chats: Mutex<HashMap<WorkspaceId, AgentKind>>,
     pub(super) sessions: Mutex<Sessions>,
     /// Workspaces whose setup is running. Removed as it finishes, which also wakes anyone waiting.
@@ -217,8 +217,9 @@ impl Hub {
         self.providers.workers()
     }
 
-    /// As the hub stops, before its workers are stopped or left. A sign-in left waiting is recorded as ended as the
-    /// next hub starts, and a workspace's changes are read again as its worker says its branches to the next hub.
+    /// Stops the hub's jobs as the hub stops, before its workers are stopped or left. A sign-in left waiting is
+    /// recorded as ended as the next hub starts, and a workspace's changes are read again as its worker says its
+    /// branches to the next hub.
     pub(crate) fn stop_jobs(&self) {
         self.own_reads.stop();
         self.line_reads.stop();

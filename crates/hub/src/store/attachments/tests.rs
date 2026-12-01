@@ -85,7 +85,7 @@ fn a_file_for_a_session_thats_been_deleted_is_refused_as_not_found() {
     assert!(matches!(added, Err(StoreError::NotFound { .. })), "{added:?}");
 }
 
-/// Also that only images are listed.
+/// Only images are listed.
 #[test]
 fn a_workspaces_prompt_images_are_listed_oldest_first_across_its_chats() {
     let dir = tempfile::tempdir().unwrap();

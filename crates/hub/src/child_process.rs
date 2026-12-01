@@ -33,8 +33,8 @@ pub(crate) enum Stderr<'a> {
     Hubs,
 }
 
-/// As the leader of a process group of its own, so Ctrl-C on a foreground hub goes through the hub's clean shutdown,
-/// and ending it ends whatever it started.
+/// Starts `program` as the leader of a process group of its own, so Ctrl-C on a foreground hub goes through the hub's
+/// clean shutdown, and ending it ends whatever it started.
 pub(crate) fn spawn(
     program: &str,
     args: &[String],

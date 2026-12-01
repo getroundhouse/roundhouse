@@ -8,7 +8,7 @@ fn chip(repository: &'static str, number: u64) -> Followed {
     Followed::Reference(ReferenceAsk { repository, number: IssueNumber::try_from(number).unwrap() })
 }
 
-/// Also that a subscription that says it follows something else follows only that from then on.
+/// A subscription that says it follows something else follows only that from then on.
 #[tokio::test]
 async fn something_is_followed_until_the_last_subscription_that_follows_it_lets_go() {
     let dir = tempfile::tempdir().unwrap();

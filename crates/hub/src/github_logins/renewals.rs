@@ -37,9 +37,9 @@ pub(crate) struct Checked {
 }
 
 impl GithubLogins {
-    /// As the hub does as it starts and every minute after. One that nothing can renew needs signing in again, so it
-    /// blocks once it's the default. One that needs signing in again already isn't due, and nor is one whose file holds
-    /// what this build can't renew, which blocks as it is.
+    /// Finds the sign-ins due to be renewed, and what else is due, as the hub does as it starts and every minute after.
+    /// One that nothing can renew needs signing in again, so it blocks once it's the default. One that needs signing in
+    /// again already isn't due, and nor is one whose file holds what this build can't renew, which blocks as it is.
     pub(crate) fn check(&self, now_ms: i64) -> Result<Checked, ApiError> {
         self.changing(now_ms, |files| {
             let renewed_before = later_ms(now_ms, RENEWED_WITH_LEFT);

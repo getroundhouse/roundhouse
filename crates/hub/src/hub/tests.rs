@@ -253,7 +253,7 @@ pub(crate) fn hub_without_account(dir: &Path, api: String, timers: Timers) -> Ar
     hub
 }
 
-/// As connecting it would, without asking GitHub whose it is.
+/// Connects ada's account as connecting it would, without asking GitHub whose it is.
 pub(crate) fn reading_as_ada(hub: &Hub) {
     let asked = GithubAccountConnect { token: protocol::model::GithubToken::new("a-token"), id: None };
     let connect = Connect::new(asked, crate::store::now_ms()).unwrap();

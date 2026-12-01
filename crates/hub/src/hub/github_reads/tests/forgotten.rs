@@ -38,7 +38,7 @@ async fn linked_to(hub: &Hub) -> Option<u64> {
     workspace.pull_request_linked().map(|link| link.number.get())
 }
 
-/// Also that the record keeps its link.
+/// The record keeps its link too.
 #[tokio::test]
 async fn an_archived_workspaces_pull_request_the_cache_forgot_is_read_again_while_the_hub_is_followed() {
     let dir = tempfile::tempdir().unwrap();

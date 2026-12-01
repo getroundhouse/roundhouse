@@ -164,7 +164,7 @@ fn what_changed_how_the_run_stands_and_what_it_claims_decide_whether_its_asked()
     }
 }
 
-/// As a person's Reload is, so an ask that didn't reach the agent is asked for again, and once one has, not again.
+/// An ask that didn't reach the agent is asked for again, as a person's Reload is, and once one has, not again.
 #[test]
 fn a_server_counts_as_had_only_once_its_ask_reaches_the_agent() {
     let servers = Servers::new();
@@ -208,8 +208,8 @@ fn what_a_connected_run_has_by_its_calls_isnt_asked_for_once_it_fails() {
     }
 }
 
-/// As of one carried on with from an earlier hub. A failed one is asked once more, and one that's connected has its
-/// calls go as the server is.
+/// Nothing is known of a run carried on with from an earlier hub. A failed server is asked for once more, and one
+/// that's connected has its calls go as the server is.
 #[test]
 fn a_run_nothing_is_known_of_is_asked_for_a_failed_server_alone() {
     for (state, expected) in [(ServerState::Failed, 1), (ServerState::Connected, 0)] {

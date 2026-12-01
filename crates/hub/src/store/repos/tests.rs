@@ -18,7 +18,7 @@ fn to_read(store: &Store) -> Vec<String> {
     store.repos_to_read().unwrap().into_iter().map(|repo| repo.id.to_string()).collect()
 }
 
-/// So a client doesn't take an address read again for a change.
+/// Reading the same address again leaves the revision, so a client doesn't take it for a change.
 #[test]
 fn an_address_read_is_kept_once_and_moves_the_revision_only_when_it_changes_the_record() {
     let dir = tempfile::tempdir().unwrap();

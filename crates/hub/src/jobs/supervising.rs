@@ -149,7 +149,7 @@ fn log_ended<K: Display>(key: &K, kind: JobKind, limits: Limits, ended: &Ended) 
 pub(super) struct Leaves<K: Eq + Hash> {
     running: Table<K>,
     key: K,
-    /// After which another job about it may have begun.
+    /// Whether it has taken the key off the table, after which another job about it may have begun.
     left: bool,
 }
 

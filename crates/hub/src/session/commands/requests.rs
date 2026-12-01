@@ -154,7 +154,8 @@ impl LiveSession {
         Ok((event.seq, Some(prompt)))
     }
 
-    /// So a request sent again gets what the first one got whatever has changed since, and nothing is delivered again.
+    /// Returns where a request with `client_msg_id` was recorded before, or `refusal` if none was, so a request sent
+    /// again gets what the first one got whatever has changed since, and nothing is delivered again.
     async fn sent_before(
         &self,
         hub: &Hub,
@@ -234,7 +235,8 @@ impl LiveSession {
         }
     }
 
-    /// Once per session, since every prompt after the first would say the same.
+    /// Warns in the chat if the workspace's setup failed, once per session, since every prompt after the first would
+    /// say the same.
     pub(super) async fn warn_if_setup_failed(&self, hub: &Hub) {
         if let Ok(workspace) = hub.workspace(&self.workspace_id).await
             && let SetupStatus::Failed { .. } = workspace.setup
@@ -291,7 +293,7 @@ impl LiveSession {
         self.pass_on(approval_id, decision).await
     }
 
-    /// Once it's recorded, and says in the log if the agent had gone.
+    /// Passes an answer on to the agent once it's recorded, and says in the log if the agent had gone.
     pub(in super::super) async fn pass_on(&self, approval: ApprovalId, decision: Decision) -> Result<(), ApiError> {
         let hub = self.hub()?;
         let link = hub

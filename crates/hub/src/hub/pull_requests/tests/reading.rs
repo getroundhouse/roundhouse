@@ -119,7 +119,7 @@ async fn a_switch_reads_only_while_what_is_known_is_another_branchs() {
     assert_eq!(known(&hub).map(|pr| pr.pull_request.said().about.title.clone()), Some("Change 7".into()));
 }
 
-/// Also that none there is recorded, so the app offers to make one.
+/// A pull request from another branch isn't the workspace's, so with none of its own the app offers to make one.
 #[tokio::test]
 async fn a_workspace_has_the_pull_request_from_the_branch_its_branch_is_pushed_to() {
     let dir = tempfile::tempdir().unwrap();

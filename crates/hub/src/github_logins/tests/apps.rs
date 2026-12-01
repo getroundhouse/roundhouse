@@ -186,8 +186,8 @@ fn the_clock_connects_an_installation_once_and_one_the_person_disconnected_only_
     assert!(late.is_none(), "a token the clock made is let go once the person has disconnected it meanwhile");
 }
 
-/// As GitHub would list one once the person had made the app public there and someone else installed it, which is
-/// theirs, not the person's.
+/// GitHub lists an installation on another user once the person has made the app public there and someone else has
+/// installed it, which is theirs, not the person's.
 #[test]
 fn only_an_installation_on_the_apps_owner_is_connected() {
     let dir = tempfile::tempdir().unwrap();
@@ -206,7 +206,8 @@ fn only_an_installation_on_the_apps_owner_is_connected() {
     assert!(nothing, "nothing became the default");
 }
 
-/// So it's the same account as before, which may be the default, rather than another of the same bot on the same user.
+/// The new installation takes the last one's account, which may be the default, rather than making another of the
+/// same bot on the same user.
 #[test]
 fn an_app_installed_again_where_it_was_uninstalled_connects_in_place_of_the_last() {
     let dir = tempfile::tempdir().unwrap();
@@ -227,7 +228,7 @@ fn an_app_installed_again_where_it_was_uninstalled_connects_in_place_of_the_last
     assert_eq!(sent(&logins), bots("ghs_again"));
 }
 
-/// Also that a default whose last has ended meanwhile blocks until the next is made.
+/// A default whose last token has ended meanwhile blocks until the next is made.
 #[test]
 fn a_check_makes_an_installations_next_token_before_its_last_ends_and_workers_are_sent_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -296,7 +297,7 @@ fn an_installation_github_has_no_more_as_its_token_is_made_is_forgotten() {
     assert!(reason(sent(&logins)).contains("the app uninstalled from adalabs"));
 }
 
-/// So a hub stopped between leaves no token or key that was to be forgotten.
+/// Each file goes before its record, so a hub stopped between leaves no token or key that was to be forgotten.
 #[test]
 fn removing_an_app_forgets_its_installations_logins_its_key_and_its_record() {
     let dir = tempfile::tempdir().unwrap();
@@ -338,8 +339,8 @@ fn tidying_removes_an_app_whose_key_is_gone_as_removing_it_would_have() {
     assert_eq!(store.github_app(APP).unwrap(), None);
 }
 
-/// While the app's record doesn't say its bot, as once the app is removed, it's asked of GitHub with no login, by its
-/// bot's number.
+/// While the app's record doesn't say its bot, as once the app is removed, the installation's name is asked of GitHub
+/// with no login, by its bot's number.
 #[test]
 fn a_check_reads_what_github_calls_an_installation_from_its_apps_bot() {
     let dir = tempfile::tempdir().unwrap();

@@ -8,9 +8,9 @@ columns! {
     struct TitleColumns { rowid, title }
 }
 
-/// As [`Title::tidied`] leaves it, which is how every build since before the floor writes one. One with nothing left
-/// once tidied is NULL, which a record read as no title already. Only a title that changes is written. What isn't text,
-/// which no build wrote, is left as it is, and the log says how many.
+/// Writes every workspace's and chat's title as [`Title::tidied`] leaves it, which is how every build since before the
+/// floor writes one. One with nothing left once tidied is NULL, which a record read as no title already. Only a title
+/// that changes is written. What isn't text, which no build wrote, is left as it is, and the log says how many.
 pub(super) fn tidied(tx: &Transaction<'_>) -> Result<(), StoreError> {
     for table in ["workspaces", "sessions"] {
         let left = tidy(tx, table)?;

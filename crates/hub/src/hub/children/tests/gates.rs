@@ -2,7 +2,7 @@ use tokio::sync::mpsc;
 
 use super::*;
 
-/// Also that one asked for after finds the workspace archived.
+/// A worktree asked for after finds the workspace archived.
 #[tokio::test(start_paused = true)]
 async fn archiving_waits_for_one_being_made_and_removes_it_too() {
     let dir = tempfile::tempdir().unwrap();

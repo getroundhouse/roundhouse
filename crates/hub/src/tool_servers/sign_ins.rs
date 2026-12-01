@@ -115,7 +115,8 @@ impl ToolServers {
         }
     }
 
-    /// So signing in again registers again. The sign-in there is stays until it's refused.
+    /// Forgets `registration` if the server's kept sign-in was made with it, so signing in again registers again. The
+    /// sign-in itself stays until it's refused.
     pub(crate) fn forget_registration(&self, to: &SigningIn, registration: &Registration) -> Result<(), ApiError> {
         let (Some(id), Some(file)) = (to.to.there(), to.to.file()) else { return Ok(()) };
         self.changing(|files| {

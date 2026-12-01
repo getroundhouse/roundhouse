@@ -32,7 +32,7 @@ async fn exits(live: &LiveSession, run: RunId) {
     flushed(live).await;
 }
 
-/// As of when they were said, or `None` where they aren't known.
+/// The tool servers the record lists, as of when they were said, or `None` where they aren't known.
 async fn listed(hub: &Hub) -> Option<Vec<String>> {
     let listed = hub.session_records("s".into()).await.unwrap().observations;
     listed.into_iter().find_map(|observation| {
@@ -47,7 +47,7 @@ async fn started(live: &LiveSession) -> RunId {
     current_run(live)
 }
 
-/// Also that a run that was replaced says nothing more of them, nor does its exit, however late, take the next one's.
+/// A run that was replaced says nothing more of them too, nor does its exit, however late, take the next one's.
 #[tokio::test]
 async fn a_chats_tool_servers_are_what_its_current_run_says_and_go_with_it() {
     let dir = tempfile::tempdir().unwrap();

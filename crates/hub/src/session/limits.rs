@@ -11,8 +11,8 @@ use super::LiveSession;
 use crate::hub::Hub;
 use crate::store::SessionLogin;
 
-/// Until the worker can say, the session goes on naming the account the last launch ran under, which is nearly always
-/// the same one.
+/// The pauses before asking a worker again which account its agent runs under. Until the worker can say, the session
+/// goes on naming the account the last launch ran under, which is nearly always the same one.
 const RETRIES: [Duration; 4] =
     [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8)];
 
@@ -21,7 +21,7 @@ type Waiting = Option<Heard>;
 
 pub(super) struct Heard {
     limits: Vec<UsageLimit>,
-    /// So any other the hub knows of has gone.
+    /// Whether `limits` holds every model's week, so any other the hub knows of has gone.
     every_models_week: bool,
     at_ms: i64,
 }
@@ -132,8 +132,8 @@ impl LiveSession {
         }
     }
 
-    /// From the hub's own record, since the worker isn't told whose a token is, and its machine's own login is another
-    /// account. Under the lock events are recorded under.
+    /// Files the run's account from the hub's own record of the login it gave the run, since the worker isn't told
+    /// whose a token is, and its machine's own login is another account. Under the lock events are recorded under.
     async fn file_given_login(&self, hub: &Hub, run: RunId) -> Filing {
         let (account, waiting) = {
             let _in_order = self.recording.lock().await;
@@ -185,7 +185,8 @@ impl LiveSession {
         Some(waiting)
     }
 
-    /// So it's learnt again when the agent next hears of a limit, unless another launch has taken its place.
+    /// Stops asking which account the run is on, so it's learnt again when the agent next hears of a limit, unless
+    /// another launch has taken its place.
     fn stop_asking(&self, run: RunId) {
         let mut state = self.state.lock();
         if asking_for(state.hearing.as_ref(), run) {

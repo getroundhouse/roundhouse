@@ -207,7 +207,7 @@ fn an_answer_that_doesnt_fit_the_revision_is_refused_and_nothing_is_kept() {
     assert!(store.get_session(&"s".into()).unwrap().session.queued.is_empty());
 }
 
-/// So a hub that opens what a newer one wrote doesn't take a response it can't read for none, and keep another.
+/// A hub that opens what a newer one wrote doesn't take a response it can't read for none, and keep another.
 #[test]
 fn a_response_this_build_cant_read_is_still_a_response() {
     let dir = tempfile::tempdir().unwrap();

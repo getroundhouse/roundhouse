@@ -34,7 +34,8 @@ impl Reloading {
 }
 
 impl LiveSession {
-    /// After whatever was asked of it before. No run is started for it.
+    /// Asks the agent to connect to `server` again, after whatever was asked of the session before. No run is started
+    /// for it.
     pub(super) async fn reload_tool_server(&self, server: &ServerName) -> Result<(), ApiError> {
         let hub = self.hub()?;
         let link = hub.running_worker(&self.workspace_id).ok_or_else(not_running)?;
@@ -47,9 +48,10 @@ impl LiveSession {
         self.connect_again(&link, run, server).await
     }
 
-    /// Unless it says it's starting, or it has been asked to and hasn't said anything since. An ask that reached the
-    /// agent counts as having had the server as it is, so it isn't asked again: one it took, and one it refused, as
-    /// Codex refuses one it can't connect to. One that didn't reach it doesn't count.
+    /// Asks the agent to connect to the server again, unless it says it's starting, or it has been asked to and hasn't
+    /// said anything since. An ask that reached the agent counts as having had the server as it is, so it isn't asked
+    /// again: one it took, and one it refused, as Codex refuses one it can't connect to. One that didn't reach it
+    /// doesn't count.
     pub(super) async fn connect_again(
         &self,
         link: &WorkerLink,
