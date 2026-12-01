@@ -1,6 +1,7 @@
 use protocol::model::{AddressForm, GithubRepositoryName, Linking, Repo, RepoLink, RepoOrigin, RepoUrl};
 
 use crate::store::Store;
+use crate::store::columns::OneValue;
 use crate::store::older::store_from_before;
 use crate::store::schema::BEFORE_REPO_LINKS;
 use crate::store::tests::open_in;
@@ -122,4 +123,56 @@ fn a_repository_from_before_links_is_linked_by_an_address_elsewhere_and_left_to_
     assert_eq!(store.get_repo(&"n".into()).unwrap().link, Linking::NoAddress);
     let to_link: Vec<_> = store.repos_to_link().unwrap().into_iter().map(|repo| repo.id.to_string()).collect();
     assert_eq!(to_link, ["g"]);
+}
+
+/// Two repositories added by their links, with no checkout each, sit beside a checkout's, and adding one again by the
+/// same link, however it was found, returns it.
+#[test]
+fn repositories_with_no_checkout_are_added_once_for_each_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_in(dir.path());
+    added(&store);
+    let gitlab = RepoUrl::try_from("https://gitlab.com/ada/tools.git".to_owned()).unwrap();
+    let github = RepoLink::Github { id: "R_roundhouse".into(), by: AddressForm::Https };
+    let by_ssh = RepoLink::Github { id: "R_roundhouse".into(), by: AddressForm::Ssh };
+
+    let on_github = store.add_linked_repo(&"g".into(), "roundhouse", &roundhouse(), &github, 1).unwrap();
+    let plain = store.add_linked_repo(&"p".into(), "tools", &gitlab, &RepoLink::Plain { url: gitlab.clone() }, 2);
+    let again = store.add_linked_repo(&"g2".into(), "roundhouse", &gitlab, &by_ssh, 3).unwrap();
+
+    assert_eq!(on_github.origin, RepoOrigin::Remote { url: roundhouse() });
+    assert_eq!(plain.unwrap().origin, RepoOrigin::Remote { url: gitlab });
+    assert_eq!(again, on_github);
+    assert_eq!(store.list_repos().unwrap().len(), 3);
+    assert_eq!(to_read(&store), ["r"], "no address of theirs is to be read");
+}
+
+/// A database this build's migrations before links made, with a workspace of its repository, takes a repository with no
+/// checkout once both migrations have run, its table's definition changed in that alone, and every row and reference
+/// to one as it was.
+#[test]
+fn a_database_from_before_links_takes_a_repository_with_no_checkout_and_keeps_its_references() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_from_before(dir.path(), BEFORE_REPO_LINKS, "UPDATE repos SET url_to_read = 0 WHERE id = 'r';");
+    let link = RepoLink::Github { id: "R_roundhouse".into(), by: AddressForm::Https };
+
+    let added = store.add_linked_repo(&"g".into(), "roundhouse", &roundhouse(), &link, 1).unwrap();
+    drop(store);
+
+    let db = rusqlite::Connection::open(dir.path().join("hub.db")).unwrap();
+    let read = |sql: &str| db.query_row(sql, [], OneValue::read::<String>).unwrap();
+    let definition = read("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'repos'");
+    assert_eq!(
+        definition,
+        "CREATE TABLE repos (\n        id TEXT PRIMARY KEY,\n        name TEXT NOT NULL,\n        path TEXT UNIQUE,\n        \
+         created_at_ms INTEGER NOT NULL\n    , rev INTEGER NOT NULL DEFAULT 0, url TEXT, url_to_read INTEGER NOT NULL \
+         DEFAULT 1, link TEXT)"
+    );
+    assert_eq!(added.origin, RepoOrigin::Remote { url: roundhouse() });
+    assert_eq!(read("PRAGMA integrity_check"), "ok");
+    let broken: i64 = db.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], OneValue::read).unwrap();
+    assert_eq!(broken, 0, "every workspace's reference to its repository holds");
+    let checkout = read("SELECT path FROM repos WHERE id = 'r'");
+    let of_workspace = read("SELECT repo_id FROM workspaces WHERE id = 'w'");
+    assert_eq!((checkout.as_str(), of_workspace.as_str()), ("/repo", "r"));
 }

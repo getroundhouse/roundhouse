@@ -34,6 +34,7 @@ pinned! {
         FileOpened(_), FilePages(_), FileRange(_),
     ],
     "client_calls/file_diffs.rs" => [FileDiff(_)],
+    "client_calls/linked_repos.rs" => [GithubRepositories(_)],
     "client_calls/github_apps.rs" => [GithubApp(_), GithubAppManifest(_)],
     "client_calls/tool_server_checks.rs" => [ToolServerChecked(_)],
     "client_calls/tool_server_saves.rs" => [ToolServerSaved(_)],

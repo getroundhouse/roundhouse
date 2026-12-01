@@ -74,6 +74,8 @@ pub(super) async fn handle(
         }
         R::HubConfigure(admin::HubConfigure { settings }) => C::HubSettings(hub.hub_configure(settings).await?),
         R::RepoAdd(records::RepoAdd { path }) => C::Repo(hub.repo_add(path).await?),
+        R::RepoAddLinked(records::RepoAddLinked { repository }) => C::Repo(hub.repo_add_linked(repository).await?),
+        R::GithubRepositoryList(asked) => C::GithubRepositories(hub.github_repository_list(asked).await?),
         R::RepoList => C::Repos(records::Repos { repos: hub.repo_list().await? }),
         R::ModelsFor(asked) => C::ModelList(hub.models_for(asked).await?),
         R::AgentList => C::Agents(admin::Agents { agents: hub.agent_list() }),

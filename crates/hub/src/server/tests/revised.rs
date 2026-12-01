@@ -127,6 +127,7 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
         C::Terminal(terminal) => vec![Record::Terminal(terminal.clone())],
         // What isn't a record, or holds none.
         C::ToolServerChecked(_)
+        | C::GithubRepositories(_)
         | C::ToolServerSaved(
             ToolServerSaved::NotListed { .. } | ToolServerSaved::Cancelled | ToolServerSaved::Unknown,
         )
