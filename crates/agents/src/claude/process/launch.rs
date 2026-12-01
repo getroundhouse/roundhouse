@@ -1,5 +1,3 @@
-//! Starting the CLI: its arguments, its environment, and finding the binary.
-
 use std::path::{Path, PathBuf};
 
 use process::Environment;
@@ -11,12 +9,9 @@ use super::Tap;
 use crate::starting::Launched;
 use crate::{AgentError, AgentOptions, BinaryLookup};
 
-/// What a Claude session sets in the environment of what it starts. A CLI that inherits them takes itself for part of
-/// that session. So a program that starts the CLI, and can itself be started from inside a session, removes them from
-/// its own environment in its `main`, before it starts a thread, and nothing it starts has them: the daemon, for every
-/// role it runs as, and the conformance example. This launch doesn't remove them again. Login and provider settings
-/// such as `ANTHROPIC_API_KEY` are the user's own choice, so they pass through, unless the agent's hub hands it a login
-/// to run under, as `claude::login` says.
+/// A CLI that inherits these takes itself for part of the Claude session that set them. So a program that starts the
+/// CLI, and can be started inside a session, removes them in its `main` before it starts a thread, as the daemon and
+/// the conformance example do. Login settings such as `ANTHROPIC_API_KEY` are the user's own, so they pass through.
 pub const PARENT_SESSION_ENV: &[&str] = &[
     "CLAUDECODE",
     "CLAUDE_AGENT_SDK_VERSION",
@@ -31,9 +26,8 @@ pub const PARENT_SESSION_ENV: &[&str] = &[
     "CLAUDE_PID",
 ];
 
-/// The CLI's arguments, which always name the model, the approval mode and the effort, so the CLI never picks any of
-/// them for itself. A level this build has no name for is refused rather than left out, which would leave it to the
-/// CLI.
+/// They always name the model, the approval mode and the effort, so the CLI never picks one for itself. A level this
+/// build has no name for is refused rather than left out.
 pub fn build_args(spec: &AgentSpec, resume: bool) -> Result<Vec<String>, AgentError> {
     // Every launch has full access, even one for a chat that's planning, which `plan` asks into plan mode once it's
     // running.
@@ -79,7 +73,6 @@ pub(super) fn conversation(spec: &AgentSpec) -> Result<&protocol::model::AgentSe
     }
 }
 
-/// Starts the CLI for `spec`, telling `tap` what it's started with.
 pub(super) fn launch(
     bin: &Path,
     spec: &AgentSpec,
@@ -109,9 +102,7 @@ pub(super) fn launch(
     Launched::new("Claude", bin, child, options.pid_file.as_deref())
 }
 
-/// Starts `command`, which runs `bin` in `cwd`, under `login` if its hub sent one, with what its worker gives every
-/// process, and says which if it can't. The login goes on here, last but for that, so every start of the CLI has it
-/// and nothing a caller set can undo it.
+/// The login goes on here, so every start of the CLI has it and nothing a caller set can undo it.
 pub(in crate::claude) fn start(
     command: &mut Command,
     bin: &Path,

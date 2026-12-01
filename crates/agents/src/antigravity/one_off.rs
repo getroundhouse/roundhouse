@@ -25,7 +25,7 @@ const ACCOUNT_WAIT: Duration = Duration::from_secs(15);
 const TITLE_WAIT: Duration = Duration::from_secs(90);
 const CLOSE_WAIT: Duration = Duration::from_secs(3);
 
-/// Checks login status via `agy models`, which creates no conversation files or summary-DB entries on disk.
+/// `agy models` creates no conversation files or summary-DB entries.
 pub async fn account(options: &AgentOptions, scratch_dir: &Path) -> Result<AgentAccount, AgentError> {
     if options.login.is_some() {
         return Err(AgentError::Refused("Antigravity uses the login on its worker's machine".into()));

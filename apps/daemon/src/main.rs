@@ -1,5 +1,3 @@
-//! The daemon as it ships.
-
 use std::process::ExitCode;
 
 fn main() -> anyhow::Result<ExitCode> {

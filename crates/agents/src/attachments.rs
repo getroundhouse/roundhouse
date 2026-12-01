@@ -10,8 +10,7 @@ pub(crate) const INLINE_IMAGE_BYTES: u64 = 32 * 1024 * 1024;
 const INLINE_TEXT_BYTES: u64 = 32 * 1024;
 const CLOSING_TAG: &str = "</attachment>";
 
-/// Builds content blocks for `prompt`'s attached files, formatting inline images with `image_block`. Reads small text
-/// and image files from disk, so callers invoke this off async runtime threads.
+/// Reads files from disk, so callers call it off the async runtime's threads.
 pub(crate) fn file_content_blocks(
     prompt: &Prompt<AttachmentFile>,
     image_block: impl Fn(MediaType, &AttachmentBytes) -> Value,

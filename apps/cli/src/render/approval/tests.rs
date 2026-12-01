@@ -15,7 +15,6 @@ fn event(asks: Asks) -> SessionEvent {
     protocol::fixtures::event(Seq::new(7), approval_request("req_1", asks).into())
 }
 
-/// A request to make `call`.
 fn asked_to(call: Call) -> ApprovalRequest {
     approval_request("req_1", Asks::Call { call })
 }
@@ -133,8 +132,6 @@ fn a_tool_with_no_kind_of_its_own_prints_its_server_as_the_person_calls_it_and_i
     assert_eq!(of_none, ["APPROVAL NEEDED: Seek", approve]);
 }
 
-/// A patch prints each file it changes and what it does to each, as an edit's lines are printed, and a patch of one
-/// file has it on its first line.
 #[test]
 fn a_patch_prints_each_file_and_what_it_does_to_it() {
     let line = |mark, text: &str| HunkLine { mark, text: text.into() };

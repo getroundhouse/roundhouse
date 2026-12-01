@@ -7,8 +7,6 @@ use crate::codex::approvals::can_answer;
 use crate::codex::claims::claims;
 use crate::codex::state::NativeRequest;
 
-/// Every decision the hub passes on, on each kind of request Codex makes, is one this adapter tells it, so the hub
-/// never records a decision Codex never hears.
 #[test]
 fn every_decision_the_hub_passes_on_reaches_codex() {
     let request = |asks| approval_request("asked", asks).request;

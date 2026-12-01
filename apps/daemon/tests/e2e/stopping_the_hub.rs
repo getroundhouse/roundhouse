@@ -1,5 +1,3 @@
-//! A hub that's asked to stop, and what it stops with it.
-
 #![cfg(test)]
 
 use std::process::{Command, Stdio};
@@ -57,7 +55,6 @@ fn stopping_a_hub_with_several_workers_is_quick() {
 
     client.hub_shutdown().unwrap();
 
-    // Long before the hub would give up on any of them, so none of them held it up.
     let mut hub = stack.hub.take().unwrap();
     wait_until("the hub to exit", || !matches!(hub.try_wait(), Ok(None)));
 }
@@ -107,17 +104,13 @@ fn a_tests_hub_stops_once_the_test_has_gone() {
     assert!(log.contains("hub.stopped"), "{log}");
 }
 
-/// A test's hub that's killed leaves its workers running for a next hub, as any hub does. A run that's killed before
-/// the test starts that hub, or stops them, leaves them with neither, so a test's worker stops with its agents once the
-/// test has gone.
+/// A run that's killed before the test starts the next hub, or stops the workers, leaves them with no hub.
 #[test]
 fn a_tests_worker_left_without_a_hub_stops_once_the_test_has_gone() {
-    // Standing in for the test, as above.
     let mut test = Command::new("cat").stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
     let mut stack = Stack::start_with(vec![(protocol::testing::ENV_TEST_PROCESS, test.id().to_string())]);
     let client = stack.client();
     let (_, session) = stack.workspace(&client);
-    // Until the turn is stopped. An agent whose input closes finishes its turn first, so it never exits by itself.
     client.session_prompt(&session.id, "hang", None).unwrap();
     let mut agent = None;
     wait_until("the agent to start", || {

@@ -1,5 +1,3 @@
-//! `roundhouse hub install` and `roundhouse hub uninstall`: what each checks, does and says.
-
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -13,15 +11,11 @@ use protocol::paths::{self, Paths};
 use super::manager;
 use super::service_user::{self, ServiceUser};
 
-/// How long the service's hub has to start listening once it's registered, which a hub that migrates a large database
-/// as it starts can take a while to.
+/// A hub that migrates a large database as it starts can take a while to listen.
 const STARTING: Duration = Duration::from_secs(30);
 
-/// Places this build in `user`'s data directory, as that user, registers the service, which starts its hub, and waits
-/// for the service's hub to answer. A hub the app started on that data directory hands it over: once the service is
-/// defined, so the app starts no other in its place, it's stopped, as `hub stop` stops it, since it would hold the data
-/// directory, and the service's hub couldn't start. One started by hand is its owner's, so install refuses while it
-/// runs, before changing anything.
+/// A hub the app started on that data directory is stopped only once the service is defined, so the app starts no
+/// other in its place.
 pub(crate) fn install(user: &str) -> anyhow::Result<()> {
     let service_user = ServiceUser::named(user)?;
     anyhow::ensure!(service_user::is_administrator(), "registering a service takes an administrator. Run it with sudo");
@@ -47,7 +41,6 @@ pub(crate) fn install(user: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Removes the service, which stops its hub, and leaves the hub's data and builds where they are.
 pub(crate) fn uninstall() -> anyhow::Result<()> {
     anyhow::ensure!(service_user::is_administrator(), "removing a service takes an administrator. Run it with sudo");
     manager::unregister()?;
@@ -55,21 +48,20 @@ pub(crate) fn uninstall() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Refuses a daemon beside this program that's missing, or another build, since the service would run it.
+/// The service would run the daemon beside this program, so it has to be this build.
 fn check_daemon(daemon: &Path) -> anyhow::Result<()> {
     let expected = paths::daemon_version_line(crate::BUILD.version());
     process::check_version(daemon, &expected)
         .with_context(|| format!("checking {}, which the service would run", daemon.display()))
 }
 
-/// Where `service_user`'s hub keeps its files, as their own commands find it, from their home directory alone.
+/// From their home directory alone, as their own commands find it.
 fn paths_of(service_user: &ServiceUser) -> anyhow::Result<Paths> {
     let home = service_user.home.to_string_lossy().into_owned();
     paths::resolve(|name| (name == paths::HOME_VAR).then(|| home.clone())).map_err(anyhow::Error::msg)
 }
 
-/// Runs `hub place` from `this`, as `service_user`, with nothing of this process's environment but `PATH`, so what it
-/// makes is theirs and where their own commands look.
+/// As `service_user`, so what it makes is theirs and where their own commands look.
 fn place_as(service_user: &ServiceUser, this: &Path) -> anyhow::Result<()> {
     let mut command = Command::new(this);
     command.args(["hub", "place"]).env_clear().env(paths::HOME_VAR, &service_user.home).current_dir(&service_user.home);
@@ -87,9 +79,8 @@ fn place_as(service_user: &ServiceUser, this: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The service for `service_user`'s hub. Its environment says where the hub's data and workspaces are, as a client
-/// says to a hub it starts, and gives it the user's home, name and shell, and this process's `PATH`, which the service
-/// manager would otherwise leave out or set its own way.
+/// Gives the hub the user's home, name and shell, and this process's `PATH`, which the service manager would otherwise
+/// leave out or set its own way.
 fn service_of(service_user: &ServiceUser, paths: &Paths) -> Service {
     let text = |path: &Path| path.to_string_lossy().into_owned();
     let mut environment = vec![
@@ -110,7 +101,6 @@ fn service_of(service_user: &ServiceUser, paths: &Paths) -> Service {
     }
 }
 
-/// The status of the hub on `paths`, if one answers.
 fn running(paths: &Paths) -> anyhow::Result<Option<HubStatus>> {
     match local_hub::admin(paths) {
         Ok(hub) => Ok(Some(hub.status().context("reading the running hub's status")?)),
@@ -119,9 +109,7 @@ fn running(paths: &Paths) -> anyhow::Result<Option<HubStatus>> {
     }
 }
 
-/// Whether a hub running on the service's data directory, started as `start` says, with `pid`, is stopped to hand it to
-/// the service: the app's, which it manages, is, and the service's own, which registering it again replaces, isn't.
-/// One started by hand is its owner's, so install refuses while it runs.
+/// The service's own hub isn't stopped, since registering it again replaces it.
 fn handed_over(start: HubStart, pid: u32) -> anyhow::Result<bool> {
     match start {
         HubStart::OnDemand => Ok(true),
@@ -133,7 +121,6 @@ fn handed_over(start: HubStart, pid: u32) -> anyhow::Result<bool> {
     }
 }
 
-/// Stops the hub the app started on the data directory, if one is running, as `hub stop` does.
 fn stop_the_apps_hub(paths: &Paths) -> anyhow::Result<()> {
     let Some(status) = running(paths)? else { return Ok(()) };
     if handed_over(status.start(), status.pid)? {
@@ -143,8 +130,7 @@ fn stop_the_apps_hub(paths: &Paths) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The status of the service's hub on `paths`, once it answers, which it does once the service has started it. One
-/// that answers as another, such as the app's still going, is waited past.
+/// A hub that answers as another, such as the app's still going, is waited past.
 #[expect(clippy::disallowed_methods, reason = "the pace of looking again while the service's hub begins to listen")]
 fn answered(paths: &Paths) -> anyhow::Result<HubStatus> {
     let deadline = Instant::now() + STARTING;
@@ -159,7 +145,6 @@ fn answered(paths: &Paths) -> anyhow::Result<HubStatus> {
     }
 }
 
-/// Whether a hub started as `start` says is the service's.
 fn is_the_services(start: HubStart) -> bool {
     start == HubStart::AsService
 }
@@ -168,8 +153,6 @@ fn is_the_services(start: HubStart) -> bool {
 mod tests {
     use super::*;
 
-    /// The app's hub is stopped to hand its data directory to the service, the service's own is left for registering
-    /// it again to replace, and one started by hand makes install refuse, saying which.
     #[test]
     fn install_stops_only_the_app_s_hub_and_refuses_over_one_started_by_hand() {
         assert!(handed_over(HubStart::OnDemand, 7).unwrap());
@@ -178,7 +161,6 @@ mod tests {
         assert!(refused.contains("started by hand") && refused.contains("pid 7"), "{refused}");
     }
 
-    /// Only the service's hub answering counts as the service having started, not the app's still going.
     #[test]
     fn only_the_service_s_hub_answers_for_it() {
         assert!(is_the_services(HubStart::AsService));

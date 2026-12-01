@@ -1,6 +1,3 @@
-//! What Claude's scripted model says in each scenario: what a real model does with Claude's tools, from what the CLI
-//! sends it.
-
 use serde_json::json;
 
 use super::messages::{Block, Reply, Script};
@@ -9,7 +6,6 @@ use crate::conformance::scenarios::{
     ASKED, CANCEL_COMMAND, ECHO, PLAIN_TURN, PLAN, PLAN_APPROVED, READY, RESUME, SLOW, THINKING, THOUGHT, WORD,
 };
 
-/// Each scenario's script.
 static SCRIPTS: &[(&Scenario, Script)] = &[
     (&PLAIN_TURN, |request| match request.tool_result() {
         Some(printed) => Reply::text(format!("It printed: {}", printed.trim())),
@@ -54,7 +50,6 @@ static SCRIPTS: &[(&Scenario, Script)] = &[
     }),
 ];
 
-/// `scenario`'s script, if it has one.
 pub(super) fn script(scenario: &Scenario) -> Option<Script> {
     SCRIPTS.iter().find(|(scripted, _)| std::ptr::eq(*scripted, scenario)).map(|(_, script)| *script)
 }

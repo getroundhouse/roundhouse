@@ -1,5 +1,3 @@
-//! The agent's tool calls that are open: made, and not yet answered.
-
 use std::collections::HashMap;
 
 use protocol::capability::calls::Call as Typed;
@@ -9,24 +7,20 @@ use serde_json::Value;
 use super::super::typed;
 use super::{id_of, str_of, string_of};
 
-/// Every call that hasn't had its result, by the call's ID. A result closes its call whatever it says, so one that
-/// fails or is refused doesn't stay open, and what a later line says of a call, such as the task it started, can be
-/// read against the tool the call was for.
+/// A result closes its call whatever it says, even a failure or a refusal.
 #[derive(Debug, Default)]
 pub(super) struct OpenCalls(HashMap<ToolUseId, Call>);
 
 #[derive(Debug)]
 struct Call {
     tool: String,
-    /// The call it makes, typed, which is what its result is read as.
     typed: Typed,
-    /// The subagent that made it, rather than the agent, so it can outlive the agent's own turn.
     by: Option<SubagentId>,
 }
 
 impl OpenCalls {
-    /// Opens the calls this line makes, and closes those it answers. Returns each call it answers, typed, by its ID,
-    /// since once closed nothing else says what the call was for. `by` is the subagent whose line it is, if it's one's.
+    /// Returns each call this line answers, since once closed nothing else says what it was for. `by` is the subagent
+    /// whose line it is.
     pub(super) fn note(&mut self, value: &Value, by: Option<&SubagentId>) -> Vec<(ToolUseId, Typed)> {
         let mut answered = Vec::new();
         let blocks = value.get("message").and_then(|message| message.get("content")).and_then(Value::as_array);
@@ -52,25 +46,20 @@ impl OpenCalls {
         answered
     }
 
-    /// The tool an open call is for. `None` once it's answered, and for a call that was never made.
     pub(super) fn tool(&self, call: &ToolUseId) -> Option<&str> {
         self.0.get(call).map(|call| call.tool.as_str())
     }
 
-    /// The subagent that made an open call. `None` for the agent's own, once it's answered, and for a call that was
-    /// never made.
     pub(super) fn by(&self, call: &ToolUseId) -> Option<&SubagentId> {
         self.0.get(call).and_then(|call| call.by.as_ref())
     }
 
-    /// The command an open call runs, if its caller didn't say what it's for. `None` once it's answered.
     pub(super) fn undescribed_command(&self, call: &ToolUseId) -> Option<&str> {
         let Typed::Command(command) = &self.0.get(call)?.typed else { return None };
         command.described().is_none().then_some(command.command.as_str())
     }
 
-    /// The agent's own calls are over when its turn is, answered or not, as when the turn is cancelled. A subagent's
-    /// go on, since it can work past the turn that started it.
+    /// A subagent's calls go on, since it can work past the turn that started it.
     pub(super) fn turn_ended(&mut self) {
         self.0.retain(|_, call| call.by.is_some());
     }

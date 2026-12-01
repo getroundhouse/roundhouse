@@ -1,5 +1,3 @@
-//! A hub that allows a tool's use itself when an agent with full access asks anyway, as its settings may say.
-
 #![cfg(test)]
 
 use std::path::{Path, PathBuf};
@@ -12,15 +10,13 @@ use protocol::model::{HubSettingsChange, Session, SessionId, SessionStatus};
 
 use crate::support::{Stack, next_notice, wait_for_turn_end, workspace};
 
-/// A command the agent asks about with full access, as Claude's CLI does, since it can't tell what it removes. It
-/// removes the directory `scratch` names.
+/// Claude's CLI asks about this even with full access, since it can't tell what it removes.
 const UNCHECKED_REMOVAL: &str = "rm -rf \"$(cat scratch)\"";
 
 fn allow_asked(on: bool) -> HubSettingsChange {
     HubSettingsChange { allow_asked_in_full_access: Some(on), ..HubSettingsChange::default() }
 }
 
-/// A directory in `worktree` for the removal to remove, named in `scratch`.
 fn to_remove(worktree: &Path, name: &str) -> PathBuf {
     let dir = worktree.join(name);
     std::fs::create_dir(&dir).unwrap();
@@ -32,7 +28,6 @@ fn to_remove(worktree: &Path, name: &str) -> PathBuf {
 /// answer came next.
 type Answered = (Option<(Option<Decision>, bool)>, bool);
 
-/// Each request in `events`, in the order they're recorded, with how it was answered.
 fn answered(events: &[SessionEvent]) -> Vec<Answered> {
     let answer = |at: usize, id| {
         events[at..].iter().enumerate().find_map(|(after, event)| match &event.body {
@@ -60,7 +55,6 @@ fn last_active(client: &Connection, chat: &Session, events: &[SessionEvent]) -> 
     ]
 }
 
-/// Every copy of the chat's record the feed tells of from now until one says its turn has ended.
 fn told_until_the_turn_ends(feed: &Subscription, chat: &SessionId) -> Vec<Session> {
     let (mut told, mut at_work) = (Vec::new(), false);
     loop {
@@ -77,7 +71,6 @@ fn told_until_the_turn_ends(feed: &Subscription, chat: &SessionId) -> Vec<Sessio
     }
 }
 
-/// Whether a copy of a chat's record says it's waiting on the person.
 fn waits(session: &Session) -> bool {
     session.status == SessionStatus::WaitingApproval || !session.open_approvals.is_empty()
 }

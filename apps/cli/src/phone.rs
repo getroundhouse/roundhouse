@@ -1,5 +1,3 @@
-//! The phone commands: pairing a phone with the hub, and choosing which phones can reach it.
-
 use std::io::IsTerminal;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

@@ -1,6 +1,4 @@
-//! Where `agy` keeps a conversation on its machine, under the home's `.gemini/antigravity-cli/`, as
-//! `docs/reference/antigravity-cli.md` says. The adapter reads it to tell a conversation `agy` no longer has from one it can't
-//! read, to settle between-turn idle wakeups from `transcript.jsonl`, and to remove a title call's files, which nobody resumes.
+//! Where `agy` keeps a conversation, as `docs/reference/antigravity-cli.md` says.
 
 use std::path::{Path, PathBuf};
 
@@ -14,8 +12,6 @@ pub(super) struct ConversationFiles {
     brain: PathBuf,
 }
 
-/// The home directory the launched `agy` process uses: an explicit `HOME`/`USERPROFILE` override in `env`, or the
-/// worker's configured home.
 pub(super) fn effective_home<'a>(env: &'a [(String, String)], options: &'a AgentOptions) -> Option<&'a Path> {
     env.iter()
         .rev()
@@ -25,8 +21,7 @@ pub(super) fn effective_home<'a>(env: &'a [(String, String)], options: &'a Agent
 }
 
 impl ConversationFiles {
-    /// `conversation`'s under `home`, or `None` for an ID that could name a path outside them, since it comes from the
-    /// hub's record of what `agy` said.
+    /// `None` for an ID that could name a path outside them, since it comes from the hub's record of what `agy` said.
     pub(super) fn of(home: &Path, conversation: &AgentSessionId) -> Option<Self> {
         let id = conversation.as_str();
         if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") {
@@ -40,23 +35,19 @@ impl ConversationFiles {
         })
     }
 
-    /// The directory where `agy` writes artifacts (such as `plan.md`) for this conversation.
     pub(super) fn brain(&self) -> PathBuf {
         self.brain.clone()
     }
 
-    /// The JSONL trajectory log `agy` appends every user, model and `<SYSTEM_MESSAGE>` wakeup step to.
     pub(super) fn transcript(&self) -> PathBuf {
         self.brain.join(".system_generated").join("logs").join("transcript.jsonl")
     }
 
-    /// Whether the conversation's own file is gone. One that can't be looked for counts as there, so nothing is taken
-    /// as gone that might not be.
+    /// One that can't be looked for counts as there, so nothing is taken as gone that might not be.
     pub(super) async fn gone(&self) -> bool {
         tokio::fs::try_exists(&self.db).await.is_ok_and(|exists| !exists)
     }
 
-    /// Removes them, each as far as it's there.
     pub(super) async fn remove(&self) {
         let _ = tokio::fs::remove_file(&self.db).await;
         let _ = tokio::fs::remove_file(&self.annotations).await;

@@ -1,5 +1,3 @@
-//! Asking the agent to compact its conversation.
-
 #![cfg(test)]
 
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody};

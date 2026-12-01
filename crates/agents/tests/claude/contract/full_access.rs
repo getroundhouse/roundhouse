@@ -1,5 +1,4 @@
-//! What the CLI asks about under full access, as every chat is launched, in its captured output.
-//! `../../fixtures/claude_full_access.jsonl` holds two conversations, captured by
+//! `../../fixtures/claude_full_access.jsonl` holds two conversations under full access, captured by
 //! `tools/smoke/capture_claude_fixture.py --full-access`: a removal the CLI can't rule out as dangerous, asked about
 //! for the agent's own command, then for a subagent's.
 
@@ -16,7 +15,6 @@ fn events() -> Vec<EventBody> {
     parsed.filter_map(|parsed| if let Parsed::Event(body) = parsed { Some(body) } else { None }).collect()
 }
 
-/// Why each request in the fixture says it's made, as the CLI wrote it.
 fn reasons_the_cli_gave() -> Vec<String> {
     let lines = FIXTURE.lines().map(|line| serde_json::from_str::<Value>(line).unwrap());
     lines.filter_map(|line| line["request"]["decision_reason"].as_str().map(str::to_string)).collect()
@@ -48,7 +46,6 @@ fn full_access_still_asks_about_a_removal_it_cant_rule_out_and_says_why_and_whic
     assert_eq!(its.subagent(), None, "among the agent's own events, where a chat reads it");
 }
 
-/// The CLI says beside a call's result that the person rejected it, and the result is what they were told to say.
 #[test]
 fn each_denied_calls_result_says_it_was_denied_with_what_the_person_said_and_no_other_does() {
     let events = events();

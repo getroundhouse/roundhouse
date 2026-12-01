@@ -1,18 +1,11 @@
-//! A shell script's commands and their words, as far as reading them takes no shell. This reads plain words, quotes,
-//! and the pipes and lists that join commands, `|`, `&&`, `||`, `;` and new lines, and gives up on anything that would
-//! need the shell to say what a word becomes or what a command reads or writes: a redirect, a `$` outside single
-//! quotes, as an expansion, a substitution or a `$'…'` quote has, a glob or a brace expansion, which can make one word
-//! many, a word zsh would take as a command's path, a comment, a subshell or a group, a command run in the background,
-//! or a quote left open.
+//! A shell script's commands and their words, as far as reading them takes no shell. It gives up on anything that would
+//! need the shell to say what a word becomes or what a command reads or writes, such as a redirect, a `$` or a glob.
 
-/// One command's words, with their quotes taken off.
 pub(super) type Words = Vec<String>;
 
-/// The commands of one pipeline, each piped into the next.
 pub(super) type Pipeline = Vec<Words>;
 
-/// The pipelines `script` runs one after another, each as its commands' words. `None` for a script that does anything
-/// more than run them.
+/// `None` for a script that does anything more than run its pipelines.
 pub(super) fn pipelines(script: &str) -> Option<Vec<Pipeline>> {
     let mut read = Reading::default();
     let mut chars = script.chars().peekable();
@@ -76,13 +69,12 @@ pub(super) fn pipelines(script: &str) -> Option<Vec<Pipeline>> {
     Some(read.pipelines)
 }
 
-/// What's been read so far.
 #[derive(Default)]
 struct Reading {
     pipelines: Vec<Pipeline>,
     pipeline: Pipeline,
     command: Words,
-    /// The word being read, once a character or a quote has started it, since `''` is a word too.
+    /// `Some` once a character or a quote has started it, since `''` is a word too.
     word: Option<String>,
 }
 
@@ -101,7 +93,7 @@ impl Reading {
         }
     }
 
-    /// Ends a command that a `|` pipes into the next. `None` where there's no command to pipe.
+    /// `None` where there's no command to pipe.
     fn end_command(&mut self) -> Option<()> {
         self.end_word();
         if self.command.is_empty() {
@@ -111,8 +103,7 @@ impl Reading {
         Some(())
     }
 
-    /// Ends the pipeline being read. One with no commands, as after a `;` at the end, is none. `None` where a `|` pipes
-    /// into nothing.
+    /// One with no commands, as after a `;` at the end, is none. `None` where a `|` pipes into nothing.
     fn end_pipeline(&mut self) -> Option<()> {
         self.end_word();
         if self.command.is_empty() {
@@ -133,7 +124,6 @@ impl Reading {
 mod tests {
     use super::pipelines;
 
-    /// Pipelines, each as its commands' words.
     fn words(pipelines: &[&[&[&str]]]) -> Vec<Vec<Vec<String>>> {
         pipelines
             .iter()

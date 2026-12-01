@@ -1,5 +1,4 @@
-//! A turn that fails on a request to the model: the chat stops short on it, its queue waits for the person, and the
-//! next prompt carries on. The agent picking up by itself into the same failure is said to repeat it.
+//! The agent picking up by itself into the same failure is said to repeat it.
 
 #![cfg(test)]
 
@@ -50,8 +49,7 @@ fn a_turn_that_fails_on_a_request_stops_the_chat_short_and_holds_its_queue_until
     assert!(!carried_on.stopped_short() && carried_on.reply_outcome == Some(TurnOutcome::Success), "{carried_on:?}");
 }
 
-/// A request the agent tries again reaches a client in the session's tail, which says which try and why, and nothing of
-/// it is recorded. Its answer coming ends it, for the hub and the client alike.
+/// Nothing of it is recorded, and its answer coming ends it, for the hub and the client alike.
 #[test]
 fn a_request_being_tried_again_is_in_the_tail_until_the_agent_answers() {
     use client_core::SubscriptionItem;
@@ -65,7 +63,6 @@ fn a_request_being_tried_again_is_in_the_tail_until_the_agent_answers() {
     let answer = Gate::new(&stack, "answer");
     client.session_prompt(&session.id, &format!("retry-until:{answer}; say:answered"), None).unwrap();
 
-    // What a client holds of the tail, as it follows the session, until `until` says so of it.
     let follow = |tail: &mut Tail, until: fn(&Tail) -> bool| {
         while !until(tail) {
             match subscription.items.recv_timeout(crate::support::TIMEOUT).expect("more of the session") {

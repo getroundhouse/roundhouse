@@ -1,6 +1,3 @@
-//! What the API's cache holds of a chat's conversation, on its chat's record, and a prompt that found it expired, in
-//! the log.
-
 #![cfg(test)]
 
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -16,9 +13,8 @@ fn now_ms() -> i64 {
     i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis()).unwrap()
 }
 
-/// What the hub's level says the cache holds of the chat's conversation, once that's `as_expected`. The hub tells of the
-/// cache as a turn ends, a moment after the chat's record says the turn has, so what's read between the two is the
-/// cache as it was before the turn.
+/// The hub tells of the cache a moment after the chat's record says the turn has ended, so what's read between the two
+/// is the cache as it was before the turn.
 fn cache_once(
     client: &Connection,
     session: &SessionId,
@@ -38,7 +34,6 @@ fn cache_once(
     cache
 }
 
-/// What the cache holds of the chat's conversation, once the hub says it holds some.
 pub(crate) fn cache_held(client: &Connection, session: &SessionId) -> PromptCache {
     cache_once(client, session, "the cache to hold the conversation", |cache| cache.is_some()).unwrap()
 }
@@ -121,6 +116,5 @@ fn choosing_another_model_leaves_nothing_cached_and_choosing_the_same_leaves_the
     client.session_configure(&session.id, model(session.model.clone())).unwrap();
     cache_held(&client, &session.id);
     client.session_configure(&session.id, model(ModelName::named("haiku"))).unwrap();
-    // The next request is to a model whose cache doesn't hold the conversation.
     cache_once(&client, &session.id, "nothing cached for the other model", |cache| cache.is_none());
 }

@@ -1,5 +1,3 @@
-//! Carrying out a command.
-
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
@@ -86,13 +84,10 @@ pub(crate) fn run(args: Args) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The request waiting in `session` under `approval`.
 fn waiting(client: &Connection, session: &Session, approval: &ApprovalId) -> anyhow::Result<SessionEvent> {
     client.waiting_request(session, approval)?.with_context(|| format!("no approval {approval} is waiting"))
 }
 
-/// What `roundhouse approve` decides of the request waiting under `approval`: a call allowed this once, or a plan
-/// approved, or either refused in the words `deny`.
 fn approving(
     client: &Connection,
     session: &Session,
@@ -126,8 +121,6 @@ fn repo_command(client: &Connection, command: RepoCmd) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Where a repository is, as the repository commands print it: its checkout, as every repository's was before
-/// addresses, or the address of one with no checkout on the hub's machine.
 fn place(repo: &Repo) -> String {
     match &repo.origin {
         RepoOrigin::Checkout { path } | RepoOrigin::Linked { path, .. } => path.clone(),
@@ -147,7 +140,6 @@ fn hub_command(paths: &Paths, command: &HubCmd) -> anyhow::Result<()> {
     }
 }
 
-/// What a `hub` command asks of the running hub.
 #[derive(Clone, Copy)]
 enum Admin {
     Status,
@@ -155,9 +147,6 @@ enum Admin {
     Update,
 }
 
-/// Through [`local_hub::admin`], so these work on a hub of any version.
-/// What a hub installed as a service last found in the update feed, and how an update it was asked for went, as `hub
-/// status` says it, from `records`, the copy of the hub's records.
 fn updates_line(records: &Snapshot) -> String {
     let Some(update) = records.hub_update() else { return "it hasn't read the update feed yet".to_owned() };
     if let Some(UpdateAttempt::UnderWay { to }) = &update.attempt {
@@ -176,6 +165,7 @@ fn updates_line(records: &Snapshot) -> String {
     line
 }
 
+/// Through [`local_hub::admin`], so these work on a hub of any version.
 fn admin_command(paths: &Paths, command: Admin) -> anyhow::Result<()> {
     let hub = match local_hub::admin(paths) {
         Ok(hub) => hub,
@@ -234,8 +224,6 @@ fn admin_command(paths: &Paths, command: Admin) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// What a `hub` command says with no hub running: that the service installed to run it is stopped, and how to start
-/// it, as a command that needs the hub says, or else that none is running.
 fn no_hub(paths: &Paths) -> anyhow::Result<String> {
     match service::installed_for(Definition::of_this_machine().as_ref(), &paths.data_dir)? {
         Some(manager) => Ok(ConnectError::ServiceStopped(manager).to_string()),
@@ -243,14 +231,12 @@ fn no_hub(paths: &Paths) -> anyhow::Result<String> {
     }
 }
 
-/// A copy of the hub's records as `list` has them, to read them as every client does.
 pub(crate) fn held(list: Records) -> Snapshot {
     let mut held = HubRecords::default();
     held.apply_list(list);
     held.snapshot()
 }
 
-/// How a hub was started, as `hub status` says it.
 fn started(start: HubStart) -> &'static str {
     match start {
         HubStart::ByHand => "started by hand",
@@ -259,14 +245,11 @@ fn started(start: HubStart) -> &'static str {
     }
 }
 
-/// Has the hub that's running, with `status`, update to the release it found, if it's installed as a service, which is
-/// the only kind that reads the feed.
 fn update_hub(paths: &Paths, status: &HubStatus) -> anyhow::Result<()> {
     if status.start() != HubStart::AsService {
         println!("only a hub installed as a service updates from here, and this one was {}", started(status.start()));
         return Ok(());
     }
-    // The hub is running, so this connects to it rather than starting one.
     let client = connect(paths)?;
     let records = held(client.records()?);
     let Some(version) = records.release_offered().map(str::to_string) else {
@@ -278,8 +261,7 @@ fn update_hub(paths: &Paths, status: &HubStatus) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// What `hub stop` says, with this many agents at work on the hub as it stopped, which it stopped with it. One only
-/// waiting on its pull request isn't, since the next hub keeps the wait.
+/// `agents` leaves out one only waiting on its pull request, since the next hub keeps the wait.
 fn stopped(agents: u32) -> String {
     match agents {
         0 => "hub stopped".to_string(),
@@ -315,8 +297,6 @@ mod tests {
 
     #[test]
     fn a_service_s_status_says_what_it_found_in_the_update_feed() {
-        // What a hub found: its record of how an update is going, and the release the feed offers, as the hub's level
-        // sends it, beside the record.
         let found_with = |version: Option<&str>, problem: Option<&str>, attempt: Option<UpdateAttempt>| {
             let problem = problem.map(str::to_owned);
             let update = HubUpdate { looked_at_ms: 1, problem, attempt, rev: Rev::default() };

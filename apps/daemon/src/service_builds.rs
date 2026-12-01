@@ -1,12 +1,8 @@
-//! The builds a hub installed as a service runs from, which each update leaves another of, beside the last.
-
 use protocol::StampedBuild;
 use protocol::paths::{Paths, SERVICE_UPDATE_DIR, service_programs};
 
-/// Removes each build in the service's directory that nothing runs from, as [`process::Builds::remove_unused`] says,
-/// but `own` and the one the service's link names, which may have been placed since this hub started, and what an
-/// update cut short left. A hub of the service starts once the one before has gone, which is when a build goes out of
-/// use and no update is under way, so it removes them as it starts.
+/// Keeps the one the service's link names, which may have been placed since this hub started. A hub of the service
+/// starts once the one before has gone, which is when a build goes out of use and no update is under way.
 pub(crate) fn remove_unused(paths: &Paths, own: &StampedBuild) {
     let builds = paths.service_builds_dir();
     let _ = std::fs::remove_dir_all(builds.join(SERVICE_UPDATE_DIR));
@@ -44,7 +40,6 @@ mod tests {
         .unwrap()
     }
 
-    /// Puts `build`'s programs in its directory, as placing it does, made `ago`.
     fn placed(paths: &Paths, build: &StampedBuild, ago: Duration) {
         let dir = paths.service_build(build);
         std::fs::create_dir_all(&dir).unwrap();
@@ -58,7 +53,6 @@ mod tests {
         StampedBuild::new("0.1.7", number).unwrap()
     }
 
-    /// Points the service at `build`, as placing it does.
     fn link_current(paths: &Paths, build: &StampedBuild) {
         #[cfg(unix)]
         std::os::unix::fs::symlink(build.dir_name(), paths.service_current()).unwrap();
@@ -95,7 +89,6 @@ mod tests {
         assert!(kept.iter().all(|program| program.exists()), "{kept:?}");
     }
 
-    /// Such as one an install placed just before it was run.
     #[test]
     fn a_build_placed_within_a_day_stays() {
         let dir = tempfile::tempdir().unwrap();

@@ -1,5 +1,3 @@
-//! What every agent is told about working in Roundhouse, and the `.context/` folder its instructions send it to.
-
 #![cfg(test)]
 
 use std::path::PathBuf;

@@ -1,9 +1,6 @@
-//! The `result` line that ends a turn that went well, as the real CLI writes it.
-
 use serde_json::{Value, json};
 
-/// The same for every turn, with what the turn's own requests took, so a test knows what a turn shows, and how much
-/// the model holds.
+/// The same for every turn, so a test knows what a turn shows.
 pub(crate) fn success(session_id: &str) -> Value {
     let model = super::current_model();
     json!({"type":"result","subtype":"success","is_error":false,"terminal_reason":"completed","result":"done",

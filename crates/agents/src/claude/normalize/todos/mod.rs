@@ -1,6 +1,3 @@
-//! The agent's current task list, reconstructed from `TaskCreate`, `TaskUpdate`, `TaskList` and
-//! `system/task_list_statuses`.
-
 #[cfg(test)]
 mod tests;
 

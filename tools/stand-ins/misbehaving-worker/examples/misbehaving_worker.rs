@@ -1,20 +1,12 @@
-//! Stands in for a worker that misbehaves once its hub has admitted it, which a test can't otherwise get. A test puts
-//! it where the hub starts its workers from, and the local provider runs it as it runs a worker, as
-//! `worker --ticket - --detach …`. Until it's admitted it does what a worker does: it starts itself again apart from
-//! what ran it and returns, reads its ticket from its stdin, records itself in its state directory as the worker serving
-//! the instance, so its provider ends it as it ends a worker, and dials the hub. Then it does what `MISBEHAVING_WORKER`
-//! says, which it has from its hub's environment:
+//! Stands in for a worker that misbehaves once its hub has admitted it, which a test can't otherwise get. Until then it
+//! does what a worker does, and then what `MISBEHAVING_WORKER` in its hub's environment says:
 //!
 //! - `another-version`: answers the hub's hello as a worker that speaks another version of the worker protocol.
 //! - `silent`: answers nothing.
-//! - `older-and-quiet`: answers as a worker from before workers said what they hold of an agent's line does, which says
-//!   nothing of it in its hello, and ends its connection, with no goodbye, once a file named `go-quiet` appears in its
-//!   state directory. It doesn't dial again.
-//! - `drops-when-asked-what-it-runs`: answers the hub as a worker running nothing does, but ends its connection, with
-//!   no goodbye, the first time it's asked which agents it's running, which is as the hub takes it up. It dials again,
-//!   and answers.
-//!
-//! It holds its connection until it's ended, or its test has gone.
+//! - `older-and-quiet`: answers as a worker from before workers said what they hold of an agent's line, and ends its
+//!   connection with no goodbye once `go-quiet` appears in its state directory.
+//! - `drops-when-asked-what-it-runs`: ends its connection with no goodbye the first time it's asked which agents it's
+//!   running, which is as the hub takes it up, then dials again and answers.
 
 #![expect(clippy::unwrap_used, reason = "a test program, so failing loudly is what it should do")]
 
@@ -31,7 +23,6 @@ use protocol::worker::{
     HelloReply, RunningAgentsReply, WorkerCall, WorkerFrame, WorkerOutcome, WorkerRequest, WorkerResponse,
 };
 
-/// What says how it misbehaves.
 const MISBEHAVES: &str = "MISBEHAVING_WORKER";
 
 fn main() {
@@ -43,7 +34,7 @@ fn main() {
     }
     let state_dir = PathBuf::from(after(&args, "--state-dir"));
     std::fs::create_dir_all(&state_dir).unwrap();
-    // As a worker claims its instance, with the worker's own code, which also records it as the worker serving it.
+    // With the worker's own code, so its provider ends it as it ends a worker.
     let claim = worker::claim_instance(&state_dir).unwrap();
     let misbehaves = std::env::var(MISBEHAVES).unwrap();
     let test = TestProcess::from_env(|name| std::env::var(name).ok());
@@ -56,7 +47,6 @@ fn main() {
     drop(claim);
 }
 
-/// Itself again, without `--detach`, apart from what ran it, as a worker starts itself, given `ticket` on its stdin.
 fn start_apart(args: &[OsString], ticket: &WorkerTicket) {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
@@ -70,21 +60,17 @@ fn start_apart(args: &[OsString], ticket: &WorkerTicket) {
     started.stdin.take().unwrap().write_all(ticket.line_for_stdin().as_bytes()).unwrap();
 }
 
-/// Where a worker's stderr goes, which is the log it's given, so what stops this one, such as a claim it can't take, is
-/// there for a test that fails to say.
 fn log_of(args: &[OsString]) -> Stdio {
     let Some(at) = args.iter().position(|arg| arg == "--log") else { return Stdio::null() };
     let log = std::fs::OpenOptions::new().create(true).append(true).open(&args[at + 1]).unwrap();
     Stdio::from(log)
 }
 
-/// The argument after `flag`.
 fn after<'a>(args: &'a [OsString], flag: &str) -> &'a OsString {
     let at = args.iter().position(|arg| arg == flag).unwrap();
     &args[at + 1]
 }
 
-/// Dials the hub with `ticket`, and once it's admitted, misbehaves as `how` says, holding its connection after.
 async fn misbehave(ticket: &WorkerTicket, how: &str, state_dir: &std::path::Path) {
     let ticket = ticket.read().unwrap();
     let endpoint = WorkerEndpoint::bind(&ticket.hub, None, None).await.unwrap();
@@ -104,8 +90,6 @@ async fn misbehave(ticket: &WorkerTicket, how: &str, state_dir: &std::path::Path
     std::future::pending::<()>().await;
 }
 
-/// Answers every call the hub makes of a worker as one running nothing does, over each connection it dials, and ends
-/// the first connection it's asked which agents it runs on, with no goodbye. Dials again whenever a connection ends.
 #[expect(clippy::disallowed_methods, reason = "the pause between dials that failed")]
 async fn answer_dropping_once(
     endpoint: &WorkerEndpoint,
@@ -145,8 +129,6 @@ async fn answer_dropping_once(
     }
 }
 
-/// Answers every call as a worker running nothing does, whose hello says nothing of what it holds, until `go-quiet`
-/// appears in `state_dir`, when it ends its connection with no goodbye, and goes on holding its instance.
 #[expect(
     clippy::disallowed_methods,
     reason = "the pace a test's stand-in looks for the file that tells it to go quiet"

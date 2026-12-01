@@ -288,7 +288,6 @@ async fn stale_config_option_update_from_set_mode_preserves_model_and_effort_cho
     agent.stop().await;
 }
 
-/// What `agy` returns for a resume it can't read, whether the conversation's file is gone, unreadable or corrupt.
 fn failed_to_read(conversation: &str) -> serde_json::Value {
     json!({"code": -32603, "message": format!("Failed to read session {conversation}; retry, or load it with session/load")})
 }

@@ -12,15 +12,13 @@ use std::path::Path;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
-/// How often `slow-until` and `think-until` say another chunk while they look for their file. Only a pace, so they
-/// don't say a great deal while a test catches up: a test waits for `FILE.said`, never for a number of chunks.
+/// Only a pace: a test waits for `FILE.said`, never for a number of chunks.
 const UNTIL_POLL: Duration = Duration::from_millis(100);
 
 pub(crate) fn state_event(config: &Config, out: &Out, state: &str) {
     emit(out, json!({"type":"system","subtype":"session_state_changed","state":state,"session_id":config.session_id}));
 }
 
-/// Adds a prompt to what the conversation has seen, which `recall` says and a resume keeps.
 fn remember(config: &Config, prompt: &str) {
     let mut seen = std::fs::read_to_string(&config.conversation).unwrap_or_default();
     seen.push_str(prompt);
@@ -28,7 +26,6 @@ fn remember(config: &Config, prompt: &str) {
     std::fs::write(&config.conversation, &seen).unwrap();
 }
 
-/// What the real CLI writes as a turn begins: that it's ready, and in its first, what's left of the account's limits.
 pub(crate) fn begin(config: &Config, out: &Out) {
     let mut init = json!({"type":"system","subtype":"init","session_id":config.session_id,"model":current_model(),
         "cwd":std::env::current_dir().unwrap(),"permissionMode":current_mode(),"claude_code_version":"fake"});
@@ -84,7 +81,7 @@ pub(crate) fn run_turn(
     if let Some(failed) = fail::ended(&config.session_id) {
         emit(out, failed);
     } else if stopped {
-        // Stop means stop, as the worker asks with `cancel_queued`: what hadn't been taken goes unread.
+        // As the worker asks with `cancel_queued`, what hadn't been taken goes unread.
         for prompt in queued.drain(..) {
             lifecycle(out, &prompt, "cancelled");
         }
@@ -109,7 +106,6 @@ pub(crate) fn run_turn(
     state_event(config, out, "idle");
 }
 
-/// What a command that answers in one piece says, if `command` is one.
 fn answer(turn: &Turn, command: &str) -> Option<String> {
     if command == "attached" {
         return Some(crate::attached());
@@ -186,8 +182,6 @@ pub(crate) fn run_command(
     act(turn, command, rx, queued, eof)
 }
 
-/// The commands that do something rather than write: calls, questions, plans, subagents, work in the background,
-/// and ways to misbehave. Returns true if the turn goes no further, as [`run_command`] does.
 fn act(turn: &mut Turn, command: &str, rx: &Receiver<Input>, queued: &mut VecDeque<Prompt>, eof: &mut bool) -> bool {
     if let Some(command) = command.strip_prefix("tool:") {
         return run_tool(turn, command, rx, queued, eof);
@@ -241,9 +235,7 @@ fn act(turn: &mut Turn, command: &str, rx: &Receiver<Input>, queued: &mut VecDeq
     false
 }
 
-/// Ends the agent, naming the command, if `command` names one it doesn't have, as `NAME:` does, so a script that asks
-/// for what it doesn't do, such as a command it no longer has, fails the test rather than passing without it. Anything
-/// else is words, such as a prompt a person might type, which it takes in and answers with nothing.
+/// So a script that asks for a command it doesn't have fails the test rather than passing without it.
 fn refuse_if_a_command(command: &str) {
     let Some((name, _)) = command.split_once(':') else { return };
     if !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
@@ -262,10 +254,8 @@ fn late(turn: &Turn, rest: &str) -> bool {
     false
 }
 
-/// Leaves a process holding stdout open until `file` exists, and then writing `lines` to it. If the test ends
-/// without releasing it, removing the file's directory ends the helper too. It's in its own process group, as
-/// the real CLI's tools are, so a signal to this one's group can't stop it. The worker signals the group when a
-/// prompt reaches an agent that has died but isn't reaped yet.
+/// In its own process group, as the real CLI's tools are, so the worker's signal to this one's group can't stop it.
+/// It also ends once the file's directory has gone.
 fn outlive_until(file: &str, lines: &[Value]) {
     let lines: Vec<String> = lines.iter().map(Value::to_string).collect();
     let script = r#"

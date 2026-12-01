@@ -1,5 +1,3 @@
-//! The files a run of the CLI keeps on disk while it runs, with small scripts standing in for the CLI.
-
 #![cfg(test)]
 
 use std::path::Path;
@@ -31,7 +29,6 @@ async fn the_pid_file_records_the_process_and_goes_away_with_it() {
     assert!(!pid_file.exists());
 }
 
-/// Options that tell the agent of the worker's tools in `config`.
 fn with_tools(config: &Path) -> AgentOptions {
     let tools = ToolServers {
         tools_url: "http://127.0.0.1:50123/mcp".into(),
@@ -46,13 +43,11 @@ fn with_tools(config: &Path) -> AgentOptions {
     AgentOptions { tools: Some(tools), ..AgentOptions::default() }
 }
 
-/// Options that tell the agent Roundhouse's instructions in `file`.
 fn with_instructions(file: &Path) -> AgentOptions {
     let told = Instructions { text: "Keep scratch in `.context/`.".into(), file: file.to_path_buf() };
     AgentOptions { instructions: Some(told), ..AgentOptions::default() }
 }
 
-/// Copies the file it's given with `flag` to `given`, if it's given one, then waits to be stopped.
 fn keeps_the_file_given_with(flag: &str) -> String {
     format!(
         r#"while [ $# -gt 0 ] && [ "$1" != {flag} ]; do shift; done
@@ -60,7 +55,6 @@ fn keeps_the_file_given_with(flag: &str) -> String {
     )
 }
 
-/// What the CLI wrote to `given`, such as a file it was given, once it has written it.
 async fn given(dir: &Path) -> Vec<u8> {
     let given = dir.join("given");
     waiting::task::until(Duration::from_secs(10), "the CLI to be given the file", || given.exists()).await;
@@ -81,8 +75,8 @@ async fn the_cli_is_told_of_the_workers_tools_in_a_file_that_goes_away_with_it()
     assert!(!config.exists(), "the token isn't left on disk");
 }
 
-/// Where the CLI reads them for its subagents, which is where it reads them for the agent too. A launch that resumes a
-/// conversation reads them as one that starts it does, since a compacted conversation takes what that launch gives.
+/// The CLI reads them for the agent from where it reads them for its subagents. A launch that resumes a conversation
+/// reads them too, since a compacted conversation takes what that launch gives.
 #[tokio::test]
 async fn the_cli_reads_its_instructions_from_a_file_that_goes_away_with_it() {
     for resume in [false, true] {
@@ -104,7 +98,6 @@ async fn the_cli_reads_its_instructions_from_a_file_that_goes_away_with_it() {
     }
 }
 
-/// Rather than start an agent that goes on without them, since a chat keeps what it was first told.
 #[tokio::test]
 async fn a_launch_whose_instructions_cant_be_written_fails() {
     let dir = tempfile::tempdir().unwrap();
@@ -138,9 +131,8 @@ async fn a_launch_started_again_is_told_of_the_tools_too() {
     agent.stop().await;
 }
 
-/// So a call to one is offered MCP's tasks, which a wait is answered with. One that isn't is left as it was, which the
-/// spec's environment says here, since the worker's own may already have it, as an agent's does that Roundhouse
-/// started with its tools, and so does a test run from that agent's shell.
+/// So a call to one is offered MCP's tasks. Without them it's left as it was, since the worker's own environment may
+/// already have it, as an agent's that Roundhouse started does.
 #[tokio::test]
 async fn a_cli_told_of_the_tools_takes_tasks_from_them() {
     for (with, told) in [(true, "1"), (false, "as it was")] {

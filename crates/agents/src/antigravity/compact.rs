@@ -1,9 +1,5 @@
-//! On-demand conversation compaction via `agy acp`'s `/compact` slash command over `session/prompt`.
-//!
-//! `agy` has no dedicated compaction JSON-RPC method. Sending bare `/compact` triggers a single summarization
-//! model call (writing a `CHECKPOINT` to `transcript.jsonl`) with no `agent_message_chunk` output and resolves with
-//! `stopReason: "end_turn"`. Trailing text after `/compact` would trigger a second full model turn after compacting, so
-//! the adapter claims `Keeping::Ignored` and always sends bare `/compact`.
+//! `agy` has no method for compacting, so a bare `/compact` is sent as a prompt. Text after it would start a second
+//! model turn once compacted, so the adapter claims `Keeping::Ignored`.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -21,7 +17,6 @@ use super::turn;
 use crate::AgentError;
 use crate::acp::{self, StopReason};
 
-/// Asks `agy` to compact the conversation between turns, answering the hub's `CompactionAsked` at `asked`.
 pub(super) async fn request(shared: &Arc<Shared>, asked: Seq) -> Result<(), AgentError> {
     between_endings(shared, |state| {
         if state.in_turn() || !state.waiting.is_empty() {
@@ -56,7 +51,6 @@ pub(super) async fn request(shared: &Arc<Shared>, asked: Seq) -> Result<(), Agen
     Ok(())
 }
 
-/// Settles a `/compact` `session/prompt` that returned an ACP JSON-RPC result.
 pub(super) async fn finish_ok(shared: &Arc<Shared>, asked: Seq, started_at: Instant, result: &Value, raw: String) {
     let parsed = acp::parse_prompt_response(result);
     let (was_cancelling, reply) = {
@@ -93,7 +87,6 @@ pub(super) async fn finish_ok(shared: &Arc<Shared>, asked: Seq, started_at: Inst
     turn::record_compacted_end(shared, turn_outcome, None, parsed.tokens, only_compacted, Some(raw)).await;
 }
 
-/// Settles a `/compact` `session/prompt` that returned a JSON-RPC error.
 pub(super) async fn finish_err(shared: &Arc<Shared>, asked: Seq, error: &AgentError, raw: String) {
     {
         let mut state = shared.state.lock();

@@ -44,7 +44,6 @@ fn task_create_update_delete_and_status_events_track_the_checklist() {
     let two = todos.note(&result("c2", &json!({"task": {"id": "2", "subject": "Run tests"}})), None).unwrap();
     assert_eq!(two.items.len(), 2);
 
-    // Claude Code's app-managed status update changes only the named tasks.
     let status_line = json!({
         "type": "system",
         "subtype": "task_list_statuses",
@@ -54,7 +53,6 @@ fn task_create_update_delete_and_status_events_track_the_checklist() {
     assert_eq!(updated.items[0].status, TodoStatus::InProgress);
     assert_eq!(updated.items[1].status, TodoStatus::Pending);
 
-    // TaskUpdate updates status, dependencies, and deletes.
     todos.note(&call("c3", "TaskUpdate", &json!({"taskId": "1", "status": "completed", "addBlockedBy": ["0"]})), None);
     let done = todos
         .note(
@@ -86,11 +84,9 @@ fn task_create_update_delete_and_status_events_track_the_checklist() {
 fn failed_updates_subagent_calls_and_internal_tasks_are_ignored() {
     let mut todos = Todos::default();
 
-    // Internal metadata tasks are ignored.
     todos.note(&call("i1", "TaskCreate", &json!({"subject": "Hidden", "metadata": {"_internal": true}})), None);
     assert_eq!(todos.note(&result("i1", &json!({"task": {"id": "1", "subject": "Hidden"}})), None), None);
 
-    // Subagent calls are ignored (both by mapped SubagentId and parent_tool_use_id).
     let sub_call = json!({
         "type": "assistant",
         "parent_tool_use_id": "agent-1",
@@ -105,7 +101,7 @@ fn failed_updates_subagent_calls_and_internal_tasks_are_ignored() {
     assert_eq!(todos.note(&sub_call, None), None);
     assert_eq!(todos.note(&sub_res, None), None);
 
-    // Create a real task, then fail a TaskUpdate (success: false, e.g. blocked by TaskCompleted hook).
+    // A `TaskUpdate` can fail, such as when a `TaskCompleted` hook blocks it.
     todos.note(&call("c1", "TaskCreate", &json!({"subject": "Ship"})), None);
     let created = todos.note(&result("c1", &json!({"task": {"id": "3", "subject": "Ship"}})), None).unwrap();
     assert_eq!(created.items.len(), 1);
@@ -124,7 +120,7 @@ fn failed_updates_subagent_calls_and_internal_tasks_are_ignored() {
 fn task_list_reconciles_after_resume_and_next_prompt_clears_finished_items() {
     let mut todos = Todos::default();
 
-    // Reconcile from TaskList without prior TaskCreate (e.g. after --resume).
+    // With no `TaskCreate` before, as after `--resume`.
     todos.note(&call("l1", "TaskList", &json!({})), None);
     let listed = todos
         .note(
@@ -135,7 +131,6 @@ fn task_list_reconciles_after_resume_and_next_prompt_clears_finished_items() {
     assert_eq!(listed.items.len(), 1);
     assert_eq!(listed.items[0].status, TodoStatus::Done);
 
-    // Starting the next prompt clears finished items so a new task starts a fresh list.
     assert_eq!(todos.note(&json!({"type": "command_lifecycle", "command_uuid": "p2", "state": "started"}), None), None);
     todos.note(&call("c2", "TaskCreate", &json!({"subject": "Next turn"})), None);
     let fresh = todos.note(&result("c2", &json!({"task": {"id": "2", "subject": "Next turn"}})), None).unwrap();

@@ -1,6 +1,5 @@
-//! Whose account the CLI is logged in to, from `claude auth status --json`, which answers from what's on the machine
-//! and spends nothing. `docs/reference/claude-cli.md` has what it says. Under a login its hub holds, it says only that there's a
-//! token, not whose, so the account has no ID here and its hub names it.
+//! `claude auth status --json` answers from what's on the machine and spends nothing, as `docs/reference/claude-cli.md`
+//! records. Under a login its hub holds, it says only that there's a token, not whose, so its hub names the account.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -12,14 +11,13 @@ use super::one_off::{self, OneOff};
 use super::process::resolve_binary;
 use crate::{AgentError, AgentOptions, NoAccount};
 
-/// How the CLI says it's logged in with a token `claude setup-token` made.
+/// The `authMethod` of a token `claude setup-token` made.
 const TOKEN_LOGIN: &str = "oauth_token";
 
 /// It answers in about a tenth of a second, so one taking this long is stuck.
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The account, and which one it is. Run in `scratch_dir`, so no project's settings are read. `options.pid_file` records it while it runs, and dropping the future stops the call and everything it
-/// started.
+/// Runs in `scratch_dir`, so no project's settings are read.
 pub async fn account(options: &AgentOptions, scratch_dir: &Path) -> Result<AgentAccount, AgentError> {
     let bin = resolve_binary(&options.binary).ok_or(AgentError::NotInstalled)?;
     let pid_file: Option<PathBuf> = options.pid_file.clone();
@@ -41,11 +39,8 @@ pub async fn account(options: &AgentOptions, scratch_dir: &Path) -> Result<Agent
     Ok(account_from(&output.stdout, login.is_some())?)
 }
 
-/// What the CLI's status says, in words for a person. Anything it doesn't say is left out, as a plan is for a login
-/// with an API key. An answer that doesn't say whether anyone is logged in is no answer, rather than nobody.
-///
-/// `under_a_login` says the CLI was given a login its hub holds. An answer that it's logged in some other way is
-/// refused then, since the CLI's own settings put something before the token, and the account isn't the hub's.
+/// An answer that doesn't say whether anyone is logged in is no answer, rather than nobody. With `under_a_login`, one
+/// that it's logged in some other way is refused, since the CLI's own settings put something before the hub's token.
 fn account_from(stdout: &[u8], under_a_login: bool) -> Result<AgentAccount, NoAccount> {
     let status: Value = serde_json::from_slice(stdout).map_err(|_| NoAccount::Unreadable)?;
     let logged_in = status.get("loggedIn").and_then(Value::as_bool).ok_or(NoAccount::Unreadable)?;
@@ -63,14 +58,9 @@ fn account_from(stdout: &[u8], under_a_login: bool) -> Result<AgentAccount, NoAc
     })
 }
 
-/// Which account a login is: the organization and, within it, the person, since it isn't known whether a limit is
-/// the organization's or each member's, and taking two people for one would show one of them the other's. `None` for
-/// a login that names neither, such as one with an API key, which can't be told from another.
-///
-/// It says it's Claude's, so no other kind of agent's account can be taken for it, and it's opaque, so what names the
-/// account, such as a session's record, doesn't hold an email because of it. Only the account's own record says the
-/// email, for a person to read. FNV-1a, written out here, so it's the same in every build:
-/// the hub keeps limits under it across updates.
+/// The person as well as the organization, since it isn't known whether a limit is the organization's or each
+/// member's. Hashed so what names the account doesn't hold an email, with FNV-1a written out so it's the same in every
+/// build, since the hub keeps limits under it across updates.
 fn account_id(organization: Option<&str>, email: Option<&str>) -> Option<AccountId> {
     if organization.is_none() && email.is_none() {
         return None;
@@ -82,7 +72,6 @@ fn account_id(organization: Option<&str>, email: Option<&str>) -> Option<Account
     Some(AccountId::from(format!("claude-{hash:016x}")))
 }
 
-/// Who serves the model. One with no name here shows as the CLI names it.
 fn provider_name(provider: &str) -> String {
     match provider {
         "firstParty" => "Anthropic API",
@@ -94,7 +83,6 @@ fn provider_name(provider: &str) -> String {
     .to_string()
 }
 
-/// How it's logged in. One with no name here shows as the CLI names it.
 fn login_name(method: &str) -> String {
     match method {
         "claude.ai" => "Claude account",
@@ -150,7 +138,6 @@ mod tests {
         assert_eq!(account.id, None, "a login that names nobody can't be told from another");
     }
 
-    /// What the CLI says under a token `claude setup-token` made, as `docs/reference/claude-cli.md` records.
     #[test]
     fn a_token_login_is_logged_in_and_says_how_but_not_who() {
         let status = json!({"loggedIn": true, "authMethod": "oauth_token", "apiProvider": "firstParty"});
@@ -206,7 +193,6 @@ mod tests {
         assert!(!ada.as_str().contains("ada"), "and not who: {ada}");
     }
 
-    /// The hub keeps limits under this across updates, so it can't change from one build to the next.
     #[test]
     fn an_accounts_id_is_the_same_in_every_build() {
         let id = read(&subscription("0000", "ada@example.com")).id.unwrap();

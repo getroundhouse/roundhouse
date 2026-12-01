@@ -1,18 +1,16 @@
-//! Which recorded request a compaction answers, what it said to keep, and whether its turn was only that. The CLI's
-//! compaction doesn't name what asked for it, and only the adapter knows which recorded request each line it sent is.
+//! The CLI's compaction doesn't name what asked for it, and only the adapter knows which recorded request each line it
+//! sent is.
 
 use std::collections::HashMap;
 
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody, TurnOutcome};
 use protocol::model::Seq;
 
-/// A compaction someone asked for, as it's sent.
 #[derive(Debug)]
 pub(super) struct ToCompact {
     pub(super) keeping: Option<String>,
 }
 
-/// The compactions asked for, until the CLI takes or drops each, and then the one it took, until its turn ends.
 #[derive(Debug, Default)]
 pub(super) struct AskedToCompact {
     /// By the `uuid` each was sent with.
@@ -20,37 +18,31 @@ pub(super) struct AskedToCompact {
     taken: Option<Taken>,
 }
 
-/// The compaction the CLI took, where it's recorded, and what its turn has held so far.
 #[derive(Debug)]
 struct Taken {
     asked: Seq,
     keeping: Option<String>,
-    /// Its compaction has come.
     answered: bool,
-    /// The agent has said something of its own since it took it.
+    /// The agent has said something of its own since the CLI took it.
     said: bool,
 }
 
 impl AskedToCompact {
-    /// Notes the compaction sent as `uuid`.
     pub(super) fn sent(&mut self, uuid: &str, asked: ToCompact) {
         self.sent.insert(uuid.to_string(), asked);
     }
 
-    /// The CLI took what was sent as `uuid`, which is recorded at `asked`.
     pub(super) fn taken(&mut self, uuid: &str, asked: Seq) {
         if let Some(ToCompact { keeping }) = self.sent.remove(uuid) {
             self.taken = Some(Taken { asked, keeping, answered: false, said: false });
         }
     }
 
-    /// What was sent as `uuid` never reached the conversation.
     pub(super) fn dropped(&mut self, uuid: &str) {
         self.sent.remove(uuid);
     }
 
-    /// Names the request a compaction answers, and marks the end of a turn that was only that compaction. The end of
-    /// any turn forgets the request, so a later compaction the agent starts itself isn't put down to it.
+    /// The end of any turn forgets the request, so a later compaction the agent starts itself isn't put down to it.
     pub(super) fn answer(&mut self, body: &mut EventBody) {
         if let EventBody::TurnEnded { only_compacted, outcome, .. } = body {
             if let Some(taken) = self.taken.take() {

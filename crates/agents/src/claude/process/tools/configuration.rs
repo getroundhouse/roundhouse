@@ -7,13 +7,11 @@ use std::io::Write as _;
 use std::path::Path;
 use tracing::warn;
 
-/// With it set, the CLI offers MCP's tasks with each call to a tool, so a tool that waits, such as on a pull request,
-/// can answer with a task, and the turn can end while it waits. Without it, a call is held until the tool answers. What
-/// it changes for the hub's servers is in `docs/reference/claude-cli.md`.
+/// With it set, a tool that waits, such as on a pull request, can answer with an MCP task, and the turn can end while
+/// it waits. `docs/reference/claude-cli.md` has what it changes for the hub's servers.
 pub(in super::super) const TAKES_TASKS: &str = "CLAUDE_AUTO_BACKGROUND_TASKS";
 
-/// The CLI's arguments for its worker's tool servers, once the file that names them is written. `None` if it can't be,
-/// and the agent goes without them.
+/// `None` if the file can't be written, and the agent goes without its tool servers.
 pub(in super::super) fn args(tools: &ToolServers) -> Option<[OsString; 2]> {
     match write(tools) {
         Ok(()) => Some(["--mcp-config".into(), tools.config.clone().into_os_string()]),
@@ -29,9 +27,7 @@ pub(in super::super) fn args(tools: &ToolServers) -> Option<[OsString; 2]> {
     }
 }
 
-/// Written again at each launch, the same each time, so a launch started again finds it. Each server's URL and the token
-/// are what they were at the agent's last launch, as long as the worker has its port again, so a resumed agent keeps
-/// its tasks.
+/// The same at each launch, as long as the worker has its port again, so a resumed agent keeps its tasks.
 fn write(tools: &ToolServers) -> io::Result<()> {
     let headers = json!({ "Authorization": tools.authorization() });
     let server =
@@ -54,8 +50,6 @@ fn open_for_its_user(path: &Path) -> io::Result<File> {
     private_files::file_options().write(true).create_new(true).open(path)
 }
 
-/// Removes the file at `config`, once nothing will read it again. One that can't be removed leaves the token on disk,
-/// so that's said.
 pub(in super::super) fn forget(config: &Path) {
     match std::fs::remove_file(config) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => {

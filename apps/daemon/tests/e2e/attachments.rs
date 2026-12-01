@@ -1,8 +1,5 @@
-//! Files sent with a prompt, from the client to the agent, and back to anyone reading the chat, and the images in the
-//! worktree that the agent's replies point to. What the hub keeps, refuses and gives the agent of a file is the hub's,
-//! and its own tests in `hub/attachments/` prove it on stand-ins for its workers. These are what spans processes: the
-//! files a real worker writes in a real worktree, and what it and the agent's adapter make of the images there. Which
-//! images a reply names is the worker's, and its own tests in `linked_images/` prove it.
+//! What the hub keeps, refuses and gives the agent of a file is proved in its own tests in `hub/attachments/`, and
+//! which images a reply names in the worker's, in `linked_images/`.
 
 #![cfg(test)]
 
@@ -67,7 +64,6 @@ fn every_file_goes_in_the_worktree_and_the_agent_is_given_what_it_can_take_in_th
     assert_eq!(git(&worktree, &["status", "--porcelain", "--untracked-files=all"]), "", "git never sees them");
 }
 
-/// The images the text of each of the agent's replies names, in order, by address.
 fn linked(events: &[protocol::event::SessionEvent]) -> Vec<Vec<LinkedImage>> {
     let texts = events.iter().filter_map(|e| match &e.body {
         EventBody::Assistant { blocks, .. } => blocks.iter().find_map(|block| match block {

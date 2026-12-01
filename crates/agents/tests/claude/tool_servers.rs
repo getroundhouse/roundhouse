@@ -1,5 +1,3 @@
-//! What the adapter makes of what the CLI says of its tool servers, with small scripts standing in for the CLI.
-
 #![cfg(test)]
 
 use agents::claude::spawn_at;
@@ -31,9 +29,8 @@ async fn the_servers_init_lists_are_a_report_after_its_event() {
     assert_eq!(servers.iter().map(|one| (one.name.as_str(), one.tools)).collect::<Vec<_>>(), [("docs", Some(1))]);
 }
 
-/// What it answers is reported without waiting for the next `init`, with the rest of its servers as they were, and the
-/// adapter doesn't wait for it, since the CLI can take a while to. Each control once, and each answer once: what each
-/// answer makes of either server is `ToolServers`' own tests'.
+/// The adapter doesn't wait for the answer, since the CLI can take a while to give it. What each answer makes of either
+/// server is `ToolServers`' own tests'.
 #[tokio::test]
 async fn connecting_to_a_server_again_is_asked_of_the_cli_and_what_it_answers_is_reported() {
     let works = (r#""subtype":"success","request_id":"%s""#, ServerState::Connected);
@@ -89,7 +86,6 @@ fn servers_of(said: AgentOutput) -> Option<Vec<ToolServerState>> {
     if let AgentOutput::Report(Report::ToolServers { servers }) = said { Some(servers) } else { None }
 }
 
-/// The next the agent says of its servers.
 async fn servers_said(output: &mut mpsc::Receiver<AgentOutput>) -> Vec<ToolServerState> {
     let said = async {
         loop {

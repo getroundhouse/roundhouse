@@ -1,6 +1,3 @@
-//! A worker that dials its hub with a ticket, as a provider starts it, against a stand-in for the hub's endpoint that
-//! admits it by hand.
-
 use std::path::Path;
 use std::process::{Child, Stdio};
 
@@ -34,9 +31,7 @@ fn start_worker(dir: &Path, ticket: &WorkerTicket) -> Child {
         .unwrap()
 }
 
-/// The next worker that dials, admitted as instance `i` whatever it says, and what it said. Past a handshake the
-/// worker cut short, as it does one still under way after a quarter of a second, such as one that began before the
-/// hub was there, and dials again, as the hub's own endpoint passes over one.
+/// Admitted as instance `i` whatever it says, passing over a handshake the worker cut short, as the hub does.
 async fn admit(
     hub: &HubEndpoint,
 ) -> (dialing::Connection, dialing::SendStream, dialing::RecvStream, String, Admission) {
@@ -67,9 +62,8 @@ async fn call(
     }
 }
 
-/// A stand-in for the next hub, which binds the endpoint a hub's own machine's workers dial, with the key and the port
-/// the hub in `data_dir` keeps, so the worker an earlier hub left dials it again, as it would the next hub, and is
-/// admitted, whatever it says, and greeted as a hub that leaves it running would.
+/// Binds the endpoint with the key and port the hub in `data_dir` keeps, so the worker an earlier hub left dials it as
+/// it would the next hub.
 pub(crate) struct NextHub {
     runtime: tokio::runtime::Runtime,
     hub: HubEndpoint,
@@ -92,13 +86,12 @@ impl NextHub {
         Self { runtime, hub, _connection: connection, send, recv }
     }
 
-    /// The worker's reply to `request`, past whatever else it sends first, such as what its watches find.
+    /// Passes over whatever else the worker sends first, such as what its watches find.
     pub(crate) fn call(&mut self, id: u64, request: WorkerRequest) -> WorkerOutcome {
         let (send, recv) = (&mut self.send, &mut self.recv);
         self.runtime.block_on(async { tokio::time::timeout(TIMEOUT, call(send, recv, id, request)).await.unwrap() })
     }
 
-    /// What `wanted` finds in the first frame it finds anything in, of those the worker sends from now on.
     pub(crate) fn frame_until<T>(&mut self, what: &str, wanted: impl Fn(WorkerFrame) -> Option<T>) -> T {
         let recv = &mut self.recv;
         let found = self.runtime.block_on(async {
@@ -114,7 +107,6 @@ impl NextHub {
         found.unwrap_or_else(|_| panic!("timed out waiting for {what}"))
     }
 
-    /// As a hub that goes does, letting go of the endpoint, so the next one binds it.
     pub(crate) fn close(mut self) {
         let _ = self.send.finish();
         self.runtime.block_on(self.hub.close());
@@ -129,8 +121,7 @@ fn hello() -> WorkerRequest {
     })
 }
 
-/// So a worker whose connection drops, as when its hub restarts, carries on and dials again with the same key, which
-/// the hub admits it by, and stops once a hub asks it to.
+/// So a worker whose connection drops, as when its hub restarts, dials again with the same key.
 #[test]
 fn a_worker_given_a_ticket_dials_its_hub_and_dials_again_once_the_connection_drops() {
     let dir = tempfile::tempdir().unwrap();
@@ -149,7 +140,6 @@ fn a_worker_given_a_ticket_dials_its_hub_and_dials_again_once_the_connection_dro
             tokio::time::timeout(TIMEOUT, admit(&hub)).await.unwrap();
         let greeted_again = call(&mut send, &mut recv, 1, hello()).await;
         let stopped = call(&mut send, &mut recv, 2, WorkerRequest::Stop).await;
-        // As a hub does once it has asked a worker to stop.
         send.finish().unwrap();
         let exited =
             waiting::thread::until_ok(TIMEOUT, || worker.try_wait().unwrap().ok_or("the worker is still running"));
@@ -165,8 +155,7 @@ fn a_worker_given_a_ticket_dials_its_hub_and_dials_again_once_the_connection_dro
     });
 }
 
-/// As providers start one in a VM or on the hub's machine, the command returns at once. The worker it started
-/// dials from the port it's given and keeps its log, even if the hub's ticket pipe is still held open.
+/// The worker dials and keeps its log even if the hub's ticket pipe is still held open.
 #[test]
 fn a_worker_started_detached_returns_at_once_and_dials_from_its_port() {
     let dir = tempfile::tempdir().unwrap();
@@ -232,8 +221,7 @@ fn detached_worker(dir: &Path, port: u16, ticket_arg: &str) -> tokio::process::C
     .unwrap()
 }
 
-/// So a provider ends a worker that dials, and what it left, as the worker finds them, rather than by a script of its
-/// own.
+/// So a provider ends a worker that dials as the worker finds it, rather than by a script of its own.
 #[test]
 fn end_worker_ends_the_worker_serving_its_state_directory() {
     let dir = tempfile::tempdir().unwrap();

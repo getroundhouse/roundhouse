@@ -68,7 +68,6 @@ async fn permission_requested(
         }
     };
     let request = Request { asks: Asks::Call { call }, suggested: Vec::new(), always: false, why: None };
-    // A call's request names the call, as Claude's and Codex's do, so a client ties the call's result to it.
     ask(
         shared,
         ApprovalId::from(format!("agy-{}", uuid::Uuid::new_v4())),
@@ -120,7 +119,6 @@ pub(super) async fn ask_plan(shared: &Shared, plan: String, file: Option<String>
     ask(shared, id, request, NativeRequest::Plan, None, None).await;
 }
 
-/// Records `request` as waiting on the person, as `id`, naming the call it asks to make, if it asks to make one.
 async fn ask(
     shared: &Shared,
     id: ApprovalId,

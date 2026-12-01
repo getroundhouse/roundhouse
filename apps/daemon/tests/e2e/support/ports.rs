@@ -1,25 +1,17 @@
-//! Where a stack's hubs listen for the workers that dial them: on loopback alone, at ports of their own.
-
 use std::fs::{File, TryLockError};
 use std::sync::atomic::{AtomicU16, Ordering};
 
 use process::testing::WholeEnvironment;
 
-/// Has a stack's hubs use no relay for the endpoint their workers dial, and bind only to loopback, which keeps a test
-/// off the internet, at ports no other stack is given.
 pub(super) fn off_the_internet(environment: &mut WholeEnvironment) {
     environment
         .set(protocol::testing::ENV_TEST_NO_RELAYS, "1")
         .set(protocol::testing::ENV_TEST_ENDPOINT_PORTS, endpoint_ports().to_string());
 }
 
-/// The ports a stack's hubs bind, as [`hub::EndpointPorts::for_a_test`] says, which no other stack is given, of this
-/// run or of another running at once, as from another checkout. A hub of another test drawing from the same ports
-/// could otherwise take the one a hub kept while it restarts, and an adapter's worker in a test, which has no relay to
-/// fall back on and no address file to look the hub up in, would never find that hub again. Each block is claimed by a
-/// lock on a file of its own in the system's temporary directory, held until the run ends, which the system lets go of
-/// however the run ends. Below the ports a hub draws from otherwise, as a test's endpoints outside a stack do, and the
-/// systems' ephemeral ports.
+/// Ports no other stack is given, of this run or another at once, since a hub of another test could take the one a hub
+/// kept while it restarts, and an adapter's worker, with no relay or address file, would never find that hub again.
+/// Each block is held by a lock on a file, which the system lets go of however the run ends.
 fn endpoint_ports() -> u16 {
     const PORTS: std::ops::Range<u16> = 10_000..20_000;
     static CLAIMED: AtomicU16 = AtomicU16::new(0);

@@ -1,6 +1,5 @@
-//! The CLI compacting its conversation: `compacting` statuses while it writes the summary, then a status with how it
-//! went, then `compact_boundary` with what it freed, then the summary itself, for the model, on a line of its own. A
-//! typed `/compact` also gets a replayed line saying `Compacted`.
+//! The CLI sends `compacting` statuses, then a status with how it went, then `compact_boundary`, then the summary on a
+//! line of its own.
 
 use protocol::event::{CompactedBy, CompactionOutcome, EventBody};
 use serde_json::Value;
@@ -9,17 +8,15 @@ use tracing::warn;
 use super::said::{self, Stream, text_of};
 use super::{Parsed, other, str_of, string_of};
 
-/// Before what the summary says, and after it, the CLI writes to the model rather than the person.
+/// What the CLI writes around the summary, for the model rather than the person.
 const SUMMARY_STARTS: &str = "\nSummary:\n";
 const SUMMARY_ENDS: &str = "\n\nIf you need specific details from before compaction";
 
-/// Remembers what a compaction's boundary said until the summary that follows it, so the two are one event.
 #[derive(Debug, Default)]
 pub(super) struct Compactions {
     ended: Option<Ended>,
 }
 
-/// What a boundary says of the compaction it ends.
 #[derive(Debug)]
 struct Ended {
     by: CompactedBy,
@@ -29,9 +26,8 @@ struct Ended {
 }
 
 impl Compactions {
-    /// What a line about the agent compacting says, or `None` for any other line, and for a subagent's. The boundary
-    /// says nothing yet: the summary after it does, for both. In every compaction seen, the summary came on the very
-    /// next line, so only the agent's next line can be it.
+    /// `None` for a line not about compacting, and for a subagent's. Only the agent's next line after a boundary can
+    /// be its summary, since the CLI sends it on the very next line.
     pub(super) fn read(&mut self, value: &Value) -> Option<Parsed> {
         if string_of(value, "parent_tool_use_id").is_some() {
             return None;
@@ -66,13 +62,12 @@ impl Compactions {
     }
 }
 
-/// The text of a line written for the model, which the summary is when it follows a boundary.
 fn summary_line(value: &Value) -> Option<String> {
     let for_the_model = str_of(value, "type") == Some("user") && flag(value, "isSynthetic");
     for_the_model.then(|| text_of(value.get("message").and_then(|message| message.get("content"))))
 }
 
-/// What the CLI says to a typed `/compact`, which the compaction's own event says better.
+/// What the CLI replays to a typed `/compact`, which the compaction's own event says better.
 fn replayed(value: &Value) -> Option<Parsed> {
     let (stream, said) = said::printed(value)?;
     (stream == Stream::Out && said == "Compacted").then_some(Parsed::Drop)
@@ -99,7 +94,6 @@ impl Ended {
         }
     }
 
-    /// The compaction, carrying on from `summary`, or from nothing it could tell if that's empty.
     fn with(self, summary: &str) -> EventBody {
         let outcome = CompactionOutcome::Compacted {
             by: self.by,
@@ -112,8 +106,6 @@ impl Ended {
     }
 }
 
-/// A status about compacting: that it's under way, with how much of the summary is written when the CLI says, or
-/// that it failed. One that says it went well says nothing the boundary after it doesn't.
 fn status(value: &Value) -> Option<Parsed> {
     if str_of(value, "status") == Some("compacting") {
         let written_chars = value.get("compact_output_chars").and_then(Value::as_u64);
@@ -129,7 +121,7 @@ fn status(value: &Value) -> Option<Parsed> {
     Some(Parsed::Event(EventBody::AgentCompacted { asked: None, keeping: None, outcome }))
 }
 
-/// What the summary says, without what's around it for the model. All of it, if the CLI wrote it some other way.
+/// All of `text`, if the CLI wrote it some other way.
 fn summary_in(text: &str) -> &str {
     let from = text.find(SUMMARY_STARTS).map_or(text, |at| &text[at + SUMMARY_STARTS.len()..]);
     from.find(SUMMARY_ENDS).map_or(from, |at| &from[..at]).trim()

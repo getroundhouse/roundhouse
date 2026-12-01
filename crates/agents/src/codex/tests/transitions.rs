@@ -22,7 +22,7 @@ fn turn(id: &str, complete: bool) -> Vec<serde_json::Value> {
 
 #[tokio::test]
 async fn steering_crosses_completion_in_either_order_without_losing_or_duplicating_the_prompt() {
-    // What Codex 0.169.0 answers a steer of a turn that has ended.
+    // What Codex answers a steer of a turn that has ended.
     let refusal = json!({"error":{"code":-32600,"message":"no active turn to steer"}});
     let completion = json!({"method":"turn/completed","params":{"turn":{"id":"first","status":"completed"}}});
     for order in [vec![refusal.clone(), completion.clone()], vec![completion, refusal]] {
@@ -163,8 +163,8 @@ async fn a_prompt_codex_failed_on_or_answered_with_nothing_stops_it_and_is_dropp
 
 #[tokio::test]
 async fn cancelling_as_the_turn_finishes_records_how_it_finished_and_keeps_codex_running() {
-    // The turn ends before Codex reads the interrupt, which it then refuses, as 0.169.0 does. Its end can reach the
-    // adapter before the refusal, or after it, which the test sends once the adapter has read the refusal.
+    // The turn ends before Codex reads the interrupt, which it then refuses. Its end can reach the adapter before the
+    // refusal or after it.
     let finished = json!({"method":"turn/completed","params":{"turn":{"id":"first","status":"completed"}}});
     let refusal = json!({"error":{"code":-32600,"message":"no active turn to interrupt"}});
     let refused = json!({"method":"test/refused","params":{}});
@@ -210,9 +210,7 @@ async fn cancelling_as_the_turn_finishes_records_how_it_finished_and_keeps_codex
     }
 }
 
-/// Any refusal but one for want of a turn leaves a turn that may still be going, so Codex is stopped then, rather than
-/// once the turn's end comes. Here it comes just after the refusal, which an interrupt that waited for it would take
-/// as the interrupt done.
+/// The turn's end follows the refusal, which an interrupt that waited for it would take as done.
 #[tokio::test]
 async fn an_interrupt_refused_while_the_turn_goes_on_stops_codex_at_once() {
     let refusal = json!({"error":{"code":-32600,"message":"expected active turn id `other` but found `first`"}});
@@ -235,9 +233,7 @@ async fn an_interrupt_refused_while_the_turn_goes_on_stops_codex_at_once() {
     assert!(agent.is_gone(), "a turn that may still be going is stopped with its process");
 }
 
-/// Any refusal but one for want of a turn says at once that Codex took nothing and takes it only once the turn ends, for
-/// the hub to send it again then, rather than a wait for the turn's end to start the next with it. Here the end comes
-/// just after the refusal, which a prompt that waited for it would go on to start.
+/// The turn's end follows the refusal, which a prompt that waited for it would go on to start.
 #[tokio::test]
 async fn a_steer_refused_while_the_turn_goes_on_is_for_after_the_turn_at_once() {
     let refusal = json!({"error":{"code":-32600,"message":"cannot steer a review turn"}});

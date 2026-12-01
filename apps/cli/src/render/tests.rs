@@ -46,7 +46,6 @@ fn a_background_task_of_an_mcp_servers_tool_prints_the_persons_name_for_the_serv
     assert_eq!(own_turn(&[ended], &names), said);
 }
 
-/// So the terminal reads a call as the app does: by its kind, and one of no kind a client knows by its tool's name.
 #[test]
 fn a_call_says_what_it_s_about_as_every_client_does() {
     let said = |call: Call| called(Recorded::of(&fixtures::typed_call("c", call)).unwrap());
@@ -61,7 +60,6 @@ fn a_call_says_what_it_s_about_as_every_client_does() {
     assert_eq!(said(Call::Advisor), "Ask the advisor", "it takes no input");
 }
 
-/// What's printed of the result `block`.
 fn printed(block: &ContentBlock) -> Vec<String> {
     came_back(&Returned::of(block).expect("a result"))
 }
@@ -80,8 +78,6 @@ fn a_failed_result_says_how_the_command_exited() {
     assert_eq!(printed(&timed_out), ["tool error, timed out: still building"]);
 }
 
-/// A typed result prints as one recorded as the agent's words does: its first lines, how many images came back, and
-/// that it was denied or is for the model alone.
 #[test]
 fn a_typed_result_prints_as_much_as_any_other() {
     let long = (1..=9).map(|line| format!("line {line}")).collect::<Vec<_>>().join("\n");
@@ -174,7 +170,6 @@ fn a_failed_request_that_repeats_the_one_before_says_how_many_times_in_a_row() {
     assert_eq!(request_failed(&failure, Some(again)), "request failed again, 3 times in a row: You've hit your limit.");
 }
 
-/// The prompt the hub wrote to tell the agent the person's answer isn't printed as though they typed it.
 #[test]
 fn a_prompt_says_whether_the_person_wrote_it_or_the_hub_did() {
     let answer = PromptFrom::ProposalResponse { proposal: "p".into(), revision: RevisionNumber::FIRST };

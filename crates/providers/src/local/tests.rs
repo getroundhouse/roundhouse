@@ -1,8 +1,7 @@
 use super::*;
 use std::os::unix::process::ExitStatusExt;
 
-/// What a killed worker left gets to stop by itself here: long enough for a test's own processes, which stop as soon
-/// as they're asked, and short enough that a test of one that won't doesn't wait out the product's.
+/// Short enough that a test of a process that won't stop doesn't wait out the product's grace.
 const GRACE: Duration = Duration::from_millis(500);
 
 fn orphan(dir: &Path) -> std::process::Child {
@@ -23,16 +22,14 @@ async fn a_recorded_orphan_is_stopped() {
     let mut child = orphan(dir.path());
     let started = process::start_time(child.id()).unwrap();
     let path = record_agent(dir.path(), "s.pid", child.id(), &started);
-    // It's this test's own child, so it stays a zombie until reaped, and `ps` still lists it.
-    // Reap it from another thread so the wait below sees it go.
+    // This test's own child stays a zombie, still listed, until it's reaped.
     let reaper = std::thread::spawn(move || child.wait().unwrap());
     stop_orphans(dir.path(), GRACE).await;
     assert!(reaper.join().unwrap().signal().is_some(), "it should have been signalled");
     assert!(!path.exists());
 }
 
-/// Starts `script` as the leader of a group of its own, recorded as `name` in the instance's records, with a thread
-/// that reaps it, so it doesn't stay a zombie, which a group counts as running.
+/// Reaped on a thread, since a zombie counts as running.
 fn recorded_group(dir: &Path, name: &str, script: &str) -> (u32, std::thread::JoinHandle<std::process::ExitStatus>) {
     use std::os::unix::process::CommandExt;
     let mut leader = std::process::Command::new("sh").args(["-c", script]).process_group(0).spawn().unwrap();
@@ -41,13 +38,11 @@ fn recorded_group(dir: &Path, name: &str, script: &str) -> (u32, std::thread::Jo
     (pid, std::thread::spawn(move || leader.wait().unwrap()))
 }
 
-/// Waits for `path`, which a test's script makes once it has got as far as the test needs, saying `never` if it doesn't.
 async fn until_there(path: &Path, never: &str) {
     waiting::task::until(Duration::from_secs(10), never, || path.exists()).await;
 }
 
-/// Whether anything is left of the group `leader` leads, which is killed if so, so a test that fails doesn't leave it
-/// running for good. Its ID is its own while anything in it runs.
+/// Kills what's left, so a test that fails doesn't leave it running.
 fn killed_if_left(leader: u32) -> bool {
     let left = process::group_running(leader);
     if left {
@@ -56,8 +51,6 @@ fn killed_if_left(leader: u32) -> bool {
     left
 }
 
-/// A group can outlast its leader, as a server a script started does when the script exits on SIGTERM, so what's left
-/// of it is made to stop too.
 #[tokio::test]
 async fn what_a_recorded_group_leaves_once_its_leader_exits_is_stopped() {
     let dir = tempfile::tempdir().unwrap();
@@ -74,9 +67,7 @@ async fn what_a_recorded_group_leaves_once_its_leader_exits_is_stopped() {
     assert!(!left_running, "what it left was stopped too");
 }
 
-/// Each is asked at once, so they share one grace, rather than each waiting for the one before. Each here stops only
-/// once both have been asked, so one asked only after the other had gone would wait out a grace far longer than the
-/// test waits.
+/// Each group here stops only once both have been asked.
 #[tokio::test]
 async fn recorded_groups_are_all_asked_to_stop_before_any_is_waited_for() {
     const PATIENT: Duration = Duration::from_secs(600);
@@ -135,7 +126,6 @@ fn provider(dir: &Path) -> LocalProvider {
     provider_dialing(dir, "/bin/roundhoused".into(), false)
 }
 
-/// One whose worker is `worker_exe`, and whose workers dial the hub if `dials`.
 fn provider_dialing(dir: &Path, worker_exe: PathBuf, dials: bool) -> LocalProvider {
     LocalProvider::new(LocalConfig {
         worker_exe,
@@ -149,7 +139,6 @@ fn provider_dialing(dir: &Path, worker_exe: PathBuf, dials: bool) -> LocalProvid
     })
 }
 
-/// Records `child` as the worker serving the instance in `dir`, as a worker does once it has claimed it.
 fn record_worker(dir: &Path, child: &std::process::Child) {
     ProcessRecord::write(&dir.join(WORKER_RECORD_FILE), child.id()).unwrap();
 }
@@ -195,7 +184,6 @@ async fn connect_answers_with_the_hubs_own_worker_for_the_instance() {
     assert_eq!(command.env, [], "the hub gives it the machine's environment");
 }
 
-/// Where its workers dial, the only one the hub reaches by a command is one an earlier build left listening.
 #[tokio::test]
 async fn where_workers_dial_connect_reaches_one_an_earlier_build_left_listening() {
     let dir = tempfile::tempdir().unwrap();
@@ -209,8 +197,6 @@ async fn where_workers_dial_connect_reaches_one_an_earlier_build_left_listening(
     assert_eq!(command.args[..2], ["worker", "--attach"]);
 }
 
-/// Any user on the machine can read a process's arguments, so the ticket goes on the worker's stdin, where only the
-/// worker reads it, and the worker is given the machine's environment and its log.
 #[tokio::test]
 async fn a_worker_that_dials_is_given_its_ticket_on_stdin_and_not_in_its_arguments() {
     let dir = tempfile::tempdir().unwrap();
@@ -254,7 +240,6 @@ async fn a_worker_that_dials_isnt_started_without_a_ticket() {
     assert!(matches!(started, Err(ProviderError::Unsupported(_))), "{started:?}");
 }
 
-/// A directory is never asleep, so every instance is running, and a worker is on the one it's recorded in.
 #[tokio::test]
 async fn it_says_which_instances_have_a_worker_running() {
     let dir = tempfile::tempdir().unwrap();
@@ -323,8 +308,6 @@ async fn starting_clears_what_a_killed_worker_left() {
     let instance = dir.path().join("instances/a");
     let mut agent = orphan(dir.path());
     let agent_record = record_agent(&instance, "s.pid", agent.id(), &process::start_time(agent.id()).unwrap());
-    // Reaped as it goes, as in `a_recorded_orphan_is_stopped`, since a child of this test that nobody reaps is still
-    // listed, and the start would wait out the agent's grace for it.
     let reaper = std::thread::spawn(move || agent.wait().unwrap());
 
     provider.start(&id, &[], None).await.unwrap();

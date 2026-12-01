@@ -1,5 +1,3 @@
-//! How full an agent's context is, on its chat's record.
-
 #![cfg(test)]
 
 use client_core::{Connection, SubscriptionItem};
@@ -12,8 +10,7 @@ use protocol::model::{ContextPart, ContextPartKind, ContextUsage, MaxSetBy, Obse
 use crate::accounts::wait_for_adas_week;
 use crate::support::{Observing, Stack, TIMEOUT, known, wait_for_turn_end};
 
-/// What the fake agent says its context holds once a conversation has seen this many prompts, and a turn has ended
-/// since it launched. Its settings make the context a fifth of what its model holds, which only a turn's end says.
+/// Its settings make the context a fifth of what its model holds, which only a turn's end says.
 pub(crate) fn after_prompts(prompts: u64) -> ContextUsage {
     let part = |name: &str, tokens, kind| ContextPart { name: name.to_string(), tokens, kind };
     let messages = prompts * 1_000;

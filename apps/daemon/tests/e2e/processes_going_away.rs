@@ -1,5 +1,3 @@
-//! Processes going away.
-
 #![cfg(test)]
 
 use std::process::{Command, Stdio};
@@ -181,13 +179,10 @@ fn killing_the_hub_and_worker_together_cannot_lead_to_two_agents() {
     assert!(!is_alive(agent_pid), "the old agent must be gone before a new one runs on its conversation");
 }
 
-/// A worker's timers that have it wait a minute for an agent's last output, for a test that ends the wait itself.
 fn patient_with_output() -> worker::Timers {
     worker::Timers { agent_drain: Duration::from_mins(1), ..worker::Timers::FOR_TESTS }
 }
 
-/// A worker that's still stopping neither dials nor is gone, so the next hub waits for it, without ending it, and
-/// recovers the workspace once it has gone.
 #[test]
 fn the_next_hub_waits_for_a_worker_the_last_one_left_still_stopping_and_recovers_once_it_has_gone() {
     // The test daemon stops its worker once this process exits and the worker has no hub. Closing the pipe lets
@@ -234,14 +229,12 @@ fn the_next_hub_waits_for_a_worker_the_last_one_left_still_stopping_and_recovers
 
 #[test]
 fn an_exit_reported_late_cannot_be_mistaken_for_the_agent_that_replaced_it() {
-    // The worker waits a minute for the old agent's last output, rather than a few seconds, so it's this
-    // test that ends the wait, however slowly it gets there.
+    // A minute rather than a few seconds, so it's this test that ends the wait, however slowly it gets there.
     let stack = Stack::start_with(vec![patient_with_output().env()]);
     let client = stack.client();
     let (_, session) = stack.workspace(&client);
 
-    // Something it started keeps its stdout open, so the worker waits to report the exit, and writes to
-    // it when told, just before letting go.
+    // Something it started keeps its stdout open, so the worker waits to report the exit.
     let go = stack.path("late-output");
     client.session_prompt(&session.id, &format!("say:first; late:{}:ghost; crash:3", go.display()), None).unwrap();
     let mut first = None;
@@ -283,8 +276,7 @@ fn an_exit_reported_late_cannot_be_mistaken_for_the_agent_that_replaced_it() {
     assert_gapless(&events);
     assert!(!events.iter().any(|e| matches!(e.body, EventBody::AgentExited { reason: ExitReason::StartFailed, .. })));
 
-    // It's in the log, but it wasn't about the agent running now: not its status, and not its text,
-    // either for a client that was watching or for one that starts watching now.
+    // It's in the log, but not the running agent's status or text, for a client watching or one starting now.
     assert_eq!(client.session_get(&session.id).unwrap().status, SessionStatus::Running);
     assert!(is_alive(second));
     assert_eq!(follower.tail_text(), "still writing");
@@ -308,8 +300,7 @@ fn a_prompt_sent_as_the_agent_dies_is_delivered_to_a_new_one() {
     let client = stack.client();
     let (_, session) = stack.workspace(&client);
     for trial in 0..3 {
-        // A full stdout pipe can stall the CLI before it crashes. The helper keeps stdout open after the crash,
-        // holding the exit report until the replacement answers.
+        // The helper keeps stdout open after the crash, holding the exit report until the replacement answers.
         let output = Gate::new(&stack, &format!("late-output-{trial}"));
         let (crash, _) = client.session_prompt(&session.id, &format!("late:{output}:ghost; crash:3"), None).unwrap();
         let (run, pid) = waiting::thread::until_ok(TIMEOUT, || {
@@ -343,7 +334,6 @@ fn a_prompt_sent_as_the_agent_dies_is_delivered_to_a_new_one() {
         wait_for_status(&client, &session.id, SessionStatus::Idle);
     }
 
-    // The hub must still know about the agent it's on now, so losing it is noticed.
     let (hang, _) = client.session_prompt(&session.id, "hang", None).unwrap();
     wait_until("the agent to take the prompt", || {
         read_all(&client, &session.id)

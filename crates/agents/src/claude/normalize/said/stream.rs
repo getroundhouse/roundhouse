@@ -3,11 +3,9 @@ use protocol::event::{EventBody, FailureKind, NoticeLevel, RequestFailure};
 use protocol::model::SubagentId;
 use serde_json::Value;
 
-/// The CLI's name for the model of a message it wrote itself, such as one saying the API failed. No model wrote it.
+/// The CLI's name for the model of a message it wrote itself, such as one saying the API failed.
 const NO_MODEL: &str = "<synthetic>";
 
-/// An `assistant` line the CLI wrote itself, if this is one: a failed request when it says it wraps an error from the
-/// model's API, and a note otherwise. Either keeps the subagent it's from, `subagent`.
 pub(in super::super) fn message(value: &Value, subagent: Option<SubagentId>) -> Option<EventBody> {
     let message = value.get("message")?;
     if str_of(message, "model") != Some(NO_MODEL) {
@@ -25,8 +23,7 @@ pub(in super::super) fn message(value: &Value, subagent: Option<SubagentId>) -> 
     Some(EventBody::RequestFailed { subagent, failure, again: None })
 }
 
-/// The kind of failure the CLI's `error` says, from the categories its schema lists, rather than its words, which can
-/// change. Its finer `api_error` says more than a title needs. A category it adds is `Unknown`.
+/// From the categories the CLI's schema lists, rather than its words, which can change.
 fn kind_of(error: &str) -> FailureKind {
     match error {
         "rate_limit" => FailureKind::Limit,
@@ -41,15 +38,12 @@ fn kind_of(error: &str) -> FailureKind {
     }
 }
 
-/// Which of a command's streams it printed on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) enum Stream {
     Out,
     Err,
 }
 
-/// What a command the CLI ran printed, as it was printed, if this is a replayed `user` line of it, such as what
-/// choosing another model said. It's in tags that say which stream it was on.
 pub(in super::super) fn printed(value: &Value) -> Option<(Stream, String)> {
     if value.get("isReplay").and_then(Value::as_bool) != Some(true) {
         return None;
@@ -64,7 +58,6 @@ pub(in super::super) fn printed(value: &Value) -> Option<(Stream, String)> {
     Some((stream, said.to_string()))
 }
 
-/// What a replayed line that `printed` reads says, as a notice: a warning for what went to stderr.
 pub(in super::super) fn printed_notice(stream: Stream, text: String) -> EventBody {
     let level = match stream {
         Stream::Out => NoticeLevel::Info,
@@ -73,7 +66,6 @@ pub(in super::super) fn printed_notice(stream: Stream, text: String) -> EventBod
     EventBody::Notice { level, message: text, subagent: None }
 }
 
-/// The text of a message's content, its text blocks run together.
 pub(in super::super) fn text_of(content: Option<&Value>) -> String {
     match content {
         Some(Value::String(text)) => text.clone(),
@@ -82,16 +74,12 @@ pub(in super::super) fn text_of(content: Option<&Value>) -> String {
     }
 }
 
-/// Whether the newest the agent has said in the turn going is its own failed request, so a turn that fails now ended
-/// on it, and has nothing to add to what the failure says.
 #[derive(Debug, Default)]
 pub(in super::super) struct FailedRequests {
     pub(super) last: bool,
 }
 
 impl FailedRequests {
-    /// Notes a failed request of the agent's own, and anything the agent says after it, which goes on past it. A
-    /// subagent's failure, and what a subagent says, leave the agent where it was.
     pub(in super::super) fn note(&mut self, body: &EventBody) {
         if matches!(body, EventBody::RequestFailed { subagent: None, .. }) {
             self.last = true;
@@ -103,9 +91,8 @@ impl FailedRequests {
         }
     }
 
-    /// Whether the turn that's ending came to an end on the agent's own failed request, with nothing of the agent's
-    /// after it. The CLI ends a turn on one for several reasons, such as an error from the API, a conversation too full
-    /// to compact, or an image it can't send, so the reason it gives doesn't say. The next turn starts with none.
+    /// The CLI ends a turn on a failed request for several reasons, such as an error from the API or an image it can't
+    /// send, so the reason it gives for the turn's end doesn't say.
     pub(in super::super) fn ended_on_one(&mut self) -> bool {
         std::mem::take(&mut self.last)
     }

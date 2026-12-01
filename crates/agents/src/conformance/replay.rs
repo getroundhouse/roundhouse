@@ -1,5 +1,3 @@
-//! Replaying a capture of a scenario through the adapter's own process code, with a stand-in for the CLI.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -17,7 +15,6 @@ use crate::conformance::stand_in::{QUIET, StandIn};
 use crate::conformance::trial::{Played, Report, Trial};
 use crate::{AgentOutput, AgentProcess};
 
-/// The agent-specific launch and wire dialect, with all replay orchestration shared.
 #[async_trait]
 pub trait Binding: Send + Sync {
     fn lines(&self) -> &'static dyn Lines;
@@ -37,8 +34,7 @@ pub struct Launch<'a> {
     pub bin: PathBuf,
 }
 
-/// How long [`replay`] waits for every replayer to finish once the driver has stopped what it ran, which each does
-/// as soon as the adapter closes the CLI's stdin, unless one has gone wrong.
+/// Each replayer finishes as soon as the adapter closes the CLI's stdin, unless one has gone wrong.
 const FINISHING: Duration = Duration::from_secs(10);
 
 const DISPATCHER: &str = r#"n=0
@@ -52,8 +48,6 @@ fi
 exec "$DIR/proc-$n/stand-in" "$@"
 "#;
 
-/// Replays `fixture`, a capture of `scenario` on the scripted model, through the adapter's own process code, and runs
-/// the scenario's checks on what the adapter made of it.
 pub async fn replay(binding: &'static dyn Binding, scenario: &'static Scenario, fixture: &str) -> Report {
     let started = Instant::now();
     let report = |trial, steps, problems: Vec<String>| {
@@ -119,7 +113,6 @@ fn prepare_stand_ins(
     Ok((bin, meta, stand_ins))
 }
 
-/// Launches a stand-in for the CLI for each process of a capture in turn, including internal adapter restarts.
 struct StandIns {
     binding: &'static dyn Binding,
     scenario: &'static Scenario,

@@ -1,5 +1,3 @@
-//! How a worker reaches its hub, as its flags say.
-
 use crate::worker_role::Transport;
 
 #[derive(clap::Args)]
@@ -31,8 +29,7 @@ pub(crate) struct WorkerReach {
 }
 
 impl WorkerReach {
-    /// Clap refuses more than one, and none. `detach` is whether a worker that dials starts apart from whatever ran
-    /// this, as `process::detach` starts it.
+    /// Clap refuses more than one, and none.
     pub(crate) fn transport(self, detach: bool) -> Transport {
         match self {
             Self { attach: true, .. } => Transport::Attach,

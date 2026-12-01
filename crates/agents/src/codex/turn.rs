@@ -5,9 +5,8 @@ use serde_json::{Value, json};
 use super::{running::Shared, state::TurnId};
 use crate::AgentError;
 
-/// How long a turn's end is waited for once Codex has taken an interrupt of it, or said it's over by refusing a steer or
-/// an interrupt. Codex sends the end as the turn finishes, so it's already on the way, and this only bounds a Codex that
-/// broke that. It's as long as any answer from Codex is waited for, since a busy machine slows both alike.
+/// Codex sends a turn's end as it finishes, so this only bounds a Codex that broke that. It's as long as any answer
+/// from Codex is waited for, since a busy machine slows both alike.
 pub(super) const END_WAIT: Duration = super::rpc::REPLY_WAIT;
 
 pub(super) async fn send(shared: &Shared, input: Vec<Value>) -> Result<(), AgentError> {
@@ -20,9 +19,7 @@ pub(super) async fn send(shared: &Shared, input: Vec<Value>) -> Result<(), Agent
         match shared.rpc.ask("turn/steer", json!({"threadId":thread,"expectedTurnId":active,"input":input})).await {
             Ok(_) => return Ok(()),
             // Taking a prompt and ending a turn can cross on the wire, which Codex refuses as having no turn to steer.
-            // The refusal proves the prompt wasn't taken. Once the turn it was for has been heard ending, the prompt
-            // starts the next one, once, without a queue of its own. Any other refusal, such as of a turn that can't
-            // be steered, also proves it took nothing, so the hub sends the prompt again once the turn ends.
+            // The prompt then starts the next turn once this one's end is heard.
             Err(refusal) if super::rpc::no_active_turn(&refusal) => {
                 match tokio::time::timeout(END_WAIT, done.wait_for(|id| id.as_ref() == Some(&active))).await {
                     Ok(Ok(_)) => {}

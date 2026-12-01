@@ -1,14 +1,6 @@
-//! The one-off call that titles a prompt. It reads the prompt as one `user` line, as a session's are read, and answers
-//! with what `$FAKE_CLAUDE_STATE/title` holds, as the real CLI's `result` line, between lines like the ones the real
-//! CLI prints around it. It fails if there's no such file, so a test that isn't about titles keeps the prompt's first
-//! line. It keeps the prompt's words in `title-prompt`, and what came with them in `title-images`, as `attached` says
-//! it, and the login it was given, if any, in `title-token`. A prompt can carry its own title instead, as the rest of
-//! the line after `titled:`, for tests that share a `$FAKE_CLAUDE_STATE`, where a file would title every test's
-//! prompts.
-//!
-//! While `title-held` exists it waits, so a test can act before the title arrives. Meanwhile it runs a process of
-//! its own, as a hook would, and writes its PID and that one's to `title-pids`, so a test can tell that stopping the
-//! call reaches both.
+//! The one-off call that titles a prompt. It fails with no title, so a test that isn't about titles keeps the prompt's
+//! first line. `titled:` is for tests that share a `$FAKE_CLAUDE_STATE`, where a `title` file would title every test's
+//! prompts. While `title-held` exists it waits, running a process of its own as a hook would.
 
 use std::io::BufRead as _;
 use std::path::Path;
@@ -26,8 +18,7 @@ pub(crate) fn answer(state: &Path) {
     std::fs::write(state.join("title-token"), std::env::var("CLAUDE_CODE_OAUTH_TOKEN").unwrap_or_default()).unwrap();
     if state.join("title-held").exists() {
         let mut started = Command::new("sleep").arg("300").spawn().unwrap();
-        // Tests wait for the marker to exist. Publish it only once both PIDs can be read, since creating it before
-        // writing lets a test observe an empty file and stop the call before the writer finishes.
+        // Renamed into place, since a test that saw the file before it was written would stop the call too soon.
         let pending = state.join(format!("title-pids-{}", std::process::id()));
         std::fs::write(&pending, format!("{} {}", std::process::id(), started.id())).unwrap();
         std::fs::rename(pending, state.join("title-pids")).unwrap();
@@ -52,7 +43,6 @@ pub(crate) fn answer(state: &Path) {
     println!("{}", json!({"type": "system", "subtype": "session_state_changed", "state": "idle"}));
 }
 
-/// A title uses the same startup controls as a session, before it receives a user line.
 fn prompt_line() -> Value {
     let out = std::sync::Arc::new(parking_lot::Mutex::new(std::io::stdout()));
     for line in std::io::stdin().lock().lines() {

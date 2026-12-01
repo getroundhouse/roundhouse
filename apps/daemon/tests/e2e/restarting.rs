@@ -1,7 +1,5 @@
-//! What a hub restart does to what waited for a worker the hub couldn't reach, and to what the agent was handed and
-//! hadn't read: each goes to the agent once, the queue goes on, and compacting works. The worker is cut off with
-//! SIGSTOP, so the hub's idle timer ends its connection, and SIGCONT lets it dial the next hub. The hub is restarted
-//! cleanly, as an update restarts it, or killed, as a crash does. Where a process can be stopped by a signal.
+//! The worker is cut off with SIGSTOP, so the hub's idle timer ends its connection, and SIGCONT lets it dial the next
+//! hub. Where a process can be stopped by a signal.
 
 #![cfg(test)]
 #![cfg(unix)]
@@ -30,15 +28,13 @@ fn user_prompts(client: &Connection, id: &SessionId) -> usize {
     count(&read_all(client, id), |b| matches!(b, EventBody::UserPrompt { .. }))
 }
 
-/// The hub takes the worker up again, as `recovery.worker_connected` says, after what it had logged before.
 fn carried_on_after(stack: &Stack, before: usize) {
     waiting::thread::until(Duration::from_secs(60), "the next hub to carry on with the worker", || {
         hub_logged(stack, "recovery.worker_connected") > before
     });
 }
 
-/// A chat whose worker was cut off with its agent on a turn, or idle, and a prompt, `alpha`, sent meanwhile, then a hub
-/// that went before the worker was back, and the next hub carrying on with the worker.
+/// A chat whose worker was cut off, a prompt sent meanwhile, and a hub that went before the worker was back.
 struct Restarted {
     stack: Stack,
     client: Connection,
@@ -80,8 +76,6 @@ fn restarted(idle: bool, graceful: bool) -> Restarted {
 }
 
 impl Restarted {
-    /// Once the agent's turn has ended, if it was on one: the prompt reached the agent once, and the queue and the
-    /// agent's compacting work.
     fn assert_the_chat_goes_on(&self) {
         self.tool.open();
         let taken = |prompt| move |b: &EventBody| matches!(b, EventBody::PromptTaken { prompt: p } if *p == prompt);
@@ -131,8 +125,7 @@ fn a_prompt_waiting_for_the_worker_reaches_an_idle_agent_once_though_the_hub_res
     restarted(true, true).assert_the_chat_goes_on();
 }
 
-/// An approval answered while the worker is cut off, then the hub goes before the worker is back: the next hub finds the
-/// answer in the log and the agent still waiting on it, and gives it.
+/// Answered while the worker is cut off, so the next hub finds the answer in the log and the agent still waiting on it.
 fn answered_then_restarted(graceful: bool) {
     let mut stack = Stack::start();
     let client = stack.client();
@@ -172,8 +165,7 @@ fn an_answer_kept_for_the_worker_reaches_the_agent_though_the_hub_restarted_clea
     answered_then_restarted(true);
 }
 
-/// A prompt the agent was handed while its turn ran, and hasn't read, is held by the agent, and the next hub doesn't
-/// hand it over again, whichever way the hub went.
+/// The agent holds a prompt it was handed and hasn't read, so the next hub doesn't hand it over again.
 fn handed_then_restarted(graceful: bool) {
     let mut stack = Stack::start();
     let client = stack.client();

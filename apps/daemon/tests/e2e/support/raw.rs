@@ -1,6 +1,3 @@
-//! A connection that sends frames as written in a test, for what `Connection` has no way to send, and keeps what the
-//! hub sends on it.
-
 use std::io::{BufRead as _, BufReader, ErrorKind, Write as _};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
@@ -26,13 +23,11 @@ impl RawConnection {
         Self { socket, replies, sent: Vec::new() }
     }
 
-    /// Sends `request`, a request's JSON, as call `id`, and gives back its reply.
     pub(crate) fn ask(&mut self, id: u64, request: &str) -> ReplyOutcome {
         self.ask_unless_closed(id, request)
             .unwrap_or_else(|| panic!("the hub closed the connection before replying to {id}"))
     }
 
-    /// The same, for `request` as this build writes it.
     pub(crate) fn call(&mut self, id: u64, request: &ClientRequest) -> ReplyOutcome {
         self.ask(id, &serde_json::to_string(request).unwrap())
     }
@@ -48,7 +43,6 @@ impl RawConnection {
         }
     }
 
-    /// Reads what the hub sends into `sent` until it holds `done`, failing if the hub sends nothing for [`TIMEOUT`].
     pub(crate) fn until(&mut self, what: &str, done: impl Fn(&[HubFrame]) -> bool) {
         while !done(&self.sent) {
             let frame = self.next().unwrap_or_else(|| panic!("the hub closed the connection waiting for {what}"));
@@ -56,8 +50,6 @@ impl RawConnection {
         }
     }
 
-    /// Reads into `sent` what the hub sends within `bound`, for a test of what it doesn't send, and gives back what
-    /// came.
     pub(crate) fn within(&mut self, bound: Duration) -> &[HubFrame] {
         let before = self.sent.len();
         self.socket.set_read_timeout(Some(bound)).unwrap();
@@ -84,8 +76,6 @@ impl RawConnection {
     }
 }
 
-/// A connection that has said hello at the newest version this hub speaks, and follows each of `follows` through one
-/// `Subscribe`, and sends nothing after.
 pub(crate) fn following(stack: &Stack, follows: Vec<Follow>) -> RawConnection {
     let mut connection = RawConnection::open(stack);
     let hello = Hello {
@@ -103,7 +93,6 @@ pub(crate) fn following(stack: &Stack, follows: Vec<Follow>) -> RawConnection {
     connection
 }
 
-/// The changed files `frame` tells of, if it tells of any.
 pub(crate) fn changes_in(frame: &HubFrame) -> Option<&Observed<ChangeSummary>> {
     let HubFrame::Notice { notice: HubNotice::Observation(Observation::WorkspaceChanges { changes, .. }), .. } = frame
     else {

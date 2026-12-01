@@ -53,7 +53,6 @@ impl Provider for Fake {
     async fn list(&self) -> Result<Vec<Instance>, ProviderError> {
         Ok(vec![Instance { instance_id: "i".into(), state: InstanceState::Running, base_image: false }])
     }
-    /// Says the one worker it has is gone, and that it can't say of any other.
     async fn worker_state(&self, id: &InstanceId) -> Result<crate::WorkerLiveness, ProviderError> {
         if id.as_str() == "i" {
             return Ok(crate::WorkerLiveness::Gone);
@@ -92,7 +91,6 @@ impl Hub {
     }
 }
 
-/// An adapter serving `provider`, and the hub's end of its stdio.
 fn serving(provider: Arc<Fake>) -> Hub {
     let (hub_end, adapter_end) = tokio::io::duplex(64 * 1024);
     let (reader, writer) = tokio::io::split(adapter_end);
@@ -161,7 +159,6 @@ async fn answers_carry_the_providers_errors_and_refuse_what_a_newer_hub_asks() {
     assert_eq!(hub.reply().await["error"]["code"], "unsupported");
 }
 
-/// A request an adapter doesn't answer is `Unsupported`, which the hub reads as the worker's state being unknown.
 #[tokio::test]
 async fn an_adapter_says_whether_a_worker_is_gone_or_that_it_cant() {
     let mut hub = serving(Arc::default());
@@ -212,7 +209,6 @@ async fn a_request_whose_answer_panics_is_still_answered() {
     assert_eq!(hub.reply().await["id"], 2, "it goes on serving");
 }
 
-/// As one from a newer hub with a value this adapter doesn't know would be, so it's refused as one it doesn't do.
 #[tokio::test]
 async fn a_request_that_doesnt_parse_is_refused_if_it_says_its_id() {
     let mut hub = serving(Arc::default());
@@ -225,8 +221,6 @@ async fn a_request_that_doesnt_parse_is_refused_if_it_says_its_id() {
     assert_eq!(hub.reply().await["id"], 2, "one without an ID is passed over");
 }
 
-/// A provider that never finishes, such as one waiting on a VM that never boots, is answered as having failed before
-/// the hub would give up on it, so the hub hears why. On tokio's paused clock, which moves on whenever nothing else can.
 #[tokio::test(start_paused = true)]
 async fn a_request_the_provider_never_finishes_is_given_up_on_before_the_hub_would() {
     let mut hub = serving(Arc::default());

@@ -1,12 +1,8 @@
-//! One of the agent's own requests to its model, from the `message_start` the CLI passes on as the model starts to
-//! answer: how its input met the API's cache. `docs/reference/claude-cli.md` has how the CLI says it.
-
 use protocol::model::{CacheRequest, CacheTtl, ModelName};
 use serde_json::Value;
 
-/// What a `stream_event` line's `message_start` says of its request, or `None` for a subagent's, whose cache is a
-/// conversation of its own, and for any other line. Whether it's the first request for a prompt is the process's to
-/// add, since only the process knows when the CLI took one.
+/// `None` for a subagent's request, whose cache is a conversation of its own. The caller adds whether it's the first
+/// request for a prompt, since only the process knows when the CLI took one.
 pub(super) fn request(line: &Value, event: &Value) -> Option<CacheRequest> {
     if event.get("type").and_then(Value::as_str) != Some("message_start")
         || line.get("parent_tool_use_id").is_some_and(|parent| !parent.is_null())
@@ -42,8 +38,6 @@ mod tests {
 
     use super::*;
 
-    /// The first of the agent's requests in the CLI's real output, which `tests/claude/contract/mod.rs` reads whole, for
-    /// each test to change only what it's about.
     fn real() -> Value {
         let fixture = include_str!("../../../tests/fixtures/claude.jsonl");
         let line = fixture.lines().find(|line| line.contains(r#""type": "message_start""#)).unwrap();

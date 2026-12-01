@@ -11,34 +11,24 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tracing::{info, warn};
 
-/// How long what a killed worker left running, such as an agent, or a worker still running when the hub asks for it
-/// to be ended, gets to stop by itself, with all it started. An agent stops its own tools if given this.
+/// Long enough for an agent to stop its own tools.
 const ORPHAN_GRACE: Duration = Duration::from_secs(3);
-/// How long a process sent SIGKILL gets to be gone.
 const KILLED_GRACE: Duration = Duration::from_secs(2);
-/// How long starting an instance, or ending its worker, takes at most. Either stops each process left there within its
-/// [`ORPHAN_GRACE`] and then [`KILLED_GRACE`]. So this is that, with three processes left there.
+/// Allows for three processes left there, each given [`ORPHAN_GRACE`] and then [`KILLED_GRACE`].
 const STARTS_OR_STOPS_WITHIN: Duration = Duration::from_secs(3 * (ORPHAN_GRACE.as_secs() + KILLED_GRACE.as_secs()));
 
 pub struct LocalConfig {
-    /// The binary that runs a worker, as `worker --ticket`, or `worker --stdio` where they don't dial.
     pub worker_exe: PathBuf,
-    /// One directory per instance, holding its worker's records.
     pub instances_dir: PathBuf,
     pub workspaces_root: PathBuf,
-    /// Where every worker keeps its clones, which they share.
     pub clones_dir: PathBuf,
-    /// Where each worker that dials writes its log, a file per instance, as `protocol::paths::worker_log` names it.
     pub worker_logs_dir: PathBuf,
-    /// What a worker it starts is given over what it inherits from the hub, which is the machine's environment.
+    /// Given over what a worker inherits from the hub.
     pub environment: Environment,
-    /// Whether its workers dial the hub, at its endpoint on loopback, and outlive it, as every hub's do, or the hub
-    /// runs `worker --stdio` and they stop with it. Only the hub's own tests turn it off, to stand a script in for a
-    /// worker on its stdin and stdout, which couldn't dial.
+    /// Only the hub's own tests turn it off, to stand a script in for a worker, which couldn't dial.
     pub dials: bool,
-    /// Where the hub writes its loopback endpoint's address, which a worker that dials reads once a dial has failed,
-    /// to find a hub that came back on another port. `None` for a worker that dials another endpoint, as an adapter's
-    /// in a test does.
+    /// Read by a worker once a dial has failed, to find a hub that came back on another port. `None` for a worker that
+    /// dials another endpoint.
     pub hub_address_file: Option<PathBuf>,
 }
 
@@ -55,15 +45,12 @@ impl LocalProvider {
         self.config.instances_dir.join(instance_id.as_str())
     }
 
-    /// Ends the instance's worker, if one is still running, and then whatever a worker left behind.
     pub(super) async fn end(&self, instance_id: &InstanceId, grace: Duration) {
         end_in(&self.instance_dir(instance_id), grace).await;
     }
 }
 
-/// Ends the worker whose state directory is `dir`, if one is still running, giving it `grace` to stop by itself, and
-/// then whatever a worker left behind there, such as its agents. What `roundhoused end-worker` does on a machine of any
-/// provider's, so finding and ending a worker's processes has one home.
+/// What `roundhoused end-worker` runs on any provider's machine, so ending a worker's processes has one home.
 pub async fn end_worker_in(dir: &Path, now: bool) {
     end_in(dir, if now { Duration::ZERO } else { ORPHAN_GRACE }).await;
 }
@@ -76,16 +63,13 @@ async fn end_in(dir: &Path, grace: Duration) {
     stop_orphans(dir, ORPHAN_GRACE).await;
 }
 
-/// The worker serving the instance in `dir`, which records itself there once it holds the instance's lock.
 async fn running_worker(dir: &Path) -> Option<ProcessRecord> {
     let worker = ProcessRecord::read(&dir.join(WORKER_RECORD_FILE)).filter(|worker| worker.pid > 1)?;
     still_running(&worker).await.then_some(worker)
 }
 
-/// Asks the process groups `leaders` lead to stop, all at once, so each gets the whole of `grace`, and makes whatever is
-/// left of them stop after it, or at once if that's zero. Returns once they've gone. A group can outlast its leader, as
-/// a server started by a script that exits on SIGTERM does, so it's gone once nothing is left of it, as
-/// [`ProcessRecord::group_running`] says, and is set aside then, since its ID can be another's after.
+/// Signals every group at once, so each gets the whole of `grace`. A group can outlast its leader, so it's gone once
+/// nothing is left of it, and set aside then, since its ID can be another's after.
 async fn stop_groups(leaders: &[ProcessRecord], grace: Duration) {
     let mut left: Vec<&ProcessRecord> = leaders.iter().collect();
     if !grace.is_zero() {
@@ -110,7 +94,6 @@ async fn stop_groups(leaders: &[ProcessRecord], grace: Duration) {
     }
 }
 
-/// Whether every group in `left` has gone within `grace`, setting each aside as it goes.
 #[expect(
     clippy::disallowed_methods,
     reason = "the pace groups that have been asked to stop are looked at again until they've gone"
@@ -138,13 +121,9 @@ async fn still_running(agent: &ProcessRecord) -> bool {
     tokio::task::spawn_blocking(move || agent.is_running()).await.unwrap_or(false)
 }
 
-/// A worker records each process it runs that would outlive it, such as an agent, and removes the record when that
-/// process exits. Any record still here means the worker was killed without stopping it. An orphaned agent runs on
-/// until its turn ends, with nobody reading its output, and a new agent would be working in the same worktree on the
-/// same conversation. So each recorded process that's still the one recorded, by its start time, goes first, with its
-/// group, which gets `grace` to stop by itself. A group whose leader has gone is left, since only the leader's start
-/// time shows that the record is still that group's. Every other file here is a run's too, such as the one that tells
-/// an agent's CLI where the worker's tools are, which holds the agent's token, so everything here goes.
+/// A record still here means the worker was killed without stopping that process. A group whose leader has gone is
+/// left, since only the leader's start time shows the record is still that group's. Every other file here goes too,
+/// such as the one holding an agent's token.
 pub(super) async fn stop_orphans(instance_dir: &Path, grace: Duration) {
     let Ok(records) = std::fs::read_dir(instance_dir.join(AGENTS_DIR)) else {
         return;
@@ -205,9 +184,8 @@ impl Provider for LocalProvider {
         if self.config.dials { WorkerReach::Loopback } else { WorkerReach::Command }
     }
 
-    /// Its workers run the hub's own executable, so there's none to put in place. A running instance is left as it
-    /// is, and one is running while a worker is. Ending that is the hub's to ask for, with `end_worker`. Otherwise it
-    /// starts one that dials the hub with `ticket`, if its workers dial.
+    /// Its workers run the hub's own executable, so there's none to put in place. A running worker is left running,
+    /// since ending it is the hub's to ask for.
     async fn start(
         &self,
         instance_id: &InstanceId,
@@ -285,9 +263,8 @@ impl Provider for LocalProvider {
             .unwrap_or(WorkerLiveness::Unknown))
     }
 
-    /// `worker --attach`, which reaches a worker an earlier build left listening on a socket in its state directory,
-    /// and starts none, since every worker this build starts dials the hub. It goes at the next break of the worker
-    /// protocol, as `docs/decisions/hub-speaks-previous-version.md` says. `worker --stdio` where workers don't dial.
+    /// `worker --attach` reaches a worker an earlier build left listening, and goes at the next break of the worker
+    /// protocol, as `docs/decisions/hub-speaks-previous-version.md` says.
     async fn connect(&self, instance_id: &InstanceId) -> Result<WorkerCommand, ProviderError> {
         let dir = self.instance_dir(instance_id);
         if !dir.is_dir() {

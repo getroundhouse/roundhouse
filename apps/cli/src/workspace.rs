@@ -1,5 +1,3 @@
-//! The workspace commands.
-
 use anyhow::{anyhow, bail};
 use client_core::Connection;
 use protocol::model::{BranchName, Workspace};

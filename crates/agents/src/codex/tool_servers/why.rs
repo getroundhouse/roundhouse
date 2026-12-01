@@ -1,22 +1,16 @@
-//! Why a server failed, from what Codex says of it, without the secrets that can be in that.
-
-/// How much of it is kept, which is a line of a card.
+/// In characters, about a line of a card.
 const LONGEST: usize = 200;
 
-/// Where what went wrong starts and ends in Codex's account of a connection, which has its own Rust types before and
-/// then says the same again after.
+/// Codex's account of a connection has its own Rust types before what went wrong, and says it again after.
 const ACCOUNT_STARTS: &str = "] error: ";
 const ACCOUNT_ENDS: &str = ", when ";
 
-/// What Codex puts before what went wrong where it has no such account.
 const STARTUP_FAILED: &str = "MCP startup failed: ";
 
-/// What Codex puts before the status of a reply it can't use, which the reply's body follows.
 const REPLIED: &str = "server response: HTTP ";
 
-/// The first line of `text`, or the part of it that says what went wrong, on one line. Codex gives a server's URL
-/// whole, with the secrets its path and its query can hold, and the body of a reply, so it keeps only a URL's origin,
-/// and of a reply only its status. What follows `Bearer` or `Basic` goes too.
+/// Codex gives a server's URL whole, with the secrets its path and query can hold, and a reply's body, so only a URL's
+/// origin and a reply's status are kept.
 pub(super) fn why(text: &str) -> Option<String> {
     let line = text.lines().map(str::trim).find(|line| !line.is_empty())?;
     let said = match line.split_once(ACCOUNT_STARTS) {
@@ -36,7 +30,6 @@ pub(super) fn why(text: &str) -> Option<String> {
     Some(if kept.len() < said.len() { format!("{kept}…") } else { kept }).filter(|said| !said.is_empty())
 }
 
-/// `said` as far as the status of a reply, if it tells of one.
 fn until_status(said: &str) -> &str {
     let Some(at) = said.find(REPLIED) else { return said };
     let status = at + REPLIED.len();
@@ -44,7 +37,6 @@ fn until_status(said: &str) -> &str {
     &said[..status + digits]
 }
 
-/// `word`, with a URL in it cut to its scheme, host and port.
 fn with_origin(word: &str) -> String {
     let Some((before, after)) = word.split_once("://") else { return word.to_owned() };
     let authority = after.split(['/', '?', '#', ')', '"', '\'', '`', '>', ',']).next().unwrap_or_default();
@@ -57,7 +49,7 @@ fn with_origin(word: &str) -> String {
 mod tests {
     use super::*;
 
-    /// As 0.171.0 says one it can't reach, twice over.
+    /// As Codex says of a server it can't reach, twice over.
     fn account(error: &str) -> String {
         let one = format!("Send message error Transport [client::ToolListChanges<client::Adapter>>>>] error: {error}");
         format!(

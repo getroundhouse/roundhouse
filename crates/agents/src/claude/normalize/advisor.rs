@@ -1,5 +1,4 @@
-//! What the advisor sent back. The advisor is a stronger model that reads the whole conversation and advises the agent.
-//! The API runs it rather than the CLI, so its call is a `server_tool_use`, and its result comes in a later
+//! The API runs the advisor rather than the CLI, so its call is a `server_tool_use`, and its result comes in a later
 //! `assistant` line of the same message rather than in a `user` line.
 
 use protocol::capability::calls::CallOutput;
@@ -12,8 +11,6 @@ use super::{str_of, string_of};
 /// went wrong, when the advisor gave no words of its own.
 const REFUSAL: &str = "refusal";
 
-/// The advisor's result, as any tool's: its advice, why asking failed, or, when the advice is encrypted for the model,
-/// none of it.
 pub(super) fn result(value: &Value) -> ContentBlock {
     let content = value.get("content").unwrap_or(&Value::Null);
     let text = string_of(content, "text").filter(|text| !text.is_empty());

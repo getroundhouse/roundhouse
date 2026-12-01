@@ -20,9 +20,6 @@ fn background_tasks_are_listed_whole_each_time_they_change() {
     assert_eq!(parse_line(&done), Parsed::Event(EventBody::AgentTasks { tasks: vec![], stopped: vec![] }));
 }
 
-/// As the CLI describes an MCP task, by the server's tool whose call started it, in its list from the first. Only
-/// the worker's `wait_for_pull_request` is a wait. Another tool's task, the same tool of another server, and a task
-/// that isn't a tool's are what they always were.
 #[test]
 fn an_mcp_task_of_the_worker_tool_that_waits_is_a_wait() {
     let kind = |task_type: &str, description: &str| {
@@ -99,8 +96,7 @@ fn a_task_that_leaves_the_list_stopped_rather_than_finished_says_so() {
     assert_eq!(stopped(normalizer.line(&listed(&[])).parsed), Vec::<TaskId>::new(), "said once");
 }
 
-/// The lines the CLI sends around a `Monitor` call, in its order: the call, the list with its task, then the
-/// `task_started` that names the call.
+/// In the CLI's order: the call, the list with its task, then the `task_started` that names the call.
 #[test]
 fn a_task_a_monitor_call_started_is_a_monitor_from_the_line_that_says_so() {
     let call = |name: &str, id: &str| {
@@ -175,8 +171,6 @@ fn a_list_of_background_tasks_it_cant_read_doesnt_say_theyre_done() {
     );
 }
 
-/// A call is only a monitor's while it's open. One that was refused has had its result, so nothing it's named for
-/// afterwards is a monitor.
 #[test]
 fn a_monitor_call_that_was_answered_without_starting_a_task_starts_no_monitor() {
     let mut normalizer = Normalizer::default();
@@ -198,8 +192,7 @@ fn a_monitor_call_that_was_answered_without_starting_a_task_starts_no_monitor() 
     assert_eq!(tasks[0].kind, TaskKind::Command);
 }
 
-/// The lines the CLI sends around a subagent's call in the background, in its order: the call, the list with its
-/// task, then the `task_started` that names the call, which is the subagent's start, and the list again after it.
+/// In the CLI's order: the call, the list with its task, the `task_started` that names the call, and the list again.
 #[test]
 fn a_subagent_in_the_background_is_listed_with_its_call_once_its_start_names_it() {
     let mut normalizer = Normalizer::default();
@@ -240,8 +233,7 @@ fn a_subagent_in_the_background_is_listed_with_its_call_once_its_start_names_it(
     assert_eq!(calls(Some(event(reused.parsed))), [("a1".into(), subagent, None)], "its ID is free again");
 }
 
-/// A subagent is the task it runs as, so its task names it from the first list, and still does once the agent carries
-/// on with it, though the CLI then names the call that carried on as the task's.
+/// Once the agent carries on with a subagent, the CLI names the call that carried on as its task's.
 #[test]
 fn a_subagents_task_names_it_however_it_was_started() {
     let mut normalizer = Normalizer::default();
@@ -276,7 +268,6 @@ fn a_subagents_task_names_it_however_it_was_started() {
     assert_eq!(named(again.after), [(Some("c2".into()), Some("a1".into()))], "carried on with by another call");
 }
 
-/// Most tasks end without being listed, such as a command in the foreground, so nothing of theirs is kept.
 #[test]
 fn a_task_that_ends_without_being_listed_is_forgotten() {
     let mut normalizer = Normalizer::default();
@@ -293,7 +284,6 @@ fn a_task_that_ends_without_being_listed_is_forgotten() {
     assert_eq!(tasks[0].call, None);
 }
 
-/// The CLI makes a task of every command, in the foreground too, which its call and result say all of.
 #[test]
 fn a_command_in_the_foreground_says_nothing_until_its_moved_to_the_background() {
     let mut normalizer = Normalizer::default();
@@ -329,7 +319,6 @@ fn a_command_in_the_foreground_says_nothing_until_its_moved_to_the_background() 
     );
 }
 
-/// A subagent's start and end are read as its own events, but its task in the foreground is still forgotten as it ends.
 #[test]
 fn a_subagent_in_the_foreground_is_forgotten_as_it_ends() {
     let mut normalizer = Normalizer::default();

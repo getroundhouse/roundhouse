@@ -1,6 +1,5 @@
-//! Work an agent leaves running in the background after its turn ends, through a real adapter, and the agent, its
-//! worker or its hub going while it runs. What the hub's record makes of the adapter's lists is the hub's, in
-//! `session::tests::status`, `hub::sessions::tests::background` and `hub::sessions::tests::chats`.
+//! What the hub's record makes of the adapter's lists is tested in `session::tests::status`,
+//! `hub::sessions::tests::background` and `hub::sessions::tests::chats`.
 
 #![cfg(test)]
 
@@ -39,9 +38,8 @@ fn work_left_in_the_background_keeps_the_agent_at_work_until_it_finishes() {
     assert_eq!(client.hub_status().unwrap().running_sessions, 0);
 }
 
-/// Each list the agent writes is the whole list, so the last one it writes as several tasks end together is empty,
-/// and the turns they start leave the chat idle. It's the fake agent's own test too: each task ends on a thread of its
-/// own there, and only a run of it shows that the last list it writes is the list as it is.
+/// Each list the agent writes is the whole list, so the last one is empty. Only a run of the fake agent, whose tasks
+/// each end on a thread of their own, shows that its last list is the list as it is.
 #[test]
 fn several_tasks_ending_together_leave_the_chat_idle_with_none_listed() {
     let stack = Stack::start();

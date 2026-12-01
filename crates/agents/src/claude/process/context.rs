@@ -1,5 +1,3 @@
-//! Asking the CLI how full its context is as it works, and reporting what it answers.
-
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -15,36 +13,29 @@ use crate::claude::context::{ModelWindows, context_usage};
 use crate::claude::normalize::value_of;
 use crate::{AgentError, AgentOutput};
 
-/// The least time between two asks in the middle of a turn. Each report that differs changes the session's record,
-/// which the hub announces to every client, and a turn's requests to the model can come every few seconds, so this
-/// keeps them to a few a minute while the ring still moves as the agent works.
+/// Each report that differs is announced to every client, and a turn's requests to the model can come every few
+/// seconds, so this keeps them to a few a minute.
 const MID_TURN_GAP: Duration = Duration::from_secs(15);
 
-/// Where asking has got to.
 #[derive(Default)]
 pub(super) struct ContextWatch {
     asked_at: Option<Instant>,
     ask: Ask,
-    /// Why nothing more is asked or reported, once that's so.
     over: Option<Over>,
-    /// How much each model holds, which every report says of its own.
     windows: ModelWindows,
 }
 
-/// Whether the CLI is being asked now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Ask {
     #[default]
     None,
     OnItsWay,
-    /// A turn ended while an ask was on its way, so what that one answers may be from before the end, and it's
-    /// asked once more.
+    /// A turn ended while an ask was on its way, whose answer may be from before the end.
     OnItsWayAndWantedAgain,
 }
 
 impl ContextWatch {
-    /// Whether to start asking now. A turn's end always asks, since that's what the context holds until the next
-    /// turn. Anything else waits out [`MID_TURN_GAP`].
+    /// A turn's end always asks, since that's what the context holds until the next turn.
     fn begin(&mut self, turn_ended: bool, now: Instant) -> bool {
         if self.over.is_some() {
             return false;
@@ -66,15 +57,13 @@ impl ContextWatch {
         true
     }
 
-    /// The ask is over. Whether to ask once more, because a turn ended while it was on its way.
     fn finish(&mut self) -> bool {
         let again = self.ask == Ask::OnItsWayAndWantedAgain && self.over.is_none();
         self.ask = if again { Ask::OnItsWay } else { Ask::None };
         again
     }
 
-    /// The process was launched again, as a launch that fails is, once. What the failed one was asked was about
-    /// another process, so the new one is asked as if for the first time.
+    /// What the failed launch was asked was about another process, so the new one is asked as if for the first time.
     pub(super) fn relaunched(&mut self) {
         self.asked_at = None;
     }
@@ -86,8 +75,7 @@ impl ContextWatch {
     }
 }
 
-/// Notes how much each model holds from the `line` a turn's end came in, the only line that says, so the report its
-/// end asks for has it.
+/// A turn's end is the only line that says how much each model holds.
 pub(super) fn heard(shared: &Shared, body: &EventBody, line: &str) {
     if !matches!(body, EventBody::TurnEnded { .. }) {
         return;
@@ -97,8 +85,7 @@ pub(super) fn heard(shared: &Shared, body: &EventBody, line: &str) {
     }
 }
 
-/// Asks after an event that says the context has moved: the start of a turn, something the agent itself wrote, and
-/// a turn's end. The answer comes through the loop that calls this, so the ask runs on a task of its own.
+/// The answer comes through the loop that calls this, so the ask runs on a task of its own.
 pub(super) fn after(shared: &Arc<Shared>, body: &EventBody, output: &mpsc::Sender<AgentOutput>) {
     let turn_ended = match work(body) {
         Work::TurnEnded => true,
@@ -125,9 +112,8 @@ pub(super) fn after(shared: &Arc<Shared>, body: &EventBody, output: &mpsc::Sende
     );
 }
 
-/// Reports what the CLI answered. It's sent under the lock, without waiting, so it can't come after the process's
-/// exit, and a report there's no room for is dropped, since only the newest matters and the next ask brings one.
-/// Whether it's a change is the hub's to say, which knows what the session's record has.
+/// Sent under the lock, without waiting, so it can't come after the process's exit. A report there's no room for is
+/// dropped, since the next ask brings another. Whether it's a change is the hub's to say.
 fn report(shared: &Shared, output: &mpsc::Sender<AgentOutput>, answer: Result<Value, AgentError>) {
     let mut watch = shared.context.lock();
     let context = match answer {

@@ -126,8 +126,7 @@ async fn codex_refusing_the_turn_after_an_approved_plan_ends_the_plans_turn_and_
     assert_eq!(ends, [(TurnOutcome::Error, vec!["busy".to_owned()])], "the plan's turn ends, with why");
 }
 
-/// What Codex is told of its two questions, a color to choose and a name that can be typed, once they're decided
-/// with `decision`.
+/// What Codex is told of its two questions, a color to choose and a name that can be typed.
 async fn codex_hears(decision: Decision) -> Option<serde_json::Value> {
     use protocol::capability::asking::Choose;
     let mut h = Harness::new(&json!([{"on":"turn/start","actions":[
@@ -186,8 +185,6 @@ async fn codex_hears_only_the_answers_each_question_allows() {
     assert_eq!(answered, Some(json!({"color":{"answers":["Red"]},"name":{"answers":["Bo"]}})));
 }
 
-/// Codex has no way to be told the person chose not to answer, so it's told no answer to each question, as a skip
-/// says it.
 #[tokio::test]
 async fn questions_the_person_chose_not_to_answer_reach_codex_as_no_answers() {
     use protocol::capability::asking::QuestionAnswer;
@@ -198,8 +195,6 @@ async fn questions_the_person_chose_not_to_answer_reach_codex_as_no_answers() {
     assert_eq!(answered, Some(json!({"color":{"answers":[]},"name":{"answers":[]}})));
 }
 
-/// A request to make a call names the call, as Claude's do, so a client ties what the call's result says to it, such as
-/// that the person denied it.
 #[tokio::test]
 async fn a_request_to_make_a_call_names_the_call() {
     let asked = |id: u64, kind: &str, call: &str| {

@@ -334,7 +334,6 @@ async fn mode_switches_swap_skip_permissions_flag_stop_background_tasks_and_keep
     agent.stop().await;
 }
 
-/// What Antigravity is answered for [`elicitation_fixture`]'s questions once they're decided with `decision`.
 async fn elicitation_reply(decision: Decision) -> Value {
     let mut h = Harness::new(
         &json!([{"on": "session/prompt", "actions": [elicitation_fixture()]}]),
@@ -375,8 +374,7 @@ async fn elicitation_questions_round_trip_answers() {
     assert_eq!(reply["result"]["content"]["question_1_other"], "Benchmarks");
 }
 
-/// Questions the person chose not to answer, an empty answer to each, decline the form, which is how ACP says so,
-/// rather than cancelling it.
+/// Declining is how ACP says the person chose not to answer, rather than cancelling.
 #[tokio::test]
 async fn elicitation_questions_the_person_chose_not_to_answer_are_declined() {
     let skipped = Decision::Answer { answers: vec![QuestionAnswer::default(), QuestionAnswer::default()] };

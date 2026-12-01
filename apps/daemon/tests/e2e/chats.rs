@@ -1,5 +1,3 @@
-//! Several chats in one workspace.
-
 #![cfg(test)]
 
 use client_core::ClientError;
@@ -21,7 +19,6 @@ fn chats_in_a_workspace_run_side_by_side_and_keep_to_themselves() {
     let first_prompt = format!("slow-until:{first_says}:from the first");
     client.session_prompt(&first.id, &first_prompt, None).unwrap();
     client.session_prompt(&second.id, &format!("slow-until:{second_says}:from the second"), None).unwrap();
-    // The fake agent says a line beside the gate for each chunk it has sent.
     let said = |gate: &Gate| std::path::Path::new(&format!("{gate}.said")).exists();
     wait_until("both agents to say something", || said(&first_says) && said(&second_says));
     first_says.open();
@@ -39,7 +36,6 @@ fn chats_in_a_workspace_run_side_by_side_and_keep_to_themselves() {
     assert!(when(&first_events, started) < when(&second_events, ended), "one waited for the other");
     assert!(when(&second_events, started) < when(&first_events, ended), "one waited for the other");
 
-    // The first prompt names a chat, and later ones don't rename it.
     client.session_prompt(&first.id, "say:again", None).unwrap();
     wait_for_turn_end(&client, &first.id, 2);
     assert_eq!(client.session_get(&first.id).unwrap().title.as_deref(), Some(first_prompt.as_str()));

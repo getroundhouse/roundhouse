@@ -1,5 +1,3 @@
-//! What a message holds, read from the agent's own blocks.
-
 use protocol::capability::calls::CallOutput;
 use protocol::event::ContentBlock;
 use serde_json::Value;
@@ -7,7 +5,6 @@ use serde_json::Value;
 use super::super::typed;
 use super::{advisor, result_text, str_of, string_of};
 
-/// The blocks of a message, from its `content`, which is a string or a list of blocks.
 pub(super) fn read(content: Option<&Value>) -> Vec<ContentBlock> {
     match content {
         Some(Value::String(text)) => vec![ContentBlock::Text { text: text.clone(), images: Vec::new() }],
@@ -28,8 +25,7 @@ fn block(value: &Value) -> ContentBlock {
                 value.get("input").unwrap_or(&Value::Null),
             ),
         },
-        // What came back, in the CLI's words, which `typed::say` reads as what its call sends back once it knows the
-        // call.
+        // In the CLI's words, which `typed::say` reads once it knows the call.
         Some("tool_result") => ContentBlock::CallResult {
             tool_use_id: string_of(value, "tool_use_id").unwrap_or_default().into(),
             output: CallOutput::Words { text: result_text::read(value.get("content")) },

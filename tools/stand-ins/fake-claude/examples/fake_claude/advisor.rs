@@ -1,6 +1,5 @@
-//! `advise`, `advise:TEXT`, `advise-failed:CODE` and `advise-unanswered`: asking the advisor, the way the real CLI
-//! sends it. The API runs the advisor, so the call is a `server_tool_use`, and its result comes in a second `assistant`
-//! line of the same message.
+//! The API runs the advisor, so the call is a `server_tool_use`, and its result comes in a second `assistant` line of
+//! the same message, as the real CLI sends it.
 
 use serde_json::json;
 
@@ -9,22 +8,16 @@ use crate::turn::{Turn, message_id};
 /// Made up. A real one is an opaque string only the API can read.
 const ENCRYPTED: &str = "bm90IHJlYWwgYWR2aWNl";
 
-/// What the advisor sends back.
 pub(crate) enum Reply<'a> {
-    /// Encrypted, for the model alone.
     Encrypted,
-    /// Advice that can be read.
     Said(&'a str),
-    /// Why asking failed, such as `overloaded`.
     Failed(&'a str),
-    /// Nothing, as for the real CLI's call made after a call to one of the agent's own tools, in the same message.
-    /// Here the call has a message to itself, which is all that differs. Whatever the script does next shows the
-    /// agent went on without it.
+    /// As for the real CLI's call made after a call to one of the agent's own tools, in the same message. Here the call
+    /// has a message to itself.
     Nothing,
 }
 
 impl<'a> Reply<'a> {
-    /// The reply `command` asks for, if it's one of these.
     pub(crate) fn read(command: &'a str) -> Option<Self> {
         if command == "advise" {
             return Some(Reply::Encrypted);

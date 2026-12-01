@@ -1,5 +1,3 @@
-//! Construct the process state only after its initial login has been verified.
-
 use parking_lot::Mutex;
 use protocol::worker::AgentSpec;
 use std::collections::HashMap;

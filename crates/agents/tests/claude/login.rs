@@ -1,5 +1,3 @@
-//! A held login is pinned and checked in the process that receives the prompt, without leaking it to captures.
-
 use agents::conformance::capture::Tap;
 use agents::testing::Asking;
 use agents::{AgentOptions, AgentOutput, BinaryLookup};
@@ -32,7 +30,7 @@ fn spec(dir: &Path) -> AgentSpec {
     }
 }
 
-/// The credential settings observed in a real `get_settings` reply, with a synthetic token.
+/// The credential settings a real `get_settings` reply has, with a synthetic token.
 fn settings() -> Value {
     json!({"effective":{"apiKeyHelper":"", "env":{
         "CLAUDE_CODE_USE_BEDROCK":"", "CLAUDE_CODE_USE_VERTEX":"", "CLAUDE_CODE_USE_FOUNDRY":"",
@@ -42,7 +40,6 @@ fn settings() -> Value {
         "applied":{"model":"opus", "effort":"high"}, "sources":{"user":"sentinel-private-settings"}})
 }
 
-/// Records stdin in this synthetic test only. Replies carry the real control response envelope.
 fn options(dir: &Path, settings: &Value) -> AgentOptions {
     let program = PROGRAM.path();
     let bin = dir.join(format!("login-cli{}", std::env::consts::EXE_SUFFIX));
@@ -117,7 +114,6 @@ fn mode(dir: &Path, mode: &str) {
     std::fs::write(dir.join("login-script.json"), json!({"settings":settings(), "mode":mode}).to_string()).unwrap();
 }
 
-/// Wait for the stand-in to reach a particular control request, not for an assumed startup duration.
 async fn ready(path: &Path) {
     waiting::task::until(Duration::from_secs(10), format!("{} never came", path.display()), || path.exists()).await;
 }

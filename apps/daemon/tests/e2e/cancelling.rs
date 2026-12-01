@@ -1,5 +1,3 @@
-//! Cancelling.
-
 #![cfg(test)]
 
 use protocol::event::{EventBody, TurnOutcome};

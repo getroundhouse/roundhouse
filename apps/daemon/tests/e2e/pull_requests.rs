@@ -1,6 +1,3 @@
-//! Each workspace's pull request, which the hub keeps the link to on the workspace's record, read from a stand-in for
-//! GitHub by the branch there that the workspace's branch is pushed to.
-
 #![cfg(test)]
 
 use std::path::Path;
@@ -16,7 +13,6 @@ use crate::carrying_on::update;
 use crate::support::github::{StandInGithub, workspace_on_github};
 use crate::support::{self, is_alive, started_pid, wait_for_turn_end, wait_until};
 
-/// The number of the pull request the workspace's record links to, as every client gets it.
 fn recorded(client: &Connection, id: &WorkspaceId) -> Option<u64> {
     support::workspace(client, id).pull_request_linked().map(|link| link.number.get())
 }
@@ -41,9 +37,7 @@ fn one_client_asking_records_the_pull_request_for_every_client_and_for_after_a_r
     assert_eq!(recorded(&client, &workspace.id), Some(7), "kept through the restart");
 }
 
-/// Which pull request is a workspace's goes by the branch on GitHub its branch is pushed to, as the hub's own tests of
-/// `own::judging` say case by case. This walks them on one branch, through a real worker's reports of it, for what only
-/// the whole read shows: what GitHub is asked, and what the hub records.
+/// The hub's own tests of `own::judging` take the cases one by one, and this walks them through a real worker.
 #[test]
 fn which_pull_request_is_the_workspaces_goes_by_the_branch_its_pushed_to() {
     let github = StandInGithub::start();
@@ -58,8 +52,7 @@ fn which_pull_request_is_the_workspaces_goes_by_the_branch_its_pushed_to() {
     // Pushed nowhere, so there's none, which needs nothing of GitHub to say.
     github.say_from(7, Merged, branch);
     let unpushed = (read(), github.queries());
-    // Pushed, to a branch whose only pull request merged from an earlier branch of the same name, whose newest commit
-    // was never here.
+    // Pushed, to a branch whose only pull request merged from an earlier branch of the same name.
     github.push(&workspace);
     let earlier = (read(), found());
     // Opened from it, with a commit someone else pushed, which the worktree hasn't fetched.
@@ -131,14 +124,12 @@ fn a_starting_hub_reads_every_workspaces_pull_request_without_being_asked() {
     });
 }
 
-/// `client` following the hub, as an app does as it connects, which has the hub read what nobody asked for, until
-/// what this returns is dropped.
+/// Has the hub read what nobody asked for, as an app connecting does, until what this returns is dropped.
 fn following_the_hub(client: &Connection) -> client_core::Subscription {
     client.follow(Follow::Hub).unwrap()
 }
 
-/// An agent may have opened one in its turn, so its end reads it, whether or not anyone is looking at the workspace.
-/// It was just made, so nothing else reads it this soon.
+/// An agent may have opened one in its turn. It was just made, so nothing else reads it this soon.
 #[test]
 fn the_end_of_a_turn_reads_the_pull_request() {
     let github = StandInGithub::start();
@@ -153,9 +144,8 @@ fn the_end_of_a_turn_reads_the_pull_request() {
     wait_until("the pull request on its record", || recorded(&client, &workspace.id) == Some(7));
 }
 
-/// A pull request is its branch's, so a merged one is the workspace's only until the worktree checks out another
-/// branch, as an agent does to start on its next piece of work. The worker says so as it happens, and the hub reads it
-/// again then, rather than once the turn ends or someone shows the workspace, though a merged one isn't read otherwise.
+/// A merged pull request is the workspace's only until the worktree checks out another branch, so the hub reads it
+/// again then, though a merged one isn't read otherwise.
 #[test]
 fn checking_out_another_branch_reads_the_pull_request_again_though_it_was_merged() {
     let github = StandInGithub::start();
@@ -181,9 +171,7 @@ fn checking_out_another_branch_reads_the_pull_request_again_though_it_was_merged
     assert_eq!(found_on, Some(BranchName::from("next-thing")), "found on the branch it's on now");
 }
 
-/// A workspace nobody has open has no worker once the hub starts again. The hub needs one only for its machine's
-/// `gh`'s token, and one started for that doesn't stay, so two hundred workspaces don't keep two hundred running. The
-/// next prompt starts one as usual.
+/// So two hundred workspaces don't keep two hundred workers running.
 #[test]
 fn a_worker_started_only_for_a_read_is_stopped_after() {
     let github = StandInGithub::start();
@@ -202,8 +190,6 @@ fn a_worker_started_only_for_a_read_is_stopped_after() {
     assert!(support::assistant_text(&wait_for_turn_end(&client, &session.id, 1)).ends_with("still here"));
 }
 
-/// A prompt sent while a read nobody asked for has the worker it started takes the worker over, so it isn't stopped
-/// under the prompt's agent once the read is done.
 #[test]
 fn a_worker_started_only_for_a_read_stays_once_a_prompt_wants_it() {
     let github = StandInGithub::start();
@@ -230,8 +216,7 @@ fn a_worker_started_only_for_a_read_stays_once_a_prompt_wants_it() {
     assert!(is_alive(agent.unwrap()), "the prompt's agent went with the read's worker");
 }
 
-/// A read nobody asked for leaves the last fifth of GitHub's limit to agents and to reads someone is waiting on, so
-/// once GitHub says that's all that's left, it stops, and what's left is there for a read someone waits on.
+/// The last fifth of GitHub's limit is left to agents and to reads someone is waiting on.
 #[test]
 fn reads_nobody_asked_for_leave_the_last_of_githubs_limit_to_the_rest() {
     let github = StandInGithub::start();
@@ -302,7 +287,6 @@ fn a_read_asked_for_while_another_waits_shares_its_answer() {
     let first = ask(workspace.id.clone());
     wait_until("the first to reach GitHub", || github.queries() == asked + 1);
     let (second, third) = (ask(workspace.id.clone()), ask(workspace.id.clone()));
-    // Each waiting, and the status asked for here.
     wait_until("both to wait", || client.hub_status().unwrap().requests == 4);
 
     github.release();

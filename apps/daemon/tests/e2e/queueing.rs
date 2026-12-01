@@ -1,6 +1,5 @@
-//! Prompts queued while the agent works, which the hub sends one turn at a time once it has finished. One example,
-//! through a client, a hub, a worker and an agent, and what spans a restart of the hub, or a client's sending: the
-//! hub's own tests, in its `hub/queues`, have what the queue takes and refuses, and when the hub sends what's in it.
+//! The hub's own tests, in its `hub/queues`, have what the queue takes and refuses, and when the hub sends what's in
+//! it.
 
 #![cfg(test)]
 
@@ -14,7 +13,6 @@ use crate::support::calls::wait_for_tool;
 use crate::support::{Gate, Stack, assistant_text, wait_for_status, wait_for_turn_end, wait_until};
 use protocol::prompt::PromptFrom;
 
-/// Where the prompt queued under `id` was recorded, once it has been.
 fn sent_at(events: &[SessionEvent], id: &str) -> Option<Seq> {
     events.iter().find_map(|e| match &e.body {
         EventBody::UserPrompt { client_msg_id: Some(sent), .. } if sent.as_str() == id => Some(e.seq),
@@ -73,9 +71,8 @@ fn prompts_are_queued_in_the_order_they_were_written_though_the_first_is_still_a
     assert_eq!(queued.iter().map(|q| q.client_msg_id.as_str()).collect::<Vec<_>>(), ["q1", "q2"]);
 }
 
-/// Sends the second of two queued prompts, as the person does, and checks it went first, once the first has gone after
-/// it. A hub that was going to send the queue itself would have sent the first before this reached the session, since
-/// it decides as it takes the session on, ahead of anything a client asks of it.
+/// A hub that was going to send the queue itself would have sent the first before this reached the session, since it
+/// decides as it takes the session on.
 fn send_the_second_and_see_the_first_was_held(client: &Connection, session_id: &SessionId, turns: usize) {
     client.session_send_queued(session_id, "q2".into()).unwrap();
     let events = wait_for_turn_end(client, session_id, turns);

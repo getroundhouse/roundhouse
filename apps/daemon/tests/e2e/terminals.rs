@@ -1,6 +1,3 @@
-//! A workspace's terminal through a real hub and a real worker: a shell in its worktree, what's typed into it and what
-//! it shows, and how long it lasts.
-
 #![cfg(test)]
 
 use std::time::{Duration, Instant};
@@ -17,19 +14,15 @@ use crate::support::{self, Stack, is_alive, parent_of, signal, wait_until};
 /// Wide enough that the worktree's path fits on one row.
 const SIZE: TerminalSize = TerminalSize { cols: 400, rows: 24 };
 
-/// A stack whose hubs start each terminal's shell as `/bin/sh`, so it's the same shell for everyone, rather than the login
-/// shell that says nothing, which every other stack's hubs are given. It's through a stand-in for a login shell that
-/// reads none of the machine's setup, so what the hub reads of it doesn't turn on that either.
+/// Each terminal's shell is `/bin/sh` here, through a stand-in login shell that reads none of the machine's setup.
 fn stack() -> Stack {
     Stack::start_with(vec![("SHELL", process::testing::login_shell().display().to_string())])
 }
 
-/// What `open` shows, as text, once it includes `wanted`.
 fn shown_until(open: &OpenTerminal, wanted: &str) -> String {
     shown_when(open, wanted, |shown| shown.contains(wanted))
 }
 
-/// What `open` shows, as text, once `done` says it's all there.
 fn shown_when(open: &OpenTerminal, what: &str, done: impl Fn(&str) -> bool) -> String {
     let deadline = Instant::now() + Duration::from_secs(20);
     let mut shown = String::new();
@@ -44,20 +37,17 @@ fn shown_when(open: &OpenTerminal, what: &str, done: impl Fn(&str) -> bool) -> S
     shown
 }
 
-/// Types `typed` into `open` straight to the hub, as text the shell reads as it is, rather than through the open
-/// terminal, which sends nothing for a key before its first picture.
+/// Straight to the hub rather than through the open terminal, which sends nothing for a key before its first picture.
 fn type_in(client: &Connection, open: &OpenTerminal, typed: &str) {
     client.terminal_typed(open.id(), Typed::Text { text: typed.to_owned() }).unwrap();
 }
 
-/// The process ID of the shell in `open`, which it prints as asked. What's typed is shown too, which the quotes keep
-/// from looking like what it prints.
+/// The quotes keep what's typed, which is shown too, from looking like what it prints.
 fn shell_pid(client: &Connection, open: &OpenTerminal) -> u32 {
     type_in(client, open, "echo pi''d:$$:\r");
     printed_pid(open, "pid:")
 }
 
-/// The process ID that a program in `open` printed between `label` and a `:`.
 fn printed_pid(open: &OpenTerminal, label: &str) -> u32 {
     let printed = |shown: &str| {
         let (_, after) = shown.rsplit_once(label)?;
@@ -67,15 +57,13 @@ fn printed_pid(open: &OpenTerminal, label: &str) -> u32 {
     printed(&shown_when(open, label, |shown| printed(shown).is_some())).unwrap()
 }
 
-/// The group the worker recorded as the job terminal `t` runs in front, as the provider reads it.
 fn recorded_in_front(stack: &Stack) -> Option<u32> {
     let instances = std::fs::read_dir(stack.paths().instances_dir).ok()?;
     let record = |dir: std::path::PathBuf| ProcessRecord::read(&dir.join(AGENTS_DIR).join("terminal-t.front.pid"));
     instances.flatten().find_map(|instance| record(instance.path())).map(|record| record.pid)
 }
 
-/// Opens terminal `t` in `workspace`, and follows it from the hub on `stack`, as a view does, which it does for as long
-/// as the hub's returned with it is held.
+/// Followed for as long as the hub returned with it is held.
 fn open_terminal(stack: &Stack, client: &Connection, workspace: &WorkspaceId) -> (OnHub, OpenTerminal) {
     let id = TerminalId::from("t");
     client.terminal_open(workspace, &id, SIZE).unwrap();
@@ -84,8 +72,7 @@ fn open_terminal(stack: &Stack, client: &Connection, workspace: &WorkspaceId) ->
         move || local_hub::connect_local(&paths, "test")
     });
     let open = hub.hub().open_terminal(&id);
-    // One that can't be followed says why at once, rather than once the wait gives up. A follow drops an error that
-    // says the connection went, which the client says instead.
+    // One that can't be followed says why at once, rather than once the wait gives up.
     wait_until("the terminal to be followed", || {
         let (errors, ended, gone) = (open.take_errors(), open.ended(), client.is_disconnected());
         assert!(
@@ -148,14 +135,12 @@ fn a_terminal_outlasts_its_client_and_its_hub() {
         move || local_hub::connect_local(&paths, "test")
     });
     let open = hub.hub().open_terminal(&"t".into());
-    // What it shows, which is what it showed.
     shown_until(&open, "before-42");
     type_in(&client, &open, "echo after-$((7*8))\r");
     shown_until(&open, "after-56");
 }
 
-/// A job a terminal runs in front can outlast its shell, as one that ignores being hung up on does, so a worker that's
-/// killed, and can't stop it, leaves it recorded, and the provider stops it once the hub hears the worker has gone.
+/// The job ignores being hung up on, so it outlasts its shell, and a killed worker can't stop it.
 #[test]
 fn the_job_a_killed_workers_terminal_ran_in_front_is_stopped() {
     let stack = stack();

@@ -1,14 +1,9 @@
-//! The end of a turn, which the CLI says in a `result` line: how it ended, how long it took, and how many tokens the
-//! agent's own requests took. Which models the agent's own replies came from the `result` doesn't say, so the replies
-//! do, as they pass.
-
 use protocol::event::{EventBody, TokenUsage, TurnOutcome};
 use protocol::model::ModelName;
 use serde_json::Value;
 
 use super::{str_of, string_of};
 
-/// What the `result` line says. Its models are the [`TurnModels`]' to add.
 pub(super) fn turn_ended(result: &Value) -> EventBody {
     let is_error = result.get("is_error").and_then(Value::as_bool).unwrap_or(false);
     let terminal_reason = str_of(result, "terminal_reason").unwrap_or_default();
@@ -38,12 +33,8 @@ pub(super) fn turn_ended(result: &Value) -> EventBody {
     }
 }
 
-/// The `result` line's `usage`, which counts the agent's own requests in the turn. It leaves out what subagents
-/// asked, which `model_usage_since_last_result` counts with it, as it does some requests the CLI made besides, and
-/// `modelUsage` counts every request since the CLI started. `None` without it.
-///
-/// A count that isn't there, or isn't one, reads as 0 rather than leaving its row out of the turn's card, so a CLI
-/// that renames a field shows as a 0 someone notices, rather than a row that quietly goes.
+/// `usage` counts only the agent's own requests in the turn, where `model_usage_since_last_result` adds subagents'.
+/// A missing count reads as 0, so a CLI that renames a field shows a 0 someone notices, rather than a row that goes.
 fn tokens(result: &Value) -> Option<TokenUsage> {
     let usage = result.get("usage").filter(|usage| usage.is_object())?;
     let tokens = |key: &str| usage.get(key).and_then(Value::as_u64).unwrap_or(0);
@@ -55,14 +46,12 @@ fn tokens(result: &Value) -> Option<TokenUsage> {
     })
 }
 
-/// The models the agent's own replies came from in the turn going, in the order they first did. The model the turn's
-/// `init` names isn't always the one that answers, as in plan mode.
+/// Read from the agent's replies, since the `result` line doesn't name them, and the model `init` names isn't always
+/// the one that answers, as in plan mode.
 #[derive(Debug, Default)]
 pub(super) struct TurnModels(Vec<ModelName>);
 
 impl TurnModels {
-    /// Notes the model of one of the agent's own replies. A subagent's is left out, and so is a name that names no
-    /// model. One the CLI wrote itself names none by now.
     pub(super) fn note(&mut self, body: &EventBody) {
         let EventBody::Assistant { subagent: None, model: Some(model), .. } = body else { return };
         let Ok(model) = ModelName::try_from(model.clone()) else { return };
@@ -71,7 +60,6 @@ impl TurnModels {
         }
     }
 
-    /// The turn's models, for its end, so the next turn starts with none.
     pub(super) fn take(&mut self) -> Vec<ModelName> {
         std::mem::take(&mut self.0)
     }

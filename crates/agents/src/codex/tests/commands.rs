@@ -1,5 +1,3 @@
-//! What a Codex command does, as its adapter reads it.
-
 use protocol::capability::calls::call::CommandPart;
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{ContentBlock, EventBody};
@@ -7,7 +5,6 @@ use serde_json::{Value, json};
 
 use super::script::{bodies, command, item, play, turn};
 
-/// Codex's command `id`, run as Codex runs `script`, with what Codex read of it, `actions`, as it starts and ends.
 fn ran(id: &str, script: &str, actions: &Value) -> [Value; 2] {
     let command = format!("/bin/zsh -c '{script}'");
     let body = |status: &str| {
@@ -17,8 +14,7 @@ fn ran(id: &str, script: &str, actions: &Value) -> [Value; 2] {
     [item("thread", "root-turn", body("inProgress"), false), item("thread", "root-turn", body("completed"), true)]
 }
 
-/// A command says what it does by its own words, not by Codex's reading of it, which can leave out what else it does,
-/// and says it of one Codex said nothing of.
+/// Also of a command Codex said nothing of.
 #[tokio::test]
 async fn a_command_says_what_it_does_by_its_words_rather_than_by_what_codex_read() {
     let read = json!([{"type":"read","command":"cat a.rs","name":"a.rs","path":"/w/a.rs"}]);
@@ -76,7 +72,6 @@ async fn command_output_chunks_are_transient_but_the_completed_output_and_unknow
     } if kind == "future/notification" && raw.contains("kept"))));
 }
 
-/// Notifications whose finished item says the same, or that only Codex's own interfaces read, leave nothing in the log.
 #[tokio::test]
 async fn notifications_that_leave_nothing_in_the_record_are_not_kept() {
     let at = json!({"threadId":"thread","turnId":"root-turn"});

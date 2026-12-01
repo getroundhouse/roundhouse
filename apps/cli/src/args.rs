@@ -1,5 +1,3 @@
-//! What the command line accepts.
-
 use std::path::PathBuf;
 
 use clap::builder::{PossibleValuesParser, TypedValueParser};
@@ -113,10 +111,8 @@ pub(crate) enum HubCmd {
     },
     /// Remove the service `hub install` made, which stops its hub. Its data and its builds stay where they are.
     Uninstall,
-    /// Put this build where a hub installed as a service runs it from, and point the service at it. `hub install` runs
-    /// it as the hub's user, so what it makes is that user's. An older hub runs a newer release's to update to it, so it
-    /// keeps taking no arguments and finding where to place the build from its environment, as
-    /// `docs/principles/versions.md` says.
+    /// An older hub runs a newer release's to update to it, so it keeps taking no arguments and finding where to place
+    /// the build from its environment, as `docs/principles/versions.md` says.
     #[command(hide = true)]
     Place,
 }
@@ -219,24 +215,21 @@ pub(crate) enum SessionCmd {
     },
 }
 
-/// Takes an event's `seq` in its session's log.
 fn seq() -> impl TypedValueParser<Value = Seq> {
     clap::value_parser!(u64).map(Seq::new)
 }
 
-/// Takes a name that names a model, so `default`, which would leave the choice to the agent's CLI, is refused here.
+/// Refuses `default`, which would leave the choice to the agent's CLI.
 fn model() -> impl TypedValueParser<Value = ModelName> {
     clap::builder::StringValueParser::new().try_map(ModelName::try_from)
 }
 
-/// Takes the name of either mode a chat can be given here, and lists both in the help and in the error for another
-/// name.
 fn mode() -> impl TypedValueParser<Value = ModeName> {
     PossibleValuesParser::new(ModeName::ALL.map(ModeName::as_str))
         .try_map(|name| ModeName::parse(&name).ok_or("not a mode a chat can be given"))
 }
 
-/// Takes a CLI effort ID, including a level added since this build.
+/// Takes a level added since this build too.
 fn effort() -> impl TypedValueParser<Value = Effort> {
     clap::builder::StringValueParser::new().try_map(|name| Effort::parse(&name).ok_or("not a level of effort"))
 }
@@ -250,8 +243,6 @@ fn agent_kind() -> impl TypedValueParser<Value = AgentKind> {
 mod tests {
     use super::*;
 
-    /// So following again from where the CLI said it stopped works, and so does leaving `--from` out, whose default
-    /// clap reads as it's printed.
     #[test]
     fn from_takes_a_seq_as_it_s_printed_and_is_the_first_when_left_out() {
         let from = |args: &[&str]| {
@@ -264,7 +255,6 @@ mod tests {
         assert_eq!(from(&["roundhouse", "attach", "s"]), Seq::FIRST);
     }
 
-    /// An older hub runs a newer release's `hub place` to update to it, as `docs/principles/versions.md` says.
     #[test]
     fn hub_place_takes_no_arguments() {
         let parsed = Args::try_parse_from(["roundhouse", "hub", "place"]).unwrap();

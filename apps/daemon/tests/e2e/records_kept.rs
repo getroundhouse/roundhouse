@@ -1,8 +1,5 @@
-//! What a hub keeps of a chat, of the account its agent runs under, and of every other record, which the next hub
-//! serves as it was, revisions and all, since a client takes only a copy with a newer revision. The store keeps each
-//! part of a record, and its own tests read each back, and a reopened store reads the whole record back as it was, so
-//! this restarts a hub once, for everything a chat's first turn and the person leave on its record, rather than once
-//! for each.
+//! The store's own tests read each part of a record back, so this restarts a hub once, for everything a chat's first
+//! turn and the person leave on its record, rather than once for each.
 
 #![cfg(test)]
 
@@ -15,11 +12,8 @@ use crate::context::{after_prompts, wait_for_context};
 use crate::prompt_cache::cache_held;
 use crate::support::{Stack, wait_for_turn_end};
 
-/// A chat whose agent has had a turn, which said how full its context is, what's cached and what its account's limits
-/// are, and which the person read and then marked unread, so it's neither what a reply leaves nor what reading does.
-/// The hub that comes back carries on with its agent, and serves the chat's record, its account's and every other as
-/// they were, and goes on from them: it still knows when the request before was sent, so it finds that the next one
-/// found the cache expired.
+/// The person read the chat and then marked it unread, so it's neither what a reply leaves nor what reading does. The
+/// hub that comes back still knows when the request before was sent, so it finds the next one found the cache expired.
 #[test]
 fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has_restarted() {
     let mut stack = Stack::start();
@@ -57,9 +51,8 @@ fn a_chats_record_its_accounts_and_every_other_are_as_they_were_once_the_hub_has
     assert_eq!(expired.count(), 1, "the hub that came back knows when the request before was sent");
 }
 
-/// The records a hub keeps from one run to the next, without the list's own revision and its observations, which
-/// aren't records: the hub that comes back gives each a revision newer than any a client holds, and reads the
-/// workspace's lines again as it takes on its worker, as its own tests say.
+/// Without the list's own revision and its observations: the hub that comes back gives each record a newer revision,
+/// and reads the workspace's lines again as it takes on its worker.
 fn kept(records: Records) -> Records {
     Records { observations: Vec::new(), rev: Rev::default(), ..records }
 }

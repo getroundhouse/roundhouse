@@ -1,9 +1,6 @@
-//! The signals this process takes, which it can be started without.
-
-/// Unblocks every signal, first in `main`. Blocked signals carry across fork and exec, Rust's `Command` no longer
-/// resets them, and the desktop app starts a hub from a background thread that has them all blocked. This binary needs
-/// them: tokio only learns that a child exited from `SIGCHLD`, so without it the first `git` never returns, and
-/// `SIGTERM` is how it's asked to stop. Everything this starts inherits the result, agents included.
+/// Blocked signals carry across fork and exec, which Rust's `Command` doesn't reset, and the desktop app starts a hub
+/// from a thread that has them all blocked. Tokio only learns that a child exited from `SIGCHLD`, so without it the
+/// first `git` never returns.
 #[cfg(unix)]
 pub(crate) fn unblock() {
     let mut none = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
@@ -15,6 +12,5 @@ pub(crate) fn unblock() {
     }
 }
 
-/// Nothing on Windows, which has no signals to block.
 #[cfg(windows)]
 pub(crate) fn unblock() {}

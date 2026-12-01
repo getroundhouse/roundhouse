@@ -1,5 +1,3 @@
-//! Running things in a sandbox, and the port forwarded into it.
-
 use std::io;
 use std::time::Duration;
 
@@ -10,8 +8,7 @@ use providers::ProviderError;
 use crate::guest;
 use crate::provider::failed;
 
-/// Runs `script` as root, within `within` if it's given, and says what it printed, or, as `what` failing, what it
-/// wrote to stderr last.
+/// Fails as `what` failing, with what the script wrote to stderr last.
 pub(crate) async fn run(
     sandbox: &Sandbox,
     what: &str,
@@ -28,8 +25,7 @@ pub(crate) async fn run(
     said(what, &output)
 }
 
-/// Runs the worker's binary with `args`, as the worker's user, with what a login gives it, if `as_its_user`, and as
-/// root otherwise.
+/// As the worker's user, with what a login gives it, if `as_its_user`, and as root otherwise.
 pub(crate) async fn run_worker(
     sandbox: &Sandbox,
     what: &str,
@@ -56,15 +52,14 @@ fn said(what: &str, output: &ExecOutput) -> Result<String, ProviderError> {
     Err(ProviderError::io(what, io::Error::other(format!("it exited {}: {last}", output.status().code))))
 }
 
-/// A UDP port on the hub's machine's loopback that nothing holds now, to forward into a sandbox. Something else could
-/// take it before the sandbox does, which fails making the sandbox, and a make that's asked again picks another.
+/// Something else could take it before the sandbox does, which fails making the sandbox, and a make that's asked again
+/// picks another.
 pub(crate) fn free_udp_port() -> Result<u16, ProviderError> {
     let socket = std::net::UdpSocket::bind(("127.0.0.1", 0))
         .map_err(|e| ProviderError::io("finding a free UDP port to forward", e))?;
     socket.local_addr().map(|addr| addr.port()).map_err(|e| ProviderError::io("finding a free UDP port to forward", e))
 }
 
-/// The port on the hub's machine forwarded to the worker's in the sandbox, as it was made with.
 pub(crate) fn forwarded_port(sandbox: &Sandbox) -> Result<u16, ProviderError> {
     let ports = &sandbox.config().spec.network.ports;
     let forwarded = ports.iter().find(|port| {

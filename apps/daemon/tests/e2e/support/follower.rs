@@ -1,5 +1,3 @@
-//! What a client holds of a session it follows.
-
 use std::time::Instant;
 
 use client_core::{Subscription, SubscriptionItem};
@@ -8,7 +6,6 @@ use protocol::tail::Tail;
 
 use super::TIMEOUT;
 
-/// What a client would hold after reading a subscription: its events, and its streaming tail.
 #[derive(Default)]
 pub(crate) struct Follower {
     pub(crate) events: Vec<SessionEvent>,

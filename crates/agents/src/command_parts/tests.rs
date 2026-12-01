@@ -1,10 +1,8 @@
-//! What a command's words say it does, as Codex runs them: inside `/bin/zsh -c` and the quotes it gives the script.
-
 use protocol::capability::calls::call::CommandPart;
 
 use super::of;
 
-/// What `script` does, run as Codex runs it.
+/// As Codex runs it: inside `/bin/zsh -c` and the quotes it gives the script.
 fn parts(script: &str) -> Vec<CommandPart> {
     of(&format!("/bin/zsh -c '{}'", script.replace('\'', "'\"'\"'")))
 }
@@ -25,8 +23,6 @@ fn other() -> Vec<CommandPart> {
     vec![CommandPart::Other]
 }
 
-/// One program that does nothing but print one file, list files in one place or search what's in files for one
-/// pattern, alone or cut short by `sed -n`, says so, with the file, the place and the pattern as it names them.
 #[test]
 fn one_program_that_only_reads_lists_or_searches_says_what() {
     for script in
@@ -60,8 +56,6 @@ fn one_program_that_only_reads_lists_or_searches_says_what() {
     assert_eq!(parts("git ls-files"), listed(None));
 }
 
-/// A command of more than one program, other than one cut short by `sed -n`, does more than any one of them says, as
-/// does one the reader can't read whole.
 #[test]
 fn a_command_of_more_than_one_program_does_more() {
     for script in [
@@ -90,8 +84,6 @@ fn a_command_of_more_than_one_program_does_more() {
     assert_eq!(of("fish -c 'cat a.rs'"), other(), "a shell whose scripts this doesn't read");
 }
 
-/// A program that can do more than print a file, list files or search them, or is given what can make it do more, or
-/// do it to more than one part names, does more.
 #[test]
 fn a_program_that_can_do_more_does_more() {
     for script in [

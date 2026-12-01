@@ -24,11 +24,9 @@ pub(super) struct Waiting {
 
 #[derive(Default)]
 pub(super) struct Work {
-    /// Native terminal session IDs for unfinished foreground calls, never OS PIDs.
+    /// Codex's terminal session IDs, not OS PIDs.
     pub(super) terminals: HashMap<ToolUseId, String>,
     pub(super) calls: HashMap<ToolUseId, protocol::capability::calls::Call>,
-    /// The line that started each web search, until it completes, since only then does Codex say what it searched for,
-    /// so its call is recorded then, from this line.
     pub(super) searches: HashMap<ToolUseId, String>,
 }
 
@@ -48,32 +46,24 @@ impl NativeRequest {
     }
 }
 
-/// How a root turn ended, as Codex said, held while a cancel waits for it, so a turn that finished as it was cancelled
-/// is recorded as it finished.
 pub(super) struct Ended {
     pub(super) outcome: protocol::event::TurnOutcome,
     pub(super) error: Option<String>,
     pub(super) raw: String,
 }
 
-/// A compaction someone asked for, which Codex carries out in a turn of its own, with no message of the person's, so
-/// its turn starting is what takes it.
 pub(super) struct AskedCompaction {
-    /// Where it's recorded.
     pub(super) asked: Seq,
-    /// The turn Codex compacts in, once it has started.
     pub(super) turn: Option<TurnId>,
-    /// The turn's compaction has come.
     pub(super) answered: bool,
 }
 
 pub(super) struct Conversation {
     pub(super) thread: Option<ThreadId>,
     pub(super) turn: Option<TurnId>,
-    /// The root turn that ended last. It's set under the same lock that clears `turn`, so a turn that `turn/start`
-    /// answered with, but that ended before its caller got the answer, isn't taken back as the active one.
+    /// Set under the same lock that clears `turn`, so a turn that ended before `turn/start`'s caller got the answer
+    /// isn't taken back as the active one.
     pub(super) last_ended: Option<TurnId>,
-    /// The end of the turn a cancel is waiting for, which the cancel records.
     pub(super) held_end: Option<Ended>,
     pub(super) settings: Launch,
     /// Settings accepted while working belong to the next turn, not the one finishing.
@@ -111,8 +101,7 @@ impl Conversation {
             cancelling: false,
         }
     }
-    /// Whether the agent itself, rather than one of its subagents, has a request open, which a new turn of its own
-    /// would leave unanswered. A subagent's runs on its own thread, so it holds up nothing of the agent's.
+    /// A subagent's request is on its own thread, so it holds up nothing of the agent's.
     pub(super) fn asking(&self) -> bool {
         self.waiting.values().any(|waiting| waiting.parent.is_none())
     }

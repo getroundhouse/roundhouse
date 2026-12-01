@@ -1,5 +1,3 @@
-//! Native JSON-RPC captures through the supervised Codex adapter, without a CLI or account.
-
 #![cfg(test)]
 
 use agents::codex::conformance::replay;

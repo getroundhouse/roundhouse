@@ -1,7 +1,4 @@
-//! A workspace's worker watching its worktree while a client follows the workspace, so the summary of its changes,
-//! which that client holds, and the lines every client that follows the hub holds, are current within a moment of a
-//! file changing, whoever changed it, and not only as each turn ends. The hub's tests cover when it tells a worker to
-//! watch, and the worker's which writes wake a summary.
+//! The hub's tests cover when it tells a worker to watch, and the worker's which writes wake a summary.
 
 #![cfg(test)]
 
@@ -15,8 +12,7 @@ use protocol::model::{ChangeSummary, ChangedFile, LineCounts, Observed};
 
 use crate::support::{RawConnection, Stack, changes_in, following, wait_for_turn_end, workspace};
 
-/// A workspace whose worker a turn has started, with an untracked `.gitignore` that ignores `target/`, and a connection
-/// that follows the workspace, once the summary it holds is current, and that summary.
+/// With an untracked `.gitignore` that ignores `target/`. Returns once the summary the connection holds is current.
 fn followed(stack: &Stack) -> (PathBuf, RawConnection, ChangeSummary) {
     let client = stack.client();
     let (made, session) = stack.workspace(&client);
@@ -33,7 +29,6 @@ fn followed(stack: &Stack) -> (PathBuf, RawConnection, ChangeSummary) {
     (worktree, connection, summary)
 }
 
-/// The summary in the next notice on `connection` that says it's current and holds `wanted`.
 fn next_current(connection: &mut RawConnection, what: &str, wanted: impl Fn(&ChangeSummary) -> bool) -> ChangeSummary {
     let before = connection.sent.len();
     let current = |frame: &HubFrame| match changes_in(frame) {
@@ -54,8 +49,6 @@ fn write(worktree: &Path, path: &str, text: &str) {
     std::fs::write(file, text).unwrap();
 }
 
-/// A client that follows a workspace holds its summary as current, and an edit made outside any turn, as a person's
-/// editor makes, brings it a notice whose summary has the file's new version and lines, though it asked for nothing.
 #[test]
 fn an_edit_outside_any_turn_reaches_a_client_that_follows_the_workspace() {
     let stack = Stack::start();
@@ -74,9 +67,7 @@ fn an_edit_outside_any_turn_reaches_a_client_that_follows_the_workspace() {
     assert_ne!(made.version, edited.version, "the edit gave it another version");
 }
 
-/// A build writing into a folder git ignores brings a client that follows the workspace no notice, and an edit made
-/// after it still does. That the build wakes no summary at all is the worker's own test,
-/// `an_ignored_folder_wakes_no_summary`.
+/// That the build wakes no summary at all is the worker's own test, `an_ignored_folder_wakes_no_summary`.
 #[test]
 fn a_build_into_an_ignored_folder_brings_no_summary() {
     let stack = Stack::start();

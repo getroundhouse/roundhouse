@@ -1,5 +1,3 @@
-//! Starting one of the local provider's workers that dials its hub.
-
 use std::path::Path;
 use std::process::Stdio;
 
@@ -10,10 +8,8 @@ use tokio::io::AsyncWriteExt as _;
 use super::provider::LocalConfig;
 use crate::ProviderError;
 
-/// Runs `worker --detach` with `ticket`, which starts the worker apart from the hub, so it outlives it, and returns
-/// once it has. The ticket goes on its stdin, as `--ticket -` reads it, and not in its arguments, which any user on
-/// the machine can read: on its stdin it reaches only the worker, where the environment would reach everything the
-/// worker starts, and a file could outlast it.
+/// The ticket goes on stdin rather than in the arguments, which any user on the machine can read, or the environment,
+/// which would reach everything the worker starts.
 pub(super) async fn start_dialing(
     config: &LocalConfig,
     instance_id: &InstanceId,

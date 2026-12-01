@@ -1,6 +1,3 @@
-//! What Codex says of the agent's own turn that isn't an event: its plan, whole as it stands, which the hub keeps the
-//! newest of on the session's record. A subagent's thread has turns of its own, which say nothing of the agent's.
-
 use protocol::capability::Report;
 use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use serde::Deserialize;
@@ -9,8 +6,7 @@ use serde_json::Value;
 use super::{running::Shared, subagents::Scope};
 use crate::{AgentError, AgentOutput};
 
-/// The plan Codex keeps as it works, from its plan tool, which some of its configurations have, as its to-do list,
-/// with why it's as it is.
+/// A subagent's thread has turns of its own, whose plan says nothing of the agent's.
 pub(super) async fn plan(shared: &Shared, params: &Value, scope: &Scope) -> Result<(), AgentError> {
     if scope.parent.is_some() {
         return Ok(());

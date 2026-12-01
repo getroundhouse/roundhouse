@@ -1,4 +1,4 @@
-//! Keeping the Mac awake while there's work. Only a Mac has what the hub does it with.
+//! Only a Mac has what the hub keeps it awake with.
 
 #![cfg(test)]
 
@@ -9,7 +9,6 @@ use protocol::model::SessionStatus;
 use crate::hub_settings::keep_awake;
 use crate::support::{Stack, wait_for_setup, wait_for_status, wait_until};
 
-/// What macOS's own program for staying awake runs as when it's this hub's, set to stop when the hub goes.
 fn held_for(hub_pid: u32) -> String {
     format!("caffeinate -i -w {hub_pid}")
 }

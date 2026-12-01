@@ -1,6 +1,3 @@
-//! A hub that goes and leaves its workers running, as one restarting for an update does and one that crashes can, and
-//! the next hub carrying on with their agents.
-
 #![cfg(test)]
 
 use std::path::{Path, PathBuf};
@@ -17,31 +14,23 @@ use crate::support::{
     started_pid, wait_for_approval, wait_for_setup, wait_for_turn_end, wait_until,
 };
 
-/// As an update has the hub do: asks it to restart, and waits for it to go. A client starts the next one.
 pub(crate) fn restart(stack: &mut Stack) {
     restart_then(stack, Restart::Exited, || {});
 }
 
-/// As an update has it: the hub restarts, and the next one starts. The hub goes at once, or once a setup under way has
-/// finished, whichever it says, where [`restart`] is for a test that says which. A hub that goes by itself first writes
-/// to its cache file what it kept of everything it observed, so the next knows all it knew, such as where a
-/// workspace's branch is pushed. One that's killed, as [`Stack::restart_hub`] has it, can go with the last of that
-/// still to write, and the next then knows less than the first told its clients.
+/// A hub that goes by itself writes its cache file first, so the next knows all it knew.
 pub(crate) fn update(stack: &mut Stack) {
     client_core::restart_hub(&stack.client()).unwrap();
     wait_for_the_hub_to_go(stack);
     stack.start_hub();
 }
 
-/// Asks the hub to restart, as `restart` does, and once it has said how that went, does `meanwhile`, such as letting
-/// what it waits for finish, and waits for it to go.
 fn restart_then(stack: &mut Stack, said: Restart, meanwhile: impl FnOnce()) {
     assert_eq!(client_core::restart_hub(&stack.client()).unwrap(), said);
     meanwhile();
     wait_for_the_hub_to_go(stack);
 }
 
-/// Waits for the stack's hub to exit by itself, as one asked to restart does.
 fn wait_for_the_hub_to_go(stack: &mut Stack) {
     let mut hub = stack.hub.take().unwrap();
     wait_until("the hub to exit", || !matches!(hub.try_wait(), Ok(None)));
@@ -51,8 +40,7 @@ pub(crate) fn count(events: &[SessionEvent], wanted: impl Fn(&EventBody) -> bool
     events.iter().filter(|e| wanted(&e.body)).count()
 }
 
-/// What an agent says with no hub there is kept by its worker, and recorded once by the next hub, along with what it
-/// said before, which the worker may have kept too, if the hub went before saying it had recorded it.
+/// The worker may have kept what the agent said before too, if the hub went before saying it had recorded it.
 pub(crate) fn assert_one_agent_said_it_all_once(events: &[SessionEvent], said: &str) {
     assert_gapless(events);
     assert_eq!(assistant_text(events), said, "{events:#?}");
@@ -77,23 +65,20 @@ fn a_restart_leaves_the_agent_at_work_and_the_next_hub_carries_on_with_it() {
 
     restart(&mut stack);
     assert!(is_alive(agent), "the restart left the agent running");
-    // So the agent finishes its turn with no hub there. All that's left once its last call has run is that call's
-    // result and the turn's end, which are written straight after.
+    // So the agent finishes its turn with no hub there.
     std::fs::write(&go, "").unwrap();
     wait_until("the agent to run its last call", || finished.exists());
     stack.start_hub();
 
     let events = wait_for_turn_end(&stack.client(), &session.id, 1);
     assert_one_agent_said_it_all_once(&events, "beforeafter");
-    // Its worker dialed the next hub, at the address its ticket names, as it dialed the first.
     let log =
         std::fs::read_to_string(protocol::paths::worker_log(&stack.paths().worker_logs_dir, &workspace.instance_id));
     assert_eq!(log.unwrap().matches("\"event\":\"hub.admitted\"").count(), 2);
 }
 
-/// As another hub on the machine can, or any program binding a port by its number: the port the hub kept for its
-/// loopback endpoint is taken while it restarts, so the next hub binds another, and its local worker, which has no
-/// relay to fall back on, finds it there by the address file the hub writes, and its agent carries on.
+/// Another program takes the port the hub kept while it restarts, and the local worker, with no relay to fall back on,
+/// finds the next hub by the address file it writes.
 #[test]
 fn a_local_worker_finds_a_hub_that_came_back_on_another_port() {
     let mut stack = Stack::start();
@@ -117,23 +102,19 @@ fn a_local_worker_finds_a_hub_that_came_back_on_another_port() {
     assert!(std::fs::read_to_string(log).unwrap().contains("\"event\":\"hub.moved\""), "it looked the hub up again");
 }
 
-/// The port the stack's hub keeps for its loopback endpoint, as its key's file says.
 fn kept_loopback_port(stack: &Stack) -> u16 {
     let file = stack.paths().data_dir.join(protocol::paths::LOOPBACK_WORKER_ENDPOINT_FILE);
     let kept: serde_json::Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
     u16::try_from(kept["port"].as_u64().unwrap()).unwrap()
 }
 
-/// Holds `port` on loopback, as a program other than the hub would, until it's dropped, once the hub that had it has
-/// let it go.
 pub(crate) fn hold_port(port: u16) -> std::net::UdpSocket {
     waiting::thread::until_ok(support::TIMEOUT, || {
         std::net::UdpSocket::bind(("127.0.0.1", port)).map_err(|e| e.to_string())
     })
 }
 
-/// A message the agent was writing as its hub went is whole in the next hub's tail, with what it wrote while there was
-/// no hub, rather than starting from the next delta, so a chat shows it as it was until it's finished.
+/// Rather than starting from the next delta, so a chat shows it as it was.
 #[test]
 fn a_message_the_agent_is_writing_as_the_hub_restarts_is_whole_in_the_next_hub_s_tail() {
     let mut stack = Stack::start();
@@ -148,8 +129,7 @@ fn a_message_the_agent_is_writing_as_the_hub_restarts_is_whole_in_the_next_hub_s
     drop((subscription, client));
 
     restart(&mut stack);
-    // So the agent writes with no hub there: two more than it had said as the hub went, since the first of them may
-    // have been on its way already.
+    // Two more than it had said as the hub went, since the first of them may have been on its way already.
     let said = || std::fs::read_to_string(format!("{}.said", never.display())).map_or(0, |said| said.lines().count());
     let as_the_hub_went = said();
     wait_until("the agent to write with no hub there", || said() >= as_the_hub_went + 2);
@@ -187,7 +167,6 @@ fn a_hub_crash_leaves_the_agent_running_and_the_next_hub_carries_on_with_it() {
     tool.open();
     let events = wait_for_turn_end(&client, &session.id, 1);
     assert_one_agent_said_it_all_once(&events, "beforeafter");
-    // The same agent takes the next prompt.
     client.session_prompt(&session.id, "say:next", None).unwrap();
     let events = wait_for_turn_end(&client, &session.id, 2);
     assert_eq!(count(&events, |b| matches!(b, EventBody::AgentStarted { .. })), 1, "{events:#?}");
@@ -195,7 +174,6 @@ fn a_hub_crash_leaves_the_agent_running_and_the_next_hub_carries_on_with_it() {
     assert_eq!(client.hub_status().unwrap().workers, 1, "the worker the last hub left");
 }
 
-/// The approval an agent asked for is still open, and answering it reaches the agent that asked.
 #[test]
 fn an_approval_open_as_the_hub_went_can_be_answered_by_the_next_hub() {
     let mut stack = Stack::start();
@@ -218,7 +196,6 @@ fn an_approval_open_as_the_hub_went_can_be_answered_by_the_next_hub() {
     assert!(PathBuf::from(workspace.path.unwrap()).join("x.txt").exists(), "the agent ran what was approved");
 }
 
-/// An idle agent is still running too, and the next hub stops it as it stops, as it would one it started.
 #[test]
 fn an_idle_agent_is_carried_on_with_and_stops_with_the_next_hub() {
     let mut stack = Stack::start();
@@ -242,9 +219,8 @@ fn an_idle_agent_is_carried_on_with_and_stops_with_the_next_hub() {
     wait_until("the agent to stop with the hub", || !is_alive(agent));
 }
 
-/// The worker the next hub carries on with watches the worktree's branches for it, so the next hub hears of a branch
-/// checked out after the last hub went, which the worker's watch has read already and sent where nothing recorded it.
-/// Here that's a stand-in for a hub rather than none, so the test knows the watch read it before the next hub came.
+/// The worker's watch reads the branch while no hub records it. A stand-in for a hub rather than none lets the test
+/// know the watch read it before the next hub came.
 #[test]
 fn the_next_hub_hears_of_a_branch_checked_out_after_the_last_one_went() {
     let mut stack = Stack::start();
@@ -315,9 +291,7 @@ fn a_signal_while_a_restart_waits_for_a_setup_script_stops_the_agents() {
     wait_until("the agent to stop with the hub", || !is_alive(agent));
 }
 
-/// Asks the hub to restart with an agent at work in one workspace and a setup script running in another, so it
-/// waits, and returns the agent's PID. It says it's finishing, and goes only once the script ends, as
-/// `a_restart_waits_for_a_setup_script_to_finish` shows, which is long after the test.
+/// Returns the agent's PID. The hub goes only once the script ends, which is long after the test.
 fn an_agent_at_work_while_a_restart_waits(stack: &Stack) -> u32 {
     let client = stack.client();
     let (workspace, session) = stack.workspace(&client);
@@ -331,9 +305,7 @@ fn an_agent_at_work_while_a_restart_waits(stack: &Stack) -> u32 {
     agent
 }
 
-/// So the next hub isn't sent again what the last one recorded: a hub that leaves its worker for the next, as a
-/// restart does, waits for the worker to say it has let go of it. What a running hub says, which is all a crash leaves,
-/// is in the hub's own tests, in `worker_link::acks`.
+/// So the next hub isn't sent again what the last one recorded.
 #[test]
 fn a_worker_lets_go_of_what_its_hub_said_it_recorded() {
     let mut stack = Stack::start();
@@ -359,9 +331,7 @@ fn a_worker_lets_go_of_what_its_hub_said_it_recorded() {
     next.close();
 }
 
-/// So an update doesn't end the agents of a worker an earlier build left listening on a socket, which doesn't dial: the
-/// first hub whose local workers dial still reaches it through `worker --attach`. This one has no agent, so the hub
-/// ends it once it has reached it, as it would a worker of its own build. Only Unix had a worker that listened.
+/// So an update doesn't end the agents of a worker an earlier build left listening on a socket.
 #[cfg(unix)]
 #[test]
 fn a_local_worker_an_earlier_build_left_listening_is_reached_by_the_next_hub() {

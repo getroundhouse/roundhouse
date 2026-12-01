@@ -1,15 +1,13 @@
-//! What the CLI calls each approval mode: what `--permission-mode` and `set_permission_mode` take, and what `init` and
-//! `status` report. `docs/reference/claude-cli.md` has how it behaves.
+//! `docs/reference/claude-cli.md` has how the CLI's approval modes behave.
 
 use protocol::capability::approvals::ApprovalMode;
 
 use super::claims;
 
-/// Full access.
 pub(super) const FULL_ACCESS: &str = "bypassPermissions";
 const PLAN: &str = "plan";
 
-/// What the CLI calls `mode`, one this adapter claims. `None` for any other, which the CLI couldn't be asked into.
+/// `None` for a mode this adapter doesn't claim.
 pub(super) fn name(mode: ApprovalMode) -> Option<&'static str> {
     if mode == claims::full_access() {
         Some(FULL_ACCESS)
@@ -20,8 +18,7 @@ pub(super) fn name(mode: ApprovalMode) -> Option<&'static str> {
     }
 }
 
-/// The mode the CLI calls `name`. Any but full access and plan mode is one a chat can't have, such as `default`, which
-/// asks before every tool, so it's unknown.
+/// Any other mode, such as `default`, is one a chat can't have, so it's unknown.
 pub(super) fn mode(name: &str) -> ApprovalMode {
     match name {
         FULL_ACCESS => claims::full_access(),

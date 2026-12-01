@@ -1,5 +1,3 @@
-//! Native ACP JSON-RPC captures through the supervised Antigravity adapter, without a CLI or account.
-
 #![cfg(test)]
 
 use agents::antigravity::conformance::replay;

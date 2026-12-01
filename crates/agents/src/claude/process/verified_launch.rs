@@ -16,8 +16,8 @@ use tracing::Instrument as _;
 pub(super) struct Launched {
     pub(super) child: Child,
     pub(super) pid: u32,
-    /// Kills the CLI's group if it's dropped before the run holds its pid, which it's [`GroupGuard::finished`] once
-    /// it does, so a start that's cancelled or stopped leaves nothing running.
+    /// Kills the CLI's group if dropped before the run holds its pid, so a start that's cancelled or stopped leaves
+    /// nothing running.
     pub(super) group: GroupGuard,
     pub(super) stdin: ChildStdin,
     pub(super) stdout: Output,

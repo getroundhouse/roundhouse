@@ -1,5 +1,3 @@
-//! A session's normal life, from the first prompt to the answer.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
@@ -29,7 +27,6 @@ fn a_session_runs_in_a_real_worktree_with_the_worker_as_a_separate_process() {
     assert_gapless(&events);
     assert_eq!(assistant_text(&events), "hello from the agent");
 
-    // The agent ran in the worktree, not in the repository or the hub's directory.
     assert!(worktree.join("made.txt").exists());
     assert!(!stack.repo().join("made.txt").exists());
     let reported = events.iter().find_map(|e| match &e.body {
@@ -85,7 +82,6 @@ fn many_sessions_run_at_once_without_mixing_their_output() {
         (workspace, session, format!("s{i}-"))
     });
 
-    // All of them streaming at once, each having gone on from what it said first.
     wait_until("every agent to stream", || gates.iter().all(|gate| gate.said() > 0));
     for gate in &gates {
         gate.open();

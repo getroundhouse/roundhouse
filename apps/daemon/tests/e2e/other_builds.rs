@@ -1,6 +1,3 @@
-//! A worker an earlier hub left running that's another build, as after an update, which the next hub carries on with
-//! while anything in its workspace is at work, and then replaces with its own.
-
 #![cfg(test)]
 
 use protocol::event::{EventBody, ExitReason};
@@ -12,12 +9,9 @@ use crate::support::{
     wait_for_turn_end, wait_until,
 };
 
-/// The event the hub logs as a look at the workspace keeps its worker from another build, since something there is at
-/// work.
 const KEPT: &str = "worker.other_build_kept";
 
-/// As an update has it: the hub restarts as a newer build than the workers it leaves, and every worker the next hub
-/// starts is its own build.
+/// As an update has it: the next hub is a newer build than the workers it leaves.
 fn update(stack: &mut Stack) {
     stack.env.remove(protocol::testing::ENV_TEST_BUILD);
     restart(stack);

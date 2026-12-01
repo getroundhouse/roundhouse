@@ -1,5 +1,4 @@
-//! What's left of the account's limits, from what the CLI answers `get_usage`. `docs/reference/claude-cli.md` has how it
-//! behaves.
+//! `docs/reference/claude-cli.md` has how `get_usage` behaves.
 
 use std::cmp::Reverse;
 
@@ -10,10 +9,8 @@ use tracing::debug;
 
 use super::normalize::{whole_percent, window_named};
 
-/// What the reply says is used of each limit, shortest window first, and models' weeks by their models. None for a
-/// reply that says the account has no limits to tell of, such as a login with an API key, though it's asked again all
-/// the same, since nobody has seen whether that can change. Only how much is used of each limit and when it starts
-/// again is kept of the reply, which also says how the account was used, by day and week, and what it was spent on.
+/// Shortest window first, and models' weeks by their models. Empty for an account with no limits to tell of, such as a
+/// login with an API key.
 pub fn usage_limits(reply: &Value) -> Vec<UsageLimit> {
     if reply.get("rate_limits_available").and_then(Value::as_bool) == Some(false) {
         return Vec::new();
@@ -32,26 +29,20 @@ pub fn usage_limits(reply: &Value) -> Vec<UsageLimit> {
     limits
 }
 
-/// Whether the reply lists every model's own week the account has, which it does when it has the usage endpoint's
-/// rows, even with none of them a model's. One from a CLI that doesn't pass the rows on says nothing of the models'
-/// weeks it leaves out.
+/// True when the reply has the usage endpoint's rows, even with none of them a model's. A CLI that doesn't pass the
+/// rows on says nothing of the models' weeks it leaves out.
 pub fn lists_every_models_week(reply: &Value) -> bool {
     reply.pointer("/rate_limits/limits").is_some_and(Value::is_array)
 }
 
-/// A window the account has, which says how much of it is used as a whole percent.
 fn limit(name: &str, said: &Value) -> Option<UsageLimit> {
     let window = window_named(name)?;
     let used_percent = whole_percent(said.get("utilization")?.as_f64()?);
     Some(UsageLimit { window, model: None, used_percent, resets_at_ms: resets_at_ms(said), heard_at_ms: None })
 }
 
-/// The limit a row of the usage endpoint's is, when it's one model's own week: `weekly_scoped`, and scoped to a model
-/// alone, which it names by the label its provider gives it. `get_usage`'s own schema doesn't declare the rows, which
-/// it passes on as the endpoint sent them, but the schema of the CLI's `/usage` gives them, and says a row is told by
-/// its `kind`, never by its label, and shown as it comes. So the label is the limit's model whatever it says, and a new
-/// model's week needs no new build. A `weekly_all` row says what the reply's `seven_day` does, and a row of any other
-/// kind isn't read. A week scoped to a surface, or to a model on one surface, has no window here.
+/// The schema of the CLI's `/usage` says a row is told by its `kind`, never by its label, and shown as it comes, so a
+/// new model's week needs no new build. A `weekly_all` row says what the reply's `seven_day` does.
 fn models_week(row: &Value) -> Option<UsageLimit> {
     if row.get("kind").and_then(Value::as_str) != Some("weekly_scoped") {
         return None;
@@ -72,7 +63,6 @@ fn models_week(row: &Value) -> Option<UsageLimit> {
     })
 }
 
-/// When what `said` is of starts again, which it says as an ISO time with an offset.
 fn resets_at_ms(said: &Value) -> Option<i64> {
     let at: Timestamp = said.get("resets_at")?.as_str()?.parse().ok()?;
     Some(at.as_millisecond())
@@ -84,7 +74,6 @@ mod tests {
 
     use super::*;
 
-    /// A reply shaped like the CLI's, with made-up numbers, and only some of what it holds besides the limits.
     fn reply(rate_limits: &Value) -> Value {
         json!({
             "session": {"total_cost_usd": 0.02, "model_usage": {}},

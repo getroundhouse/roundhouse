@@ -1,5 +1,4 @@
-//! Starting an agent's CLI, for a session or a one-off call, which every kind of agent does here, so each start has
-//! what its worker gives every process it starts.
+//! Every kind of agent starts its CLI here, so each start has what its worker gives every process it starts.
 
 use std::path::Path;
 use std::process::Stdio;
@@ -10,8 +9,7 @@ use tracing::warn;
 
 use crate::{AgentError, AgentOptions};
 
-/// Starts `command`, which runs `bin` in `cwd`, with `environment` on it last, so nothing the launch set can undo it,
-/// and says which if it can't.
+/// `environment` goes on last, so nothing the launch set can undo it.
 pub(crate) fn start(
     command: &mut Command,
     bin: &Path,
@@ -26,7 +24,6 @@ pub(crate) fn start(
     })
 }
 
-/// A CLI that [`start_piped`] started, with its stdio.
 pub(crate) struct Launched {
     pub(crate) child: Child,
     pub(crate) pid: u32,
@@ -36,8 +33,8 @@ pub(crate) struct Launched {
 }
 
 impl Launched {
-    /// `child`, which `peer`'s CLI at `bin` was started as from a [`piped`] command, recorded at `pid_file`, so the
-    /// provider can stop it if the worker is killed. Failing to record it only loses that, so it's logged.
+    /// Failing to record it at `pid_file` is only logged, since it loses no more than the provider's way to stop it
+    /// if the worker is killed.
     pub(crate) fn new(peer: &str, bin: &Path, mut child: Child, pid_file: Option<&Path>) -> Result<Self, AgentError> {
         let pid = child.id().unwrap_or_default();
         if let Some(path) = pid_file
@@ -60,8 +57,8 @@ impl Launched {
     }
 }
 
-/// The CLI at `bin`, run in `cwd` with its stdio piped. It's in a process group of its own, so a stop reaches
-/// everything it starts and a signal to the hub's terminal doesn't reach it directly.
+/// In a process group of its own, so a stop reaches everything it starts and a signal to the hub's terminal doesn't
+/// reach it directly.
 pub(crate) fn piped(bin: &Path, cwd: &Path) -> Command {
     let mut command = Command::new(bin);
     command.current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
@@ -69,8 +66,7 @@ pub(crate) fn piped(bin: &Path, cwd: &Path) -> Command {
     command
 }
 
-/// Starts `peer`'s CLI at `bin`, with `args` and `env`, in `cwd`, as [`piped`] and [`Launched::new`] say. `peer` runs
-/// under the login on its worker's machine, so a login in `options` is refused.
+/// `peer` runs under the login on its worker's machine, so a login in `options` is refused.
 pub(crate) fn start_piped(
     peer: &'static str,
     bin: &Path,

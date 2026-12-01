@@ -26,66 +26,41 @@ use tasks::Tasks;
 use todos::Todos;
 use turn_end::{TurnModels, turn_ended};
 
-/// What a line says, and what it shows without saying.
 #[derive(Debug, PartialEq)]
 pub struct Normalized {
-    /// The calls this line showed the agent went on without. No line says so itself, so each goes in the log as a
-    /// `ToolCallDropped` with no raw line, before what the line says.
+    /// Calls the agent went on without, which no line says itself. Each goes in the log before `parsed`, with no raw
+    /// line.
     pub dropped: Vec<ToolUseId>,
     pub parsed: Parsed,
-    /// What the line shows without saying, which goes in the log after what it says, with no raw line, since the line
-    /// is that: the list of background tasks again, once a subagent's start or end, which is what the line says, changes
-    /// what the list says of a task, or why the agent starts a turn by itself, after the turn's `init`.
+    /// Goes in the log after `parsed`, with no raw line. It's the background tasks listed again once a subagent's start
+    /// or end changes them, or why the agent starts a turn by itself.
     pub after: Option<EventBody>,
-    /// The main agent's updated checklist snapshot when this line changed it.
     pub todos: Option<TodoList>,
 }
 
+/// `Delta` and `Retrying` are live only, and `EventWithImages`'s `raw` is the line without the images.
+/// `UnsupportedControl` needs an error reply, or the session hangs.
 #[derive(Debug, PartialEq)]
 pub enum Parsed {
-    /// Goes in the log, with the raw line.
     Event(EventBody),
-    /// Goes in the log like an `Event`, which names images a tool sent back. Their bytes go to the hub beside it, and
-    /// `raw` is the line without them.
     EventWithImages { body: EventBody, images: Vec<NewAttachment>, raw: String },
-    /// Live only. The finished message replaces these.
     Delta(StreamDelta),
-    /// Live only: the CLI is trying a failed request again, until the agent writes again.
     Retrying(Retrying),
-    /// The CLI is waiting on an answer the adapter doesn't support. It needs an error reply, or
-    /// the session hangs.
     UnsupportedControl { request_id: String, subtype: String },
-    /// Carries nothing worth storing.
     Drop,
-    /// The CLI's answer to a control request of ours: what it sent back, or why it refused.
     ControlReply { request_id: String, answer: Result<Value, String> },
-    /// Where a prompt the adapter sent has got to, by the `uuid` the adapter gave it. Only the adapter knows which
-    /// recorded prompt that is.
     Prompt { uuid: String, progress: PromptProgress },
-    /// One of the agent's own requests to its model, as the model started to answer it.
     Request(CacheRequest),
-    /// How much of the account's limits is used, as the CLI said by itself, each window it named.
     Limits(Vec<UsageLimit>),
 }
 
-/// Parses lines in the order they came, and remembers which block of each message is streaming. Claude
-/// sends a block's deltas, then the finished block, so the finished block can say where it sits in its
-/// message, as its deltas did. It keeps which calls are open, from each call to its result. It says what a
-/// background task is, and that it stopped one, apart from the list of them, so the list can say which call started
-/// each, which are monitors, by that call, and which left without finishing. It remembers which task each subagent runs as, so
-/// the end of one can say which subagent it was. It never says a call was dropped, so what follows the call has to
-/// show it. And its `result` doesn't say which models the agent's own replies came from, so the replies have to. It
-/// holds what a compaction's boundary says until the summary after it, so the two are one event. And it holds the end
-/// of each of the agent's own background tasks until a request to the model takes it in, so a turn the agent starts by
-/// itself can say which it took in.
 #[derive(Debug, Default)]
 pub struct Normalizer {
-    /// The block of each message that's streaming, and the subagent writing it, if one is.
+    /// The index of each message's streaming block, and the subagent writing it, if one is.
     pub(super) streaming: HashMap<MessageId, (u32, Option<SubagentId>)>,
     pub(super) calls: OpenCalls,
     pub(super) tasks: Tasks,
     pub(super) todos: Todos,
-    /// The MCP servers the CLI has, which a task of a tool's is read by.
     pub(super) servers: Servers,
     pub(super) pending_calls: PendingCalls,
     pub(super) models: TurnModels,
@@ -93,12 +68,10 @@ pub struct Normalizer {
     pub(super) compactions: Compactions,
     pub(super) failed: FailedRequests,
     pub(super) own_turns: OwnTurns,
-    /// The mode the CLI last said it's in, in which it asks to make a call only when it asks whatever the mode.
     pub(super) mode: Option<ApprovalMode>,
 }
 
 impl Normalizer {
-    /// Reads a CLI launched with `servers`.
     pub(crate) fn launched_with(servers: Option<&ToolServers>) -> Self {
         Self { servers: Servers::launched_with(servers), ..Self::default() }
     }
@@ -167,7 +140,6 @@ impl Normalizer {
         Normalized { dropped, parsed, after: own_turn, todos }
     }
 
-    /// Notes which block of its message `delta` streams, or that the message is over.
     fn streamed(&mut self, delta: &StreamDelta) {
         match delta.change {
             DeltaChange::BlockStart { index, .. }
@@ -183,16 +155,14 @@ impl Normalizer {
         }
     }
 
-    /// Notes the mode the CLI says it's in, and says of a request in `parsed`, the line `value`, which subagent asks
-    /// it, and whether it's asked whatever the mode.
     fn asking(&mut self, parsed: &mut Parsed, value: &Value) {
         if let Parsed::Event(EventBody::AgentInit { mode: Some(mode), .. } | EventBody::AgentMode { mode }) = parsed {
             self.mode = Some(*mode);
         }
         if let Parsed::Event(EventBody::ApprovalRequested { asked_by, request, .. }) = parsed {
             *asked_by = Subagents::asked_by(value);
-            // With full access, the CLI asks to make a call only where it asks whatever the mode, as its check of a
-            // removal does, which a CLI from before it said so doesn't mark.
+            // With full access, the CLI asks only where it asks whatever the mode, such as for a removal, and an older
+            // CLI doesn't mark those.
             if self.mode == Some(super::super::claims::full_access()) && matches!(request.asks, Asks::Call { .. }) {
                 request.always = true;
                 request.suggested.clear();
@@ -200,7 +170,6 @@ impl Normalizer {
         }
     }
 
-    /// Gives a list of background tasks what the lines before it said of them.
     pub(super) fn list(&mut self, body: &mut EventBody) {
         if let EventBody::AgentTasks { tasks, stopped } = body {
             *stopped = self.tasks.listed(tasks, &self.subagents);
@@ -208,18 +177,14 @@ impl Normalizer {
     }
 }
 
-/// One line on its own, for tests of what needs nothing before it. A [`Normalizer`] also says where a finished
-/// block sits in its message, and which background tasks are monitors or were stopped.
 #[cfg(test)]
 pub(super) fn parse_line(line: &str) -> Parsed {
     value_of(line).map_or_else(unparsed, |value| parse_value(&value, &Subagents::default(), &Servers::default()))
 }
 
-/// A line as JSON, with what the CLI can write that JSON can't hold repaired.
 pub(crate) fn value_of(line: &str) -> Option<Value> {
     serde_json::from_str::<Value>(line)
-        // JavaScript strings can hold half of a surrogate pair, and JSON.stringify writes it as an
-        // escape. That's rare, and it can land in a line that matters, such as an approval.
+        // A JavaScript string can hold half of a surrogate pair, which JSON.stringify writes as an escape.
         .or_else(|_| serde_json::from_str::<Value>(&repair_lone_surrogates(line)))
         .ok()
 }
@@ -228,7 +193,6 @@ fn unparsed() -> Parsed {
     Parsed::Event(EventBody::AgentOther { kind: "unparsed".into(), subagent: None })
 }
 
-/// What `value` says, naming the subagent whose line it is as `subagents` know it, and a tool's server as `servers` do.
 fn parse_value(value: &Value, subagents: &Subagents, servers: &Servers) -> Parsed {
     let kind = str_of(value, "type").unwrap_or("unknown");
     let from = subagents.of_line(value);
@@ -246,19 +210,16 @@ fn parse_value(value: &Value, subagents: &Subagents, servers: &Servers) -> Parse
             }
             None => other(kind),
         },
-        // Replies to the adapter's own requests, such as an interrupt.
         "control_response" => control_reply(value),
         "command_lifecycle" => prompt::command_lifecycle(value),
         "rate_limit_event" => limits::rate_limit_event(value),
-        // How long a call has been running, every few seconds while it runs. The call's start and result say
-        // everything the log keeps, and a client times a running call itself.
+        // How long a call has been running, every few seconds. A client times a running call itself.
         "tool_progress" => Parsed::Drop,
         _ => other(kind),
     }
 }
 
-/// A line of `kind` with no normalized form, which isn't a subagent's, since not every line's `parent_tool_use_id`
-/// names a subagent.
+/// With no subagent, since not every line's `parent_tool_use_id` names one.
 pub(super) fn other(kind: &str) -> Parsed {
     Parsed::Event(EventBody::AgentOther { kind: kind.to_string(), subagent: None })
 }
@@ -275,7 +236,6 @@ pub(super) fn string_of(value: &Value, key: &str) -> Option<String> {
     str_of(value, key).map(str::to_string)
 }
 
-/// Changes every string in `value`, wherever it is.
 pub(super) fn each_string(value: &mut Value, change: &mut impl FnMut(&mut String)) {
     match value {
         Value::String(text) => change(text),
@@ -304,7 +264,6 @@ fn system(value: &Value, servers: &Servers) -> Parsed {
     let subtype = str_of(value, "subtype").unwrap_or("unknown");
     match subtype {
         "init" => Parsed::Event(EventBody::AgentInit {
-            // The worker says what the run claims as it starts it.
             agent_session_id: id_of(value, "session_id"),
             model: string_of(value, "model"),
             cwd: string_of(value, "cwd"),
@@ -322,20 +281,17 @@ fn system(value: &Value, servers: &Servers) -> Parsed {
         "background_tasks_changed" => tasks::listed(value, servers),
         "status" => match (str_of(value, "permissionMode"), str_of(value, "status")) {
             (Some(mode), _) => Parsed::Event(EventBody::AgentMode { mode: super::super::mode::mode(mode) }),
-            // Sent as each request to the model starts, which the run's state already says is under way. Noting
-            // which background tasks the request takes in reads the line before this.
+            // Sent as each request to the model starts, which the run's state already says.
             (None, Some("requesting")) => Parsed::Drop,
             (None, _) => other("system/status"),
         },
         "api_retry" => retrying::read(value),
-        // A running token count for a spinner. Several arrive per second while thinking.
+        // A running token count for a spinner, several a second.
         "thinking_tokens"
-        // What the CLI's own interface shows of git and GitHub: that the agent committed, pushed, rebased or merged,
-        // and that it opened, pushed to, commented on or merged a pull request. The worker reads git itself, which
-        // the hub learns of a pull request from, and the call that did it is recorded.
+        // What the CLI's own interface shows of git and GitHub, which the worker reads itself.
         | "vcs_state_changed"
         | "code_change_published"
-        // App-managed task status updates; `Todos::note` folds them into `Report::Todos`.
+        // `Todos::note` reads these.
         | "task_list_statuses" => Parsed::Drop,
         other_subtype => other(&format!("system/{other_subtype}")),
     }

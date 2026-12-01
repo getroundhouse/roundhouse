@@ -1,5 +1,3 @@
-//! The agent's tool servers, as its adapter reports them of what Codex says as each starts and answers of each.
-
 use protocol::capability::setup::{ServerState, ToolServerState};
 use protocol::capability::{Control, Report};
 use protocol::event::EventBody;
@@ -12,20 +10,17 @@ use super::script::{item, turn};
 use crate::testing::Asking;
 use crate::{AgentOutput, AgentProcess};
 
-/// The server `name` of the thread `thread` having moved to `status`.
 fn moved(thread: &str, name: &str, status: &str, error: Option<&str>) -> Value {
     json!({"method":"mcpServer/startupStatus/updated",
         "params":{"threadId":thread,"name":name,"status":status,"error":error,"failureReason":null}})
 }
 
-/// What Codex answers of the server `name`, asked of it alone in the agent's own thread.
 fn answers(name: &str, status: &str, tools: &Value) -> Value {
     json!({"on":"mcpServerStatus/list",
         "params":{"threadId":"thread","serverName":name,"detail":"toolsAndAuthOnly"},
         "actions":[{"result":{"data":[{"name":name,"runtimeStatus":status,"tools":tools,"toolsError":null}]}}]})
 }
 
-/// Codex's answer to a prompt: the turn `id`, in which it says `said`.
 fn turn_saying(id: &str, said: Vec<Value>) -> Vec<Value> {
     let mut actions = vec![
         json!({"result":{"turn":{"id":id}}}),
@@ -37,7 +32,6 @@ fn turn_saying(id: &str, said: Vec<Value>) -> Vec<Value> {
     actions
 }
 
-/// The servers the adapter reports next.
 async fn reported(h: &mut Harness) -> Vec<ToolServerState> {
     loop {
         if let AgentOutput::Report(Report::ToolServers { servers }) = h.next().await {
@@ -101,7 +95,6 @@ fn is(name: &str, state: ServerState, error: Option<&str>, tools: Option<u32>) -
     ToolServerState { name: name.into(), hubs: None, state, error, tools, connects_again: None }
 }
 
-/// Codex says again how every server is, and only the one asked for is said to be starting, and to have connected.
 #[tokio::test]
 async fn connecting_to_a_server_again_is_a_reload_which_says_only_what_changed() {
     let refused = Some("MCP startup failed: Sign in to it in Settings.");
@@ -162,8 +155,6 @@ async fn connecting_to_a_server_again_is_a_reload_which_says_only_what_changed()
     agent.stop().await;
 }
 
-/// What comes before the stand-in says `test/ready`: each report of the servers that isn't as `before`, and each event
-/// but the stand-in's own.
 async fn until_ready(h: &mut Harness, before: &[ToolServerState]) -> (Vec<Vec<ToolServerState>>, Vec<EventBody>) {
     let (mut reports, mut lines) = (Vec::new(), Vec::new());
     loop {

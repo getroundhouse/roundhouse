@@ -1,5 +1,4 @@
-//! What the CLI calls each level of effort: what `--effort` and `apply_flag_settings`'s `effortLevel` take, and what
-//! `get_settings` reports as `applied.effort`. `docs/reference/claude-cli.md` has how it behaves.
+//! `docs/reference/claude-cli.md` has how the CLI's levels of effort behave.
 
 use protocol::capability::settings::Effort;
 use serde_json::Value;
@@ -22,8 +21,8 @@ pub(super) fn level(effort: &Effort) -> Option<&'static str> {
     }
 }
 
-/// The level in use, from what `get_settings` answers. Not the settings' own `effortLevel`, which a level the CLI
-/// doesn't know takes back to the user's, while the level in use stays as it was.
+/// Not the settings' own `effortLevel`, which a level the CLI doesn't know takes back to the user's, while the level in
+/// use stays as it was.
 pub fn applied_effort(settings: &Value) -> Option<&str> {
     settings.pointer("/applied/effort").and_then(Value::as_str)
 }

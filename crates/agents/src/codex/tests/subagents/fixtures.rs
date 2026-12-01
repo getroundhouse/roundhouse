@@ -1,5 +1,3 @@
-//! Codex's messages about subagents, for the tests of how its adapter records them.
-
 use serde_json::{Value, json};
 
 use super::super::script::item;

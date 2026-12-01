@@ -1,15 +1,13 @@
-//! What comes back for a call: its text, its images and what it changed, and the advisor's, which the agent sends.
-
 use super::super::*;
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{ContentBlock, FileChange};
 use serde_json::json;
 
-/// The start of a PNG, which is enough for its bytes to say what it is.
+/// Enough for its bytes to say what it is.
 pub(super) const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
-/// A read of an image, as the CLI sends it: in the result, and again in its own record of the read.
+/// As the CLI sends it: in the result, and again in its own record of the read.
 pub(super) fn read_an_image(base64: &str) -> String {
     json!({"type":"user","message":{"role":"user","content":[{
         "type":"tool_result","tool_use_id":"t1","content":[
@@ -67,8 +65,7 @@ fn a_result_written_for_the_model_is_still_its_call_s_result() {
     assert!(matches!(blocks.as_slice(), [ContentBlock::CallResult { is_error: true, .. }]), "{blocks:?}");
 }
 
-/// Even when the call it answers isn't known, as when the CLI answers one from before it was started again, since the
-/// CLI names the file.
+/// Even when the call it answers isn't known, since the CLI names the file.
 #[test]
 fn an_edit_s_result_carries_what_it_changed() {
     let line = json!({"type":"user","message":{"role":"user","content":[{
@@ -109,7 +106,6 @@ fn a_command_that_printed_nothing_has_an_empty_result() {
     assert_eq!(result("(Bash completed with no output)", "x"), "(Bash completed with no output)", "it printed");
 }
 
-/// A line from the agent with only `block`, as Claude sends each block of a message.
 pub(super) fn from_the_agent(block: &Value) -> String {
     json!({"type":"assistant","message":{"id":"m","content":[block]}}).to_string()
 }

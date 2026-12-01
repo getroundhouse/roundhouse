@@ -1,6 +1,5 @@
-//! Codex's looks at an image, and the images it makes. Codex names each image only by where the file is, and sends
-//! none of its bytes, so the adapter reads the file and keeps it as an attachment of the session, as Claude's adapter
-//! keeps an image a tool sends back. The chat then draws what the model saw or made, after the file is gone too.
+//! Codex names an image only by its path, so the adapter keeps the file's bytes as an attachment of the session, which
+//! the chat draws after the file is gone.
 
 use std::path::Path;
 
@@ -19,36 +18,28 @@ use super::native::Status;
 /// Far bigger than a screenshot or an image Codex makes, as the worker reads an image an agent's text links to.
 const MAX_BYTES: u64 = 32 * 1024 * 1024;
 
-/// What came back for a call about an image, and the image to keep beside the event that says so.
 pub(super) struct Kept {
     pub(super) output: CallOutput,
     pub(super) images: Vec<NewAttachment>,
 }
 
-/// A look at the image at `path`, which Codex has read for the model by the time it says so.
 pub(super) fn look(path: String) -> Call {
     Call::ViewImage(ViewImage { path })
 }
 
-/// What came back from a look at the image at `path`: the image, or why it wasn't kept.
 pub(super) async fn looked_at(path: &str) -> Kept {
     Kept::of(path, None).await
 }
 
-/// An image Codex made, as its `imageGeneration` item says it, as it starts and once it's made or its making failed.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Made {
     pub(super) id: String,
-    /// `in_progress` as it starts, then `completed` or `failed`.
     status: String,
-    /// What it was asked to make, which Codex says only once it's done.
     #[serde(default)]
     revised_prompt: Option<String>,
-    /// Where Codex saved what it made, in a folder of its own.
     #[serde(default)]
     saved_path: Option<String>,
-    /// The images it was made from, which Codex says only once it's done.
     #[serde(default)]
     input_images: Vec<InputImage>,
     #[serde(default)]
@@ -61,19 +52,17 @@ struct InputImage {
 }
 
 impl Made {
-    /// The call, as far as Codex has said it: as it starts, Codex hasn't said what it was asked to make, so its prompt
-    /// is empty, and what came back says it.
+    /// As it starts, Codex hasn't said the prompt or the images it's made from, so they're empty.
     pub(super) fn call(&self) -> Call {
         let from = self.input_images.iter().map(|image| image.path.clone()).collect();
         Call::GenerateImage(GenerateImage { prompt: self.revised_prompt.clone().unwrap_or_default(), from })
     }
 
-    /// How it ended, once it has: Codex completes the item whether the image was made or not, and says which.
+    /// Codex completes the item whether the image was made or not.
     pub(super) fn ended(&self) -> Status {
         if self.status == "failed" || self.failure.is_some() { Status::Failed } else { Status::Completed }
     }
 
-    /// What came back: the image, with what it was asked to make, or what's known of why it wasn't made or kept.
     pub(super) async fn kept(self) -> Kept {
         if matches!(self.ended(), Status::Failed) {
             let limited = self.failure.as_ref().is_some_and(|failure| failure["type"] == "usageLimitExceeded");
@@ -89,7 +78,6 @@ impl Made {
 }
 
 impl Kept {
-    /// The image at `path`, made from `prompt` if it's one the agent made, or why it wasn't kept.
     async fn of(path: &str, prompt: Option<String>) -> Self {
         match image(path).await {
             Ok(kept) => {
@@ -99,15 +87,12 @@ impl Kept {
         }
     }
 
-    /// Nothing kept, and why, which is what the chat shows of it.
     fn unkept(why: &str) -> Self {
         Self { output: CallOutput::Words { text: format!("The image wasn't kept: {why}") }, images: Vec::new() }
     }
 }
 
-/// The image at `path`, under a new ID, if its bytes are an image the transcript draws, of no more than
-/// [`MAX_BYTES`]. Codex names it in full, so a path that isn't is refused rather than read from wherever the adapter
-/// runs.
+/// Codex names the image in full, so a path that isn't is refused rather than read from wherever the adapter runs.
 async fn image(path: &str) -> Result<NewAttachment, String> {
     if !Path::new(path).is_absolute() {
         return Err(format!("{path} isn't a full path"));

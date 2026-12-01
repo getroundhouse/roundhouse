@@ -3,14 +3,13 @@ use serde_json::{Value, json};
 
 use crate::claude::normalize::{Normalizer, Parsed};
 
-/// What the CLI says as a task starts, with the fields 2.1.319 to 2.1.322 sent.
 fn started(task: &str, task_type: &str, in_background: bool) -> Value {
     json!({"type":"system","subtype":"task_started","task_id":task,"tool_use_id":"agent","description":"Find the tests",
         "task_type":task_type,"subagent_type":"Explore","prompt":"Find where the tests live.",
         "is_backgrounded":in_background,"spawn_depth":1,"session_id":"s","uuid":"u"})
 }
 
-/// What it says as a task ends. One of the subagents' didn't name the call.
+/// Without the call, which the CLI doesn't always name.
 fn notification(task: &str, status: &str) -> Value {
     json!({"type":"system","subtype":"task_notification","task_id":task,"status":status,"summary":"They're in tests/.",
         "output_file":"/tmp/out","session_id":"s","uuid":"u"})
@@ -53,8 +52,6 @@ fn a_subagent_starts_with_what_it_was_asked_and_ends_with_its_report() {
     );
 }
 
-/// A line from the subagent the call `call` started, naming the task it runs as as `agent_id` if `agent` does, as
-/// each has since 2.1.322.
 fn from(call: &str, agent: Option<&str>) -> Value {
     let mut line = json!({"type":"assistant","parent_tool_use_id":call,"session_id":"s",
         "message":{"id":"m","model":"claude-haiku-5-5","content":[{"type":"text","text":"x"}]}});
@@ -68,9 +65,6 @@ fn subagent_of(normalizer: &mut Normalizer, line: &Value) -> Option<String> {
     event(normalizer, line).subagent().map(|subagent| subagent.as_str().to_owned())
 }
 
-/// A subagent is named by the task it runs as, which outlives the call that started it, and which its lines name as
-/// `agent_id`. A line that names only the call is from the subagent the CLI said that call started, and from one whose
-/// start wasn't heard, such as before the adapter started again, is named by the call.
 #[test]
 fn a_subagent_is_named_by_the_task_it_runs_as_which_its_lines_name_or_else_by_its_call() {
     let mut normalizer = Normalizer::default();
@@ -84,9 +78,8 @@ fn a_subagent_is_named_by_the_task_it_runs_as_which_its_lines_name_or_else_by_it
     assert_eq!(subagent_of(&mut normalizer, &own), None, "the agent's own");
 }
 
-/// The CLI starts a subagent's task again when the agent carries on with it after it ended, under the call that carries
-/// on, such as a `SendMessage`, as the hub's own logs had it 78 times. Its lines still name the call that first started
-/// it, and the subagent is the same.
+/// The CLI starts the task again under the call that carries on, such as a `SendMessage`, and its lines still name
+/// the first call.
 #[test]
 fn a_subagent_carried_on_with_starts_again_as_the_same_subagent() {
     let mut normalizer = Normalizer::default();
@@ -104,8 +97,6 @@ fn a_subagent_carried_on_with_starts_again_as_the_same_subagent() {
     assert!(matches!(ended, EventBody::SubagentEnded { subagent, .. } if subagent.as_str() == "t1"));
 }
 
-/// A subagent's request for approval names the task it runs as, which is the subagent, whether or not the adapter
-/// heard it start.
 #[test]
 fn a_subagent_s_request_names_it_by_the_task_it_runs_as() {
     let request = |agent: Option<&str>| {
@@ -143,7 +134,6 @@ fn a_stopped_subagent_reports_nothing() {
     assert_eq!(end, ended);
 }
 
-/// What it says as a task works, with the fields 2.1.319 to 2.1.322 sent for a subagent's.
 fn progress(task: &str, tokens: u64) -> Value {
     json!({"type":"system","subtype":"task_progress","task_id":task,"run_id":"r","tool_use_id":"agent",
         "description":"Reading docs/gpui.md","subagent_type":"Explore",

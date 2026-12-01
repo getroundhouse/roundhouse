@@ -1,5 +1,3 @@
-//! Signalling the processes a stack runs, asking about them, and stopping its hub.
-
 use std::ops::{Deref, DerefMut};
 use std::path::Path;
 use std::process::Child;
@@ -23,8 +21,7 @@ pub(crate) fn terminate(pid: u32) {
 
 pub(crate) use process::testing::is_running as is_alive;
 
-/// Each process whose command names something in `folder`, with its parent and how long it has run, as `ps` lists
-/// them. A stack's hubs and workers are all given paths in its folder, and so is what starts a worker.
+/// A stack's hubs and workers, and what starts a worker, are all given paths in its folder.
 #[cfg(unix)]
 fn running_from(folder: &Path) -> String {
     let listed = Command::new("ps").args(["-axo", "pid=,ppid=,etime=,command="]).output();
@@ -33,9 +30,7 @@ fn running_from(folder: &Path) -> String {
     listed.lines().filter(|line| line.contains(folder.as_ref())).collect::<Vec<_>>().join("\n")
 }
 
-/// Each process run from a program in `folder`, which is a stack's hub and workers only where the test runs a copy of
-/// the daemon it made there. Windows gives a process's program without its command, so one run from elsewhere isn't
-/// listed.
+/// Windows gives a process's program without its command, so this lists only what runs from a program in `folder`.
 #[cfg(windows)]
 fn running_from(folder: &Path) -> String {
     let running = process::running_in(folder);
@@ -48,22 +43,18 @@ pub(crate) fn parent_of(pid: u32) -> u32 {
     String::from_utf8_lossy(&out.stdout).trim().parse().unwrap()
 }
 
-/// Asks `hub`, at `socket`, to stop: with SIGTERM, as a service manager asks it.
 #[cfg(unix)]
 fn ask_to_stop(hub: &Hub, _socket: &Path) {
     terminate(hub.id());
 }
 
-/// Asks `hub`, at `socket`, to stop: with `hub stop` on its pipe, since Windows sends Ctrl-Break, its nearest to
-/// SIGTERM, only to a process on the sender's own console.
+/// Windows sends Ctrl-Break, its nearest to SIGTERM, only to a process on the sender's own console.
 #[cfg(windows)]
 fn ask_to_stop(_hub: &Hub, socket: &Path) {
     let _ = client_core::stop_hub(socket);
 }
 
-/// A hub a stack started. Dropped while it's still running, it's killed, and waited for, so it's never left behind,
-/// such as by a test that took it from the stack to see it exit, and failed first. Its workers and agents go as the
-/// stack is dropped, after it, by what they recorded.
+/// Dropped while it's still running, it's killed and waited for, so it's never left behind.
 pub(crate) struct Hub(Child);
 
 impl From<Child> for Hub {
@@ -96,8 +87,7 @@ impl Drop for Hub {
 }
 
 impl Stack {
-    /// The PID of the one worker running in the stack's instances, whichever provider has it, read from the record
-    /// the worker makes once it holds its instance, so it needs neither `ps` nor a Unix.
+    /// Read from the record the worker makes once it holds its instance, so it needs neither `ps` nor a Unix.
     pub(crate) fn worker_pid(&self) -> u32 {
         let adapters = std::fs::read_dir(self.path("adapter-instances")).into_iter().flatten();
         let local = std::fs::read_dir(self.paths().instances_dir).into_iter().flatten();
@@ -114,8 +104,7 @@ impl Stack {
         running[0]
     }
 
-    /// The end of each worker's log, including the recording adapter's logs beside its instances. A worker that
-    /// couldn't answer its hub may only say why there.
+    /// With the recording adapter's logs, since a worker that couldn't answer its hub may only say why there.
     fn print_worker_logs(&self) {
         const KEPT: usize = 2000;
         let dirs = [self.paths().worker_logs_dir, self.path("adapter-instances")];
@@ -127,9 +116,6 @@ impl Stack {
         }
     }
 
-    /// Each instance's worker, as it recorded itself once it held its instance, and whether it still runs, then what
-    /// runs from the stack's folder, for a test that failed. A worker that was started and recorded nothing never got
-    /// as far as holding its instance, and what still runs says whether what was to start it is still trying.
     fn print_what_runs(&self) {
         for instance in std::fs::read_dir(self.paths().instances_dir).into_iter().flatten().flatten() {
             let record = process::ProcessRecord::read(&instance.path().join(protocol::paths::WORKER_RECORD_FILE));
@@ -140,40 +126,34 @@ impl Stack {
         eprintln!("what runs from the stack's folder:\n{}", running_from(self.dir.path()));
     }
 
-    /// Kills the worker `pid` and what it started, with no warning, as a crash does, on any OS.
     pub(crate) fn kill_worker(pid: u32) {
         process::signal_group(pid, process::Signal::Kill);
     }
 
-    /// As a hub that crashes goes, leaving its workers running for the next hub, which carries on with their agents.
+    /// Leaves its workers running for the next hub, as a hub that crashes does.
     pub(crate) fn kill_hub(&mut self) {
         let mut hub = self.hub.take().unwrap();
         hub.kill().unwrap();
         hub.wait().unwrap();
     }
 
-    /// Kills the hub, as a crash would, and starts another on the same data, which carries on with what it left.
     pub(crate) fn restart_hub(&mut self) {
         self.kill_hub();
         self.start_hub();
     }
 
-    /// As when the machine goes down: the hub, and its workers and their agents with it, so the next hub finds the
-    /// agents gone.
     pub(crate) fn kill_hub_and_workers(&mut self) {
         self.kill_hub();
         self.kill_what_hubs_left_running();
     }
 
-    /// Asks it to stop, which stops its workers and their agents, so the next hub starts the next agent afresh, and
-    /// waits for it to exit, or kills it, as dropping it does, if it takes too long.
+    /// Kills it, as dropping it does, if it takes too long to exit.
     pub(crate) fn stop_hub(&mut self) {
         let Some(mut hub) = self.hub.take() else { return };
         ask_to_stop(&hub, &self.socket());
         waiting::thread::up_to(Duration::from_secs(10), || !matches!(hub.try_wait(), Ok(None)));
     }
 
-    /// Each instance's worker, and the agents it recorded, with no hub to stop them, whichever provider has it.
     fn kill_what_hubs_left_running(&self) {
         let adapters = std::fs::read_dir(self.path("adapter-instances")).into_iter().flatten();
         let local = std::fs::read_dir(self.paths().instances_dir).into_iter().flatten();
@@ -192,8 +172,7 @@ impl Stack {
 
 impl Drop for Stack {
     fn drop(&mut self) {
-        // For a test that failed, since what it waited for and never saw is often the hub's to explain, and nothing of
-        // a stack outlasts its test but what the test printed.
+        // Nothing of a stack outlasts its test but what the test printed.
         if std::thread::panicking() {
             let logged = std::fs::read(self.hub_log()).unwrap_or_default();
             eprintln!("what the stack's hubs logged:\n{}", String::from_utf8_lossy(&logged));

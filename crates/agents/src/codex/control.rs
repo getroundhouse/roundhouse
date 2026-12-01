@@ -126,8 +126,8 @@ async fn prompt_to(shared: &Shared, seq: Seq, prompt: &Prompt<AttachmentFile>) -
         }
         Err(error) if took_nothing(&error) => Err(error),
         Err(error) => {
-            // A failed write or missing reply does not prove nonacceptance. Stop and drain native observations;
-            // supervision settles this delivery once, instead of telling the hub it is safe to send again.
+            // A failed write or a missing reply doesn't show Codex didn't take the prompt, so the process is stopped,
+            // and supervision settles the prompt rather than the hub sending it again.
             shared
                 .run
                 .event(
@@ -145,8 +145,7 @@ async fn prompt_to(shared: &Shared, seq: Seq, prompt: &Prompt<AttachmentFile>) -
     }
 }
 
-/// Asks Codex to compact the thread, the request recorded at `asked`, which it does in a turn of its own once it has
-/// answered. That turn starting takes the request, as [`notifications`] says. Only between turns, as the hub asks.
+/// Codex compacts in a turn of its own after it answers, and that turn's start takes the request.
 async fn compact(shared: &Shared, asked: Seq) -> Result<(), AgentError> {
     let thread = {
         let mut state = shared.state.lock();
@@ -163,8 +162,6 @@ async fn compact(shared: &Shared, asked: Seq) -> Result<(), AgentError> {
             shared.state.lock().compaction = None;
             Err(error)
         }
-        // As for a prompt, a failed write or a missing reply doesn't prove Codex didn't take it, so the process is
-        // stopped, and its exit settles the request.
         Err(error) => {
             let message = error.to_string();
             shared
@@ -193,9 +190,8 @@ async fn cancel(shared: &Shared) -> Result<(), AgentError> {
     let mut done = shared.turn_done.subscribe();
     if let (Some(thread), Some(turn)) = (&thread, &turn) {
         let interrupted = shared.rpc.ask("turn/interrupt", json!({"threadId":thread,"turnId":turn})).await;
-        // The turn can have ended before Codex read the interrupt, which it then refuses as having no turn going. Its
-        // end follows or has come, and is waited for as an accepted interrupt's is. Any other error leaves a turn that
-        // may still be going, so the process is stopped.
+        // Codex refuses an interrupt that comes after the turn ended, whose end is waited for all the same. Any other
+        // error leaves a turn that may still be going.
         if let Err(error) = interrupted
             && !super::rpc::no_active_turn(&error)
         {
@@ -233,11 +229,9 @@ async fn cancel(shared: &Shared) -> Result<(), AgentError> {
 pub(super) async fn settle(shared: &Shared, parent: Option<&protocol::model::SubagentId>) {
     let (prompts, requests, calls) = {
         let mut state = shared.state.lock();
-        // One Codex hasn't started compacting is dropped with the prompts it hasn't taken.
         let untaken_compaction =
             parent.is_none().then(|| state.compaction.take_if(|asked| asked.turn.is_none())).flatten();
-        // Child commands can finish after their turn, including after a follow-up begins. Keep their pending
-        // calls until that completion, so its genuine output is recorded once under the old invocation.
+        // A subagent's commands can finish after its turn, so their calls are kept until they complete.
         let calls = if parent.is_none() {
             state.work.remove(&None).into_iter().flat_map(|work| work.calls.into_keys()).collect::<Vec<_>>()
         } else {
@@ -266,8 +260,7 @@ pub(super) async fn settle(shared: &Shared, parent: Option<&protocol::model::Sub
     for approval_id in requests {
         shared.run.event(EventBody::ApprovalResolved { approval_id, decision: None, by_setting: false }, None).await;
     }
-    // SubagentEnded ends a child's unfinished work. ToolCallDropped is a root-only event, used when the
-    // agent went on without a call; inventing child results here would claim output the CLI never supplied.
+    // Only the agent's own calls are dropped, since `SubagentEnded` ends a subagent's unfinished work.
     if parent.is_none() {
         for tool_use_id in calls {
             shared.run.event(EventBody::ToolCallDropped { tool_use_id }, None).await;
@@ -275,7 +268,6 @@ pub(super) async fn settle(shared: &Shared, parent: Option<&protocol::model::Sub
     }
 }
 
-/// Reconcile approval changes with the root turn; the hub combines Idle with its background-task list.
 pub(super) async fn report_state(shared: &Shared) {
     let state = {
         let state = shared.state.lock();
@@ -290,7 +282,6 @@ pub(super) async fn report_state(shared: &Shared) {
     shared.run.event(EventBody::AgentState { state }, None).await;
 }
 
-/// What a turn is started with for `prompt`: how to talk, if it was spoken, then what it says, then its files.
 fn turn_input(prompt: &Prompt<AttachmentFile>) -> Vec<Value> {
     let told = crate::spoken::how_to_talk(prompt).map(|told| json!({"type":"text","text":told,"text_elements":[]}));
     let mut input: Vec<Value> = told.into_iter().collect();

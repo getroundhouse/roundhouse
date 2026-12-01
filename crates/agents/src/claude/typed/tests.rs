@@ -28,7 +28,6 @@ fn replace(old: &str, new: &str, replaces: Replaces) -> Replace {
     Replace { old: old.into(), new: new.into(), replaces }
 }
 
-/// That each of `calls`, a tool, its input and the call it makes, makes that call.
 fn makes(calls: impl IntoIterator<Item = (&'static str, Value, Call)>) {
     for (tool, input, expected) in calls {
         assert_eq!(call(tool, &input), expected, "{tool} {input}");
@@ -218,7 +217,6 @@ fn any_other_tool_and_any_input_its_kind_doesnt_take_are_told_as_they_are() {
     assert_eq!(call("Edit", &json!({"file_path": "a"})), other("Edit", json!({"file_path": "a"})));
 }
 
-/// What came back for `tool` called with `input`, in the CLI's words `text`, on a line that says `beside`.
 fn output(tool: Option<(&str, Value)>, is_error: bool, text: &str, beside: &Value) -> CallOutput {
     let call = tool.map(|(tool, input)| call(tool, &input));
     outputs::of(call.as_ref(), text.into(), is_error, &json!({ "tool_use_result": beside }))

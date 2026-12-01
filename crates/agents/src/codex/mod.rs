@@ -1,5 +1,3 @@
-//! Codex's persistent app-server, translated into Roundhouse's capability contracts.
-
 mod approvals;
 mod catalog;
 mod claims;

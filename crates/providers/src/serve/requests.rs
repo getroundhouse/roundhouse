@@ -16,13 +16,10 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWrite
 use tokio::sync::mpsc;
 use tracing::warn;
 
-/// Makes the provider once the hub's hello has said which hub it is, since an adapter works only with that hub's
-/// instances, and which build, which the workers it starts are to be.
+/// Called once the hub's hello has said which hub it is, since an adapter works only with that hub's instances.
 pub type MakeProvider = Box<dyn FnOnce(&Hello) -> Result<Arc<dyn Provider>, ProviderError> + Send>;
 
-/// Until the hub closes `reader`. Each request is answered as it finishes, so a slow one, such as starting a VM,
-/// doesn't hold up the rest. Replies still being worked out when the hub goes are dropped, since the next hub asks
-/// again.
+/// Replies still being worked out when the hub closes `reader` are dropped, since the next hub asks again.
 pub async fn serve<R, W>(make: MakeProvider, build: &str, reader: R, writer: W) -> io::Result<()>
 where
     R: AsyncRead + Unpin,
@@ -77,9 +74,8 @@ where
     Ok(())
 }
 
-/// How long a provider gets to answer a request before it's answered as having failed: half a minute short of how long
-/// the hub waits, so the hub hears why, rather than only that the adapter took too long. A hub that's starting gives a
-/// few of them less, as `ANSWERED_AS_THE_HUB_STARTS_WITHIN` says, which a provider meets by itself.
+/// Half a minute short of how long the hub waits, so the hub hears why, rather than only that the adapter took too
+/// long.
 const GIVES_UP_AFTER: Duration = Duration::from_secs(ANSWERED_WITHIN.as_secs() - 30);
 
 /// So a slow request, such as starting a VM, doesn't hold up the rest, and one whose answer panics or never comes is
@@ -144,8 +140,7 @@ async fn hello_outcome(
     }))
 }
 
-/// The provider, made at the first hello, and the version chosen. A later one, as from a hub that lost its replies, gets
-/// the same answer. An adapter speaks only its own version.
+/// A later hello, as from a hub that lost its replies, gets the same answer.
 fn hello(
     make: &mut Option<MakeProvider>,
     serving: &mut Option<(HubId, Arc<dyn Provider>)>,

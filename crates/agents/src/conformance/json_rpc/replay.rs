@@ -1,5 +1,3 @@
-//! Replaying a capture of Codex or Antigravity with the shared replayer.
-
 use std::sync::Arc;
 
 use async_trait::async_trait;

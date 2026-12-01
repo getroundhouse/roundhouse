@@ -1,5 +1,4 @@
-//! Which of a `user` line's results answer a tool's use the person denied, as the CLI says beside them in
-//! `tool_result_meta`, and what the person said. `docs/reference/claude-cli.md` has what the CLI writes there.
+//! The CLI marks a result to a use the person denied in `tool_result_meta`, as `docs/reference/claude-cli.md` says.
 
 use protocol::capability::calls::{Call, CallOutput};
 use protocol::event::{ContentBlock, Denied, EventBody};
@@ -8,9 +7,8 @@ use serde_json::Value;
 
 use crate::claude::approvals::denied_in_its_own_words;
 
-/// Has each result in `body` to a tool's use the person denied say so, from `line`, the line it was read from, while
-/// what came back is still in the CLI's words. A result to questions or a plan isn't one, since what became of those is
-/// their approval's to say. `answered` is each call the line answers, by its ID.
+/// `line` is the line `body` was read from, while it's still in the CLI's words. A result to questions or a plan isn't
+/// marked, since its approval says what became of it.
 pub(super) fn say(body: &mut EventBody, line: &Value, answered: &[(ToolUseId, Call)]) {
     let EventBody::AgentUser { blocks, .. } = body else { return };
     let Some(meta) = line.get("tool_result_meta").and_then(Value::as_array) else { return };
@@ -29,9 +27,8 @@ pub(super) fn say(body: &mut EventBody, line: &Value, answered: &[(ToolUseId, Ca
     }
 }
 
-/// The denial `entry` says of the call whose result says `text`, if the person denied it, or `None` where they didn't.
-/// Only a decision to reject from the person is one: a request a stop cancelled says `user-rejected` as its
-/// `non_execution_kind` and no decision, and what became of it is its approval's to say.
+/// Only a decision from the person counts, since a request a stop cancelled also says `user-rejected`, with no
+/// decision.
 fn rejected(entry: &Value, text: &str) -> Option<Denied> {
     let decision = entry.get("permission_decision")?;
     let by_the_person = decision.get("decision").and_then(Value::as_str) == Some("reject")
@@ -49,7 +46,6 @@ mod tests {
 
     use super::say;
 
-    /// What the result of the call `c`, which made `call`, says the person denied, when the CLI says `meta` of it.
     fn denied_by(meta: &Value, text: &str, call: Option<Call>) -> Option<Denied> {
         let result = ContentBlock::CallResult {
             tool_use_id: "c".into(),

@@ -1,11 +1,7 @@
-//! The log of a hub installed as a service, which its service manager opens for it.
-
 use std::path::Path;
 
-/// Moves this hub's log aside if it's long, and goes on to a new one, as it starts. Whoever opens a log does that for
-/// a hub they start, as a client does, but a service manager only opens it. So this does nothing for output that isn't
-/// that log, as when a service was set up to keep it elsewhere. A log that can't be begun anew goes on in the one it
-/// has, moved aside or not.
+/// A client begins a hub's log anew when it opens it, but a service manager only opens it. This does nothing for output
+/// that isn't that log, as when a service was set up to keep it elsewhere.
 #[cfg(unix)]
 pub(crate) fn begin_anew_if_long(log: &Path) {
     use std::os::fd::{AsFd as _, AsRawFd as _};
@@ -30,11 +26,9 @@ pub(crate) fn begin_anew_if_long(log: &Path) {
     }
 }
 
-/// Nothing on Windows, where a hub can't be installed as a service yet.
 #[cfg(windows)]
 pub(crate) fn begin_anew_if_long(_log: &Path) {}
 
-/// Whether the file at `path` is what's open as `output`.
 #[cfg(unix)]
 fn is_open_as(path: &Path, output: std::os::fd::BorrowedFd<'_>) -> bool {
     use std::os::unix::fs::MetadataExt as _;

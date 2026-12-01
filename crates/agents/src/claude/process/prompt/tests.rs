@@ -3,7 +3,6 @@ use protocol::model::AttachmentId;
 
 use super::*;
 
-/// `bytes` written into `dir` as `name`, as the worker would have.
 fn file(dir: &tempfile::TempDir, name: &str, media_type: MediaType, bytes: &[u8]) -> AttachmentFile {
     let path = dir.path().join(name);
     std::fs::write(&path, bytes).unwrap();
@@ -12,7 +11,6 @@ fn file(dir: &tempfile::TempDir, name: &str, media_type: MediaType, bytes: &[u8]
     AttachmentFile { attachment, path: path.to_string_lossy().into_owned() }
 }
 
-/// The line a prompt that says `text` and carries `files` is given to the CLI as.
 fn given(text: &str, files: &[AttachmentFile]) -> Value {
     user_message(&Prompt::carrying(text, files.to_vec()))
 }

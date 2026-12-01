@@ -1,7 +1,3 @@
-//! Each of the CLI's tools as the kind of call it makes, read from the tool's name and input, so that no client needs
-//! the CLI's names for its tools or the shape of their inputs. One whose input isn't what its kind takes is recorded as
-//! any other tool's, with its name and input, rather than dropped.
-
 use super::super::normalize::todos::parse_status;
 use protocol::capability::calls::call::{
     CellEdit, Command, Edit, Fetch, FindFiles, LineRange, Monitor, NotebookEdit, Read, Replace, Replaces, Runs, Search,
@@ -12,16 +8,13 @@ use protocol::capability::output::{Todo, TodoList, TodoStatus};
 use protocol::capability::setup::ServerName;
 use serde_json::Value;
 
-/// The tool that asks the person questions.
 pub(in super::super) const QUESTIONS: &str = "AskUserQuestion";
-/// The tool that asks to leave plan mode, with the plan.
 pub(in super::super) const PLAN: &str = "ExitPlanMode";
 
 /// How the CLI names a tool from an MCP server: `mcp__<server>__<tool>`.
 const MCP_PREFIX: &str = "mcp__";
 const MCP_SEPARATOR: &str = "__";
 
-/// The call one to `tool` with `input` makes.
 pub(in super::super) fn call(tool: &str, input: &Value) -> Call {
     let read = match tool {
         "Bash" => command(input),
@@ -44,7 +37,7 @@ pub(in super::super) fn call(tool: &str, input: &Value) -> Call {
         }
         "WebFetch" => text(input, "url").map(|url| Call::Fetch(Fetch { url, asking: text(input, "prompt") })),
         "WebSearch" => web_search(input),
-        // Its calls name it `Agent`, and named it `Task`.
+        // Older CLIs name it `Task`.
         "Agent" | "Task" => subagent(input),
         "TaskCreate" => task_create(input),
         "TaskUpdate" => task_update(input),
@@ -63,7 +56,6 @@ pub(in super::super) fn call(tool: &str, input: &Value) -> Call {
     read.unwrap_or_else(|| Call::Other { tool: tool.to_owned(), input: input.clone() })
 }
 
-/// The kind of call `tool` makes, by its name alone, as a rule the CLI keeps names a tool.
 pub(in super::super) fn kind(tool: &str) -> CallKind {
     match tool {
         "Bash" => CallKind::Command,
@@ -146,12 +138,10 @@ fn command(input: &Value) -> Option<Call> {
     }))
 }
 
-/// Whether it works on in the background, rather than its call waiting for it.
 fn runs(input: &Value) -> Runs {
     if input.get("run_in_background").and_then(Value::as_bool) == Some(true) { Runs::Background } else { Runs::Waits }
 }
 
-/// One replacement, as `Edit` and each of `MultiEdit`'s edits say it.
 fn replace(edit: &Value) -> Option<Replace> {
     let every = edit.get("replace_all").and_then(Value::as_bool) == Some(true);
     Some(Replace {
@@ -180,7 +170,6 @@ fn notebook_edit(input: &Value) -> Option<Call> {
     }))
 }
 
-/// One step added to the task list by `TaskCreate`.
 fn task_create(input: &Value) -> Option<Call> {
     let subject = text(input, "subject")?;
     Some(Call::Todos(TodoList {
@@ -196,7 +185,6 @@ fn task_create(input: &Value) -> Option<Call> {
     }))
 }
 
-/// One step changed or deleted on the task list by `TaskUpdate`.
 fn task_update(input: &Value) -> Option<Call> {
     let id = text(input, "taskId")?.into();
     let status = input.get("status").and_then(Value::as_str).map_or(TodoStatus::Unknown, parse_status);
@@ -213,7 +201,6 @@ fn task_update(input: &Value) -> Option<Call> {
     }))
 }
 
-/// Reading one step from the task list by `TaskGet`.
 fn task_get(input: &Value) -> Option<Call> {
     let id = text(input, "taskId")?.into();
     Some(Call::Todos(TodoList {
@@ -229,7 +216,6 @@ fn task_get(input: &Value) -> Option<Call> {
     }))
 }
 
-/// A call to a tool from an MCP server, by the server's name and the tool's.
 fn mcp(tool: &str, input: &Value) -> Option<Call> {
     let (server, tool) = tool.strip_prefix(MCP_PREFIX)?.split_once(MCP_SEPARATOR)?;
     Some(Call::Mcp { server: ServerName::from(server), tool: tool.to_owned(), input: input.clone() })

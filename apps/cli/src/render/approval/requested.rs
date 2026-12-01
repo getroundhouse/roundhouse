@@ -31,7 +31,6 @@ impl Printer {
     }
 }
 
-/// The lines for the request `event`, which asks what `approval` says, naming an MCP server as `servers` does.
 pub(super) fn requested(event: &SessionEvent, approval: &Approval, servers: &ToolServerNames) -> Vec<String> {
     let EventBody::ApprovalRequested { approval_id, .. } = &event.body else { return Vec::new() };
     let session = &event.session_id;
@@ -54,10 +53,6 @@ pub(super) fn requested(event: &SessionEvent, approval: &Approval, servers: &Too
     }
 }
 
-/// The lines for a request to use a tool: the tool, the MCP server it's from, as `servers` names it, if it's from one,
-/// and what the use is for, then what the tool was given where the first line doesn't already say all of it, why the
-/// agent asks, and the subagent that asks, by the call that started it. An edit or a write is given by its file, then
-/// what it takes out and puts in, and a tool with no kind of its own by its whole input.
 fn tool_use(event: &SessionEvent, servers: &ToolServerNames) -> Vec<String> {
     let (EventBody::ApprovalRequested { approval_id, .. }, Some(asked)) = (&event.body, ToolUseAsked::of(&event.body))
     else {
@@ -108,8 +103,6 @@ fn tool_use(event: &SessionEvent, servers: &ToolServerNames) -> Vec<String> {
     lines
 }
 
-/// What a patch does to one file, as an edit's lines are printed: what it adds, what it takes out and what it keeps
-/// around them, `marked` each with its mark.
 fn patched(change: &PatchChange, marked: impl Fn(&str, &str) -> Vec<String>) -> Vec<String> {
     match change {
         PatchChange::Add { content } => marked("+", content),
@@ -130,7 +123,6 @@ fn patched(change: &PatchChange, marked: impl Fn(&str, &str) -> Vec<String>) -> 
     }
 }
 
-/// A question, under its header, and its options numbered, with what each means.
 fn question(question: &Question) -> Vec<String> {
     let header = question.header.as_ref().map_or_default(|header| format!("{header}: "));
     let mut lines = vec![format!("QUESTION: {header}{}", question.text)];
@@ -144,8 +136,7 @@ fn question(question: &Question) -> Vec<String> {
     lines
 }
 
-/// What became of the approval `id`, as `decided` says, or that nobody decided, and what was answered to each of
-/// `questions`, which are the ones it asked, if this printed it asking.
+/// `questions` are the ones it asked, if this printed it asking.
 pub(super) fn resolved(
     id: &str,
     decided: Option<&Decision>,
@@ -161,7 +152,6 @@ pub(super) fn resolved(
     lines
 }
 
-/// What became of a request, in a word, as `decided` says.
 fn became(decided: Option<&Decision>) -> &'static str {
     match decided {
         Some(Decision::Allow { .. } | Decision::ApprovePlan { .. } | Decision::Grant { .. } | Decision::Respond(_)) => {

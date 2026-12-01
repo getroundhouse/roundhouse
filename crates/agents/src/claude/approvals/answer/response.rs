@@ -5,29 +5,21 @@ use std::collections::BTreeMap;
 
 use super::super::request::destination;
 
-/// Told to the agent when the person won't let it use a tool, and said nothing more.
 pub(super) const DENIED: &str = "The user denied this.";
-/// Told to the agent when the person won't approve its plan yet, and said nothing more.
 pub(super) const KEEP_PLANNING: &str = "The user wants to keep planning. Ask them what to change.";
-/// Told to the agent when the person would rather not answer its questions.
 pub(super) const NOT_ANSWERED: &str = "The user chose not to answer. Carry on if you can, or ask in chat.";
 
-/// A request waiting on the person: the input of the tool it asks to use, which allowing it sends back, and what it
-/// asks.
 pub(in crate::claude) struct Waiting {
     pub(in crate::claude) input: Value,
     pub(in crate::claude) asks: Asks,
 }
 
-/// Whether `text`, what a call the person denied told the agent, is this adapter's own words for a denial, which it
-/// sends when the person said nothing, rather than theirs.
 pub(in crate::claude) fn denied_in_its_own_words(text: &str) -> bool {
     text == DENIED
 }
 
-/// What the CLI is told for `decision`, as the `response` of its `control_response`, on the request `waiting` was, or
-/// on one this process doesn't know, which it allows or refuses as asked. `None` for a decision the CLI has no form
-/// for, such as a use allowed for the conversation, or a rule kept where the CLI keeps none.
+/// `waiting` is `None` for a request this process doesn't know, which it allows or refuses as asked. Returns `None`
+/// for a decision the CLI has no form for, such as a use allowed for the conversation.
 pub(in crate::claude) fn response(decision: &Decision, waiting: Option<&Waiting>) -> Option<Value> {
     let input = || waiting.map_or_else(|| json!({}), |waiting| waiting.input.clone());
     let asks = waiting.map(|waiting| &waiting.asks);
@@ -81,8 +73,7 @@ fn answered(mut input: Value, answers: &BTreeMap<String, String>) -> Value {
     json!({"behavior": "allow", "updatedInput": input})
 }
 
-/// The CLI's update that keeps `rule`, which allows, from its own form, `Tool(content)` or `Tool`, as the request
-/// suggested it.
+/// `rule.matching` is in the CLI's own form, `Tool(content)` or `Tool`.
 fn kept(rule: &Rule) -> Option<Value> {
     if rule.effect != RuleEffect::Allow {
         return None;
@@ -98,7 +89,6 @@ fn kept(rule: &Rule) -> Option<Value> {
     Some(json!({"type": "addRules", "rules": [kept], "behavior": "allow", "destination": destination(rule.kept)?}))
 }
 
-/// What the agent is told when the person says no and gives no words of their own, as fits what was asked.
 fn refusal(asks: Option<&Asks>) -> &'static str {
     match asks {
         Some(Asks::Plan { .. }) => KEEP_PLANNING,

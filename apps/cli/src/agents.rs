@@ -1,5 +1,3 @@
-//! What each kind of agent the hub runs is called and offers, as its adapter describes it.
-
 use client_core::{Agents, Connection};
 use protocol::capability::settings::{Effort, ModelOffer};
 use protocol::model::{AgentDescription, AgentKind};
@@ -7,7 +5,6 @@ use protocol::model::{AgentDescription, AgentKind};
 use crate::modes::mode_name;
 use crate::session::effort_name;
 
-/// Prints each kind the hub describes, a few lines each, with what a chat starts with marked.
 pub(crate) fn print_agents(client: &Connection) -> anyhow::Result<()> {
     let agents = Agents::read(client)?;
     if agents.described().is_empty() {
@@ -20,8 +17,6 @@ pub(crate) fn print_agents(client: &Connection) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// One kind's lines, ending with a line break: its name on the wire, then what a chat can be given, each by the name the
-/// command line takes. `*` marks what a chat starts with.
 fn described(agent: &AgentDescription, new_chats: bool) -> String {
     let marked = |is: bool, name: &str| if is { format!("{name}*") } else { name.to_string() };
     let defaults = agent.defaults();

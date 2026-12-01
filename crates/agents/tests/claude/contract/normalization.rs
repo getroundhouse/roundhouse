@@ -26,7 +26,6 @@ pub(in super::super) fn events() -> Vec<EventBody> {
         .collect()
 }
 
-/// Every block of what the agent wrote and what its tools sent back, in order.
 pub(in super::super) fn blocks() -> Vec<ContentBlock> {
     events()
         .into_iter()
@@ -65,7 +64,6 @@ fn init_reports_what_the_hub_shows_and_relies_on() {
     assert!(agent_version.is_some_and(|v| !v.is_empty()));
 }
 
-/// What the CLI asked, as the capture has it, by each request's ID.
 fn asked() -> HashMap<String, Value> {
     let lines = FIXTURE.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok());
     let requests =
@@ -191,9 +189,8 @@ fn a_question_comes_for_approval_with_its_options_and_takes_answers_back() {
     assert!(answered, "the capture answers with `updatedInput.answers`, and the CLI should accept that");
 }
 
-/// Every turn says what its own requests took and which models its replies came from, each turn only its own. In plan
-/// mode, the fourth turn, with Haiku chosen, they came from Sonnet first. Models go by family, so a capture with newer
-/// ones still reads.
+/// In plan mode, the fourth turn, the replies came from Sonnet first, though Haiku was chosen. Models go by family, so
+/// a capture with newer ones still reads.
 #[test]
 fn turn_results_report_cost_duration_and_what_the_agent_asked_of_which_models() {
     let mut families: Vec<Vec<String>> = Vec::new();
@@ -235,7 +232,6 @@ fn thinking_tools_and_results_all_normalize() {
         ContentBlock::Call { id, call: Call::Command(command) } if !command.command.is_empty() && id.as_str().starts_with("toolu_")
     )));
     assert!(blocks.iter().any(|b| matches!(b, ContentBlock::CallResult { is_error: false, .. })));
-    // A denial reaches the agent as a tool error carrying our message.
     assert!(blocks.iter().any(|b| matches!(
         b,
         ContentBlock::CallResult { is_error: true, output: CallOutput::Command(printed), .. } if printed.output.contains("Not allowed")
@@ -243,8 +239,6 @@ fn thinking_tools_and_results_all_normalize() {
     assert!(!blocks.iter().any(|b| matches!(b, ContentBlock::Unknown)));
 }
 
-/// So a client reads each call by what it is, and needs none of the CLI's names for its tools or the shape of their
-/// inputs, and reads each result against the call it answers.
 #[test]
 fn every_call_is_typed_and_every_result_answers_one() {
     let mut kinds: HashMap<ToolUseId, CallKind> = HashMap::new();
@@ -290,9 +284,8 @@ fn a_write_s_result_says_it_made_the_file() {
     assert_eq!(changes, [FileChange::Created]);
 }
 
-/// The streaming tail depends on a sequence the CLI could change: each block's deltas, then its
-/// finished `assistant` event, then the next block. This replays the capture through the same
-/// rules the hub and clients use.
+/// The streaming tail depends on a sequence the CLI could change: each block's deltas, then its finished `assistant`
+/// event, then the next block.
 #[test]
 fn deltas_rebuild_exactly_what_each_finished_block_says() {
     let mut tail = Tail::default();
@@ -343,7 +336,6 @@ fn deltas_rebuild_exactly_what_each_finished_block_says() {
     assert!(tail.is_empty(), "nothing should stay open at the end: {tail:?}");
 }
 
-/// What each of the agent's own requests said of the cache, in order.
 fn requests() -> Vec<CacheRequest> {
     parsed()
         .into_iter()
@@ -367,8 +359,7 @@ fn each_of_the_agents_requests_says_how_it_met_the_cache_and_how_long_before_the
     }
 }
 
-/// What the hub tells a cache that had expired by, in `crates/hub/src/session/cache/mod.rs`: a warm one is read as far as
-/// the request before to the same model left it, however much was written since, by requests to another model too.
+/// How the hub tells a cache that had expired, in `crates/hub/src/session/cache/mod.rs`.
 #[test]
 fn a_warm_cache_is_read_as_far_as_the_request_before_to_the_same_model_left_it() {
     let requests = requests();
@@ -383,7 +374,6 @@ fn a_warm_cache_is_read_as_far_as_the_request_before_to_the_same_model_left_it()
     assert!(models.len() > 1 && followed > models.len(), "two models, each asked more than once: {requests:?}");
 }
 
-/// Whether `call` is the call `input` makes, as far as its kind says what it was given.
 fn made_from(call: &Call, input: &Value) -> bool {
     match call {
         Call::Command(command) => input["command"] == command.command.as_str(),

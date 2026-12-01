@@ -1,17 +1,5 @@
-//! Stands in for a hub of another build, which a test can't otherwise get. As a client sees it across a real protocol
-//! break, it refuses every hello, and all that still works is seeing it and stopping it. With `--speaks-this-protocol`
-//! it takes a hello, as an older build would, and serves a hub with nothing in it to a client that follows the hub, so
-//! the app can use it, refuses `agent_list` as unsupported, as a build from before hubs described their agents would,
-//! and refuses anything else. It
-//! holds the same lock as a real hub, and lets go of it before it exits, as a real hub does. A test can change how many
-//! agents it says are running, as if some had started or finished, by writing the number to [`RUNNING`] in its data
-//! directory, and how many requests it has under way besides the one asking, by writing to [`REQUESTS`]. Asked to stop
-//! if it's idle, it goes by what it says then, as a hub does, unless it's told to be from before a hub could decide
-//! that, or to turn out busy. With `--keeps-workers` it says it keeps its workers, and asked to restart, it goes once
-//! no setup script is running, as a hub does, as many as it says are until a test writes another number to
-//! [`SETUPS`], unless they're told to end as it's asked, and leaves [`RESTARTED`] to say it restarted rather than
-//! stopped. While a test leaves [`STATUS_HELD`] in its data directory, it reads its status as it's asked, and holds the
-//! answer back until the file has gone, saying so with [`STATUS_HOLDING`], so a client's read is under way.
+//! Stands in for a hub of another build, which a test can't otherwise get. Unless it `--speaks-this-protocol`, it
+//! refuses every hello, as across a real protocol break, and can only be seen and stopped.
 
 #![expect(clippy::unwrap_used, clippy::expect_used, reason = "a test program, so failing loudly is what it should do")]
 
@@ -75,26 +63,20 @@ enum IfIdle {
     Busy,
 }
 
-/// The files in its data directory that say how many agents are running, and how many requests are under way besides
-/// the one asking, once a test has written them.
 const RUNNING: &str = "stand-in-running";
 const REQUESTS: &str = "stand-in-requests";
 const SETUPS: &str = "stand-in-setups";
 
-/// While this is in its data directory, an answer to a status read waits, and it leaves the second there meanwhile.
 const STATUS_HELD: &str = "stand-in-status-held";
 const STATUS_HOLDING: &str = "stand-in-status-holding";
 
-/// What it leaves in its data directory as it goes for a restart.
 const RESTARTED: &str = "stand-in-restarted";
 
-/// What a test has written to this file, or else `otherwise`.
 fn written(paths: &Paths, file: &str, otherwise: u32) -> u32 {
     let written = std::fs::read_to_string(paths.data_dir.join(file)).ok();
     written.and_then(|n| n.trim().parse().ok()).unwrap_or(otherwise)
 }
 
-/// One connection's way back to its client, which replies and notices share.
 type Writer = Arc<Mutex<UnixStream>>;
 
 fn send(writer: &Writer, frame: &HubFrame) -> bool {
@@ -105,9 +87,7 @@ fn reply(writer: &Writer, id: u64, outcome: ReplyOutcome) {
     send(writer, &HubFrame::Reply { id, outcome });
 }
 
-/// Tells a client following the hub that one of its records has changed whenever a test changes how many agents are running from
-/// `said`, as a real hub sends the session that started or finished. The record is a repository, which is simpler to
-/// make.
+/// Sends a changed repository, where a real hub sends the session that started or finished, since it's simpler to make.
 #[expect(
     clippy::disallowed_methods,
     reason = "the pace the stand-in looks again at how many agents a test has said are running"
@@ -136,8 +116,6 @@ fn notice_agents(writer: &Writer, subscription_id: u64, mut said: u32, args: &Ar
     }
 }
 
-/// Which of the starts `subscribe` asks for follows the hub, which is all it serves, with nothing in it, and the rest,
-/// which it refuses as a hub with nothing of them would.
 fn followed(subscribe: subscriptions::Subscribe) -> (Option<u64>, Vec<subscriptions::Refused>) {
     let (mut hub, mut refused) = (None, Vec::new());
     for subscriptions::Subscription { subscription_id, follow, .. } in subscribe.start {
@@ -194,10 +172,8 @@ fn serve(stream: UnixStream, args: &Arc<Args>, paths: &Arc<Paths>) {
                 reply(&writer, request.id, ReplyOutcome::Response(answer));
             }
             ClientRequest::Subscribe(subscribe) if args.speaks_this_protocol => {
-                // How many it says are running as the client subscribes, before it replies, as a real hub's records go
-                // on from its list then. Read by the thread that tells of changes, it would be read whenever that
-                // thread started, which can be after the client has caught up and a test has changed it, and that
-                // change would never be told.
+                // Read before replying rather than in the thread, which can start after a test has changed it, and
+                // that change would never be told.
                 let said = written(paths, RUNNING, args.running);
                 let (hub, refused) = followed(subscribe);
                 let subscribed = ClientResponse::Subscribed(subscriptions::Subscribed { refused });
@@ -209,7 +185,7 @@ fn serve(stream: UnixStream, args: &Arc<Args>, paths: &Arc<Paths>) {
                     std::thread::spawn(move || notice_agents(&writer, subscription_id, said, &args, &paths));
                 }
             }
-            // Its records hold no chat, so it describes no agent a chat runs.
+
             ClientRequest::AgentList if args.speaks_this_protocol => {
                 let agents = ClientResponse::Agents(admin::Agents { agents: Vec::new() });
                 reply(&writer, request.id, ReplyOutcome::Response(agents));
@@ -240,7 +216,6 @@ fn serve(stream: UnixStream, args: &Arc<Args>, paths: &Arc<Paths>) {
     }
 }
 
-/// Goes once no setup script is running, as a hub asked to restart does, leaving [`RESTARTED`] behind.
 #[expect(
     clippy::disallowed_methods,
     reason = "the pace the stand-in looks again whether the setup scripts a test said are running have ended"
@@ -253,7 +228,6 @@ fn restart(args: &Args, paths: &Paths) -> ! {
     go(paths);
 }
 
-/// Answers a status read with what it says now, at once, or once a test lets it go while it leaves [`STATUS_HELD`].
 fn answer_status(writer: &Writer, id: u64, args: &Args, paths: &Arc<Paths>) {
     let status = ClientResponse::HubStatus(status(args, paths));
     if !paths.data_dir.join(STATUS_HELD).exists() {
@@ -266,7 +240,6 @@ fn answer_status(writer: &Writer, id: u64, args: &Args, paths: &Arc<Paths>) {
     });
 }
 
-/// Waits while a test leaves [`STATUS_HELD`], saying so with [`STATUS_HOLDING`].
 #[expect(clippy::disallowed_methods, reason = "the pace the stand-in looks again whether a test has let it go")]
 fn hold_while_asked(paths: &Paths) {
     std::fs::write(paths.data_dir.join(STATUS_HOLDING), "").unwrap();
@@ -276,18 +249,15 @@ fn hold_while_asked(paths: &Paths) {
     let _ = std::fs::remove_file(paths.data_dir.join(STATUS_HOLDING));
 }
 
-/// Says it's stopping, and goes.
 fn stop(writer: &Writer, id: u64, paths: &Paths) -> ! {
     reply(writer, id, ReplyOutcome::Response(ClientResponse::Ok));
     go(paths);
 }
 
-/// The lock a hub holds, which it takes as it starts.
 static LOCK: OnceLock<std::fs::File> = OnceLock::new();
 
-/// Lets go of the socket and the lock, and exits. Of the lock before it exits, as a hub does, since a client that sees
-/// this go starts the next hub at once, which needs the lock, and a process's files close as it exits in no promised
-/// order.
+/// Lets go of the lock before it exits, as a hub does, since a client that sees this go starts the next hub at once,
+/// and a process's files close as it exits in no promised order.
 fn go(paths: &Paths) -> ! {
     let _ = std::fs::remove_file(&paths.socket);
     LOCK.get().unwrap().unlock().unwrap();

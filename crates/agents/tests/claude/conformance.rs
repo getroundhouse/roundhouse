@@ -1,7 +1,5 @@
-//! The conformance scenarios, replayed through the adapter's own process code from what the CLI said when they were
-//! played on the scripted model, in `../fixtures/claude/`, so their checks run without the CLI. Then the replay itself,
-//! on captures changed so the adapter no longer does what they say. `cargo run -p agents --example conformance --
-//! --save` captures them again, as `docs/reference/conformance.md` says.
+//! The conformance scenarios, replayed from `../fixtures/claude/` so their checks run without the CLI, then the replay
+//! itself, on captures changed so the adapter no longer does what they say.
 
 #![cfg(test)]
 
@@ -40,7 +38,6 @@ async fn a_plan_approved() {
 
 const DID_WHAT_IT_DID: &str = "the adapter did what it did when the trial was captured";
 
-/// The plain turn's capture, with `change` made to its entries.
 fn changed(change: impl FnOnce(&mut Vec<Value>)) -> String {
     let mut entries: Vec<Value> = PLAIN_TURN.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
     change(&mut entries);

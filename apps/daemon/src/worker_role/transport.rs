@@ -4,17 +4,12 @@ use crate::runtime::run_to_end;
 use anyhow::Context;
 use std::path::PathBuf;
 
-/// How a worker reaches its hub.
 pub(crate) enum Transport {
-    /// The worker protocol on stdin and stdout, so the worker stops when its hub goes.
     Stdio,
-    /// Connects stdin and stdout to the instance's worker, which an earlier build left listening. Not on Windows.
     Attach,
-    /// Dials the hub with a ticket, and again whenever the connection drops, so it outlives its hub.
     Dial(super::Dial),
 }
 
-/// What a worker is given, whichever way it reaches its hub.
 pub(crate) struct Given {
     pub workspaces_root: PathBuf,
     pub state_dir: PathBuf,

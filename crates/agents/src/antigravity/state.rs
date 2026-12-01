@@ -36,16 +36,12 @@ pub(super) struct PlanArtifact {
 
 pub(super) struct Conversation {
     pub(super) session_id: Option<AgentSessionId>,
-    /// `agy`'s trajectory log for this conversation and the byte offset already passed.
     pub(super) transcript: Option<TranscriptCursor>,
-    /// `agy`'s artifact directory (`brain/<sessionId>`) for this conversation.
     pub(super) brain_dir: Option<PathBuf>,
-    /// A plan artifact written or edited during the current `Plan` turn (such as `brain/<sessionId>/plan.md`).
     pub(super) plan_artifact: Option<PlanArtifact>,
     pub(super) model: ModelName,
-    /// The mode the session is set to; when changed mid-turn, takes effect once idle on the next child launch.
+    /// Takes effect at the next `agy acp` launch, once idle.
     pub(super) mode: ApprovalMode,
-    /// The mode the currently running `agy acp` child process was launched for.
     pub(super) process_mode: ApprovalMode,
     pub(super) effort: settings::Effort,
     pub(super) hold_plans: bool,
@@ -56,19 +52,16 @@ pub(super) struct Conversation {
     pub(super) idle_own_turn: IdleOwnTurn,
     pub(super) ending: Ending,
     pub(super) cancelling: bool,
-    /// What the turn's earlier prompts took, since `agy` reports each `session/prompt`'s own: a plan's, which its
-    /// approval or feedback carries on in a prompt of its own. A steer's superseded prompt reports nothing, since the
-    /// steering one reports the whole turn's, as `docs/reference/antigravity-cli.md` says.
+    /// What the turn's earlier prompts took, since `agy` reports each `session/prompt`'s own. A steer's superseded
+    /// prompt reports nothing, as `docs/reference/antigravity-cli.md` says.
     pub(super) earlier_tokens: Option<TokenUsage>,
     pub(super) streaming_thought: Option<(String, String)>,
     pub(super) streaming_text: Option<(String, String)>,
     pub(super) reply: Option<String>,
     pub(super) next_message: u64,
     pub(super) next_call_order: u64,
-    /// Open calls emitted as `ContentBlock::Call` and not yet settled by `CallResult` or `ToolCallDropped`.
     pub(super) calls: HashMap<ToolUseId, OpenCall>,
-    /// Every call ID already emitted as `ContentBlock::Call` in this run, so repeated `tool_call` / `tool_call_update`
-    /// notifications for the same tool call never emit a second `Call` block.
+    /// Every call already emitted in this run, since `agy` repeats `tool_call` and `tool_call_update` for a call.
     pub(super) emitted_calls: HashSet<ToolUseId>,
     pub(super) denied_calls: HashSet<ToolUseId>,
     pub(super) listed_tasks: Vec<AgentTask>,
@@ -79,17 +72,13 @@ pub(super) struct Conversation {
 pub(super) struct OpenCall {
     pub(super) call: Call,
     pub(super) order: u64,
-    /// Whether `agy` can keep this call running in the background after the current `session/prompt` finishes.
     pub(super) outlives_turn: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Ending {
-    /// It hasn't begun to, or there's no turn.
     Not,
-    /// Its last prompt has finished, and its end, or its plan, is being recorded.
     Recording,
-    /// Its end waits on the person's decision on its plan.
     HeldForPlan,
 }
 
@@ -104,7 +93,7 @@ pub(super) struct InFlightPrompt {
 pub(super) enum PromptOrigin {
     /// A user prompt (`Some(seq)`) or an internal continuation such as plan approval (`None`).
     Prompt(Option<Seq>),
-    /// An on-demand `/compact` `session/prompt` answering `CompactionAsked` at `asked`.
+    /// A `/compact` prompt, answering the `CompactionAsked` at `asked`.
     Compact { asked: Seq, started_at: Instant },
 }
 
@@ -174,18 +163,16 @@ impl Conversation {
         self.in_turn() || self.ending == Ending::Not
     }
 
-    /// Needs a fresh `agy acp` process once idle so `--dangerously-skip-permissions` matches `mode`.
+    /// A fresh `agy acp` process is needed for `--dangerously-skip-permissions` to match `mode`.
     pub(super) fn needs_mode_swap(&self) -> bool {
         !self.in_turn() && self.waiting.is_empty() && self.process_mode != self.mode
     }
 
-    /// Whether the turn ending now still has background work running (`run_command`, `schedule` or `run_workflow`),
-    /// so its final prose is a status message rather than a plan.
+    /// If so, the turn's final prose is a status message rather than a plan.
     pub(super) fn awaiting_background_work(&self) -> bool {
         self.calls.values().any(|open| open.outlives_turn)
     }
 
-    /// Settles calls and listed background commands belonging to a child `agy` stopped for a mode switch.
     pub(super) fn take_replaced_child_tasks(&mut self) -> (Vec<ToolUseId>, Option<Vec<TaskId>>) {
         let dropped = self.calls.drain().map(|(id, _)| id).collect();
         self.denied_calls.clear();
@@ -195,7 +182,6 @@ impl Conversation {
         (dropped, (!stopped.is_empty()).then_some(stopped))
     }
 
-    /// Adds what a prompt of the turn took to what its earlier ones did, keeping either where the other said nothing.
     pub(super) fn add_tokens(&mut self, tokens: Option<TokenUsage>) {
         self.earlier_tokens = match (self.earlier_tokens.take(), tokens) {
             (Some(earlier), Some(tokens)) => Some(earlier + tokens),
@@ -223,7 +209,6 @@ impl Conversation {
         self.prompts.front().is_some_and(InFlightPrompt::is_compact)
     }
 
-    /// Starts an `OwnTurn` once when an idle between-turn wakeup begins streaming.
     pub(super) fn begin_own_turn(&mut self) -> Option<OwnTurn> {
         if !self.prompts.is_empty() || self.ending != Ending::Not || self.idle_own_turn != IdleOwnTurn::None {
             return None;
@@ -235,7 +220,6 @@ impl Conversation {
         Some(if ended.is_empty() { OwnTurn::Unknown } else { OwnTurn::TaskEnded { ended } })
     }
 
-    /// Lists every surviving `Call::Command` in start order when a turn settles, returning the list if it grew.
     pub(super) fn list_surviving_commands(&mut self) -> Option<Vec<AgentTask>> {
         let mut pending: Vec<(u64, AgentTask)> = self
             .calls
@@ -264,7 +248,6 @@ impl Conversation {
         Some(self.listed_tasks.clone())
     }
 
-    /// Removes `id` from `listed_tasks` when its background command finishes, recording how it ended for `OwnTurn`.
     pub(super) fn finish_listed_task(
         &mut self,
         id: &ToolUseId,
@@ -277,7 +260,6 @@ impl Conversation {
         Some((self.listed_tasks.clone(), stopped))
     }
 
-    /// Takes the front user or continuation prompt on first model output.
     pub(super) fn take_front_prompt(&mut self) -> Option<TakenPrompt> {
         let entry = self.prompts.front_mut()?;
         let PromptOrigin::Prompt(seq) = entry.origin else { return None };
@@ -287,8 +269,6 @@ impl Conversation {
         })
     }
 
-    /// Remembers a plan artifact written or edited in `Plan` mode (either marked with
-    /// `ArtifactMetadata.RequestFeedback: true` or written as a `*plan*.md` file under this session's `brain/` dir).
     pub(super) fn record_plan_artifact(&mut self, wire: &ToolCallWire) {
         if !self.process_mode.plan {
             return;

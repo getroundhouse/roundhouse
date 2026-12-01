@@ -7,12 +7,10 @@ use serde_json::{Value, json};
 use super::harness::Harness;
 use crate::{AgentError, AgentOutput, AgentProcess};
 
-/// What `agy`'s `session/new` lists under a Google account's sign-in, Claude's models among them.
 fn google_account() -> Value {
     catalog(&["gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.8-flash", "claude-opus-5-5", "claude-sonnet-5-5"])
 }
 
-/// What it lists under a Gemini API key, which offers no Claude model.
 fn api_key() -> Value {
     catalog(&["gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.8-flash"])
 }
@@ -41,7 +39,6 @@ fn catalog(models: &[&str]) -> Value {
     }])
 }
 
-/// The values the adapter set for `config`, in order, as the stand-in recorded them.
 fn set(h: &Harness, config: &str) -> Vec<String> {
     let asked = std::fs::read_to_string(h.room.path().join("native-requests.jsonl")).unwrap();
     asked

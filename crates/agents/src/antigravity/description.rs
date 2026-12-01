@@ -3,9 +3,8 @@ use protocol::capability::settings::Effort;
 use protocol::capability::settings::Settings;
 use protocol::model::{AgentDescription, AgentKind, ModelName};
 
-// A compiled snapshot of `agy`'s native catalog: the Gemini models it offers under both Google OAuth and
-// `gemini-api-key`, in its order, then the Claude models it offers only under Google OAuth. Refresh it with the CLI
-// observations in docs/reference/antigravity-cli.md.
+// `agy`'s catalog, as `docs/reference/antigravity-cli.md` records it: the Gemini models in its order, then the Claude
+// models it offers only under Google OAuth.
 const MODELS: [(&str, &str, &[Effort], Effort); 7] = [
     // `agy models` lists Neon's High level first.
     ("gemini-4-neon", "Gemini 4 Neon", &[Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh], Effort::High),
@@ -57,7 +56,7 @@ pub fn description() -> AgentDescription {
         capabilities: super::claims::claims(),
         name: "Antigravity".into(),
         usage_heading: "Antigravity usage".into(),
-        // The native CLI owns and refreshes this machine's login. It is never read or copied by Roundhouse.
+        // `agy` keeps this machine's login, which Roundhouse never reads.
         login: None,
     }
 }

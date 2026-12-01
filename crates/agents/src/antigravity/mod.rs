@@ -1,4 +1,4 @@
-//! Drives the user's installed `agy` CLI over ACP 1.0 (`agy acp --disable-telemetry`). See `docs/reference/antigravity-cli.md`.
+//! `docs/reference/antigravity-cli.md` says how `agy acp` behaves.
 
 mod approvals;
 mod calls;

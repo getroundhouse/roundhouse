@@ -1,7 +1,5 @@
-//! The stand-in: Haiku, which writes the sentence said for the agent while it can't answer. Each sentence comes from a
-//! CLI started ahead of time, which has paid for starting, and reading its login, by the time it's asked, and is asked
-//! once, so what it's told never piles up. While conversation mode is on, one is kept ready, and asking it starts the
-//! next. See `docs/reference/claude-cli.md`.
+//! Each sentence comes from a CLI started ahead of time, which has paid for starting by the time it's asked, and is
+//! asked once, so what it's told never piles up. See `docs/reference/claude-cli.md`.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -23,8 +21,7 @@ use crate::stdio::GroupGuard;
 /// Haiku answers in under a second once its CLI has started, so one taking this long won't be in time to say.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(8);
 
-/// What the stand-in is told it is, as the prototype the owner tried had it, but that it promises nothing about what was
-/// said, which Haiku did, as in "I'll check the docs right after".
+/// Haiku otherwise promises things about what was said, as in "I'll check the docs right after".
 const STAND_IN: &str = "You speak for a coding agent for a moment, in its own voice, while it's busy or thinking and \
 can't answer the person yet. You're told what the person just said, whether the agent is in the middle of something \
 else or thinking about what they said, and what it has been doing lately. Reply with one short spoken sentence, in the \
@@ -35,8 +32,7 @@ mention what they asked for or promise anything about it, so never \"I'll get to
 the activity doesn't show. The sentence says only what you're doing and then asks them to wait, such as \"one sec\", \
 and nothing after that. Say \"a subagent\" or what it's for, never an ID. No quotes and no Markdown: just the sentence.";
 
-/// No tools, MCP servers, slash commands, hooks or project settings, and nothing saved, as the title's call has, at the
-/// lowest effort, since it has to answer at once.
+/// The lowest effort, since it has to answer at once.
 fn args() -> Vec<String> {
     [
         "-p",
@@ -65,7 +61,6 @@ fn args() -> Vec<String> {
     .to_vec()
 }
 
-/// How to start the stand-in's CLI: the agent's own, under the agent's login, with what its worker gives every process.
 #[derive(Clone)]
 pub(in super::super) struct Starting {
     pub(in super::super) bin: PathBuf,
@@ -73,8 +68,7 @@ pub(in super::super) struct Starting {
     pub(in super::super) environment: Environment,
 }
 
-/// A CLI started and waiting for what to say, in an empty directory of its own, so it reads no project's instructions.
-/// Dropping it stops it, and everything it started, and removes its directory.
+/// In an empty directory of its own, so it reads no project's instructions.
 struct Spare {
     stdin: ChildStdin,
     stdout: Output,
@@ -104,7 +98,6 @@ impl Spare {
         Ok(Self { stdin, stdout, _child: child, _running: running, _room: room })
     }
 
-    /// Its sentence for `asked`, or `None` if it says nothing that can be said, or nothing in time.
     async fn answer(mut self, asked: &str) -> Option<String> {
         let line = json!({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": asked}]}});
         let mut written = serde_json::to_vec(&line).ok()?;
@@ -125,7 +118,6 @@ impl Spare {
     }
 }
 
-/// The sentence a `result` line holds, on one line, unless it failed or said nothing.
 fn said(result: &Value) -> Option<String> {
     if result["is_error"].as_bool() != Some(false) {
         return None;
@@ -135,10 +127,8 @@ fn said(result: &Value) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-/// A question for a spare, and where its sentence goes.
 type Question = (String, oneshot::Sender<Option<String>>);
 
-/// A spare on a task of its own, waiting for its one question. Dropping it stops it.
 struct Ready {
     ask: Option<oneshot::Sender<Question>>,
     task: tokio::task::JoinHandle<()>,
@@ -168,7 +158,6 @@ impl Ready {
         Self { ask: Some(ask), task }
     }
 
-    /// Its sentence for `asked`, which a spare that couldn't start doesn't have.
     async fn line(mut self, asked: String) -> Option<String> {
         let (answer, answered) = oneshot::channel();
         self.ask.take()?.send((asked, answer)).ok()?;
@@ -183,12 +172,10 @@ impl Drop for Ready {
     }
 }
 
-/// The stand-in for one agent: a spare CLI kept ready while conversation mode is on, so even the first sentence is
-/// quick, and none while it's off, when nobody is listening.
+/// A spare CLI is kept ready while conversation mode is on, so even the first sentence is quick.
 pub(super) struct StandIn {
     starting: Starting,
     ready: Option<Ready>,
-    /// Whether to keep a spare ready, as the mode says.
     warm: bool,
 }
 
@@ -197,7 +184,6 @@ impl StandIn {
         Self { starting, ready: None, warm: false }
     }
 
-    /// Keeps a spare ready from now on, starting one if none is.
     pub(super) fn warm(&mut self) {
         self.warm = true;
         if self.ready.as_ref().is_none_or(|ready| ready.task.is_finished()) {
@@ -205,14 +191,12 @@ impl StandIn {
         }
     }
 
-    /// Stops the spare kept ready, if there is one, and keeps none from now on.
     pub(super) fn stop(&mut self) {
         self.warm = false;
         self.ready = None;
     }
 
-    /// The spare to ask, which has to start first if none is ready, and starts the next, if one is kept ready, so it's
-    /// there for the next time. Taken under the lock, and asked after, so stopping never waits on an answer.
+    /// Taken under the lock, and asked after, so stopping never waits on an answer.
     fn take(&mut self) -> Ready {
         let ready = match self.ready.take() {
             Some(ready) if !ready.task.is_finished() => ready,
@@ -224,8 +208,7 @@ impl StandIn {
         ready
     }
 
-    /// The stand-in's sentence for `asked`. One that can't start, or answer in time, says nothing, which costs a
-    /// sentence, not the agent's work.
+    /// A stand-in that can't start, or answer in time, says nothing, which costs a sentence, not the agent's work.
     pub(super) async fn line(stand_in: &Mutex<StandIn>, asked: String) -> Option<String> {
         let ready = stand_in.lock().take();
         ready.line(asked).await
@@ -236,8 +219,7 @@ impl StandIn {
 mod tests {
     use super::*;
 
-    /// Such as the CLI: it reads one question, says its sentence and exits, as the CLI does once its stdin closes. Its
-    /// sentence names the start of what it was asked, which shows each question reached a CLI of its own.
+    /// The fake CLI answers one question, naming its start, and exits, as the CLI does once its stdin closes.
     #[cfg(unix)]
     #[tokio::test]
     async fn each_sentence_comes_from_a_spare_of_its_own() {

@@ -1,5 +1,3 @@
-//! Repairing a line that isn't JSON only because of how JavaScript writes half of a surrogate pair.
-
 /// Replaces `\\uD800`-style escapes that aren't half of a proper pair with U+FFFD.
 pub(super) fn repair_lone_surrogates(line: &str) -> String {
     fn escape_at(bytes: &[u8], at: usize) -> Option<u16> {

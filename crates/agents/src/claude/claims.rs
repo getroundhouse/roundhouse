@@ -60,8 +60,6 @@ pub(super) fn claims() -> Capabilities {
     claims
 }
 
-/// What a decision on a request can say: a rule it suggests can be kept wherever the CLI keeps one, and a refusal can
-/// say what to do instead, and stop the turn.
 fn requests() -> approvals::Requests {
     approvals::Requests {
         parts: vec![approvals::DecisionPart::KeepAllow, approvals::DecisionPart::Words, approvals::DecisionPart::Stop],
@@ -74,7 +72,6 @@ fn requests() -> approvals::Requests {
     }
 }
 
-/// Full access, the CLI's `bypassPermissions`: it does everything unasked, but for what it asks about in any mode.
 pub(super) fn full_access() -> approvals::ApprovalMode {
     approvals::ApprovalMode {
         unasked: approvals::Unasked::Everything,
@@ -84,7 +81,6 @@ pub(super) fn full_access() -> approvals::ApprovalMode {
     }
 }
 
-/// Plan mode, the CLI's `plan`: it reads unasked, and asks about the rest until its plan is approved.
 pub(super) fn plan() -> approvals::ApprovalMode {
     approvals::ApprovalMode { unasked: approvals::Unasked::Reads, plan: true, ..full_access() }
 }

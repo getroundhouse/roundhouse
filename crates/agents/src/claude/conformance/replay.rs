@@ -1,4 +1,3 @@
-//! Claude's launch for the shared conformance replayer.
 use super::stream_json::StreamJson;
 use crate::conformance::{
     lines::Lines,

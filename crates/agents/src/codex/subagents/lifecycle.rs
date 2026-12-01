@@ -65,14 +65,13 @@ pub(in crate::codex) async fn activity(shared: &Shared, scope: &Scope, activity:
                 .await;
             started(shared, subagent, call, details).await;
         }
-        // These describe an operation, not the lifetime of a child turn. In particular a delayed completion
-        // activity cannot close a follow-up that has since started on the same thread.
+        // These describe an operation, not a child's turn, so a late completion can't end a follow-up started since.
         Kind::Interacted | Kind::Interrupted | Kind::Completed | Kind::Unknown => {}
     }
 }
 
-/// Binds the child's turn before routing its notifications. A new turn on a child that had finished is a follow-up,
-/// which starts the same subagent again, under the call that first started it, so its record works again.
+/// A new turn on a child that had finished is a follow-up, which starts the same subagent again under the call that
+/// first started it.
 pub(in crate::codex) async fn turn_started(shared: &Shared, params: &Value) -> Result<(), AgentError> {
     let Some(thread) = params["threadId"].as_str() else { return Ok(()) };
     let subagent = ThreadId(thread.into()).subagent();
@@ -96,8 +95,6 @@ pub(in crate::codex) async fn turn_started(shared: &Shared, params: &Value) -> R
     Ok(())
 }
 
-/// Says `subagent`, which `call` started, started, or started again for a follow-up, and what works in the background
-/// now.
 async fn started(shared: &Shared, subagent: SubagentId, call: ToolUseId, details: StartSubagent) {
     shared
         .run
@@ -116,8 +113,7 @@ async fn started(shared: &Shared, subagent: SubagentId, call: ToolUseId, details
     tasks(shared).await;
 }
 
-/// Ends `subagent` as the turn `turn` says, if it's the one it's taking. Only its first end answers its call, which
-/// the chat draws it in: a follow-up's report is its record's.
+/// Only its first end answers its call, which the chat draws it in. A follow-up's report goes to its record.
 pub(in crate::codex) async fn complete(shared: &Shared, subagent: &SubagentId, turn: &Value, raw: String) {
     let ended = {
         let mut state = shared.state.lock();

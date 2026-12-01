@@ -1,7 +1,3 @@
-//! An agent proposing a decision too large for a question, with the worker's tools: the hub keeps it as a record of
-//! its chat, which a client following the chat is told of, and the agent reads it back by its ID, with the person's
-//! answer, or their request for another round, which comes to it as a prompt.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -18,7 +14,6 @@ use crate::support::{Stack, read_all, session_records, wait_for_turn_end, wait_u
 
 const PROPOSE: &str = r#"mcp:propose {"title":"Search","context":"Find what was said.","questions":[{"header":"Index","question":"Where does it live?","options":[{"label":"The hub's database","description":"FTS5","body":"**In step** after a crash."},{"label":"The logs","description":"Nothing kept"}],"recommended":"A","why":"It's fast."}]}"#;
 
-/// Each call to a tool in the turn that ended `turn`th, with what it came back with and whether it failed, in order.
 fn calls(client: &Connection, chat: &SessionId, script: &str, turn: usize) -> Vec<(String, String, bool)> {
     client.session_prompt(chat, script, None).unwrap();
     let events = wait_for_turn_end(client, chat, turn);
@@ -87,8 +82,6 @@ fn a_proposal_the_hub_refuses_says_why_and_keeps_nothing() {
     assert!(session_records(&client, &chat.id).proposals.is_empty());
 }
 
-/// The person's answer is kept on the proposal, the agent is sent a prompt that says what was chosen, once however
-/// often it's sent, and it reads the note with its tool.
 #[test]
 fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note() {
     let stack = Stack::start();
@@ -139,8 +132,6 @@ fn an_answer_tells_the_agent_what_was_chosen_once_and_the_agent_reads_the_note()
     assert!(text.ends_with("The person chose B, The logs, and wrote:\nKeep it small."), "{text}");
 }
 
-/// The person's request for another round is kept on the proposal, the agent is told of it in a prompt, reads the note
-/// with its tool, and revises, and the revision waits for the person.
 #[test]
 fn another_round_tells_the_agent_which_reads_the_note_and_revises() {
     let stack = Stack::start();

@@ -56,7 +56,6 @@ pub(crate) fn permission_cancelled() -> Value {
     json!({ "outcome": { "outcome": "cancelled" } })
 }
 
-/// A parsed ACP `elicitation/create` form and the per-question schema keys needed to encode the person's reply.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ElicitationForm {
     pub(crate) questions: Vec<Question>,

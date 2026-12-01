@@ -10,9 +10,7 @@ pub(in crate::codex) struct Scope {
     pub(in crate::codex) model: Option<String>,
 }
 
-/// No thread means a connection-wide notification. A foreign thread is never implicitly the root, even before its
-/// activity item has supplied the association; callers retain such a notification as an untranslated diagnostic.
-/// Every turn of a child's thread is its subagent's, a late one too.
+/// `None` for a thread no known subagent runs in, which is never taken for the agent's own.
 pub(in crate::codex) fn scope(shared: &Shared, params: &Value) -> Option<Scope> {
     let Some(thread) = params["threadId"].as_str() else { return Some(Scope::default()) };
     let state = shared.state.lock();

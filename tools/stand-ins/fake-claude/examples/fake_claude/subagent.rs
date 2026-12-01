@@ -1,13 +1,5 @@
-//! A subagent, started in the background as the real CLI starts one: the call's result only says it started, and
-//! the subagent's own calls and report come later, naming the call as their parent. It makes one call, or as many as
-//! it's asked for, for a subagent tab long enough to scroll. Its report streams in a few pieces, and one that works
-//! until a file exists writes the first and holds the rest until then, so a test can see what it's writing, and cut it
-//! off. The CLI's word on the task it runs as comes around that, as the real CLI's does: that it started, after the
-//! calls, how many tokens it's using, after each of its own calls, and that it finished, after its report, with the
-//! count then. In the background, its task is listed the line before it starts, and left out after it finishes. Its
-//! work is part of the turn here, so stopping the turn ends it, and the list leaves it out then too, though the real
-//! CLI's would carry on. One in the foreground is the same, but for the call's result, which comes last, with the
-//! report, and it isn't listed.
+//! A subagent, started as the real CLI starts one. Its work is part of the turn here, so stopping the turn ends it,
+//! though the real CLI's would carry on.
 
 use std::collections::VecDeque;
 use std::path::Path;
@@ -19,16 +11,13 @@ use crate::turn::{Block, Turn, Within};
 use crate::waiting::pause_until_made;
 use crate::{Input, Prompt, background, emit};
 
-/// How many tokens each of its calls adds to what the CLI says it's using, and its report on top of them.
 const TOKENS_A_CALL: usize = 1_200;
 const TOKENS_TO_REPORT: usize = 300;
 
-/// The subagent a command asks for.
 pub(crate) struct Asked<'a> {
     description: &'a str,
     in_background: bool,
     calls: usize,
-    /// The file it holds the rest of its report for, once it has written the first piece, if it waits on one.
     until: Option<&'a Path>,
 }
 
@@ -58,7 +47,7 @@ pub(crate) fn start(
     eof: &mut bool,
 ) -> bool {
     let Asked { description, in_background, calls, until } = *asked;
-    // It's asked to do what it's for, as a sentence.
+
     let prompt = format!("{description}.");
     let input = json!({"description":description,"subagent_type":"Explore","prompt":prompt});
     let agent = turn.named_tool_use("Agent", input);
@@ -79,7 +68,7 @@ pub(crate) fn start(
     for made in 1..=calls {
         let call = within.named_tool_use("Bash", json!({"command":"ls","description":"List what's here"}));
         within.tool_result(&call, "README.md", false);
-        // As the real CLI says how far each of its tasks has got, a subagent's with how many tokens it's using.
+
         emit(
             turn.out,
             json!({"type":"system","subtype":"task_progress","task_id":task,"tool_use_id":agent,

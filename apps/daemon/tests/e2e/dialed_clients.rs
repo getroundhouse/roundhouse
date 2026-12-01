@@ -1,15 +1,11 @@
-//! A client on the hub's machine dials its loopback endpoint and is admitted by its key, as
-//! `docs/decisions/clients-dial-the-hub.md` says, against a real hub, which serves its socket as well.
-
 use std::time::Duration;
 
 use dialing::{ClientEndpoint, ConnectionError, client_list};
 
 use crate::support::Stack;
 
-/// What the hub's own tests of the handshake and of the list can't show: a hub that binds the endpoint as it starts, a
-/// client that lists itself and is served the whole protocol, as on the socket, and one that's served again by the hub
-/// that follows it.
+/// What the hub's own tests of the handshake and of the list can't show: the hub binding the endpoint as it starts, and
+/// the hub that follows serving the same client.
 #[test]
 fn a_client_lists_its_key_and_the_hub_serves_it_over_iroh() {
     let mut stack = Stack::start();
@@ -53,9 +49,7 @@ async fn a_client_that_hasnt_listed_its_key_is_refused() {
     assert!(!list.contains(&client.key()), "{list:?}");
 }
 
-/// A client of the build before this one knows only the socket, and a hub that serves clients over iroh still serves it
-/// there, whole, so such a client can use it, and, across a break, check, stop and restart it, as
-/// `docs/principles/versions.md` says. Such a client is a socket's, whichever hub it's for.
+/// So such a client can use it, and, across a break, check, stop and restart it, as `docs/principles/versions.md` says.
 #[test]
 fn a_client_that_knows_only_the_socket_is_still_served_there() {
     let stack = Stack::start();
@@ -67,7 +61,6 @@ fn a_client_that_knows_only_the_socket_is_still_served_there() {
     assert_eq!(local_hub::admin(&paths).unwrap().status().unwrap().pid, stack.hub_pid());
 }
 
-/// What a client on the hub's machine uses to reach its hub, which takes the endpoint where the hub has one.
 #[test]
 fn a_client_on_the_hubs_machine_reaches_a_hub_with_an_endpoint_over_iroh() {
     let stack = Stack::start();
@@ -83,9 +76,8 @@ fn a_client_on_the_hubs_machine_reaches_a_hub_with_an_endpoint_over_iroh() {
     );
 }
 
-/// A socket's end of file told a client at once that its hub had been killed, and a connection over UDP gets no such
-/// signal, so the client learns it from the hub's lock, which the system lets go of as the process ends. Without it the
-/// client would take the hub for there until its connection idled out, ten seconds on.
+/// A connection over UDP gets no end of file when its hub is killed, so the client learns it from the hub's lock, which
+/// the system lets go of as the process ends, rather than once the connection idles out.
 #[test]
 fn a_client_over_iroh_learns_at_once_that_a_killed_hub_has_gone() {
     let mut stack = Stack::start();

@@ -1,5 +1,3 @@
-//! What a running agent has of a tool server the person edits, here a stand-in for one in the test's process.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
@@ -15,7 +13,6 @@ use protocol::model::{
 use crate::support::{Stack, calls, session_records, wait_for_status, wait_for_turn_end, wait_until};
 use crate::tool_servers::{ANOTHER, CALL, KEY, Took, add, holding, stand_in};
 
-/// Gives the server [`ANOTHER`] key, at `url`.
 fn give_another_key(client: &Connection, url: &str, moves: bool) {
     let key = Some(ToolServerKey::new(ANOTHER));
     let auth = Some(ToolServerAuthEdit::Key { header: "X-Key".into(), key, url: url.into() });
@@ -24,7 +21,6 @@ fn give_another_key(client: &Connection, url: &str, moves: bool) {
         .unwrap();
 }
 
-/// The only server the chat's agent last said it has.
 fn said(client: &Connection, chat: &SessionId) -> ToolServerState {
     let listed = session_records(client, chat).observations.into_iter();
     let servers = listed.filter_map(|observation| match observation {
@@ -59,8 +55,7 @@ fn a_running_agents_calls_have_a_servers_other_key_at_once_and_the_one_before_is
     assert_eq!(holding(&stack.path(""), ANOTHER).len(), 1);
 }
 
-/// Its worker is set the rest while it runs, so the call the agent makes in its turn goes where the server is now, and
-/// the agent lists its tools there once the turn ends.
+/// Its worker is set the rest while it runs.
 #[test]
 fn a_running_agent_has_a_server_thats_moved_at_once_and_lists_its_tools_there_once_its_turn_ends() {
     let (url, heard) = stand_in();

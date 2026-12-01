@@ -1,5 +1,4 @@
-//! The driver: what plays a scenario's steps against the adapter, through [`AgentProcess`], as the worker would, and
-//! keeps everything the adapter said.
+//! Plays a scenario's steps against the adapter, through [`AgentProcess`], as the worker would.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -19,14 +18,10 @@ use super::trial::Seen;
 use crate::{AgentOutput, AgentProcess};
 use protocol::prompt::PromptFrom;
 
-/// What [`Driver::interrupt`] marks, for a check to time from.
 pub const INTERRUPTED: &str = "interrupted";
 
-/// How the driver starts each of a scenario's processes, on the real CLI or on a stand-in that replays a capture,
-/// and what it can see that the adapter doesn't say.
 #[async_trait]
 pub trait Launcher: Send {
-    /// Starts the process for `run`, a new conversation or resuming the last, which says what it does to `output`.
     async fn launch(
         &mut self,
         run: RunId,
@@ -34,11 +29,9 @@ pub trait Launcher: Send {
         output: mpsc::Sender<AgentOutput>,
     ) -> Result<Arc<dyn AgentProcess>, Failed>;
 
-    /// Waits until something the agent ran has made `name` in its worktree, or until the stand-in replaying a capture
-    /// has reached where that was seen.
+    /// A stand-in replaying a capture returns once it has reached where `name` was seen.
     async fn made(&mut self, name: &str) -> Result<(), Failed>;
 
-    /// How long a step waits for what the adapter says before it fails.
     fn patience(&self) -> std::time::Duration;
 }
 
@@ -52,10 +45,7 @@ pub struct Driver {
     running: Option<Running>,
     last_run: RunId,
     seen: Vec<Seen>,
-    /// What a hub would have recorded, in its order and numbered as it numbers it: what the driver did as a hub does,
-    /// and what the agent said.
     log: Vec<SessionEvent>,
-    /// What each run claims.
     claims: Vec<(RunId, Capabilities)>,
     marks: Vec<(&'static str, Instant)>,
 }
@@ -73,12 +63,10 @@ impl Driver {
         }
     }
 
-    /// Starts a process with a new conversation.
     pub async fn start(&mut self) -> Result<(), Failed> {
         self.launch(false).await
     }
 
-    /// Starts a process that resumes the conversation the last one had.
     pub async fn resume(&mut self) -> Result<(), Failed> {
         self.launch(true).await
     }
@@ -92,7 +80,6 @@ impl Driver {
         let agent = self.launcher.launch(run, resume, sender).await?;
         let claims = agent.capabilities();
         self.claims.push((run, claims.clone()));
-        // As the worker reports a launch, with what the run claims, which the hub records.
         let capabilities = Some(Box::new(claims));
         let started = EventBody::AgentStarted {
             pid: agent.pid(),
@@ -112,12 +99,10 @@ impl Driver {
         Ok(running.agent.clone())
     }
 
-    /// Records it as a hub does, and returns where.
     fn record(&mut self, run: Option<RunId>, body: EventBody) -> Seq {
         super::trial::record(&mut self.log, run, body)
     }
 
-    /// Records the prompt, as a hub does before it sends one, and sends it with where it's recorded.
     pub async fn prompt(&mut self, text: &str) -> Result<(), Failed> {
         let seq = self.record(
             None,
@@ -127,24 +112,21 @@ impl Driver {
         self.agent()?.control(&control).await.map_err(|e| Failed(format!("prompting: {e}")))
     }
 
-    /// Interrupts the turn, marking when as [`INTERRUPTED`].
     pub async fn interrupt(&mut self) -> Result<(), Failed> {
         self.mark(INTERRUPTED);
         self.agent()?.control(&Control::Cancel).await.map_err(|e| Failed(format!("interrupting: {e}")))
     }
 
-    /// Notes when something happened, for a check to compare, such as how soon a turn ended after an interrupt.
     pub fn mark(&mut self, name: &'static str) {
         self.marks.push((name, Instant::now()));
     }
 
-    /// Waits until something the agent ran has made `name` in its worktree, such as a command that has started, since
-    /// the adapter says nothing as a tool starts.
+    /// For what the adapter doesn't say, such as that a command has started.
     pub async fn made(&mut self, name: &str) -> Result<(), Failed> {
         self.launcher.made(name).await
     }
 
-    /// Waits until the adapter says something `matches`, allowing whatever the agent asks meanwhile.
+    /// Answers whatever the agent asks meanwhile.
     pub async fn wait(&mut self, what: &str, matches: impl Fn(&AgentOutput) -> bool) -> Result<(), Failed> {
         let deadline = tokio::time::Instant::now() + self.launcher.patience();
         loop {
@@ -185,7 +167,6 @@ impl Driver {
         }
     }
 
-    /// Waits for the turn to end.
     pub async fn turn_ended(&mut self) -> Result<(), Failed> {
         self.wait("the turn to end", |output| {
             matches!(output, AgentOutput::Event { body: EventBody::TurnEnded { .. }, .. })
@@ -193,7 +174,6 @@ impl Driver {
         .await
     }
 
-    /// Stops the process, as the worker does, and keeps all it said until it exited.
     pub async fn stop(&mut self) -> Result<(), Failed> {
         let Some(mut running) = self.running.take() else { return Ok(()) };
         running.agent.stop().await;
@@ -210,8 +190,6 @@ impl Driver {
         }
     }
 
-    /// Keeps what the adapter said, and logs it as a hub records it: each event under its run, and the process's exit
-    /// as the hub's record of it, with its run.
     fn keep(&mut self, output: AgentOutput) {
         let run = self.last_run;
         if let Some(body) = output.recorded() {
@@ -220,7 +198,6 @@ impl Driver {
         self.seen.push(Seen { run, at: Instant::now(), output });
     }
 
-    /// Stops whatever still runs, and hands over what the trial saw, and whether stopping went as it should.
     #[cfg(unix)]
     pub(crate) async fn finish(mut self) -> (super::trial::Trial, Result<(), Failed>) {
         let stopped = self.stop().await;
@@ -228,8 +205,7 @@ impl Driver {
     }
 }
 
-/// Yes to `request`: a use allowed once, and a plan approved in the conversation it was planned in. Questions aren't
-/// answered, since a scenario has no answers to give, and anything else is refused.
+/// Questions are refused, since a scenario has no answers to give.
 fn yes(request: &Request) -> Decision {
     match &request.asks {
         Asks::Call { .. } | Asks::Network { .. } => Decision::Allow { remember: Remember::Once },

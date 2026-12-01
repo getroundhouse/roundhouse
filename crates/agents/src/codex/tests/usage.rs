@@ -1,5 +1,3 @@
-//! How full Codex's context is, and its account's limits, as it says while it works.
-
 use protocol::capability::Report;
 use protocol::capability::account::Limit;
 use protocol::event::EventBody;

@@ -5,9 +5,7 @@ use serde_json::json;
 use super::fixtures::activity;
 use crate::codex::tests::script::{bodies, command, item, message, play, turn};
 
-/// A child's thread is one subagent however many turns it takes, so a follow-up starts it again, under the call that
-/// first started it, and its late output stays with it. Only the turn it's taking ends it, and only its first end
-/// answers its call.
+/// Late output stays with the subagent, and only its first end answers its call.
 #[tokio::test]
 async fn a_followup_turn_starts_the_same_subagent_again_and_only_the_turn_it_takes_ends_it() {
     let output = play(vec![
@@ -116,8 +114,7 @@ async fn collaboration_waits_have_typed_calls_and_results() {
     assert!(events.iter().any(|body|matches!(body,EventBody::AgentUser{blocks,..} if blocks.iter().any(|b|matches!(b,ContentBlock::CallResult{tool_use_id,is_error:false,..} if tool_use_id.as_str()=="wait")))));
 }
 
-/// A collaboration call names each subagent it's for by its thread, so one the adapter didn't hear start, such as
-/// before it started again, is named too. One for the root's own thread isn't for a subagent.
+/// Including one the adapter didn't hear start.
 #[tokio::test]
 async fn a_collaboration_call_names_its_subagents_by_their_threads_but_not_the_root() {
     let collaboration = |id: &str, tool: &str, thread: &str| {

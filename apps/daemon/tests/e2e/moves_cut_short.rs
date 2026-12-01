@@ -1,7 +1,5 @@
-//! A hub that goes while it's archiving or restoring a workspace, and what the next one records of it: what spans
-//! processes, the next hub settling each move as it starts, by asking the worker the last one left at it. What it
-//! records from what that worker says is the hub's, and its table in `hub/workspaces/tests/making.rs` proves each
-//! outcome on a stand-in for the worker.
+//! What the next hub records from what the worker says is the hub's, and its table in
+//! `hub/workspaces/tests/making.rs` proves each outcome on a stand-in for the worker.
 
 #![cfg(test)]
 
@@ -16,12 +14,10 @@ use protocol::paths::WORKER_RECORD_FILE;
 use crate::support::{Gate, Stack, commit_settings, wait_for_setup, wait_for_turn_end};
 use crate::support::{assistant_text, wait_until, workspace};
 
-/// A shell line that says it has started, by making `started`, and then waits for `go` to be opened.
 fn held(started: &Path, go: &Gate) -> String {
     format!("touch {}; {}", started.display(), go.shell_wait())
 }
 
-/// A ready workspace whose archive script waits to be let go, the file that says it has started, and what lets it go.
 fn workspace_with_a_held_archive(stack: &Stack, client: &Connection) -> (Workspace, PathBuf, Gate) {
     let (started, go) = (stack.path("archive-started"), Gate::new(stack, "archive-go"));
     commit_settings(stack, &format!("[scripts]\narchive = \"{}\"\n", held(&started, &go)));
@@ -30,8 +26,7 @@ fn workspace_with_a_held_archive(stack: &Stack, client: &Connection) -> (Workspa
     (made, started, go)
 }
 
-/// Asks for the workspace to be archived, on a thread of its own, since the hub goes before it answers. Returns once
-/// the archive script is running, with the record saying the workspace is being archived.
+/// On a thread of its own, since the hub goes before it answers.
 fn archive_until_the_script_runs(stack: &Stack, id: &WorkspaceId, started: &Path) {
     let (asking, archived) = (stack.client(), id.clone());
     thread::spawn(move || {
@@ -45,7 +40,6 @@ fn wait_for_workspace(client: &Connection, id: &WorkspaceId, status: WorkspaceSt
     wait_until(&format!("the workspace to be {status:?}"), || workspace(client, id).status == status);
 }
 
-/// The PID of the worker serving the workspace's instance, as it recorded itself.
 fn worker_of(stack: &Stack, client: &Connection, id: &WorkspaceId) -> u32 {
     let instance = stack.paths().instances_dir.join(workspace(client, id).instance_id.to_string());
     ProcessRecord::read(&instance.join(WORKER_RECORD_FILE)).expect("the worker's record").pid
@@ -66,7 +60,6 @@ fn an_archive_cut_short_with_the_worktree_still_there_leaves_the_workspace_ready
     // ask, rather than stopping it and starting another.
     assert_eq!(worker_of(&stack, &client, &made.id), archiving, "settled by the worker that was archiving it");
 
-    // It's a workspace like any other: an agent runs in it, and it can be archived.
     go.open();
     let session = client.session_list(&made.id).unwrap().remove(0);
     client.session_prompt(&session.id, "say:still here", None).unwrap();
