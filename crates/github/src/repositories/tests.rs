@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::query::query;
 use super::read::taken;
-use super::{RepositoryAsk, RepositoryFound};
+use super::{RepositoryAnswer, RepositoryAsk, RepositoryFound};
 use crate::{Github, GithubConfig, Leaving, Repositories, Script, StandIn};
 
 fn named(repository: &str) -> RepositoryAsk {
@@ -42,7 +42,7 @@ fn a_query_asks_for_a_repository_by_its_name_or_its_id_and_whats_left_of_githubs
 }
 
 /// An error about one ask that isn't GitHub having none fails it alone, and one about the query itself fails them all.
-/// An ID that's of something other than a repository is none.
+/// An ID that's of something other than a repository is none, of which GitHub says nothing.
 #[test]
 fn an_error_fails_the_ask_it_names_or_every_ask_when_it_names_none() {
     let not_a_repository = json!({});
@@ -54,13 +54,13 @@ fn an_error_fails_the_ask_it_names_or_every_ask_when_it_names_none() {
     let all = taken(&about_all, 2);
 
     assert_eq!(one[0].as_ref().unwrap_err().code, ErrorCode::Unavailable);
-    assert_eq!(one[1], Ok(None));
+    assert_eq!(one[1], Ok(RepositoryAnswer::NotFound { said: "GitHub said nothing more".into() }));
     assert!(all.iter().all(|answer| answer.as_ref().is_err_and(|e| e.code == ErrorCode::Worker)), "{all:?}");
 }
 
 /// A repository found by its name, whatever its case, then by its ID once it's renamed, and by its new name, while its
-/// old name, one that isn't there and one that's hidden find none. More than a query carries take two, and once GitHub
-/// fails, every ask does.
+/// old name, one that isn't there and one that's hidden find none, in GitHub's words. More than a query carries take
+/// two, and once GitHub fails, every ask does.
 #[tokio::test]
 async fn a_read_finds_a_repository_by_its_name_and_after_a_rename_by_its_id() {
     let repositories = Repositories::default();
@@ -88,11 +88,12 @@ async fn a_read_finds_a_repository_by_its_name_and_after_a_rename_by_its_id() {
     repositories.fail(true);
     let failed = calls.read_repositories(&token, &asks[..1], Leaving::ForOthers).await;
 
-    assert_eq!(before.answers, [Ok(Some(found("R_project", "example/project"))), Ok(None)]);
-    let renamed = Some(found("R_project", "example/renamed"));
-    assert_eq!(after.answers, [Ok(renamed.clone()), Ok(renamed), Ok(None), Ok(None), Ok(None)]);
+    let none = || Ok(RepositoryAnswer::NotFound { said: "Could not resolve to a Repository.".into() });
+    assert_eq!(before.answers, [Ok(RepositoryAnswer::Found(found("R_project", "example/project"))), none()]);
+    let renamed = Ok(RepositoryAnswer::Found(found("R_project", "example/renamed")));
+    assert_eq!(after.answers, [renamed.clone(), renamed, none(), none(), none()]);
     assert_eq!((after.rate_limit.unwrap().remaining, after.refused), (4900, false));
-    assert!(paged.answers.iter().all(|answer| answer.as_ref().is_ok_and(Option::is_some)));
+    assert!(paged.answers.iter().all(|answer| matches!(answer, Ok(RepositoryAnswer::Found(_)))));
     assert_eq!(repositories.queries(), 2 + 2 + 1, "a hundred to a query");
     assert_eq!(failed.answers[0].as_ref().unwrap_err().code, ErrorCode::Worker);
 }

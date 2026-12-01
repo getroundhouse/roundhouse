@@ -167,7 +167,9 @@ fn of_a_repository() -> Vec<(Observation, ObservationKey, Rev, Sent)> {
         (
             Observation::RepositoryUnlinked {
                 repo: "r".into(),
-                why: Observed::Current { value: crate::model::Unlinked::NotFound },
+                why: Observed::Current {
+                    value: crate::model::Unlinked::NotFound { said: "Could not resolve.".into() },
+                },
                 rev: Rev::new(17),
             },
             ObservationKey::RepositoryUnlinked { repo: "r".into() },

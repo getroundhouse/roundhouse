@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
-use github::{Leaving, RepositoryAsk, RepositoryFound};
+use github::{Leaving, RepositoryAnswer, RepositoryAsk, RepositoryFound};
 use protocol::client::{ApiError, HubNotice};
 use protocol::model::{AddressForm, GithubRepositoryId, GithubToken, Repo, RepoId, RepoLink, Unlinked};
 use tokio::time::{Instant, MissedTickBehavior};
@@ -57,7 +57,8 @@ impl Hub {
     /// on github.com names, where it isn't linked, and what's said of each linked one now, until one account has
     /// answered for each. Links each found, and keeps what GitHub says of each as its observation. One no account finds
     /// keeps why it isn't linked as its observation: no account to ask as, GitHub failing for one of them, or none of
-    /// them seeing it. One that's linked and that no account sees now keeps its link, and what GitHub said of it last.
+    /// them seeing it, in the words GitHub said that in to the first. One that's linked and that no account sees now
+    /// keeps its link, and what GitHub said of it last.
     /// What GitHub said of one no repository is linked to now is let go of.
     pub(super) async fn link_repos(&self) {
         let read = |store: &Store| Ok((store.repos_to_link()?, store.github_links()?));
@@ -84,18 +85,18 @@ impl Hub {
             }
         };
         let mut reading: Vec<GithubRepositoryId> = linked.into_iter().collect();
-        let mut couldnt_tell: HashMap<RepoId, String> = HashMap::new();
+        let mut heard: HashMap<RepoId, Unlinked> = HashMap::new();
         for (_, token) in &readers {
             if finding.is_empty() && reading.is_empty() {
                 break;
             }
-            (finding, reading) = self.read_as(token, finding, reading, &mut couldnt_tell).await;
+            (finding, reading) = self.read_as(token, finding, reading, &mut heard).await;
         }
         for repo in finding {
-            let why = match couldnt_tell.remove(&repo.id) {
+            let why = match heard.remove(&repo.id) {
                 _ if readers.is_empty() => Unlinked::NoAccount,
-                Some(why) => Unlinked::CouldntTell { why },
-                None => Unlinked::NotFound,
+                Some(why) => why,
+                None => Unlinked::CouldntTell { why: "GitHub said nothing of the repository".to_owned() },
             };
             self.observation_read::<RepositoryUnlinked>(repo.id, why, now_ms()).await;
         }
@@ -108,13 +109,14 @@ impl Hub {
     }
 
     /// Reads `finding` by their names and `reading` by their IDs as `token`, links and keeps what it finds, and returns
-    /// what it didn't find, for the next account to read, keeping why GitHub failed for one in `couldnt_tell`.
+    /// what it didn't find, for the next account to read, keeping why in `heard`: that GitHub failed for one, over
+    /// anything said before, since asking again may find it, or else what GitHub said first of having none.
     async fn read_as(
         &self,
         token: &GithubToken,
         finding: Vec<RepoToLink>,
         reading: Vec<GithubRepositoryId>,
-        couldnt_tell: &mut HashMap<RepoId, String>,
+        heard: &mut HashMap<RepoId, Unlinked>,
     ) -> (Vec<RepoToLink>, Vec<GithubRepositoryId>) {
         let named = finding.iter().map(|repo| RepositoryAsk::Named(repo.repository.clone()));
         let asks: Vec<_> = named.chain(reading.iter().cloned().map(RepositoryAsk::Id)).collect();
@@ -124,10 +126,13 @@ impl Hub {
         let mut still_finding = Vec::new();
         for (repo, answer) in finding.into_iter().zip(answers.by_ref()) {
             match answer {
-                Ok(Some(found)) => self.link(repo, found, read_at_ms).await,
-                Ok(None) => still_finding.push(repo),
+                Ok(RepositoryAnswer::Found(found)) => self.link(repo, found, read_at_ms).await,
+                Ok(RepositoryAnswer::NotFound { said }) => {
+                    heard.entry(repo.id.clone()).or_insert(Unlinked::NotFound { said });
+                    still_finding.push(repo);
+                }
                 Err(e) => {
-                    couldnt_tell.insert(repo.id.clone(), e.message);
+                    heard.insert(repo.id.clone(), Unlinked::CouldntTell { why: e.message });
                     still_finding.push(repo);
                 }
             }
@@ -135,10 +140,10 @@ impl Hub {
         let mut still_reading = Vec::new();
         for (id, answer) in reading.into_iter().zip(answers) {
             match answer {
-                Ok(Some(RepositoryFound { id, said })) => {
+                Ok(RepositoryAnswer::Found(RepositoryFound { id, said })) => {
                     self.observation_read::<GithubRepository>(id, said, read_at_ms).await;
                 }
-                Ok(None) | Err(_) => still_reading.push(id),
+                Ok(RepositoryAnswer::NotFound { .. }) | Err(_) => still_reading.push(id),
             }
         }
         (still_finding, still_reading)

@@ -301,11 +301,32 @@ fn what_github_says_of_a_linked_repository_and_why_one_isnt_linked_keep_their_fo
     );
     for (why, form) in [
         (Unlinked::NoAccount, r#"{"reason":"no_account"}"#),
-        (Unlinked::NotFound, r#"{"reason":"not_found"}"#),
+        (
+            Unlinked::NotFound { said: "Could not resolve.".into() },
+            r#"{"reason":"not_found","said":"Could not resolve."}"#,
+        ),
         (Unlinked::CouldntTell { why: "offline".into() }, r#"{"reason":"couldnt_tell","why":"offline"}"#),
     ] {
         keeps_its_form(&HubNotice::Observation(unlinked(why)), &unlinked_form(form));
     }
     let newer: HubNotice = protocol::frame::decode(unlinked_form(r#"{"reason":"suspended"}"#).as_bytes()).unwrap();
     assert_eq!(newer, HubNotice::Observation(unlinked(Unlinked::Unknown)));
+    let older: HubNotice = protocol::frame::decode(unlinked_form(r#"{"reason":"not_found"}"#).as_bytes()).unwrap();
+    assert_eq!(older, HubNotice::Observation(unlinked(Unlinked::NotFound { said: String::new() })), "with no words");
+    let read_before: UnlinkedBefore =
+        serde_json::from_str(r#"{"reason":"not_found","said":"Could not resolve."}"#).unwrap();
+    assert_eq!(read_before, UnlinkedBefore::NotFound, "as a client from before GitHub's words were sent reads it");
+}
+
+/// Why a project isn't linked, as a client from before GitHub's words were sent with `not_found` reads it.
+#[derive(serde::Deserialize, Debug, PartialEq, Eq)]
+#[serde(tag = "reason", rename_all = "snake_case")]
+enum UnlinkedBefore {
+    NoAccount,
+    NotFound,
+    CouldntTell {
+        why: String,
+    },
+    #[serde(other)]
+    Unknown,
 }

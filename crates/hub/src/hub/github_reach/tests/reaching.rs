@@ -4,7 +4,7 @@
 use protocol::model::{GithubRepositoryName, GithubToken, InstalledApp, Reach, UnusableLogin};
 use protocol::worker::{GitCredential, GitIdentity};
 
-use super::super::reaching::reach;
+use super::super::reaching::{PushesTo, reach};
 use super::support::{CLI, account};
 use crate::github_logins::DefaultCredential;
 use crate::hub::tests::NO_GITHUB;
@@ -26,10 +26,10 @@ async fn each_answer_github_gives_an_accounts_push_is_what_the_push_would_meet()
     let named = GithubRepositoryName::named;
 
     let reached = [
-        reach(&github, Some(named("ada/app")), &ada).await,
-        reach(&github, Some(CLI), &ada).await,
-        reach(&github, Some(named("ada/gone")), &ada).await,
-        reach(&github, Some(named("ada/revoked")), &ada).await,
+        reach(&github, PushesTo::Linked(named("ada/app")), &ada).await.0,
+        reach(&github, PushesTo::Linked(CLI), &ada).await.0,
+        reach(&github, PushesTo::Linked(named("ada/gone")), &ada).await.0,
+        reach(&github, PushesTo::Linked(named("ada/revoked")), &ada).await.0,
     ];
 
     let username = || "ada".into();
@@ -71,7 +71,7 @@ async fn an_installations_answer_names_its_bot_and_where_its_installed_not_the_u
         installation: Some(installed.clone()),
     };
 
-    let refused = reach(&calls, Some(CLI), &bots).await;
+    let refused = reach(&calls, PushesTo::Linked(CLI), &bots).await.0;
 
     let username = "ada-roundhouse[bot]".into();
     assert_eq!(
@@ -97,10 +97,10 @@ async fn what_the_hub_cant_check_with_says_why_without_asking_github() {
     let nowhere = Github::new(GithubConfig::at(NO_GITHUB.to_string()));
 
     let none = DefaultCredential::NoAccount { reason: "Connect one".into() };
-    let no_account = reach(&calls, Some(CLI), &none).await;
-    let block = reach(&calls, Some(CLI), &blocked).await;
-    let not_on_github = reach(&calls, None, &account("ada", "a-token")).await;
-    let unreachable = reach(&nowhere, Some(CLI), &account("ada", "a-token")).await;
+    let no_account = reach(&calls, PushesTo::Linked(CLI), &none).await.0;
+    let block = reach(&calls, PushesTo::Linked(CLI), &blocked).await.0;
+    let not_on_github = reach(&calls, PushesTo::Nowhere, &account("ada", "a-token")).await.0;
+    let unreachable = reach(&nowhere, PushesTo::Linked(CLI), &account("ada", "a-token")).await.0;
 
     assert_eq!(no_account, Reach::Blocked { repository: CLI, reason: "Connect one".into() });
     assert_eq!(block, Reach::Blocked { repository: CLI, reason: "ada was disconnected".into() });
