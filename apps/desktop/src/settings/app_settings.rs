@@ -55,7 +55,7 @@ pub(crate) struct Settings {
     #[serde(default, deserialize_with = "Sound::or_chime")]
     pub(crate) sound: Sound,
     /// Whether prompts and written answers can be dictated to, once the model is downloaded and prepared. It asks first until the
-    /// person chooses, since turning it on downloads 2.4 GB.
+    /// person chooses, since turning it on downloads 1.2 GB.
     #[serde(default)]
     pub(crate) dictation: Choice,
     /// The language what's dictated is heard in. Auto unless chosen, since the model hears any of its languages under

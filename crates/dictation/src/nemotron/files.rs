@@ -1,6 +1,9 @@
 //! The model's files: Fluid Inference's Core ML export of NVIDIA's model, at a revision of its Hugging Face repository
 //! pinned so what's downloaded is what was measured. Only the files the engine loads: the 70/2/5 live encoder, the
-//! offline encoder, the decoder, the joint that takes one step at a time, and the vocabulary. The model is NVIDIA's,
+//! offline encoder, the decoder, the joint that takes one step at a time, and the vocabulary. The encoders are the
+//! repository's 8-bit ones, which take half the memory of its 16-bit ones, and half the download, so an iPhone has
+//! room for them. They hear English as well, and the other languages measured with about 2 more errors in 1,000
+//! words, as #3027 has it. The model is NVIDIA's,
 //! under the OpenMDW-1.1 licence, which lets it be used, and passed on with the licence and its notices. The app
 //! downloads them, as "Dictation" in `docs/spec/settings.md` says, rather than pass them on.
 
@@ -40,54 +43,54 @@ const FILES: &[ModelFile] = &[
         "ba1e400896aa4ba2e6fa989322401c38948a0c82cbc94d54bc7d2324d4a1acab",
     ),
     ModelFile::new(
-        "coreml/nemotron_unified_encoder.mlmodelc/analytics/coremldata.bin",
+        "coreml/nemotron_unified_encoder_int8.mlmodelc/analytics/coremldata.bin",
         243,
-        "7b0aa759a1d681e34db4939bdf930b847ee4d5d59fa923c2a4e3509dfc5dde2f",
+        "e75b4052ae9ce0583e50ac3a950325786027efba123fc8ef4c63e9ded7998fbf",
     ),
     ModelFile::new(
-        "coreml/nemotron_unified_encoder.mlmodelc/coremldata.bin",
+        "coreml/nemotron_unified_encoder_int8.mlmodelc/coremldata.bin",
         538,
-        "58c14deacfdd9b6ca6049450c06b6c2f47a0ff1c1627434839e8c41ab837488f",
+        "f8cf423d71c81409ac8596932ce1c70a29908481c30baf50637ecd829e0ccb0c",
     ),
     ModelFile::new(
-        "coreml/nemotron_unified_encoder.mlmodelc/metadata.json",
-        3_293,
-        "26e769ef6beea9272ebc2abad4ca81b35d71287556abdc6904891dcfb35a92a1",
+        "coreml/nemotron_unified_encoder_int8.mlmodelc/metadata.json",
+        3_359,
+        "853a0814adf4c2e96d2a8e00685b8ef7859ae98f596cc95bf88ce358fed2500f",
     ),
     ModelFile::new(
-        "coreml/nemotron_unified_encoder.mlmodelc/model.mil",
-        976_715,
-        "54152e98e4fb33240243b9aa38eeae46b13052cab20c3a21ff8ef401b16c3cd0",
+        "coreml/nemotron_unified_encoder_int8.mlmodelc/model.mil",
+        1_089_283,
+        "9f54db0ae47592569f61b4792e431ef1743d10e0a19788e4a88d59e4804172e0",
     ),
     ModelFile::new(
-        "coreml/nemotron_unified_encoder.mlmodelc/weights/weight.bin",
-        1_195_652_736,
-        "c8a477dd6a8e817c66740c5c5b9230be8680e321ddd120239f6ccf965bab31a5",
+        "coreml/nemotron_unified_encoder_int8.mlmodelc/weights/weight.bin",
+        599_537_984,
+        "1b26ffb24eec5f5c72e29bb1eb2474151a3f47d33e4a4784937f1288bca29525",
     ),
     ModelFile::new(
-        "coreml/nemotron_unified_encoder_streaming_70_2_5.mlmodelc/analytics/coremldata.bin",
+        "coreml/nemotron_unified_encoder_streaming_70_2_5_int8.mlmodelc/analytics/coremldata.bin",
         243,
-        "4128be856dfd2ae6e7ecda898126921e73f76f40c5e68b8ccde1e7d59e87b802",
+        "ecc06eb0199c59802b50d02868a41392a629f5f6b4004a238ce4d4fd9e81f29f",
     ),
     ModelFile::new(
-        "coreml/nemotron_unified_encoder_streaming_70_2_5.mlmodelc/coremldata.bin",
+        "coreml/nemotron_unified_encoder_streaming_70_2_5_int8.mlmodelc/coremldata.bin",
         559,
-        "c3b67ed42fa43ff3b95b4e6a3ca70397033b486aff345eb1d49af82e4082d0b1",
+        "5767297bf220f4c57039421631b6dffb9749fbebcfc4990de04a5a6233a730e3",
     ),
     ModelFile::new(
-        "coreml/nemotron_unified_encoder_streaming_70_2_5.mlmodelc/metadata.json",
-        3_328,
-        "9323c064defb4c401064c33bd7e79cd882a01b82fc3decf9d2dd957b3030ec66",
+        "coreml/nemotron_unified_encoder_streaming_70_2_5_int8.mlmodelc/metadata.json",
+        3_394,
+        "09a2349f81e8c22829a034df25350c4d969771ed4faf2198836e5d72affc3e96",
     ),
     ModelFile::new(
-        "coreml/nemotron_unified_encoder_streaming_70_2_5.mlmodelc/model.mil",
-        793_519,
-        "3bda1001a619751f4581ac036c0e5a7f1ef8d91c0ab66435e3879127ec32937e",
+        "coreml/nemotron_unified_encoder_streaming_70_2_5_int8.mlmodelc/model.mil",
+        906_091,
+        "cb2893ce47c09f7742d28dbe4d5199d97a572c8698b5d5d0864e9047e002b38a",
     ),
     ModelFile::new(
-        "coreml/nemotron_unified_encoder_streaming_70_2_5.mlmodelc/weights/weight.bin",
-        1_184_839_296,
-        "21aa74cd4a964268049d99b2d9741d116e7142b1a0a9995b97b6532f8e2b18eb",
+        "coreml/nemotron_unified_encoder_streaming_70_2_5_int8.mlmodelc/weights/weight.bin",
+        594_120_320,
+        "6956eda121ca947bbe094df7eb8ca79fcc14a673aa3412b3ac437377291a9ae9",
     ),
     ModelFile::new(
         "coreml/nemotron_unified_joint_decision_single_step.mlmodelc/analytics/coremldata.bin",
@@ -138,7 +141,7 @@ mod tests {
     }
 
     #[test]
-    fn the_model_is_2_4_gb() {
-        assert_eq!(MODEL.size_bytes() / 100_000_000, 24);
+    fn the_model_is_1_2_gb() {
+        assert_eq!(MODEL.size_bytes() / 100_000_000, 12);
     }
 }
