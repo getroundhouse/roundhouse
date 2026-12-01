@@ -18,7 +18,7 @@ One hub's workspaces and chats, on a phone or an iPad, for keeping work moving a
 
   ![Asking before pairing with another hub](screens/phone/pairing-another.png)
 
-- **The phone reaches the hub directly,** over the same network or a VPN to it, such as Tailscale, and only while the hub's computer is awake. The hub's QR code holds every address the phone might reach it at, and the phone tries them all, each a moment after the last, and uses whichever answers first, so an address it can't reach doesn't hold it up. *Not built:* a relay, for a hub that a phone can't reach directly. *Unconfirmed.*
+- **The phone reaches the hub from anywhere it has the internet,** while the hub's computer is awake, as `hubs.md` says. *Not built:* reaching the hub away from its network. Until then, the phone needs the same network as the hub or a VPN to it, such as Tailscale. The hub's QR code holds every address the phone might reach it at, and the phone tries them all, each a moment after the last, and uses whichever answers first, so an address it can't reach doesn't hold it up. *Unconfirmed.*
 
   **A hub the phone can't reach.** *Unconfirmed.*
 
