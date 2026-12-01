@@ -32,6 +32,17 @@ pub(crate) struct Stack {
     pub(crate) env: WholeEnvironment,
 }
 
+/// Has every client of this test process keep its key in a directory of its own, not the user's, once. One key for the
+/// run, as the command line has one for the user.
+fn keep_this_processs_client_key_apart() {
+    static KEYS: std::sync::Once = std::sync::Once::new();
+    KEYS.call_once(|| {
+        // Left, as the process ends with its tests, in the temporary directory they all use.
+        let dir = Box::leak(Box::new(process::testing::tmp_dir("keys-")));
+        local_hub::use_client_keys(local_hub::ClientKeys::in_file_at(dir.path().join("cli.key")));
+    });
+}
+
 impl Stack {
     pub(crate) fn start() -> Stack {
         Stack::start_with(Vec::new())
@@ -58,6 +69,7 @@ impl Stack {
 
     /// Its directory, its environment and its repository, with no hub, nor anything of one's, yet.
     fn unstarted(env: Vec<(&'static str, String)>) -> Stack {
+        keep_this_processs_client_key_apart();
         let dir = process::testing::tmp_dir("ah-");
         let mut hubs = hub_environment(dir.path());
         for (name, value) in env {

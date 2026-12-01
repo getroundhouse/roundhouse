@@ -31,6 +31,13 @@ const NO_RELAY_IDLE_WITHIN: Duration = Duration::from_secs(3);
 /// hub once the machine lets a handshake through in time, and the hub drops the half it saw.
 const NO_RELAY_HANDSHAKE_WITHIN: Duration = Duration::from_millis(250);
 
+/// How a connection with no relay behaves, which a hub that's killed can't end: it's kept alive, and given up on once
+/// the hub has said nothing for `idle_within`.
+pub(crate) fn no_relay_transport(idle_within: Duration) -> Result<QuicTransportConfig, DialError> {
+    let idle = IdleTimeout::try_from(idle_within).map_err(|e| DialError::Bind(e.to_string()))?;
+    Ok(QuicTransportConfig::builder().keep_alive_interval(KEEP_ALIVE_EVERY).max_idle_timeout(Some(idle)).build())
+}
+
 /// A worker its hub admitted, with the stream the hub did so on.
 pub struct Admitted {
     pub instance_id: InstanceId,
@@ -72,13 +79,10 @@ impl WorkerEndpoint {
             addr = addr.with_relay_url(relay.clone());
             builder.relay_mode(RelayMode::Custom(relay.into()))
         } else {
-            let idle = IdleTimeout::try_from(NO_RELAY_IDLE_WITHIN).map_err(|e| DialError::Bind(e.to_string()))?;
-            let transport =
-                QuicTransportConfig::builder().keep_alive_interval(KEEP_ALIVE_EVERY).max_idle_timeout(Some(idle));
             builder
                 .relay_mode(RelayMode::Disabled)
                 .portmapper_config(PortmapperConfig::Disabled)
-                .transport_config(transport.build())
+                .transport_config(no_relay_transport(NO_RELAY_IDLE_WITHIN)?)
         };
         let builder = if on_loopback {
             builder.clear_ip_transports().bind_addr(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))

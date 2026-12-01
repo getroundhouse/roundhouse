@@ -6,11 +6,11 @@ async fn a_hub_endpoint_keeps_its_key_and_its_port() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("endpoint.json");
 
-    let first = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS).await.unwrap();
+    let first = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap();
     let address = first.address().await;
     first.close().await;
     drop(first);
-    let again = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS).await.unwrap().address().await;
+    let again = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap().address().await;
 
     assert_eq!(again, address);
     assert!(address.relay.is_none(), "{address:?}");
@@ -23,7 +23,7 @@ async fn a_hub_endpoint_keeps_its_key_and_its_port() {
 async fn a_loopback_endpoint_binds_a_port_the_system_gives_no_ephemeral_socket() {
     let dir = tempfile::tempdir().unwrap();
 
-    let address = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS)
+    let address = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None)
         .await
         .unwrap()
         .address()
@@ -39,10 +39,10 @@ async fn a_loopback_endpoint_binds_a_port_the_system_gives_no_ephemeral_socket()
 async fn a_loopback_endpoint_whose_port_was_taken_binds_another_of_its_range() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("endpoint.json");
-    let first = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS).await.unwrap();
+    let first = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap();
     let kept = first.address().await.direct[0];
 
-    let again = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS).await.unwrap().address().await;
+    let again = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap().address().await;
 
     let port = again.direct[0].port();
     assert_ne!(port, kept.port());
@@ -53,7 +53,7 @@ async fn a_loopback_endpoint_whose_port_was_taken_binds_another_of_its_range() {
 #[tokio::test]
 async fn a_worker_dials_the_address_a_ticket_names_and_the_hub_sees_its_key() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS).await.unwrap();
+    let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
     let worker = WorkerEndpoint::bind(&hub.address().await, None, None).await.unwrap();
 
     let (dialed, accepted) = tokio::join!(worker.dial(), async { hub.accept().await.unwrap().await.unwrap() });
@@ -66,7 +66,7 @@ async fn a_worker_dials_the_address_a_ticket_names_and_the_hub_sees_its_key() {
 #[tokio::test]
 async fn a_worker_whose_hub_is_on_loopback_binds_only_to_loopback() {
     let dir = tempfile::tempdir().unwrap();
-    let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS).await.unwrap();
+    let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
 
     let worker = WorkerEndpoint::bind(&hub.address().await, None, None).await.unwrap();
 
@@ -80,16 +80,16 @@ async fn a_worker_whose_hub_is_on_loopback_binds_only_to_loopback() {
 async fn a_worker_dials_where_the_address_file_says_its_hub_is_and_no_other_hub() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("endpoint.json");
-    let first = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS).await.unwrap();
+    let first = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap();
     let ticket = first.address().await;
     let worker = WorkerEndpoint::bind(&ticket, None, None).await.unwrap();
     // The next hub, with the same key, while the port it kept is held.
-    let next = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS).await.unwrap();
+    let next = HubEndpoint::bind(&file, Relays::None, LOOPBACK_PORTS, None).await.unwrap();
     first.close().await;
     drop(first);
     let address_file = dir.path().join("address.json");
     address_file::write(&address_file, &next.address().await).unwrap();
-    let other = HubEndpoint::bind(&dir.path().join("other.json"), Relays::None, LOOPBACK_PORTS).await.unwrap();
+    let other = HubEndpoint::bind(&dir.path().join("other.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
 
     let refused = worker.moved_to(&other.address().await);
     let moved = worker.moved_to(&address_file::read(&address_file).unwrap()).unwrap();
@@ -122,7 +122,7 @@ async fn a_worker_reaches_its_hub_through_the_relay_the_hub_names() {
     let url = format!("http://{}", relay.http_addr().unwrap());
     let dir = tempfile::tempdir().unwrap();
     let relays = Relays::Named(RelayUrls::parse(&url).unwrap());
-    let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), relays, LOOPBACK_PORTS).await.unwrap();
+    let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), relays, LOOPBACK_PORTS, None).await.unwrap();
 
     let address = hub.address().await;
     // The hub's key and its relay alone, as a worker on a network the hub's own addresses can't be reached from has.
@@ -163,4 +163,147 @@ fn roundhouses_relays_are_https_urls_of_relays() {
     for url in relays::ROUNDHOUSE_RELAYS.split(',') {
         assert!(url.trim().starts_with("https://"), "{url}");
     }
+}
+
+/// A hub whose loopback endpoint admits clients from `list`, with its address in `address_file`, as the hub writes it.
+async fn hub_admitting_clients(dir: &std::path::Path) -> HubEndpoint {
+    let hub = HubEndpoint::bind(&dir.join("endpoint.json"), Relays::None, LOOPBACK_PORTS, Some(&dir.join("list")))
+        .await
+        .unwrap();
+    address_file::write(&dir.join("address.json"), &hub.address().await).unwrap();
+    hub
+}
+
+/// The hub knows a client by the key it proves, which is why it can admit one on its list.
+#[tokio::test]
+async fn a_listed_client_dials_the_hub_and_the_hub_sees_its_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_admitting_clients(dir.path()).await;
+    let address = dir.path().join("address.json");
+    let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
+    client.list_on(&dir.path().join("list"), "test").unwrap();
+
+    let hub_side = tokio::spawn(async move {
+        let connection = hub.accept().await.unwrap().await.unwrap();
+        let (mut send, mut recv) = connection.accept_bi().await.unwrap();
+        let said = recv.read_to_end(100).await.unwrap();
+        send.write_all(&said).await.unwrap();
+        send.finish().unwrap();
+        connection.closed().await;
+        (remote_key(&connection), connection.alpn().to_vec())
+    });
+    let dialed = client.dial(&address).await;
+    let mut dialed = dialed.unwrap();
+    dialed.send.write_all(b"hello").await.unwrap();
+    dialed.send.finish().unwrap();
+    let echoed = dialed.recv.read_to_end(100).await.unwrap();
+    dialed.connection.close(0u32.into(), b"done");
+    let (key, alpn) = hub_side.await.unwrap();
+
+    assert_eq!(echoed, b"hello");
+    assert_eq!(key, client.key());
+    assert_eq!(alpn, protocol::dialing::CLIENT_ALPN);
+}
+
+/// A key that isn't on the list is refused in the handshake, so the hub never sees a connection of it, let alone a stream.
+#[tokio::test]
+async fn a_client_that_isnt_listed_is_refused_before_it_opens_a_stream() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_admitting_clients(dir.path()).await;
+    // Another's key is on the list, so a list that's there is read, not taken for no list.
+    let other = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
+    other.list_on(&dir.path().join("list"), "other").unwrap();
+    let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
+
+    let (seen, mut hub_saw) = tokio::sync::mpsc::unbounded_channel();
+    let accepting = tokio::spawn(async move {
+        while let Some(incoming) = hub.accept().await {
+            let admitted = incoming.await.map(|connection| remote_key(&connection)).map_err(|e| e.to_string());
+            let _ = seen.send(admitted);
+        }
+    });
+    let dialed = client.dial(&dir.path().join("address.json")).await;
+    let refused = match dialed {
+        Err(_) => true,
+        Ok(dialed) => matches!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), dialed.connection.closed()).await,
+            Ok(ConnectionError::ApplicationClosed(closed)) if closed.error_code == client_list::NOT_LISTED.into()
+        ),
+    };
+    let saw = tokio::time::timeout(std::time::Duration::from_secs(5), hub_saw.recv()).await;
+    client.close().await;
+    accepting.abort();
+
+    assert!(refused, "the client was admitted");
+    assert!(matches!(saw, Ok(Some(Err(_)))), "the hub got a connection from the client: {saw:?}");
+}
+
+/// A client reads the address file each time it dials, so it finds a hub that came back on another port.
+#[tokio::test]
+async fn a_client_finds_a_hub_that_moved_by_its_address_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = hub_admitting_clients(dir.path()).await;
+    let moved_from = first.address().await.direct[0];
+    let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
+    client.list_on(&dir.path().join("list"), "test").unwrap();
+    // The next hub, with the same key, while the port it kept is held.
+    let next = hub_admitting_clients(dir.path()).await;
+    first.close().await;
+    drop(first);
+    let moved_to = next.address().await.direct[0];
+    let address = dir.path().join("address.json");
+
+    let (dialed, accepted) =
+        tokio::join!(client.dial(&address), async { remote_key(&next.accept().await.unwrap().await.unwrap()) });
+
+    assert_ne!(moved_to, moved_from);
+    dialed.unwrap();
+    assert_eq!(accepted, client.key());
+}
+
+/// So the file a person reads says which key is which, and a client listed twice, as it is each time it connects, is
+/// listed once.
+#[test]
+fn a_client_is_listed_once_by_its_key_and_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let list = dir.path().join("list");
+
+    client_list::add(&list, "abc", "desktop").unwrap();
+    client_list::add(&list, "abc", "desktop").unwrap();
+    client_list::add(&list, "def", "cli").unwrap();
+
+    assert_eq!(std::fs::read_to_string(&list).unwrap(), "abc desktop\ndef cli\n");
+    assert!(matches!(client_list::add(&list, "ghi", "two words"), Err(DialError::ClientList { .. })));
+}
+
+/// A hub of the build before clients dialed it has no client protocol to speak, which the handshake says, so a client
+/// finds that out at once and reaches the hub another way, not once it has waited as long as it does for a hub that's gone.
+#[tokio::test]
+async fn a_hub_that_speaks_no_client_protocol_is_found_out_in_the_handshake() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = HubEndpoint::bind(&dir.path().join("endpoint.json"), Relays::None, LOOPBACK_PORTS, None).await.unwrap();
+    address_file::write(&dir.path().join("address.json"), &hub.address().await).unwrap();
+    let client = ClientEndpoint::bind(&ClientKey::make()).await.unwrap();
+    let accepting = tokio::spawn(async move {
+        while let Some(incoming) = hub.accept().await {
+            let _ = incoming.await;
+        }
+    });
+
+    let dialed = client.dial(&dir.path().join("address.json")).await;
+    accepting.abort();
+
+    let why = dialed.err().map_or_else(String::new, |e| e.to_string());
+    assert!(why.contains("peer doesn't support any known protocol"), "{why}");
+}
+
+/// A client keeps its key as text, the way it chooses, and the hub lists the public key that comes of it.
+#[test]
+fn a_client_key_is_kept_as_text_and_read_back() {
+    let key = ClientKey::make();
+
+    let again = ClientKey::from_text(&format!("{}\n", key.to_text())).unwrap();
+
+    assert_eq!(again.public(), key.public());
+    assert!(ClientKey::from_text("not a key").is_err());
 }

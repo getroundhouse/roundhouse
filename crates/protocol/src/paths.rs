@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::client::{ApiError, ErrorCode};
+pub use crate::client_key_files::{ENV_CLIENT_KEYS, client_key_file};
 pub use crate::hub_copies::{hub_copy_files, linking_hub_prefix};
 pub use crate::service_builds::{SERVICE_UPDATE_DIR, cli_file, service_programs};
 
@@ -56,6 +57,10 @@ pub const LOOPBACK_WORKER_ENDPOINT_FILE: &str = "loopback-worker-endpoint.json";
 /// Where that endpoint is now, which the hub writes each time it binds it, so a local worker whose dial fails finds a
 /// hub that came back on another port. Apart from the key's file, since it's what a worker reads, and holds no secret.
 pub const LOOPBACK_WORKER_ADDRESS_FILE: &str = "loopback-worker-address.json";
+/// The public keys of the clients on the hub's machine that the hub admits when they dial its loopback endpoint, one on
+/// each line, in its data directory. A client adds its own, so the hub admits only clients of the user who can write
+/// there, as SSH's `authorized_keys` does.
+pub const AUTHORIZED_CLIENTS_FILE: &str = "authorized-clients";
 /// The same of its endpoint on its relays, which the workers on other machines dial.
 pub const WORKER_ENDPOINT_FILE: &str = "worker-endpoint.json";
 
@@ -141,6 +146,8 @@ pub struct Paths {
     /// The git bundles of archived workspaces whose provider doesn't keep repository clones across archiving, one file
     /// per workspace, kept out of the database.
     pub bundles_dir: PathBuf,
+    /// The keys of the clients on this machine the hub admits over iroh, as [`AUTHORIZED_CLIENTS_FILE`] says.
+    pub authorized_clients: PathBuf,
     pub log: PathBuf,
     /// What the desktop app logs.
     pub app_log: PathBuf,
@@ -203,6 +210,7 @@ pub fn resolve(env: impl Fn(&str) -> Option<String>) -> Result<Paths, String> {
         github_cache: data_dir.join("github-cache.db"),
         attachments_dir: data_dir.join("attachments"),
         bundles_dir: data_dir.join("bundles"),
+        authorized_clients: data_dir.join(AUTHORIZED_CLIENTS_FILE),
         log: data_dir.join("hub.log"),
         app_log: data_dir.join("app.log"),
         instances_dir: data_dir.join("instances"),

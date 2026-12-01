@@ -1,4 +1,5 @@
-//! Starting a hub on this machine when there's none, which the desktop app and the CLI do so their user never has to:
+//! Reaching a hub on this machine, over iroh as `dialed` says, and starting one when there's none, which the desktop app
+//! and the CLI do so their user never has to:
 //! which daemon it runs, and running it apart from the client, and what a hub installed as a service here is, in
 //! `service`. A phone never starts one, so this is apart from `client-core`, which every client shares. A stamped
 //! build's hubs run from its own copy of the daemon, for the reasons `docs/decisions/hub-runs-from-its-own-copy.md`
@@ -28,16 +29,20 @@ use std::time::Duration;
 #[cfg(test)]
 mod tests;
 
+mod client_keys;
 mod connecting;
 mod daemon;
+mod dialed;
 pub mod service;
 #[cfg(any(test, feature = "testing"))]
 mod started;
 
+pub use client_keys::{ClientKeys, KeyGiven, use_client_keys};
 pub use connecting::{ConnectError, Starting, connect, connect_or_start};
 pub use daemon::Daemon;
 #[cfg(test)]
 use daemon::start_hub;
 use daemon::temporary_prefix;
+pub use dialed::connect_dialed;
 #[cfg(any(test, feature = "testing"))]
 pub use started::StartedHubs;

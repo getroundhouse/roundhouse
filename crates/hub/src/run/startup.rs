@@ -220,6 +220,8 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     serving.spawn(hub.tell_of_what_workers_are_sent());
     hub.listen_if_paired().await;
 
+    // Before the socket, so a client that finds the socket finds the endpoint's address file as this hub wrote it.
+    let accept_dialed = serve_clients_that_dial(&hub).await;
     // The lock is held, so nothing else is serving here.
     let listener =
         Listener::bind(&paths.socket).map_err(|e| HubError::io(format!("binding {}", paths.socket.display()), e))?;
@@ -236,6 +238,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     let mut terminate = Terminate::listen().map_err(|e| HubError::io("listening for a signal to stop", e))?;
     let signalled = asked_to_go(&hub, &mut terminate, stops_with).await;
     accept.abort();
+    accept_dialed.iter().for_each(tokio::task::JoinHandle::abort);
     hub.remote.stop_listening().await;
     serving.abort_all();
     hub.stop_jobs();
@@ -250,6 +253,17 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     let_go(&hub, lock).await;
     info!(name: "hub.stopped", "Hub stopped");
     Ok(ended)
+}
+
+/// Binds the hub's loopback endpoint, which the clients on its machine dial and its list admits, and serves them. The
+/// socket serves clients as well, so a hub that can't bind it goes on without.
+async fn serve_clients_that_dial(hub: &Arc<Hub>) -> Option<tokio::task::JoinHandle<()>> {
+    if let Err(e) = hub.dial.listen(crate::worker_dial::Endpoint::Loopback).await {
+        warn!(name: "endpoint.clients_unserved", error = %e.message, "Couldn't bind the endpoint clients dial, so only the socket serves them");
+        return None;
+    }
+    let arrived = hub.dial.take_clients()?;
+    Some(tokio::spawn(crate::server::accept_dialed_clients(hub.clone(), arrived)))
 }
 
 /// Lets go of the hub's lock once every observation the hub changed is written to the cache file, so the next hub,

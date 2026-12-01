@@ -30,6 +30,7 @@ mod connection;
 mod context;
 mod core_loop;
 mod cut_off;
+mod dialed_clients;
 mod dialing;
 mod disconnected;
 mod drafts;

@@ -6666,6 +6666,7 @@ name = "local-hub"
 version = "0.1.0"
 dependencies = [
  "client-core",
+ "dialing",
  "libc",
  "logging",
  "parking_lot",
@@ -6675,6 +6676,7 @@ dependencies = [
  "protocol",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "waiting",
 ]
 

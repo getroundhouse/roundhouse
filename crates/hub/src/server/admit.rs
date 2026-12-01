@@ -20,7 +20,8 @@ use crate::remote::{DeviceLink, Revoke};
 /// Where a connection comes from, which decides what it has to do first and what it may ask.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Origin {
-    /// The Unix socket, which only this user can open, as `run::bind_socket` makes sure.
+    /// The Unix socket, which only this user can open, as `run::bind_socket` makes sure, or the hub's loopback endpoint,
+    /// where a client is admitted only if its key is on the list only this user can write, as `dialing::client_list` says.
     Local,
     /// TLS over TCP, from anything that can reach the port.
     Network,
@@ -73,7 +74,7 @@ pub(super) enum Admit {
 }
 
 impl Gate {
-    /// A connection on the Unix socket, counted among the hub's clients from the start.
+    /// A connection on the Unix socket or from a client admitted by its key on the hub's machine, counted among the hub's clients from the start.
     pub(super) fn local(hub: &Arc<Hub>) -> Gate {
         Gate {
             origin: Origin::Local,
