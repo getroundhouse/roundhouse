@@ -395,7 +395,7 @@ unicode-segmentation = "1.13.3"
 # The one Velopack uses, with its TLS, which `fetching` fetches the update feed and dictation's model with.
 ureq = "3.5.2"
 # Already under Octocrab. Reads addresses, and makes ones with a query.
-url = "2.5.8"
+url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
 # Exact, because tools/package/dotnet-tools.json pins vpk, which makes the packages this reads, to the same version.
 # `public-utils` makes public a type that its `UpdateSource` trait names, so another crate can implement it. Its
