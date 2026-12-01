@@ -1,9 +1,3 @@
-//! Making an app of your own from Git in Settings, against a real hub that calls a stand-in for GitHub, with the test
-//! doing what the browser and GitHub would with the page the app serves: each step's words and buttons, the page
-//! posting the hub's manifest, GitHub sending the person back with a code, which the hub makes into the app, installing
-//! it, which the app asks the hub to look for as its window comes back, a code GitHub no longer takes, and starting
-//! again. The app and its key are plainly made up.
-
 #![cfg(test)]
 
 use desktop::browsing::fetch;
@@ -16,11 +10,9 @@ use protocol::model::{GithubAccount, GithubLoginKind};
 use super::git::{default, in_git};
 use crate::support::{Stack, Ui};
 
-/// The code GitHub sends the person back with, once they've made the app, which it makes into `ada-roundhouse`.
+/// What GitHub sends the person back with once they've made the app.
 pub(super) const CODE: &str = "a-made-up-code";
 
-/// GitHub, which makes the app 9, `ada-roundhouse`, under adalabs from [`CODE`], names its bot, lists where it's
-/// installed in turn as `listed` says, and makes its installation there, 70, a token.
 pub(super) fn making(listed: Vec<GithubAnswer>) -> GithubScript {
     GithubScript {
         conversions: vec![(CODE, GithubAnswer::app_made(9, "ada-roundhouse", (2, "adalabs")))],
@@ -31,9 +23,8 @@ pub(super) fn making(listed: Vec<GithubAnswer>) -> GithubScript {
     }
 }
 
-/// A script for making the app, with GitHub listing it as installed nowhere until the test sets where it is, as it is
-/// when the hub looks, since the hub looks by itself as it checks its logins, as well as when it's made and when it's
-/// checked again, so answers in turn could go to a look they aren't for.
+/// Installed wherever the test has set as the hub looks, since the hub also looks by itself as it checks its logins,
+/// so answers in turn could go to a look they aren't for.
 pub(super) fn installed_as_set() -> (GithubInstalled, GithubScript) {
     let installed = GithubInstalled::default();
     (installed.clone(), GithubScript { installed: Some(installed), ..making(Vec::new()) })
@@ -47,34 +38,28 @@ pub(super) fn on_adalabs() -> GithubAnswer {
     GithubAnswer::installations(&[(70, 2, "adalabs")])
 }
 
-/// What the element `id` is labelled, as it tells assistive apps.
 pub(super) fn label_of(ui: &mut Ui<'_>, id: &'static str) -> String {
     ui.frame();
     ui.cx.update_window(ui.handle, |_, window, _| window.find(id).label().unwrap().to_string()).unwrap()
 }
 
-/// What the panel says under its title.
 fn says(ui: &mut Ui<'_>) -> String {
     label_of(ui, "git-panel-says")
 }
 
-/// What the panel says the hub, or GitHub, refused.
 fn refused(ui: &mut Ui<'_>) -> String {
     label_of(ui, "git-refused")
 }
 
-/// What each step's line says, and whether it's done.
 fn steps(ui: &mut Ui<'_>) -> [String; 3] {
     ["git-app-step-1", "git-app-step-2", "git-app-step-3"].map(|id| label_of(ui, id))
 }
 
-/// Waits until nothing listens where the page at `page` was served.
 fn until_stopped(page: &str) {
     let address = page.strip_prefix("http://").unwrap().split_once('/').unwrap().0.to_string();
     crate::support::wait_until("the listener to stop", || std::net::TcpStream::connect(&address).is_err());
 }
 
-/// The account that's the app's installation, once the app has it.
 fn installation(ui: &Ui<'_>) -> Option<GithubAccount> {
     let view = ui.view();
     let records = view.records();
@@ -82,7 +67,6 @@ fn installation(ui: &Ui<'_>) -> Option<GithubAccount> {
     installed.cloned()
 }
 
-/// Opens the panel for making an app, from Connect account.
 fn making_an_app<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     let mut ui = in_git(cx, stack);
     ui.click("git-connect");
@@ -91,7 +75,6 @@ fn making_an_app<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     ui
 }
 
-/// Makes it on GitHub, as named, and waits for the browser to be opened on the app's page.
 fn on_github(ui: &mut Ui<'_>) -> String {
     let before = ui.cx.opened_url();
     ui.click("git-make-on-github");

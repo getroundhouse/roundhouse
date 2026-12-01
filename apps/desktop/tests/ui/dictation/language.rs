@@ -1,13 +1,9 @@
-//! Dictation language, chosen in Settings from a menu that scrolls, is the language what's dictated is heard in, and
-//! is Auto until it's chosen.
-
 use dictation::Language;
 use gpui_kit::{ScrollDelta, TestAppContext, point, px};
 
 use super::support::{ended, hold_option_space, let_go, open_on_a_chat, open_voice_settings, ready, say};
 use crate::support::Ui;
 
-/// Dictates into the composer, and waits for what's said to go in.
 fn dictate(ui: &mut Ui, engine: &dictation::fake::FakeEngine) {
     hold_option_space(ui);
     say(ui, engine, "fix the test.");

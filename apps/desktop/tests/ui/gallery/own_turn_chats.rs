@@ -1,5 +1,4 @@
-//! A chat the agent picked up by itself, as a subagent and then a wait it left in the background ended, and the screen
-//! of it, which the gallery takes after the background tasks'. The same made-up railway as the other chats.
+//! The gallery takes these after the background tasks'.
 
 #![cfg(test)]
 
@@ -17,7 +16,6 @@ use client_core::fake_hub::events::{
     first_turn, launched, mcp, mcp_said, replied, subagent, subagent_ended, subagent_started, task, text, user_prompt,
 };
 
-/// The screens about turns the agent started by itself.
 pub(crate) const SCREENS: &[Screen] = &[Screen {
     name: "picked-up-by-itself",
     spec: "chats.md",
@@ -28,11 +26,9 @@ pub(crate) const SCREENS: &[Screen] = &[Screen {
 
 const REVIEW: &str = "Review the depot's design";
 const REVIEW_PROMPT: &str = "Read crates/depot and say where its design lets a train leave before its signal clears.";
-/// What the CLI calls a task a tool runs, which is the tool's name.
+/// The CLI names a task a tool runs by the tool's name.
 const WAIT_TOOL: &str = "roundhouse/wait_for_pull_requests";
 
-/// A turn that left a review and a wait on #7's checks in the background, then a turn the agent started by itself as
-/// the review finished, and another as the wait ended.
 fn picked_up() -> Vec<EventBody> {
     let reply = "Both are going. I'll pick up as each one reports.";
     let wait_task = AgentTask {
@@ -83,7 +79,6 @@ fn picked_up() -> Vec<EventBody> {
     )
 }
 
-/// A turn the agent started by itself to take in how `task` ended, as the hub records it.
 fn own_turn(task: EndedTask) -> EventBody {
     EventBody::OwnTurn(OwnTurn::TaskEnded { ended: vec![task] })
 }

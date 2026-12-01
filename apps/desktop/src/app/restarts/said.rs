@@ -1,9 +1,5 @@
-//! What restarting the hub or the app, quitting, or finishing an update would lose or stop, as each says before it
-//! goes ahead: what's typed and not sent, and the agents, setup scripts and terminals running on the hub.
-
 use protocol::client::HubStatus;
 
-/// "1 chat" or "2 chats", or `None` for none.
 fn counted(n: usize, what: &str) -> Option<String> {
     match n {
         0 => None,
@@ -12,9 +8,7 @@ fn counted(n: usize, what: &str) -> Option<String> {
     }
 }
 
-/// What `going`, such as restarting the app, would lose, or `None` for nothing: what only the app has of `chats`, such
-/// as an answer being typed, or what the hub hasn't had yet, and what's typed in `comments` on the diff. It doesn't say
-/// which, since there can be several kinds.
+/// It doesn't say which, since there can be several kinds.
 pub(in super::super) fn unsent_note(chats: usize, comments: usize, going: &str) -> Option<String> {
     let unsent = match (counted(chats, "chat"), counted(comments, "comment")) {
         (None, None) => return None,
@@ -24,8 +18,7 @@ pub(in super::super) fn unsent_note(chats: usize, comments: usize, going: &str) 
     Some(format!("Something in {unsent} hasn't been sent, and {going} loses it."))
 }
 
-/// What's running on a hub, as "the 2 agents, 1 setup script and 1 terminal", or `None` for nothing. A terminal's
-/// shell runs in its workspace's worker, as an agent does, so stopping one stops the other.
+/// A terminal's shell runs in its workspace's worker, as an agent does, so stopping one stops the other.
 fn running(status: &HubStatus) -> Option<String> {
     let count = |n: u32| usize::try_from(n).unwrap_or(usize::MAX);
     let running = [
@@ -41,7 +34,6 @@ fn running(status: &HubStatus) -> Option<String> {
     }
 }
 
-/// That a stopped agent carries on, for after saying what stops.
 fn picks_up(status: &HubStatus) -> &'static str {
     match status.running_sessions {
         0 => "",
@@ -50,7 +42,6 @@ fn picks_up(status: &HubStatus) -> &'static str {
     }
 }
 
-/// What restarting the hub across a break would cost, since that screen can stop agents with one click.
 pub(in super::super) fn restart_note(status: &HubStatus) -> String {
     let start = "Restarting it starts one that matches";
     match running(status) {
@@ -59,14 +50,10 @@ pub(in super::super) fn restart_note(status: &HubStatus) -> String {
     }
 }
 
-/// What stopping this machine's hub would stop, as "This stops the 2 agents running on it.", or `None` for nothing,
-/// which the app asks about before it stops the hub, or restarts one that stops its workers as it goes.
 pub(in super::super) fn stopping_note(status: &HubStatus) -> Option<String> {
     running(status).map(|running| format!("This stops {running} running on it.{}", picks_up(status)))
 }
 
-/// What quitting leaves running on this machine's hub, which the app asks about as it quits, since it can stop that
-/// hub too.
 pub(in super::super) fn left_running_note(status: &HubStatus) -> String {
     let hub = format!("{}'s hub", crate::names::THIS_MACHINE);
     match running(status) {
@@ -75,8 +62,8 @@ pub(in super::super) fn left_running_note(status: &HubStatus) -> String {
     }
 }
 
-/// What the app asks before finishing an update by restarting the older hub. It only asks about a hub that's busy,
-/// so one with nothing running has a request under way, which restarting cuts off too.
+/// It only asks about a hub that's busy, so one with nothing running has a request under way, which restarting cuts
+/// off too.
 pub(super) fn finish_question(status: &HubStatus) -> String {
     match running(status) {
         None => "Nothing is running on the previous version, but something is still under way on it, such as \
@@ -107,7 +94,6 @@ mod tests {
         );
     }
 
-    /// What a hub reports with these running on it, and no terminal open.
     fn running_on(agents: u32, setups: u32) -> HubStatus {
         HubStatus {
             pid: 1,
@@ -143,7 +129,6 @@ mod tests {
         assert!(restart_note(&all).contains("stops the 2 agents, 1 setup script and 2 terminals running on it. Each"));
     }
 
-    /// Stopping the hub, and quitting with the choice of stopping it, say what it would stop, as restarting does.
     #[test]
     fn stopping_or_leaving_the_hub_says_what_runs_on_it() {
         assert_eq!(stopping_note(&running_on(0, 0)), None);

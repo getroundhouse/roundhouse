@@ -1,5 +1,3 @@
-//! The file the file tab shows, read with one file's diff, whether the summary is current or as of an earlier read.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -21,11 +19,8 @@ use super::world::{
 };
 use crate::support::{Diff, Ui};
 
-/// The file the file tab shows is read on its own, every page of it, and the moments that read the changes again, such
-/// as Changes being chosen, read nothing else. It's read again when the summary gives it another version, showing
-/// what was read until the new read comes, and not when it gives another file one. Once the summary is as of an
-/// earlier read, it stays listed, unmarked, and another file clicked is read on its own as it names it, and the whole
-/// diff is never read.
+/// It's read again when the summary gives it another version, and not when it gives another file one. Once the
+/// summary is as of an earlier read, the whole diff is never read.
 #[gpui_kit::test]
 fn the_file_shown_is_read_on_its_own_and_again_only_when_the_summary_moves_it(cx: &mut TestAppContext) {
     let reads = reading_a_txt();
@@ -75,9 +70,7 @@ fn the_file_shown_is_read_on_its_own_and_again_only_when_the_summary_moves_it(cx
     assert_eq!(asked.count("workspace_diff"), 0, "the whole diff, never");
 }
 
-/// Once the workspace is being archived, the hub refuses every read of its worktree, so nothing is read: the summary
-/// stays listed, the file read before shows as it was read, and another file clicked is read neither on its own nor
-/// with the whole diff, and says it couldn't be read, with no error.
+/// The hub refuses every read of its worktree.
 #[gpui_kit::test]
 fn nothing_is_read_of_a_workspace_being_archived(cx: &mut TestAppContext) {
     let reads = reading_a_txt();
@@ -114,7 +107,7 @@ fn nothing_is_read_of_a_workspace_being_archived(cx: &mut TestAppContext) {
     ui.wait("a.txt as it was read", |ui| drawn_line(ui, &diff, 2).as_deref() == Some("read on its own"));
 }
 
-/// Whether the app holds `path` at a version other than the first summary's, which [`VERSION`] gives only `a.txt`.
+/// [`VERSION`] gives only `a.txt`.
 fn listed(ui: &Ui<'_>, path: &str) -> bool {
     let id = ui.view().selected().cloned().unwrap();
     let records = ui.view().records().clone();
@@ -123,8 +116,7 @@ fn listed(ui: &Ui<'_>, path: &str) -> bool {
     version.is_some_and(|version| version.as_str() != VERSION)
 }
 
-/// A worker that can't read one file's diff, as one from before it, leaves the file saying it couldn't be read, and
-/// nothing else is read for it, until the next connection, where it's asked for again.
+/// As a worker from before it can't.
 #[gpui_kit::test]
 fn a_file_its_worker_cant_read_says_so_and_is_asked_for_again_on_the_next_connection(cx: &mut TestAppContext) {
     let reads = WorkerReads::default();
@@ -142,24 +134,19 @@ fn a_file_its_worker_cant_read_says_so_and_is_asked_for_again_on_the_next_connec
     ui.wait("the file's diff asked for again", |_| read.lock().len() == 2);
 }
 
-/// What the file tab shows of a file, once its own diff is read.
 #[derive(Clone, Copy, Debug)]
 enum Shows {
-    /// Its diff, with this as line 2 of the new side, which is the line it adds.
+    /// Line 2 of the new side, which is the line it adds.
     Adds(&'static str),
-    /// The comparison of an image's two sides, which a binary file shows in place of lines.
     Image,
-    /// What it says in place of a diff.
     Says(&'static str),
 }
 
-/// A file of [`the_file_tab_draws_what_one_file_s_diff_says_of_the_file`], which the summary names `v2` of.
 struct Row {
     path: &'static str,
-    /// How the worker reads each page of its diff, by the line the page starts at, each time it's asked for it.
+    /// By the line the page starts at, each time it's asked for it.
     reads: Vec<(u32, Vec<FileDiff>)>,
     shows: Shows,
-    /// How many pages of it are read.
     pages: usize,
 }
 
@@ -183,9 +170,7 @@ fn read_and_shown() -> Vec<Row> {
     let read_at_last = page_with(FileDiffBody::Patch { patch: read_at_last, next_line: None }, Some("v2"));
     let second = Shows::Adds("of the second version");
     vec![
-        // A later page of another version than the first.
         row("another-version.txt", vec![(0, vec![first_head, second_head]), (4, vec![second_hunk])], second, 4),
-        // A later page that isn't a patch.
         row("cut-off.txt", vec![(0, vec![cut_head]), (4, vec![unchanged.clone(), cut_hunk])], Shows::Adds("whole"), 4),
         row("put-back.txt", vec![(0, vec![unchanged])], Shows::Says("This file has no changes now"), 1),
         // Two pages that name no version, of a file the summary names one of.
@@ -205,13 +190,11 @@ fn read_and_shown() -> Vec<Row> {
     ]
 }
 
-/// What the file tab says of a file it couldn't read.
 const COULDNT: &str = "Couldn't read this file's changes";
 
-/// The name of a file whose name has a byte that isn't UTF-8, which the worker replaces, and marks the file.
+/// The worker replaces the byte, and marks the file.
 const NOT_UTF8: &str = "caf\u{fffd}.txt";
 
-/// Opens the file at `path` in Changes, and waits for the file tab to show it as `shows` says.
 fn open_and_see(ui: &mut Ui<'_>, diff: &Diff, path: &str, shows: Shows) {
     let row = gpui_kit::SharedString::from(format!("file-{path}"));
     ui.wait("its row", |ui| ui.has(row.clone()));
@@ -219,7 +202,6 @@ fn open_and_see(ui: &mut Ui<'_>, diff: &Diff, path: &str, shows: Shows) {
     see(ui, diff, path, shows);
 }
 
-/// Waits for the file tab to show the file at `path` as `shows` says.
 fn see(ui: &mut Ui<'_>, diff: &Diff, path: &str, shows: Shows) {
     let drawn = |ui: &Ui<'_>| {
         ui.cx.read_entity(&diff.file, |view, cx| {
@@ -238,12 +220,8 @@ fn see(ui: &mut Ui<'_>, diff: &Diff, path: &str, shows: Shows) {
     });
 }
 
-/// What the file tab draws of what one file's diff says of each kind of file: an image git takes as binary as the
-/// image's comparison, and a file the worktree no longer changes, or whose patch can't be read, as that. Its pages are
-/// joined only where each is a patch of the version the first is of, and otherwise read again from the first, but for
-/// a file that keeps changing as it's read. One whose read fails is read again with the next summary, and on the next
-/// connection. One the summary marks as named in bytes that aren't UTF-8 says why it shows no diff, and nothing is
-/// read for it, while its row keeps its lines.
+/// Its pages are joined only where each is a patch of the version the first is of, and otherwise read again from the
+/// first, but for a file that keeps changing as it's read.
 #[gpui_kit::test]
 fn the_file_tab_draws_what_one_file_s_diff_says_of_the_file(cx: &mut TestAppContext) {
     let rows = read_and_shown();

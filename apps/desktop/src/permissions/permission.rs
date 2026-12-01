@@ -1,14 +1,9 @@
-//! Each system permission the app uses, what it makes work, and how one can stand.
-
-/// Whether this platform asks the person for permissions the app shows, as only a Mac does, so elsewhere Settings has
-/// no Permissions page rather than an empty one.
+/// Only a Mac asks, so elsewhere Settings has no Permissions page rather than an empty one.
 pub(crate) const HAS_PERMISSIONS: bool = cfg!(target_os = "macos");
 
-/// A permission the app uses, in the order the page lists them: what tells the person, what agents need, then what
-/// dictating needs.
+/// In the order the page lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Permission {
-    /// Notifications, with sounds and the Dock's badge.
     Notifications,
     /// Every folder macOS guards, such as Desktop, Documents and Downloads, which agents open.
     FullDiskAccess,
@@ -22,7 +17,6 @@ pub enum Permission {
     Accessibility,
 }
 
-/// How a permission stands, as the system says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
     Allowed,
@@ -35,15 +29,12 @@ pub enum Standing {
     Unknown,
 }
 
-/// Where asking a Mac for the Dock's badge leaves it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Badges {
-    /// Just granted, so the badge shows from now on.
     Granted,
     /// Nothing more to ask: they show already, the person turned them off, or the app isn't run from its bundle, so
     /// it shows no notifications at all.
     Settled,
-    /// Notifications aren't allowed yet, so the badge can't be asked for yet.
     NotYet,
 }
 
@@ -57,7 +48,6 @@ impl Permission {
         Permission::Accessibility,
     ];
 
-    /// What System Settings calls it.
     pub(crate) fn name(self) -> &'static str {
         match self {
             Permission::Notifications => "Notifications",
@@ -69,7 +59,6 @@ impl Permission {
         }
     }
 
-    /// What it makes work.
     pub(crate) fn does(self) -> &'static str {
         match self {
             Permission::Notifications => {
@@ -89,7 +78,7 @@ impl Permission {
         }
     }
 
-    /// What its row's parts are known by, for tests and a screen reader.
+    /// For tests and a screen reader to find its row's parts by.
     pub(crate) fn id(self) -> &'static str {
         match self {
             Permission::Notifications => "notifications",

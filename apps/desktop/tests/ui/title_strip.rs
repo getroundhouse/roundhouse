@@ -1,7 +1,4 @@
-//! The strip along the window's top, which stands in for a title bar. Moving the window is the platform's, so it's
-//! checked by hand. The test window can't move, and panics if anything asks it to, so these check what the strip
-//! leaves alone, and on Windows, which presses go on to Windows, which moves the window from them. Where a press goes
-//! is the app's alone, so a fake hub will do, with no worker or agent to wait for.
+//! Moving the window is the platform's, so it's checked by hand. The test window panics if anything asks it to move.
 
 #![cfg(test)]
 
@@ -60,9 +57,6 @@ fn on_windows_a_press_on_a_button_in_the_strip_stays_the_buttons(cx: &mut TestAp
     assert!(!ui.changes_open(), "the button is clicked");
 }
 
-/// The button that opens the menus opens them as it's pressed on Windows too, where the strip is the title bar, and
-/// Windows doesn't hear the press, as it doesn't any button's. That the press goes no further, to what's under the
-/// button, is `menus::drawn`'s to check.
 #[cfg(not(target_os = "macos"))]
 #[gpui_kit::test]
 fn on_windows_a_press_on_the_button_that_opens_the_menus_opens_them_and_stays_its(cx: &mut TestAppContext) {
@@ -76,7 +70,6 @@ fn on_windows_a_press_on_the_button_that_opens_the_menus_opens_them_and_stays_it
     assert!(ui.has(crate::support::MENU), "the menus are open");
 }
 
-/// A greyed-out button stops a press itself, so Windows doesn't move the window from it either.
 #[gpui_kit::test]
 fn on_windows_a_press_on_a_greyed_out_button_in_the_strip_stops_there(cx: &mut TestAppContext) {
     let (_fake, mut ui) = on_windows(cx);
@@ -117,9 +110,7 @@ fn on_windows_a_press_on_homes_search_never_reaches_the_strip(cx: &mut TestAppCo
     assert!(pressed.default_prevented, "the search took it");
 }
 
-/// On Windows GPUI doesn't capture the mouse for a press on the strip, so letting go of a button there off the
-/// window loses the release, and the button would go on waiting for it. The next move finds the button up and lets go
-/// where the pointer is, so the button isn't clicked by a release over it later.
+/// On Windows GPUI doesn't capture the mouse for a press on the strip, so letting go off the window loses the release.
 #[gpui_kit::test]
 fn on_windows_a_press_on_a_button_let_go_off_the_window_is_let_go(cx: &mut TestAppContext) {
     let (_fake, mut ui) = on_windows(cx);
@@ -128,7 +119,6 @@ fn on_windows_a_press_on_a_button_let_go_off_the_window_is_let_go(cx: &mut TestA
     ui.frame();
     ui.cx.update(|cx| lost_release::the_left_button_is(Button::Up, cx));
 
-    // Back over the window from off it, then over the button.
     ui.send(MouseMoveEvent { position: point(on.x, px(300.)), pressed_button: None, ..Default::default() });
     ui.send(MouseMoveEvent { position: on, pressed_button: None, ..Default::default() });
     ui.send(up(on));
@@ -136,8 +126,6 @@ fn on_windows_a_press_on_a_button_let_go_off_the_window_is_let_go(cx: &mut TestA
     assert!(ui.changes_open(), "the button wasn't clicked");
 }
 
-/// A window on a fake hub, showing a workspace whose chat has had nothing said in it, as a new one's hasn't, once its
-/// composer shows. The hub goes with the test, so it's returned to be kept.
 fn in_a_new_workspace(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     let mut world = World::default();
     let repo = world.repo("signals");
@@ -148,7 +136,6 @@ fn in_a_new_workspace(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     (fake, ui)
 }
 
-/// [`in_a_new_workspace`], in a window that goes by Windows' title bar, as it does on Windows.
 fn on_windows(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
     in_a_new_workspace(cx)

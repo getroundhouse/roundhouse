@@ -1,6 +1,3 @@
-//! What Git in Settings shows when the hub says agents are blocked for the default account: an installation whose next
-//! token is being made (whose record says no end), an ended token, and a sign-in being renewed.
-
 #![cfg(test)]
 
 use client_core::fake_hub::World;
@@ -15,7 +12,6 @@ use protocol::model::{
 use super::open_settings;
 use crate::support::{FakeHub, Ui, open_on_the_world};
 
-/// Opens Git in Settings on `world`.
 fn in_git(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
     let (fake, mut ui) = open_on_the_world(cx, world);
     open_settings(&mut ui);
@@ -24,18 +20,15 @@ fn in_git(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
     (fake, ui)
 }
 
-/// What the box at the top of Added says, as it tells assistive apps.
 fn box_says(ui: &mut Ui<'_>) -> String {
     ui.frame();
     ui.cx.update_window(ui.handle, |_, window, _| window.find("git-blocked").label().unwrap().to_string()).unwrap()
 }
 
-/// What the hub's settings say it sends every worker for the default, as the app has them.
 fn sent(ui: &Ui<'_>) -> Option<SentCredential> {
     ui.view().records().hub_settings()?.github.as_ref()?.sent.clone()
 }
 
-/// Why the hub blocks every worker, as the app has the hub's settings say, if it does.
 fn blocked_for(ui: &Ui<'_>) -> Option<UnusableLogin> {
     match sent(ui)? {
         SentCredential::Blocked { why, .. } => Some(why),

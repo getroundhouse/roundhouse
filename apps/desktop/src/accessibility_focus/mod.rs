@@ -1,6 +1,3 @@
-//! Telling the system's accessibility which element has keyboard focus, which GPUI's view leaves out on a Mac, as
-//! `mac` says.
-
 #[cfg(target_os = "macos")]
 mod mac;
 

@@ -1,9 +1,3 @@
-//! The Dictation row of Voice: Ask first, On or Off, and under it a box that says how dictation stands, the language
-//! what's dictated is heard in, the switch that dictates in other apps, the switches that mute the sound and pause
-//! what's playing while dictating, and the one that keeps recordings, as `docs/spec/settings.md` says. Only where
-//! `sound::HEARS`, the switch for other apps only where `dictation_ui::REACHES_OTHER_APPS`, and each quieting switch only
-//! where its `Quieting::is_possible`.
-
 use std::rc::Rc;
 
 use gpui_kit::{App, Window};
@@ -12,10 +6,8 @@ use sound::Quieting;
 use super::{Control, Setting};
 use crate::settings::{change, get};
 
-/// The button that opens the choices.
 const CHOICE: &str = "settings-dictation";
 
-/// The button that opens the languages.
 const LANGUAGE: &str = "settings-dictation-language";
 
 pub(super) fn setting() -> Setting {
@@ -47,7 +39,6 @@ pub(super) fn language() -> Setting {
     }
 }
 
-/// The switch that has holding the right Command key dictate in other apps, over a box that says what it still needs.
 pub(super) fn elsewhere() -> Setting {
     Setting {
         name: "Dictate in other apps",
@@ -62,7 +53,6 @@ pub(super) fn elsewhere() -> Setting {
     }
 }
 
-/// The switch for one way of quieting what's playing while dictating.
 pub(super) fn quieting(how: Quieting) -> Setting {
     let (name, does) = match how {
         Quieting::MuteOutput => (
@@ -87,7 +77,6 @@ pub(super) fn quieting(how: Quieting) -> Setting {
     }
 }
 
-/// The switch that keeps what's dictated, over a box that says how much room it takes.
 pub(super) fn keeping() -> Setting {
     Setting {
         name: "Keep recordings",
@@ -103,8 +92,7 @@ pub(super) fn keeping() -> Setting {
     }
 }
 
-/// Auto, then every language by name, with the one chosen ticked, in a menu that scrolls, since they're too many to
-/// fit.
+/// In a menu that scrolls, since there are too many to fit.
 fn languages(mut menu: look::Menu, _: &mut Window, cx: &mut App) -> look::Menu {
     let chosen = get(cx).dictation_language;
     for language in dictation::Language::ALL {

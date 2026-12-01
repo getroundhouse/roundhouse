@@ -1,5 +1,3 @@
-//! What fields dictate with: this app's model, as it stands, and the person's choices.
-
 use dictation::{AudioIn, Copied};
 use dictation_ui::{Keeping, Listening, Taken};
 use gpui_kit::App;
@@ -8,24 +6,20 @@ use super::keeping;
 use super::readiness::ready;
 use client_ui::dictation_model::{Dictating, dictating};
 
-/// Whether a recording hears the microphone, which the system has to allow first, rather than audio a test gives it.
+/// The system has to allow it first. Otherwise it hears audio a test gives it.
 fn hears_the_microphone(cx: &App) -> bool {
     dictating(cx).audio == AudioIn::Microphone
 }
 
-/// Whether a recording quiets what's playing `how` says while it's dictated to: where this platform can, once it's
-/// chosen.
 fn quiets(how: sound::Quieting, cx: &App) -> bool {
     how.is_possible() && crate::settings::get(cx).quiets_while_dictating(how)
 }
 
-/// What fields dictate with: this app's model, as it stands, and the person's choices.
 pub(crate) fn source() -> dictation_ui::Source {
     dictation_ui::Source { ready, record, uses_microphone: hears_the_microphone, quiets, keep, sent: keeping::sent }
 }
 
-/// Starts a recording biased toward `hints`, in the language chosen, once dictation is ready, and gives it and what's
-/// heard of it, with what's kept of it if the person chose to keep what they dictate.
+/// Once dictation is ready, with what's kept of it if the person chose to keep what they dictate.
 fn record(hints: dictation::Hints, cx: &App) -> Option<Listening> {
     let Dictating { model, audio, .. } = dictating(cx);
     let language = crate::settings::get(cx).dictation_language;
@@ -37,7 +31,6 @@ fn record(hints: dictation::Hints, cx: &App) -> Option<Listening> {
     Some(Listening { recording, updates, taken: Some(Taken { audio, language }) })
 }
 
-/// Keeps a recording that has begun to dictate.
 fn keep(kept: Keeping, cx: &mut App) {
     let revision = dictating(cx).model.files().revision;
     keeping::keep(kept, revision, cx);

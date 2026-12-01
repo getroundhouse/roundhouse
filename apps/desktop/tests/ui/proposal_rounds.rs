@@ -1,7 +1,3 @@
-//! What follows a proposal besides an answer: the person asks for another round, the agent revises it, and the agent
-//! withdraws one it won't use, each through the real hub and the scripted agent, and each drawn in the chat and the
-//! tab.
-
 #![cfg(test)]
 
 use desktop::workspace_pane::Showing;
@@ -14,8 +10,6 @@ use crate::subagents::showing;
 use crate::support::{Stack, Ui};
 use crate::tools::in_a_new_workspace;
 
-/// Another round, with a note that says what to change, is asked for without choosing: the tab says the agent is
-/// to write the next revision, and the chat draws the prompt that told the agent as a reply.
 #[gpui_kit::test]
 fn another_round_is_asked_for_with_a_note_and_drawn_in_the_chat_as_a_reply(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -51,13 +45,10 @@ fn revise(id: &ProposalId) -> String {
     )
 }
 
-/// The outline's row for the part at this place on the proposal's page.
 fn outline(part: u64) -> ElementId {
     ElementId::NamedInteger("proposal-outline".into(), part)
 }
 
-/// The agent revises the proposal by its ID: the call that revised it has a line of its own, the first's line says
-/// the second replaced it, and the tab shows the second, what changed first, with the letter the agent kept.
 #[gpui_kit::test]
 fn a_revision_has_a_line_of_its_own_and_the_tab_shows_it(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -82,9 +73,7 @@ fn a_revision_has_a_line_of_its_own_and_the_tab_shows_it(cx: &mut TestAppContext
     assert_eq!(question.letter(OptionPlace(1)).map(|letter| letter.to_string()).as_deref(), Some("C"));
 }
 
-/// A revision the agent writes while the person has chosen and written in the tab waits to be shown: the tab stays on
-/// the first, with a banner that says the second is there and Send off, since the hub would refuse an answer to the
-/// first. Showing the second keeps the note and what was chosen under its letter, which Send then answers it with.
+/// Send is off while the tab shows the first, since the hub would refuse an answer to it.
 #[gpui_kit::test]
 fn a_revision_written_while_the_person_answers_waits_to_be_shown(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -123,8 +112,6 @@ fn a_revision_written_while_the_person_answers_waits_to_be_shown(cx: &mut TestAp
     assert_eq!((choice.chosen, choice.note.as_str()), (vec![OptionPlace(0)], "While the platform clears too."));
 }
 
-/// The agent withdraws a proposal it won't use: the call has a line of its own that says why, the proposal's line says
-/// it's withdrawn, and the tab says why, with nothing to choose and no answer bar.
 #[gpui_kit::test]
 fn a_withdrawn_proposal_says_why_and_takes_no_answer(cx: &mut TestAppContext) {
     let stack = Stack::new();

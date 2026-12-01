@@ -1,8 +1,5 @@
-//! Keeps the app up to date through Velopack, which packages and installs it. It looks for an update on launch, every
-//! hour and whenever someone checks, and downloads it in the background. It installs it when someone restarts the app
-//! to update it, or else when the app quits, without relaunching. This is the one module that knows about Velopack, so
-//! replacing it touches nothing else. A build that Velopack didn't install, such as `cargo run` or
-//! `tools/install.sh`, doesn't update.
+//! This is the one module that knows about Velopack, so replacing it touches nothing else. A build Velopack didn't
+//! install, such as `cargo run` or `tools/install.sh`, doesn't update.
 
 mod answer;
 mod location;

@@ -7,7 +7,6 @@ use super::{Beside, Change, Chosen, Placed, Side, Sidebar, Sides, dragged};
 /// A window with room for either sidebar at its widest.
 const WIDE: Pixels = px(2000.);
 
-/// Both sidebars open at these widths, with a workspace showing between them.
 fn sides(left: f32, right: f32) -> Sides {
     let chosen = |width: f32| Chosen { sidebar: Sidebar::Open, width: px(width), open: Sliding::at(1.) };
     let placed = Placed { beside: Beside { changes: true, above_the_header: false }, ..Placed::default() };
@@ -24,14 +23,12 @@ fn a_sidebar_dragged_close_to_its_usual_width_takes_it() {
     assert_eq!(dragged(Side::Left, px(299.), WIDE), px(299.));
 }
 
-/// The trackpad taps as the edge arrives at its usual width, and not again while it holds it, nor as it leaves.
 #[gpui_kit::test]
 fn a_sidebars_edge_taps_once_as_it_takes_its_usual_width(cx: &mut TestAppContext) {
     use Change::{Dragged, ToUsual, Unchanged};
     let mut drag = |to: f32| cx.update(|cx| Side::Left.drag_to(px(to), WIDE, cx));
 
-    // It starts at its usual width, so a drag that begins there doesn't tap. Then out, back in through the usual
-    // width, past it, and back again.
+    // From its usual width, out, back in through it, past it, and back again.
     let changes: Vec<Change> = [292., 350., 298., 293., 286., 282., 270., 286.].map(&mut drag).into();
 
     assert_eq!(changes, [Unchanged, Dragged, ToUsual, Unchanged, Unchanged, Unchanged, Dragged, ToUsual]);
@@ -55,15 +52,13 @@ fn dragging_a_sidebar_leaves_room_between_the_two() {
     assert_eq!(dragged(Side::Left, px(290.), px(600.)), px(240.), "its usual width doesn't fit, so it isn't taken");
 }
 
-/// Both all the way open.
 const OPEN: (f32, f32) = (1., 1.);
 
 #[test]
 fn sidebars_are_as_wide_as_chosen_while_the_window_has_room_between_them() {
     assert_eq!(sides(290., 432.).fitted(px(1320.), OPEN), (px(290.), px(432.)));
     assert_eq!(sides(290., 432.).fitted(px(1082.), OPEN), (px(290.), px(432.)), "exactly enough");
-    // Each widened while the other was hidden, to more than the window has for both. The one showing is as wide as
-    // it was dragged, and the one hidden as wide as it will be when it opens.
+    // The one hidden is as wide as it will be when it opens.
     assert_eq!(sides(480., 800.).fitted(px(1320.), (1., 0.)), (px(480.), px(480.)));
     assert_eq!(sides(480., 800.).fitted(px(1320.), (0., 1.)), (px(480.), px(800.)));
 }
@@ -77,22 +72,17 @@ fn in_a_window_too_narrow_for_both_the_right_sidebar_gives_way_first_and_then_th
     assert_eq!(sides(290., 432.).fitted(px(600.), OPEN), (px(220.), px(300.)), "neither goes below it");
 }
 
-/// What shows of each sidebar, left then right, in a window `across` with each `open` this far.
 fn shown(sides: Sides, across: f32, open: (f32, f32)) -> (f32, f32) {
     let (left, right) = sides.fitted(px(across), open);
     (f32::from(left) * open.0, f32::from(right) * open.1)
 }
 
-/// A sidebar gives up its room as it slides away, so the other widens as it goes, and neither jumps when the slide
-/// sets off or arrives. Going by which was open and which hidden, the other took its whole width in the first frame.
 #[test]
 fn a_sidebar_sliding_in_a_narrow_window_moves_nothing_by_more_than_it_moves_itself() {
     let steps: Vec<f32> = (0..=100_u8).map(|step| f32::from(step) / 100.).collect();
     for across in [700., 900., 1000., 1081., 1320.] {
-        // The left one sliding with the right open, and the right one with the left open.
         for slide in [|open: f32| (open, 1.), |open: f32| (1., open)] {
             let at: Vec<(f32, f32)> = steps.iter().map(|open| shown(sides(290., 432.), across, slide(*open))).collect();
-            // The one sliding is the same width all the way, so it slides as one piece.
             let widths: Vec<(Pixels, Pixels)> =
                 steps.iter().map(|open| sides(290., 432.).fitted(px(across), slide(*open))).collect();
             let own = |widths: (Pixels, Pixels)| if slide(0.).0 == 0. { widths.0 } else { widths.1 };
@@ -111,7 +101,6 @@ fn a_sidebar_sliding_in_a_narrow_window_moves_nothing_by_more_than_it_moves_itse
 
 #[test]
 fn a_sidebar_that_isnt_showing_takes_none_of_the_window() {
-    // The one on the right hidden, or with no workspace showing to draw it in, and then the one on the left.
     assert_eq!(sides(290., 432.).fitted(px(900.), (1., 0.)).0, px(290.));
     assert_eq!(sides(290., 432.).fitted(px(900.), (0., 1.)).1, px(432.));
 }
@@ -124,8 +113,7 @@ fn a_hidden_sidebar_is_as_wide_as_the_window_leaves_it() {
     assert_eq!(sides(290., 432.).fitted(px(900.), (0., 1.)).0, px(240.), "as it is beside the other");
 }
 
-/// How wide `side` comes out when its edge is dragged to `width` in a window `across`, through what the window's drag
-/// calls, with both sidebars as `sides` has them and fitted as the frame before drew them.
+/// Fitted as the frame before drew them.
 fn dragged_beside(cx: &mut TestAppContext, sides: Sides, side: Side, width: f32, across: f32) -> Pixels {
     let showing = |chosen: Chosen| if chosen.sidebar == Sidebar::Open { 1. } else { 0. };
     let open = (showing(sides.left), if sides.placed.beside.changes { showing(sides.right) } else { 0. });
@@ -145,7 +133,6 @@ fn the_left_sidebar_drags_as_wide_as_leaves_the_right_its_narrowest(cx: &mut Tes
     assert_eq!(left, px(340.), "1000 less 300 for the right and 360 between");
     let right = dragged_beside(cx, both, Side::Right, 700., 1000.);
     assert_eq!(right, px(350.), "and the right gives way to the left as it is");
-    // With the other hidden, or not drawn, only its own limits hold it.
     let mut alone = both;
     alone.right.sidebar = Sidebar::Hidden;
     assert_eq!(dragged_beside(cx, alone, Side::Left, 470., 1000.), px(470.));
@@ -158,8 +145,6 @@ fn the_left_sidebar_drags_as_wide_as_leaves_the_right_its_narrowest(cx: &mut Tes
     assert_eq!(right, px(800.), "the right too, wider than fits beside the left");
 }
 
-/// The widest a sidebar drags goes by what's chosen for the other, not by how the two are fitted at that moment.
-/// Going by the fit, narrowing the left let the right widen into the room, which then held the left where it was.
 #[gpui_kit::test]
 fn an_edge_dragged_in_and_back_out_gets_back_the_width_it_had(cx: &mut TestAppContext) {
     let mut both = sides(290., 432.);
@@ -172,8 +157,6 @@ fn an_edge_dragged_in_and_back_out_gets_back_the_width_it_had(cx: &mut TestAppCo
     assert_eq!(both.fitted(px(1000.), OPEN), (px(290.), px(350.)));
 }
 
-/// What the strip keeps clear of with Windows' buttons at its right end and the button that opens the menus in the
-/// corner, with `shown` of each sidebar, left then right, and an error above the header or not.
 fn on_windows(shown: (f32, f32), above_the_header: bool) -> Clearance {
     Clearance::new(WindowButtons::AtTheEnd, MenusButton::InTheCorner, (px(shown.0), px(shown.1)), above_the_header)
 }
@@ -184,7 +167,7 @@ fn insets(start: f32, end: f32) -> Insets {
 
 #[test]
 fn the_header_ends_before_as_much_of_windows_buttons_as_the_sidebar_of_changes_leaves_uncovered() {
-    // The sidebar of changes sliding in, at its narrowest: none of it, part of it, and then more than the three.
+    // None of it, part of it, and then more than the three buttons.
     let ends: Vec<f32> = [0., 50., 137., 138., 300.]
         .map(|shown| f32::from(on_windows((290., shown), false).of(AtTheTop::Header).end))
         .into();
@@ -214,8 +197,7 @@ fn under_an_error_the_header_and_the_sidebars_top_are_below_the_buttons_and_the_
     assert_eq!(under.of(AtTheTop::AboveTheHeader), insets(64., 138.));
 }
 
-/// The bar at the top of the sidebar of changes is laid out at the sidebar's whole width, so while it slides in, its
-/// end is past the window's and passes under the buttons, rather than being laid out again on every frame.
+/// Its bar is laid out at the sidebar's whole width, so it isn't laid out again on every frame of a slide.
 #[test]
 fn the_top_of_the_sidebar_of_changes_ends_before_all_of_windows_buttons_however_much_of_it_shows() {
     for shown in [50., 300., 432.] {

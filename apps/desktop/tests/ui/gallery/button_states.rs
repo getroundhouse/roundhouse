@@ -1,5 +1,3 @@
-//! Every kind of button in every state, in one picture, as `look::ButtonKind` has them: each by its name, as a button
-//! with words and an icon and as one that's only an icon, at rest, under the pointer, pressed, on, off and waiting.
 //! The pointer really is over each one under the pointer, and really presses each pressed one, one at a time, so each
 //! is drawn as the app draws it.
 
@@ -18,13 +16,11 @@ use super::capture::Picture;
 use super::headless::{self, Pointer};
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "button-states";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
-/// What the spec's table calls the type that names each.
 const KIND: &str = "look::ButtonKind";
-/// The size every button on it is: a bar's or a card's own, the one most buttons are.
+/// A bar's or a card's own, the one most buttons are.
 const SIZE: ControlSize = ControlSize::Regular;
 const NAME_WIDTH: f32 = 90.;
 /// Wide enough for a button with words and an icon, and a square, apart.
@@ -33,7 +29,6 @@ const HEADING: f32 = 32.;
 const ROW: f32 = 56.;
 const MARGIN: f32 = 16.;
 
-/// Each state a button is drawn in, by what the sheet's heading calls it.
 #[derive(Clone, Copy)]
 enum State {
     AtRest,
@@ -58,7 +53,6 @@ impl State {
         }
     }
 
-    /// What the pointer does to a button in this state, if it does anything.
     fn pointer(self) -> Option<Pointer> {
         match self {
             State::Over => Some(Pointer::Over),
@@ -67,7 +61,7 @@ impl State {
         }
     }
 
-    /// The button as it's drawn in this state, but for the pointer, which the sheet moves.
+    /// But for the pointer, which the sheet moves.
     fn drawn(self, button: look::Button) -> look::Button {
         match self {
             State::AtRest | State::Over | State::Pressed => button,
@@ -78,11 +72,9 @@ impl State {
     }
 }
 
-/// The two shapes a button comes in: with words and an icon beside them, and only an icon.
 const SHAPES: [&str; 2] = ["words", "square"];
 
-/// The ID of the box around one of the buttons, which the pointer goes to the middle of, and whose pixels the sheet
-/// takes from the picture where it's pointed at or pressed.
+/// The pointer goes to its middle, and the sheet takes its pixels from the picture where it's pointed at or pressed.
 fn cell(kind: ButtonKind, state: State, shape: &str) -> ElementId {
     ElementId::Name(format!("{kind:?}-{}-{shape}", state.heading()).into())
 }

@@ -1,6 +1,5 @@
-//! The lines git left out of a file's diff that have been opened, by their numbers on the old side, which stay the same
-//! for as long as the diff is taken from the same commit, however the file changes after it. So what's opened stays
-//! open when the diff is read again, and when another file has shown in between.
+//! By their numbers on the old side, which stay the same while the diff is taken from the same commit, however the
+//! file changes after it, so what's opened stays open when the diff is read again.
 
 use std::ops::Range;
 
@@ -8,14 +7,13 @@ use protocol::model::CommitId;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Opened {
-    /// The commit the numbers are on.
     commit: Option<CommitId>,
     /// In order, and apart from each other.
     lines: Vec<Range<u32>>,
 }
 
 impl Opened {
-    /// Opens `lines`, numbered on `commit`, forgetting what was opened on another.
+    /// Forgetting what was opened on another commit.
     pub(super) fn open(&mut self, commit: Option<&CommitId>, lines: Range<u32>) {
         if self.commit.as_ref() != commit {
             *self = Self { commit: commit.cloned(), lines: Vec::new() };
@@ -31,7 +29,6 @@ impl Opened {
         self.lines.splice(first..last, [joined]);
     }
 
-    /// What's open of `lines`, numbered on `commit`, in order.
     pub(super) fn within(&self, commit: Option<&CommitId>, lines: Range<u32>) -> Vec<Range<u32>> {
         if self.commit.as_ref() != commit {
             return Vec::new();

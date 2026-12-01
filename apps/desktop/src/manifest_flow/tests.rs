@@ -1,5 +1,3 @@
-//! The listener alone, on real sockets on `127.0.0.1`, asked as a browser and GitHub would ask it.
-
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
@@ -15,15 +13,13 @@ use crate::loopback::page::said;
 
 /// Longer than any test here waits for what it's waiting on.
 const NEVER: Duration = Duration::from_secs(600);
-/// How long a test waits for the listener to do what it should at once, at most.
 const SOON: Duration = Duration::from_secs(5);
 
-/// A manifest, as the hub writes one, with what HTML would read as markup in its description.
+/// With what HTML would read as markup in its description.
 fn manifest(bound: &Bound) -> serde_json::Value {
     json!({"name": "ada-roundhouse", "redirect_url": bound.redirect_url(), "description": "Ada's \"own\" <app> & more"})
 }
 
-/// A listener serving [`manifest`], under `under`, until `limit`.
 fn serving(under: &Under, limit: Duration) -> (Listening, serde_json::Value, SocketAddr) {
     let bound = Bound::new().unwrap();
     let manifest = manifest(&bound);
@@ -35,7 +31,6 @@ fn address_of(url: &str) -> SocketAddr {
     url.strip_prefix("http://").unwrap().split_once('/').unwrap().0.parse().unwrap()
 }
 
-/// Waits until nothing listens at `address` any more.
 fn until_refused(address: SocketAddr) {
     waiting::thread::until(SOON, format!("still listening at {address}"), || TcpStream::connect(address).is_err());
 }

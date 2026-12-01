@@ -14,7 +14,6 @@ pub(super) fn open_with_a_repo<'a>(cx: &'a mut TestAppContext, stack: &Stack) ->
     ui
 }
 
-/// The text of each prompt the chat showing has been sent, in order.
 pub(super) fn prompts(ui: &Ui<'_>) -> Vec<String> {
     let prompts = ui.events().into_iter().filter_map(|event| match event.body {
         EventBody::UserPrompt { prompt: Prompt { text, .. }, .. } => Some(text),
@@ -23,10 +22,7 @@ pub(super) fn prompts(ui: &Ui<'_>) -> Vec<String> {
     prompts.collect()
 }
 
-/// The dialog opens for the repository whose `+` was pressed, and makes the workspace in another once it's picked,
-/// which the menu lists as the sidebar does. One made with nothing typed starts no agent. What the hub gives the
-/// first chat, and that it sends nothing when nothing's typed, is the hub's rule, which its tests in `new_workspace`
-/// pin.
+/// What the hub gives the first chat is the hub's rule, which its tests in `new_workspace` pin.
 #[gpui_kit::test]
 fn what_was_typed_is_the_first_prompt_of_a_workspace_made_in_the_repository_picked(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -65,7 +61,6 @@ fn what_was_typed_is_the_first_prompt_of_a_workspace_made_in_the_repository_pick
     assert!(!ui.events().iter().any(|e| matches!(e.body, EventBody::AgentStarted { .. })), "no agent was started");
 }
 
-/// Files with these names, written to `dir`, copied as Finder copies them.
 fn copied(dir: &std::path::Path, names: &[&str]) -> ClipboardItem {
     let paths = names.iter().map(|name| {
         let path = dir.join(name);
@@ -75,11 +70,8 @@ fn copied(dir: &std::path::Path, names: &[&str]) -> ClipboardItem {
     ClipboardItem::from(ClipboardEntry::ExternalPaths(ExternalPaths(paths.collect())))
 }
 
-/// What's in the dialog is the app's until the workspace is made, which these don't do, so a fake hub will do, one
-/// that keeps nothing of the dialog. Closing the dialog keeps what's in it for next time, and asks nothing of the hub.
-/// A file pasted, or chosen from its `+` menu, waits in it. Plan mode turns on with Shift-Tab or the `+` menu, as in
-/// the composer. A workspace that shows behind it, as one does once it's made, is made a pane that brings its chat to
-/// the front, which would focus its composer, but the keys stay with the dialog.
+/// What's in the dialog is the app's until the workspace is made, so a fake hub will do. A workspace made a pane behind
+/// it would focus its composer, but the keys stay with the dialog.
 #[gpui_kit::test]
 fn the_dialog_keeps_whats_typed_attached_and_planned_and_the_keys_while_another_workspace_shows(
     cx: &mut TestAppContext,
@@ -144,8 +136,7 @@ fn the_dialog_keeps_whats_typed_attached_and_planned_and_the_keys_while_another_
     assert_eq!(ui.composer_text(), "here", "closing the dialog focuses the workspace showing");
 }
 
-/// Where the person went while the new one waits on git, which is where making one takes its time, stays showing once
-/// it's made: another workspace chosen from the sidebar, Settings, and Home. Each has the keys once it shows.
+/// Each has the keys once it shows.
 #[gpui_kit::test]
 fn what_was_opened_while_a_workspace_is_made_stays_showing_once_it_is(cx: &mut TestAppContext) {
     let stack = Stack::new();

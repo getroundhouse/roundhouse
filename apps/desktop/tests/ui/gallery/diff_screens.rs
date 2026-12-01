@@ -1,6 +1,3 @@
-//! The screens of the diff and the workspace's files, apart from the rest in `screens.rs` only to keep each list a
-//! readable length.
-
 #![cfg(test)]
 
 use look::Region;

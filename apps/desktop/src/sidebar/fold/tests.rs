@@ -4,18 +4,14 @@ use super::super::{Line, places};
 use super::{Fold, Laid, folds, lay, rests};
 use crate::reorder::Arrangement;
 
-/// Two projects under the heading, the first with two workspaces and the second with one.
 const LINES: [Line; 6] =
     [Line::Heading, Line::Repo(0), Line::Workspace(0), Line::Workspace(1), Line::Repo(1), Line::Workspace(2)];
 
-/// How far the second project's row is from the heading's top with the first project's workspaces showing, and how
-/// much nearer with the first collapsed: their two rows and the space under each, less what the space under their
-/// project's row grows by when the next project comes straight after it.
+/// Two rows and the space under each, less what the space under their project's row grows by when the next project
+/// comes straight after it.
 const SECOND_OPEN: f32 = 156.;
 const FOLDS_BY: f32 = 80.;
 
-/// What [`Places`](crate::reorder::Places) sends lines whose places are `places`, each `off` from its place in this
-/// frame, and on its way there unless it's there.
 fn sent(places: &[Pixels], off: &[f32]) -> Arrangement {
     Arrangement {
         places: places.into(),
@@ -25,8 +21,7 @@ fn sent(places: &[Pixels], off: &[f32]) -> Arrangement {
     }
 }
 
-/// `LINES` laid out with the first project's workspaces as `first` says, and what comes after them `moved` below its
-/// place, which is above it for less than none.
+/// What comes after the first project's workspaces is `moved` below its place, which is above it for less than none.
 fn laid(first: Fold, moved: f32) -> Laid {
     let folds = folds(&LINES, |repo| if repo == 0 { first } else { Fold::Open });
     let resting: Vec<Line> = (LINES.iter().zip(&folds)).filter(|&(&l, &f)| rests(l, f)).map(|(&l, _)| l).collect();
@@ -36,17 +31,14 @@ fn laid(first: Fold, moved: f32) -> Laid {
     lay(&LINES, &folds, &sent(&places, &off))
 }
 
-/// How far down the list each line is drawn.
 fn drawn(laid: &Laid) -> Vec<Pixels> {
     laid.lines.iter().map(|line| line.top).collect()
 }
 
-/// How much of each of the first project's two rows shows.
 fn cut(laid: &Laid) -> [Option<Pixels>; 2] {
     [laid.lines[2].cut, laid.lines[3].cut]
 }
 
-/// How far out the first project's row says its workspaces are.
 fn out(laid: &Laid) -> f32 {
     laid.lines[1].out
 }

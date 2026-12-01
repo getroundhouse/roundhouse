@@ -1,6 +1,3 @@
-//! What an app's rows ask the hub, outside the panel: to look for where an app is installed, and connect it there
-//! again, and to remove an app, which asks first. Why the hub couldn't is said under the row it was asked from.
-
 use gpui_kit::{Context, Window};
 use protocol::client::github_apps::{GithubAppInstallationsConnect, GithubAppRemove};
 use protocol::model::GithubAppId;
@@ -10,8 +7,6 @@ use super::{app_words, words};
 use crate::asking::{self, Question};
 
 impl Kept {
-    /// Has the hub look for where `app` is installed now, and connect it there, as when it was disconnected, saying
-    /// `at` why it couldn't, if it couldn't.
     pub(super) fn connect_installations(&mut self, app: GithubAppId, at: Asked, cx: &mut Context<Self>) {
         let Some(asking) = self.asking.clone() else {
             self.failed = Some((at, words::NO_HUB.to_string()));
@@ -32,8 +27,6 @@ impl Kept {
         .detach();
     }
 
-    /// Asks whether to have the hub forget the app `app`, called `name`, whose installation is the default when
-    /// `default`, and does once it's confirmed, saying `at` why it couldn't, if it couldn't.
     pub(super) fn ask_to_remove_app(
         &mut self,
         app: GithubAppId,
@@ -58,7 +51,7 @@ impl Kept {
         });
     }
 
-    /// Has the hub forget the app `id`. Its answer is the app as it last was, and the feed says it's been removed.
+    /// Its answer is the app as it last was, and the feed says it's been removed.
     fn remove_app(&mut self, id: GithubAppId, at: Asked, cx: &mut Context<Self>) {
         let Some(asking) = self.asking.clone() else {
             self.failed = Some((at, words::NO_HUB.to_string()));

@@ -1,5 +1,3 @@
-//! What workspaces and chats are called, renaming them from their menus, and asking for a workspace's title again.
-
 #![cfg(test)]
 
 use client_core::fake_hub::events::user_prompt;
@@ -10,7 +8,6 @@ use protocol::model::{Record, Rev, SessionStatus, Title, TitleSource};
 
 use crate::support::{Stack, Ui, one_chat, open_on_the_chat, open_on_the_world};
 
-/// Right-clicks something and picks Rename…, wherever it is in the menu.
 fn rename(ui: &mut Ui, id: &str) {
     ui.right_click(SharedString::from(id.to_string()));
     ui.click_label("Rename…");
@@ -36,7 +33,6 @@ fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestA
     ui.view().feed().unwrap().take_record(Record::Workspace(titled.clone()));
     ui.wait("the title", |ui| ui.shows_label(&row, "say:fix the login"));
 
-    // The title is selected, so typing replaces it, and Enter renames.
     rename(&mut ui, &row);
     assert!(ui.has_dialog());
     ui.input("Login bug");
@@ -52,7 +48,6 @@ fn the_first_prompt_titles_the_workspace_and_a_rename_replaces_it(cx: &mut TestA
     ui.wait("the new title", |ui| ui.shows_label(&row, "Login bug"));
     assert!(ui.shows_label("workspace-title", "Login bug"), "the header too");
 
-    // Cancelling changes nothing, even once every call the app started has finished.
     rename(&mut ui, &row);
     ui.input("Never mind");
     ui.press("escape");
@@ -69,7 +64,6 @@ fn a_chat_is_renamed_from_its_tab(cx: &mut TestAppContext) {
     let tab = format!("chat-{chat}");
     assert!(ui.shows_label(&tab, "Untitled"), "until it has a title");
 
-    // It starts from nothing, so Return alone can't make Untitled the chat's title.
     rename(&mut ui, &tab);
     ui.press("enter");
     assert!(ui.has_dialog(), "an empty title keeps the dialog open");
@@ -86,7 +80,6 @@ fn a_chat_is_renamed_from_its_tab(cx: &mut TestAppContext) {
     ui.view().feed().unwrap().take_record(Record::Session(renamed));
     ui.wait("the chat's new title", |ui| ui.shows_label(&tab, "First try"));
 
-    // Once it has a title, renaming starts from that.
     rename(&mut ui, &tab);
     ui.press("enter");
     assert!(!ui.has_dialog(), "Return alone keeps the title it has");
@@ -111,7 +104,6 @@ fn a_new_title_is_asked_for_from_the_header_and_the_rows_menu(cx: &mut TestAppCo
     ui.wait_idle_with("the answer", |text| text.contains("fix the login"));
     ui.wait("the title", |ui| ui.shows_label(&row, "say:fix the login"));
 
-    // With no title to be had, it says so and keeps the one it has.
     ui.click(SharedString::from("regenerate-title"));
     ui.wait("why there's no new title", |ui| {
         ui.view().error.as_deref().is_some_and(|error| error.starts_with("Couldn't regenerate the title: "))
@@ -127,7 +119,6 @@ fn a_new_title_is_asked_for_from_the_header_and_the_rows_menu(cx: &mut TestAppCo
     ui.wait("the new title", |ui| ui.shows_label(&row, "Fix and test the login"));
     assert!(ui.shows_label("workspace-title", "Fix and test the login"), "the header too");
 
-    // Over a title typed by hand too, since it's asked for.
     rename(&mut ui, &row);
     ui.input("Login bug");
     ui.press("enter");
@@ -138,8 +129,6 @@ fn a_new_title_is_asked_for_from_the_header_and_the_rows_menu(cx: &mut TestAppCo
     assert_eq!(stored.title.as_deref(), Some("Fix and test the login"));
 }
 
-/// How the header lays out a title is the app's, so this opens on a fake hub holding a workspace with a title typed as
-/// long as one can be, and a chat with a prompt, so there's a title to ask for again.
 #[gpui_kit::test]
 fn a_title_as_long_as_one_can_be_gives_way_to_the_button_rather_than_pushing_it_out_of_the_header(
     cx: &mut TestAppContext,

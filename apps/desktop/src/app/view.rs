@@ -1,5 +1,3 @@
-//! How the app looks.
-
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -20,7 +18,7 @@ use crate::{CloseSettings, OpenSettings, ToggleMenus};
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Shortcuts only reach this view through whatever has focus, and focus can end up nowhere, as when what had
-        // it goes away. Every shortcut would then do nothing until something is clicked, and nothing could be typed.
+        // it goes away.
         if window.focused(cx).is_none() {
             self.focus_what_shows(window, cx);
         }
@@ -70,8 +68,7 @@ impl Render for AppView {
 }
 
 impl AppView {
-    /// What shows beside the sidebar: the selected workspace, Home, with its `home` rows while it's drawn, or what
-    /// there is to say with neither.
+    /// `home` is Home's rows while it's drawn.
     fn beside_the_sidebar(&self, home: Option<crate::home::Rows>, cx: &mut Context<Self>) -> AnyElement {
         if let Some(rows) = home {
             return crate::home::page(self, rows, cx).into_any_element();
@@ -131,10 +128,8 @@ impl AppView {
         )
     }
 
-    /// The workspace to draw: the selected one, which stays on screen while the app connects to a hub again, such as
-    /// one it's restarting to finish an update, or a remote hub temporarily out of reach, and while this machine's hub
-    /// is stopped. Otherwise what's typed for that moment would go nowhere. Unlike `selected_pane`, which is for acting
-    /// on one, and so only gives one with a hub to act through.
+    /// The selected one stays on screen while the app connects to a hub again, and while this machine's hub is
+    /// stopped, so what's typed then goes somewhere. `selected_pane` only gives one with a hub to act through.
     pub(in crate::app) fn pane_to_draw(&self) -> Option<Entity<WorkspacePane>> {
         let drawn = matches!(
             self.linking(),
@@ -146,7 +141,6 @@ impl AppView {
         self.selected().filter(|_| drawn).and_then(|id| self.panes.get(id).cloned())
     }
 
-    /// The whole window, whatever it shows, and what it answers whatever it shows.
     fn root(&self, root: Div, cx: &mut Context<Self>) -> Stateful<Div> {
         let colors = look::colors(cx);
         let (background, foreground) = (colors.pane, colors.text);
@@ -170,7 +164,6 @@ impl AppView {
     }
 }
 
-/// Above the header, in the strip along the window's top, and clear of the window's buttons at both ends.
 fn error_bar(error: String, cx: &mut Context<AppView>) -> impl IntoElement {
     let clear = sides::clearance(AtTheTop::AboveTheHeader, cx);
     look::banner(look::BannerKind::Error)
@@ -192,7 +185,6 @@ pub(super) fn switch_to_local(id: &'static str) -> look::Button {
         .on_click(|_, window, cx| hubs::select(None, window, cx))
 }
 
-/// Tries the hub again, as the main action.
 pub(super) fn try_again(cx: &mut Context<AppView>) -> look::Button {
     look::button("try-hub-again", look::ButtonKind::Main, look::ControlSize::Large, "Try again")
         .on_click(cx.listener(|t, _, _, cx| t.connect(cx)))
@@ -205,7 +197,7 @@ fn failed(reason: &str, cx: &mut Context<AppView>) -> AnyElement {
         .into_any_element()
 }
 
-/// `may_restart` says whether this app may restart the hub, which is only one a client started, and an older one.
+/// `may_restart` is only for an older hub a client started.
 fn across_a_break(status: &HubStatus, app_version: &str, may_restart: bool, cx: &mut Context<AppView>) -> AnyElement {
     let versions = format!("The hub is version {}, and this app is {app_version}.", status.hub_version);
     let next = if may_restart {
@@ -238,7 +230,6 @@ fn across_a_break(status: &HubStatus, app_version: &str, may_restart: bool, cx: 
         .into_any_element()
 }
 
-/// What an empty pane shows: the mark, what's missing and why, and the one thing to do about it.
 fn empty_state(title: impl Into<SharedString>, body: impl Into<SharedString>, action: look::Button) -> AnyElement {
     look::empty(look::EmptyKind::Missing, title).says(body).answer(action).into_any_element()
 }

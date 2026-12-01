@@ -1,14 +1,9 @@
-//! The branch the diff screens review: a made-up change across several folders, as `git diff` gives it.
-
 #![cfg(test)]
 
 use super::worktree::{MODEL, OPENED};
 
-/// The commit the diff is taken from.
 pub(crate) const BASE_COMMIT: &str = "3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5";
 
-/// A branch that fixes the badge in the sidebar, and changes the screen that shows it, which git says only differs,
-/// and adds another.
 pub(crate) const IMAGES: &str = "diff --git a/docs/spec/screens/sidebar.png b/docs/spec/screens/sidebar.png
 index 7c1d2e3..8f4a5b6 100644
 Binary files a/docs/spec/screens/sidebar.png and b/docs/spec/screens/sidebar.png differ
@@ -18,18 +13,15 @@ index 0000000..2b3c4d5
 Binary files /dev/null and b/docs/spec/screens/sidebar-narrow.png differ
 ";
 
-/// What the branch adds to the file the screens open, after its workspace's ports.
 const ADDED: [&str; 3] = [
     "    /// The pull request for its branch, as the hub last saw it. `None` if there isn't one.",
     "    #[serde(default)]",
     "    pub pull_request: Option<PullRequest>,",
 ];
 
-/// The line the branch adds the pull request on, which a comment is left on.
 pub(crate) const PULL_REQUEST_LINE: u32 = 37;
 
-/// The whole branch, with git's three lines either side of each change, as the hub sends it. The file the screens open
-/// is the worktree's before the branch changed it, which the hub has as it was in the diff's commit.
+/// The file the screens open is the worktree's before the branch changed it, as the hub has it from the diff's commit.
 pub(crate) fn patch() -> String {
     let before: Vec<&str> = MODEL.lines().collect();
     let at = before.iter().position(|line| line.contains("pub port_base")).unwrap() + 1;
@@ -206,7 +198,7 @@ index 79cc84d..c76e03e 100644
 +| `⌘N` | Starts a workspace in the same project |
 "##;
 
-/// The spec the branch changes, as it was in the diff's commit, which the screen of its diff rendered shows.
+/// As it was in the diff's commit, which the screen of its diff rendered shows.
 pub(crate) const SPEC: &str = "docs/spec/sidebar.md";
 pub(crate) const SPEC_BEFORE: &str = "# Sidebar
 

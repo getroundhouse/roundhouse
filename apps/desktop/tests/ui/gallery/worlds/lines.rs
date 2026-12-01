@@ -4,9 +4,7 @@ use super::super::screens::FOCUS;
 use client_core::fake_hub::{HOUR_MS, NOW_MS, World};
 use protocol::model::{LineCounts, Observation, Observed, Rev};
 
-/// `world`, with lines added and removed in the sidebar's workspaces, as the hub last read them, but for the screen's
-/// own, which is kept current while it shows: a count large enough to be shortened, ones of a single side, a workspace
-/// with no changes, one not yet read, and the archived one's, which nothing draws.
+/// The screen's own is kept current while it shows, and nothing draws the archived one's.
 pub(in super::super) fn with_lines(mut world: World) -> World {
     let as_of = |added, removed| Observed::AsOf { value: LineCounts { added, removed }, as_of_ms: NOW_MS - HOUR_MS };
     let lines = [

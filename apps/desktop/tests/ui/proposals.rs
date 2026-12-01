@@ -1,8 +1,3 @@
-//! A proposal the agent makes opens the proposal tab by itself, behind the chat, so nothing the person is doing is
-//! interrupted. Open, on its line in the chat, brings the tab to the front, where the File menu's Close Chat says
-//! Close Proposal Tab and `Cmd-W` closes it, and the tab closes with its chat. An answer chosen there is sent, and
-//! the chat draws the prompt that told the agent as the proposal's line.
-
 #![cfg(test)]
 
 use std::time::Duration;
@@ -23,18 +18,16 @@ use crate::tools::in_a_new_workspace;
 /// What the fake agent proposes: one question with two options, the first recommended.
 const PROPOSE: &str = r#"mcp:propose {"title":"Holding a train","context":"Trains wait a minute.","questions":[{"header":"Holding","question":"Where does the wait live?","options":[{"label":"The signal","description":"It counts down."},{"label":"The train"}],"recommended":"A","why":"It survives a restart."}]}"#;
 
-/// Has the agent propose, and waits for its line's Open. That button's ID.
+/// The ID of its line's Open, once that shows.
 pub(crate) fn a_proposal(ui: &mut Ui<'_>) -> SharedString {
     proposing(ui, PROPOSE)
 }
 
-/// Has the agent make the proposal `propose` says, as [`a_proposal`] does.
 fn proposing(ui: &mut Ui<'_>, propose: &str) -> SharedString {
     let chat = ui.active_chat();
     ui.paste_text(&format!("{propose}; say:done"));
     ui.press("enter");
     ui.wait_idle_with("the turn to finish", |text| text.contains("done"));
-    // It's there once the app has the proposal's record, which comes on the feed.
     ui.wait("the proposal's record", |ui| !ui.view().records().proposals(&chat).is_empty());
     let id = ui.view().records().proposals(&chat)[0].id.clone();
     let open = SharedString::from(format!("open-proposal/{id}"));
@@ -42,7 +35,6 @@ fn proposing(ui: &mut Ui<'_>, propose: &str) -> SharedString {
     open
 }
 
-/// A two-option proposal matching [`PROPOSE`], for fake-hub tests.
 fn fake_proposal(
     ui: &Ui<'_>,
     chat: &protocol::model::SessionId,
@@ -63,7 +55,6 @@ fn fake_proposal(
     proposal
 }
 
-/// Opens a fake-hub chat whose log already contains MCP `propose` calls for `calls`, returning `(fake, ui, chat)`.
 fn open_with_propose_calls<'a>(
     cx: &'a mut TestAppContext,
     calls: &[(&str, &str, &str)],
@@ -108,8 +99,6 @@ fn a_proposal_opens_its_tab_behind_the_chat_and_open_brings_it_to_the_front(cx: 
     assert!(!ui.has("show-proposal-tab"));
 }
 
-/// The worker reads the drawing the proposal points to in the worktree as the agent proposes, the hub keeps it with
-/// the proposal, and the page draws it, at the size it says, where the proposal points to it.
 #[gpui_kit::test]
 fn an_image_a_proposal_points_to_in_the_worktree_is_drawn_on_its_page(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -129,8 +118,6 @@ fn an_image_a_proposal_points_to_in_the_worktree_is_drawn_on_its_page(cx: &mut T
     assert_eq!(drawn.size.height, gpui_kit::px(140.), "at the size it says: {drawn:?}");
 }
 
-/// A video the proposal points to in the worktree is kept with it as a drawing is, and plays on its page where it's
-/// pointed to, as one in a reply does, so a choice about motion can be seen moving.
 #[gpui_kit::test]
 fn a_video_a_proposal_points_to_in_the_worktree_plays_on_its_page(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -154,7 +141,6 @@ fn a_video_a_proposal_points_to_in_the_worktree_plays_on_its_page(cx: &mut TestA
     });
 }
 
-/// A Mermaid diagram in what the agent proposed is drawn on its page, as in a reply.
 #[gpui_kit::test]
 fn a_diagram_in_a_proposal_is_drawn_on_its_page(cx: &mut TestAppContext) {
     let call = ("toolu-p1", "prop-1", "Holding a train");
@@ -189,8 +175,6 @@ fn the_proposal_tab_closes_with_its_chat(cx: &mut TestAppContext) {
     assert_eq!(showing(&ui), Showing::Chat);
 }
 
-/// Choose on an option's card picks it, Send sends it once one is chosen for each question, and the chat draws the
-/// prompt that told the agent as the proposal's line, not as something the person said.
 #[gpui_kit::test]
 fn an_answer_chosen_in_the_tab_is_sent_and_drawn_in_the_chat_as_the_proposals_line(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -236,8 +220,6 @@ fn tab_shows(ui: &Ui<'_>) -> Option<ProposalId> {
     ui.cx.read_entity(&ui.pane().unwrap(), desktop::workspace_pane::WorkspacePane::proposal_tab)
 }
 
-/// A new proposal shows in the tab by itself only where it takes nothing from the person: not over the tab while it's
-/// in front, and not over an answer they've chosen or written and not sent.
 #[gpui_kit::test]
 fn a_new_proposal_takes_the_tabs_place_only_where_nothing_is_lost(cx: &mut TestAppContext) {
     let calls = [
@@ -283,7 +265,6 @@ fn a_new_proposal_takes_the_tabs_place_only_where_nothing_is_lost(cx: &mut TestA
     assert_eq!(tab_shows(&ui), Some(second), "not over what's chosen and not sent");
 }
 
-/// Chooses the second option in the proposal tab, sends it, and goes back to the chat.
 fn send_an_answer(ui: &mut Ui<'_>, open: SharedString) {
     ui.click(open);
     ui.wait("the proposal tab", |ui| showing(ui) == Showing::Proposal);
@@ -292,7 +273,6 @@ fn send_an_answer(ui: &mut Ui<'_>, open: SharedString) {
     ui.click("proposal-band-chat");
 }
 
-/// The prompt that told the agent of the answer, by where it's recorded, once it is.
 fn told(ui: &mut Ui<'_>) -> Option<protocol::model::Seq> {
     ui.events().into_iter().find_map(|event| match &event.body {
         EventBody::UserPrompt { from, .. } if !from.is_person() => Some(event.seq),
@@ -300,8 +280,6 @@ fn told(ui: &mut Ui<'_>) -> Option<protocol::model::Seq> {
     })
 }
 
-/// An answer given while the agent works goes into its turn at once, as the person's own prompt would, rather than
-/// waiting in the queue for the turn to end, so the agent can act on it sooner. It's the proposal's line meanwhile.
 #[gpui_kit::test]
 fn an_answer_given_while_the_agent_works_is_sent_into_its_turn(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -334,8 +312,6 @@ fn an_answer_given_while_the_agent_works_is_sent_into_its_turn(cx: &mut TestAppC
     assert_eq!(answers.count(), 1, "the agent is told once");
 }
 
-/// Stopped before it read the answer, the agent never got it, and the answer's line says so, and where it still is,
-/// since the proposal keeps it.
 #[gpui_kit::test]
 fn an_answer_the_agent_never_got_says_so(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -359,9 +335,6 @@ fn an_answer_the_agent_never_got_says_so(cx: &mut TestAppContext) {
     done.open();
 }
 
-/// While the queue waits for the person, such as after they stopped the agent, the answer waits there too, as the
-/// proposal's line, which can't be edited. Taken out, it takes the answer back, and the proposal waits for the person
-/// again, with what was chosen still chosen.
 #[gpui_kit::test]
 fn an_answer_given_while_the_queue_is_held_waits_there_and_can_be_taken_back(cx: &mut TestAppContext) {
     let stack = Stack::new();

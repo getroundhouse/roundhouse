@@ -1,5 +1,3 @@
-//! A workspace's setup script.
-
 #![cfg(test)]
 
 use gpui_kit::test::TestWindowExt;
@@ -32,7 +30,6 @@ fn a_failed_setup_is_shown_with_its_log_and_can_be_run_again(cx: &mut TestAppCon
     std::fs::write(&flag, "").unwrap();
     ui.click("rerun-setup");
     ui.wait("setup to succeed", |ui| setup(ui) == SetupStatus::Succeeded);
-    // Nothing more to say, so the line and its buttons go.
     ui.frame();
     let gone = ui.cx.update_window(ui.handle, |_, window, _| window.try_find("rerun-setup").is_none()).unwrap();
     assert!(gone);

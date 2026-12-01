@@ -1,6 +1,3 @@
-//! More of Settings' screens, each of a state its rules in `settings.md` say, apart from the rest in `screens.rs` only
-//! to keep each list a readable length.
-
 #![cfg(test)]
 
 use desktop::dictating::{DELETE, DELETE_RECORDINGS, RETRY, STATUS};
@@ -12,24 +9,18 @@ use super::steps::{Screen, Step, Target};
 use super::worlds::{accounts, automatic, conversation, none_found, reserves};
 use client_core::fake_hub::World;
 
-/// What puts the cursor in Settings' search.
 const FIND: &str = "secondary-f";
 
-/// Shows Agents, once Settings is open.
 const AGENTS: Step = Step::Click("settings-page-agents");
 
-/// Shows Voice, where dictation and speech are, once Settings is open.
 const VOICE: Step = Step::Click("settings-page-voice");
 
-/// Opens Dictation's choices, once Voice shows, for [`ON`] or [`OFF`] to choose from.
 const DICTATION: Step = Step::Click("settings-dictation");
 const ON: Step = Step::ClickItem("On");
 const OFF: Step = Step::ClickItem("Off");
 
-/// How much room a few weeks' recordings take.
 const RECORDINGS_BYTES: u64 = 2_640_000_000;
 
-/// A token pasted into the panel, which is plainly made up.
 const TOKEN: &str = "a-made-up-token";
 
 pub(crate) const SCREENS: &[Screen] = &[

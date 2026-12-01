@@ -3,7 +3,6 @@
 
 use desktop::checkout::{Checkout, built_from, take_note};
 
-/// Which build this is, from the stamp it was compiled with.
 const BUILD: protocol::Build = protocol::this_build!();
 const BUILT_FROM: Option<&str> = built_from(BUILD, env!("CARGO_MANIFEST_DIR"));
 

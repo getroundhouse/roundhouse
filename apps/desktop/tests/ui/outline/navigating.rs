@@ -9,10 +9,8 @@ use protocol::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
 use protocol::model::{Seq, SessionStatus, SettledAt};
 use std::time::Duration;
 
-/// Longer than the list waits to open or close.
 const LONGER_THAN_THE_LIST_WAITS: Duration = Duration::from_secs(1);
 
-/// The burst makes the first turn long enough for the chat to scroll.
 fn two_turns_the_first_long() -> Turns {
     Turns::default().burst("first").turn(&["second"])
 }
@@ -34,8 +32,7 @@ fn the_wheel_over_the_ticks_scrolls_the_chat_and_the_lit_tick_follows(cx: &mut T
     assert!(!selected(&mut ui, row_id("outline-tick", second)));
 }
 
-/// A trackpad's wheel doesn't move the pointer, so a pointer on the ticks while it turns rests there as long as it
-/// turns, which isn't asking for the list.
+/// A trackpad's wheel doesn't move the pointer, so a pointer on the ticks rests there as long as it turns.
 #[gpui_kit::test]
 fn the_wheel_over_the_ticks_goes_on_scrolling_the_chat_rather_than_opening_the_list(cx: &mut TestAppContext) {
     let (_fake, mut ui, log) = open_on_a_chat(cx, two_turns_the_first_long());
@@ -74,8 +71,7 @@ fn the_wheel_over_the_list_scrolls_the_list_and_not_the_chat(cx: &mut TestAppCon
     assert_eq!(scrolled_to(&ui), chat, "and the chat under it stays where it was");
 }
 
-/// A prompt joins the open list, which grows to fit it, and then a compaction joins the ticks, under the prompt it came
-/// after. Each is delivered as a live session event while the window watches.
+/// Each is delivered as a live session event while the window watches.
 #[gpui_kit::test]
 fn a_prompt_or_a_compaction_recorded_while_the_chat_shows_joins_its_outline(cx: &mut TestAppContext) {
     let (world, session) = chat_world(Turns::default().turn(&["first"]).turn(&["second"]));
@@ -144,8 +140,6 @@ fn the_list_opens_scrolled_to_the_prompt_being_read(cx: &mut TestAppContext) {
     assert!(card.size.height <= px(440.), "stopping short of all sixteen rows: {card:?}");
 }
 
-/// The list, opening under the pointer, keeps it while it rests there, and the pointer moving onto the list keeps it
-/// too, until it leaves.
 #[gpui_kit::test]
 fn the_list_opens_over_the_ticks_and_stays_while_the_pointer_rests_there_or_on_it_and_goes_once_it_leaves(
     cx: &mut TestAppContext,
@@ -194,7 +188,7 @@ fn a_list_left_open_in_a_chat_that_stopped_showing_is_closed_when_it_shows_again
     assert!(!ui.has("outline-list"));
 }
 
-/// The list opens once the pointer moves over the ticks, so one tick alone would be a small place to find.
+/// The list opens once the pointer moves over the ticks.
 #[gpui_kit::test]
 fn a_lone_tick_is_as_easy_to_rest_on_as_three(cx: &mut TestAppContext) {
     let (_fake, mut ui, log) = open_on_a_chat(cx, Turns::default().turn(&["only"]));
@@ -214,14 +208,12 @@ pub(super) fn open_the_list(ui: &mut Ui<'_>) {
     ui.wait("the list", |ui| ui.has("outline-list"));
 }
 
-/// Moves the app's clock past when the list would open or close.
 pub(super) fn wait_out_the_list(ui: &mut Ui<'_>) {
     ui.cx.executor().advance_clock(LONGER_THAN_THE_LIST_WAITS);
     ui.frame();
 }
 
-/// The row each prompt is drawn in: the row of the last event that took or dropped it, which is where the agent read
-/// it, or its own while it's loaded with nothing to say so.
+/// The row of the last event that took or dropped it, which is where the agent read it.
 pub(super) fn prompt_rows(ui: &Ui<'_>) -> Vec<usize> {
     let Some(transcript) = ui.transcript() else { return Vec::new() };
     let rows: Vec<(usize, SessionEvent)> = ui.cx.read_entity(&transcript, |t, _| {
@@ -235,8 +227,7 @@ pub(super) fn prompt_rows(ui: &Ui<'_>) -> Vec<usize> {
     prompts.map(|(row, e)| settled(e.seq).unwrap_or(*row)).collect()
 }
 
-/// Each prompt's row, as [`prompt_rows`] has them, once the outline shows and every event of `log` the chat follows
-/// is loaded. The outline shows as soon as it has a prompt, which can be before the rest of the chat has loaded.
+/// The outline shows as soon as it has a prompt, which can be before the rest of the chat has loaded.
 pub(super) fn loaded_prompt_rows(ui: &mut Ui<'_>, log: &[SessionEvent]) -> Vec<usize> {
     let transcript = ui.transcript().unwrap();
     let loaded = |ui: &mut Ui<'_>| {
@@ -252,18 +243,15 @@ pub(super) fn row_id(part: &str, row: usize) -> ElementId {
     SharedString::from(format!("{part}/{row}")).into()
 }
 
-/// Whether it tells assistive apps it's the prompt being read.
 pub(super) fn selected(ui: &mut Ui<'_>, id: ElementId) -> bool {
     ui.frame();
     ui.cx.update_window(ui.handle, |_, window, _| window.find(id).selected() == Some(true)).unwrap()
 }
 
-/// The row at the top of the chat.
 pub(super) fn scrolled_to(ui: &Ui<'_>) -> usize {
     scrolled_to_exactly(ui).0
 }
 
-/// The row at the top of the chat, and how far into it.
 pub(super) fn scrolled_to_exactly(ui: &Ui<'_>) -> (usize, Pixels) {
     let top = ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.list().top());
     (top.row, top.offset)

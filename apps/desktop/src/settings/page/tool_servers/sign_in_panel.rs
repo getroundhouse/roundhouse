@@ -1,7 +1,3 @@
-//! The panel of the sign-in there is, as it stands: that the hub is finding out how, the page to approve it on, with a
-//! button that opens it again, or why one to sign in again came to nothing, with what to do about that. Any other that
-//! came to nothing is the panel it was started from again.
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{AnyElement, App, Div, IntoElement as _, ParentElement as _, Styled as _};
@@ -43,8 +39,6 @@ pub(super) fn sign_in(drawing: &Drawing<'_>, under_way: &UnderWay, cx: &App) -> 
     }
 }
 
-/// Cancel while it's under way, and Close once it's not, each of which `closes` it, with another try for one that came
-/// to nothing.
 fn buttons_for(drawing: &Drawing<'_>, under_way: &UnderWay, closes: &Closes, cx: &App) -> Div {
     let off = !drawing.can_ask(cx);
     let go_on = match under_way.stands() {

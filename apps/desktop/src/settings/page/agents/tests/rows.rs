@@ -1,6 +1,3 @@
-//! What an account's row says: how its login was made, then what else, in each state its login can be in, the default's
-//! badge, the order the lists are in, what's said under a row, and when the rows are drawn again.
-
 use gpui_kit::{AppContext as _, ScrollHandle, TestAppContext};
 use protocol::fixtures::{account, claude_default, observed};
 use protocol::model::{Account, AccountId, AccountIdentity, HeldLogin, LimitWindow, Observation};
@@ -14,8 +11,6 @@ use super::super::{Drawing, listed};
 use super::made_up::{DAY_MS, MINUTE_MS, NOW_MS, added, claude, holding, limit};
 use client_core::Agents;
 
-/// What the row of `account` says after how its login was made, with what `observed` says of it, at [`NOW_MS`], with
-/// days in UTC.
 fn says(cx: &mut TestAppContext, account: &Account, observed: &[Observation]) -> Says {
     cx.update(|cx| {
         look::hold_still(NOW_MS, cx);
@@ -24,18 +19,14 @@ fn says(cx: &mut TestAppContext, account: &Account, observed: &[Observation]) ->
     })
 }
 
-/// How `account`'s login was made, as its row says, with what `observed` says of it, by how the hub describes
-/// `agents`.
 fn how(account: &Account, observed: &[Observation], agents: &Agents) -> Option<String> {
     words::how(&holding([account], observed.iter().cloned()), account, agents)
 }
 
-/// A login the hub holds that lasts a year and ends at `ends_at_ms`.
 fn ending(ends_at_ms: i64) -> HeldLogin {
     HeldLogin { connected_at_ms: ends_at_ms - 365 * DAY_MS, ends_at_ms: Some(ends_at_ms) }
 }
 
-/// Two limits heard of `account`.
 fn limited(account: &Account) -> Observation {
     let limits = vec![
         limit(LimitWindow::FiveHours, 29, NOW_MS + 60 * MINUTE_MS),
@@ -44,7 +35,6 @@ fn limited(account: &Account) -> Observation {
     observed::limits(account.id.clone(), limits)
 }
 
-/// What an agent under the account `id` said of it: its plan, and how it's logged in, if `login`.
 fn plan(id: &str, login: Option<&str>) -> Observation {
     let said =
         AccountIdentity { plan: Some("Max".to_string()), login: login.map(str::to_string), ..Default::default() };

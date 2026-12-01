@@ -1,6 +1,3 @@
-//! MCP servers' screens in Settings, each of a state its rules in `settings.md` say: the servers, none yet, adding one
-//! each way, one asked for its tools first, signing in to one, a row's menu, and editing one.
-
 #![cfg(test)]
 
 use super::frame::Frame;
@@ -13,24 +10,17 @@ use super::worlds::{
 };
 use client_core::fake_hub::World;
 
-/// Shows MCP servers, once Settings is open.
 const SERVERS: Step = Step::Click("settings-page-mcp");
-/// Opens Add server's panel, with the cursor in its name.
 const ADD: Step = Step::Click("mcp-add");
-/// Puts the cursor in the URL's field.
 const URL: Step = Step::Click("mcp-url");
-/// Opens the dropdown of the ways a server can know the person.
 const WAYS: Step = Step::Click("mcp-way");
-/// Opens a row's menu, and Edit's panel under it.
 const METRICS: Step = Step::Click("mcp-more-metrics");
 const RUNBOOKS: Step = Step::Click("mcp-more-runbooks");
 const EDIT: Step = Step::ClickItem("Edit");
-/// Selects all of a field, so typing replaces it.
 const ALL: Step = Step::Press("secondary-a");
-/// Adds or saves what a panel's fields say, or starts signing in to it.
 const GO: Step = Step::Click("mcp-panel-go");
 
-/// Rests the pointer on what the panel says under its title, which has no hover of its own.
+/// What the panel says under its title has no hover of its own.
 const AWAY: Step = Step::Point("mcp-panel-says");
 
 const fn mcp(name: &'static str, world: fn() -> World, steps: &'static [Step]) -> Screen {

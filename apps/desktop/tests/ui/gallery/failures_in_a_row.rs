@@ -1,7 +1,3 @@
-//! Chats whose agent's requests failed the same way in a row, each try started by its prompt, partway through a turn
-//! or by the agent picking up by itself as a task in the background ended, and the screens of them, which the gallery
-//! takes after the screen of one failure. The same made-up railway as the other chats.
-
 #![cfg(test)]
 
 use protocol::capability::calls::call::Runs;
@@ -22,7 +18,6 @@ use client_core::fake_hub::events::{
 };
 use client_core::fake_hub::{NOW_MS, World};
 
-/// The screens about failures in a row.
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "request-failed-picking-up",
@@ -57,11 +52,10 @@ pub(crate) const SCREENS: &[Screen] = &[
 const REVIEW: &str = "Review the depot's design";
 const REVIEW_PROMPT: &str = "Read crates/depot and say where its design lets a train leave before its signal clears.";
 const FOUND: &str = "The depot releases a train as soon as its route is set, before the signal clears.";
-/// How far apart the agent picks up by itself, so each try's line says a time of its own.
+/// So each try's line says a time of its own.
 const APART_MS: i64 = 60_000;
 
-/// The chat, with each turn the agent started by itself a minute after the one before, which the hub says stopped
-/// short on the newest failure, so its card offers to try again.
+/// The hub says the row stopped short on the newest failure, so its card offers to try again.
 fn failing(events: Vec<EventBody>) -> World {
     let picked_up: Vec<Seq> = (1..)
         .map(Seq::new)
@@ -78,8 +72,6 @@ fn failing(events: Vec<EventBody>) -> World {
     world
 }
 
-/// A turn that left a review with a subagent in the background, then a turn the agent started by itself as it
-/// finished, which the account's usage limit refused before it did anything.
 fn refused_picking_up() -> Vec<EventBody> {
     let reply = "The review is going. I'll pick up when it reports.";
     let mut events = first_turn(
@@ -92,8 +84,6 @@ fn refused_picking_up() -> Vec<EventBody> {
     events
 }
 
-/// A turn that left a review and the tests in the background, and was refused partway through, then a turn the agent
-/// started by itself as each ended, both refused the same way.
 fn refused_partway_then_twice() -> Vec<EventBody> {
     let mut events = first_turn(
         user_prompt("Have an agent review the depot's design, and run the tests while you look at what #7 changes."),
@@ -113,8 +103,7 @@ fn refused_partway_then_twice() -> Vec<EventBody> {
     events
 }
 
-/// A turn that left five tasks in the background, then a prompt the account's usage limit refused, and a turn the
-/// agent started by itself as each task ended, all refused the same way, so the card folds the first two.
+/// All refused the same way, so the card folds the first two.
 fn refused_six_times() -> Vec<EventBody> {
     let commands = [
         ("toolu-1", "cargo build -p desktop", "Build the desktop app"),
@@ -147,7 +136,6 @@ fn refused_six_times() -> Vec<EventBody> {
     events
 }
 
-/// The call in message `message` that has a subagent review the depot in the background, and its start.
 fn review(message: &str, call: &str) -> [EventBody; 3] {
     [
         subagent(message, call, "general-purpose", REVIEW, REVIEW_PROMPT, Runs::Background),
@@ -156,7 +144,6 @@ fn review(message: &str, call: &str) -> [EventBody; 3] {
     ]
 }
 
-/// The call in message `message` that waits on #7's checks in the background.
 fn wait(message: &str, call: &str) -> [EventBody; 2] {
     let asked = json!({ "pull_requests": [7], "until": "required_checks" });
     [
@@ -165,12 +152,10 @@ fn wait(message: &str, call: &str) -> [EventBody; 2] {
     ]
 }
 
-/// How the task the call `call` started ended, as the turn the agent started by itself took it in.
 fn ended(kind: TaskKind, call: &str, description: &str, outcome: TaskOutcome) -> EndedTask {
     EndedTask { task: task(kind, call, description), outcome, wait: None }
 }
 
-/// How the wait the call `call` started ended, with #7's checks passing, as the hub records it.
 fn waited(call: &str) -> EndedTask {
     let mut wait = protocol::fixtures::pull_request_wait(call);
     wait.ended = Some(WaitEnded { at_ms: 2, how: WaitEnd::ChecksPassed });
@@ -178,14 +163,12 @@ fn waited(call: &str) -> EndedTask {
     EndedTask { task, outcome: TaskOutcome::Finished, wait: Some(EndedWait::from(&wait)) }
 }
 
-/// A turn the agent started by itself to take in how `task` ended, refused before it did anything.
 fn picks_up_refused(events: &mut Vec<EventBody>, task: EndedTask) {
     events.push(EventBody::OwnTurn(OwnTurn::TaskEnded { ended: vec![task] }));
     refuse(events);
 }
 
-/// A request the account's usage limit refused, which ends its turn, saying it repeats the newest failed request
-/// before it, as the hub does when nothing between them ended the row, which nothing here does.
+/// Says it repeats the newest failed request before it, as the hub does when nothing between them ended the row.
 fn refuse(events: &mut Vec<EventBody>) {
     let before = events.iter().enumerate().rev().find_map(|(ix, body)| {
         let EventBody::RequestFailed { again, .. } = body else { return None };

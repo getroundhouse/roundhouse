@@ -1,12 +1,9 @@
-//! The close button every tab in the workspace's row has, whatever it shows, so each closes the same way. The tab is
-//! `look::tab`, at the even width, so the row reads as one row of tabs.
-
 use gpui_kit::component::IconName;
 use gpui_kit::{Context, ElementId, Window};
 
 use super::WorkspacePane;
 
-/// A tab's close button, which closes it without the tab under it taking the click too, and showing what's closing.
+/// The tab under it doesn't take the click too.
 pub(super) fn close_button(
     id: impl Into<ElementId>,
     tooltip: &'static str,

@@ -1,6 +1,3 @@
-//! Settings' Permissions page, which says how each system permission stands, as the system says, and whose buttons
-//! have the system ask or open System Settings, against a stand-in for the system that a test sets.
-
 #![cfg(test)]
 
 use desktop::{Permission, Standing};
@@ -10,8 +7,7 @@ use super::made_up::in_a_workspace;
 use super::open_settings;
 use crate::support::Ui;
 
-/// Has the system say each permission stands as given, and the app read them again, as it does when its window comes
-/// in front, such as from System Settings.
+/// The app reads them again, as it does when its window comes in front, such as from System Settings.
 fn system_says(ui: &mut Ui<'_>, standings: &[(Permission, Standing)]) {
     ui.cx.update(|cx| {
         for &(permission, standing) in standings {
@@ -22,17 +18,14 @@ fn system_says(ui: &mut Ui<'_>, standings: &[(Permission, Standing)]) {
     ui.bring_to_front();
 }
 
-/// How many rows say each standing: Allowed, Not asked yet, Off, then Can't tell.
 fn saying(ui: &mut Ui<'_>) -> [usize; 4] {
     ["Allowed", "Not asked yet", "Off", "Can't tell"].map(|said| ui.labelled(said).len())
 }
 
-/// The button of the permission whose row's parts are known by `id`.
 fn button(id: &str) -> String {
     format!("settings-permission-{id}")
 }
 
-/// One walk through the page, each step a case named in its assertion.
 #[gpui_kit::test]
 fn each_permission_says_how_it_stands_and_its_button_asks_or_opens_system_settings(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx);

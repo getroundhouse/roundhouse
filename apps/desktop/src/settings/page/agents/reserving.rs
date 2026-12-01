@@ -1,7 +1,4 @@
-//! The panel that sets how much of an account's week the person keeps for themselves, opened from the account's `…`
-//! menu, under its row, as the panel renewing a login is. It says what reserving does, a switch of how much, and the
-//! account's week as its row will draw it with that reserved. What's chosen is the panel's until Save hands it to the
-//! hub, whose answer is the account's record, so the row draws the reserve only once the hub has it.
+//! What's chosen is the panel's until Save hands it to the hub, so the row draws the reserve only once the hub has it.
 
 use client_core::records::Snapshot;
 use client_core::refusals;
@@ -21,7 +18,7 @@ use super::super::redraw::bring_into_sight;
 use super::Drawing;
 use super::kept::Kept;
 
-/// What can be reserved, from none to all of the week, which keeps the account out of Automatic.
+/// All of the week keeps the account out of Automatic.
 const CHOICES: [(Option<Reserve>, &str); 5] = [
     (None, "None"),
     (Reserve::new(10), "10%"),
@@ -30,23 +27,19 @@ const CHOICES: [(Option<Reserve>, &str); 5] = [
     (Some(Reserve::ALL), "All"),
 ];
 
-/// How wide the drawing of the week is, about as wide as the switch above it.
+/// About as wide as the switch above it.
 const WEEK_WIDTH: Pixels = px(320.);
 
-/// The panel, for the account it's open for, with what's chosen in it so far.
 pub(super) struct Reserving {
     account: AccountId,
     chosen: Option<Reserve>,
-    /// The wait for what the hub answers to Save, while it hasn't. It goes with the panel.
+    /// It goes with the panel.
     saving: Option<Task<()>>,
-    /// Why the hub didn't take it, for the person to read.
     refused: Option<String>,
-    /// Whether to bring the panel into sight as it's next laid out, which it is once as it opens.
     reveal: bool,
 }
 
 impl Kept {
-    /// Opens the panel for `account`, in place of any that was open, with what it reserves now chosen.
     pub(super) fn open_reserving(&mut self, account: &Account, cx: &mut Context<Self>) {
         let (account, chosen) = (account.id.clone(), account.reserve);
         self.reserving = Some(Reserving { account, chosen, saving: None, refused: None, reveal: true });
@@ -60,7 +53,6 @@ impl Kept {
         }
     }
 
-    /// Hands the hub what's chosen, and closes the panel once it has taken it, or says why it didn't.
     fn save_reserve(&mut self, cx: &mut Context<Self>) {
         let (Some(asking), Some(reserving)) = (self.asking.as_ref(), self.reserving.as_mut()) else { return };
         if reserving.saving.is_some() {
@@ -92,8 +84,6 @@ impl Kept {
         cx.notify();
     }
 
-    /// Brings the panel into sight on Settings' `scroll`, once as it opens, now that it's laid out at `bounds`, as the
-    /// panel renewing a login is.
     fn reserving_laid_out(&mut self, bounds: Bounds<Pixels>, scroll: &ScrollHandle, window: &mut Window) {
         let Some(reserving) = self.reserving.as_mut().filter(|open| open.reveal) else { return };
         reserving.reveal = false;
@@ -103,7 +93,6 @@ impl Kept {
     }
 }
 
-/// The panel for `account`, if it's the one open.
 pub(super) fn panel(drawing: &Drawing<'_>, account: &Account, cx: &App) -> Option<AnyElement> {
     let kept = drawing.kept.read(cx);
     let reserving = kept.reserving.as_ref().filter(|open| open.account == account.id)?;
@@ -121,7 +110,6 @@ pub(super) fn panel(drawing: &Drawing<'_>, account: &Account, cx: &App) -> Optio
         "Automatic puts no new chats on {name} once its week is down to what's reserved, so that much is there for \
          you. Chats already on {name} carry on, and say when they're using it."
     );
-    // An alert, so assistive apps say it as it comes.
     let refused = reserving.refused.clone().map(|refused| {
         let refused = SharedString::from(refused);
         let said = div().id("reserve-refused").role(Role::Alert).aria_label(refused.clone());
@@ -155,7 +143,6 @@ pub(super) fn panel(drawing: &Drawing<'_>, account: &Account, cx: &App) -> Optio
     Some(div().pb(look::Space::Large).child(panel).into_any_element())
 }
 
-/// What reserving `chosen` comes to, under the switch.
 fn says(chosen: Option<Reserve>) -> &'static str {
     match chosen {
         None => "Automatic can use all of its week.",
@@ -164,8 +151,7 @@ fn says(chosen: Option<Reserve>) -> &'static str {
     }
 }
 
-/// The account's week at `now_ms` as its row will draw it with `chosen` reserved, and how much is left of it, while
-/// an agent under it has heard of it.
+/// `None` while no agent under it has heard of its week.
 fn week(records: &Snapshot, account: &Account, chosen: Option<Reserve>, now_ms: i64, cx: &App) -> Option<Div> {
     let colors = look::colors(cx);
     let week = records.account_limits(account).week(now_ms)?;
@@ -187,7 +173,6 @@ fn week(records: &Snapshot, account: &Account, chosen: Option<Reserve>, now_ms: 
     )
 }
 
-/// Cancel, which `closes` the panel, then Save, which is `off` while the hub hasn't answered, and with no hub to ask.
 fn buttons(drawing: &Drawing<'_>, closes: &Closes, off: bool) -> Div {
     let kept = drawing.kept.clone();
     let save = button("reserve-save", "Save", true, off, move |_, cx| kept.update(cx, Kept::save_reserve));

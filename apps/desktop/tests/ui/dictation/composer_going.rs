@@ -1,7 +1,3 @@
-//! Dictating ends once its composer isn't drawn, dropping what wasn't final: for Settings, another chat, a question,
-//! its workspace being archived or the hub being lost. Another app coming in front only stops it, as letting go of the
-//! key does, and the hub restarting, which leaves the composer drawn, changes nothing.
-
 use desktop::app::Linking;
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::model::SessionStatus;
@@ -61,7 +57,6 @@ fn a_question_taking_the_composers_place_ends_dictation(cx: &mut TestAppContext)
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
 
-    // From another client, so the composer goes on being dictated to until the question comes.
     stack.client().session_prompt(&chat, "ask:Red or blue?=Red/Blue", None).unwrap();
     ui.wait("the agent to ask", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
     ui.next_open_approval();
@@ -152,7 +147,6 @@ fn another_app_in_front_stops_dictating_as_letting_go_does_and_what_was_said_goe
     say(&mut ui, &engine, "fix the test");
     hearing(&mut ui, "fix");
 
-    // The key is let go of as the other app comes in front, which this one never hears.
     ui.send_to_back();
     ui.wait("the final text", |ui| ui.composer_text() == "Fix the test.");
     assert!(ui.has("dictate"), "the microphone stays, so what's beside it doesn't move");
@@ -160,8 +154,7 @@ fn another_app_in_front_stops_dictating_as_letting_go_does_and_what_was_said_goe
     press_space(&mut ui);
     assert_eq!(ui.composer_text(), "Fix the test. ", "Space types again once the app is back");
 
-    // Started from the button, it stops too, so the microphone isn't left on with nobody looking, even with Space down
-    // for the other app, as ⌘Space would be.
+    // Started from the button, it stops too, even with Space down for the other app, as ⌘Space would be.
     ui.click("dictate");
     say(&mut ui, &engine, "in hub");
     hearing(&mut ui, "in");

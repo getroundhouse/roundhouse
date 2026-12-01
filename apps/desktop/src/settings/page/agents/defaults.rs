@@ -1,6 +1,3 @@
-//! Default accounts, a list with the hub's one default for each kind whose adapter can accept a held login, and what
-//! chooses it, under a heading as the account pages' lists are.
-
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, App, Div, IntoElement, ParentElement as _, Pixels, SharedString, Styled as _, Window, div, px,
@@ -13,14 +10,12 @@ use super::super::lists::{heading, list};
 use super::Drawing;
 use super::choosing::Choice;
 
-/// What a kind's row says while Automatic chooses for it.
 const AUTOMATIC_SAYS: &str = "Each new chat goes to the account with the most of its week to spare, short of what's \
                               reserved. Chats already on an account stay there.";
 
-/// How wide the picker's menu is, for an account's name and how much of its week is left beside it.
+/// Room for an account's name and how much of its week is left beside it.
 const MENU_WIDTH: Pixels = px(240.);
 
-/// What Default accounts says above its rows.
 const INTRO: &str =
     "Choose which account new chats use across this hub. A chat stays on its account until you move it.";
 
@@ -30,7 +25,6 @@ pub(super) fn section(drawing: &Drawing<'_>, accounts: &[&Account], cx: &App) ->
     let rows: Vec<Div> = drawing.defaults.map_or_else(Vec::new, |defaults| {
         drawing.agents.with_logins().map(|agent| row(drawing, defaults, agent, accounts, cx)).collect()
     });
-    // With no kind to choose for, as before the hub has described its agents, there's no line for rows to go under.
     let rows = (!rows.is_empty()).then(|| list(cx).children(rows));
     let error = drawing.kept.read(cx).choosing.error.as_ref().map(|said| {
         div().pt(look::Space::Medium).typeset(look::Type::Body).text_color(colors.error).child(said.clone())
@@ -38,7 +32,6 @@ pub(super) fn section(drawing: &Drawing<'_>, accounts: &[&Account], cx: &App) ->
     v_flex().child(heading("Default accounts", None, INTRO, None, cx)).children(rows).children(error)
 }
 
-/// The row of `agent`'s kind, whose default is the one of `defaults` chosen for it, or none.
 fn row(
     drawing: &Drawing<'_>,
     defaults: &[AccountDefault],
@@ -64,7 +57,6 @@ fn row(
         ),
         (None, _) => Some("Used only while no default account has been added."),
         (Some(_), Some(_)) => Some("Chats already on another account stay there."),
-        // Nothing to say of an account that's still loading.
         (Some(_), None) => None,
     };
     let colors = look::colors(cx);

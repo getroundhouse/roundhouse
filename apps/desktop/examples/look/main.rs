@@ -1,24 +1,12 @@
-//! The real app in a real window, opened on a given view, for looking at it by eye or taking a screenshot.
-//! Everything else in the app works normally. Through `cargo run` it uses this checkout's own hub, or
-//! `ROUNDHOUSE_HOME` if it's set. No hub is built beside an example, so to start one that isn't running, it takes
-//! `ROUNDHOUSE_DAEMON_BIN=target/debug/roundhoused`, after `cargo build -p daemon`.
+//! The real app in a real window, opened on a given view, for looking at it by eye or taking a screenshot. To start a
+//! hub that isn't running, it needs `ROUNDHOUSE_DAEMON_BIN=target/debug/roundhoused`, after `cargo build -p daemon`.
 //!
-//!     cargo run -p desktop --example look -- some-workspace
 //!     cargo run -p desktop --example look -- some-workspace diff "Rename this"
 //!     cargo run -p desktop --example look -- some-workspace click:model-picker
-//!     cargo run -p desktop --example look -- some-workspace click:file-shot.png click:image-difference
-//!
 //!     cargo run -p desktop --example look -- some-workspace scroll:40
-//!     cargo run -p desktop --example look -- some-workspace drag:3
-//!     cargo run -p desktop --example look -- some-workspace jump:3
 //!
-//! Selects the named workspace, whose sidebar of changes is open, as it is from the start. Each `click:ID` presses
-//! what has that ID, in turn. With `diff`, a further
-//! argument adds a comment on the first changed line. `scroll:PX` turns the wheel over the transcript every 16 ms, up
-//! to its start and back down, and `drag:PX` drags the scrollbar's thumb up, each printing where the list and its
-//! scrollbar are after every step, then quits. `probes.rs` says why.
-//! `jump:K` rests the pointer on the outline and clicks its Kth prompt, printing where the list is before and after.
-//! `--note TEXT` anywhere says why it's open, as it does for the app.
+//! Each `click:ID` presses what has that ID, in turn. With `diff`, a further argument adds a comment on the first
+//! changed line. `probes.rs` has `scroll:PX`, `drag:PX` and `jump:K`. `--note TEXT` says why it's open.
 
 #![expect(clippy::unwrap_used, clippy::expect_used, reason = "a test program, so failing loudly is what it should do")]
 
@@ -31,10 +19,9 @@ use gpui_kit::test::TestWindowExt as _;
 
 mod probes;
 
-/// How many tenths of a second to wait for something to click to be drawn: long enough for a hub to read a file.
+/// In tenths of a second: long enough for a hub to read a file.
 const CLICK_WAITS: usize = 100;
 
-/// Which build this is, from the stamp it was compiled with.
 const BUILD: protocol::Build = protocol::this_build!();
 const BUILT_FROM: Option<&str> = built_from(BUILD, env!("CARGO_MANIFEST_DIR"));
 
@@ -76,8 +63,7 @@ fn main() {
                 cx.update(|cx| desktop::why_quit::done("its probe finished", cx));
                 return;
             }
-            // Opens a menu or presses a button, by its ID, for looking at what that shows, then each one after it in
-            // turn, once it's drawn, since what a click opens can take a moment to load.
+            // Each once it's drawn, since what a click opens can take a moment to load.
             let clicks: Vec<SharedString> = args
                 .iter()
                 .skip(1)
@@ -99,7 +85,6 @@ fn main() {
     });
 }
 
-/// Presses each of `targets` in turn, once it's drawn, or once it's been waited for long enough.
 async fn click_each(handle: gpui_kit::AnyWindowHandle, targets: Vec<SharedString>, cx: &mut gpui_kit::AsyncApp) {
     for target in targets {
         for _ in 0..CLICK_WAITS {
@@ -113,7 +98,6 @@ async fn click_each(handle: gpui_kit::AnyWindowHandle, targets: Vec<SharedString
     }
 }
 
-/// Adds a comment on the first line the workspace's diff adds.
 fn comment_on_the_first_change(view: &gpui_kit::Entity<AppView>, text: &str, cx: &mut gpui_kit::AsyncApp) {
     let (pane, hub) = view.read_with(cx, |v: &AppView, _| (v.panes[v.selected().unwrap()].clone(), v.hub().clone()));
     let id = pane.read_with(cx, |p, _| p.workspace().id.clone());

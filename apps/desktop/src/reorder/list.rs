@@ -1,9 +1,5 @@
-//! A list that scrolls, and builds only the rows drawn in sight in each frame, wherever their places are. It's the
-//! app's own rather than the kit's, which builds the rows whose places it lays out in sight, one under another, so it
-//! can't build a row drawn away from its place, such as one sliding out of sight. Here a row is wherever it's drawn,
-//! so rows can pass each other, a row can be given less room than it takes, one can be drawn over the others, and the
-//! list is as long as it's said to be in each frame. Every row's height is known before it's built, which keeps it
-//! small: nothing is measured.
+//! The app's own rather than the kit's, which can't build a row drawn away from its place, such as one sliding out of
+//! sight. Every row's height is known before it's built, so nothing is measured.
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -14,22 +10,18 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Style, Window, div, point, relative, size,
 };
 
-/// Where a row is drawn in this frame: how far down the list its top is, and how much room it has from there, which
-/// is none for a row that isn't to be drawn. A row given less room than it takes is drawn whole all the same, so one
-/// that's cut short clips itself.
+/// A row given less room than it takes is drawn whole all the same, so one that's cut short clips itself.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Drawn {
     pub(crate) top: Pixels,
     pub(crate) height: Pixels,
-    /// Whether it's drawn over the rows that aren't, as one being dragged past them is.
+    /// As one being dragged past them is.
     pub(crate) above: bool,
 }
 
-/// Builds the rows it's asked for, by their indices in the list, in the order asked.
 type Build = Box<dyn Fn(&[usize], &mut Window, &mut App) -> Vec<AnyElement>>;
 
-/// A list of `view`'s rows, each where `drawn` says, as long as `end` says, scrolled to where `scroll` keeps. `rows`
-/// builds those in sight, which it's given by their indices in `drawn`.
+/// `rows` builds those in sight, which it's given by their indices in `drawn`.
 pub(crate) fn list<V: Render>(
     view: Entity<V>,
     id: impl Into<ElementId>,
@@ -43,15 +35,13 @@ pub(crate) fn list<V: Render>(
     div().id(id).overflow_y_scroll().track_scroll(scroll).child(Rows { drawn, end, build })
 }
 
-/// The rows, as tall as the list is long, inside the box that scrolls them.
 struct Rows {
     drawn: Rc<[Drawn]>,
     end: Pixels,
     build: Build,
 }
 
-/// Which of the rows `drawn` says show, with the list's top at `top` and what can be seen of it between `sight`'s
-/// ends, in the order they're drawn: as listed, but for those drawn above the others, which come after them.
+/// In the order they're drawn: as listed, but for those drawn above the others, which come after them.
 fn in_sight(drawn: &[Drawn], top: Pixels, sight: &Range<Pixels>) -> Vec<usize> {
     let shows = |row: &Drawn| {
         let from = top + row.top;
@@ -88,8 +78,7 @@ impl Element for Rows {
         (window.request_layout(style, [], cx), ())
     }
 
-    /// Builds the rows in sight, and lays each out where it's drawn. What can be seen is what the box that scrolls this
-    /// lets through, which is the window's mask here.
+    /// What can be seen is what the box that scrolls this lets through, which is the window's mask here.
     fn prepaint(
         &mut self,
         _: Option<&GlobalElementId>,

@@ -2,7 +2,6 @@ use std::os::unix::fs::PermissionsExt as _;
 
 use super::*;
 
-/// An app in a folder of its own, which this user can change.
 fn bundle_in_a_folder() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let bundle = dir.path().join("Roundhouse.app");

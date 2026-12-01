@@ -1,6 +1,3 @@
-//! A proposal's note is dictated into as a question's written answer is: Send waits for the last words and sends them
-//! with the answer, and the tab going out of sight ends the recording, keeping what went in.
-
 use desktop::workspace_pane::Showing;
 use gpui_kit::{AppContext as _, Entity, TestAppContext};
 use transcript::ProposalView;
@@ -11,7 +8,7 @@ use crate::subagents::showing;
 use crate::support::{Stack, Ui};
 use crate::tools::in_a_new_workspace;
 
-/// Opens the proposal the agent makes in its tab, chooses its first option, and puts the keys in its note. The view.
+/// Returns the proposal's view.
 pub(super) fn in_the_note(ui: &mut Ui<'_>) -> Entity<ProposalView> {
     let open = a_proposal(ui);
     ui.click(open);

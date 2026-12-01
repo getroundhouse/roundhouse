@@ -1,14 +1,9 @@
-//! A repository the hub's GitHub accounts can see, as a row of the dialog's list, and the row saying more are being
-//! read.
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement as _, Styled as _, div};
 use look::{IconSize, IconSizing as _, RowSize, Space, Type, Typeset as _};
 use protocol::client::github_repositories::GithubRepositorySeen;
 
-/// `seen`'s row: GitHub's mark, its owner and name, whether it's private, and `who` can see it, chosen as `chosen`
-/// says.
 pub(super) fn row(seen: &GithubRepositorySeen, who: &str, chosen: bool, cx: &App) -> look::ListRow {
     let colors = look::colors(cx);
     let detail = if seen.private { format!("Private · {who}") } else { who.to_owned() };
@@ -27,7 +22,6 @@ pub(super) fn row(seen: &GithubRepositorySeen, who: &str, chosen: bool, cx: &App
         )
 }
 
-/// The row after the last read, while the hub has more, which reading the next page replaces.
 pub(super) fn reading_more(cx: &App) -> AnyElement {
     look::list_row("github-repositories-more", RowSize::Regular)
         .child(

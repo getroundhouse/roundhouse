@@ -86,7 +86,6 @@ fn nothing_is_said_with_nothing_to_say() {
     assert_eq!(Shown::default().said(), None);
 }
 
-/// The kind of problem a fetch that failed so shows as.
 fn shown_for(error: SourceError) -> Kind {
     problem(Step::Download, &velopack::Error::from(error)).kind
 }

@@ -1,7 +1,3 @@
-//! The panel for making an app of your own, as it's drawn: its three steps, each with a check once it's done, or its
-//! number, and what the one it's at has in it, under its line, from what the panel keeps and the hub's records of the
-//! app and its installation. Cancel puts it away at any step, and Done once the app is installed.
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, IconName, h_flex, v_flex};
 use gpui_kit::{
@@ -22,7 +18,6 @@ use super::kept::{Kept, Panel};
 use super::panel::{Closes, Framed, button, buttons, framed, refusal};
 use crate::waiting_line::waiting_line;
 
-/// How far a step has got.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Reached {
     Done,
@@ -90,14 +85,11 @@ pub(super) fn app(drawing: &Drawing<'_>, panel: &Panel, app: &AppPanel, cx: &App
     framed(drawing, panel, framed_as, cx)
 }
 
-/// Puts the panel away, and whatever it waits on with it.
 fn put_away(kept: &Entity<Kept>) -> Closes {
     let kept = kept.clone();
     Closes::new(move |window, cx| kept.update(cx, |kept, cx| kept.put_away_panel(window, cx)))
 }
 
-/// A step's line, `number`, with what's in it under it while the panel is at it. Assistive apps are told the line, and
-/// whether it's done, and tests find it by `git-app-step-` and its number.
 fn step(number: u8, reached: Reached, said: String, body: Option<AnyElement>, cx: &App) -> Div {
     let colors = look::colors(cx);
     let tile = div().flex_none().size(look::IconSize::Large.size()).flex().items_center().justify_center();
@@ -123,7 +115,6 @@ fn step(number: u8, reached: Reached, said: String, body: Option<AnyElement>, cx
     )
 }
 
-/// The first step: under the person's account, or an organization by its name, the app's name, and Make on GitHub.
 fn choose(drawing: &Drawing<'_>, choosing: &Choosing, cx: &App) -> AnyElement {
     let under = |organization: bool| {
         let kept = drawing.kept.clone();
@@ -153,7 +144,6 @@ fn choose(drawing: &Drawing<'_>, choosing: &Choosing, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// The second step, as making it on GitHub stands.
 fn on_github(drawing: &Drawing<'_>, stands: &OnGithub, cx: &App) -> AnyElement {
     let kept = drawing.kept.clone();
     let off = !drawing.can_ask(cx);
@@ -195,7 +185,6 @@ fn on_github(drawing: &Drawing<'_>, stands: &OnGithub, cx: &App) -> AnyElement {
     }
 }
 
-/// The third step, while the app's installed nowhere: Install on GitHub, Check again, and how the hub's look went.
 fn install(
     drawing: &Drawing<'_>,
     made: Option<&protocol::model::GithubApp>,
@@ -222,13 +211,10 @@ fn install(
         .into_any_element()
 }
 
-/// What a step says, muted, with what follows it under it.
 fn column(says: String, cx: &App) -> Div {
     v_flex().gap(look::Space::Large).child(div().text_color(look::colors(cx).text_muted).child(says))
 }
 
-/// What the panel says first: where the app's installation is, once there's one, and otherwise what making one does,
-/// with its bot's name, once it has one.
 fn lead(drawing: &Drawing<'_>, installed: Option<&GithubAccount>, bot: Option<&str>) -> String {
     let Some(account) = installed else { return app_words::lead(bot) };
     let on = drawing.records.installed_on(account).map_or_else(|| "GitHub".to_string(), |on| on.to_string());

@@ -1,6 +1,4 @@
-//! The comparisons that draw a changed image in one place: one side at a time, flipped between, so what changed jumps
-//! out as it flips, or as what changed, with an outline around each place. Both sides take the place of the bigger,
-//! from its top left, so a pixel stays where it is as they flip.
+//! Both sides take the place of the bigger, from its top left, so a pixel stays where it is as they flip.
 
 use gpui_kit::component::v_flex;
 use gpui_kit::{
@@ -22,7 +20,6 @@ const WASH: look::Strength = look::Strength::XSoft;
 /// How strong the stripes across what only one image covers are, of the muted colour.
 const STRIPES: look::Strength = look::Strength::Strong;
 
-/// The side shown, which a click flips, as Space does. Before and After in the bar choose one.
 pub(super) fn flip(before: &FileImage, after: &FileImage, shown: Shown, view: WeakEntity<ImageDiff>) -> AnyElement {
     let covers = (before.width.max(after.width), before.height.max(after.height));
     let image = match shown {
@@ -42,7 +39,6 @@ pub(super) fn flip(before: &FileImage, after: &FileImage, shown: Shown, view: We
         .into_any_element()
 }
 
-/// What changed, once the two have been compared.
 pub(super) fn difference(outcome: Outcome<'_>, cx: &App) -> AnyElement {
     let difference = match outcome {
         Outcome::Comparing => return look::nothing_to_show("Comparing…").into_any_element(),

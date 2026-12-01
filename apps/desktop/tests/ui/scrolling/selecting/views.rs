@@ -1,8 +1,5 @@
-//! Selecting in the views other than a chat that take its selection: a Markdown file rendered in the file tab, and a
-//! proposal's page. A drag held past the bottom of each scrolls it on, as it does the chat, and so does a run of
-//! Shift-Down. How the keys move the end and keep it in view is tested in `crates/transcript/src/selection/keys`, and
-//! here only that each view takes them. Only what the hub holds matters, so each is made up for a fake hub.
-
+//! How the keys move the end and keep it in view is tested in `crates/transcript/src/selection/keys`, and here only
+//! that each view takes them.
 use client_core::fake_hub::World;
 use desktop::workspace_pane::Showing;
 use gpui_kit::base::test_support::texts;
@@ -20,13 +17,10 @@ use super::{click, copy, head};
 use crate::subagents::showing;
 use crate::support::{FakeHub, Ui};
 
-/// How many paragraphs each view holds, far more than the window shows.
+/// Far more than the window shows.
 pub(in crate::scrolling) const PARAGRAPHS: usize = 120;
-/// How many frames a drag is held past the bottom.
 const HELD: usize = 60;
 
-/// A drag from the first paragraph of a long Markdown file, held past the bottom of the file tab, scrolls it on, and
-/// selects what it scrolls past.
 #[gpui_kit::test]
 fn a_drag_held_past_the_bottom_of_a_rendered_markdown_file_scrolls_it_on(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_file(cx, &paragraphs("Paragraph"));
@@ -40,8 +34,6 @@ fn a_drag_held_past_the_bottom_of_a_rendered_markdown_file_scrolls_it_on(cx: &mu
     assert!(last > shown, "on past paragraph {shown}, the last that showed, to {last}");
 }
 
-/// A drag from the first paragraph of a long proposal's context, held past the bottom of its page, scrolls the page
-/// on, and selects what it scrolls past.
 #[gpui_kit::test]
 fn a_drag_held_past_the_bottom_of_a_proposal_scrolls_it_on(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_proposal(cx, &paragraphs("Context"));
@@ -55,8 +47,6 @@ fn a_drag_held_past_the_bottom_of_a_proposal_scrolls_it_on(cx: &mut TestAppConte
     assert!(last > shown, "on past paragraph {shown}, the last that showed, to {last}");
 }
 
-/// A run of Shift-Down from the first paragraph of a long Markdown file goes on past the bottom of the file tab, which
-/// scrolls to keep the end in view.
 #[gpui_kit::test]
 fn shift_down_goes_on_past_the_bottom_of_a_rendered_markdown_file(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_file(cx, &paragraphs("Paragraph"));
@@ -69,7 +59,6 @@ fn shift_down_goes_on_past_the_bottom_of_a_rendered_markdown_file(cx: &mut TestA
     assert!(in_view, "with paragraph {last} in view");
 }
 
-/// A key pressed once the file tab has been scrolled away from what's selected goes back to it, as the chat does.
 #[gpui_kit::test]
 fn a_key_brings_the_end_back_after_a_rendered_markdown_file_is_scrolled_away(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_file(cx, &paragraphs("Paragraph"));
@@ -94,8 +83,6 @@ fn a_key_brings_the_end_back_after_a_rendered_markdown_file_is_scrolled_away(cx:
     assert!(painted(&mut ui, "Paragraph 1.").is_some(), "and back in view");
 }
 
-/// A run of Shift-Down from the first paragraph of a long proposal's context goes on past the bottom of its page,
-/// which scrolls to keep the end in view.
 #[gpui_kit::test]
 fn shift_down_goes_on_past_the_bottom_of_a_proposal(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_proposal(cx, &paragraphs("Context"));
@@ -107,8 +94,7 @@ fn shift_down_goes_on_past_the_bottom_of_a_proposal(cx: &mut TestAppContext) {
     assert!(in_view, "with paragraph {last} in view");
 }
 
-/// Past the end of a short file, which fits its tab, a key with nowhere to go stops, and asks for no more frames, as
-/// [`Ui::settle`] checks.
+/// As [`Ui::settle`] checks.
 #[gpui_kit::test]
 fn a_key_past_the_end_of_a_short_markdown_file_stops(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_file(cx, "Only one paragraph.\n\nAnd its last.");
@@ -117,7 +103,6 @@ fn a_key_past_the_end_of_a_short_markdown_file_stops(cx: &mut TestAppContext) {
     let last = painted(&mut ui, "And its last.").unwrap();
     click(&mut ui, last.origin + point(px(2.), px(4.)), 1);
 
-    // To the end of its last text, and two past it, and down from its last line.
     for keys in ["shift-right"; 15].into_iter().chain(["shift-down"; 2]) {
         ui.press(keys);
         ui.settle(A_FRAME);
@@ -126,7 +111,6 @@ fn a_key_past_the_end_of_a_short_markdown_file_stops(cx: &mut TestAppContext) {
     assert_eq!(copy(&mut ui), "And its last.", "to the end of the file, and no further");
 }
 
-/// Past the end of a proposal's page, a key with nowhere to go stops, and asks for no more frames.
 #[gpui_kit::test]
 fn a_key_past_the_end_of_a_proposal_stops(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_proposal(cx, "Only one paragraph.");
@@ -143,12 +127,10 @@ fn a_key_past_the_end_of_a_proposal_stops(cx: &mut TestAppContext) {
     assert!(selected.starts_with("Only one paragraph."), "from the context on: {:?}", head(&selected));
 }
 
-/// [`PARAGRAPHS`] paragraphs of Markdown, each saying `word` and which it is.
 pub(in crate::scrolling) fn paragraphs(word: &str) -> String {
     Vec::from_fn(PARAGRAPHS, |n| format!("{word} **{}**.", n + 1)).join("\n\n")
 }
 
-/// The app on a fake hub, with a workspace whose worktree holds `long.md`, saying `text`, and All files showing it.
 pub(in crate::scrolling) fn with_a_file<'a>(cx: &'a mut TestAppContext, text: &str) -> (FakeHub, Ui<'a>) {
     let mut world = World::default();
     let repo = world.repo("signals");
@@ -164,12 +146,10 @@ pub(in crate::scrolling) fn with_a_file<'a>(cx: &'a mut TestAppContext, text: &s
     (fake, ui)
 }
 
-/// The app on a fake hub, with a chat that has made a proposal whose context says `context`, open in its tab.
 pub(in crate::scrolling) fn with_a_proposal<'a>(cx: &'a mut TestAppContext, context: &str) -> (FakeHub, Ui<'a>) {
     with_a_proposal_asking(cx, context, "")
 }
 
-/// The same, with its question's details saying `details`.
 pub(in crate::scrolling) fn with_a_proposal_asking<'a>(
     cx: &'a mut TestAppContext,
     context: &str,
@@ -226,7 +206,6 @@ pub(in crate::scrolling) fn with_a_proposal_asking<'a>(
     (fake, ui)
 }
 
-/// Where the kit painted the text that says `said`, if it shows.
 pub(in crate::scrolling) fn painted(ui: &mut Ui<'_>, said: &str) -> Option<Bounds<Pixels>> {
     ui.frame();
     let found = |window: &mut gpui_kit::Window| {
@@ -235,23 +214,19 @@ pub(in crate::scrolling) fn painted(ui: &mut Ui<'_>, said: &str) -> Option<Bound
     ui.cx.update_window(ui.handle, |_, window, _| found(window)).unwrap()
 }
 
-/// The last of the paragraphs that say `word` that shows, counting from the first.
 pub(in crate::scrolling) fn last_shown(ui: &mut Ui<'_>, word: &str) -> usize {
     (1..=PARAGRAPHS).take_while(|n| painted(ui, &format!("{word} {n}.")).is_some()).last().unwrap_or(0)
 }
 
-/// Where a press on the first of the paragraphs that say `word` goes.
 pub(in crate::scrolling) fn on_the_first(ui: &mut Ui<'_>, word: &str) -> gpui_kit::Point<Pixels> {
     on_the_first_of(ui, &format!("{word} 1."))
 }
 
-/// Where a press at the start of the text that says `said` goes.
 fn on_the_first_of(ui: &mut Ui<'_>, said: &str) -> gpui_kit::Point<Pixels> {
     painted(ui, said).unwrap().origin + point(px(2.), px(4.))
 }
 
-/// Presses on the first of the paragraphs that say `word`, holds the drag past the window's bottom for [`HELD`] frames,
-/// and lets go. Says the last of them that showed before, and what a copy has of what the drag selected.
+/// Says the last of them that showed before, and what a copy has of what the drag selected.
 fn dragged_past_the_bottom(ui: &mut Ui<'_>, word: &str) -> (usize, String) {
     let (shown, start) = (last_shown(ui, word), on_the_first(ui, word));
     let bottom = ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size().height).unwrap();
@@ -268,9 +243,8 @@ fn dragged_past_the_bottom(ui: &mut Ui<'_>, word: &str) -> (usize, String) {
     (shown, copy(ui))
 }
 
-/// Clicks the first of the paragraphs that say `word`, and presses Shift-Down, with the frames each asks for played
-/// after it, until the end of what's selected is a few paragraphs past the last that showed before. Says which that
-/// was, the last paragraph a copy has whole, and whether that shows now.
+/// Until the end of what's selected is a few paragraphs past the last that showed before. Says which that was, the last
+/// paragraph a copy has whole, and whether that shows now.
 fn keyed_past_the_bottom(ui: &mut Ui<'_>, word: &str) -> (usize, usize, bool) {
     let (shown, start) = (last_shown(ui, word), on_the_first(ui, word));
     click(ui, start, 1);
@@ -282,7 +256,6 @@ fn keyed_past_the_bottom(ui: &mut Ui<'_>, word: &str) -> (usize, usize, bool) {
     (shown, last, painted(ui, &format!("{word} {last}.")).is_some())
 }
 
-/// Which the last of the paragraphs that say `word` in `selected` is, as far as it has it.
 fn last_paragraph(selected: &str, word: &str) -> usize {
     let last = selected.lines().rev().find(|paragraph| paragraph.starts_with(word)).unwrap_or_default();
     last.trim_start_matches(word).trim().trim_end_matches('.').parse().unwrap_or(0)

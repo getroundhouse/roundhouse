@@ -1,23 +1,17 @@
-//! What a page of its own keeps to draw itself again when what it says of a time next changes, such as a login's end,
-//! with nothing else changed that would draw it, and to bring a panel into sight as it opens.
-
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::{Bounds, Context, Pixels, ScrollHandle, Task, point, px};
 
-/// Draws the page whose state keeps it again at a time by the wall clock.
 #[derive(Default)]
 pub(super) struct RedrawAt {
-    /// When it's to, until it has.
     at_ms: Rc<Cell<Option<i64>>>,
     waiting: Option<Task<()>>,
 }
 
 impl RedrawAt {
-    /// Draws the page again at `at_ms`, or never, in place of whenever it was to before. Once it has, the same time
-    /// sets it again, as when the clock fired a moment before what it waited for, by the wall clock.
+    /// Once it has, the same time sets it again, as when the clock fired a moment before what it waited for.
     pub(super) fn set<T: 'static>(&mut self, at_ms: Option<i64>, cx: &mut Context<T>) {
         if self.at_ms.get() == at_ms {
             return;
@@ -35,8 +29,7 @@ impl RedrawAt {
     }
 }
 
-/// Scrolls `scroll` the least that brings `bounds`, where something on it was just laid out, into sight, or as much
-/// of it as fits, from its top. Says whether it had to.
+/// Or as much of it as fits, from its top. Says whether it had to scroll.
 pub(super) fn bring_into_sight(scroll: &ScrollHandle, bounds: Bounds<Pixels>) -> bool {
     let sight = scroll.bounds();
     let by = if bounds.top() < sight.top() || bounds.size.height > sight.size.height {

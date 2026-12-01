@@ -1,5 +1,3 @@
-//! The steps that find text in a chat, and finding in a chat both ways, as it's drawn and as it's counted.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -28,17 +26,12 @@ impl Driver {
     }
 }
 
-/// How many matches of a query each text of a chat has, by text.
 pub(crate) struct FoundBothWays {
     pub(crate) query: String,
-    /// As the chat draws them.
     pub(crate) drawn: BTreeMap<String, usize>,
-    /// As finding counts them.
     pub(crate) counted: BTreeMap<String, usize>,
 }
 
-/// What each text of the chat `world` holds has of each of `queries`, as the chat draws it and as finding counts it,
-/// as [`transcript::Transcript::found_both_ways`] says.
 pub(crate) fn found_both_ways(
     world: fn() -> World,
     queries: &[&str],
@@ -65,8 +58,6 @@ pub(crate) fn found_both_ways(
     found
 }
 
-/// What a copy holds of the chat `world` holds with everything selected, once each call in `calls` has been opened, as
-/// [`transcript::Transcript::all_as_copied`] says.
 pub(crate) fn copied_whole(
     world: fn() -> World,
     calls: &[&'static str],

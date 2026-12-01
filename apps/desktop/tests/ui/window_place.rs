@@ -1,6 +1,3 @@
-//! The window opening where it was left. Where it is, and what's saved of it, is the app's own, so these open on a
-//! fake hub with nothing in it.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
@@ -13,7 +10,6 @@ use crate::support::{FakeHub, Ui};
 /// Larger than the window opens until it has been left somewhere, as when it fills a display.
 const FILLING: Size<Pixels> = size(px(1728.), px(1079.));
 
-/// A fake hub with nothing in it, whose directory the app keeps where its window is in.
 fn hub() -> FakeHub {
     FakeHub::holding(World::default())
 }
@@ -26,7 +22,6 @@ fn window_size(ui: &mut Ui<'_>) -> Size<Pixels> {
     ui.cx.update_window(ui.handle, |_, window, _| window.bounds().size).unwrap()
 }
 
-/// The app, with its window left filling a display, and that saved.
 fn left_filling<'a>(cx: &'a mut TestAppContext, fake: &FakeHub) -> Ui<'a> {
     let mut ui = Ui::open_on(cx, fake);
     assert_ne!(window_size(&mut ui), FILLING);
@@ -37,13 +32,12 @@ fn left_filling<'a>(cx: &'a mut TestAppContext, fake: &FakeHub) -> Ui<'a> {
     ui
 }
 
-/// What's saved of where the window is.
 fn saved(fake: &FakeHub) -> Option<serde_json::Value> {
     serde_json::from_str(&std::fs::read_to_string(window_file(fake)).ok()?).ok()
 }
 
-/// Opens the window again and says how large it opened. On the same app, since each test app has a display of its
-/// own, and a window whose display is gone opens in its usual place. It's closed again as it's measured.
+/// On the same app, since each test app has a display of its own, and a window whose display is gone opens in its
+/// usual place. It's closed again as it's measured.
 fn opened_again(ui: &mut Ui<'_>, fake: &FakeHub, opens: desktop::Opens) -> Size<Pixels> {
     let hub = fake.source().clone();
     let (again, _) = ui.cx.update(|cx| desktop::open_main_window(hub, None, opens, cx)).unwrap();

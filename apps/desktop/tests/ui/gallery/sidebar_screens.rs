@@ -1,6 +1,3 @@
-//! More of the sidebar's screens, each of a state its rules in `sidebar.md` say, apart from the rest in `screens.rs`
-//! only to keep each list a readable length.
-
 #![cfg(test)]
 
 use gpui_kit::px;
@@ -12,7 +9,6 @@ use super::steps::{Screen, Step};
 use super::worlds::{conversation, with_lines};
 use client_core::fake_hub::{PairingWorld, World};
 
-/// What's typed in the screen's own workspace and left unsent.
 const DRAFT: &str = "Keep the badge at its own width";
 const SAMPLE_PAIR_LINK: &str = "roundhouse://pair?v=1&name=Mac%20Studio&fp=q3B0ZWxsZXJzLWZpbmdlcnByaW50LXNoYTI1Ni1oYXN&code=9f3k-7m2p&host=mac-studio.local:7867&host=100.64.0.7:7867";
 
@@ -132,7 +128,6 @@ fn pairing_connected() -> World {
     world
 }
 
-/// The conversation, with its workspaces' lines, whose chat's cache is about to expire, nine minutes from now.
 fn expiring() -> World {
     let mut world = with_lines(conversation());
     let chat = world.sessions.iter().rfind(|session| session.last_seq > Seq::default()).unwrap().id.clone();

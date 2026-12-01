@@ -1,5 +1,5 @@
-//! Attaches shared dictation to the composer. The pane keeps only the chat being edited and the action to perform
-//! after transcription, so recording mechanics are identical in prompts, question answers and a proposal's note.
+//! The pane keeps only the chat being edited and what to do after transcription, so recording is the same in prompts,
+//! question answers and a proposal's note.
 
 use client_core::hints::{Around, Field, Workspace};
 use gpui_kit::{App, Context, Window};
@@ -71,8 +71,7 @@ impl WorkspacePane {
         self.after_dictation.wait(&self.dictation, content, then, cx)
     }
 
-    /// What's dictated into the composer is about, with the words to favour: what's typed, its files, then the
-    /// workspace's and the chat's.
+    /// The words to favour: what's typed, its files, then the workspace's and the chat's.
     pub(super) fn composer_about(&self, cx: &App) -> dictation_ui::About {
         let typed = self.composer.read(cx).text().to_string();
         let attached = self.attached.names();
@@ -88,7 +87,6 @@ impl WorkspacePane {
         dictation_ui::Within { workspace, chat: self.active.as_ref().map(ToString::to_string), said_out_loud }
     }
 
-    /// Says that `text` was sent from the composer, for what's kept of dictation.
     pub(super) fn sent_from_composer(&self, text: String, said_out_loud: bool, cx: &mut Context<Self>) {
         let within = self.composer_within(said_out_loud);
         self.dictation.update(cx, |field, cx| field.sent(within, text, cx));
@@ -107,7 +105,6 @@ impl WorkspacePane {
         });
     }
 
-    /// What's around what's dictated about the chat `session` outside it: the workspace, then that chat.
     pub(super) fn chat_around<'a>(&'a self, session: &SessionId, cx: &'a App) -> Around<'a> {
         let transcript = self.chats.get(session).and_then(|chat| chat.transcript.as_ref());
         let chat = transcript.map(|(transcript, _)| transcript.read(cx).log());

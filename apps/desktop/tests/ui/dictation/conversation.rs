@@ -1,7 +1,3 @@
-//! Conversation mode in the composer's place: its button turns it on once dictation and speech are ready, and until
-//! then opens the card that sets them up, holding Space talks and letting go sends what was said, out loud, and typing
-//! turns it off with what was typed in the composer.
-
 use client_core::fake_hub::World;
 use desktop::workspace_pane::{
     CONVERSATION_BAR, CONVERSATION_CARD, CONVERSATION_MODE, CONVERSATION_NOT_NOW, CONVERSATION_STOP,
@@ -19,7 +15,6 @@ use super::support::{
 use crate::support::made_up_model::{made_up, put};
 use crate::support::{FakeHub, Stack, Ui};
 
-/// Has dictation ready, speech on with a voice that reads nothing, and the mode turned on in the chat showing.
 pub(super) fn in_conversation_mode<'a>(
     cx: &'a mut TestAppContext,
     stack: &Stack,
@@ -27,7 +22,6 @@ pub(super) fn in_conversation_mode<'a>(
     in_conversation_mode_with(cx, stack, &[])
 }
 
-/// The same, with `typed` typed into the composer first, a key at a time.
 fn in_conversation_mode_with<'a>(
     cx: &'a mut TestAppContext,
     stack: &Stack,
@@ -48,7 +42,6 @@ fn in_conversation_mode_with<'a>(
     (ui, engine)
 }
 
-/// Whether the chat showing is in conversation mode, as the hub's record of it says.
 fn on(ui: &mut Ui) -> bool {
     let pane = ui.pane().unwrap();
     let session = ui.cx.read_entity(&pane, |pane, _| pane.session().cloned()).unwrap();
@@ -68,7 +61,7 @@ fn the_button_turns_conversation_mode_on_and_typing_turns_it_off_with_what_was_t
     assert_eq!(ui.view().error, None, "a key that asks again before the hub has turned it off isn't refused");
 }
 
-/// Space types nothing in the bar, so holding it talks sooner than where it types, though a brush of it still doesn't.
+/// Space types nothing in the bar, so holding it talks sooner than where it types.
 #[gpui_kit::test]
 fn space_held_briefly_talks_and_a_brush_of_it_does_not(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -90,7 +83,6 @@ fn space_held_briefly_talks_and_a_brush_of_it_does_not(cx: &mut TestAppContext) 
     let_go(&mut ui);
 }
 
-/// What was said, said out loud.
 pub(super) fn spoken(ui: &Ui) -> Option<String> {
     ui.events().iter().find_map(|e| match &e.body {
         EventBody::UserPrompt { prompt, .. } if prompt.spoken => Some(prompt.text.clone()),
@@ -116,7 +108,6 @@ fn letting_go_of_space_sends_what_was_said_out_loud(cx: &mut TestAppContext) {
     assert_eq!(ui.composer_text(), "", "nothing is left typed");
 }
 
-/// Something said that's longer than the bar stays on its one line, clear of what's at its right end.
 #[gpui_kit::test]
 fn something_long_said_stays_in_the_bar(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -125,7 +116,7 @@ fn something_long_said_stays_in_the_bar(cx: &mut TestAppContext) {
     on_the_keyboard(&mut ui, true);
     press_space(&mut ui);
     hold_for(&mut ui, SPACE_TALKS_AFTER);
-    // Sentences and pauses end what's heard so far, and the rest is still being heard.
+    // Sentences and pauses end what's heard so far.
     let said = format!("{}fix the flaky test", "fix the flaky test in the hub. / ".repeat(4));
     say(&mut ui, &engine, &said);
     ui.wait_saying(
@@ -145,7 +136,6 @@ fn something_long_said_stays_in_the_bar(cx: &mut TestAppContext) {
     let_go(&mut ui);
 }
 
-/// What was typed before the mode was turned on isn't sent with what's said, and is still there afterwards.
 #[gpui_kit::test]
 fn what_was_typed_before_is_not_said(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -164,8 +154,7 @@ fn what_was_typed_before_is_not_said(cx: &mut TestAppContext) {
     assert_eq!(ui.composer_text(), "note", "what was typed is kept");
 }
 
-/// Has dictation hear with a model that's all here, so turning it on has it ready at once, without asking first, and
-/// speech read with a voice that reads nothing, still asking first, as both do until they're chosen.
+/// Dictation's model is all here, so turning it on has it ready at once, and speech's voice reads nothing.
 fn neither_on<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, FakeEngine) {
     let mut ui = Ui::open_with_a_repository(cx, stack);
     ui.new_workspace();
@@ -179,7 +168,6 @@ fn neither_on<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, FakeEng
     (ui, engine)
 }
 
-/// What the element `id` is called, as a screen reader says it.
 fn label(ui: &mut Ui, id: &'static str) -> Option<String> {
     use gpui_kit::test::TestWindowExt as _;
     ui.frame();
@@ -188,8 +176,6 @@ fn label(ui: &mut Ui, id: &'static str) -> Option<String> {
         .unwrap()
 }
 
-/// Turning the mode on before dictation and speech are ready opens the card rather than starting it, and Turn on
-/// turns both on, after which the mode starts by itself.
 #[gpui_kit::test]
 fn the_mode_starts_once_the_card_has_dictation_and_speech_turned_on(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -205,7 +191,6 @@ fn the_mode_starts_once_the_card_has_dictation_and_speech_turned_on(cx: &mut Tes
     assert!(!ui.has(CONVERSATION_CARD), "the card is done with");
 }
 
-/// Not now closes the card, and dictation and speech getting ready after that doesn't start the mode.
 #[gpui_kit::test]
 fn not_now_closes_the_card_and_nothing_starts(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -225,14 +210,12 @@ fn not_now_closes_the_card_and_nothing_starts(cx: &mut TestAppContext) {
     assert!(!on(&mut ui) && !ui.has(CONVERSATION_BAR), "the mode stays off");
 }
 
-/// With the conversation here and dictation not on, as when it came from another device first, the bar says so,
-/// rather than saying to hold Space, and holding Space sends nothing.
+/// As when the conversation came from another device first.
 #[gpui_kit::test]
 fn holding_space_does_nothing_until_dictation_is_ready(cx: &mut TestAppContext) {
     let stack = Stack::new();
     let (mut ui, engine) = in_conversation_mode(cx, &stack);
     ui.cx.update(|cx| desktop::dictating::set_on(false, cx));
-    // Turn on, in the bar, which says to turn dictation on rather than to hold Space.
     ui.wait("the bar to say what's missing", |ui| ui.has(CONVERSATION_TURN_ON));
 
     on_the_keyboard(&mut ui, true);
@@ -249,8 +232,6 @@ fn holding_space_does_nothing_until_dictation_is_ready(cx: &mut TestAppContext) 
     assert!(ui.has(CONVERSATION_BAR), "the mode stays on");
 }
 
-/// With the conversation here and dictation ready but speech not, holding Space sends nothing, since the bar waits for
-/// speech rather than showing what's heard.
 #[gpui_kit::test]
 fn holding_space_sends_nothing_until_speech_is_ready_too(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -271,8 +252,6 @@ fn holding_space_sends_nothing_until_speech_is_ready_too(cx: &mut TestAppContext
     assert!(ui.has(CONVERSATION_BAR), "the mode stays on");
 }
 
-/// `⇧⌘Space` where the card can't show, as with dictation off, which takes the mode's button away, does nothing, and
-/// dictation and speech getting ready later doesn't start the mode.
 #[gpui_kit::test]
 fn the_key_does_nothing_where_the_card_cant_show(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -293,8 +272,7 @@ fn the_key_does_nothing_where_the_card_cant_show(cx: &mut TestAppContext) {
     assert!(!on(&mut ui) && !ui.has(CONVERSATION_BAR), "the mode stays off");
 }
 
-/// A hub that won't turn the mode off says why, and the conversation carries on, as the mode is still on, so ✕ asks
-/// again as it did the first time. The fake hub refuses every change.
+/// The fake hub refuses every change.
 #[gpui_kit::test]
 fn the_hub_refusing_to_turn_the_mode_off_says_why_and_it_can_be_asked_again(cx: &mut TestAppContext) {
     let this_mac = ClientDevice { id: "this-mac".into(), name: "This Mac".into() };
@@ -316,7 +294,6 @@ fn the_hub_refusing_to_turn_the_mode_off_says_why_and_it_can_be_asked_again(cx: 
         ui.wait(&format!("the refusal, asking {asking}"), |ui| ui.view().error.is_some());
         assert_eq!(
             ui.view().error.as_deref(),
-            // The fake hub refuses every change as unsupported, which reads as this.
             Some("Couldn't turn conversation mode off: this hub can't do that until it's updated")
         );
         assert!(ui.has(CONVERSATION_BAR), "the mode is still on, asking {asking}");
@@ -325,7 +302,6 @@ fn the_hub_refusing_to_turn_the_mode_off_says_why_and_it_can_be_asked_again(cx: 
     }
 }
 
-/// Whether the conversation of the chat showing is on this Mac, so it hears and reads.
 fn here(ui: &mut Ui) -> bool {
     let pane = ui.pane().unwrap();
     ui.cx.read_entity(&pane, desktop::workspace_pane::WorkspacePane::conversation_is_here)

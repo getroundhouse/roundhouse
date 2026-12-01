@@ -9,13 +9,11 @@ use super::*;
 const MINUTE_MS: i64 = 60_000;
 const SENT_MS: i64 = 1_793_541_600_000;
 
-/// A chat with a turn behind it.
 fn chat(id: &str) -> Session {
     Session { last_seq: Seq::new(4), ..protocol::fixtures::session(id) }
 }
 
-/// What the chat `id`'s agent said of its context, which holds `used_tokens`, and what the API's cache holds of the
-/// chat, as the agent's newest request left it, sent at `sent_ms` with a 1h cache.
+/// As the agent's newest request left it, sent at `sent_ms` with a 1h cache.
 fn cache(id: &str, used_tokens: u64, sent_ms: i64) -> Vec<Observation> {
     let context =
         ContextUsage { used_tokens, max_tokens: 1_000_000, model_tokens: None, max_set_by: None, parts: Vec::new() };
@@ -24,7 +22,6 @@ fn cache(id: &str, used_tokens: u64, sent_ms: i64) -> Vec<Observation> {
     vec![observed::context(id, context), observed::cache(id, cache)]
 }
 
-/// A client's copy of a hub's records that holds `chats`, and what the API's cache holds of each, as `caches` say.
 fn holding<'a>(chats: impl IntoIterator<Item = &'a Session>, caches: &[Vec<Observation>]) -> Snapshot {
     let mut held = HubRecords::default();
     let sessions = chats.into_iter().cloned().collect();

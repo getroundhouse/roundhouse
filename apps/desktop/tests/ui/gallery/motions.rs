@@ -1,6 +1,3 @@
-//! Every motion, in one picture, as `look::motion` has them: each by its name, as a bar a pixel long for each
-//! millisecond it takes, as the design's board of motion draws it, and how long it takes, as the spec's table writes it.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -16,11 +13,9 @@ use super::capture::Picture;
 use super::foundation_sheet::Columns;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "motions";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "look.md";
-/// What the spec's table calls what names each.
 const KIND: &str = "look::motion";
 /// Its samples long enough for the longest bar, with room after it.
 const COLUMNS: Columns = Columns { name: 90., sample: 320., written: 50., row: 40. };
@@ -41,7 +36,7 @@ fn rows(cx: &App) -> Vec<AnyElement> {
     look::motion::ALL.iter().map(row).collect()
 }
 
-/// At the app's scale, as the screens are, with where it draws each motion's bar.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let names: Vec<String> = look::motion::ALL.iter().map(|&motion| look::motion::written(motion)[0].clone()).collect();
     COLUMNS.draw(text_system, &[(KIND, &names)], rows)

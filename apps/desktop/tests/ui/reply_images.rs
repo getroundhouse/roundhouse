@@ -1,7 +1,3 @@
-//! Images a reply points to in the worktree. The worker keeps a copy of each with the reply's record, so how the window
-//! draws and opens those is tested on a fake hub holding a made-up reply and its copies, with no worker or agent to
-//! wait for. Only a copy made at the time, and a reply drawn while it's written, need the real ones.
-
 #![cfg(test)]
 
 use std::io::Cursor;
@@ -18,7 +14,6 @@ use protocol::model::{AttachmentId, SessionStatus, ToolUseId};
 
 use crate::support::{FakeHub, Gate, Stack, Ui};
 
-/// A PNG `height` pixels tall, so a reply that shows it is at least that tall.
 fn png(height: u32) -> Vec<u8> {
     let mut png = Cursor::new(Vec::new());
     let image = image::RgbaImage::from_pixel(4, height, image::Rgba([200, 30, 30, 255]));
@@ -26,12 +21,10 @@ fn png(height: u32) -> Vec<u8> {
     png.into_inner()
 }
 
-/// Writes a PNG `height` pixels tall at `path`.
 fn write_png(path: &Path, height: u32) {
     std::fs::write(path, png(height)).unwrap();
 }
 
-/// How tall each reply that points to an image is drawn, in order.
 fn replies(ui: &mut Ui<'_>) -> Vec<Pixels> {
     ui.frame();
     let transcript = ui.transcript().unwrap();
@@ -49,15 +42,12 @@ fn replies(ui: &mut Ui<'_>) -> Vec<Pixels> {
     })
 }
 
-/// The window on a fake hub holding a chat whose one reply says `reply`, with the copy the hub kept of each PNG in
-/// `kept`, by where the reply says it is and how tall it is, as the worker names one for each place the reply points
-/// to it. The hub goes with the test, so it's returned to be kept.
+/// The hub goes with the test, so it's returned to be kept.
 fn replied<'a>(cx: &'a mut TestAppContext, reply: &str, kept: &[(&str, u32)]) -> (FakeHub, Ui<'a>) {
     let kept: Vec<_> = kept.iter().map(|(address, height)| (*address, MediaType::Png, png(*height))).collect();
     replied_with(cx, reply, &kept)
 }
 
-/// The same, with each image in `kept` as its kind and bytes.
 fn replied_with<'a>(cx: &'a mut TestAppContext, reply: &str, kept: &[(&str, MediaType, Vec<u8>)]) -> (FakeHub, Ui<'a>) {
     let mut world = World::default();
     let mut images = Vec::new();
@@ -84,7 +74,6 @@ fn replied_with<'a>(cx: &'a mut TestAppContext, reply: &str, kept: &[(&str, Medi
     (fake, ui)
 }
 
-/// The worker reads the file as the reply is recorded, so each reply keeps what it was then.
 #[gpui_kit::test]
 fn an_image_pointed_to_again_after_it_changed_shows_as_it_is_then(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -109,7 +98,6 @@ fn an_image_pointed_to_again_after_it_changed_shows_as_it_is_then(cx: &mut TestA
     assert_eq!(drawn[0], first, "the first reply keeps the picture it showed");
 }
 
-/// Each on a line of its own, with nothing else between them, as an agent shows a before and an after.
 #[gpui_kit::test]
 fn images_one_after_another_are_each_drawn_as_tall_as_they_are(cx: &mut TestAppContext) {
     let (_hub, mut ui) =
@@ -118,9 +106,6 @@ fn images_one_after_another_are_each_drawn_as_tall_as_they_are(cx: &mut TestAppC
     ui.wait("both pictures, one under the other", |ui| replies(ui).first().is_some_and(|height| *height >= px(200.)));
 }
 
-/// One on a line of its own, one among words, and one that's all a list's item says. Those in the same reply that the
-/// kit is left to draw aren't the transcript's to open: one in a link, which goes where its link does, and one in a
-/// heading.
 #[gpui_kit::test]
 fn a_click_on_a_replys_image_opens_it_over_the_window(cx: &mut TestAppContext) {
     let ours = "![Alone](shot.png)\n\nIt's ![among words](shot.png) here";
@@ -140,7 +125,6 @@ fn a_click_on_a_replys_image_opens_it_over_the_window(cx: &mut TestAppContext) {
     }
 }
 
-/// A drawing is drawn at the size it says it is, as a bitmap is at its pixels, and opens as one does.
 #[gpui_kit::test]
 fn a_drawing_a_reply_points_to_is_drawn_as_tall_as_it_says(cx: &mut TestAppContext) {
     let drawing = br##"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="120"><rect width="60" height="120" fill="#c33"/></svg>"##;
@@ -155,8 +139,6 @@ fn a_drawing_a_reply_points_to_is_drawn_as_tall_as_it_says(cx: &mut TestAppConte
     assert!(ui.has_dialog() && ui.shown("opened-picture").len() == 1, "and a click opens it");
 }
 
-/// A Mermaid diagram in a reply is drawn as a picture, as tall as it's drawn, which opens as an image does, and the
-/// reply's row grows to hold it once it's drawn. Escape closes it, before it would go from the chat to the composer.
 #[gpui_kit::test]
 fn a_diagram_in_a_reply_is_drawn_as_a_picture_that_opens(cx: &mut TestAppContext) {
     let reply =
@@ -175,7 +157,6 @@ fn a_diagram_in_a_reply_is_drawn_as_a_picture_that_opens(cx: &mut TestAppContext
     assert!(!ui.has_dialog(), "and Escape closes it");
 }
 
-/// A diagram that can't be drawn, such as one with a mistake in it, is the code block it was written as.
 #[gpui_kit::test]
 fn a_diagram_that_cant_be_drawn_is_its_code(cx: &mut TestAppContext) {
     let reply = "How it flows:\n\n```mermaid\nflowchart TD\n  A[Ask --> B\n```";
@@ -186,7 +167,6 @@ fn a_diagram_that_cant_be_drawn_is_its_code(cx: &mut TestAppContext) {
     assert!(ui.shown("opened-picture").is_empty());
 }
 
-/// A plan the agent asks to have approved draws its diagrams too.
 #[gpui_kit::test]
 fn a_diagram_in_a_plan_to_approve_is_drawn(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -203,7 +183,6 @@ fn a_diagram_in_a_plan_to_approve_is_drawn(cx: &mut TestAppContext) {
     ui.wait("the plan's diagram", |ui| ui.shown("diagram/").len() == 1);
 }
 
-/// The kit still draws an image the transcript leaves to it, from the copy the hub kept.
 #[gpui_kit::test]
 fn an_image_thats_a_link_is_still_drawn_as_tall_as_it_is(cx: &mut TestAppContext) {
     let (_hub, mut ui) = replied(cx, "[![A link](shot.png)](https://example.com)", &[("shot.png", 100)]);
@@ -212,7 +191,6 @@ fn an_image_thats_a_link_is_still_drawn_as_tall_as_it_is(cx: &mut TestAppContext
     assert!(ui.shown("linked-image/").is_empty(), "and it isn't the transcript's to open");
 }
 
-/// The kit looks past a mark for what a paragraph holds, so one that's only an image in bold is an image alone.
 #[gpui_kit::test]
 fn an_image_alone_in_bold_is_drawn_as_tall_as_it_is_and_is_the_transcripts_to_open(cx: &mut TestAppContext) {
     let (_hub, mut ui) = replied(cx, "**![In bold](shot.png)**", &[("shot.png", 100)]);
@@ -235,8 +213,6 @@ fn a_click_on_a_long_replys_image_opens_it_over_the_window(cx: &mut TestAppConte
     assert!(ui.has_dialog() && ui.shown("opened-picture").len() == 1, "a click on it opens it");
 }
 
-/// While a reply is written, the kit draws what it points to, since the hub keeps a copy of each image only with the
-/// reply's record. Then it's parsed again in the row of its record, for the transcript to draw them, and they open.
 #[gpui_kit::test]
 fn a_replys_images_open_once_its_recorded_after_its_written(cx: &mut TestAppContext) {
     let stack = Stack::new();

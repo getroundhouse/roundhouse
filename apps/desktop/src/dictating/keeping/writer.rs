@@ -1,5 +1,5 @@
-//! Writing one recording, on a thread of its own, as it's dictated. Its file says all that's known from the start, and
-//! its audio is written as it comes, so if the app goes before it ends, what there was of it can still be read.
+//! Its file says all that's known from the start, and its audio is written as it comes, so if the app goes before it
+//! ends, what there was of it can still be read.
 
 use std::fs::File;
 use std::io::{self, Seek as _, SeekFrom, Write as _};
@@ -15,16 +15,13 @@ use kept_recordings::{AUDIO, Device, Ended, FILE, Inserted, Kept, Text};
 
 use super::files::{gone_already, replace};
 
-/// What a recording's thread reads.
 pub(super) struct Source {
     pub(super) audio: Receiver<Vec<f32>>,
     pub(super) said: Receiver<(Duration, Said)>,
-    /// Set once the recording isn't to be kept after all.
     pub(super) dropped: Arc<AtomicBool>,
 }
 
-/// Writes the recording that `kept` says the start of into `folder`, from `source`, until it has ended and the last of
-/// its audio has come. Gives how much room it takes, which is none if it was dropped.
+/// Until it has ended and the last of its audio has come. Gives how much room it takes, none if it was dropped.
 pub(super) fn write(folder: &Path, kept: Kept, source: &Source) -> io::Result<u64> {
     let mut writer = Writer::create(folder, kept)?;
     let written = writer.follow(source);
@@ -61,8 +58,7 @@ impl Writer {
         Ok(writer)
     }
 
-    /// Writes what comes until there's no more of its audio or of what's said of it, in whichever order they end, or
-    /// it's dropped.
+    /// In whichever order its audio and what's said of it end.
     fn follow(&mut self, source: &Source) -> io::Result<()> {
         let (mut hearing, mut telling) = (true, true);
         while (hearing || telling) && !source.dropped.load(Ordering::Acquire) {
@@ -106,7 +102,6 @@ impl Writer {
         }
     }
 
-    /// Writes how much audio there is in its header, and the file again, with all that was said.
     fn finish(mut self) -> io::Result<u64> {
         let data_bytes = u32::try_from(self.data_bytes).unwrap_or(kept_recordings::MAX_DATA_BYTES);
         self.audio.seek(SeekFrom::Start(0))?;
@@ -173,7 +168,6 @@ mod tests {
         }
     }
 
-    /// What's read of the recording in `folder`: its file, how many bytes of audio its header says, and the samples.
     fn read(folder: &Path) -> (Kept, u32, Vec<f32>) {
         let kept = serde_json::from_slice(&std::fs::read(folder.join("r1").join(FILE)).unwrap()).unwrap();
         let audio = std::fs::read(folder.join("r1").join(AUDIO)).unwrap();

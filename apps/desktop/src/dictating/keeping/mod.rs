@@ -1,5 +1,5 @@
-//! Keeping what's dictated, once the person chooses to: each recording in a folder of its own under `recordings/` in the
-//! data directory, as `kept-recordings` has its form, and what's sent from where one was kept beside them. It's this Mac's alone: nothing here goes to a hub or is sent.
+//! Each recording is kept in a folder of its own under `recordings/` in the data directory, as `kept-recordings` has
+//! its form. It's this Mac's alone: nothing here goes to a hub or is sent.
 
 mod files;
 mod kept;

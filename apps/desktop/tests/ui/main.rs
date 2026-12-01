@@ -1,8 +1,6 @@
-//! The desktop app driven through its real UI, by clicks and typing, against a real hub, real workers
-//! and real git worktrees. Only the agent is fake, and no window appears on screen. See
-//! `tools/stand-ins/fake-claude/` for what prompts can script. A test of only what the window draws of
-//! what a hub holds opens it on a fake hub's fixed data instead, with `Ui::open_on`, and the gallery
-//! draws each screen from one, so a screen looks the same every time.
+//! The desktop app driven through its real UI, against a real hub, real workers and real git worktrees. Only the agent
+//! is fake, as `tools/stand-ins/fake-claude/` scripts it. A test of only what the window draws opens on a fake hub's
+//! fixed data instead, with `Ui::open_on`.
 
 #![cfg(test)]
 

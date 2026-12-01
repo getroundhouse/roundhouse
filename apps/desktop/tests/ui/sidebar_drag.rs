@@ -1,7 +1,3 @@
-//! Dragging a project's row in the sidebar to another place among the projects, which takes its workspaces with it,
-//! and scrolls the list on near either end. The order a drag leaves is the app's own, kept in its settings, and nothing
-//! here asks anything of a hub, so these open on a fake one.
-
 #![cfg(test)]
 
 use std::path::Path;
@@ -20,7 +16,6 @@ use crate::support::{
     with_a_chat,
 };
 
-/// Presses in the middle of `from`, and lets go with the pointer in the middle of `to`.
 fn drag(ui: &mut Ui, from: ElementId, to: ElementId) {
     let (from, to) = (ui.bounds(from).center(), ui.bounds(to).center());
     ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, to, cx)).unwrap();
@@ -31,7 +26,6 @@ fn press(ui: &mut Ui, at: Point<Pixels>) {
     ui.send(MouseDownEvent { button: MouseButton::Left, position: at, click_count: 1, ..Default::default() });
 }
 
-/// Moves the pointer to `to` with the left button held.
 fn hold_at(ui: &mut Ui, to: Point<Pixels>) {
     ui.send(MouseMoveEvent { position: to, pressed_button: Some(MouseButton::Left), ..Default::default() });
 }
@@ -40,7 +34,6 @@ fn let_go(ui: &mut Ui, at: Point<Pixels>) {
     ui.send(MouseUpEvent { button: MouseButton::Left, position: at, click_count: 1, ..Default::default() });
 }
 
-/// The projects the app's settings, saved in `settings`, put in order, from the top.
 fn saved_order(settings: &Path) -> Vec<String> {
     let saved = std::fs::read_to_string(settings).unwrap_or_default();
     let saved: serde_json::Value = serde_json::from_str(&saved).unwrap_or_default();
@@ -48,8 +41,6 @@ fn saved_order(settings: &Path) -> Vec<String> {
     order.iter().map(|id| id.as_str().unwrap().to_string()).collect()
 }
 
-/// The window on two projects of two workspaces each, as [`two_projects_world`] makes them. The hub goes with the
-/// test, so it's returned to be kept.
 fn two_projects(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [RepoId; 2], [WorkspaceId; 4]) {
     let (world, projects, four) = two_projects_world();
     let (fake, mut ui) = open_on_the_world(cx, world);
@@ -60,10 +51,8 @@ fn two_projects(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [RepoId; 2], [Work
 /// How much shorter [`one_long`] makes the window, so the sidebar's list is some 440 points tall rather than 660.
 const SHORTER: Pixels = px(220.);
 
-/// [`two_projects`], with the first or second as `long` says given [`MORE_THAN_FIT`] more workspaces, and the newest
-/// of those, which is at the top of its project. In a window [`SHORTER`] than usual, so the long project is over twice
-/// as tall as what shows of the list. So a project held near the top of the list, once it's scrolled to its end, is
-/// still over the long one's lower half. And one held near either end has a long way to scroll.
+/// The long project is over twice as tall as what shows of the list, so one held near either end has a long way to
+/// scroll.
 fn one_long(cx: &mut TestAppContext, long: usize) -> (FakeHub, Ui<'_>, [RepoId; 2], [WorkspaceId; 4], WorkspaceId) {
     let (mut world, projects, four) = two_projects_world();
     let made = Vec::from_fn(MORE_THAN_FIT, |i| with_a_chat(&mut world, &projects[long], &format!("more-{i}")));
@@ -74,8 +63,6 @@ fn one_long(cx: &mut TestAppContext, long: usize) -> (FakeHub, Ui<'_>, [RepoId; 
     (fake, ui, projects, four, made.last().unwrap().clone())
 }
 
-/// A drag that doesn't take the project past the other's middle leaves everything as it was, and is no press. One
-/// past it moves the project, and its workspaces, and the order is saved.
 #[gpui_kit::test]
 fn a_project_dragged_past_the_others_middle_moves_with_its_workspaces_and_one_dragged_less_changes_nothing(
     cx: &mut TestAppContext,
@@ -83,7 +70,6 @@ fn a_project_dragged_past_the_others_middle_moves_with_its_workspaces_and_one_dr
     let (fake, mut ui, [first, second], [upper, _, third, last]) = two_projects(cx);
     let was = top(&mut ui, project_row(&second));
 
-    // A little way down its own project, and let go.
     drag(&mut ui, project_row(&first), row(&upper));
 
     assert_eq!(top(&mut ui, project_row(&second)), was, "dragged within its own project, it's where it was");
@@ -110,7 +96,6 @@ fn a_project_dragged_past_the_others_middle_moves_with_its_workspaces_and_one_dr
     ui.click(row(&last));
     ui.press("alt-secondary-down");
     assert_eq!(ui.view().selected(), Some(&upper), "dragged past: and the keys go in the order shown");
-    // And back up past the other's middle.
     drag(&mut ui, project_row(&first), project_row(&second));
     assert!(top(&mut ui, project_row(&first)) < top(&mut ui, project_row(&second)), "dragged back: where it was");
 }
@@ -155,8 +140,6 @@ fn a_dragged_projects_row_and_workspaces_follow_the_pointer_as_one_and_slide_to_
     assert!(ui.has(row(&upper)), "a drag isn't a press, so it isn't collapsed");
 }
 
-/// A project held near the bottom of the list scrolls it on, past a project too long to show whole, and goes with the
-/// pointer, so it can go past one whose middle was out of sight. The list stops at its end.
 #[gpui_kit::test]
 fn a_project_held_near_the_bottom_of_the_list_scrolls_it_on_as_far_as_its_end(cx: &mut TestAppContext) {
     let (fake, mut ui, [first, second], [_, lower, .., last_of_all], _) = one_long(cx, 1);
@@ -183,7 +166,6 @@ fn a_project_held_near_the_bottom_of_the_list_scrolls_it_on_as_far_as_its_end(cx
     ui.wait("the order to be saved", |_| saved_order(&fake.settings_file()) == saved);
 }
 
-/// And near the top, back up, as far as the list's top, where it goes no further than the first project's place.
 #[gpui_kit::test]
 fn a_project_held_near_the_top_of_the_list_scrolls_it_back_as_far_as_its_top(cx: &mut TestAppContext) {
     let (fake, mut ui, [first, second], [_, lower, ..], newest) = one_long(cx, 0);
@@ -211,8 +193,6 @@ fn a_project_held_near_the_top_of_the_list_scrolls_it_back_as_far_as_its_top(cx:
     ui.wait("the order to be saved", |_| saved_order(&fake.settings_file()) == saved);
 }
 
-/// The surface under a dragged project is a place of its own in the list, so it shows wherever any of the project's
-/// lines do, even once its row is out of sight.
 #[gpui_kit::test]
 fn a_project_held_past_the_top_of_the_list_is_on_its_surface_with_its_row_out_of_sight(cx: &mut TestAppContext) {
     let (_fake, mut ui, [_, second], [.., third, _], newest) = one_long(cx, 0);

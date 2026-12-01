@@ -52,9 +52,8 @@ pub(crate) fn credential_key(data: &std::path::Path, device: &DeviceId) -> Strin
     format!("roundhouse/{}/{device}", scope(data))
 }
 
-/// Where the app keeps its own secret key, which it dials its own machine's hub with, and will pair with other hubs by,
-/// so it's one identity for every hub. Scoped as a paired hub's token is, so a development checkout never uses the
-/// installed app's key.
+/// One identity for every hub. Scoped as a paired hub's token is, so a development checkout never uses the installed
+/// app's key.
 pub(crate) fn client_key_credential(data: &std::path::Path) -> String {
     format!("roundhouse/{}/client-key", scope(data))
 }

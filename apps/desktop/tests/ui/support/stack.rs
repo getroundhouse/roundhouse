@@ -22,7 +22,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 use transcript::Transcript;
 
-/// What the hub's Claude gives a chat that names neither, as its adapter describes it.
+/// As its adapter describes it.
 pub(crate) const CLAUDE_STARTS_WITH: (ModelName, Effort) = (ModelName::named("opus"), Effort::Xhigh);
 
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
@@ -30,7 +30,7 @@ pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
 pub(crate) struct Stack {
     pub(crate) dir: TempDir,
     pub(crate) hub: HubSource,
-    /// Every hub the stack's daemon starts, whoever asks it to, which the stack stops as it goes.
+    /// Whoever asks the daemon to start them, so the stack stops them as it goes.
     pub(super) started: StartedHubs,
 }
 
@@ -39,7 +39,7 @@ impl Stack {
         Self::in_environment(&hub_environment())
     }
 
-    /// With every hub the app starts in `environment`, which [`hub_environment`] gives with what a test adds.
+    /// [`hub_environment`] gives `environment` with what a test adds.
     pub(crate) fn in_environment(environment: &WholeEnvironment) -> Self {
         super::client_key::keep_this_processs_client_key_apart();
         let dir = process::testing::tmp_dir("ahui-");
@@ -52,7 +52,7 @@ impl Stack {
         })
         .unwrap();
         // So the first hub the app starts opens a store that has run every migration, rather than running them all on
-        // nothing, which no test here is about. Its data directory is made as the app makes it to start one.
+        // nothing, which no test here is about.
         hub::store::give_a_migrated_database(&paths);
         let started = StartedHubs::default();
         let daemon = Daemon::in_place(binaries().join("daemon_for_tests")).in_environment(environment.vars());
@@ -72,19 +72,17 @@ impl Stack {
         self.dir.path().join("repo")
     }
 
-    /// A second client, for setting things up and checking them from outside the app.
+    /// For setting things up and checking them from outside the app.
     pub(crate) fn client(&self) -> Connection {
         local_hub::connect_or_start(&self.hub.paths, &self.hub.daemon, "test").unwrap()
     }
 
-    /// Where the app keeps its settings.
     pub(crate) fn settings_file(&self) -> PathBuf {
         self.hub.paths.data_dir.join("settings.json")
     }
 }
 
-/// Waits for something outside the app, such as a hub before the app has opened. [`Ui::wait`] is for what the app
-/// has to draw first.
+/// [`Ui::wait`] is for what the app has to draw first.
 pub(crate) fn wait_until(what: &str, done: impl FnMut() -> bool) {
     waiting::thread::until(TIMEOUT, format!("timed out waiting for {what}"), done);
 }
@@ -93,7 +91,6 @@ pub(crate) struct Ui<'a> {
     pub(crate) cx: &'a mut TestAppContext,
     pub(crate) handle: AnyWindowHandle,
     pub(crate) view: Entity<AppView>,
-    /// The approval [`Ui::next_open_approval`] last returned.
     pub(crate) seen_approval: Seq,
 }
 
@@ -104,22 +101,20 @@ impl<'a> Ui<'a> {
         ui
     }
 
-    /// Told it's a build from no checkout, as a stamped one is: what one says of its checkout is tested on the fake hub.
+    /// What a build says of its checkout is tested on the fake hub.
     pub(crate) fn open_without_waiting(cx: &'a mut TestAppContext, stack: &Stack) -> Self {
         Self::open_window(cx, stack.hub.clone(), None)
     }
 
-    /// Opens the app's main window on `hub`, told it was built from `checkout`.
     pub(crate) fn open_window(cx: &'a mut TestAppContext, hub: HubSource, checkout: Option<Checkout>) -> Self {
         // A hub answers on real threads, which the scheduler otherwise reports as nondeterminism.
         cx.executor().allow_parking();
-        // Shutting down waits on those threads, such as for a prompt's call to the hub, for as long by the system's
-        // clock as GPUI gives the app. Left as it is, the scheduler gives up after however many of its steps it picks
-        // at random, which can be one.
+        // Shutting down waits on those threads for as long as GPUI gives the app. Left as it is, the scheduler gives up
+        // after however many of its steps it picks at random, which can be one.
         cx.executor().set_block_on_ticks(usize::MAX..=usize::MAX);
         cx.update(gpui_kit::init);
-        // A test's clock stands still, so anything that moves would stay where it starts: a sliding sidebar, a mark,
-        // the kit's own animations. `motion.rs` has how a test of something that moves plays it.
+        // A test's clock stands still, so anything that moves would stay where it starts. `motion.rs` has how a test of
+        // something that moves plays it.
         cx.update(|cx| cx.set_reduce_motion(true));
         cx.update(super::quitting::as_the_app_does);
         let (handle, view) =
@@ -131,20 +126,17 @@ impl<'a> Ui<'a> {
         self.wait("the app to connect", |ui| matches!(ui.view().linking(), Linking::Ready));
     }
 
-    /// What the line at the bottom of the sidebar says.
     pub(crate) fn build_line(&mut self) -> BuildLine {
         let view = self.view.clone();
         self.cx.update(|cx| view.read(cx).build_line(cx))
     }
 
-    /// Whether the last frame drew it.
     pub(crate) fn has(&mut self, id: impl Into<ElementId>) -> bool {
         let id = id.into();
         self.frame();
         self.cx.update_window(self.handle, |_, window, _| window.try_find(id).is_some()).unwrap()
     }
 
-    /// Where the last frame drew it.
     pub(crate) fn bounds(&mut self, id: impl Into<ElementId>) -> Bounds<Pixels> {
         let id = id.into();
         self.frame();
@@ -158,10 +150,8 @@ impl<'a> Ui<'a> {
         )
     }
 
-    /// The newest open approval, once the transcript has it. A session's status comes over the hub's
-    /// feed, and the transcript's events over their own subscription, so either can arrive first, and
-    /// the transcript can still be showing the previous approval. The transcript can have it before it
-    /// draws it, so a test waits for what it clicks, as [`Ui::approve_plan`] does.
+    /// A session's status and the transcript's events come apart, so either can arrive first, and the transcript can
+    /// have it before it draws it, so a test waits for what it clicks.
     #[track_caller]
     pub(crate) fn next_open_approval(&mut self) -> Seq {
         let seen = self.seen_approval;
@@ -174,8 +164,7 @@ impl<'a> Ui<'a> {
         self.seen_approval
     }
 
-    /// Runs the app until `done`, on real time, because a hub is on the other end of the socket, answering on threads of
-    /// its own. One that times out says what the window showed, such as an error a page drew.
+    /// On real time, since a hub answers on threads of its own. One that times out says what the window showed.
     #[track_caller]
     pub(crate) fn wait(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
         let frame_then = |ui: &mut Self| {
@@ -185,8 +174,7 @@ impl<'a> Ui<'a> {
         waiting::thread::until_or_say(TIMEOUT, what, self, frame_then, Ui::texts_shown);
     }
 
-    /// As [`Ui::wait`], saying what `said` makes of the app as well as what the window shows once it times out, for a
-    /// wait on what the window doesn't show, such as which of a chat's rows are loaded.
+    /// For a wait on what the window doesn't show, such as which of a chat's rows are loaded.
     #[track_caller]
     pub(crate) fn wait_saying(
         &mut self,
@@ -202,8 +190,7 @@ impl<'a> Ui<'a> {
         waiting::thread::until_or_say(TIMEOUT, what, self, frame_then, said);
     }
 
-    /// Waits until no call the app started is under way, then for the app to take their replies, so whatever a call
-    /// started by mistake would have done has been done.
+    /// So whatever a call started by mistake would have done has been done.
     #[track_caller]
     pub(crate) fn wait_for_every_call(&mut self) {
         self.frame();
@@ -212,40 +199,33 @@ impl<'a> Ui<'a> {
         self.frame();
     }
 
-    /// Lets the app catch up. In a test, GPUI draws a window as soon as something in it has changed, so what's checked
-    /// next is what the app drew for that change. This doesn't redraw the whole window, as the kit's `render_frame`
-    /// would, since that would also redraw a view that never said it changed, and hide that it forgot to `notify`.
-    /// [`Ui::redraw`] does, only for a test of such a frame.
+    /// In a test, GPUI draws a window as soon as something in it has changed. This doesn't redraw the whole window, as
+    /// the kit's `render_frame` would, which would hide a view that forgot to `notify`.
     pub(crate) fn frame(&mut self) {
         self.cx.run_until_parked();
     }
 
-    /// Draws the whole window once, letting nothing else run, as a frame that something else in it brings does while
-    /// what's arrived from the hub, or been parsed on another thread, waits to be taken up. Only for a test of what
-    /// that frame shows, since it draws views that didn't say they changed, as [`Ui::frame`] says.
+    /// Lets nothing else run, as a frame that something else brings does while what's arrived waits to be taken up.
+    /// Only for a test of what that frame shows, since it draws views that didn't say they changed.
     pub(crate) fn redraw(&mut self) {
         self.cx.update_window(self.handle, |_, window, cx| window.render_frame(cx)).unwrap();
     }
 
-    /// Makes the window the one in front, as going back to the app does.
     pub(crate) fn bring_to_front(&mut self) {
         self.cx.update_window(self.handle, |_, window, _| window.activate_window()).unwrap();
         self.frame();
     }
 
-    /// Makes another app the one in front.
     pub(crate) fn send_to_back(&mut self) {
         gpui_kit::VisualTestContext::from_window(self.handle, self.cx).deactivate_window();
         self.frame();
     }
 
-    /// Lets the time pass after which the app looks again whether an older hub has gone idle, and lets it look.
     pub(crate) fn wait_out_a_look(&mut self) {
         self.cx.executor().advance_clock(desktop::app::LOOK_AGAIN);
         self.frame();
     }
 
-    /// Moves the pointer over it, and leaves it there.
     pub(crate) fn hover(&mut self, id: impl Into<ElementId>) {
         let id = id.into();
         self.frame();
@@ -253,20 +233,17 @@ impl<'a> Ui<'a> {
         self.frame();
     }
 
-    /// Whether the last frame drew it, and drew it so it can be pressed. Not of what it didn't draw, so a wait for a
-    /// button to come on doesn't end while it's missing.
+    /// Not of what it didn't draw, so a wait for a button to come on doesn't end while it's missing.
     pub(crate) fn on(&mut self, id: impl Into<ElementId>) -> bool {
         self.drawn_off(id) == Some(false)
     }
 
-    /// Whether the last frame drew it, and drew it greyed out, so pressing it does nothing. Not of what it didn't draw,
-    /// which isn't off but gone.
+    /// Not of what it didn't draw, which isn't off but gone.
     pub(crate) fn off(&mut self, id: impl Into<ElementId>) -> bool {
         self.drawn_off(id) == Some(true)
     }
 
-    /// Whether it's off, if the last frame drew it. The kit says only that an element is off, so one it doesn't say
-    /// that of is on.
+    /// The kit says only that an element is off, so one it doesn't say that of is on.
     fn drawn_off(&mut self, id: impl Into<ElementId>) -> Option<bool> {
         let id = id.into();
         self.frame();
@@ -274,19 +251,15 @@ impl<'a> Ui<'a> {
         found.unwrap().map(|off| off == Some(true))
     }
 
-    /// Whether the last frame drew it where it can be seen and pressed.
     pub(crate) fn visible(&mut self, id: impl Into<ElementId>) -> bool {
         let id = id.into();
         self.frame();
         self.cx.update_window(self.handle, |_, window, _| window.try_find(id).is_some_and(|e| e.visible())).unwrap()
     }
 
-    /// Turns the mouse wheel over the element, by `delta`, with the pointer moved to its middle first. Down the page is
-    /// a negative `y`.
-    ///
-    /// Not the kit's `scroll`, which redraws the whole window with `render_frame` before the pointer moves, after it
-    /// moves and after the wheel turns. That would hide a view that forgot to `notify`, as [`Ui::frame`] says, and in a
-    /// test that turns the wheel many times, those redraws took most of its time.
+    /// Down the page is a negative `y`. Not the kit's `scroll`, which redraws the whole window with `render_frame`,
+    /// which would hide a view that forgot to `notify`, and in a test that turns the wheel often takes most of its
+    /// time.
     pub(crate) fn scroll(&mut self, id: impl Into<ElementId>, delta: ScrollDelta) {
         let id = id.into();
         self.frame();
@@ -329,7 +302,7 @@ impl<'a> Ui<'a> {
         self.press_at_once(&[key]);
     }
 
-    /// Presses each of `keys` before anything they started can answer.
+    /// Before anything they started can answer.
     pub(crate) fn press_at_once(&mut self, keys: &[&str]) {
         self.cx.update_window(self.handle, |_, window, cx| keys.iter().for_each(|key| window.press(key, cx))).unwrap();
         self.frame();
@@ -349,7 +322,6 @@ impl<'a> Ui<'a> {
         self.cx.read_entity(&pane, |p, cx| p.composer.read(cx).text().to_string())
     }
 
-    /// Opens a picker and clicks the item at this position, the way someone would.
     pub(crate) fn pick(&mut self, picker: &str, position: usize) {
         self.click(SharedString::from(picker.to_string()));
         self.click(ElementId::Integer(position as u64));
@@ -361,8 +333,8 @@ impl<'a> Ui<'a> {
     }
 }
 
-/// Closes the window. The app it showed lives on until the test has ended, after the stack has stopped its hubs, and
-/// connects again meanwhile, which the stack's daemon refuses, as [`Stack`]'s `drop` says.
+/// The app it showed lives on until the test has ended, after the stack has stopped its hubs, and connects again
+/// meanwhile, which the stack's daemon refuses.
 impl Drop for Ui<'_> {
     fn drop(&mut self) {
         let _ = self.cx.update_window(self.handle, |_, window, _| window.remove_window());
@@ -370,7 +342,7 @@ impl Drop for Ui<'_> {
     }
 }
 
-/// Reads the view without holding a borrow of the test context across a wait.
+/// Without holding a borrow of the test context across a wait.
 pub(crate) struct AppViewRef<'a>(pub(super) *const AppView, pub(super) std::marker::PhantomData<&'a ()>);
 
 impl std::ops::Deref for AppViewRef<'_> {

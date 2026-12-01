@@ -1,7 +1,5 @@
-//! The button off the Mac that opens the app's menus, in the strip's top left corner, before the one that hides the
-//! sidebar, where it stays, as that one does. F10 opens them too, as it opens a Windows or Linux app's menus. It keeps
-//! the kit's popup menu itself, in the kit's `Popup`, rather than opening it with the kit's `dropdown_menu`, which
-//! keeps whether it's open in the window's own state and opens it only from its button, so F10 couldn't.
+//! It keeps the kit's popup menu itself, rather than opening it with the kit's `dropdown_menu`, which keeps whether
+//! it's open in the window's own state and opens it only from its button, so F10 couldn't.
 
 use gpui_kit::base::Popup;
 use gpui_kit::component::IconName;
@@ -12,19 +10,16 @@ use gpui_kit::{
 
 use super::AppView;
 
-/// The gap between the button and the menus under it.
 const BELOW: look::Space = look::Space::XSmall;
 
-/// The menus, while they're open.
 pub(super) struct OpenMenus {
     menu: Entity<PopupMenu>,
-    /// What had focus before they opened, which their items act on, and which has it again once they close.
+    /// Their items act on it, and it has focus again once they close.
     focus: Option<FocusHandle>,
     _closes: Subscription,
 }
 
 impl AppView {
-    /// Opens the menus under the button, or closes them while they're open, as the button and F10 do.
     pub(super) fn toggle_menus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
         if let Some(open) = self.menus_open.take() {
@@ -47,7 +42,7 @@ impl AppView {
     }
 }
 
-/// The button, with the menus under it while they're open. It opens them as it's pressed, as a menu bar does.
+/// It opens them as it's pressed, as a menu bar does.
 pub(super) fn button(app: &AppView, cx: &mut Context<AppView>) -> impl IntoElement {
     let open = app.menus_open.as_ref().map(|open| open.menu.clone());
     let button = look::icon_button("menus", look::ButtonKind::Borderless, look::ControlSize::Small, IconName::Menu)

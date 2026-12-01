@@ -1,14 +1,6 @@
-//! The workspace's one proposal tab, which shows one proposal from one of its chats, as the subagent tab shows one
-//! subagent's work: opening another shows that one in the same tab. It sits with the other tabs that are replaced,
-//! after the subagent tab, and closes with the chat it's from. It opens by itself, without coming to the front, for a
-//! proposal the pane hasn't seen, so one waiting for the person is a tab away without taking them from what they're
-//! doing, unless it's in front already, showing another, or holds an answer they haven't sent. Open, on the proposal's
-//! line in its chat, brings it to the front, on its newest revision, which its view holds back while the person reads
-//! the one before it. The answer, or the request for another round, its view asks to send goes to the hub from here,
-//! and the view is told how it went. Its note is dictated into only while the tab is in front, as `dictating` has the
-//! composer's.
-//!
-//! Each chat's proposals are client-core's, which the pane follows with its subagents, and passes on as they change.
+//! The tab opens by itself, without coming to the front, for a proposal the pane hasn't seen, so one waiting for the
+//! person is a tab away without taking them from what they're doing. Its note is dictated into only while the tab is
+//! in front, as `dictating` has the composer's.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -27,37 +19,31 @@ use transcript::{PROPOSAL_ICON, ProposalEvent, ProposalView};
 use super::band::Band;
 use super::{PaneEvent, Showing, WorkspacePane, tab};
 
-/// The proposal tab, while it's open, and which proposals the pane has seen.
 #[derive(Default)]
 pub(super) struct Proposals {
     tab: Option<ProposalTab>,
-    /// Each proposal the pane has been given, so each opens the tab by itself only once.
+    /// So each opens the tab by itself only once.
     seen: HashSet<ProposalId>,
 }
 
 struct ProposalTab {
-    /// The chat whose proposal it shows.
     session: SessionId,
     view: Entity<ProposalView>,
-    /// It covers the active chat.
     in_front: bool,
     _answers: Subscription,
 }
 
 impl Proposals {
-    /// Whether the tab is open and covers the active chat.
     pub(super) fn in_front(&self) -> bool {
         self.tab.as_ref().is_some_and(|tab| tab.in_front)
     }
 
-    /// Puts the tab in front, or behind.
     pub(super) fn set_in_front(&mut self, in_front: bool) {
         if let Some(tab) = &mut self.tab {
             tab.in_front = in_front;
         }
     }
 
-    /// The chat whose proposal the tab shows, while it's open.
     pub(super) fn tab_session(&self) -> Option<&SessionId> {
         self.tab.as_ref().map(|tab| &tab.session)
     }
@@ -66,7 +52,7 @@ impl Proposals {
         self.tab.as_ref().map(|tab| &tab.view)
     }
 
-    /// Takes the tab away, ending what its note was dictating, which a view that's gone can't do.
+    /// Ends what its note was dictating, which a view that's gone can't do.
     fn take(&mut self, cx: &mut App) -> Option<ProposalTab> {
         let tab = self.tab.take()?;
         tab.view.update(cx, |view, cx| view.set_in_sight(false, cx));
@@ -75,21 +61,18 @@ impl Proposals {
 }
 
 impl WorkspacePane {
-    /// The proposal the proposal tab shows, while it's open.
     pub fn proposal_tab(&self, cx: &App) -> Option<ProposalId> {
         Some(self.proposals.view()?.read(cx).proposal().id.clone())
     }
 
-    /// Whether the pane has taken in the record of `proposal`, of the chat `session`, for a test to wait for, since
-    /// the pane takes records in after the feed has them, and decides then whether the tab shows it by itself.
+    /// The pane takes records in after the feed has them, and decides then whether the tab shows it by itself.
     #[cfg(any(test, feature = "testing"))]
     pub fn has_proposal(&self, session: &SessionId, proposal: &ProposalId) -> bool {
         self.shown.all().proposal(session, proposal).is_some()
     }
 
-    /// Shows `proposal`, of the chat `session`, in the proposal tab, opening the tab if it isn't, and brings it to the
-    /// front if `to_front`, on its newest revision. Until the pane has its record there's nothing to show, so the tab stays as it is, rather
-    /// than coming to the front with another proposal in it.
+    /// Until the pane has its record there's nothing to show, so the tab stays as it is, rather than coming to the
+    /// front with another proposal in it.
     pub fn open_proposal_tab(
         &mut self,
         session: SessionId,
@@ -128,7 +111,6 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Closes the proposal tab, and shows the chat it covered.
     pub fn close_proposal_tab(&mut self, cx: &mut Context<Self>) {
         if self.proposals.take(cx).is_some_and(|tab| tab.in_front) {
             self.bring_to_front(Showing::Chat, cx);
@@ -136,7 +118,6 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Closes the proposal tab once its chat has closed.
     pub(super) fn keep_proposal_tab_valid(&mut self, cx: &mut Context<Self>) {
         let Some(session) = self.proposals.tab_session() else { return };
         if !self.open_sessions().any(|s| &s.id == session) {
@@ -144,9 +125,7 @@ impl WorkspacePane {
         }
     }
 
-    /// Passes each chat's proposals on to the tab if it shows one of them, when they've changed since the pane last
-    /// looked, as `changes` says, and opens the tab by itself for the newest the pane hasn't seen. The pane passes them
-    /// on to the transcripts with the rest of their records.
+    /// Opens the tab by itself for the newest the pane hasn't seen.
     pub(super) fn pass_on_proposals(&mut self, changes: &Changes<'_>, cx: &mut Context<Self>) {
         let mut unseen: Option<Arc<Proposal>> = None;
         for (id, chat) in &self.chats {
@@ -172,7 +151,6 @@ impl WorkspacePane {
         }
     }
 
-    /// The proposal tab, named for its proposal's title.
     pub(super) fn proposal_tab_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let title = self.proposals.view()?.read(cx).proposal().current.proposed.title.trim().to_string();
         let selected = self.showing() == Showing::Proposal;
@@ -189,8 +167,6 @@ impl WorkspacePane {
         Some(tab.into_any_element())
     }
 
-    /// What shows under the tabs while the proposal tab is in front: a band that says which chat it's from and what
-    /// it's about, as the subagent tab's does, then the proposal.
     pub(super) fn proposal_view(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(tab) = &self.proposals.tab else { return div().into_any_element() };
         let proposal = tab.view.read(cx).proposal().clone();
@@ -215,13 +191,12 @@ impl WorkspacePane {
             .into_any_element()
     }
 
-    /// What the proposal tab shows, for a test to read its note.
     #[cfg(any(test, feature = "testing"))]
     pub fn proposal_tab_view(&self) -> Option<Entity<ProposalView>> {
         self.proposals.view().cloned()
     }
 
-    /// Focuses the proposal, so a copy and a select all come to it, and the window's keys still reach the pane.
+    /// So a copy and a select all come to it, and the window's keys still reach the pane.
     pub(super) fn focus_proposal(&self, window: &mut gpui_kit::Window, cx: &mut Context<Self>) {
         if let Some(view) = self.proposals.view() {
             window.focus(&view.focus_handle(cx), cx);

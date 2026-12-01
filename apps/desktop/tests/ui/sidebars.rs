@@ -1,7 +1,3 @@
-//! Hiding, showing and widening the two sidebars: the workspaces on the left, and the changes on the right. How wide
-//! each is fitted, dragged and kept is `desktop::sides`' rule, which its unit tests pin, so these show that a click or
-//! a drag reaches a sidebar, and that what's drawn beside one goes by it.
-
 #![cfg(test)]
 
 use client_core::fake_hub::World;
@@ -17,9 +13,6 @@ const RIGHT_EDGE: &str = "right-sidebar-edge";
 const LEFT_USUALLY: Pixels = px(290.);
 const RIGHT_USUALLY: Pixels = px(432.);
 
-/// A window on a repository with two workspaces, the first showing, and both sidebars open, as they are from the
-/// start. What's chosen for a sidebar stays in the app, and these ask nothing of a hub, so a fake one will do, with no
-/// worker or agent to wait for. It goes with the test, so it's returned to be kept, with the workspace not showing.
 fn with_two_workspaces(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId) {
     let mut world = World::default();
     let repo = world.repo("signals");
@@ -35,7 +28,6 @@ fn with_two_workspaces(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId
     (fake, ui, other)
 }
 
-/// Shows `workspace` by its row in the sidebar.
 fn show(ui: &mut Ui, workspace: &WorkspaceId) {
     ui.click(SharedString::from(format!("workspace-{workspace}")));
     ui.wait("the workspace", |ui| ui.view().selected() == Some(workspace) && ui.has(RIGHT_EDGE));
@@ -45,42 +37,35 @@ fn window_width(ui: &mut Ui) -> Pixels {
     ui.cx.update_window(ui.handle, |_, window, _| window.viewport_size().width).unwrap()
 }
 
-/// How wide the sidebar on the left is drawn, which starts at the window's left edge.
 fn left_shown(ui: &mut Ui) -> Pixels {
     ui.bounds(LEFT_EDGE).right()
 }
 
-/// How wide the sidebar of changes is drawn, which ends at the window's right edge.
 fn right_shown(ui: &mut Ui) -> Pixels {
     window_width(ui) - ui.bounds(RIGHT_EDGE).left()
 }
 
-/// Presses on a sidebar's edge, halfway down it, and lets go with the pointer `to` across the window.
 fn drag_edge(ui: &mut Ui, edge: &'static str, to: Pixels) {
     let down = ui.bounds(edge).center().y;
     drag_edge_at(ui, edge, down, to);
 }
 
-/// The same, pressing on the edge `down` from the window's top.
 fn drag_edge_at(ui: &mut Ui, edge: &'static str, down: Pixels, to: Pixels) {
     let from = point(ui.bounds(edge).center().x, down);
     ui.cx.update_window(ui.handle, |_, window, cx| window.drag(from, point(to, down), cx)).unwrap();
     ui.frame();
 }
 
-/// Makes the window 900px wide, which is too narrow for both sidebars at their usual widths with room between them.
-/// The one on the right gives way to its narrowest, 300px, and the one on the left to 240px.
+/// Too narrow for both sidebars at their usual widths, so the right gives way to 300px and the left to 240px.
 fn narrow_the_window(ui: &mut Ui) {
     ui.cx.simulate_window_resize(ui.handle, size(px(900.), px(800.)));
     ui.frame();
 }
 
-/// Plays `part` of a slide's time.
 fn slide_on(ui: &mut Ui, part: f32) -> usize {
     ui.play(look::motion::PANEL.mul_f32(part))
 }
 
-/// Puts an error in the strip along the top of what's beside the sidebar.
 pub(crate) fn show_an_error(ui: &mut Ui) {
     let view = ui.view.clone();
     ui.cx.update(|cx| {
@@ -92,9 +77,7 @@ pub(crate) fn show_an_error(ui: &mut Ui) {
     ui.frame();
 }
 
-/// The tests run under Reduce Motion, which skips the slide, so each sidebar goes and comes back at once. What's beside
-/// the one on the left, a workspace or Home, has its room while it's hidden, and starts after the button. `Cmd-B` does
-/// what the button does, and the View menu says which it'll do.
+/// The tests run under Reduce Motion, which skips the slide.
 #[gpui_kit::test]
 fn the_button_beside_the_windows_buttons_hides_the_sidebar_and_shows_it_again(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = with_two_workspaces(cx);
@@ -134,9 +117,8 @@ fn the_button_beside_the_windows_buttons_hides_the_sidebar_and_shows_it_again(cx
     assert!(ui.has("home-page") && !ui.has("add-project"));
 }
 
-/// Each edge runs up through the strip along the window's top, where a press that nothing takes moves the window, so
-/// it's dragged there as well as halfway down. The test window panics if anything asks it to move. Settings stands in
-/// for the sidebar on the left at the width it was dragged to.
+/// Each edge is dragged in the strip along the top too, where a press that nothing takes moves the window, which the
+/// test window panics at.
 #[gpui_kit::test]
 fn a_sidebar_is_as_wide_as_its_edge_was_dragged_to_in_every_workspace_and_in_settings(cx: &mut TestAppContext) {
     let (_hub, mut ui, other) = with_two_workspaces(cx);
@@ -170,7 +152,6 @@ fn a_sidebar_is_as_wide_as_its_edge_was_dragged_to_in_every_workspace_and_in_set
     assert_eq!(ui.bounds("settings-back").right(), px(360. - 12.), "Settings has Back at its top right");
 }
 
-/// What's beside a sidebar moves with it, and the header stays clear of the window's buttons all the way.
 #[gpui_kit::test]
 fn a_sidebar_slides_shut_and_whats_beside_it_moves_with_it(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = with_two_workspaces(cx);
@@ -189,7 +170,6 @@ fn a_sidebar_slides_shut_and_whats_beside_it_moves_with_it(cx: &mut TestAppConte
     assert!(px(0.) < right && right < RIGHT_USUALLY, "partway shut: {right:?}");
     let tab = ui.bounds("sidebar-tab-changes");
     assert!(tab.right() > window_width(&mut ui), "the rest of it is past the window's edge: {tab:?}");
-    // The window draws the sidebar and the workspace draws its header, each by how far the sidebar has slid.
     let title = ui.bounds("workspace-title").left();
     assert_eq!(title, left.max(button.right()) + px(16.), "the header starts where the sidebar ends, or the button");
     let across = window_width(&mut ui);
@@ -222,7 +202,6 @@ fn a_sidebar_turned_back_partway_slides_from_where_it_had_got_to(cx: &mut TestAp
     assert!(!ui.has(LEFT_EDGE));
 }
 
-/// A workspace shown partway through a slide finds the sidebar where it is, rather than where it's going.
 #[gpui_kit::test]
 fn a_workspace_shown_partway_through_a_slide_starts_its_header_where_the_sidebar_is(cx: &mut TestAppContext) {
     let (_hub, mut ui, other) = with_two_workspaces(cx);
@@ -240,9 +219,6 @@ fn a_workspace_shown_partway_through_a_slide_starts_its_header_where_the_sidebar
     assert_eq!(title, left + px(16.));
 }
 
-/// A sidebar gives up its room where it isn't drawn, as the sidebar of changes isn't on Home, and as it slides away,
-/// and takes it as it slides back. Fitted by which is open and which hidden, the one sliding took its whole width and
-/// the other all the room, in the frame the slide set off.
 #[gpui_kit::test]
 fn in_a_narrow_window_a_sidebar_leaves_its_room_where_its_not_drawn_and_as_it_slides_away(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = with_two_workspaces(cx);
@@ -271,9 +247,6 @@ fn in_a_narrow_window_a_sidebar_leaves_its_room_where_its_not_drawn_and_as_it_sl
     assert_eq!(right_shown(&mut ui), RIGHT_USUALLY, "and the one on the right has its usual width once it's gone");
 }
 
-/// An error sits above the header, in the strip beside the window's buttons, so the header is below them and starts
-/// where it would with nothing to clear. While the sidebar is hidden, its button is over the error, where a click
-/// dismisses the error, and a click on the button only shows the sidebar.
 #[gpui_kit::test]
 fn under_an_error_the_header_starts_at_the_windows_edge_and_the_button_leaves_the_error_alone(cx: &mut TestAppContext) {
     let (_hub, mut ui, _) = with_two_workspaces(cx);
@@ -286,7 +259,6 @@ fn under_an_error_the_header_starts_at_the_windows_edge_and_the_button_leaves_th
     let title = ui.bounds("workspace-title");
     assert!(title.top() >= button.bottom(), "the header is below the button: {title:?}");
     assert_eq!(title.left(), px(16.));
-    // The error is in the strip, so it's what clears the window's buttons.
     let error = ui.bounds("error-text");
     assert!(error.left() >= button.right(), "the error starts after the button: {error:?}");
 

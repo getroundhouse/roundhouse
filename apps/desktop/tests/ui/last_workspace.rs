@@ -1,5 +1,4 @@
-//! The window opening on the workspace it was left on. Which that is, and what's saved of it, is the app's own, so these
-//! open on a fake hub. `client_core::this_device`'s unit tests have what's kept of it.
+//! Which workspace that is, and what's saved of it, is the app's own, so these open on a fake hub.
 
 #![cfg(test)]
 
@@ -35,7 +34,7 @@ fn the_window_opens_on_the_workspace_it_was_left_on_in_a_project_still_collapsed
     assert!(!ui.cx.update(|cx| cx.is_action_available(&desktop::GoBack)), "it's where the window starts");
 }
 
-/// With none left in its project, that's the top of what the sidebar shows, not of a collapsed project above it.
+/// That's the top of what the sidebar shows, not of a collapsed project above it.
 #[gpui_kit::test]
 fn a_window_left_on_a_workspace_archived_since_opens_on_the_first_of_its_project_or_else_the_top_of_the_sidebar(
     one_left: &mut TestAppContext,
@@ -59,7 +58,6 @@ fn a_window_left_on_a_workspace_archived_since_opens_on_the_first_of_its_project
     opens_on(none_left, &fake, &below);
 }
 
-/// A hub holding `world`, with the app left on `workspace`.
 fn left_on(workspace: &WorkspaceId, world: World) -> FakeHub {
     let fake = FakeHub::holding(world);
     let mut preferences = Preferences::in_dir(&fake.source().paths.data_dir, |failure| panic!("{failure}"));

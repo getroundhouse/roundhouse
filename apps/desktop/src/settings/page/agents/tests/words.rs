@@ -1,6 +1,3 @@
-//! What the page says in words: what an account is called, how its login stands, how long a token lasts, what the
-//! hub's refusals mean, and what Found says of itself.
-
 use client_core::{Agents, ClientError};
 use gpui_kit::TestAppContext;
 use protocol::client::{ApiError, ErrorCode};
@@ -10,7 +7,6 @@ use protocol::model::{Account, AccountIdentity, AgentDescription, AgentKind, Hel
 use super::super::words::{self, Standing};
 use super::made_up::{DAY_MS, MINUTE_MS, NOW_MS, added, claude, holding};
 
-/// What `account` is called, as a client that holds it, and what `observed` says of it, reads it.
 fn called(account: &Account, observed: &[Observation]) -> String {
     crate::names::called(&holding([account], observed.iter().cloned()), account)
 }
@@ -28,13 +24,11 @@ fn an_added_account_is_called_by_its_name_and_a_found_one_by_its_email() {
     assert_eq!(called(&account("claude-1"), &[]), "claude-1", "with nothing else to go by");
 }
 
-/// How a login that lasts a year and ends at `ends_at_ms` stands at [`NOW_MS`], with times in UTC.
 fn standing(cx: &mut TestAppContext, ends_at_ms: Option<i64>) -> Standing {
     let connected_at_ms = ends_at_ms.unwrap_or(NOW_MS) - 365 * DAY_MS;
     standing_of(cx, HeldLogin { connected_at_ms, ends_at_ms })
 }
 
-/// How `held` stands at [`NOW_MS`], with times in UTC.
 fn standing_of(cx: &mut TestAppContext, held: HeldLogin) -> Standing {
     cx.update(|cx| {
         look::hold_still(NOW_MS, cx);

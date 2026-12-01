@@ -1,12 +1,9 @@
-//! The desktop app's build script. It puts the app's own icon in the program when it's built for Windows.
-
 mod app_icon;
 
 use std::env;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-/// The app's icon, which `tools/package/ico.py` makes from its drawings, for the installer too.
 const APP_ICON: &str = "icons/AppIcon.ico";
 
 fn main() -> Result<(), Box<dyn Error>> {

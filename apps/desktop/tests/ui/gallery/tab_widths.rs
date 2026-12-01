@@ -1,7 +1,4 @@
-//! Every width of tab, in one picture, as `look::TabWidth` has them, each in a bar of its own as the app draws one: the
-//! even tabs of a workspace, one showing, one under the pointer with its close button and one that needs a look, then
-//! the sidebar's tabs that fit their names, one showing with its count and one under the pointer. The pointer really is
-//! over each one under the pointer, one at a time, so each is drawn as the app draws it.
+//! The pointer really is over each one under the pointer, one at a time, so each is drawn as the app draws it.
 
 #![cfg(test)]
 
@@ -18,9 +15,8 @@ use super::capture::Picture;
 use super::headless::{self, Pointer};
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "tab-widths";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
 const WIDTH: &str = "look::TabWidth";
 const MARGIN: f32 = 32.;
@@ -29,15 +25,13 @@ const BETWEEN: f32 = 28.;
 const EVEN_BAR: f32 = 840.;
 /// The sidebar's width, about.
 const FITS_BAR: f32 = 400.;
-/// The tabs under the pointer, by the ID of the box the pointer goes to the middle of.
+/// By the ID of the box the pointer goes to the middle of.
 const POINTED: [&str; 2] = ["even-pointed-tab", "fits-pointed-tab"];
 
-/// A tab's close button, as a workspace's tabs have.
 fn close(id: &'static str) -> look::Button {
     look::icon_button(id, ButtonKind::Borderless, ControlSize::Small, IconName::Close).tooltip("Close chat")
 }
 
-/// A bar of tabs, as tall as a regular bar, with its bottom edge under them.
 fn bar(width: f32, tabs: impl IntoIterator<Item = AnyElement>, cx: &App) -> AnyElement {
     h_flex()
         .relative()
@@ -78,7 +72,6 @@ fn fits(cx: &App) -> AnyElement {
     bar(FITS_BAR, tabs.map(IntoElement::into_any_element), cx)
 }
 
-/// `sample`, under its name, faint, with its place found by its width's name.
 fn named(width: TabWidth, sample: AnyElement, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let [name, _] = width.written();
@@ -105,7 +98,7 @@ impl Render for Sheet {
     }
 }
 
-/// At the app's scale, as the screens are, with where it draws each width.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let widths: Vec<String> = TabWidth::ALL.iter().map(|each| each.written()[0].clone()).collect();

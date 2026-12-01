@@ -2,11 +2,9 @@ use super::super::problem::{Kind, Problem};
 use std::path::{Path, PathBuf};
 use velopack::locator::VelopackLocatorConfig;
 
-/// Where Velopack finds the app and keeps what it downloads, or `None` to let it choose, which it does on a Mac and on
-/// Windows in a folder of this user's. On Linux its choice is `/var/tmp/velopack/Roundhouse/packages`, one folder for
-/// every user on the machine, so another user could replace a package between its download and its install, or keep
-/// this user from downloading at all. So there it keeps them in `updates/`, in this user's data directory. Velopack
-/// would find the `AppImage` through `APPIMAGE`, which the app leaves out of what it starts, so it's told where it is.
+/// `None` lets Velopack choose. On Linux its choice is one folder for every user on the machine, where another user
+/// could replace a package, so there it keeps them in this user's data directory. Velopack would find the `AppImage`
+/// through `APPIMAGE`, which the app leaves out of what it starts, so it's told where it is.
 #[cfg(target_os = "linux")]
 pub(in super::super) fn paths(data_dir: &Path) -> Option<VelopackLocatorConfig> {
     use velopack::locator::{LocationContext, auto_locate_app_manifest};
@@ -25,20 +23,17 @@ pub(in super::super) fn paths(data_dir: &Path) -> Option<VelopackLocatorConfig> 
     })
 }
 
-/// `None` on a Mac and on Windows, where Velopack chooses a folder of this user's.
 #[cfg(not(target_os = "linux"))]
 pub(in super::super) fn paths(_data_dir: &Path) -> Option<VelopackLocatorConfig> {
     None
 }
 
-/// What Velopack replaces when it updates the app: the `.app` this binary runs from on a Mac.
 #[cfg(target_os = "macos")]
 pub(in super::super) fn installed(_paths: Option<&VelopackLocatorConfig>) -> Option<PathBuf> {
     let binary = std::env::current_exe().ok()?;
     binary.ancestors().find(|dir| dir.extension().is_some_and(|extension| extension == "app")).map(Path::to_path_buf)
 }
 
-/// What Velopack replaces when it updates the app: on Linux, the one file the app runs from, which `paths` found.
 #[cfg(target_os = "linux")]
 pub(in super::super) fn installed(paths: Option<&VelopackLocatorConfig>) -> Option<PathBuf> {
     paths.map(|paths| paths.RootAppDir.clone())
@@ -50,10 +45,9 @@ pub(in super::super) fn installed(_paths: Option<&VelopackLocatorConfig>) -> Opt
     None
 }
 
-/// Why the app can't replace itself where it is, if it can't. On a Mac Velopack replaces the whole bundle, so it has
-/// to be able to change it and the folder it's in. On Linux it moves the new file over the old one, which needs only
-/// the folder, and where that fails it asks for an administrator's password in a dialog of the system's, through
-/// `pkexec`, which the app says it can't update there instead of.
+/// On a Mac Velopack replaces the whole bundle, so it has to be able to change it and the folder it's in. On Linux it
+/// moves the new file over the old one, which needs only the folder, and where that fails it asks for an
+/// administrator's password through `pkexec`, which the app says it can't update there instead of.
 pub(in super::super) fn cant_install(installed: &Path) -> Option<Problem> {
     if installed.components().any(|part| part.as_os_str() == "AppTranslocation") {
         let detail = format!(

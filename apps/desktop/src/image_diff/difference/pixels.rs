@@ -4,40 +4,29 @@ use image::{Frame, Rgba, RgbaImage};
 use std::cell::RefCell;
 use std::sync::Arc;
 
-/// How far apart, in pixels, changes can be and still be one place, by the boxes around them, so a word's letters are
-/// one place rather than one for each letter.
+/// So a word's letters are one place rather than one for each letter.
 pub(super) const CELL: u32 = 16;
-/// How wide the squares are that changes are first gathered in, a place being the squares with a change in them that
-/// touch one another. Changes in two squares that touch are less than two squares, [`CELL`], apart, so gathering them
-/// never makes one place of changes that joining their boxes wouldn't.
+/// Half of [`CELL`], so gathering changes in squares never makes one place of changes that joining boxes wouldn't.
 const SQUARE: u32 = CELL / 2;
-/// How much of its brightness each pixel that hasn't changed keeps, in grey, and how bright its darkest is, so a dark
-/// screenshot can still be read around the changes, and what changed is the one colour there.
+/// So a dark screenshot can still be read around the changes, and what changed is the one colour there.
 const FADED: f32 = 0.6;
 const DARKEST: f32 = 16.;
-/// How much of a pixel that changed is the colour of what changed, with the rest its own brightness, in grey, so what's
-/// there still shows through.
+/// The rest is the pixel's own brightness, in grey, so what's there still shows through.
 const TINT: f32 = 0.6;
 
-/// What changed between two images.
 pub(crate) struct Difference {
-    /// The picture of it: the image after, faded, with what changed tinted, in GPUI's order of channels.
+    /// In GPUI's order of channels.
     pub(crate) picture: Arc<RenderImage>,
-    /// Its pixels, which cover both images.
     pub(crate) width: u32,
     pub(crate) height: u32,
-    /// How many of its pixels changed.
     pub(crate) changed: u64,
-    /// Where they are, in order down and then across.
+    /// In order down and then across.
     pub(crate) places: Vec<Place>,
-    /// What only one of the two covers, which isn't compared.
     pub(crate) uncovered: Vec<Place>,
-    /// The places last drawn, with those whose outlines would come too near each other at the scale they were drawn
-    /// at made one, by how far apart that made them, which stays the same until the room it's drawn in changes.
+    /// Stays the same until the room it's drawn in changes.
     pub(super) drawn: RefCell<Option<(u32, Arc<[Place]>)>>,
 }
 
-/// A box around one place that changed, in the picture's pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Place {
     pub(crate) x: u32,
@@ -47,8 +36,7 @@ pub(crate) struct Place {
 }
 
 impl Difference {
-    /// Compares the two images, which takes a while for big ones, so it's for a background thread. `colour` is what a
-    /// pixel that changed is tinted. `None` if either's pixels can't be had.
+    /// Takes a while for big images, so it's for a background thread. `None` if either's pixels can't be had.
     pub(crate) fn between(before: &FileImage, after: &FileImage, colour: Rgba<u8>) -> Option<Difference> {
         let (before, after) = (before.pixels()?, after.pixels()?);
         let changes = Changes::between(&before, &after);
@@ -69,9 +57,7 @@ impl Difference {
         })
     }
 
-    /// The places, with any two of them that come within `apart` pixels of each other made one, which is how far apart
-    /// they need to be for their outlines not to meet at the scale they're drawn at. Those at their own size, already
-    /// as far apart as [`CELL`], are the places as they're counted.
+    /// `apart` is how far apart places need to be for their outlines not to meet at the scale they're drawn at.
     pub(crate) fn places_drawn(&self, apart: u32) -> Arc<[Place]> {
         let mut drawn = self.drawn.borrow_mut();
         if let Some((at, places)) = drawn.as_ref()
@@ -86,8 +72,6 @@ impl Difference {
     }
 }
 
-/// What only one of images of `sizes` covers, laid from their top left: of each, what's to the right of what both
-/// cover, all the way down it, and what's below, as wide as both cover.
 pub(super) fn uncovered(sizes: [(u32, u32); 2]) -> Vec<Place> {
     let shared = (sizes[0].0.min(sizes[1].0), sizes[0].1.min(sizes[1].1));
     let mut uncovered = Vec::new();
@@ -102,7 +86,6 @@ pub(super) fn uncovered(sizes: [(u32, u32); 2]) -> Vec<Place> {
     uncovered
 }
 
-/// Which pixels differ, of what both images cover, over what either does.
 pub(super) struct Changes {
     pub(super) width: u32,
     pub(super) height: u32,
@@ -133,7 +116,6 @@ impl Changes {
         usize::try_from(at).ok().and_then(|at| self.changed.get(at).copied()).unwrap_or(false)
     }
 
-    /// The image after, or before where only that covers it, faded to grey, with what changed tinted `colour`.
     pub(super) fn picture(&self, before: &RgbaImage, after: &RgbaImage, colour: Rgba<u8>) -> RgbaImage {
         RgbaImage::from_fn(self.width, self.height, |x, y| {
             let Some(Rgba([red, green, blue, alpha])) =
@@ -151,9 +133,7 @@ impl Changes {
         })
     }
 
-    /// The places that changed: each group of squares [`SQUARE`] pixels wide with a change in them, touching one
-    /// another at a side or a corner, as the box around them, with places whose boxes come within [`CELL`] of each
-    /// other made one, so no box is drawn inside, across or against another.
+    /// Joined so no box is drawn inside, across or against another.
     pub(super) fn places(&self) -> Vec<Place> {
         let (across, down) = (self.width.div_ceil(SQUARE), self.height.div_ceil(SQUARE));
         let cells = |x: u32, y: u32| usize::try_from(u64::from(y) * u64::from(across) + u64::from(x)).unwrap_or(0);
@@ -185,7 +165,6 @@ impl Changes {
         joined(places, CELL)
     }
 
-    /// The box around the pixels that changed in the squares from `low` to `high`.
     pub(super) fn around(&self, low: (u32, u32), high: (u32, u32)) -> Place {
         let (left, top) = (low.0 * SQUARE, low.1 * SQUARE);
         let (right, bottom) = (((high.0 + 1) * SQUARE).min(self.width), ((high.1 + 1) * SQUARE).min(self.height));
@@ -198,8 +177,7 @@ impl Changes {
     }
 }
 
-/// `places`, with each two whose boxes come within `apart` pixels of each other made one, until none do, in order down
-/// and then across.
+/// Joins any two whose boxes come within `apart` pixels, until none do, in order down and then across.
 pub(super) fn joined(mut places: Vec<Place>, apart: u32) -> Vec<Place> {
     loop {
         let before = places.len();
@@ -228,7 +206,6 @@ impl Place {
         self.y + self.height
     }
 
-    /// Whether the two boxes overlap or come within `apart` pixels of each other.
     pub(super) fn near(self, other: Place, apart: u32) -> bool {
         let close = |low: u32, high: u32| low <= high.saturating_add(apart);
         close(self.x, other.right())
@@ -237,22 +214,19 @@ impl Place {
             && close(other.y, self.bottom())
     }
 
-    /// The box around both.
     pub(super) fn and(self, other: Place) -> Place {
         let (x, y) = (self.x.min(other.x), self.y.min(other.y));
         Place { x, y, width: self.right().max(other.right()) - x, height: self.bottom().max(other.bottom()) - y }
     }
 }
 
-/// The squares around `(x, y)`, at its sides and corners, inside `across` by `down`.
 fn neighbours(x: u32, y: u32, across: u32, down: u32) -> impl Iterator<Item = (u32, u32)> {
     let near = |at: u32, most: u32| at.saturating_sub(1)..=(at + 1).min(most - 1);
     near(y, down).flat_map(move |ny| near(x, across).map(move |nx| (nx, ny))).filter(move |near| *near != (x, y))
 }
 
 impl Difference {
-    /// How many pixels changed, and in how many places, as `1,204 pixels in 3 places`, which a swatch of the colour
-    /// they're tinted says are what changed.
+    /// As `1,204 pixels in 3 places`.
     pub(crate) fn describe(&self) -> String {
         match (self.changed, self.places.len()) {
             (0, _) => "No pixels changed".to_string(),
@@ -265,7 +239,6 @@ impl Difference {
     }
 }
 
-/// A colour of the theme's, as a pixel.
 pub(crate) fn colour(colour: Hsla) -> Rgba<u8> {
     let colour = gpui_kit::Rgba::from(colour);
     Rgba([channel(colour.r * 255.), channel(colour.g * 255.), channel(colour.b * 255.), channel(colour.a * 255.)])

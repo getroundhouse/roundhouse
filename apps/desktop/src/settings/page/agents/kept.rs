@@ -1,6 +1,5 @@
-//! What Agents keeps from one frame to the next while it shows: the panel for connecting a login, and what the hub
-//! last answered. A token pasted into the panel is handed to the hub and kept nowhere else: not on disk, not in a log
-//! and not in the app's settings. Its field is made anew once the hub has answered, so nothing of it stays.
+//! A token pasted into the panel is handed to the hub and kept nowhere else. Its field is made anew once the hub has
+//! answered, so nothing of it stays.
 
 use gpui_kit::{App, Bounds, Context, FocusHandle, Pixels, ScrollHandle, Task, Window};
 use protocol::client::accounts::{AccountConnect, AccountDisconnect};
@@ -12,62 +11,45 @@ use super::Asking;
 use super::words;
 use crate::asking::{self, Question};
 
-/// The page's state, kept only while it shows, so a token half pasted goes with it, and so does the wait for what the
-/// hub answers to one.
+/// Kept only while the page shows, so a token half pasted goes with it.
 #[derive(Default)]
 pub(super) struct Kept {
     pub(super) panel: Option<Panel>,
-    /// Why the hub couldn't forget the login of the account under whose row it's said.
     not_disconnected: Option<(AccountId, String)>,
-    /// The hub to ask, as of the page's last frame, with client-core's copy of its records. `None` while there's no hub
-    /// to ask.
+    /// `None` while there's no hub to ask.
     pub(super) asking: Option<Asking>,
     pub(super) choosing: super::choosing::Choosing,
-    /// The panel that sets how much of an account's week is kept back, while it's open.
     pub(super) reserving: Option<super::reserving::Reserving>,
-    /// Settings' focus, as of the page's last frame, where focus goes back to as the panel goes while it has it, so
-    /// keys still reach Settings.
+    /// Where focus goes back to as the panel goes while it has it, so keys still reach Settings.
     settings_focus: Option<FocusHandle>,
-    /// Draws the page again when what it says of a time next changes.
     redraw: RedrawAt,
 }
 
-/// The panel for connecting a login of `agent`'s kind: as a new account, or in place of an account's own.
 pub(super) struct Panel {
     pub(super) agent: AgentKind,
     pub(super) to: To,
-    /// Where the token is pasted, shown masked.
     pub(super) token: Field,
-    /// What the hub said when it last refused, for the person to read.
     pub(super) refused: Option<String>,
-    /// The wait for what the hub answers, while it hasn't. It goes with the panel, so an answer to a panel that was
-    /// closed, or replaced by another, lands on none.
+    /// It goes with the panel, so an answer to a panel that was closed, or replaced by another, lands on none.
     connecting: Option<Task<()>>,
-    /// Whether to bring the panel into sight as it's next laid out, which it is once as it opens.
     reveal: bool,
-    /// Holds the focus of everything in the panel, to tell whether it has it as it goes.
     pub(super) focus: FocusHandle,
 }
 
 impl Panel {
-    /// Whether it's the panel for the login of the account `id`.
     pub(super) fn is_for(&self, id: &AccountId) -> bool {
         matches!(&self.to, To::Account { id: of, .. } if of == id)
     }
 }
 
-/// What a panel connects a login to.
 pub(super) enum To {
-    /// A new account, called what's typed here.
+    /// Called what's typed here.
     New { name: Field },
-    /// The account `id`, called `name`, in place of the login the hub `held` for it, as when that's about to end, or
-    /// as its login again once it was disconnected.
+    /// `held` is whether the hub holds its login, rather than it having been disconnected.
     Account { id: AccountId, name: String, held: bool },
 }
 
 impl Kept {
-    /// What the page was drawn with: the hub to ask, Settings' focus, and when what it says of a time next changes, if
-    /// it says one.
     pub(super) fn drawn(
         &mut self,
         asking: Option<Asking>,
@@ -79,23 +61,19 @@ impl Kept {
         self.redraw.set(changes_at_ms, cx);
     }
 
-    /// Whether there's a hub to ask.
     pub(super) fn can_ask(&self) -> bool {
         self.asking.is_some()
     }
 
-    /// Why the hub couldn't forget the login of the account `id`, to say under its row, if it couldn't.
     pub(super) fn not_disconnected(&self, id: &AccountId) -> Option<&str> {
         self.not_disconnected.as_ref().filter(|(of, _)| of == id).map(|(_, said)| said.as_str())
     }
 
-    /// Opens the panel for connecting a login of `agent`'s kind as a new account, with a field for its name.
     pub(super) fn open_new(&mut self, agent: AgentKind, window: &mut Window, cx: &mut Context<Self>) {
         let name = Field::new(window, cx, |input| input, Kept::connect);
         self.open(agent, To::New { name }, window, cx);
     }
 
-    /// Opens the panel for connecting a login in place of `account`'s own, as renewing it does, or connecting it again.
     pub(super) fn open_for(
         &mut self,
         agent: AgentKind,
@@ -108,7 +86,6 @@ impl Kept {
         self.open(agent, to, window, cx);
     }
 
-    /// Opens the panel, in place of any that was open, with the cursor where the token is pasted.
     fn open(&mut self, agent: AgentKind, to: To, window: &mut Window, cx: &mut Context<Self>) {
         let token = Field::token(window, cx, Kept::connect);
         let focus = cx.focus_handle();
@@ -121,8 +98,7 @@ impl Kept {
         self.put_away_panel(window, cx);
     }
 
-    /// Takes the panel away, and the wait for the hub's answer with it. Its fields go too, so focus one of them had,
-    /// or anything else in it, goes back to Settings, where keys still reach it.
+    /// Its fields go too, so focus goes back to Settings, where keys still reach it.
     fn put_away_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(panel) = self.panel.take() else { return };
         if let Some(settings) = &self.settings_focus
@@ -133,7 +109,6 @@ impl Kept {
         cx.notify();
     }
 
-    /// Whether the panel has what connecting takes, and isn't waiting on the hub, with a hub to ask.
     pub(super) fn can_connect(&self, cx: &App) -> bool {
         let Some(panel) = &self.panel else { return false };
         let named = match &panel.to {
@@ -143,7 +118,6 @@ impl Kept {
         self.can_ask() && panel.connecting.is_none() && panel.token.filled(cx) && named
     }
 
-    /// Hands the hub the token pasted, and the name, for the account the panel is for.
     pub(super) fn connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.can_connect(cx) {
             return;
@@ -163,9 +137,8 @@ impl Kept {
         cx.notify();
     }
 
-    /// Closes the panel once the hub has connected the login, as a new account or, when `renewing`, in place of an
-    /// account's, and otherwise says why it couldn't, with the token's field made anew, so what was pasted is gone. The
-    /// panel is the one that asked, since the wait goes with it.
+    /// The token's field is made anew, so what was pasted is gone. The panel is the one that asked, since the wait
+    /// goes with it.
     fn answered(
         &mut self,
         answer: client_core::Result<Account>,
@@ -184,9 +157,6 @@ impl Kept {
         }
     }
 
-    /// Brings the panel into sight on Settings' `scroll`, once as it opens, now that it's laid out at `bounds`. This is
-    /// during a draw, after the page has been placed by the scroll as it was, so the scroll shows in the frame after,
-    /// which is asked for once this one is done, since the window can't be marked for drawing again while it draws.
     pub(super) fn laid_out(&mut self, bounds: Bounds<Pixels>, scroll: &ScrollHandle, window: &mut Window) {
         let Some(panel) = self.panel.as_mut().filter(|panel| panel.reveal) else { return };
         panel.reveal = false;
@@ -195,8 +165,6 @@ impl Kept {
         }
     }
 
-    /// Asks whether to have the hub forget the login of the account `id`, called `name`, and does once it's confirmed.
-    /// What was said of an earlier try goes, since this is another.
     pub(super) fn ask_to_disconnect(&mut self, id: AccountId, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.not_disconnected = None;
         let asked = Question {
@@ -213,8 +181,6 @@ impl Kept {
         });
     }
 
-    /// Has the hub forget the login of the account `id`, and says under its row why it couldn't, if it couldn't, as
-    /// with no hub to ask.
     pub(super) fn disconnect(&mut self, id: AccountId, cx: &mut Context<Self>) {
         let Some(asking) = self.asking.clone() else {
             self.not_disconnected = Some((id, words::NO_HUB_TO_DISCONNECT.to_string()));

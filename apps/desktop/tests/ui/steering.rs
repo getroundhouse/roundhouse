@@ -1,5 +1,3 @@
-//! Steering: Enter sends what's typed to an agent mid-turn, and the prompt waits until the agent takes it.
-
 #![cfg(test)]
 
 use client_core::session_log::PromptState;
@@ -11,8 +9,6 @@ use protocol::prompt::Prompt;
 use crate::queue::queued;
 use crate::support::{Gate, Stack, Ui, top, wait_until};
 
-/// A workspace whose agent is running a tool until the gate this answers is opened. A test that needs the turn to end
-/// opens it or stops the turn, and otherwise the agent works until the stack goes.
 pub(crate) fn working(ui: &mut Ui, stack: &Stack) -> Gate {
     let done = Gate::new(stack, "working-done");
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
@@ -55,10 +51,7 @@ fn enter_while_the_agent_works_steers_it_and_the_prompt_waits_until_its_taken(cx
     ui.wait_idle_with("the steered answer", |text| text.contains("steered"));
 }
 
-/// A frame is drawn from the log as the transcript last caught up with it, and the log can settle a prompt while the
-/// frame is drawn, after a row has drawn it where it waited, its own or the end of the chat's. The row of the event
-/// that settled it, drawn after that in the same frame, leaves it where it waited, rather than drawing it twice, and
-/// the next frame draws it where it was taken.
+/// The log can settle a prompt while a frame is drawn, after a row has drawn it where it waited.
 #[gpui_kit::test]
 fn a_prompt_taken_while_a_frame_is_drawn_is_drawn_once_in_that_frame(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -103,7 +96,6 @@ fn a_prompt_taken_while_a_frame_is_drawn_is_drawn_once_in_that_frame(cx: &mut Te
     assert_eq!(copied.matches("say:steered").count(), 1, "and where it was taken after: {copied:?}");
 }
 
-/// The event that records the agent taking the prompt recorded at `prompt` in `chat`, once the hub has it.
 fn taking(stack: &Stack, chat: &SessionId, prompt: Seq) -> SessionEvent {
     let took = |e: &SessionEvent| matches!(e.body, EventBody::PromptTaken { prompt: of } if of == prompt);
     let taken =
@@ -112,20 +104,17 @@ fn taking(stack: &Stack, chat: &SessionId, prompt: Seq) -> SessionEvent {
     taken().unwrap()
 }
 
-/// How far down the window the lowest of `part`'s elements was drawn.
 fn lowest(ui: &mut Ui, part: &str) -> Pixels {
     let drawn = ui.shown(part);
     drawn.into_iter().map(|id| top(ui, id)).max_by(|a, b| a.partial_cmp(b).unwrap()).unwrap()
 }
 
-/// Whether the prompt sent last is drawn under what the agent thought.
 fn under_the_thought(ui: &mut Ui) -> bool {
     lowest(ui, "bubble/") > lowest(ui, "thinking/")
 }
 
-/// The thought began before the prompt came, so it's recorded after it, but the agent reads the prompt only after
-/// the thought, and the prompt is drawn under it, at the end of the chat while it waits and where it was taken after.
-/// It was drawn above the thought, where it was recorded, and a long thought hid it.
+/// The thought began before the prompt came, so it's recorded after it, but the agent reads the prompt after the
+/// thought.
 #[gpui_kit::test]
 fn a_prompt_sent_while_the_agent_thinks_is_drawn_under_the_thought(cx: &mut TestAppContext) {
     let stack = Stack::new();

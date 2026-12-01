@@ -1,8 +1,3 @@
-//! What Agents in Settings draws of the logins a hub holds, and how its page moves, on a fake hub, since none of it
-//! asks the hub to change anything: a row warning of its login's end by the page's own clock, a panel opening at its
-//! row in sight, what Escape closes with two panels open, and the page stretching as it's pulled. Every account is
-//! plainly made up.
-
 #![cfg(test)]
 
 use std::time::Duration;
@@ -19,8 +14,6 @@ use crate::support::{FakeHub, Ui, click_menu_item};
 
 const MINUTE_MS: i64 = 60_000;
 
-/// Held still a minute before a login starts to warn of its end, then a minute after it, with nothing changed that
-/// would draw the page again, so only its own clock can.
 #[gpui_kit::test]
 fn a_login_starts_to_warn_a_month_before_it_ends_with_nothing_else_drawing_the_page_again(cx: &mut TestAppContext) {
     let work = added("claude-login-0001", "Work", 200 * DAY_MS);
@@ -40,7 +33,7 @@ fn a_login_starts_to_warn_a_month_before_it_ends_with_nothing_else_drawing_the_p
     assert!(says(&mut ui, &account).contains("Ends in"), "{}", says(&mut ui, &account));
 }
 
-/// More logins than fit, in the order Added lists them, which is by name.
+/// In the order Added lists them, which is by name.
 fn more_than_fit() -> (World, Vec<AccountId>) {
     let accounts: Vec<_> =
         (1..=16).map(|at| added(&format!("claude-login-{at:04}"), &format!("Account {at:02}"), 200 * DAY_MS)).collect();
@@ -70,8 +63,6 @@ fn renewing_a_login_opens_its_panel_at_its_row_in_sight(cx: &mut TestAppContext)
     assert!(row.top() < panel.top() && panel.bottom() <= row.bottom(), "under its row: {row:?}, {panel:?}");
 }
 
-/// A new login's panel, under Added's heading, and Reserve usage's, under the account's row, are open at once, so
-/// Escape closes the lower first, as its Cancel does, then the other, then Settings.
 #[gpui_kit::test]
 fn escape_closes_the_lower_of_two_panels_then_the_other_then_settings(cx: &mut TestAppContext) {
     let work = added("claude-login-0001", "Work", 200 * DAY_MS);

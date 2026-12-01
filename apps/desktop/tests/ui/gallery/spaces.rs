@@ -1,6 +1,3 @@
-//! Every step of space, in one picture, as `look::Space` has it: each by its name, as two raised blocks with the step
-//! between them, so the room shows, and how much room it is, as the spec's table writes it.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -16,11 +13,9 @@ use super::capture::Picture;
 use super::foundation_sheet::Columns;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "spaces";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "look.md";
-/// What the spec's table calls the type that names each step.
 const KIND: &str = "look::Space";
 const BLOCK: f32 = 32.;
 /// Its samples wide enough for two blocks and the largest step between them.
@@ -38,7 +33,7 @@ fn rows(cx: &App) -> Vec<AnyElement> {
     Space::ALL.iter().map(row).collect()
 }
 
-/// At the app's scale, as the screens are, with where it draws each step's blocks.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let names: Vec<String> = Space::ALL.iter().map(|space| space.written()[0].clone()).collect();
     COLUMNS.draw(text_system, &[(KIND, &names)], rows)

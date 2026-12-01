@@ -1,6 +1,3 @@
-//! How fast the voice reads replies, as the person chose it in Settings, kept in the app's settings by its code, such
-//! as `"faster"`.
-
 use conversation::Speed;
 use serde::{Deserialize as _, Deserializer, Serializer};
 

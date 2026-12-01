@@ -1,6 +1,3 @@
-//! The icons the app draws: the few more of its own that the kit doesn't bundle by default, in front of those of what
-//! every client shares, which `look::Assets` has.
-
 use std::borrow::Cow;
 
 use gpui_kit::{AssetSource, Result, SharedString};
@@ -35,7 +32,6 @@ gpui_kit::assets::icon_assets!(
     ]
 );
 
-/// What every window loads its icons from.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Assets;
 

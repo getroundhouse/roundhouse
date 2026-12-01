@@ -1,6 +1,3 @@
-//! Every kind of key, in one picture, as `look::KeyKind` has them: each by its name, with the key that finds a
-//! setting, Return and Shift-Tab, as this system writes them.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -16,11 +13,9 @@ use super::capture::Picture;
 use super::headless;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "key-kinds";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
-/// What the spec's table calls the type that names each.
 const KIND: &str = "look::KeyKind";
 /// The keys each kind is drawn with: one with something held, one on its own, and one with Shift held.
 const KEYS: [&str; 3] = ["secondary-f", "enter", "shift-tab"];
@@ -60,7 +55,7 @@ impl Render for Sheet {
     }
 }
 
-/// At the app's scale, as the screens are, with where it draws each kind's keys.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "a handful of rows")]

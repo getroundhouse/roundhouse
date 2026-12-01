@@ -1,18 +1,13 @@
-//! The steps that have conversation mode ready, and that give its voice a server to fetch its files from, for pictures
-//! of how getting it ready stands.
-
 use client_core::conversation::Readiness;
 use dictation::fake::FakeEngine;
 use fetching::serving::{Reply, serve};
 
 use super::Driver;
 
-/// The voice's weights, its biggest file, which the stalled server sends part of.
 const WEIGHTS: &str = "model.q8.gguf";
 
 impl Driver {
-    /// Has dictation ready, with a stand-in for its model, and speech on, with the voice's files here, as the gallery's
-    /// app has them, so conversation mode starts at once.
+    /// With the voice's files here, as the gallery's app has them, so conversation mode starts at once.
     pub(super) fn conversation_ready(&mut self) {
         self.cx.update(|cx| desktop::dictating::use_engine(FakeEngine::new(&[]), cx));
         self.cx.update(|cx| desktop::conversing::set_speech_on(true, cx));
@@ -23,8 +18,7 @@ impl Driver {
         });
     }
 
-    /// Has the voice's other files here, and its weights from a server that sends enough of them for 40% of the files
-    /// and then nothing more until the gallery ends, so getting it ready gets no further.
+    /// The server sends enough for 40% of the files and then nothing more until the gallery ends.
     pub(super) fn stall_voice_download(&mut self) {
         let files = conversation::FILES;
         let weights = files.files.iter().find(|file| file.path == WEIGHTS).unwrap();
@@ -47,7 +41,6 @@ impl Driver {
         });
     }
 
-    /// Has the voice's files come from a server that doesn't have them, so getting it ready fails.
     pub(super) fn fail_voice_download(&mut self) {
         let server = serve(Vec::new()).unwrap();
         let model_dir = self.dir.join("voice");

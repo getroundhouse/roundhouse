@@ -1,6 +1,3 @@
-//! The worktree's files as All files lays them out: what the hub listed of the worktree, with what's in each folder
-//! read since, in their folders.
-
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
@@ -10,19 +7,17 @@ use protocol::model::WorktreeFiles;
 use crate::file_tree::Tree;
 
 pub(super) struct Listed {
-    /// Every file known, which the tree's rows name by where they are in it.
+    /// The tree's rows name them by where they are in this.
     pub(super) paths: Vec<SharedString>,
-    /// Folders whose files are read only when they're opened, by path.
+    /// Read only when they're opened, by path.
     pub(super) folders: HashSet<String>,
     pub(super) tree: Tree,
-    /// The hub left some out, since there were so many.
     pub(super) truncated: bool,
 }
 
 impl Listed {
-    /// Lays out `worktree`, and each folder in `read` that's still a folder to read, which takes a moment for a big
-    /// repository, so it's for a background thread. A folder read before that's no longer listed as one, perhaps since
-    /// it's no longer ignored, is left out, since its files are listed with the worktree's.
+    /// Takes a moment for a big repository, so it's for a background thread. A folder read before that's no longer
+    /// listed as one is left out, since its files are listed with the worktree's.
     pub(super) fn new(worktree: &WorktreeFiles, read: &BTreeMap<String, Arc<WorktreeFiles>>) -> Self {
         let mut folders: HashSet<String> = worktree.folders.iter().cloned().collect();
         let mut listings = vec![worktree];

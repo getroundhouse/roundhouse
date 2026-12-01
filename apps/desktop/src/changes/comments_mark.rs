@@ -1,6 +1,3 @@
-//! Which of the changed files have comments, marked on their rows, so a file with comments can be found from the list
-//! and opened to read them, edit them or add them to the chat.
-
 use std::collections::{HashMap, HashSet};
 
 use gpui_kit::assets::IconName as Lucide;
@@ -13,8 +10,7 @@ use protocol::model::DiffComment;
 
 use crate::review::ChangedRow;
 
-/// How many comments each changed file has, by its path. A comment on a file the branch no longer changes has no row,
-/// so it isn't counted.
+/// A comment on a file the branch no longer changes has no row, so it isn't counted.
 pub(super) fn commented(files: &[ChangedRow], comments: &[DiffComment]) -> HashMap<String, usize> {
     let changed: HashSet<&str> = files.iter().map(|file| file.path.as_ref()).collect();
     let mut counts = HashMap::new();
@@ -24,14 +20,12 @@ pub(super) fn commented(files: &[ChangedRow], comments: &[DiffComment]) -> HashM
     counts
 }
 
-/// How many comments the changed files in the folder at `folder` have, at any depth, for its row while it's closed.
+/// At any depth.
 pub(super) fn in_folder(commented: &HashMap<String, usize>, folder: &str) -> usize {
     let inside = format!("{folder}/");
     commented.iter().filter(|(path, _)| path.starts_with(&inside)).map(|(_, count)| count).sum()
 }
 
-/// A comment's icon and how many there are, in the muted colour the row's other icons are in, on the line counts'
-/// baseline. Nothing when there are none.
 pub(super) fn mark(path: &str, count: usize, line_text: &LineText, cx: &App) -> Option<AnyElement> {
     let muted = look::colors(cx).text_muted;
     (count > 0).then(|| {

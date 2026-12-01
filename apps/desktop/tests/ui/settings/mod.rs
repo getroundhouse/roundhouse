@@ -1,5 +1,3 @@
-//! Settings, which shows in place of the sidebar and the workspace, and what each setting changes.
-
 #![cfg(test)]
 
 mod account_card;

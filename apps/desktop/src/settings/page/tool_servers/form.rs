@@ -1,7 +1,5 @@
-//! A server's form, for one to add and one to edit: its name, its URL and how it knows the person, by signing in to it,
-//! with a key or with neither. A key is handed to the hub and kept nowhere else: not on disk, not in a log and not in
-//! the app's settings. It's in its field until the server is added or saved, or the panel is closed, and goes with
-//! that.
+//! A key is handed to the hub and kept nowhere else. It's in its field until the server is added or saved, or the
+//! panel is closed.
 
 use client_core::new_tool_server_id;
 use client_core::tool_server_edits::{Does, Edit, Sent, Typed, TypedAuth, Way};
@@ -16,7 +14,6 @@ use super::kept::{Kept, Shows};
 use super::words;
 use crate::tool_sign_in::{EditedServer, NewServer, SignInTo};
 
-/// The panel a server is added or edited in.
 pub(super) struct Form {
     pub(super) of: Of,
     pub(super) url: Field,
@@ -25,17 +22,14 @@ pub(super) struct Form {
     pub(super) stands: FormStands,
 }
 
-/// The server a form is of.
 #[derive(Clone)]
 pub(super) enum Of {
-    /// One to add, whose ID is chosen as the panel opens, so adding it again, as when the hub's answer was lost, is the
-    /// same server.
+    /// Its ID is chosen as the panel opens, so adding it again, as when the hub's answer was lost, is the same server.
     New(ToolServerId),
-    /// One the hub has, as it was when the panel opened, which what's typed is held against.
+    /// As it was when the panel opened, which what's typed is held against.
     Had(Box<ToolServer>),
 }
 
-/// How the server is to know the person, as it was chosen, with the fields that takes.
 pub(super) enum AuthFields {
     SignIn,
     /// By a key, whose field shows it masked.
@@ -67,12 +61,10 @@ impl AuthFields {
 }
 
 impl Form {
-    /// What's typed in it, for client-core's `tool_server_edits` to say what comes of it.
     fn typed(&self, cx: &App) -> Typed {
         Typed { name: self.name.value(cx), url: self.url.value(cx), auth: self.auth.typed(cx) }
     }
 
-    /// The server the hub has, for a form that edits one.
     fn had(&self) -> Option<&ToolServer> {
         match &self.of {
             Of::Had(was) => Some(was),
@@ -80,7 +72,6 @@ impl Form {
         }
     }
 
-    /// What's typed, as an edit of the server the hub has, for a form that edits one.
     pub(super) fn edit(&self, cx: &App) -> Option<Edit> {
         self.had().map(|was| self.typed(cx).edit_of(was))
     }
@@ -93,12 +84,10 @@ impl Form {
         self.typed(cx).does(self.had())
     }
 
-    /// Whether it has what adding or saving the server takes.
     pub(super) fn filled(&self, cx: &App) -> bool {
         self.typed(cx).is_complete(self.had())
     }
 
-    /// What its sign-in is to.
     pub(super) fn signs_in_to(&self, cx: &App) -> SignInTo {
         match &self.of {
             Of::New(id) => {
@@ -108,8 +97,8 @@ impl Form {
         }
     }
 
-    /// What the hub is asked to add, or to save of what it has, which is only what's changed. `None` for a server to
-    /// add by signing in to it, which is the person's to approve first.
+    /// Only what's changed of a server the hub has. `None` for a server to add by signing in to it, which is the
+    /// person's to approve first.
     pub(super) fn to_save(&self, cx: &App) -> Option<ToolServerToCheck> {
         let typed = self.typed(cx);
         Some(match &self.of {
@@ -121,20 +110,17 @@ impl Form {
         })
     }
 
-    /// Whether the hub asks the server for its tools before it's added or saved.
     pub(super) fn is_asked(&self, cx: &App) -> bool {
         self.typed(cx).is_asked(self.had())
     }
 }
 
 impl Kept {
-    /// Opens the panel for adding a server, with the cursor in its name.
     pub(super) fn open_add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let auth = AuthFields::SignIn;
         self.open_form(Of::New(new_tool_server_id()), [String::new(), String::new()], auth, None, window, cx);
     }
 
-    /// Opens the panel for editing `server`, as it is, under its row, with the cursor in its name.
     pub(super) fn open_edit(&mut self, server: &ToolServer, window: &mut Window, cx: &mut Context<Self>) {
         let auth = match &server.auth {
             ToolServerAuth::SignIn { .. } => AuthFields::SignIn,
@@ -182,7 +168,6 @@ impl Kept {
         self.open(Shows::Form(Box::new(form)), cx);
     }
 
-    /// Has the server know the person by `way`, with the fields that takes, and the cursor in the key where it's a key.
     /// The name and the URL stay, and what was typed for another way goes.
     pub(super) fn choose(&mut self, way: Way, window: &mut Window, cx: &mut Context<Self>) {
         let Some(form) = self.form().filter(|form| form.auth.way() != way) else { return };
@@ -207,7 +192,6 @@ impl Kept {
         cx.notify();
     }
 
-    /// Something was typed in a field, so what was sent is no longer what's there.
     fn typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(form) = self.form_mut() {
             form.stands.field_changed();
@@ -216,7 +200,7 @@ impl Kept {
         cx.notify();
     }
 
-    /// Says in the key's field whether there's one to keep, which there isn't for another server.
+    /// There isn't one to keep for another server.
     pub(super) fn say_whether_kept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(form) = self.form() else { return };
         let AuthFields::Key { key, .. } = &form.auth else { return };
@@ -236,7 +220,6 @@ impl Kept {
     }
 }
 
-/// The fields of a server a key is sent to in `header`, and which has one already while `kept`.
 fn key_fields(header: &str, kept: bool, window: &mut Window, cx: &mut Context<Kept>) -> AuthFields {
     let header = header.to_owned();
     let header =

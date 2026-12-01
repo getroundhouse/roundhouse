@@ -1,5 +1,3 @@
-//! The hub switcher at the top of the sidebar: a compact single-line selector above Home, Create and Search.
-
 use std::path::Path;
 
 use gpui_kit::assets::IconName as Lucide;
@@ -115,7 +113,6 @@ fn switcher_trailing(
     }
 }
 
-/// What the switcher and this machine's row in its menu say while its hub is stopped.
 const STOPPED: &str = "Stopped";
 
 /// This machine's view, while its hub is stopped where Start starts it, which the menu offers to start under its row.
@@ -167,7 +164,6 @@ fn hub_menu(
         )
 }
 
-/// A hub's row: its machine's icon, its name, and its note at the end, checked while it's the one open.
 fn hub_row(
     icon: Lucide,
     name: impl Into<SharedString>,
@@ -181,8 +177,6 @@ fn hub_row(
     }
 }
 
-/// What a hub's row says at its end: how many of its workspaces need a look, while it's not the one open, or how
-/// connecting to it went wrong, or else its first address.
 fn note_for(
     fingerprint: Option<&Fingerprint>,
     is_selected: bool,

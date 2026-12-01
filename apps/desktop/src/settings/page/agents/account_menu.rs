@@ -1,15 +1,9 @@
-//! An added account's `…` menu: Renew and Disconnect while the hub holds its login, since a login lasts long enough
-//! that neither is wanted often, and Connect again once it was disconnected. Renew and Connect again are off while the
-//! hub doesn't say what makes a token for the account's kind, and the menu is off with no hub to ask. A login found
-//! where agents ran has no menu, since Roundhouse only reads it.
-
 use gpui_kit::{AnyElement, App, SharedString, Window};
 use protocol::model::{Account, AgentKind};
 
 use super::super::account_row;
 use super::Drawing;
 
-/// The menu of `account`, called `called`, whose login is for `agent`'s kind.
 pub(super) fn menu(drawing: &Drawing<'_>, account: &Account, agent: AgentKind, called: &str, cx: &App) -> AnyElement {
     let makes_a_token = drawing.agents.of(agent).is_some_and(|agent| agent.login.is_some());
     let off = !drawing.kept.read(cx).can_ask();

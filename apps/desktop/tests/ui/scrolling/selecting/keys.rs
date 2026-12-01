@@ -1,9 +1,5 @@
-//! Selecting with the keys: Shift with an arrow moves whichever end of what's selected moved last, as in any text, a
-//! character, a word or a line at a time, through plain text and Markdown alike, and the chat, and a block that scrolls
-//! what a command printed, scroll to keep it in view, as they do for a drag held past their edge. How each key moves
-//! the end, from one text into the next and from line to line, is tested in `crates/transcript/src/selection/keys`, and
-//! here only that each key does, and that the chat and its blocks scroll to the end. Only what the hub recorded
-//! matters, so each chat is made up for a fake hub.
+//! How each key moves the end is tested in `crates/transcript/src/selection/keys`, and here only that each key does,
+//! and that the chat and its blocks scroll to the end.
 
 use gpui_kit::{AppContext as _, ElementId, TestAppContext, point, px};
 
@@ -13,21 +9,20 @@ use super::made_up::{command, open_on_a_chat, open_on_chats_of, reply};
 use super::{COMMAND_LINE, bounds, click, head, on_the_reply_saying};
 use crate::support::Ui;
 
-/// What's selected now, as a copy would have it, which is nothing with nothing selected.
+/// Nothing with nothing selected.
 fn selected(ui: &Ui<'_>) -> Option<String> {
     let transcript = ui.transcript().expect("the chat");
     let selected = ui.cx.read_entity(&transcript, |t, _| t.as_copied());
     (!selected.is_empty()).then_some(selected)
 }
 
-/// Whether the end of what's selected that moved last is in sight, if it's drawn.
+/// If it's drawn.
 fn in_sight(ui: &Ui<'_>) -> Option<bool> {
     let transcript = ui.transcript().expect("the chat");
     ui.cx.read_entity(&transcript, |t, _| t.selected_end_in_sight())
 }
 
-/// Presses `keys`, `times` times, with the frames each asks for played after it, as a display brings them between
-/// the presses a key held down repeats.
+/// With the frames each asks for played after it, as a display brings them between the presses a held key repeats.
 fn keys(ui: &mut Ui<'_>, keys: &str, times: usize) {
     for _ in 0..times {
         ui.press(keys);
@@ -35,13 +30,12 @@ fn keys(ui: &mut Ui<'_>, keys: &str, times: usize) {
     }
 }
 
-/// The keys that move an end a word right or left, `way`: with Option on a Mac, and Ctrl elsewhere.
+/// With Option on a Mac, and Ctrl elsewhere.
 fn by_word(ui: &mut Ui<'_>, way: &str) -> String {
     let held = if ui.cx.update(|cx| cx.platform_info().is_mac()) { "alt-shift" } else { "ctrl-shift" };
     format!("{held}-{way}")
 }
 
-/// The chat scrolled to its start, or to its end with `latest`.
 fn go(ui: &mut Ui<'_>, latest: bool) {
     let transcript = ui.transcript().expect("the chat");
     ui.cx.update_entity(&transcript, |t, cx| {
@@ -55,8 +49,6 @@ fn go(ui: &mut Ui<'_>, latest: bool) {
     ui.settle(A_FRAME);
 }
 
-/// Left and right go a character or a word at a time through a command, and down goes a line at a time through what it
-/// printed, into the lines its block has scrolled out of sight, which the block scrolls to.
 #[gpui_kit::test]
 fn the_keys_move_the_end_through_a_command_and_the_lines_its_block_scrolls_to(cx: &mut TestAppContext) {
     let printed = Vec::from_fn(21, |n| (100 + n).to_string()).join("\n");
@@ -78,7 +70,7 @@ fn the_keys_move_the_end_through_a_command_and_the_lines_its_block_scrolls_to(cx
     let word_left = by_word(&mut ui, "left");
     keys(&mut ui, &word_left, 2);
     let back = selected(&ui);
-    // On its first line, inside the space the block gives it.
+    // Inside the space the block gives it.
     click(&mut ui, output.origin + point(px(18.), px(16.)), 2);
     keys(&mut ui, "shift-down", 18);
 
@@ -91,16 +83,14 @@ fn the_keys_move_the_end_through_a_command_and_the_lines_its_block_scrolls_to(cx
     assert_eq!(in_sight(&ui), Some(true), "in view in its block");
 }
 
-/// Down goes through the rows of a reply's Markdown, which the kit lays out, and on below the window into the replies
-/// after it, with the chat scrolling to keep the end in view at each press, by a line once it's at the window's bottom,
-/// as it does under a drag held just past it, and on past the end of the turn. Up comes back the same way, and on past
-/// the window's top.
+/// The chat scrolls a line at a time once the end is at the window's bottom, as it does under a drag held just past
+/// it.
 #[gpui_kit::test]
 fn a_run_of_shift_down_goes_on_past_the_window_s_bottom_a_line_at_a_time_and_up_comes_back(cx: &mut TestAppContext) {
     let long = "Trains wait at a stop signal until it clears and the box says the line ahead is free. ".repeat(30);
     let long = long.trim_end().to_owned();
-    // The short replies are in a turn of their own, so on the way to them is the end of the first turn, a row with no
-    // text that's taller than a line, which the chat scrolls past a line a frame.
+    // On the way to the short replies is the end of the first turn, a row with no text that's taller than a line,
+    // which the chat scrolls past a line a frame.
     let short = Vec::from_fn(4, |n| reply(&format!("Reply {n} is short.")));
     let turns = vec![("Keep the ledger.".to_owned(), vec![reply(&long)]), ("And the rest.".to_owned(), short)];
     let (_fake, mut ui, window) = open_on_a_chat(cx, turns);
@@ -111,12 +101,11 @@ fn a_run_of_shift_down_goes_on_past_the_window_s_bottom_a_line_at_a_time_and_up_
     let transcript = ui.transcript().unwrap();
     let top = |ui: &Ui<'_>| ui.cx.read_entity(&transcript, |t, _| t.list().top());
 
-    // Until the end is in the last reply, partway along it, across from where it started.
     let mut down = Vec::new();
     while selected(&ui).is_none_or(|selected| !selected.contains("Reply 2 is short.\n\n")) && down.len() < 60 {
         keys(&mut ui, "shift-down", 1);
-        // The reply is one paragraph, so what's selected has a blank line in it once it goes on into another text, but
-        // for the first place in that text, which a copy has nothing of, so it has all of the reply to its end.
+        // What's selected has a blank line in it once it goes on into another text, but for the first place in that
+        // text, which a copy has nothing of.
         let in_the_reply = selected(&ui).filter(|selected| !selected.contains("\n\n") && !selected.ends_with("free."));
         down.push((top(&ui), in_sight(&ui), in_the_reply));
     }
@@ -126,16 +115,13 @@ fn a_run_of_shift_down_goes_on_past_the_window_s_bottom_a_line_at_a_time_and_up_
         in_sight(&ui)
     });
     let back = selected(&ui);
-    // And one more, into the prompt above the reply, which the chat has scrolled out of sight above the window, so it
-    // scrolls up a line a frame to it.
+    // The chat has scrolled the prompt above the reply out of sight, so it scrolls up a line a frame to it.
     keys(&mut ui, "shift-up", 1);
 
     assert!(word.as_deref().is_some_and(|word| !word.contains(' ')), "a word of it: {word:?}");
     assert!(presses < 60, "it went on into the replies below: {:?}", selected(&ui));
-    // How far the chat moved at each press that moved the end a line within the reply, while the same row was at the
-    // top, which from the first that moved it, once the end reached the window's bottom, is as far as the end moved: a
-    // line, or the part of one that was past the bottom. A line of the reply is under 40px, and a window of it many
-    // times that. A press past the reply's last line scrolls a line a frame until the next text shows, and that's more.
+    // Once the end reached the window's bottom, the chat moves as far as the end moved: a line of the reply is under
+    // 40px. A press past the reply's last line scrolls a line a frame until the next text shows, and that's more.
     let moves = Vec::from_iter(
         down.windows(2)
             .take_while(|two| two[1].2.is_some() && two[1].2 != two[0].2)
@@ -155,8 +141,7 @@ fn a_run_of_shift_down_goes_on_past_the_window_s_bottom_a_line_at_a_time_and_up_
     assert!(above.starts_with("Keep the ledger."), "and on into the prompt above: {above:?}");
 }
 
-/// A key brings the end it moves back into view after the chat's been scrolled away from it, as in any text. This is
-/// the one thing the keys do that a drag never needs, since a drag's end is under the pointer.
+/// It's the one thing the keys do that a drag never needs, since a drag's end is under the pointer.
 #[gpui_kit::test]
 fn a_key_brings_the_end_back_into_view_after_the_chat_has_been_scrolled_away(cx: &mut TestAppContext) {
     let first = "Signal boxes keep ledgers of every train.";
@@ -178,8 +163,7 @@ fn a_key_brings_the_end_back_into_view_after_the_chat_has_been_scrolled_away(cx:
     assert_eq!(in_sight(&ui), Some(true), "and it's back in view");
 }
 
-/// At the chat's start and at its end, a key with nowhere further to go stops, and asks for no more frames, as
-/// [`Ui::settle`] checks.
+/// As [`Ui::settle`] checks.
 #[gpui_kit::test]
 fn at_the_chat_s_start_and_end_a_key_with_nowhere_to_go_stops(cx: &mut TestAppContext) {
     let (first, last) = ("Signal boxes keep ledgers.", "Trains wait at the signal.");
@@ -200,8 +184,7 @@ fn at_the_chat_s_start_and_end_a_key_with_nowhere_to_go_stops(cx: &mut TestAppCo
     assert!(to_the_end.ends_with("signal."), "and on to its end: {to_the_end:?}");
 }
 
-/// With Find's bar open over the top of the chat, a run of Shift-Up on past the window's top keeps the end below the
-/// bar, as Find keeps the match it shows.
+/// As Find keeps the match it shows.
 #[gpui_kit::test]
 fn with_find_open_a_run_of_shift_up_keeps_the_end_below_its_bar(cx: &mut TestAppContext) {
     let said = Vec::from_fn(40, |n| reply(&format!("Reply {n} is short.")));
@@ -218,15 +201,12 @@ fn with_find_open_a_run_of_shift_up_keeps_the_end_below_its_bar(cx: &mut TestApp
     });
 
     assert!(ui.has("find-bar"), "with the bar still open");
-    // It keeps to where it was across, so it's partway along the reply it's reached.
     let selected = selected(&ui).unwrap_or_default();
     let first = selected.lines().next().unwrap_or_default();
     assert!(first.ends_with(" 9 is short."), "on past the window's top: {first:?}");
     assert!(up.iter().all(|it| *it == Some(true)), "below the bar after each: {up:?}");
 }
 
-/// With Shift, `Option-Up` moves the end to the start of the prompt whose turn it's in, and then to the one before,
-/// a long reply above, and `Option-Down` on to the start of the one after, so a turn is selected from its prompt.
 #[gpui_kit::test]
 fn option_shift_up_and_down_move_the_end_to_the_start_of_a_prompt(cx: &mut TestAppContext) {
     let long = "Trains wait at a stop signal until it clears and the box says the line ahead is free. ".repeat(30);

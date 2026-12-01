@@ -1,5 +1,3 @@
-//! The pull request's bar, from a fake hub holding what GitHub says of each workspace's pull request.
-
 #![cfg(test)]
 
 use client_core::fake_hub::{Asked, World};
@@ -15,7 +13,6 @@ use protocol::model::{
 
 use crate::support::{FakeHub, Ui, open_on_the_world};
 
-/// What `read` makes of the pull request as the pane showing has it.
 fn lookup<T>(ui: &Ui<'_>, read: impl FnOnce(&Lookup<'_>) -> T) -> T {
     ui.cx.read_entity(&ui.pane().unwrap(), |p, _| read(&p.pull_request()))
 }
@@ -30,8 +27,6 @@ fn own_pr(number: u64, state: PrState) -> OwnPullRequest {
     OwnPullRequest { pull_request: pr, local: Local::default() }
 }
 
-/// Opens on a fake hub with one workspace (and its chat), returning the hub, UI, asked log, workspace ID, and a
-/// revision past the hub's initial list.
 fn open_workspace(
     cx: &mut TestAppContext,
     prepare: impl FnOnce(&mut World, &WorkspaceId),
@@ -48,8 +43,6 @@ fn open_workspace(
     (fake, ui, asked, id, later)
 }
 
-/// The hub reads the pull request showing as often as the app shows it, so the app asks nothing itself, and shows
-/// what each read finds, whatever made it, as the hub sends it.
 #[gpui_kit::test]
 fn the_pull_request_showing_is_what_the_hub_last_read(cx: &mut TestAppContext) {
     let (_fake, mut ui, asked, id, later) = open_workspace(cx, |_, _| {});
@@ -79,10 +72,8 @@ fn the_pull_request_showing_is_what_the_hub_last_read(cx: &mut TestAppContext) {
     assert_eq!(asked.count("workspace_pull_request"), 0, "the app asks nothing itself");
 }
 
-/// GitHub showing the default no repository, once the project is linked to it, says nothing of whether the branch has a
-/// pull request, so the hub knows none, and the bar says it can't see it, rather than offer to create one. Its action
-/// opens Git in Settings, where an account that can see it is connected, and so does the warning in the workspace's
-/// card.
+/// GitHub hiding the repository says nothing of whether the branch has a pull request, so the bar doesn't offer to
+/// create one.
 #[gpui_kit::test]
 fn a_repository_github_doesnt_show_has_a_bar_that_says_so_and_opens_git(cx: &mut TestAppContext) {
     let unseen = RepositoryUnseen {
@@ -139,8 +130,6 @@ fn work_shown(ui: &mut Ui<'_>, id: &WorkspaceId) -> Option<Work> {
     ui.cx.update(|cx| view.read(cx).work_shown(id, cx))
 }
 
-/// The hub keeps every workspace's pull request on its record, so a row shows it without its workspace being opened,
-/// and, as after an update, what the hub found is there the moment the app connects, even with GitHub out of reach.
 #[gpui_kit::test]
 fn a_rows_pull_request_shows_without_it_being_opened_and_at_once_when_the_app_opens_again(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -157,7 +146,6 @@ fn a_rows_pull_request_shows_without_it_being_opened_and_at_once_when_the_app_op
     let both = |ui: &mut Ui| [&first, &second].iter().all(|id| work_shown(ui, id) == Some(Work::Open));
     ui.wait("both rows to show it, the other unopened", both);
     assert!(!ui.view().panes.contains_key(&first), "the other workspace was never opened");
-    // The bar of the one showing has it from the feed's observation too, without asking the hub to read GitHub.
     ui.wait("the bar to show it", |ui| state(ui) == Some(PrState::Open));
     assert_eq!(asked.count("workspace_pull_request"), 0);
 }

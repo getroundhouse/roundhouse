@@ -1,6 +1,3 @@
-//! Switching hubs and pairing devices through the sidebar's hub switcher and its dialogs, against real hubs over
-//! loopback TLS.
-
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, TestAppContext};
@@ -10,10 +7,8 @@ use protocol::paths::ENV_LISTEN;
 
 use crate::support::{Stack, Ui, hub_environment, sidebar_row};
 
-/// The hub switcher's row that pairs a device, which names the machine as the app does on each system.
 const PAIR: &str =
     if cfg!(target_os = "macos") { "Pair a device with this Mac…" } else { "Pair a device with this computer…" };
-/// The hub switcher's row that connects another hub.
 const CONNECT: &str = "Connect another hub…";
 
 #[gpui_kit::test]
@@ -57,15 +52,11 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     ui.click_menu_item(CONNECT);
     assert!(ui.off("pair-hub"));
 
-    // A malformed string disables Connect and explains what a pairing link looks like inline.
     ui.input("not-a-link");
     ui.frame();
     assert!(ui.off("pair-hub"));
     assert!(ui.has("connect-hub-error"));
 
-    // Replace with a link whose code isn't live on the remote hub: preview resolves this computer's name in the
-    // background, and the rejected claim stays inside the dialog (leaving the window's error bar untouched) and
-    // selects the text for replacement.
     let pairing = remote.client().pairing_start().unwrap();
     let mut wrong_code = pairing.link.clone();
     wrong_code.code = PairingCode::from("wrongcode1234567");
@@ -102,20 +93,17 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     assert_eq!(devices.len(), 1);
     assert_eq!(devices[0].name, "Ada’s MacBook Air");
 
-    // An unread reply arriving on the background local hub updates the active remote hub's switcher badge.
     let local_session = local.client().session_ensure(&local_ws.id, AgentKind::Claude).unwrap();
     local.client().session_prompt(&local_session.id, "say:look here", None).unwrap();
     ui.wait("the background hub's unread count on the switcher", |ui| ui.has("hub-switcher-needs-a-look"));
 
-    // Pairing another device with this computer stays available while viewing the remote hub, and Cancel closes it.
     ui.click("hub-switcher");
     ui.click_menu_item(PAIR);
     ui.wait("the local hub's pairing link", |ui| ui.has("copy-pairing-link"));
     ui.click("cancel-share-hub");
     assert!(!ui.has_dialog());
 
-    // Revoking this computer's credential while the remote hub is still listening returns Unauthorized, showing the
-    // tailored recovery screen with Pair again… and Switch to This Mac.
+    // The remote hub is still listening, so revoking this computer's credential returns Unauthorized.
     let _still_listening = remote.client().pairing_start().unwrap();
     remote.client().device_revoke(&devices[0].id).unwrap();
     ui.wait("the revoked screen", |ui| ui.has("pair-hub-again") && ui.has("failed-switch-local"));
@@ -143,7 +131,6 @@ fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(c
     ui.click(sidebar_row(&ws.id));
     ui.wait("the remote workspace's composer", |ui| ui.has(look::Region::Composer.id()));
 
-    // Stopping the remote hub makes it unreachable; the open workspace stays on screen across background retries.
     drop(remote_hub);
     ui.wait("the switcher to report the hub offline", |ui| {
         ui.shows_label("hub-switcher", &format!("Switch hub: {}, Offline", pairing.link.hub_name))
@@ -151,8 +138,6 @@ fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(c
     assert!(ui.has(look::Region::Composer.id()), "the open workspace stays on screen while unreachable");
 }
 
-/// Add project on the remote hub has no folder to choose on that hub's machine, and an address typed adds the
-/// project to that hub, and not to this machine's.
 fn adds_a_project_there_by_its_address(ui: &mut Ui<'_>, remote: &Stack, local: &Stack) {
     ui.click("add-project");
     ui.wait("Add project's dialog", |ui| ui.has("add-project-dialog"));

@@ -1,5 +1,3 @@
-//! The MCP servers a chat has, the hub's and the ones its agent's CLI has of its own, all made up.
-
 #![cfg(test)]
 
 use client_core::fake_hub::World;
@@ -14,8 +12,6 @@ use super::super::codex_screens::models;
 use super::scenarios::{chat_world, context};
 use super::tool_servers::page;
 
-/// The conversation, as a Codex chat whose agent was launched before one of the hub's servers was added, and says why
-/// it can't reach another.
 pub(in super::super) fn chat_servers() -> World {
     let linear = named("Linear", tool_server("linear"));
     let runbooks = ToolServerState {
@@ -32,8 +28,6 @@ pub(in super::super) fn chat_servers() -> World {
     world
 }
 
-/// A Claude chat, where one of the hub's needs you to sign in to it, which the hub answers with a page, and the agent
-/// doesn't say why it can't reach another.
 pub(in super::super) fn chat_servers_to_sign_in_to() -> World {
     let linear = named("Linear", tool_server_needing_sign_in("linear"));
     let said_of = vec![
@@ -46,7 +40,6 @@ pub(in super::super) fn chat_servers_to_sign_in_to() -> World {
     world
 }
 
-/// A Claude chat, where one of the hub's works, and wants more access than its sign-in has.
 pub(in super::super) fn chat_servers_wanting_more_access() -> World {
     let linear = ToolServer {
         url: ToolServerUrl::stored("https://mcp.linear.app/mcp".into()),
@@ -60,7 +53,6 @@ pub(in super::super) fn chat_servers_wanting_more_access() -> World {
     with_servers(linear, said_of)
 }
 
-/// A Claude chat on a turn, where one of the hub's has been edited so that its agent connects to it again once that ends.
 pub(in super::super) fn chat_servers_edited() -> World {
     let linear = named("Linear", tool_server("linear"));
     let waits = ToolServerState {
@@ -73,14 +65,12 @@ pub(in super::super) fn chat_servers_edited() -> World {
     world
 }
 
-/// A chat of `events`, in `status`, on a hub that has a server the person called `GitHub (Northwind)`.
 pub(in super::super) fn chat_with_a_server(status: SessionStatus, events: Vec<EventBody>) -> World {
     let mut world = chat_world(status, events);
     world.tool_servers.push(named("GitHub (Northwind)", tool_server("github")));
     world
 }
 
-/// The context's chat, on a hub with `linear` and two more, whose agent says it has `said_of` and two of its CLI's own.
 fn with_servers(linear: ToolServer, mut said_of: Vec<ToolServerState>) -> World {
     let mut world = context();
     world.tool_servers =
@@ -93,7 +83,6 @@ fn with_servers(linear: ToolServer, mut said_of: Vec<ToolServerState>) -> World 
     world
 }
 
-/// What `agent`'s run claims, which says what can be reloaded.
 fn running(agent: AgentKind) -> Option<RunCapabilities> {
     let description = agents::descriptions().into_iter().find(|description| description.kind == agent)?;
     Some(RunCapabilities::new(RunId::new(1), description.capabilities))

@@ -1,6 +1,3 @@
-//! The band along the top of what a replaced tab shows, the subagent tab or the proposal tab, about one thing from one
-//! of the workspace's chats.
-
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -12,13 +9,11 @@ use protocol::model::SessionId;
 
 use super::WorkspacePane;
 
-/// Its icon, the chat it's from, faint, before a slash, which shows that chat when clicked, then what it is, `after`,
-/// such as what kind of subagent it is, and `end` at the bar's end, such as where the subagent stands.
+/// The chat it's from shows that chat when clicked.
 pub(super) struct Band {
-    /// What its link to the chat is known by, `{id}-band-chat`.
+    /// Its link to the chat is known by `{id}-band-chat`.
     pub(super) id: &'static str,
     pub(super) icon: Icon,
-    /// The chat it's from, and what that's called, when the pane has it.
     pub(super) from: Option<(SessionId, String)>,
     pub(super) title: String,
     pub(super) after: Option<AnyElement>,

@@ -1,7 +1,4 @@
-//! Reading the file the view shows, and making what it shows of it ready off the main thread: its lines, plain and then
-//! in colour, its image, or its video's still or what it says of itself. A file read again that hasn't changed is left
-//! as it shows, colours and all. What a read gives, and why a file isn't shown, are the same for a side of a changed
-//! image, which reads its files the same way.
+//! A file read again that hasn't changed is left as it shows, colours and all.
 
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
@@ -24,31 +21,24 @@ const QUICK_BYTES: usize = 64 * 1024;
 /// Above this, a file is left plain, since highlighting it would take seconds.
 pub(crate) const HIGHLIGHT_UP_TO: usize = 1024 * 1024;
 
-/// What a read gives.
 pub(crate) enum Read {
     Text(String),
     Image(MediaType, Vec<u8>),
-    /// A video of this many bytes, none of which are read until it's shown.
+    /// None of its bytes are read until it's shown.
     Video(MediaType, u64),
-    /// A line shown in its place, saying why.
     Instead(Unshown),
-    /// Lost with the connection, so what's shown stays, and the file is read again on the next one.
+    /// So what's shown stays, and the file is read again on the next connection.
     Lost,
 }
 
-/// Why a file is shown as a line saying so, rather than as itself.
 pub(crate) enum Unshown {
     Empty,
     Binary,
     TooBig(u64),
-    /// It was there when the files were listed, and isn't now.
     Gone,
     Failed(String),
-    /// It says it's an image, and it can't be decoded.
     Unreadable,
-    /// It's text, where an image was expected.
     Text,
-    /// It's a video, where an image was expected.
     Video,
 }
 
@@ -107,7 +97,6 @@ pub(crate) fn what_it_gives(contents: Result<FileContents, ClientError>) -> Read
     }
 }
 
-/// Decodes the image off the main thread, unless it's the one shown, read again.
 async fn show_image(
     this: &WeakEntity<FileView>,
     cx: &mut AsyncApp,
@@ -125,9 +114,8 @@ async fn show_image(
     let _ = this.update(cx, |t, cx| t.set_contents(read, contents, Some(hash), cx));
 }
 
-/// Reads a WebM's still, to play it in the tab, or what another video says of itself, off the main thread, unless it's
-/// the one shown, read again. Only its kind and its size are read until then, so a video read again whose kind and size
-/// are the same is taken to be the same, and keeps playing where it is.
+/// Only its kind and its size are read until then, so a video read again whose kind and size are the same is taken
+/// to be the same, and keeps playing where it is.
 async fn show_video(
     this: &WeakEntity<FileView>,
     cx: &mut AsyncApp,
@@ -166,7 +154,6 @@ async fn show_text(
     text: String,
 ) {
     let (hash, text) = cx.background_spawn(async move { (hash(text.as_bytes()), text) }).await;
-    // Read again and the same as it was, so what's shown, colours and all, still is.
     if shown == Some(hash) {
         return;
     }
@@ -179,8 +166,8 @@ async fn show_text(
         });
     }
     let language = (text.len() <= HIGHLIGHT_UP_TO).then(|| look::language(path).to_string());
-    // A big file is shown plain first, the first time, rather than left loading while it's highlighted. Read again,
-    // what's shown stays, in its colours, until the new lines are.
+    // A big file is shown plain first, the first time. Read again, what's shown stays, in its colours, until the new
+    // lines are.
     let Some(language) = language else {
         let lines = cx.background_spawn(async move { Lines::new(&text, None) }).await;
         let _ = this.update(cx, |t, cx| t.set_contents(read, Contents::Lines(lines), Some(hash), cx));
@@ -199,7 +186,6 @@ async fn show_text(
     let _ = this.update(cx, |t, cx| t.set_contents(read, Contents::Lines(lines), Some(hash), cx));
 }
 
-/// A hash of a file's bytes, to tell whether it changed since it was shown without keeping a copy of it.
 pub(crate) fn hash(bytes: &[u8]) -> u64 {
     let mut hasher = DefaultHasher::new();
     bytes.hash(&mut hasher);

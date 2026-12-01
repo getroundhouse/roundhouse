@@ -1,8 +1,6 @@
-//! What's felt through a Mac's trackpad. macOS plays it on a Force Touch trackpad, going by its accessibility settings
-//! and the person's preferences, and a mouse feels nothing. Elsewhere there's nothing to play it on.
+//! macOS plays it on a Force Touch trackpad, going by its accessibility settings, and a mouse feels nothing.
 
-/// Taps as macOS does when something dragged lines up with a guide, as Keynote does at one, so a drag that settles on
-/// a place can be felt doing it.
+/// As macOS does when something dragged lines up with a guide, so a drag that settles on a place can be felt.
 #[cfg(target_os = "macos")]
 pub(crate) fn align() {
     use objc2_app_kit::{
@@ -17,6 +15,5 @@ pub(crate) fn align() {
     );
 }
 
-/// Nothing elsewhere, where there's nothing to play it on.
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn align() {}

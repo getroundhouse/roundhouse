@@ -1,6 +1,3 @@
-//! Every width of dialog, in one picture, as `look::DialogWidth` has them: each by its name, with a dialog of that width
-//! as the app draws it, laid out where it's put rather than over a window.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -16,17 +13,14 @@ use super::capture::Picture;
 use super::headless;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "dialog-widths";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
-/// What the spec's table calls the type that names each.
 const KIND: &str = "look::DialogWidth";
 const NAME_WIDTH: f32 = 90.;
 const ROW: f32 = 200.;
 const MARGIN: f32 = 24.;
 
-/// What a dialog of `width` is for, as the spec's table has it, with its answers.
 fn asked(width: DialogWidth) -> look::Dialog {
     let answer = |id: &str, kind, words| look::button(format!("{width:?}-{id}"), kind, ControlSize::Large, words);
     match width {
@@ -69,7 +63,7 @@ impl Render for Sheet {
     }
 }
 
-/// At the app's scale, as the screens are, with where it draws each width's dialog.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "a handful of rows")]

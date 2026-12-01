@@ -1,7 +1,5 @@
-//! Where a sheet of the foundations draws each name it shows, such as a colour's swatch or the two blocks a step of
-//! space leaves between them, so the design system's page can cut each out of the sheet's picture and show
-//! it beside its row of the spec's table. They're kept beside the sheet's picture, as `docs/spec/screens/NAME.json`,
-//! and checked and accepted with it.
+//! So the design system's page can cut each name out of the sheet's picture and show it beside its row of the spec's
+//! table. They're kept beside the picture, as `docs/spec/screens/NAME.json`, and checked and accepted with it.
 
 #![cfg(test)]
 
@@ -14,21 +12,17 @@ use spec_screens::{DESKTOP, UPDATE};
 
 use super::frame::to_pixels;
 
-/// The ID a sheet gives what it draws for `name` in `kind`, such as `Medium` in `look::Space`, so its place can be
-/// found.
 pub(crate) fn id(kind: &str, name: &str) -> ElementId {
     ElementId::Name(format!("{kind}::{name}").into())
 }
 
-/// Where a sheet drew each name it shows, by the type that gives it, as the spec's table of them names the type, then
-/// by the name, and which it didn't draw.
+/// By the type that gives it, as the spec's table of them names the type, then by the name.
 #[derive(Default)]
 pub(crate) struct Places {
     found: BTreeMap<&'static str, BTreeMap<String, Place>>,
     missing: Vec<String>,
 }
 
-/// A box in a picture's pixels: its left and top edges, and how wide and tall it is.
 #[derive(Serialize)]
 struct Place {
     x: u32,
@@ -38,8 +32,7 @@ struct Place {
 }
 
 impl Places {
-    /// Where the window last drew each name, by the ID [`id`] gives it: each of the names that go with the type that
-    /// gives them, such as `look::Space` and `["XSmall", "Small"]`.
+    /// `named` pairs a type with the names that go with it, such as `look::Space` and `["XSmall", "Small"]`.
     pub(crate) fn of(window: &Window, named: &[(&'static str, &[String])]) -> Self {
         let scale = window.scale_factor();
         let to = |points: gpui_kit::Pixels| to_pixels(f32::from(points), scale);
@@ -59,8 +52,7 @@ impl Places {
         places
     }
 
-    /// What's wrong with them: a name the sheet didn't draw, or places that aren't as approved. With [`UPDATE`] set,
-    /// they're accepted instead of compared, as the sheet's picture is.
+    /// With [`UPDATE`] set, they're accepted instead of compared, as the sheet's picture is.
     pub(crate) fn look_at(&self, sheet: &str) -> Vec<String> {
         let mut problems: Vec<String> =
             self.missing.iter().map(|name| format!("{sheet} doesn't draw {name} with its ID")).collect();

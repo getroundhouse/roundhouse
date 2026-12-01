@@ -1,5 +1,3 @@
-//! What the app holds of the recordings it keeps: where they are, how much room they take, and the ones being written.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,18 +11,14 @@ use kept_recordings::{Field, Kept, VERSION};
 use super::sent::{Unsent, sent_from};
 use super::writer::{self, Source};
 
-/// The app's recordings.
 pub(super) struct Recordings {
     pub(super) folder: PathBuf,
-    /// The build of the app, which each recording says.
     build: &'static str,
-    /// How much room they take, as of the last time the app changed that, so nothing reads the disk to draw it.
+    /// As of the last time the app changed that, so nothing reads the disk to draw it.
     pub(super) room_bytes: u64,
     being_written: Vec<BeingWritten>,
     pub(super) unsent: Unsent,
-    /// Deletes them, until it's done.
     pub(super) deleting: Option<Task<()>>,
-    /// Finds how much room they take, as the app starts.
     _finding: Task<()>,
     _following_the_choice: Subscription,
 }
@@ -34,11 +28,9 @@ impl Global for Recordings {}
 struct BeingWritten {
     id: String,
     dropped: Arc<AtomicBool>,
-    /// Closes once its thread has ended.
     ended: flume::Receiver<()>,
 }
 
-/// Has the app keep recordings in `data_dir`, while the person has chosen to. Once, as the app starts.
 pub(in crate::dictating) fn start(data_dir: &Path, build: &'static str, cx: &mut App) {
     if cx.has_global::<Recordings>() {
         return;
@@ -63,24 +55,20 @@ pub(in crate::dictating) fn start(data_dir: &Path, build: &'static str, cx: &mut
     crate::saving::saved_before_quitting(Recordings::written, cx);
 }
 
-/// Whether the person has chosen to keep what they dictate.
 pub(in crate::dictating) fn keeps(cx: &App) -> bool {
     cx.has_global::<Recordings>() && crate::settings::get(cx).keep_recordings
 }
 
-/// Turns Keep recordings on, or off, as the person can in Settings.
 #[cfg(any(test, feature = "testing"))]
 pub fn keep_recordings(on: bool, cx: &mut App) {
     crate::settings::change(cx, |settings| settings.keep_recordings = on);
 }
 
-/// Has recordings take `bytes`, as they would if that much had been kept, for a screen to show.
 #[cfg(any(test, feature = "testing"))]
 pub fn recordings_take(bytes: u64, cx: &mut App) {
     cx.global_mut::<Recordings>().room_bytes = bytes;
 }
 
-/// Drops what's being written once the person turns it off, and keeps nothing sent from then on.
 fn follow_the_choice(cx: &mut App) {
     if !keeps(cx) {
         let recordings = cx.global_mut::<Recordings>();
@@ -89,7 +77,7 @@ fn follow_the_choice(cx: &mut App) {
     }
 }
 
-/// Keeps a recording, heard with the model's `revision`, that has begun to dictate.
+/// Only one that has begun to dictate.
 pub(in crate::dictating) fn keep(keeping: Keeping, revision: &str, cx: &mut App) {
     // Turned off since it began to listen.
     if !keeps(cx) {
@@ -133,7 +121,6 @@ pub(in crate::dictating) fn keep(keeping: Keeping, revision: &str, cx: &mut App)
     .detach();
 }
 
-/// Has a view hear whenever what's kept changes, such as how much room it takes, while `showing` says it shows it.
 pub(crate) fn observe<V: 'static>(cx: &mut Context<V>, showing: impl Fn(&V) -> bool + 'static) -> Subscription {
     cx.observe_global::<Recordings>(move |view, cx| {
         if showing(view) {
@@ -143,7 +130,6 @@ pub(crate) fn observe<V: 'static>(cx: &mut Context<V>, showing: impl Fn(&V) -> b
 }
 
 impl Recordings {
-    /// Closes once everything being written is.
     fn written(&self) -> flume::Receiver<()> {
         let mut ending: Vec<_> = self.being_written.iter().map(|writing| writing.ended.clone()).collect();
         ending.push(self.unsent.saved());
@@ -164,7 +150,6 @@ impl Recordings {
     }
 }
 
-/// What's known of a recording as it begins.
 fn starting(keeping: &Keeping, build: &str, revision: &str) -> Kept {
     let About { hints, picked_from, within, app } = &keeping.about;
     let hint = |hint: dictation_ui::Hint| HintWord { text: hint.text, spelled: hint.spelled };
@@ -202,7 +187,6 @@ pub(super) fn field(place: Place) -> Field {
     }
 }
 
-/// Now, in milliseconds since 1970.
 pub(super) fn now_ms() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     u64::try_from(since.as_millis()).unwrap_or(u64::MAX)

@@ -1,5 +1,4 @@
-//! A permission's control in its row: how it stands, with a sign before what's wrong, then the button that fixes it,
-//! if anything can. Nothing until the app has first read how they stand, which it does as the window opens.
+//! Nothing until the app has first read how they stand, which it does as the window opens.
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{Icon, h_flex};
@@ -21,8 +20,7 @@ pub(super) fn control(permission: Permission, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// How it stands, in words, which a screen reader says as one label, since it can't see the colour. Tests find it by
-/// `settings-permission-<id>-says`.
+/// Said as one label, since a screen reader can't see the colour.
 fn said(permission: Permission, standing: Standing, cx: &App) -> impl IntoElement + use<> {
     let colors = look::colors(cx);
     let (icon, words, color) = match standing {
@@ -43,8 +41,6 @@ fn said(permission: Permission, standing: Standing, cx: &App) -> impl IntoElemen
         .test_support()
 }
 
-/// The button that fixes it: Allow…, where the system hasn't asked, which has it ask, and Open System Settings, where
-/// only that changes it. None for one that's allowed, or that the system won't say of.
 fn fix(permission: Permission, standing: Standing) -> Option<look::Button> {
     let words = match standing {
         Standing::NotAsked => "Allow…",

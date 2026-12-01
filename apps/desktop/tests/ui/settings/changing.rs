@@ -10,46 +10,37 @@ use protocol::model::{Record, Rev, SessionStatus, WorkspaceStatus};
 
 use super::made_up::{in_a_workspace, thought_then_answered};
 
-/// Whether Settings is showing, by its way back.
 pub(super) fn settings_showing(ui: &mut Ui<'_>) -> bool {
     ui.has("settings-back")
 }
 
-/// Opens Settings from the menus, as the menu bar does: the app menu on a Mac, and File elsewhere.
+/// From the menus: the app menu on a Mac, and File elsewhere.
 pub(crate) fn open_settings(ui: &mut Ui<'_>) {
     choose(ui, SETTINGS.0, SETTINGS.1);
     ui.wait("Settings", settings_showing);
 }
 
-/// Flips the switch for "Always expand thinking".
 fn flip_always_expand_thinking(ui: &mut Ui<'_>) {
     ui.click_label("Always expand thinking");
 }
 
-/// Whether each recorded thinking block in the chat is open, top to bottom, as its line tells assistive apps.
 fn thinking_open(ui: &mut Ui<'_>) -> Vec<bool> {
     ui.labelled("Thinking").iter().map(|line| line.expanded().unwrap()).collect()
 }
 
-/// The thinking shown in full, recorded or streaming, by element.
 fn thinking_shown(ui: &mut Ui<'_>) -> Vec<ElementId> {
     ui.shown("thinking/")
 }
 
-/// Opens or closes the thinking line at this position, top to bottom.
 fn click_thinking(ui: &mut Ui<'_>, position: usize) {
     ui.click_labelled("Thinking", position);
 }
 
-/// Whether the app's settings file says thinking is always expanded, as `on` says.
 fn saved_as(fake: &FakeHub, on: bool) -> bool {
     std::fs::read_to_string(fake.settings_file())
         .is_ok_and(|saved| saved.contains(&format!(r#""always_expand_thinking": {on}"#)))
 }
 
-/// Every way into Settings and back, in one window on a fake hub, since none asks the hub for anything: from the menu
-/// and back by its button, by Cmd-, and back by Escape, and back by Cmd-W, with the workspace's keys doing nothing
-/// meanwhile.
 #[gpui_kit::test]
 fn settings_shows_in_place_of_the_workspace_and_each_way_back_leaves_it_as_it_was(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx);
@@ -86,8 +77,7 @@ fn settings_shows_in_place_of_the_workspace_and_each_way_back_leaves_it_as_it_wa
     assert_eq!(ui.view().error, None, "and asked the hub to close nothing");
 }
 
-/// Archived from elsewhere while Settings shows, so the app selects another workspace behind it, whose composer isn't
-/// drawn until Settings goes.
+/// Its composer isn't drawn until Settings goes.
 #[gpui_kit::test]
 fn a_workspace_selected_behind_settings_has_the_keys_once_settings_goes(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -113,7 +103,6 @@ fn a_workspace_selected_behind_settings_has_the_keys_once_settings_goes(cx: &mut
     assert_eq!(ui.composer_text(), "here", "and then the workspace showing");
 }
 
-/// The setting is the app's own, kept in its settings file, so a fake hub will do.
 #[gpui_kit::test]
 fn always_expand_thinking_opens_thinking_and_is_saved(cx: &mut TestAppContext) {
     let (hub, mut ui) = in_a_workspace(cx);
@@ -200,26 +189,19 @@ fn a_saved_setting_is_in_force_from_the_start_and_thinking_streams_in_full(cx: &
     assert_eq!(thinking_shown(&mut ui), streaming, "the same text, recorded");
 }
 
-/// What the switch for the hub keeping the computer awake is called.
 pub(super) const KEEP_AWAKE: &str = "Keep computer awake while agents are working";
 
-/// What the switch for the hub allowing what Claude's safety checks ask about is called.
 const SKIP_SAFETY_CHECKS: &str = "Skip Claude's safety checks";
 
-/// Whether the switch called `name` shows on, and whether it can be flipped.
 fn switch(ui: &mut Ui<'_>, name: &str) -> (bool, bool) {
     let switch = &ui.labelled(name)[0];
     (switch.checked() == Some(true), switch.disabled() != Some(true))
 }
 
-/// Whether the switch for keeping the computer awake shows on, and whether it can be flipped.
 fn keep_awake_switch(ui: &mut Ui<'_>) -> (bool, bool) {
     switch(ui, KEEP_AWAKE)
 }
 
-/// Each of the hub's own settings that General shows, as one walk through one window, since each switch is the same
-/// control: what was chosen before the app opened, each switch flipped both ways and the other left as it was, and
-/// what another client chose. What a hub starts out with is the hub's own rule, which its store's tests pin.
 #[gpui_kit::test]
 fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_whoever_chose_it(
     cx: &mut TestAppContext,

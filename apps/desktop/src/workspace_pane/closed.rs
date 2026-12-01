@@ -1,6 +1,3 @@
-//! The chats that were closed, to go back to: a button at the end of the row of tabs, and the menu it opens, which
-//! lists them the most recently closed first, with how long ago each was closed.
-
 use std::cmp::Reverse;
 
 use gpui_kit::assets::IconName;
@@ -15,13 +12,12 @@ use protocol::model::SessionId;
 
 use super::WorkspacePane;
 
-/// Room for a title of a few words beside how long ago, which a tab's width doesn't leave, so a long one is cut short
-/// rather than widening the menu.
+/// Room for a title of a few words beside how long ago, so a long one is cut short rather than widening the menu.
 const MENU_WIDTH: Pixels = px(320.);
-/// The button's, so its icon lights up wherever the pointer is over it, not only over the icon.
+/// So its icon lights up wherever the pointer is over the button, not only over the icon.
 const BUTTON_GROUP: &str = "closed-chats";
 
-/// Whether the menu of closed chats is open, which keeps its button lit.
+/// Keeps the button lit while it's open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Menu {
     Shut,
@@ -35,7 +31,7 @@ struct ClosedChat {
 }
 
 impl WorkspacePane {
-    /// Nothing while no chat is closed. The menu is made each time it opens, so how long ago is as of then.
+    /// The menu is made each time it opens, so how long ago is as of then.
     pub(super) fn closed_chats(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let mut closed: Vec<ClosedChat> = self
             .sessions()
@@ -55,7 +51,6 @@ impl WorkspacePane {
             Menu::Open => lit,
             Menu::Shut => muted,
         };
-        // Lit by its icon rather than a fill, while the pointer is over it or its menu is open.
         let icon = div()
             .text_color(resting)
             .group_hover(BUTTON_GROUP, move |s| s.text_color(lit))
@@ -68,7 +63,6 @@ impl WorkspacePane {
             .child(icon)
             .accessibility_label("Closed chats")
             .tooltip("Closed chats")
-            // From its right edge, since the button is at the end of the row.
             .dropdown_menu_with_anchor(
                 Anchor::TopRight,
                 look::menu(move |mut menu, _, cx| {
@@ -95,9 +89,8 @@ impl WorkspacePane {
     }
 }
 
-/// A closed chat in the menu: its title, and how long ago it was closed. It has no icon, since every row reopens its
-/// chat, as the button that opens the menu says, so the same icon on each would tell none apart. It has no mark,
-/// because a mark says what a chat's agent is doing, and closing a chat stops its agent.
+/// No icon, since every row reopens its chat, and no mark, because a mark says what a chat's agent is doing, and
+/// closing a chat stops its agent.
 fn row(title: SharedString, ago: String) -> look::MenuRow {
     look::menu_row(title).note(ago, look::NoteKind::Detail)
 }

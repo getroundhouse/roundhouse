@@ -35,8 +35,6 @@ fn nothing_saved_reads_as_nobody_has_chosen() {
     assert!(!Settings::default().pause_while_dictating, "other apps are left alone until it's chosen");
 }
 
-/// Keeping the app in the menu bar isn't chosen until someone does, since whether it's on until then depends on the
-/// build, as `menu_bar::keeps_running` says.
 #[test]
 fn notifications_and_their_sound_are_on_unless_turned_off_and_the_menu_bar_is_unchosen() {
     let (_dir, file) = file();

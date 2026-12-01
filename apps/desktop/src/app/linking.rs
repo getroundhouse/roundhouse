@@ -1,6 +1,5 @@
-//! Drawing how client-core's link to the hub stands, and carrying everything open on to each connection it makes. The
-//! link connects, and connects again whenever the connection goes, as `client_core::link` says, with the way
-//! [`HubSource`](super::HubSource) gives it, which starts this machine's hub when there's none.
+//! The link connects, and connects again whenever the connection goes, as `client_core::link` says, and everything open
+//! carries on on each connection it makes.
 
 use client_core::link::LinkState;
 use gpui_kit::Context;
@@ -9,7 +8,6 @@ use protocol::client::HubStatus;
 use super::{AppView, ConnectionFailure, Linking, StoppedHub, Unconnected, hub_source, restarts};
 
 impl AppView {
-    /// Listens to the link, which tells of each change: how it stands, a new connection, the records, or an error.
     pub(super) fn follow_link(&mut self, cx: &mut Context<Self>) {
         let changed = self.link.changed().clone();
         self.following = Some(cx.spawn(async move |this, cx| {
@@ -21,13 +19,11 @@ impl AppView {
         }));
     }
 
-    /// Connects again now, as Try again asks. Everything already shown carries on on the new connection.
     pub fn connect(&mut self, cx: &mut Context<Self>) {
         self.show_connecting(cx);
         self.link.connect_now();
     }
 
-    /// Connects again now, in the way [`AppView::hub`] says from now on, such as with the token pairing again renewed.
     pub(crate) fn connect_anew(&mut self, cx: &mut Context<Self>) {
         self.show_connecting(cx);
         self.link.connect_with(self.hub.clone());
@@ -79,10 +75,8 @@ impl AppView {
         }
     }
 
-    /// Takes in a new connection, which is ready once client-core has caught up on it, so the sidebar never shows
-    /// empty. Everything open carries on on it by itself, and each pane and the dialog let go of what they asked on the
-    /// last once it has caught up, as the hub's round says. `status` is the hub's, as it connected, for this machine's
-    /// hub.
+    /// It's ready once client-core has caught up on it, so the sidebar never shows empty. `status` is the hub's, as it
+    /// connected, for this machine's hub.
     fn connected(&mut self, status: Option<&HubStatus>, cx: &mut Context<Self>) {
         self.forget_the_hub(cx);
         // The link's changes gather into one, so the app may not have seen the last connection go. Until this one has
@@ -109,18 +103,15 @@ impl AppView {
         self.finishing = self.restartable_hub.map(|_| Self::keep_finishing(cx));
     }
 
-    /// Forgets what it knew of the hub it was connected to, which says nothing about the one it connects to next.
     fn forget_the_hub(&mut self, cx: &mut Context<Self>) {
         (self.restartable_hub, self.finishing) = (None, None);
-        // Nor is a look owed on the hub it connects to next.
         self.looking = restarts::Looking::default();
         self.drop_restart_question(cx);
     }
 }
 
-/// What the window shows of how the link stands, or `None` to go on showing what it does while a new connection catches
-/// up. A hub the link tries again by itself goes on showing why it failed, so it doesn't flash between that and
-/// Connecting.
+/// `None` to go on showing what it does while a new connection catches up. A hub the link tries again by itself goes
+/// on showing why it failed, so it doesn't flash between that and Connecting.
 fn shown(state: LinkState<Unconnected>) -> Option<Linking> {
     match state {
         LinkState::Connecting(None) => Some(Linking::Connecting),
@@ -136,9 +127,7 @@ fn shown(state: LinkState<Unconnected>) -> Option<Linking> {
     }
 }
 
-/// Whether this computer's hub failed to start, or couldn't be reached, in a way that waits for a person to try again,
-/// or was stopped from the app, which waits for a person to start it. A paired hub's failure says nothing of this
-/// computer's hub, and a connection that went is tried again by itself.
+/// A paired hub's failure says nothing of this computer's hub, and a connection that went is tried again by itself.
 fn failed_to_start(state: &LinkState<Unconnected>) -> bool {
     matches!(
         state,
@@ -146,7 +135,6 @@ fn failed_to_start(state: &LinkState<Unconnected>) -> bool {
     )
 }
 
-/// Whether `next` shows as `shown` does, so the panes needn't be told again.
 fn same(shown: &Linking, next: &Linking) -> bool {
     match (shown, next) {
         (Linking::Connecting, Linking::Connecting) => true,
@@ -165,8 +153,6 @@ mod tests {
     use super::*;
     use local_hub::service::Manager;
 
-    /// A hub tried again by itself, and one caught up on, keep showing what they did, and a try that was asked for shows
-    /// Connecting.
     #[test]
     fn a_hub_tried_again_by_itself_keeps_showing_why_it_failed() {
         let unreachable = || Unconnected::Failed(ConnectionFailure::Unreachable { hosts: vec!["127.0.0.1:1".into()] });
@@ -199,8 +185,6 @@ mod tests {
         assert!(!failed_to_start(&LinkState::Waiting(stopped)), "a stopped service, which is someone's to start");
     }
 
-    /// A stopped service tried again and found stopped again shows as it did, so the panes aren't told again that the
-    /// hub went, every time it's tried. Stopped another way, it's told.
     #[test]
     fn a_hub_found_stopped_again_shows_as_it_did() {
         let service = || Linking::Stopped(StoppedHub::Service(Manager::Launchd));

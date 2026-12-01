@@ -1,14 +1,9 @@
-//! What the menu bar should hold on the system the tests run on: each menu's items, and each item's action and key,
-//! which `bindings.rs` checks the window's menus against.
-
 use gpui_kit::Action;
 
 use super::bindings::ON_A_MAC;
 
-/// Each menu this system has, in order, with its items, `-` for each separator. Off the Mac, what a Mac has in its app
-/// menu ends File, as `menus::tests` checks for each system, so File's are only those it starts with.
-/// macOS adds Enter Full Screen below View's last separator, which only a Mac has, and puts its own items above
-/// Window's. The window has no workspace, so View offers to show the diff, and to hide the sidebar, which shows.
+/// Off the Mac, what a Mac has in its app menu ends File, as `menus::tests` checks, so File's are only those it starts
+/// with. macOS adds Enter Full Screen below View's last separator, and puts its own items above Window's.
 pub(super) fn menus_and_their_items() -> Vec<(&'static str, Vec<&'static str>)> {
     let file = vec![
         "New Workspace",
@@ -64,8 +59,7 @@ pub(super) fn menus_and_their_items() -> Vec<(&'static str, Vec<&'static str>)> 
     ]
 }
 
-/// Each item of the window's own, by its menu and its name, with what it does and the key it shows, as [`keyed`]
-/// writes it, or `None` for one with no key.
+/// `None` for one with no key.
 pub(super) fn items_with_their_actions_and_keys()
 -> Vec<(&'static str, &'static str, &'static dyn Action, Option<&'static str>)> {
     let mut rows: Vec<(&str, &str, &dyn Action, Option<&str>)> = vec![

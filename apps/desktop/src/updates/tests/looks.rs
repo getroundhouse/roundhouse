@@ -7,7 +7,6 @@ pub(super) const LOOK_TIMEOUT: Duration = Duration::from_secs(10);
 const MANIFEST: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <package><metadata><id>Roundhouse</id><version>0.1.5</version><channel>macos-arm64</channel><mainExe>roundhouse-desktop</mainExe></metadata></package>"#;
 
-/// An app Velopack installed at 0.1.5, in a directory of its own, and where it keeps downloaded packages.
 pub(super) fn installed() -> (tempfile::TempDir, VelopackLocatorConfig) {
     let dir = tempfile::tempdir().unwrap();
     let bundle = dir.path().join("Roundhouse.app");
@@ -37,14 +36,12 @@ pub(super) fn package_name(version: &str) -> String {
     format!("Roundhouse-{version}-macos-arm64-full.nupkg")
 }
 
-/// Publishes a full package for each release, in a feed `signer` signs, and serves each package as its reply.
 pub(super) fn publish(releases: &[(&str, &[u8], Reply)], signer: &Ed25519KeyPair) -> Server {
     let speaking: Vec<_> =
         releases.iter().map(|(version, package, reply)| (*version, *package, reply.clone(), None)).collect();
     publish_speaking(&speaking, signer)
 }
 
-/// The same, with the worker versions each release's hub speaks, if the feed says.
 pub(super) fn publish_speaking(releases: &[(&str, &[u8], Reply, Option<Versions>)], signer: &Ed25519KeyPair) -> Server {
     let assets: Vec<serde_json::Value> = releases
         .iter()
@@ -74,7 +71,6 @@ pub(super) fn publish_speaking(releases: &[(&str, &[u8], Reply, Option<Versions>
     serve(paths).unwrap()
 }
 
-/// The app's updater, set up as `start` sets it up, reading from `base`, keeping no worker.
 fn manager(base: &str, key: UpdateFeedKey, installed: &VelopackLocatorConfig) -> UpdateManager {
     manager_keeping(base, key, installed, &ToKeep::oldest_at(None))
 }

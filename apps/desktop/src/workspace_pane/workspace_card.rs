@@ -1,6 +1,4 @@
-//! What resting the pointer on a workspace's name in its header shows: its warnings, where its worktree is, with a
-//! button that copies the path, which build its agents are on, where they run, and the ports set aside for it. One
-//! worker does all of a workspace's work, every chat's included, so this is the workspace's rather than a chat's.
+//! One worker does all of a workspace's work, every chat's included, so this is the workspace's rather than a chat's.
 
 use client_core::records::{Snapshot, WorkerBuild};
 use gpui_kit::component::{h_flex, v_flex};
@@ -16,10 +14,9 @@ use crate::warnings::{self, OpenGit, Warning};
 /// As wide as the widest label, so the values line up.
 const LABEL: Pixels = px(56.);
 
-/// `name`, the workspace's name in the header, with the card it opens under it, saying what `said` does, with its left
-/// edge on the name's. A warning's Open Settings does what `open_git` does.
+/// A warning's Open Settings does what `open_git` does.
 pub(super) fn card(name: impl IntoElement + 'static, said: Said, open_git: OpenGit) -> HoverCard {
-    // It holds the button that copies the path, so it waits a moment for the pointer to cross from the name to it.
+    // It holds a button, so it waits a moment for the pointer to cross from the name to it.
     look::hover_card_with_a_button("workspace-card-hover")
         .anchor(Anchor::TopLeft)
         // So the name can still give way to the button beside it, and end in an ellipsis.
@@ -28,24 +25,21 @@ pub(super) fn card(name: impl IntoElement + 'static, said: Said, open_git: OpenG
         .content(move |_, _, cx| said.card(&open_git, cx))
 }
 
-/// What the card says, from the workspace's record, the hub's build and the workspace's warnings. The path, the
-/// version and the ports are each left out while they aren't known.
+/// The path, the version and the ports are each left out while they aren't known.
 pub(super) struct Said {
     /// First, since they're what needs doing.
     warnings: Vec<Warning>,
     path: Option<SharedString>,
-    /// The build the workspace's worker named, while it's another than the hub's.
+    /// While it's another than the hub's.
     version: Option<SharedString>,
-    /// The hub's build, while the workspace's worker is another, which the hub moves it to once nothing in it is at
-    /// work.
+    /// The hub moves the worker to its build once nothing in it is at work.
     moving_to: Option<SharedString>,
     runs_on: SharedString,
     ports: Option<SharedString>,
 }
 
 impl Said {
-    /// Of `workspace`, as `records`, the copy it's from, reads it. `hub_version` is the hub's build, which the next
-    /// worker is, empty when the app hasn't heard it.
+    /// `hub_version` is empty when the app hasn't heard it.
     pub(super) fn of(records: &Snapshot, workspace: &Workspace, hub_version: &str, warnings: &[Warning]) -> Self {
         let hub = (!hub_version.is_empty()).then(|| SharedString::from(hub_version.to_string()));
         let (version, moving_to) = match records.worker_build(workspace) {
@@ -70,8 +64,6 @@ impl Said {
         }
     }
 
-    /// A card over the rest: any warnings, each under a rule, then the path and the button that copies it, then under
-    /// a rule, the rest.
     fn card(&self, open_git: &OpenGit, cx: &App) -> AnyElement {
         let colors = look::colors(cx);
         let path = self.path.clone().map(|path| {
@@ -112,7 +104,7 @@ impl Said {
     }
 }
 
-/// A label, faint, and what it says beside it, read out as `said`, since a screen reader would read the two apart.
+/// Read out as `said`, since a screen reader would read the two apart.
 fn row(label: &'static str, said: String, value: Div, cx: &App) -> Stateful<Div> {
     let row = h_flex().id(label).role(Role::Label).aria_label(said).items_start().gap(look::Space::Medium);
     row.child(div().flex_none().w(LABEL).text_color(look::colors(cx).text_faint).child(label))
@@ -130,8 +122,6 @@ mod tests {
         Workspace { path: Some("/workspaces/aspen".into()), port_base: 4000, ..protocol::fixtures::workspace("w") }
     }
 
-    /// What the card says of `workspace`, as a client that holds it reads it, with the hub at `hub_version`, and its
-    /// worker another build, as `other` says, where it is.
     fn said_of(workspace: &Workspace, other: Option<OtherBuild>, hub_version: &str) -> Said {
         let observations = other.map(|other| Observation::WorkspaceWorkerBuild {
             workspace_id: workspace.id.clone(),
@@ -149,9 +139,7 @@ mod tests {
         Said::of(&held.snapshot(), workspace, hub_version, &[])
     }
 
-    /// The hub says which build a worker is only of one that's another build than its own, so a workspace whose
-    /// worker it says nothing of, as one of its own build or none, draws no version, and nor does one whose hello named
-    /// no build, which no worker of protocol 5 or 6 sends.
+    /// The hub names a worker's build only when it's another than its own.
     #[test]
     fn a_workspace_whose_worker_isn_t_known_says_no_version() {
         let said = said_of(&aspen(), None, "1.0.0");

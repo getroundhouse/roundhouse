@@ -1,6 +1,3 @@
-//! Following client-core's copy of the hub's records: what the window shows of them, what each pane is told, and
-//! drawing again as time changes what's said of them.
-
 use std::time::Duration;
 
 use client_core::RecordsFeed;
@@ -11,18 +8,15 @@ use crate::prompt_cache;
 use crate::workspace_pane::WorkspacePane;
 
 impl AppView {
-    /// Brings what's shown up to date with client-core's copy now, rather than once the feed says it changed, for what's
-    /// done next with a record a reply carried, which client-core took in before the reply came.
+    /// Now rather than once the feed says it changed, for what's done next with a record a reply carried, which
+    /// client-core took in before the reply came.
     pub(super) fn read_records(&mut self, cx: &mut Context<Self>) {
         let Some(feed) = self.feed() else { return };
         self.refresh(&feed, cx);
     }
 
-    /// Brings what's shown up to date with client-core's copy of the records, and tells each pane what
-    /// it holds for its workspace.
     pub(super) fn refresh(&mut self, feed: &RecordsFeed, cx: &mut Context<Self>) {
         let records = feed.snapshot();
-        // Every chat's conversation, whichever workspace shows.
         if let Some(voices) = crate::conversing::voices(cx).cloned() {
             self.conversations.update(cx, |conversations, _| conversations.follow(records.every_session(), &voices));
         }
@@ -50,7 +44,6 @@ impl AppView {
         if let Some(pane) = self.selected_pane() {
             pane.update(cx, WorkspacePane::catch_up);
         }
-        // A new connection, or a selection gone, can change which pane is on screen.
         self.read_on_screen_now(cx);
         // An agent finishing is usually what lets an update finish.
         self.finish_update_when_idle(cx);
@@ -58,9 +51,7 @@ impl AppView {
         cx.notify();
     }
 
-    /// Draws the window again when what the tabs, the sidebar and Home say of a chat's cache next changes, as
-    /// [`prompt_cache::next_change_in_ms`] says, then winds itself for the change after. The pane on screen keeps the
-    /// line above its composer up to date itself.
+    /// The pane on screen keeps the line above its composer up to date itself.
     fn wind_cache_clock(&mut self, cx: &mut Context<Self>) {
         let told = self.records.workspaces().iter().filter(|workspace| prompt_cache::told_of(workspace));
         let sessions = told.flat_map(|workspace| self.records.sessions(&workspace.id));

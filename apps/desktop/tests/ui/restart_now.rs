@@ -1,6 +1,3 @@
-//! Finishing an update by hand, with `Restart now` on an older hub's card, and the dialog that asks first when that
-//! would stop or cut something off. Each hub is a stand-in, as `tools/stand-ins/stand-in-hub/` describes.
-
 #![cfg(test)]
 
 use desktop::app::{Linking, UpdateQuestion};
@@ -9,8 +6,6 @@ use gpui_kit::TestAppContext;
 use crate::other_hubs::{on_its_own_build, wait_for_the_apps_own_hub};
 use crate::support::{Stack, Ui};
 
-/// Finishing an idle hub stops nothing, so the dialog left open doesn't hold it up, and goes with the hub it asked
-/// about.
 #[gpui_kit::test]
 fn an_update_finishes_by_itself_while_the_dialog_asks_whether_to_restart_now(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -26,8 +21,7 @@ fn an_update_finishes_by_itself_while_the_dialog_asks_whether_to_restart_now(cx:
     assert!(!ui.has_dialog(), "the dialog goes with the hub it asked about");
 }
 
-/// Nothing is using it, so there's nothing to ask, and asking would read as if something would stop. A request under
-/// way is what kept this one, which the app only hears has ended when it next looks.
+/// A request under way is what kept this one, which the app only hears has ended when it next looks.
 #[gpui_kit::test]
 fn restart_now_finishes_at_once_when_nothing_is_using_the_older_hub(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -45,8 +39,6 @@ fn restart_now_finishes_at_once_when_nothing_is_using_the_older_hub(cx: &mut Tes
     assert!(!ui.has_dialog());
 }
 
-/// The card says "Waiting on other work" then, and restarting cuts that off, so it still asks, and says that rather
-/// than that it stops agents.
 #[gpui_kit::test]
 fn restart_now_says_when_what_it_cuts_off_is_something_else_using_the_older_hub(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -62,8 +54,6 @@ fn restart_now_says_when_what_it_cuts_off_is_something_else_using_the_older_hub(
     wait_for_the_apps_own_hub(&mut ui, &mut older);
 }
 
-/// Rather than wait for it to be idle, which a busy hub may not be for a long time. The app says what's running then,
-/// rather than when it connected.
 #[gpui_kit::test]
 fn an_update_can_be_finished_from_the_sidebar_while_agents_run_on_the_older_hub(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -88,8 +78,6 @@ fn an_update_can_be_finished_from_the_sidebar_while_agents_run_on_the_older_hub(
     assert!(!ui.has("finish-update"), "the new hub is this app's own build");
 }
 
-/// Return answers as the last answer does, as it does in any dialog that doesn't ask before losing something, though
-/// the dialog gives the keyboard's focus to its first answer, Not now, as it opens.
 #[gpui_kit::test]
 fn return_restarts_now(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -127,7 +115,6 @@ fn not_now_leaves_the_older_hub_running(cx: &mut TestAppContext) {
     assert_eq!(asked.count("hub_shutdown"), 0);
     assert!(ui.has("finish-update"), "the card is as it was, so it can still be restarted later");
 
-    // Escape is the same as Not now.
     ask_to_finish(&mut ui);
     ui.press("escape");
 
@@ -136,7 +123,6 @@ fn not_now_leaves_the_older_hub_running(cx: &mut TestAppContext) {
     assert_eq!(asked.count("hub_shutdown"), 0);
 }
 
-/// The hub it asked about went, and the app started its own, which finishing mustn't stop.
 #[gpui_kit::test]
 fn finishing_after_the_older_hub_has_gone_leaves_the_new_one_alone(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -159,7 +145,6 @@ fn finishing_after_the_older_hub_has_gone_leaves_the_new_one_alone(cx: &mut Test
     assert_eq!(stack.client().hub_status().unwrap().pid, pid);
 }
 
-/// More can start while it asks, and it says so before stopping it.
 #[gpui_kit::test]
 fn finishing_now_asks_again_when_more_has_started_since_it_asked(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -177,14 +162,12 @@ fn finishing_now_asks_again_when_more_has_started_since_it_asked(cx: &mut TestAp
     ui.wait("a new hub", |ui| older.0.try_wait().unwrap().is_some() && matches!(ui.view().linking(), Linking::Ready));
 }
 
-/// Presses Restart now in the sidebar, and returns what the dialog says that stops.
 fn ask_to_finish(ui: &mut Ui<'_>) -> String {
     ui.click("finish-update");
     ui.wait("the question", |ui| question_detail(ui).is_some());
     question_detail(ui).unwrap()
 }
 
-/// What the dialog says restarting now stops, while it asks.
 fn question_detail(ui: &Ui<'_>) -> Option<String> {
     let question = ui.view().update_question.clone()?;
     assert!(matches!(question, UpdateQuestion::Finish(_)));

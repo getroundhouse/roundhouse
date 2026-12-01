@@ -1,5 +1,3 @@
-//! Notifications, the page that says how the app tells the person a chat needs them.
-
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName as Lucide;
@@ -46,8 +44,7 @@ pub(super) fn page() -> Page {
     }
 }
 
-/// Chime, then a line, then the computer's own, with the one chosen ticked. Choosing one plays it, so it can be heard
-/// before it's needed.
+/// Choosing one plays it, so it can be heard before it's needed.
 fn sounds_menu(mut menu: look::Menu, _: &mut Window, cx: &mut App) -> look::Menu {
     let chosen = get(cx).sound;
     for (at, sound) in sounds::choices(&chosen, cx).into_iter().enumerate() {

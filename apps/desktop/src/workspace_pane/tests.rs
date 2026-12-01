@@ -14,8 +14,6 @@ fn closing_a_chat_moves_to_the_next_still_open_or_else_the_last() {
     assert_eq!(neighbor(&was_open, &"c".into(), &[]), None);
 }
 
-/// Each answer that stops a push says what's wrong, then GitHub's words or the block's, and what to do. One that
-/// doesn't, or that nothing's known of, says nothing.
 #[test]
 fn a_workspace_says_why_agents_cant_push_to_its_repository_and_nothing_while_they_can() {
     let repository = GithubRepositoryName::named("cli/cli");
@@ -61,9 +59,8 @@ fn a_workspace_says_why_agents_cant_push_to_its_repository_and_nothing_while_the
     }
 }
 
-/// An app of your own's installation on adalabs is named as its bot, and given a repository of adalabs's on the app's
-/// page, never by asking the owner to approve Roundhouse. It reaches no other owner's, whatever their case, so for
-/// one of those the line says where it's installed, and has no way to the page.
+/// It's given a repository of its owner's on the app's page, never by asking the owner to approve Roundhouse. It
+/// reaches no other owner's, whatever their case.
 #[test]
 fn an_installations_line_names_its_bot_and_says_to_install_its_app_where_the_repository_is() {
     let installation = || Some(InstalledApp { slug: "ada-roundhouse".into(), on: "adalabs".into() });

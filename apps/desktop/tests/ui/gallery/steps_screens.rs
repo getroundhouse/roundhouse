@@ -1,6 +1,3 @@
-//! The screens for the steps tray above the composer: collapsed while working, expanded with all four step states and
-//! a note, settled to a done summary once finished, and stacked directly above queued prompts.
-
 #![cfg(test)]
 
 use client_core::fake_hub::World;

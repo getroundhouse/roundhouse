@@ -1,5 +1,3 @@
-//! Keys for the tests, made as the update feed's is, and the form the app holds them in.
-
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair as _};
 

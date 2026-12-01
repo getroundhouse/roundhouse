@@ -1,6 +1,3 @@
-//! Chats with more in the background than has a line each, and the screens about how the end of the chat lists them,
-//! which the gallery takes after `subagent_chats.rs`'s. The same made-up railway as the other chats.
-
 #![cfg(test)]
 
 use protocol::capability::calls::call::Runs;
@@ -17,10 +14,9 @@ use client_core::fake_hub::events::{
     text, undescribed, user_prompt,
 };
 
-/// Several tasks' lines, from the first of them to the last, without the calls above that started them.
+/// From the first of them to the last, without the calls above that started them.
 const LINES: Frame = Frame::Around(Part::Line("6 subagents"), &[Part::Line("2 monitors")]);
 
-/// The screens about more in the background than has a line each.
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "background-five",
@@ -52,13 +48,10 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-/// As many as a long piece of work leaves going: six subagents, five commands and two monitors.
 const MANY: &[(TaskKind, usize)] = &[(TaskKind::Subagent, 6), (TaskKind::Command, 5), (TaskKind::Monitor, 2)];
 
-/// The crates the made-up refactor goes through, each of which has a subagent.
 const CRATES: [&str; 6] = ["Signals", "Depot", "Timetable", "Trains", "Points", "Platforms"];
 
-/// What each command left running is for, and the command.
 const COMMANDS: [(&str, &str); 5] = [
     ("Run the full test suite", "cargo test --workspace"),
     ("Wait for checks on the four pull requests", "tools/wait-for-checks.sh 201 202 203 204"),
@@ -67,15 +60,12 @@ const COMMANDS: [(&str, &str); 5] = [
     ("Wait again for checks on the three stacked pull requests", "tools/wait-for-checks.sh 205 206 207"),
 ];
 
-/// What each monitor watches for, and its command.
 const MONITORS: [(&str, &str); 3] = [
     ("Watch the run for failures", "tail -f target/test.log | grep --line-buffered FAILED"),
     ("Watch the merge queue for a pull request leaving it", "tools/watch-queue.sh --left"),
     ("Watch the hub's log for a worker restarting", "tail -f hub.log | grep --line-buffered 'worker started'"),
 ];
 
-/// The call that starts the `at`th task of a kind, by `call`, what the agent hears back at once, and the task as the
-/// hub lists it.
 fn starting(kind: TaskKind, at: usize, call: &str) -> (Vec<EventBody>, AgentTask) {
     let message = format!("msg-{call}");
     let (what_for, events) = match kind {
@@ -104,8 +94,6 @@ fn starting(kind: TaskKind, at: usize, call: &str) -> (Vec<EventBody>, AgentTask
     (events, task(kind, call, &what_for))
 }
 
-/// The start of a turn that left `count` tasks of each kind going in the background, in the order given, each
-/// started by a call of its own, and then the list of them all.
 fn started(kinds: &[(TaskKind, usize)]) -> Vec<EventBody> {
     let mut events = first_turn(
         user_prompt("Move every crate over to typed aspects, a pull request for each, and get them merged."),
@@ -126,12 +114,11 @@ fn started(kinds: &[(TaskKind, usize)]) -> Vec<EventBody> {
     events
 }
 
-/// A script the agent runs without saying what it's for, over several lines, the first longer than a line has room for.
+/// The agent doesn't say what it's for, and its first line is longer than a line has room for.
 const SCRIPT: &str = "cd /workspaces/aspen && cargo test -p signals -p depot -p timetable -p trains -p points \
                       -p platforms -- --include-ignored && python3 - <<'EOF'\nfrom pathlib import Path\n\
                       p = Path('crates/depot/src/points.rs')\np.write_text(p.read_text().replace('Stop', 'Caution'))\nEOF";
 
-/// A turn that's over with two commands still going that the agent didn't say anything of.
 fn left_undescribed() -> Vec<EventBody> {
     let reply = "Both are going. I'll pick up again as each one finishes.";
     let run = |call: &str, ran: &str| command("msg-1", call, ran, None);
@@ -152,7 +139,6 @@ fn left_undescribed() -> Vec<EventBody> {
     )
 }
 
-/// A turn that's over with `kinds` still going in the background.
 fn left_going(kinds: &[(TaskKind, usize)]) -> World {
     let reply = "They're all at work. I'll pick up again as each one reports, or sooner if a check fails.";
     let mut events = started(kinds);

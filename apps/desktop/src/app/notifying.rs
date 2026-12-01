@@ -1,7 +1,3 @@
-//! Telling the person of each chat that has come to need them, by a notification and a sound as Settings chooses,
-//! and taking back the notification of one that no longer does. Clicking a notification opens its chat. The Dock's
-//! badge counts the workspaces with a chat that needs them.
-
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
@@ -13,13 +9,12 @@ use protocol::model::{SessionId, WorkspaceId};
 use super::AppView;
 use crate::notifications::{Came, Watch};
 
-/// How long after a sound the next one waits, so several chats coming to need the person together sound once.
+/// So several chats coming to need the person together sound once.
 pub(super) const SOUNDS_APART: Duration = Duration::from_secs(2);
 
-/// What a chat's notification is known by, with the chat's ID, so a newer one for the chat replaces it.
+/// With the chat's ID, so a newer one for the chat replaces it.
 struct ChatNeedsYou;
 
-/// What's been told, and when it last sounded.
 #[derive(Default)]
 pub(super) struct Telling {
     watch: Watch,
@@ -28,9 +23,7 @@ pub(super) struct Telling {
 }
 
 impl AppView {
-    /// Tells of each chat in a listed workspace that has come to need the person since the last look, unless it's the
-    /// one being read, takes back what told of one that no longer needs them, and counts their workspaces on the Dock's
-    /// badge. For after anything that changes the records or which chat is being read.
+    /// For after anything that changes the records or which chat is being read.
     pub(super) fn tell_of_needs(&mut self, cx: &mut Context<Self>) {
         if !self.visible {
             return;
@@ -74,7 +67,6 @@ impl AppView {
         });
     }
 
-    /// A chat's notification: its workspace's name, then why it needs the person, and the chat's title if it has one.
     /// `None` once its workspace has gone.
     fn notification(&self, came: Came, cx: &mut Context<Self>) -> Option<Notification> {
         let workspace = self.records.workspace(&came.workspace)?;
@@ -100,8 +92,7 @@ impl AppView {
         Some(note)
     }
 
-    /// Shows a chat in its workspace, in place of Settings or Home, as a click on its notification does. The chat is
-    /// chosen before its workspace shows, so no other chat there is read on the way.
+    /// The chat is chosen before its workspace shows, so no other chat there is read on the way.
     fn open_chat(&mut self, at: WorkspaceId, chat: SessionId, window: &mut Window, cx: &mut Context<Self>) {
         match self.panes.get(&at).cloned() {
             Some(pane) => pane.update(cx, |p, cx| p.activate(chat, cx)),

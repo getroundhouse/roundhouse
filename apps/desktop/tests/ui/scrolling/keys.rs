@@ -1,10 +1,5 @@
-//! Scrolling with the keys, as a page scrolls: Up and Down a line, Page Up and Page Down a screen, and Home and End to
-//! the start and the end, in a chat that has focus, a rendered Markdown file and a proposal, Page Up and Page Down from
-//! the composer too, which keeps what's typed, and Escape from the chat back to the composer. `Option-Up` and
-//! `Option-Down` step a Markdown file between its headings and a proposal between its parts here, and a chat between its
-//! prompts in `outline::steps`. How far a line and a screen go is tested in `crates/transcript/src/selection`, and here
-//! each key in a chat, and one example in each of the others. Only what the hub holds matters, so each is made up for a
-//! fake hub.
+//! How far a line and a screen go is tested in `crates/transcript/src/selection`, and here each key in a chat, and one
+//! example in each of the others.
 
 use client_core::fake_hub::events::text;
 use gpui_kit::base::test_support::texts;
@@ -20,38 +15,32 @@ use super::selecting::{click, copy};
 use super::{A_FRAME, open_on_a_chat, prose, thumb, turns};
 use crate::support::Ui;
 
-/// A chat of a few turns, each with a reply a screen or two long, so it's several screens long, which a fake hub loads
-/// at once.
+/// Several screens long, which a fake hub loads at once.
 fn a_chat_screens_long() -> Vec<EventBody> {
     turns(Vec::from_fn(4, |n| (format!("Prompt {n}."), vec![text(&format!("msg-{n}"), &prose(12, n))])))
 }
 
-/// How far down the chat the top of what it shows is.
 fn scrolled(ui: &Ui<'_>) -> Pixels {
     ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.list().scrolled())
 }
 
-/// Presses `key`, and says how far down that scrolled the chat, or up for less than nothing.
+/// Up for less than nothing.
 fn scrolled_by(ui: &mut Ui<'_>, key: &str) -> Pixels {
     let was = scrolled(ui);
     ui.press(key);
     scrolled(ui) - was
 }
 
-/// Gives the chat focus, as a press in it does.
 fn focus_the_chat(ui: &mut Ui<'_>) {
     let chat = ui.bounds(Region::Transcript.id());
     ui.click_at(chat.center());
 }
 
-/// Whether the composer has focus.
 fn composer_focused(ui: &mut Ui<'_>) -> bool {
     let pane = ui.pane().unwrap();
     ui.cx.update_window(ui.handle, |_, window, cx| pane.read(cx).composer.focus_handle(cx).is_focused(window)).unwrap()
 }
 
-/// In a chat that has focus, Up and Down scroll it a line, Page Up and Page Down a screen, Home goes to its first row,
-/// and End back to its end.
 #[gpui_kit::test]
 fn the_keys_scroll_a_chat_that_has_focus_as_a_page(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = open_on_a_chat(cx, a_chat_screens_long());
@@ -77,8 +66,7 @@ fn the_keys_scroll_a_chat_that_has_focus_as_a_page(cx: &mut TestAppContext) {
     assert!((thumb(&ui) - 1.).abs() < f32::EPSILON, "and End to the end, not {}", thumb(&ui));
 }
 
-/// Page Up and Page Down scroll the chat from the composer, and leave what's typed there as it was, with the caret
-/// where it was, where the composer would have moved it a screen.
+/// The caret stays where it was, where the composer would have moved it a screen.
 #[gpui_kit::test]
 fn page_up_and_page_down_scroll_the_chat_from_the_composer(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = open_on_a_chat(cx, a_chat_screens_long());
@@ -98,8 +86,7 @@ fn page_up_and_page_down_scroll_the_chat_from_the_composer(cx: &mut TestAppConte
     assert!(composer_focused(&mut ui), "with the composer still focused");
 }
 
-/// Escape in a chat that has focus closes Find's bar first, if it's open over the chat, and otherwise goes back to the
-/// composer. Page Up scrolls the chat from Find's bar too.
+/// Page Up scrolls the chat from Find's bar too.
 #[gpui_kit::test]
 fn escape_goes_from_the_chat_back_to_the_composer_once_find_s_bar_has_closed(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = open_on_a_chat(cx, a_chat_screens_long());
@@ -122,8 +109,6 @@ fn escape_goes_from_the_chat_back_to_the_composer_once_find_s_bar_has_closed(cx:
     assert!(composer_focused(&mut ui), "and the next goes back to the composer");
 }
 
-/// A rendered Markdown file that has focus goes to its end with End and back to its start with Home, and down a
-/// screen with Page Down.
 #[gpui_kit::test]
 fn the_keys_scroll_a_rendered_markdown_file(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_file(cx, &paragraphs("Paragraph"));
@@ -144,7 +129,6 @@ fn the_keys_scroll_a_rendered_markdown_file(cx: &mut TestAppContext) {
     assert!(painted(&mut ui, "Paragraph 1.").is_some(), "and Home the first again");
 }
 
-/// A proposal that has focus goes down a screen with Page Down, and to its end with End.
 #[gpui_kit::test]
 fn the_keys_scroll_a_proposal(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_proposal(cx, &paragraphs("Context"));
@@ -161,7 +145,6 @@ fn the_keys_scroll_a_proposal(cx: &mut TestAppContext) {
     assert!(painted(&mut ui, &format!("Context {PARAGRAPHS}.")).is_some(), "and End the last");
 }
 
-/// The document's texts that show, from the top, of those that say `either` or `or` at their start.
 fn shown_from_the_top(ui: &mut Ui<'_>, either: &str, or: &str) -> Vec<String> {
     ui.frame();
     let shown = |window: &mut gpui_kit::Window| {
@@ -176,7 +159,6 @@ fn shown_from_the_top(ui: &mut Ui<'_>, either: &str, or: &str) -> Vec<String> {
     ui.cx.update_window(ui.handle, |_, window, _| shown(window)).unwrap()
 }
 
-/// A Markdown file of four sections, each a heading and 30 paragraphs, far longer than a screen.
 fn sections() -> String {
     let sections = Vec::from_fn(4, |s| {
         let paragraphs = Vec::from_fn(30, |n| format!("Paragraph {}.{}.", s + 1, n + 1)).join("\n\n");
@@ -185,8 +167,7 @@ fn sections() -> String {
     sections.join("\n\n")
 }
 
-/// `Option-Down` steps a rendered Markdown file on to the heading after the top, with that at the top, and
-/// `Option-Up` back, to the top of the heading's part the file is scrolled into first, and then to the one before.
+/// `Option-Up` goes first to the top of the heading's part the file is scrolled into, and then to the one before.
 #[gpui_kit::test]
 fn option_up_and_down_step_a_rendered_markdown_file_between_its_headings(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_file(cx, &sections());
@@ -211,7 +192,6 @@ fn option_up_and_down_step_a_rendered_markdown_file_between_its_headings(cx: &mu
     assert_eq!(at_the_top(&mut ui).as_deref(), Some("Section 2"), "and then to the one before");
 }
 
-/// `Option-Down` steps a proposal on from its context to its question, and `Option-Up` back.
 #[gpui_kit::test]
 fn option_up_and_down_step_a_proposal_between_its_parts(cx: &mut TestAppContext) {
     // The question's details, which are Markdown, unlike what it asks, are far longer than a screen.
@@ -229,8 +209,6 @@ fn option_up_and_down_step_a_proposal_between_its_parts(cx: &mut TestAppContext)
     assert!(painted(&mut ui, "Context 1.").is_some(), "and back to the context");
 }
 
-/// With Shift, `Option-Down` moves the end of what's selected in a rendered Markdown file to the start of the heading
-/// after it, and `Option-Up` back to the start of the one before.
 #[gpui_kit::test]
 fn option_shift_up_and_down_move_the_end_to_the_start_of_a_heading(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_file(cx, &sections());
@@ -248,8 +226,6 @@ fn option_shift_up_and_down_move_the_end_to_the_start_of_a_heading(cx: &mut Test
     assert!(back.starts_with("Section 1\n\nParagraph 1.1."), "and back to Section 1: {back:?}");
 }
 
-/// With Shift, `Option-Up` moves the end of what's selected in a proposal to the start of the part it's in, and then
-/// to the start of the one before.
 #[gpui_kit::test]
 fn option_shift_up_moves_the_end_to_the_start_of_a_proposal_s_part(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_proposal_asking(cx, "Context 1.\n\nContext 2.", &paragraphs("Detail"));

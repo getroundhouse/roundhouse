@@ -52,7 +52,6 @@ fn a_closed_folder_hides_what_it_holds() {
     assert_eq!(rows[2], folder("apps/desktop/tests/ui", &["tests", "ui"], 1, true));
 }
 
-/// All files starts with every folder closed, and opens them one at a time.
 #[test]
 fn only_the_folders_opened_show_what_they_hold() {
     // Opening a row opens each folder it stands for.
@@ -72,8 +71,6 @@ fn only_the_folders_opened_show_what_they_hold() {
     );
 }
 
-/// Folders that had rows of their own can disagree once they share one: closing `docs` while it held a file left
-/// `docs/spec` open, and deleting the file joins them. The row shows what was done last to the folder it starts with.
 #[test]
 fn a_row_of_folders_is_open_only_while_each_of_them_is() {
     let open = HashSet::from(["docs/spec".to_string()]);
@@ -87,8 +84,6 @@ fn a_row_of_folders_is_open_only_while_each_of_them_is() {
     assert_eq!(changes[9], file(0, 0), "and what's in it doesn't show");
 }
 
-/// `.context` holds only `gallery`, and opening it reads that much, so sharing a row with it would look as though
-/// opening it had renamed it.
 #[test]
 fn a_folder_read_when_it_s_opened_keeps_a_row_of_its_own() {
     let open = HashSet::from([".context".to_string()]);
@@ -123,8 +118,6 @@ fn a_row_of_folders_stands_for_each_of_them() {
     assert_eq!(chain("docs", &names(&["docs"])), ["docs"]);
 }
 
-/// A path given twice is two files, as a changed file taken out of git's index and left in the worktree is, each with
-/// a row, in the order they were given.
 #[test]
 fn a_path_given_twice_is_two_rows() {
     let rows = Tree::new(["docs/a.md", "docs/a.md", "docs/b.md"]).rows(|_| true);

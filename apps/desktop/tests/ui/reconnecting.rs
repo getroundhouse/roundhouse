@@ -1,5 +1,3 @@
-//! Losing the hub, and what's waiting when the app comes back.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
@@ -10,9 +8,6 @@ use protocol::model::SessionStatus;
 
 use crate::support::{Diff, Stack, TIMEOUT, Ui};
 
-/// The same workspace view carries on on the new hub, with the history it had and what was typed: a comment on the
-/// diff, which is only in the app until it's sent, and each chat's composer, which is in the app as well as the hub,
-/// which keeps it once it's had the change.
 #[gpui_kit::test]
 fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typed(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -41,7 +36,6 @@ fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typ
     ui.wait_for_new_hub(&stack, pid);
     assert_eq!(ui.pane().unwrap().entity_id(), pane.entity_id(), "the same workspace view");
     assert_eq!(ui.transcript().unwrap().entity_id(), transcript.entity_id(), "the same chat's view");
-    // The comment still has the keys, so the rest of it doesn't go to the agent, and saves in the new hub.
     ui.input(" two?");
     ui.press("enter");
     ui.wait("the comment to be saved", |_| {
@@ -49,7 +43,6 @@ fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typ
     });
     assert_eq!(ui.composer_text(), "say:after", "the first chat's draft");
     ui.wait("the history", |ui| ui.assistant_text().contains("before"));
-    // Each chat keeps its draft, and sends it on the new hub.
     ui.show_chat(&second);
     ui.frame();
     assert_eq!(ui.composer_text(), "say:from the second chat", "the second chat's draft");
@@ -61,8 +54,6 @@ fn losing_the_hub_starts_a_new_one_and_picks_up_where_it_left_off_with_whats_typ
     ui.wait_idle_with("the first chat's next turn", |text| text.contains("after"));
 }
 
-/// After a reconnect, a pane reads the worktree again once it's on screen, so the hub doesn't start a worker for
-/// every pane at once.
 #[gpui_kit::test]
 fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -100,9 +91,6 @@ fn after_a_reconnect_panes_catch_up_when_shown_and_an_archived_ones_goes(cx: &mu
     assert_eq!(ui.composer_text(), "say:still here");
 }
 
-/// A pane still behind from one reconnect, and shown while the hub's gone again, doesn't try the lost
-/// connection. It catches up on the next. While the hub is gone, the heading stays over the repositories, which are
-/// still listed, and Add project waits for it.
 #[gpui_kit::test]
 fn a_pane_shown_while_the_hub_is_gone_catches_up_once_it_is_back(cx: &mut TestAppContext) {
     let mut stack = Stack::new();
@@ -135,7 +123,6 @@ fn a_pane_shown_while_the_hub_is_gone_catches_up_once_it_is_back(cx: &mut TestAp
     assert_eq!(ui.view().error.as_deref(), None);
 }
 
-/// Opens the selected workspace's diff, which has nothing in it yet.
 fn open_empty_diff(ui: &mut Ui<'_>) -> Diff {
     let diff = ui.open_changes();
     assert!(!shows_changes(ui, &diff));
@@ -198,14 +185,11 @@ fn losing_the_hub_with_nothing_open_still_reconnects(cx: &mut TestAppContext) {
     assert!(ui.pane().is_none());
     let pid = stack.crash_hub();
     ui.wait_for_new_hub(&stack, pid);
-    // And it's really connected: something added elsewhere still shows up.
     stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
 }
 
-/// The app restarts an older hub the moment it's idle, which is often just as someone starts typing their next
-/// prompt. The workspace stays on screen meanwhile, so nothing typed is lost. Enter waits too: the hub may be one
-/// that's being stopped, which would take the prompt and then cut its agent off.
+/// Enter waits, since the hub may be one being stopped, which would take the prompt and then cut its agent off.
 #[gpui_kit::test]
 fn whats_typed_while_the_hub_restarts_is_kept_and_waits_to_be_sent(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -226,13 +210,11 @@ fn whats_typed_while_the_hub_restarts_is_kept_and_waits_to_be_sent(cx: &mut Test
     ui.wait_for_new_hub(&stack, pid);
     assert_eq!(ui.composer_text(), "say:before");
     assert!(ui.events().is_empty(), "nothing reached either hub");
-    // The composer still has the keys, and sends once the hub is back.
     ui.press("enter");
     ui.wait_idle_with("the reply", |text| text.contains("before"));
 }
 
-/// The app a test drives is still running as the test ends, and connects again as the test stops its hub, which would
-/// start a hub that nothing stops, in a directory the test removes. The stack's daemon refuses it.
+/// The app still open as a test ends connects again as the test stops its hub, which would start a hub nothing stops.
 #[gpui_kit::test]
 fn a_test_that_ends_with_its_app_open_leaves_no_hub_running(cx: &mut TestAppContext) {
     let stack = Stack::new();

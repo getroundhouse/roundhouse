@@ -6,7 +6,6 @@ use gpui_kit::{Action, Menu, OwnedMenuItem};
 use super::{Says, System, menus};
 use crate::{Hide, HideOthers, Minimize, ShowAll, Zoom};
 
-/// Every action `system`'s menus hold, by name, in submenus too.
 fn actions(system: System) -> BTreeSet<&'static str> {
     fn from(items: Vec<OwnedMenuItem>, found: &mut BTreeSet<&'static str>) {
         for item in items {
@@ -26,12 +25,10 @@ fn actions(system: System) -> BTreeSet<&'static str> {
     found
 }
 
-/// Each menu's name, and its items' names with `-` for each separator.
 fn arranged(system: System) -> Vec<(String, Vec<String>)> {
     arranged_saying(system, Says::default())
 }
 
-/// As [`arranged`], with the menus saying `says`.
 fn arranged_saying(system: System, says: Says) -> Vec<(String, Vec<String>)> {
     let named = |item: OwnedMenuItem| match item {
         OwnedMenuItem::Separator => "-".to_string(),
@@ -65,7 +62,6 @@ fn every_item_a_mac_has_is_off_the_mac_too_but_hiding_minimizing_and_zooming() {
     }
 }
 
-/// As Windows arranges menus: no app menu, Settings… and quitting at the end of File, and a Help menu.
 #[test]
 fn off_the_mac_the_menus_are_arranged_as_windows_arranges_them() {
     for (system, quits) in [(System::Windows, "Exit"), (System::Linux, "Quit")] {
@@ -109,7 +105,6 @@ fn off_the_mac_the_menus_are_arranged_as_windows_arranges_them() {
     }
 }
 
-/// What every Mac app has. The window's tests check these on a Mac, with their keys, since only a Mac has them.
 #[test]
 fn a_mac_has_its_app_menu_and_its_window_menu() {
     let menus = arranged(System::Mac);

@@ -1,7 +1,5 @@
-//! The window has no title bar, so the strip along its top, as tall as a regular bar, stands in for one:
-//! dragging it moves the window, and double-clicking it does what double-clicking a title bar does, which on a Mac is
-//! what its setting says, and on Windows maximizes or restores the window. A press there that a control took, such as
-//! a button in the header, is the control's. On Windows it also holds the window's buttons.
+//! The window has no title bar, so the strip along its top stands in for one: dragging it moves the window, and
+//! double-clicking it does what double-clicking a title bar does.
 
 use gpui_kit::{
     App, Context, Div, InteractiveElement as _, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _,
@@ -12,19 +10,15 @@ use super::AppView;
 use crate::machine::Machine;
 use crate::sides::WindowButtons;
 
-/// How tall the strip is: a regular bar's, since the bars along the top of the window's panes fill it, the workspace's header,
-/// Home's bar and the pull request's. The window's buttons, the app's own in the corner and Settings' way back sit in
-/// it, and the sidebars' lists and Settings' pages start under it.
+/// A regular bar's, since the bars along the top of the window's panes fill it.
 pub(crate) const TOP_STRIP: look::BarSize = look::BarSize::Regular;
 
-/// Who moves the window from the strip, which goes by the system.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TitleBar {
-    /// The app, once a press on the strip moves, and it asks the system what a double click does. On a Mac and Linux.
+    /// It asks the system what a double click does. On a Mac and Linux.
     App,
-    /// Windows, from its own hit test, which takes the strip for a title bar, and it maximizes or restores the window
-    /// on a double click. GPUI's Windows backend can't start a move or answer a double click for the app. The app draws
-    /// Windows' buttons at the strip's right end, which GPUI answers the same hit test with.
+    /// Windows' own hit test takes the strip for a title bar, since GPUI's Windows backend can't start a move or
+    /// answer a double click for the app.
     Windows,
 }
 
@@ -32,8 +26,6 @@ impl TitleBar {
     pub(crate) const OF_THE_SYSTEM: Self = if cfg!(target_os = "windows") { Self::Windows } else { Self::App };
 }
 
-/// Where the window's buttons are in the frame the window is starting to draw. In full screen the system puts them
-/// away.
 pub(super) fn buttons_in_this_frame(window: &Window, cx: &App) -> WindowButtons {
     match Machine::of(cx).title_bar {
         _ if window.is_fullscreen() => WindowButtons::Absent,
@@ -43,16 +35,14 @@ pub(super) fn buttons_in_this_frame(window: &Window, cx: &App) -> WindowButtons 
     }
 }
 
-/// Says the window's title bar is `title_bar` from the next frame on, whatever the system has, so a test can stand in
-/// for Windows, where the tests mostly don't build.
+/// Whatever the system has, so a test can stand in for Windows, where the tests mostly don't build.
 #[cfg(any(test, feature = "testing"))]
 pub fn the_title_bar_is(title_bar: TitleBar, cx: &mut App) {
     crate::machine::given(cx).title_bar = title_bar;
 }
 
-/// `root`, the whole window, with the strip along its top. It goes in before what the window shows, so it's under
-/// all of it, and what hides what's under it from the pointer hides the strip too: the kit's resize handle on a
-/// sidebar's edge, a dialog's backdrop, and Home's search.
+/// Goes in before what the window shows, so it's under all of it, and what hides what's under it from the pointer
+/// hides the strip too.
 pub(super) fn stands_in(root: Stateful<Div>, cx: &mut Context<AppView>) -> Stateful<Div> {
     let title_bar = Machine::of(cx).title_bar;
     let strip = div().absolute().top_0().left_0().w_full().h(TOP_STRIP.height()).on_mouse_down(
@@ -78,8 +68,8 @@ pub(super) fn stands_in(root: Stateful<Div>, cx: &mut Context<AppView>) -> State
 }
 
 impl AppView {
-    /// A left press on the strip, which hears it after everything over it. One of the kit's buttons, or anything that
-    /// takes focus, marks a press as taken, and a greyed-out button stops it, so it never gets here.
+    /// It hears a press after everything over it. One of the kit's buttons, or anything that takes focus, marks a press
+    /// as taken, and a greyed-out button stops it, so it never gets here.
     fn pressed_the_strip(&mut self, title_bar: TitleBar, event: &MouseDownEvent, window: &mut Window, cx: &mut App) {
         if window.default_prevented() {
             // GPUI hands Windows a press on the strip once the app is done with it, unless it's stopped, and Windows

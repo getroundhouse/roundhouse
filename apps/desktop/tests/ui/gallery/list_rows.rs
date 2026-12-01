@@ -1,6 +1,4 @@
-//! Every size of a list's row, in one picture, as `look::ListRow` draws them: a list of each size, as All files',
-//! Settings' pages and Home's are, with a row chosen, one under the pointer and the rest at rest. The pointer really is
-//! over each one under the pointer, one at a time, so each is drawn as the app draws it.
+//! The pointer really is over each one under the pointer, one at a time, so each is drawn as the app draws it.
 
 #![cfg(test)]
 
@@ -17,17 +15,14 @@ use look::{IconSizing as _, RowSize, Type, Typeset as _};
 use super::capture::Picture;
 use super::headless::{self, Pointer};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "list-rows";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
 const MARGIN: f32 = 32.;
 const BETWEEN: f32 = 24.;
 const LIST: f32 = 320.;
-/// The rows under the pointer, by their IDs.
 const POINTED: [&str; 3] = ["small-2", "regular-2", "large-2"];
 
-/// Each list's rows: what each says, the first chosen and the third under the pointer.
 fn rows(size: RowSize) -> [(&'static str, &'static str); 4] {
     match size {
         RowSize::Small => [("lib.rs", ""), ("mark.rs", ""), ("card.rs", ""), ("Cargo.toml", "")],
@@ -50,7 +45,6 @@ fn page_icon(name: &str) -> Lucide {
     }
 }
 
-/// A row of `size`, at `at` in its list, holding what that list's rows hold.
 fn row(size: RowSize, at: usize, (first, second): (&'static str, &'static str), cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let id = format!("{}-{at}", format!("{size:?}").to_lowercase());
@@ -66,7 +60,6 @@ fn row(size: RowSize, at: usize, (first, second): (&'static str, &'static str), 
     .into_any_element()
 }
 
-/// A list of rows of `size`, under its size's name, on the ground its kind of list is on.
 fn list(size: RowSize, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let ground = if size == RowSize::Large { colors.pane } else { colors.sidebar };

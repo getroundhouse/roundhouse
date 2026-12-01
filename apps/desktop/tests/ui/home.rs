@@ -1,6 +1,5 @@
-//! Home, which lists every workspace in place of the one showing. What it shows of the workspaces the hub holds, and
-//! where the keys go, is the app's, so those open on a fake hub, with no worker to wait for. Archiving and restoring
-//! need the real one.
+//! What Home shows, and where the keys go, is the app's, so most open on a fake hub. Archiving and restoring need the
+//! real one.
 
 #![cfg(test)]
 
@@ -14,13 +13,12 @@ fn has(ui: &Ui, id: &WorkspaceId, status: WorkspaceStatus) -> bool {
     ui.view().records().workspaces().iter().any(|w| &w.id == id && w.status == status)
 }
 
-/// Opens Home over the workspace showing.
 fn to_home(ui: &mut Ui) {
     ui.click("home");
     ui.wait("Home", |ui| ui.has("home-page"));
 }
 
-/// A window with a repository and two workspaces, the second showing, and Home opened over it. Returns them.
+/// The second showing. Returns them.
 fn open_home<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, WorkspaceId, WorkspaceId) {
     let mut ui = Ui::open_with_a_repository(cx, stack);
     let first = ui.new_workspace();
@@ -29,8 +27,7 @@ fn open_home<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, Workspac
     (ui, first, second)
 }
 
-/// [`open_home`] on a fake hub, which goes with the test, so it's returned to be kept, with the workspace that isn't
-/// showing first.
+/// The workspace that isn't showing is first.
 fn open_home_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId, WorkspaceId) {
     let mut world = World::default();
     let repo = world.repo("signals");
@@ -104,8 +101,7 @@ fn archiving_from_home_leaves_home_showing_with_the_keys(cx: &mut TestAppContext
     ui.click(SharedString::from(format!("home-archive-{second}")));
 
     ui.wait("it to start archiving", |_| held.runs() == 1);
-    // The row says so from the workspace's record, which reaches the app on the hub's feed, apart from the script the
-    // hub runs once it has recorded it, so it's waited for rather than read as soon as the script has run.
+    // The record reaches the app on the hub's feed, apart from the script the hub runs, so it's waited for.
     ui.wait("its row to say so in place of the button", |ui| {
         ui.shows_label(&format!("home-doing-{second}"), "Archiving…")
     });
@@ -129,8 +125,7 @@ fn an_archived_row_says_its_being_restored_until_it_is(cx: &mut TestAppContext) 
     ui.click(SharedString::from(format!("home-restore-{first}")));
 
     ui.wait("it to start restoring", |_| held.runs() == 1);
-    // From the workspace's record, which reaches the app on the hub's feed, apart from the checkout the hub's worker
-    // makes once the hub has recorded it, so it's waited for rather than read as soon as the checkout has run.
+    // The record reaches the app on the hub's feed, apart from the checkout, so it's waited for.
     ui.wait("its row to say so in place of the button", |ui| {
         ui.shows_label(&format!("home-doing-{first}"), "Restoring…")
     });
@@ -138,8 +133,7 @@ fn an_archived_row_says_its_being_restored_until_it_is(cx: &mut TestAppContext) 
     ui.wait("it to be restored", |ui| has(ui, &first, WorkspaceStatus::Ready) && ui.view().busy.is_free());
 }
 
-/// Archived from elsewhere while Settings shows over Home, so another workspace is selected under Home, which hides its
-/// pane, and Home's search has the keys again once Settings goes.
+/// Archived from elsewhere while Settings shows over Home, so another workspace is selected under Home.
 #[gpui_kit::test]
 fn going_back_from_settings_gives_homes_search_the_keys_after_the_selection_moved_under_it(cx: &mut TestAppContext) {
     let (_fake, mut ui, first, second) = open_home_on_a_fake_hub(cx);

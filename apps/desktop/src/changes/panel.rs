@@ -18,11 +18,9 @@ use std::ops::Range;
 
 #[derive(Clone, Debug)]
 pub enum ChangesEvent {
-    /// Show this file in the file tab.
     Open(ChangedEntry),
 }
 
-/// The layout chosen, which every workspace shares until the app quits.
 fn layout(cx: &App) -> Layout {
     chosen(cx)
 }
@@ -37,13 +35,10 @@ fn toggle_layout(cx: &mut App) {
 
 pub struct Changes {
     pub(super) review: Entity<Review>,
-    /// The file the file tab shows, as the pane says, which its row marks.
     pub(super) showing: Option<ChangedEntry>,
-    /// Folders closed in the tree, by path.
     pub(super) closed: HashSet<String>,
-    /// The rows as last laid out, which the list draws from as it scrolls, and the layout they're in. They're laid out
-    /// again only when the files, the layout or the folders closed change, rather than at every frame, since a branch
-    /// can change thousands of files.
+    /// Laid out again only when the files, the layout or the folders closed change, since a branch can change
+    /// thousands of files.
     pub(super) rows: Vec<Row>,
     pub(super) laid_out: Option<Layout>,
     pub(super) _observing: Subscription,
@@ -60,13 +55,12 @@ impl Changes {
         Self { review, showing: None, closed: HashSet::new(), rows: Vec::new(), laid_out: None, _observing: observing }
     }
 
-    /// Marks the row of the file the file tab shows, or none.
     pub fn set_showing(&mut self, entry: Option<ChangedEntry>, cx: &mut Context<Self>) {
         self.showing = entry;
         cx.notify();
     }
 
-    /// Closes or opens a folder's row, and each folder it stands for, so it stays closed if a new file splits it.
+    /// Each folder it stands for too, so it stays closed if a new file splits it.
     pub(super) fn toggle_folder(&mut self, path: &str, names: &[String], cx: &mut Context<Self>) {
         let folders = chain(path, names);
         if self.closed.contains(path) {
@@ -80,7 +74,6 @@ impl Changes {
         cx.notify();
     }
 
-    /// The rows in `range`, for the list to draw.
     pub(super) fn draw_rows(
         &mut self,
         range: Range<usize>,
@@ -177,8 +170,8 @@ impl Render for Changes {
     }
 }
 
-/// The row under the list that says how many files the hub's summary leaves out, which aren't read, so a click on it
-/// does nothing. Its words are a status to assistive apps, since the kit tells them nothing of plain text.
+/// The files it counts aren't read, so a click does nothing. Its words are a status to assistive apps, since the kit
+/// tells them nothing of plain text.
 fn left_out(count: u64, cx: &App) -> AnyElement {
     let files = if count == 1 { "file" } else { "files" };
     let says = SharedString::from(format!("{} more {files} not shown", written_counts::whole(count)));
@@ -194,8 +187,6 @@ fn left_out(count: u64, cx: &App) -> AnyElement {
     div().flex_none().px(look::ROWS_INSET).pb(look::ROWS_INSET).child(row).into_any_element()
 }
 
-/// How many lines the files add and remove, and a way to change the layout, for the right end of the tabs above the
-/// sidebar while Changes shows.
 pub(crate) fn controls(changes: &Entity<Changes>, code: &Placed, cx: &App) -> AnyElement {
     let (added, removed) = changes.read(cx).review.read(cx).totals();
     let tree = layout(cx) == Layout::Tree;
@@ -224,7 +215,7 @@ pub(crate) fn controls(changes: &Entity<Changes>, code: &Placed, cx: &App) -> An
         .into_any_element()
 }
 
-/// How a file changed. A modified file's is yellow, as review tools show it, and the rest are muted.
+/// A modified file's is yellow, as review tools show it.
 fn status_icon(status: FileStatus, cx: &App) -> Icon {
     let colors = look::colors(cx);
     let (icon, color) = match status {
@@ -243,15 +234,12 @@ struct Twins {
     second: bool,
 }
 
-/// The element ID of the row of the file at `path`: `file-` and its path, but for the untracked file at a path a
-/// tracked file is at too, as one taken out of git's index and left in the worktree is, whose row is the tracked one's
-/// `:untracked`, so each row is one element.
+/// A file taken out of git's index and left in the worktree has a tracked and an untracked row, so the untracked
+/// one's ends `:untracked`.
 fn row_id(path: &str, twinned: bool) -> String {
     if twinned { format!("file-{path}:untracked") } else { format!("file-{path}") }
 }
 
-/// A changed file's row, as the element `id`: where it is, then its name, and at the right end how many comments it
-/// has, if any, how many lines it adds and removes, on the name's baseline, and how it changed.
 fn file_row(
     file: &ChangedRow,
     id: String,
@@ -294,8 +282,7 @@ fn file_row(
         .into_any_element()
 }
 
-/// The kit's folder, open or closed, as big as All files' folders, since it stands for its row too. Changes leaves a
-/// file's or folder's kind to All files, so a row says only how it changed.
+/// As big as All files' folders, since it stands for its row too.
 fn plain_folder(open: bool, cx: &App) -> Icon {
     let folder = if open { IconName::FolderOpen } else { IconName::FolderClosed };
     Icon::new(folder).sized(look::IconSize::Large).text_color(look::colors(cx).text_muted)

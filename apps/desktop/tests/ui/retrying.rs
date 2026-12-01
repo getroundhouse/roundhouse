@@ -1,6 +1,3 @@
-//! Retry, on the card of a request to the model that failed, which asks the agent to carry on, and failures in a row
-//! as one card.
-
 #![cfg(test)]
 
 use gpui_kit::{AppContext as _, ElementId, ScrollDelta, TestAppContext, point, px};
@@ -57,11 +54,6 @@ fn retry_asks_the_agent_to_carry_on_once_and_goes_as_soon_as_its_pressed(cx: &mu
     assert!(!ui.has(retry(card)), "the agent carried on past it");
 }
 
-/// The agent's own failures in a row, as the hub says of each, are one card: refused partway through a turn, then as
-/// it picks up by itself after each of its two tasks in the background, the newest card says all three. What it says
-/// is measured again as each comes, so it takes no room where it was drawn: the cards before it, and the line of each
-/// turn the agent started by itself, drawn while its request waited, even with the chat scrolled up away from them,
-/// where only what's out of date is drawn again.
 #[gpui_kit::test]
 fn failures_in_a_row_are_one_card_as_each_arrives(cx: &mut TestAppContext) {
     let stack = Stack::new();

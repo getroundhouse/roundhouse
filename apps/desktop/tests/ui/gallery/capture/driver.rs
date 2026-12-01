@@ -23,26 +23,24 @@ use std::time::{Duration, Instant};
 pub(super) const TIMEOUT: Duration = Duration::from_secs(20);
 /// A tooltip, or the update card's details, shows once the pointer has rested on it for half a second.
 const LONGER_THAN_A_TOOLTIP_WAITS: Duration = Duration::from_secs(1);
-/// Somewhere to move the pointer that has no hover of its own: the version, at the bottom of the sidebar. It isn't
-/// drawn while what a check for updates says, or a problem updating, is in its place, so a screen with one can't
-/// [`Step::Open`] a line or [`Step::MoveAway`].
+/// It has no hover of its own. It isn't drawn while what a check for updates says is in its place, so a screen with
+/// one can't [`Step::Open`] a line or [`Step::MoveAway`].
 const AWAY: &str = "version";
 
 pub(super) struct Driver {
     pub(super) cx: HeadlessAppContext,
     pub(super) handle: AnyWindowHandle,
     pub(super) view: Entity<AppView>,
-    /// The screen's own directory, for files it pastes and the made-up models dictation is given.
+    /// For files it pastes and the made-up models dictation is given.
     pub(super) dir: PathBuf,
     pub(super) chat: ChatScroll,
-    /// The hub as the app was told of it, which shares with the app's own copy whether someone stopped it.
+    /// It shares with the app's own copy whether someone stopped it.
     pub(super) hub: HubSource,
     /// Keeps the fake hub listening until the app's window has closed.
     pub(super) _serving: Option<Serving>,
 }
 
-/// Whether the chat has every row it holds. It holds only the agent's own events, so how many there are isn't the
-/// session's last `seq`.
+/// It holds only the agent's own events, so how many there are isn't the session's last `seq`.
 fn chat_loaded(pane: &WorkspacePane, cx: &App) -> bool {
     let empty = pane.session().is_none_or(|s| s.last_seq == Seq::default());
     pane.transcript().is_some_and(|t| {
@@ -52,7 +50,6 @@ fn chat_loaded(pane: &WorkspacePane, cx: &App) -> bool {
 }
 
 impl Driver {
-    /// Selects the workspace called `name`, and waits for its chat, its sidebar of changes and its pull request.
     fn select(&mut self, name: &str) {
         let view = self.view.clone();
         self.cx.update(|cx| {
@@ -171,8 +168,7 @@ impl Driver {
         self.cx.update_window(self.handle, |_, window, cx| window.hover(id, cx)).unwrap();
     }
 
-    /// Presses the middle of `id`, moves the pointer a little way down to start the drag, as GPUI waits for, and on
-    /// until it's `down` below where it was pressed, without letting go.
+    /// Moves the pointer a little way down to start the drag, as GPUI waits for, without letting go.
     pub(super) fn drag(&mut self, id: &'static str, down: Pixels) {
         let id = gpui_kit::ElementId::from(gpui_kit::SharedString::from(id));
         self.wait_for(&id);
@@ -232,8 +228,7 @@ impl Driver {
         });
     }
 
-    /// As Cmd-V does, then waits for where it was pasted to have one more file: the new-workspace dialog while it's
-    /// open, or else the composer showing.
+    /// Waits for the new-workspace dialog, while it's open, or else the composer showing, to have one more file.
     pub(super) fn paste(&mut self, item: ClipboardItem) {
         let dialog = self.cx.update_window(self.handle, |_, window, cx| look::dialog_open(window, cx)).unwrap();
         let view = self.view.clone();
@@ -252,10 +247,6 @@ impl Driver {
         self.paste(ClipboardItem::from(ClipboardEntry::ExternalPaths(copied)));
     }
 
-    /// Clicks the chat's line with this label, then moves away from it, so the picture shows it open rather than
-    /// hovered. A line that's clicked stays where it is in the window, with what it opened to running on under it, so
-    /// the chat then goes back to its end, where every screen's chat starts, and the picture shows what it opened to.
-    /// Has the system say each permission stands as given, and the app read them again.
     fn permissions(&mut self, standings: &[(desktop::Permission, desktop::Standing)]) {
         self.cx.update(|cx| {
             for &(permission, standing) in standings {
@@ -283,7 +274,6 @@ impl Driver {
         self.cx.update_window(self.handle, |_, window, cx| window.hover(AWAY, cx)).unwrap();
     }
 
-    /// The ID of what's drawn now as `target`.
     pub(super) fn find(&mut self, target: Target) -> gpui_kit::ElementId {
         self.frame();
         self.cx.update_window(self.handle, |_, window, _| id_in(window, target)).unwrap()
@@ -307,7 +297,6 @@ impl Driver {
         });
     }
 
-    /// Draws until `done`, and fails once the time's up.
     pub(super) fn until(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
         waiting::thread::until(TIMEOUT, format!("timed out waiting for {what}"), || {
             self.frame();
@@ -315,7 +304,6 @@ impl Driver {
         });
     }
 
-    /// Rests the pointer on `on`, and waits until the window draws `shows`, such as its tooltip.
     pub(super) fn hover(&mut self, on: Target, shows: &'static str) {
         let on = self.find(on);
         self.cx.update_window(self.handle, |_, window, cx| window.hover(on, cx)).unwrap();
@@ -325,7 +313,7 @@ impl Driver {
         self.until(shows, |d| d.cx.update_window(d.handle, |_, window, _| window.try_find(shows).is_some()).unwrap());
     }
 
-    /// Draws a frame and returns when it began, before the wall clock can change what's drawn.
+    /// Returns when it began, before the wall clock can change what's drawn.
     pub(super) fn frame(&mut self) -> Instant {
         self.cx.run_until_parked();
         let began = Instant::now();
@@ -342,8 +330,8 @@ impl Driver {
     }
 }
 
-/// The ID of what `window` drew as `target` in its last frame. A line found by its label is the first the chat shows
-/// with it, rather than anything outside the chat with it, such as the sidebar's `Search`.
+/// A line found by its label is the first the chat shows with it, rather than anything outside the chat, such as the
+/// sidebar's `Search`.
 pub(super) fn id_in(window: &gpui_kit::Window, target: Target) -> gpui_kit::ElementId {
     match target {
         Target::Id(id) => gpui_kit::SharedString::from(id).into(),
@@ -356,7 +344,6 @@ pub(super) fn id_in(window: &gpui_kit::Window, target: Target) -> gpui_kit::Elem
     }
 }
 
-/// How many files are waiting in the new-workspace dialog, or with `dialog` false, in the composer showing.
 fn attached(view: &AppView, dialog: bool, cx: &App) -> usize {
     if dialog {
         return view.new_workspace.as_ref().map_or(0, |dialog| dialog.read(cx).attached_names().len());

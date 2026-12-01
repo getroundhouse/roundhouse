@@ -1,7 +1,3 @@
-//! Chats whose replies point to images in the worktree, for the screens about them: a board of signals that showed the
-//! wrong light for a signal at stop, and a setting shown off and on, and among words. One whose reply draws a diagram,
-//! and one whose reply points to a recording.
-
 #![cfg(test)]
 
 use protocol::attachment::{Attachment, MediaType};
@@ -13,26 +9,20 @@ use super::worlds::chat_world;
 use client_core::fake_hub::World;
 use client_core::fake_hub::events::{first_turn, replied, text_pointing, user_prompt};
 
-/// Where the reply in [`pointed`] says its screenshot is.
 const AFTER: &str = "docs/screens/board-after.png";
 
-/// The screenshot in [`pointed`]'s reply, as it's drawn, which is known by where it starts in the reply.
+/// Known by where it starts in the reply, as the other two drawn here are.
 pub(super) const AFTER_DRAWN: &str = "linked-image/91";
 
-/// The diagram in [`diagrammed`]'s reply, as it's drawn, which is known by where it starts in the reply.
 pub(super) const DIAGRAM_DRAWN: &str = "diagram/44";
 
-/// The recording in [`pointed_at_a_video`]'s reply, as it's drawn, which is known by where it starts in the reply.
 pub(super) const VIDEO_DRAWN: &str = "linked-image/91";
 
-/// Where the reply in [`pointed_at_a_video`] says its recording is.
 const RECORDING: &str = ".context/recordings/setting-up.webm";
 
-/// Where the replies in [`pointed_on_lines`] and [`pointed_among_words`] say their screenshots are.
 const OFF: &str = "docs/screens/wake-off.png";
 const ON: &str = "docs/screens/wake-on.png";
 
-/// The agent fixing the board, and pointing to its screenshot of it after, in the worktree, which the hub kept.
 pub(super) fn pointed() -> World {
     let reply = format!(
         "The board reads each signal's own aspect now, so the fourth shows red while it's at stop.\n\n\
@@ -44,7 +34,6 @@ pub(super) fn pointed() -> World {
     pointing(prompt, &reply, vec![(AFTER, MediaType::Png, pictures::signal_board())])
 }
 
-/// The agent showing a workspace setting up, and pointing to its recording of it, which the hub kept.
 pub(super) fn pointed_at_a_video() -> World {
     let reply = format!(
         "Setup's progress shows in the chat now, as each step starts and ends. Here it is running:\n\n\
@@ -56,8 +45,7 @@ pub(super) fn pointed_at_a_video() -> World {
     pointing(prompt, &reply, vec![(RECORDING, MediaType::Webm, video::fixtures::RECORDING_WEBM.to_vec())])
 }
 
-/// The agent adding a setting, and pointing to a screenshot of it off and one of it on, each on a line of its own with
-/// no empty line between them, which Markdown reads as one paragraph. The hub kept both.
+/// Each on a line of its own with no empty line between them, which Markdown reads as one paragraph.
 pub(super) fn pointed_on_lines() -> World {
     let reply = format!(
         "Keeping the Mac awake is a setting of its own now, under the hub's settings. Off, then on:\n\n\
@@ -71,7 +59,6 @@ pub(super) fn pointed_on_lines() -> World {
     )
 }
 
-/// The agent adding the setting, and pointing to a screenshot of it among its words, which the hub kept.
 pub(super) fn pointed_among_words() -> World {
     let reply = format!(
         "Keeping the Mac awake is a setting of its own now. Turned on, its row reads ![The setting on]({ON}) in the \
@@ -81,7 +68,6 @@ pub(super) fn pointed_among_words() -> World {
     pointing(prompt, &reply, vec![(ON, MediaType::Png, pictures::setting(true))])
 }
 
-/// The agent explaining how a prompt reaches it, with a Mermaid diagram, which the transcript draws.
 pub(super) fn diagrammed() -> World {
     let reply = "Here's how a prompt reaches the agent now:\n\n\
                  ```mermaid\n\
@@ -97,8 +83,6 @@ pub(super) fn diagrammed() -> World {
     pointing("How does a prompt reach the agent now? Draw it.", reply, Vec::new())
 }
 
-/// The chat of `prompt` and a reply to it that points to each of `kept`, an address in the worktree, and the kind and
-/// the bytes of the copy the hub kept of the file there.
 fn pointing(prompt: &str, reply: &str, kept: Vec<(&str, MediaType, Vec<u8>)>) -> World {
     let attachment = |(address, media_type, bytes): &(&str, MediaType, Vec<u8>)| Attachment {
         id: AttachmentId::from(format!("kept-{address}")),

@@ -1,8 +1,3 @@
-//! The order of the sidebar's workspaces, which its heading chooses, and the rows sliding as it changes. The order
-//! chosen is the app's own, kept in its settings, so a test of only that opens on a fake hub. One of the order changing
-//! as the hub hears a workspace was worked in or made, which holds still while someone is using the list, opens on a
-//! real one.
-
 #![cfg(test)]
 
 use std::time::Duration;
@@ -17,8 +12,6 @@ use crate::support::{
     three_workspaces, three_workspaces_on_a_fake_hub, top, with_a_chat, worked_in,
 };
 
-/// A workspace the hub is making, other than those in `known`, once the app has heard of it and the last frame drew its
-/// note in the sidebar, and the note.
 fn on_its_way(ui: &mut Ui, known: &[WorkspaceId]) -> Option<(WorkspaceId, ElementId)> {
     let id = ui
         .view()
@@ -31,7 +24,6 @@ fn on_its_way(ui: &mut Ui, known: &[WorkspaceId]) -> Option<(WorkspaceId, Elemen
     ui.has(note.clone()).then_some((id, note))
 }
 
-/// Whether the last frame drew a menu with this item in it.
 fn menu_shows(ui: &mut Ui, label: &str) -> bool {
     ui.frame();
     let menu = ElementId::Name("popup-menu".into());
@@ -39,15 +31,13 @@ fn menu_shows(ui: &mut Ui, label: &str) -> bool {
     ui.cx.update_window(ui.handle, |_, window, _| found(window)).unwrap()
 }
 
-/// Chooses an order from the heading's menu, whose button shows while the pointer is on the heading.
 fn sort_by(ui: &mut Ui, order: &str) {
     ui.hover("workspaces-heading");
     ui.click("sort-workspaces");
     ui.click_menu_item(order);
 }
 
-/// The window on a fake hub holding `count` workspaces in one repository, each with a chat, made one after another,
-/// and nobody has worked in any since, so the newest is at the top. The workspaces are oldest first.
+/// The workspaces are oldest first, and the newest is at the top.
 fn workspaces_on_a_fake_hub(cx: &mut TestAppContext, count: usize) -> (FakeHub, Ui<'_>, Vec<WorkspaceId>) {
     let mut world = World::default();
     let repo = world.repo("signals");
@@ -64,7 +54,6 @@ fn the_sidebar_starts_last_active_first_and_the_heading_chooses_another_and_the_
     let mut world = World::default();
     let repo = world.repo("signals");
     let [first, second, third] = ["first", "second", "third"].map(|name| with_a_chat(&mut world, &repo, name));
-    // The person has worked in the first since the others were made, as the hub notes on its record.
     world.workspace_mut(&first).user_active_at_ms = Some(NOW_MS);
     let (_fake, mut ui) = open_on_the_world(cx, world);
     ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == 3);
@@ -88,7 +77,6 @@ fn the_sidebar_starts_last_active_first_and_the_heading_chooses_another_and_the_
     assert_eq!(ui.view().selected(), Some(&second), "the one above it now");
 }
 
-/// As the hub hears a workspace was worked in, which sends it to the top.
 #[gpui_kit::test]
 fn a_row_slides_to_its_new_place_and_comes_to_rest_there(cx: &mut TestAppContext) {
     let (_fake, mut ui, [first, second, third]) = three_workspaces_on_a_fake_hub(cx);
@@ -108,10 +96,6 @@ fn a_row_slides_to_its_new_place_and_comes_to_rest_there(cx: &mut TestAppContext
     assert_eq!(order(&mut ui, sidebar_row, &[first.clone(), second.clone(), third.clone()]), [second, third, first]);
 }
 
-/// The list builds the rows drawn in sight in each frame, wherever their places are. Oldest first sends the newest,
-/// at the top, down below the window, and brings the oldest up from below it. A row going out of sight is still drawn
-/// on its way there, rather than going at once. A row coming up from below the window isn't built while it's drawn
-/// below the window, though its place is in sight, and is once it's drawn in sight, partway up.
 #[gpui_kit::test]
 fn a_row_going_out_of_sight_is_drawn_on_its_way_and_one_coming_into_sight_is_built_once_its_drawn_there(
     cx: &mut TestAppContext,
@@ -150,8 +134,6 @@ fn a_row_going_out_of_sight_is_drawn_on_its_way_and_one_coming_into_sight_is_bui
     assert_eq!(top(&mut ui, sidebar_row(oldest)), first, "coming up: and it comes to rest at the top");
 }
 
-/// The order holds still while someone could be about to click: the pointer on the list, and a row's menu open, since
-/// its row moving would close it. Each case works in another workspace, which would send it to the top.
 #[gpui_kit::test]
 fn the_order_holds_still_while_the_pointer_is_on_the_list_or_a_rows_menu_is_open_and_changes_once_neither_is(
     cx: &mut TestAppContext,
@@ -203,8 +185,6 @@ fn the_order_holds_still_while_the_pointer_is_on_the_list_or_a_rows_menu_is_open
     assert_eq!(shown, [third, first, second], "the pointer resting on it: for a moment, though it's still there");
 }
 
-/// The order doesn't hold for a pointer the list can't have heard of since: one on it before Settings hid it, and one
-/// left there once a key is pressed, until it moves again, so the order goes on changing while someone types.
 #[gpui_kit::test]
 fn the_order_doesnt_hold_for_a_pointer_from_before_settings_hid_the_list_or_one_resting_while_keys_are_pressed(
     cx: &mut TestAppContext,
@@ -234,9 +214,6 @@ fn the_order_doesnt_hold_for_a_pointer_from_before_settings_hid_the_list_or_one_
     assert_eq!(order(&mut ui, sidebar_row, &made), [first, second, third], "after a key: so it goes on changing");
 }
 
-/// Asked for by another client, such as the command line, so only the hub can say it's on its way, and then made with
-/// `Cmd-N`, so the pointer isn't on the list when Create is pressed. Either way the note starts where the workspace
-/// will go, and the workspace takes its place.
 #[gpui_kit::test]
 fn a_new_workspaces_note_shows_where_it_will_go_and_keeps_its_place_for_it_once_the_order_holds(
     cx: &mut TestAppContext,

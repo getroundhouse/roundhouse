@@ -1,5 +1,3 @@
-//! What this computer calls itself when pairing with another machine's hub.
-
 use gpui_kit::{App, AppContext as _, Task};
 use protocol::pairing::clean_device_name;
 
@@ -7,20 +5,18 @@ use crate::machine::Machine;
 
 const FALLBACK: &str = "Roundhouse desktop";
 
-/// Gives pictures and tests a fixed computer name, so no machine's own name enters a screenshot or fixture.
+/// So no machine's own name enters a screenshot or fixture.
 #[cfg(any(test, feature = "testing"))]
 pub fn the_device_name_is(name: impl Into<String>, cx: &mut App) {
     let name = name.into();
     crate::machine::given(cx).name = std::sync::Arc::new(move || name.clone());
 }
 
-/// This computer's name, read now, as it's shown. On a Mac `scutil` runs a child process, so it's called off the main
-/// thread.
+/// On a Mac `scutil` runs a child process, so it's called off the main thread.
 pub(crate) fn read_now() -> String {
     clean_device_name(&super::system::computer_name(), FALLBACK)
 }
 
-/// Reads this computer's name off the main thread, since on a Mac `scutil` runs a child process.
 pub(crate) fn read_in_background(cx: &App) -> Task<String> {
     let name = Machine::of(cx).name;
     cx.background_spawn(async move { clean_device_name(&name(), FALLBACK) })

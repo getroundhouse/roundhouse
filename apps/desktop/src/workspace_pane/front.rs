@@ -1,6 +1,3 @@
-//! What's in front under the tabs: the active chat, the file tab, the subagent tab, the proposal tab or a terminal.
-//! What's read and what has focus follow it, and `focus.rs` says where focus goes.
-
 use gpui_kit::base::TextSelection;
 use gpui_kit::component::input::Copy;
 use gpui_kit::{Context, Window};
@@ -8,7 +5,6 @@ use gpui_kit::{Context, Window};
 use super::{Next, Opened, PaneEvent, Showing, WorkspacePane};
 
 impl WorkspacePane {
-    /// What's in front under the tabs.
     pub fn showing(&self) -> Showing {
         if self.subagents.in_front() {
             return Showing::Subagent;
@@ -26,10 +22,8 @@ impl WorkspacePane {
         }
     }
 
-    /// Puts the active chat, the file tab, the subagent tab, the proposal tab or the terminal last chosen in front, as
-    /// long as that tab is open. It's the only way any of them comes to the front, so what's read and what has focus
-    /// always follow what's drawn. The app moves focus to what's in front, and only in the pane on screen, since only it
-    /// knows which that is, and a pane behind it can change what it has in front too, such as when a terminal in it ends.
+    /// The only way any of them comes to the front, so what's read and what has focus always follow what's drawn. A
+    /// pane behind the one on screen can change what it has in front too, such as when a terminal in it ends.
     pub(super) fn bring_to_front(&mut self, front: Showing, cx: &mut Context<Self>) {
         if let Some(tab) = self.diff.as_mut().and_then(|diff| diff.tab.as_mut()) {
             tab.in_front = front == Showing::File;
@@ -45,8 +39,7 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Tells each transcript whether it's shown, so what the app shows of GitHub is what's on screen: the active chat's
-    /// while it's in front, or the subagent tab's while that is, and only while this pane is drawn.
+    /// So what the app shows of GitHub is what's on screen.
     pub(super) fn transcripts_shown(&self, cx: &mut Context<Self>) {
         let (drawn, showing) = (self.drawn(), self.showing());
         for (id, chat) in &self.chats {
@@ -60,9 +53,8 @@ impl WorkspacePane {
         }
     }
 
-    /// Copies what's selected in what's in front, wherever focus is, once a text box with nothing selected lets the
-    /// action go on. What the kit has selected, such as a command asked about in the composer's place, goes on to the
-    /// window's root, which copies it.
+    /// Once a text box with nothing selected lets the action go on. What the kit has selected, such as a command asked
+    /// about in the composer's place, goes on to the window's root, which copies it.
     pub fn copy_showing(&self, window: &mut Window, cx: &mut Context<Self>) {
         if !TextSelection::selected_text(window, cx).trim().is_empty() {
             cx.propagate();
@@ -93,7 +85,6 @@ impl WorkspacePane {
         }
     }
 
-    /// Shows the chat or terminal waiting to be shown, once client-core's copy has it open.
     pub(super) fn show_next(&mut self, cx: &mut Context<Self>) {
         let ready = match &self.showing_next {
             Some(Next::Chat(id)) => self.open_sessions().any(|s| &s.id == id),

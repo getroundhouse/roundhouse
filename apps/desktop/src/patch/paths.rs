@@ -1,15 +1,12 @@
-//! The paths in a patch's headers. Git quotes a path that has unusual characters in it, as C quotes a string, and
-//! puts a prefix before each side's path, which the user's settings can change or turn off.
+//! Git quotes a path that has unusual characters in it, as C quotes a string, and puts a prefix before each side's
+//! path, which the user's settings can change or turn off.
 
-/// The prefixes git can put before the old and new paths, with its own first. The others are `diff.mnemonicPrefix`'s,
-/// and the last is `diff.noprefix`'s.
+/// Git's own first. The others are `diff.mnemonicPrefix`'s, and the last is `diff.noprefix`'s.
 const PREFIXES: [(&str, &str); 7] =
     [("a/", "b/"), ("c/", "w/"), ("i/", "w/"), ("c/", "i/"), ("o/", "w/"), ("1/", "2/"), ("", "")];
 
-/// The prefixes a patch's paths have.
 pub(super) type Prefixes = (&'static str, &'static str);
 
-/// The two paths of a `diff --git` line, after the `diff --git `, without their prefixes, and the prefixes they had.
 pub(super) fn git_paths(header: &str) -> Option<(String, String, Prefixes)> {
     let (old, new) = if header.starts_with('"') {
         let end = quoted_end(header)?;
@@ -28,9 +25,8 @@ pub(super) fn git_paths(header: &str) -> Option<(String, String, Prefixes)> {
     Some((strip(&old, prefixes.0), strip(&new, prefixes.1), prefixes))
 }
 
-/// Two paths that aren't quoted, which can have spaces in them. Without a rename both are the same path, which says
-/// which space is between them. With one, the patch has the exact paths in its `rename from` and `rename to` lines,
-/// so a guess at the new prefix's last place does.
+/// They can have spaces in them. Without a rename both are the same path, which says which space is between them.
+/// With one, the `rename from` and `rename to` lines have the exact paths, so a guess at the new prefix's place does.
 fn unquoted(header: &str) -> Option<(String, String, Prefixes)> {
     let same = PREFIXES.into_iter().find_map(|prefixes| {
         header.match_indices(' ').find_map(|(ix, _)| {
@@ -50,14 +46,12 @@ fn unquoted(header: &str) -> Option<(String, String, Prefixes)> {
     Some((strip(&header[..ix], prefixes.0), strip(&header[ix + 1..], prefixes.1), prefixes))
 }
 
-/// A `---` or `+++` line's path, after the marker, without `prefix`. `None` for `/dev/null`, the side a file that's
-/// added or removed hasn't got. Git ends a path that has a space in it with a tab, and other tools put a date there.
+/// `None` for `/dev/null`. Git ends a path that has a space in it with a tab, and other tools put a date there.
 pub(super) fn header_path(value: &str, prefix: &str) -> Option<String> {
     let value = value.split('\t').next().unwrap_or(value);
     (value != "/dev/null").then(|| strip(&decode(value), prefix))
 }
 
-/// A path from an extended header, such as `rename from`, which has no prefix.
 pub(super) fn decode(value: &str) -> String {
     if !value.starts_with('"') || quoted_end(value) != Some(value.len()) {
         return value.to_string();
@@ -93,7 +87,6 @@ pub(super) fn decode(value: &str) -> String {
     String::from_utf8_lossy_owned(bytes)
 }
 
-/// Where the quoted string that `value` starts with ends, just after its closing quote.
 fn quoted_end(value: &str) -> Option<usize> {
     let mut escaped = false;
     for (ix, character) in value.char_indices().skip(1) {

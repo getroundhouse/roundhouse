@@ -1,7 +1,3 @@
-//! How the new-workspace dialog looks: the repository over a line the dialog's width, then what's attached and what's
-//! typed, then the `+` menu, the model and effort, and Create, as the composer's bar has them, over plan mode's
-//! texture while it's on.
-
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
@@ -42,15 +38,13 @@ impl Render for NewWorkspaceDialog {
                     .child(self.footer(cx))
                     .child(self.dictation.read(cx).edge()),
             );
-        // The composer's surface and corners, since it's where a prompt is written, and its edge, which the line under
-        // the repository is too. A plain dialog is only what's in it, so this is its fill and edge.
+        // The composer's surface, corners and edge, since it's where a prompt is written.
         let (background, edge) = self.colors(cx);
         div().w_full().bg(background).border(look::EDGE).border_color(edge).corners(look::Corner::Card).child(target)
     }
 }
 
 impl NewWorkspaceDialog {
-    /// The repository it'll be made in, which opens a menu of the others.
     fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let repos = &self.offer.repos;
         let name = repos.iter().find(|(id, _)| *id == self.repo).map_or_default(|(_, name)| name.clone());
@@ -80,7 +74,6 @@ impl NewWorkspaceDialog {
             )
     }
 
-    /// What's typed, which takes a paste of images or files as attachments.
     fn prompt_field(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.weak_entity();
         let field = Textarea::new(&self.prompt)
@@ -88,12 +81,10 @@ impl NewWorkspaceDialog {
         composing::writing_area(&self.prompt, field, &self.dictation, cx)
             .id("new-workspace-writing")
             .test_support()
-            // Room for the prompt's usual seven lines, shared with live words.
+            // Room for the prompt's usual seven lines.
             .min_h(px(164.))
     }
 
-    /// The `+` menu and the model and effort on the left, as in the composer's bar, and on the right Create, the
-    /// dialog's one main action.
     fn footer(&self, cx: &mut Context<Self>) -> AnyElement {
         let bar = h_flex()
             .w_full()
@@ -105,8 +96,7 @@ impl NewWorkspaceDialog {
             return bar.child(controls).into_any_element();
         }
         let this = cx.weak_entity();
-        // Only once there's something to show. When the hub refused to describe its agents or its reply couldn't be
-        // read, what the chat runs is left to the hub.
+        // Only once there's something to show.
         let agent = self.agent();
         let picker = self.shown().filter(|_| !self.models_waiting()).map(|(model, effort)| {
             model_picker("new-workspace-model", agent.as_ref(), &model, effort, None, move |picked, _, cx| {

@@ -1,31 +1,24 @@
-//! Asking before what would stop or lose something, and telling what went wrong, in the app's own dialogs over its
-//! window, never in the system's alert, so each looks and answers like the rest of the app.
-
 use gpui_kit::{App, SharedString, Window};
 
 use crate::main_window;
 
-/// What a question asks, and its two answers: one that keeps things as they are, and one that acts.
 pub(crate) struct Question {
-    /// What the answers are found by: `{id}-keep` and `{id}-act`.
+    /// The answers are found by `{id}-keep` and `{id}-act`.
     pub(crate) id: &'static str,
     pub(crate) title: SharedString,
     pub(crate) says: SharedString,
-    /// The answer that keeps things as they are, such as Cancel or Keep working, which Enter and Escape give too.
+    /// Such as Cancel or Keep working, which Enter and Escape give too.
     pub(crate) keep: &'static str,
-    /// The answer that acts, such as Disconnect.
     pub(crate) act: &'static str,
-    /// Whether acting removes or forgets what can't be had back from where it's asked, so its answer is filled in the
-    /// error's colour.
+    /// Acting can't be undone from where it's asked, so its answer is filled in the error's colour.
     pub(crate) removes: bool,
 }
 
-/// Asks `asked` over `window`, and does `act` once it's answered with acting.
 pub(crate) fn ask(asked: Question, window: &mut Window, cx: &mut App, act: impl Fn(&mut Window, &mut App) + 'static) {
     ask_and_hear(asked, window, cx, act, |_, _| {});
 }
 
-/// Asks `asked` over `window`, does `act` once it's answered with acting, and then `closed` however it's answered.
+/// `closed` runs however it's answered.
 pub(crate) fn ask_and_hear(
     asked: Question,
     window: &mut Window,
@@ -51,7 +44,7 @@ pub(crate) fn ask_and_hear(
     });
 }
 
-/// Asks `asked` over the app's window, as [`ask`] does over the one it's given, for what has no window to ask over.
+/// For what has no window to ask over.
 pub(crate) fn ask_over_the_app(asked: Question, cx: &mut App, act: impl Fn(&mut Window, &mut App) + 'static) {
     let Some(window) = main_window::handle(cx) else { return };
     cx.defer(move |cx| {
@@ -59,8 +52,6 @@ pub(crate) fn ask_over_the_app(asked: Question, cx: &mut App, act: impl Fn(&mut 
     });
 }
 
-/// Tells `title` and what it `says` over the app's window, with OK to close it, such as what went wrong where
-/// nothing on screen can say it.
 pub(crate) fn tell(title: impl Into<SharedString>, says: impl Into<SharedString>, cx: &mut App) {
     let (title, says) = (title.into(), says.into());
     let Some(window) = main_window::handle(cx) else { return };

@@ -1,5 +1,3 @@
-//! Dictated comments follow the existing draft and save paths, and a hidden comment releases its recording.
-
 use gpui_kit::{AppContext as _, Focusable as _, TestAppContext};
 
 use super::support::{hear, hearing, hold_option_space, let_go, live, ready};

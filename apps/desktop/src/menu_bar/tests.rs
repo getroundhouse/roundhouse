@@ -17,7 +17,6 @@ fn state(state: &str) -> Entry {
     says(&format!("{THIS_MACHINE}'s hub: {state}"))
 }
 
-/// What ends every menu.
 fn open_and_quit() -> [Entry; 4] {
     [Entry::Line, does(Choice::Open, "Open Roundhouse"), Entry::Line, does(Choice::Quit, "Quit Roundhouse")]
 }
@@ -26,14 +25,12 @@ fn running(managed: Managed) -> ThisMac {
     ThisMac::Running { hub: Hub { version: "0.1.400".to_string(), agents: 2, other_clients: 1 }, managed }
 }
 
-/// What a running hub says of itself, whoever manages it.
 fn status() -> [Entry; 4] {
     [state("Running"), says("Version 0.1.400"), says("2 agents at work"), says("1 other client connected")]
 }
 
-/// The menu lists this Mac's hub, then what can be done with it, which depends on who manages it: the app stops and
-/// restarts its own, and starts it once it's stopped, a service updates itself when it has found a release, and a hub
-/// started by hand is its owner's. Open Roundhouse and Quit Roundhouse end it.
+/// The app stops and restarts its own, and starts it once it's stopped, a service updates itself when it has found a
+/// release, and a hub started by hand is its owner's.
 #[test]
 fn what_the_item_offers_depends_on_who_manages_the_hub() {
     let offered = ServiceUpdate::Offered("0.1.410".to_string());
@@ -111,7 +108,6 @@ fn a_paired_hub_the_window_shows_is_under_this_mac_s() {
     assert_eq!(unreached, want);
 }
 
-/// Each choice comes back from the entry that carries it, and nothing else is one.
 #[test]
 fn a_choice_is_found_again_from_the_entry_that_carries_it() {
     for choice in [Choice::Open, Choice::Start, Choice::Stop, Choice::Restart, Choice::Update, Choice::Quit] {
@@ -122,9 +118,7 @@ fn a_choice_is_found_again_from_the_entry_that_carries_it() {
     assert_eq!(Choice::from_tag(7), None);
 }
 
-/// A release keeps running in the menu bar until someone turns it off, and a build from a checkout doesn't until they
-/// turn it on, as the owner decided. Either keeps what was chosen, and with no place in the menu bar, it never does
-/// until someone chooses.
+/// Either keeps what was chosen, and with no place in the menu bar, it never keeps running until someone chooses.
 #[test]
 fn a_release_keeps_running_in_the_menu_bar_until_it_s_turned_off_and_a_checkout_s_build_doesn_t() {
     let release = protocol::Build::from_stamp(Some("1.2.3"), Some("45"));

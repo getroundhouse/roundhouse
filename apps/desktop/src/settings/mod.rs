@@ -1,7 +1,4 @@
-//! What someone has chosen in Settings, and in a few places that choose how the app looks there and then, such as the
-//! order of the sidebar, and Settings itself. A setting of the app's own belongs to this Mac rather than
-//! to a hub, since the app can show several hubs, so they're kept in a file in the app's data directory and read once,
-//! as the app opens. A setting a hub carries out is one of that hub's records, which Settings shows and changes.
+//! A setting of the app's own is kept on this machine rather than by a hub, since the app can show several hubs.
 
 #[cfg(test)]
 use protocol::model::RepoId;

@@ -1,9 +1,3 @@
-//! The small things that sit in a line, each kind in one picture of its own: every kind of pill, every kind of chip,
-//! an issue's and a pull request's in each state and before it's known, with a file's chip with the lines it's about,
-//! with what changed in it and deleted, a small chip among words, every kind of badge
-//! beside what it's said of, with labels in four colours, and every kind of count beside what it counts, with every
-//! kind of lines added and removed, as `look` has them, at the app's scale.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -21,12 +15,11 @@ use super::capture::Picture;
 use super::headless;
 use super::places::{self, Places};
 
-/// The images' names, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const PILLS: &str = "pill-kinds";
 pub(crate) const CHIPS: &str = "chip-kinds";
 pub(crate) const BADGES: &str = "badge-kinds";
 pub(crate) const COUNTS: &str = "count-kinds";
-/// The spec's file that shows them.
 pub(crate) const SPEC: &str = "components.md";
 const NAME_WIDTH: f32 = 110.;
 const SAMPLE_WIDTH: f32 = 360.;
@@ -35,7 +28,6 @@ const PULL_REQUESTS_PAST: f32 = 60.;
 const ROW: f32 = 44.;
 const MARGIN: f32 = 16.;
 
-/// A row of a sheet: the name of what it shows, faint, then what it shows, beside the words it's said with.
 fn row(name: String, sample: AnyElement, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     h_flex()
@@ -47,7 +39,7 @@ fn row(name: String, sample: AnyElement, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// `words`, then `sample`, in a line, as it's drawn in the app, with the sample's place found by `kind` and `name`.
+/// The sample's place is found by `kind` and `name`.
 fn in_a_line(kind: &str, name: &str, words: &'static str, sample: impl IntoElement, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     h_flex()
@@ -81,8 +73,7 @@ impl Render for Pills {
 
 struct Chips;
 
-/// A chip of `kind`, an issue's or a pull request's, in each of `states`, each with a number of its own, with its place
-/// found by `type_name` and the state's name.
+/// Each with a number of its own. Its place is found by `type_name` and the state's name.
 fn in_each_state(kind: ChipKind, type_name: &str, states: impl Iterator<Item = (String, GithubState)>) -> AnyElement {
     let chips = states.enumerate().map(|(number, (name, state))| {
         let chip = look::chip(kind, look::ChipSize::Regular, format!("#{}", 1021 + number)).state(state);
@@ -91,15 +82,13 @@ fn in_each_state(kind: ChipKind, type_name: &str, states: impl Iterator<Item = (
     h_flex().gap(look::Space::XSmall).children(chips).into_any_element()
 }
 
-/// An open issue's chip of `size`, with its title, with its place found by the size's name.
 fn of_size(size: look::ChipSize) -> AnyElement {
     let [name, ..] = size.written();
     let chip = look::chip(ChipKind::Issue, size, "#1021").state(IssueState::Open).title("Decide how a row says it");
     div().id(places::id(SIZE, &name)).flex().child(chip).test_support().into_any_element()
 }
 
-/// What the spec's tables of a chip's sizes and an issue's and a pull request's states name, by which a sheet's place
-/// is found.
+/// What the spec's tables name, by which a sheet's place is found.
 const SIZE: &str = "look::ChipSize";
 const ISSUE_STATE: &str = "look::IssueState";
 const PULL_REQUEST_STATE: &str = "look::PullRequestState";
@@ -255,12 +244,10 @@ fn tall(rows: usize) -> gpui_kit::Pixels {
     px(MARGIN * 2. + rows as f32 * ROW)
 }
 
-/// A sheet whose samples reach `past` beyond [`SAMPLE_WIDTH`].
 fn wide(past: f32) -> gpui_kit::Pixels {
     px(MARGIN * 2. + NAME_WIDTH + SAMPLE_WIDTH + past)
 }
 
-/// Every kind of pill, with where it draws each.
 pub(crate) fn pills(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let names: Vec<String> = PillKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
@@ -274,7 +261,6 @@ pub(crate) fn pills(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Plac
     )
 }
 
-/// Every kind of chip, and a file's with more to say of it, with where it draws each kind.
 pub(crate) fn chips(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let names: Vec<String> = ChipKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
@@ -305,7 +291,6 @@ fn written(names: impl Iterator<Item = String>) -> Vec<String> {
     names.collect()
 }
 
-/// Every kind of badge, and labels, with where it draws each badge.
 pub(crate) fn badges(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let names: Vec<String> = BadgeKind::ALL.iter().map(|each| each.written()[0].clone()).collect();
@@ -319,7 +304,6 @@ pub(crate) fn badges(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Pla
     )
 }
 
-/// Every kind of count, and every kind of lines added and removed, with where it draws each.
 pub(crate) fn counts(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let names: Vec<String> = CountKind::ALL.iter().map(|each| each.written()[0].clone()).collect();

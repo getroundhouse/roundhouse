@@ -1,6 +1,3 @@
-//! Every kind of switch, in one picture, as `look::SwitchKind` has them: each by its name, as a switch of icons and of
-//! words, with the first chosen, as the app draws it.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -17,11 +14,9 @@ use super::capture::Picture;
 use super::headless;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "switch-kinds";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
-/// What the spec's table calls the type that names each.
 const KIND: &str = "look::SwitchKind";
 const NAME_WIDTH: f32 = 90.;
 const ICONS_WIDTH: f32 = 160.;
@@ -66,7 +61,7 @@ impl Render for Sheet {
     }
 }
 
-/// At the app's scale, as the screens are, with where it draws each kind's switch of icons.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     #[expect(clippy::cast_precision_loss, reason = "a handful of rows")]

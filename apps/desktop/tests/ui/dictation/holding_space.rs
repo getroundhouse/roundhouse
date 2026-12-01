@@ -1,8 +1,3 @@
-//! Holding plain Space in the composer to dictate: it types a space, hears what's said without showing it from
-//! `SPACE_LISTENS_AFTER`, and dictates from `SPACE_DICTATES_AFTER`, without the space and with what it heard. Letting
-//! go, or another key, before then leaves the space and puts in nothing it heard, and where there's nothing to dictate
-//! to, Space repeats as it always has.
-
 use std::time::Duration;
 
 use client_core::fake_hub::events::{finished_turn, user_prompt};
@@ -19,25 +14,20 @@ use super::support::{
 };
 use crate::support::{Ui, id, one_chat, open_on_the_chat};
 
-/// A moment, less than either step of holding Space.
 const A_MOMENT: Duration = Duration::from_millis(1);
 
-/// How long Space goes on being held, once it listens, before it dictates.
 const LISTENING_UNSEEN: Duration = SPACE_DICTATES_AFTER.checked_sub(SPACE_LISTENS_AFTER).unwrap();
 
-/// Lets `time` go by while Space is held.
 pub(super) fn hold_for(ui: &mut Ui, time: Duration) {
     ui.cx.executor().advance_clock(time);
     ui.frame();
 }
 
-/// Presses Space and holds it until it listens.
 pub(super) fn hold_space_to_listen(ui: &mut Ui) {
     press_space(ui);
     hold_for(ui, SPACE_LISTENS_AFTER);
 }
 
-/// Goes on holding Space, which has listened, until it dictates.
 pub(super) fn hold_on_to_dictate(ui: &mut Ui) {
     hold_for(ui, LISTENING_UNSEEN);
 }

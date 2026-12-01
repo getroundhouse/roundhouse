@@ -1,6 +1,5 @@
-//! Recording a clip into its folder in `.context/clips/`, as `clips` says. Each frame goes into the video, and into
-//! `frames/` if it differs from the one before, as it's drawn, so no more than one is kept. The clip is recorded into a
-//! folder beside its own, which takes its place once it's all written, so a recording that fails leaves the last one.
+//! Each frame goes into `frames/` only if it differs from the one before. The clip is recorded into a folder beside
+//! its own, which takes its place once it's all written, so a recording that fails leaves the last one.
 
 #![cfg(test)]
 
@@ -16,7 +15,6 @@ use super::video::Video;
 use crate::gallery::capture::{Done, Pointer, record};
 use crate::gallery::steps::{Clip, FPS};
 
-/// Records `clip`, and writes it to its folder, in place of what's there.
 pub(super) fn record_into_its_folder(clip: &Clip) {
     let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
     let clips = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.context/clips");
@@ -33,13 +31,11 @@ pub(super) fn record_into_its_folder(clip: &Clip) {
     eprintln!("wrote {}", dir.canonicalize().unwrap().display());
 }
 
-/// Where a clip's frames go as they're drawn.
 struct Reel {
     dir: PathBuf,
     name: &'static str,
     /// Started with the first frame, at its size.
     video: Option<Video>,
-    /// The frame before, as it was drawn.
     last: Option<RgbaImage>,
     frames: usize,
 }
@@ -71,7 +67,6 @@ fn remove(dir: &Path) {
     }
 }
 
-/// What was done in it, a line each, by the frame and the time it first shows at, and how long it is.
 fn shots(done: &[Done], frames: usize) -> String {
     let at = |frame: usize| f64::from(u32::try_from(frame).unwrap()) / f64::from(FPS);
     let mut said = String::new();

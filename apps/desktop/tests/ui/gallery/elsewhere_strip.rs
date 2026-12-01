@@ -1,5 +1,4 @@
-//! The strip that floats near another app's field while it's dictated into, as `chats.md` has it, over the pane's
-//! colour, since it's a window of its own and the app it floats over is drawn by nobody here.
+//! Over the pane's colour, since the strip is a window of its own and nobody here draws the app it floats over.
 
 #![cfg(test)]
 
@@ -14,9 +13,8 @@ use gpui_kit::{
 use super::capture::Picture;
 use super::headless;
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "dictation-elsewhere";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "chats.md";
 
 /// What's heard, longer than the strip shows, so it shows its end.

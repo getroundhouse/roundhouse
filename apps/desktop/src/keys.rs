@@ -1,29 +1,12 @@
-//! The app's shortcuts. Each that a Mac has on Cmd is bound with `secondary`, which is Cmd on a Mac and Ctrl elsewhere,
-//! since off the Mac `cmd` is the Windows or Super key, which the system keeps for itself.
+//! A shortcut a Mac has on Cmd is bound with `secondary`, which is Cmd on a Mac and Ctrl elsewhere, since off the Mac
+//! `cmd` is the Windows or Super key, which the system keeps for itself.
 //!
-//! A shortcut bound with no context takes its key wherever focus is, even from a view that binds the same key deeper
-//! in, since GPUI ranks a binding without a context with the deepest. Where both act, the app's wins, as it's bound
-//! after the kit's, and GPUI goes on to the view's only where nothing takes the app's. So the kit's text boxes keep
-//! their own Ctrl keys only because none of their editing keys is one of these that has no context. The few they
-//! share, Ctrl with F, [, ] and ., which a text box binds to search, outdent, indent and its code actions, the app
-//! takes from them on a Mac too, with Cmd, and Cmd+Option with Up and Down, Ctrl+Alt on Windows, with which a text box
-//! adds a cursor above or below. A view that needs one of these for itself, as a terminal does Ctrl+W, has to be left
-//! out of where it's bound.
+//! A shortcut bound with no context takes its key wherever focus is, since GPUI ranks a binding without a context with
+//! the deepest, and the app's wins over the kit's, as it's bound after. So a view that needs one of these keys for
+//! itself, as a terminal does Ctrl+W, has to be left out of where it's bound.
 //!
-//! In a terminal, every key is its program's but the app's on Command on a Mac and on Ctrl and Shift elsewhere, and
-//! Ctrl+Tab and Ctrl+Shift+Tab on both, which terminal apps keep for themselves, as Ghostty does. So off the Mac, the
-//! app's other shortcuts, on Ctrl with a letter, `[`, `]`, `,`, `.` or an arrow, and on F3 and F10, are left out of a
-//! terminal, as Ctrl+W deletes a word in a shell, Ctrl+[ is Escape, and F10 is a key full-screen programs take. In a
-//! terminal there, Close, New Workspace and Quit take Shift as well, as terminal apps have them, and New Chat,
-//! Settings, hiding the sidebar, Back, Forward and the workspace above and below are in the menus, which the button in
-//! the corner opens. Find and Stop Agent are a chat's, so they act only while one shows, as `app::shortcuts` has
-//! them, which on a Mac too keeps their keys from acting on a chat out of sight.
-//!
-//! Archive is left out of a terminal too, since Ctrl+Shift+A is a terminal's Select All there, as
-//! `terminal_view::bind_keys` has it, so in a terminal Archive is the File menu's.
-//!
-//! Page Up and Page Down scroll a chat from its composer, and a text box in a question in its place, where a text box
-//! would move its cursor a screen with them, so they're bound there after the kit's, which they then win over.
+//! Off the Mac, a terminal's program has every key but those on Ctrl and Shift, and Ctrl+Tab and Ctrl+Shift+Tab, as
+//! terminal apps have them, so the app's other shortcuts are left out of a terminal there.
 
 use std::rc::Rc;
 
@@ -45,7 +28,7 @@ use crate::{
     ToggleSidebar, composing, file_diff, image_diff, settings,
 };
 
-/// A Mac's own shortcuts. Only a Mac hides an app, and elsewhere the system minimizes a window itself.
+/// Only a Mac hides an app, and elsewhere the system minimizes a window itself.
 fn set_a_macs_own(cx: &mut App) {
     if cx.platform_info().is_mac() {
         cx.bind_keys([
@@ -56,7 +39,7 @@ fn set_a_macs_own(cx: &mut App) {
     }
 }
 
-/// Binds the app's shortcuts, after the kit's.
+/// After the kit's.
 pub(crate) fn set(cx: &mut App) {
     set_a_macs_own(cx);
     let outside_a_terminal = (!cx.platform_info().is_mac()).then(|| format!("!{}", terminal_view::KEY_CONTEXT));
@@ -137,10 +120,8 @@ pub(crate) fn set(cx: &mut App) {
     }
 }
 
-/// The keys for what's selected in a chat, a rendered Markdown file or a proposal that has focus, which a press on its
-/// words gives it. Select All takes all of its words, with the keys the kit selects all with, and copies with the keys
-/// it copies with, from its own binding. The others move the end of what's selected that moved last, with the keys and
-/// actions the kit's text boxes move theirs with.
+/// Select All, and copying, use the kit's own keys and bindings. The others move the end of what's selected that moved
+/// last, with the keys and actions the kit's text boxes move theirs with.
 fn bind_selecting(cx: &mut App) {
     let focused = Some(transcript::KEY_CONTEXT);
     // A word at a time is Option on a Mac, as in its text boxes, and Ctrl elsewhere, as in theirs.
@@ -156,12 +137,8 @@ fn bind_selecting(cx: &mut App) {
     ]);
 }
 
-/// The keys that scroll a chat, a rendered Markdown file or a proposal that has focus, as they'd scroll a page, with the
-/// actions a text box moves its cursor with, which scroll a view that has no cursor, as `transcript` takes them. Page
-/// Up and Page Down scroll a chat from its composer and a question in its place too, and Escape goes back from the chat
-/// to the composer. `Option-Up` and `Option-Down`, `Alt` off the Mac, step a chat between its prompts, from the
-/// composer too, a rendered Markdown file between its headings, and a proposal between its parts, as what holds each
-/// takes them, and with Shift, they move the end of what's selected to the same places.
+/// With the actions a text box moves its cursor with, which scroll a view that has no cursor, as `transcript` takes
+/// them.
 fn bind_scrolling(cx: &mut App) {
     let focused = Some(transcript::KEY_CONTEXT);
     let around_a_chat = Some(CHAT_KEY_CONTEXT);
@@ -191,8 +168,8 @@ fn bind_scrolling(cx: &mut App) {
     ]);
 }
 
-/// `keys` doing `action` where `context` says, or wherever focus is. GPUI reads `secondary` only in a binding it
-/// loads for the system it's running on, rather than one it makes from a fixed string.
+/// GPUI reads `secondary` only in a binding it loads for the system it's running on, rather than one it makes from a
+/// fixed string.
 fn key(keys: &str, action: impl Action, context: Option<&str>, cx: &App) -> KeyBinding {
     // Each is a constant in the app's code, so one that doesn't parse is a mistake in it, as `KeyBinding::new` takes
     // it to be.

@@ -4,9 +4,8 @@ use std::collections::BTreeMap;
 pub(crate) enum Row {
     /// A folder, or a chain of folders that hold nothing but the next, which shows as one.
     Folder {
-        /// The whole path to the last folder in the chain, which is what opening or closing it remembers.
+        /// The last folder's whole path, which opening or closing it remembers.
         path: String,
-        /// Each folder in the chain, outermost first.
         names: Vec<String>,
         depth: usize,
         open: bool,
@@ -15,7 +14,6 @@ pub(crate) enum Row {
     File { index: usize, depth: usize },
 }
 
-/// The folders some paths are in.
 #[derive(Debug, Default)]
 pub(crate) struct Tree {
     pub(super) root: Folder,
@@ -24,8 +22,8 @@ pub(crate) struct Tree {
 #[derive(Debug, Default)]
 pub(super) struct Folder {
     pub(super) folders: BTreeMap<String, Folder>,
-    /// Each file's place in the paths the tree was made from, by name, in order. A name can be more than one file, as
-    /// a changed file taken out of git's index and left in the worktree is, its deletion and its untracked copy.
+    /// Places in the paths the tree was made from, by name. A name can be two files, as one taken out of git's index
+    /// and left in the worktree is.
     pub(super) files: BTreeMap<String, Vec<usize>>,
     /// It's read only when it's opened, so it never shares a row with a folder inside it, which would make opening it
     /// look like renaming it.
@@ -37,8 +35,7 @@ impl Tree {
         Self::with_folders(paths, [])
     }
 
-    /// The folders `paths` are in, and `folders` too, which are folders whatever they hold, since what's in each is
-    /// read only when it's opened.
+    /// `folders` are folders whatever they hold, since what's in each is read only when it's opened.
     pub(crate) fn with_folders<'a>(
         paths: impl IntoIterator<Item = &'a str>,
         folders: impl IntoIterator<Item = &'a str>,
@@ -58,8 +55,7 @@ impl Tree {
         Self { root }
     }
 
-    /// The rows that show: in each folder, the folders first and then the files, each by name, as file browsers show
-    /// them. A folder shows what's in it when `open` says so of its path, and of each folder its row stands for.
+    /// Folders first, then files, by name. A folder's row is open when `open` says so of each folder it stands for.
     pub(crate) fn rows(&self, open: impl Fn(&str) -> bool) -> Vec<Row> {
         let mut out = Vec::new();
         self.root.push_rows("", 0, &open, &mut out);
@@ -68,7 +64,6 @@ impl Tree {
 }
 
 impl Folder {
-    /// The folder at the end of `parts`, made if it isn't there.
     pub(super) fn folder<'a>(&mut self, parts: impl IntoIterator<Item = &'a str>) -> &mut Folder {
         let mut folder = self;
         for part in parts {
@@ -103,7 +98,6 @@ impl Folder {
         out.extend(self.files.values().flatten().map(|index| Row::File { index: *index, depth }));
     }
 
-    /// The one folder inside this one, when it holds nothing else, and can share its row.
     pub(super) fn only_folder(&self) -> Option<(&String, &Folder)> {
         let mut folders = self.folders.iter();
         match (folders.next(), folders.next()) {
@@ -113,9 +107,8 @@ impl Folder {
     }
 }
 
-/// The path of each folder a folder's row stands for, outermost first, from the row's `path` and `names`: `apps` and
-/// `apps/desktop` for `apps / desktop`. Opening or closing the row opens or closes them all, so the row stays open or
-/// closed if a new file splits it in two.
+/// `apps` and `apps/desktop` for `apps / desktop`. Opening or closing the row does all of them, so it stays as it was
+/// if a new file splits it in two.
 pub(crate) fn chain(path: &str, names: &[String]) -> Vec<String> {
     let base = path.strip_suffix(names.join("/").as_str()).unwrap_or_default();
     let mut folder = base.to_string();

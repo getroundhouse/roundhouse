@@ -1,6 +1,5 @@
-//! Where the person is sent back to: at one path, with the page's `state`, which is this sign-in's. One with another
-//! `state` is dropped, so whoever sent it ends nothing. The browser is told to go back to Roundhouse, and not that
-//! they're signed in, since only the hub can say that, once it has had tokens for the code.
+//! One with another `state` is dropped, so whoever sent it ends nothing. The browser isn't told they're signed in,
+//! since only the hub can say that, once it has had tokens for the code.
 
 use std::io;
 use std::time::Duration;
@@ -11,17 +10,12 @@ use super::page::State;
 use crate::loopback::page::{Status, said};
 use crate::loopback::{Answer, Asked, Bound, Listening};
 
-/// What the browser is told where the person was sent back with a code.
 const APPROVED: &str = "Go back to Roundhouse, which is finishing the sign-in. You can close this page.";
-/// What it's told where they were sent back with anything else, such as that they refused it.
 const NOT_APPROVED: &str = "You aren't signed in. Go back to Roundhouse, which says why.";
-/// What it's told where the sign-in had ended already.
 const LATE: &str = "Roundhouse has stopped waiting for this sign-in. Go back to Roundhouse to sign in again.";
-/// What it's told where the redirect isn't of the sign-in that's waiting.
 const NOT_OURS: &str = "This isn't from the sign-in Roundhouse is waiting for. Go back to Roundhouse.";
 
-/// Listens on `bound` for the person to be sent back with `state`, until it's let go of or `limit` has passed. What it
-/// hears is the whole query, for the hub to read.
+/// What it hears is the whole query, for the hub to read.
 pub(super) fn listen(bound: Bound, state: State, limit: Duration) -> io::Result<Listening<ToolSignInReturned>> {
     bound.serve(move |asked| answer(asked, &state), limit)
 }

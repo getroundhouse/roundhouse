@@ -1,7 +1,3 @@
-//! Chats whose agent asks to be allowed to use a tool, and their screens: one that's planning, which asks before it
-//! runs a command, one with full access, whose subagents want to run a removal it asks about in any mode, ones that
-//! ask to edit files, and one that asks to use an MCP server's tool.
-
 #![cfg(test)]
 
 use protocol::capability::approvals::Asks;
@@ -23,7 +19,6 @@ use client_core::fake_hub::events::{
 };
 use spec_screens::chats::{self, looked_around};
 
-/// The screens about a tool's use the agent asks about.
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "approval",
@@ -80,7 +75,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-/// Waiting to be allowed to file an issue with an MCP server's tool.
 fn filing() -> Vec<EventBody> {
     let call = typed_chats::filing_an_issue();
     first_turn(
@@ -93,8 +87,8 @@ fn filing() -> Vec<EventBody> {
     )
 }
 
-/// A Codex chat waiting to be allowed [`patched`], on a hub that describes its agents as the app's own does, so the
-/// request is asked as Codex takes an answer, which is without words.
+/// On a hub that describes its agents as the app's own does, so the request is asked as Codex takes an answer, which
+/// is without words.
 fn codex_patching() -> World {
     let mut world = chat_world(SessionStatus::WaitingApproval, patched());
     world.agents = Some(agents::descriptions());
@@ -104,8 +98,6 @@ fn codex_patching() -> World {
     world
 }
 
-/// Waiting to be allowed a patch of two files, as Codex's adapter asks: adding `may_pass` to the signal, and a depot
-/// that uses it, with nothing said of what it's for.
 fn patched() -> Vec<EventBody> {
     let call = Call::Patch(typed_chats::patch());
     first_turn(
@@ -118,8 +110,6 @@ fn patched() -> Vec<EventBody> {
     )
 }
 
-/// Waiting to be allowed an edit to the project's settings for Claude, which says nothing of what it's for or why it's
-/// asked.
 fn edit() -> Vec<EventBody> {
     let mut events = looked_around();
     events.push(text("msg-3", "I'll let Clippy run without asking, as the tests do."));
@@ -138,7 +128,6 @@ fn edit() -> Vec<EventBody> {
     events
 }
 
-/// The command a chat that's planning asked to run, denied with what to do instead, and what the agent did then.
 fn denied() -> Vec<EventBody> {
     let reply = "I'll leave the tests, then, and go by what the code says.";
     let instead = "Not yet. Read how the sidebar gets its records first";
@@ -150,7 +139,6 @@ fn denied() -> Vec<EventBody> {
     events
 }
 
-/// What the reviewing subagents are for, each by the call that started it.
 const LANES: [(&str, &str); 3] = [
     ("toolu-3", "Review lane: correctness"),
     ("toolu-4", "Review lane: tests"),
@@ -167,11 +155,9 @@ cat > $T/r1/docs/guide/README.md <<'END'
 END
 $H $T/r1 $T/r1/out && sed -n '/<article>/,/<\\/article>/p' $T/r1/out/a/index.html";
 
-/// Why Claude's CLI asks about a removal like that one, in its words.
+/// In Claude's CLI's words.
 const WHY: &str = "Dangerous rm operation on statically-unresolvable target: command substitution output";
 
-/// Waiting to be allowed a removal that each of the first `asking` of three reviewing subagents wants to run, the
-/// first of them first.
 fn removal(asking: usize) -> Vec<EventBody> {
     let mut events = looked_around();
     events.push(text("msg-3", "I'll have the change reviewed before going on."));

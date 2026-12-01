@@ -1,14 +1,11 @@
-//! The dialog that asks before restarting the older hub now, which stops what's running on it.
-
 use std::rc::Rc;
 
 use gpui_kit::{App, Window};
 
 use super::UpdateQuestion;
 
-/// Opens the dialog over the window, saying what `question` does. `restart` runs once it's confirmed, and `closed`
-/// when someone closes it, with either button, Escape or a click outside it, after `restart` if it was confirmed.
-/// Nothing runs when the app closes it itself.
+/// `closed` runs when someone closes it, after `restart` if it was confirmed. Nothing runs when the app closes it
+/// itself.
 pub(super) fn open(
     question: &UpdateQuestion,
     window: &mut Window,

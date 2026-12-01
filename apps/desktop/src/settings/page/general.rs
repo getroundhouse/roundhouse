@@ -1,5 +1,3 @@
-//! General, the first page: how the app behaves wherever it is, and what its hub does whether or not the app is open.
-
 use protocol::client::admin::HubConfigure;
 use std::rc::Rc;
 
@@ -55,8 +53,7 @@ pub(super) fn page(hub: &OfHub) -> Page {
     Page { id: PageId::General, name: "General", icon: Lucide::Settings2, body: Body::Settings(settings) }
 }
 
-/// A switch for one of the hub's own settings: on as `says` reads them, and flipped by asking the hub for the change
-/// `to` makes. It shows off and can't be flipped while there's no hub to ask, or until the hub has said.
+/// It shows off and can't be flipped while there's no hub to ask, or until the hub has said.
 fn hub_switch(hub: &OfHub, says: fn(&HubSettings) -> Option<bool>, to: fn(bool) -> HubSettingsChange) -> Control {
     let asked = hub.asking.as_ref().map(|asking| asking.hub.clone());
     let is_on = asked.as_ref().and(hub.records.hub_settings()).and_then(says);

@@ -1,8 +1,6 @@
-//! Where the clients of a test process keep their key.
-
 #![cfg(test)]
 
-/// Has every client of this test process keep its key in a directory of its own, not the user's, once.
+/// Not the user's.
 pub(super) fn keep_this_processs_client_key_apart() {
     static KEYS: std::sync::Once = std::sync::Once::new();
     KEYS.call_once(|| {

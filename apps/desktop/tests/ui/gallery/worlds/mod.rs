@@ -1,5 +1,3 @@
-//! What the hub holds for each screen in the gallery, built on [`World`].
-
 #![cfg(test)]
 
 mod accounts;

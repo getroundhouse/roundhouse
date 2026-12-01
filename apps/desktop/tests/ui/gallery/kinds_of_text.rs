@@ -1,6 +1,3 @@
-//! Every kind of text the app sets, in one picture, as `look::Type` has them: each by its name, set as itself, with
-//! its font, its size and its weight as the spec's table writes them.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -15,15 +12,12 @@ use super::capture::Picture;
 use super::foundation_sheet::Columns;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "type";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "look.md";
-/// What the spec's table calls the type that names each.
 const KIND: &str = "look::Type";
 const COLUMNS: Columns = Columns { name: 110., sample: 320., written: 220., row: 44. };
 
-/// Something the app might say in each kind.
 fn sample(kind: Type) -> &'static str {
     match kind {
         Type::PageTitle => "Notifications",
@@ -53,7 +47,7 @@ fn rows(cx: &App) -> Vec<AnyElement> {
     Type::ALL.iter().map(row).collect()
 }
 
-/// At the app's scale, as the screens are, with where it draws each kind's sample.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let names: Vec<String> = Type::ALL.iter().map(|each| each.written()[0].clone()).collect();
     COLUMNS.draw(text_system, &[(KIND, &names)], rows)

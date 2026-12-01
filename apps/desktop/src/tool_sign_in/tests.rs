@@ -1,5 +1,4 @@
-//! A sign-in against a stand-in hub, for what a real one's timing can't be had to show: one put away before the hub
-//! answers its start, what the person was sent back with lost with the connection, and nobody sent back in time.
+//! For what a real hub's timing can't be had to show.
 
 #![cfg(all(test, unix))]
 
@@ -18,11 +17,8 @@ use super::{NewServer, SignInTo, Stands, ToolSigningIn};
 use crate::loopback::browsing::fetch;
 use crate::timers::Timers;
 
-/// How long a test waits for what a stand-in hub answers at once.
 const SOON: Duration = Duration::from_secs(5);
 
-/// What a stand-in was asked about a sign-in: what, and where its person is sent back to or what they were sent back
-/// with, where that's said.
 #[derive(Clone, Default)]
 struct Heard(Arc<Mutex<Vec<(&'static str, String)>>>);
 
@@ -45,7 +41,6 @@ fn page() -> Does {
     says(ClientResponse::ToolSignInBegun(ToolSignInBegun::Page { page }))
 }
 
-/// A stand-in hub, which does with each start and finish what's said, and keeps what it's asked.
 fn stand_in(
     dir: &tempfile::TempDir,
     name: &str,

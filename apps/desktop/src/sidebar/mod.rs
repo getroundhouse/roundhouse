@@ -1,5 +1,3 @@
-//! Workspaces grouped by repository, each with its status, under a heading with the Add project button.
-
 mod drag;
 mod fold;
 mod footer;

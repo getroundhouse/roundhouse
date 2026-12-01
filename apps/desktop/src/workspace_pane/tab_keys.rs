@@ -1,12 +1,8 @@
-//! What the window's tab keys do in a workspace, whatever kind of tab each is: `Ctrl-Tab` and `Ctrl-Shift-Tab` move
-//! between its tabs, in the order they're drawn, and `Cmd-W` closes the one showing.
-
 use gpui_kit::{Context, Window};
 use protocol::model::{SessionId, TerminalId};
 
 use super::{Showing, WorkspacePane};
 
-/// A tab `Ctrl-Tab` comes to.
 #[derive(Clone, PartialEq)]
 enum Stop {
     File,
@@ -17,8 +13,8 @@ enum Stop {
 }
 
 impl WorkspacePane {
-    /// Moves to the tab before or after this one, in the order they're drawn, wrapping around: the file tab, the
-    /// subagent tab, the proposal tab, the chats, then the terminals.
+    /// In the order they're drawn, wrapping around: the file tab, the subagent tab, the proposal tab, the chats, then
+    /// the terminals.
     pub fn step_chat(&mut self, step: isize, cx: &mut Context<Self>) {
         let chats = self.open_sessions().map(|session| Stop::Chat(session.id.clone()));
         let stops: Vec<Stop> = (self.file_tab().map(|_| Stop::File).into_iter())
@@ -48,7 +44,6 @@ impl WorkspacePane {
         }
     }
 
-    /// Closes whichever tab is showing, as `Cmd-W` does.
     pub fn close_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.showing() {
             Showing::Subagent => self.close_subagent_tab(cx),

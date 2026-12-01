@@ -11,12 +11,10 @@ use reading::read_into;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// A file waiting to go, checked and ready to send.
 pub(crate) struct Attached {
     pub(super) file: FileToSend,
-    /// What its tile shows, for an image.
     pub(super) preview: Option<Arc<Image>>,
-    /// Which draft the hub was given it for, a chat's or the new-workspace dialog's, to keep with what's typed there.
+    /// `None` until the hub has been given it for a draft.
     pub(super) kept_for: Option<FilesFor>,
 }
 
@@ -35,12 +33,11 @@ impl Attached {
     }
 }
 
-/// The files waiting to go with one prompt, in the order they came, never more than a prompt can carry.
+/// In the order they came, never more than a prompt can carry.
 #[derive(Default)]
 pub(crate) struct Attachments(pub(super) Vec<Attached>);
 
 impl Attachments {
-    /// Adds a file, unless a prompt couldn't carry it with the rest, and then says why.
     pub(crate) fn push(&mut self, file: Attached) -> Result<(), String> {
         if self.0.len() >= MAX_PER_PROMPT {
             let name = file.name();
@@ -50,13 +47,11 @@ impl Attachments {
         Ok(())
     }
 
-    /// Puts back the files of a prompt that couldn't be sent, then any added since, and says why for each that
-    /// didn't fit.
+    /// Before any added since. Says why for each that didn't fit.
     pub(crate) fn put_back(&mut self, files: Vec<FileToSend>) -> Vec<String> {
         self.put_first(files.into_iter().map(Attached::new).collect())
     }
 
-    /// Puts back the files the hub kept for a draft, as [`Attachments::put_back`] does.
     pub(crate) fn bring_back(&mut self, files: Vec<FileToSend>, kept_for: &FilesFor) -> Vec<String> {
         let kept = |file| Attached { kept_for: Some(kept_for.clone()), ..Attached::new(file) };
         self.put_first(files.into_iter().map(kept).collect())
@@ -67,23 +62,20 @@ impl Attachments {
         files.into_iter().chain(since).filter_map(|file| self.push(file).err()).collect()
     }
 
-    /// Adds another list's files after these, as [`Attachments::put_back`] does.
     pub(crate) fn append(&mut self, other: Attachments) -> Vec<String> {
         other.0.into_iter().filter_map(|file| self.push(file).err()).collect()
     }
 
-    /// Takes a file out, and says which draft the hub was given it for, if any.
     pub(crate) fn remove(&mut self, id: &AttachmentId) -> Option<FilesFor> {
         let at = self.0.iter().position(|file| &file.file.attachment.id == id)?;
         self.0.remove(at).kept_for
     }
 
-    /// Keeps only the files `keep` picks, in their order, such as those a draft made elsewhere still names.
     pub(crate) fn retain(&mut self, keep: impl Fn(&AttachmentId) -> bool) {
         self.0.retain(|file| keep(&file.file.attachment.id));
     }
 
-    /// The files the hub hasn't been given for a draft, to give it, and which from now on it's taken to have.
+    /// From now on the hub is taken to have these.
     pub(crate) fn not_yet_given(&mut self, kept_for: &FilesFor) -> Vec<FileToSend> {
         let new = self.0.iter_mut().filter(|file| file.kept_for.as_ref() != Some(kept_for));
         new.map(|file| {
@@ -93,18 +85,15 @@ impl Attachments {
         .collect()
     }
 
-    /// The IDs of the files the hub was given for a draft.
     pub(crate) fn given_for<'a>(&'a self, kept_for: &'a FilesFor) -> impl Iterator<Item = AttachmentId> + 'a {
         let given = self.0.iter().filter(move |file| file.kept_for.as_ref() == Some(kept_for));
         given.map(|file| file.file.attachment.id.clone())
     }
 
-    /// Each file's ID, in order, for the draft that names them.
     pub(crate) fn ids(&self) -> impl Iterator<Item = AttachmentId> + '_ {
         self.0.iter().map(|file| file.file.attachment.id.clone())
     }
 
-    /// Takes every file, to send.
     pub(crate) fn take(&mut self) -> Vec<FileToSend> {
         std::mem::take(&mut self.0).into_iter().map(|attached| attached.file).collect()
     }
@@ -117,13 +106,11 @@ impl Attachments {
         self.0.len()
     }
 
-    /// Their names, in order.
     pub(crate) fn names(&self) -> Vec<String> {
         self.0.iter().map(|file| file.name().to_string()).collect()
     }
 
-    /// A row of tiles above what's typed: an image as itself, any other file as its name and size. Each tile's remove
-    /// button calls `remove` with its file's ID. The caller pads it, to line up with what's typed under it.
+    /// Each tile's remove button calls `remove` with its file's ID. The caller pads it, to line up with what's typed.
     pub(crate) fn tiles<T: 'static>(
         &self,
         group: &'static str,
@@ -154,7 +141,6 @@ impl Attachments {
     }
 }
 
-/// Takes files dropped anywhere on `target`, which shows the focus colour on its edge while they're dragged over it.
 pub(crate) fn takes_drops<T: 'static, E: InteractiveElement>(
     target: E,
     cx: &mut Context<T>,
@@ -166,7 +152,6 @@ pub(crate) fn takes_drops<T: 'static, E: InteractiveElement>(
         .on_drop(cx.listener(move |t, dropped: &ExternalPaths, _, cx| then(t, dropped.paths().to_vec(), cx)))
 }
 
-/// Reads files dropped or chosen in the file picker into the list `files` finds in `T`, as [`read_into`] does.
 pub(crate) fn read_paths_into<T: 'static>(
     paths: Vec<PathBuf>,
     cx: &mut Context<T>,
@@ -176,7 +161,6 @@ pub(crate) fn read_paths_into<T: 'static>(
     read_into(reading::from_paths(paths), cx, files, added);
 }
 
-/// A prompt handed back because it couldn't be sent, then anything typed since, so neither is lost.
 pub(crate) fn joined(back: String, since: &str) -> String {
     if since.trim().is_empty() { back } else { format!("{back}\n\n{since}") }
 }

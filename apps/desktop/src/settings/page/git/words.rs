@@ -1,13 +1,7 @@
-//! What Git says in words: what each list says of itself, how an added account's login stands, what a machine's own
-//! login is, what disconnecting asks, and what the hub not doing what was asked of an account means, with why it
-//! refused as client-core's `refusals` says it. What stops a default being used is the hub's to say, in its own words.
-//! How a sign-in goes is in `sign_in_words`, and what's said of apps of your own in `app_words`.
-
 use client_core::{ClientError, refusals};
 use gpui_kit::{App, SharedString};
 use protocol::model::{GithubLoginKind, GithubUsername, HeldGithubLogin, SentCredential, UnusableLogin};
 
-/// What a search finds the page by, besides its name.
 pub(super) const ABOUT: &str = "Who Roundhouse is on GitHub: signing in with GitHub, tokens, apps of your own, gh's \
                                 login on this computer, and the default account.";
 
@@ -29,42 +23,33 @@ pub(super) fn none_added() -> String {
     )
 }
 
-/// What's said in place of a row's line when the page was to change something with no hub to ask.
 pub(super) const NO_HUB: &str = "There's no hub to ask.";
 
-/// How a login the hub holds, or held, for an account stands, as its row says: the default's as the hub says what
-/// workers are sent for it, and any other's as its record says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Standing {
-    /// It works, and ends on the day said, if its row has to say: a token's, since nothing renews it. A sign-in renews
-    /// itself, and the hub makes an installation's next token itself, so when either's ends isn't said.
+    /// `ends` is the day a token ends, if its row has to say, since nothing renews it.
     Works { ends: Option<String> },
-    /// A token that ended on the day said, if its record says one, so it needs a new one.
+    /// A token, so it needs a new one.
     Ended { on: String },
-    /// A sign-in whose token has ended, which the hub is renewing, as it tries to every minute, or, as the hub says it
-    /// of the default, an installation's, which it's making the next of.
+    /// A sign-in, which the hub renews every minute, or the default's installation, whose next token it's making.
     Renewing,
     /// A sign-in that can't be renewed, so it needs signing in again.
     SignInAgain,
     /// The hub holds no login for it.
     Disconnected,
-    /// The hub can't use it for a reason no record says, as it says of the default: a login only a newer Roundhouse
-    /// reads, one it can't read, or a reason from a newer hub. What the hub says of it is above the rows.
+    /// For a reason no record says, such as a login only a newer Roundhouse reads. What the hub says of it is above
+    /// the rows.
     CantBeUsed,
-    /// `gh`'s login on the hub's machine, which `gh` there has no login that works for now, as the hub says of the
-    /// default: it's logged out, there's no `gh`, or GitHub refused its token.
+    /// It's logged out, there's no `gh`, or GitHub refused its token.
     GhLoggedOut,
-    /// `gh`'s login on the hub's machine, which `gh` there is logged in as another user now, as the hub says of the
-    /// default.
+    /// `gh` there is logged in as another user now.
     GhOtherUser,
-    /// `gh`'s login on the hub's machine, which the hub couldn't read lately, as it says of the default.
+    /// The hub couldn't read it lately.
     GhUnread,
 }
 
 impl Standing {
-    /// How `held`, the login the hub holds for an account, if any, stands at `now_ms`, as its record says, with days in
-    /// the local time zone. The record of an installation says nothing of when its token ends, so it works for as long
-    /// as the hub holds it, as far as the record says.
+    /// The record of an installation says nothing of when its token ends, so it works for as long as the hub holds it.
     pub(super) fn of(held: Option<&HeldGithubLogin>, now_ms: i64, cx: &App) -> Standing {
         let Some(held) = held else { return Standing::Disconnected };
         if held.needs_sign_in {
@@ -82,8 +67,7 @@ impl Standing {
         }
     }
 
-    /// How the default's login stands, as `sent`, what the hub sends every worker for it, says, with `held`, what its
-    /// record says of its login, for when a token ends, which only the record says.
+    /// `held` is for when a token ends, which only the record says.
     pub(super) fn sent(sent: &SentCredential, held: Option<&HeldGithubLogin>, cx: &App) -> Standing {
         let why = match sent {
             SentCredential::Account { .. } => {
@@ -106,7 +90,6 @@ impl Standing {
         }
     }
 
-    /// What the row says of it, after how it was connected, if anything.
     pub(super) fn said(&self) -> Option<String> {
         match self {
             Standing::Works { ends } => ends.clone(),
@@ -122,26 +105,24 @@ impl Standing {
         }
     }
 
-    /// Whether the login can be used, so the account can be the default.
     pub(super) fn works(&self) -> bool {
         matches!(self, Standing::Works { .. })
     }
 }
 
-/// What a row says of when `held` ends while it works: a token's day, as `Ends Feb 3, 2027`, since nothing renews it,
-/// and nothing for a sign-in's or an installation's, which the hub makes again itself, or one that doesn't end.
+/// A token's day, since nothing renews it, and nothing for a sign-in's or an installation's, which the hub makes again
+/// itself.
 fn ends(held: &HeldGithubLogin, cx: &App) -> Option<String> {
     let renewed = matches!(held.how, GithubLoginKind::SignIn | GithubLoginKind::App);
     let on = held.ends_at_ms.filter(|_| !renewed).and_then(|ends_at_ms| look::date(ends_at_ms, cx));
     on.map(|on| format!("Ends {on}"))
 }
 
-/// The day `held` ended, in the local time zone, or nothing when its record says no end.
+/// Empty when its record says no end.
 fn ended_on(held: &HeldGithubLogin, cx: &App) -> String {
     held.ends_at_ms.and_then(|ends_at_ms| look::date(ends_at_ms, cx)).unwrap_or_default()
 }
 
-/// How an account's login was connected, as its row says.
 pub(super) fn connected_by(how: GithubLoginKind) -> SharedString {
     match how {
         GithubLoginKind::SignIn => "Signed in".into(),
@@ -153,7 +134,7 @@ pub(super) fn connected_by(how: GithubLoginKind) -> SharedString {
     }
 }
 
-/// What `gh` on the hub's machine is called, which is this one, as the page is only drawn of a hub the app reaches.
+/// This one, as the page is only drawn of a hub the app reaches.
 pub(super) fn gh_on_this_machine() -> String {
     format!("gh on this {}", crate::names::MACHINE)
 }
@@ -173,12 +154,10 @@ pub(super) fn gh_choice_says(username: &GithubUsername) -> SharedString {
     .into()
 }
 
-/// What disconnecting the account called `name` asks first.
 pub(super) fn disconnect_asks(name: &str) -> String {
     format!("Disconnect {name}?")
 }
 
-/// What the question before disconnecting an account says under it, and more when it's the `default`.
 pub(super) fn disconnect_says(default: bool) -> &'static str {
     if default {
         "Roundhouse forgets the account and its login, so using it again takes connecting it again. The login isn't \
@@ -190,7 +169,6 @@ pub(super) fn disconnect_says(default: bool) -> &'static str {
     }
 }
 
-/// What to say when the hub couldn't do `what` for an account, such as "disconnect it", or no longer has it.
 pub(super) fn couldnt(what: &str, e: &ClientError) -> String {
     if e.is_not_found() {
         return refusals::gone("account");

@@ -1,6 +1,3 @@
-//! Signing in to an MCP server from Settings, against a real hub and a stand-in for the server and its authorization
-//! server, as `support/tool_servers.rs` has them. Every server and sign-in is made up.
-
 #![cfg(test)]
 
 use std::path::PathBuf;
@@ -20,20 +17,17 @@ use crate::support::{SentBack, Serving, Stack, Ui, files_holding, redirect_of, r
 pub(super) const WORKS: ToolServerAuth = ToolServerAuth::SignIn { status: ToolSignInStatus::Works };
 pub(super) const NEEDS_SIGN_IN: ToolServerAuth = ToolServerAuth::SignIn { status: ToolSignInStatus::NeedsSignIn };
 
-/// Waits until nothing listens where `page` sends the person back to.
 fn until_stopped(page: &str) {
     let to = Url::parse(&redirect_of(page)).unwrap();
     let at = (to.host_str().unwrap().to_string(), to.port().unwrap());
     wait_until("the listener to stop", || std::net::TcpStream::connect(&at).is_err());
 }
 
-/// Waits for the browser to be opened on a page, other than `before`, and for the panel to wait there.
 pub(super) fn page_opened(ui: &mut Ui<'_>, before: Option<&str>) -> String {
     ui.wait("the server's page", |ui| ui.cx.opened_url().as_deref() != before && ui.has("mcp-open-page"));
     ui.cx.opened_url().unwrap()
 }
 
-/// What the panel says under its title.
 pub(super) fn says(ui: &mut Ui<'_>) -> String {
     label_of(ui, "mcp-panel-says")
 }
@@ -47,8 +41,6 @@ pub(super) fn auth_of(ui: &Ui<'_>, name: &str) -> Option<ToolServerAuth> {
     named(ui, name).map(|server| server.auth)
 }
 
-/// One walk through an approval: the panel while it waits, Settings closed and opened again meanwhile, a redirect that
-/// isn't this sign-in's, and the one that is.
 #[gpui_kit::test]
 fn a_server_is_added_once_its_sign_in_is_approved_in_the_browser_whatever_the_window_shows(cx: &mut TestAppContext) {
     let (stack, serving) = (Stack::new(), Serving::with(ToolServerScript::default()));
@@ -115,7 +107,6 @@ fn a_sign_in_thats_refused_says_so_and_can_be_changed_and_tried_again(cx: &mut T
     ui.wait("the server", |ui| auth_of(ui, "Linear") == Some(WORKS) && !ui.has("mcp-panel"));
 }
 
-/// One that anyone can use, then one that can't be signed in to, each added as the panel says it may be.
 #[gpui_kit::test]
 fn a_new_server_with_no_sign_in_says_so_in_the_panel_it_was_typed_in_and_is_added_another_way(cx: &mut TestAppContext) {
     let open = ToolServerScript { asks: ToolServerAsks::Nothing, ..ToolServerScript::default() };
@@ -160,7 +151,6 @@ fn a_new_server_with_no_sign_in_says_so_in_the_panel_it_was_typed_in_and_is_adde
     assert!(matches!(runbooks.auth, ToolServerAuth::Key { .. }));
 }
 
-/// Its server is the hub's already, so there's no way to choose.
 #[gpui_kit::test]
 fn a_server_signed_in_to_again_with_no_way_to_says_only_why_and_closes(cx: &mut TestAppContext) {
     use protocol::client::tool_sign_ins::{NoToolSignIn, ToolSignInBegun};

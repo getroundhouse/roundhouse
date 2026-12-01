@@ -1,8 +1,3 @@
-//! An account's card, shown from its row: what the row's one line has no room for. Which day the account was last
-//! used, when the login the person added ends, whether or not its row warns of that yet, and how much is left of each
-//! of its limits and when each starts again, which the row has room only for the percentages of, and none for while it
-//! warns of the login's end.
-
 use client_core::records::Snapshot;
 use gpui_kit::base::ObservedElement;
 use gpui_kit::component::v_flex;
@@ -16,9 +11,7 @@ use protocol::model::{Account, Reserve, UsageLimit};
 use super::super::account_row::Card;
 use super::words::{self, Standing};
 
-/// What `account`'s card says at `now_ms`, with how its login stands as `standing`, if the person added it. `None`
-/// when it would say nothing: for an account nobody has used, whose login has no end the hub knows of, and every one
-/// of whose limits heard has started again.
+/// `None` when it would say nothing.
 pub(super) fn card(
     records: &Snapshot,
     account: &Account,
@@ -48,12 +41,9 @@ pub(super) fn card(
     Some(Card { said: said.join(" "), shown: Box::new(move |cx| shown(&lines, &limits, none_heard, cx)) })
 }
 
-/// A limit shown, by what it's called, with what the account reserves of it.
 type Limit = (SharedString, UsageLimit, Option<Reserve>);
 
-/// A card over the rest, as wide as the chat's card of the account's limits, which says them the same way: each of `lines`, then under a rule, each of `limits`, as the chat's card of them
-/// says them, or that none has been heard of yet, faintly, while `none_heard`. Each says itself to assistive apps as a
-/// label.
+/// As wide as the chat's card of the account's limits, which says them the same way.
 fn shown(lines: &[String], limits: &[Limit], none_heard: bool, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let lines = (!lines.is_empty()).then(|| {
@@ -75,7 +65,6 @@ fn shown(lines: &[String], limits: &[Limit], none_heard: bool, cx: &App) -> AnyE
     card.children(below).into_any_element()
 }
 
-/// A line of the card, known by `id`, which says itself as a label.
 fn said(id: impl Into<ElementId>, line: String) -> ObservedElement<Stateful<Div>> {
     div().id(id).role(Role::Label).aria_label(line.clone()).child(line).test_support()
 }

@@ -1,11 +1,3 @@
-//! The screens about the context and the account, beside Send: the plug's card, quiet, and while one of the hub's MCP
-//! servers needs you to sign in to it, as one that works is pointed at, as a sign-in goes on, once it has come to nothing,
-//! for more access, and as one the agent is to connect to once its turn ends stands, then
-//! the ring's card, as it usually is, when a setting caps the context and when it's the one card to say whose account
-//! it is, for a login on the machine and for one the hub holds, then the limits' card, with a model's own weekly limit
-//! too, with the menu that moves the chat to another account, and on an account that's using what it reserves of its
-//! week, with the line above the composer that says so.
-
 #![cfg(test)]
 
 use look::Region;
@@ -19,7 +11,6 @@ use super::worlds::{
     context_with_a_models_limit, context_without_limits, every_account_out, needs_an_account, tool_sign_in_refused,
 };
 
-/// The screens about the context and the account.
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "mcp-servers",

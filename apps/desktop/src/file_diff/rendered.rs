@@ -1,7 +1,3 @@
-//! A changed Markdown file's diff, rendered, as the file tab shows the file: what the change removed struck through on
-//! red, and what it added on green, drawn by the transcript's `Document` from the file whole, as it was and as it is,
-//! once the sides have it.
-
 use std::sync::Arc;
 
 #[cfg(any(test, feature = "testing"))]
@@ -14,13 +10,11 @@ use super::shown::Shown;
 use super::view::DiffView;
 
 impl FileDiff {
-    /// What a copy of the whole of a Markdown file's diff has, while it shows it rendered, or `None` while it doesn't.
     #[cfg(any(test, feature = "testing"))]
     pub fn rendered(&self, cx: &App) -> Option<String> {
         (self.view(cx) == DiffView::Rendered && self.rendered.is_some()).then(|| self.document.read(cx).copied_whole())
     }
 
-    /// The file rendered, with what it removed and added marked, once it's known whole, as it was and as it is.
     pub(super) fn rendered_file(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let versions = self.shown.as_ref().and_then(|shown| shown.versions.clone());
         let Some(versions) = versions else {

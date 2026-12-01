@@ -1,7 +1,5 @@
-//! The chat's scrollbar, which shows for two seconds after the chat scrolls, by the wall clock, which the gallery
-//! can't hold still. A picture taken sooner would show it or not by how fast it was taken, so one whose frame takes it
-//! in is taken again once it has faded. A step that scrolls something else, such as a page of Settings, waits for its
-//! scrollbar to fade the same way.
+//! The kit's scrollbar shows for two seconds after a scroll, by the wall clock, which the gallery can't hold still, so
+//! a picture that takes it in is taken again once it has faded.
 
 use std::time::{Duration, Instant};
 
@@ -17,8 +15,7 @@ use crate::gallery::steps::Screen;
 /// Longer than the kit's scrollbar shows after a scroll, two seconds, and then takes to fade.
 const LONGER_THAN_IT_SHOWS: Duration = Duration::from_secs(3);
 
-/// Where the chat showing was scrolled to when the last frame was drawn, and when that last changed, as the kit's
-/// scrollbar sees it.
+/// As the kit's scrollbar sees it.
 #[derive(Default)]
 pub(super) struct ChatScroll {
     chat: Option<EntityId>,
@@ -27,7 +24,6 @@ pub(super) struct ChatScroll {
 }
 
 impl Driver {
-    /// Takes a new picture if the frame could have caught the chat's scrollbar.
     pub(super) fn without_the_chats_scrollbar(&mut self, screen: &Screen, mut capture: Capture) -> Capture {
         let deadline = Instant::now() + TIMEOUT;
         while capture.problem.is_none() && self.may_show_the_chats_scrollbar(screen, &capture) {
@@ -57,8 +53,7 @@ impl Driver {
                 .expect("find the chat's scrollbar in the gallery frame")
     }
 
-    /// Scrolls what has the ID `id` as far down as it goes, as the wheel would, and waits for the scrollbar that shows
-    /// for a while after, by the wall clock, to fade, so the picture is the same however fast it was taken.
+    /// So the picture is the same however fast it was taken.
     pub(super) fn scroll_to_the_end(&mut self, id: &'static str) {
         self.frame();
         let down = ScrollDelta::Pixels(point(px(0.), px(-10_000.)));
@@ -70,8 +65,8 @@ impl Driver {
         });
     }
 
-    /// Notes when the chat showing scrolled, as its scrollbar would: each chat's starts at the top, so one first
-    /// drawn scrolled down to its latest row has scrolled, even by a point.
+    /// Each chat's scroll starts at the top, so one first drawn scrolled down to its latest row has scrolled, even by
+    /// a point.
     pub(super) fn note_where_the_chat_is(&mut self) {
         let view = self.view.clone();
         let showing = self.cx.update(|cx| {

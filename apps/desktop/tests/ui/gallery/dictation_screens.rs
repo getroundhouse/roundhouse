@@ -1,6 +1,3 @@
-//! The screens of dictation in the composer, each of a state its rules in `chats.md` say, apart from the rest in
-//! `screens.rs` only to keep each list a readable length.
-
 #![cfg(test)]
 
 use desktop::dictating::STATUS;

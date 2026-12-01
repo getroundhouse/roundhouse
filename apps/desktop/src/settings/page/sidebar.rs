@@ -1,5 +1,3 @@
-//! Settings' sidebar: the search, then the pages under their headings.
-
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Icon, IconName, v_flex};
@@ -12,15 +10,10 @@ use look::{IconSizing as _, Typeset as _};
 use super::{FIND_KEY, Page, PageId, Section};
 use crate::app::TOP_STRIP;
 
-/// What the search says while nothing is typed in it, and what it's called to assistive apps.
-/// What the search says it's for, while nothing is typed in it, and what assistive apps call it.
 pub(super) const SEARCH_SAYS: &str = "Search settings";
-/// How far a page's row sets its icon in from its edge, and a heading its name, so the two line up.
+/// So a page's icon and a heading's name line up.
 const ROW_INSET: look::Space = look::Space::Small;
 
-/// `width` wide, as the sidebar it stands in for is, and in its colours, with the search under the strip along the
-/// top, where the main sidebar's items start, and the pages scrolling under it once there are more than fit. `shown`
-/// is the page showing, and pressing a page's row puts it in `chosen`.
 pub(super) fn sidebar(
     search: &Entity<InputState>,
     sections: &[Section],
@@ -56,7 +49,6 @@ pub(super) fn sidebar(
         .child(v_flex().id("settings-pages").flex_1().min_h_0().children(headed).overflow_y_scrollbar())
 }
 
-/// The search, with the key that finds a setting at its end. It's a regular field, as tall as a setting's.
 fn search_field(search: &Entity<InputState>) -> impl IntoElement {
     look::field("settings-search", search, look::FieldKind::Boxed, look::ControlSize::Regular)
         .icon(IconName::Search)
@@ -64,8 +56,6 @@ fn search_field(search: &Entity<InputState>) -> impl IntoElement {
         .accessibility_label(SEARCH_SAYS)
 }
 
-/// A page's row: its icon and name, chosen while it's the page showing. It tells assistive apps which page is showing,
-/// as a list's selected item.
 fn page_row(page: &Page, showing: bool, chosen: &Entity<Option<PageId>>, cx: &App) -> impl IntoElement {
     let (id, chosen) = (page.id, chosen.clone());
     look::list_row(id.row_id(), look::RowSize::Regular)

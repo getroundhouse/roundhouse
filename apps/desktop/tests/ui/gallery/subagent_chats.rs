@@ -1,6 +1,3 @@
-//! Chats that hand work to subagents, and the screens about those calls and the subagent tab, which the gallery takes
-//! after `screens.rs`'s and `tool_screens.rs`'s. The same made-up signalling crate as `tool_chats.rs`.
-
 #![cfg(test)]
 
 use protocol::capability::calls::call::{MessageSubagent, Read, Runs, StartSubagent, StopSubagent};
@@ -20,7 +17,6 @@ use client_core::fake_hub::events::{
 };
 use spec_screens::subagent_chats::subagents;
 
-/// The screens about subagents.
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
         name: "tool-subagent",
@@ -88,7 +84,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-/// The second subagent at work on the review, with a command of its own in the background.
 fn reviewing_in_the_background() -> Vec<EventBody> {
     let mut events = subagents(true);
     let tests = part_of("toolu-3", undescribed("toolu-s7", "cargo test -p depot -- --include-ignored"));
@@ -101,16 +96,13 @@ fn reviewing_in_the_background() -> Vec<EventBody> {
     events
 }
 
-/// The task path Codex names its subagent by, which is all it says of what the subagent is for.
+/// All Codex says of what the subagent is for.
 const REVIEWER: &str = "/root/reviewer";
-/// The model the subagent runs on, one of Codex's.
 const LUNA: &str = "gpt-6-luna";
 
-/// The task path of another subagent, which checks what the docs say.
 const DOCS: &str = "/root/docs";
 
-/// A call that hands work to a subagent for `task`, as Codex's adapter types it: with its persona and no prompt, since
-/// Codex doesn't say one.
+/// With its persona and no prompt, since Codex doesn't say one.
 fn codex_subagent(task: &str) -> StartSubagent {
     StartSubagent {
         persona: Some("explorer".into()),
@@ -123,7 +115,6 @@ fn codex_subagent(task: &str) -> StartSubagent {
     }
 }
 
-/// That the subagent `call` started for `task` did, named by its thread, as Codex's adapter says it.
 fn codex_started(call: &str, thread: &str, task: &str) -> EventBody {
     EventBody::SubagentStarted {
         call: call.into(),
@@ -135,8 +126,6 @@ fn codex_started(call: &str, thread: &str, task: &str) -> EventBody {
     }
 }
 
-/// A subagent an agent that types its calls started, as Codex's adapter records one: its call, typed, named by its
-/// thread, which ran the signal tests in its own conversation, and its report as its call's result.
 pub(crate) fn typed_subagent() -> Vec<EventBody> {
     let start = codex_subagent(REVIEWER);
     let report = "Both checks use `may_pass` now, and the signal tests pass.";
@@ -162,8 +151,7 @@ pub(crate) fn typed_subagent() -> Vec<EventBody> {
     )
 }
 
-/// A subagent an agent that types its calls started, at work, as Codex's adapter records it: it's run the tests, and
-/// is reading a file, which hasn't come back yet, so its call shows what it's done lately from its record.
+/// Its file read hasn't come back yet, so its call shows what it's done lately from its record.
 fn typed_subagent_working() -> Vec<EventBody> {
     let tested = command_output("test result: ok. 5 passed; 0 failed", Some(0), Ended::Exited);
     let read = Read { path: "/workspaces/aspen/crates/signals/src/depot.rs".into(), lines: None, pages: None };
@@ -183,8 +171,6 @@ fn typed_subagent_working() -> Vec<EventBody> {
     )
 }
 
-/// Two subagents an agent that types its calls started, as Codex's adapter records them, partway through the turn:
-/// the agent stops one, and tells the other to look at another file, and Codex hasn't answered either yet.
 fn messaged_subagents() -> Vec<EventBody> {
     let message = MessageSubagent {
         subagent: "thread-1".into(),

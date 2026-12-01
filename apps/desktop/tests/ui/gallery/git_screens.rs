@@ -1,6 +1,3 @@
-//! Git's screens in Settings, each of a state its rules in `settings.md` say: the accounts and logins in each state,
-//! connecting one, signing in, and a row's menu.
-
 #![cfg(test)]
 
 use protocol::model::GithubSignInStatus;
@@ -15,10 +12,8 @@ use super::worlds::{
 };
 use client_core::fake_hub::World;
 
-/// Shows Git, once Settings is open.
 const GIT: Step = Step::Click("settings-page-git");
 
-/// A token pasted into the panel, which is plainly made up.
 const TOKEN: &str = "github_pat_made_up";
 
 const fn git(name: &'static str, world: fn() -> World, steps: &'static [Step]) -> Screen {
@@ -109,7 +104,6 @@ fn refused() -> World {
     github_signing_in_to(GithubSignInStatus::Refused)
 }
 
-/// Approved as `ada`, the default.
 fn approved() -> World {
     github_signing_in_to(GithubSignInStatus::Approved { account: ada().account.id })
 }

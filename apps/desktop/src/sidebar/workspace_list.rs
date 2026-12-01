@@ -17,55 +17,34 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::Instant;
 
-/// The orders the sidebar can list each project's workspaces in, in the order its heading's menu offers them.
 pub(crate) const SORTS: [Sort; 2] = [Sort::LastActive, Sort::Oldest];
 
-/// How tall a row in the sidebar is, as a place to go in a sidebar: Home's, Create's and Search's, a project's, a
-/// workspace's, and the note in a workspace's place while one is on its way. The list places each line by its size, so
-/// what's drawn there takes it from here too.
+/// Every place's row in the sidebar. The list places each line by its size, so what's drawn takes it from here too.
 pub(super) const ROW_SIZE: RowSize = RowSize::Regular;
-/// How tall the heading over the projects is, as the heading over a list is.
 pub(super) const HEADING_SIZE: RowSize = RowSize::Small;
-/// How far a row in the sidebar sets what it shows in from its ends: Home's, Create's and Search's icons, the heading's
-/// name, a repository's folder, and the buttons at a row's right end, which line up under each other.
 pub(super) const ROW_PAD: look::Space = look::Space::Small;
-/// How much further in a workspace's row sets its mark than a repository's row sets its folder, so the rows read as
-/// the repository's.
 pub(super) const MARK_INDENT: look::Space = look::Space::Small;
-/// The space between a workspace's mark and its name, between its name and what's at its row's end, and between a
-/// draft's pencil and what the agent is doing.
 pub(super) const MARK_GAP: look::Space = look::Space::Small;
-/// The space between lines of one repository, its own row and its workspaces', so they read as one list, and under
-/// the heading, which the list is under.
 const LINE_GAP: look::Space = look::Space::XSmall;
-/// The space between one repository's last line and the next repository, more than between its own lines, so each
-/// repository's lines read as apart from the next's.
 pub(super) const GROUP_GAP: look::Space = look::Space::Small;
-/// The space around the list, at its sides and above its first line, and around Home, Create and Search above it.
 pub(super) const LIST_PAD: look::Space = look::Space::Small;
 
-/// One line of the list, by where its record is in the app's lists. The lines are made and drawn in the same frame,
-/// and those lists can't change in between.
+/// By where its record is in the app's lists, which can't change between the frame making the lines and drawing them.
 #[derive(Clone, Copy)]
 pub(super) enum Line {
-    /// What the list is, with the Add project button, above the first repository.
     Heading,
-    /// A repository's name, with the button for a new workspace in it.
     Repo(usize),
     Workspace(usize),
-    /// A workspace the hub is still making, wherever it was asked for, as a note in the place it will have.
     Creating(usize),
 }
 
-/// What a line shows, which stays the same while its place in the list changes, so it slides there. A workspace on its
-/// way and the workspace once it's made are one line, so its row takes the note's place, even while the order holds.
+/// A workspace being made and the one made are one line, so its row takes the note's place.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub(super) enum LineId {
     Heading,
     Repo(RepoId),
     Workspace(WorkspaceId),
-    /// Where the list ends, which no line is drawn at. The last project's workspaces fold away under what comes
-    /// after them, as every project's do, and after them that's only this.
+    /// So the last project's workspaces fold away under something, as every project's do.
     End,
 }
 
@@ -77,7 +56,6 @@ impl Line {
         }
     }
 
-    /// Whether it's a workspace's line, which is under its project's row.
     pub(super) fn is_workspace(self) -> bool {
         matches!(self, Line::Workspace(_) | Line::Creating(_))
     }
@@ -90,7 +68,6 @@ impl Line {
         }
     }
 
-    /// The project it's in, or is the row of.
     pub(super) fn project(self, app: &AppView) -> Option<&RepoId> {
         match self {
             Line::Heading => None,
@@ -99,7 +76,6 @@ impl Line {
         }
     }
 
-    /// The space between this line and the one after it.
     pub(super) fn gap_before(self, next: Line) -> Pixels {
         match (self, next) {
             (Line::Heading, _) | (_, Line::Workspace(_) | Line::Creating(_)) => LINE_GAP.size(),
@@ -108,13 +84,7 @@ impl Line {
     }
 }
 
-/// Every line, repository by repository in the order chosen, each one's workspaces in the order chosen, under the
-/// heading. The heading shows before there's a repository too, since it has the button that adds one, but only once
-/// there's a hub to add it to. Repositories listed while the hub is away, such as while it restarts, keep it over
-/// them. A repository has its workspaces under it only where `shows` says, which it doesn't for one that's collapsed.
-/// A workspace the hub is still making is a note in the place it will have, which its row takes once it's made. While
-/// someone is using the list, at `now`, the workspaces stay in the order they were in, as
-/// [`Hold::held`](crate::reorder::Hold::held) says, and any that come meanwhile go after them.
+/// While the list is in use, at `now`, workspaces keep their order, as [`Hold::held`](crate::reorder::Hold::held) says.
 fn lines(app: &AppView, settings: &Settings, now: Instant, shows: impl Fn(&RepoId) -> bool) -> Vec<Line> {
     let sort = settings.sidebar_sort;
     let repos = app.records().repos();
@@ -140,20 +110,13 @@ fn lines(app: &AppView, settings: &Settings, now: Instant, shows: impl Fn(&RepoI
     lines
 }
 
-/// The lines in this frame, each as it's drawn, how far down the list the surface under a dragged project's lines
-/// reaches, and how far down the list ends.
 pub(crate) struct Arranged {
     pub(super) lines: Rc<[Drawn]>,
     pub(super) surface: Option<Range<Pixels>>,
     pub(super) end: Pixels,
 }
 
-/// Works out the lines in the order the sidebar is in, and sends each to its place, so one that has moved slides
-/// there. Done on every frame, whether or not the sidebar shows, so a line that moved while it was hidden is in its
-/// place by the time it shows. Where each line has got to is read here, once for the frame, and asks for the next
-/// frame while one moves. The workspaces of a project that's just been collapsed are still lines until they're
-/// covered, and have no place to go to, so [`fold`] says where they are. A project being dragged is moved on first,
-/// since it can change the order.
+/// Done on every frame, even while the sidebar is hidden, so a line that moved meanwhile is in place once it shows.
 pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &mut App) -> Arranged {
     app.keep_up_with_a_drag(window, cx);
     let settings = crate::settings::get(cx);
@@ -186,24 +149,20 @@ pub(crate) fn arrange(app: &mut AppView, window: &mut Window, cx: &mut App) -> A
     Arranged { lines: drawn.into(), surface, end }
 }
 
-/// The workspaces the sidebar shows, in its order, which is the order the keys that move between them go in. A
-/// collapsed project's aren't among them.
 pub(crate) fn shown(app: &AppView, cx: &App) -> Vec<WorkspaceId> {
     let collapsed = crate::settings::get(cx).collapsed_projects;
     in_order(app, cx, |repo| !collapsed.contains(repo))
 }
 
-/// The workspaces the sidebar lists, in its order, whether or not their projects are collapsed.
+/// Including a collapsed project's.
 pub(crate) fn listed(app: &AppView, cx: &App) -> Vec<WorkspaceId> {
     in_order(app, cx, |_| true)
 }
 
-/// The project's first workspace in the sidebar's order, whether or not the project is collapsed.
 pub(crate) fn first_in(app: &AppView, project: &RepoId, cx: &App) -> Option<WorkspaceId> {
     in_order(app, cx, |repo| repo == project).into_iter().next()
 }
 
-/// The workspaces of the projects that `shows` says for, in the sidebar's order.
 fn in_order(app: &AppView, cx: &App, shows: impl Fn(&RepoId) -> bool) -> Vec<WorkspaceId> {
     let workspaces = app.records().workspaces();
     let workspace = |line: Line| if let Line::Workspace(w) = line { Some(workspaces[w].id.clone()) } else { None };
@@ -211,26 +170,20 @@ fn in_order(app: &AppView, cx: &App, shows: impl Fn(&RepoId) -> bool) -> Vec<Wor
     lines.into_iter().filter_map(workspace).collect()
 }
 
-/// Whether the sidebar lists this workspace, to be opened. An archived one is only in Home, which can show it and bring
-/// it back, and one being made shows only as a note until it's ready. One being archived is still there until it's
-/// gone.
+/// An archived one is only in Home, and one being made is only a note until it's ready.
 pub(crate) fn lists(workspace: &Workspace) -> bool {
     matches!(workspace.status, WorkspaceStatus::Ready | WorkspaceStatus::Archiving)
 }
 
-/// Whether the sidebar has a line for this workspace: its row, or the note that it's on its way.
 pub(super) fn has_line(workspace: &Workspace) -> bool {
     lists(workspace) || workspace.status == WorkspaceStatus::Creating
 }
 
-/// The room each line takes down the list: its height and the gap below it.
 fn sizes(lines: &[Line]) -> Vec<Pixels> {
     let gaps = lines.windows(2).map(|pair| pair[0].gap_before(pair[1]));
     lines.iter().zip(gaps.chain([px(0.)])).map(|(line, gap)| line.height() + gap).collect()
 }
 
-/// How far down the list each of `lines` goes at rest, and after them where the list ends, as
-/// [`Places`](reorder::Places) sends them.
 #[cfg(test)]
 pub(super) fn places(lines: &[Line]) -> Vec<Pixels> {
     let mut top = px(0.);
@@ -246,13 +199,10 @@ fn connected(app: &AppView) -> bool {
     matches!(app.linking(), Linking::Ready)
 }
 
-/// Whether the line is one of the project's that's being dragged, or is on its way to its place from where it was
-/// let go, which are drawn over the others.
 fn lifted(app: &AppView, line: Line) -> bool {
     app.sidebar.dragging.as_ref().is_some_and(|dragging| line.project(app) == Some(&dragging.project))
 }
 
-/// The line, cut off after as much as shows of it, for a workspace's row that its project's fold covers part of.
 fn line(
     app: &AppView,
     Drawn { line, fold, cut, out, .. }: Drawn,
@@ -272,17 +222,14 @@ fn line(
     }
 }
 
-/// The icon at the start of a place's or a project's row, which stands for it.
 pub(in super::super) fn row_icon(icon: impl IconNamed, color: Hsla) -> Icon {
     Icon::new(icon).sized(look::IconSize::Large).text_color(color)
 }
 
-/// How far a workspace's row sets its mark in from its edge.
 fn row_inset() -> Pixels {
     ROW_PAD.size() + MARK_INDENT.size()
 }
 
-/// Level with the names of the workspaces above it.
 fn creating(workspace: &Workspace, cx: &mut Context<AppView>) -> AnyElement {
     div()
         .id(ElementId::Name(format!("creating-{}", workspace.id).into()))
@@ -297,14 +244,12 @@ fn creating(workspace: &Workspace, cx: &mut Context<AppView>) -> AnyElement {
         .into_any_element()
 }
 
-/// The sidebar, filling the frame `sides` puts it in, with the lines `arrange` worked out for this frame.
 pub(crate) fn render(app: &AppView, arranged: Arranged, cx: &mut Context<AppView>) -> impl IntoElement {
     let colors = look::colors(cx);
     let background = colors.sidebar;
     // A moving mark builds this view again on every frame, so only the lines on screen are built, and a long list
     // costs no more than a short one.
     let Arranged { lines, surface, end } = arranged;
-    // A row has as much room as shows of it, which is none once what comes after its project has covered it.
     let place = |drawn: &Drawn| reorder::Drawn {
         top: drawn.top,
         height: drawn.cut.unwrap_or_else(|| drawn.line.height()),
@@ -326,8 +271,7 @@ pub(crate) fn render(app: &AppView, arranged: Arranged, cx: &mut Context<AppView
         .size_full()
         .bg(background)
         .line_right(cx)
-        // Where the window's buttons sit, level with the workspace header, with the button that hides the sidebar
-        // beside them. It stays put, so the list scrolls under its bottom edge rather than under the buttons.
+        // It stays put, so the list scrolls under its bottom edge rather than under the window's buttons.
         .child(div().flex_none().h(TOP_STRIP.height()))
         .child(nav::nav(app, cx))
         .child(

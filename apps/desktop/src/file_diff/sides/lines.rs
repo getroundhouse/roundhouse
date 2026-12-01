@@ -14,7 +14,6 @@ pub(in super::super) struct Sides {
     pub(in super::super) widest: usize,
 }
 
-/// A changed file whole, as it was and as it is, as they're written, with their tabs.
 #[derive(Debug, PartialEq, Eq)]
 pub(in super::super) struct Versions {
     pub(in super::super) was: SharedString,
@@ -22,7 +21,7 @@ pub(in super::super) struct Versions {
 }
 
 impl Versions {
-    /// From a file's hunks alone, when the change adds or removes the file, so its hunks are all of it.
+    /// When the change adds or removes the file, so its hunks are all of it.
     pub(in super::super) fn from_patch(file: &FilePatch) -> Option<Self> {
         if file.old_path().is_some() && file.new_path().is_some() {
             return None;
@@ -34,18 +33,15 @@ impl Versions {
         Some(Self { was: whole(LineKind::Removed), is: whole(LineKind::Added) })
     }
 
-    /// From `base`, the file as it was, and the hunks that make the file as it is, or `None` when the hunks don't
-    /// match it.
+    /// `None` when the hunks don't match `base`.
     pub(in super::super) fn with_base(file: &FilePatch, base: &str) -> Option<Self> {
         let new = changed_into(base, file.hunks())?;
         Some(Self { was: base.to_string().into(), is: new.into() })
     }
 }
 
-/// How much of the file as it was the sides have.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in super::super) enum Extent {
-    /// Only the hunks' lines, so nothing git left out can show.
     #[default]
     Hunks,
     /// Every one of its lines, which number this many.
@@ -55,7 +51,6 @@ pub(in super::super) enum Extent {
 }
 
 impl Extent {
-    /// How many lines it has, when that's known.
     pub(in super::super) fn lines(self) -> Option<u32> {
         match self {
             Self::Hunks => None,
@@ -64,24 +59,22 @@ impl Extent {
     }
 }
 
-/// Lines of the file as it was, read on their own rather than with the rest of it, from the number of the first.
 #[derive(Clone, Debug)]
 pub(in super::super) struct Run {
     pub(super) start: u32,
     pub(super) lines: Vec<Line>,
-    /// Each line with a tab in it, as the file has it.
     pub(super) tabbed: Vec<(u32, SharedString)>,
 }
 
 impl Run {
-    /// `text`'s lines, from line `start`, coloured as `language` if it's given, which is for a background thread.
+    /// Coloured, which is for a background thread.
     pub(in super::super) fn new(start: u32, text: &str, language: Option<&str>) -> Self {
         let numbered = (start..).zip(text.lines());
         let tabbed = numbered.filter(|(_, line)| line.contains('\t')).map(|(n, line)| (n, line.into())).collect();
         Self { start, lines: Lines::new(text, language).lines, tabbed }
     }
 
-    /// A page of the file as it was, whose lines are `numbers`, with a line that was cut short ending in an ellipsis.
+    /// A line that was cut short ends in an ellipsis.
     pub(in super::super) fn from_page(numbers: &Range<u32>, page: &[PageLine], language: Option<&str>) -> Self {
         let text = page.iter().fold(String::new(), |mut text, line| {
             text.push_str(&line.text);
@@ -91,25 +84,22 @@ impl Run {
         Self::new(numbers.start, &text, language)
     }
 
-    /// The lines it has, by number.
     pub(in super::super) fn numbers(&self) -> Range<u32> {
         self.start..self.start.saturating_add(count(&self.lines))
     }
 }
 
-/// The lines of a side that are known, in runs from their first line's number, in order and apart from each other.
+/// In runs, in order and apart from each other.
 #[derive(Clone, Debug, Default)]
 pub(in super::super) struct Side {
     pub(super) runs: Vec<(u32, Vec<Line>)>,
-    /// The words that changed within a line a change removed or added, as `look::word_changes` finds them, by byte
-    /// range of its text as it's drawn. A line with none isn't here.
+    /// By byte range of its text as it's drawn. A line with none isn't here.
     pub(super) changed: HashMap<u32, Vec<Range<usize>>>,
-    /// Each line with a tab in it, as the file has it, since it's drawn with spaces for its tabs.
+    /// As the file has it, since it's drawn with spaces for its tabs.
     pub(super) tabbed: HashMap<u32, SharedString>,
 }
 
 impl Side {
-    /// Each run of `texts` from the number of its first line, coloured as `language` if it's given.
     pub(super) fn new(texts: impl IntoIterator<Item = (u32, String)>, language: Option<&str>) -> Self {
         let mut side = Self::default();
         for (start, text) in texts {
@@ -146,7 +136,6 @@ impl Side {
         self.tabbed.extend(new);
     }
 
-    /// The lines it has, in runs, in order.
     pub(super) fn known(&self) -> impl Iterator<Item = Range<u32>> {
         self.runs.iter().map(|(first, run)| *first..first + count(run))
     }
@@ -175,7 +164,6 @@ impl Side {
         lines.get(usize::try_from(number - start).ok()?)
     }
 
-    /// The text of line `number` as it's drawn, or nothing when it doesn't have it.
     pub(super) fn text(&self, number: u32) -> &str {
         self.line(number).map_or("", |line| line.text.as_ref())
     }
@@ -190,14 +178,12 @@ impl Side {
 }
 
 impl Sides {
-    /// From the hunks alone, as they show before anything's been made: without colours, and with nothing marked within
-    /// their lines, since both are made off the main thread.
+    /// Without colours or marks within lines, since both are made off the main thread.
     pub(in super::super) fn plain(file: &FilePatch) -> Self {
         Self::of_hunks(file, None)
     }
 
-    /// From the hunks alone, coloured as `language` if it's given, which is for a background thread. A file the change
-    /// adds or removes is whole this way, since its hunk is all of it.
+    /// Coloured, which is for a background thread.
     pub(in super::super) fn from_patch(file: &FilePatch, language: Option<&str>) -> Self {
         Self::of_hunks(file, language).marked(file)
     }
@@ -219,8 +205,7 @@ impl Sides {
         Self::sized(old, new, extent)
     }
 
-    /// From `base`, the file as it was, and the hunks, which make the file as it is. When the hunks don't match it, as
-    /// when it was read from the wrong commit, it's left out, since the hunks can be trusted.
+    /// When the hunks don't match `base`, it's left out, since the hunks can be trusted.
     pub(in super::super) fn with_base(file: &FilePatch, base: &str, language: Option<&str>) -> Self {
         let Some(new) = changed_into(base, file.hunks()) else { return Self::from_patch(file, language) };
         let language = language.filter(|_| base.len().max(new.len()) <= HIGHLIGHT_UP_TO);
@@ -229,14 +214,11 @@ impl Sides {
         Self::sized(old, new, Extent::Whole(length)).marked(file)
     }
 
-    /// From the hunks, coloured as `language` if it's given, for a file as it was that has `lines` lines and is too big
-    /// to be read whole, so its other lines are added as they're read.
     pub(in super::super) fn in_part(file: &FilePatch, lines: u32, language: Option<&str>) -> Self {
         Self { extent: Extent::InPart(lines), ..Self::from_patch(file, language) }
     }
 
-    /// Adds lines of the file as it was that were read on their own, to both sides where they're between the hunks,
-    /// since what's there is the same on both.
+    /// To both sides where they're between the hunks, since what's there is the same on both.
     pub(in super::super) fn add(&mut self, file: &FilePatch, run: &Run) {
         let numbers = run.numbers();
         for gap in file.unchanged(u32::MAX) {
@@ -254,7 +236,6 @@ impl Sides {
         self.widest = self.widest.max(widest);
     }
 
-    /// The lines of the file as it was that it has, by number, in order, when it has them in part.
     pub(in super::super) fn known(&self) -> Option<Vec<Range<u32>>> {
         matches!(self.extent, Extent::InPart(_)).then(|| self.old.known().collect())
     }
@@ -264,8 +245,6 @@ impl Sides {
         Self { old, new, extent, widest }
     }
 
-    /// With the words that changed within the hunks' lines marked, as `look::word_changes` finds them in their text as
-    /// it's drawn.
     pub(super) fn marked(mut self, file: &FilePatch) -> Self {
         for hunk in file.hunks() {
             let lines = numbered(hunk);
@@ -301,7 +280,7 @@ fn joined<'a>(lines: impl Iterator<Item = &'a PatchLine>) -> String {
     })
 }
 
-/// The file as it is, from `base` with `hunks` applied, or `None` when a line the hunks say `base` has isn't there.
+/// `None` when a line the hunks say `base` has isn't there.
 fn changed_into(base: &str, hunks: &[Hunk]) -> Option<String> {
     let old: Vec<&str> = base.lines().collect();
     let line = |number: u32| old.get(usize::try_from(number).ok()?.checked_sub(1)?).copied();
@@ -332,7 +311,7 @@ fn changed_into(base: &str, hunks: &[Hunk]) -> Option<String> {
     Some(new)
 }
 
-/// Each of a hunk's lines, by its number on its side: the old side for a line it removes, and the new otherwise.
+/// The old side's number for a line it removes, and the new otherwise.
 fn numbered(hunk: &Hunk) -> Vec<(LineKind, u32)> {
     let (mut old, mut new) = (hunk.old_start(), hunk.new_start());
     let numbered = hunk.lines().iter().map(|line| {

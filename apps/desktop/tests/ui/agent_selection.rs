@@ -1,5 +1,3 @@
-//! Selecting another agent changes only the new chat, and the keyboard keeps the selected chat's agent.
-
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::capability::approvals::Sandbox;
 use protocol::capability::settings::Effort;
@@ -8,8 +6,7 @@ use protocol::model::{AgentKind, Session};
 use crate::support::{Stack, Ui, git};
 use crate::tools::in_a_new_workspace;
 
-/// One agent other than Claude, chosen for a new chat: what the chat starts on, what's picked for it after, each with
-/// what the chat shows once it's picked, and what it's left on, which the next chat the keyboard opens keeps.
+/// What it's left on is what the next chat the keyboard opens keeps.
 struct Choosing {
     agent: AgentKind,
     item: &'static str,
@@ -18,7 +15,6 @@ struct Choosing {
     left_on: (&'static str, Effort),
 }
 
-/// A model or an effort picked for the chat, and what it then shows: the model, the effort, or both.
 struct Picked {
     item: &'static str,
     model: Option<&'static str>,
@@ -53,7 +49,6 @@ fn cases() -> [Choosing; 2] {
     ]
 }
 
-/// The agent, model and effort the hub has for a chat.
 fn on(session: &Session) -> (AgentKind, &str, Effort) {
     (session.agent, session.model.as_str(), session.effort.clone())
 }
@@ -95,8 +90,7 @@ fn choosing_another_agent_and_then_using_the_keyboard_keeps_each_chats_agent(cx:
     }
 }
 
-/// Plan mode in the new-workspace dialog stays on when another agent is picked, in that agent's own plan mode, since
-/// each kind's modes are its own: Codex's sandbox keeps a plan to reading, and Claude's has none.
+/// Each kind's modes are its own: Codex's sandbox keeps a plan to reading, and Claude's has none.
 #[gpui_kit::test]
 fn plan_mode_in_the_dialog_is_the_picked_agents_own(cx: &mut TestAppContext) {
     let stack = codex_stack();
@@ -116,8 +110,7 @@ fn plan_mode_in_the_dialog_is_the_picked_agents_own(cx: &mut TestAppContext) {
     assert_eq!(mode(&ui), None, "off, for the mode Claude starts a chat in");
 }
 
-/// Picks a model or an effort for the chat showing, and waits for the chat to show it, since the next shortcut reads
-/// the app's session, once the hub's answer has arrived.
+/// Waits for the chat to show it, since the next shortcut reads the app's session, once the hub's answer has arrived.
 fn pick(ui: &mut Ui<'_>, picked: &Picked, agent: AgentKind) {
     let pane = ui.pane().unwrap();
     ui.wait("the chat model catalog", |ui| ui.has("model-picker"));

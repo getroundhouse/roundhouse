@@ -1,6 +1,5 @@
-//! This Mac's hub, stopped: the app's own, as Stop Hub leaves it, or a service's, which the gallery's app finds in its
-//! own directory. With no world, the gallery's app has no hub, so it finds it stopped as it tries again. A world's hub
-//! is the gallery's own, which nothing stops, so the app is shown it stopped.
+//! With no world, the gallery's app has no hub, so it finds it stopped as it tries again. A world's hub is the
+//! gallery's own, which nothing stops, so the app is shown it stopped.
 
 #![cfg(test)]
 
@@ -10,15 +9,13 @@ use super::Driver;
 use crate::support::{SERVICE, install_a_service};
 
 impl Driver {
-    /// Holds the app back from starting its own hub, as Stop Hub does before it stops it, and has the app try the hub
-    /// again, as Try again does, so it finds its hub stopped.
+    /// As Stop Hub does before it stops it, then has the app try the hub again, as Try again does.
     pub(super) fn stop_the_hub(&mut self) {
         self.hub.stopped.hold();
         self.find_it_stopped(StoppedHub::Own);
     }
 
-    /// Installs a service to run the app's hub, which nothing has started, and has the app try the hub again, so it
-    /// finds the service stopped.
+    /// Nothing has started the service, so trying the hub again finds it stopped.
     pub(super) fn stop_the_service(&mut self) {
         install_a_service(&self.hub.paths, &self.dir.join(SERVICE));
         self.find_it_stopped(StoppedHub::Service(local_hub::service::Manager::Launchd));

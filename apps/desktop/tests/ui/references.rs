@@ -1,6 +1,3 @@
-//! Issues and pull requests a reply links to, drawn as chips from what the hub found of each: shown, as the app tells
-//! the hub, while they're in view, and not once they're out of it.
-
 #![cfg(test)]
 
 use client_core::fake_hub::events::{first_turn, replied, text, user_prompt};
@@ -10,7 +7,6 @@ use protocol::tail::{BlockKind, Tail, TailBlock, TailMessage};
 
 use crate::support::{one_chat, open_on_the_chat};
 
-/// An open issue, #1 of `example/signals`.
 fn issue() -> Reference {
     protocol::fixtures::issue("example/signals", 1, "Keep the signals' state on the hub")
 }
@@ -51,8 +47,6 @@ fn a_reference_is_shown_while_it_is_in_view_and_not_once_it_is_out_of_it(cx: &mu
     ui.wait("#1 to be shown no more, out of view", |_| !shows_it());
 }
 
-/// A chat behind another's tab shows none of its chips, so what the hub reads for the app is what's on screen, and its
-/// chips are shown again once its tab is in front again.
 #[gpui_kit::test]
 fn a_chat_behind_another_shows_none_of_its_chips(cx: &mut TestAppContext) {
     let reply = "It's on the client for now, which [#1](https://github.com/example/signals/issues/1) is to change.";
@@ -73,8 +67,6 @@ fn a_chat_behind_another_shows_none_of_its_chips(cx: &mut TestAppContext) {
     ui.wait("#1 to be shown again, in front again", |_| shows_it());
 }
 
-/// A chip is the words of the link it was written as, so a click on it opens that link, to where it goes, such as a
-/// comment, as a click on any link does.
 #[gpui_kit::test]
 fn a_click_on_a_chip_opens_its_link(cx: &mut TestAppContext) {
     let link = "https://github.com/example/signals/issues/1#issuecomment-9";
@@ -91,8 +83,6 @@ fn a_click_on_a_chip_opens_its_link(cx: &mut TestAppContext) {
     assert_eq!(ui.cx.opened_url().as_deref(), Some(link));
 }
 
-/// A reply still streaming in the tail draws links to GitHub issues and pull requests as chips right away, while links
-/// in a streaming thought stay links.
 #[gpui_kit::test]
 fn a_reference_in_a_streaming_reply_is_drawn_as_a_chip_while_a_thought_stays_a_link(cx: &mut TestAppContext) {
     let thought_issue = protocol::fixtures::issue("example/signals", 2, "Check the interlocking table");

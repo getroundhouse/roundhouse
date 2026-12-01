@@ -1,6 +1,3 @@
-//! The screens of what an agent's tool calls, its questions once they're answered, its thinking and the images it
-//! points to show in a chat, apart from the rest in `screens.rs` only to keep each list a readable length.
-
 #![cfg(test)]
 
 use look::Region;

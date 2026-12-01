@@ -1,7 +1,3 @@
-//! What a push from the workspace would meet on GitHub, as the hub last checked its repository: a line above the
-//! composer while agents can't push there as the default GitHub account, which says why and what to do, and blocks
-//! nothing.
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::{AnyElement, Context, IntoElement as _, ParentElement as _};
 use look::Region;
@@ -11,33 +7,24 @@ use super::{PaneEvent, WorkspacePane};
 use crate::github_app_pages::{install_page, installed_on_owner};
 use crate::warnings::sentence;
 
-/// The line's button, which opens Git in Settings.
 pub const OPEN_GIT: &str = "push-line-git";
 
-/// The line's button, for a default that's an app of your own's installation, which opens GitHub's page for installing
-/// the app, where it's given the repository, or installed again.
 pub const INSTALL_APP: &str = "push-line-install";
 
-/// What the line says.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Said {
-    /// What's wrong, in a warning's colour.
     pub(super) wrong: String,
-    /// GitHub's words, if it gave any, and what to do, quieter, on from it.
+    /// GitHub's words, if it gave any, and what to do.
     pub(super) then: String,
-    /// GitHub's page for installing the default's app, when what to do is done there.
+    /// When what to do is done there.
     pub(super) install_at: Option<String>,
 }
 
-/// What to do, after what's wrong, and GitHub's page for installing the default's app, when it's done there, as
-/// [`Said`] has them.
 type ToDo = (String, Option<String>);
 
-/// What a workspace says of its repository's `reach`, if anything. Nothing while a push would be taken, or the hub
-/// couldn't tell, since a push that fails then says why itself, or the repository isn't on GitHub, or the reach is
-/// `Unknown`: a newer hub's, or one of a kind since taken out that the hub's cache file holds until the next check. A
-/// workspace on a provider that leaves GitHub to its machines has no reach to say, as client-core's copy of the
-/// workspace gives it. *Unconfirmed.*
+/// Nothing while a push would be taken, or the hub couldn't tell, since a push that fails then says why itself, or the
+/// reach is `Unknown`, a newer hub's. A workspace on a provider that leaves GitHub to its machines has no reach to
+/// say, as client-core's copy of the workspace gives it. *Unconfirmed.*
 pub(super) fn said(reach: &Reach) -> Option<Said> {
     let (repository, username, (then, install_at)) = match reach {
         Reach::Refused { repository, username, reason, installation } => {
@@ -49,7 +36,7 @@ pub(super) fn said(reach: &Reach) -> Option<Said> {
         Reach::TokenRefused { repository, username, installation } => {
             (repository, username, token_refused(installation.as_ref()))
         }
-        // The block's reason says why and what to do, as git says it as it refuses the push.
+        // As git says it as it refuses the push.
         Reach::Blocked { repository, reason } => {
             let wrong = format!("Agents can't push to {repository}.");
             return Some(Said { wrong, then: sentence(reason), install_at: None });
@@ -60,10 +47,8 @@ pub(super) fn said(reach: &Reach) -> Option<Said> {
     Some(Said { wrong, then, install_at })
 }
 
-/// What to do once GitHub refused a push to `repository` as `username`, saying `reason`. A token's or a sign-in's
-/// account is given access by the repository's owner. An app of your own's `installation` is given it where the app
-/// is installed, when that's the repository's owner, and otherwise can't be, since its bot reaches only the
-/// repositories of the owner it's installed on.
+/// An app of your own's `installation` can be given access only on the owner it's installed on, since its bot reaches
+/// only that owner's repositories.
 fn refused(
     repository: &GithubRepositoryName,
     username: &GithubUsername,
@@ -93,7 +78,6 @@ fn refused(
     (then, Some(install_page(Some(slug))))
 }
 
-/// What to do once GitHub has no repository `repository` that `username` can see, as [`refused`] says.
 fn not_found(
     repository: &GithubRepositoryName,
     username: &GithubUsername,
@@ -122,8 +106,6 @@ fn not_found(
     (then, Some(install_page(Some(slug))))
 }
 
-/// What to do once GitHub didn't take the default's token: connect it again, and for an app of your own's
-/// `installation`, install the app again where it was.
 fn token_refused(installation: Option<&InstalledApp>) -> ToDo {
     let Some(InstalledApp { slug, on }) = installation else {
         let then = "GitHub doesn't take its token, as when it has been revoked there. Connect it again or sign in with \
@@ -138,9 +120,6 @@ fn token_refused(installation: Option<&InstalledApp>) -> ToDo {
 }
 
 impl WorkspacePane {
-    /// A line above the composer while agents can't push to the workspace's repository on GitHub as the default, with
-    /// a way to Git in Settings, where what it says to do is done, and to GitHub's page for installing the default's
-    /// app, when it's done there.
     pub(super) fn push_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let Said { wrong, then, install_at } = said(self.shown.github_reach()?)?;
         // One paragraph, so what to do wraps on from what's wrong.

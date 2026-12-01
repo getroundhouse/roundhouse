@@ -1,5 +1,3 @@
-//! Opens the real app on a screen's hub, in a window that's never on screen, and takes its picture.
-
 #![cfg(test)]
 
 mod dictating;

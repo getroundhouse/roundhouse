@@ -1,11 +1,7 @@
-//! Reading back the files the hub kept with a draft, for a chat's composer or the new-workspace dialog to put back, off
-//! the main thread, as `client_core::ReadBack` says.
-
 use client_core::{FilesFor, Hub, ReadBack};
 use gpui_kit::{AppContext as _, Context};
 use protocol::attachment::Attachment;
 
-/// Reads back `files`, which the hub kept for `kept_for`, on a thread of the app's, and hands what came back to `then`.
 pub(crate) fn read_back<T: 'static>(
     hub: Hub,
     kept_for: FilesFor,

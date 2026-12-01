@@ -1,10 +1,3 @@
-//! A call that started a subagent: opened, it shows what the subagent was asked and its report, and none of its work,
-//! which is in the subagent tab. The button at the end of its line, or of its line in the background while it works
-//! there, opens the tab, which sits at the far left, after the file tab, where `Ctrl-Tab` comes to it, names its chat
-//! in its band, and closes with `Cmd-W`, or with its chat. The chat holds its subagents' records until it closes, and
-//! its outline counts only the agent's own events. Each needs the hub's records of the subagent, so these run on one,
-//! but for a tab opened before its subagent's record comes, which only a fake hub with no record holds back.
-
 #![cfg(test)]
 
 use client_core::fake_hub::events::{
@@ -23,10 +16,8 @@ use crate::menus::items;
 use crate::support::{Gate, Stack, Ui, one_chat, open_on_the_chat};
 use crate::tools::in_a_new_workspace;
 
-/// What the fake agent says its subagent is for, and the description of the call the subagent makes.
 const AGENT_LINE: &str = "Look around";
 const SUBAGENT_CALL: &str = "List what's here";
-/// The line of the agent's own call after the subagent, which runs something.
 const COMMAND_LINE: &str = "Run";
 /// What a subagent is for, too long for its line, so it gives way to the button there.
 const LONG: &str = "Find every place in the crates that checks whether a signal shows Stop, and say what each one does";
@@ -35,12 +26,10 @@ pub(crate) fn showing(ui: &Ui<'_>) -> Showing {
     ui.cx.read_entity(&ui.pane().unwrap(), |p, _| p.showing())
 }
 
-/// How many of the chat's subagents' records client-core holds.
 fn records_held(ui: &Ui<'_>, chat: &SessionId) -> usize {
     ui.view().feed().unwrap().snapshot().subagents(chat).len()
 }
 
-/// The agent's call that started the subagent, once the chat has it.
 fn agent_call(ui: &Ui<'_>) -> Option<protocol::model::ToolUseId> {
     ui.events().iter().find_map(|event| match &event.body {
         EventBody::Assistant { blocks, .. } => blocks.iter().find_map(|block| match block {
@@ -51,15 +40,13 @@ fn agent_call(ui: &Ui<'_>) -> Option<protocol::model::ToolUseId> {
     })
 }
 
-/// Has the agent start a subagent for `what` and finish its turn. The ID of the button on its line that opens the
-/// subagent tab, once it's there.
+/// The ID of the button on its line that opens the subagent tab, once it's there.
 pub(crate) fn a_subagent_for(ui: &mut Ui<'_>, what: &str) -> SharedString {
     ui.paste_text(&format!("agent-calls:1:{what}; tool:echo after; say:done"));
     ui.press("enter");
     ui.wait_idle_with("the turn to finish", |text| text.contains("done"));
     let call = agent_call(ui).expect("the agent's call that started the subagent");
     let open = SharedString::from(format!("open-subagent/{call}"));
-    // It's there once the app has the subagent's record, which comes on the feed.
     ui.wait("the button that opens the subagent tab", |ui| ui.has(open.clone()));
     open
 }
@@ -69,9 +56,6 @@ fn bounds(ui: &mut Ui<'_>, id: impl Into<ElementId>) -> gpui_kit::Bounds<gpui_ki
     ui.cx.update_window(ui.handle, |_, window, _| window.find(id).bounds()).unwrap()
 }
 
-/// A finished subagent's call, as its line, the button there that opens the subagent tab, and the tab: where it sits
-/// among the others, its band, and how it closes, with `Cmd-W` and with its chat, which lets go of the subagent's
-/// records.
 #[gpui_kit::test]
 fn a_finished_subagent_s_line_opens_its_tab_which_sits_after_the_file_tab_names_its_chat_and_closes_with_it(
     cx: &mut TestAppContext,
@@ -107,9 +91,6 @@ fn a_finished_subagent_s_line_opens_its_tab_which_sits_after_the_file_tab_names_
     ui.wait("its subagents' records to go with it", |ui| records_held(ui, &first) == 0);
 }
 
-/// Has the agent start a subagent and finish its turn, and gives the ID of the button on its call's line that opens the
-/// subagent tab, once it's shown: before the pointer is over the line, so the way to the tab is seen, apart from the
-/// line, whose click opens the call where it is, to none of the subagent's work.
 fn the_button_on_a_finished_subagent_s_line(ui: &mut Ui<'_>) -> SharedString {
     let open = a_subagent_for(ui, AGENT_LINE);
 
@@ -124,8 +105,6 @@ fn the_button_on_a_finished_subagent_s_line(ui: &mut Ui<'_>) -> SharedString {
     open
 }
 
-/// Where the subagent tab sits doesn't say which chat it's from, so its band does, and that shows the chat when
-/// clicked. Gives the other chat it opens to come to the tab from.
 fn the_band_names_the_chat_and_shows_it(ui: &mut Ui<'_>, chat: &SessionId) -> SessionId {
     let other = ui.new_chat();
     // The last chat wraps around to it.
@@ -144,8 +123,6 @@ fn the_band_names_the_chat_and_shows_it(ui: &mut Ui<'_>, chat: &SessionId) -> Se
     other
 }
 
-/// The subagent tab sits at the far left, as the file tab does, just after it, so neither moves however many chats are
-/// open, and `Ctrl-Tab` comes to them in that order. `Cmd-W` closes it, and leaves the chats open.
 fn the_tab_sits_after_the_file_tab_and_cmd_w_closes_it(ui: &mut Ui<'_>, first: &SessionId, second: &SessionId) {
     let workspace = ui.view().selected().cloned().unwrap();
     std::fs::write(ui.worktree(&workspace).join("a.txt"), "one\n").unwrap();
@@ -185,10 +162,6 @@ fn the_tab_sits_after_the_file_tab_and_cmd_w_closes_it(ui: &mut Ui<'_>, first: &
     assert_eq!(ui.open_chats(), [first.clone(), second.clone()], "the chats stay open");
 }
 
-/// What a subagent is for gives way before the button to its tab does, so a long one ends in an ellipsis and the button
-/// stays on its line. The subagent's events are in the chat's whole log, and not in its rows, so the outline's tick for
-/// a prompt after them is at the row it's drawn in. The chat lets go of its subagents' records once its workspace is
-/// archived.
 #[gpui_kit::test]
 fn a_long_title_gives_way_to_the_button_a_prompt_after_is_in_the_outline_at_its_row_and_archiving_lets_go(
     cx: &mut TestAppContext,
@@ -226,7 +199,6 @@ fn a_long_title_gives_way_to_the_button_a_prompt_after_is_in_the_outline_at_its_
     let prompts: Vec<_> =
         ui.events().into_iter().filter(|e| matches!(e.body, EventBody::UserPrompt { .. })).map(|e| e.seq).collect();
     let transcript = ui.transcript().unwrap();
-    // Drawn where the agent took it.
     let took = |event: &protocol::event::SessionEvent| SettledAt::of(event).is_some_and(|(p, _)| p == prompts[1]);
     let row = ui.cx.read_entity(&transcript, |t, _| {
         (0..t.row_count()).find_map(|row| t.event_at(row).filter(took).map(|event| (row, event.seq)))
@@ -250,16 +222,9 @@ fn a_long_title_gives_way_to_the_button_a_prompt_after_is_in_the_outline_at_its_
     ui.view().feed().unwrap().take_record(Record::Workspace(archived));
 
     ui.wait("its pane to go", |ui| !ui.view().panes.contains_key(&workspace));
-    // As each of its chats' transcripts goes, and with it what it followed of the chat's session.
     ui.wait("an archived workspace's chats to let go of their subagents' records", |ui| records_held(ui, &chat) == 0);
 }
 
-/// A tab opened on the subagent a call started, by that call, as one opened as soon as its call shows can be, shows the
-/// subagent's work all the same, which the hub follows by the ID the agent gives it once the agent says it started. The
-/// tab names it as the record does, and shows what it was asked. Here the record has nearly always come by the time the
-/// tab opens, so the tab is named by it as it opens, and one named by its call until the record comes is the last
-/// test's. It draws what its subagent is still writing, as a chat draws what its agent is, and then what it wrote, once
-/// it's recorded.
 #[gpui_kit::test]
 fn a_subagent_tab_opened_by_its_call_names_it_as_its_record_does_and_draws_what_it_is_still_writing(
     cx: &mut TestAppContext,
@@ -302,9 +267,6 @@ fn a_subagent_tab_opened_by_its_call_names_it_as_its_record_does_and_draws_what_
     ui.wait("the subagent's work, in its tab", |ui| ui.labelled(SUBAGENT_CALL).len() == 1);
 }
 
-/// A subagent at work in the background has a line at the chat's end, as all work there does, and the line ends with
-/// the button its call's line has, so the way to its tab is at hand however far up the chat its call is. What it's
-/// for gives way to the button, as on its call's line. Its call, opened while it works, makes room for its report.
 #[gpui_kit::test]
 fn a_working_subagent_s_line_opens_its_tab_and_its_call_opened_meanwhile_makes_room_for_its_report(
     cx: &mut TestAppContext,
@@ -331,14 +293,12 @@ fn a_working_subagent_s_line_opens_its_tab_and_its_call_opened_meanwhile_makes_r
     let its_call_line = bounds(&mut ui, its_call.clone());
     assert!(words.right() <= button.left(), "what it's for, to {:?}, ends before the button", words.right());
     assert!(button.right() <= its_call_line.right(), "the button, to {:?}, is in the column", button.right());
-    // Opened while the subagent is still writing its report.
     ui.click(its_call);
     ui.wait("the call to open", |ui| ui.labelled(LONG).iter().any(|line| line.expanded() == Some(true)));
     ui.click(open);
 
     ui.wait("the subagent tab", |ui| showing(ui) == Showing::Subagent);
     ui.wait("the subagent's work, in its tab", |ui| ui.labelled(SUBAGENT_CALL).len() == 1);
-    // Back in the chat, for the report to come to the call opened there.
     ui.show_chat(&chat);
     ui.wait("the chat", |ui| showing(ui) == Showing::Chat);
     done.open();
@@ -351,11 +311,8 @@ fn a_working_subagent_s_line_opens_its_tab_and_its_call_opened_meanwhile_makes_r
     assert!(ui.labelled(SUBAGENT_CALL).is_empty(), "its newest call shows only while it works");
 }
 
-/// A tab opened on a subagent by the call that started it, before the hub's record of the subagent has come, is named
-/// by what the call says it's for, and once the record comes, as the record names it. The fake hub's chat has the call
-/// and no record, and the record is then handed to client-core as a reply would hand it, which the feed tells of. It's
-/// at a revision past the hub's, as one the feed sends is, so the session's records the tab's subscription lists, which
-/// lack it, don't take it back, whenever they come.
+/// The record is at a revision past the hub's, as one the feed sends is, so the session's records the tab's
+/// subscription lists, which lack it, don't take it back.
 #[gpui_kit::test]
 fn a_subagent_tab_opened_before_its_record_comes_is_named_as_the_record_names_it_once_it_does(cx: &mut TestAppContext) {
     let call = "toolu-agent";

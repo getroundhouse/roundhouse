@@ -1,6 +1,3 @@
-//! Added, the servers a person gave the hub: Add server by its heading, the panel for adding one under that, and a row
-//! for each server, with its menu, and the panel for editing it under it.
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::{IconName, v_flex};
 use gpui_kit::{AnyElement, App, Div, IntoElement as _, ParentElement as _, SharedString, Styled as _, div};
@@ -34,7 +31,6 @@ pub(super) fn list(drawing: &Drawing<'_>, cx: &App) -> Div {
     v_flex().child(heading("Added", None, words::ADDED_SAYS, Some(add.into_any_element()), cx)).child(list)
 }
 
-/// `server`'s row, with why the hub couldn't do what was asked of it under it, and the `panel` it's edited in.
 fn server_row(drawing: &Drawing<'_>, server: &ToolServer, panel: Option<&Panel>, cx: &App) -> AnyElement {
     let id = SharedString::from(format!("mcp-server-{}", server.id));
     let failed = drawing.kept.read(cx).failed(&server.id).map(|said| account_row::failed_line(&id, said, cx));

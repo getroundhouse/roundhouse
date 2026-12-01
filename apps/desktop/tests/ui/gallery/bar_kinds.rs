@@ -1,7 +1,3 @@
-//! Every kind of bar, in one picture, as `look::BarKind` has them, stacked as the sidebar of changes stacks them: the
-//! pull request's bar before there's a pull request, a row of tabs, and the bar over Changes' comments, so what's in
-//! each starts where the tabs' names do.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -17,16 +13,14 @@ use super::capture::Picture;
 use super::headless;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "bar-kinds";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
 const KIND: &str = "look::BarKind";
 const MARGIN: f32 = 32.;
 /// The sidebar's width, about.
 const WIDTH: f32 = 400.;
 
-/// `bar`, found by its kind's name.
 fn named(kind: BarKind, bar: look::Bar) -> AnyElement {
     let [name, ..] = kind.written();
     div().id(places::id(KIND, &name)).test_support().child(bar).into_any_element()
@@ -34,7 +28,6 @@ fn named(kind: BarKind, bar: look::Bar) -> AnyElement {
 
 fn bars(cx: &App) -> AnyElement {
     let colors = look::colors(cx);
-    // The pull request's bar as it is before there's a pull request, as the app draws it.
     let words = look::bar(BarKind::Words, BarSize::Regular)
         .of_work(look::Work::NoPr)
         .child(div().flex_1().emphasis().text_color(colors.text_muted).child("No pull request"))
@@ -64,7 +57,7 @@ impl Render for Sheet {
     }
 }
 
-/// At the app's scale, as the screens are, with where it draws each kind.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let mut cx = headless::app(text_system);
     let kinds: Vec<String> = BarKind::ALL.iter().map(|each| each.written()[0].clone()).collect();

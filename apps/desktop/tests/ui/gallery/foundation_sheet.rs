@@ -1,6 +1,3 @@
-//! The frame every sheet of a foundation shares: a row for each name, of the name, a sample drawn with it and what the
-//! spec's table says of it, over a line, down the pane with room around them.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -16,11 +13,8 @@ use super::capture::Picture;
 use super::headless;
 use super::places::Places;
 
-/// The room around a sheet's rows.
 const MARGIN: f32 = 16.;
 
-/// How a foundation's sheet is laid out: how wide each row's name, its sample and what's written of it are, and how
-/// tall a row is.
 pub(crate) struct Columns {
     pub(crate) name: f32,
     pub(crate) sample: f32,
@@ -28,7 +22,6 @@ pub(crate) struct Columns {
     pub(crate) row: f32,
 }
 
-/// A sheet's rows, each made with [`Columns::row`].
 type Rows = fn(&App) -> Vec<AnyElement>;
 
 struct Sheet(Rows);
@@ -41,8 +34,7 @@ impl Render for Sheet {
 }
 
 impl Columns {
-    /// A row: `name`, then `sample`, which is as wide as its column and marks its own place, then `written`, what the
-    /// spec's table says of it.
+    /// `sample` is as wide as its column and marks its own place.
     pub(crate) fn row(
         &self,
         name: impl Into<SharedString>,
@@ -61,8 +53,7 @@ impl Columns {
             .into_any_element()
     }
 
-    /// The sheet of `rows`, at the app's scale, as the screens are, with where it draws each name of `named`, which
-    /// has one row each: the names that go with the type that gives them, as [`Places::of`] takes them.
+    /// `named` has one row each, as [`Places::of`] takes them.
     pub(crate) fn draw(
         &self,
         text_system: &Arc<dyn PlatformTextSystem>,

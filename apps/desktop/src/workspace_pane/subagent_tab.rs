@@ -1,10 +1,5 @@
-//! The workspace's one subagent tab, which shows one subagent's work, as the file tab shows one file. Opening another
-//! subagent shows that one in the same tab, so following subagents doesn't leave a trail of tabs. It sits at the far
-//! left, just after the file tab, as tabs that are replaced rather than added to usually do, so its band names the
-//! chat whose subagent it shows. It closes with that chat, since its agent stops then.
-//!
-//! Each chat's subagents' records, which the chat draws their calls from and the tab its top, are client-core's, and the
-//! pane passes them on to every transcript it has as they change.
+//! Opening another subagent shows that one in the same tab, so following subagents doesn't leave a trail of tabs. It
+//! closes with its chat, since its agent stops then.
 
 use std::sync::Arc;
 
@@ -21,40 +16,34 @@ use transcript::{Transcript, TranscriptEvent, shown_kind, subagent_standing};
 use super::band::Band;
 use super::{PaneEvent, Showing, WorkspacePane, tab};
 
-/// The subagent tab, while it's open.
 #[derive(Default)]
 pub(super) struct Subagents {
     tab: Option<SubagentTab>,
 }
 
 struct SubagentTab {
-    /// The chat whose subagent it shows.
     session: SessionId,
     subagent: SubagentId,
-    /// What the call says the subagent is for, until its record comes.
+    /// Until its record comes.
     title: String,
     transcript: Entity<Transcript>,
-    /// Focused while it's in front, so the window's keys, such as `Ctrl-Tab`, still reach the pane.
+    /// While it's in front, so the window's keys, such as `Ctrl-Tab`, still reach the pane.
     focus: FocusHandle,
-    /// It covers the active chat.
     in_front: bool,
     _events: Subscription,
 }
 
 impl Subagents {
-    /// Whether the tab is open and covers the active chat.
     pub(super) fn in_front(&self) -> bool {
         self.tab.as_ref().is_some_and(|tab| tab.in_front)
     }
 
-    /// Puts the tab in front, or behind.
     pub(super) fn set_in_front(&mut self, in_front: bool) {
         if let Some(tab) = &mut self.tab {
             tab.in_front = in_front;
         }
     }
 
-    /// The chat whose subagent the tab shows, while it's open.
     pub(super) fn tab_session(&self) -> Option<&SessionId> {
         self.tab.as_ref().map(|tab| &tab.session)
     }
@@ -67,13 +56,11 @@ impl Subagents {
         self.tab.as_ref().map(|tab| &tab.transcript)
     }
 
-    /// The subagent the tab shows, once its record has come.
     fn shown<'a>(&self, records: &'a Snapshot) -> Option<&'a Subagent> {
         let tab = self.tab.as_ref()?;
         records.subagent(&tab.session, &tab.subagent).map(AsRef::as_ref)
     }
 
-    /// What the tab's subagent is for.
     fn title(&self, records: &Snapshot) -> Option<String> {
         let tab = self.tab.as_ref()?;
         Some(self.shown(records).and_then(|s| s.description.clone()).unwrap_or_else(|| tab.title.clone()))
@@ -81,30 +68,25 @@ impl Subagents {
 }
 
 impl WorkspacePane {
-    /// The subagent the subagent tab shows, while it's open.
     pub fn subagent_tab(&self) -> Option<&SubagentId> {
         self.subagents.tab.as_ref().map(|tab| &tab.subagent)
     }
 
-    /// The subagent tab's transcript, while it's open.
     #[cfg(any(test, feature = "testing"))]
     pub fn subagent_transcript(&self) -> Option<Entity<Transcript>> {
         self.subagents.tab.as_ref().map(|tab| tab.transcript.clone())
     }
 
-    /// Every transcript the pane has: each chat's, and the subagent tab's.
     pub(super) fn every_transcript(&self) -> impl Iterator<Item = &Entity<Transcript>> {
         let tab = self.subagents.tab.as_ref().map(|tab| &tab.transcript);
         self.chats.values().filter_map(|chat| chat.transcript.as_ref()).map(|(transcript, _)| transcript).chain(tab)
     }
 
-    /// A chat's subagents as the pane last had them, for a transcript to start with.
     pub(super) fn subagents_of(&self, session: &SessionId) -> &[Arc<Subagent>] {
         self.shown.all().subagents(session)
     }
 
-    /// Shows the work of `subagent`, in the chat `session`, in the subagent tab, opening the tab if it isn't, and
-    /// brings it to the front. `title` is what its call says the subagent is for.
+    /// `title` is what its call says the subagent is for.
     pub fn open_subagent_tab(
         &mut self,
         session: SessionId,
@@ -129,14 +111,11 @@ impl WorkspacePane {
             let chat = session.clone();
             let events = cx.subscribe(&transcript, move |this, _, event: &TranscriptEvent, cx| match event {
                 TranscriptEvent::Error(message) => cx.emit(PaneEvent::Error(message.clone())),
-                // A subagent its subagent started opens in the same tab.
                 TranscriptEvent::OpenSubagent { subagent, title } => {
                     this.open_subagent_tab(chat.clone(), subagent.clone(), title.clone(), cx);
                 }
-                // As does a proposal it made, in the chat's proposal tab.
                 TranscriptEvent::OpenProposal { proposal } => this.open_proposal_tab(chat.clone(), proposal, true, cx),
-                // Nothing is sent from it, a subagent's work has no turns, no question is asked in it, since
-                // approvals are the agent's own, and nothing's found in it.
+                // Nothing is sent from it, and no question is asked in it, since approvals are the agent's own.
                 TranscriptEvent::GoToWorkspace { workspace } => cx.emit(PaneEvent::GoToWorkspace(workspace.clone())),
                 TranscriptEvent::NotSent { .. }
                 | TranscriptEvent::Answering { .. }
@@ -151,7 +130,6 @@ impl WorkspacePane {
         self.bring_to_front(Showing::Subagent, cx);
     }
 
-    /// Closes the subagent tab, and shows the chat it covered.
     pub fn close_subagent_tab(&mut self, cx: &mut Context<Self>) {
         if self.subagents.tab.take().is_some_and(|tab| tab.in_front) {
             self.bring_to_front(Showing::Chat, cx);
@@ -159,7 +137,6 @@ impl WorkspacePane {
         cx.notify();
     }
 
-    /// Closes the subagent tab once its chat has closed.
     pub(super) fn keep_subagent_tab_valid(&mut self, cx: &mut Context<Self>) {
         let Some(session) = self.subagents.tab_session() else { return };
         if !self.open_sessions().any(|s| &s.id == session) {
@@ -167,9 +144,8 @@ impl WorkspacePane {
         }
     }
 
-    /// Names the tab's subagent as its record does. A tab opened on the subagent a call started, before its record
-    /// came, names it by that call, and the hub follows it by the ID its agent gives it once the agent says it started.
-    /// Its record names it so, as its transcript does once it has the record.
+    /// A tab opened before its record came names it by the call that started it, and the hub follows it by the ID
+    /// its agent gives it once it starts.
     pub(super) fn name_the_tab_s_subagent(&mut self) {
         if let Some(tab) = &mut self.subagents.tab
             && let Some(named) = subagent_named(self.shown.all().subagents(&tab.session), &tab.subagent)
@@ -178,8 +154,7 @@ impl WorkspacePane {
         }
     }
 
-    /// The subagent tab, built as the file tab is. It has the call's icon, and what the subagent is for, in italics,
-    /// since it's replaced rather than added to.
+    /// In italics, since it's replaced rather than added to.
     pub(super) fn subagent_tab_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let title = self.subagents.title(self.shown.all())?;
         let selected = self.showing() == Showing::Subagent;
@@ -196,8 +171,6 @@ impl WorkspacePane {
         Some(tab.into_any_element())
     }
 
-    /// What shows under the tabs while the subagent tab is in front: a band that says which chat it's from, what the
-    /// subagent is and where it stands, as the diff's file header does, then its work, with no composer.
     pub(super) fn subagent_view(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(tab) = &self.subagents.tab else { return div().into_any_element() };
         v_flex()
@@ -215,8 +188,6 @@ impl WorkspacePane {
     }
 }
 
-/// The chat it's from, which shows that chat when clicked, then what the subagent is for, its kind unless it's the
-/// default, and where it stands, once its record has come.
 fn band(
     from: Option<(SessionId, String)>,
     title: String,

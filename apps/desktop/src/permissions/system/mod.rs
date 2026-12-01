@@ -1,6 +1,4 @@
-//! What the system says of the app's permissions, and has it ask the person. The app as it runs is given the machine's
-//! own, and a test one that says what the test has set and notes what was asked. An app given none, such as one a
-//! picture is made of, asks the system nothing.
+//! An app given no system, such as one a picture is made of, asks the system nothing.
 
 #[cfg(any(test, feature = "testing"))]
 mod fake;

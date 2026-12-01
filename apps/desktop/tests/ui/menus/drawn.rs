@@ -1,7 +1,5 @@
-//! The menus as the app draws them off the Mac: from a button in the strip's top left corner, or F10, as one of the
-//! kit's popup menus with each menu a submenu of it. What each menu holds is in `mod.rs`, read from what GPUI keeps,
-//! which is what's drawn. Opening them, and what an item does to the window, ask nothing of a hub, so each window
-//! opens on a fake hub, but for the one whose item has the hub make a chat.
+//! Opening the menus, and what an item does to the window, ask nothing of a hub, so each window opens on a fake hub,
+//! but for the one whose item has the hub make a chat.
 
 use client_core::fake_hub::World;
 use gpui_kit::test::TestWindowExt as _;
@@ -11,7 +9,6 @@ use super::{in_a_workspace, on, with_a_repository};
 use crate::sidebars::show_an_error;
 use crate::support::{FakeHub, MENU, Stack, Ui, open_menu_item};
 
-/// A window on a fake hub holding a repository with no workspace, so there's no composer.
 fn with_a_repository_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     let mut world = World::default();
     world.repo("signals");
@@ -20,13 +17,11 @@ fn with_a_repository_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>)
     (hub, ui)
 }
 
-/// Whether the menus are open, with a submenu or not, each of which is a menu of its own.
 fn open(ui: &mut Ui<'_>) -> bool {
     ui.frame();
     ui.cx.update_window(ui.handle, |_, window, _| !window.find_all(MENU).is_empty()).unwrap()
 }
 
-/// Chooses an item from the menus, from the button, as a hand does.
 fn choose(ui: &mut Ui<'_>, menu: &str, item: &str) {
     ui.click("menus");
     ui.click_menu_item(menu);
@@ -46,8 +41,7 @@ fn the_button_opens_the_menus_and_an_item_does_what_its_key_does(cx: &mut TestAp
     ui.click_menu_item("File");
     ui.click_menu_item("New Chat");
 
-    // Showing, once the hub has said it's made, which the app waits for before it makes another. The hub tells the feed
-    // of a new chat before it answers, so the chat can be open before then.
+    // The hub tells the feed of a new chat before it answers, so the chat can be open before then.
     ui.wait("the new chat to show", |ui| {
         ui.open_chats().len() == before + 1 && ui.open_chats().last() == Some(&ui.active_chat())
     });
@@ -56,7 +50,6 @@ fn the_button_opens_the_menus_and_an_item_does_what_its_key_does(cx: &mut TestAp
     ui.wait("another, from the key", |ui| ui.open_chats().len() == before + 2);
 }
 
-/// They act on what had focus before they opened, as the menu bar's do, and give it back.
 #[gpui_kit::test]
 fn the_edit_menu_edits_the_composer_and_leaves_it_focused(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx, |_, _| {});
@@ -70,7 +63,6 @@ fn the_edit_menu_edits_the_composer_and_leaves_it_focused(cx: &mut TestAppContex
     assert_eq!(ui.composer_text(), "typed", "the composer has the keys again");
 }
 
-/// As the menu bar greys out an item where nothing would take it, so choosing it does nothing, and the menus stay open.
 #[gpui_kit::test]
 fn an_item_that_cant_act_is_greyed_out(cx: &mut TestAppContext) {
     let (_hub, mut ui) = with_a_repository_on_a_fake_hub(cx);
@@ -85,7 +77,6 @@ fn an_item_that_cant_act_is_greyed_out(cx: &mut TestAppContext) {
     assert!(ui.pane().is_none());
 }
 
-/// As F10 opens a Windows or Linux app's menus. Escape closes them, and F10 again does too.
 #[gpui_kit::test]
 fn f10_opens_the_menus_and_escape_or_f10_closes_them(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx, |_, _| {});
@@ -113,8 +104,6 @@ fn pressing_the_button_again_closes_the_menus(cx: &mut TestAppContext) {
     assert!(!open(&mut ui));
 }
 
-/// It's before the button that hides the sidebar, and stays put as that does, over Settings too, which has no sidebar
-/// to hide.
 #[gpui_kit::test]
 fn the_button_stays_where_it_is(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx, |_, _| {});
@@ -129,7 +118,6 @@ fn the_button_stays_where_it_is(cx: &mut TestAppContext) {
     assert_eq!(ui.bounds("menus"), button, "over Settings");
 }
 
-/// Presses Tab until the button has focus, as someone without a pointer reaches it.
 fn tab_to_the_button(ui: &mut Ui<'_>) {
     for _ in 0..20 {
         ui.press("tab");
@@ -142,7 +130,6 @@ fn tab_to_the_button(ui: &mut Ui<'_>) {
     panic!("Tab never reaches the button");
 }
 
-/// Enter on the button, once Tab has reached it, opens the menus, as a click does.
 #[gpui_kit::test]
 fn the_button_opens_the_menus_from_the_keyboard(cx: &mut TestAppContext) {
     let (_hub, mut ui) = with_a_repository_on_a_fake_hub(cx);
@@ -153,7 +140,7 @@ fn the_button_opens_the_menus_from_the_keyboard(cx: &mut TestAppContext) {
     assert!(open(&mut ui));
 }
 
-/// What the app takes wherever focus is, such as About, isn't greyed out, though no view takes it.
+/// No view takes it.
 #[gpui_kit::test]
 fn about_can_be_chosen_from_the_menus(cx: &mut TestAppContext) {
     let (_hub, mut ui) = with_a_repository_on_a_fake_hub(cx);
@@ -163,8 +150,7 @@ fn about_can_be_chosen_from_the_menus(cx: &mut TestAppContext) {
     ui.wait("the alert", |ui| ui.asked().is_some());
 }
 
-/// While the sidebar is hidden the button is over the strip, and over an error in it, which a press that opens the
-/// menus leaves alone, as one on the sidebar's button does.
+/// While the sidebar is hidden the button is over the strip, and over an error in it.
 #[gpui_kit::test]
 fn the_button_leaves_an_error_under_it_alone(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx, |_, _| {});
@@ -177,7 +163,6 @@ fn the_button_leaves_an_error_under_it_alone(cx: &mut TestAppContext) {
     assert!(ui.view().error.is_some(), "the error is still there");
 }
 
-/// As a menu bar's menus close when you click away from them.
 #[gpui_kit::test]
 fn a_click_anywhere_else_closes_the_menus(cx: &mut TestAppContext) {
     let (_hub, mut ui) = with_a_repository_on_a_fake_hub(cx);

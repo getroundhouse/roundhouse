@@ -84,8 +84,6 @@ proptest! {
     }
 }
 
-/// Two projects of two workspaces each under the heading, in `order`, with their reaches as the sidebar works them out
-/// from where it lays out their lines, with the gap below every project but the last.
 fn laid(order: [usize; 2]) -> Vec<Range<Pixels>> {
     let mut resting = vec![Line::Heading];
     for repo in order {
@@ -95,8 +93,7 @@ fn laid(order: [usize; 2]) -> Vec<Range<Pixels>> {
     groups.into_iter().map(|(_, reach)| reach).collect()
 }
 
-/// Only the last project has no gap below it, so a project's reach, gap and all, depends on the order. Were where a
-/// project goes to depend on that, a project held still could go back and forth on every frame.
+/// Only the last project has no gap below it, so a project's reach, gap and all, depends on the order.
 #[test]
 fn where_a_held_project_goes_is_the_same_whichever_order_its_in_though_only_the_last_has_no_gap_below_it() {
     for top in (0..300_u16).map(|y| px(f32::from(y))) {

@@ -1,6 +1,3 @@
-//! Every tooltip, in one picture: a few words, words with the key that does the same, Escape among them, and words
-//! that run past its widest and wrap, as the app draws each, where it's put rather than under the pointer.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -14,15 +11,13 @@ use look::{Type, Typeset as _};
 use super::capture::Picture;
 use super::headless;
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "tooltips";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
 const NAME_WIDTH: f32 = 140.;
 const ROW: f32 = 64.;
 const MARGIN: f32 = 16.;
 
-/// Each tooltip: what it shows, its words, and the key that does the same, if there's one.
 const TOOLTIPS: [(&str, &str, Option<&str>); 4] = [
     ("Words", "Hide sidebar", None),
     ("With its key", "Settings", Some("cmd-,")),

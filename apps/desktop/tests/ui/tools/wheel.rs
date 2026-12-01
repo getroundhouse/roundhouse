@@ -1,10 +1,5 @@
-//! The wheel over what a call shows, through the window. A call's block scrolls once it's too tall, until it reaches
-//! an end and the wheel goes on to the transcript. A block of a file's lines scrolls sideways along a line too long
-//! for it, and the diff an edit shows while it's hovered scrolls both ways too, and keeps the wheel from the
-//! transcript. Which gesture goes to a block and which to the transcript, and where a block stops, are the rules of
-//! `transcript`'s `scroll_area`, which its own tests pin, so these show only that a block in a call's body hears the
-//! wheel, and the transcript under it hears what the block leaves it. Only what the hub recorded matters, so each chat
-//! is made up for a fake hub.
+//! Which gesture goes to a block and which to the transcript is `transcript`'s `scroll_area`'s rule, which its own
+//! tests pin, so these show only that a block in a call's body hears the wheel. Each chat is made up for a fake hub.
 
 use std::time::Duration;
 
@@ -21,14 +16,10 @@ use super::COMMAND_LINE;
 use super::opening::{open_on_a_call, open_on_a_command, open_on_words_around};
 use crate::support::Ui;
 
-/// Longer than a mouse wheel's notches come apart in one spin, so the next notch starts a new gesture.
+/// Longer than a mouse wheel's notches come apart in one spin.
 const A_PAUSE: Duration = Duration::from_secs(1);
-/// Characters in a line far too long for any block to show whole.
 const LONG_LINE: usize = 400;
 
-/// One walk through how a command's output and the transcript share the wheel: the output keeps from the transcript
-/// what it scrolls and the fling it stops, and leaves it the rest, and a gesture that starts on the transcript passes
-/// over it.
 #[gpui_kit::test]
 fn a_call_s_output_takes_a_gesture_that_starts_on_it_and_leaves_the_rest_to_the_transcript(cx: &mut TestAppContext) {
     let printed = Vec::from_fn(20, |n| format!("{}\n", n + 1)).concat();
@@ -168,8 +159,7 @@ fn an_edit_s_diff_stays_while_the_pointer_is_on_it_and_scrolls(cx: &mut TestAppC
     assert!(!ui.visible("edit-preview"), "the diff goes once the pointer leaves it");
 }
 
-/// An edit of a file's `lines` lines, each at least `width` characters long, and what came back, as the hub records the
-/// fake agent's `edit:LINES:WIDTH`: without a patch, so the edit is drawn from what it replaced.
+/// As the hub records the fake agent's `edit:LINES:WIDTH`: without a patch, so the edit is drawn from what it replaced.
 fn edited(lines: usize, width: usize) -> Vec<EventBody> {
     let line = |word: &str, n: usize| {
         let mut line = format!("{word} line {n}");
@@ -183,25 +173,22 @@ fn edited(lines: usize, width: usize) -> Vec<EventBody> {
     vec![edit("msg-edit", "toolu-edit", path, &text("old"), &text("new")), updated("toolu-edit", path)]
 }
 
-/// The area that shows the block part with this ID, such as a command's output or a file's lines, so the pointer is
-/// over what can be seen of it however tall or wide it is.
+/// So the pointer is over what can be seen of it however tall or wide it is.
 fn over(output: &ElementId) -> ElementId {
     ElementId::from((ElementId::from((output.clone(), "scroll")), "area"))
 }
 
-/// Turns the wheel over the element by `y`, down the page when it's negative.
+/// Down the page when `y` is negative.
 fn wheel(ui: &mut Ui<'_>, id: &ElementId, y: f32) {
     ui.cx.executor().advance_clock(A_PAUSE);
     keep_turning(ui, id, y);
 }
 
-/// Turns the wheel on over the element by `y`, in the same spin as the last turn.
 fn keep_turning(ui: &mut Ui<'_>, id: &ElementId, y: f32) {
     ui.scroll(id.clone(), ScrollDelta::Pixels(point(px(0.), px(y))));
 }
 
-/// Moves the pointer onto the element, and swipes by `y` on a trackpad at `phase` of a gesture: the fingers touching,
-/// moving, lifting, or the fling they leave, which GPUI calls moving too.
+/// The fling the fingers leave is what GPUI calls moving too.
 fn swipe(ui: &mut Ui<'_>, id: &ElementId, phase: TouchPhase, y: f32) {
     ui.hover(id.clone());
     let position = ui.bounds(id.clone()).center();
@@ -213,33 +200,28 @@ fn swipe(ui: &mut Ui<'_>, id: &ElementId, phase: TouchPhase, y: f32) {
     });
 }
 
-/// Moves the pointer to `at`, and turns the wheel there by `delta` after a pause, so it's a gesture of its own. A wide
-/// element's middle can be far outside what shows of it, so the pointer goes where it's told. It's there before the
-/// pause, so what was under it before, such as an edit's line, doesn't open a preview that covers `at`.
+/// A wide element's middle can be far outside what shows of it, so the pointer goes where it's told. It's there before
+/// the pause, so what was under it before doesn't open a preview that covers `at`.
 fn turn_at(ui: &mut Ui<'_>, at: Point<Pixels>, delta: Point<Pixels>) {
     point_to(ui, at);
     ui.cx.executor().advance_clock(A_PAUSE);
     keep_turning_at(ui, at, delta);
 }
 
-/// Moves the pointer to `at`, with no pause, so a gesture under way goes on.
 fn point_to(ui: &mut Ui<'_>, at: Point<Pixels>) {
     let moved = MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() };
     ui.cx.update_window(ui.handle, |_, window, cx| window.dispatch_event(moved.to_platform_input(), cx)).unwrap();
     ui.frame();
 }
 
-/// Turns the wheel on at `at` by `delta`, in the same spin as the last turn.
 fn keep_turning_at(ui: &mut Ui<'_>, at: Point<Pixels>, delta: Point<Pixels>) {
     ui.send(ScrollEvent { position: at, delta: ScrollDelta::Pixels(delta), ..ScrollEvent::default() });
 }
 
-/// Where the top of the element is drawn.
 fn top(ui: &mut Ui<'_>, id: impl Into<ElementId>) -> Pixels {
     ui.bounds(id).top()
 }
 
-/// How far the transcript is scrolled.
 fn scrolled_to(ui: &Ui<'_>) -> Place {
     ui.cx.read_entity(&ui.transcript().unwrap(), |t, _| t.list().top())
 }

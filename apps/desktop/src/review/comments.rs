@@ -1,6 +1,3 @@
-//! The review comments on a workspace's diff, which the agent reads with the worker's tools. They're client-core's
-//! copy of the hub's, less what's being deleted here.
-
 use gpui_kit::Context;
 use protocol::client::comments::{CommentAdd, CommentDelete, CommentEdit};
 use protocol::model::{CommentDraft, CommentId, DiffComment};
@@ -8,28 +5,24 @@ use protocol::model::{CommentDraft, CommentId, DiffComment};
 use super::{Review, ReviewEvent};
 
 impl Review {
-    /// The comments client-core holds for this workspace.
     pub fn set_comments(&mut self, held: Vec<DiffComment>, cx: &mut Context<Self>) {
         self.deleting.retain(|id| held.iter().any(|c| &c.id == id));
         self.held = held;
         self.show_comments(cx);
     }
 
-    /// What client-core holds, less what's being deleted here.
     fn show_comments(&mut self, cx: &mut Context<Self>) {
         self.comments = self.held.iter().filter(|c| !self.deleting.contains(&c.id)).cloned().collect();
         cx.notify();
     }
 
-    /// A delete failed, so the comment shows again.
     fn kept(&mut self, id: &CommentId, cx: &mut Context<Self>) {
         self.deleting.remove(id);
         self.show_comments(cx);
     }
 
-    /// Saves the comment being written, as a new one on its line, or as the text of the one it changes, once what's
-    /// typed has been kept. It shows once client-core's copy has it, like any other change. Saving takes it off the hub
-    /// as what's being written, so one that couldn't be saved is given back, with why.
+    /// Once what's typed has been kept. Saving takes it off the hub as what's being written, so one that couldn't be
+    /// saved is given back, with why.
     pub fn save_comment(&mut self, saving: CommentDraft, cx: &mut Context<Self>) {
         let CommentDraft { editing, path, side, line, text } = saving.clone();
         let saved = if let Some(id) = editing {

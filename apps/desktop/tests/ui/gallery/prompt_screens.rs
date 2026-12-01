@@ -1,5 +1,3 @@
-//! Copying prompts of different lengths, with the button over their corner and clear of a code-block reply.
-
 #![cfg(test)]
 
 use protocol::model::SessionStatus;

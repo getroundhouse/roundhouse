@@ -1,6 +1,4 @@
-//! A real hub started before the app opens, which the app then uses rather than starting its own, with what a test
-//! adds to its environment, such as a stand-in for `gh` at the front of its `PATH`, or a stand-in for GitHub as
-//! `ENV_TEST_GITHUB_API`. It's stopped with the test, even a failed one.
+//! The app then uses it rather than starting its own. It's stopped with the test, even a failed one.
 
 #![cfg(test)]
 
@@ -10,15 +8,13 @@ use process::testing::WholeEnvironment;
 
 use super::{Stack, TIMEOUT, binaries};
 
-/// The hub, which is stopped as this goes.
 pub(crate) struct HubAhead {
     hub: Child,
     paths: protocol::paths::Paths,
 }
 
 impl Stack {
-    /// Starts the hub in `environment`, which `hub_environment` gives with what a test adds, and waits for it to
-    /// listen. Workers get the hub's own `PATH`, as `environment` sets it, since it has no login shell to ask.
+    /// Workers get the hub's own `PATH`, as `environment` sets it, since it has no login shell to ask.
     pub(crate) fn start_hub_ahead(&self, environment: &WholeEnvironment) -> HubAhead {
         let hub = environment
             .command(binaries().join("daemon_for_tests"))
@@ -39,9 +35,8 @@ impl Stack {
 }
 
 impl Drop for HubAhead {
-    /// The way the app stops a hub, so it has removed its socket by the time the stack looks, and then as the stack
-    /// stops a hub it started. Before the stack goes, so a stand-in the hub calls, which goes with this, is still there
-    /// as it stops.
+    /// The way the app stops a hub, so it has removed its socket by the time the stack looks. Before the stack goes, so
+    /// a stand-in the hub calls is still there as it stops.
     fn drop(&mut self) {
         let _ = local_hub::stop_hub(&self.paths);
         super::stopping::stop(&mut self.hub);

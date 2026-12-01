@@ -1,8 +1,3 @@
-//! Every size of a bar and of a row, in one picture, as `look::BarSize` and `look::RowSize` have them: each by its name
-//! and what it's the size of, as a raised band of its height, a bar's with its edge under it, holding words and an
-//! outlined button of the size it holds, so the button's edges show the room above and below it, and how tall it is,
-//! as the spec's tables write it.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -19,22 +14,18 @@ use super::capture::Picture;
 use super::foundation_sheet::Columns;
 use super::places::{self, Places};
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "heights";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "look.md";
-/// What the spec's tables call the types that name each size of a bar and of a row.
 const BARS: &str = "look::BarSize";
 const ROWS: &str = "look::RowSize";
 const BAND_WIDTH: f32 = 260.;
 /// Its samples a band and the room after it, and its rows taller than the tallest, with room.
 const COLUMNS: Columns = Columns { name: 110., sample: BAND_WIDTH + 12., written: 48., row: 56. };
 
-/// One band of the sheet: its name, as the spec writes it, with what it's the size of, how tall it is, written and
-/// drawn, whether it has an edge under it, the kind of text it holds and the size of the button it holds.
 struct Sample {
     name: String,
-    /// What it's drawn with, so its place can be found.
+    /// So its place can be found.
     place: ElementId,
     tall: String,
     height: Pixels,
@@ -43,7 +34,6 @@ struct Sample {
     button: ControlSize,
 }
 
-/// What the sheet shows, in its order: every size of a bar, then every size of a row.
 fn samples() -> Vec<Sample> {
     let bars = BarSize::ALL.iter().map(|&bar| {
         let [name, tall, _] = bar.written();
@@ -89,7 +79,7 @@ fn rows(cx: &App) -> Vec<AnyElement> {
     samples().into_iter().map(row).collect()
 }
 
-/// At the app's scale, as the screens are, with where it draws each size's band.
+/// At the app's scale, as the screens are.
 pub(crate) fn draw(text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Places) {
     let bars: Vec<String> = BarSize::ALL.iter().map(|bar| bar.written()[0].clone()).collect();
     let rows_named: Vec<String> = RowSize::ALL.iter().map(|row| row.written()[0].clone()).collect();

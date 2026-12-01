@@ -1,6 +1,3 @@
-//! The updater against a feed served on this machine, read as Velopack reads it: what a look downloads or refuses,
-//! in `looks`, and what the app shows and installs, in `app`.
-
 use std::fmt::Write as _;
 use std::path::Path;
 

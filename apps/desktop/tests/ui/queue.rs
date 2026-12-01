@@ -1,6 +1,4 @@
-//! Queueing: Cmd-Enter keeps what's typed for after the agent finishes, and the queue above the composer changes it.
-//! When the hub sends what's queued is the hub's, tested in `crates/hub/src/hub/queues/tests/`, so each of its rules
-//! here is an example of the queue's buttons and keys reaching it.
+//! The queue's rules are the hub's, tested in `crates/hub/src/hub/queues/tests/`, so each here is an example.
 
 #![cfg(test)]
 
@@ -30,7 +28,6 @@ fn id(name: &str, prompt: &QueuedPrompt) -> ElementId {
     ElementId::Name(SharedString::from(format!("{name}-{}", prompt.client_msg_id)))
 }
 
-/// A window with a new workspace whose agent is at work until the gate it returns is opened.
 pub(crate) fn at_work<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, Gate) {
     stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
     let mut ui = Ui::open(cx, stack);
@@ -38,8 +35,6 @@ pub(crate) fn at_work<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>,
     (ui, done)
 }
 
-/// What's queued can be changed or taken out before it's sent, and Escape leaves it as it was, and the hub sends what's
-/// left as a turn of its own once the agent's turn ends.
 #[gpui_kit::test]
 fn cmd_enter_queues_what_can_be_changed_or_taken_out_until_the_hub_sends_it_once_the_turn_ends(
     cx: &mut TestAppContext,
@@ -86,8 +81,6 @@ fn cmd_enter_queues_what_can_be_changed_or_taken_out_until_the_hub_sends_it_once
     ui.wait("the queue to go", |ui| queued(ui).is_empty() && !ui.has("queue"));
 }
 
-/// The arrow, which shows only with the pointer over its prompt, sends it into the turn the agent is on, and once a
-/// stop has held the queue, as a turn of its own.
 #[gpui_kit::test]
 fn the_arrow_on_a_queued_prompt_steers_the_agent_with_it_or_sends_it_once_a_stop_has_held_the_queue(
     cx: &mut TestAppContext,
@@ -134,8 +127,6 @@ fn the_arrow_on_a_queued_prompt_steers_the_agent_with_it_or_sends_it_once_a_stop
     ui.wait("the queue to go", |ui| queued(ui).is_empty() && !ui.has(id("send-queued", &prompt)));
 }
 
-/// Queueing takes what's attached with what's typed, and the prompt shows in the queue while its files go to the hub,
-/// once, and the agent gets them with it.
 #[gpui_kit::test]
 fn cmd_enter_queues_a_prompt_with_its_files_which_shows_while_they_re_added_and_the_agent_gets_them(
     cx: &mut TestAppContext,

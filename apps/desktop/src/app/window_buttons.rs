@@ -1,5 +1,4 @@
-//! Windows' minimize, maximize or restore, and close, which the app draws at the right end of the strip along the
-//! window's top. The app hides the system's title bar, and GPUI's Windows backend hides its buttons with it.
+//! The app hides the system's title bar, and GPUI's Windows backend hides its buttons with it, so the app draws them.
 
 use gpui_kit::component::{Icon, IconName, h_flex};
 use gpui_kit::{
@@ -12,20 +11,17 @@ use super::TOP_STRIP;
 use crate::sides::{self, WindowButtons};
 use look::IconSizing as _;
 
-/// Windows' icon fonts, newest first: Segoe Fluent Icons on Windows 11, and Segoe MDL2 Assets, which has the same
-/// glyphs at the same code points, on Windows 10.
+/// Segoe MDL2 Assets has the same glyphs at the same code points, on Windows 10.
 const ICON_FONTS: [&str; 2] = ["Segoe Fluent Icons", "Segoe MDL2 Assets"];
 const GLYPH_SIZE: Pixels = px(10.);
 /// Over a dialog, which the kit draws from 10 up over a backdrop that's a title bar to Windows, so the buttons still
 /// work while one is open, and under the menus and tooltips it draws at 100 and 200.
 const PRIORITY: usize = 50;
 
-/// One of the window's buttons.
 #[derive(Clone, Copy)]
 enum Button {
     Minimize,
     Maximize,
-    /// Maximize, while the window is maximized.
     Restore,
     Close,
 }
@@ -47,7 +43,6 @@ impl Button {
         }
     }
 
-    /// What Windows draws it with, in its icon fonts.
     fn glyph(self) -> &'static str {
         match self {
             Button::Minimize => "\u{E921}",
@@ -57,7 +52,6 @@ impl Button {
         }
     }
 
-    /// The kit's icon for it, where neither of Windows' icon fonts is installed.
     fn icon(self) -> IconName {
         match self {
             Button::Minimize => IconName::WindowMinimize,
@@ -67,7 +61,6 @@ impl Button {
         }
     }
 
-    /// What it's called to a screen reader.
     fn says(self) -> &'static str {
         match self {
             Button::Minimize => "Minimize",
@@ -78,11 +71,9 @@ impl Button {
     }
 }
 
-/// The three, at the strip's right end and as tall as it, where `sides` says they are, which is on Windows out of full
-/// screen. GPUI answers Windows' hit test over each with the button it's marked as, and its Windows backend minimizes,
-/// maximizes, restores or closes the window as a press there is let go. Each hides the strip and the window under it
-/// from the pointer, so the press is the button's rather than the strip's, and nothing in the app hears it. They're
-/// drawn after everything else, a dialog included.
+/// GPUI answers Windows' hit test over each with the button it's marked as, and its Windows backend minimizes,
+/// maximizes, restores or closes the window as a press there is let go. Each hides the strip from the pointer, so the
+/// press is the button's and nothing in the app hears it.
 pub(super) fn of_windows(window: &Window, cx: &mut App) -> Option<impl IntoElement> {
     if sides::placed_buttons(cx) != WindowButtons::AtTheEnd {
         return None;
@@ -104,8 +95,6 @@ pub(super) fn of_windows(window: &Window, cx: &mut App) -> Option<impl IntoEleme
     Some(div().absolute().top_0().right_0().child(deferred(buttons).with_priority(PRIORITY)))
 }
 
-/// The shades of minimize and maximize, a faint wash of the text with their glyphs in `colour`, and of close, Windows'
-/// red, as Windows shades its own.
 #[expect(clippy::disallowed_methods, reason = "Windows' own shades for its caption buttons, not strengths")]
 fn shades(colors: &look::Colors, colour: Hsla) -> (Shade, Shade) {
     let faint = Shade { hover: colors.text.opacity(0.06), pressed: colors.text.opacity(0.04), text: colour };
@@ -113,7 +102,6 @@ fn shades(colors: &look::Colors, colour: Hsla) -> (Shade, Shade) {
     (faint, Shade { hover: red, pressed: red.opacity(0.9), text: colors.on_windows_close })
 }
 
-/// What a button's background is under the pointer and while it's pressed, and its glyph's colour then.
 #[derive(Clone, Copy)]
 struct Shade {
     hover: Hsla,
@@ -121,8 +109,7 @@ struct Shade {
     text: Hsla,
 }
 
-/// `button`, drawn with `glyphs`, Windows' icon font, in `colour`, or with the kit's icon without it, and in `shade`
-/// under the pointer. A screen reader presses it by its accessible action, since it has no click of its own.
+/// A screen reader presses it by its accessible action, since it has no click of its own.
 fn drawn(button: Button, glyphs: Option<&Font>, colour: Hsla, shade: Shade) -> impl IntoElement {
     let drawn = div()
         .id(button.id())
@@ -146,8 +133,7 @@ fn drawn(button: Button, glyphs: Option<&Font>, colour: Hsla, shade: Shade) -> i
     drawn.test_support()
 }
 
-/// Windows' icon font that's installed, found the first time the buttons are drawn, or `None` with neither. GPUI
-/// doesn't try a font's fallbacks when the font itself is missing, so the one that's there is chosen here.
+/// GPUI doesn't try a font's fallbacks when the font itself is missing, so the one that's there is chosen here.
 struct Glyphs(Option<Font>);
 
 impl Global for Glyphs {}
@@ -173,8 +159,7 @@ mod system {
 
     use super::Button;
 
-    /// As Windows' own buttons do, with the command its menu for the window gives. Close asks the window to close, as
-    /// the button does, so quitting asks first about what it would lose.
+    /// Close asks the window to close, as the button does, so quitting asks first about what it would lose.
     pub(super) fn press(button: Button, window: &Window) {
         let command = match button {
             Button::Minimize => SC_MINIMIZE,

@@ -1,6 +1,3 @@
-//! How a workspace looks: its header, tabs and chat, and the sidebar of changes beside them. The composer is in
-//! `composer.rs`.
-
 use std::rc::Rc;
 
 use client_core::marking::Mark;
@@ -21,7 +18,7 @@ use super::{Opened, PaneEvent, Showing, WorkspacePane, reserving, tab};
 use crate::sides::{self, AtTheTop, Side, Sidebar};
 use crate::{NewChat, NewTerminal, ToggleDiff, prompt_cache, warnings};
 
-/// What the `+` after the tabs is called, for whoever can't see it, and in its tooltip.
+/// For whoever can't see it, and in its tooltip.
 const NEW_TAB_LABEL: &str = "New chat or terminal";
 
 impl WorkspacePane {
@@ -40,8 +37,7 @@ impl WorkspacePane {
             t.close_chat(to_close.clone(), window, cx);
         });
         let menu = Self::tab_menu(session, unread, cx);
-        // Only a chat that needs a look stands out: one with a reply that hasn't been read, or a question waiting on an
-        // answer. The open chat shows in its underline, so moving between chats doesn't change how their titles look.
+        // The open chat shows in its underline, so moving between chats doesn't change how their titles look.
         look::tab(format!("chat-{}", session.id), title, look::TabWidth::Even)
             .mark(look::chat_mark(mark, look::Size::Inline, cx))
             .when_some(expiring, look::Tab::after)
@@ -53,7 +49,6 @@ impl WorkspacePane {
             .into_any_element()
     }
 
-    /// What a right-click on a chat's tab offers. Marking it needs a reply.
     fn tab_menu(
         session: &Session,
         unread: bool,
@@ -79,9 +74,7 @@ impl WorkspacePane {
         )
     }
 
-    /// The file tab, the subagent tab and the proposal tab if they're open, at the far left as tabs that are replaced
-    /// rather than added to usually are, then one tab for each open chat and each open terminal, and a menu that starts
-    /// another of either. At the far end are any closed chats to go back to.
+    /// The tabs that are replaced rather than added to go at the far left, as such tabs usually are.
     fn tab_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let mut tabs: Vec<AnyElement> = self.file_tab_element(cx).into_iter().collect();
         tabs.extend(self.subagent_tab_element(cx));
@@ -95,12 +88,10 @@ impl WorkspacePane {
             .region(Region::TabBar)
             .child(Tabs::new("chat-tabs").flex().h_full().min_w_0().overflow_x_scroll().children(tabs))
             .child(self.new_tab_menu(cx))
-            // Kept to the end of the row, so it stays put as chats open and close.
             .when_some(closed, look::Bar::end)
     }
 
-    /// The `+` after the tabs, and its menu: a new chat, or one with each agent when the hub has more than one, and a
-    /// new terminal. New chat and New terminal are the app's actions, so each shows its key and does what its key does.
+    /// New chat and New terminal are the app's actions, so each shows its key and does what its key does.
     fn new_tab_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let agents: Vec<_> = self.records.snapshot().agents().named().map(|a| (a.kind, a.name.clone())).collect();
         let this = cx.weak_entity();
@@ -123,8 +114,7 @@ impl WorkspacePane {
             })
     }
 
-    /// Over the chat, beside the sidebar of changes. While the sidebar is hidden, it shows the pull request's number and
-    /// its bar's action instead. It's in the strip along the window's top, clear of the window's buttons at both ends.
+    /// While the sidebar is hidden, it shows the pull request's number and its bar's action instead.
     fn header(&self, sidebar: Sidebar, line_text: &LineText, cx: &mut Context<Self>) -> impl IntoElement {
         let clear = sides::clearance(AtTheTop::Header, cx);
         let controls = match sidebar {
@@ -159,12 +149,8 @@ impl WorkspacePane {
             )
     }
 
-    /// What the workspace is called, and the branch it's on and where that started. When they don't fit, the words
-    /// give way and end in an ellipsis, so the button beside the title is never pushed out of view. The branch and
-    /// where it started are smaller, and the branch is in the code font, so they're set on the title's baseline, as
-    /// words on one line are, rather than centred, which would leave them sitting higher. Resting the pointer on the
-    /// title shows where the workspace is, and its warnings, as `workspace_card.rs` says, and a warning's sign after
-    /// the title says there are some.
+    /// The branch and where it started are set on the title's baseline, rather than centred, which would leave them
+    /// sitting higher, since they're smaller and the branch is in the code font.
     fn heading(&self, line_text: &LineText, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::colors(cx);
         let (muted, faint) = (colors.text_muted, colors.text_faint);
@@ -173,7 +159,6 @@ impl WorkspacePane {
         let title = self.workspace().label().to_string();
         let title = words().id("workspace-title").role(gpui_kit::Role::Heading).aria_label(title.clone()).child(title);
         let title = body.set(title).emphasis().test_support();
-        // A warning's sign after the name says there's one in the card the name opens.
         let warnings = self.warnings();
         let title = if warnings.is_empty() {
             title.into_any_element()
@@ -202,9 +187,8 @@ impl WorkspacePane {
             .child(detail.set(base))
     }
 
-    /// Titles the workspace again from what's been asked in it, beside the title it replaces. It spins while the hub
-    /// waits on the model, and is greyed out until there's a title, which the first prompt gives. A workspace renamed
-    /// by hand before that has one with nothing to make another from, and the hub says so.
+    /// Greyed out until there's a title, which the first prompt gives. A workspace renamed by hand before that has
+    /// nothing to make another from, and the hub says so.
     fn regenerate_title_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let id = self.workspace().id.clone();
         look::icon_button(
@@ -223,11 +207,10 @@ impl WorkspacePane {
 impl Render for WorkspacePane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.keep_focus_drawn(window, cx);
-        // Once for the frame, for everything in the pane that mixes text.
         let line_text = LineText::new(window, cx);
         let changes = self.changes_sidebar(&line_text, cx);
-        // What the header says goes by what's chosen, from the moment it is, rather than by how far the sidebar has
-        // slid. Hidden too while there's no diff to show in it yet, so the header shows the pull request meanwhile.
+        // By what's chosen, from the moment it is, rather than by how far the sidebar has slid. Hidden while there's no
+        // diff yet, so the header shows the pull request meanwhile.
         let sidebar = if self.diff.is_some() { Side::Right.chosen(cx).sidebar } else { Sidebar::Hidden };
         let header = self.header(sidebar, &line_text, cx).into_any_element();
         let tabs = self.tab_row(cx).into_any_element();
@@ -253,11 +236,10 @@ impl Render for WorkspacePane {
 }
 
 impl WorkspacePane {
-    /// The active chat, under the tabs: its transcript, how setup is going, whether agents can push, and the composer.
     fn chat(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = look::colors(cx);
         let (muted, faint) = (colors.text_muted, colors.text_faint);
-        // A chat that needs an account says so in its card, which says what to do instead.
+        // A chat that needs an account says so in its card.
         let interrupted = self.session().is_some_and(|s| s.status == SessionStatus::Interrupted && !s.needs_an_account);
         let cache_expired =
             self.session().and_then(|s| prompt_cache::expired_line(self.shown.all(), s, look::now_ms(cx)));
@@ -285,7 +267,6 @@ impl WorkspacePane {
             .children(account_wait)
             .children(push_line)
             .children(reserve_line)
-            // In the transcript's column, so it starts where the rows above it do.
             .when(interrupted, |d| {
                 d.child(
                     transcript::in_column(
@@ -297,7 +278,6 @@ impl WorkspacePane {
                     .text_color(muted),
                 )
             })
-            // What the next prompt costs, with a clock as the newest turn's line has.
             .when_some(cache_expired, |d, said| {
                 let clock = look::cache_mark(look::CacheMark::Clock, faint);
                 let line = h_flex().gap(look::Space::Small).child(clock).child(said);

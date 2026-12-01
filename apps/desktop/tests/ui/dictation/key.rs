@@ -1,6 +1,3 @@
-//! Holding `Option-Space` to dictate: what's heard while it's held, letting go of it wherever focus is, Esc with Option
-//! still held, Space's repeats, and `Option-Space` typing as it did where there's nothing to dictate to.
-
 use gpui_kit::TestAppContext;
 use protocol::model::SessionStatus;
 
@@ -65,7 +62,6 @@ fn escape_cancels_and_puts_the_prompt_back_as_it_was_with_option_still_held_or_n
     ui.press("escape");
     assert_eq!(ui.composer_text(), "Keep this");
 
-    // Dictating works again after.
     ui.click("dictate");
     say(&mut ui, &engine, "in hub");
     ui.click(dictation_ui::STOP);

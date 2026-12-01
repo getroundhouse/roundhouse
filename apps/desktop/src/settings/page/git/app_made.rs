@@ -1,7 +1,3 @@
-//! The panel's steps once GitHub has sent the person back: the hub making the app from GitHub's code, and installing
-//! it, which the panel waits for by asking the hub to look as the window comes to the front again, and whenever the
-//! person asks. Where it's installed is the hub's record of each installation's account, which the panel reads.
-
 use client_core::records::Snapshot;
 use gpui_kit::{Context, Window};
 use protocol::client::github_apps::{GithubAppInstallationsConnect, GithubAppMake};
@@ -12,15 +8,12 @@ use super::app_words;
 use super::kept::Kept;
 use crate::github_app_pages::install_page;
 
-/// The account that's `app`'s installation, holding a login, once the hub has connected one.
 pub(super) fn installation(records: &Snapshot, app: GithubAppId) -> Option<&GithubAccount> {
     let installed = |account: &&GithubAccount| account.installation.as_ref().is_some_and(|on| on.app == app);
     records.github_accounts().into_iter().filter(installed).find(|account| account.held_login.is_some())
 }
 
 impl Kept {
-    /// Gives the hub the code GitHub sent the person back with, again after it couldn't take it, for it to make the
-    /// app, then goes on to installing it.
     pub(super) fn make(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(asking) = self.asking.clone() else { return };
         let Some(app) = self.app_panel_mut() else { return };
@@ -52,7 +45,6 @@ impl Kept {
         cx.notify();
     }
 
-    /// Has the panel wait for `app` to be installed, asking the hub to look as the window comes to the front again.
     pub(super) fn installing(&mut self, app: GithubAppId, window: &mut Window, cx: &mut Context<Self>) {
         let on_focus = cx.observe_window_activation(window, |kept, window, cx| {
             if window.is_window_active() {
@@ -65,8 +57,6 @@ impl Kept {
         cx.notify();
     }
 
-    /// Opens GitHub's page for installing the app `app`, which GitHub calls `slug`, where that's known, and the panel
-    /// at its last step, waiting for it, in place of any other.
     pub(super) fn install_on_github(
         &mut self,
         app: GithubAppId,
@@ -85,8 +75,6 @@ impl Kept {
         }
     }
 
-    /// Has the hub look for where the app the panel installs is installed now, unless it's looking, or the app is
-    /// installed already, and says why it couldn't, if it couldn't.
     pub(super) fn look_for_installations(&mut self, cx: &mut Context<Self>) {
         let Some(asking) = self.asking.clone() else { return };
         let Some(panel) = self.app_panel_mut() else { return };

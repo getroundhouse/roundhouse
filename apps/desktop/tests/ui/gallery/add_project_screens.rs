@@ -1,7 +1,3 @@
-//! Add project's dialog, in each state its rules in `sidebar.md` say: on this Mac's hub and on a paired one, with the
-//! repositories its GitHub accounts can see, while they're read, with no account, with none matching the search, when
-//! GitHub couldn't be read, and when the hub refuses what's added.
-
 #![cfg(test)]
 
 use super::frame::Frame;

@@ -1,5 +1,3 @@
-//! When Connect account's panel offers `gh`'s login on the hub's machine, as the hub said who `gh` is.
-
 use client_core::records::HubRecords;
 use protocol::model::{GhLogin, GhLoginWorks, GithubAccount, GithubLoginKind, Observation, Records};
 

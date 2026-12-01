@@ -1,9 +1,5 @@
-//! Providers, where agents run, as Settings lists them: for each provider, who its agents are on GitHub. On a provider
-//! Roundhouse sets up GitHub on, that's the hub's default account, as Git says. On one left to its machines, such as
-//! this Mac, Roundhouse hands agents nothing, so they use the machine's own git and `gh`, and the page only informs:
-//! on the hub's own machine, who `gh` and the SSH key there are, which the hub reads each time the page opens, and who
-//! Roundhouse itself reads GitHub as, so a person sees when they differ. Which providers are which is the hub's
-//! settings' to say.
+//! On a provider left to its machines, Roundhouse hands agents nothing, so they use the machine's own git and `gh`, and
+//! the page only informs.
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::v_flex;
@@ -21,14 +17,13 @@ use crate::names::{MACHINE, THIS_MACHINE};
 use client_core::records::Snapshot;
 use client_ui::StatusBox;
 
-/// What a search finds the page by, besides its name.
 const ABOUT: &str = if cfg!(target_os = "macos") {
     "Where agents run, and who they are on GitHub there: gh and the SSH key on this Mac."
 } else {
     "Where agents run, and who they are on GitHub there: gh and the SSH key on this computer."
 };
 
-/// How wide a row's middle columns are: what the row is, `gh` or `SSH key`, and what else there is to say.
+/// Room for `gh` or `SSH key`, and what else there is to say.
 const COLUMNS: Columns = Columns { how: px(140.), detail: px(200.) };
 
 pub(super) fn page(hub: &OfHub) -> Page {
@@ -39,8 +34,6 @@ pub(super) fn page(hub: &OfHub) -> Page {
     Page { id: PageId::Providers, name: "Providers", icon: Lucide::Server, body: Body::Own { about: ABOUT, draw } }
 }
 
-/// The page, drawn from the hub's settings and what it said of its machine's logins, with the hub to ask while there's
-/// one.
 #[derive(IntoElement)]
 struct ProvidersPage {
     records: Snapshot,
@@ -57,11 +50,10 @@ impl RenderOnce for ProvidersPage {
     }
 }
 
-/// What the hub said of who `gh` and the SSH key on its machine are, asked once as the page opens, since either can
-/// change at any time, and kept while it shows.
+/// Asked once as the page opens, since either can change at any time, and kept while it shows.
 struct MachineRead {
     said: Said,
-    /// The wait for the hub to say, while it hasn't. It goes with the page.
+    /// It goes with the page.
     _reading: Option<Task<()>>,
 }
 
@@ -88,8 +80,7 @@ impl MachineRead {
     }
 }
 
-/// Every provider the hub's settings name: those left to their machines first, this Mac first among them, then those
-/// Roundhouse sets up GitHub on, in the order the hub has them. None until the hub's settings arrive.
+/// None until the hub's settings arrive.
 fn providers(records: &Snapshot, machine: &Said) -> Vec<Section> {
     let Some(github) = records.hub_settings().and_then(|settings| settings.github.as_ref()) else { return Vec::new() };
     let hub = hub_reads_as(records);
@@ -115,14 +106,12 @@ fn name_of(provider: &ProviderName) -> SharedString {
     if provider.is_local() { THIS_MACHINE.into() } else { provider.to_string().into() }
 }
 
-/// Who the hub reads GitHub as: its default account's user, while it has one.
 fn hub_reads_as(records: &Snapshot) -> Option<String> {
     let default = records.hub_settings()?.github.as_ref()?.account.as_ref()?;
     let account = records.github_account(default)?;
     Some(records.github_username(account).to_string())
 }
 
-/// What a provider's section shows.
 struct Section {
     name: SharedString,
     says: SharedString,
@@ -130,10 +119,9 @@ struct Section {
 }
 
 enum Shows {
-    /// Roundhouse sets up GitHub there, so its agents are the hub's default, if it has one.
+    /// Roundhouse sets up GitHub there, so its agents are the hub's default.
     Managed { hub: Option<String> },
-    /// The hub's own machine: whoever `gh` and the SSH key there are, as `machine` says, beside who the hub reads
-    /// GitHub as.
+    /// The hub's own machine, whose `gh` and SSH key `machine` says.
     ThisMachine { machine: Said, hub: Option<String> },
     /// Another provider's machines, whose logins the hub doesn't read.
     Elsewhere,
@@ -227,8 +215,7 @@ fn unsaid() -> String {
     format!("Roundhouse couldn't tell who gh and the SSH key on this {MACHINE} are.")
 }
 
-/// `gh`'s row: who it's logged in as, or that it's logged in to no one or isn't there, and what to do about that, or
-/// that the hub couldn't tell, with `None`.
+/// `None` when the hub couldn't tell.
 fn gh_row(id: SharedString, gh: Option<&GhLogin>) -> Row {
     let (picture, name, detail) = match gh {
         Some(GhLogin::LoggedIn { username, works }) => {
@@ -262,7 +249,6 @@ fn gh_row(id: SharedString, gh: Option<&GhLogin>) -> Row {
     }
 }
 
-/// The SSH key's row: whose GitHub says it is, and that it isn't `gh`'s account, when it isn't.
 fn ssh_row(id: SharedString, ssh: &SshLogin, gh: Option<&str>) -> Row {
     let (picture, name, detail) = match ssh {
         SshLogin::Key { username } => {
@@ -293,7 +279,6 @@ fn ssh_row(id: SharedString, ssh: &SshLogin, gh: Option<&str>) -> Row {
     }
 }
 
-/// What's said of agents here while `gh` there can't be used, and what to do about it.
 fn gh_warning(gh: Option<&GhLogin>) -> Option<StatusBox> {
     let detail = match gh? {
         GhLogin::LoggedOut => "Run gh auth login in a terminal here. Their pushes still go as git is set up here.",

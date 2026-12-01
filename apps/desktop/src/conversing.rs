@@ -1,9 +1,3 @@
-//! Conversation mode on this Mac: speech, the voice every conversation here reads with, Phonon, whose files are
-//! fetched once speech is on, as `docs/spec/chats.md` says, and each hub's conversations, which its view follows from
-//! the records whichever workspace shows, so one here goes on reading while its chat isn't showing. What to read, what
-//! the mode needs and what the bar shows are `client-core`'s, and following them and the voice are the `conversation`
-//! crate's, so the phone has the same. This only holds them for the app.
-
 use std::path::Path;
 
 use client_core::Hub;
@@ -15,11 +9,9 @@ use gpui_kit::{App, AppContext as _, BorrowAppContext as _, Context, Entity, Glo
 use client_core::this_device::Choice;
 use client_ui::{Action, StatusBox, Tone};
 
-/// Speech's box in Settings, and its button, for tests to find them by.
 pub const SPEECH_STATUS: &str = "speech-status";
 pub const SPEECH_RETRY: &str = "speech-retry";
 
-/// This Mac's voice, and whether the person has speech on, as it last followed that.
 struct Speech {
     voices: Voices,
     on: bool,
@@ -28,14 +20,11 @@ struct Speech {
 
 impl Global for Speech {}
 
-/// Has this Mac's voice keep its files in `data_dir`, and follow the person's choice of speech. Once, as the app
-/// starts. Nothing is fetched until speech is on.
+/// Once, as the app starts. Nothing is fetched until speech is on.
 pub(crate) fn start(data_dir: &Path, cx: &mut App) {
     use_voices(Voices::new(data_dir.join("speaking").join("phonon"), "this Mac"), cx);
 }
 
-/// Has this Mac read with `voices`, as the person's choice of speech has it, with whatever shows how it stands hearing
-/// as that changes.
 fn use_voices(voices: Voices, cx: &mut App) {
     let changed = voices.changed().clone();
     cx.spawn(async move |cx| {
@@ -53,7 +42,6 @@ fn use_voices(voices: Voices, cx: &mut App) {
     follow_the_choice(cx);
 }
 
-/// Turns speech on or off, and has it read at the speed, as the person chose, once either changes.
 fn follow_the_choice(cx: &mut App) {
     let settings = crate::settings::get(cx);
     let on = settings.speech == Choice::On;
@@ -66,14 +54,12 @@ fn follow_the_choice(cx: &mut App) {
     });
 }
 
-/// Tries getting the voice ready again, after it failed.
 pub(crate) fn retry(cx: &App) {
     if let Some(voices) = voices(cx) {
         voices.turn_on();
     }
 }
 
-/// A hub's conversations on this Mac, with every window drawn again as what one here is reading changes.
 pub(crate) fn conversations(hub: Hub, cx: &mut App) -> Entity<Conversations> {
     let conversations = Conversations::new(hub);
     let changed = conversations.changed().clone();
@@ -86,12 +72,11 @@ pub(crate) fn conversations(hub: Hub, cx: &mut App) -> Entity<Conversations> {
     cx.new(|_| conversations)
 }
 
-/// This Mac's voice, as [`start`] made it, or `None` before it has, as in a test of something else.
+/// `None` before [`start`], as in a test of something else.
 pub(crate) fn voices(cx: &App) -> Option<&Voices> {
     cx.try_global::<Speech>().map(|speech| &speech.voices)
 }
 
-/// How dictation and speech stand on this Mac, which conversation mode needs both of.
 pub(crate) fn needs(cx: &App) -> Needs {
     Needs {
         dictation: crate::dictating::for_conversation(cx),
@@ -99,13 +84,10 @@ pub(crate) fn needs(cx: &App) -> Needs {
     }
 }
 
-/// How big the voice is, as Settings and conversation mode's card say it, such as `65 MB`.
 pub(crate) fn size() -> String {
     format!("{} MB", (conversation::FILES.size_bytes() + 500_000) / 1_000_000)
 }
 
-/// How speech stands, as a box under its setting, while it's on: the voice being downloaded, ready, or failed, with
-/// Retry.
 pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     let said = |icon, tone, lead: &str, detail: String| StatusBox {
         id: SPEECH_STATUS,
@@ -136,13 +118,11 @@ pub(crate) fn status_box(cx: &App) -> Option<StatusBox> {
     })
 }
 
-/// Whether this Mac offers conversation mode: it can hear, and neither dictation nor speech is off.
 pub(crate) fn offered(cx: &App) -> bool {
     let settings = crate::settings::get(cx);
     crate::dictating::runs_here(cx) && settings.dictation != Choice::Off && settings.speech != Choice::Off
 }
 
-/// Has `view` hear, in `window`, whenever how dictation or speech stands changes.
 pub(crate) fn observe_needs<V: 'static>(
     window: &mut Window,
     cx: &mut Context<V>,
@@ -155,35 +135,28 @@ pub(crate) fn observe_needs<V: 'static>(
     ]
 }
 
-/// Has this Mac's voice keep its files in `model_dir`, fetched from `from`, such as a test's server, rather than
-/// Hugging Face, and turns speech on, which starts getting it ready.
 #[cfg(any(test, feature = "testing"))]
 pub fn fetch_the_voice_from(model_dir: &Path, from: String, cx: &mut App) {
     use_voices(Voices::fetched_from(model_dir.to_path_buf(), "this Mac", from), cx);
     crate::settings::change(cx, |settings| settings.speech = Choice::On);
 }
 
-/// Has this Mac read with a voice that has nothing to fetch, so it's ready as soon as speech is on, and reads nothing,
-/// for a test of conversation mode that has no use for what's read out.
 #[cfg(any(test, feature = "testing"))]
 pub fn use_a_silent_voice(cx: &mut App) {
     use_voices(Voices::silent(), cx);
 }
 
-/// Turns speech on, or off, as the person can in Settings.
 #[cfg(any(test, feature = "testing"))]
 pub fn set_speech_on(on: bool, cx: &mut App) {
     let choice = if on { Choice::On } else { Choice::Off };
     crate::settings::change(cx, |settings| settings.speech = choice);
 }
 
-/// Whether dictation and speech are both ready, so conversation mode can start.
 #[cfg(any(test, feature = "testing"))]
 pub fn is_ready(cx: &App) -> bool {
     needs(cx).ready()
 }
 
-/// How speech stands on this Mac.
 #[cfg(any(test, feature = "testing"))]
 pub fn speech(cx: &App) -> Option<Readiness> {
     voices(cx).map(Voices::ready)

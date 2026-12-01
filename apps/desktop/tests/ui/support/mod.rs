@@ -1,5 +1,3 @@
-//! What the tests share: a running stack, and a window to drive.
-
 #![cfg(test)]
 
 mod asked;
@@ -20,7 +18,7 @@ mod hover;
 mod hub;
 mod hub_ahead;
 mod labels;
-/// For dictation, which only a Mac hears.
+/// Only a Mac hears.
 #[cfg(target_os = "macos")]
 pub(crate) mod made_up_model;
 mod motion;
@@ -50,12 +48,11 @@ pub(crate) use held::Held;
 pub(crate) use hub::{SERVICE, install_a_service};
 pub(crate) use labels::{MENU, click_menu_item, labelled};
 
-/// For the gallery, which only a Mac draws.
+/// Only a Mac draws the gallery.
 #[cfg(target_os = "macos")]
 pub(crate) use labels::first_labelled_in;
 #[cfg(target_os = "macos")]
 pub(crate) use labels::menu_item;
-/// For the menus the app draws off the Mac.
 #[cfg(not(target_os = "macos"))]
 pub(crate) use labels::open_menu_item;
 pub(crate) use order::{

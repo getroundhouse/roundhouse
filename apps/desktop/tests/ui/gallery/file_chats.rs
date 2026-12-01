@@ -1,6 +1,3 @@
-//! Chats that read, write, edit and search files, for the screens about those calls. The same made-up signalling
-//! crate as `tool_chats.rs`.
-
 #![cfg(test)]
 
 use protocol::attachment::Attachment;
@@ -61,7 +58,6 @@ fn clear_and_caution_may_pass() {
     assert!(Aspect::Caution.may_pass());
 }";
 
-/// Each kind of file call closed, and an edit opened, with the file's own line numbers.
 pub(crate) fn files() -> Vec<EventBody> {
     let reply = "The signal can say whether a train may pass, with a test.";
     let mut events = first_turn(
@@ -91,14 +87,12 @@ pub(crate) fn files() -> Vec<EventBody> {
     events
 }
 
-/// Adding `may_pass` to the signal, and the patch that came back.
 fn may_pass_edit(message: &str, id: &str) -> [EventBody; 2] {
     let old = "            Self::Stop => Self::Stop,\n        }\n    }\n\n    /// What the signal shows";
     let new = "            Self::Stop => Self::Stop,\n        }\n    }\n\n    /// Whether a train may pass the signal without stopping.\n    pub fn may_pass(self) -> bool {\n        !matches!(self, Self::Stop)\n    }\n\n    /// What the signal shows";
     [edit(message, id, SIGNAL, old, new), changed(id, SIGNAL, may_pass_change())]
 }
 
-/// Writing over a changelog that was there, and the patch that came back.
 fn changelog_write(message: &str, id: &str) -> [EventBody; 2] {
     let content = "# Changelog\n\n## Unreleased\n\n- Signals say whether a train may pass.\n";
     let lines =
@@ -107,7 +101,6 @@ fn changelog_write(message: &str, id: &str) -> [EventBody; 2] {
     [write(message, id, CHANGELOG, content), changed(id, CHANGELOG, change)]
 }
 
-/// A read and a new file, opened to their lines.
 pub(crate) fn file_contents() -> Vec<EventBody> {
     first_turn(
         user_prompt(ASK),
@@ -121,7 +114,6 @@ pub(crate) fn file_contents() -> Vec<EventBody> {
     )
 }
 
-/// The agent reading a screenshot, which the hub keeps as `image`.
 pub(crate) fn read_image(image: Attachment) -> Vec<EventBody> {
     let shot = "/workspaces/aspen/.context/attachments/narrow-sidebar.png";
     first_turn(
@@ -137,7 +129,6 @@ pub(crate) fn read_image(image: Attachment) -> Vec<EventBody> {
     )
 }
 
-/// Searches: by what's in files, listing files and then lines, and by name.
 pub(crate) fn searches() -> Vec<EventBody> {
     let reply = "Only the train and the depot check for it, and the signal itself.";
     let at = |path: &str, line, text: &str| FoundLine {
@@ -170,7 +161,6 @@ pub(crate) fn searches() -> Vec<EventBody> {
     )
 }
 
-/// An edit and a search that failed, whose errors run past their first line.
 pub(crate) fn failures() -> Vec<EventBody> {
     first_turn(
         user_prompt("Use may_pass in the depot too."),
@@ -223,7 +213,6 @@ fn hunk(old_start: u32, new_start: u32, lines: &[&str]) -> Hunk {
     Hunk { old_start, new_start, lines: lines.iter().map(line).collect() }
 }
 
-/// Looking for `pattern`, under `path` if it says, showing what `shows` says.
 fn search(pattern: &str, path: Option<&str>, shows: Shows) -> Call {
     Call::Search(Search { pattern: pattern.into(), path: path.map(Into::into), files: None, shows })
 }

@@ -1,5 +1,3 @@
-//! What shows in place of a workspace while a paired hub can't be used: why, and what to do about it.
-
 use client_core::OlderSide;
 use client_ui::needs_updating;
 use gpui_kit::{AnyElement, Context, IntoElement as _};
@@ -9,20 +7,18 @@ use super::{AppView, ConnectionFailure, pairing};
 use crate::names::MACHINE;
 use crate::updates::{self, OwnUpdate};
 
-/// What's said of a paired hub that can't be used, and the main thing to do about it.
 struct Failed {
     heading: String,
     says: String,
     then: Then,
 }
 
-/// The main button's, beside the one that switches to this machine's hub.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Then {
     TryAgain,
     PairAgain,
     RestartToUpdate,
-    /// Checks for an update of this app, which `checking` says is under way.
+    /// `checking` says it's under way.
     CheckForUpdates {
         checking: bool,
     },
@@ -61,7 +57,7 @@ impl AppView {
 
 #[cfg(any(test, feature = "testing"))]
 impl AppView {
-    /// Shows `failure` of `hub`, as if the app had tried to connect to it, which takes another machine's hub for real.
+    /// As if the app had tried to connect to it, which takes another machine's hub for real.
     pub fn show_failed(&mut self, hub: client_core::RemoteHub, failure: ConnectionFailure, cx: &mut Context<Self>) {
         // The link is still this machine's hub's, so what it says next would show in its place.
         self.following = None;
@@ -71,8 +67,6 @@ impl AppView {
     }
 }
 
-/// What's said of `failure` of the paired hub called `hub_name`, by an app of the release `app`, whose own update
-/// stands as `own` says.
 fn words(hub_name: &str, app: &str, failure: &ConnectionFailure, own: &OwnUpdate<'_>) -> Failed {
     match failure {
         ConnectionFailure::Unreachable { hosts } => {
@@ -108,7 +102,6 @@ fn words(hub_name: &str, app: &str, failure: &ConnectionFailure, own: &OwnUpdate
     }
 }
 
-/// Where the app is the older side, updating it is the main thing to do, as far as it has got.
 fn across_a_break(hub_name: &str, app: &str, older: &OlderSide, own: &OwnUpdate<'_>) -> Failed {
     let said = needs_updating(hub_name, MACHINE, Some(app), older);
     let (more, then) = match (older, own) {
@@ -136,7 +129,6 @@ fn across_a_break(hub_name: &str, app: &str, older: &OlderSide, own: &OwnUpdate<
 mod tests {
     use super::*;
 
-    /// What's done about a break, for each side being older and however far the app's own update has got.
     #[test]
     fn the_app_offers_its_own_update_only_while_it_is_the_older_side() {
         let app = OlderSide::Client { hub_version: "0.1.9".to_string() };

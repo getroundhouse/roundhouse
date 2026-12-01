@@ -1,6 +1,4 @@
-//! The transcript is cached, so a frame draws it again only once it's been told it changed. What the pane passes on
-//! that changes how its rows are drawn tells it, such as what the run going claims and what a run of the chat's kind
-//! claims.
+//! The transcript is cached, so a frame draws it again only once it's been told it changed.
 
 #![cfg(test)]
 
@@ -12,7 +10,6 @@ use transcript::Transcript;
 
 use crate::support::{Ui, one_chat, open_on_the_chat};
 
-/// Whether the frame after `change` draws any of the transcript's rows.
 fn draws_rows(
     ui: &mut Ui<'_>,
     transcript: &Entity<Transcript>,

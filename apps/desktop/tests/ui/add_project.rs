@@ -1,6 +1,4 @@
-//! Add project's dialog: a repository picked from those the hub's GitHub accounts can see, searching them, an address
-//! on another host, a folder on this machine, and what it says when something fails. `pairing.rs` has it on a remote
-//! hub.
+//! `pairing.rs` has the dialog on a remote hub.
 
 use client_core::add_project::SEARCH_PAUSE;
 use client_core::fake_hub::{RepositoriesSaid, World};
@@ -11,8 +9,7 @@ use protocol::model::{GithubRepositoryName, Observation, Observed, Rev};
 
 use crate::support::{FakeHub, Stack, Ui};
 
-/// One the list shows is added by its link, with no checkout, and closes the dialog. Picking it again closes the dialog
-/// on the project already there, and an address on another host is added by itself.
+/// Picking it again closes the dialog on the project already there.
 #[gpui_kit::test]
 fn a_repository_picked_is_added_by_its_link_once_and_an_address_typed_by_itself(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -28,7 +25,7 @@ fn a_repository_picked_is_added_by_its_link_once_and_an_address_typed_by_itself(
         ui.click("add-project-confirm");
         ui.wait("the dialog to close once it's added", |ui| !ui.has_dialog());
     }
-    // The dialog closes on the hub's answer, and the project reaches the window with the hub's records after it.
+    // The project reaches the window with the hub's records, after the dialog closes on the hub's answer.
     ui.wait("the project in the records", |ui| !ui.view().records().repos().is_empty());
     let picked = ui.view().records().repos().to_vec();
     ui.click("add-project");
@@ -45,7 +42,6 @@ fn a_repository_picked_is_added_by_its_link_once_and_an_address_typed_by_itself(
     assert!(names.contains(&"elsewhere".to_owned()), "{names:?}");
 }
 
-/// A search typed, then Down and Return, adds what it found, with no pointer.
 #[gpui_kit::test]
 fn down_in_the_search_picks_what_it_found_and_return_adds_it(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -62,14 +58,12 @@ fn down_in_the_search_picks_what_it_found_and_return_adds_it(cx: &mut TestAppCon
     ui.press("down");
     ui.press("enter");
     ui.wait("the dialog to close once it's added", |ui| !ui.has_dialog());
-    // The dialog closes on the hub's answer, and the project reaches the window with the hub's records after it.
     ui.wait("the project in the records", |ui| !ui.view().records().repos().is_empty());
 
     let names: Vec<String> = ui.view().records().repos().iter().map(|repo| repo.name.clone()).collect();
     assert_eq!(names, ["signals"]);
 }
 
-/// A list longer than the hub's page is read a page at a time, the next once it's scrolled to.
 #[gpui_kit::test]
 fn the_list_reads_the_next_page_as_its_end_is_scrolled_to(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -90,8 +84,6 @@ fn the_list_reads_the_next_page_as_its_end_is_scrolled_to(cx: &mut TestAppContex
     assert!(!ui.has("github-repositories-more"), "the hub has no more");
 }
 
-/// What fails is said in the dialog, which stays open: GitHub not answering the list, which can be asked again, and a
-/// repository no account can see any more as it's added.
 #[gpui_kit::test]
 fn what_fails_is_said_in_the_dialog_which_stays_open(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -115,7 +107,6 @@ fn what_fails_is_said_in_the_dialog_which_stays_open(cx: &mut TestAppContext) {
     assert!(ui.on("add-project-confirm"), "it can be tried again");
 }
 
-/// Typing a search asks the hub once typing pauses, not at every key.
 #[gpui_kit::test]
 fn a_search_is_asked_once_typing_pauses(cx: &mut TestAppContext) {
     let mut world = with_an_account();
@@ -142,7 +133,6 @@ fn a_search_is_asked_once_typing_pauses(cx: &mut TestAppContext) {
     assert!(ui.has("github-repository-R_signals"));
 }
 
-/// An account GitHub names while the dialog is open is named in its rows, in place of its user's number.
 #[gpui_kit::test]
 fn an_account_named_while_the_dialog_is_open_is_named_in_its_rows(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -165,7 +155,6 @@ fn an_account_named_while_the_dialog_is_open_is_named_in_its_rows(cx: &mut TestA
     assert!(ui.has_dialog());
 }
 
-/// With no GitHub account, the dialog says so, and offers Git in Settings, where one is connected.
 #[gpui_kit::test]
 fn with_no_github_account_it_offers_to_connect_one(cx: &mut TestAppContext) {
     let world = World::default();
@@ -182,8 +171,7 @@ fn with_no_github_account_it_offers_to_connect_one(cx: &mut TestAppContext) {
     assert_eq!(asked.count("github_repository_list"), 0, "nothing to ask as");
 }
 
-/// On this machine's hub, Choose a Folder… adds a checkout here, as the first project. Create, at the sidebar's top,
-/// is off until there's one to make a workspace in.
+/// Create, at the sidebar's top, is off until there's one to make a workspace in.
 #[gpui_kit::test]
 fn a_folder_here_is_added_from_the_dialog_and_add_project_stays_to_add_another(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -202,7 +190,6 @@ fn a_folder_here_is_added_from_the_dialog_and_add_project_stays_to_add_another(c
     assert!(ui.on("create"), "with a project to make one in");
 }
 
-/// A world with one GitHub account, `ada`'s.
 fn with_an_account() -> World {
     let mut world = World::default();
     world.github_accounts.push(github_account("g1"));
@@ -210,7 +197,6 @@ fn with_an_account() -> World {
     world
 }
 
-/// A repository GitHub's account `g1` can see.
 fn seen(id: &str, repository: &'static str) -> GithubRepositorySeen {
     GithubRepositorySeen {
         id: id.into(),

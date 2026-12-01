@@ -1,5 +1,4 @@
-//! Deleting the model from Settings: dictation turns off first if it's on, the files go, and turning it on while they
-//! go downloads them again only once they've gone. With a made-up model, from a server on this computer.
+//! With a made-up model, from a server on this computer.
 
 use desktop::dictating::DELETE;
 use dictation::fake::FakeEngine;

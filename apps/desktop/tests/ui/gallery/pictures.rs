@@ -13,8 +13,7 @@ const TEXT: Rgba<u8> = Rgba([0x8a, 0x84, 0x7f, 0xff]);
 const FAINT: Rgba<u8> = Rgba([0x4a, 0x45, 0x41, 0xff]);
 const GREEN: Rgba<u8> = Rgba([0x3f, 0xb9, 0x50, 0xff]);
 
-/// A narrow sidebar where a pull request's badge runs over a workspace's name, as someone might paste to show a bug,
-/// `height` pixels tall, or, unless `overlapping`, the same sidebar once that's fixed. Its rows end above 240.
+/// Unless `overlapping`, the badge sits after the workspace's name, where it should. Its rows end above 240.
 pub(crate) fn badge(height: u32, overlapping: bool) -> Vec<u8> {
     let mut image = RgbaImage::from_pixel(720, height, PANE);
     fill(&mut image, (0, 0), (250, height), SIDEBAR);
@@ -24,7 +23,6 @@ pub(crate) fn badge(height: u32, overlapping: bool) -> Vec<u8> {
         fill(&mut image, (22, y), (12, 12), FAINT);
         fill(&mut image, (44, y + 2), (name, 8), TEXT);
     }
-    // The badge, over the end of the second row's name, or after it, where it should sit.
     let x = if overlapping { 118 } else { 148 };
     fill(&mut image, (x, 96), (58, 20), GREEN);
     fill(&mut image, (x + 10, 103), (38, 6), PANE);
@@ -34,7 +32,6 @@ pub(crate) fn badge(height: u32, overlapping: bool) -> Vec<u8> {
     encode(&image)
 }
 
-/// A terminal's last lines, with the failing one in red.
 pub(crate) fn terminal() -> Vec<u8> {
     let mut image = RgbaImage::from_pixel(640, 360, Rgba([0x0e, 0x0d, 0x0c, 0xff]));
     for (line, (width, color)) in
@@ -45,8 +42,6 @@ pub(crate) fn terminal() -> Vec<u8> {
     encode(&image)
 }
 
-/// A page of signals in a browser, each a dot and a name, as the agent's screenshot of it would show it, with the fourth
-/// at stop showing red.
 pub(crate) fn signal_board() -> Vec<u8> {
     const RED: Rgba<u8> = Rgba([0xd0, 0x4a, 0x4a, 0xff]);
     const AMBER: Rgba<u8> = Rgba([0xd8, 0x9a, 0x3a, 0xff]);
@@ -67,8 +62,6 @@ pub(crate) fn signal_board() -> Vec<u8> {
     encode(&image)
 }
 
-/// A row of a settings page, with its name and description at the left and its switch at the right, on or off, as the
-/// agent's screenshot of one state of it would show it. Short and wide, as a screenshot of one row is.
 pub(crate) fn setting(on: bool) -> Vec<u8> {
     let mut image = RgbaImage::from_pixel(460, 76, PANE);
     fill(&mut image, (20, 22), (150, 9), TEXT);
@@ -79,8 +72,6 @@ pub(crate) fn setting(on: bool) -> Vec<u8> {
     encode(&image)
 }
 
-/// A railway signal at caution, flat, on a plain ground, as an agent might make one for a project's README: a post, and
-/// a head of three lamps with the middle one lit amber.
 pub(crate) fn signal_at_caution() -> Vec<u8> {
     const GROUND: Rgba<u8> = Rgba([0x23, 0x2b, 0x33, 0xff]);
     const HEAD: Rgba<u8> = Rgba([0x0e, 0x0d, 0x0c, 0xff]);

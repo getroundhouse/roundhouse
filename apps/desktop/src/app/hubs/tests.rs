@@ -16,9 +16,8 @@ pub(in crate::app) fn remote(device: &str) -> RemoteHub {
     }
 }
 
-/// The real host and views in a test window. Each view stops listening to its link before the scheduler runs, so what
-/// the link does on its own thread changes nothing here: these tests exercise window ownership, while the loopback
-/// network tests exercise the hub and draft keeper.
+/// Each view stops listening to its link before the scheduler runs, so what the link does on its own thread changes
+/// nothing here.
 pub(in crate::app) fn host(cx: &mut TestAppContext) -> (tempfile::TempDir, AnyWindowHandle, Entity<Hubs>) {
     let dir = tempfile::tempdir().unwrap();
     let paths = protocol::paths::resolve(|name| match name {

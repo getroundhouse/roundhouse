@@ -1,5 +1,3 @@
-//! Reading the file the file tab shows when the summary moves it, and taking in what the read found.
-
 use gpui_kit::{AppContext as _, Context};
 use protocol::model::FileDiff;
 
@@ -8,16 +6,13 @@ use super::pages::{Unread, every_page, taken};
 use crate::review::{ChangedEntry, Review, ReviewEvent};
 
 impl Review {
-    /// Says which file the file tab shows the diff of, or none, and reads it.
     pub fn show_diff_of(&mut self, entry: Option<ChangedEntry>, cx: &mut Context<Self>) {
         self.diffed = entry;
         self.read_the_file_again_if_it_moved(cx);
     }
 
-    /// Reads the file the file tab shows again if the summary says something else of it than when it was last read,
-    /// its last read failed, or it's another file, and lets go of the one read once the tab shows none. The summary
-    /// can be current or as of an earlier read: reading the file starts the workspace's worker, after which the summary
-    /// turns current. Nothing is read of a file the summary marks as named in bytes that aren't UTF-8.
+    /// Lets go of the one read once the tab shows none. Reading the file starts the workspace's worker, after which the
+    /// summary turns current.
     pub(in crate::review) fn read_the_file_again_if_it_moved(&mut self, cx: &mut Context<Self>) {
         let Some(listed) = &mut self.listed else { return };
         let Some(entry) = self.diffed.clone() else {
@@ -36,8 +31,6 @@ impl Review {
         self.read_one_file(previous, cx);
     }
 
-    /// Reads the file the file tab shows with one file's diff, every page of it, showing `previous` until it's read,
-    /// unless the summary marks it as named in bytes that aren't UTF-8, so the name it gives names no file to read.
     /// Nothing, while the worktree can't be read.
     pub(in crate::review) fn read_one_file(&mut self, previous: Option<Taken>, cx: &mut Context<Self>) {
         let read = |entry: &ChangedEntry| self.worktree_readable && !self.names_no_file(entry);
@@ -58,7 +51,7 @@ impl Review {
         .detach();
     }
 
-    /// Takes in what reading the file the tab shows found, unless another read has been asked for since.
+    /// Unless another read has been asked for since.
     fn took_one_file(&mut self, asked: u64, read: Result<FileDiff, Unread>, cx: &mut Context<Self>) {
         if asked != self.one_file_asks {
             return;
@@ -80,7 +73,6 @@ impl Review {
         cx.notify();
     }
 
-    /// What the summary says of `entry`.
     fn key_of(&self, entry: &ChangedEntry) -> Option<Key> {
         let summarized = self.listed.as_ref()?.summarized.as_ref()?;
         let file = entry.in_summary(summarized)?;

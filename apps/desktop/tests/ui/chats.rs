@@ -1,5 +1,3 @@
-//! Several chats in one workspace.
-
 #![cfg(test)]
 
 use std::time::Duration;
@@ -14,8 +12,7 @@ use protocol::model::{Record, Rev, SessionId, SessionStatus, Title};
 
 use crate::support::{FakeHub, Stack, Ui, one_chat, open_on_the_chat, open_on_the_world};
 
-/// Each `Cmd-T` makes a chat, even one pressed before the hub has answered for the one before it, and they open in the
-/// order they were asked for, with the last showing.
+/// Even one pressed before the hub has answered for the one before it.
 #[gpui_kit::test]
 fn a_new_workspace_starts_with_one_chat_and_the_keyboard_opens_moves_between_and_closes_chats(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -23,7 +20,6 @@ fn a_new_workspace_starts_with_one_chat_and_the_keyboard_opens_moves_between_and
     client.repo_add(stack.repo().to_str().unwrap()).unwrap();
     let mut ui = Ui::open(cx, &stack);
     ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    // The first workspace is selected as soon as it exists, which is before its chat does.
     let workspace = ui.new_workspace();
     // Nothing says the app has done with opening chats for it, so this gives it a while to open a second.
     for _ in 0..30 {
@@ -42,7 +38,6 @@ fn a_new_workspace_starts_with_one_chat_and_the_keyboard_opens_moves_between_and
     ui.wait("the first chat, wrapping around", |ui| ui.active_chat() == first);
     ui.press("ctrl-shift-tab");
     ui.wait("the second chat, wrapping back", |ui| ui.active_chat() == second);
-    // Shift with a bracket, which comes as the brace it types.
     ui.press("secondary-}");
     ui.wait("the first chat, with the bracket", |ui| ui.active_chat() == first);
     ui.press("secondary-{");
@@ -51,7 +46,7 @@ fn a_new_workspace_starts_with_one_chat_and_the_keyboard_opens_moves_between_and
     ui.wait("the second chat to close", |ui| ui.open_chats() == [first.clone()]);
     ui.wait("the first chat to show", |ui| ui.active_chat() == first);
 
-    // Wherever focus was, switching chats puts it back in the composer, ready to type.
+    // Wherever focus was, switching chats puts it back in the composer.
     ui.press("secondary-t");
     ui.wait("a third chat", |ui| ui.open_chats().len() == 2);
     let third = ui.open_chats()[1].clone();
@@ -95,7 +90,6 @@ fn chats_keep_their_own_transcript_and_draft(cx: &mut TestAppContext) {
     assert_eq!(ui.composer_text(), "");
     assert!(!ui.assistant_text().contains("from the first"));
 
-    // Half-typed text stays with its chat, and comes back with it.
     ui.input("half typed");
     ui.show_chat(&first);
     ui.wait("the first answer", |ui| ui.assistant_text().contains("from the first"));
@@ -107,7 +101,6 @@ fn chats_keep_their_own_transcript_and_draft(cx: &mut TestAppContext) {
     ui.input(" more");
     assert_eq!(ui.composer_text(), "half typed more", "the composer has focus after switching");
 
-    // Each chat keeps its title in the pane.
     let pane = ui.pane().unwrap();
     assert_eq!(
         ui.cx.read_entity(&pane, |p, _| p.session().and_then(|s| s.title.clone())),
@@ -134,7 +127,6 @@ fn a_closed_chat_can_be_reopened_and_the_last_one_is_replaced(cx: &mut TestAppCo
     ui.press("enter");
     ui.wait_idle_with("the answer", |text| text.contains("keep this"));
 
-    // Closing the only chat leaves a new, empty one rather than nothing.
     ui.close_from_tab(&first);
     ui.wait("a replacement", |ui| ui.open_chats().len() == 1 && ui.open_chats()[0] != first);
     let replacement = ui.open_chats()[0].clone();
@@ -142,7 +134,6 @@ fn a_closed_chat_can_be_reopened_and_the_last_one_is_replaced(cx: &mut TestAppCo
     assert_eq!(ui.assistant_text(), "");
     assert!(client.session_get(&first).unwrap().closed_at_ms.is_some());
 
-    // The history is still there, and the agent picks up where it left off.
     ui.pick("closed-chats", 0);
     ui.wait("it to come back", |ui| ui.active_chat() == first && ui.assistant_text().contains("keep this"));
     assert_eq!(ui.open_chats().len(), 2);
@@ -173,7 +164,6 @@ fn closing_a_chat_nothing_was_sent_in_leaves_nothing_to_reopen(cx: &mut TestAppC
     let listed = || client.session_list(&workspace).unwrap().into_iter().map(|s| s.id).collect::<Vec<_>>();
     assert_eq!(listed(), [first.clone(), third.clone()]);
 
-    // The last one goes too, and leaves a new one, as closing any last chat does.
     ui.close_from_tab(&first);
     ui.wait("the first to go", |ui| ui.open_chats() == [third.clone()]);
     ui.close_from_tab(&third);
@@ -183,8 +173,7 @@ fn closing_a_chat_nothing_was_sent_in_leaves_nothing_to_reopen(cx: &mut TestAppC
     assert_eq!(listed(), [replacement]);
 }
 
-/// A tab's close button shows only under the pointer. Pressing it asks about that chat, without showing it, and
-/// cancelling leaves the chat alone, working. Closing it then closes only that one, and the chat showing stays.
+/// Pressing a tab's close button asks about that chat, without showing it.
 #[gpui_kit::test]
 fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -232,7 +221,7 @@ fn closing_a_chat_thats_working_asks_first_and_its_tabs_button_closes_only_it(cx
     assert_eq!(ui.active_chat(), showing);
 }
 
-/// Its turn is over, and stopping a turn wouldn't reach that work, so it takes a prompt, and closing it asks first.
+/// Its turn is over, and stopping a turn wouldn't reach that work.
 #[gpui_kit::test]
 fn whats_running_in_the_background_shows_until_it_finishes_and_closing_its_chat_meanwhile_asks(
     cx: &mut TestAppContext,
@@ -260,8 +249,7 @@ fn whats_running_in_the_background_shows_until_it_finishes_and_closing_its_chat_
     ui.wait("the background line to go", |ui| !ui.has(line.clone()));
 }
 
-/// A chat whose turn left a command and a monitor going in the background, by the calls that started them. What a
-/// line says under the pointer is the app's, so a fake hub will do.
+/// What a line says under the pointer is the app's, so a fake hub will do.
 fn left_a_command_and_a_monitor_going() -> World {
     let mut world = World::default();
     let repo = world.repo("signals");
@@ -285,8 +273,6 @@ fn left_a_command_and_a_monitor_going() -> World {
     world
 }
 
-/// A line is only what its task is for, so pointing at it says where it's running, and that a monitor is only
-/// watching.
 #[gpui_kit::test]
 fn pointing_at_a_background_tasks_line_says_whether_its_running_or_watching(cx: &mut TestAppContext) {
     let fake = FakeHub::holding(left_a_command_and_a_monitor_going());
@@ -296,7 +282,7 @@ fn pointing_at_a_background_tasks_line_says_whether_its_running_or_watching(cx: 
     assert!(!ui.has("tooltip-words"));
 
     for (call, said) in [("toolu-1", "Running in the background"), ("toolu-2", "Watching in the background")] {
-        // The pointer is put on the line each time round, since the line can move as the rest of the chat is drawn.
+        // The line can move as the rest of the chat is drawn.
         ui.wait(said, |ui| {
             ui.hover(line(call));
             ui.wait_out_a_tooltip();
@@ -305,11 +291,8 @@ fn pointing_at_a_background_tasks_line_says_whether_its_running_or_watching(cx: 
     }
 }
 
-/// With more in the background than have a line each, the tasks of a kind share one line, which opens to their own
-/// lines and closes again. It's at the end of a chat longer than the window, which keeps to its end, and it stays
-/// where it is as it opens, so a second click with the pointer where it was closes it. Closed with the chat keeping
-/// to its end again, which has taken the line up, it comes back down with the chat's end to the window's bottom.
-/// Once its tasks have gone, the line that comes for the next lot starts closed, since it's another line.
+/// It stays where it is as it opens, so a second click where the pointer was closes it. The line that comes for the
+/// next lot starts closed, since it's another line.
 #[gpui_kit::test]
 fn several_background_tasks_of_a_kind_share_a_line_that_opens_to_theirs(cx: &mut TestAppContext) {
     const SEVERAL: &str = "several/tasks/commands";
@@ -334,8 +317,7 @@ fn several_background_tasks_of_a_kind_share_a_line_that_opens_to_theirs(cx: &mut
     ui.click_at(pointer);
     ui.wait("their lines to go, at a click where the pointer was", |ui| shown(ui, &lines) == 0);
 
-    // Open, with the chat keeping to its end again, the line is higher up, and closing it brings the chat's end back
-    // down to the window's bottom, rather than leaving room under it that shows nothing.
+    // Closing it brings the chat's end back down to the window's bottom, rather than leaving room under it.
     let closed_at_the_end = ui.bounds(SEVERAL);
     ui.click_at(pointer);
     ui.keep_to_the_end();

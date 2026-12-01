@@ -7,36 +7,31 @@ use protocol::client::new_workspace::{NewWorkspaceMade, UnsentPrompt};
 use protocol::model::{Session, Workspace};
 use protocol::prompt::Prompt;
 
-/// How far making a workspace got.
 pub(in super::super) struct Made {
     pub(in super::super) workspace: Option<Workspace>,
-    /// Its first chat.
     pub(in super::super) session: Option<Session>,
-    /// The prompt, if a step failed before it was sent.
+    /// If a step failed before it was sent.
     pub(in super::super) unsent: Option<Unsent>,
 }
 
 pub(in super::super) struct Unsent {
-    /// What wasn't sent, to give back, or `None` once the hub has put it in the new chat's composer itself.
+    /// `None` once the hub has put it in the new chat's composer itself.
     pub(in super::super) given_back: Option<GivenBack>,
-    /// The mode the chat was to start in, which goes back with the prompt.
     pub(in super::super) mode: Option<ApprovalMode>,
     pub(in super::super) failed: Step,
     pub(in super::super) error: ClientError,
 }
 
-/// A prompt that wasn't sent, for the dialog or the new chat's composer to put back.
 pub(in super::super) struct GivenBack {
     pub(in super::super) prompt: Prompt<FileToSend>,
-    /// Files the hub keeps for the dialog that weren't read back, which only the dialog can put back.
+    /// Only the dialog can put these back, since it hadn't read them back.
     pub(in super::super) coming_back: Vec<Attachment>,
-    /// Whether the hub still keeps it as what's in the dialog, as one it couldn't give the new chat whole, so it goes
-    /// back there, as one is when nothing was made, rather than to the new chat's composer.
+    /// The hub still keeps it as what's in the dialog, as one it couldn't give the new chat whole, so it goes back
+    /// there.
     pub(in super::super) in_the_dialog: bool,
 }
 
 impl Unsent {
-    /// All of `request`, given back, since `failed` failed before anything was sent.
     pub(super) fn of(request: Request, failed: Step, error: ClientError) -> Self {
         let Request { prompt, coming_back, mode, .. } = request;
         let given_back = Some(GivenBack { prompt, coming_back, in_the_dialog: false });
@@ -44,20 +39,17 @@ impl Unsent {
     }
 }
 
-/// A step in making a workspace, each of which can fail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) enum Step {
     Workspace,
-    /// Giving the chat the model, effort and mode chosen. The prompt isn't sent without them, so a chat that's to plan
-    /// doesn't start on it with full access.
+    /// The prompt isn't sent without them, so a chat that's to plan doesn't start on it with full access.
     Model,
     Prompt,
-    /// Hearing back from the hub, which may have made it.
+    /// The hub may have made it.
     Answer,
 }
 
 impl Step {
-    /// What to say when this step failed.
     pub(in super::super) fn failed(self, e: &ClientError) -> String {
         match self {
             Step::Workspace => client_core::refusals::couldnt("create the workspace", e),
@@ -68,8 +60,6 @@ impl Step {
     }
 }
 
-/// How far making it from what the hub keeps of the dialog got, as the hub answered `made`. A refusal comes before
-/// anything is made, so all of it is given back.
 pub(in super::super) fn taken(request: Request, made: Result<NewWorkspaceMade, ClientError>) -> Made {
     match made {
         Ok(NewWorkspaceMade { workspace, session, unchosen, unsent }) => {
@@ -86,9 +76,7 @@ pub(in super::super) fn taken(request: Request, made: Result<NewWorkspaceMade, C
     }
 }
 
-/// What the hub says it didn't do with the prompt of a workspace it made. One in the new chat's composer is there
-/// already. One the hub couldn't give the chat whole is still in the dialog, which is where it goes back, with the
-/// files the dialog hadn't read back. A chat that couldn't be given what was chosen is said to have failed at that.
+/// One the hub couldn't give the chat whole is still in the dialog, which is where it goes back.
 fn unsent_by_the_hub(request: Request, unchosen: Option<ApiError>, unsent: Option<UnsentPrompt>) -> Option<Unsent> {
     let failed = if unchosen.is_some() { Step::Model } else { Step::Prompt };
     let mode = request.mode;

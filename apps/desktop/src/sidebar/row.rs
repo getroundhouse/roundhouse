@@ -1,7 +1,3 @@
-//! A workspace's row in the sidebar: its mark and name, its lines added and removed, a pencil while something typed in
-//! it isn't sent, a clock while one of its chats' caches is about to expire, the button that archives it under the
-//! pointer, which they make room for, what it's waiting on the hub for, and what a right-click on it offers.
-
 use std::rc::Rc;
 
 use client_core::workspace_lines;
@@ -20,10 +16,8 @@ use super::{MARK_GAP, MARK_INDENT, ROW_SIZE, Standing, standing};
 use crate::app::AppView;
 use crate::prompt_cache;
 
-/// As wide as the button that archives a row, a small button's square.
 const BUTTON: look::ControlSize = look::ControlSize::Small;
-/// How wide the box each icon at a row's end is centred in: as big as a place's or a project's icon at its row's start,
-/// so the pencil, which is smaller, and the cache's clock sit as the sidebar's icons do.
+/// So the pencil and the clock at a row's end sit as the sidebar's icons do.
 const ICON_BOX: look::IconSize = look::IconSize::Large;
 
 pub(super) fn workspace_row(
@@ -43,8 +37,7 @@ pub(super) fn workspace_row(
     let pointing = app.pointing_at.as_ref() == Some(&workspace.id);
     let retitling = app.retitling.contains(&workspace.id).then_some("Renaming…");
     let waiting = client_core::moving::doing(workspace.status).or(retitling);
-    // Not on the workspace showing, whose composer is in view, but while Home shows in its place. A workspace not shown
-    // since the app opened has only what the hub keeps.
+    // Not on the workspace showing, whose composer is in view.
     let drafted = !selected
         && match app.panes.get(&workspace.id) {
             Some(pane) => pane.read(cx).has_unsent(cx),
@@ -66,11 +59,9 @@ pub(super) fn workspace_row(
                 .w_full()
                 .gap(MARK_GAP)
                 .when(needs_a_look, look::Typeset::emphasis)
-                // Rows with nothing to look at recede, so those with a reply or a question stand out. Selecting a row
-                // only changes its background, since a name that brightened would read as news.
+                // Selecting a row only changes its background, since a name that brightened would read as news.
                 .when(!needs_a_look, |d| d.text_color(muted))
                 .child(look::mark(mark, work, look::Size::Row, cx))
-                // The right end keeps the room between the name and it, so that room can come and go with it.
                 .child(
                     h_flex()
                         .flex_1()
@@ -87,7 +78,6 @@ pub(super) fn workspace_row(
     row.right_click_menu(menu).into_any_element()
 }
 
-/// Has the row say when the pointer is over it, which is when it shows its archive button.
 fn follows_the_pointer(row: look::ListRow, id: &WorkspaceId, cx: &mut Context<AppView>) -> look::ListRow {
     let (pointed, pressed, let_go) = (id.clone(), id.clone(), id.clone());
     row.on_hover(cx.listener(move |t, hovered: &bool, _, cx| {
@@ -101,9 +91,8 @@ fn follows_the_pointer(row: look::ListRow, id: &WorkspaceId, cx: &mut Context<Ap
         }
         cx.notify();
     }))
-    // A pressed row says the pointer has left at the first move, which the listener above then leaves alone, so
-    // the button and what made room for it don't go and come back around a click. Let go over the row, GPUI says
-    // again where the pointer is. Let go anywhere else, nothing does, so the pointer is taken to have left.
+    // A pressed row says the pointer has left at the first move, which the listener above leaves alone, so the button
+    // doesn't go and come back around a click. Let go anywhere but over the row, the pointer is taken to have left.
     .on_press(cx.listener(move |t, _, _, _| t.sidebar.pressed = Some(pressed.clone())))
     .on_let_go(cx.listener(|t, _, _, _| t.sidebar.pressed = None))
     .on_let_go_outside(cx.listener(move |t, _, _, cx| {
@@ -118,29 +107,18 @@ fn follows_the_pointer(row: look::ListRow, id: &WorkspaceId, cx: &mut Context<Ap
     }))
 }
 
-/// What a row has at its right end.
 #[derive(Clone, Copy)]
 struct End {
-    /// Its lines added and removed, if it has any that are known.
     lines: Option<workspace_lines::Drawn>,
-    /// Something typed or attached in one of its chats isn't sent.
     drafted: bool,
     /// How long the soonest to expire of its chats' caches has left, of those about to.
     expiring: Option<i64>,
-    /// The pointer is over the row.
     pointing: bool,
-    /// What it's waiting on the hub for, if anything.
     waiting: Option<&'static str>,
 }
 
-/// The workspace's lines added and removed, a pencil while something typed in it isn't sent, then a clock while one of
-/// its chats' caches is about to expire, and after them what the workspace is waiting on the hub for, or else under
-/// the pointer the button that archives it. The button's place is the row's right end, and whichever of the pencil and
-/// the clock is last rests in the middle of it, under the project's button for a new workspace, so no name is cut
-/// short for a button that isn't there. Lines with neither after them end at the row's right end, as text ends. As
-/// the pointer comes, they slide aside while the button fades in, and back as it goes. Nothing says the lines or the
-/// cache while the workspace is waiting on the hub, since that's it going or coming, or its name changing. None when
-/// there's nothing, so the name has the row's width.
+/// Whichever of the pencil and the clock is last rests under the project's button for a new workspace, so no name is
+/// cut short for a button that isn't there. None when there's nothing.
 fn right_end(
     app: &AppView,
     workspace: &Workspace,
@@ -155,9 +133,7 @@ fn right_end(
     let lines = lines.filter(|_| waiting.is_none());
     let icons = drafted || expiring.is_some();
     let shows = icons || lines.is_some();
-    // How far the button has come, from 0 to 1. The kit keeps it for as long as the row is drawn, so it goes on from
-    // wherever it has got to. A row scrolled out of sight partway finds it at its end once it's back, rather than
-    // where it was, which only cuts short a fade that set off under the pointer and that nobody saw the rest of.
+    // The kit keeps it for as long as the row is drawn, so it goes on from wherever it has got to.
     let wanted = if pointing && waiting.is_none() { 1. } else { 0. };
     let came = ElementId::Name(format!("archive-came-{}", workspace.id).into());
     let came = transition(came, wanted, look::motion::fade(), window, cx);
@@ -176,7 +152,6 @@ fn right_end(
     let lines = lines.map(|drawn| self::lines(format!("lines-{}", workspace.id), drawn, &line_text.code));
     let icons_drawn =
         h_flex().gap(look::Space::XSmall).children(lines).when(drafted, |d| d.child(pencil)).children(clock);
-    // With nothing else at the row's end, the room between the name and the button comes and goes with the button.
     let before = if shows || waiting.is_some() { MARK_GAP.size() } else { MARK_GAP.size() * came };
     let end = h_flex().flex_none().pl(before).child(icons_drawn);
     // Text has no padding of its own to keep it off the pencil, as the button has.
@@ -184,9 +159,7 @@ fn right_end(
         let doing = doing(format!("doing-{}", workspace.id), waiting, &line_text.detail, cx);
         end.child(div().when(drafted, |d| d.pl(MARK_GAP)).child(doing))
     } else {
-        // The icons rest in the middle of the button's place, half of what the button is wider than their box by in
-        // from the row's right end, and end against its box once it has come. Its padding is then the room between
-        // them and it: a little more than if they were set edge to edge, so they don't run together.
+        // The icons rest in the middle of the button's place, and end against its box once it has come.
         let rests = if icons { (BUTTON.height() - ICON_BOX.size()) / 2. } else { px(0.) };
         let room = div().flex_none().h(BUTTON.height()).w(rests + (BUTTON.height() - rests) * came);
         // The button is whole and in its place from the first frame, over the room that's still opening for it, so a
@@ -198,13 +171,11 @@ fn right_end(
     Some(end.into_any_element())
 }
 
-/// `icon` in the middle of a box as wide as the sidebar's icons.
 fn icon_box(icon: impl IntoElement) -> gpui_kit::Div {
     div().flex_none().size(ICON_BOX.size()).flex().items_center().justify_center().child(icon)
 }
 
-/// A workspace's lines added and removed, as every client draws them, with each count shortened, found by `id`. They're
-/// code, which is smaller than the workspace's name, so they're set on the name's baseline.
+/// They're code, smaller than the name, so they're set on its baseline.
 pub(crate) fn lines(id: String, drawn: workspace_lines::Drawn, code: &Placed) -> look::LinesChanged {
     look::lines_changed(look::LinesKind::Workspace, drawn.added, drawn.removed)
         .written_as(written_counts::shortened)
@@ -213,17 +184,13 @@ pub(crate) fn lines(id: String, drawn: workspace_lines::Drawn, code: &Placed) ->
         .placed(code)
 }
 
-/// What a workspace is waiting on the hub for, such as `Archiving…`, in place of its button to do that. It shows
-/// whether a button, a menu or a key started it, and wherever the pointer is, so it's clear the press took. It's
-/// smaller than the workspace's name, so it's set on the name's baseline.
+/// It shows whatever started it, so it's clear the press took.
 pub(crate) fn doing(id: String, waiting: &'static str, small: &Placed, cx: &App) -> impl IntoElement {
     let text = small.set(div().flex_none().text_color(look::colors(cx).text_faint).child(waiting));
     div().id(ElementId::Name(id.into())).role(Role::Status).aria_label(waiting).child(text).test_support()
 }
 
-/// Archives the workspace without opening it. Drawn only while the pointer is over the row, and as it fades once the
-/// pointer has gone, so no name is cut short to keep room for it. The size and colour of its repository's button for
-/// a new workspace, which the row's padding lines it up under.
+/// Drawn only while the pointer is over the row, and as it fades, so no name is cut short to keep room for it.
 fn archive_button(app: &AppView, workspace: &Workspace, cx: &mut Context<AppView>) -> impl IntoElement {
     let id = workspace.id.clone();
     let button = look::icon_button(
@@ -235,17 +202,14 @@ fn archive_button(app: &AppView, workspace: &Workspace, cx: &mut Context<AppView
     .tooltip("Archive")
     // So it can't be pressed twice. A disabled button still takes the click, so the row doesn't open instead.
     .off(!app.busy.is_free())
-    // A left press stops here, so the row under it isn't pressed. A pressed row would open the workspace that's
-    // going once let go. It would also say the pointer had left at the first move, which a quick press makes, and
-    // start this button fading before the press was let go. A right press goes on to the row's menu.
+    // A left press stops here, so the row under it isn't pressed, which would open the workspace that's going. A right
+    // press goes on to the row's menu.
     .keeps_its_press()
     .on_click(cx.listener(move |t, _, _, cx| t.archive(id.clone(), false, cx)));
     div().flex_none().child(button)
 }
 
-/// What a right-click on a workspace's row offers, as every app's workspace menu does, with archiving held off while
-/// this app waits on the hub to make, archive or restore one. The sidebar lists no archived workspace, so every row can
-/// be archived.
+/// The sidebar lists no archived workspace, so every row can be archived.
 fn row_menu(
     app: &AppView,
     workspace: &Workspace,

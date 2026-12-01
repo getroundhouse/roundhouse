@@ -1,5 +1,3 @@
-//! Chats with a reply nobody has read, which are read as they're shown in the window in front.
-
 #![cfg(test)]
 
 use client_core::fake_hub::{Asked, World};
@@ -9,18 +7,15 @@ use protocol::model::{CommitId, GitDiff, Record, Rev, Seq, Session, SessionId, S
 
 use crate::support::{Stack, Ui, one_chat, open_on_the_chat, open_on_the_world};
 
-/// Whether the sidebar shows this workspace as having a reply nobody has read.
 fn row_unread(ui: &Ui, workspace: &WorkspaceId) -> bool {
     ui.cx.read_entity(&ui.view, |view, cx| !view.unread_chats(workspace, cx).is_empty())
 }
 
-/// Whether the workspace showing has a tab that shows this chat as unread.
 fn tab_unread(ui: &Ui, chat: &SessionId) -> bool {
     let pane = ui.pane().unwrap();
     ui.cx.read_entity(&pane, |p, _| p.sessions().iter().any(|s| &s.id == chat && p.shows_unread(s)))
 }
 
-/// Delivers a session update on the feed, bumping its revision past the last one seen.
 fn update_session(ui: &mut Ui<'_>, chat: &SessionId, edit: impl FnOnce(&mut Session)) {
     let mut session = ui.view().records().session(chat).unwrap().clone();
     edit(&mut session);
@@ -28,13 +23,11 @@ fn update_session(ui: &mut Ui<'_>, chat: &SessionId, edit: impl FnOnce(&mut Sess
     ui.view().feed().unwrap().take_record(Record::Session(session));
 }
 
-/// The last `session_mark_read` request's `(id, through_seq)`.
 fn last_mark_read(asked: &Asked) -> Option<(String, u64)> {
     let args = asked.last("session_mark_read")?;
     Some((args.get("id")?.as_str()?.to_string(), args.get("through_seq")?.as_u64()?))
 }
 
-/// The last `session_mark_unread` request's `id`.
 fn last_mark_unread(asked: &Asked) -> Option<String> {
     asked.last("session_mark_unread")?.get("id")?.as_str().map(str::to_string)
 }
@@ -48,7 +41,6 @@ fn unread_at_the_hub(stack: &Stack, chat: &SessionId) -> bool {
     stack.client().session_get(chat).unwrap().unread()
 }
 
-/// A window in front, with a repository and a workspace whose chat is showing. Returns them.
 fn open_with_a_workspace<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, WorkspaceId, SessionId) {
     stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
     let mut ui = Ui::open(cx, stack);
@@ -59,8 +51,7 @@ fn open_with_a_workspace<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'
     (ui, workspace, chat)
 }
 
-/// Marks the chat showing unread from its tab's menu, and waits for its tab and its workspace's row to say so. The menu
-/// offers what the app has of the chat, so it's opened once the app has it read, which comes after the hub has it so.
+/// The menu offers what the app has of the chat, so it's opened once the app has it read.
 fn mark_unread_from_its_tab(ui: &mut Ui, workspace: &WorkspaceId, chat: &SessionId) {
     ui.wait("the app to have it read", |ui| !tab_unread(ui, chat));
     ui.right_click(SharedString::from(format!("chat-{chat}")));
@@ -68,7 +59,6 @@ fn mark_unread_from_its_tab(ui: &mut Ui, workspace: &WorkspaceId, chat: &Session
     ui.wait("its tab and row to say so", |ui| tab_unread(ui, chat) && row_unread(ui, workspace));
 }
 
-/// Somewhere the person goes from a chat, so a reply that comes to it meanwhile isn't seen.
 #[derive(Clone, Copy, Debug)]
 enum Away {
     InAnotherApp,
@@ -79,7 +69,6 @@ enum Away {
 }
 
 impl Away {
-    /// Goes there from the chat showing in `workspace`. Returns the workspace showing instead, if another is.
     fn go(self, ui: &mut Ui, other: &WorkspaceId) -> Option<WorkspaceId> {
         match self {
             Away::InAnotherApp => ui.send_to_back(),
@@ -104,7 +93,6 @@ impl Away {
         None
     }
 
-    /// Comes back to `chat` in `workspace` from there, as the person would.
     fn come_back(self, ui: &mut Ui, workspace: &WorkspaceId, chat: &SessionId) {
         match self {
             Away::InAnotherApp => ui.bring_to_front(),
@@ -134,8 +122,6 @@ fn a_reply_in_the_chat_showing_is_read_as_it_comes(cx: &mut TestAppContext) {
     ui.wait("the app to have it read", |ui| !row_unread(ui, &workspace) && !tab_unread(ui, &chat));
 }
 
-/// Wherever the person has gone from the chat, its tab and its workspace's row say it has a reply nobody has read
-/// until they come back to it. Each place is gone to and come back from in turn, in one window.
 #[gpui_kit::test]
 fn a_reply_while_its_chat_isnt_in_front_is_unread_until_you_come_back_to_it(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -242,17 +228,13 @@ fn a_chat_marked_unread_stays_so_when_the_hub_is_lost_and_found_again(cx: &mut T
     ui.wait("the hub to have it read", |_| read_at_the_hub(&stack, &chat));
 }
 
-/// How a chat marked unread is shown again while the hub restarts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ShownAgain {
-    /// From another chat, which was showing.
     FromAnotherChat,
-    /// By going to another chat and back, from the chat itself.
     ByGoingAwayAndBack,
 }
 
 /// Shown again before anything else runs, so the app is surely still connecting, and has no hub to mark it read on.
-/// Each way of showing it again is tried in turn, in one window.
 #[gpui_kit::test]
 fn a_chat_marked_unread_and_shown_again_while_the_hub_restarts_is_read_once_its_back(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -291,8 +273,6 @@ fn a_chat_marked_unread_and_shown_again_while_the_hub_restarts_is_read_once_its_
     }
 }
 
-/// The sidebar's menu reads a workspace without showing it, and does what it offered when it opened. A reply in the
-/// workspace while it's open is neither read unseen by "Mark as read", nor turns "Mark as unread" into reading it.
 #[gpui_kit::test]
 fn the_sidebars_menu_marks_a_workspace_without_showing_it_as_it_offered_when_it_opened(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -310,7 +290,6 @@ fn the_sidebars_menu_marks_a_workspace_without_showing_it_as_it_offered_when_it_
     ui.wait("its row to say so", |ui| row_unread(ui, &elsewhere));
     let menu = SharedString::from(format!("workspace-{elsewhere}"));
 
-    // "Mark as read", with a second reply while the menu is open.
     ui.right_click(menu.clone());
     update_session(&mut ui, &chat, |s| s.reply_seq = Seq::new(4));
     ui.wait("Mark as read: the second reply", |ui| {
@@ -321,7 +300,6 @@ fn the_sidebars_menu_marks_a_workspace_without_showing_it_as_it_offered_when_it_
     ui.wait("Mark as read: only the first reply to be read", |_| last_mark_read(&asked) == Some((chat.to_string(), 2)));
     update_session(&mut ui, &chat, |s| s.read_seq = Seq::new(2));
 
-    // "Mark as read" again, with nothing coming, reads it all, and leaves the workspace where it is.
     ui.right_click(menu.clone());
     ui.click(ElementId::Integer(0));
 
@@ -332,7 +310,6 @@ fn the_sidebars_menu_marks_a_workspace_without_showing_it_as_it_offered_when_it_
     ui.wait("Mark as read again: the mark to go", |ui| !row_unread(ui, &elsewhere));
     assert_ne!(ui.view().selected(), Some(&elsewhere), "Mark as read again: it doesn't show the workspace");
 
-    // "Mark as unread", with a reply in another of the workspace's chats while the menu is open.
     let reads_before = asked.count("session_mark_read");
     ui.right_click(menu);
     update_session(&mut ui, &other, |s| s.reply_seq = Seq::new(2));

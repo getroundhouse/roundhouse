@@ -1,9 +1,6 @@
-//! The app icon, in each style and at every size macOS keeps a drawing for, checked against its images in the
-//! style's iconset in `apps/desktop/icons/`. `iconutil` packs the app's, `working.iconset`, into the `.icns` the app
-//! is packaged with, and `tools/package/ico.py` packs five of its drawings into `AppIcon.ico` beside it, for Windows,
-//! which `tools/package/test_ico.py` fails on once the drawings change, until it's made again. The iOS app's icon is
-//! drawn and checked here too, against its asset catalog's, and so is the item's in the menu bar, against its images
-//! in `apps/desktop/icons/menu-bar/`, which the app has the item show.
+//! Checked against each style's iconset in `apps/desktop/icons/`, which `iconutil` and `tools/package/ico.py` pack
+//! into the app's icons. `tools/package/test_ico.py` fails once the drawings change, until `AppIcon.ico` is made
+//! again.
 
 #![cfg(test)]
 
@@ -20,7 +17,7 @@ use spec_screens::{UPDATE, Verdict, accept_file, compare_file};
 
 use super::headless;
 
-/// The iconset's files, and the drawing each holds. macOS names them by points and scale, so some share a drawing.
+/// macOS names them by points and scale, so some share a drawing.
 const FILES: [(&str, AppIconSize); 10] = [
     ("icon_16x16.png", AppIconSize::Px16),
     ("icon_16x16@2x.png", AppIconSize::Px32),
@@ -33,12 +30,9 @@ const FILES: [(&str, AppIconSize); 10] = [
     ("icon_512x512.png", AppIconSize::Px512),
     ("icon_512x512@2x.png", AppIconSize::Px1024),
 ];
-/// The one file beside the iconsets, which isn't drawn here: the Windows icon, which `tools/package/ico.py` makes from
-/// `working.iconset`, and `tools/package/test_ico.py` checks is what it makes from the drawings now.
+/// Not drawn here, since `tools/package/test_ico.py` checks it.
 const WINDOWS_ICON: &str = "AppIcon.ico";
-/// The folder beside the iconsets that holds the item's icon in the menu bar, the sidebar's mark in one ink as a
-/// template, with its files, named by points and scale as an iconset's are, and the display's pixels to a point each
-/// is drawn for. The app has them as `menu_bar::system`'s `ICON`.
+/// Its files are named by points and scale, as an iconset's are. The app has them as `menu_bar::system`'s `ICON`.
 const MENU_BAR: &str = "menu-bar";
 const MENU_BAR_FILES: [(&str, f32); 2] = [("icon_26x16.png", 1.), ("icon_26x16@2x.png", 2.)];
 
@@ -83,8 +77,7 @@ fn every_size_of_the_icon_looks_as_approved() {
     );
 }
 
-/// The item's in the menu bar: the sidebar's mark in black, so only how much of each pixel it covers counts, as a
-/// template's, drawn for a display with one pixel to a point and for one with two.
+/// In black, so only how much of each pixel it covers counts, as a template's.
 #[test]
 fn the_menu_bar_icon_looks_as_approved() {
     let update = std::env::var_os(UPDATE).is_some();
@@ -118,7 +111,7 @@ fn the_menu_bar_icon_looks_as_approved() {
     );
 }
 
-/// The iOS app's, which is opaque, and kept without an alpha channel, since App Store Connect refuses an icon with one.
+/// Kept without an alpha channel, since App Store Connect refuses an icon with one.
 #[test]
 fn the_phone_icon_looks_as_approved() {
     let text_system: Arc<dyn PlatformTextSystem> = Arc::new(gpui_apple::AppleTextSystem::new());
@@ -155,7 +148,6 @@ impl Render for PhoneIcon {
     }
 }
 
-/// Which icon is drawn: the app's, in a style and at a size, or the menu bar's template.
 #[derive(Clone, Copy)]
 enum Drawn {
     App(AppIconStyle, AppIconSize),
@@ -163,7 +155,6 @@ enum Drawn {
 }
 
 impl Drawn {
-    /// How big it is, in points.
     fn points(self) -> Size<Pixels> {
         match self {
             Drawn::App(_, icon) => {
@@ -175,7 +166,6 @@ impl Drawn {
     }
 }
 
-/// The icon over a backdrop of one colour.
 struct Icon {
     drawn: Drawn,
     backdrop: Hsla,
@@ -191,14 +181,12 @@ impl Render for Icon {
     }
 }
 
-/// Clear around what it draws, at `scale` pixels to a point, or at the app's. The renderer only draws opaque pictures,
-/// so it's drawn over black and over white, and the two give back how much of each pixel the icon covers, and in what
-/// colour.
+/// The renderer only draws opaque pictures, so it's drawn over black and over white, and the two give back how much of
+/// each pixel the icon covers, and in what colour.
 fn draw(cx: &mut HeadlessAppContext, drawn: Drawn, scale: Option<f32>) -> RgbaImage {
     unblend(&over(cx, drawn, scale, black()), &over(cx, drawn, scale, white()))
 }
 
-/// In a window exactly as big as the icon.
 fn over(cx: &mut HeadlessAppContext, drawn: Drawn, scale: Option<f32>, backdrop: Hsla) -> RgbaImage {
     let points = drawn.points();
     let picture = headless::draw_at(cx, points, scale, move |_| Icon { drawn, backdrop });
@@ -238,7 +226,6 @@ fn byte(value: f32) -> u8 {
     value.round().clamp(0.0, 255.0) as u8
 }
 
-/// What a style's iconset is called.
 fn name(style: AppIconStyle) -> &'static str {
     match style {
         AppIconStyle::Idle => "idle",
@@ -254,8 +241,6 @@ fn iconset(style: AppIconStyle) -> PathBuf {
     icons().join(format!("{}.iconset", name(style)))
 }
 
-/// Files in `icons/` that nothing checks: an iconset for no style, a file in a style's iconset for no size, a file in
-/// the menu bar's folder that isn't one of its own, or any other file beside the iconsets but the Windows icon.
 fn unknown_files() -> Vec<String> {
     let names = |dir: PathBuf| -> Vec<String> {
         let entries = std::fs::read_dir(dir).into_iter().flatten().map(|entry| entry.unwrap().file_name());

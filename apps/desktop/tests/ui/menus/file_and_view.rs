@@ -1,6 +1,5 @@
-//! The File and View menus, whose items are the window's own shortcuts. What each shortcut does is tested by
-//! pressing it, beside what it's about, so here choosing one is only the example that shows the wiring. Which item
-//! holds which action, and its key, is in `bindings.rs`.
+//! What each shortcut does is tested by pressing it, beside what it's about, so here choosing one is only the example
+//! that shows the wiring.
 
 use client_core::fake_hub::World;
 use gpui_kit::{AppContext as _, TestAppContext};
@@ -8,7 +7,6 @@ use protocol::model::{CommitId, FileContents, GitDiff};
 
 use super::{can_find, choose, enabled, in_a_workspace, items, key, keyed, on};
 
-/// What needs a workspace to act on.
 const NEEDS_A_WORKSPACE: [(&str, &str); 8] = [
     ("File", "New Chat"),
     ("File", "New Terminal"),
@@ -20,9 +18,8 @@ const NEEDS_A_WORKSPACE: [(&str, &str); 8] = [
     ("View", "Next Tab"),
 ];
 
-/// macOS greys out an item when nothing where focus is takes its action, so the window takes each only where it can
-/// act: New Workspace once there's a repository to put it in, and the rest once there's a workspace. Nor can Paste or
-/// Select All act where there's no text box, but Copy can, since text selected in a chat copies wherever focus is.
+/// Paste and Select All can't act where there's no text box, but Copy can, since text selected in a chat copies
+/// wherever focus is.
 #[gpui_kit::test]
 fn with_no_repository_add_project_can_be_chosen_and_new_workspace_cant(cx: &mut TestAppContext) {
     let (_hub, mut ui) = on(cx, World::default());
@@ -34,7 +31,6 @@ fn with_no_repository_add_project_can_be_chosen_and_new_workspace_cant(cx: &mut 
     }
 }
 
-/// There's no chat to find in either.
 #[gpui_kit::test]
 fn with_a_repository_and_no_workspace_new_workspace_and_copy_can_be_chosen_and_the_rest_cant(cx: &mut TestAppContext) {
     let mut world = World::default();
@@ -51,9 +47,7 @@ fn with_a_repository_and_no_workspace_new_workspace_and_copy_can_be_chosen_and_t
     assert!(!can_find(&mut ui), "with no chat to find in");
 }
 
-/// The sidebar of changes starts open, so its item offers to hide it, and says what it'll do as the header's button
-/// does, whichever way the diff opened or closed. ⌘W closes the file tab while it shows, rather than the chat behind
-/// it, so the item says what it'll close.
+/// ⌘W closes the file tab while it shows, rather than the chat behind it.
 #[gpui_kit::test]
 fn in_a_workspace_every_item_can_be_chosen_and_says_what_it_does_to_what_shows(cx: &mut TestAppContext) {
     let (_hub, mut ui) = in_a_workspace(cx, |world, workspace| {

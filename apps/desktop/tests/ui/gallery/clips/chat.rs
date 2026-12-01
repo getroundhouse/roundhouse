@@ -1,5 +1,3 @@
-//! Clips of reading and writing in a chat.
-
 #![cfg(test)]
 
 use gpui_kit::px;
@@ -8,8 +6,6 @@ use super::folder::record_into_its_folder;
 use crate::gallery::screens::FOCUS;
 use crate::gallery::steps::{Clip, Frames, Shot, Step, Target};
 
-/// Scrolls up a long chat, goes back to its end with the button for it, and writes a prompt, which has the clip scroll,
-/// point, click and type, as a person does.
 const BACK_TO_THE_END_TO_WRITE: Clip = Clip {
     name: "back-to-the-end-to-write",
     world: super::finding::a_reply_with_a_match_at_each_end,

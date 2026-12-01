@@ -1,7 +1,3 @@
-//! The new-workspace dialog's side of the app. It opens the dialog, and tells it where a workspace can be made, whether
-//! one can be made now, and what the hub keeps of it. It makes what the dialog asks for, and gives back a prompt for a
-//! workspace that couldn't be made.
-
 use gpui_kit::{App, AppContext as _, Context, Entity, WeakEntity, Window};
 use protocol::capability::approvals::ApprovalMode;
 use protocol::model::{RepoId, WorkspaceId};
@@ -11,8 +7,7 @@ use crate::app::AppView;
 use crate::new_workspace::{self, DialogEvent, Keeping, ModelsOffered, NewWorkspaceDialog, Offer};
 
 impl AppView {
-    /// Opens the new-workspace dialog for `repo`, with whatever was left in it last time. Only one dialog shows at a
-    /// time, so this does nothing while another is open. It opens while a workspace is being made, and its Create waits.
+    /// Does nothing while another dialog is open. It opens while a workspace is being made, and its Create waits.
     pub fn open_new_workspace(&mut self, repo: RepoId, window: &mut Window, cx: &mut Context<Self>) {
         if look::dialog_open(window, cx) {
             return;
@@ -26,7 +21,6 @@ impl AppView {
         new_workspace::open(&dialog, closed(cx.weak_entity()), window, cx);
     }
 
-    /// The dialog, made the first time it's asked for, with what the hub keeps of it.
     fn dialog(&mut self, repo: RepoId, window: &mut Window, cx: &mut Context<Self>) -> Entity<NewWorkspaceDialog> {
         if let Some(dialog) = &self.new_workspace {
             return dialog.clone();
@@ -45,7 +39,7 @@ impl AppView {
         dialog
     }
 
-    /// Makes what the dialog asks for, and closes it. If it can't be made now, what the dialog held stays in it.
+    /// If it can't be made now, what the dialog held stays in it.
     fn create_from(&mut self, dialog: &Entity<NewWorkspaceDialog>, window: &mut Window, cx: &mut Context<Self>) {
         let request = dialog.update(cx, |dialog, cx| dialog.take_request(window, cx));
         match self.create_workspace(request, cx) {
@@ -61,17 +55,14 @@ impl AppView {
         }
     }
 
-    /// Where a workspace can be made, in the sidebar's order, whether one can be made now, and what the hub says of its
-    /// agents.
     fn offer(&self) -> Offer {
         let repos = self.records.repos().iter().map(|repo| (repo.id.clone(), repo.name.clone())).collect();
         let models = ModelsOffered(self.records.clone());
         Offer { repos, can_create: self.can_create(), agents: self.records.agents().clone(), models }
     }
 
-    /// Tells the dialog what's offered, and what the hub keeps of it if it keeps anything, as the records change, and as the keeper catches up, which can let
-    /// it show a change made elsewhere that it held back. Once the window can be updated, since this can come while
-    /// it's being drawn.
+    /// As the keeper catches up too, which can let it show a change made elsewhere that it held back. Once the window
+    /// can be updated, since this can come while it's being drawn.
     pub(in crate::app) fn show_kept_in_dialog(&self, cx: &mut Context<Self>) {
         let (Some(dialog), Some(feed), handle) = (self.new_workspace.clone(), self.feed(), self.window) else {
             return;
@@ -93,7 +84,6 @@ impl AppView {
         });
     }
 
-    /// Tells the dialog what's changed since it was last told, each time the window draws.
     pub(in crate::app) fn keep_dialog_current(&self, cx: &mut Context<Self>) {
         if let Some(dialog) = &self.new_workspace {
             let offer = self.offer();
@@ -101,8 +91,6 @@ impl AppView {
         }
     }
 
-    /// Puts back a prompt for a workspace that couldn't be made, with the mode it was to start in, and opens the dialog
-    /// to show where it went, unless another dialog is open.
     pub(super) fn give_back_to_dialog(
         &mut self,
         given_back: GivenBack,
@@ -121,10 +109,8 @@ impl AppView {
         });
     }
 
-    /// Focuses the workspace's pane, unless a dialog is open, where typing meant for the dialog would go to the pane
-    /// unseen, or Settings is, which leaves the pane undrawn, so the keys would reach nothing, not even Settings'. Then
-    /// it's focused once that closes. While Home shows, as when the selection goes away under it, its search keeps the
-    /// keys, and nothing waits to take them once a dialog or Settings closes over it.
+    /// Not while a dialog is open, where typing meant for it would go to the pane unseen, or Settings is, which leaves
+    /// the pane undrawn. Then it's focused once that closes.
     pub(in crate::app) fn focus_pane(&mut self, id: WorkspaceId, window: &mut Window, cx: &mut App) {
         if !self.visible || self.home_showing() {
             return;
@@ -137,7 +123,7 @@ impl AppView {
     }
 
     /// Closing the dialog gives focus back to what had it before, which is no longer drawn if another workspace was
-    /// selected meanwhile, so that one is focused instead.
+    /// selected meanwhile.
     fn dialog_closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(id) = self.focus_once_closed.take().filter(|id| self.selected() == Some(id)) {
             self.focus_pane(id, window, cx);
@@ -145,7 +131,7 @@ impl AppView {
     }
 }
 
-/// What the app does once the dialog has closed, however it closed. After the dialog has given focus back.
+/// After the dialog has given focus back.
 fn closed(this: WeakEntity<AppView>) -> impl Fn(&mut Window, &mut App) + 'static {
     move |window, cx| {
         let this = this.clone();

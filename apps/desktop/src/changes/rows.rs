@@ -1,20 +1,15 @@
-//! Which rows the changed files make, as a list of paths or in folders.
-
 use std::collections::HashSet;
 
 use crate::file_tree::{Row, Tree};
 
-/// How the changed files are laid out. The same in every workspace, so it's chosen once.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Layout {
-    /// Each file's whole path, in order.
     #[default]
     List,
-    /// Files in their folders, which open and close.
     Tree,
 }
 
-/// The rows for `paths`, which are in order. A folder in `closed` shows without what's in it, and the rest are open.
+/// `paths` are in order. A folder in `closed` shows without what's in it.
 pub(crate) fn rows<'a>(layout: Layout, paths: impl IntoIterator<Item = &'a str>, closed: &HashSet<String>) -> Vec<Row> {
     match layout {
         Layout::List => paths.into_iter().enumerate().map(|(index, _)| Row::File { index, depth: 0 }).collect(),

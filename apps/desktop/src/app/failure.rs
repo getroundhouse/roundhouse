@@ -1,32 +1,26 @@
-//! Why a hub connection failed, distinguishing local failures from remote network, key and authorization failures.
-
 use client_core::{ClientError, OlderSide};
 use local_hub::service::Manager;
 use protocol::client::HubStatus;
 
-/// Why the app isn't connected to a hub, as client-core's link holds it between tries.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unconnected {
     Failed(ConnectionFailure),
     /// This machine's hub is running, and there's a real protocol break between it and this app.
     AcrossABreak(HubStatus),
-    /// This machine's hub is stopped, and the app starts none in its place until someone starts it, as `StoppedHub`
-    /// says whose it is.
     Stopped(StoppedHub),
 }
 
-/// Whose this machine's stopped hub is, which says what starts it, and whether the app looks again by itself.
+/// Says what starts it, and whether the app looks again by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoppedHub {
-    /// The app's own, which someone stopped from the app. The app starts it once they ask, and not before.
+    /// Someone stopped it from the app, which starts it once they ask, and not before.
     Own,
-    /// A service's, which `Manager` runs, and the app never starts a hub in place of. The app looks again by itself,
-    /// so it connects once the service is started, however it's started.
+    /// The app never starts a hub in place of a service's, and looks again by itself, so it connects once the service
+    /// is started, however it's started.
     Service(Manager),
 }
 
 impl StoppedHub {
-    /// Whether the app looks for it again by itself, rather than only once someone asks.
     pub(crate) fn is_tried_again(self) -> bool {
         match self {
             StoppedHub::Own => false,
@@ -34,8 +28,7 @@ impl StoppedHub {
         }
     }
 
-    /// Whether the app can start it, so Start is offered, in the window and the item alike: its own, and a service whose
-    /// manager starts it for whoever asks.
+    /// Its own, and a service whose manager starts it for whoever asks, so Start is offered.
     pub(crate) fn can_start(self) -> bool {
         match self {
             StoppedHub::Own => true,
@@ -43,7 +36,7 @@ impl StoppedHub {
         }
     }
 
-    /// How to start it when the app can't, which is from a terminal. `None` where Start starts it.
+    /// From a terminal. `None` where Start starts it.
     pub(crate) fn started_by_hand(self) -> Option<String> {
         match self {
             StoppedHub::Service(manager) if !self.can_start() => {
@@ -56,19 +49,17 @@ impl StoppedHub {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConnectionFailure {
-    /// This machine's hub couldn't be reached or started, which waits for Try again, or following its records failed,
-    /// which is tried again by itself.
+    /// Not reached or started, which waits for Try again, or following its records failed, which is tried again.
     Local(String),
-    /// Remote hub couldn't be reached over the network; retried automatically.
+    /// Tried again by itself.
     Unreachable { hosts: Vec<String> },
-    /// Remote hub rejected our saved device token.
+    /// It rejected our saved device token.
     Revoked,
-    /// Remote hub answered with a different TLS key than the pinned one.
+    /// It answered with a different TLS key than the pinned one.
     KeyChanged { host: String },
-    /// Remote hub shares no protocol version with this app, with which of the two is older. Retried automatically while
-    /// the hub is.
+    /// No protocol version in common, with which of the two is older. Tried again by itself while the hub is.
     RemoteProtocolBreak(OlderSide),
-    /// Any other failure talking to a remote hub, which is tried again by itself.
+    /// Tried again by itself.
     RemoteOther(String),
 }
 

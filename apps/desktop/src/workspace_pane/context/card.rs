@@ -1,6 +1,4 @@
-//! The ring's and the bars' cards beside Send. The ring's says how much room is left in the chat's context and what's
-//! in it. The bars' says how much of the account's limits is left, and whose account it is. Each says only what it's
-//! been told, so a part nobody has said is left out.
+//! Each card says only what it's been told, so a part nobody has said is left out.
 
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
@@ -15,12 +13,10 @@ use super::usage::Chosen;
 use super::{Usage, words};
 use crate::workspace_pane::WorkspacePane;
 
-/// A card over the rest, of a few lines.
 pub(super) fn surface(region: Region) -> look::Card {
     look::card(look::CardKind::Over, look::CardWidth::Small).region(region)
 }
 
-/// `card`, with `part` under a rule, if there's one.
 fn under_a_rule(card: look::Card, part: Option<impl IntoElement>) -> look::Card {
     match part {
         Some(part) => card.rule().child(part),
@@ -28,9 +24,8 @@ fn under_a_rule(card: look::Card, part: Option<impl IntoElement>) -> look::Card 
     }
 }
 
-/// The ring's card: the chat's context. `usage` is given only when the bars aren't drawn, since this is then the one
-/// card there is to say whose account it is, and to move the chat to another, which `hold` keeps the card open for.
-/// Its button is there only for an agent that `compacts` when asked, and `off` turns it off.
+/// `usage` is given only when the bars aren't drawn, since this is then the one card there is to say whose account it
+/// is, and to move the chat to another, which `hold` keeps the card open for.
 pub(super) fn context_card(
     context: &ContextUsage,
     usage: Option<&Usage>,
@@ -46,7 +41,6 @@ pub(super) fn context_card(
     under_a_rule(card, whose).into_any_element()
 }
 
-/// What compacting does, and a button that asks the agent to now rather than when the room runs out.
 fn compact(pane: &WeakEntity<WorkspacePane>, off: bool, cx: &App) -> Div {
     let colors = look::colors(cx);
     let pane = pane.clone();
@@ -64,9 +58,7 @@ fn compact(pane: &WeakEntity<WorkspacePane>, off: bool, cx: &App) -> Div {
     h_flex().justify_between().items_center().gap(look::Space::Medium).child(said).child(button)
 }
 
-/// The bars' card: the plan beside its heading, which is what it's `called`, how much of each limit shown is left, as a
-/// bar that empties, and when it starts again, then whose account it is, and the menu that moves the chat to another,
-/// which `hold` keeps the card open for.
+/// `hold` keeps the card open for the menu that moves the chat to another account.
 pub(super) fn usage_card(usage: &Usage, called: SharedString, hold: &HoldOpen, cx: &App) -> AnyElement {
     let limits = usage.limits.iter().enumerate().map(|(at, (name, limit))| {
         let reserve = crate::limits::reserve_for(&usage.account, limit);
@@ -78,9 +70,7 @@ pub(super) fn usage_card(usage: &Usage, called: SharedString, hold: &HoldOpen, c
     under_a_rule(surface(Region::UsageCard).child(limits), whose).into_any_element()
 }
 
-/// How full the context is, as a bar with the room the agent keeps back split off its end, then how much it can
-/// still take before the agent shrinks the conversation, and what made it smaller than its model's if anything did,
-/// then what's in it, in tokens, largest first.
+/// The room the agent keeps back is split off the bar's end.
 fn room(context: &ContextUsage, cx: &App) -> Div {
     let colors = look::colors(cx);
     let kept_back = context.tokens_of(ContextPartKind::Buffer);
@@ -111,19 +101,17 @@ fn room(context: &ContextUsage, cx: &App) -> Div {
                 .child(said)
                 .test_support()
         }))
-        // Left out when the agent named no parts, so the card doesn't end in the room above them.
         .children((!parts.is_empty()).then(|| v_flex().mt(look::Space::Small).gap(look::Space::XSmall).children(parts)))
 }
 
-/// How many more tokens the context can take: what isn't used, less what the agent keeps back. None, rather than
-/// less, for an agent that says it has used more than that.
+/// None, rather than less, for an agent that says it has used more than that.
 fn room_left(context: &ContextUsage) -> u64 {
     let taken = context.used_tokens.saturating_add(context.tokens_of(ContextPartKind::Buffer));
     context.max_tokens.saturating_sub(taken)
 }
 
-/// What's in the context, largest first, in the agent's own words. Room that's free or kept back isn't in it, and
-/// neither is what the agent loads only when it needs it. A part of a kind nobody said is, since it may be.
+/// Room that's free or kept back isn't in it, and neither is what the agent loads only when it needs it. A part of a
+/// kind nobody said is, since it may be.
 fn in_it(context: &ContextUsage) -> Vec<&ContextPart> {
     let held = |part: &&ContextPart| match part.kind {
         ContextPartKind::Used | ContextPartKind::Unknown => true,
@@ -134,17 +122,13 @@ fn in_it(context: &ContextUsage) -> Vec<&ContextPart> {
     parts
 }
 
-/// Whether the plan is said with whose account it is, or is already beside a heading above it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Plan {
     WithWhose,
     BesideHeading,
 }
 
-/// Whose account `usage` is under: who it is, as [`crate::names::account`] says, the email, or the name the person
-/// gave an account whose login they added, then more quietly how it's logged in, who serves the model and whether
-/// Automatic chose it, after the plan unless it's beside a heading. Beside them, the button that moves the chat to
-/// another account, if there's one to move it to, with the card's `hold`. `None` when nothing says any of them.
+/// `None` when nothing says any of them.
 fn whose(usage: &Usage, plan: Plan, hold: &HoldOpen, cx: &App) -> Option<AnyElement> {
     let colors = look::colors(cx);
     let who = crate::names::account(&usage.records, &usage.account);
@@ -155,7 +139,7 @@ fn whose(usage: &Usage, plan: Plan, hold: &HoldOpen, cx: &App) -> Option<AnyElem
     if who.is_none() && how.is_empty() {
         return None;
     }
-    // Either can be long, such as an email, so each is cut off with an ellipsis rather than wrapped.
+    // Either can be long, such as an email, so each is cut off rather than wrapped.
     let who = who.map(|who| div().truncate().text_color(colors.text_muted).child(who));
     let how = (!how.is_empty())
         .then(|| div().truncate().typeset(look::Type::Detail).text_color(colors.text_faint).child(how.join(" · ")));
@@ -166,7 +150,6 @@ fn whose(usage: &Usage, plan: Plan, hold: &HoldOpen, cx: &App) -> Option<AnyElem
     Some(said.into_any_element())
 }
 
-/// A section's name, in medium weight, and what it comes to, if anything, at the far end.
 fn heading(name: impl Into<SharedString>, comes_to: Option<SharedString>, cx: &App) -> Div {
     let muted = look::colors(cx).text_muted;
     h_flex()
@@ -175,8 +158,7 @@ fn heading(name: impl Into<SharedString>, comes_to: Option<SharedString>, cx: &A
         .children(comes_to.map(|comes_to| div().text_color(muted).child(comes_to)))
 }
 
-/// A part of the context and how big it is, at either end of a line. The name is the agent's, so it's the one cut
-/// off if they don't both fit, and how big it is always shows.
+/// The name is the agent's, so it's the one cut off if they don't both fit.
 fn share(name: impl Into<SharedString>, share: String, cx: &App) -> Div {
     let colors = look::colors(cx);
     let muted = colors.text_muted;
@@ -187,8 +169,7 @@ fn share(name: impl Into<SharedString>, share: String, cx: &App) -> Div {
         .child(div().flex_none().text_color(colors.text_faint).child(share))
 }
 
-/// A bar filled from the left by `used`, with `kept_back` of it split off its far end by a gap, so the gap is where
-/// the agent shrinks the conversation. Both are shares of the whole, from 0 to 1.
+/// The gap is where the agent shrinks the conversation. Both are shares of the whole, from 0 to 1.
 fn bar_with_room_kept_back(used: f32, kept_back: f32, cx: &App) -> Div {
     let color = look::colors(cx).text;
     let usable = (1. - kept_back).clamp(0.01, 1.);
@@ -197,7 +178,6 @@ fn bar_with_room_kept_back(used: f32, kept_back: f32, cx: &App) -> Div {
     h_flex()
         .w_full()
         .h(crate::limits::BAR_IN_A_CARD)
-        // The drawing's own gap, where the agent shrinks the conversation, rather than a space.
         .gap(px(3.))
         .child(track().w(relative(usable)).flex_shrink(1.).child(filled))
         .children((kept_back > 0.).then(|| track().flex_1()))

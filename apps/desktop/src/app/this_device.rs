@@ -6,12 +6,11 @@ use std::path::Path;
 
 use protocol::model::{ClientDevice, DeviceId};
 
-/// The file in the data directory that keeps this device's ID, which the app makes the first time it connects.
+/// Made the first time the app connects.
 const FILE: &str = "device-id";
 
-/// This device: the ID kept in `data_dir`, made and kept there the first time, and this computer's name. `None` when
-/// the ID can't be read or kept, so the app connects as on no device, and the hub refuses what needs one. It reads the
-/// computer's name, which on a Mac runs `scutil`, so it's called off the main thread.
+/// `None` when the ID can't be read or kept, so the app connects as on no device, and the hub refuses what needs one.
+/// On a Mac reading the computer's name runs `scutil`, so it's called off the main thread.
 pub(super) fn this_device(data_dir: &Path) -> Option<ClientDevice> {
     let id = match kept_id(&data_dir.join(FILE)) {
         Ok(id) => id,
@@ -28,8 +27,7 @@ pub(super) fn this_device(data_dir: &Path) -> Option<ClientDevice> {
     Some(ClientDevice { id, name: super::device_name::read_now() })
 }
 
-/// The ID kept at `path`, or a new one kept there if there's none. Kept only if no other copy of the app kept one
-/// meanwhile, which is then the one.
+/// Kept only if no other copy of the app kept one meanwhile, which is then the one.
 fn kept_id(path: &Path) -> std::io::Result<DeviceId> {
     if let Some(kept) = read_kept(path)? {
         return Ok(kept);
@@ -47,7 +45,6 @@ fn kept_id(path: &Path) -> std::io::Result<DeviceId> {
     }
 }
 
-/// The ID kept at `path`, if there's one.
 fn read_kept(path: &Path) -> std::io::Result<Option<DeviceId>> {
     match std::fs::read_to_string(path) {
         Ok(kept) => Ok(Some(kept.trim()).filter(|kept| !kept.is_empty()).map(DeviceId::from)),

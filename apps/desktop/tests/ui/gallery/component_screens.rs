@@ -1,6 +1,3 @@
-//! Screens of the components screens are built from, in `components.md`, where no area's own screen shows one by
-//! itself.
-
 #![cfg(test)]
 
 use look::Region;
@@ -30,7 +27,6 @@ pub(crate) const SCREENS: &[Screen] = &[
     },
 ];
 
-/// Two projects, and no workspace in either.
 fn projects_only() -> World {
     let mut world = World::default();
     world.repo("roundhouse");

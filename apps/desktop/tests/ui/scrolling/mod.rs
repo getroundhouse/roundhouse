@@ -1,6 +1,3 @@
-//! Scrolling through a session longer than a transcript loads at once: by the wheel and by the scrollbar's thumb,
-//! what the scrollbar says along the way, and how little of the session is measured for it.
-
 #![cfg(test)]
 
 mod cost;

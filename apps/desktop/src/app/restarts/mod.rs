@@ -1,6 +1,4 @@
-//! Restarting the hub, across a real break or to finish an update, and the app, to install one. Each can lose
-//! something, agents that stop or what's typed and not sent, so each says what first. Restarting the hub now asks in a
-//! dialog, since it stops agents, and restarting the app in the card at the bottom of the sidebar.
+//! Each restart can lose something, agents that stop or what's typed and not sent, so each says what first.
 
 mod asking;
 

@@ -1,11 +1,6 @@
-//! A press whose release the system keeps, as Windows does once a press on the window's frame resizes or moves the
-//! window. These can't run on Windows, so they stand in for it: a press, then a move that says no button is held, and
-//! the system saying whether one is. What a press, a move and a release do is the app's own, so these open on a fake
-//! hub, holding two workspaces, each with a chat.
-//!
-//! What waits for a release is what's let down when it's lost. A selection in a chat's text no longer does: the
-//! transcript's own, and the kit's since its v0.10.0, end at a move that says the button isn't held, so a lost release
-//! can't leave one following the pointer. A row in the sidebar still does, since it's held pressed until it's let go.
+//! These can't run on Windows, so they stand in for it: a press, then a move that says no button is held, and the
+//! system saying whether one is. A row in the sidebar is held pressed until it's let go, so it's what a lost release
+//! lets down.
 
 #![cfg(test)]
 
@@ -17,8 +12,7 @@ use protocol::model::WorkspaceId;
 
 use crate::support::{FakeHub, Ui, open_on_the_world, sidebar_row, with_a_chat};
 
-/// The window on a fake hub holding two workspaces, each with a chat, showing the second. Gives the first, which
-/// isn't showing. The hub goes with the test, so it's returned to be kept.
+/// Gives the first, which isn't showing.
 fn in_a_workspace(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId) {
     let mut world = World::default();
     let repo = world.repo("signals");
@@ -29,9 +23,7 @@ fn in_a_workspace(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, WorkspaceId) {
     (fake, ui, other)
 }
 
-/// A row held pressed keeps its archive button, though the pointer has left it, until the press is let go, as
-/// `sidebar.rs` has it. On Windows, a press on the window's frame over a row, to resize the window, never was, so the
-/// button stayed on a row the pointer had long left.
+/// A row held pressed keeps its archive button, though the pointer has left it, until the press is let go.
 #[gpui_kit::test]
 fn a_rows_press_whose_release_was_lost_is_let_go_at_the_next_move(cx: &mut TestAppContext) {
     let (_fake, mut ui, pressed) = in_a_workspace(cx);
@@ -48,8 +40,8 @@ fn a_rows_press_whose_release_was_lost_is_let_go_at_the_next_move(cx: &mut TestA
     assert!(!ui.has(button), "let go off the row, the pointer has left it");
 }
 
-/// On Windows, a press on a button in the strip along the top goes on with moves that say no button is held, once the
-/// strip is taken for a title bar, since the press was on what Windows calls the frame.
+/// On Windows, once the strip is taken for a title bar, a press on a button in it goes on with moves that say no button
+/// is held.
 #[gpui_kit::test]
 fn a_press_held_while_moves_say_no_button_is_held_is_let_go_only_when_it_is_released(cx: &mut TestAppContext) {
     let (_fake, mut ui, _) = in_a_workspace(cx);

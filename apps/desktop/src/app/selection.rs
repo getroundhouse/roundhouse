@@ -1,12 +1,8 @@
-//! Which workspace the window shows, and where it has been: those shown before it, and those Back has come back from,
-//! for Back and Forward to go through, as a browser's do. One type holds both, so nothing can show a workspace without
-//! the history knowing. The window keeps it until the app quits, as it keeps which sidebars show, since it's where this
-//! window has been rather than anything about the workspaces. Only the workspace showing outlasts that, as a
-//! preference.
+//! One type holds the workspace showing and the history, so nothing can show a workspace without the history knowing.
 
 use protocol::model::WorkspaceId;
 
-/// The most it remembers each way, so a long day's history doesn't grow without end.
+/// So a long day's history doesn't grow without end.
 const KEPT: usize = 100;
 
 #[derive(Debug, Default)]
@@ -16,7 +12,6 @@ pub(crate) struct Selection {
     forward: Vec<WorkspaceId>,
 }
 
-/// Which way through the history.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Way {
     Back,
@@ -24,13 +19,11 @@ pub(crate) enum Way {
 }
 
 impl Selection {
-    /// The workspace selected, which shows unless Home or Settings is in its place.
     pub(crate) fn workspace(&self) -> Option<&WorkspaceId> {
         self.showing.as_ref()
     }
 
-    /// Selects `to`, chosen however it was, so Back comes back to what showed before, and what Back had come back from
-    /// is forgotten, as a browser forgets it once a link is followed. Choosing what's already selected changes nothing.
+    /// What Back had come back from is forgotten, as a browser forgets it once a link is followed.
     pub(crate) fn choose(&mut self, to: WorkspaceId) {
         if self.showing.as_ref() == Some(&to) {
             return;
@@ -41,15 +34,12 @@ impl Selection {
         self.forward.clear();
     }
 
-    /// Selects `to` in place of a workspace that can't show any more, such as one archived from elsewhere. Nobody chose
-    /// it, so Back doesn't come back from it.
+    /// Nobody chose it, so Back doesn't come back from it.
     pub(crate) fn fall_back(&mut self, to: Option<WorkspaceId>) {
         self.showing = to;
     }
 
-    /// Selects the nearest workspace `way` that `can_show`, if there's one, and says whether it did. Going the other
-    /// way comes back to what showed. Those passed over are forgotten, as they can't be shown, such as one archived
-    /// since.
+    /// Those passed over are forgotten, as they can't be shown, such as one archived since.
     pub(crate) fn go(&mut self, way: Way, can_show: impl Fn(&WorkspaceId) -> bool) -> bool {
         let (from, to) = match way {
             Way::Back => (&mut self.back, &mut self.forward),
@@ -66,7 +56,6 @@ impl Selection {
         false
     }
 
-    /// Whether [`Self::go`] would select a workspace, for the menus to grey out Back or Forward when it wouldn't.
     pub(crate) fn can_go(&self, way: Way, can_show: impl Fn(&WorkspaceId) -> bool) -> bool {
         let stack = match way {
             Way::Back => &self.back,
@@ -76,13 +65,11 @@ impl Selection {
     }
 }
 
-/// Whether going back or forward can come to `id`: it can show, and isn't what shows already, which a workspace passed
-/// over can leave next in line.
+/// Not what shows already, which a workspace passed over can leave next in line.
 fn can_go_to(id: &WorkspaceId, showing: Option<&WorkspaceId>, can_show: impl Fn(&WorkspaceId) -> bool) -> bool {
     Some(id) != showing && can_show(id)
 }
 
-/// Puts `id` on top of `stack`, unless it's there already, dropping the oldest past [`KEPT`].
 fn push(stack: &mut Vec<WorkspaceId>, id: WorkspaceId) {
     if stack.last() == Some(&id) {
         return;
@@ -101,7 +88,6 @@ mod tests {
         WorkspaceId::from(name)
     }
 
-    /// A selection that has had each of `names` chosen in turn.
     fn chosen(names: &[&str]) -> Selection {
         let mut selection = Selection::default();
         for name in names {
@@ -110,7 +96,6 @@ mod tests {
         selection
     }
 
-    /// Goes `way`, with every workspace able to show, and says what shows then.
     fn went(selection: &mut Selection, way: Way) -> Option<WorkspaceId> {
         selection.go(way, |_| true).then(|| selection.workspace().cloned()).flatten()
     }
@@ -127,8 +112,6 @@ mod tests {
         assert_eq!(selection.workspace(), Some(&id("c")));
     }
 
-    /// As a browser forgets the pages Back came back from once a link is followed, even with nothing selected, as
-    /// after every workspace was archived.
     #[test]
     fn choosing_after_going_back_forgets_what_back_came_back_from() {
         let mut selection = chosen(&["a", "b", "c"]);
@@ -152,7 +135,6 @@ mod tests {
         assert_eq!(went(&mut selection, Way::Back), None);
     }
 
-    /// Such as the one archived from elsewhere, whose place the window filled.
     #[test]
     fn falling_back_isnt_a_step() {
         let mut selection = chosen(&["a", "b"]);
@@ -163,7 +145,6 @@ mod tests {
         assert!(selection.can_go(Way::Forward, |_| true), "and forward to c");
     }
 
-    /// Such as one archived since. What's selected is passed over too, which a workspace passed over can leave next.
     #[test]
     fn what_cant_be_shown_is_passed_over_and_forgotten() {
         let mut selection = chosen(&["a", "b", "a", "c"]);

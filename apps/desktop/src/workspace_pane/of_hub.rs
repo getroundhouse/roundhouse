@@ -4,7 +4,7 @@ use gpui_kit::Entity;
 
 use crate::tool_sign_in::ToolSigningIn;
 
-/// What a pane is given of its hub's view, which every pane of it shares.
+/// Every pane of the hub's view shares it.
 pub(crate) struct OfHub {
     pub(crate) linked: Hub,
     pub(crate) records: RecordsFeed,

@@ -1,5 +1,3 @@
-//! The first chat's agent and its selected model and effort.
-
 use super::NewWorkspaceDialog;
 use client_ui::Picked;
 use gpui_kit::{AnyElement, Context};
@@ -8,15 +6,12 @@ use protocol::client::admin::ModelTarget;
 use protocol::model::{AgentDescription, AgentKind, ModelName};
 
 impl NewWorkspaceDialog {
-    /// What the hub says of the agent the first chat runs, with what it offers in the dialog's project for one that
-    /// discovers its models. `None` when the hub refused to describe its agents or its reply couldn't be read, and
-    /// until the agent has said what it offers.
+    /// `None` when the hub refused to describe its agents or its reply couldn't be read, and until the agent has said
+    /// what it offers.
     pub(super) fn agent(&self) -> Option<AgentDescription> {
         self.model_lookup.description(self.base_agent()?, &self.offer.models.0)
     }
 
-    /// Follows the list of models of the first chat's agent in the dialog's project, as `Lookup::follow` says. For
-    /// whenever what it's for changes, or the hub's lists do.
     pub(crate) fn follow_models(&mut self, again: bool, cx: &mut Context<Self>) {
         // Nothing is asked without a connection that has caught up, which the next round asks once there is.
         if !self.keeping.hub().caught_up() {
@@ -28,12 +23,10 @@ impl NewWorkspaceDialog {
         self.model_lookup.follow(&hub, agent.as_ref(), target, &records, again, cx, |d| &mut d.model_lookup);
     }
 
-    /// Whether there's nothing to pick from yet, since the agent hasn't said what it offers.
     pub(super) fn models_waiting(&self) -> bool {
         self.model_lookup.waiting(&self.offer.models.0)
     }
 
-    /// "Loading models…", or what went wrong, with Retry.
     pub(super) fn models_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.model_lookup.status(&self.offer.models.0, cx, |d, cx| d.follow_models(true, cx))
     }
@@ -55,9 +48,8 @@ impl NewWorkspaceDialog {
         cx.notify();
     }
 
-    /// The model and effort the first chat is to run: what was picked or kept, or else what its agent starts a chat
-    /// with. Either is `None` until it's picked or kept, while the agent has no description or its description names no
-    /// model to start with, which leaves it to the hub.
+    /// Either is `None` until it's picked or kept, while the agent's description names no model to start with, which
+    /// leaves it to the hub.
     pub(super) fn to_run(&self) -> (Option<ModelName>, Option<Effort>) {
         let agent = self.agent();
         let model = self.model.clone().or_else(|| agent.as_ref().and_then(|a| a.defaults().model));
@@ -74,14 +66,12 @@ impl NewWorkspaceDialog {
         })
     }
 
-    /// The same, when both are known, for the picker to show.
     pub(super) fn shown(&self) -> Option<(ModelName, Effort)> {
         let (model, effort) = self.to_run();
         Some((model?, effort?))
     }
 
-    /// Takes what was picked in the model picker. Closing the menu gives focus back to the prompt, so typing carries
-    /// on there.
+    /// Closing the menu gives focus back to the prompt, so typing carries on there.
     pub(super) fn pick(&mut self, picked: Picked, cx: &mut Context<Self>) {
         match picked {
             Picked::Model(model) => {

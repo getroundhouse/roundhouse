@@ -1,5 +1,3 @@
-//! Takes a gallery screen's picture once it holds still.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -11,12 +9,10 @@ use image::RgbaImage;
 use super::{Driver, Picture, TIMEOUT, open};
 use crate::gallery::{frame, steps::Screen};
 
-/// How many pictures in a row have to match before a screen counts as finished drawing.
 const SAME_IN_A_ROW: usize = 3;
 /// How long to give work on real threads a chance to change the screen between pictures.
 const BETWEEN_PICTURES: Duration = Duration::from_millis(50);
 
-/// The screen's picture, cut to its frame, and any problems with its capture or framing.
 pub(crate) fn take(screen: &Screen, text_system: &Arc<dyn PlatformTextSystem>) -> (Picture, Vec<String>) {
     let (_dir, mut app) = open(screen.world, screen.frame.in_the_column(), text_system);
     for step in screen.steps {
@@ -41,7 +37,6 @@ pub(super) struct Capture {
 }
 
 impl Driver {
-    /// Draws until the pictures match in a row, or keeps the last one with the reason the wait failed.
     pub(super) fn settle(&mut self) -> Capture {
         let deadline = Instant::now() + TIMEOUT;
         let mut last = self.picture();

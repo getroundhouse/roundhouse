@@ -1,5 +1,3 @@
-//! What's typed and attached in a chat and not sent, which the hub keeps, so it's there when the app opens again.
-
 #![cfg(test)]
 
 use client_core::{FileToSend, FilesFor};
@@ -13,12 +11,10 @@ use protocol::prompt::Prompt;
 
 use crate::support::{Frozen, Stack, Ui, pencil, sidebar_row, wait_until};
 
-/// What the hub keeps of what's typed in the chat.
 fn kept(stack: &Stack, chat: &SessionId) -> String {
     stack.client().session_get(chat).unwrap().draft.text
 }
 
-/// The files the hub keeps with the chat's draft.
 fn kept_files(stack: &Stack, chat: &SessionId) -> Vec<Attachment> {
     stack.client().session_get(chat).unwrap().draft.files
 }
@@ -27,8 +23,7 @@ fn names(files: &[Attachment]) -> Vec<&str> {
     files.iter().map(|file| file.name.as_str()).collect()
 }
 
-/// The composer, and so what's kept, empties as the prompt goes, before the hub has recorded it. The hub keeps a chat's
-/// files as they're read back, so what's typed meanwhile is kept with them.
+/// The composer, and so what's kept, empties as the prompt goes, before the hub has recorded it.
 #[gpui_kit::test]
 fn whats_typed_and_attached_is_there_when_the_app_opens_again_with_whats_typed_since_until_its_sent(
     cx: &mut TestAppContext,
@@ -42,14 +37,14 @@ fn whats_typed_and_attached_is_there_when_the_app_opens_again_with_whats_typed_s
     ui.wait("the hub to keep it", |_| {
         kept(&stack, &chat) == "half" && names(&kept_files(&stack, &chat)) == ["build.log"]
     });
-    // Made last, so it's the one that shows when the app opens again, and the other's files come back as it's opened.
+    // Made last, so it shows when the app opens again, and the other's files come back as it's opened.
     let newest = ui.new_workspace();
 
     ui.open_again(&stack);
 
     ui.wait("the newest workspace", |ui| ui.view().selected() == Some(&newest));
     assert!(ui.visible(pencil(&drafted)), "its row says so before it's opened");
-    // Opened and typed in before anything else runs, so its file is still on its way back.
+    // Before anything else runs, so its file is still on its way back.
     ui.cx.update_window(ui.handle, |_, window, cx| window.click(sidebar_row(&drafted), cx)).unwrap();
     ui.cx.update_window(ui.handle, |_, window, cx| window.input(" a thought", cx)).unwrap();
     assert_eq!((ui.composer_text(), ui.attached()), ("half a thought".to_string(), vec![]), "what was typed is back");
@@ -76,7 +71,6 @@ fn whats_typed_and_attached_is_there_when_the_app_opens_again_with_whats_typed_s
     assert_eq!(names(&carried.unwrap()), ["build.log"], "the prompt carries it");
 }
 
-/// Waits for the hub to keep a file with the chat's draft, and returns what it keeps.
 fn kept_once_there(ui: &mut Ui<'_>, stack: &Stack, chat: &SessionId, name: &str) -> Attachment {
     let mut found = None;
     ui.wait(&format!("the hub to keep {name}"), |_| {
@@ -86,8 +80,7 @@ fn kept_once_there(ui: &mut Ui<'_>, stack: &Stack, chat: &SessionId, name: &str)
     found.unwrap()
 }
 
-/// As what's typed in it does: a file taken out of the composer, and every file of a chat that's closed, even one
-/// that was still on its way to the hub. A chat nothing was sent in goes altogether, so this one has a prompt in it.
+/// A chat nothing was sent in goes altogether, so this one has a prompt in it.
 #[gpui_kit::test]
 fn a_file_taken_out_or_whose_chat_closes_is_let_go_of_even_one_still_on_its_way(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -124,9 +117,8 @@ fn a_file_taken_out_or_whose_chat_closes_is_let_go_of_even_one_still_on_its_way(
     ui.wait("the hub to let go of the one on its way", |_| files_left() == 0);
 }
 
-/// As when the phone takes over from the Mac, and back again: a change to what's typed, then a file attached there
-/// and taken out there, in the chat showing, and then a change to a chat that isn't showing, which it takes too, and
-/// showing it doesn't keep it again, so the change isn't undone.
+/// As when the phone takes over from the Mac. Showing a chat that took a change doesn't keep it again, so the change
+/// isn't undone.
 #[gpui_kit::test]
 fn a_change_made_elsewhere_to_a_chats_draft_shows_in_it_whether_its_showing_or_not(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -176,8 +168,7 @@ fn a_change_made_elsewhere_to_a_chats_draft_shows_in_it_whether_its_showing_or_n
 }
 
 /// Text an input method is still composing isn't handed over until it's done, so the composer can say more than the
-/// hub has. A record that changes for something else, as an agent's does as it works, leaves the composer as it is,
-/// even in an app opened again, which hasn't kept anything there yet.
+/// hub has.
 #[gpui_kit::test]
 fn a_record_that_changes_for_something_else_leaves_the_composer_as_it_is(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -202,8 +193,7 @@ fn a_record_that_changes_for_something_else_leaves_the_composer_as_it_is(cx: &mu
     assert_eq!(ui.composer_text(), "typed here, and being composed");
 }
 
-/// A draft changed elsewhere for the chat that shows next is that chat's, so its files come once, though the same
-/// change to the records closes the chat that showed.
+/// The same change to the records closes the chat that showed.
 #[gpui_kit::test]
 fn a_draft_changed_elsewhere_as_the_chat_showing_closes_brings_each_file_once(cx: &mut TestAppContext) {
     let stack = Stack::new();
@@ -234,16 +224,14 @@ fn a_draft_changed_elsewhere_as_the_chat_showing_closes_brings_each_file_once(cx
     assert_eq!(ui.attached(), ["build.log"]);
 }
 
-/// A change made elsewhere while something from here is on its way to the hub waits for it, and then shows, though
-/// nothing on the chat's record changes again to say so. That's when the hub tells of a change made elsewhere before
-/// its reply to one of this app's drafts kept just before, which a test can't make it do, so a file handed over alone
-/// stands in for that draft: either way, something from here is on its way as the pane hears of the change.
+/// The hub telling of a change before its reply to one of this app's drafts can't be made to happen, so a file handed
+/// over alone stands in for that draft.
 #[gpui_kit::test]
 fn a_change_made_elsewhere_while_something_from_here_is_on_its_way_shows_once_its_arrived(cx: &mut TestAppContext) {
     let stack = Stack::new();
     let mut ui = Ui::open_with_a_repository(cx, &stack);
     ui.new_workspace();
-    // Here rather than as the hub is held still, since nothing may run on the main thread just before that.
+    // Here, since nothing may run on the main thread just before the hub is held still.
     ui.wait_for_the_sidebar_of_changes();
     let chat = ui.active_chat();
     ui.input("typed here");
@@ -251,7 +239,7 @@ fn a_change_made_elsewhere_while_something_from_here_is_on_its_way_shows_once_it
     drafts.flushed().recv().unwrap();
     let pid = stack.client().hub_status().unwrap().pid;
     stack.client().session_draft(&chat, &DraftToKeep::new("typed elsewhere"), None).unwrap();
-    // Arrived in client-core, but nothing has run on the main thread since, so the pane hasn't seen it.
+    // Nothing has run on the main thread since, so the pane hasn't seen it.
     let records = ui.view().feed().unwrap();
     let draft_in =
         |records: &client_core::RecordsFeed| records.snapshot().session(&chat).map_or_default(|s| s.draft.text.clone());

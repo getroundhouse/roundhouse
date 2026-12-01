@@ -1,4 +1,4 @@
-//! The desktop app. It only talks to a hub, through `client-core`, the same way the CLI does.
+//! The desktop app. It only talks to a hub, through `client-core`, as the CLI does.
 
 mod accessibility_focus;
 pub mod all_files;
@@ -67,7 +67,6 @@ pub mod workspace_pane;
 
 pub use assets::Assets;
 pub use dictation_ui::{CancelDictation, HoldToDictate};
-/// The system permissions Settings shows, and how each can stand, for a test to have the system say.
 pub use permissions::{Permission, Standing};
 
 use checkout::Checkout;
@@ -76,37 +75,29 @@ pub use main_window::quit_once_it_closes;
 pub use timers::Timers;
 pub use window_place::Opens;
 
-/// How long a list's order holds still after the pointer last moved over it, the sidebar's or Home's, which a test can
-/// wait out.
 #[cfg(any(test, feature = "testing"))]
 pub const ORDER_HOLDS_FOR: std::time::Duration = reorder::HOLDS_FOR;
 
-/// How long after the window last moved its place is saved, which a test can wait out.
 #[cfg(any(test, feature = "testing"))]
 pub const WINDOW_SETTLES_AFTER: std::time::Duration = window_place::SETTLES_AFTER;
 
-/// The sounds the app has played, by name, for a test to read.
 #[cfg(any(test, feature = "testing"))]
 pub use sounds::played as sounds_played;
 
-/// How many workspaces the Dock's badge says, for a test to read.
 #[cfg(any(test, feature = "testing"))]
 pub use dock::says as dock_badge;
 
-/// Has the system say how a permission stands, and which the app has had it ask for, or opened in System Settings,
-/// for a test, and has the app read them again, as it does when its window comes in front, for a picture of the app,
-/// whose window can't be sent to the back.
+/// It has the app read them again, as it does when its window comes in front, for a picture of the app, whose window
+/// can't be sent to the back.
 #[cfg(any(test, feature = "testing"))]
 pub use permissions::{
     asked_for as permissions_asked_for, opened_for as permissions_opened, read_again as read_permissions,
     set_standing as set_permission,
 };
 
-/// What a browser does with a page the app serves as it waits for it to be sent back, for a test to do.
 #[cfg(any(test, feature = "testing"))]
 pub use loopback::browsing;
 
-/// What GitHub does with the page the app serves while an app of your own is made, for a test to do.
 #[cfg(any(test, feature = "testing"))]
 pub use manifest_flow::browsing as github_app_browsing;
 
@@ -155,8 +146,7 @@ actions!(
     ]
 );
 
-/// Opens the main window on an app that's already running, and returns its view. `checkout` is the one this build is
-/// from, which the window names, or `None` for a stamped build, or a picture of the app.
+/// `checkout` is `None` for a stamped build, or a picture of the app.
 pub fn open_main_window(
     hub: app::HubSource,
     checkout: Option<Checkout>,
@@ -178,9 +168,8 @@ pub fn open_main_window(
     let options = WindowOptions {
         window_bounds: Some(window_bounds),
         display_id,
-        // No title bar of its own: the sidebar and the workspace header run to the top edge, and on a Mac the
-        // window's buttons sit in the sidebar's empty corner, level with the header. On Windows the app draws
-        // them, in `app::window_buttons`. The title still names the window in the Window menu and Mission Control.
+        // No title bar of its own: the sidebar and the workspace header run to the top edge. The title still names the
+        // window in the Window menu and Mission Control.
         titlebar: Some(TitlebarOptions {
             title: Some(checkout.as_ref().map_or_else(|| "Roundhouse".to_string(), Checkout::window_title).into()),
             appears_transparent: true,
@@ -205,7 +194,6 @@ pub fn open_main_window(
     Ok((handle, hubs.read(cx).active()))
 }
 
-/// Runs the app, which is `build`, from `checkout`, until it quits.
 pub fn run(build: protocol::Build, checkout: Option<Checkout>) {
     let paths = app::HubSource::paths();
     log::start(paths.as_ref().ok());

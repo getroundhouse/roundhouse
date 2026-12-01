@@ -1,13 +1,11 @@
 //! Each weight the app asks for is drawn in a face of its own by the Mac's text system, since one that finds the same
-//! face as another is a weight nobody sees. The app's emphasis asked for medium and was drawn as regular, unseen, until
-//! `look` asked for what this text system finds Medium at.
+//! face as another is a weight nobody sees.
 
 #![cfg(test)]
 
 use gpui_kit::{FontId, FontWeight, PlatformTextSystem as _, Styled as _, div, font};
 use look::Typeset as _;
 
-/// The face the system font is drawn in at `weight`.
 fn face(weight: FontWeight) -> FontId {
     let text_system = gpui_apple::AppleTextSystem::new();
     let mut system = font(".SystemUIFont");

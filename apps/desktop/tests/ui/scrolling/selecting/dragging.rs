@@ -12,25 +12,20 @@ use gpui_kit::{
 use protocol::event::EventBody;
 use protocol::model::SessionId;
 
-/// A reply the tests find by what it says.
 pub(super) const LAST: &str = "Signal boxes keep ledgers, and the lever frame holds each route clear.";
-/// What a command prints, in words nothing else in the chat says but the prompt that runs it.
+/// In words nothing else in the chat says but the prompt that runs it.
 pub(super) const PRINTED: &str = "the-points-are-set";
-/// The command that prints it.
 const ECHO: &str = "echo the-points-are-set";
 
-/// How many frames the pointer is held past the bottom edge, and then twice that past the top, to go back past where
-/// it started.
+/// Then twice that past the top, to go back past where it started.
 const HELD: u16 = 60;
 
 #[gpui_kit::test]
 fn dragging_a_selection_past_the_windows_edge_scrolls_on_either_way_and_keeps_it(cx: &mut TestAppContext) {
-    // Short prompts, each answered by a run of replies of a few paragraphs.
     let turns = Vec::from_fn(8, |prompt| {
         (format!("Keep ledger {prompt}."), Vec::from_fn(25, |reply| prose(3, prompt * 25 + reply)))
     });
     let (_hub, mut ui, window) = open_on_a_chat(cx, turns);
-    // Some way up from the end, so there's room to scroll either way.
     for _ in 0..20 {
         ui.scroll("transcript", ScrollDelta::Pixels(point(px(0.), px(300.))));
     }
@@ -61,7 +56,6 @@ fn dragging_a_selection_past_the_windows_edge_scrolls_on_either_way_and_keeps_it
     let (moved_down, moved_up) = (moved(&going_down), moved(&going_up));
     assert!(!first.is_empty(), "a drag within the window selects");
     assert!(moved_down > px(f32::from(HELD) * 12.), "held below, it went down {moved_down:?}");
-    // By then the row it started in is well above the window, and isn't drawn.
     assert!(down.starts_with(&first), "what's selected still starts where it did: {:?}", head(&down));
     assert!(down.len() > first.len() + 1000, "and goes on past what the window held: {} bytes", down.len());
     assert!(moved_up < -(moved_down + px(500.)), "held above, it went back up past where it started: {moved_up:?}");
@@ -71,8 +65,7 @@ fn dragging_a_selection_past_the_windows_edge_scrolls_on_either_way_and_keeps_it
     assert_eq!(released, up, "and it stays selected once the button's up");
 }
 
-/// A drag in a chat that stops showing, such as for another chat, is over, as the button can come up where the chat
-/// can't hear it. So with the pointer left past the window's edge, the chat doesn't scroll on once it's back.
+/// The button can come up where the chat can't hear it, so a drag in a chat that stops showing is over.
 #[gpui_kit::test]
 fn a_drag_is_over_once_its_chat_has_not_shown(cx: &mut TestAppContext) {
     let replies = Vec::from_fn(25, |reply| prose(3, reply));
@@ -100,8 +93,7 @@ fn a_drag_is_over_once_its_chat_has_not_shown(cx: &mut TestAppContext) {
     assert!(moved(&back).abs() < px(1.), "and once it was back, it stayed where it was: {:?}", moved(&back));
 }
 
-/// One selection runs through all of the chat's text: a drag from one reply into the next selects what the opened call
-/// between them shows, its command and what it printed, and a copy has each where it's shown, a blank line apart.
+/// A copy has each of the call's texts where it's shown, a blank line apart.
 #[gpui_kit::test]
 fn a_drag_from_one_reply_into_the_next_selects_the_call_between_too(cx: &mut TestAppContext) {
     let (first, second) = ("Signal boxes keep ledgers of every train.", "The lever frame holds each route clear.");
@@ -113,7 +105,6 @@ fn a_drag_from_one_reply_into_the_next_selects_the_call_between_too(cx: &mut Tes
 
     let (button, held) = (MouseButton::Left, Some(MouseButton::Left));
     press(&mut ui, MouseDownEvent { button, position: from, click_count: 1, ..Default::default() });
-    // Across all of the call between, wherever its words are drawn, and on into the next reply.
     let mut y = from.y;
     while y < to.y {
         for x in [window.left() + px(40.), window.center().x, window.right() - px(60.)] {
@@ -134,7 +125,6 @@ fn a_drag_from_one_reply_into_the_next_selects_the_call_between_too(cx: &mut Tes
     assert!(!after.is_empty() && second.starts_with(after), "into the second: {copied:?}");
 }
 
-/// A press on the scrollbar scrolls, and leaves what's selected as it was, so the far end of it can be scrolled to.
 #[gpui_kit::test]
 fn a_press_on_the_scrollbar_keeps_what_s_selected(cx: &mut TestAppContext) {
     let said = vec![prose(12, 1), prose(12, 2), reply(LAST)];
@@ -149,7 +139,7 @@ fn a_press_on_the_scrollbar_keeps_what_s_selected(cx: &mut TestAppContext) {
     let (under, viewport, shown) = ui
         .cx
         .update_window(ui.handle, |_, window, cx| {
-            // Dispatch uses the last frame. Read it here, before the press can change what the next frame draws.
+            // Dispatch uses the last frame, so this is read before the press can change what the next frame draws.
             let viewport = transcript.read(cx).list().viewport();
             let shown = scrollbar_thumb_is_painted(window, viewport, cx);
             let under = under_the_point(window, at);
@@ -171,8 +161,7 @@ fn a_press_on_the_scrollbar_keeps_what_s_selected(cx: &mut TestAppContext) {
     );
 }
 
-/// A double click selects the word it's on, a triple click its paragraph, and Cmd-A, in a chat a press has given
-/// focus, all of the words the chat has, the person's and the agent's, in order.
+/// Cmd-A works in a chat a press has given focus.
 #[gpui_kit::test]
 fn a_word_a_paragraph_or_everything_written_can_be_selected(cx: &mut TestAppContext) {
     let prompt = "Keep the ledger.";
@@ -193,7 +182,6 @@ fn a_word_a_paragraph_or_everything_written_can_be_selected(cx: &mut TestAppCont
     assert!(all.ends_with(LAST), "to the last");
 }
 
-/// A shift-click selects from where a press started what's selected to where it's clicked.
 #[gpui_kit::test]
 fn a_shift_click_selects_from_where_a_press_was_to_it(cx: &mut TestAppContext) {
     let (first, second) = ("Signal boxes keep ledgers of every train.", "The lever frame holds each route clear.");
@@ -213,8 +201,7 @@ fn a_shift_click_selects_from_where_a_press_was_to_it(cx: &mut TestAppContext) {
     assert!(extended.split("\n\n").count() > 2, "with what's between");
 }
 
-/// A click on a link opens it, but a drag that selects some of a reply and ends on a link doesn't. A link that names a
-/// definition elsewhere in the text goes where the definition says, as in the kit's text view.
+/// A link that names a definition elsewhere in the text goes where the definition says, as in the kit's text view.
 #[gpui_kit::test]
 fn a_click_opens_a_link_where_it_or_its_definition_says_but_a_drag_that_ends_on_one_selects(cx: &mut TestAppContext) {
     let linked = "[Signal boxes](https://example.com/boxes) keep ledgers, and the lever frame holds each route clear.";
@@ -256,39 +243,34 @@ fn what_s_selected_in_a_chat_copies_from_the_composer_while_nothing_is_selected_
     assert_eq!(copy(&mut ui), "half typed", "with text selected in the composer, Cmd-C copies that");
 }
 
-/// The app, open on the stack's chat.
 pub(super) fn open<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> Ui<'a> {
     let mut ui = Ui::open(cx, stack);
     ui.wait("the workspace", |ui| ui.transcript().is_some());
     ui
 }
 
-/// Where the transcript is, once its list has settled at the end of `session`.
 pub(super) fn settled(ui: &mut Ui<'_>, stack: &Stack, session: &SessionId) -> Bounds<Pixels> {
     settle_at_the_end(ui, stack, session);
     ui.cx.update_window(ui.handle, |_, window, _| window.find("transcript").bounds()).unwrap()
 }
 
-/// Where the element `id` was drawn last.
 pub(super) fn bounds(ui: &mut Ui<'_>, id: ElementId) -> Bounds<Pixels> {
     ui.cx.update_window(ui.handle, |_, window, _| window.find(id).bounds()).unwrap()
 }
 
-/// Presses the button at `at`, and lets it go, as the `clicks`th click in a row.
+/// As the `clicks`th click in a row.
 pub(in crate::scrolling) fn click(ui: &mut Ui<'_>, at: gpui_kit::Point<Pixels>, clicks: usize) {
     let button = MouseButton::Left;
     press(ui, MouseDownEvent { button, position: at, click_count: clicks, ..Default::default() });
     press(ui, MouseUpEvent { button, position: at, click_count: clicks, ..Default::default() });
 }
 
-/// Presses the button at `at` with shift held, and lets it go.
 pub(super) fn shift_click(ui: &mut Ui<'_>, at: gpui_kit::Point<Pixels>) {
     let (button, modifiers) = (MouseButton::Left, Modifiers { shift: true, ..Default::default() });
     press(ui, MouseDownEvent { button, position: at, click_count: 1, modifiers, ..Default::default() });
     press(ui, MouseUpEvent { button, position: at, click_count: 1, modifiers });
 }
 
-/// A point on the first line of what the end of the chat draws, which is in the window.
 pub(super) fn on_the_end_of_the_chat(ui: &Ui<'_>, window: Bounds<Pixels>) -> gpui_kit::Point<Pixels> {
     let transcript = ui.transcript().unwrap();
     ui.cx.read_entity(&transcript, |t, _| {
@@ -299,9 +281,7 @@ pub(super) fn on_the_end_of_the_chat(ui: &Ui<'_>, window: Bounds<Pixels>) -> gpu
     })
 }
 
-/// A point on the first line of the first reply from the top of the window that says `text` and has that line in the
-/// window. Two replies can say the same, and the higher one's first line can be above the window, where a press
-/// would miss it.
+/// Two replies can say the same, and the higher one's first line can be above the window, where a press would miss it.
 pub(super) fn on_the_reply_saying(ui: &Ui<'_>, window: Bounds<Pixels>, text: &str) -> gpui_kit::Point<Pixels> {
     let transcript = ui.transcript().unwrap();
     ui.cx.read_entity(&transcript, |t, _| {
@@ -329,33 +309,28 @@ pub(super) fn on_the_reply_saying(ui: &Ui<'_>, window: Bounds<Pixels>, text: &st
     })
 }
 
-/// What's selected, as a copy has it, with the keys the kit copies with where the tests run. The clipboard's emptied
-/// first, so a copy of nothing doesn't read as the last.
+/// The clipboard's emptied first, so a copy of nothing doesn't read as the last.
 pub(in crate::scrolling) fn copy(ui: &mut Ui<'_>) -> String {
     ui.cx.write_to_clipboard(ClipboardItem::new_string(String::new()));
     ui.press("secondary-c");
     ui.cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default()
 }
 
-/// Everything Cmd-A selects, as a copy has it, with the chat given the focus by a click at `at`, on one of its texts.
 pub(super) fn everything(ui: &mut Ui<'_>, at: gpui_kit::Point<Pixels>) -> String {
     click(ui, at, 1);
     ui.press("secondary-a");
     copy(ui)
 }
 
-/// The start of `text`, to say what a copy held.
 pub(super) fn head(text: &str) -> String {
     text.chars().take(80).collect()
 }
 
-/// The end of `text`, to say what a copy held.
 pub(super) fn tail(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     chars[chars.len().saturating_sub(80)..].iter().collect()
 }
 
-/// A point on the text of a reply in the upper half of the window, by the heights of the rows above it.
 fn a_reply(ui: &Ui<'_>, window: Bounds<Pixels>) -> gpui_kit::Point<Pixels> {
     let transcript = ui.transcript().unwrap();
     ui.cx.read_entity(&transcript, |t, _| {
@@ -374,7 +349,7 @@ fn a_reply(ui: &Ui<'_>, window: Bounds<Pixels>) -> gpui_kit::Point<Pixels> {
     })
 }
 
-/// Holds the pointer where it is for `frames` frames, and says how far down the session the window was after each.
+/// Says how far down the session the window was after each frame.
 fn hold(ui: &mut Ui<'_>, frames: usize) -> Vec<Pixels> {
     let transcript = ui.transcript().unwrap();
     let down = |ui: &Ui<'_>| {

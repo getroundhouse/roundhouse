@@ -1,8 +1,5 @@
-//! Windows' minimize, maximize and close, which the app draws at the right end of the strip along the top, standing
-//! in for Windows, where the tests mostly don't build. GPUI's Windows backend works each from a press the app lets
-//! propagate, so these check what the app does with the press, and what's in the strip ends before them. What the app
-//! draws and does with a press is its own, so these open on a fake hub, holding a workspace whose branch has a pull
-//! request.
+//! GPUI's Windows backend works each button from a press the app lets propagate, so these check what the app does
+//! with the press.
 
 #![cfg(test)]
 
@@ -17,13 +14,10 @@ use protocol::model::{Local, OwnPullRequest, SessionStatus};
 
 use crate::support::{FakeHub, Ui, open_on_the_world};
 
-/// How wide the three are together.
 const BUTTONS: Pixels = px(138.);
 
 const BUTTON_IDS: [&str; 3] = ["window-minimize", "window-maximize", "window-close"];
 
-/// The window on a fake hub holding a workspace, with a chat, whose pull request has a failed check, so its bar
-/// offers Fix checks. The hub goes with the test, so it's returned to be kept.
 fn in_a_workspace(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
     let mut world = World::default();
     let repo = world.repo("signals");
@@ -65,13 +59,10 @@ fn on_windows_the_window_buttons_are_over_an_open_dialog(cx: &mut TestAppContext
     assert!(ui.has_dialog(), "and the dialog stays open");
 }
 
-/// At its narrowest, the bar at the top of the sidebar of changes has less room beside the buttons than the number
-/// and Fix checks need, so the number goes, rather than the action running under them.
 #[gpui_kit::test]
 fn on_windows_the_pull_requests_bar_at_its_narrowest_ends_before_the_window_buttons(cx: &mut TestAppContext) {
     cx.update(|cx| the_title_bar_is(TitleBar::Windows, cx));
     let (_fake, mut ui) = in_a_workspace(cx);
-    // Narrow enough that the sidebar of changes is at its narrowest.
     ui.cx.simulate_window_resize(ui.handle, size(px(900.), px(800.)));
     ui.wait("the bar to offer Fix checks", |ui| ui.shows_label("pull-request-bar", "Fix checks"));
 

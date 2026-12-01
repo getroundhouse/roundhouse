@@ -26,31 +26,23 @@ use written_counts::whole;
 pub(in super::super) const FOLD: look::RowSize = look::RowSize::Small;
 /// The column between the line numbers and the code, which says how a line changed.
 pub(in super::super) const SIGN: Pixels = px(16.);
-/// Each line's group, whose hover shows its button to add a comment.
 const LINE: &str = "diff-line";
 
-/// What every row of a frame is drawn from.
 pub(in super::super) struct Drawing {
     pub(in super::super) sides: Arc<Sides>,
     pub(in super::super) path: SharedString,
-    /// How wide each column of line numbers is.
     pub(in super::super) numbers: Pixels,
-    /// How wide the line numbers before a fold's text are: both sides', in one column, or the old side's.
     pub(in super::super) gutter: Pixels,
     /// The line the comment being written is on, which stays marked.
     pub(in super::super) marked: Option<(DiffSide, u32)>,
     pub(in super::super) comments: Vec<DiffComment>,
-    /// The comment being written, and whether it's a saved one being edited.
     pub(in super::super) draft: Option<(Entity<TextareaState>, Entity<dictation_ui::Field>, bool)>,
-    /// How far the code is scrolled sideways.
     pub(in super::super) across: Pixels,
     pub(in super::super) selection: Option<Selection>,
-    /// Where each line's text is drawn, noted as it's drawn.
     pub(in super::super) drawn: DrawnLines,
     pub(in super::super) view: WeakEntity<FileDiff>,
 }
 
-/// Row `ix`, which is `row`.
 pub(in super::super) fn row(ix: usize, row: &Row, drawing: &Drawing, cx: &App) -> AnyElement {
     match row {
         Row::Line { kind, old, new } => line(ix, *kind, *old, *new, drawing, cx),
@@ -73,7 +65,6 @@ pub(in super::super) fn row(ix: usize, row: &Row, drawing: &Drawing, cx: &App) -
     }
 }
 
-/// A line in one column, with both its numbers.
 fn line(ix: usize, kind: LineKind, old: Option<u32>, new: Option<u32>, drawing: &Drawing, cx: &App) -> AnyElement {
     let sides = &drawing.sides;
     // A line both sides have is drawn as the new side has it.
@@ -101,7 +92,6 @@ fn line(ix: usize, kind: LineKind, old: Option<u32>, new: Option<u32>, drawing: 
         .into_any_element()
 }
 
-/// One side of a row of two: the old side's line, or the new side's, or nothing where the side has none there.
 /// `paired` is the new side's line of a row both sides have, which a comment on either goes on.
 fn half(
     ix: usize,
@@ -137,7 +127,6 @@ fn half(
     )
 }
 
-/// A line's tint: green for one added, red for one removed, and the selection's colour for the one being commented on.
 fn background(kind: LineKind, at: Option<(DiffSide, u32)>, drawing: &Drawing, cx: &App) -> Option<Hsla> {
     let colors = look::colors(cx);
     if at.is_some() && at == drawing.marked {
@@ -150,8 +139,6 @@ fn background(kind: LineKind, at: Option<(DiffSide, u32)>, drawing: &Drawing, cx
     }
 }
 
-/// What a line is drawn as after its numbers: how it changed, its code, and its button to add a comment, over the
-/// start of its code.
 fn changes(kind: LineKind, code: &Code<'_>, drawing: &Drawing, at: Option<(DiffSide, u32)>, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let (sign, tint) = match kind {
@@ -182,8 +169,6 @@ fn number(line: Option<u32>, width: Pixels, cx: &App) -> Div {
         .children(text)
 }
 
-/// The button that starts a comment on a line, which shows while the line is hovered, and while it's `marked` as the
-/// one being commented on.
 fn add_button((side, line): (DiffSide, u32), marked: bool, drawing: &Drawing, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let (view, at) = (drawing.view.clone(), LineAt { path: drawing.path.clone(), side, line });
@@ -214,9 +199,8 @@ fn add_button((side, line): (DiffSide, u32), marked: bool, drawing: &Drawing, cx
         .into_any_element()
 }
 
-/// Lines git left out, with how many there are, and the arrows in the line numbers' column that open them: up to
-/// show the lines just above the change below, down to show those just below the change above, each [`STEP`] lines
-/// at a time, or all of them at once when there are no more than that between two changes.
+/// The arrows in the line numbers' column open [`STEP`] lines at a time, up from the change below or down from the
+/// change above, or all of them at once when there are no more than that between two changes.
 fn fold_row(fold: &Fold, drawing: &Drawing, cx: &App) -> AnyElement {
     let colors = look::colors(cx);
     let lines = fold.old.end - fold.old.start;
@@ -263,12 +247,10 @@ fn fold_row(fold: &Fold, drawing: &Drawing, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// The room between a fold's two arrows.
 pub(super) const BETWEEN_ARROWS: look::Space = look::Space::XSmall;
 
-/// How wide a side's column of line numbers is, and the gutter before its code, for a file whose numbers go up to
-/// `highest`. A fold's two arrows sit in the gutter, which in a split view is a side's one column of numbers, so that
-/// column is at least as wide as both of them, apart.
+/// A fold's two arrows sit in the gutter, which in a split view is a side's one column of numbers, so that column is
+/// at least as wide as both of them, apart.
 pub(in super::super) fn gutter(highest: usize, split: bool) -> (Pixels, Pixels) {
     let numbers = numbers_width(highest);
     if split {

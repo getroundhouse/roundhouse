@@ -1,6 +1,3 @@
-//! One workspace: its chats, the composer, the file tab, its terminals, and the sidebar of changes beside them when
-//! it's open.
-
 pub(crate) use chat_keys::CHAT_KEY_CONTEXT;
 pub use conversing::{CONVERSATION_BAR, CONVERSATION_MODE, CONVERSATION_STOP, CONVERSATION_TYPE, TAKE_OVER};
 pub use dictation_ui::{LIVE_LINE, NOTHING_HEARD, SPACE_DICTATES_AFTER, SPACE_LISTENS_AFTER, SPACE_TALKS_AFTER};

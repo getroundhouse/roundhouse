@@ -1,7 +1,3 @@
-//! The two tabs atop the sidebar of changes, under the pull request's bar: all the workspace's files, first, or its
-//! changes. Each workspace's pane keeps which one it shows, since that starts from whether the workspace changes
-//! anything.
-
 use std::rc::Rc;
 
 use gpui_kit::base::Tabs;
@@ -10,28 +6,23 @@ use gpui_kit::{AnyElement, App, IntoElement as _, ParentElement as _, Styled as 
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SidebarTab {
-    /// Every file in the worktree.
     AllFiles,
-    /// What the workspace changes against its base.
     Changes,
 }
 
-/// What reading a workspace's changes last came to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Read {
-    /// They haven't been read, or not since a tab was clicked.
+    /// Or not since a tab was clicked.
     #[default]
     NotYet,
-    /// They couldn't be read, and never have been.
+    /// And never have been.
     Failed,
     Nothing,
     Something,
 }
 
-/// Which tab a workspace's sidebar of changes shows. A workspace that changes nothing shows All files, since an empty
-/// list of changes shows nothing, and one that changes something shows Changes. A tab that's clicked shows instead,
-/// until the workspace's first change, which is mostly an agent's, at the end of a turn, and shows Changes, since
-/// that's when there's something to review.
+/// A workspace that changes nothing shows All files, and one that changes something shows Changes. A tab that's clicked
+/// shows instead, until the workspace's first change, since that's when there's something to review.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct TabShown {
     clicked: Option<SidebarTab>,
@@ -39,8 +30,7 @@ pub(crate) struct TabShown {
 }
 
 impl TabShown {
-    /// `None` until the changes are read or a tab is clicked, so neither tab is marked and then replaced. Changes
-    /// stands in for changes that can't be read, where All files would say nothing.
+    /// `None` until the changes are read or a tab is clicked, so neither tab is marked and then replaced.
     pub(crate) fn tab(self) -> Option<SidebarTab> {
         let by_changes = match self.read {
             Read::NotYet => None,
@@ -50,14 +40,12 @@ impl TabShown {
         self.clicked.or(by_changes)
     }
 
-    /// Shows the tab clicked. What its click reads isn't taken for the workspace's first change, which would show
-    /// Changes in place of the tab just clicked.
+    /// What its click reads isn't taken for the workspace's first change, which would show Changes in place of it.
     pub(crate) fn click(&mut self, tab: SidebarTab) {
         self.clicked = Some(tab);
         self.read = Read::NotYet;
     }
 
-    /// The workspace changes this many files, as just read.
     pub(crate) fn read(&mut self, changed: usize) {
         let read = if changed == 0 { Read::Nothing } else { Read::Something };
         if (self.read, read) == (Read::Nothing, Read::Something) {
@@ -66,7 +54,7 @@ impl TabShown {
         self.read = read;
     }
 
-    /// The changes couldn't be read. What was read before still stands.
+    /// What was read before still stands.
     pub(crate) fn read_failed(&mut self) {
         if self.read == Read::NotYet {
             self.read = Read::Failed;
@@ -74,9 +62,7 @@ impl TabShown {
     }
 }
 
-/// The row of tabs, with `controls` for the tab chosen at its right end. `chosen` is `None`, and neither tab is marked,
-/// until the workspace's changes are known. `changed` is how many files it changes, once that's known, which the
-/// Changes tab counts.
+/// `chosen` is `None`, and neither tab is marked, until the workspace's changes are known.
 pub(crate) fn bar(
     chosen: Option<SidebarTab>,
     changed: Option<usize>,
@@ -124,7 +110,6 @@ mod tests {
     use super::*;
     use SidebarTab::{AllFiles, Changes};
 
-    /// The tab after each reading of how many files the workspace changes.
     fn after(shown: &mut TabShown, readings: &[usize]) -> Option<SidebarTab> {
         for changed in readings {
             shown.read(*changed);

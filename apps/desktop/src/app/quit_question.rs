@@ -1,6 +1,3 @@
-//! The dialog that asks before quitting: about what quitting would lose that isn't sent, and, when the item in the menu
-//! bar quits with this machine's hub the app's own and running, whether to leave that hub running or stop it too.
-
 use std::rc::Rc;
 
 use gpui_kit::{App, AppContext as _, Context, Window};
@@ -9,26 +6,21 @@ use protocol::client::HubStatus;
 use super::restarts::{left_running_note, unsent_note};
 use super::{AppView, Quitting};
 
-/// What quitting asks about: how many chats and comments have something it would lose, and this machine's hub, when
-/// it's the app's own and running, and the quit is from the menu bar's item, which can stop it.
+/// The hub only when it's the app's own and running, and the quit is from the menu bar's item, which can stop it.
 pub(super) struct Asked {
     pub(super) unsent: (usize, usize),
     pub(super) hub: Option<HubStatus>,
 }
 
-/// What each answer does: quitting and leaving the hub running, stopping the hub with this pid and then quitting, and
-/// what's done however it's answered.
 pub(super) struct Answers {
     pub(super) quit: Box<dyn Fn(&mut App)>,
     pub(super) stop_hub: StopsHub,
     pub(super) closed: Box<dyn Fn(&mut App)>,
 }
 
-/// Stops the hub with the pid it's given, then quits.
 pub(super) type StopsHub = Box<dyn Fn(u32, &mut App)>;
 
 impl Asked {
-    /// What would be lost, then what's left running, in that order, since what's lost can't be had back.
     fn says(&self) -> String {
         let (chats, comments) = self.unsent;
         let unsent = unsent_note(chats, comments, "quitting");
@@ -41,10 +33,8 @@ impl Asked {
     }
 }
 
-/// Asks "Quit Roundhouse?" over `window`, as archiving anyway does. With something unsent, Keep working is what Return
-/// answers, so it loses nothing, and Quit is filled in the error's colour, since what's unsent can't be had back.
-/// With nothing unsent, Return quits, leaving the hub running, which loses nothing. Stop Hub and Quit shows only with
-/// a hub to stop.
+/// With something unsent, Keep working is what Return answers, so it loses nothing. With nothing unsent, Return quits,
+/// leaving the hub running.
 pub(super) fn ask(asked: Asked, answers: Answers, window: &mut Window, cx: &mut App) {
     let answers = Rc::new(answers);
     let (says, loses) = (asked.says(), asked.loses());
@@ -85,8 +75,7 @@ pub(super) fn ask(asked: Asked, answers: Answers, window: &mut Window, cx: &mut 
 }
 
 impl AppView {
-    /// Stops this machine's hub, the one with `pid` if it's still running, then quits, as Stop Hub and Quit asks. The
-    /// app starts no hub meanwhile. If the hub doesn't stop, the app stays, and says why.
+    /// The app starts no hub meanwhile. If the hub doesn't stop, the app stays, and says why.
     pub(super) fn stop_hub_and_quit(&mut self, pid: u32, cx: &mut Context<Self>) {
         self.quitting = Quitting::Waiting;
         self.hub.stopped.hold();

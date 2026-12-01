@@ -1,6 +1,3 @@
-//! Quitting, which waits for what was started on the hub, and for what's typed to be kept, but not for the agent, and
-//! asks first about what it would still lose.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -49,7 +46,7 @@ fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
     ui.cx.update_window(ui.handle, |_, window, cx| window.press("enter", cx)).unwrap();
     ui.cx.update(gpui_kit::App::shutdown);
 
-    // The app's threads end once it has quit, so nothing it started may still be under way. The test's carry on.
+    // The app's threads end once it has quit, so nothing it started may still be under way.
     assert!(hub.commands().finished().try_recv().is_ok(), "quitting didn't wait for the prompt");
     assert_eq!(last_prompt_text(&asked).as_deref(), Some("say:hi"));
 }
@@ -75,8 +72,7 @@ fn whats_typed_just_before_quitting_is_kept(cx: &mut TestAppContext) {
     );
 }
 
-/// Leaves something only the app has, which quitting would lose: what's typed in the new-workspace dialog while the
-/// hub doesn't answer, so it can't keep it until this goes, and quitting gives up on it soon.
+/// What's typed in the new-workspace dialog while the hub doesn't answer, which quitting would lose.
 fn leave_something_in_the_dialog(ui: &mut Ui<'_>, held: &HeldList) {
     ui.give_up_on_a_frozen_hub_soon();
     ui.open_new_workspace();
@@ -98,10 +94,6 @@ fn open_with_a_repo(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, HeldList) {
     (fake, ui, held)
 }
 
-/// Quitting asks once, however often it's asked to quit while it waits or asks, and asks again after being told to keep
-/// working, rather than take that as the answer for good. Closing the window quits the app, so it asks as quitting
-/// does, and the window stays open while it asks. Each step follows the one before in one window, each waiting for a
-/// question only it asks, since the one before was answered.
 #[gpui_kit::test]
 fn quitting_asks_first_when_something_would_be_lost(cx: &mut TestAppContext) {
     let (_fake, mut ui, held) = open_with_a_repo(cx);
@@ -132,8 +124,6 @@ fn quitting_asks_first_when_something_would_be_lost(cx: &mut TestAppContext) {
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
 }
 
-/// What's typed and not yet kept, since typing hasn't paused, is on its way to the hub, so quitting waits for it
-/// rather than asking.
 #[gpui_kit::test]
 fn quitting_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppContext) {
     let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
@@ -141,8 +131,7 @@ fn quitting_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppContext) {
     let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     ui.input("half a thought");
     ui.view().drafts().flushed().recv().unwrap();
-    // Once the hub has answered a change, the one after it waits for typing to pause. One letter, as typing several
-    // can take longer than the pause in a test.
+    // One letter, as typing several can take longer than the pause in a test.
     ui.input("?");
 
     quit_from_the_menu(&mut ui);
@@ -152,8 +141,6 @@ fn quitting_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppContext) {
     assert_eq!(last_draft_text(&asked).as_deref(), Some("half a thought?"));
 }
 
-/// What's typed is lost if the hub hasn't got it by the time the app goes, as when the hub doesn't answer, so quitting
-/// waits only so long for it, then asks.
 #[gpui_kit::test]
 fn quitting_asks_about_whats_typed_once_the_hub_has_had_long_enough_to_take_it(cx: &mut TestAppContext) {
     let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
@@ -173,7 +160,6 @@ fn quitting_asks_about_whats_typed_once_the_hub_has_had_long_enough_to_take_it(c
     assert_eq!(detail, "Something in 1 chat hasn't been sent, and quitting loses it.");
 }
 
-/// A prompt the hub hasn't recorded yet is lost if the app goes first, so quitting waits for it, rather than asking.
 #[gpui_kit::test]
 fn quitting_waits_for_a_prompt_on_its_way_to_the_hub(cx: &mut TestAppContext) {
     let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
@@ -196,7 +182,6 @@ fn quitting_waits_for_a_prompt_on_its_way_to_the_hub(cx: &mut TestAppContext) {
     assert_eq!(last_prompt_text(&asked).as_deref(), Some("say:look"));
 }
 
-/// Quitting waits for any call the app has made that the hub hasn't answered yet, as it does for what's typed.
 #[gpui_kit::test]
 fn quitting_waits_for_a_call_on_its_way_to_the_hub(cx: &mut TestAppContext) {
     let (_fake, mut ui, held) = open_with_a_repo(cx);

@@ -1,5 +1,4 @@
-//! A path the summary lists twice, as a file taken out of git's index and left in the worktree is: once as deleted,
-//! and once as untracked.
+//! As a file taken out of git's index and left in the worktree is: once as deleted, and once as untracked.
 
 #![cfg(test)]
 
@@ -28,8 +27,6 @@ index 0000000..814f4a4
 +kept
 ";
 
-/// Each of the two rows of `a.txt` is a row of its own, and shows its own file's diff, which is asked for as the
-/// summary names it: the deletion's, which removes its one line, and then the untracked file's, which adds two.
 #[gpui_kit::test]
 fn each_file_at_a_path_listed_twice_shows_its_own_diff(cx: &mut TestAppContext) {
     let listed = |status, lines: (u64, u64), version: Option<&str>| ChangedFile {

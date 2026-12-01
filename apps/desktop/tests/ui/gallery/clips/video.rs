@@ -1,8 +1,4 @@
-//! A clip's frames as a video: an MP4 file of H.264, which plays wherever a video does, in a browser, in the Mac's own
-//! player, in Quick Look and on GitHub, at 60 frames a second, as a display draws. The Mac's own encoder writes it,
-//! through `AVFoundation`, so there's nothing to install. H.264 keeps colour at half the resolution it keeps
-//! brightness, which a window drawn at twice its size in points barely shows, and the clip's frames are kept as they
-//! were drawn besides.
+//! The Mac's own encoder writes the video, through `AVFoundation`, so there's nothing to install.
 
 #![cfg(test)]
 
@@ -36,20 +32,19 @@ const BITS_A_SECOND: i64 = 16_000_000;
 /// Longer than the encoder takes to be ready for another frame, or to finish a clip of a few seconds, many times over.
 const FINISHING: Duration = Duration::from_secs(60);
 
-/// A video being written, a frame at a time.
 pub(crate) struct Video {
     writer: Retained<AVAssetWriter>,
     input: Retained<AVAssetWriterInput>,
     adaptor: Retained<AVAssetWriterInputPixelBufferAdaptor>,
     width: u32,
     height: u32,
-    /// How many frames it has, which is when the next one shows, in frames.
+    /// Which is when the next one shows, in frames.
     frames: i64,
 }
 
 impl Video {
-    /// Starts one at `path`, where nothing is, since the writer won't write over a file, of frames `width` by
-    /// `height`, which are even, since H.264 keeps colour for each square of four pixels.
+    /// The writer won't write over a file. `width` and `height` are even, since H.264 keeps colour for each square of
+    /// four pixels.
     pub(crate) fn start(path: &Path, width: u32, height: u32) -> Self {
         assert!(
             width.is_multiple_of(2) && height.is_multiple_of(2),
@@ -63,7 +58,6 @@ impl Video {
         Self { writer, input, adaptor, width, height, frames: 0 }
     }
 
-    /// Adds `frame` as the next, a frame after the one before.
     pub(crate) fn add(&mut self, frame: &RgbaImage) {
         assert_eq!(frame.dimensions(), (self.width, self.height), "a clip's frames are all the same size");
         let buffer = pixels_of(frame);
@@ -75,7 +69,6 @@ impl Video {
         self.frames += 1;
     }
 
-    /// Writes what's left, and closes the file.
     pub(crate) fn finish(self) {
         let (finished, wait) = mpsc::channel();
         finish_writing(&self.writer, &self.input, move || {
@@ -100,7 +93,6 @@ fn writer_at(path: &Path) -> Retained<AVAssetWriter> {
         .unwrap_or_else(|error| panic!("can't write a video at {path:?}: {error:?}"))
 }
 
-/// What takes the frames, which it encodes as H.264 `width` by `height`, at [`BITS_A_SECOND`].
 fn video_input(width: u32, height: u32) -> Retained<AVAssetWriterInput> {
     // SAFETY: AVFoundation's constants, which it sets once as it loads and never changes.
     let keys = unsafe {
@@ -137,7 +129,7 @@ fn video_input(width: u32, height: u32) -> Retained<AVAssetWriterInput> {
     input
 }
 
-/// What hands `input` the frames as pixel buffers, which come in their own format, so it has no pool of its own.
+/// The frames come as pixel buffers in their own format, so it has no pool of its own.
 fn adaptor_for(input: &AVAssetWriterInput) -> Retained<AVAssetWriterInputPixelBufferAdaptor> {
     // SAFETY: an input for video, not yet added to a writer or to another adaptor.
     unsafe {
@@ -157,7 +149,6 @@ fn start_writing(writer: &AVAssetWriter, input: &AVAssetWriterInput) {
     }
 }
 
-/// Whether the writer has stopped on an error, which appending the next frame says.
 fn failed(writer: &AVAssetWriter) -> bool {
     // SAFETY: a property, read from the thread that appends.
     unsafe { writer.status() == AVAssetWriterStatus::Failed }
@@ -168,7 +159,7 @@ fn ready_for_more(input: &AVAssetWriterInput) -> bool {
     unsafe { input.isReadyForMoreMediaData() }
 }
 
-/// `frame`, in a pixel buffer of its own, as BGRA, which the encoder takes.
+/// As BGRA, which the encoder takes.
 fn pixels_of(frame: &RgbaImage) -> CFRetained<CVPixelBuffer> {
     let (width, height) = frame.dimensions();
     let mut made: *mut CVPixelBuffer = std::ptr::null_mut();
@@ -199,7 +190,6 @@ fn pixels_of(frame: &RgbaImage) -> CFRetained<CVPixelBuffer> {
     buffer
 }
 
-/// Appends `buffer` to show at frame `at`.
 fn append(writer: &AVAssetWriter, adaptor: &AVAssetWriterInputPixelBufferAdaptor, buffer: &CVPixelBuffer, at: i64) {
     // SAFETY: a frame's time, in frames at FPS, which is a valid time.
     let at = unsafe { CMTime::new(at, timescale()) };
@@ -209,7 +199,6 @@ fn append(writer: &AVAssetWriter, adaptor: &AVAssetWriterInputPixelBufferAdaptor
     assert!(appended, "the writer didn't take a frame: {:?}", unsafe { writer.error() });
 }
 
-/// Marks `input` finished, and has `writer` call `done` once the file's written.
 fn finish_writing(writer: &AVAssetWriter, input: &AVAssetWriterInput, done: impl Fn() + Send + 'static) {
     let done = block2::RcBlock::new(done);
     // SAFETY: every frame has been appended, and the block only sends on a channel, which is `Send`.
@@ -219,7 +208,6 @@ fn finish_writing(writer: &AVAssetWriter, input: &AVAssetWriterInput, done: impl
     }
 }
 
-/// A frame's length, as a video's times count them.
 fn timescale() -> i32 {
     i32::try_from(FPS).unwrap()
 }

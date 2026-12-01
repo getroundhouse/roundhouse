@@ -1,5 +1,3 @@
-//! Every state of a toggle, in one picture: on, off, and each of them greyed out, as `look::Toggle` draws them.
-
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -13,11 +11,9 @@ use look::{Type, Typeset as _};
 use super::capture::Picture;
 use super::headless;
 
-/// Its image's name, in `docs/spec/screens/`.
+/// In `docs/spec/screens/`.
 pub(crate) const NAME: &str = "toggle-states";
-/// The spec's file that shows it.
 pub(crate) const SPEC: &str = "components.md";
-/// Each state, by what the sheet calls it: whether it's on, and whether it's greyed out.
 const STATES: [(&str, bool, bool); 4] =
     [("On", true, false), ("Off", false, false), ("On, greyed out", true, true), ("Off, greyed out", false, true)];
 const STATE_WIDTH: f32 = 140.;

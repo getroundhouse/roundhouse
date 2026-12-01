@@ -1,5 +1,4 @@
-//! A workspace's diff against its base, and the review comments the hub keeps on it. It draws nothing: the sidebar of
-//! changes lists its files, from the hub's summary of them, and the file tab shows one of them, with its comments.
+//! It draws nothing: the sidebar of changes lists its files, and the file tab shows one of them.
 
 mod comments;
 mod listed;

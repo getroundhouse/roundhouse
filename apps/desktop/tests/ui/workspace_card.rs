@@ -1,7 +1,3 @@
-//! The card a workspace's name in its header shows while the pointer rests on it: where its worktree is, with a button
-//! that copies the path, which it waits for the pointer to cross to. Where the worktree is comes from the workspace's
-//! record, and the card is the window's, so it opens on a fake hub.
-
 #![cfg(test)]
 
 use gpui_kit::TestAppContext;

@@ -1,5 +1,3 @@
-//! What the page keeps: what it says with no hub to ask, and which sign-in its panel shows.
-
 use gpui_kit::{AppContext as _, TestAppContext};
 use protocol::fixtures::github_sign_in;
 use protocol::model::{GithubAccountId, GithubSignInStatus};
@@ -24,7 +22,6 @@ fn with_no_hub_to_ask_making_a_default_or_disconnecting_says_so_where_it_was_ask
     kept.read_with(cx, |kept, _| assert!(kept.panel.is_none(), "a sign-in needs a hub to run it"));
 }
 
-/// Which sign-in the page's panel shows, if it shows one.
 fn showing(kept: &Kept) -> Option<String> {
     kept.sign_in_panel().map(|panel| panel.id.to_string())
 }
