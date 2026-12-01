@@ -75,7 +75,7 @@ impl PromptLine {
     /// logs, lists them in a small reply.
     pub const MOST_CHARS: usize = 200;
 
-    /// With no place until [`PromptLine::placed`] gives it one.
+    /// A line with no place until [`PromptLine::placed`] gives it one.
     pub fn new(seq: Seq, text: &str, files: u32) -> Self {
         let text = one_line(text, Self::MOST_CHARS);
         Self { seq, place: Place::default(), text, files, settled: None, from: PromptFrom::Person }

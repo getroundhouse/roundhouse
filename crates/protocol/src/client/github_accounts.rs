@@ -26,7 +26,7 @@ impl Request for GithubAccountConnect {
     }
 }
 
-/// Without its token. The hub asks each time, and keeps nothing of it.
+/// Asks for `gh`'s login on the hub's machine, without its token. The hub asks each time, and keeps nothing of it.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HubGhLogin;
 
@@ -120,9 +120,10 @@ impl Request for GithubAccountSetDefault {
     }
 }
 
-/// Through GitHub's device flow, which the hub follows whether or not any client is there. Approved, it makes an
-/// account, or renews the login of the same GitHub user's signed-in account, but not one held by a token. Starting one
-/// removes every sign-in that has ended. Refused with `Conflict` when as many sign-ins as may wait at once are waiting.
+/// Starts signing in through GitHub's device flow, which the hub follows whether or not any client is there. Approved,
+/// it makes an account, or renews the login of the same GitHub user's signed-in account, but not one held by a token.
+/// Starting one removes every sign-in that has ended. Refused with `Conflict` when as many sign-ins as may wait at once
+/// are waiting.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct GithubSignInStart {
     pub id: GithubSignInId,

@@ -15,7 +15,7 @@ pub(super) struct Follower<S: Source> {
     pub(super) shared: Arc<Shared<S::Held>>,
     pub(super) woken: flume::Receiver<()>,
     pub(super) subscription: Option<Subscription>,
-    /// Not followed since it isn't wanted, on a connection that's still there as far as it knows.
+    /// Whether it's not followed since it isn't wanted, on a connection that's still there as far as it knows.
     pub(super) let_go: bool,
 }
 

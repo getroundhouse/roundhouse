@@ -19,7 +19,7 @@ area! { "the account";
     ModelProviders => model_providers: Claimed,
 }
 
-/// Not a fixed set of windows, since agents count over windows of their own, such as Codex's in minutes.
+/// Its window isn't one of a fixed set, since agents count over windows of their own, such as Codex's in minutes.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Limit {
     /// `None` where the agent doesn't say.

@@ -45,7 +45,8 @@ pub struct CacheRequest {
     /// Each model has a cache of its own. `None` when the agent didn't say.
     #[serde(default)]
     pub model: Option<ModelName>,
-    /// Rather than the next of the same turn, or the first of a turn the agent started by itself.
+    /// Whether it's the first request for a prompt, rather than the next of the same turn, or the first of a turn the
+    /// agent started by itself.
     #[serde(default)]
     pub first_for_prompt: bool,
 }

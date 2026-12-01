@@ -61,9 +61,9 @@ pub fn worker_log(worker_logs_dir: &Path, instance_id: &crate::model::InstanceId
 /// Longer than any ID a client or worker makes, which is a UUID.
 const MAX_FILE_NAME_ID_CHARS: usize = 64;
 
-/// Only lowercase letters, digits, `-` and `_`, so no ID can climb out of the directory, and no two name one file on a
-/// disk that ignores case. It lets through a name Windows keeps for a device, such as `nul`, so a file named by an ID
-/// alone can be one there.
+/// Whether `id` can name a file: not empty, not too long, and only lowercase letters, digits, `-` and `_`, so no ID can
+/// climb out of the directory, and no two name one file on a disk that ignores case. It lets through a name Windows
+/// keeps for a device, such as `nul`, so a file named by an ID alone can be one there.
 pub fn can_name_a_file(id: &str) -> bool {
     let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_';
     !id.is_empty() && id.len() <= MAX_FILE_NAME_ID_CHARS && id.chars().all(allowed)
@@ -285,7 +285,7 @@ mod tests {
         assert!(absolute(Path::new("../d")).is_err());
     }
 
-    /// On Windows, where the pipe is named for the directory as it's spelled.
+    /// Runs only on Windows, where the pipe is named for the directory as it's spelled.
     #[cfg(windows)]
     #[test]
     fn a_relative_data_directory_or_workspaces_folder_is_refused() {
@@ -319,7 +319,7 @@ mod tests {
         assert_eq!(DIR_NAME, dir_name(cfg!(debug_assertions)));
     }
 
-    /// Only where the hub is on a socket, which has a path.
+    /// Runs only where the hub is on a socket, which has a path.
     #[cfg(unix)]
     #[test]
     fn a_socket_path_the_os_would_reject_is_an_error_up_front() {

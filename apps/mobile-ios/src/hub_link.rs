@@ -139,7 +139,8 @@ impl HubLink {
         self.link.connect_now();
     }
 
-    /// At once, rather than once typing pauses, since iOS may end an app in the background without a word.
+    /// Has the hub keep the drafts at once, rather than once typing pauses, since iOS may end an app in the background
+    /// without a word.
     pub(crate) fn keep_drafts_now(&self) {
         // How it went isn't waited for: the app goes on as it was either way.
         drop(self.hub.drafts().flushed());
@@ -188,8 +189,8 @@ impl Default for RetryWaits {
     }
 }
 
-/// For links made from now on. Client-core waits by the system's clock, which a test can't move as it can GPUI's
-/// timers.
+/// Sets the retry waits for links made from now on. Client-core waits by the system's clock, which a test can't move as
+/// it can GPUI's timers.
 #[cfg(any(test, feature = "testing"))]
 pub fn the_retry_waits_are(waits: Waits, cx: &mut gpui_kit::App) {
     cx.set_global(RetryWaits(waits));

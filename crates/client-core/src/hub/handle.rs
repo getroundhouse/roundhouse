@@ -78,7 +78,7 @@ impl Hub {
         }
     }
 
-    /// On every connection. A client about to exit waits for them with [`Commands::finished`].
+    /// The calls started on every connection. A client about to exit waits for them with [`Commands::finished`].
     pub fn commands(&self) -> Commands {
         self.kept.lasting().commands()
     }
@@ -143,8 +143,8 @@ impl Hub {
         self.ready()?.attachment_read(session_id, id)
     }
 
-    /// On the connection that has caught up now, which the hub doesn't count as one it would cut off. Without one it
-    /// fails at once.
+    /// A stop of the hub if it's idle, on the connection that has caught up now, which the hub doesn't count as one it
+    /// would cut off. Without one it fails at once.
     pub fn stop_if_idle(&self) -> StopIfIdle {
         StopIfIdle(self.ready())
     }

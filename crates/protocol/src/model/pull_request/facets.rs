@@ -72,7 +72,7 @@ pub struct Stack {
     pub linear: Option<bool>,
 }
 
-/// On the commit GitHub gives the checks on, which is the head, or the merge queue's test merge of it.
+/// The checks on the commit GitHub gives them on, which is the head, or the merge queue's test merge of it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Checks {
     /// `None` when GitHub has none, so no checks are known.

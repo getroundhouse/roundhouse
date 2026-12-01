@@ -34,7 +34,7 @@ pub(super) fn look_for_installations(world: &World) -> Answer {
     Err(world.app_look_refused.clone().unwrap_or_else(|| read_only("look")))
 }
 
-/// Only what the app reads of it, since nothing here posts it to GitHub.
+/// Answers with only what the app reads of a manifest, since nothing here posts it to GitHub.
 pub(super) fn manifest(GithubAppManifestWrite { name, redirect_url }: GithubAppManifestWrite) -> ClientResponse {
     let manifest = serde_json::json!({"name": name, "redirect_url": redirect_url, "public": false});
     ClientResponse::GithubAppManifest(GithubAppManifest { manifest })

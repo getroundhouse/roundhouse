@@ -42,7 +42,7 @@ pub enum Ending {
     ToTheEnd,
     /// The person started talking over it.
     TalkedOver { through: ReplyPlace },
-    /// With Stop or by typing.
+    /// The person stopped it with Stop or by typing.
     Stopped { through: ReplyPlace },
     /// Never read out, as when the person talked over a reply before it.
     NotReadOut,

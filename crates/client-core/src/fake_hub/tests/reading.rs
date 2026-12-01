@@ -134,7 +134,7 @@ fn a_chat_runs_in_the_background_what_its_agent_last_listed_until_it_exits() {
     assert_eq!(gone.background_tasks, [], "its work went with it");
 }
 
-/// At least one event, and none after the one that reaches the read's bytes.
+/// A read sends at least one event, and none after the one that reaches the read's bytes.
 #[test]
 fn a_read_is_sent_as_much_as_a_hub_sends() {
     let mut world = World::default();
@@ -152,7 +152,7 @@ fn a_read_is_sent_as_much_as_a_hub_sends() {
     assert_eq!(read(10, None), 2);
 }
 
-/// By when each was made, not the order the world made them in.
+/// The newest is found by when each was made, not the order the world made them in.
 #[test]
 fn ensuring_a_workspace_has_a_chat_finds_its_newest_open_one() {
     let mut world = World::default();

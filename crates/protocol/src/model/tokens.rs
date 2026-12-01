@@ -13,7 +13,7 @@ macro_rules! tokens {
                 Self(token.into())
             }
 
-            /// For handing on or keeping, and nothing else.
+            /// The token's text, for handing on or keeping, and nothing else.
             pub fn as_str(&self) -> &str {
                 &self.0
             }

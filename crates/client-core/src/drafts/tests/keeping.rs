@@ -21,8 +21,8 @@ pub(super) enum Answer {
     TypedLaterElsewhere,
 }
 
-/// By chat, workspace or `dialog`: each draft's text then the files it names, or `+` or `-` and a file's ID for one
-/// added or let go of. A decision or a comment starts with which it is.
+/// What the stand-in hub heard, by chat, workspace or `dialog`: each draft's text then the files it names, or `+` or
+/// `-` and a file's ID for one added or let go of. A decision or a comment starts with which it is.
 type Heard = flume::Receiver<(String, String)>;
 
 pub(super) fn hub(socket: &Path, answer: Answer) -> (Connection, Heard) {

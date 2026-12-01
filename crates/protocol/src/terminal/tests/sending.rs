@@ -8,7 +8,7 @@ fn row(text: &str) -> RowJson {
         .unwrap()
 }
 
-/// With 100 rows of history above `top`.
+/// A screen of `rows` from `top`, with 100 rows of history above it.
 fn shown(top: u64, rows: &[&str]) -> Shown {
     Shown {
         numbering: Numbering::new(1),

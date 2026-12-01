@@ -18,8 +18,8 @@ impl SessionLog {
         self.touched(0..self.row_count() + 1);
     }
 
-    /// For a hub of another build, whose migration can have rewritten its events without moving any. Each stays drawn
-    /// until it comes again, so a chat stays on screen through an update.
+    /// Reads again the pages it has, for a hub of another build, whose migration can have rewritten its events without
+    /// moving any. Each stays drawn until it comes again, so a chat stays on screen through an update.
     pub(crate) fn read_again(&mut self) {
         let received = before_live(self.last);
         self.received = received;

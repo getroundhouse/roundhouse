@@ -4,7 +4,7 @@ use super::Hub;
 use crate::Connection;
 use crate::link::{Connect, Link, Lost, Refused, Waits};
 
-/// For a test against a real hub. It goes on connecting while it's held, with no device, as the command line does.
+/// A link to a real hub, for a test. It goes on connecting while it's held, with no device, as the command line does.
 pub struct OnHub {
     _link: Link<Via>,
     hub: Hub,

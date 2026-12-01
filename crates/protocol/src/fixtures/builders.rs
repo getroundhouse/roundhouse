@@ -11,8 +11,8 @@ use crate::model::{
     WorkspaceStatus,
 };
 
-/// In the workspace `w`, idle with nothing in its log. Its agent is Claude, running Opus with full access at extra-high
-/// effort, as a chat that names none of them does.
+/// A session in the workspace `w`, idle with nothing in its log. Its agent is Claude, running Opus with full access at
+/// extra-high effort, as a chat that names none of them does.
 pub fn session(id: &str) -> Session {
     Session {
         id: id.into(),
@@ -217,7 +217,7 @@ pub fn subagent(call: &str) -> Subagent {
     }
 }
 
-/// For a test to set what it's about and turn into [`EventBody::ApprovalRequested`] with `into`.
+/// An approval request, for a test to set what it's about and turn into [`EventBody::ApprovalRequested`] with `into`.
 #[derive(Clone)]
 pub struct ApprovalRequest {
     pub approval_id: ApprovalId,

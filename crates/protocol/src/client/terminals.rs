@@ -80,8 +80,8 @@ impl Reply for TerminalBoundsReply {
     }
 }
 
-/// For a `rectangle`, only the columns between `range`'s two cells in each of its rows. A page at a time, as
-/// [`TerminalTextReply`] says.
+/// Reads the text in `range`, and for a `rectangle`, only the columns between `range`'s two cells in each of its rows.
+/// A page at a time, as [`TerminalTextReply`] says.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TerminalText {
     pub id: TerminalId,

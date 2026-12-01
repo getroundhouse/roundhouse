@@ -29,7 +29,7 @@ pub enum ToolServerNameError {
 /// tool's name from both.
 const MOST_FOR_AGENTS: usize = 32;
 
-/// For a name with nothing agents can take, such as one in Japanese.
+/// What agents call a server whose name has nothing they can take, such as one in Japanese.
 const NOTHING_TO_TAKE: &str = "server";
 
 impl ToolServerName {

@@ -73,7 +73,7 @@ impl Reply for model::FileDiff {
     }
 }
 
-/// With no patch.
+/// Summarizes a worktree's changes, with no patch.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SummarizeChanges {
     pub path: String,

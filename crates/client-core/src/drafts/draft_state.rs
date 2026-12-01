@@ -90,7 +90,8 @@ pub struct Drafts {
     pub(super) caught_up: flume::Receiver<()>,
 }
 
-/// Under one lock, so a draft never counts as having nothing on its way before its last change's kept copy is known.
+/// Its fields share one lock, so a draft never counts as having nothing on its way before its last change's kept copy
+/// is known.
 #[derive(Default)]
 pub(super) struct Counted {
     pub(super) unkept: HashMap<DraftKey, usize>,
@@ -155,8 +156,8 @@ pub(super) enum Request {
 }
 
 impl Drafts {
-    /// For a client of its own, such as a test's playing another client. A view keeps its drafts with its
-    /// [`Hub`](crate::Hub)'s.
+    /// Starts keeping drafts for a client of its own, such as a test's playing another client. A view keeps its drafts
+    /// with its [`Hub`](crate::Hub)'s.
     pub fn start(connection: &Connection) -> Self {
         Self::started(Some(connection))
     }

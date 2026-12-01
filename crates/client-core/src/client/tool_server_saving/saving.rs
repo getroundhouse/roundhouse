@@ -48,7 +48,8 @@ impl ToolServerSaving {
 }
 
 impl Drop for ToolServerSaving {
-    /// On a thread of its own, since letting go waits for the hub to have had the cancel, and quitting waits for it.
+    /// Lets go of a save under way, on a thread of its own, since letting go waits for the hub to have had the cancel,
+    /// and quitting waits for it.
     fn drop(&mut self) {
         if let Some(connection) = self.connection.as_ref().filter(|_| self.saving.is_under_way()) {
             let saving = Arc::clone(&self.saving);

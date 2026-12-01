@@ -23,13 +23,14 @@ pub(in crate::client::open_terminal) enum Ask {
 
 #[derive(Debug)]
 pub(in crate::client::open_terminal) enum Replied {
-    /// To an ask for rows in `numbering` from `from`, as asked, which the reply's own `from` can be later than.
+    /// The reply to an ask for rows in `numbering` from `from`, as asked, which the reply's own `from` can be later
+    /// than.
     Rows {
         numbering: Numbering,
         from: RowNumber,
         reply: TerminalRowsReply,
     },
-    /// To a fit for `size`, which kept the cells `asked` for.
+    /// The reply to a fit for `size`, which kept the cells `asked` for.
     Fit {
         size: TerminalSize,
         asked: Vec<TerminalPoint>,

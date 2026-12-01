@@ -8,7 +8,8 @@ use protocol::tail::{StreamDelta, Tail};
 
 use crate::keeps_its_form;
 
-/// Under the name it was stored with, from when a subagent was named by the call that started it.
+/// An event reads and writes its subagent under the name it was stored with, from when a subagent was named by the
+/// call that started it.
 #[test]
 fn an_event_names_its_subagent_as_it_was_stored() {
     for stored in [

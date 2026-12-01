@@ -15,9 +15,9 @@ pub enum SignInStands {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignInFor {
-    /// For any agent to use it at all, since its sign-in is gone.
+    /// Signing in is needed for any agent to use it at all, since its sign-in is gone.
     Use,
-    /// For a call it refused. It works for the rest.
+    /// Signing in again is wanted for a call it refused. It works for the rest.
     MoreAccess,
 }
 

@@ -235,7 +235,7 @@ impl MobileApp {
         self.link().map(|link| link.read(cx).hub().clone())
     }
 
-    /// Only while its connection has caught up, which is when the phone asks it anything.
+    /// The hub, only while its connection has caught up, which is when the phone asks it anything.
     pub(super) fn ready_hub(&self, cx: &App) -> Option<client_core::Hub> {
         self.link().filter(|link| link.read(cx).is_ready()).map(|link| link.read(cx).hub().clone())
     }

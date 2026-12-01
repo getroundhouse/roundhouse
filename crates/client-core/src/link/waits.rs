@@ -15,8 +15,8 @@ impl Waits {
     pub const EVERY_CLIENT: Waits =
         Waits { first: Duration::from_secs(1), longest: Duration::from_secs(30), catch_up: Duration::from_secs(10) };
 
-    /// For a test that would otherwise sit through the waits. The limit for catching up stays, since only a test of
-    /// that limit changes it.
+    /// Waits from `first` up to `longest`, for a test that would otherwise sit through the usual ones. The limit for
+    /// catching up stays, since only a test of that limit changes it.
     #[cfg(any(test, feature = "testing"))]
     pub const fn retrying(first: Duration, longest: Duration) -> Waits {
         Waits { first, longest, catch_up: Waits::EVERY_CLIENT.catch_up }

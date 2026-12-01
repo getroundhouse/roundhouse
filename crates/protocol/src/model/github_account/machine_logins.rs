@@ -42,8 +42,8 @@ pub enum GhLogin {
     Unknown,
 }
 
-/// By the HTTP status GitHub answered when the hub asked whose the token is. *Unconfirmed:* how it's said, and a
-/// success naming another user being one that can't be told.
+/// Whether a `gh` login works, by the HTTP status GitHub answered when the hub asked whose the token is.
+/// *Unconfirmed:* how it's said, and a success naming another user being one that can't be told.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum GhLoginWorks {

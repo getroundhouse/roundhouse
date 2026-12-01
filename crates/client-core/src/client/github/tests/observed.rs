@@ -200,7 +200,7 @@ fn the_detail_goes_with_the_summary_only_at_its_head() {
     assert!(read.checks.is_some() && read.stack.is_some());
 }
 
-/// Without comparing what the hub says, and only of the chip it changed.
+/// A view learns of a change without comparing what the hub says, and only of the chip it changed.
 #[test]
 fn a_view_tells_which_chip_changed_since_it_last_looked() {
     let mut holding = Holding::default();

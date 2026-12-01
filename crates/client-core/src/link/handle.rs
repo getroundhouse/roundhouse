@@ -87,7 +87,8 @@ impl<C: Connect> Link<C> {
         Hub::of(self.shared.kept.clone())
     }
 
-    /// Only the newest connection's, since anything of one before it is out of date.
+    /// Takes what came with the newest connection, never an older one's, since anything of one before it is out of
+    /// date.
     pub fn take_connected(&self) -> Option<C::With> {
         self.shared.connected.lock().take()
     }

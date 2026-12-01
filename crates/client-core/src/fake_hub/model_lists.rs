@@ -6,7 +6,8 @@ use protocol::model::{AgentKind, ModelList, ModelListKey, ModelLookup, Rev};
 use super::World;
 
 impl World {
-    /// In every repository there is now, on the local provider, as a hub that had asked would list them.
+    /// Offers `catalog` for `agent` in every repository there is now, on the local provider, as a hub that had asked
+    /// would list them.
     pub fn offer_models(&mut self, agent: AgentKind, catalog: &ModelCatalog) {
         let repos: Vec<_> = self.repos.iter().map(|repo| repo.id.clone()).collect();
         for repo in repos {

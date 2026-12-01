@@ -26,7 +26,7 @@ pub struct ProxiedServer {
     pub id: ToolServerId,
     /// What agents are given it as, which the hub makes with [`ToolServerName::for_agents`].
     pub name: ServerName,
-    /// For what an agent is told when a call fails.
+    /// Names the server in what an agent is told when a call fails.
     pub label: ToolServerName,
     pub url: ToolServerUrl,
     /// What each request to it carries. `None` for a server that needs no key, and for one that needs signing in to.

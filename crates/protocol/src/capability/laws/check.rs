@@ -31,7 +31,7 @@ pub struct Breach {
     pub seq: Seq,
 }
 
-/// In the log's order.
+/// Each breach of a law in `log`, in the log's order.
 pub fn check<'c>(log: &[SessionEvent], claims: impl Fn(RunId) -> &'c Capabilities) -> Vec<Breach> {
     let mut ledger = Ledger::default();
     let mut breaches = Vec::new();

@@ -138,7 +138,7 @@ pub struct ServerRequest {
 pub enum ServerWants {
     /// Fields to fill in, in order.
     Form { fields: Vec<Field> },
-    /// For the person to open, and come back from once they've done what it asks.
+    /// A page for the person to open, and come back from once they've done what it asks.
     Page { url: String },
     #[serde(other)]
     Unknown,

@@ -33,7 +33,7 @@ pub struct NotTaken {
 
 pub struct Taking<T> {
     pub(super) reply: Reply<std::result::Result<T, NotTaken>>,
-    /// For when the call never ran and took its files with it.
+    /// What was said, kept for when the call never ran and took its files with it.
     pub(super) said: Prompt<FileToSend>,
     pub(super) _shown: Option<Shown>,
 }
@@ -80,8 +80,9 @@ impl Drop for OnItsWay {
 }
 
 impl OpenSession {
-    /// On the connection that has caught up, as [`crate::Hub::ask`] says, or handed back at once without one. The chat
-    /// shows it as [`crate::SessionLog::pending`] until the hub records it or it's handed back.
+    /// Starts sending a prompt on the connection that has caught up, as [`crate::Hub::ask`] says, or hands it back at
+    /// once without one. The chat shows it as [`crate::SessionLog::pending`] until the hub records it or it's handed
+    /// back.
     pub fn start_sending(&self, written: Written) -> Taking<(Seq, bool)> {
         let connection = match self.hub.ready() {
             Ok(connection) => connection,
@@ -103,7 +104,8 @@ impl OpenSession {
 }
 
 impl Hub {
-    /// On the connection that has caught up, as [`Hub::ask`] says, or handed back at once without one.
+    /// Starts queueing a prompt on the connection that has caught up, as [`Hub::ask`] says, or hands it back at once
+    /// without one.
     pub fn start_queueing(&self, id: &SessionId, written: Written) -> Taking<Session> {
         match self.ready() {
             Ok(connection) => connection.start_queueing(id, written),

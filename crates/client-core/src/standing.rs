@@ -34,7 +34,7 @@ pub fn queued(queue: QueueState) -> &'static str {
     }
 }
 
-/// Only how many failed, so it fits beside the action.
+/// Says only how many checks failed, so it fits beside the action.
 fn failed(checks: CheckCounts) -> String {
     format!("{} failed", count(checks.failed, "check"))
 }

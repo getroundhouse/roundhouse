@@ -97,7 +97,7 @@ impl Selecting {
         asks
     }
 
-    /// In a terminal `cols` wide whose screen ends before `end`.
+    /// Drags a press that's held to `at`, in a terminal `cols` wide whose screen ends before `end`.
     pub(super) fn drag(&mut self, at: TerminalPoint, across: u32, cols: u16, end: RowNumber) -> Option<(Bounds, Step)> {
         let step = self.step();
         let press = self.press.as_mut().filter(|press| press.down)?;

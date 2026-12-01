@@ -40,8 +40,8 @@ pub fn read_call<R: DeserializeOwned>(line: &[u8]) -> serde_json::Result<Call<R>
     }
 }
 
-/// For a reply that didn't decode as a whole, so its call can still be ended. Every frame that carries a reply says
-/// `"frame":"reply"`.
+/// Reads the `id` of a reply that didn't decode as a whole, so its call can still be ended. Every frame that carries a
+/// reply says `"frame":"reply"`.
 pub fn reply_id(line: &[u8]) -> Option<u64> {
     #[derive(Deserialize)]
     struct Reply {

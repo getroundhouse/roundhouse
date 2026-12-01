@@ -56,7 +56,7 @@ impl Reply for ToolServerChecked {
     }
 }
 
-/// Of kinds and statuses alone, so it never holds what the server said.
+/// Why a server listed no tools, in kinds and statuses alone, so it never holds what the server said.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NoToolList {

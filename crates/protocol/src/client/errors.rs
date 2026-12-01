@@ -37,7 +37,8 @@ pub enum ErrorCode {
     Unknown,
 }
 
-/// On one line. [`ApiError`] only holds text, so this is what keeps the cause when a lower error crosses a process.
+/// Puts `error` and each of its causes on one line. [`ApiError`] only holds text, so this is what keeps the cause when
+/// a lower error crosses a process.
 pub fn error_chain(error: &dyn std::error::Error) -> String {
     let mut text = error.to_string();
     let mut source = error.source();
@@ -58,7 +59,7 @@ impl ApiError {
         Self { hub: Some(Box::new(hub)), ..Self::new(ErrorCode::VersionMismatch, message) }
     }
 
-    /// For a request from a newer peer that `reader`, such as "this hub", doesn't know, or can't read.
+    /// The error for a request from a newer peer that `reader`, such as "this hub", doesn't know, or can't read.
     pub fn unsupported_request(reader: &str, build: &str, unreadable: Option<&serde_json::Error>) -> Self {
         let message = match unreadable {
             None => format!("{reader}, version {build}, doesn't know that request"),

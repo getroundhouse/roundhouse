@@ -37,7 +37,7 @@ impl<'a> From<&'a StopSubagent> for ToSubagents<'a> {
 }
 
 impl<'a> ToSubagents<'a> {
-    /// For where a client can't say which subagents.
+    /// The call's title, for where a client can't say which subagents.
     pub fn title(&self) -> &'static str {
         match self {
             Self::Message { .. } => "Message a subagent",
@@ -48,7 +48,7 @@ impl<'a> ToSubagents<'a> {
         }
     }
 
-    /// For a line that goes on to say which subagents.
+    /// The call's verb, for a line that goes on to say which subagents.
     pub fn verb(&self) -> &'static str {
         match self {
             Self::Message { .. } => "Message",

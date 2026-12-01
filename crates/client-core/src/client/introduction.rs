@@ -33,7 +33,7 @@ impl Connection {
         Ok(connection)
     }
 
-    /// On a connection made with [`Connection::open`] or [`Connection::over`].
+    /// Says hello on a connection made with [`Connection::open`] or [`Connection::over`].
     pub fn hello(&self, introduction: Introduction) -> Result<()> {
         self.hello_until(introduction, None)
     }

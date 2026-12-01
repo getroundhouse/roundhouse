@@ -101,7 +101,8 @@ impl SessionLog {
         &self.tail
     }
 
-    /// In the order they were sent, which the tail draws after [`SessionLog::waiting_prompts`].
+    /// The prompts sent and not yet recorded, in the order they were sent, which the tail draws after
+    /// [`SessionLog::waiting_prompts`].
     pub fn pending(&self) -> &[QueuedPrompt] {
         &self.pending
     }

@@ -1,6 +1,7 @@
 use crate::model::{Proposal, ProposalOption, ProposalQuestion, ProposalRevision, Proposed, Rev, RevisionNumber};
 
-/// In its first revision, deciding one thing between two options, with no context, details or recommendation.
+/// A proposal in its first revision, deciding one thing between two options, with no context, details or
+/// recommendation.
 pub fn proposal(id: &str) -> Proposal {
     let option = |label: &str| ProposalOption {
         label: label.into(),

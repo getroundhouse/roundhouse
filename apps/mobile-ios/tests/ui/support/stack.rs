@@ -104,8 +104,8 @@ impl Drop for Stack {
     }
 }
 
-/// With a home of its own under `root`, so a real ~/.conductor/settings.toml or `gh` login can't change what these
-/// tests do.
+/// The environment the tests run in, with a home of its own under `root`, so a real ~/.conductor/settings.toml or `gh`
+/// login can't change what these tests do.
 fn environment(root: &Path) -> WholeEnvironment {
     let (timers, short) = hub::Timers::FOR_TESTS.env();
     let (watchers, none) = hub::Watchers::NONE.env();

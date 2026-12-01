@@ -12,7 +12,7 @@ pub struct Proposed {
 }
 
 impl Proposed {
-    /// In the order it's read.
+    /// Each part of its Markdown, in the order it's read.
     pub fn markdown(&self) -> impl Iterator<Item = &str> {
         std::iter::once(self.context.as_str()).chain(self.questions.iter().flat_map(ProposalQuestion::markdown))
     }

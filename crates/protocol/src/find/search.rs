@@ -57,7 +57,7 @@ impl Needle {
         &self.query
     }
 
-    /// In bytes. Matches don't overlap, as a find bar steps through them.
+    /// The byte ranges where the needle is in `text`. Matches don't overlap, as a find bar steps through them.
     pub fn ranges<'a>(&'a self, text: &'a str) -> impl Iterator<Item = Range<usize>> + 'a {
         let ascii = text.is_ascii() && self.query.is_ascii();
         let mut from = 0;

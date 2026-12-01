@@ -86,8 +86,8 @@ impl<'a> Phone<'a> {
         self.cx.update_window(self.handle, |_, window, _| window.try_find(id).is_some()).unwrap()
     }
 
-    /// On real time, since a real hub is on the other end of the socket. The app's own timers run on the test's clock,
-    /// so that moves on with it.
+    /// Waits until `done`, on real time, since a real hub is on the other end of the socket. The app's own timers run
+    /// on the test's clock, so that moves on with it.
     #[track_caller]
     pub(crate) fn wait(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
         let look = |phone: &mut Self| {

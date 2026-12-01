@@ -36,7 +36,7 @@ pub enum WorkerFrame {
         run: RunId,
         delta: StreamDelta,
     },
-    /// Not an event, since only the newest matters, so the hub keeps it in the session's tail.
+    /// It isn't an event, since only the newest matters, so the hub keeps it in the session's tail.
     AgentRetrying {
         session_id: SessionId,
         run: RunId,
@@ -77,7 +77,7 @@ pub enum WorkerFrame {
         path: String,
         summary: ChangeSummary,
     },
-    /// Not kept for a hub that isn't there, since a hub that connects lists the terminals that run.
+    /// It isn't kept for a hub that isn't there, since a hub that connects lists the terminals that run.
     Terminal {
         terminal: TerminalId,
         update: TerminalUpdate,

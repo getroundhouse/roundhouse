@@ -9,7 +9,7 @@ pub struct FileToSend {
     pub data: Vec<u8>,
 }
 
-/// Only the length of its bytes, which would otherwise be megabytes of numbers.
+/// Shows only the length of its bytes, which would otherwise be megabytes of numbers.
 impl std::fmt::Debug for FileToSend {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FileToSend").field("attachment", &self.attachment).field("bytes", &self.data.len()).finish()

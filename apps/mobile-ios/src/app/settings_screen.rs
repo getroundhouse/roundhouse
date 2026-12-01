@@ -34,7 +34,8 @@ impl MobileApp {
         v_flex().size_full().child(header).child(body).into_any_element()
     }
 
-    /// Over whatever screen is in front, since the composer's sheet asks it as Settings does.
+    /// The sheet asking to download dictation's model, over whatever screen is in front, since the composer's sheet
+    /// asks it as Settings does.
     pub(super) fn download_sheet(window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !dictating::asking(cx) {
             return None;

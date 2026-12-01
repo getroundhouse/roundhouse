@@ -39,8 +39,9 @@ impl Title {
         (!words.is_empty()).then_some(Self(words))
     }
 
-    /// Not tidied again, since reading it by today's rule would make one stored under an older rule unreadable, or
-    /// change it. A client tidies it as it reads it off the wire. Only the hub's store calls this.
+    /// Takes `text` as it was stored, not tidied again, since reading it by today's rule would make one stored under an
+    /// older rule unreadable, or change it. A client tidies it as it reads it off the wire. Only the hub's store calls
+    /// this.
     pub fn stored(text: String) -> Self {
         Self(text)
     }

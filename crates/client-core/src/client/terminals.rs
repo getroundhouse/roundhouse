@@ -34,8 +34,8 @@ impl Connection {
         self.inner.send_only(TerminalTyped { id: id.clone(), typed }.into_request())
     }
 
-    /// In order with what's pressed. `keep` is in `numbering`, and the reply says where each went in the numbering the
-    /// new size starts.
+    /// Fits the terminal to `size`, in order with what's pressed. `keep` is in `numbering`, and the reply says where
+    /// each went in the numbering the new size starts.
     pub fn terminal_fit(
         &self,
         id: &TerminalId,
