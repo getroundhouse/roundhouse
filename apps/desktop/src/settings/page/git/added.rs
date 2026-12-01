@@ -13,7 +13,7 @@ use super::git_page::COLUMNS;
 use super::kept::{Asked, Kept, Panel, Shows};
 use super::words::{self, Standing};
 use super::{Drawing, account_menu, app_panel_drawn, app_rows, connect_panels, sign_in_panel};
-use crate::status_box::{self, StatusBox};
+use client_ui::StatusBox;
 
 pub(super) fn list(drawing: &Drawing<'_>, cx: &App) -> Div {
     let kept = drawing.kept.read(cx);
@@ -68,7 +68,7 @@ fn blocked(drawing: &Drawing<'_>, has_accounts: bool, cx: &App) -> Option<AnyEle
     let said = StatusBox {
         id: "git-blocked",
         icon: Lucide::TriangleAlert,
-        tone: status_box::Tone::Problem,
+        tone: client_ui::Tone::Problem,
         lead: Some(lead.into()),
         detail: reason.clone().into(),
         progress: None,

@@ -18,8 +18,8 @@ use super::account_row::{self, COLUMN_WIDTH, Columns, Detail, Picture, Row, Tone
 use super::lists::{heading, list as rows_of, said_in_the_list};
 use super::{Asking, Body, OfHub, Page, PageId};
 use crate::names::{MACHINE, THIS_MACHINE};
-use crate::status_box::{self, StatusBox};
 use client_core::records::Snapshot;
+use client_ui::StatusBox;
 
 /// What a search finds the page by, besides its name.
 const ABOUT: &str = if cfg!(target_os = "macos") {
@@ -306,7 +306,7 @@ fn gh_warning(gh: Option<&GhLogin>) -> Option<StatusBox> {
     Some(StatusBox {
         id: "providers-gh-unusable",
         icon: Lucide::TriangleAlert,
-        tone: status_box::Tone::Problem,
+        tone: client_ui::Tone::Problem,
         lead: Some("Agents here can't use gh.".into()),
         detail: detail.into(),
         progress: None,

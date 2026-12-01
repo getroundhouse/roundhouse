@@ -12,8 +12,8 @@ use look::Region;
 
 use crate::HoldToDictate;
 use crate::dictating;
-use crate::settings::Choice;
 use crate::settings::{change, get};
+use client_core::this_device::Choice;
 
 /// The microphone, whichever it is, for tests to find it by, and its popover's buttons.
 pub const MICROPHONE: &str = "dictate";
@@ -122,7 +122,7 @@ mod tests {
 
     #[test]
     fn what_it_says_it_downloads_is_what_there_is() {
-        let size = format!("{} GB", crate::dictating::gigabytes(dictation::nemotron::MODEL.size_bytes()));
+        let size = client_ui::dictation_status::model_size();
         assert!(OFFER.contains(&size), "{size}");
     }
 }

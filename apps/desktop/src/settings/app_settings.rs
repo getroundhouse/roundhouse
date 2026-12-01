@@ -1,6 +1,6 @@
 use crate::saving::saved_before_quitting;
-use crate::settings::Choice;
 use crate::sounds::Sound;
+use client_core::this_device::Choice;
 use client_core::this_device::{NotKept, Saver, read_json, write_json};
 use client_core::workspace_order::Sort;
 use gpui_kit::{App, BorrowAppContext as _, Context, Global, Subscription};
@@ -60,7 +60,7 @@ pub(crate) struct Settings {
     pub(crate) dictation: Choice,
     /// The language what's dictated is heard in. Auto unless chosen, since the model hears any of its languages under
     /// Auto, and a wrong one far worse.
-    #[serde(default, with = "crate::dictating::language")]
+    #[serde(default)]
     pub(crate) dictation_language: dictation::Language,
     /// Whether holding the right Command key in another app dictates into the field it has focused, on a Mac. Off
     /// unless chosen, since it listens for a key in every app and puts text into them.

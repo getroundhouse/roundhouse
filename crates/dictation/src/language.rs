@@ -1,5 +1,7 @@
 //! The language a recording is heard in, as the person chose it: one of the 25 languages the model hears, or Auto,
-//! which leaves the engine to tell which.
+//! which leaves the engine to tell which. An app keeps it in its settings by its code, such as `"en"`, or `"auto"`.
+
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// The language a recording is heard in. Auto unless one is chosen, since a wrong one hears far worse than none: the
 /// model told to hear English hears Russian with four times the errors, and Greek with half its words lost.
@@ -135,6 +137,21 @@ impl Language {
     }
 }
 
+impl Serialize for Language {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.code())
+    }
+}
+
+/// What's kept, or Auto for anything else, such as a language a newer build hears and this one doesn't, since Auto hears
+/// every language this one does.
+impl<'de> Deserialize<'de> for Language {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let saved = serde_json::Value::deserialize(deserializer)?;
+        Ok(saved.as_str().and_then(Self::from_code).unwrap_or_default())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
@@ -152,5 +169,15 @@ mod tests {
             assert_eq!(Language::from_code(language.code()), Some(language));
         }
         assert_eq!(Language::from_code("tlh"), None);
+    }
+
+    #[test]
+    fn its_kept_by_code_and_one_this_build_doesnt_know_is_auto() {
+        assert_eq!(serde_json::to_string(&Language::German).unwrap(), r#""de""#);
+        assert_eq!(serde_json::to_string(&Language::Auto).unwrap(), r#""auto""#);
+        let read = |text: &str| serde_json::from_str::<Language>(text).unwrap();
+        assert_eq!(read(r#""uk""#), Language::Ukrainian);
+        assert_eq!(read(r#""tlh""#), Language::Auto);
+        assert_eq!(read("7"), Language::Auto);
     }
 }

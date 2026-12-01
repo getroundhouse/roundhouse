@@ -9,6 +9,8 @@ license.workspace = true
 [dependencies]
 protocol.workspace = true
 client-core.workspace = true
+# How dictation's model stands, which every app says the same way.
+dictation.workspace = true
 gpui-kit.workspace = true
 look.workspace = true
 

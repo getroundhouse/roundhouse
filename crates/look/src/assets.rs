@@ -23,6 +23,7 @@ gpui_kit::assets::icon_assets!(
         CircleMinus,
         CircleSlash,
         CornerDownRight,
+        Download,
         FilePen,
         FilePlus,
         Files,
