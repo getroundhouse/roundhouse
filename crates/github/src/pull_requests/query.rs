@@ -143,7 +143,7 @@ fn rollup(number: PullRequestNumber, after: Option<&str>) -> String {
     format!(
         "statusCheckRollup {{ commit {{ oid }} contexts(first:100{after}) {{ nodes {{ __typename \
         ... on CheckRun {{ id name url status conclusion startedAt isRequired(pullRequestNumber:{n}) checkSuite {{ \
-        createdAt commit {{ oid }} app {{ databaseId }} workflowRun {{ workflow {{ id }} }} }} }} \
+        createdAt commit {{ oid }} app {{ databaseId }} workflowRun {{ runNumber workflow {{ id }} }} }} }} \
         ... on StatusContext {{ id context targetUrl state createdAt isRequired(pullRequestNumber:{n}) commit {{ oid }} }} \
         }} pageInfo {{ hasNextPage endCursor }} }} }}",
         n = number.get(),
