@@ -1,6 +1,3 @@
-//! launchd, which runs the hub as a launch daemon: in the system's domain, as the hub's user, from boot. Its name, where
-//! its property list goes, and what that says.
-
 use std::fmt::Write as _;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,14 +6,11 @@ use protocol::paths::ENV_HOME;
 
 use super::{ARGUMENTS, Service};
 
-/// The launch daemon's label, under the app's bundle identifier's domain.
 pub const LABEL: &str = "dev.getroundhouse.hub";
-/// The system's domain, where a launch daemon runs, and the service's name in it.
 pub const TARGET: &str = "system/dev.getroundhouse.hub";
 pub const PLIST: &str = "/Library/LaunchDaemons/dev.getroundhouse.hub.plist";
 
-/// The launch daemon's property list. It starts the hub at boot, and again if it exits with a failure, but not when it
-/// stops because someone asked, so `roundhouse hub stop` keeps it stopped until the next boot.
+/// Restarts the hub only after a failure, so `roundhouse hub stop` keeps it stopped until the next boot.
 pub fn launch_daemon(service: &Service) -> String {
     let mut environment = String::new();
     for (name, value) in &service.environment {
@@ -67,8 +61,7 @@ fn escaped(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
-/// The data directory the property list `text` gives its hub in its environment, as [`launch_daemon`] writes it, or
-/// in any form launchd reads, such as one `plutil` has rewritten.
+/// Reads any form launchd reads, such as one `plutil` has rewritten.
 pub(super) fn data_dir(text: &[u8]) -> io::Result<Option<PathBuf>> {
     let plist =
         plist::Value::from_reader(io::Cursor::new(text)).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
@@ -99,7 +92,6 @@ mod tests {
         assert!(!plist.contains("a & b"), "{plist}");
     }
 
-    /// `plutil`, which every Mac has, reads it as a property list.
     #[cfg(target_os = "macos")]
     #[test]
     fn a_launch_daemon_is_a_property_list_macos_reads() {

@@ -1,25 +1,19 @@
 use iroh::{RelayConfig, RelayMap, RelayMode, RelayUrl};
 use protocol::paths::ENV_RELAYS;
 
-/// The relays Roundhouse runs, one for each region, as `infra/relay.tf` defines them, which a hub uses unless
-/// [`ENV_RELAYS`] names others. A test parses it, so [`Relays::Roundhouse`] always binds.
+/// One for each region, as `infra/relay.tf` defines them.
 pub(crate) const ROUNDHOUSE_RELAYS: &str = "https://usw1.relay.getroundhouse.dev";
 
-/// Which relays the hub's endpoint uses, which the tickets it makes name, so its workers use them too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Relays {
-    /// [`ROUNDHOUSE_RELAYS`], which a hub uses unless [`ENV_RELAYS`] names others.
     Roundhouse,
-    /// The ones [`ENV_RELAYS`] names, as [`Relays::from_env`] reads them.
     Named(RelayUrls),
-    /// None, so every connection is direct, and the endpoint binds only to loopback, at a port in the range it's
-    /// given, [`crate::LOOPBACK_PORTS`] but for a test's, which keeps it off the internet. The endpoint the hub's own
-    /// machine's workers dial is this, and a test's other endpoint too.
+    /// Every connection is direct, and the endpoint binds only to loopback, which keeps it off the internet.
     None,
 }
 
 impl Relays {
-    /// The relays `env` names in [`ENV_RELAYS`], or `otherwise` where it names none, as when it's unset or empty.
+    /// `otherwise` where [`ENV_RELAYS`] is unset or empty.
     pub fn from_env(env: impl Fn(&str) -> Option<String>, otherwise: Self) -> Result<Self, RelaysError> {
         match env(ENV_RELAYS).filter(|value| !value.trim().is_empty()) {
             Some(value) => RelayUrls::parse(&value).map(Self::Named),
@@ -27,7 +21,6 @@ impl Relays {
         }
     }
 
-    /// The relays an endpoint on these binds with, or none for [`Relays::None`].
     pub(crate) fn urls(&self) -> Result<Option<RelayUrls>, RelaysError> {
         match self {
             Self::Roundhouse => RelayUrls::parse(ROUNDHOUSE_RELAYS).map(Some),
@@ -36,7 +29,6 @@ impl Relays {
         }
     }
 
-    /// Whether the endpoint uses any, and so reaches the internet.
     pub(crate) fn any(&self) -> bool {
         match self {
             Self::Roundhouse | Self::Named(_) => true,
@@ -45,12 +37,10 @@ impl Relays {
     }
 }
 
-/// One relay or more, each an `http` or `https` URL with a host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RelayUrls(Vec<RelayUrl>);
 
 impl RelayUrls {
-    /// The URLs in `value`, separated by commas, with spaces around each allowed.
     pub fn parse(value: &str) -> Result<Self, RelaysError> {
         let urls = value
             .split(',')
@@ -74,10 +64,8 @@ impl RelayUrls {
         Ok(Self(urls))
     }
 
-    /// The relay mode an endpoint on these binds with. An `https` relay is asked, over QUIC, which address the endpoint
-    /// is seen at, which upstream's relay answers on UDP 7842 when its config turns that on. An `http` relay isn't, since that needs a certificate the
-    /// endpoint can check, which a relay without TLS, such as one run for development or a test, doesn't have, and
-    /// the endpoint would wait out every try before it went online.
+    /// An `http` relay isn't asked over QUIC which address the endpoint is seen at, since that needs a certificate,
+    /// which a relay without TLS doesn't have, and the endpoint would wait out every try before it went online.
     pub(crate) fn mode(&self) -> RelayMode {
         let config = |url: &RelayUrl| match url.scheme() {
             "http" => RelayConfig::new(url.clone(), None),
@@ -87,7 +75,6 @@ impl RelayUrls {
     }
 }
 
-/// Why [`ENV_RELAYS`] names no relays a hub can use.
 #[derive(thiserror::Error, Debug, PartialEq, Eq)]
 pub enum RelaysError {
     #[error("{ENV_RELAYS} names {url:?}, which isn't a relay's URL: {why}")]

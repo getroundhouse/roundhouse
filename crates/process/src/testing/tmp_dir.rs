@@ -1,5 +1,3 @@
-//! A test's directory in a temporary folder, and removing those that tests which died left there.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -7,17 +5,10 @@ use tempfile::TempDir;
 
 use crate::ProcessRecord;
 
-/// The file in a test's directory that says which test process made it.
 const MADE_BY: &str = "made-by";
 
-/// A new directory in [`parent`], named from `prefix`, for a test whose hub's socket is in it. It says which process
-/// made it, so once that has gone without removing it, as a test that's killed, interrupted or timed out goes, the next
-/// to make one from `prefix` removes it. One that doesn't say, such as from a build before this, is left alone, since
-/// it can be a test's that's still running, in another checkout.
-///
-/// # Panics
-///
-/// If it can't be made, which a test can't go on without.
+/// It says which process made it, so once that has gone without removing it, the next to make one from `prefix` removes
+/// it. One that doesn't say is left alone, since it can be a running test's in another checkout.
 pub fn tmp_dir(prefix: &str) -> TempDir {
     let tmp = parent();
     remove_those_of_tests_gone(&tmp, prefix);
@@ -30,15 +21,13 @@ pub fn tmp_dir(prefix: &str) -> TempDir {
     dir
 }
 
-/// Where a test's directory goes: on Unix `/tmp`, since a path under Cargo's target directory, or in the temporary
-/// folder a Mac gives each user, can be longer than a socket's path can be, and elsewhere the temporary folder, as on
-/// Windows, where a hub's pipe is a name rather than a path.
+/// `/tmp` on Unix, since a path under Cargo's target directory, or in a Mac's per-user temporary folder, can be too
+/// long for a hub's socket. On Windows a hub's pipe is a name, not a path.
 fn parent() -> PathBuf {
     if cfg!(unix) { PathBuf::from("/tmp") } else { std::env::temp_dir() }
 }
 
-/// Removes each directory in `parent` named from `prefix` whose process has gone. One another test is removing at the
-/// same time can fail to go, which the next try finishes.
+/// One another test is removing at the same time can fail to go, which the next try finishes.
 fn remove_those_of_tests_gone(parent: &Path, prefix: &str) {
     let Ok(entries) = fs::read_dir(parent) else { return };
     for entry in entries.flatten() {

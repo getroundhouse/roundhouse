@@ -1,11 +1,6 @@
-//! The clients on the hub's machine that the hub admits over iroh, as `docs/decisions/clients-dial-the-hub.md` says: a
-//! file in the hub's data directory with one public key on each line, which a client adds its own to, as SSH's
-//! `authorized_keys` works. Only the hub's user can write to the directory, so a client that's listed is the hub's
-//! user, which is what reaching the hub's socket proved before. A line is a key and then, if there's one, a name for
-//! the client, which only a person reading the file uses. A line that starts with `#` is a comment.
-//!
-//! The hub reads the file as each client dials, so a client that lists itself just before it dials is admitted
-//! without the hub being told.
+//! The clients on the hub's machine that the hub admits over iroh, as `docs/decisions/clients-dial-the-hub.md` says,
+//! listed by key as in SSH's `authorized_keys`. Only the hub's user can write to the data directory, so a listed client
+//! is the hub's user. The hub reads the file as each client dials, so one that lists itself first is admitted at once.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -16,13 +11,9 @@ use tracing::{info, warn};
 
 use crate::DialError;
 
-/// What the hub closes a connection with when its client isn't on the list, as QUIC's application error code, which
-/// the client reads in why its connection closed.
 pub const NOT_LISTED: u32 = 2;
 
-/// Puts `key`, with the `name` of the client that holds it, on the list at `path`, unless it's there already. The
-/// file is made, with the directory it's in, if there's none, and it's written only by this user. A `name` with a
-/// space or a line break in it, which would make two columns of one or two lines of one, is [`DialError::ClientList`].
+/// A `name` with whitespace in it would break the file's columns or lines, so it's [`DialError::ClientList`].
 pub fn add(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
     let failed = |why: String| DialError::ClientList { path: path.to_path_buf(), why };
     if name.is_empty() || name.chars().any(|c| c.is_whitespace() || c.is_control()) {
@@ -40,7 +31,6 @@ pub fn add(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
     file.write_all(format!("{key} {name}\n").as_bytes()).map_err(|e| failed(e.to_string()))
 }
 
-/// Whether the list at `path` has `key`. A list that isn't there has none.
 fn is_listed(path: &Path, key: &str) -> std::io::Result<bool> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -53,8 +43,7 @@ fn is_listed(path: &Path, key: &str) -> std::io::Result<bool> {
         .any(|line| line.split_whitespace().next() == Some(key)))
 }
 
-/// Refuses, in the handshake, a client whose key isn't on the list, and lets through any other connection, which a
-/// worker's is: the hub admits one by the ticket it says on its first stream.
+/// Lets through a worker's connection, which the hub admits by the ticket it says on its first stream.
 #[derive(Debug)]
 pub(crate) struct OnTheList {
     path: PathBuf,
@@ -90,7 +79,6 @@ impl EndpointHooks for OnTheList {
                     reason: b"not listed".to_vec(),
                 }
             }
-            // Refused too, since a list the hub can't read lists no one.
             Err(e) => {
                 warn!(name: "client.list_unread", error = %e, "Refused a client, since the hub can't read its list");
                 AfterHandshakeOutcome::Reject {

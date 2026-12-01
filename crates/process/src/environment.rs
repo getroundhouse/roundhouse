@@ -2,23 +2,19 @@ use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::process::Command;
 
-/// What a process is given beyond the environment it inherits: variables set, and variables taken out. It goes on a
-/// command last, just before it starts, so nothing set on the command before can undo it. A `tokio` command takes it
-/// through `as_std_mut`.
+/// Changes to what a process inherits. It goes on a command last, just before it starts, so nothing set on the command
+/// before can undo it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Environment {
     set: Vec<(OsString, OsString)>,
     taken_out: Vec<OsString>,
-    /// Whether a process keeps nothing of what it inherits, but what its command was told to set, as a test gives the
-    /// code under it, through [`crate::testing::WholeEnvironment::given`]. The product always adds to what it inherits. A test can't clear
-    /// its own environment instead, since every test in its process shares it, nor wrap each program the code starts,
-    /// such as git, without changing what's tested.
+    /// Only for [`crate::testing::WholeEnvironment::given`]. A test can't clear its own environment instead, since
+    /// every test in its process shares it.
     #[cfg(any(test, feature = "testing"))]
     inherits_nothing: bool,
 }
 
 impl Environment {
-    /// Nothing beyond what a process inherits.
     pub const NONE: Self = Self {
         set: Vec::new(),
         taken_out: Vec::new(),
@@ -26,20 +22,16 @@ impl Environment {
         inherits_nothing: false,
     };
 
-    /// Nothing of what a process inherits, but what its command was told to set, such as a setting of the code that
-    /// starts it, which stays as the code set it.
     #[cfg(any(test, feature = "testing"))]
     pub(crate) const INHERITING_NOTHING: Self = Self { set: Vec::new(), taken_out: Vec::new(), inherits_nothing: true };
 
-    /// Gives `name` as `value`.
     #[must_use]
     pub fn with(mut self, name: impl Into<OsString>, value: impl Into<OsString>) -> Self {
         self.set.push((name.into(), value.into()));
         self
     }
 
-    /// Takes `name` out of what a process inherits, and out of what this gave it before, so the process has none of
-    /// it. Giving it after gives it again.
+    /// Also undoes an earlier [`with`](Self::with) of `name`. A later one gives it again.
     #[must_use]
     pub fn without(mut self, name: impl Into<OsString>) -> Self {
         let name = name.into();
@@ -48,7 +40,6 @@ impl Environment {
         self
     }
 
-    /// Puts it on `command`.
     pub fn apply(&self, command: &mut impl TakesEnvironment) {
         #[cfg(any(test, feature = "testing"))]
         if self.inherits_nothing {
@@ -62,12 +53,9 @@ impl Environment {
         }
     }
 
-    /// Resolves a bare program name on the `PATH` this environment gives the child, or returns `program` unchanged if
-    /// it already has a path separator, isn't found, or isn't on Unix.
-    ///
-    /// On macOS, spawning a bare program name with an explicit `PATH` makes Rust fall back from `posix_spawn` to
-    /// `fork`/`exec`, where `libSystem_atfork_child` can abort a child pre-exec in a multithreaded process. Giving
-    /// `Command::new` the resolved path keeps it on `posix_spawn`.
+    /// `program` on the `PATH` this environment gives the child, or unchanged if it has a path separator, isn't found,
+    /// or this isn't Unix. On macOS, a bare name with a `PATH` set on the command makes std spawn with `fork`/`exec`
+    /// rather than `posix_spawn`, and the child can abort before `exec` in a multithreaded process.
     pub fn resolve(&self, program: impl AsRef<OsStr>) -> PathBuf {
         #[cfg(unix)]
         {
@@ -96,8 +84,6 @@ impl Environment {
     }
 }
 
-/// Resolves a bare program name against absolute directories in `path` on Unix so `Command::spawn` can use
-/// `posix_spawn` instead of falling back to `fork`/`exec` when `PATH` is set on the command.
 #[cfg(any(test, feature = "testing", unix))]
 pub(crate) fn resolve_on_path(program: &OsStr, path: Option<&OsStr>) -> PathBuf {
     #[cfg(unix)]
@@ -129,16 +115,12 @@ pub(crate) fn resolve_on_path(program: &OsStr, path: Option<&OsStr>) -> PathBuf 
     }
 }
 
-/// A command an [`Environment`] goes on, which starts its process with what it inherits and these changes to it: a
-/// standard library's, or another, such as the one a PTY's program is started with.
 pub trait TakesEnvironment {
     fn take_out(&mut self, name: &OsStr);
     fn give(&mut self, name: &OsStr, value: &OsStr);
 
-    /// Takes out everything the process would inherit, but what the command was told to set. Only a test asks it, to
-    /// give the code under it a whole environment of its own, through `testing::WholeEnvironment::given`, which only
-    /// the `testing` feature builds. It's a part of the trait in every build, since a crate that implements the trait
-    /// can't tell whether another crate in the same build turned that feature on.
+    /// Takes out everything the process would inherit, but what the command was told to set. Only a test calls it, but
+    /// it's in every build, since a crate implementing the trait can't tell whether another turned on `testing`.
     fn inherit_nothing(&mut self);
 }
 
@@ -151,7 +133,6 @@ impl TakesEnvironment for Command {
         self.env(name, value);
     }
 
-    /// What it inherits is this process's environment, as it is when it starts.
     fn inherit_nothing(&mut self) {
         let told: Vec<OsString> = self.get_envs().map(|(name, _)| name.to_os_string()).collect();
         let inherited = std::env::vars_os().map(|(name, _)| name).filter(|name| !told.contains(name));
@@ -167,7 +148,6 @@ mod tests {
 
     use super::*;
 
-    /// What `command` changes of what it inherits, by name, with no value for what it takes out.
     fn changes(command: &Command) -> Vec<(&OsStr, Option<&OsStr>)> {
         let mut changes: Vec<_> = command.get_envs().collect();
         changes.sort();
@@ -190,8 +170,6 @@ mod tests {
         );
     }
 
-    /// As code that adds to an environment it was handed takes out what that one gave, such as the worker taking git's
-    /// repository variables out of the one it was built with.
     #[test]
     fn what_it_takes_out_it_no_longer_gives_until_it_gives_it_again() {
         let environment = Environment::NONE.with("GIT_DIR", "/elsewhere").with("KEPT", "kept").without("GIT_DIR");

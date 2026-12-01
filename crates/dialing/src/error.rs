@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 
-/// Why an endpoint couldn't be bound, or a hub dialed.
 #[derive(thiserror::Error, Debug)]
 pub enum DialError {
     #[error("reading or writing {path}: {source}")]

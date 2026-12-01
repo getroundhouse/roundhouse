@@ -1,10 +1,5 @@
-//! Putting a program where a test runs it, such as a script that stands in for another program, so it can be run as
-//! soon as it's there.
-//!
-//! A test binary runs its tests on several threads, and a child that another thread forks inherits every file this
-//! process has open until the child runs its own program. On Linux, running a file that anything holds open for
-//! writing fails with "text file busy". So a program a test binary writes itself can fail to run, the more often the
-//! busier the machine is, and these have another process write it.
+//! A child forked on another test's thread inherits every file this process has open, and on Linux running a file
+//! that's open for writing fails with "text file busy", so on Unix another process writes the program.
 
 use std::ffi::OsString;
 use std::fs;
@@ -13,8 +8,6 @@ use std::path::Path;
 #[cfg(unix)]
 use std::process::Command;
 
-/// Writes `body` as the program at `path`, replacing any there, which can be run once this returns. It's written beside
-/// `path` first, and [`install_program`] puts it in place.
 pub fn write_program(path: &Path, body: impl AsRef<[u8]>) -> io::Result<()> {
     let mut source = OsString::from(path.as_os_str());
     source.push(".source");
@@ -24,9 +17,7 @@ pub fn write_program(path: &Path, body: impl AsRef<[u8]>) -> io::Result<()> {
     installed
 }
 
-/// Copies the program at `source` to `path`, replacing any there, which can be run once this returns. Through
-/// `install`, which is a process of its own, so this one never has the copy open, and makes it executable. What was at
-/// `path` is removed first, rather than written over, since a process may be running it.
+/// What was at `path` is removed first, rather than written over, since a process may be running it.
 #[cfg(unix)]
 pub fn install_program(source: &Path, path: &Path) -> io::Result<()> {
     removed(path)?;
@@ -37,10 +28,8 @@ pub fn install_program(source: &Path, path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Copies the program at `source` to `path`, replacing any there, which can be run once this returns. A child Windows
-/// starts inherits only what it's handed, so nothing holds the copy once it's written. What was at `path` is removed
-/// first, rather than written over, since a process may be running it, and one Windows won't remove while it runs is
-/// renamed aside, which Windows allows.
+/// A child on Windows inherits only the handles it's handed, so this process can write the copy itself. One Windows
+/// won't remove while it runs is renamed aside, which Windows allows.
 #[cfg(windows)]
 pub fn install_program(source: &Path, path: &Path) -> io::Result<()> {
     if removed(path).is_err() {
@@ -49,7 +38,6 @@ pub fn install_program(source: &Path, path: &Path) -> io::Result<()> {
     fs::copy(source, path).map(drop)
 }
 
-/// A name beside `path` that nothing has yet.
 #[cfg(windows)]
 fn aside(path: &Path) -> std::path::PathBuf {
     let named = |n: u32| {
@@ -60,7 +48,6 @@ fn aside(path: &Path) -> std::path::PathBuf {
     (0..u32::MAX).map(named).find(|aside| !aside.exists()).unwrap_or_default()
 }
 
-/// Removes the file at `path`, if there's one.
 fn removed(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),

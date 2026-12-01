@@ -10,25 +10,22 @@ use super::*;
 /// Longer ago than a copy is kept.
 const LONG_AGO: Duration = Duration::from_hours(48);
 
-/// Puts a copy in place for each build numbered, as if each had started a hub here, `ago`.
 fn copies(paths: &Paths, numbers: &[u64], ago: Duration) {
     for &number in numbers {
         copy_at(&paths.hub_copy(&build(number)), ago);
     }
 }
 
-/// Puts a copy in place at `copy`, made `ago`.
 fn copy_at(copy: &Path, ago: Duration) {
     std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
     File::create(copy).unwrap().set_modified(SystemTime::now() - ago).unwrap();
 }
 
-/// What's left in the directory of copies.
 fn left(paths: &Paths) -> Vec<String> {
     files_in(&paths.daemons_dir)
 }
 
-/// A client of an older build leaves a newer one's recent copy, as it does any recent copy.
+/// A newer build's recent copy stays, as any recent copy does.
 #[test]
 fn every_copy_goes_once_a_day_old_but_this_builds() {
     let dir = tempfile::tempdir().unwrap();
@@ -41,7 +38,6 @@ fn every_copy_goes_once_a_day_old_but_this_builds() {
     assert_eq!(left(&paths), ["abc123-2", "abc123-3"]);
 }
 
-/// Such as a worker that outlived the hub of its build.
 #[test]
 fn a_copy_a_process_runs_from_stays() {
     let dir = tempfile::tempdir().unwrap();
@@ -54,8 +50,7 @@ fn a_copy_a_process_runs_from_stays() {
     assert_eq!(left(&paths), ["abc123-1", "abc123-3"]);
 }
 
-/// Builds from before copies were called Roundhouse Hub named theirs for the daemon, and a worker of one of them can
-/// still be running from it.
+/// Older builds named their copies for the daemon, not Roundhouse Hub.
 #[test]
 fn a_copy_named_for_the_daemon_goes_unless_a_process_runs_from_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -89,7 +84,6 @@ fn a_temporary_copy_goes_once_abandoned_and_one_being_made_stays() {
     assert_eq!(files_in(&build_dir), [being_made, copy_name(&paths)]);
 }
 
-/// A client killed while making the first copy of its build can leave a directory with nothing else in it.
 #[test]
 fn a_directory_with_no_copy_goes_unless_one_is_being_made_in_it() {
     let dir = tempfile::tempdir().unwrap();

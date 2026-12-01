@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use super::super::tests::{build, files_in, paths_in};
 
-/// Puts a build's copy in place, holding `contents`, as if that build had started a hub here.
 fn copy_of(paths: &Paths, number: u64, contents: &str) -> PathBuf {
     let copy = paths.hub_copy(&build(number));
     std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
@@ -14,7 +13,6 @@ fn copy_of(paths: &Paths, number: u64, contents: &str) -> PathBuf {
     copy
 }
 
-/// The names a copy was linked to on its way to the fixed path.
 fn linking(paths: &Paths) -> Vec<String> {
     let prefix = protocol::paths::linking_hub_prefix();
     files_in(&paths.daemons_dir).into_iter().filter(|name| name.starts_with(&prefix)).collect()
@@ -38,8 +36,6 @@ fn a_hub_is_started_from_one_path_whichever_build_it_is() {
     assert_eq!(linking(&paths), Vec::<String>::new());
 }
 
-/// What was at the fixed path is never written to, only replaced, so a hub running from it goes on running its own
-/// build, and so does its build's copy, which is the same file.
 #[test]
 fn what_was_at_the_fixed_path_stays_its_builds_copy_whole() {
     let dir = tempfile::tempdir().unwrap();
@@ -57,16 +53,14 @@ fn what_was_at_the_fixed_path_stays_its_builds_copy_whole() {
     drop(running);
 }
 
-/// A mark goes only once every process holding it lets go, and a child another test is starting holds what this
-/// process has open until it runs its program, so the link goes by a later look, as a later client's start would
-/// remove it.
+/// A child another test is starting holds what this process has open until it runs its program, so the mark can
+/// outlast `running`, and the link goes by a later look.
 #[test]
 fn a_link_left_on_the_way_goes_once_nothing_runs_from_it() {
     let dir = tempfile::tempdir().unwrap();
     let paths = paths_in(dir.path());
     let first = copy_of(&paths, 1, "first");
     let second = copy_of(&paths, 2, "second");
-    // As a client killed between linking and renaming leaves them, one of them run from.
     let (used, unused) = (paths.linking_hub(1), paths.linking_hub(2));
     std::fs::hard_link(&first, &used).unwrap();
     std::fs::hard_link(&second, &unused).unwrap();
