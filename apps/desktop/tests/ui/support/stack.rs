@@ -161,6 +161,7 @@ impl<'a> Ui<'a> {
     /// feed, and the transcript's events over their own subscription, so either can arrive first, and
     /// the transcript can still be showing the previous approval. The transcript can have it before it
     /// draws it, so a test waits for what it clicks, as [`Ui::approve_plan`] does.
+    #[track_caller]
     pub(crate) fn next_open_approval(&mut self) -> Seq {
         let seen = self.seen_approval;
         let newest = |ui: &Self| {
@@ -202,6 +203,7 @@ impl<'a> Ui<'a> {
 
     /// Waits until no call the app started is under way, then for the app to take their replies, so whatever a call
     /// started by mistake would have done has been done.
+    #[track_caller]
     pub(crate) fn wait_for_every_call(&mut self) {
         self.frame();
         let finished = self.view().hub().commands().finished();

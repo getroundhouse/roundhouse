@@ -6,7 +6,6 @@ use desktop::workspace_pane::{CONVERSATION_BAR, SPACE_TALKS_AFTER};
 use dictation::fake::FakeEngine;
 use gpui_kit::{ScrollDelta, SharedString, TestAppContext, point, px};
 use kept_recordings::{Field, SENT, Sent};
-use protocol::model::SessionStatus;
 
 use super::conversation::{in_conversation_mode, spoken};
 use super::holding_space::{hold_for, hold_space_to_listen};
@@ -203,7 +202,7 @@ fn an_answer_dictated_is_kept_and_one_only_typed_is_not(cx: &mut TestAppContext)
     ui.input("Only typed");
     ui.press("enter");
     ui.wait("the first answer", |ui| ui.told_to_agent().contains("Only typed"));
-    ui.wait("the turn to end", |ui| ui.session_status() == Some(SessionStatus::Idle));
+    ui.wait_for_the_turn();
 
     ui.ask("ask:What next?=One/Two");
     ui.click("question-other");

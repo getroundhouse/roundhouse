@@ -199,7 +199,7 @@ fn a_plan_can_be_approved_or_sent_back(cx: &mut TestAppContext) {
     ui.press("enter");
     ui.wait("the plan", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
     ui.keep_planning();
-    ui.wait("the turn to end", |ui| ui.session_status() == Some(SessionStatus::Idle));
+    ui.wait_for_the_turn();
     assert_eq!(ui.chat_mode(), Some(plan_mode()), "still planning");
 
     ui.input("plan:Second attempt");
@@ -207,7 +207,9 @@ fn a_plan_can_be_approved_or_sent_back(cx: &mut TestAppContext) {
     ui.wait("the next plan", |ui| ui.session_status() == Some(SessionStatus::WaitingApproval));
     ui.approve_plan();
     ui.wait("plan mode to end, by the agent's own report", |ui| {
-        ui.session_status() == Some(SessionStatus::Idle) && ui.chat_mode() == Some(full_access())
+        ui.session_status() == Some(SessionStatus::Idle)
+            && ui.chat_mode() == Some(full_access())
+            && ui.turn_drawn_to_its_end()
     });
     assert!(!planning(&mut ui));
 }
