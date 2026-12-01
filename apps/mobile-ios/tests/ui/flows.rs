@@ -22,7 +22,9 @@ fn opens_on_pairing_and_pairs_from_a_link_the_phone_opens(cx: &mut TestAppContex
     phone.wait("the hub's workspaces", |phone| phone.has("hub") && phone.is_connected());
     let paired = phone.vault.load().unwrap();
     let devices = stack.client().device_list().unwrap();
-    assert_eq!(devices.iter().map(|d| (&d.id, d.name.as_str())).collect::<Vec<_>>(), [(&paired.device_id, "iPhone")]);
+    // The hub lists every client it admits by its key, so only the phone's own line is looked at.
+    let named_so: Vec<_> = devices.iter().filter(|d| d.name == "iPhone").map(|d| &d.id).collect();
+    assert_eq!(named_so, [&paired.device_id]);
 }
 
 #[gpui_kit::test]

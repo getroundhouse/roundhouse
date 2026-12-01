@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use client_core::{ClientError, Connection, Ends, HubAdmin, Introduction, Transport};
-use dialing::{ClientEndpoint, Connection as Dialed, ConnectionError, RecvStream, SendStream, client_list};
+use dialing::{ClientEndpoint, Connection as Dialed, DialError, RecvStream, SendStream, client_list};
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
 use tokio::runtime::{Handle, Runtime};
 
@@ -82,17 +82,18 @@ struct Writer {
     connection: Dialed,
 }
 
-/// Over iroh and never the socket, so it works only where the hub serves clients over iroh.
+/// Over iroh and never the socket, so it works only where the hub serves clients over iroh. The client lists its key
+/// under the name of the process it's in, `cli` or `desktop`, whatever the introduction names.
 pub fn connect_dialed(paths: &Paths, introduction: impl Into<Introduction>) -> client_core::Result<Connection> {
     let introduction = introduction.into();
-    let connection = Connection::over(transport(paths, &introduction.client)?)?;
+    let connection = Connection::over(transport(paths)?)?;
     connection.hello(introduction)?;
     Ok(connection)
 }
 
 pub fn connect_local(paths: &Paths, introduction: impl Into<Introduction>) -> client_core::Result<Connection> {
     let introduction = introduction.into();
-    let connection = open_local(paths, &introduction.client)?;
+    let connection = open_local(paths)?;
     connection.hello(introduction)?;
     Ok(connection)
 }
@@ -100,8 +101,8 @@ pub fn connect_local(paths: &Paths, introduction: impl Into<Introduction>) -> cl
 /// Over iroh, or by the socket where the hub has no endpoint a client may dial, as a hub of the build before has
 /// none, and a client has to be able to stop and restart it. Only a hub holding its lock is dialed, so a stand-in for a
 /// hub, which holds none, is reached by its socket. It hasn't said hello.
-pub fn open_local(paths: &Paths, client: &str) -> client_core::Result<Connection> {
-    let dialed = hub_runs(&paths.lock).then(|| transport(paths, client)).and_then(Result::ok);
+pub fn open_local(paths: &Paths) -> client_core::Result<Connection> {
+    let dialed = hub_runs(&paths.lock).then(|| transport(paths)).and_then(Result::ok);
     match dialed {
         Some(dialed) => Connection::over(dialed),
         None => Connection::open(&paths.socket),
@@ -109,7 +110,7 @@ pub fn open_local(paths: &Paths, client: &str) -> client_core::Result<Connection
 }
 
 pub fn admin(paths: &Paths) -> client_core::Result<HubAdmin> {
-    Ok(HubAdmin::over(open_local(paths, "admin")?))
+    Ok(HubAdmin::over(open_local(paths)?))
 }
 
 /// Returns once the hub has exited.
@@ -122,15 +123,14 @@ pub fn stop_hub_if_still(paths: &Paths, pid: u32) -> client_core::Result<()> {
 }
 
 /// An error of kind [`io::ErrorKind::NotFound`] is a hub that has never bound its endpoint.
-fn transport(paths: &Paths, client: &str) -> Result<Transport, ClientError> {
+fn transport(paths: &Paths) -> Result<Transport, ClientError> {
     let other = |e: &dyn std::fmt::Display| io::Error::other(e.to_string());
     let address_file = paths.data_dir.join(LOOPBACK_WORKER_ADDRESS_FILE);
     if !address_file.exists() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "the hub has no address file").into());
     }
-    let key = crate::client_keys::client_key()?;
+    let (key, name) = crate::client_keys::client_key()?;
     let (list, lock) = (paths.authorized_clients.clone(), paths.lock.clone());
-    let name = client.to_string();
     let (reader, writer, link) = block_on(async move {
         let endpoint = Arc::new(ClientEndpoint::bind(&key).await.map_err(|e| other(&e))?);
         client_list::add(&list, &endpoint.key(), &name).map_err(|e| other(&e))?;
@@ -138,7 +138,12 @@ fn transport(paths: &Paths, client: &str) -> Result<Transport, ClientError> {
             Ok(dialed) => dialed,
             Err(e) => {
                 let _ = tokio::time::timeout(CLOSE_WITHIN, endpoint.close()).await;
-                return Err(io::Error::new(io::ErrorKind::ConnectionRefused, e.to_string()));
+                let kind = if matches!(e, DialError::NotListed) {
+                    io::ErrorKind::PermissionDenied
+                } else {
+                    io::ErrorKind::ConnectionRefused
+                };
+                return Err(io::Error::new(kind, e.to_string()));
             }
         };
         let connection = dialed.connection;
@@ -213,11 +218,10 @@ fn close_when_the_hub_goes(hub: Hub, connection: Dialed) {
 }
 
 fn failed(connection: &Dialed, e: &dyn std::fmt::Display) -> io::Error {
-    match connection.close_reason() {
-        Some(ConnectionError::ApplicationClosed(closed)) if closed.error_code == client_list::NOT_LISTED.into() => {
-            io::Error::new(io::ErrorKind::PermissionDenied, "the hub doesn't list this client's key")
-        }
-        _ => io::Error::new(io::ErrorKind::ConnectionReset, e.to_string()),
+    if connection.close_reason().as_ref().is_some_and(client_list::not_listed) {
+        io::Error::new(io::ErrorKind::PermissionDenied, "the hub doesn't list this client's key")
+    } else {
+        io::Error::new(io::ErrorKind::ConnectionReset, e.to_string())
     }
 }
 

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use dialing::{ClientEndpoint, ConnectionError, client_list};
+use dialing::{ClientEndpoint, DialError, client_list};
 
 use crate::support::Stack;
 
@@ -17,7 +17,7 @@ fn a_client_lists_its_key_and_the_hub_serves_it_over_iroh() {
     assert_eq!(client.hub_status().unwrap().pid, stack.hub_pid());
     assert!(client.hub_on_this_machine());
     let list = std::fs::read_to_string(&paths.authorized_clients).unwrap();
-    assert!(list.lines().any(|line| line.ends_with(" test")), "{list:?}");
+    assert!(list.lines().any(|line| line.ends_with(" cli")), "{list:?}");
 
     // A hub that comes up again, where its address file says, serves the same client by the key it listed.
     drop(client);
@@ -37,11 +37,10 @@ async fn a_client_that_hasnt_listed_its_key_is_refused() {
     assert!(address_file.exists(), "the hub writes where its endpoint is as it starts");
 
     let refused = match client.dial(&address_file).await {
-        Err(_) => true,
-        Ok(dialed) => matches!(
-            tokio::time::timeout(Duration::from_secs(5), dialed.connection.closed()).await,
-            Ok(ConnectionError::ApplicationClosed(closed)) if closed.error_code == client_list::NOT_LISTED.into()
-        ),
+        Err(e) => matches!(e, DialError::NotListed),
+        Ok(dialed) => tokio::time::timeout(Duration::from_secs(5), dialed.connection.closed())
+            .await
+            .is_ok_and(|closed| client_list::not_listed(&closed)),
     };
 
     assert!(refused);
@@ -61,19 +60,21 @@ fn a_client_that_knows_only_the_socket_is_still_served_there() {
     assert_eq!(local_hub::admin(&paths).unwrap().status().unwrap().pid, stack.hub_pid());
 }
 
+/// The hub's list names the client that holds the key, whatever the connection is for, so the command line's key isn't
+/// listed as `admin` because its first command was `hub status`.
 #[test]
-fn a_client_on_the_hubs_machine_reaches_a_hub_with_an_endpoint_over_iroh() {
+fn a_client_on_the_hubs_machine_reaches_a_hub_with_an_endpoint_over_iroh_and_is_listed_as_itself() {
     let stack = Stack::start();
     let paths = stack.paths();
 
+    let admin = local_hub::admin(&paths).unwrap();
     let client = local_hub::connect_local(&paths, "onthismachine").unwrap();
 
+    assert_eq!(admin.status().unwrap().pid, stack.hub_pid());
     assert_eq!(client.hub_status().unwrap().pid, stack.hub_pid());
     let list = std::fs::read_to_string(&paths.authorized_clients).unwrap();
-    assert!(
-        list.lines().any(|line| line.ends_with(" onthismachine")),
-        "listed itself, as a client that dials does: {list:?}"
-    );
+    assert_eq!(list.lines().count(), 1, "one key: {list:?}");
+    assert!(list.lines().all(|line| line.ends_with(" cli")), "listed as the client it is: {list:?}");
 }
 
 /// A connection over UDP gets no end of file when its hub is killed, so the client learns it from the hub's lock, which

@@ -52,6 +52,14 @@ impl Codes {
         live
     }
 
+    /// Gives back a code that was claimed, when pairing with it failed before the device was listed, so it can be used
+    /// again until it expires.
+    pub(crate) fn release(&mut self, code: &PairingCode) {
+        if let Some(code @ Code { state: State::Claimed, .. }) = self.codes.get_mut(code) {
+            code.state = State::Live;
+        }
+    }
+
     pub(crate) fn paired(&mut self, code: &PairingCode, device: Device) {
         if let Some(code) = self.codes.get_mut(code) {
             code.state = State::Paired(device);
@@ -100,6 +108,20 @@ mod tests {
         codes.paired(&code, phone());
         assert!(!codes.claim(&code, now));
         assert!(!codes.claim(&PairingCode::from("never made"), now));
+    }
+
+    #[test]
+    fn a_code_whose_pairing_failed_works_again() {
+        let (mut codes, now, code) = (Codes::default(), Instant::now(), PairingCode::from("c"));
+        codes.add(code.clone(), now, LIFE);
+        assert!(codes.claim(&code, now));
+
+        codes.release(&code);
+
+        assert!(codes.claim(&code, now));
+        codes.paired(&code, phone());
+        codes.release(&code);
+        assert!(!codes.claim(&code, now), "a code that paired a device stays used");
     }
 
     #[test]

@@ -96,7 +96,7 @@ To stop the hub the app started, use Stop Hub in its item in the menu bar or the
 | Command | What it does |
 |---|---|
 | `roundhouse phone pair` | Prints a QR code and single-use pairing link for another computer or phone, and waits for it to connect |
-| `roundhouse phone list` | Lists paired devices and when each was last seen |
-| `roundhouse phone revoke <device>` | Revokes a paired device by name or ID prefix and closes its connections |
+| `roundhouse phone list` | Lists the devices that paired, with when each paired and was last seen |
+| `roundhouse phone revoke <device>` | Revokes a paired device by name or ID prefix and closes its connections at once |
 
 **Pair a device with this Mac…** in the app's hub switcher generates a link and QR code the same way. See [Connect to another machine's hub](../guides/connect-another-hub.md).

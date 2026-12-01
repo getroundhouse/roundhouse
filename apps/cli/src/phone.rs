@@ -16,16 +16,16 @@ pub(crate) fn phone_command(client: &Connection, command: PhoneCmd) -> anyhow::R
         PhoneCmd::List => {
             let devices = client.device_list()?;
             if devices.is_empty() {
-                println!("no devices are paired. Pair one with `roundhouse phone pair`");
+                println!("no device has paired. Pair a device with `roundhouse phone pair`");
             }
             for device in devices {
-                let seen = if device.connections > 0 { "connected".to_string() } else { ago(device.last_seen_ms) };
-                println!(
-                    "{}  {}  paired {}  last seen {seen}",
-                    short(device.id.as_str()),
-                    device.name,
-                    ago(device.paired_at_ms)
-                );
+                let seen = if device.connections > 0 {
+                    "connected".to_string()
+                } else {
+                    format!("last seen {}", ago(device.last_seen_ms))
+                };
+                let paired = ago(device.paired_at_ms);
+                println!("{}  {}  paired {paired}  {seen}", short(device.id.as_str()), device.name);
             }
             Ok(())
         }
