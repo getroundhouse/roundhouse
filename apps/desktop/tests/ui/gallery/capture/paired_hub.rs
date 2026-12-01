@@ -2,9 +2,9 @@
 
 #![cfg(test)]
 
-use client_core::{OlderSide, RemoteHub};
+use client_core::OlderSide;
+use client_dial::PairedHub;
 use desktop::app::ConnectionFailure;
-use protocol::pairing::Fingerprint;
 
 use super::Driver;
 
@@ -21,12 +21,11 @@ impl Driver {
     }
 }
 
-fn studio() -> RemoteHub {
-    RemoteHub {
+fn studio() -> PairedHub {
+    PairedHub {
         hub_name: "Studio".to_string(),
-        hosts: vec!["studio.local:7867".to_string()],
-        fingerprint: Fingerprint::of_sha256([1; 32]),
-        device_id: "dev-1".into(),
-        token: "made-up".into(),
+        hub_key: "ab".repeat(32).into(),
+        relay: Some("https://usw1.relay.getroundhouse.dev/".to_string()),
+        direct: Vec::new(),
     }
 }

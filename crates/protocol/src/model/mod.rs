@@ -115,7 +115,7 @@ mod tokens;
 pub use ids::{
     AccountId, AgentSessionId, ApprovalId, AskKey, AttachmentId, BranchName, ChildWorktreeId, ClientMessageId,
     ClientRequestId, CommentId, CommitId, DeviceId, GithubAccountId, GithubAppSlug, GithubRepositoryId, GithubSignInId,
-    GithubUserCode, GithubUsername, HubId, InstanceId, MessageId, ProposalId, ProviderName, RemoteName, RepoId,
+    GithubUserCode, GithubUsername, HubId, HubKey, InstanceId, MessageId, ProposalId, ProviderName, RemoteName, RepoId,
     SessionId, SubagentId, TaskId, TerminalId, ToolServerId, ToolServerSaveId, ToolSignInId, ToolUseId, WaitId,
     WorkerTarget, WorkspaceId,
 };

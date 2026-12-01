@@ -86,19 +86,20 @@ fn this_mac(data_dir: &Path) {
     }
 }
 
-fn write_saved_hubs(data_dir: &Path, hubs: &[(&str, &str)]) {
-    let entries: Vec<_> = hubs
+/// Saves each of `names` as a paired hub.
+fn write_saved_hubs(data_dir: &Path, names: &[&str]) {
+    let entries: Vec<_> = names
         .iter()
         .enumerate()
-        .map(|(ix, (name, host))| {
+        .map(|(ix, name)| {
             let byte = u8::try_from(ix + 1).unwrap_or(1);
-            let fp = protocol::pairing::Fingerprint::of_sha256([byte; 32]);
-            serde_json::json!({
-                "name": name,
-                "hosts": [host],
-                "fingerprint": fp.as_str(),
-                "device": format!("saved-dev-{}", ix + 1),
+            serde_json::to_value(client_dial::PairedHub {
+                hub_name: (*name).to_string(),
+                hub_key: format!("{byte:02x}").repeat(32).into(),
+                relay: Some("https://usw1.relay.getroundhouse.dev/".to_string()),
+                direct: Vec::new(),
             })
+            .unwrap()
         })
         .collect();
     let json = serde_json::json!({ "hubs": entries });

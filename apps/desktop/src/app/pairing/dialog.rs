@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -11,12 +9,11 @@ use gpui_kit::{
 use look::{Corner, EDGE, IconSize, IconSizing as _, Shaped as _, Space, Type, Typeset as _};
 use protocol::pairing::PairingLink;
 
-use super::words::{ParsedInput, connect_failure, parse_input};
+use super::words::{ParsedInput, connect_failure, parse_input, where_it_is};
 use crate::app::{device_name, hubs, saved_hubs};
 use crate::waiting_line::waiting_line;
 
 struct ConnectHub {
-    data_dir: PathBuf,
     input: Entity<InputState>,
     device_name: Option<String>,
     connecting_to: Option<String>,
@@ -26,16 +23,16 @@ struct ConnectHub {
     _subscriptions: Vec<Subscription>,
 }
 
-pub(crate) fn open(data_dir: PathBuf, window: &mut Window, cx: &mut App) {
+pub(crate) fn open(window: &mut Window, cx: &mut App) {
     let input = cx.new(|cx| InputState::new(window, cx).placeholder("roundhouse://pair?…"));
     let field = input.clone();
-    let dialog = cx.new(|cx| ConnectHub::new(data_dir, field, cx));
+    let dialog = cx.new(|cx| ConnectHub::new(field, cx));
     look::open_dialog(window, cx, move |_, cx| ConnectHub::dialog(&dialog, cx));
     input.update(cx, |input, cx| input.focus(window, cx));
 }
 
 impl ConnectHub {
-    fn new(data_dir: PathBuf, input: Entity<InputState>, cx: &mut Context<Self>) -> Self {
+    fn new(input: Entity<InputState>, cx: &mut Context<Self>) -> Self {
         let reading = device_name::read_in_background(cx);
         let naming = cx.spawn(async move |this, cx| {
             let resolved = reading.await;
@@ -51,7 +48,6 @@ impl ConnectHub {
             }
         });
         Self {
-            data_dir,
             input,
             device_name: None,
             connecting_to: None,
@@ -73,7 +69,6 @@ impl ConnectHub {
         let ParsedInput::Valid(parsed) = parse_input(&self.input.read(cx).value()) else {
             return;
         };
-        let data = self.data_dir.clone();
         let intent = hubs::begin_selection(cx);
         let ready_name = self.device_name.clone();
         let lookup_name = ready_name.is_none().then(|| device_name::read_in_background(cx));
@@ -88,23 +83,22 @@ impl ConnectHub {
                 (None, Some(reading)) => reading.await,
                 (None, None) => unreachable!(),
             };
-            let paired = cx.background_spawn(async move { client_core::pair(&link, &device) }).await;
+            // The app's own key, which the hub lists: waited for from the credential store, and never a file's.
+            let paired = cx
+                .background_spawn(async move {
+                    let key =
+                        local_hub::paired_key().map_err(|e| client_core::ClientError::Unexpected(e.to_string()))?;
+                    client_dial::pair(&link, &key, &device)
+                })
+                .await;
             match paired {
-                Ok(remote) => {
-                    let key = saved_hubs::credential_key(&data, &remote.device_id);
-                    if let Err(err) = saved_hubs::keep(&remote, key, cx).await {
-                        let _ = this.update(cx, |this, cx| {
-                            this.connecting_to = None;
-                            this.error = Some(format!("Couldn’t save this hub’s credential: {err}"));
-                            cx.notify();
-                        });
-                        return;
-                    }
+                Ok(hub) => {
+                    saved_hubs::keep(&hub, cx);
                     let still_shown = this.read_with(cx, |this, _| this.shown).unwrap_or(false);
                     if still_shown {
                         let _ = handle.update(cx, |_, window, cx| {
                             look::close_dialog(window, cx);
-                            hubs::finish_selection(intent, remote, window, cx);
+                            hubs::finish_selection(intent, hub, window, cx);
                         });
                     }
                 }
@@ -202,7 +196,7 @@ fn preview_card(link: &PairingLink, device_name: Option<&str>, cx: &App) -> AnyE
         Some(name) => format!("Pairs this computer as {name}"),
         None => "Pairs this computer".to_string(),
     };
-    let a11y = format!("{}, {}, {pairs_as}", link.hub_name, link.hosts.join(" · "));
+    let a11y = format!("{}, {}, {pairs_as}", link.hub_name, where_it_is(link));
     let detail_indent = IconSize::Large.size() + Space::Small.size();
     let device_line =
         div().pl(detail_indent).truncate().typeset(Type::Detail).text_color(colors.text_faint).child(pairs_as);
@@ -229,12 +223,7 @@ fn preview_card(link: &PairingLink, device_name: Option<&str>, cx: &App) -> AnyE
                 .child(div().flex_1().min_w_0().truncate().typeset(Type::Body).emphasis().child(link.hub_name.clone())),
         )
         .child(
-            div()
-                .pl(detail_indent)
-                .truncate()
-                .typeset_code(cx)
-                .text_color(colors.text_muted)
-                .child(link.hosts.join(" · ")),
+            div().pl(detail_indent).truncate().typeset_code(cx).text_color(colors.text_muted).child(where_it_is(link)),
         )
         .child(device_line)
         .test_support()

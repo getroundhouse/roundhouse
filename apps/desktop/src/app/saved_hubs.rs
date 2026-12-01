@@ -1,44 +1,20 @@
-//! Connection metadata is local; device tokens belong in the system credential store.
+//! The hubs the app has paired with, kept in its settings. Nothing in one is secret: the app dials it with its own key.
 
-use client_core::RemoteHub;
+use client_dial::PairedHub;
 use gpui_kit::{App, AsyncApp, Window};
-use protocol::model::DeviceId;
-use protocol::pairing::{DeviceToken, Fingerprint};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer};
 use std::fmt::Write as _;
 
-use super::{AppView, hubs};
+use super::hubs;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct SavedHub {
-    pub(crate) name: String,
-    pub(crate) hosts: Vec<String>,
-    pub(crate) fingerprint: Fingerprint,
-    pub(crate) device: DeviceId,
+/// The hubs saved in the settings. An entry that can't be read as a [`PairedHub`], such as one saved with a token, is
+/// left out, so the person pairs again and no other setting is lost with it.
+pub(crate) fn readable<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<PairedHub>, D::Error> {
+    let saved = Vec::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(saved.into_iter().filter_map(|hub| serde_json::from_value(hub).ok()).collect())
 }
 
-impl SavedHub {
-    pub(crate) fn of(hub: &RemoteHub) -> Self {
-        Self {
-            name: hub.hub_name.clone(),
-            hosts: hub.hosts.clone(),
-            fingerprint: hub.fingerprint.clone(),
-            device: hub.device_id.clone(),
-        }
-    }
-
-    fn remote(self, token: String) -> RemoteHub {
-        RemoteHub {
-            hub_name: self.name,
-            hosts: self.hosts,
-            fingerprint: self.fingerprint,
-            device_id: self.device,
-            token: DeviceToken::from(token),
-        }
-    }
-}
-
-/// The data directory scopes credentials, so a development checkout cannot use the installed app's pairing.
+/// The data directory scopes credentials, so a development checkout cannot use the installed app's key.
 fn scope(data: &std::path::Path) -> String {
     let digest = ring::digest::digest(&ring::digest::SHA256, data.to_string_lossy().as_bytes());
     let mut scope = String::with_capacity(64);
@@ -48,52 +24,66 @@ fn scope(data: &std::path::Path) -> String {
     scope
 }
 
-pub(crate) fn credential_key(data: &std::path::Path, device: &DeviceId) -> String {
-    format!("roundhouse/{}/{device}", scope(data))
-}
-
-/// One identity for every hub. Scoped as a paired hub's token is, so a development checkout never uses the installed
-/// app's key.
+/// Where the app keeps its own secret key, one identity for every hub. Scoped by the data directory.
 pub(crate) fn client_key_credential(data: &std::path::Path) -> String {
     format!("roundhouse/{}/client-key", scope(data))
 }
 
-pub(crate) async fn keep(hub: &RemoteHub, key: String, cx: &mut AsyncApp) -> anyhow::Result<()> {
-    let token = hub.token.as_str().as_bytes().to_vec();
-    let task = cx.update(|cx| cx.write_credentials(&key, &hub.device_id.to_string(), &token));
-    task.await?;
-    let saved = SavedHub::of(hub);
+/// Keeps `hub` in the app's settings, replacing any earlier entry for the same hub.
+pub(crate) fn keep(hub: &PairedHub, cx: &mut AsyncApp) {
+    let hub = hub.clone();
     cx.update(|cx| {
         crate::settings::change(cx, |settings| {
-            settings.hubs.retain(|old| old.fingerprint != saved.fingerprint);
-            settings.hubs.push(saved);
+            settings.hubs.retain(|old| old.hub_key != hub.hub_key);
+            settings.hubs.push(hub);
         });
     });
-    Ok(())
 }
 
-pub(crate) fn open(saved: SavedHub, view: gpui_kit::WeakEntity<AppView>, window: &mut Window, cx: &mut App) {
+/// Selects `saved`.
+pub(crate) fn open(saved: &PairedHub, window: &mut Window, cx: &mut App) {
     let intent = hubs::begin_selection(cx);
-    let Some(current) = view.upgrade() else { return };
-    let key = credential_key(&current.read(cx).hub.paths.data_dir, &saved.device);
-    let reading = cx.read_credentials(&key);
-    let handle = window.window_handle();
-    cx.spawn(async move |cx| {
-        let result = async {
-            let (_, token) = reading.await?.ok_or_else(|| {
-                anyhow::anyhow!("This hub has no saved credential. Connect it again with a new pairing link.")
-            })?;
-            Ok::<_, anyhow::Error>(saved.remote(String::from_utf8(token)?))
-        }
-        .await;
-        match result {
-            Ok(remote) => {
-                let _ = handle.update(cx, |_, window, cx| hubs::finish_selection(intent, remote, window, cx));
-            }
-            Err(error) => {
-                let _ = view.update(cx, |view, cx| view.show_error(error.to_string(), cx));
-            }
-        }
-    })
-    .detach();
+    hubs::finish_selection(intent, saved.clone(), window, cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Deserialize)]
+    struct Saved {
+        #[serde(deserialize_with = "readable")]
+        hubs: Vec<PairedHub>,
+    }
+
+    /// A hub saved with a token, as the settings file holds it.
+    const KEPT_BY_THE_BUILD_BEFORE: &str = r#"{"name":"Studio","hosts":["studio.local:7867"],"fingerprint":"q3B0ZWxsZXJzLWZpbmdlcnByaW50LXNoYTI1Ni1oYXN","device":"d1"}"#;
+
+    #[test]
+    fn a_hub_saved_with_a_token_is_left_out_and_one_paired_by_key_is_kept() {
+        let key = "ab".repeat(32);
+        let kept = format!(r#"{{"hub_name":"Den","hub_key":"{key}","relay":"https://relay.example/"}}"#);
+        let text = format!(r#"{{"hubs":[{KEPT_BY_THE_BUILD_BEFORE},{kept}]}}"#);
+
+        let saved: Saved = serde_json::from_str(&text).unwrap();
+
+        assert_eq!(saved.hubs.len(), 1, "{:?}", saved.hubs);
+        assert_eq!(saved.hubs[0].hub_name, "Den");
+        assert_eq!(saved.hubs[0].hub_key.as_str(), key);
+    }
+
+    #[test]
+    fn a_hub_paired_by_key_is_saved_with_its_key_and_relay_and_no_secret() {
+        let hub = PairedHub {
+            hub_name: "Studio".into(),
+            hub_key: "ab".repeat(32).into(),
+            relay: Some("https://relay.example/".into()),
+            direct: Vec::new(),
+        };
+
+        let json = serde_json::to_string(&hub).unwrap();
+
+        assert_eq!(serde_json::from_str::<PairedHub>(&json).unwrap(), hub);
+        assert!(!json.contains("fingerprint") && !json.contains("hosts") && !json.contains("token"), "{json}");
+    }
 }

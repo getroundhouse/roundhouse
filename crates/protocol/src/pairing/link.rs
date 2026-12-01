@@ -29,6 +29,9 @@ pub struct PairingLink {
     /// The URL of the hub's home relay, or none for a hub that has reached none, which a device then can't reach from
     /// another network.
     pub relay: Option<String>,
+    /// Where the hub is directly, which a link names only for a hub with no relay, so a device on its network still
+    /// reaches it. With a relay, iroh finds the direct path itself.
+    pub direct: Vec<std::net::SocketAddr>,
     /// Each `host:port` the hub might be reached at, in the order to try them.
     pub hosts: Vec<String>,
     /// A connection to anything else is refused, whatever its certificate says.
@@ -54,7 +57,7 @@ impl PairingLink {
         let query = prefix.map(|_| &link[PREFIX.len()..]).ok_or(LinkError::NotALink)?;
         let query = query.split_once('#').map_or(query, |(query, _)| query);
         let (mut version, mut hub_name, mut fingerprint, mut code, mut hosts) = (None, None, None, None, Vec::new());
-        let (mut hub_key, mut relay) = (None, None);
+        let (mut hub_key, mut relay, mut direct) = (None, None, Vec::new());
         for pair in query.split('&').filter(|pair| !pair.is_empty()) {
             let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
             let value = || decode(value).ok_or(LinkError::Invalid(field_name(key)));
@@ -63,6 +66,7 @@ impl PairingLink {
                 "name" => hub_name = hub_name.or(Some(value()?)),
                 "key" => hub_key = hub_key.or(Some(value()?)),
                 "relay" => relay = relay.or(Some(value()?)),
+                "addr" => direct.push(value()?.parse().map_err(|_| LinkError::Invalid("address"))?),
                 "fp" => fingerprint = fingerprint.or(Some(value()?)),
                 "code" => code = code.or(Some(value()?)),
                 "host" => hosts.push(value()?),
@@ -89,7 +93,7 @@ impl PairingLink {
         if !hosts.iter().all(|host| is_host_and_port(host)) {
             return Err(LinkError::Invalid("host"));
         }
-        Ok(PairingLink { hub_name, hub_key, relay, hosts, fingerprint, code })
+        Ok(PairingLink { hub_name, hub_key, relay, direct, hosts, fingerprint, code })
     }
 }
 
@@ -101,6 +105,9 @@ impl fmt::Display for PairingLink {
         }
         if let Some(relay) = &self.relay {
             write!(f, "&relay={}", Encoded(relay))?;
+        }
+        for addr in &self.direct {
+            write!(f, "&addr={}", Encoded(&addr.to_string()))?;
         }
         write!(f, "&fp={}&code={}", Encoded(self.fingerprint.as_str()), Encoded(self.code.as_str()))?;
         for host in &self.hosts {
@@ -128,6 +135,7 @@ fn field_name(key: &str) -> &'static str {
         "name" => "hub name",
         "key" => "hub key",
         "relay" => "relay",
+        "addr" => "address",
         "fp" => "fingerprint",
         "code" => "code",
         _ => "host",
@@ -192,6 +200,7 @@ mod tests {
             hub_name: "Ada’s MacBook Pro".to_string(),
             hub_key: Some(HUB_KEY.to_string()),
             relay: Some("https://usw1.relay.getroundhouse.dev/".to_string()),
+            direct: Vec::new(),
             hosts: vec!["Adas-MacBook-Pro.local:7867".to_string(), "100.64.0.7:7867".to_string()],
             fingerprint: FINGERPRINT.parse().unwrap(),
             code: PairingCode::from("c0de"),

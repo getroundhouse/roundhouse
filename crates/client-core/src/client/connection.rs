@@ -36,6 +36,10 @@ pub enum ClientError {
     Unreachable { hosts: Vec<String>, last: Option<std::io::Error>, not_pinned: Vec<String> },
     #[error("unexpected reply from the hub: {0}")]
     Unexpected(String),
+    /// This device's key, which a paired hub knows it by, couldn't be had, such as where the system's credential store
+    /// refuses it, so no hub could be dialed, and trying again won't change that.
+    #[error("this device's key can't be had: {0}")]
+    NoKey(String),
 }
 
 impl ClientError {
@@ -60,11 +64,15 @@ impl ClientError {
         matches!(self, ClientError::Api(e) if e.code == ErrorCode::Unauthorized)
     }
 
-    /// Trying again can't fix it. An older hub doesn't count, since someone may update it before the next try.
+    /// Trying again can't fix it, so a person has to: the hub doesn't list this device's key, answered with another key
+    /// than the one it was paired with, the device has no key to dial with, or the hub is across a protocol break from
+    /// this client, which is the older of the two.
+    /// Anything else may be gone by the next try, such as a hub that can't be reached, a connection that went, or an
+    /// older hub, which someone may update.
     pub fn needs_a_person(&self) -> bool {
         self.is_unauthorized()
             || matches!(self.older_side(), Some(OlderSide::Client { .. }))
-            || matches!(self, ClientError::FingerprintMismatch { .. })
+            || matches!(self, ClientError::FingerprintMismatch { .. } | ClientError::NoKey(_))
     }
 
     /// Why the hub refused, when the only reason is that it would lose something, such as work that isn't pushed.
@@ -293,6 +301,7 @@ pub fn hub_is_missing(error: &ClientError) -> bool {
         ClientError::Api(_)
         | ClientError::Unexpected(_)
         | ClientError::FingerprintMismatch { .. }
+        | ClientError::NoKey(_)
         | ClientError::Unreachable { .. } => false,
     }
 }

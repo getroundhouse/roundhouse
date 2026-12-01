@@ -1,57 +1,17 @@
 //! Reaching the hub on this machine over iroh, as `docs/decisions/clients-dial-the-hub.md` says. It's apart from
 //! `client-core`, which a phone uses too, since only a client on the hub's machine dials it by a key kept in a file.
 
-use std::future::Future;
-use std::io::{self, Read, Write};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use client_core::{ClientError, Connection, Ends, HubAdmin, Introduction, Transport};
-use dialing::{ClientEndpoint, Connection as Dialed, DialError, RecvStream, SendStream, client_list};
+use client_core::{ClientError, Connection, HubAdmin, Introduction, Transport};
+use dialing::{ClientEndpoint, Connection as Dialed, DialError, client_list};
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
-use tokio::runtime::{Handle, Runtime};
 
 /// The endpoint closes as its link is dropped, so the hub sees the client has gone at once, not once the connection
 /// has idled out.
 const CLOSE_WITHIN: Duration = Duration::from_secs(1);
-
-fn runtime() -> io::Result<&'static Runtime> {
-    static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
-    let started = RUNTIME.get_or_init(|| {
-        tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(1)
-            .thread_name("hub-client-iroh")
-            .enable_all()
-            .build()
-            .map_err(|e| e.to_string())
-    });
-    started.as_ref().map_err(|e| io::Error::other(format!("starting the runtime iroh runs on: {e}")))
-}
-
-/// Callable from a thread inside another runtime, such as a test's, where blocking on this one directly isn't allowed.
-fn block_on<F: Future + Send>(future: F) -> io::Result<F::Output>
-where
-    F::Output: Send,
-{
-    let runtime = runtime()?;
-    if Handle::try_current().is_ok() {
-        std::thread::scope(|scope| {
-            scope
-                .spawn(|| runtime.block_on(future))
-                .join()
-                .map_err(|_| io::Error::other("the wait for iroh ended in a panic"))
-        })
-    } else {
-        Ok(runtime.block_on(future))
-    }
-}
-
-struct Link {
-    connection: Dialed,
-    endpoint: Arc<ClientEndpoint>,
-    hub: Hub,
-}
 
 /// A held lock says a hub is there, and the process ID in it that it's this one, since a hub that stopped can be
 /// replaced at once.
@@ -70,16 +30,6 @@ impl Hub {
     fn is_there(&self) -> bool {
         hub_runs(&self.lock) && self.pid.is_none_or(|pid| pid_in(&self.lock).is_none_or(|now| now == pid))
     }
-}
-
-struct Reader {
-    recv: RecvStream,
-    connection: Dialed,
-}
-
-struct Writer {
-    send: SendStream,
-    connection: Dialed,
 }
 
 /// Over iroh and never the socket, so it works only where the hub serves clients over iroh. The client lists its key
@@ -131,8 +81,8 @@ fn transport(paths: &Paths) -> Result<Transport, ClientError> {
     }
     let (key, name) = crate::client_keys::client_key()?;
     let (list, lock) = (paths.authorized_clients.clone(), paths.lock.clone());
-    let (reader, writer, link) = block_on(async move {
-        let endpoint = Arc::new(ClientEndpoint::bind(&key).await.map_err(|e| other(&e))?);
+    let transport = client_dial::block_on(async move {
+        let endpoint = ClientEndpoint::bind(&key).await.map_err(|e| other(&e))?;
         client_list::add(&list, &endpoint.key(), &name).map_err(|e| other(&e))?;
         let dialed = match endpoint.dial(&address_file).await {
             Ok(dialed) => dialed,
@@ -146,46 +96,11 @@ fn transport(paths: &Paths) -> Result<Transport, ClientError> {
                 return Err(io::Error::new(kind, e.to_string()));
             }
         };
-        let connection = dialed.connection;
         let hub = Hub::of(&lock);
-        close_when_the_hub_goes(hub.clone(), connection.clone());
-        let reader = Reader { recv: dialed.recv, connection: connection.clone() };
-        let writer = Writer { send: dialed.send, connection: connection.clone() };
-        Ok((reader, writer, Link { connection, endpoint, hub }))
+        close_when_the_hub_goes(hub.clone(), dialed.connection.clone());
+        Ok(client_dial::wire(dialed, endpoint.closer(), Some(Box::new(move || hub.is_there()))))
     })??;
-    Ok(Transport::new(reader, writer, link))
-}
-
-impl Ends for Link {
-    fn end(&self) {
-        self.connection.close(0u32.into(), b"the client closed it");
-    }
-
-    /// The hub closes this connection before it has finished stopping, so this waits for its lock to be let go of too.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the pace a client looks again whether the hub it asked to stop has let go of its lock"
-    )]
-    fn hub_has_gone(&self, deadline: Instant) -> bool {
-        while self.hub.is_there() {
-            if Instant::now() >= deadline {
-                return false;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        true
-    }
-}
-
-impl Drop for Link {
-    fn drop(&mut self) {
-        self.end();
-        let endpoint = self.endpoint.clone();
-        let closing = async move {
-            let _ = tokio::time::timeout(CLOSE_WITHIN, endpoint.close()).await;
-        };
-        let _ = block_on(closing);
-    }
+    Ok(transport)
 }
 
 /// The hub holds its lock for as long as it runs, and takes it before it binds the socket or the endpoint.
@@ -215,36 +130,6 @@ fn close_when_the_hub_goes(hub: Hub, connection: Dialed) {
     };
     // A client that can't start the thread still finds out as the connection idles out.
     let _ = std::thread::Builder::new().name("hub-watch".to_string()).spawn(watch);
-}
-
-fn failed(connection: &Dialed, e: &dyn std::fmt::Display) -> io::Error {
-    if connection.close_reason().as_ref().is_some_and(client_list::not_listed) {
-        io::Error::new(io::ErrorKind::PermissionDenied, "the hub doesn't list this client's key")
-    } else {
-        io::Error::new(io::ErrorKind::ConnectionReset, e.to_string())
-    }
-}
-
-impl Read for Reader {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        match block_on(self.recv.read(buf))? {
-            Ok(read) => Ok(read.unwrap_or(0)),
-            Err(e) => Err(failed(&self.connection, &e)),
-        }
-    }
-}
-
-impl Write for Writer {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        match block_on(self.send.write(buf))? {
-            Ok(written) => Ok(written),
-            Err(e) => Err(failed(&self.connection, &e)),
-        }
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }
 
 #[cfg(test)]

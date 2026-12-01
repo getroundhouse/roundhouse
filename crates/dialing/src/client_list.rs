@@ -30,13 +30,7 @@ pub struct Listed {
 /// A `name` with a control character in it, which would break the file's lines, or none, is [`DialError::ClientList`].
 pub fn add(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
     let failed = |why: String| DialError::ClientList { path: path.to_path_buf(), why };
-    if name.trim().is_empty()
-        || name.chars().any(char::is_control)
-        || key.is_empty()
-        || key.contains(char::is_whitespace)
-    {
-        return Err(failed(format!("{name:?} can't be a client's name")));
-    }
+    check(path, key, name)?;
     if let Some(dir) = path.parent() {
         private_files::create_dir_all(dir).map_err(|e| failed(e.to_string()))?;
     }
@@ -49,6 +43,41 @@ pub fn add(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
     file.write_all(format!("{key} {}\n", name.trim()).as_bytes()).map_err(|e| failed(e.to_string()))
 }
 
+/// Lists `key` under `name`, replacing the name it was listed under, in one rewrite under one lock, so a connected client
+/// is never off the list meanwhile. The same rules for `name` as [`add`].
+pub fn set_name(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
+    let failed = |why: String| DialError::ClientList { path: path.to_path_buf(), why };
+    check(path, key, name)?;
+    if let Some(dir) = path.parent() {
+        private_files::create_dir_all(dir).map_err(|e| failed(e.to_string()))?;
+    }
+    let _locked = Locked::take(path).map_err(|e| failed(e.to_string()))?;
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(failed(e.to_string())),
+    };
+    let listed = format!("{key} {}", name.trim());
+    let mut written = String::new();
+    let mut replaced = false;
+    for line in text.lines() {
+        if !is_key(key, line) {
+            written += line;
+        } else if replaced {
+            continue;
+        } else {
+            written += &listed;
+            replaced = true;
+        }
+        written.push('\n');
+    }
+    if !replaced {
+        written += &listed;
+        written.push('\n');
+    }
+    crate::private_file::write(path, written.as_bytes()).map_err(|e| failed(e.to_string()))
+}
+
 /// Takes `key` off the list at `path`, and returns whether it was there. A client dialing from then on is refused in the
 /// handshake. Whoever removes a key closes what it has open, which the list doesn't do.
 pub fn remove(path: &Path, key: &str) -> Result<bool, DialError> {
@@ -59,8 +88,7 @@ pub fn remove(path: &Path, key: &str) -> Result<bool, DialError> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(e) => return Err(failed(e.to_string())),
     };
-    let is_key = |line: &&str| !line.trim_start().starts_with('#') && line.split_whitespace().next() == Some(key);
-    let kept: Vec<&str> = text.lines().filter(|line| !is_key(line)).collect();
+    let kept: Vec<&str> = text.lines().filter(|line| !is_key(key, line)).collect();
     if kept.len() == text.lines().count() {
         return Ok(false);
     }
@@ -70,6 +98,25 @@ pub fn remove(path: &Path, key: &str) -> Result<bool, DialError> {
     }
     crate::private_file::write(path, written.as_bytes()).map_err(|e| failed(e.to_string()))?;
     Ok(true)
+}
+
+/// Whether `key` and `name` can be a line of the list: neither is empty, and neither would make two lines of one.
+fn check(path: &Path, key: &str, name: &str) -> Result<(), DialError> {
+    if name.trim().is_empty()
+        || name.chars().any(char::is_control)
+        || key.is_empty()
+        || key.contains(char::is_whitespace)
+    {
+        return Err(DialError::ClientList {
+            path: path.to_path_buf(),
+            why: format!("{name:?} can't be a client's name"),
+        });
+    }
+    Ok(())
+}
+
+fn is_key(key: &str, line: &str) -> bool {
+    !line.trim_start().starts_with('#') && line.split_whitespace().next() == Some(key)
 }
 
 /// Every client on the list at `path`, in the order they were listed. A list that isn't there has none.

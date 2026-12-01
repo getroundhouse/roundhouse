@@ -2,18 +2,18 @@
 
 use std::collections::HashMap;
 
-use client_core::RemoteHub;
 use gpui_kit::{App, AppContext as _, Context, Entity, Global, IntoElement, Render, WeakEntity, Window};
-use protocol::pairing::Fingerprint;
 
-use crate::app::{AppView, HubSource, quitting};
+use protocol::model::HubKey;
+
+use crate::app::{AppView, HubSource, PairedHub, quitting};
 use crate::checkout::Checkout;
 
 pub(crate) struct Hubs {
     local: HubSource,
     checkout: Option<Checkout>,
-    pub(super) selected: Option<Fingerprint>,
-    pub(super) views: HashMap<Option<Fingerprint>, Entity<AppView>>,
+    pub(super) selected: Option<HubKey>,
+    pub(super) views: HashMap<Option<HubKey>, Entity<AppView>>,
     intent: u64,
 }
 
@@ -33,10 +33,8 @@ impl Hubs {
         let view = cx.new(|cx| AppView::new(local.clone(), checkout.clone(), window, cx));
         Self::watch_background(&view, cx);
         let settings = crate::settings::get(cx);
-        if let Some(saved) =
-            settings.hubs.into_iter().find(|hub| Some(&hub.fingerprint) == settings.selected_hub.as_ref())
+        if let Some(saved) = settings.hubs.into_iter().find(|hub| Some(&hub.hub_key) == settings.selected_hub.as_ref())
         {
-            let weak = view.downgrade();
             let handle = window.window_handle();
             cx.defer(move |cx| {
                 let initial = cx
@@ -44,7 +42,7 @@ impl Hubs {
                     .and_then(|host| host.0.upgrade())
                     .is_some_and(|host| host.read(cx).intent == 0);
                 if initial {
-                    let _ = handle.update(cx, |_, window, cx| crate::app::saved_hubs::open(saved, weak, window, cx));
+                    let _ = handle.update(cx, |_, window, cx| crate::app::saved_hubs::open(&saved, window, cx));
                 }
             });
         }
@@ -55,13 +53,12 @@ impl Hubs {
         self.views[&self.selected].clone()
     }
 
-    fn select(&mut self, remote: Option<RemoteHub>, window: &mut Window, cx: &mut Context<Self>) {
-        let key = remote.as_ref().map(|hub| hub.fingerprint.clone());
-        // Pairing renews authorization, not the hub's identity. Keep the view and its unsent drafts.
+    fn select(&mut self, remote: Option<PairedHub>, window: &mut Window, cx: &mut Context<Self>) {
+        let key = remote.as_ref().map(|hub| hub.hub_key.clone());
+        // Pairing renews authorization, not the hub's identity, so keep the view and its unsent drafts.
         if let Some(view) = self.views.get(&key) {
             view.update(cx, |view, cx| {
-                let renewed =
-                    view.hub.remote.as_ref().map(|hub| &hub.device_id) != remote.as_ref().map(|hub| &hub.device_id);
+                let renewed = view.hub.remote != remote || !view.is_connected();
                 view.hub.remote.clone_from(&remote);
                 if renewed {
                     view.connect_anew(cx);
@@ -120,7 +117,7 @@ impl Render for Hubs {
     }
 }
 
-pub(crate) fn select(remote: Option<RemoteHub>, window: &mut Window, cx: &mut App) {
+pub(crate) fn select(remote: Option<PairedHub>, window: &mut Window, cx: &mut App) {
     if let Some(host) = cx.try_global::<OpenHubs>().and_then(|host| host.0.upgrade()) {
         host.update(cx, |host, cx| {
             host.intent += 1;
@@ -138,7 +135,7 @@ pub(crate) fn begin_selection(cx: &mut App) -> Option<u64> {
     }))
 }
 
-pub(crate) fn finish_selection(intent: Option<u64>, remote: RemoteHub, window: &mut Window, cx: &mut App) {
+pub(crate) fn finish_selection(intent: Option<u64>, remote: PairedHub, window: &mut Window, cx: &mut App) {
     if let Some(host) = cx.try_global::<OpenHubs>().and_then(|host| host.0.upgrade()) {
         host.update(cx, |host, cx| {
             if Some(host.intent) == intent {
@@ -154,10 +151,9 @@ pub(crate) fn other_views(current: gpui_kit::EntityId, cx: &App) -> Vec<Entity<A
     })
 }
 
-pub(crate) fn view_of(fingerprint: Option<&Fingerprint>, cx: &App) -> Option<Entity<AppView>> {
+pub(crate) fn view_of(hub: Option<&HubKey>, cx: &App) -> Option<Entity<AppView>> {
     let host = cx.try_global::<OpenHubs>()?.0.upgrade()?;
-    let key = fingerprint.cloned();
-    host.read(cx).views.get(&key).cloned()
+    host.read(cx).views.get(&hub.cloned()).cloned()
 }
 
 pub(crate) fn local_view(cx: &App) -> Option<Entity<AppView>> {

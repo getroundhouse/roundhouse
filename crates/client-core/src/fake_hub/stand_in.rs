@@ -54,6 +54,7 @@ pub(super) fn fixed_pairing() -> Pairing {
             hub_name: "Ada’s MacBook Pro".to_string(),
             hub_key: Some("ab".repeat(32)),
             relay: Some("https://usw1.relay.getroundhouse.dev/".to_string()),
+            direct: Vec::new(),
             hosts: vec!["Adas-MacBook-Pro.local:7867".to_string(), "100.64.0.4:7867".to_string()],
             fingerprint,
             code: code.clone(),

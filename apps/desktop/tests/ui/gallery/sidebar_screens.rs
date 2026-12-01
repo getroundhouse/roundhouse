@@ -10,7 +10,7 @@ use super::worlds::{conversation, with_lines};
 use client_core::fake_hub::{PairingWorld, World};
 
 const DRAFT: &str = "Keep the badge at its own width";
-const SAMPLE_PAIR_LINK: &str = "roundhouse://pair?v=1&name=Mac%20Studio&fp=q3B0ZWxsZXJzLWZpbmdlcnByaW50LXNoYTI1Ni1oYXN&code=9f3k-7m2p&host=mac-studio.local:7867&host=100.64.0.7:7867";
+const SAMPLE_PAIR_LINK: &str = "roundhouse://pair?v=1&name=Mac%20Studio&key=5f2d8c41a7e93b06d4c1f8a2e7b35c90d6a14e8f2b7c03d95e61a4f8c2d7b930&relay=https:%2F%2Fusw1.relay.getroundhouse.dev%2F&code=9f3k-7m2p";
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
@@ -112,7 +112,7 @@ pub(crate) const SCREENS: &[Screen] = &[
 
 fn with_saved_hub() -> World {
     let mut world = conversation();
-    world.saved_hubs = vec![("Mac Studio", "100.64.0.7:7867")];
+    world.saved_hubs = vec!["Mac Studio"];
     world
 }
 

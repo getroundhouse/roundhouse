@@ -148,7 +148,12 @@ impl ToolSigningIn {
                 cx.notify();
             }
             Err(ClientError::Disconnected | ClientError::Io(_) | ClientError::Unreachable { .. }) => {}
-            Err(e @ (ClientError::Api(_) | ClientError::FingerprintMismatch { .. } | ClientError::Unexpected(_))) => {
+            Err(
+                e @ (ClientError::Api(_)
+                | ClientError::FingerprintMismatch { .. }
+                | ClientError::Unexpected(_)
+                | ClientError::NoKey(_)),
+            ) => {
                 self.failed(id, couldnt_finish(&e), cx);
             }
         }

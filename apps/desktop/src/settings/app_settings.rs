@@ -17,10 +17,12 @@ use std::path::{Path, PathBuf};
     reason = "each is a switch of its own in Settings, independent of the others, and saved as true or false"
 )]
 pub(crate) struct Settings {
+    /// The hubs the app has paired with, leaving out any whose saved form it can't read, such as one saved with a token.
+    #[serde(default, deserialize_with = "crate::app::saved_hubs::readable")]
+    pub(crate) hubs: Vec<client_dial::PairedHub>,
     #[serde(default)]
-    pub(crate) hubs: Vec<crate::app::saved_hubs::SavedHub>,
-    #[serde(default)]
-    pub(crate) selected_hub: Option<protocol::pairing::Fingerprint>,
+    pub(crate) selected_hub: Option<protocol::model::HubKey>,
+    /// Thinking shows in full, rather than as a line to open.
     #[serde(default)]
     pub(crate) always_expand_thinking: bool,
     /// Chosen in the sidebar rather than in Settings, as the next two are.

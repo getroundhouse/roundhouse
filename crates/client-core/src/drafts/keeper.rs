@@ -185,8 +185,10 @@ impl Keeper {
         {
             let key = to.key();
             match self.add(&to, &file) {
-                // Or the hub won't take it however often it's asked, and the draft goes without it.
-                Ok(()) | Err(ClientError::Api(_) | ClientError::Unexpected(_)) => self.reached(&key, None),
+                // Added, or the hub won't take it however often it's asked, and then a draft goes without it.
+                Ok(()) | Err(ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_)) => {
+                    self.reached(&key, None);
+                }
                 Err(
                     ClientError::Io(_)
                     | ClientError::Disconnected
@@ -227,8 +229,8 @@ impl Keeper {
                 FilesFor::NewWorkspace => connection.new_workspace_draft_file_remove(&file),
             });
             match removed {
-                // Or the hub keeps it, such as for a prompt that carries it.
-                Ok(()) | Err(ClientError::Api(_) | ClientError::Unexpected(_)) => {}
+                // Let go of, or the hub keeps it, such as for a prompt that carries it.
+                Ok(()) | Err(ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_)) => {}
                 Err(
                     ClientError::Io(_)
                     | ClientError::Disconnected

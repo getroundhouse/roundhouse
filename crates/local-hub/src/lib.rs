@@ -31,7 +31,7 @@ pub mod service;
 #[cfg(any(test, feature = "testing"))]
 mod started;
 
-pub use client_keys::{ClientKeys, KeyGiven, use_client_keys};
+pub use client_keys::{ClientKeys, KeyGiven, paired_key, use_client_keys};
 pub use connecting::{ConnectError, Starting, connect, connect_or_start};
 pub use daemon::Daemon;
 #[cfg(test)]

@@ -32,19 +32,17 @@ impl AppView {
         look::empty(look::EmptyKind::Failed, heading)
             .says(says)
             .answer(switch_to_local("failed-switch-local"))
-            .answer(self.main_button(then, cx))
+            .answer(Self::main_button(then, cx))
             .into_any_element()
     }
 
-    fn main_button(&self, then: Then, cx: &mut Context<Self>) -> look::Button {
+    fn main_button(then: Then, cx: &mut Context<Self>) -> look::Button {
         let button =
             |id: &'static str, words| look::button(id, look::ButtonKind::Main, look::ControlSize::Large, words);
         match then {
             Then::TryAgain => try_again(cx),
             Then::PairAgain => {
-                let data_dir = self.hub.paths.data_dir.clone();
-                button("pair-hub-again", "Pair again…")
-                    .on_click(move |_, window, cx| pairing::open(data_dir.clone(), window, cx))
+                button("pair-hub-again", "Pair again…").on_click(move |_, window, cx| pairing::open(window, cx))
             }
             Then::RestartToUpdate => button("failed-restart-to-update", "Restart to update")
                 .on_click(cx.listener(|t, _, _, cx| t.restart_to_update(cx))),
@@ -58,7 +56,7 @@ impl AppView {
 #[cfg(any(test, feature = "testing"))]
 impl AppView {
     /// As if the app had tried to connect to it, which takes another machine's hub for real.
-    pub fn show_failed(&mut self, hub: client_core::RemoteHub, failure: ConnectionFailure, cx: &mut Context<Self>) {
+    pub fn show_failed(&mut self, hub: super::PairedHub, failure: ConnectionFailure, cx: &mut Context<Self>) {
         // The link is still this machine's hub's, so what it says next would show in its place.
         self.following = None;
         self.hub.remote = Some(hub);
@@ -74,8 +72,8 @@ fn words(hub_name: &str, app: &str, failure: &ConnectionFailure, own: &OwnUpdate
             Failed {
                 heading: format!("Can’t reach {hub_name}"),
                 says: format!(
-                    "Couldn’t connect{at}. Retrying automatically — check that {hub_name} is awake and on the same \
-                     network or VPN."
+                    "Couldn’t connect{at}. Retrying automatically — check that {hub_name} is awake and that both \
+                     machines have the internet."
                 ),
                 then: Then::TryAgain,
             }
@@ -83,8 +81,8 @@ fn words(hub_name: &str, app: &str, failure: &ConnectionFailure, own: &OwnUpdate
         ConnectionFailure::Revoked => Failed {
             heading: format!("Access to {hub_name} was revoked"),
             says: format!(
-                "This computer’s device credential is no longer accepted by {hub_name}. Create a new pairing link \
-                 there to reconnect."
+                "{hub_name} doesn’t list this computer, or no longer does. Create a new pairing link there to \
+                 reconnect."
             ),
             then: Then::PairAgain,
         },
@@ -94,6 +92,14 @@ fn words(hub_name: &str, app: &str, failure: &ConnectionFailure, own: &OwnUpdate
                 "{host} no longer matches its saved key. Check that you’re reaching {hub_name} before pairing again."
             ),
             then: Then::PairAgain,
+        },
+        ConnectionFailure::NoKey(detail) => Failed {
+            heading: "Can’t use this computer’s key".to_string(),
+            says: format!(
+                "{detail}. A paired hub knows this computer by a key the system keeps for the app, so it can’t reach \
+                 {hub_name} until that’s fixed."
+            ),
+            then: Then::TryAgain,
         },
         ConnectionFailure::RemoteProtocolBreak(older) => across_a_break(hub_name, app, older, own),
         ConnectionFailure::RemoteOther(detail) | ConnectionFailure::Local(detail) => {

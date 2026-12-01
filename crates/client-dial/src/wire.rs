@@ -1,0 +1,157 @@
+use std::future::Future;
+use std::io::{self, Read, Write};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+use client_core::{Ends, Transport};
+use dialing::{Closer, Connection as Dialed, RecvStream, SendStream, client_list};
+use tokio::runtime::{Handle, Runtime};
+
+/// How long the endpoint gets to say goodbye as its link is dropped, so the hub sees the client gone at once, not once the
+/// connection idles out.
+const CLOSE_WITHIN: Duration = Duration::from_secs(1);
+
+fn runtime() -> io::Result<&'static Runtime> {
+    static RUNTIME: OnceLock<Result<Runtime, String>> = OnceLock::new();
+    let started = RUNTIME.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .thread_name("hub-client-iroh")
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())
+    });
+    started.as_ref().map_err(|e| io::Error::other(format!("starting the runtime iroh runs on: {e}")))
+}
+
+/// Runs `future` on the client's runtime and waits for it, from a thread that may be inside another runtime, such as a
+/// test's, where waiting on this one directly isn't allowed.
+pub fn block_on<F: Future + Send>(future: F) -> io::Result<F::Output>
+where
+    F::Output: Send,
+{
+    let runtime = runtime()?;
+    if Handle::try_current().is_ok() {
+        std::thread::scope(|scope| {
+            scope
+                .spawn(|| runtime.block_on(future))
+                .join()
+                .map_err(|_| io::Error::other("the wait for iroh ended in a panic"))
+        })
+    } else {
+        Ok(runtime.block_on(future))
+    }
+}
+
+/// How long one write to the hub has, since a hub that stopped reading would otherwise hold it as long as the connection
+/// lasts. Over it, the connection is closed and the client connects again.
+const WRITE_WITHIN: Duration = Duration::from_secs(10);
+
+struct Link {
+    connection: Dialed,
+    /// Closes the endpoint the connection was dialed from, once the link is dropped.
+    endpoint: Closer,
+    /// For a hub on this machine, whether it's still running, which its lock says.
+    hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+}
+
+struct Reader {
+    recv: RecvStream,
+    connection: Dialed,
+}
+
+struct Writer {
+    send: SendStream,
+    connection: Dialed,
+}
+
+/// The stream a dialed connection opened, as the bytes `client-core` reads and writes. `hub_runs` is given for a hub on this
+/// machine: a client that asked it to stop waits for it to be false, since the hub closes its connections before it has finished.
+pub fn wire(
+    dialed: dialing::Dialed,
+    endpoint: Closer,
+    hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
+) -> Transport {
+    let connection = dialed.connection;
+    let reader = Reader { recv: dialed.recv, connection: connection.clone() };
+    let writer = Writer { send: dialed.send, connection: connection.clone() };
+    Transport::new(reader, writer, Link { connection, endpoint, hub_runs })
+}
+
+impl Ends for Link {
+    fn end(&self) {
+        // Not once the hub has closed it, since closing it again would put in place of why the hub did, such as that it
+        // doesn't list this client's key, that this client did, and a client that asks why would be told nothing.
+        if self.connection.close_reason().is_none() {
+            self.connection.close(0u32.into(), b"the client closed it");
+        }
+    }
+
+    fn on_this_machine(&self) -> bool {
+        self.hub_runs.is_some()
+    }
+
+    /// The hub closes this connection as it closes its endpoint, before it has finished, where a socket stays open until
+    /// its process is gone, so a client that has asked a hub to stop waits for the hub's lock to be let go of as well, to
+    /// know it has stopped, and that the next hub can start.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the pace a client looks again whether the hub it asked to stop has let go of its lock"
+    )]
+    fn hub_has_gone(&self, deadline: Instant) -> bool {
+        let Some(runs) = &self.hub_runs else { return true };
+        while runs() {
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        true
+    }
+}
+
+impl Drop for Link {
+    fn drop(&mut self) {
+        self.end();
+        let endpoint = self.endpoint.clone();
+        let closing = async move {
+            let _ = tokio::time::timeout(CLOSE_WITHIN, endpoint.close()).await;
+        };
+        let _ = block_on(closing);
+    }
+}
+
+/// Says why a stream failed: a hub that refused this client's key, or one that has gone.
+fn failed(connection: &Dialed, e: &dyn std::fmt::Display) -> io::Error {
+    if connection.close_reason().as_ref().is_some_and(client_list::not_listed) {
+        io::Error::new(io::ErrorKind::PermissionDenied, "the hub doesn't list this client's key")
+    } else {
+        io::Error::new(io::ErrorKind::ConnectionReset, e.to_string())
+    }
+}
+
+impl Read for Reader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match block_on(self.recv.read(buf))? {
+            Ok(read) => Ok(read.unwrap_or(0)),
+            Err(e) => Err(failed(&self.connection, &e)),
+        }
+    }
+}
+
+impl Write for Writer {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        match block_on(async { tokio::time::timeout(WRITE_WITHIN, self.send.write(buf)).await })? {
+            Ok(Ok(written)) => Ok(written),
+            Ok(Err(e)) => Err(failed(&self.connection, &e)),
+            Err(_) => {
+                self.connection.close(0u32.into(), b"the hub didn't take what was sent");
+                Err(io::Error::new(io::ErrorKind::TimedOut, format!("the hub took nothing sent in {WRITE_WITHIN:?}")))
+            }
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}

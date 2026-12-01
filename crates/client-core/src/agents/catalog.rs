@@ -13,7 +13,7 @@ impl Agents {
     pub fn read(connection: &Connection) -> Result<Agents> {
         match connection.agent_list() {
             Ok(described) => Ok(Agents { described }),
-            Err(ClientError::Api(_) | ClientError::Unexpected(_)) => Ok(Agents::default()),
+            Err(ClientError::Api(_) | ClientError::Unexpected(_) | ClientError::NoKey(_)) => Ok(Agents::default()),
             Err(
                 e @ (ClientError::Io(_)
                 | ClientError::Disconnected
