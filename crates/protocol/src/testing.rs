@@ -3,6 +3,8 @@
 
 /// Shorter timers for a test's hub, as `hub::Timers` says.
 pub const ENV_TEST_HUB_TIMERS: &str = "ROUNDHOUSE_TEST_HUB_TIMERS";
+/// Which background watchers a test's hub runs, as `hub::Watchers` says.
+pub const ENV_TEST_HUB_WATCHERS: &str = "ROUNDHOUSE_TEST_HUB_WATCHERS";
 /// Shorter timers for a test's workers, as `worker::Timers` says.
 pub const ENV_TEST_WORKER_TIMERS: &str = "ROUNDHOUSE_TEST_WORKER_TIMERS";
 /// Where a test's hub calls GitHub, both its API and its device flow, such as a stand-in's address, as
@@ -23,8 +25,9 @@ pub const ENV_TEST_NO_RELAYS: &str = "ROUNDHOUSE_TEST_NO_RELAYS";
 pub const ENV_TEST_ENDPOINT_PORTS: &str = "ROUNDHOUSE_TEST_ENDPOINT_PORTS";
 
 /// Each of them, none of which anything in a workspace gets.
-pub const ENV_TEST: [&str; 7] = [
+pub const ENV_TEST: [&str; 8] = [
     ENV_TEST_HUB_TIMERS,
+    ENV_TEST_HUB_WATCHERS,
     ENV_TEST_WORKER_TIMERS,
     ENV_TEST_GITHUB_API,
     ENV_TEST_PROCESS,

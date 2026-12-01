@@ -33,6 +33,7 @@ mod terminate;
 mod timers;
 mod tool_servers;
 mod versions;
+mod watchers;
 mod worker_dial;
 mod worker_link;
 
@@ -40,6 +41,7 @@ pub use crate::error::HubError;
 pub use crate::hub::UpdateFeed;
 pub use crate::run::{Ended, HubConfig, run};
 pub use crate::timers::Timers;
+pub use crate::watchers::Watchers;
 pub use crate::worker_dial::EndpointPorts;
 pub use dialing::Relays;
 pub use github::GithubConfig;

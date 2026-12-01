@@ -8,6 +8,7 @@ pub struct Config {
     /// Which build it is, from the stamp its `main` was compiled with, which the hub and the worker are given.
     pub build: protocol::Build,
     pub hub_timers: hub::Timers,
+    pub hub_watchers: hub::Watchers,
     pub worker_timers: worker::Timers,
     /// Where the hub calls GitHub.
     pub github: hub::GithubConfig,
@@ -30,6 +31,7 @@ impl Config {
         Self {
             build,
             hub_timers: hub::Timers::DEFAULT,
+            hub_watchers: hub::Watchers::ALL,
             worker_timers: worker::Timers::DEFAULT,
             github: hub::GithubConfig::github(),
             relays: hub::Relays::N0,

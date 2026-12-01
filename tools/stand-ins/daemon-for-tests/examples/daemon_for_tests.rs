@@ -14,6 +14,7 @@ fn main() -> anyhow::Result<ExitCode> {
         .map_or(Build::UNSTAMPED, Build::from);
     daemon::run(Config {
         hub_timers: hub::Timers::from_env(var),
+        hub_watchers: hub::Watchers::from_env(var),
         worker_timers: worker::Timers::from_env(var),
         github: hub::GithubConfig::from_env(var),
         endpoint_ports: match var(protocol::testing::ENV_TEST_ENDPOINT_PORTS) {

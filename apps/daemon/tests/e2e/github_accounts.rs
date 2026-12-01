@@ -9,7 +9,7 @@
 
 use std::path::PathBuf;
 
-use hub::{GithubAnswer, GithubGate, GithubScript, GithubStandIn};
+use hub::{GithubAnswer, GithubGate, GithubScript, GithubStandIn, Watchers};
 use protocol::client::github_accounts::{GithubAccountConnect, GithubAccountDisconnect, HubMachineLogins};
 use protocol::client::github_apps::{GithubAppMake, GithubManifestCode};
 use protocol::model::{
@@ -136,7 +136,8 @@ fn a_workspaces_git_gets_the_token_the_check_makes_an_installation_as_the_hub_st
         minted: vec![(70, tokens)],
         ..GithubScript::default()
     }));
-    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    let watchers = Watchers { github_logins: true, ..Watchers::NONE };
+    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api()), watchers.env()]);
     stack.make_through_an_adapter();
     commit_settings(&stack, &format!("[scripts]\nsetup = '''\n{ASKS_GIT_UNTIL_FILLED}\n'''\n"));
     stack.client().call(GithubAppMake { code: GithubManifestCode::new("a-code") }).unwrap();
@@ -184,7 +185,8 @@ fn a_hub_records_whether_the_default_can_push_to_a_workspaces_repository_on_gith
         pushes: vec![("cli/cli", vec![refused, held])],
         ..GithubScript::default()
     }));
-    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api())]);
+    let watchers = Watchers { github_reach: true, ..Watchers::NONE };
+    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api()), watchers.env()]);
     let repo = stack.repo();
     git(&repo, &["remote", "add", "origin", "git@github.com:cli/cli.git"]);
     let client = stack.client();

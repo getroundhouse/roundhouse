@@ -61,8 +61,9 @@ impl Serving {
 pub(crate) fn renewing_often() -> WholeEnvironment {
     let (timers, short) =
         hub::Timers { check_tool_sign_ins_every: Duration::from_millis(50), ..hub::Timers::FOR_TESTS }.env();
+    let (watchers, enabled) = hub::Watchers { tool_sign_ins: true, ..hub::Watchers::NONE }.env();
     let mut environment = hub_environment();
-    environment.set(timers, short);
+    environment.set(timers, short).set(watchers, enabled);
     environment
 }
 
