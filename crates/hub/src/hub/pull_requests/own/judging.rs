@@ -22,6 +22,25 @@ pub(in crate::hub) enum Wanted {
     Heads { on: BranchName, ask: HeadsAsk },
     /// Nothing that can be read, and why: the repository isn't on github.com, or `on` pushes somewhere that isn't.
     Unreadable { on: BranchName, error: ApiError },
+    /// Nothing that can be read, since GitHub showed the default no repository `repository`, where the pull requests of
+    /// `on` would be, saying `said`, as [`PullRequestsIn::Unseen`] says.
+    Unseen { on: BranchName, repository: GithubRepositoryName, said: String },
+}
+
+/// Where a workspace's pull requests are, as its project's link says.
+#[derive(Debug)]
+pub(in crate::hub) enum PullRequestsIn {
+    Linked(OwnRepository),
+    /// `repository`, which the project's address names, and which it isn't linked to, since GitHub showed no connected
+    /// account any such repository, the default among them, saying `said` to the first it was asked as. So GitHub
+    /// showing the default none of it is known without asking it by that name, which nothing of GitHub's does before
+    /// the project is linked.
+    Unseen {
+        repository: GithubRepositoryName,
+        said: String,
+    },
+    /// Nowhere the hub can read, as for a project linked to a repository elsewhere, or not linked for another reason.
+    Nowhere,
 }
 
 /// A workspace's repository on GitHub, as its project's link names it.
@@ -41,8 +60,9 @@ pub(in crate::hub) struct OwnRepository {
 /// git has no address for, is taken for the repository's own, and so is one that names it as it was found. An upstream
 /// of another name than the branch's is where the branch was taken from, as `git switch -c next origin/main` leaves it,
 /// not where it's pushed, since git pushes a branch to the branch of its own name unless it's told otherwise each time,
-/// so it's pushed nowhere yet, rather than having the pull requests of `main`. *Unconfirmed.*
-pub(in crate::hub) fn wanted(branches: Option<&Branches>, repository: Option<&OwnRepository>) -> Wanted {
+/// so it's pushed nowhere yet, rather than having the pull requests of `main`. *Unconfirmed.* A pushed branch's pull
+/// requests are unseen where `repository` is one GitHub showed the default none of, and can't be read where it's none.
+pub(in crate::hub) fn wanted(branches: Option<&Branches>, repository: &PullRequestsIn) -> Wanted {
     let Some(branches) = branches else { return Wanted::NotKnown };
     let Some(branch) = branches.checked_out() else {
         return Wanted::Nothing { on: None };
@@ -52,12 +72,18 @@ pub(in crate::hub) fn wanted(branches: Option<&Branches>, repository: Option<&Ow
     let Some(upstream) = branch.upstream.as_ref().filter(pushed) else {
         return Wanted::Nothing { on: Some(on) };
     };
-    let Some(OwnRepository { now: into, found_as }) = repository else {
-        let error = ApiError::new(
-            ErrorCode::Unavailable,
-            "the repository isn't linked to one on github.com, so it has no pull request the hub can read",
-        );
-        return Wanted::Unreadable { on, error };
+    let OwnRepository { now: into, found_as } = match repository {
+        PullRequestsIn::Linked(repository) => repository,
+        PullRequestsIn::Unseen { repository, said } => {
+            return Wanted::Unseen { on, repository: repository.clone(), said: said.clone() };
+        }
+        PullRequestsIn::Nowhere => {
+            let error = ApiError::new(
+                ErrorCode::Unavailable,
+                "the repository isn't linked to one on github.com, so it has no pull request the hub can read",
+            );
+            return Wanted::Unreadable { on, error };
+        }
     };
     let from = match upstream.address.as_ref().map(RepoUrl::on_github) {
         None => into.clone(),

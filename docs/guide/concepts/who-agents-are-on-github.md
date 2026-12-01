@@ -72,6 +72,8 @@ The hub asks GitHub whether the default can push to the repository on GitHub eac
 
 If GitHub refuses, has no such repository the default can see, or doesn't take its token, every workspace of that repository on a machine Roundhouse sets up GitHub on says so in a line above the composer, with GitHub's words and what to do. **Open Settings** opens the Git page, where you can make another account the default or add one that can push there. It blocks nothing: agents push as they would anyway. The line goes once the hub finds a push would be taken.
 
+A project whose `origin` is on github.com that no connected account can see isn't linked, and the hub doesn't ask GitHub of it again: its line says GitHub has no such repository the default can see, as GitHub said as the hub looked for the link. With no account connected, its line says agents can't push there, and to connect one.
+
 A workspace on your own machine has no line, since its agents push as your own login, not the default.
 
 ![A line above the composer saying GitHub refuses pushes as the default](../../spec/screens/push-refused.png)

@@ -125,7 +125,7 @@ impl Hub {
 fn heads_of(plan: &Plan) -> Option<&HeadsAsk> {
     match &plan.own {
         Wanted::Heads { ask, .. } => Some(ask),
-        Wanted::Nothing { .. } | Wanted::NotKnown | Wanted::Unreadable { .. } => None,
+        Wanted::Nothing { .. } | Wanted::NotKnown | Wanted::Unreadable { .. } | Wanted::Unseen { .. } => None,
     }
 }
 
@@ -143,6 +143,7 @@ fn reading(
         Wanted::Nothing { on } => (Some(Ok(Found::nothing(on))), None),
         Wanted::NotKnown => (Some(Err(OwnUnread::NotKnown)), None),
         Wanted::Unreadable { error, .. } => (Some(Err(error.into())), None),
+        Wanted::Unseen { repository, said, .. } => (Some(Err(OwnUnread::Unseen { repository, said })), None),
         Wanted::Heads { ask, on } => {
             let answer =
                 headed.next().unwrap_or_else(|| Err(HeadsUnread::Failed(couldnt_read()))).map_err(

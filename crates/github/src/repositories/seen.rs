@@ -60,7 +60,7 @@ fn page(answer: &Value) -> Result<SeenPage, ApiError> {
     let repositories = nodes
         .iter()
         .map(|node| {
-            let found = found(node)?.ok_or_else(incomplete)?;
+            let found = found(node)?;
             Ok(Seen { found, private: node["isPrivate"].as_bool().ok_or_else(incomplete)? })
         })
         .collect::<Result<_, ApiError>>()?;

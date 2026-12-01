@@ -79,8 +79,13 @@ pub enum Unlinked {
     /// There's no GitHub account connected whose login can be used, to ask GitHub as.
     NoAccount,
     /// GitHub has no such repository that any connected account can see: it isn't there, or it's private and none of
-    /// theirs.
-    NotFound,
+    /// theirs. `said` is what GitHub said as the first of them was asked, which is the default when it can be used, in
+    /// its own words, such as `Could not resolve to a Repository with the name 'o/r'.`, which a workspace's warning
+    /// gives. Empty from a hub from before it was sent.
+    NotFound {
+        #[serde(default)]
+        said: String,
+    },
     /// GitHub couldn't be asked, or didn't say, as `why` says, such as while it can't be reached.
     CouldntTell { why: String },
     /// From a newer hub.

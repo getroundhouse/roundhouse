@@ -4,15 +4,15 @@ use std::sync::Arc;
 
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::client::github_apps::GithubManifestCode;
-use protocol::model::{GithubToken, InstalledApp, Observation, Observed, Reach};
+use protocol::model::{GithubToken, InstalledApp, Observation, Observed, Reach, RepoUrl, Unlinked};
 use tokio::sync::watch;
 
 use super::super::CHECKED_AGAIN_EVERY;
 use super::support::{CLI, account, checking, reads, told, told_within};
 use crate::github_logins::DefaultCredential;
 use crate::hub::Hub;
-use crate::hub::RepositoryReach;
 use crate::hub::tests::hub_calling_github;
+use crate::hub::{RepositoryReach, RepositoryUnlinked};
 use github::{Answer, Gate, Script, StandIn};
 
 fn refused_as(username: &str) -> Reach {
@@ -257,6 +257,38 @@ async fn an_installation_the_default_refused_a_repository_is_named_as_its_bot() 
     let installation = Some(InstalledApp { slug: "ada-roundhouse".into(), on: "adalabs".into() });
     let username = "ada-roundhouse[bot]".into();
     assert_eq!(reach.reach(), Reach::Refused { repository: CLI, username, reason: denied.into(), installation });
+}
+
+/// One that isn't linked, for no account to ask as and then for none that can see it, which the hub's links found by
+/// asking GitHub which repository its address names, is checked for that repository, asking GitHub nothing of it, as
+/// nothing of GitHub's works for it until it's linked: with no account, a push is blocked, as the default says, until
+/// the links have asked as the account connected, it can't be told, and where no account can see it, nor can the
+/// default, which is one of them.
+#[tokio::test]
+async fn a_repository_that_isnt_linked_says_what_a_push_meets_by_why_without_asking_github() {
+    let github = refusing().await;
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_calling_github(dir.path(), github.api());
+    let cli = RepoUrl::try_from("https://github.com/cli/cli.git".to_owned()).unwrap();
+    hub.store.read_repo_url(&"r".into(), "/repo", Some(&cli)).unwrap();
+    hub.observations.keep_as_read::<RepositoryUnlinked>("r".into(), Unlinked::NoAccount, 5);
+    let mut feed = hub.subscribe_feed();
+    let (credential, following) = watch::channel(no_account());
+    let _checking = checking(&hub, following);
+
+    let blocked = told(&mut feed).await;
+    credential.send_replace(account("ada", "a-token"));
+    let not_asked_as_ada = told(&mut feed).await;
+    let not_found = Unlinked::NotFound { said: "Could not resolve to a Repository.".into() };
+    hub.observations.keep_as_read::<RepositoryUnlinked>("r".into(), not_found, 6);
+    // As the hub's links tell it, once they've looked for the link again as the new account.
+    hub.links_read.notify_one();
+    let not_found = told(&mut feed).await;
+
+    assert_eq!(blocked.reach(), Reach::Blocked { repository: CLI, reason: "Connect one".into() });
+    assert!(matches!(not_asked_as_ada.reach(), Reach::CouldntTell { .. }), "{not_asked_as_ada:?}");
+    assert_eq!(not_found.reach(), Reach::NotFound { repository: CLI, username: "ada".into(), installation: None });
+    assert!(github.asked().is_empty(), "{:?}", github.asked());
 }
 
 /// No default, whose block says to connect one.
