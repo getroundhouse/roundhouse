@@ -11,16 +11,12 @@ use dictation::fake::FakeEngine;
 use fetching::serving::{Reply, serve};
 use gpui_kit::TestAppContext;
 
-use super::support::open_voice_settings;
-use super::support::{SCRIPT, choose, says, status, use_model};
+use super::support::{SCRIPT, choose, open_on_a_chat, open_voice_settings, says, status, use_model};
 use crate::support::made_up_model::{made_up, put};
-use crate::support::{Stack, Ui};
 
 #[gpui_kit::test]
 fn turning_it_on_downloads_and_prepares_the_model_and_the_microphone_dictates_once_its_ready(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let (files, bodies) = made_up(&["coreml/vocab.json", "coreml/encoder.mlmodelc/weights/weight.bin"], 50_000);
     let replies =
         files.files.iter().zip(&bodies).map(|(file, body)| (file.path.to_string(), vec![Reply::file(body.clone())]));
@@ -55,8 +51,7 @@ fn turning_it_on_downloads_and_prepares_the_model_and_the_microphone_dictates_on
 
 #[gpui_kit::test]
 fn a_download_cut_short_says_so_and_retry_goes_on_from_what_came(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let (files, bodies) = made_up(&["coreml/vocab.json"], 200_000);
     let body = &bodies[0];
     let replies = vec![Reply::cut_off(body[..80_000].to_vec(), body.len()), Reply::partial(body[80_000..].to_vec())];
@@ -76,8 +71,7 @@ fn a_download_cut_short_says_so_and_retry_goes_on_from_what_came(cx: &mut TestAp
 
 #[gpui_kit::test]
 fn a_model_that_wont_load_says_why_and_retry_tries_again(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let (files, bodies) = made_up(&["coreml/vocab.json"], 100);
     let models = tempfile::tempdir().unwrap();
     put(models.path(), &files, &files.files[0], &bodies[0]);
@@ -98,8 +92,7 @@ fn a_model_that_wont_load_says_why_and_retry_tries_again(cx: &mut TestAppContext
 
 #[gpui_kit::test]
 fn turning_it_off_stops_the_download_and_keeps_what_came(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let (files, bodies) = made_up(&["coreml/vocab.json"], 1_000_000);
     let (held, release) = Reply::file(bodies[0].clone()).held_after(100_000);
     let server = serve(vec![(files.files[0].path.to_string(), vec![held])]).unwrap();

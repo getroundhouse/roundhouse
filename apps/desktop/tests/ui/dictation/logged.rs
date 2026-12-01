@@ -6,8 +6,7 @@ use gpui_kit::TestAppContext;
 use logging::testing::Logs;
 use serde_json::Value;
 
-use super::support::{ended, hearing, ready, ready_with, say};
-use crate::support::{Stack, Ui};
+use super::support::{ended, hearing, open_on_a_chat, ready, ready_with, say};
 
 /// What's logged of recordings, by its name, with its fields.
 fn logged(logs: &Logs) -> Vec<(String, Value)> {
@@ -20,9 +19,7 @@ fn logged(logs: &Logs) -> Vec<(String, Value)> {
 
 #[gpui_kit::test]
 fn a_recording_is_logged_as_it_starts_and_ends_without_what_was_typed_hinted_or_said(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready_with(&mut ui, FakeEngine::new(&["meet", "the", "quokka"]));
     ui.input("Ask WombatService to ");
     let logs = Logs::capture();
@@ -52,9 +49,7 @@ fn a_recording_is_logged_as_it_starts_and_ends_without_what_was_typed_hinted_or_
 
 #[gpui_kit::test]
 fn however_a_recording_ends_is_logged_once_and_a_failure_with_why(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     let logs = Logs::capture();
 
@@ -93,8 +88,7 @@ fn however_a_recording_ends_is_logged_once_and_a_failure_with_why(cx: &mut TestA
 
 #[gpui_kit::test]
 fn a_model_that_cant_be_prepared_is_logged_with_why(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let logs = Logs::capture();
 
     let (dir, files) =

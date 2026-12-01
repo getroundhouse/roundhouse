@@ -4,15 +4,17 @@ use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Focusable as _, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput, TestAppContext};
+use protocol::model::SessionStatus;
 
-use super::support::{ended, hear, hearing, ready, say, sent};
-use crate::support::{Stack, Ui};
+use super::support::{ended, hear, hearing, open_on_a_chat, ready, say, sent};
+use crate::support::{Ui, one_chat, open_on_the_chat};
 
 #[gpui_kit::test]
 fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    // Multiple agents so the new-workspace dialog draws its agent picker before the model picker.
+    world.agents = Some(agents::descriptions());
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     let engine = ready(&mut ui);
     ui.input("Keep this");
     ui.press_at_once(&["tab", "tab", "tab", "tab"]);
@@ -78,9 +80,7 @@ fn press_control(ui: &mut Ui<'_>, key: &'static str) {
 
 #[gpui_kit::test]
 fn recording_replaces_the_toolbar_and_restores_it_after_finish_or_cancel(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let engine = ready(&mut ui);
     ui.input("Keep this");
     ui.click("dictate");
@@ -110,9 +110,7 @@ fn recording_replaces_the_toolbar_and_restores_it_after_finish_or_cancel(cx: &mu
 
 #[gpui_kit::test]
 fn the_line_moves_with_audio_and_rests_in_silence_after_cancel_and_under_reduce_motion(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     ready(&mut ui);
     ui.allow_motion();
     ui.click("dictate");

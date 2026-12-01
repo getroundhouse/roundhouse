@@ -8,16 +8,12 @@ use dictation::fake::FakeEngine;
 use fetching::serving::{Reply, serve};
 use gpui_kit::TestAppContext;
 
-use super::support::open_voice_settings;
-use super::support::{SCRIPT, says, type_keys, use_model};
+use super::support::{SCRIPT, open_on_a_chat, open_voice_settings, says, type_keys, use_model};
 use crate::support::made_up_model::made_up;
-use crate::support::{Stack, Ui};
 
 #[gpui_kit::test]
 fn the_microphone_offers_dictation_and_turning_it_on_there_downloads_the_model(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let (files, bodies) = made_up(&["coreml/vocab.json"], 1000);
     let server = serve(vec![(files.files[0].path.to_string(), vec![Reply::file(bodies[0].clone())])]).unwrap();
     let models = tempfile::tempdir().unwrap();
@@ -43,9 +39,7 @@ fn the_microphone_offers_dictation_and_turning_it_on_there_downloads_the_model(c
 
 #[gpui_kit::test]
 fn hiding_the_microphone_turns_dictation_off(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let (files, _) = made_up(&["coreml/vocab.json"], 1000);
     let models = tempfile::tempdir().unwrap();
     use_model(&mut ui, models.path(), files, "http://127.0.0.1:9", |_| Ok(FakeEngine::new(SCRIPT)));
@@ -63,9 +57,7 @@ fn hiding_the_microphone_turns_dictation_off(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn settings_opened_from_the_microphones_card_gives_the_keys_back_to_the_composer(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (_fake, mut ui) = open_on_a_chat(cx);
     let (files, _) = made_up(&["coreml/vocab.json"], 1000);
     let models = tempfile::tempdir().unwrap();
     use_model(&mut ui, models.path(), files, "http://127.0.0.1:9", |_| Ok(FakeEngine::new(SCRIPT)));

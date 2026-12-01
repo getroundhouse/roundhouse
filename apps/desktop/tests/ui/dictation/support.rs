@@ -7,12 +7,18 @@ use desktop::workspace_pane::LIVE_LINE;
 use dictation::EngineError;
 use dictation::fake::FakeEngine;
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{AppContext as _, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput};
+use gpui_kit::{AppContext as _, KeyDownEvent, KeyUpEvent, Keystroke, PlatformInput, TestAppContext};
 use models::ModelFiles;
 use protocol::event::EventBody;
-use protocol::model::SessionId;
+use protocol::model::{SessionId, SessionStatus};
 
-use crate::support::{Stack, Ui};
+use crate::support::{FakeHub, Stack, Ui, one_chat, open_on_the_chat};
+
+/// Opens the window on a fake hub with one idle chat, ready to dictate into.
+pub(super) fn open_on_a_chat(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>) {
+    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    open_on_the_chat(cx, world, &chat)
+}
 
 pub(super) const SCRIPT: &[&str] = &["fix", "the", "flaky", "test", "in", "hub"];
 
