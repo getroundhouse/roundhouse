@@ -3,105 +3,20 @@
 
 #![cfg(test)]
 
+mod running;
+
 use std::time::Duration;
 
 use client_core::Connection;
 use client_endpoint::{ClientEndpoint, ClientKey, DialError, Dialed, PairedEndpoint, not_listed};
-use dialing::Relays;
 use protocol::client::{
     CLIENT_PROTOCOL_VERSION, ClientFrame, ClientRequest, ClientResponse, ErrorCode, Hello, HubFrame, ReplyOutcome,
 };
-use protocol::dialing::{HubAddress, PairRequest};
+use protocol::dialing::PairRequest;
 use protocol::pairing::{PairingCode, PairingLink};
-use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
+use protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE;
 
-const WITHIN: Duration = Duration::from_secs(10);
-
-/// A hub running in this process, reached by its socket as the person who runs it is, with a relay of its own that a
-/// device reaches it through.
-struct Running {
-    local: Connection,
-    task: Option<std::thread::JoinHandle<()>>,
-    url: String,
-    paths: Paths,
-    _relay: iroh_relay::server::Server,
-    dir: tempfile::TempDir,
-}
-
-fn launch(url: &str, root: &std::path::Path, paths: &Paths) -> (std::thread::JoinHandle<()>, Connection) {
-    let config = hub::HubConfig {
-        build: protocol::Build::UNSTAMPED,
-        network_address: ([127, 0, 0, 1], 0).into(),
-        relays: Relays::Named(dialing::RelayUrls::parse(url).unwrap()),
-        endpoint_ports: hub::EndpointPorts::PRODUCT,
-        worker_exe: root.join("unused-worker"),
-        paths: paths.clone(),
-        shell: None,
-        home: None,
-        path: None,
-        start: protocol::client::HubStart::ByHand,
-        update_feed: None,
-        agents: Vec::new(),
-        timers: hub::Timers::DEFAULT,
-        watchers: hub::Watchers::NONE,
-        github: hub::GithubConfig::at("http://127.0.0.1:9".into()),
-    };
-    let task = std::thread::spawn(move || {
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        runtime.block_on(hub::run(config, std::future::pending())).unwrap();
-        runtime.shutdown_timeout(Duration::from_secs(1));
-    });
-    let socket = paths.socket.clone();
-    let local = waiting::thread::until_ok(WITHIN, || {
-        Connection::connect(&socket, "paired-test").map_err(|error| format!("hub did not start: {error}"))
-    });
-    (task, local)
-}
-
-impl Running {
-    async fn start() -> Self {
-        let mut config = iroh_relay::server::ServerConfig::default();
-        config.relay = Some(iroh_relay::server::RelayConfig::new((std::net::Ipv4Addr::LOCALHOST, 0)));
-        let relay = iroh_relay::server::Server::spawn(config).await.unwrap();
-        let url = format!("http://{}", relay.http_addr().unwrap());
-        let dir = tempfile::tempdir().unwrap();
-        let paths = protocol::paths::resolve(|name| match name {
-            protocol::paths::ENV_HOME => Some(dir.path().join("data").display().to_string()),
-            protocol::paths::ENV_WORKSPACES => Some(dir.path().join("workspaces").display().to_string()),
-            _ => None,
-        })
-        .unwrap();
-        let (task, local) = launch(&url, dir.path(), &paths);
-        Self { local, task: Some(task), url, paths, _relay: relay, dir }
-    }
-
-    /// Stops the hub by what its clients can ask of it, and starts the next on the same files, as an update does.
-    fn restart(&mut self) {
-        self.local.hub_shutdown().unwrap();
-        self.task.take().unwrap().join().unwrap();
-        let (task, local) = launch(&self.url, self.dir.path(), &self.paths);
-        self.task = Some(task);
-        self.local = local;
-    }
-
-    /// Waits for the hub to have stopped, as a client asked it to.
-    fn stopped(&mut self) {
-        self.task.take().unwrap().join().unwrap();
-    }
-
-    /// Where a device finds the hub, as its pairing link says.
-    fn address(link: &PairingLink) -> HubAddress {
-        HubAddress {
-            key: link.hub_key.clone().expect("the hub gave its key"),
-            relay: link.relay.clone(),
-            direct: Vec::new(),
-        }
-    }
-
-    fn list(&self) -> String {
-        std::fs::read_to_string(&self.paths.authorized_clients).unwrap_or_default()
-    }
-}
+use running::{Running, WITHIN};
 
 struct Device {
     key: ClientKey,
@@ -232,7 +147,6 @@ async fn a_key_that_isnt_listed_is_refused_in_the_handshake_on_both_endpoints() 
     assert!(refused(on_the_hubs_machine).await, "the loopback endpoint admitted an unlisted key");
 }
 
-/// A device is the hub's user: it can stop the hub, which the socket's client can, and a token's connection can't.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_paired_device_can_stop_the_hub_and_manage_devices() {
     let mut running = Running::start().await;
@@ -332,4 +246,68 @@ async fn the_device_a_request_is_from_is_the_key_through_the_relay_and_the_hello
     assert_eq!(through_the_relay, ErrorCode::NotFound);
     assert_eq!(claiming, ErrorCode::NotFound);
     assert_eq!(from_loopback, ErrorCode::InvalidRequest, "a client on the hub's machine says which device it's on");
+}
+
+/// Connects as a paired device, as an app does, with what pairing gave it.
+struct Paired {
+    hub: client_dial::PairedHub,
+    key: ClientKey,
+}
+
+impl client_core::link::Connect for Paired {
+    type With = ();
+    type Failure = String;
+
+    fn connect(&mut self) -> Result<(Connection, ()), client_core::link::Refused<String>> {
+        client_dial::connect(&self.hub, &self.key, "test")
+            .map(|client| (client, ()))
+            .map_err(|e| client_core::link::Refused::by(&e, e.to_string()))
+    }
+
+    fn lost(&self, lost: &client_core::link::Lost) -> String {
+        lost.to_string()
+    }
+}
+
+/// What's typed while the device is revoked is kept once it pairs again, which leaves its key as it was.
+#[tokio::test(flavor = "multi_thread")]
+async fn drafts_typed_while_a_device_is_revoked_are_kept_once_it_pairs_again() {
+    use client_core::link::{Link, Waits};
+    use client_core::{DraftChange, DraftKey};
+    use protocol::model::NewWorkspaceDraftToKeep;
+
+    let running = Running::start().await;
+    let key = ClientKey::make();
+    let pair = |link: PairingLink, key: ClientKey| {
+        tokio::task::spawn_blocking(move || client_dial::pair(&link, &key, "Desktop").unwrap())
+    };
+    let first = pair(running.local.pairing_start().unwrap().link, key.clone()).await.unwrap();
+    let waits = Waits::retrying(Duration::from_millis(20), Duration::from_millis(100));
+    let link = Link::start_waiting(Paired { hub: first.clone(), key: key.clone() }, waits);
+    let hub = link.hub();
+    waiting::thread::until(WITHIN, "never caught up", || hub.caught_up());
+    let drafts = hub.drafts();
+
+    running.local.device_revoke(&protocol::model::DeviceId::from(key.public())).unwrap();
+    waiting::thread::until(WITHIN, "the connection never went", || !hub.caught_up());
+    let refused = tokio::task::spawn_blocking({
+        let (hub, key) = (first.clone(), key.clone());
+        move || client_dial::connect(&hub, &key, "test").map(drop)
+    })
+    .await
+    .unwrap();
+    assert!(refused.is_err_and(|error| error.is_unauthorized() && error.needs_a_person()));
+    drafts.set(DraftChange::NewWorkspace(NewWorkspaceDraftToKeep {
+        text: "Kept across re-pairing".into(),
+        ..Default::default()
+    }));
+    waiting::thread::until(WITHIN, "the draft to be waiting for a hub", || drafts.unkept(&DraftKey::NewWorkspace));
+
+    let second = pair(running.local.pairing_start().unwrap().link, key.clone()).await.unwrap();
+    assert_eq!(first, second, "the same hub, the same device");
+    link.connect_with(Paired { hub: second, key });
+    // A key that dials again through the relay as it did a moment ago can take a few seconds to be let through.
+    waiting::thread::until(Duration::from_secs(60), "never caught up again", || hub.caught_up());
+    waiting::thread::until(WITHIN, "the draft to be kept", || !drafts.unkept(&DraftKey::NewWorkspace));
+    assert_eq!(running.local.records().unwrap().new_workspace_draft.unwrap().text, "Kept across re-pairing");
 }

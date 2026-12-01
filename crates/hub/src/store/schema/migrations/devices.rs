@@ -8,3 +8,6 @@ pub(super) const PAIRED_DEVICES: &str = r"
         last_seen_ms INTEGER NOT NULL
     );
 ";
+
+/// The devices that paired with a token, which a hub that takes none has no use for: they pair again, by key.
+pub(super) const TOKEN_DEVICES_DROPPED: &str = "DROP TABLE devices;";

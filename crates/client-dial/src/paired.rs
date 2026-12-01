@@ -47,14 +47,9 @@ pub fn where_it_is(key: &str, relay: Option<&str>) -> Vec<String> {
 /// Pairs with the hub `link` is to, as the device `key` called `device_name`, and returns what to dial it again with. A code
 /// works once, so a failure after reaching the hub needs a new link.
 pub fn pair(link: &PairingLink, key: &ClientKey, device_name: &str) -> Result<PairedHub> {
-    let Some(hub_key) = link.hub_key.clone() else {
-        return Err(ClientError::Unexpected(
-            "this link names no hub key, so it can't pair by key. Make a new link".into(),
-        ));
-    };
     let hub = PairedHub {
         hub_name: link.hub_name.clone(),
-        hub_key: HubKey::from(hub_key),
+        hub_key: HubKey::from(link.hub_key.clone()),
         relay: link.relay.clone(),
         direct: link.direct.clone(),
     };

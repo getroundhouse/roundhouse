@@ -126,7 +126,6 @@ fn records_in(response: &ClientResponse) -> Vec<Record> {
             ToolServerSaved::NotListed { .. } | ToolServerSaved::Cancelled | ToolServerSaved::Unknown,
         )
         | C::ToolSignInBegun(_)
-        | C::Paired(_)
         | C::Devices(_)
         | C::Pairing(_)
         | C::Device(_)

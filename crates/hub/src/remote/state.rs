@@ -1,9 +1,6 @@
-//! Reaching the hub over the network: its certificate, its listener, pairing codes, and each device's connections, so
-//! revoking one can close them.
+//! Pairing codes, and the connections each admitted client has open, so revoking one can close them.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -11,52 +8,32 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use parking_lot::Mutex;
-use protocol::client::{ApiError, ErrorCode};
+use protocol::client::ApiError;
 use protocol::model::DeviceId;
 use protocol::pairing::Device;
-use protocol::pairing::Fingerprint;
-use protocol::paths::ENV_LISTEN;
 use ring::rand::SecureRandom;
 use tokio::sync::{Mutex as AsyncMutex, Notify, Semaphore, watch};
-use tokio::task::JoinHandle;
-use tracing::info;
 
-use super::certificate::{self, Identity};
 use super::codes::Codes;
 use crate::error::internal;
-use crate::hub::Hub;
 
 const PAIRING_LIFE: Duration = Duration::from_mins(10);
 
-/// A phone authenticates within a second of connecting, so this leaves room for several, and one more is closed
-/// straight away.
-pub(crate) const MAX_UNAUTHENTICATED: usize = 16;
-
-pub(crate) struct RemoteConfig {
-    /// See `HubConfig::network_address`.
-    pub(crate) address: SocketAddr,
-    pub(crate) certificate: PathBuf,
-    pub(crate) certificate_key: PathBuf,
-}
+/// How many devices can be pairing at once, which is room for several since a phone pairs within a second. One more is closed.
+pub(crate) const MAX_PAIRING: usize = 16;
 
 pub(crate) struct Remote {
-    config: RemoteConfig,
     pub(crate) pairing_life: Duration,
-    identity: Mutex<Option<Arc<Identity>>>,
-    /// Held while devices, codes or the listener change, and while a device authenticates, so a revoke can't miss a
-    /// connection that's authenticating, and the listener can't stop while a device is being saved.
+    /// Held while clients or codes change, and while a client is noted as connected, so each sees the others' changes
+    /// whole: a revoke can't miss a connection that's being noted.
     pub(crate) changing: AsyncMutex<()>,
-    listening: Mutex<Option<Listening>>,
     pub(crate) codes: Mutex<Codes>,
     pub(crate) paired: Notify,
+    /// Each client's open connections, by its key, and how to close each one.
     connections: Mutex<HashMap<DeviceId, HashMap<u64, Revoke>>>,
     next_connection: AtomicU64,
-    pub(crate) unauthenticated: Arc<Semaphore>,
-}
-
-struct Listening {
-    port: u16,
-    accept: JoinHandle<()>,
+    /// A place for each device that's pairing, up to [`MAX_PAIRING`].
+    pub(crate) pairing: Arc<Semaphore>,
 }
 
 /// The connection watches it around everything it does, so revoking closes it however it's waiting, such as on a
@@ -78,76 +55,16 @@ impl DeviceLink {
 }
 
 impl Remote {
-    pub(crate) fn new(config: RemoteConfig) -> Remote {
+    pub(crate) fn new() -> Remote {
         Remote {
-            config,
             pairing_life: pairing_life(),
-            identity: Mutex::new(None),
             changing: AsyncMutex::new(()),
-            listening: Mutex::new(None),
             codes: Mutex::new(Codes::default()),
             paired: Notify::new(),
             connections: Mutex::new(HashMap::new()),
             next_connection: AtomicU64::new(1),
-            unauthenticated: Arc::new(Semaphore::new(MAX_UNAUTHENTICATED)),
+            pairing: Arc::new(Semaphore::new(MAX_PAIRING)),
         }
-    }
-
-    pub(crate) fn port(&self) -> Option<u16> {
-        self.listening.lock().as_ref().map(|listening| listening.port)
-    }
-
-    /// Making the certificate the first time blocks, so it runs aside.
-    pub(crate) async fn listen(&self, hub: &Arc<Hub>) -> Result<u16, ApiError> {
-        if let Some(port) = self.port() {
-            return Ok(port);
-        }
-        let identity = self.identity().await?;
-        let address = self.config.address;
-        let listener = tokio::net::TcpListener::bind(address).await.map_err(|e| {
-            let message = format!("couldn't listen for devices at {address}: {e}. {ENV_LISTEN} chooses another port");
-            ApiError::new(ErrorCode::Conflict, message)
-        })?;
-        let port = listener.local_addr().map_err(|e| internal(format!("reading the port listened on: {e}")))?.port();
-        let accept = tokio::spawn(crate::server::accept_devices(hub.clone(), listener, identity.acceptor.clone()));
-        *self.listening.lock() = Some(Listening { port, accept });
-        info!(name: "device.listening", port, "Listening for paired devices");
-        Ok(port)
-    }
-
-    /// Connections already open carry on. Returns once the port is free, so listening again straight away can have it.
-    pub(crate) async fn stop_listening(&self) {
-        let listening = self.listening.lock().take();
-        let Some(listening) = listening else { return };
-        listening.accept.abort();
-        // Finishes once the task, and the listener it owns, have been dropped.
-        let _ = listening.accept.await;
-        info!(name: "device.listening_stopped", port = listening.port, "Stopped listening for devices");
-    }
-
-    /// Without ports: the one IP the hub listens on, if it was given one, and otherwise each of `machine_hosts`.
-    pub(crate) fn hosts(&self, machine_hosts: Vec<String>) -> Vec<String> {
-        match self.config.address.ip() {
-            ip if ip.is_unspecified() => machine_hosts,
-            IpAddr::V4(ip) => vec![ip.to_string()],
-            IpAddr::V6(ip) => vec![format!("[{ip}]")],
-        }
-    }
-
-    pub(crate) async fn fingerprint(&self) -> Result<Fingerprint, ApiError> {
-        Ok(self.identity().await?.fingerprint.clone())
-    }
-
-    async fn identity(&self) -> Result<Arc<Identity>, ApiError> {
-        if let Some(identity) = self.identity.lock().clone() {
-            return Ok(identity);
-        }
-        let (certificate, key) = (self.config.certificate.clone(), self.config.certificate_key.clone());
-        let identity = tokio::task::spawn_blocking(move || certificate::load_or_create(&certificate, &key))
-            .await
-            .map_err(|e| internal(e.to_string()))?
-            .map_err(|e| internal(e.to_string()))?;
-        Ok(self.identity.lock().get_or_insert(Arc::new(identity)).clone())
     }
 
     pub(crate) fn connected(&self, device: &Device, revoke: &Revoke) -> DeviceLink {

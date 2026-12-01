@@ -75,12 +75,9 @@ macro_rules! secrets {
 secrets!(
     /// Pairs one device, once, for a few minutes after the hub made it. The hub keeps it only in memory.
     PairingCode,
-    /// What a paired device proves itself with on each connection. Only the device has it: the hub keeps its
-    /// hash.
-    DeviceToken,
 );
 
-/// Only a client on the hub's own machine can list them.
+/// A client the hub lists, such as a phone that paired with it, or the app on the hub's own machine. Its ID is its key, as iroh writes it.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Device {
     pub id: DeviceId,
@@ -126,7 +123,7 @@ mod tests {
 
     #[test]
     fn a_pairing_carries_its_link_as_the_text_a_qr_code_holds() {
-        let link = PairingLink::parse(&format!("roundhouse://pair?v=1&name=hub&fp={}&code=c&host=h:1", "f".repeat(43)));
+        let link = PairingLink::parse(&format!("roundhouse://pair?v=1&name=hub&key={}&code=c", "ab".repeat(32)));
         let pairing = Pairing { link: link.unwrap(), code: PairingCode::from("c"), expires_at_ms: 1 };
 
         let json = serde_json::to_value(&pairing).unwrap();

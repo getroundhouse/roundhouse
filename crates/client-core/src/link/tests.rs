@@ -110,18 +110,18 @@ fn the_wait_before_trying_again_doubles_from_a_second_up_to_thirty() {
     assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30, 30]);
 }
 
+/// An older hub is retried, since someone may update it.
 #[test]
 fn only_what_trying_again_cant_fix_needs_a_person() {
     let newer = Versions { oldest: CLIENT_PROTOCOL_VERSION + 1, newest: CLIENT_PROTOCOL_VERSION + 2 };
     let older = Versions { oldest: CLIENT_PROTOCOL_VERSION - 2, newest: CLIENT_PROTOCOL_VERSION - 1 };
     let cases = [
-        ("a revoked device", refused(ErrorCode::Unauthorized), true),
+        ("a key the hub doesn't list", refused(ErrorCode::Unauthorized), true),
         ("no key to dial with", ClientError::NoKey("refused".into()), true),
         ("a protocol break from a newer hub", across_a_break(Some(newer)), true),
         ("a protocol break from an older hub", across_a_break(Some(older)), false),
         ("a protocol break from a hub that doesn't say what it speaks", across_a_break(None), false),
-        ("another key", ClientError::FingerprintMismatch { host: "a".into() }, true),
-        ("unreachable", ClientError::Unreachable { hosts: Vec::new(), last: None, not_pinned: Vec::new() }, false),
+        ("unreachable", ClientError::Io(std::io::ErrorKind::ConnectionRefused.into()), false),
         ("gone", ClientError::Disconnected, false),
         ("refused otherwise", refused(ErrorCode::Internal), false),
         ("a reply it didn't expect", ClientError::Unexpected("odd".into()), false),

@@ -103,7 +103,7 @@ impl<C: Connect> Link<C> {
         let _ = self.asks.send(Ask::Now);
     }
 
-    /// Connects again now, in this way from now on.
+    /// Connects again now, in this way from now on, such as with what pairing again renewed.
     pub fn connect_with(&self, connect: C) {
         let _ = self.asks.send(Ask::With(connect));
     }
