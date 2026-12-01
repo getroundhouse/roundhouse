@@ -3,13 +3,17 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::events::{first_turn, typed_call, user_prompt};
+use client_core::fake_hub::Asked;
+use client_core::fake_hub::events::{command, first_turn, typed_call, user_prompt};
 use gpui_kit::{AppContext as _, TestAppContext};
+use protocol::capability::approvals::Asks;
 use protocol::capability::asking::Question;
 use protocol::capability::calls::Call;
-use protocol::fixtures::{ApprovalRequest, approval_request, asking, question};
+use protocol::capability::calls::call::Command;
+use protocol::fixtures::{ApprovalRequest, approval_request, asking, question, typed_command};
 use protocol::model::{
-    AnswerSoFar, CommentDraft, DecisionDraft, DiffSide, SessionStatus, SoFar, UseChoice, WorkspaceId,
+    AnswerSoFar, ApprovalId, CommentDraft, DecisionDraft, DiffSide, Record, Rev, Session, SessionId, SessionStatus,
+    SoFar, UseChoice, WorkspaceId,
 };
 
 use crate::support::{Diff, Stack, Ui, id, one_chat, open_on_the_chat};
@@ -200,36 +204,53 @@ fn a_diff_opened_after_a_comment_was_written_elsewhere_opens_its_box(ui: &mut Ui
     ui.wait("the box the comment was left in, on the new diff", |ui| writing(ui, &diff).as_ref() == Some(&kept));
 }
 
+/// Delivers a session record whose `decision_draft` changed elsewhere.
+fn decision_draft_elsewhere(ui: &mut Ui<'_>, chat: &SessionId, draft: Option<DecisionDraft>) {
+    let current = ui.view().records().session(chat).unwrap().clone();
+    let updated = Session { decision_draft: draft, rev: Rev::new(current.rev.get() + 1), ..current };
+    ui.view().feed().unwrap().take_record(Record::Session(updated));
+}
+
+/// The last `session_decision_draft` sent to the fake hub.
+fn last_decision_draft(asked: &Asked) -> Option<DecisionDraft> {
+    let value = asked.last("session_decision_draft")?;
+    serde_json::from_value(value.get("draft")?.clone()).ok()?
+}
+
 /// What's chosen or typed elsewhere shows in the question, and going to the typing row here with nothing chosen keeps
 /// nothing, so it doesn't undo it.
 #[gpui_kit::test]
 fn an_answer_changed_elsewhere_shows_in_the_question_and_going_to_the_typing_row_doesnt_undo_it(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
-    let chat = ui.active_chat();
-    ui.ask(A_QUESTION);
-    let transcript = ui.transcript().unwrap();
-    let question = ui.cx.read_entity(&transcript, |t, cx| t.question().unwrap().read(cx).approval_id().clone());
+    let asked_question =
+        Question { header: Some("Day".into()), ..question("Which day?", &["Monday", "Tuesday"], false) };
+    let question_id = ApprovalId::from("approval-1");
+    let request = ApprovalRequest {
+        tool_use_id: Some("toolu-1".into()),
+        ..approval_request(question_id.as_str(), asking(vec![asked_question]))
+    };
+    let events = first_turn(user_prompt("Ask me"), [typed_call("msg-1", "toolu-1", Call::Questions), request.into()]);
+    let (world, chat) = one_chat(SessionStatus::WaitingApproval, events);
+    let asked = world.asked.clone();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait("the question", |ui| ui.has(id("question")));
     // Choosing nothing, so there's nothing to keep.
     ui.click(id("question-other"));
 
     let elsewhere = AnswerSoFar { picked: vec![1], typed: String::new(), other: false };
-    let chosen = answering(&question, elsewhere);
-    stack.client().session_decision_draft(&chat, Some(&chosen)).unwrap();
+    let chosen = answering(&question_id, elsewhere);
+    decision_draft_elsewhere(&mut ui, &chat, Some(chosen.clone()));
 
     ui.wait("what was chosen elsewhere", |ui| so_far(ui).as_ref() == Some(&chosen));
     ui.view().drafts().flushed().recv().unwrap();
-    let kept = stack.client().session_get(&chat).unwrap().decision_draft;
-    assert_eq!(kept.as_ref(), Some(&chosen), "nothing from here replaced it");
+    assert_eq!(asked.count("session_decision_draft"), 0, "nothing from here replaced it");
 
     ui.click(id("question-answer-0"));
     ui.view().drafts().flushed().recv().unwrap();
     let elsewhere = AnswerSoFar { picked: Vec::new(), typed: "Friday".to_string(), other: true };
-    let typed = answering(&question, elsewhere);
-    stack.client().session_decision_draft(&chat, Some(&typed)).unwrap();
+    let typed = answering(&question_id, elsewhere);
+    decision_draft_elsewhere(&mut ui, &chat, Some(typed.clone()));
 
     ui.wait("what was typed elsewhere", |ui| so_far(ui).as_ref() == Some(&typed));
 }
@@ -238,34 +259,46 @@ fn an_answer_changed_elsewhere_shows_in_the_question_and_going_to_the_typing_row
 /// shows them, and the row chosen is kept by name, so it means the same elsewhere.
 #[gpui_kit::test]
 fn whats_chosen_and_typed_for_a_tools_use_is_kept_and_shows_wherever_its_asked(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
-    let chat = ui.active_chat();
-    let kept = |stack: &Stack| stack.client().session_get(&chat).unwrap().decision_draft;
-    ui.ask(r#"tool:rm -rf "$(cat nothing-here)""#);
+    let removal_cmd = r#"rm -rf "$(cat nothing-here)""#;
+    let says_its_for = "Run a command the test asked for";
+    let removal = Command { description: Some(says_its_for.to_string()), ..typed_command(removal_cmd) };
+    let approval_id = ApprovalId::from("approval-1");
+    let request = ApprovalRequest {
+        tool_use_id: Some("toolu-1".into()),
+        ..approval_request(approval_id.as_str(), Asks::Call { call: Call::Command(removal) })
+    };
+    let events = first_turn(
+        user_prompt(&format!("tool:{removal_cmd}")),
+        [command("msg-1", "toolu-1", removal_cmd, Some(says_its_for)), request.into()],
+    );
+    let (world, chat) = one_chat(SessionStatus::WaitingApproval, events);
+    let asked = world.asked.clone();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait("the request", |ui| ui.has(id("question")));
 
     ui.click(id("question-answer-0"));
     let chose =
         |draft: &DecisionDraft, choice| matches!(draft.so_far, SoFar::Use { chosen, .. } if chosen == Some(choice));
-    ui.wait("Allow to be kept", |_| kept(&stack).is_some_and(|draft| chose(&draft, UseChoice::Allow)));
+    ui.wait("Allow to be kept", |_| last_decision_draft(&asked).is_some_and(|draft| chose(&draft, UseChoice::Allow)));
 
     ui.click(id("question-other"));
     ui.input("Use its full path");
-    ui.wait("what's typed to be kept", |_| typed_in_answer(kept(&stack).as_ref()) == Some("Use its full path"));
+    ui.wait("what's typed to be kept", |_| {
+        typed_in_answer(last_decision_draft(&asked).as_ref()) == Some("Use its full path")
+    });
 
     // Chosen elsewhere, it's chosen here, and an Enter as it comes, meant for what was chosen here, sends nothing.
     ui.press("escape");
-    let approval_id = kept(&stack).unwrap().approval_id;
     let deny = SoFar::Use { chosen: Some(UseChoice::Deny), words: String::new(), writing: false };
     let denied_elsewhere = DecisionDraft { approval_id, so_far: deny };
-    stack.client().session_decision_draft(&chat, Some(&denied_elsewhere)).unwrap();
+    decision_draft_elsewhere(&mut ui, &chat, Some(denied_elsewhere.clone()));
     ui.wait("Deny to be chosen here", |ui| so_far(ui).as_ref() == Some(&denied_elsewhere));
     ui.press("enter");
     ui.frame();
     assert_eq!(ui.session_status(), Some(SessionStatus::WaitingApproval), "nothing was sent");
+    assert_eq!(asked.count("session_decide"), 0, "nothing was sent");
 
     // Cleared elsewhere, it goes here too.
-    stack.client().session_decision_draft(&chat, None).unwrap();
+    decision_draft_elsewhere(&mut ui, &chat, None);
     ui.wait("it to go here", |ui| so_far(ui).is_none());
 }

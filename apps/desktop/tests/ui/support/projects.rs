@@ -1,42 +1,20 @@
-//! Projects as the tests find them: a window with two, each with workspaces, on a real hub or a fake one, and a
-//! project's row in the sidebar.
+//! Projects as the tests find them: a world with two, each with workspaces, on a fake hub, and a project's row in
+//! the sidebar.
 
 use client_core::fake_hub::World;
 use gpui_kit::{ElementId, SharedString, TestAppContext};
 use protocol::model::{RepoId, SessionStatus, WorkspaceId};
 
-use super::{FakeHub, Stack, Ui, wait_out_setup};
+use super::{FakeHub, Ui};
 
 /// A project's row in the sidebar.
 pub(crate) fn project_row(repo: &RepoId) -> ElementId {
     ElementId::Name(SharedString::from(format!("project-{repo}")))
 }
 
-/// A window with two projects, each with two workspaces. The projects are returned in the order the sidebar lists
-/// them, and their workspaces from the top of the sidebar down: nobody has worked in any, so each project's newest is
-/// first.
-pub(crate) fn two_projects<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, [RepoId; 2], [WorkspaceId; 4]) {
-    let client = stack.client();
-    let other = stack.dir.path().join("other");
-    process::testing::repository_with_a_commit(&other);
-    for path in [stack.repo(), other] {
-        client.repo_add(path.to_str().unwrap()).unwrap();
-    }
-    let mut ui = Ui::open(cx, stack);
-    ui.wait("both repositories", |ui| ui.view().records().repos().len() == 2);
-    let repos: Vec<RepoId> = ui.view().records().repos().iter().map(|repo| repo.id.clone()).collect();
-    let make = |repo: &RepoId| client.workspace_create(repo, None, None, None).unwrap().id;
-    let [lower, upper] = [make(&repos[0]), make(&repos[0])];
-    let [last, third] = [make(&repos[1]), make(&repos[1])];
-    ui.wait("every workspace", |ui| ui.view().visible_workspaces().len() == 4);
-    wait_out_setup(&mut ui);
-    (ui, repos.try_into().unwrap(), [upper, lower, third, last])
-}
-
-/// [`two_projects`] as a world for a fake hub, for a test of what the app keeps of its sidebar, such as which projects
-/// are collapsed and their order, which asks nothing of a hub. Each workspace has a chat, made with it, which counts
-/// as working in it, so each is the one last worked in when it's made, as a new one is. The projects and their
-/// workspaces are returned as [`two_projects`] returns them, and the projects are listed by name.
+/// A world with two projects, each with two workspaces, for a fake hub. Each workspace has a chat, made with it,
+/// which counts as working in it, so each is the one last worked in when it's made, as a new one is. The projects are
+/// returned in the order the sidebar lists them (by name), and their workspaces from the top of the sidebar down.
 pub(crate) fn two_projects_world() -> (World, [RepoId; 2], [WorkspaceId; 4]) {
     let mut world = World::default();
     let repos = [world.repo("ledger"), world.repo("signals")];

@@ -9,19 +9,20 @@ use std::time::Duration;
 
 use client_core::fake_hub::World;
 use gpui_kit::{AppContext as _, TestAppContext};
-use protocol::model::{SessionId, WorkspaceId};
+use protocol::model::WorkspaceId;
 
 use crate::support::{
-    Stack, Ui, home_row, open_on_the_world, order, sidebar_row, three_workspaces, top, with_a_chat, worked_in,
+    FakeHub, Ui, home_row, open_on_the_world, order, sidebar_row, three_workspaces_on_a_fake_hub, top, with_a_chat,
+    worked_in,
 };
 
-/// A window with three workspaces in one repository, made in the order they're returned, each with its chat, and Home
-/// open over the last.
-fn home_over_three<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, [WorkspaceId; 3], [SessionId; 3]) {
-    let (mut ui, workspaces, chats) = three_workspaces(cx, stack);
+/// A window with three workspaces in one repository on a fake hub, made in the order they're returned, each with its
+/// chat, and Home open over the last.
+fn home_over_three(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, [WorkspaceId; 3]) {
+    let (fake, mut ui, workspaces) = three_workspaces_on_a_fake_hub(cx);
     ui.click("home");
     ui.wait("Home", |ui| ui.has("home-page"));
-    (ui, workspaces, chats)
+    (fake, ui, workspaces)
 }
 
 /// Each step has another workspace worked in, which comes to the top: first with the pointer on the list, which holds
@@ -31,22 +32,21 @@ fn home_over_three<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, [W
 fn homes_order_holds_for_the_pointer_slides_as_it_changes_and_is_in_place_at_once_after_settings(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let (mut ui, [first, second, third], [first_chat, second_chat, third_chat]) = home_over_three(cx, &stack);
+    let (_fake, mut ui, [first, second, third]) = home_over_three(cx);
     let made = [first.clone(), second.clone(), third.clone()];
 
-    held_for_the_pointer(&mut ui, &stack, &made, &second_chat);
-    slid(&mut ui, &stack, &made, &third_chat);
-    in_place_after_settings(&mut ui, &stack, &made, &first_chat);
+    held_for_the_pointer(&mut ui, &made, &second);
+    slid(&mut ui, &made, &third);
+    in_place_after_settings(&mut ui, &made, &first);
 }
 
-/// With the pointer on the list, `chat`'s workspace, the second made, is worked in, and the order holds still until
-/// the pointer has rested.
-fn held_for_the_pointer(ui: &mut Ui, stack: &Stack, made: &[WorkspaceId; 3], chat: &SessionId) {
+/// With the pointer on the list, `workspace`, the second made, is worked in, and the order holds still until the
+/// pointer has rested.
+fn held_for_the_pointer(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
     let [first, second, third] = made.clone();
     ui.hover(home_row(&first));
 
-    worked_in(ui, stack, chat);
+    worked_in(ui, workspace);
     // With nothing typed into, so the search's cursor doesn't blink and draw the window again meanwhile, and the order
     // shows only if the end of the hold draws it.
     ui.cx.update_window(ui.handle, |_, window, cx| window.blur(cx)).unwrap();
@@ -65,14 +65,14 @@ fn held_for_the_pointer(ui: &mut Ui, stack: &Stack, made: &[WorkspaceId; 3], cha
     assert_eq!(order(ui, home_row, made), sorted, "the pointer has rested, though it's still there");
 }
 
-/// With motion allowed, `chat`'s workspace, the third made, second in the list, is worked in, and slides to the top.
-fn slid(ui: &mut Ui, stack: &Stack, made: &[WorkspaceId; 3], chat: &SessionId) {
+/// With motion allowed, `workspace`, the third made, second in the list, is worked in, and slides to the top.
+fn slid(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
     let [first, second, third] = made.clone();
     let (was, goes) = (top(ui, home_row(&third)), top(ui, home_row(&second)));
     assert!(goes < was, "the one last worked in is at the top: {goes:?}, {was:?}");
     ui.allow_motion();
 
-    worked_in(ui, stack, chat);
+    worked_in(ui, workspace);
 
     assert_eq!(top(ui, home_row(&third)), was, "the row slides from where it was, since no time has passed");
     ui.play(look::motion::PANEL / 2);
@@ -84,9 +84,9 @@ fn slid(ui: &mut Ui, stack: &Stack, made: &[WorkspaceId; 3], chat: &SessionId) {
     assert_eq!(order(ui, home_row, made), [third, second, first], "the order the row slid into");
 }
 
-/// With the pointer on the list, Settings is opened over Home, `chat`'s workspace, the first made, at the bottom, is
-/// worked in, and Settings goes.
-fn in_place_after_settings(ui: &mut Ui, stack: &Stack, made: &[WorkspaceId; 3], chat: &SessionId) {
+/// With the pointer on the list, Settings is opened over Home, `workspace`, the first made, at the bottom, is worked
+/// in, and Settings goes.
+fn in_place_after_settings(ui: &mut Ui, made: &[WorkspaceId; 3], workspace: &WorkspaceId) {
     let [first, second, third] = made.clone();
     let goes = top(ui, home_row(&third));
     ui.hover(home_row(&first));
@@ -94,7 +94,7 @@ fn in_place_after_settings(ui: &mut Ui, stack: &Stack, made: &[WorkspaceId; 3], 
     ui.cx.update(|cx| cx.dispatch_action(&desktop::OpenSettings));
     ui.frame();
 
-    worked_in(ui, stack, chat);
+    worked_in(ui, workspace);
     ui.press("escape");
 
     assert_eq!(top(ui, home_row(&first)), goes, "after Settings, rather than sliding from where it was before them");
