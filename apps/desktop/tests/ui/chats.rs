@@ -251,9 +251,7 @@ fn whats_running_in_the_background_shows_until_it_finishes_and_closing_its_chat_
     assert_eq!(ui.open_chats(), std::slice::from_ref(&chat), "cancelling leaves it open");
     std::fs::write(&done, "").unwrap();
 
-    ui.wait("the agent to pick up and finish", |ui| {
-        ui.session_status() == Some(SessionStatus::Idle) && ui.assistant_text().contains("finished")
-    });
+    ui.wait_idle_with("the agent to pick up and finish", |text| text.contains("finished"));
     assert!(!ui.has(line));
 }
 
@@ -362,7 +360,9 @@ fn several_background_tasks_of_a_kind_share_a_line_that_opens_to_theirs(cx: &mut
     for file in files {
         std::fs::write(file, "").unwrap();
     }
-    ui.wait("them all to finish", |ui| ui.session_status() == Some(SessionStatus::Idle) && going().is_empty());
+    ui.wait("them all to finish", |ui| {
+        ui.session_status() == Some(SessionStatus::Idle) && going().is_empty() && ui.turn_drawn_to_its_end()
+    });
     let (_, lines) = start(&mut ui, "second", "");
 
     ui.wait("the next lot's line", |ui| ui.shows_label(SEVERAL, "5 commands"));

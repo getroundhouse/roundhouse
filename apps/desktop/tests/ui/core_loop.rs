@@ -7,7 +7,7 @@ use desktop::new_workspace::Request;
 use gpui_kit::component::Theme;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
 use protocol::event::EventBody;
-use protocol::model::{AgentKind, RepoId, SessionStatus, WorkspaceId, WorkspaceStatus};
+use protocol::model::{AgentKind, RepoId, WorkspaceId, WorkspaceStatus};
 use protocol::prompt::Prompt;
 
 use desktop::busy::Busy;
@@ -50,6 +50,7 @@ fn review_and_comment(ui: &mut Ui<'_>, stack: &Stack, id: &WorkspaceId) {
     ui.click(SharedString::from(format!("add-to-chat-{}", comment.id)));
     let pane = ui.pane().unwrap();
     assert_eq!(ui.cx.read_entity(&pane, |p, _| p.showing()), Showing::Chat);
+    let before = ui.reply_seq();
     ui.press("enter");
     ui.wait("the comment to reach the agent", |ui| {
         ui.events().iter().any(
@@ -57,7 +58,7 @@ fn review_and_comment(ui: &mut Ui<'_>, stack: &Stack, id: &WorkspaceId) {
         )
     });
     assert_eq!(stack.client().comment_list(id).unwrap(), [comment]);
-    ui.wait("the turn to finish", |ui| ui.session_status() == Some(SessionStatus::Idle));
+    ui.wait_for_turn_after(before);
 }
 
 #[gpui_kit::test]
@@ -84,13 +85,14 @@ fn the_core_loop(cx: &mut TestAppContext) {
 
     // Open a PR, which is the agent's job, once the app knows there isn't one.
     ui.wait("the offer to create a PR", |ui| ui.has("pull-request-action"));
+    let before = ui.reply_seq();
     ui.click("pull-request-action");
     ui.wait("the PR request to reach the agent", |ui| {
         ui.events()
             .iter()
             .any(|e| matches!(&e.body, EventBody::UserPrompt { prompt: Prompt { text, .. }, .. } if text.contains("gh pr create")))
     });
-    ui.wait("the turn to finish", |ui| ui.session_status() == Some(SessionStatus::Idle));
+    ui.wait_for_turn_after(before);
 
     // Archive. Uncommitted work means asking first, and "keep working" leaves it all alone.
     ui.press("secondary-shift-a");
