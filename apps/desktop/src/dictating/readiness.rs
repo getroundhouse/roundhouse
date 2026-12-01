@@ -1,39 +1,30 @@
 //! How dictation stands, as `dictation::Model` says, which follows the person's choice in Settings: off, downloading
-//! the model, preparing it, ready, failed, or on a macOS too old for it. The app draws it again as it changes, and
-//! logs each failure. Each recording belongs to its field attachment, which ends it when the field goes, so the model
-//! keeps none.
+//! the model, preparing it, ready, failed, or on a macOS too old for it. `client_ui` holds the model, as every app
+//! does. Each recording belongs to its field attachment, which ends it when the field goes, so the model keeps none.
 
 use std::path::Path;
-use std::sync::Arc;
 
-use dictation::{AudioIn, Failure, Model, Readiness, Setup};
-use gpui_kit::{App, AsyncApp, BorrowAppContext as _, Context, Global, Subscription, Task};
+use client_ui::dictation_model::{self, dictating};
+use dictation::{AudioIn, Model, Readiness, Setup};
+use gpui_kit::{App, Global, Subscription};
 
-use super::downloading::{self, ModelDownload};
 use super::keeping;
 use client_core::this_device::Choice;
 
 /// This device, as what's said of the model names it.
 pub(super) const HERE: &str = "this Mac";
 
-/// What the app holds of dictation.
-pub(super) struct Dictating {
-    pub(super) model: Model,
-    /// What recordings hear: the microphone, or what a test gives them.
-    pub(super) audio: AudioIn,
-    /// The last failure logged, so each is logged once.
-    logged: Option<Arc<Failure>>,
-    /// Draw again what shows how the model stands, and how far its download has got, as each changes.
-    _following: [Task<()>; 2],
-    _following_the_choice: Subscription,
+/// Turns dictation on or off as the person's choice in Settings changes.
+struct FollowingTheChoice {
+    _following: Subscription,
 }
 
-impl Global for Dictating {}
+impl Global for FollowingTheChoice {}
 
 /// Has dictation follow the person's choices, with the model, and what they dictate, kept in `data_dir`, by `build`.
 /// Once, as the app starts.
 pub(crate) fn start(data_dir: &Path, build: &'static str, cx: &mut App) {
-    if cx.has_global::<Dictating>() {
+    if cx.has_global::<FollowingTheChoice>() {
         return;
     }
     keeping::start(data_dir, build, cx);
@@ -44,47 +35,10 @@ pub(crate) fn start(data_dir: &Path, build: &'static str, cx: &mut App) {
 
 fn begin(model: Model, audio: AudioIn, cx: &mut App) {
     dictation_ui::unavailable(cx);
-    let changed = model.changed().clone();
-    let stands = cx.spawn(async move |cx: &mut AsyncApp| {
-        while changed.recv_async().await.is_ok() {
-            cx.update(|cx| cx.update_global::<Dictating, _>(|dictating, _| dictating.log_a_new_failure()));
-        }
-    });
-    let progressed = model.progressed().clone();
-    let progress = cx.spawn(async move |cx: &mut AsyncApp| {
-        while progressed.recv_async().await.is_ok() {
-            cx.update(|cx| cx.set_global(ModelDownload));
-        }
-    });
-    let following_the_choice = crate::settings::observe_in_app(cx, follow_the_choice);
-    cx.set_global(Dictating {
-        model,
-        audio,
-        logged: None,
-        _following: [stands, progress],
-        _following_the_choice: following_the_choice,
-    });
-    cx.set_global(ModelDownload);
+    dictation_model::hold(model, audio, HERE, cx);
+    let following = crate::settings::observe_in_app(cx, follow_the_choice);
+    cx.set_global(FollowingTheChoice { _following: following });
     follow_the_choice(cx);
-}
-
-impl Dictating {
-    /// Logs why the model couldn't be made ready, once for each time it couldn't.
-    fn log_a_new_failure(&mut self) {
-        let Readiness::Failed(failure) = self.model.readiness() else { return };
-        if self.logged.as_ref().is_some_and(|logged| Arc::ptr_eq(logged, &failure)) {
-            return;
-        }
-        let error = failure.why(HERE);
-        tracing::warn!(name: "dictation.unready", step = failure.step(), error, "Dictation couldn't be made ready");
-        self.logged = Some(failure);
-    }
-}
-
-/// What the app holds of dictation, which [`start`] makes before any window opens, so it's there whenever it's asked
-/// for.
-pub(super) fn dictating(cx: &App) -> &Dictating {
-    cx.global::<Dictating>()
 }
 
 /// Turns dictation on or off as the person chose, once that changes. Turning it off ends any recording first.
@@ -98,28 +52,6 @@ pub(super) fn follow_the_choice(cx: &mut App) {
         dictation_ui::unavailable(cx);
     }
     model.turn_off();
-}
-
-/// Tries again after a failure.
-pub(crate) fn retry(cx: &mut App) {
-    dictating(cx).model.retry();
-}
-
-/// Has a view hear whenever how dictation stands changes.
-pub(crate) fn observe<V: 'static>(
-    cx: &mut Context<V>,
-    changed: impl Fn(&mut V, &mut Context<V>) + 'static,
-) -> Subscription {
-    cx.observe_global::<Dictating>(changed)
-}
-
-/// Has a view hear, in `window`, whenever how dictation stands changes.
-pub(crate) fn observe_in<V: 'static>(
-    window: &mut gpui_kit::Window,
-    cx: &mut Context<V>,
-    changed: impl Fn(&mut V, &mut gpui_kit::Window, &mut Context<V>) + 'static,
-) -> Subscription {
-    cx.observe_global_in::<Dictating>(window, changed)
 }
 
 /// How dictation stands.
@@ -143,7 +75,7 @@ pub(crate) fn for_conversation(cx: &App) -> client_core::conversation::Readiness
     match readiness(cx) {
         Readiness::Off => Says::NotOn,
         Readiness::Downloading => {
-            let done = downloading::progress(cx).map(|progress| {
+            let done = dictating(cx).model.progress().map(|progress| {
                 #[expect(clippy::cast_precision_loss, reason = "a bar's width needs nothing like 2^24 steps")]
                 let done = progress.done_bytes as f32 / progress.total_bytes.max(1) as f32;
                 done
@@ -169,7 +101,7 @@ pub fn use_model(
     load: impl Fn(&Path) -> Result<dictation::fake::FakeEngine, dictation::EngineError> + Send + Sync + 'static,
     cx: &mut App,
 ) {
-    let load: dictation::Load = Arc::new(move |dir| Ok(Box::new(load(dir)?) as Box<dyn dictation::Engine>));
+    let load: dictation::Load = std::sync::Arc::new(move |dir| Ok(Box::new(load(dir)?) as Box<dyn dictation::Engine>));
     let setup = Setup { files, dir: model_dir, from, load, runs_here: || true };
     begin(Model::new(setup), AudioIn::Fed, cx);
 }

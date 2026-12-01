@@ -13,6 +13,8 @@ client-core.workspace = true
 dictation.workspace = true
 gpui-kit.workspace = true
 look.workspace = true
+# Why dictation's model couldn't be made ready.
+tracing.workspace = true
 
 [dev-dependencies]
 # The records the tests build, such as a workspace and its chats.

@@ -6,6 +6,7 @@ use tracing_subscriber::EnvFilter;
 /// logged at `warn`. A policy test holds the list to the crates that log.
 pub const OURS: &[&str] = &[
     "agents",
+    "client_ui",
     "daemon",
     "desktop",
     "dialing",
