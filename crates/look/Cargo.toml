@@ -21,6 +21,25 @@ serde_json.workspace = true
 similar.workspace = true
 # Builds full-buffer InputEdits when reusing gpui-kit's Tree-sitter SyntaxHighlighter.
 tree-sitter.workspace = true
+# The grammars `look` adds for languages the kit has none for, and the type that hands each to the kit.
+tree-sitter-bicep.workspace = true
+tree-sitter-containerfile.workspace = true
+tree-sitter-dart.workspace = true
+tree-sitter-elm.workspace = true
+tree-sitter-erlang.workspace = true
+tree-sitter-gleam.workspace = true
+tree-sitter-graphql.workspace = true
+tree-sitter-haskell.workspace = true
+tree-sitter-hcl.workspace = true
+tree-sitter-ini.workspace = true
+tree-sitter-jsonnet.workspace = true
+tree-sitter-language.workspace = true
+tree-sitter-nix.workspace = true
+tree-sitter-powershell.workspace = true
+tree-sitter-prisma.workspace = true
+tree-sitter-r.workspace = true
+tree-sitter-starlark.workspace = true
+tree-sitter-xml.workspace = true
 # Writes a count as every client writes it, whole or shortened.
 written-counts.workspace = true
 
