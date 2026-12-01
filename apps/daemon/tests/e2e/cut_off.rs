@@ -24,7 +24,7 @@ fn hub_logged(stack: &Stack, event: &str) -> usize {
 
 /// The worker, stopped until the hub has lost its connection to it, which takes the hub's idle timer, since a worker
 /// that's stopped sends no keep-alives.
-fn cut_off(stack: &Stack) -> u32 {
+pub(crate) fn cut_off(stack: &Stack) -> u32 {
     let worker = stack.worker_pid();
     signal(worker, libc::SIGSTOP);
     waiting::thread::until(Duration::from_secs(90), "the hub to lose the worker", || {
@@ -34,7 +34,7 @@ fn cut_off(stack: &Stack) -> u32 {
 }
 
 /// The worker running again, which finds its connection gone, dials, and is carried on with.
-fn mended(stack: &Stack, worker: u32) {
+pub(crate) fn mended(stack: &Stack, worker: u32) {
     let before = hub_logged(stack, "recovery.worker_connected");
     signal(worker, libc::SIGCONT);
     waiting::thread::until(Duration::from_secs(60), "the worker to be carried on with", || {

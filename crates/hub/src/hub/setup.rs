@@ -12,6 +12,7 @@ use tracing::{Instrument as _, warn};
 use super::Hub;
 use super::ready::ReadyWorkspace;
 use super::repo_source::workspace_env_for;
+use crate::worker_link::WorkerLink;
 
 /// A workspace's setup, from when the hub records it as running until it records how it ended.
 pub(super) struct SetupGate {
@@ -128,6 +129,21 @@ impl Hub {
             return Err(ApiError::new(ErrorCode::Conflict, "setup is already running"));
         }
         self.start_setup(ready).await
+    }
+
+    /// Stops the setup script that a worker the hub has just taken up may still run. It was asked for on a connection
+    /// that has gone, this hub's or an earlier hub's, so how it ends can't reach the hub, and the workspace's record
+    /// says it failed. Before any agent is given anything, so none works beside a script nothing watches, and running
+    /// setup again starts no second script beside it. Harmless when none runs, as [`CancelSetup`] says.
+    pub(super) async fn stop_setup_left_running(&self, workspace_id: &WorkspaceId, link: &WorkerLink) {
+        if let Err(e) = link.call(CancelSetup).await {
+            warn!(
+                name: "setup.left_running_unstopped",
+                %workspace_id,
+                error = e.message,
+                "Couldn't stop a setup script the worker may still run"
+            );
+        }
     }
 
     /// Stops the setup script if it's running, or keeps it from starting if it hasn't yet. The workspace stays

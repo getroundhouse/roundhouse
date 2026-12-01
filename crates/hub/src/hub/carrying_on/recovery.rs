@@ -216,6 +216,7 @@ impl Hub {
                 return Carried::Done;
             }
         };
+        self.stop_setup_left_running(workspace_id, &link).await;
         // A session whose agent has gone since the earlier hub did, but said so to its worker, carries on with it too,
         // so what it said is taken as that agent's, such as the end of its turn and its exit.
         let said = link.held_runs().await;
