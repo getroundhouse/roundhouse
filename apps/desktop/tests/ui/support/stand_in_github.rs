@@ -97,14 +97,6 @@ impl Ui<'_> {
         let head = git(&path, &["rev-parse", "HEAD"]).trim().to_string();
         (branch, head)
     }
-
-    /// As [`Ui::push`], to a repository GitHub doesn't show, so the read the push brings records nothing, and has the
-    /// pull request's bar say it can't see it. Returns the branch.
-    pub(crate) fn push_unseen(&mut self, id: &WorkspaceId) -> String {
-        let (_, branch) = pushed(self, id);
-        self.wait("the push to be read", |ui| ui.has("pull-request-unseen"));
-        branch
-    }
 }
 
 fn record(ui: &Ui<'_>, id: &WorkspaceId) -> Workspace {

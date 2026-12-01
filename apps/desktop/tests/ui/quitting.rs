@@ -3,32 +3,45 @@
 
 #![cfg(test)]
 
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use client_core::fake_hub::Asked;
+use client_core::fake_hub::{Asked, HeldList, World};
 use desktop::app::Quitting;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext, VisualTestContext};
-use protocol::event::EventBody;
-use protocol::model::{Seq, SessionStatus};
-use protocol::prompt::Prompt;
+use protocol::model::SessionStatus;
 
 use crate::menus::{QUIT, choose};
-use crate::support::{Frozen, Stack, Ui, one_chat, open_on_the_chat};
+use crate::support::{FakeHub, Ui, one_chat, open_on_the_chat, open_on_the_world};
 
 fn last_draft_text(asked: &Asked) -> Option<String> {
     asked.last("session_draft")?.get("draft")?.get("text")?.as_str().map(str::to_string)
 }
 
+fn last_prompt_text(asked: &Asked) -> Option<String> {
+    asked.last("session_prompt")?.get("text")?.as_str().map(str::to_string)
+}
+
+/// Lets `held` go after `after`, and sets the returned flag first, so a test can tell that quitting waited for it.
+fn release_after(held: &HeldList, after: Duration) -> Arc<AtomicBool> {
+    let released = Arc::new(AtomicBool::new(false));
+    let (held, flag) = (held.clone(), released.clone());
+    std::thread::spawn(move || {
+        waiting::thread::for_what_mustnt_happen(after);
+        flag.store(true, Ordering::SeqCst);
+        held.let_go();
+    });
+    released
+}
+
 #[gpui_kit::test]
 fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    ui.new_workspace();
-    let chat = ui.active_chat();
+    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    world.accept_prompts = true;
+    let asked = world.asked.clone();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     let hub = ui.view().hub().clone();
     ui.input("say:hi");
 
@@ -38,15 +51,7 @@ fn a_prompt_sent_just_before_quitting_reaches_the_hub(cx: &mut TestAppContext) {
 
     // The app's threads end once it has quit, so nothing it started may still be under way. The test's carry on.
     assert!(hub.commands().finished().try_recv().is_ok(), "quitting didn't wait for the prompt");
-    let (events, _) = stack.client().session_read(&chat, Seq::default(), 1000, false).unwrap();
-    let prompts: Vec<_> = events
-        .iter()
-        .filter_map(|e| match &e.body {
-            EventBody::UserPrompt { prompt: Prompt { text, .. }, .. } => Some(text.as_str()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(prompts, ["say:hi"]);
+    assert_eq!(last_prompt_text(&asked).as_deref(), Some("say:hi"));
 }
 
 #[gpui_kit::test]
@@ -72,17 +77,25 @@ fn whats_typed_just_before_quitting_is_kept(cx: &mut TestAppContext) {
 
 /// Leaves something only the app has, which quitting would lose: what's typed in the new-workspace dialog while the
 /// hub doesn't answer, so it can't keep it until this goes, and quitting gives up on it soon.
-fn leave_something_in_the_dialog(ui: &mut Ui<'_>, stack: &Stack) -> Frozen {
+fn leave_something_in_the_dialog(ui: &mut Ui<'_>, held: &HeldList) {
     ui.give_up_on_a_frozen_hub_soon();
     ui.open_new_workspace();
-    let frozen = ui.freeze_hub(stack);
+    held.hold();
     ui.input("half a thought");
     ui.press("escape");
-    frozen
 }
 
 fn quit_from_the_menu(ui: &mut Ui<'_>) {
     choose(ui, QUIT.0, QUIT.1);
+}
+
+fn open_with_a_repo(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, HeldList) {
+    let mut world = World::default();
+    world.repo("signals");
+    let held = world.held_replies.clone();
+    let (fake, mut ui) = open_on_the_world(cx, world);
+    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    (fake, ui, held)
 }
 
 /// Quitting asks once, however often it's asked to quit while it waits or asks, and asks again after being told to keep
@@ -91,12 +104,11 @@ fn quit_from_the_menu(ui: &mut Ui<'_>) {
 /// question only it asks, since the one before was answered.
 #[gpui_kit::test]
 fn quitting_asks_first_when_something_would_be_lost(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
+    let (_fake, mut ui, held) = open_with_a_repo(cx);
     let close = |ui: &mut Ui<'_>| VisualTestContext::from_window(ui.handle, ui.cx).simulate_close();
     assert!(close(&mut ui), "with nothing to lose, it closes");
     assert!(ui.asked().is_none(), "with nothing to lose, it doesn't ask");
-    let _frozen = leave_something_in_the_dialog(&mut ui, &stack);
+    leave_something_in_the_dialog(&mut ui, &held);
 
     // Twice before anything runs, so the second comes as the first waits, and again from the menu as it asks.
     ui.cx.update(|cx| {
@@ -144,13 +156,14 @@ fn quitting_waits_for_whats_on_its_way_to_the_hub(cx: &mut TestAppContext) {
 /// waits only so long for it, then asks.
 #[gpui_kit::test]
 fn quitting_asks_about_whats_typed_once_the_hub_has_had_long_enough_to_take_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (world, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    let held = world.held_replies.clone();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     ui.input("half");
     ui.view().drafts().flushed().recv().unwrap();
     ui.give_up_on_a_frozen_hub_soon();
-    let _frozen = ui.freeze_hub(&stack);
+    ui.wait_for_the_sidebar_of_changes();
+    held.hold();
     ui.input(" a thought");
 
     quit_from_the_menu(&mut ui);
@@ -160,59 +173,54 @@ fn quitting_asks_about_whats_typed_once_the_hub_has_had_long_enough_to_take_it(c
     assert_eq!(detail, "Something in 1 chat hasn't been sent, and quitting loses it.");
 }
 
-/// Sends a prompt while the hub doesn't answer, so it's still on its way.
-fn send_to_a_frozen_hub(ui: &mut Ui<'_>, stack: &Stack) -> Frozen {
-    let frozen = ui.freeze_hub(stack);
-    ui.input("say:look");
-    ui.press("enter");
-    frozen
-}
-
 /// A prompt the hub hasn't recorded yet is lost if the app goes first, so quitting waits for it, rather than asking.
 #[gpui_kit::test]
 fn quitting_waits_for_a_prompt_on_its_way_to_the_hub(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
-    let chat = ui.active_chat();
-    let frozen = send_to_a_frozen_hub(&mut ui, &stack);
+    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    world.accept_prompts = true;
+    let asked = world.asked.clone();
+    let held = world.held_replies.clone();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    ui.wait_for_the_sidebar_of_changes();
+    held.hold();
+    ui.input("say:look");
+    ui.press("enter");
     // Well within the wait.
-    frozen.thaw_after(Duration::from_millis(500));
+    let released = release_after(&held, Duration::from_millis(500));
 
     quit_from_the_menu(&mut ui);
 
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
+    assert!(released.load(Ordering::SeqCst), "it quit before the hub could answer");
     assert!(ui.asked().is_none());
-    let (events, _) = stack.client().session_read(&chat, Seq::default(), 1000, false).unwrap();
-    assert!(
-        events.iter().any(
-            |e| matches!(&e.body, EventBody::UserPrompt { prompt: Prompt { text, .. }, .. } if text == "say:look")
-        )
-    );
+    assert_eq!(last_prompt_text(&asked).as_deref(), Some("say:look"));
 }
 
 /// Quitting waits for any call the app has made that the hub hasn't answered yet, as it does for what's typed.
 #[gpui_kit::test]
 fn quitting_waits_for_a_call_on_its_way_to_the_hub(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    let frozen = ui.freeze_hub(&stack);
+    let (_fake, mut ui, held) = open_with_a_repo(cx);
+    held.hold();
     let _reply = ui.view().hub().ask(protocol::client::admin::HubStatus);
-    let thawing = frozen.thaw_after(Duration::from_millis(500));
+    let released = release_after(&held, Duration::from_millis(500));
 
     quit_from_the_menu(&mut ui);
 
     ui.wait("quitting", |ui| ui.view().quitting == Quitting::Quit);
-    assert!(thawing.load(Ordering::SeqCst), "it quit before the hub could answer");
+    assert!(released.load(Ordering::SeqCst), "it quit before the hub could answer");
 }
 
 #[gpui_kit::test]
 fn quitting_asks_about_a_prompt_the_hub_hasnt_taken_in_time(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    ui.new_workspace();
+    let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
+    world.accept_prompts = true;
+    let held = world.held_replies.clone();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
     ui.give_up_on_a_frozen_hub_soon();
-    let _frozen = send_to_a_frozen_hub(&mut ui, &stack);
+    ui.wait_for_the_sidebar_of_changes();
+    held.hold();
+    ui.input("say:look");
+    ui.press("enter");
 
     quit_from_the_menu(&mut ui);
 

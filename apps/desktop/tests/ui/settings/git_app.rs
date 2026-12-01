@@ -229,9 +229,20 @@ fn a_code_github_no_longer_takes_says_why_and_starting_again_makes_the_app(cx: &
 
 #[gpui_kit::test]
 fn cancelling_while_github_has_the_form_stops_the_listener(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let _github = stack.start_hub_with_stand_in_github(making(vec![nowhere()]));
-    let mut ui = making_an_app(cx, &stack);
+    let mut world = client_core::fake_hub::World::default();
+    world.github = Some(protocol::model::GithubSettings {
+        account: None,
+        sent: None,
+        left_to_machine: Vec::new(),
+        set_up: Vec::new(),
+    });
+    let (_fake, mut ui) = crate::support::open_on_the_world(cx, world);
+    super::open_settings(&mut ui);
+    ui.click("settings-page-git");
+    ui.wait("Git in Settings", |ui| ui.on("git-connect"));
+    ui.click("git-connect");
+    ui.click("git-make-app");
+    ui.wait("the panel", |ui| ui.has("git-make-on-github"));
     ui.input("ada-roundhouse");
     let page = on_github(&mut ui);
 

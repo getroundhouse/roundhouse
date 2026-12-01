@@ -56,6 +56,9 @@ fn serve_requests(world: &World, connection: u64, stream: &Arc<UnixStream>) {
             Ok(Outcome::Never) => continue,
             Err(error) => (Vec::new(), ReplyOutcome::Error(error), Vec::new()),
         };
+        if world.held_replies.holds_back() {
+            world.held_replies.wait();
+        }
         let (now, later) =
             if lists_the_hub && world.held_list.holds_back() { (Vec::new(), then) } else { (then, Vec::new()) };
         if !write(&writer, first.into_iter().chain(std::iter::once(HubFrame::Reply { id, outcome })).chain(now)) {
@@ -259,6 +262,9 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         }
         R::WorkspaceFileReadRange(files::WorkspaceFileReadRange { path, start, length, .. }) => {
             reply(C::FileRange(part(worktree_video(world, &path), start, length)?))
+        }
+        R::SessionPrompt(_) if world.accept_prompts => {
+            reply(C::PromptRecorded(protocol::client::agent::PromptRecorded { seq: Seq::new(1), duplicate: false }))
         }
         R::HubShutdown
         | R::HubRestart

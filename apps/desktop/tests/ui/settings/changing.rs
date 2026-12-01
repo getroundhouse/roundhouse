@@ -2,8 +2,10 @@
 
 use crate::menus::{SETTINGS, choose};
 use crate::support;
-use crate::support::{FakeHub, Gate, Stack, Ui, labelled};
+use crate::support::{FakeHub, Gate, Stack, Ui, labelled, open_on_the_world};
+use client_core::fake_hub::World;
 use gpui_kit::{AppContext as _, ElementId, TestAppContext};
+use protocol::model::{Record, Rev, SessionStatus, WorkspaceStatus};
 
 use super::made_up::in_a_workspace;
 
@@ -105,13 +107,21 @@ fn settings_shows_in_place_of_the_workspace_and_each_way_back_leaves_it_as_it_wa
 /// drawn until Settings goes.
 #[gpui_kit::test]
 fn a_workspace_selected_behind_settings_has_the_keys_once_settings_goes(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = Ui::open_with_a_repository(cx, &stack);
-    let other = ui.new_workspace();
-    let showing = ui.new_workspace();
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let other = world.workspace(&repo, "ledger");
+    world.chat(&other, SessionStatus::Idle, Vec::new());
+    let showing = world.workspace(&repo, "points");
+    world.chat(&showing, SessionStatus::Idle, Vec::new());
+    let later = world.after();
+    let (_fake, mut ui) = open_on_the_world(cx, world);
+    ui.wait("the workspace", |ui| ui.view().selected() == Some(&showing) && ui.pane().is_some());
     open_settings(&mut ui);
 
-    stack.client().workspace_archive(&showing, false).unwrap();
+    let mut archived = ui.view().records().workspace(&showing).unwrap().clone();
+    archived.status = WorkspaceStatus::Archived;
+    archived.rev = later;
+    ui.view().feed().unwrap().take_record(Record::Workspace(archived));
     ui.wait("the other one, behind Settings", |ui| ui.view().selected() == Some(&other) && ui.pane().is_some());
     ui.press("escape");
 
@@ -201,11 +211,6 @@ fn a_saved_setting_is_in_force_from_the_start_and_thinking_streams_in_full(cx: &
 /// What the switch for the hub keeping the computer awake is called.
 pub(super) const KEEP_AWAKE: &str = "Keep computer awake while agents are working";
 
-/// What the hub's own settings say about keeping the computer awake, asked by a second client.
-fn hub_keeps_awake(stack: &Stack) -> bool {
-    stack.client().records().unwrap().hub_settings.unwrap().keep_awake
-}
-
 /// What the switch for the hub allowing what Claude's safety checks ask about is called.
 const SKIP_SAFETY_CHECKS: &str = "Skip Claude's safety checks";
 
@@ -220,11 +225,6 @@ fn keep_awake_switch(ui: &mut Ui<'_>) -> (bool, bool) {
     switch(ui, KEEP_AWAKE)
 }
 
-/// What the hub's own settings say about allowing a tool's use itself, asked by a second client.
-fn hub_allows_what_full_access_asks(stack: &Stack) -> Option<bool> {
-    stack.client().records().unwrap().hub_settings.unwrap().allow_asked_in_full_access
-}
-
 /// Each of the hub's own settings that General shows, as one walk through one window, since each switch is the same
 /// control: what was chosen before the app opened, each switch flipped both ways and the other left as it was, and
 /// what another client chose. What a hub starts out with is the hub's own rule, which its store's tests pin.
@@ -232,34 +232,60 @@ fn hub_allows_what_full_access_asks(stack: &Stack) -> Option<bool> {
 fn each_switch_for_the_hubs_own_settings_changes_it_and_shows_what_the_hub_says_whoever_chose_it(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let change = protocol::model::HubSettingsChange { keep_awake: Some(false), ..Default::default() };
-    stack.client().hub_configure(change).unwrap();
-    let mut ui = Ui::open(cx, &stack);
+    let mut world = World::default();
+    let asked = world.asked.clone();
+    let mut rev = world.after().get();
+    let (fake, mut ui) = open_on_the_world(cx, world);
+    let feed = ui.view().feed().unwrap();
+    let mut settings = ui.view().records().hub_settings().cloned().unwrap();
+    settings.keep_awake = false;
+    settings.rev = Rev::new(rev);
+    feed.take_record(Record::HubSettings(settings.clone()));
     open_settings(&mut ui);
     ui.wait("Keep awake to show what was chosen before the app opened", |ui| keep_awake_switch(ui) == (false, true));
     ui.wait("Skip safety checks to show the hub asks the person", |ui| switch(ui, SKIP_SAFETY_CHECKS) == (false, true));
+    let configured = |field: &str| asked.last("hub_configure")?.get(field)?.as_bool();
 
     ui.click_label(KEEP_AWAKE);
-    ui.wait("the hub to be told to keep the computer awake", |_| hub_keeps_awake(&stack));
+    ui.wait("the hub to be told to keep the computer awake", |_| configured("keep_awake") == Some(true));
+    rev += 1;
+    settings.keep_awake = true;
+    settings.rev = Rev::new(rev);
+    feed.take_record(Record::HubSettings(settings.clone()));
     ui.wait("Keep awake to show on", |ui| keep_awake_switch(ui) == (true, true));
     assert_eq!(switch(&mut ui, SKIP_SAFETY_CHECKS), (false, true), "Skip safety checks is left as it was");
-    let saved = std::fs::read_to_string(stack.settings_file()).unwrap_or_default();
+    let saved = std::fs::read_to_string(fake.settings_file()).unwrap_or_default();
     assert!(!saved.contains("keep_awake"), "it's the hub's to keep, not the app's: {saved}");
+
     ui.click_label(KEEP_AWAKE);
-    ui.wait("the hub to be told to let the computer sleep again", |_| !hub_keeps_awake(&stack));
+    ui.wait("the hub to be told to let the computer sleep again", |_| configured("keep_awake") == Some(false));
+    rev += 1;
+    settings.keep_awake = false;
+    settings.rev = Rev::new(rev);
+    feed.take_record(Record::HubSettings(settings.clone()));
     ui.wait("Keep awake to show off again", |ui| keep_awake_switch(ui) == (false, true));
 
     ui.click_label(SKIP_SAFETY_CHECKS);
-    ui.wait("the hub to be told to skip the safety checks", |_| hub_allows_what_full_access_asks(&stack) == Some(true));
+    ui.wait("the hub to be told to skip the safety checks", |_| configured("allow_asked_in_full_access") == Some(true));
+    rev += 1;
+    settings.allow_asked_in_full_access = Some(true);
+    settings.rev = Rev::new(rev);
+    feed.take_record(Record::HubSettings(settings.clone()));
     ui.wait("Skip safety checks to show on", |ui| switch(ui, SKIP_SAFETY_CHECKS) == (true, true));
     assert_eq!(keep_awake_switch(&mut ui), (false, true), "Keep awake is left as it was");
+
     ui.click_label(SKIP_SAFETY_CHECKS);
-    ui.wait("the hub to be told to ask again", |_| hub_allows_what_full_access_asks(&stack) == Some(false));
+    ui.wait("the hub to be told to ask again", |_| configured("allow_asked_in_full_access") == Some(false));
+    rev += 1;
+    settings.allow_asked_in_full_access = Some(false);
+    settings.rev = Rev::new(rev);
+    feed.take_record(Record::HubSettings(settings.clone()));
     ui.wait("Skip safety checks to show off again", |ui| switch(ui, SKIP_SAFETY_CHECKS) == (false, true));
 
-    let change = protocol::model::HubSettingsChange { keep_awake: Some(true), ..Default::default() };
-    stack.client().hub_configure(change).unwrap();
+    rev += 1;
+    settings.keep_awake = true;
+    settings.rev = Rev::new(rev);
+    feed.take_record(Record::HubSettings(settings));
 
     ui.wait("Keep awake to show what another client chose", |ui| keep_awake_switch(ui) == (true, true));
 }
