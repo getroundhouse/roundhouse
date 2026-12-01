@@ -7,7 +7,7 @@ use gpui_kit::{AssetSource, Result, SharedString};
 
 // Only these are embedded, rather than the whole catalog, which would add every icon to the app: the hub's button, and
 // New chat in a chat's.
-gpui_kit::assets::icon_assets!(Own, [Server, MessageSquarePlus]);
+gpui_kit::assets::icon_assets!(Own, [Server, MessageSquarePlus, Wifi]);
 
 /// What the window loads its icons from.
 #[derive(Clone, Copy, Debug, Default)]

@@ -14,6 +14,8 @@ pub(super) enum Panel {
     Hub,
     /// Starting a workspace in one of the hub's repositories.
     NewWorkspace,
+    /// What belongs to the phone rather than the hub, such as dictation.
+    Settings,
 }
 
 /// A workspace's chat that's open, and the subscription to what it asks of the app, for as long as it's open.

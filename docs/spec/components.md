@@ -258,7 +258,7 @@ The pieces screens are built from, on the foundations in `look.md`: what each is
 
 ![A handheld's sheet](screens/phone/sheet.png)
 
-- **An action sheet asks before what removes something, on a handheld,** as an iPhone's own do, such as Archive chosen from a menu: what's asked, in a detail's text, emphasised, in its middle, over the choices, the one that removes first and in the error's colour, each a large row with its words in the middle, then Cancel apart under them, emphasised. A tap on what it dims cancels too. It's raised, along the screen's bottom, clear of the home indicator. `look::action_sheet` draws one. *Unconfirmed.*
+- **An action sheet asks before what removes something, on a handheld,** as an iPhone's own do, such as Archive chosen from a menu: what's asked, in a detail's text, emphasised, in its middle, over the choices, the one that removes first and in the error's colour, each a large row with its words in the middle, then Cancel apart under them, emphasised, which says what putting it away leaves instead, where that's something, such as Wait for Wi-Fi. A tap on what it dims cancels too. It's raised, along the screen's bottom, clear of the home indicator. `look::action_sheet` draws one. *Unconfirmed.*
 
   **Archiving, asked first, over the list it was chosen from.** *Unconfirmed.*
 

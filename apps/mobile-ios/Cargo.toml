@@ -15,7 +15,7 @@ name = "mobile"
 path = "src/lib.rs"
 
 [features]
-testing = ["dep:parking_lot", "client-core/testing", "transcript/testing"]
+testing = ["client-core/testing", "transcript/testing", "dictation/testing"]
 
 [dependencies]
 anyhow.workspace = true
@@ -23,12 +23,15 @@ protocol.workspace = true
 client-core.workspace = true
 transcript.workspace = true
 client-ui.workspace = true
+# Dictation's model, which hears the person on the phone, and the language it hears, kept in Settings.
+dictation.workspace = true
 gpui-kit.workspace = true
 look.workspace = true
 flume.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-parking_lot = { workspace = true, optional = true }
+parking_lot.workspace = true
+serde.workspace = true
 
 [target.'cfg(target_os = "ios")'.dependencies]
 gpui_ios.workspace = true
@@ -37,8 +40,12 @@ objc2.workspace = true
 objc2-ui-kit.workspace = true
 # The Keychain, for the token a hub gave this phone.
 security-framework.workspace = true
+# The handler Network.framework says the network the phone moves to with.
+block2.workspace = true
 
 [dev-dependencies]
+dictation = { workspace = true, features = ["testing"] }
+models.workspace = true
 client-core = { workspace = true, features = ["testing"] }
 mobile-ios = { workspace = true, features = ["testing"] }
 process = { workspace = true, features = ["testing"] }

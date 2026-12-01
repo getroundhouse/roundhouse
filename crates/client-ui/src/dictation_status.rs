@@ -81,11 +81,21 @@ pub fn status_box(model: &Model, here: &Here<'_>) -> Option<StatusBox> {
                 ..said(Lucide::TriangleAlert, Tone::Problem, Some(failed(&failure)), detail)
             }
         }
-        Readiness::DoesntRunHere => {
-            let lead = format!("Dictation can't run on {name}.");
-            said(Lucide::TriangleAlert, Tone::Problem, Some(&lead), here.cant_run.to_string())
-        }
+        Readiness::DoesntRunHere => cant_run(here),
     })
+}
+
+/// That dictation can't run on this device, and why.
+pub fn cant_run(here: &Here<'_>) -> StatusBox {
+    StatusBox {
+        id: STATUS,
+        icon: Lucide::TriangleAlert,
+        tone: Tone::Problem,
+        lead: Some(format!("Dictation can't run on {}.", here.name).into()),
+        detail: here.cant_run.to_string().into(),
+        progress: None,
+        action: None,
+    }
 }
 
 /// What failed, as the step that did, in a few words.

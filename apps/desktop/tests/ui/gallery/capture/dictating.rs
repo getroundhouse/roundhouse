@@ -4,22 +4,14 @@
 use std::path::Path;
 
 use desktop::workspace_pane::LIVE_LINE;
+use dictation::empty_model::{self, HALF, MODEL, OTHER_HALF};
 use dictation::fake::FakeEngine;
 use fetching::serving::{Reply, serve};
 use gpui_kit::test::TestWindowExt as _;
-use models::{ModelFile, ModelFiles};
 
 use super::super::steps::DictateWith;
 use super::Driver;
 use crate::support::made_up_model::{made_up, put};
-
-/// Half of a made-up model the size of the real one, empty, which only its size says is there. Only a download that
-/// finishes checks its hash, which none does here.
-const HALF: ModelFile = ModelFile { path: "coreml/vocab.json", size_bytes: HALF_BYTES, sha256: [0; 32] };
-const OTHER_HALF: ModelFile =
-    ModelFile { path: "coreml/encoder.mlmodelc/weights/weight.bin", size_bytes: HALF_BYTES, sha256: [0; 32] };
-const HALF_BYTES: u64 = dictation::nemotron::MODEL.size_bytes() / 2;
-const MODEL: ModelFiles = ModelFiles { repository: "test", revision: "made-up", files: &[HALF, OTHER_HALF] };
 
 impl Driver {
     /// Dictates `said`, starting as `with` says, and waits for the line under what's typed to show `shows`.
@@ -62,10 +54,7 @@ impl Driver {
             Reply::cut_off(Vec::new(), usize::try_from(OTHER_HALF.size_bytes).unwrap()).held_after(0);
         let server = serve(vec![(OTHER_HALF.path.to_string(), vec![stalled])]).unwrap();
         let models = self.dir.join("models");
-        let here = MODEL.dir(&models).join(HALF.path);
-        std::fs::create_dir_all(here.parent().unwrap()).unwrap();
-        // Sparse, so it takes no room.
-        std::fs::File::create(here).unwrap().set_len(HALF.size_bytes).unwrap();
+        empty_model::put(&models, &[HALF]).unwrap();
         let load = |_: &Path| Ok(FakeEngine::new(&[]));
         self.cx.update(|cx| desktop::dictating::use_model(models, MODEL, server.base, load, cx));
     }
@@ -74,11 +63,7 @@ impl Driver {
     /// ready at once.
     pub(super) fn dictation_model_here(&mut self) {
         let models = self.dir.join("models");
-        for file in MODEL.files {
-            let at = MODEL.dir(&models).join(file.path);
-            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-            std::fs::File::create(at).unwrap().set_len(file.size_bytes).unwrap();
-        }
+        empty_model::put(&models, MODEL.files).unwrap();
         let load = |_: &Path| Ok(FakeEngine::new(&[]));
         self.cx.update(|cx| desktop::dictating::use_model(models, MODEL, String::new(), load, cx));
     }

@@ -67,7 +67,7 @@ impl<'a> Phone<'a> {
     /// `preferences`.
     pub(crate) fn open(cx: &'a mut TestAppContext, vault: Arc<MemoryVault>, preferences: Preferences) -> Phone<'a> {
         Phone::opening(cx, vault, |vault, opened, options, cx| {
-            mobile::open_window(vault, preferences, opened, options, cx)
+            mobile::open_window(vault, preferences, mobile::Settings::in_memory(), opened, options, cx)
         })
     }
 

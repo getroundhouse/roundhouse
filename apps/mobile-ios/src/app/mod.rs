@@ -7,6 +7,7 @@ mod new_workspace;
 mod open;
 mod pairing;
 mod reopening;
+mod settings_screen;
 mod workspace_menu;
 mod workspaces;
 
@@ -15,3 +16,4 @@ pub use mobile_app::open_window_connecting;
 use mobile_app::{Creating, Followed, Pairing};
 pub use mobile_app::{MobileApp, open_window};
 use open::Panel;
+pub use settings_screen::{DICTATION, LANGUAGE};
