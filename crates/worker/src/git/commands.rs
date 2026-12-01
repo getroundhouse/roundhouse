@@ -35,10 +35,12 @@ pub(super) async fn run(given: &Environment, cwd: &Path, args: &[&str]) -> Resul
     output.map_err(|e| git_error(format!("could not run git in {}: {e}", cwd.display())))
 }
 
-/// On Windows, lets git handle paths longer than 260 characters, as a build's output in a worktree can have, or
-/// removing a worktree fails part way. As arguments rather than in `GIT_CONFIG_COUNT`, which every process the worker
-/// starts is given, so only the worker's own git gets it.
-const GIT_FIRST: &[&str] = if cfg!(windows) { &["-c", "core.longpaths=true"] } else { &[] };
+/// `diff.lfs.binary` has git diff a file Git LFS keeps, which `git lfs track` marks `diff=lfs`, as binary rather than as
+/// its pointer's text. `core.longpaths` lets Git for Windows handle paths longer than 260 characters, as a build's
+/// output in a worktree can have, or removing a worktree fails part way, and git elsewhere ignores it. As arguments
+/// rather than in `GIT_CONFIG_COUNT`, which every process the worker starts is given, so only the worker's own git gets
+/// them.
+const GIT_FIRST: &[&str] = &["-c", "diff.lfs.binary=true", "-c", "core.longpaths=true"];
 
 pub(super) fn command(given: &Environment, cwd: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(given.resolve("git"));

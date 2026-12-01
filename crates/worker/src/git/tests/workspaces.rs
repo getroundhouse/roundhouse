@@ -215,5 +215,5 @@ async fn the_worker_s_git_in_a_test_has_none_of_the_test_s_environment() {
     // What macOS gives every process.
     let inherited: Vec<&OsStr> = names.filter(inherited).filter(|name| *name != "__CF_USER_TEXT_ENCODING").collect();
     assert!(inherited.is_empty(), "{inherited:?}");
-    assert!(scopes.lines().all(|line| line.starts_with("local\t")), "{scopes}");
+    assert!(scopes.lines().all(|line| line.starts_with("local\t") || line.starts_with("command\t")), "{scopes}");
 }
