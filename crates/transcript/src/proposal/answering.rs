@@ -160,7 +160,8 @@ impl ProposalView {
         self.waits() && !self.answering.going()
     }
 
-    /// Only while the revision shown is the newest, since the hub refuses a response to one the agent has replaced.
+    /// Whether it's open to an answer: while a note can be written, and only while the revision shown is the newest,
+    /// since the hub refuses a response to one the agent has replaced.
     pub(super) fn open(&self) -> bool {
         self.takes_a_note() && self.newest.is_none()
     }

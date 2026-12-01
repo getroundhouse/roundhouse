@@ -40,7 +40,7 @@ fn printed(id: &str, text: &str) -> EventBody {
     EventBody::AgentUser { subagent: None, blocks: vec![protocol::fixtures::typed_result(id, output, false)] }
 }
 
-/// With a `seq` far from it, as the agent's are once a subagent has worked.
+/// An event at `place`, with a `seq` far from it, as the agent's are once a subagent has worked.
 fn placed(place: u64, body: EventBody) -> SessionEvent {
     SessionEvent { place: Place::new(place), ..event(Seq::new(place * 3), body) }
 }

@@ -24,8 +24,8 @@ impl State {
         matches!(self.keeping, Keeping::ToLatest(_))
     }
 
-    /// By all but the share of what's left that `move_on` says is still to go. Once none is, it's there, and keeps to
-    /// it.
+    /// While it's heading to the latest row, moves on by all but the share of what's left that `move_on` says is still
+    /// to go. Once none is, it's there, and keeps to it.
     pub(in crate::list) fn head_on(&mut self, move_on: impl FnOnce(&mut Scrolling) -> f32) {
         let Keeping::ToLatest(scrolling) = &mut self.keeping else {
             return;

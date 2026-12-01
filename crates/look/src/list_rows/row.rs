@@ -90,7 +90,8 @@ impl ListRow {
         self
     }
 
-    /// At least its size's height, with its room above and below what it holds, and what it holds at its top.
+    /// Lets the row grow taller as what it holds wraps: it's at least its size's height, with its room above and below
+    /// what it holds, and what it holds at its top.
     pub fn wraps(mut self) -> Self {
         self.wraps = true;
         self

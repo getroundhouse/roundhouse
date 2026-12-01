@@ -43,7 +43,8 @@ impl QuestionPanel {
         self.after_dictation.wait(&field, content, then, cx)
     }
 
-    /// With the words to favour: what's typed there, the question, then the workspace's and the chat's.
+    /// What dictating an answer to question `q` is about, with the words to favour: what's typed there, the question,
+    /// then the workspace's and the chat's.
     pub(super) fn answer_about(&self, q: usize, typed: &Entity<TextareaState>, cx: &App) -> dictation_ui::About {
         let Some(asked) = self.asked.get(q) else { return dictation_ui::About::default() };
         let typed = typed.read(cx).text().to_string();

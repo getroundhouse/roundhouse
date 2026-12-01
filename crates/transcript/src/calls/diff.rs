@@ -52,7 +52,7 @@ pub(crate) fn unnumbered(lines: &[HunkLine]) -> Section {
     lines.iter().filter_map(|line| Some(NumberedLine::new(mark(line.mark)?, None, &line.text))).collect()
 }
 
-/// Without copying it.
+/// How many lines `hunks` add and remove, without copying them.
 pub(crate) fn change_counts(hunks: &[Hunk]) -> Counts {
     Counts::of(hunks.iter().flat_map(|hunk| &hunk.lines).filter_map(|line| mark(line.mark)))
 }

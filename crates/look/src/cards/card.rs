@@ -73,8 +73,8 @@ impl Card {
         self
     }
 
-    /// With more room around and between its parts, as a dialog has, for a form set in place, such as a panel in
-    /// Settings.
+    /// Gives the card more room around and between its parts, as a dialog has, for a form set in place, such as a panel
+    /// in Settings.
     pub fn roomy(mut self) -> Self {
         self.roomy = true;
         self

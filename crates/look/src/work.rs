@@ -1,4 +1,4 @@
-//! In GitHub's colours, which the people Roundhouse is for already know.
+//! Where a workspace's pull request stands, in GitHub's colours, which the people Roundhouse is for already know.
 
 use gpui_kit::Hsla;
 use gpui_kit::assets::IconName;

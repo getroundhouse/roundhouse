@@ -39,7 +39,7 @@ impl<W: Waiter> MarkdownPlugin for DrawsReferences<W> {
         None
     }
 
-    /// Otherwise the link as it was written.
+    /// Draws a mention as a chip where it can. Otherwise the kit draws the link as it was written.
     fn render_inline(
         &self,
         node: &MarkdownNode,

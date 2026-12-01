@@ -50,7 +50,8 @@ impl Query {
         }
     }
 
-    /// With the whole chat in the log if the hub wasn't asked or failed.
+    /// Whether every match is counted: once the hub has searched, or with the whole chat in the log if the hub wasn't
+    /// asked or failed.
     pub(super) fn complete(&self, everything_held: bool) -> bool {
         match self.searched() {
             Searched::Done => true,

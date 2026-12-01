@@ -11,7 +11,8 @@ pub(in crate::selection::keys) struct Run {
     pub(in crate::selection::keys) end: End,
     /// Where the end was when the first of them started.
     pub(super) across: Pixels,
-    /// Rather than at the end of the row before, which is where GPUI draws it.
+    /// Whether the end is at the start of the row after where a row wraps, rather than at the end of the row before,
+    /// which is where GPUI draws it.
     pub(super) wrapped: bool,
 }
 
@@ -48,7 +49,7 @@ impl Selection {
         }
     }
 
-    /// On the row a run left it on, where a row wraps.
+    /// The caret for `end` and the text it's drawn in, on the row a run left it on where a row wraps.
     pub(in crate::selection::keys) fn end_drawn<'a>(
         &self,
         selecting: &'a Selecting,
@@ -88,7 +89,8 @@ pub(super) fn move_a_line(
     }
 }
 
-/// At the start of the row after where a row wraps, if it's `wrapped` there.
+/// The caret for `end`, with the text and the leaf it's drawn in, at the start of the row after where a row wraps if
+/// it's `wrapped` there.
 fn drawn_at<'a>(
     drawn: &'a [Drawn],
     leaves: &dyn Fn(&TextKey) -> Option<Leaves>,

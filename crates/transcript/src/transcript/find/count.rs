@@ -1,4 +1,4 @@
-//! In the order they're drawn: row by row, and within a row from its top.
+//! The matches counted in each row, numbered in the order they're drawn: row by row, and within a row from its top.
 
 use std::collections::BTreeMap;
 

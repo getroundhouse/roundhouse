@@ -206,7 +206,7 @@ fn measuring(at: Rc<Cell<Option<Bounds<Pixels>>>>) -> impl IntoElement {
     canvas(move |bounds, _, _| at.set(Some(bounds)), |_, (), _, _| {}).absolute().top_0().left_0().size_full()
 }
 
-/// In front of what's under it, so the pointer on the card isn't on that too.
+/// What holds a card's content, in front of what's under it, so the pointer on the card isn't on that too.
 fn around_content(anchor: Anchor) -> gpui_kit::Stateful<Div> {
     let around = v_flex().id("content").occlude().tab_group();
     match anchor {

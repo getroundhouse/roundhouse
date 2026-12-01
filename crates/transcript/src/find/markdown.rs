@@ -1,6 +1,6 @@
-//! In the text the kit renders, so `**parser** is` holds `parser is`, read leaf by leaf, so a match never runs from one
-//! leaf into the next. Counting parses a text again rather than asking `crate::texts` for it, since it runs on another
-//! thread too.
+//! Counts matches in the text the kit renders, so `**parser** is` holds `parser is`, read leaf by leaf, so a match
+//! never runs from one leaf into the next. Counting parses a text again rather than asking `crate::texts` for it, since
+//! it runs on another thread too.
 
 use protocol::find::Needle;
 

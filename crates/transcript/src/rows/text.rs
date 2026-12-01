@@ -9,7 +9,7 @@ use super::{InRow, Shared};
 use crate::find::Part;
 use crate::texts::{Among, Draws, Of, Place, TextAt, Written};
 
-/// At the [`place`] its part gives it.
+/// Draws `text` at the [`place`] its part gives it.
 pub(super) fn written(toggle: &Toggle, part: Part, text: &str, area: Option<ElementId>, draws: Draws) -> AnyElement {
     let (id, find, shared) = ((toggle.key.clone(), part), toggle.find, toggle.shared);
     from_blocks(&Written { area, ..Written::found(place(toggle, part), &id, find, text) }, draws, shared)

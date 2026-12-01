@@ -122,8 +122,8 @@ pub(super) fn in_a_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// Without the line break that ends it, so it's a line of what a command printed however that's laid out. A byte past
-/// its end, or inside one of its characters, is taken as the nearest place before.
+/// The line `byte` is in, without the line break that ends it, so it's a line of what a command printed however that's
+/// laid out. A byte past its end, or inside one of its characters, is taken as the nearest place before.
 pub(super) fn line_around(text: &str, byte: usize) -> Range<usize> {
     let byte = text.floor_char_boundary(byte);
     let start = text[..byte].rfind('\n').map_or(0, |at| at + 1);

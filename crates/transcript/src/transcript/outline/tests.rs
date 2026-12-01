@@ -13,7 +13,7 @@ fn at_rows(rows: &[usize]) -> Vec<Line> {
     rows.iter().zip(1..).map(|(row, number)| prompt_at(*row, number)).collect()
 }
 
-/// In a chat no subagent has worked in, where each event's place is its `seq`.
+/// The `seq` of the event in `row`, in a chat no subagent has worked in, where each event's place is its `seq`.
 fn seq_in(row: usize) -> Seq {
     Seq::new(u64::try_from(row).unwrap() + 1)
 }
@@ -130,7 +130,7 @@ fn a_responses_mark_follows_its_proposals_record() {
     assert_eq!((before.as_str(), after.as_str()), ("Answered Search", "Replied Search"));
 }
 
-/// With the outline's lines in rows 0, 10, 20 and 30, the third a compaction, which a step stops at as it does at a
+/// The outline's lines are in rows 0, 10, 20 and 30, the third a compaction, which a step stops at as it does at a
 /// prompt.
 #[test]
 fn a_step_goes_from_the_line_at_the_bottom_or_the_end_to_the_line_beside_it() {
@@ -155,8 +155,8 @@ fn a_step_goes_from_the_line_at_the_bottom_or_the_end_to_the_line_beside_it() {
     }
 }
 
-/// With the outline's lines in rows 0, 10, 15, 20 and 30, the third a compaction and the fourth a prompt that only
-/// carries a file, rows 12 to 17 not loaded, and the list's tail in row 40.
+/// The outline's lines are in rows 0, 10, 15, 20 and 30, the third a compaction and the fourth a prompt that only
+/// carries a file, with rows 12 to 17 not loaded, and the list's tail in row 40.
 #[test]
 fn a_step_with_shift_stops_at_the_prompts_with_words_loaded_around_it() {
     let lines = vec![

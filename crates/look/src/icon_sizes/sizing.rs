@@ -44,7 +44,7 @@ impl IconSize {
     }
 }
 
-/// Rather than as one of the kit's or as the text around it.
+/// Sizes an icon by one of `look`'s sizes, rather than as one of the kit's or as the text around it.
 pub trait IconSizing {
     /// A button that's given it as its icon sizes it again, by its own size.
     #[must_use]

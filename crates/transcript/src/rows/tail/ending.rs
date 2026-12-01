@@ -161,8 +161,9 @@ pub(super) fn clipped(text: String) -> Div {
     div().overflow_hidden().whitespace_nowrap().text_ellipsis().child(text)
 }
 
-/// In the code font so the digits stay put. While the agent compacts, it says how much of the summary it has written,
-/// since that's the only sign a compaction is getting on.
+/// The line saying the agent is at work, with how long it's been at it in the code font, so the digits stay put. While
+/// the agent compacts, it says how much of the summary it has written, since that's the only sign a compaction is
+/// getting on.
 fn working_line(started_at_ms: Option<i64>, tail: &Tail, shared: &Shared, cx: &App) -> impl IntoElement {
     let line_text = &shared.line_text;
     let so_far = started_at_ms.map(|started| {
@@ -191,7 +192,8 @@ fn doing(tail: &Tail) -> Option<String> {
     })
 }
 
-/// Of how many when the agent says, and the status the last failed with, when it got one.
+/// The line for a request being tried again, saying which try, of how many when the agent says, and the status the last
+/// failed with, when it got one.
 fn trying_again(retrying: &Retrying) -> String {
     let which = match retrying.of {
         Some(of) => format!(" · {} of {of}", retrying.attempt),

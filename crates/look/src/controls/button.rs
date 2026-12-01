@@ -129,7 +129,7 @@ impl Button {
         self.kit(|kit| kit.on_mouse_down(MouseButton::Left, handler))
     }
 
-    /// For a button in something that takes presses too, such as a row, so pressing the button doesn't also press the
+    /// Stops a press on the button reaching what it's in, for a button in something that takes presses too, such as a
     /// row.
     pub fn keeps_its_press(self) -> Self {
         self.on_press(|_, _, cx| cx.stop_propagation())

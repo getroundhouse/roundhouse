@@ -19,8 +19,9 @@ pub fn in_column(content: impl IntoElement) -> Div {
     div().w_full().px(look::Space::Medium).child(column(content))
 }
 
-/// For the composer and the list's button back to its latest row. In a pane too narrow for both, it keeps its own
-/// margin from the pane's edges, so it reaches less far past the column.
+/// Centres `content` on the chat's column, reaching a little past it on each side, for the composer and the list's
+/// button back to its latest row. In a pane too narrow for both, it keeps its own margin from the pane's edges, so it
+/// reaches less far past the column.
 pub fn around_column(content: impl IntoElement) -> Div {
     let width = px(COLUMN + 2. * COMPOSER_REACH);
     div().w_full().px(look::Space::Large).flex().justify_center().child(div().w_full().max_w(width).child(content))

@@ -2,7 +2,8 @@ use gpui_kit::{Pixels, Size};
 
 use crate::shape::EDGE;
 
-/// At most its own size, so images drawn at the same scale keep the sizes they have beside each other.
+/// The scale that fits an image in `room`, at most its own size, so images drawn at the same scale keep the sizes they
+/// have beside each other.
 pub fn fit((width, height): (u32, u32), room: Size<Pixels>) -> f32 {
     let across = (f32::from(room.width) - 2. * f32::from(EDGE)) / pixels(width.max(1));
     let down = (f32::from(room.height) - 2. * f32::from(EDGE)) / pixels(height.max(1));

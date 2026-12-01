@@ -64,8 +64,8 @@ impl Asks {
         }
     }
 
-    /// With one that has nothing in it for a question left. `None` where they decide nothing, as a tool's use with
-    /// neither answer chosen does.
+    /// The decision `answers` make, with one that has nothing in it for a question left. `None` where they decide
+    /// nothing, as a tool's use with neither answer chosen does.
     pub(super) fn decision(&self, answers: Vec<QuestionAnswer>) -> Option<Decision> {
         match self {
             Asks::Questions(approval) => Some(approval.answered(answers)),
@@ -121,8 +121,8 @@ impl Asks {
         matches!(self, Asks::Questions(_))
     }
 
-    /// For a tool's use it does, since such keys are someone typing who hasn't seen the request, and their Enter
-    /// mustn't allow it.
+    /// Whether typing takes back what's chosen, which it does for a tool's use, since such keys are someone typing who
+    /// hasn't seen the request, and their Enter mustn't allow it.
     pub(super) fn typing_takes_back_what_is_chosen(&self) -> bool {
         matches!(self, Asks::ToolUse(_))
     }

@@ -171,7 +171,7 @@ fn asked(call: &Agent, toggle: &Toggle, cx: &App) -> Option<AnyElement> {
     Some(prompt_block(toggle.key, text, &toggle.shared.selection, cx))
 }
 
-/// Under a rule and a heading, so it carries more weight than what it was asked.
+/// Draws a subagent's report under a rule and a heading, so it carries more weight than what it was asked.
 pub(in crate::rows) fn report_block(key: &ItemKey, text: impl IntoElement, cx: &App) -> Div {
     let colors = look::colors(cx);
     let heading = div().typeset(look::Type::Body).emphasis().text_color(colors.text).child("Report");
@@ -197,7 +197,7 @@ fn answered(answer: Option<&Answer>) -> Option<&str> {
     answer.and_then(Answer::success).filter(|text| says_something(text))
 }
 
-/// Not nothing, as one started in the background sends back.
+/// Whether `text` holds more than space. A subagent started in the background sends back nothing.
 fn says_something(text: &str) -> bool {
     !text.trim().is_empty()
 }

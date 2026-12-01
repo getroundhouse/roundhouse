@@ -346,7 +346,8 @@ impl Scroller for ScrollingTexts {
         self.list.scroll_to_latest(Scrolling::since(now));
     }
 
-    /// At the top if it's above those that showed, and at the bottom if it's below.
+    /// Goes to the row of `of` if it didn't show, putting it at the top if it's above those that showed, and at the
+    /// bottom if it's below. Says whether it went.
     fn show(&self, of: Of) -> bool {
         let Some(row) = (self.row_of)(of).filter(|row| !self.list.shows(*row)) else { return false };
         if row < self.list.top().row {

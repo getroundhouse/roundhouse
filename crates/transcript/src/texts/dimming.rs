@@ -28,7 +28,8 @@ impl Dimmed {
     }
 }
 
-/// By the text, so it's parsed once for each place, rather than on every frame.
+/// What's parsed of each text before where its dimming starts, by the text, so it's parsed once for each place, rather
+/// than on every frame.
 #[derive(Default)]
 pub(super) struct Dims(HashMap<TextKey, Before>);
 

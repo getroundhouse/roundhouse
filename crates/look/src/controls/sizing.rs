@@ -5,8 +5,8 @@ use gpui_kit::{StyleRefinement, Styled as _};
 use crate::ControlSize;
 use crate::typography::Typeset as _;
 
-/// For what the kit still sizes from it: the room between its icon and its words, and the caret after the words of one
-/// that opens a menu.
+/// The kit's size for `size`, for what the kit still sizes from it: the room between its icon and its words, and the
+/// caret after the words of one that opens a menu.
 const fn kit(size: ControlSize) -> Size {
     match size {
         ControlSize::Small => Size::XSmall,

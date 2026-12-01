@@ -80,7 +80,7 @@ impl Heard {
     }
 }
 
-/// For a turn's end, how the reply it ended on was, which its line says.
+/// How the reply in the event `seq` was heard, or for a turn's end, how the reply it ended on was, which its line says.
 pub(super) fn read(log: &SessionLog, m: &Model, seq: Seq, body: &EventBody) -> Option<Heard> {
     let message = if matches!(body, EventBody::TurnEnded { .. }) { ended_on(log, seq)? } else { own_message(body)? };
     Heard::in_chat(log, m, message)

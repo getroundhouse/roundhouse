@@ -62,7 +62,7 @@ impl Bar {
         self
     }
 
-    /// For what shows only while the pointer's on the bar, with `look::Button::shown_while_over`.
+    /// Names the bar as a group, for what shows only while the pointer's on it, with `look::Button::shown_while_over`.
     pub fn group(mut self, group: impl Into<SharedString>) -> Self {
         self.group = Some(group.into());
         self

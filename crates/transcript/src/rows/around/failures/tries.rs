@@ -82,8 +82,9 @@ impl Tries {
     }
 }
 
-/// Only within [`NEAR`] rows before it, as far as a failure looks for a later one that repeats it. Each step goes back,
-/// so a chain that says otherwise ends.
+/// The failure `previous`, which the one at `seq` says it repeats, with what that one says it repeats in turn. It's
+/// looked for only within [`NEAR`] rows before it, as far as a failure looks for a later one that repeats it. Each step
+/// goes back, so a chain that says otherwise ends.
 fn repeated(log: &SessionLog, seq: Seq, previous: Seq) -> Option<(Seq, Option<Again>)> {
     let event = nearby::events_before(log, seq, NEAR).find(|event| event.seq == previous)?;
     let EventBody::RequestFailed { subagent: None, again, .. } = &event.body else { return None };

@@ -53,7 +53,7 @@ impl Switch {
 }
 
 impl Switch {
-    /// For the segment added last.
+    /// Gives the segment added last a tooltip.
     #[must_use]
     pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
         if let Some(segment) = self.segments.pop() {

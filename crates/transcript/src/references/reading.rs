@@ -26,7 +26,7 @@ pub(super) struct Named {
     pub(super) at: usize,
 }
 
-/// With `seen` already linked in the blocks before `from`.
+/// Has `extensions` read references too, with `seen` already linked in the blocks before `from`.
 pub(crate) fn reading(extensions: MarkdownExtensions, from: usize, seen: HashSet<Seen>) -> MarkdownExtensions {
     extensions.plugin(ReadsReferences { from, named: Mutex::new(seen) })
 }

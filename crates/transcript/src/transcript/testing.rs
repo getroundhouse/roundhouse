@@ -65,7 +65,7 @@ impl Transcript {
         self.texts.all_parsed()
     }
 
-    /// For a test whose wait for its rows timed out to say.
+    /// What's still loading, for a test whose wait for its rows timed out to say.
     pub fn loading(&self) -> String {
         let log = self.session.read(SessionLog::loading);
         format!("{log}; {} long texts are being parsed", self.texts.still_parsing())
@@ -80,8 +80,8 @@ impl Transcript {
         self.selection.as_copied()
     }
 
-    /// For a test that then draws its rows one at a time with [`Transcript::draw_row_in_this_frame`], so the log can
-    /// change between them.
+    /// Starts a frame, for a test that then draws its rows one at a time with [`Transcript::draw_row_in_this_frame`],
+    /// so the log can change between them.
     pub fn start_a_frame(&mut self) {
         self.texts.new_frame();
     }

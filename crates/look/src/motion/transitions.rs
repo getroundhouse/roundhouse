@@ -103,7 +103,7 @@ impl Sliding {
         }
     }
 
-    /// For something drawn by it, which is drawn again on the next frame for as long as it moves.
+    /// Its value, for something drawn by it, which is drawn again on the next frame for as long as it moves.
     pub fn draw(&self, window: &mut Window, cx: &App) -> f32 {
         if self.moving(cx) {
             window.request_animation_frame();

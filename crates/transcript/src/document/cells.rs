@@ -13,7 +13,8 @@ pub(super) struct Cell<'a> {
     pub(super) read: Option<&'a TableCell>,
 }
 
-/// With the room put between a word removed and the word added after it, which neither version has.
+/// A cell's two versions written as one, with the room put between a word removed and the word added after it, which
+/// neither version has.
 pub(super) struct Merged {
     pub(super) written: String,
     removed: Vec<Range<usize>>,

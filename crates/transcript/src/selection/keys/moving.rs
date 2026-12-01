@@ -67,7 +67,8 @@ impl Selection {
         Some((self.texts.place_of(&far.text)?, within))
     }
 
-    /// To the start of the first text at `at`, or after it in what draws it, once that's drawn.
+    /// Moves the end of what's selected that moved last to the start of the first text at `at`, or after it in what
+    /// draws it, once that's drawn.
     pub(crate) fn move_to_start_of(&self, at: TextAt, window: &mut Window, cx: &mut App) {
         self.step(Step::Start(at), window, cx);
     }
@@ -77,8 +78,9 @@ impl Selection {
         move |_, window, cx| selection.step(step, window, cx)
     }
 
-    /// Otherwise it leaves the key to whatever else takes it. A move that has to wait for what's drawn goes on once it
-    /// has been, as `sight` says.
+    /// Moves the end of what's selected that moved last by `step`, where there's an end to move. Otherwise it leaves
+    /// the key to whatever else takes it. A move that has to wait for what's drawn goes on once it has been, as `sight`
+    /// says.
     pub(super) fn step(&self, step: Step, window: &mut Window, cx: &mut App) {
         let ends = self.inner.borrow().ends.clone();
         let Some((anchor, far)) = ends.and_then(|(anchor, far)| Some((anchor, self.in_its_text(&far)?))) else {

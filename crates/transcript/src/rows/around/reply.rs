@@ -74,8 +74,8 @@ impl Answer {
         if let Outcome::Failed(failure) = self.outcome() { Some(failure) } else { None }
     }
 
-    /// For one that failed, without what says how, which the line under its call says, so a result reads the same
-    /// whichever form it was recorded in.
+    /// The text it shows, which for one that failed is without what says how, which the line under its call says, so a
+    /// result reads the same whichever form it was recorded in.
     pub(in crate::rows) fn shown(&self) -> &str {
         self.failure().map_or(self.text.as_str(), |failure| failure.output)
     }

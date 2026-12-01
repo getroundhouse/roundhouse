@@ -95,8 +95,8 @@ fn going_on(was: &str, source: &str) -> (String, String) {
     (drawn(&gone), drawn(&parse(source.to_owned(), NONE)))
 }
 
-/// For each rule of where [`again`] parses from. The laws below come on few of these at the cases they run, so each
-/// rule has a row of its own.
+/// A case for each rule of where [`again`] parses from. The laws below come on few of these at the cases they run, so
+/// each rule has a row of its own.
 const GOING_ON: &[(&str, &str, &str)] = &[
     ("a list takes in an item after a blank line", "1. first\n\n\n1", "1. first\n\n\n1. second\n"),
     ("a paragraph takes back what turns out not to be a heading", "Some text\n#", "Some text\n#2 isn't a heading"),
@@ -162,8 +162,8 @@ proptest! {
         prop_assert_eq!(parse(text.clone(), BOTH).leaves, parse(text.clone(), NONE).leaves, "{:?}", text);
     }
 
-    /// For a text whose blocks are a blank line apart, as a written document's are. `top_blocks` says where they
-    /// differ.
+    /// The texts it tries have their blocks a blank line apart, as a written document's do. `top_blocks` says where
+    /// they differ.
     #[test]
     fn a_text_cut_into_its_top_blocks_shows_in_them_what_it_shows_whole(blocks in vec(select(BLOCKS), 1..24)) {
         shown_in_top_blocks_as_whole(&blocks.concat())?;

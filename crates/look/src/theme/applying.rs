@@ -16,8 +16,9 @@ pub(crate) const CHOSEN: Strength = Strength::XSoft;
 // reads as chosen with the pointer on another, as a borderless button that's on does.
 const _: () = assert!(UNDER_POINTER.share() < CHOSEN.share() && CHOSEN.share() < PRESSED.share());
 
-/// With the rem and code's size of the reach [`Reach::choose`] chose before this. Going through the kit, rather than
-/// setting colours on the theme directly, lets its other layers, such as rich text, pick the colours up too.
+/// Sets up the app's theme, with the rem and code's size of the reach [`Reach::choose`] chose before this. Going
+/// through the kit, rather than setting colours on the theme directly, lets its other layers, such as rich text, pick
+/// the colours up too.
 pub fn apply(cx: &mut App) {
     crate::clock::start(cx);
     let colors = Colors::dark();

@@ -10,7 +10,7 @@ use super::answering::ProposalEvent;
 use super::view::ProposalView;
 
 impl ProposalView {
-    /// In front, in a workspace that's showing.
+    /// Sets whether it's in sight, which is in front, in a workspace that's showing.
     pub fn set_in_sight(&mut self, in_sight: bool, cx: &mut Context<Self>) {
         self.in_sight = in_sight;
         self.follow_dictation(cx);

@@ -125,7 +125,8 @@ impl QuestionPanel {
         self.asked.iter().map(|asked| asked.answer(cx)).collect()
     }
 
-    /// With one answer allowed, that answers it, so the next question without an answer shows.
+    /// Chooses `option` in the question showing. With one answer allowed, that answers it, so the next question without
+    /// an answer shows.
     pub(super) fn pick(&mut self, option: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(asked) = self.asked.get_mut(self.showing) else { return };
         if option >= asked.question.options.len() {
@@ -206,7 +207,8 @@ impl QuestionPanel {
         cx.notify();
     }
 
-    /// Only while the panel has focus rather than its typing row. Until the question settles, they do nothing.
+    /// Takes the panel's keys, such as a number to choose an option, only while the panel has focus rather than its
+    /// typing row. Until the question settles, they do nothing.
     pub(super) fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         if !self.focus.is_focused(window) || keystroke.modifiers.modified() {

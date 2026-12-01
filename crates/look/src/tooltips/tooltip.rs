@@ -6,7 +6,7 @@ use gpui_kit::{
 
 use crate::traits::Input;
 
-/// For what isn't one of `look`'s components, which say theirs themselves.
+/// Tooltips for what isn't one of `look`'s components, which say theirs themselves.
 pub trait Tooltipped: StatefulInteractiveElement + Sized {
     /// Under touch it says nothing, since nothing rests on it, and GPUI would show it on a long press, which opens a
     /// menu there.
@@ -18,7 +18,7 @@ pub trait Tooltipped: StatefulInteractiveElement + Sized {
         }
     }
 
-    /// In a tooltip the pointer can move onto. Under touch it shows none, as with [`Tooltipped::says`].
+    /// Shows `preview` in a tooltip the pointer can move onto. Under touch it shows none, as with [`Tooltipped::says`].
     #[must_use]
     fn previews(self, preview: impl Fn(&mut Window, &mut App) -> AnyView + 'static, cx: &App) -> Self {
         match Input::of(cx) {
@@ -30,8 +30,8 @@ pub trait Tooltipped: StatefulInteractiveElement + Sized {
 
 impl<T: StatefulInteractiveElement> Tooltipped for T {}
 
-/// For one of the kit's components, which takes its words rather than a tooltip: `words` with a pointer, and nothing
-/// under touch.
+/// The words to give one of the kit's components, which takes its words rather than a tooltip: `words` with a pointer,
+/// and nothing under touch.
 pub fn tooltip_words(words: impl Into<SharedString>, cx: &App) -> Option<SharedString> {
     (Input::of(cx) == Input::Pointer).then(|| words.into())
 }

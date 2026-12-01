@@ -89,7 +89,7 @@ impl Tab {
         self
     }
 
-    /// For a tab that's replaced rather than added to, such as the file tab.
+    /// Sets its name in italics, for a tab that's replaced rather than added to, such as the file tab.
     pub fn replaced(mut self) -> Self {
         self.replaced = true;
         self

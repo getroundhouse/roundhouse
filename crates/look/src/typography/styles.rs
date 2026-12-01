@@ -109,7 +109,7 @@ impl Type {
         }
     }
 
-    /// For code that names a font itself, such as [`LineText`](crate::LineText).
+    /// The font family it's set in, for code that names a font itself, such as [`LineText`](crate::LineText).
     pub fn family(self, cx: &App) -> SharedString {
         match self.set().font {
             Font::System => cx.theme().font_family.clone(),

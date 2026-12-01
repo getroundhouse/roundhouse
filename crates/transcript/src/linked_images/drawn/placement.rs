@@ -25,8 +25,8 @@ pub(super) const AMONG_WORDS: &str = "linked-image-among-words";
 /// What the kit's `inline_image_size_for_line` leaves for one.
 const AMONG_WORDS_SHARE: f32 = 0.75;
 
-/// Only if it has an image, which starts `![`, or a diagram, whose block says `mermaid`. One with neither is parsed the
-/// same with it as without it.
+/// Whether `source` may hold an image, which starts `![`, or a diagram, whose block says `mermaid`. One with neither is
+/// parsed the same with these extensions as without them.
 pub(crate) fn may_take(source: &str) -> bool {
     let language = crate::diagrams::LANGUAGE.as_bytes();
     source.contains("![") || source.as_bytes().windows(language.len()).any(|word| word.eq_ignore_ascii_case(language))

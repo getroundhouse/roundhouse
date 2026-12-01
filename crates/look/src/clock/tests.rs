@@ -7,7 +7,8 @@ use jiff::{Timestamp, ZonedDateTime};
 
 use super::*;
 
-/// In RFC 9557's form, with the zone after it: `[UTC]`, or an offset such as `[-08:00]` that holds all year.
+/// A time from `text` in RFC 9557's form, with the zone after it: `[UTC]`, or an offset such as `[-08:00]` that holds
+/// all year.
 fn at(text: &str) -> ZonedDateTime {
     text.parse().unwrap()
 }

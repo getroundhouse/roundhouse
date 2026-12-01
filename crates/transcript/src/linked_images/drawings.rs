@@ -5,7 +5,7 @@
 use std::sync::{Arc, LazyLock};
 use usvg::{ImageHrefResolver, Options, Tree, WriteOptions, fontdb};
 
-/// With the size it says it is, in pixels, which GPUI keeps to itself.
+/// An SVG as GPUI draws it, with the size it says it is, in pixels, which GPUI keeps to itself.
 pub(super) struct Drawing {
     pub(super) svg: Vec<u8>,
     pub(super) size: (u32, u32),

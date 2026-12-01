@@ -34,12 +34,13 @@ pub(super) fn with_actions(context: RenderContext) -> RenderContext {
     })
 }
 
-/// For a code block that isn't one of a text's blocks, such as a diagram's that couldn't be drawn.
+/// The kit's context for drawing a code block with its actions, for one that isn't one of a text's blocks, such as a
+/// diagram's that couldn't be drawn.
 pub(crate) fn code_context(cx: &App) -> RenderContext {
     with_actions(RenderContext::from_app(cx))
 }
 
-/// Under touch, nothing.
+/// A code block's actions: a copy button, shown while the pointer's over the block. Under touch, there's none.
 fn actions(block: &CodeBlock, _: &mut Window, cx: &mut App) -> AnyElement {
     let copy = look::copy_button_shown_while_over(CODE_BLOCK_GROUP, "copy", block.code(), "Copy code", cx);
     // Centred on the line without making it taller, so the line sits where the language's does.

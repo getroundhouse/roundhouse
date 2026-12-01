@@ -1,4 +1,5 @@
-//! In Visual Studio's Dark+, with each of its colours taken from the role that stands for it in `look::Colors`.
+//! Highlights code in Visual Studio's Dark+, with each of its colours taken from the role that stands for it in
+//! `look::Colors`.
 
 mod colors;
 mod grammars;
