@@ -16,10 +16,13 @@
 //! hub not doing what was asked means, and [`workspace_order`] the orders workspaces can be listed in, each the same
 //! for every client.
 //!
+//! [`add_project`] is what Add project's dialog holds and decides, for every client.
+//!
 //! [`this_device`] is what an app keeps on the device it runs on, such as its preferences.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
+pub mod add_project;
 pub mod calls;
 pub mod conversation;
 pub mod drawn;

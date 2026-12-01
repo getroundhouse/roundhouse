@@ -31,7 +31,7 @@ mod world;
 
 pub use asked::Asked;
 pub use following::Following;
-pub use github::GithubSays;
+pub use github::{GithubSays, RepositoriesSaid};
 pub use held_list::{HangsUp, HeldList};
 pub use listener::{Serving, serve};
 pub use stand_in::{BUILD, BUILD_NUMBER};

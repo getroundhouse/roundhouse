@@ -3,7 +3,7 @@
 
 #![cfg(test)]
 
-use hub::{GithubAnswer, GithubPullRequests, GithubScript, GithubStandIn, Watchers};
+use hub::{GithubAnswer, GithubPullRequests, GithubRepositories, GithubScript, GithubStandIn, Watchers};
 use protocol::model::{GithubToken, Workspace, WorkspaceId};
 
 use super::hub_ahead::HubAhead;
@@ -82,6 +82,32 @@ impl Stack {
         let gh = self.start_hub_with_gh(&mut environment, logged_in);
         self.client().github_account_connect(GithubToken::new(TOKEN), None).unwrap();
         ReadingStandInGithub { _gh: gh, pull_requests, _github: github, _serving: serving }
+    }
+}
+
+/// The hub, which lists the repositories a stand-in for GitHub shows its one GitHub account, `ada`, from `repositories`
+/// as they are when it's asked, to add a project from. The hub goes first, as with [`StandInGithub`].
+pub(crate) struct ListingStandInGithub {
+    _hub: HubAhead,
+    pub(crate) repositories: GithubRepositories,
+    _github: GithubStandIn,
+    _serving: tokio::runtime::Runtime,
+}
+
+impl Stack {
+    /// Starts the hub before the app opens, with `ada` connected as its GitHub account, reading GitHub from a stand-in
+    /// that shows her no repository until a test sets them.
+    pub(crate) fn start_hub_listing_stand_in_github(&self) -> ListingStandInGithub {
+        let serving = tokio::runtime::Runtime::new().unwrap();
+        let repositories = GithubRepositories::default();
+        let users = vec![(TOKEN, GithubAnswer::user(1, "ada", None))];
+        let script = GithubScript { users, repositories: Some(repositories.clone()), ..GithubScript::default() };
+        let github = serving.block_on(GithubStandIn::with(script));
+        let mut environment = hub_environment();
+        environment.set(protocol::testing::ENV_TEST_GITHUB_API, github.api());
+        let hub = self.start_hub_ahead(&environment);
+        self.client().github_account_connect(GithubToken::new(TOKEN), None).unwrap();
+        ListingStandInGithub { _hub: hub, repositories, _github: github, _serving: serving }
     }
 }
 

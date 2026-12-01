@@ -108,23 +108,26 @@ impl AppView {
     }
 
     fn no_projects(&self, cx: &mut Context<Self>) -> AnyElement {
-        if let Some(remote) = &self.hub.remote {
-            let name = &remote.hub_name;
-            let body = format!(
-                "Open Roundhouse on {name} and add a repository there. Its projects and workspaces will show up here \
-                 automatically."
-            );
-            return empty_state(format!("No projects on {name}"), body, switch_to_local("first-switch-local"));
-        }
-        let body = format!(
-            "Each workspace is a copy of a project on its own branch, with its own agents. Start by adding a project \
-             from a repository on this {MACHINE}."
-        );
+        let (title, body) = match &self.hub.remote {
+            Some(remote) => (
+                format!("No projects on {}", remote.hub_name),
+                "Each workspace is a copy of a project on its own branch, with its own agents. Start by adding a \
+                 project from the repositories its GitHub accounts can see, or by its address."
+                    .to_owned(),
+            ),
+            None => (
+                "Add a project".to_owned(),
+                format!(
+                    "Each workspace is a copy of a project on its own branch, with its own agents. Start by adding a \
+                     project from a repository on GitHub, or from a folder on this {MACHINE}."
+                ),
+            ),
+        };
         empty_state(
-            "Add a project",
+            title,
             body,
             look::button("first-add-project", look::ButtonKind::Main, look::ControlSize::Large, "Add project")
-                .on_click(cx.listener(|t, _, _, cx| t.add_repository(cx))),
+                .on_click(cx.listener(|t, _, window, cx| t.add_repository(window, cx))),
         )
     }
 

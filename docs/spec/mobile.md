@@ -78,7 +78,7 @@ One hub's workspaces and chats, on a phone or an iPad, for keeping work moving a
   **Renaming a workspace.** *Unconfirmed.*
 
   ![Renaming a workspace](screens/phone/renaming.png)
-- **`+` starts a workspace in a repository the hub already has,** with the hub's choice of name and branch, as the desktop app does, and opens its chat. Adding a repository needs the hub's computer. *Unconfirmed.*
+- **`+` starts a workspace in a repository the hub already has,** with the hub's choice of name and branch, as the desktop app does, and opens its chat. Adding a project is done in the desktop app, on any hub. *Unconfirmed.*
 
   **Choosing which repository to start a workspace in.** *Unconfirmed.*
 

@@ -194,6 +194,7 @@ fn screens() -> impl Iterator<Item = &'static steps::Screen> {
         .chain(turn_screens::SCREENS)
         .chain(call_screens::SCREENS)
         .chain(sidebar_screens::SCREENS)
+        .chain(super::add_project_screens::SCREENS)
         .chain(home_screens::SCREENS)
         .chain(settings_screens::SCREENS)
         .chain(super::git_screens::SCREENS)
