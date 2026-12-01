@@ -243,16 +243,19 @@ fn the_item_s_quit_leaves_a_hub_started_by_hand_alone(cx: &mut TestAppContext) {
 /// Start, and starts no hub of its own in the service's place.
 #[gpui_kit::test]
 fn a_stopped_service_is_offered_to_start_and_no_hub_is_started_in_its_place(cx: &mut TestAppContext) {
-    let mut stack = Stack::new();
-    stack.install_a_stopped_service();
+    let dir = process::testing::tmp_dir("ahui-service-");
+    let mut hub = crate::support::hub_source(dir.path());
+    let definition = install_a_service(&hub.paths, &dir.path().join(crate::support::SERVICE));
+    hub.daemon = hub.daemon.with_service_defined_at(definition);
+    let socket = hub.paths.socket.clone();
 
-    let mut ui = Ui::open_without_waiting(cx, &stack);
+    let mut ui = Ui::open_window(cx, hub, None);
 
     ui.wait("the app to see the service stopped", |ui| {
         matches!(ui.view().linking(), Linking::Stopped(StoppedHub::Service(_)))
     });
     assert!(ui.shows_label("start-hub", "Start the hub"));
-    assert!(Connection::connect(&stack.hub.paths.socket, "test").is_err(), "no hub is running");
+    assert!(Connection::connect(&socket, "test").is_err(), "no hub is running");
 }
 
 /// With a workspace open, a service someone stops keeps it on screen under the strip, with Start, and no hub is started

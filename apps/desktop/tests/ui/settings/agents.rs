@@ -9,10 +9,11 @@ use std::path::PathBuf;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, SharedString, TestAppContext};
-use protocol::model::{Account, AccountId, AgentKind, LoginToken, Reserve};
+use protocol::model::{Account, AccountDefault, AccountId, AgentKind, LoginToken, Record, Reserve, Rev};
 
+use super::made_up::{added, holding_logins};
 use super::{open_settings, settings_showing};
-use crate::support::{Stack, Ui, click, files_holding};
+use crate::support::{Stack, Ui, click, files_holding, open_on_the_world};
 
 const TOKEN: &str = "a-made-up-token";
 
@@ -70,40 +71,59 @@ fn typed_where_the_cursor_is(ui: &mut Ui<'_>) -> Option<String> {
 
 #[gpui_kit::test]
 fn choosing_a_default_updates_the_hub_and_other_clients_and_the_badge_moves_with_it(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let work = connected(&stack, "Work", TOKEN);
-    let personal = connected(&stack, "Personal", "another-made-up-token");
-    let mut ui = in_agents(cx, &stack);
+    let (work, personal) = (added("acc-1", "Work", 30 * 86_400_000), added("acc-2", "Personal", 30 * 86_400_000));
+    let (work_id, personal_id) = (work.id.clone(), personal.id.clone());
+    let mut world = holding_logins(vec![work, personal]);
+    let asked = world.asked.clone();
+    let later = world.after();
+    let (_fake, mut ui) = open_on_the_world(cx, world);
+    to_agents(&mut ui);
     let selected =
         |ui: &Ui<'_>| ui.view().records().hub_settings().unwrap().account_defaults.as_ref().unwrap()[0].account.clone();
-    let badge = |account| format!("{}-default", id("account", account));
-    assert_eq!(selected(&ui), work);
-    assert!(ui.has(badge(&work)), "the first connected is the default, and alone has the badge");
-    assert!(!ui.has(badge(&personal)));
+    let badge = |account: &AccountId| format!("{}-default", id("account", account));
+    assert_eq!(selected(&ui), work_id);
+    assert!(ui.has(badge(&work_id)), "the first connected is the default, and alone has the badge");
+    assert!(!ui.has(badge(&personal_id)));
 
     ui.click("account-default-claude");
     ui.click_menu_item("Personal");
 
-    ui.wait("the new default", |ui| selected(ui) == personal);
-    let hub = stack.client().records().unwrap().hub_settings.unwrap();
-    assert_eq!(hub.account_defaults.unwrap()[0].account, personal);
-    ui.wait("the badge to move", |ui| ui.has(badge(&personal)) && !ui.has(badge(&work)));
+    ui.wait("the hub to be told the new default", |_| {
+        asked.last("account_set_default").and_then(|v| v.get("account")?.as_str().map(str::to_string))
+            == Some(personal_id.to_string())
+    });
+    let mut settings = ui.view().records().hub_settings().cloned().unwrap();
+    settings.account_defaults =
+        Some(vec![AccountDefault { agent: AgentKind::Claude, account: personal_id.clone(), automatic: false }]);
+    settings.rev = later;
+    ui.view().feed().unwrap().take_record(Record::HubSettings(settings));
+    ui.wait("the new default", |ui| selected(ui) == personal_id);
+    ui.wait("the badge to move", |ui| ui.has(badge(&personal_id)) && !ui.has(badge(&work_id)));
 }
 
 #[gpui_kit::test]
 fn choosing_automatic_takes_the_badge_away_until_an_account_is_chosen_again(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let work = connected(&stack, "Work", TOKEN);
-    let mut ui = in_agents(cx, &stack);
+    let work = added("acc-1", "Work", 30 * 86_400_000);
+    let work_id = work.id.clone();
+    let mut world = holding_logins(vec![work]);
+    let asked = world.asked.clone();
+    let mut rev = world.after().get();
+    let (_fake, mut ui) = open_on_the_world(cx, world);
+    to_agents(&mut ui);
     let automatic =
         |ui: &Ui<'_>| ui.view().records().hub_settings().unwrap().account_defaults.as_ref().unwrap()[0].automatic;
-    let badge = format!("{}-default", id("account", &work));
+    let badge = format!("{}-default", id("account", &work_id));
 
     ui.click("account-default-claude");
     ui.click_menu_item("Automatic, Most to spare");
 
+    ui.wait("the hub to be told Automatic", |_| asked.count("account_set_automatic") == 1);
+    let mut settings = ui.view().records().hub_settings().cloned().unwrap();
+    settings.account_defaults =
+        Some(vec![AccountDefault { agent: AgentKind::Claude, account: work_id.clone(), automatic: true }]);
+    settings.rev = Rev::new(rev);
+    ui.view().feed().unwrap().take_record(Record::HubSettings(settings.clone()));
     ui.wait("Automatic", |ui| automatic(ui));
-    assert!(stack.client().records().unwrap().hub_settings.unwrap().account_defaults.unwrap()[0].automatic);
     ui.wait("the badge to go", |ui| !ui.has(badge.clone()));
     // The record can come before the answer to the request, until which the picker stays off.
     ui.wait("the picker to come on", |ui| ui.on("account-default-claude"));
@@ -111,6 +131,15 @@ fn choosing_automatic_takes_the_badge_away_until_an_account_is_chosen_again(cx: 
     ui.click("account-default-claude");
     ui.click_menu_item("Work");
 
+    ui.wait("the hub to be told Work again", |_| {
+        asked.last("account_set_default").and_then(|v| v.get("account")?.as_str().map(str::to_string))
+            == Some(work_id.to_string())
+    });
+    rev += 1;
+    settings.account_defaults =
+        Some(vec![AccountDefault { agent: AgentKind::Claude, account: work_id, automatic: false }]);
+    settings.rev = Rev::new(rev);
+    ui.view().feed().unwrap().take_record(Record::HubSettings(settings));
     ui.wait("Work again", |ui| !automatic(ui));
     ui.wait("the badge to come back", |ui| ui.has(badge.clone()));
 }

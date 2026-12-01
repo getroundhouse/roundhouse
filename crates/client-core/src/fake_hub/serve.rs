@@ -40,6 +40,7 @@ static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(0);
 
 fn serve_requests(world: &World, connection: u64, stream: &Arc<UnixStream>) {
     let writer = Arc::new(Mutex::new(stream.clone()));
+    world.following.connected(connection, writer.clone());
     for line in BufReader::new(stream.as_ref()).split(b'\n') {
         let Ok(line) = line else { return };
         let Ok(ClientFrame { id, request }) = frame::decode::<ClientFrame>(&line) else { return };
@@ -81,7 +82,7 @@ fn follows_the_hub(request: &ClientRequest) -> bool {
 }
 
 /// Writes each of `frames` in turn, whole, and says whether the client was still there for all of them.
-fn write(writer: &Mutex<Arc<UnixStream>>, frames: impl IntoIterator<Item = HubFrame>) -> bool {
+pub(super) fn write(writer: &Mutex<Arc<UnixStream>>, frames: impl IntoIterator<Item = HubFrame>) -> bool {
     let writer = writer.lock();
     let mut socket = writer.as_ref();
     frames.into_iter().all(|frame| socket.write_all(&frame::encode(&frame).unwrap()).is_ok())
@@ -249,9 +250,14 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
             reply(C::WorktreeFiles(files.clone()))
         }
         R::WorkspaceFileRead(files::WorkspaceFileRead { path, .. }) => {
-            let file =
-                world.worktree_files.get(&path).ok_or_else(|| ApiError::new(ErrorCode::NotFound, "no such file"))?;
-            reply(C::FileContents(file.clone()))
+            let file = world
+                .worktree_file_overrides
+                .lock()
+                .get(&path)
+                .cloned()
+                .or_else(|| world.worktree_files.get(&path).cloned())
+                .ok_or_else(|| ApiError::new(ErrorCode::NotFound, "no such file"))?;
+            reply(C::FileContents(file))
         }
         R::WorkspaceFileReadAt(files::WorkspaceFileReadAt { path, .. }) => {
             let file =

@@ -41,7 +41,7 @@ pub(crate) use click::{click, under_the_middle_of, under_the_point};
 pub(crate) use daemons::{binaries, hub_environment};
 pub(crate) use diff::{Diff, sidebar_loaded};
 pub(crate) use drawn::scrollbar_thumb_is_painted;
-pub(crate) use fake::{FakeHub, one_chat, open_on_the_chat};
+pub(crate) use fake::{FakeHub, hub_source, one_chat, open_on_the_chat};
 pub(crate) use files::files_holding;
 pub(crate) use frozen::Frozen;
 pub(crate) use gate::Gate;
@@ -50,8 +50,6 @@ pub(crate) use hub::{SERVICE, install_a_service};
 pub(crate) use labels::{MENU, click_menu_item, labelled};
 
 /// For the gallery, which only a Mac draws.
-#[cfg(target_os = "macos")]
-pub(crate) use fake::hub_source;
 #[cfg(target_os = "macos")]
 pub(crate) use labels::first_labelled_in;
 #[cfg(target_os = "macos")]

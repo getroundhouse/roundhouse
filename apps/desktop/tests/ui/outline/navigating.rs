@@ -1,11 +1,12 @@
 #![cfg(test)]
 
 use super::worlds::{Turns, chat_world, open_on, open_on_a_chat};
-use crate::support::{Stack, TIMEOUT, Ui};
+use crate::support::Ui;
+use client_core::fake_hub::events::{finished_turn, text, user_prompt};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, Pixels, ScrollDelta, SharedString, TestAppContext, point, px};
-use protocol::event::{EventBody, SessionEvent};
-use protocol::model::{Seq, SessionId, SessionStatus, SettledAt};
+use protocol::event::{CompactedBy, CompactionOutcome, EventBody, SessionEvent};
+use protocol::model::{Seq, SessionStatus, SettledAt};
 use std::time::Duration;
 
 /// Longer than the list waits to open or close.
@@ -74,22 +75,22 @@ fn the_wheel_over_the_list_scrolls_the_list_and_not_the_chat(cx: &mut TestAppCon
 }
 
 /// A prompt joins the open list, which grows to fit it, and then a compaction joins the ticks, under the prompt it came
-/// after. Each is recorded by the hub as the agent works, while the window watches.
+/// after. Each is delivered as a live session event while the window watches.
 #[gpui_kit::test]
 fn a_prompt_or_a_compaction_recorded_while_the_chat_shows_joins_its_outline(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let session = stack.chat_in_a_new_workspace();
-    stack.run(&session, "say:first");
-    stack.run(&session, "say:second");
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the outline", |ui| ui.has("outline"));
+    let (world, session) = chat_world(Turns::default().turn(&["first"]).turn(&["second"]));
+    let following = world.following.clone();
+    let (_fake, mut ui, log) = open_on(cx, world, &session);
+    loaded_prompt_rows(&mut ui, &log);
     open_the_list(&mut ui);
     let before = ui.bounds("outline-list");
+    let mut last = log.last().unwrap().clone();
+    let asked = following.send_after(&mut last, user_prompt("say:third"));
+    following.send_after(&mut last, EventBody::PromptTaken { prompt: asked.seq });
+    following.send_after(&mut last, text("msg-third", "third"));
+    following.send_after(&mut last, finished_turn(12, 0.04));
 
-    stack.run(&session, "say:third");
-
-    // A prompt is drawn where the agent took it, which comes after it, and before its reply.
-    ui.wait_idle_with("the third reply", |text| text.contains("third"));
+    ui.wait("the third reply", |ui| ui.assistant_text().contains("third"));
     let [_, _, third] = prompt_rows(&ui)[..] else { panic!("three prompts: {:?}", prompt_rows(&ui)) };
     let third = row_id("outline-prompt", third);
     ui.wait("the third prompt to join the list", |ui| ui.has(third.clone()));
@@ -100,10 +101,22 @@ fn a_prompt_or_a_compaction_recorded_while_the_chat_shows_joins_its_outline(cx: 
     wait_out_the_list(&mut ui);
     assert!(!ui.has("outline-list"), "a compaction: the list has gone, so the ticks show");
 
-    compact(&stack, &session);
+    let asked_compact = following.send_after(&mut last, EventBody::CompactionAsked { keeping: None });
+    let outcome = CompactionOutcome::Compacted {
+        by: CompactedBy::Asked,
+        before_tokens: Some(226_869),
+        after_tokens: Some(9_009),
+        took_ms: Some(51_558),
+        summary: Some("The summary".to_string()),
+    };
+    let event = following
+        .send_after(&mut last, EventBody::AgentCompacted { asked: Some(asked_compact.seq), keeping: None, outcome });
+    let mut ended = finished_turn(52, 0.0);
+    if let EventBody::TurnEnded { only_compacted, .. } = &mut ended {
+        *only_compacted = true;
+    }
+    following.send_after(&mut last, ended);
 
-    let compaction = stack.client().session_compaction_list(&session).unwrap()[0].clone();
-    let event = stack.event(&session, compaction.seq);
     let transcript = ui.transcript().unwrap();
     let follows = |ui: &mut Ui| ui.cx.read_entity(&transcript, |t, _| t.event_row(&event).is_some());
     ui.wait("the chat to have the compaction", follows);
@@ -193,16 +206,6 @@ fn a_lone_tick_is_as_easy_to_rest_on_as_three(cx: &mut TestAppContext) {
     open_the_list(&mut ui);
 
     assert!(ui.has("outline-list"));
-}
-
-/// Asks the hub to compact the chat now, and waits for the agent to have.
-pub(super) fn compact(stack: &Stack, session: &SessionId) {
-    let client = stack.client();
-    client.session_compact(session, None).unwrap();
-    waiting::thread::until(TIMEOUT, "the agent never compacted", || {
-        !client.session_compaction_list(session).unwrap().is_empty()
-            && client.session_get(session).unwrap().status == SessionStatus::Idle
-    });
 }
 
 pub(super) fn open_the_list(ui: &mut Ui<'_>) {
