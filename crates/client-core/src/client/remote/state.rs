@@ -96,7 +96,7 @@ impl Connection {
 }
 
 fn open(hosts: &[String], fingerprint: &Fingerprint, timeout: Duration) -> Result<Connection> {
-    Connection::from_transport(reach(hosts, fingerprint, timeout)?)
+    Connection::over(reach(hosts, fingerprint, timeout)?)
 }
 
 /// A connection to whichever of these hosts first answers with the pinned key. If none does, it says the hub has

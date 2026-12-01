@@ -54,6 +54,32 @@ pub(crate) async fn accept_loop(hub: Arc<Hub>, mut listener: Listener) {
     }
 }
 
+/// How long a client that has dialed over iroh has to open its stream, which a client does as it connects.
+const STREAM_WITHIN: Duration = Duration::from_secs(10);
+
+/// How long the hub gives a client that's been served to close its end, which it does once it has read the last
+/// of what the hub sent, before the hub closes it, so that last isn't cut off.
+const CLOSED_WITHIN: Duration = Duration::from_secs(1);
+
+/// Serves each client on the hub's machine that dialed its loopback endpoint and was admitted by its key, each on a
+/// task of its own, until no more come.
+pub(crate) async fn accept_dialed_clients(hub: Arc<Hub>, mut arrived: mpsc::UnboundedReceiver<dialing::Connection>) {
+    while let Some(connection) = arrived.recv().await {
+        tokio::spawn(serve_dialed(hub.clone(), connection));
+    }
+}
+
+/// Serves the client protocol on the one stream a client opens on `connection`, as it does on the socket.
+async fn serve_dialed(hub: Arc<Hub>, connection: dialing::Connection) {
+    let Ok(Ok((send, recv))) = tokio::time::timeout(STREAM_WITHIN, connection.accept_bi()).await else {
+        connection.close(0u32.into(), b"no stream opened");
+        return;
+    };
+    serve_connection(hub.clone(), recv, send, Gate::local(&hub)).await;
+    let _ = tokio::time::timeout(CLOSED_WITHIN, connection.closed()).await;
+    connection.close(0u32.into(), b"served");
+}
+
 pub(super) struct Connection {
     /// Which it is, of every connection this hub has served.
     pub(super) id: u64,

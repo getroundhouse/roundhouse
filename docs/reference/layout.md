@@ -14,7 +14,8 @@ A map for finding your way before reading code: the parts and what connects them
                      │
                      │  client protocol: JSON lines over a Unix socket, a named pipe on
                      │  Windows, or TLS to a paired hub. Over iroh alone, with the hub
-                     │  admitting each client by its key (not built)
+                     │  admitting each client by its key (built for the hub's own
+                     │  machine, beside the socket)
                      ▼
  HUBS: one client can connect to several
  ┌─────────────────────────────────────┐  ┌────────────────────────────┐
@@ -73,7 +74,7 @@ crates/
   worker/          The worker
   agents/          An adapter for each agent's CLI
   providers/       The trait a provider implements, and the local provider
-  dialing/         The iroh endpoints a worker dials its hub with, and the hub admits it on
+  dialing/         The iroh endpoints a worker or a client on the hub's machine dials its hub with, and the hub admits it on
   process/         Starting, signalling and recording processes
   private-files/   Files and sockets only their user can open
   client-core/     A client's connection, its copy of each hub's state, and what an app keeps on its device

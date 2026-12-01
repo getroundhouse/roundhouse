@@ -2,9 +2,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use dialing::{HubEndpoint, Incoming, read_frame, remote_key, write_frame};
+use dialing::{Connection, HubEndpoint, Incoming, read_frame, remote_key, write_frame};
 use protocol::client::{ApiError, ErrorCode, Outcome};
-use protocol::dialing::{Admission, Admitted};
+use protocol::dialing::{Admission, Admitted, CLIENT_ALPN};
+use tokio::sync::mpsc;
 use tracing::{info, warn};
 
 use super::Dialed;
@@ -19,12 +20,14 @@ const ADMISSION_WITHIN: Duration = Duration::from_secs(10);
 const REFUSED: u32 = 1;
 
 /// Admits each worker that dials, each on a task of its own, so a slow one holds up no other, until the endpoint
-/// closes, or refuses it once `refusing` is set.
+/// closes, or refuses it once `refusing` is set. A client of the hub's machine, which the endpoint's hook has admitted by
+/// its key already, is passed to `clients`, if the endpoint has any, as `dialing::client_list` says.
 pub(super) async fn admit(
     endpoint: Arc<HubEndpoint>,
     store: Arc<Store>,
     arrivals: Arc<Arrivals>,
     refusing: Arc<AtomicBool>,
+    clients: Option<mpsc::UnboundedSender<Connection>>,
 ) {
     while let Some(incoming) = endpoint.accept().await {
         if refusing.load(Ordering::SeqCst) {
@@ -33,8 +36,9 @@ pub(super) async fn admit(
             continue;
         }
         let (store, arrivals, refusing) = (store.clone(), arrivals.clone(), refusing.clone());
+        let clients = clients.clone();
         tokio::spawn(async move {
-            if let Err(e) = admit_one(incoming, store, &arrivals, &refusing).await {
+            if let Err(e) = admit_one(incoming, store, &arrivals, &refusing, clients.as_ref()).await {
                 warn!(name: "dialed.failed", error = e.message, "A worker's connection to the hub failed");
             }
         });
@@ -46,9 +50,17 @@ async fn admit_one(
     store: Arc<Store>,
     arrivals: &Arrivals,
     refusing: &AtomicBool,
+    clients: Option<&mpsc::UnboundedSender<Connection>>,
 ) -> Result<(), ApiError> {
     let failed = |e: &dyn std::fmt::Display| ApiError::new(ErrorCode::Worker, e.to_string());
     let connection = incoming.await.map_err(|e| failed(&e))?;
+    if connection.alpn() == CLIENT_ALPN {
+        match clients {
+            Some(clients) if clients.send(connection.clone()).is_ok() => {}
+            _ => connection.close(REFUSED.into(), b"this endpoint admits no clients"),
+        }
+        return Ok(());
+    }
     let key = remote_key(&connection);
     let said = tokio::time::timeout(ADMISSION_WITHIN, async {
         let (send, mut recv) = connection.accept_bi().await.map_err(|e| failed(&e))?;

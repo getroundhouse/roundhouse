@@ -8,7 +8,7 @@ mod terminals;
 
 mod connection;
 use connection::{Closer, Connection, Outgoing};
-pub(crate) use connection::{PUMP_PAGE_EVENTS, accept_loop};
+pub(crate) use connection::{PUMP_PAGE_EVENTS, accept_dialed_clients, accept_loop};
 
 mod admit;
 mod counted;

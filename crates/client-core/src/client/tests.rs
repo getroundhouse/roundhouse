@@ -130,7 +130,7 @@ fn a_write_that_fails_ends_the_connection() {
     let (_hub, _) = listener.accept().unwrap();
     let reader = Box::new(stream.try_clone().unwrap());
     let transport = transport::Transport { reader, writer: Box::new(Gone), closer: transport::Closer::tcp(stream) };
-    let client = Connection::from_transport(transport).unwrap();
+    let client = Connection::over(transport).unwrap();
 
     let typed = client.terminal_typed(&"t".into(), Typed::Text { text: "x".into() });
 

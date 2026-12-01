@@ -1,4 +1,4 @@
-//! The byte stream under a connection: a Unix socket to a hub on this machine, or TLS over TCP to one elsewhere.
+//! The byte stream under a connection: a Unix socket, or what another crate supplies, to a hub on this machine, or TLS over TCP to one elsewhere.
 //! Either way, one thread reads while others write.
 
 use super::stream::Stream;
@@ -6,7 +6,16 @@ use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::path::Path;
 
-pub(super) struct Transport {
+/// What ends a connection that isn't a socket's or TLS's, which another crate supplies when it dials the hub on this
+/// machine another way, as `local-hub` does over iroh, since a client everywhere uses this crate and none but those that
+/// start a hub on their own machine need what that takes.
+pub trait Ends: Send + Sync {
+    /// Closes the connection, which ends what's reading it. Called again if it's closed already.
+    fn end(&self);
+}
+
+/// The bytes between a client and its hub, which `Connection::over` carries a connection on.
+pub struct Transport {
     /// Read by one thread, which blocks until the hub sends something.
     pub(super) reader: Box<dyn Read + Send>,
     /// Writes a whole frame, or fails once the hub has gone.
@@ -15,6 +24,15 @@ pub(super) struct Transport {
 }
 
 impl Transport {
+    /// A hub on this machine reached as `ends` says, which is read with `reader` and written with `writer`.
+    pub fn new(
+        reader: impl Read + Send + 'static,
+        writer: impl Write + Send + 'static,
+        ends: impl Ends + 'static,
+    ) -> Transport {
+        Transport { reader: Box::new(reader), writer: Box::new(writer), closer: Closer(Socket::Other(Box::new(ends))) }
+    }
+
     pub(super) fn local(socket: &Path) -> std::io::Result<Transport> {
         let stream = Stream::connect(socket)?;
         Ok(Transport {
@@ -30,6 +48,7 @@ pub(super) struct Closer(Socket);
 
 enum Socket {
     Local(Stream),
+    Other(Box<dyn Ends>),
     Tcp(TcpStream),
 }
 
@@ -40,12 +59,16 @@ impl Closer {
 
     /// Whether it's the socket of a hub on this machine.
     pub(super) fn is_local(&self) -> bool {
-        matches!(self.0, Socket::Local(_))
+        matches!(self.0, Socket::Local(_) | Socket::Other(_))
     }
 
     pub(super) fn close(&self) {
         let _ = match &self.0 {
             Socket::Local(stream) => stream.shutdown(Shutdown::Both),
+            Socket::Other(ends) => {
+                ends.end();
+                return;
+            }
             Socket::Tcp(stream) => stream.shutdown(Shutdown::Both),
         };
     }
