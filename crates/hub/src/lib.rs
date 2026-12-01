@@ -2,6 +2,8 @@
 //! providers say where they run.
 
 #![warn(clippy::wildcard_enum_match_arm)]
+// Proving a request's future is `Send` recurses through iroh's futures, deeper than the default 128 allows.
+#![recursion_limit = "256"]
 
 mod attachment_files;
 mod cache_file;

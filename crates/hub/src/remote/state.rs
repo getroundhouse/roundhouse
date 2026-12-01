@@ -69,6 +69,14 @@ pub(crate) struct DeviceLink {
     connection: u64,
 }
 
+#[cfg(test)]
+impl DeviceLink {
+    /// A link to `id` called `name`, as a test's connection holds one.
+    pub(crate) fn named(id: &str, name: &str) -> Self {
+        Self { device_id: id.into(), device_name: name.to_string(), connection: 0 }
+    }
+}
+
 impl Remote {
     pub(crate) fn new(config: RemoteConfig) -> Remote {
         Remote {

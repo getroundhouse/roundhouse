@@ -122,7 +122,7 @@ A hub installed as a service, on a machine such as a server with no desktop app 
 - **Updating the hub stops no agents,** as the app restarting its own hub stops none. Each agent carries on where it was, on the version it started with, and each workspace moves to the new version once nothing in it is at work, as above. The workspace stays on screen while the app connects again, and every other client of the hub connects again by itself. *Not built:* on a provider other than the local one, whose workers stop their agents when they lose their hub, so updating stops them.
 - **Updating the hub doesn't wait for its other devices, or warn of them.** An update that crosses a protocol break cuts off any device still one break behind, which says "Update required" until its app updates itself, as each app does. Asking first would hold up whoever is updating for a device that may be sitting unused, and the device cut off gets back on by restarting. #2150 is to warn of it.
 - **A hub a protocol break behind a device is updated on its machine,** by installing a newer release's hub there, as the guide says, since the device can't reach it to update it. That device's app says so where it shows that the hub needs updating.
-- **Any paired device can update the hub,** since such a hub is used from other machines, though a paired device can't stop or restart it otherwise, as `hubs.md` says.
+- **Any paired device can update the hub,** since such a hub is used from other machines, as `hubs.md` says.
 
 ## When there's no hub
 

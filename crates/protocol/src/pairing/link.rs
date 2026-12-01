@@ -1,7 +1,11 @@
-//! `roundhouse://pair?v=1&name=…&fp=…&code=…&host=…&host=…`, with a `host` for each address the phone might reach
-//! the hub at, in the order to try them. A link with a higher `v` is refused, so an older app says to update rather
-//! than misread it, and parameters this build doesn't know are ignored, so a newer hub can add some without a new
-//! version.
+//! The link a phone opens to pair with a hub, from a QR code its camera reads.
+//!
+//! `roundhouse://pair?v=1&name=…&key=…&relay=…&fp=…&code=…&host=…&host=…`. `key` is the hub's iroh key and `relay` its
+//! home relay, which a device dials by, and `code` is what it says on the connection that pairs it. `fp` and the
+//! `host`s, one for each address the phone might reach the hub at in the order to try them, are for a device of a build
+//! that still pairs over TLS, and go with the TLS listener. `v` is the link's own version, apart from the protocol's: a
+//! link with a higher one is refused, so an older app says to update rather than misread it, and parameters this build
+//! doesn't know are ignored, so a newer hub can add some without a new version, as `key` and `relay` were added.
 
 use std::fmt;
 
@@ -19,6 +23,13 @@ const PREFIX: &str = "roundhouse://pair?";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PairingLink {
     pub hub_name: String,
+    /// The hub's iroh key, as iroh writes it, which a connection to the hub has to prove, so a device dials no other. A
+    /// link from a hub of a build before pairing by key has none, and such a hub can only be paired with over TLS.
+    pub hub_key: Option<String>,
+    /// The URL of the hub's home relay, or none for a hub that has reached none, which a device then can't reach from
+    /// another network.
+    pub relay: Option<String>,
+    /// Each `host:port` the hub might be reached at, in the order to try them.
     pub hosts: Vec<String>,
     /// A connection to anything else is refused, whatever its certificate says.
     pub fingerprint: Fingerprint,
@@ -43,12 +54,15 @@ impl PairingLink {
         let query = prefix.map(|_| &link[PREFIX.len()..]).ok_or(LinkError::NotALink)?;
         let query = query.split_once('#').map_or(query, |(query, _)| query);
         let (mut version, mut hub_name, mut fingerprint, mut code, mut hosts) = (None, None, None, None, Vec::new());
+        let (mut hub_key, mut relay) = (None, None);
         for pair in query.split('&').filter(|pair| !pair.is_empty()) {
             let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
             let value = || decode(value).ok_or(LinkError::Invalid(field_name(key)));
             match key {
                 "v" => version = version.or(Some(value()?)),
                 "name" => hub_name = hub_name.or(Some(value()?)),
+                "key" => hub_key = hub_key.or(Some(value()?)),
+                "relay" => relay = relay.or(Some(value()?)),
                 "fp" => fingerprint = fingerprint.or(Some(value()?)),
                 "code" => code = code.or(Some(value()?)),
                 "host" => hosts.push(value()?),
@@ -62,6 +76,10 @@ impl PairingLink {
             Ok(_) | Err(_) => return Err(LinkError::Invalid("version")),
         }
         let hub_name = hub_name.filter(|name| !name.is_empty()).ok_or(LinkError::Missing("hub name"))?;
+        if hub_key.as_deref().is_some_and(|key| !is_hub_key(key)) {
+            return Err(LinkError::Invalid("hub key"));
+        }
+        let relay = relay.filter(|relay| !relay.is_empty());
         let fingerprint = fingerprint.ok_or(LinkError::Missing("fingerprint"))?;
         let fingerprint = Fingerprint::try_from(fingerprint).map_err(|_| LinkError::Invalid("fingerprint"))?;
         let code = PairingCode::from(code.filter(|code| !code.is_empty()).ok_or(LinkError::Missing("code"))?);
@@ -71,13 +89,19 @@ impl PairingLink {
         if !hosts.iter().all(|host| is_host_and_port(host)) {
             return Err(LinkError::Invalid("host"));
         }
-        Ok(PairingLink { hub_name, hosts, fingerprint, code })
+        Ok(PairingLink { hub_name, hub_key, relay, hosts, fingerprint, code })
     }
 }
 
 impl fmt::Display for PairingLink {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{PREFIX}v={LINK_VERSION}&name={}", Encoded(&self.hub_name))?;
+        if let Some(key) = &self.hub_key {
+            write!(f, "&key={}", Encoded(key))?;
+        }
+        if let Some(relay) = &self.relay {
+            write!(f, "&relay={}", Encoded(relay))?;
+        }
         write!(f, "&fp={}&code={}", Encoded(self.fingerprint.as_str()), Encoded(self.code.as_str()))?;
         for host in &self.hosts {
             write!(f, "&host={}", Encoded(host))?;
@@ -102,10 +126,17 @@ fn field_name(key: &str) -> &'static str {
     match key {
         "v" => "version",
         "name" => "hub name",
+        "key" => "hub key",
+        "relay" => "relay",
         "fp" => "fingerprint",
         "code" => "code",
         _ => "host",
     }
+}
+
+/// An iroh key as iroh writes it: 64 hexadecimal digits, so a link that says another thing names no hub.
+fn is_hub_key(key: &str) -> bool {
+    key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// A name or address, then a port that isn't 0. An IPv6 address would be in brackets, so its colons come first.
@@ -153,11 +184,14 @@ fn decode(text: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    const HUB_KEY: &str = "ae58ff8833241ac82d6ff7611046ed67b5072d142c588d0063e942d9a75502b6";
     const FINGERPRINT: &str = "q3B0ZWxsZXJzLWZpbmdlcnByaW50LXNoYTI1Ni1oYXN";
 
     fn link() -> PairingLink {
         PairingLink {
             hub_name: "Ada’s MacBook Pro".to_string(),
+            hub_key: Some(HUB_KEY.to_string()),
+            relay: Some("https://usw1.relay.getroundhouse.dev/".to_string()),
             hosts: vec!["Adas-MacBook-Pro.local:7867".to_string(), "100.64.0.7:7867".to_string()],
             fingerprint: FINGERPRINT.parse().unwrap(),
             code: PairingCode::from("c0de"),
@@ -169,7 +203,7 @@ mod tests {
         assert_eq!(
             link().to_string(),
             format!(
-                "roundhouse://pair?v=1&name=Ada%E2%80%99s%20MacBook%20Pro&fp={FINGERPRINT}&code=c0de&host=Adas-MacBook-Pro.local:7867&host=100.64.0.7:7867"
+                "roundhouse://pair?v=1&name=Ada%E2%80%99s%20MacBook%20Pro&key={HUB_KEY}&relay=https:%2F%2Fusw1.relay.getroundhouse.dev%2F&fp={FINGERPRINT}&code=c0de&host=Adas-MacBook-Pro.local:7867&host=100.64.0.7:7867"
             )
         );
     }
@@ -181,6 +215,21 @@ mod tests {
         let parsed = PairingLink::parse(&newer).unwrap();
 
         assert_eq!(parsed.hosts.last().map(String::as_str), Some("10.0.0.2:7867"));
+    }
+
+    /// A hub of a build before pairing by key writes a link with no key, which still reads, so a client can say the hub is
+    /// too old to pair with, and an older client still reads a link with one.
+    #[test]
+    fn a_link_with_no_key_still_reads() {
+        let old = link()
+            .to_string()
+            .replace(&format!("&key={HUB_KEY}&relay=https:%2F%2Fusw1.relay.getroundhouse.dev%2F"), "");
+
+        let parsed = PairingLink::parse(&old).unwrap();
+
+        assert_eq!((parsed.hub_key, parsed.relay), (None, None));
+        let bad = link().to_string().replace(HUB_KEY, "abc");
+        assert_eq!(PairingLink::parse(&bad), Err(LinkError::Invalid("hub key")));
     }
 
     #[test]

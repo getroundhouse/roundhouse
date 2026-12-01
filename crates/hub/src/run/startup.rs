@@ -242,7 +242,8 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     Ok(ended)
 }
 
-/// The socket serves clients as well, so a hub that can't bind it goes on without.
+/// Binds the hub's loopback endpoint, which the clients on its machine dial, and serves every client either endpoint admits
+/// by its key. The socket serves clients as well, so a hub that can't bind it goes on without.
 async fn serve_clients_that_dial(hub: &Arc<Hub>) -> Option<tokio::task::JoinHandle<()>> {
     if let Err(e) = hub.dial.listen(crate::worker_dial::Endpoint::Loopback).await {
         warn!(name: "endpoint.clients_unserved", error = %e.message, "Couldn't bind the endpoint clients dial, so only the socket serves them");
