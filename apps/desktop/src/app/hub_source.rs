@@ -6,6 +6,7 @@ use anyhow::Context as _;
 use client_core::link::{Connect, Lost, Refused};
 use client_core::{ClientError, Connection, IdleStop, Introduction, Restart};
 use client_dial::PairedHub;
+use client_endpoint::Route;
 use local_hub::{ConnectError, Daemon, Starting};
 use protocol::Build;
 use protocol::client::HubStatus;
@@ -52,7 +53,7 @@ fn connect_remote(hub: &PairedHub) -> Result<Connection, ClientError> {
     // Waits for the credential store to give the key, since a key kept in a file would be one the hub never listed. One
     // it refuses is for the person to fix, not for another try.
     let key = local_hub::paired_key().map_err(|e| ClientError::NoKey(e.to_string()))?;
-    client_dial::connect(hub, &key, "desktop")
+    client_dial::connect(hub, &key, Route::Any, "desktop")
 }
 
 /// Whether this app may restart this hub. Only one a client started, and only an older one, so two versions

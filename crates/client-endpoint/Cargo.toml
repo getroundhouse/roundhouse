@@ -6,6 +6,10 @@ edition.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+# What tests in other crates set: an endpoint that reaches hubs only through their relays.
+testing = []
+
 [dependencies]
 base64.workspace = true
 iroh.workspace = true

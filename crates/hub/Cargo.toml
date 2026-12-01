@@ -41,6 +41,7 @@ uuid.workspace = true
 [dev-dependencies]
 client-core = { workspace = true, features = ["testing"] }
 client-dial.workspace = true
+client-endpoint = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
 # For the relay a test runs on its own machine, which a device pairs and dials through.

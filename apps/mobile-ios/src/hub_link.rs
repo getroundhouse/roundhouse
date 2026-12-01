@@ -5,6 +5,7 @@ use client_core::link::{Connect, Link, Lost, Refused, Waits};
 use client_core::records::Snapshot;
 use client_core::{ClientError, Connection, Drafts, Hub, OlderSide, RecordsFeed};
 use client_dial::PairedHub;
+use client_endpoint::Route;
 use client_ui::{NeedsUpdating, needs_updating};
 use gpui_kit::{Context, Task};
 use protocol::model::{Workspace, WorkspaceStatus};
@@ -18,7 +19,7 @@ pub(crate) type ConnectTo = Arc<dyn Fn(&PairedHub) -> Result<Connection, ClientE
 pub(crate) fn over_the_network(vault: Arc<dyn Vault>) -> ConnectTo {
     Arc::new(move |hub| {
         let key = vault.key().map_err(|e| ClientError::NoKey(e.to_string()))?;
-        client_dial::connect(hub, &key, CLIENT_NAME)
+        client_dial::connect(hub, &key, Route::Any, CLIENT_NAME)
     })
 }
 

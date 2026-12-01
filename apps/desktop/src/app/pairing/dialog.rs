@@ -1,3 +1,4 @@
+use client_endpoint::Route;
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{Icon, h_flex, v_flex};
@@ -88,7 +89,7 @@ impl ConnectHub {
                 .background_spawn(async move {
                     let key =
                         local_hub::paired_key().map_err(|e| client_core::ClientError::Unexpected(e.to_string()))?;
-                    client_dial::pair(&link, &key, &device)
+                    client_dial::pair(&link, &key, Route::Any, &device)
                 })
                 .await;
             match paired {

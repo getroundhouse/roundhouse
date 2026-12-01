@@ -1,4 +1,4 @@
-//! A hub that runs in the test's own process, with a relay of its own.
+//! A hub that runs in the test's own process, with a relay of its own or another's.
 
 use std::time::Duration;
 
@@ -10,13 +10,14 @@ use protocol::paths::Paths;
 
 pub(crate) const WITHIN: Duration = Duration::from_secs(10);
 
-/// A hub running in this process, reached by its socket, with a relay of its own that a device reaches it through.
+/// A hub running in this process, reached by its socket, with a relay that a device reaches it through: its own, or, for
+/// one started [`Running::beside`] another, that hub's.
 pub(crate) struct Running {
     pub(crate) local: Connection,
     pub(crate) task: Option<std::thread::JoinHandle<()>>,
     pub(crate) url: String,
     pub(crate) paths: Paths,
-    pub(crate) _relay: iroh_relay::server::Server,
+    pub(crate) _relay: Option<iroh_relay::server::Server>,
     pub(crate) dir: tempfile::TempDir,
 }
 
@@ -55,6 +56,15 @@ impl Running {
         config.relay = Some(iroh_relay::server::RelayConfig::new((std::net::Ipv4Addr::LOCALHOST, 0)));
         let relay = iroh_relay::server::Server::spawn(config).await.unwrap();
         let url = format!("http://{}", relay.http_addr().unwrap());
+        Self::on(url, Some(relay))
+    }
+
+    /// Another hub on this one's relay, which stays as long as this one does.
+    pub(crate) fn beside(&self) -> Self {
+        Self::on(self.url.clone(), None)
+    }
+
+    fn on(url: String, relay: Option<iroh_relay::server::Server>) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let paths = protocol::paths::resolve(|name| match name {
             protocol::paths::ENV_HOME => Some(dir.path().join("data").display().to_string()),
