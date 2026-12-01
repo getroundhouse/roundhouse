@@ -7,7 +7,10 @@
 
 #![cfg(test)]
 
-use client_core::fake_hub::events::{finished_turn, first_turn, launched, subagent, user_prompt};
+use client_core::fake_hub::events::{
+    command, finished_turn, first_turn, launched, printed, replied, subagent, subagent_ended, subagent_started,
+    subagents_listed, text, turn_ending_with, user_prompt, within,
+};
 use desktop::workspace_pane::Showing;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, ElementId, SharedString, TestAppContext};
@@ -190,9 +193,27 @@ fn the_tab_sits_after_the_file_tab_and_cmd_w_closes_it(ui: &mut Ui<'_>, first: &
 fn a_long_title_gives_way_to_the_button_a_prompt_after_is_in_the_outline_at_its_row_and_archiving_lets_go(
     cx: &mut TestAppContext,
 ) {
-    let stack = Stack::new();
-    let mut ui = in_a_new_workspace(cx, &stack);
-    let open = a_subagent_for(&mut ui, LONG);
+    let call = "toolu-sub-1";
+    let mut events = first_turn(
+        user_prompt("run subagent"),
+        [
+            subagent("m1", call, "Explore", LONG, "Look around", Runs::Background),
+            launched(call),
+            subagent_started(call, "Explore", LONG, "Look around"),
+            subagents_listed(&[(call, LONG)]),
+            within(call, command("sm1", "toolu-c1", "ls", Some(SUBAGENT_CALL))),
+            within(call, printed("toolu-c1", "README.md")),
+            subagent_ended(call, "Found README.md.", 1_000),
+            text("m2", "done"),
+            replied("done", 2, 0.01),
+        ],
+    );
+    turn_ending_with(&mut events, user_prompt("say:after it"), [text("m3", "after it")], replied("after it", 1, 0.01));
+    let (mut world, chat) = one_chat(SessionStatus::Idle, events);
+    let later = world.after();
+    let (_fake, mut ui) = open_on_the_chat(cx, world, &chat);
+    let open = SharedString::from(format!("open-subagent/{call}"));
+    ui.wait("the button that opens the subagent tab", |ui| ui.has(open.clone()));
     let line = ui.labelled(LONG)[0].bounds();
     let button = bounds(&mut ui, open);
     assert!(
@@ -202,9 +223,6 @@ fn a_long_title_gives_way_to_the_button_a_prompt_after_is_in_the_outline_at_its_
         line.right()
     );
     ui.click_labelled(LONG, 0);
-    let chat = ui.active_chat();
-    stack.run(&chat, "say:after it");
-    ui.wait_idle_with("the second turn", |text| text.contains("after it"));
     let prompts: Vec<_> =
         ui.events().into_iter().filter(|e| matches!(e.body, EventBody::UserPrompt { .. })).map(|e| e.seq).collect();
     let transcript = ui.transcript().unwrap();
@@ -226,7 +244,10 @@ fn a_long_title_gives_way_to_the_button_a_prompt_after_is_in_the_outline_at_its_
     // This test's hold on the chat's transcript, which would keep it, and what it follows, past its pane.
     drop(transcript);
 
-    stack.client().workspace_archive(&workspace, false).unwrap();
+    let current = ui.view().records().workspace(&workspace).unwrap().clone();
+    let archived =
+        protocol::model::Workspace { status: protocol::model::WorkspaceStatus::Archived, rev: later, ..current };
+    ui.view().feed().unwrap().take_record(Record::Workspace(archived));
 
     ui.wait("its pane to go", |ui| !ui.view().panes.contains_key(&workspace));
     // As each of its chats' transcripts goes, and with it what it followed of the chat's session.

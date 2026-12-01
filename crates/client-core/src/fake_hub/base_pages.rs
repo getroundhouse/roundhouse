@@ -8,12 +8,20 @@ use super::world::World;
 /// How many lines a page of a base file has, as the worker pages them.
 const PAGE_LINES: u32 = 256;
 
-/// The base file at `path`, opened with every page.
+/// How many bytes of text the worker sends whole when opening a file, matching `worker::files::contents::MAX_TEXT_BYTES`.
+const MAX_TEXT_BYTES: u64 = 4 * 1024 * 1024;
+
+/// The base file at `path`, opened with every page if it fits within [`MAX_TEXT_BYTES`], or with none otherwise so
+/// callers fetch pages on demand as the worker does.
 pub(super) fn opened(world: &World, path: &str) -> Result<FileOpened, ApiError> {
     let text = base_text(world, path)?;
     let lines = u32::try_from(text.lines().count()).unwrap();
-    let pages = pages_of(text, PAGE_LINES, &(0..lines.div_ceil(PAGE_LINES)).collect::<Vec<_>>());
     let bytes = u64::try_from(text.len()).unwrap();
+    let pages = if bytes <= MAX_TEXT_BYTES {
+        pages_of(text, PAGE_LINES, &(0..lines.div_ceil(PAGE_LINES)).collect::<Vec<_>>())
+    } else {
+        Vec::new()
+    };
     Ok(FileOpened::Text(OpenedText { bytes, lines, page_lines: PAGE_LINES, pages }))
 }
 

@@ -77,10 +77,26 @@ fn a_pasted_image_goes_with_the_prompt_and_the_agent_sees_it_and_a_tiff_goes_as_
     });
 }
 
+/// A fake-hub workspace with two empty chats, opened on the first.
+fn open_two_chats_on_a_fake_hub(
+    cx: &mut TestAppContext,
+) -> (FakeHub, Ui<'_>, protocol::model::SessionId, protocol::model::SessionId) {
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let workspace = world.workspace(&repo, "ledger");
+    let first = world.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let second = world.chat(&workspace, SessionStatus::Idle, Vec::new());
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+    ui.wait("the chats", |ui| ui.transcript().is_some() && ui.open_chats().len() == 2);
+    ui.show_chat(&first);
+    (fake, ui, first, second)
+}
+
 #[gpui_kit::test]
 fn files_chosen_from_the_add_menu_are_attached(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_a_chat(cx, &stack);
+    let (world, chat) = crate::support::one_chat(SessionStatus::Idle, Vec::new());
+    let (_fake, mut ui) = crate::support::open_on_the_chat(cx, world, &chat);
     let dir = tempfile::tempdir().unwrap();
     let (notes, shot) = (dir.path().join("notes.txt"), dir.path().join("shot.png"));
     std::fs::write(&notes, "the plan\n").unwrap();
@@ -121,13 +137,11 @@ fn copied_files_of_any_kind_attach_by_name_and_a_folder_says_why_it_cant(cx: &mu
 /// Even when the file comes once someone has switched chats, since a file can take a while to read.
 #[gpui_kit::test]
 fn attachments_stay_with_their_own_chat_even_read_after_switching_chats(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_a_chat(cx, &stack);
-    let first = ui.active_chat();
+    let (_fake, mut ui, first, second) = open_two_chats_on_a_fake_hub(cx);
     ui.paste(ClipboardItem::from(Image::from_bytes(ImageFormat::Png, png())));
     ui.wait("the image to be attached", |ui| ui.attached().len() == 1);
 
-    let second = ui.new_chat();
+    ui.show_chat(&second);
     assert!(ui.attached().is_empty(), "a new chat starts with nothing attached");
     ui.show_chat(&first);
     ui.wait("the first chat's image to come back", |ui| ui.attached() == ["Pasted image.png"]);
@@ -147,11 +161,9 @@ fn attachments_stay_with_their_own_chat_even_read_after_switching_chats(cx: &mut
 
 #[gpui_kit::test]
 fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let mut ui = open_a_chat(cx, &stack);
-    let first = ui.active_chat();
+    let (_fake, mut ui, first, second) = open_two_chats_on_a_fake_hub(cx);
     let first_transcript = ui.transcript().unwrap();
-    let second = ui.new_chat();
+    ui.show_chat(&second);
     let not_sent = |text: &str| TranscriptEvent::NotSent {
         message: "Couldn't send that: the connection to the hub was lost".to_string(),
         prompt: Prompt::carrying(

@@ -1,20 +1,24 @@
 //! A file's lines in the file tab: the lines git left out, which fold and open, how they're shown, and selecting
 //! them to copy. The worker reads a diff and the file it was taken from, and how the window shows them is the app's,
-//! so those open on a fake hub holding a made-up diff and base, with no worker to wait for. A diff read again once the
-//! worktree changes, and a file too big to send whole, which the fake hub sends whole, need the real ones.
+//! so these open on a fake hub holding a made-up diff and base, with no worker to wait for.
 
 #![cfg(test)]
 
 use std::fmt::Write as _;
 
-use client_core::fake_hub::World;
+use client_core::fake_hub::{WorkerReads, World};
 use desktop::file_diff::{DiffView, FileDiff};
 use desktop::shared_choice::OnASwitch as _;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{AppContext as _, ElementId, MouseButton, ScrollDelta, SharedString, TestAppContext, point, px};
-use protocol::model::{CommitId, FileContents, GitDiff, SessionStatus, WorkspaceId};
+use protocol::model::{
+    ChangeStatus, ChangeSummary, ChangedFile, ChangedFileAt, CommitId, FileContents, FileDiff as ProtocolFileDiff,
+    FileDiffBody, FileVersion, GitDiff, LineCounts, Observation, Observed, Rev, SessionStatus, WorkspaceId,
+};
 
-use crate::support::{Diff, FakeHub, Stack, Ui, git};
+use crate::support::{Diff, FakeHub, Ui};
+
+const BASE: &str = "3f4c19c8a2d1e0b7f6a5c4d3e2f1a0b9c8d7e6f5";
 
 /// What git says of a change to line 30 of `long.txt`, 40 lines long, with three lines either side, and of one that
 /// adds `other.txt`, and one that adds a line to `a.txt`.
@@ -85,34 +89,6 @@ fn a_long_file_on_a_fake_hub(cx: &mut TestAppContext) -> (FakeHub, Ui<'_>, Diff,
     (fake, ui, diff, other)
 }
 
-/// A workspace that changes line 30 of a file 40 lines long, which its base has, with the file's diff open.
-fn changing_a_long_file<'a>(cx: &'a mut TestAppContext, stack: &Stack) -> (Ui<'a>, Diff) {
-    let lines = (1..=40).map(|n| format!("line {n}\n")).collect::<Vec<_>>().concat();
-    changing(cx, stack, "long.txt", &lines, ("line 30\n", "line thirty\n"))
-}
-
-/// A workspace that changes `file`, which its base has as `lines`, by replacing `change`'s first with its second, with
-/// the file's diff open.
-fn changing<'a>(
-    cx: &'a mut TestAppContext,
-    stack: &Stack,
-    file: &str,
-    lines: &str,
-    change: (&str, &str),
-) -> (Ui<'a>, Diff) {
-    std::fs::write(stack.repo().join(file), lines).unwrap();
-    git(&stack.repo(), &["add", "."]);
-    git(&stack.repo(), &["commit", "-qm", "long"]);
-    stack.client().repo_add(stack.repo().to_str().unwrap()).unwrap();
-    let mut ui = Ui::open(cx, stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
-    let workspace = ui.new_workspace();
-    std::fs::write(ui.worktree(&workspace).join(file), lines.replacen(change.0, change.1, 1)).unwrap();
-    let diff = ui.open_changes();
-    ui.open_diff_of(&diff, file);
-    (ui, diff)
-}
-
 /// The arrow on the fold of the lines above the first change, which opens the lines just above it.
 fn up_at_the_top() -> ElementId {
     ("fold-up", 1_usize).into()
@@ -142,17 +118,81 @@ fn the_lines_git_left_out_open_from_the_change_a_step_at_a_time(cx: &mut TestApp
     assert!(!ui.has(down_at_the_end()), "the seven below show at once, as there are fewer than twenty");
 }
 
+/// A summary observation listing `path` at `version` as modified.
+fn summary_of(workspace: &WorkspaceId, path: &str, version: &str, rev: u64) -> Observation {
+    let file = ChangedFile {
+        path: path.into(),
+        from: None,
+        status: ChangeStatus::Modified,
+        lines: Some(LineCounts { added: 2, removed: 1 }),
+        version: Some(FileVersion::from(version.to_string())),
+        name_not_utf8: false,
+    };
+    let summary = ChangeSummary::listing_at_most(CommitId::from(BASE), vec![file], 100);
+    Observation::WorkspaceChanges {
+        workspace_id: workspace.clone(),
+        changes: Observed::Current { value: summary },
+        rev: Rev::new(rev),
+    }
+}
+
+/// A fake-hub workspace whose `path` starts with `base` and serves `diffs` across successive file-diff reads.
+fn reloading_file_on_a_fake_hub<'a>(
+    cx: &'a mut TestAppContext,
+    path: &str,
+    base: String,
+    diffs: Vec<(&str, String)>,
+) -> (FakeHub, Ui<'a>, Diff, WorkspaceId) {
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let workspace = world.workspace(&repo, "ledger");
+    world.chat(&workspace, SessionStatus::Idle, Vec::new());
+    world.base_files.insert(path.to_string(), FileContents::Text { text: base });
+    let mut reads = WorkerReads::default();
+    let pages = diffs
+        .into_iter()
+        .map(|(version, patch)| ProtocolFileDiff {
+            base_commit: CommitId::from(BASE),
+            version: Some(FileVersion::from(version.to_string())),
+            body: FileDiffBody::Patch { patch, next_line: None },
+        })
+        .collect();
+    reads.file_diffs.insert((ChangedFileAt { untracked: false, path: path.to_string() }, 0), pages);
+    world.worker_reads.insert(workspace.clone(), reads);
+    world.observations = vec![summary_of(&workspace, path, "v1", 1)];
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+    ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
+    let diff = ui.open_changes();
+    ui.open_diff_of(&diff, path);
+    (fake, ui, diff, workspace)
+}
+
 /// Over the 4 MB of text the hub sends at once, so its lines are read as they open, rather than with the file.
 #[gpui_kit::test]
 fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut TestAppContext) {
-    let stack = Stack::new();
     let lines = (1..=200_000).fold(String::new(), |mut text, n| {
         let _ = writeln!(text, "line {n:>20}");
         text
     });
-    let middle = format!("line {:>20}\n", 100_000);
-    // Two lines in place of one, so what's below is a line further down on the new side.
-    let (mut ui, diff) = changing(cx, &stack, "big.txt", &lines, (&middle, "line one hundred thousand\nand one\n"));
+    let line = |n: u32| format!("line {n:>20}");
+    let head = "diff --git a/big.txt b/big.txt\nindex 1111111..2222222 100644\n--- a/big.txt\n+++ b/big.txt\n";
+    let hunk_mid = format!(
+        "@@ -99997,7 +99997,8 @@\n {}\n {}\n {}\n-{}\n+line one hundred thousand\n+and one\n {}\n {}\n {}\n",
+        line(99_997),
+        line(99_998),
+        line(99_999),
+        line(100_000),
+        line(100_001),
+        line(100_002),
+        line(100_003),
+    );
+    let hunk_top =
+        format!("@@ -1,5 +1,5 @@\n {}\n-{}\n+line two\n {}\n {}\n {}\n", line(1), line(2), line(3), line(4), line(5));
+    let first_hunk = format!("{head}{hunk_mid}");
+    let two_hunks = format!("{head}{hunk_top}{hunk_mid}");
+    let (_fake, mut ui, diff, workspace) =
+        reloading_file_on_a_fake_hub(cx, "big.txt", lines, vec![("v1", first_hunk), ("v2", two_hunks)]);
     let (below, further) = (("fold-down", 100_004_usize), ("fold-down", 100_024_usize));
     ui.wait("how many lines it has", |ui| ui.cx.read_entity(&diff.file, |f, _| f.has_read_the_base()));
     assert!(ui.has(below) && ui.has(("fold-up", 1_usize)), "folds that open, above the change and to the end");
@@ -166,10 +206,7 @@ fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut Test
     assert!(ui.has(further) && !ui.has(below), "the fold starts after them");
 
     // A change near the top makes the sides again, which keep what was read.
-    let worktree = ui.worktree(ui.view().selected().unwrap());
-    let now = std::fs::read_to_string(worktree.join("big.txt")).unwrap();
-    std::fs::write(worktree.join("big.txt"), now.replacen(&format!("line {:>20}\n", 2), "line two\n", 1)).unwrap();
-    ui.click("sidebar-tab-changes");
+    ui.view().feed().unwrap().take_observation(summary_of(&workspace, "big.txt", "v2", 2));
     ui.wait("the sides made again with the change near the top", |ui| {
         ui.cx.read_entity(&diff.file, |f, cx| f.is_ready() && f.file(cx).is_some_and(|f| f.hunks().len() == 2))
     });
@@ -179,14 +216,21 @@ fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut Test
 
 #[gpui_kit::test]
 fn what_was_opened_stays_open_when_the_diff_loads_again(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, diff) = changing_a_long_file(cx, &stack);
+    let lines = (1..=40).map(|n| format!("line {n}\n")).collect::<Vec<_>>().concat();
+    let one_hunk = "diff --git a/long.txt b/long.txt\nindex 1f2e3d4..5c6b7a8 100644\n--- a/long.txt\n+++ b/long.txt\n\
+         @@ -27,7 +27,7 @@\n line 27\n line 28\n line 29\n-line 30\n+line thirty\n line 31\n line 32\n line 33\n";
+    let two_hunks = "diff --git a/long.txt b/long.txt\nindex 1f2e3d4..9999999 100644\n--- a/long.txt\n+++ b/long.txt\n\
+         @@ -1,5 +1,5 @@\n line 1\n-line 2\n+line two\n line 3\n line 4\n line 5\n\
+         @@ -27,7 +27,7 @@\n line 27\n line 28\n line 29\n-line 30\n+line thirty\n line 31\n line 32\n line 33\n";
+    let (_fake, mut ui, diff, workspace) = reloading_file_on_a_fake_hub(
+        cx,
+        "long.txt",
+        lines,
+        vec![("v1", one_hunk.to_string()), ("v2", two_hunks.to_string())],
+    );
     ui.click(down_at_the_end());
-    let worktree = ui.worktree(ui.view().selected().unwrap());
-    let lines = std::fs::read_to_string(worktree.join("long.txt")).unwrap();
-    std::fs::write(worktree.join("long.txt"), lines.replace("line 2\n", "line two\n")).unwrap();
 
-    ui.click("sidebar-tab-changes");
+    ui.view().feed().unwrap().take_observation(summary_of(&workspace, "long.txt", "v2", 2));
 
     ui.wait("the change near the top", |ui| {
         ui.cx.read_entity(&diff.file, |f, cx| f.file(cx).is_some_and(|f| f.hunks().len() == 2))

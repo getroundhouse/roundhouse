@@ -183,20 +183,42 @@ fn the_files_show_in_folders_that_close(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_folder_closed_stays_closed_when_a_new_file_splits_its_row(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let (mut ui, _) = reviewing(cx, &stack);
-    let worktree = ui.worktree(ui.view().selected().unwrap());
-    std::fs::create_dir_all(worktree.join("docs/spec")).unwrap();
-    std::fs::write(worktree.join("docs/spec/files.md"), "# Files\n").unwrap();
+    let file = |path: &str| protocol::model::ChangedFile {
+        path: path.into(),
+        from: None,
+        status: protocol::model::ChangeStatus::Added,
+        lines: Some(protocol::model::LineCounts { added: 1, removed: 0 }),
+        version: None,
+        name_not_utf8: false,
+    };
+    let summary = |workspace: &WorkspaceId, paths: &[&str], rev: u64| {
+        let files = paths.iter().map(|path| file(path)).collect();
+        let value = protocol::model::ChangeSummary::listing_at_most(CommitId::from("base"), files, 100);
+        protocol::model::Observation::WorkspaceChanges {
+            workspace_id: workspace.clone(),
+            changes: protocol::model::Observed::Current { value },
+            rev: protocol::model::Rev::new(rev),
+        }
+    };
+    let mut world = World::default();
+    let repo = world.repo("signals");
+    let workspace = world.workspace(&repo, "ledger");
+    world.chat(&workspace, SessionStatus::Idle, Vec::new());
+    world.observations = vec![summary(&workspace, &["a.txt", "docs/spec/files.md"], 1)];
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+    ui.wait("a workspace", |ui| ui.view().selected().is_some() && ui.pane().is_some());
+    let _diff = ui.open_changes();
     ui.click("changes-layout");
-    // Choosing Changes again reads the diff again, as a turn's end does, where the hub's summary isn't current.
-    ui.click("sidebar-tab-changes");
     ui.wait("the folders, sharing a row", |ui| ui.has("folder-docs/spec"));
     ui.click("folder-docs/spec");
     assert!(!ui.has("file-docs/spec/files.md"));
 
-    std::fs::write(worktree.join("docs/README.md"), "# Docs\n").unwrap();
-    ui.click("sidebar-tab-changes");
+    ui.view().feed().unwrap().take_observation(summary(
+        &workspace,
+        &["a.txt", "docs/spec/files.md", "docs/README.md"],
+        2,
+    ));
 
     ui.wait("the row to be two", |ui| ui.has("folder-docs") && !ui.has("folder-docs/spec"));
     assert!(!ui.has("file-docs/README.md"), "and the folders stay closed");
