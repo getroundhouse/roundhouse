@@ -49,6 +49,7 @@ These rules cover records: what one is, how one changes, and how a client keeps 
 
 - **A record that repeats what the log holds changes in the same transaction as the event that changes it.** A client that reads the record after receiving the event then can't see an older value. A session's status and its open approvals both change this way, and a record's revision moves in the same transaction as the change.
 - **The hub checks a request that's only safe in one state as it acts on it, and a client never acts on what it last read.** A client's copy can be a moment old, so something can start between its read and its request. The request says what it needs, and the hub refuses with a code the client can tell apart. For example, `hub_shutdown_if_idle` stops the hub only if it's still idle, and otherwise returns `Conflict`, so a prompt sent after the app last saw the hub idle isn't cut off. *Unconfirmed.*
+- **An in-memory gate that refuses a follow-up request is released before the hub announces the record that ends it, and any write still landing before the release waits rather than turns a follow-up away.** Otherwise a client reacting to the notice, or reading the stored record as the write lands, can hit a stale `Conflict`. For example, workspace setup moves its gate to a finishing phase while recording the outcome, removes the gate before announcing the workspace, and has a rerun arriving during that write wait for it.
 
 ## Keeping a copy
 
