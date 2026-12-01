@@ -9,6 +9,7 @@ pub const OURS: &[&str] = &[
     "daemon",
     "desktop",
     "dialing",
+    "dictation",
     "dictation_ui",
     "github",
     "hub",

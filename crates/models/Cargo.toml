@@ -7,8 +7,8 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# Downloading a model and deleting it, which brings in `fetching`, and through it HTTP and TLS. A feature, so a client
-# that downloads it another way, as an iPhone app might in the background, needn't build them.
+# Downloading a model and deleting it, which brings in `fetching`, and through it HTTP and TLS. A feature, so a crate
+# that only lists its model's files, as `phonon` does, needn't build them.
 download = ["dep:fetching", "dep:objc2-foundation", "dep:thiserror"]
 
 [dependencies]
