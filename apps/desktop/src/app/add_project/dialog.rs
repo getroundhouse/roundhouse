@@ -29,9 +29,9 @@ pub(crate) struct Opened {
 }
 
 /// The dialog: what `client_core` holds of it, the fields typed in, and the hub it asks.
-pub(super) struct Adding {
+pub(crate) struct Adding {
     hub: Hub,
-    /// The hub's records as the dialog opened, which name the accounts that can see each repository.
+    /// The hub's records, as the window last read them, which name the accounts that can see each repository.
     pub(super) records: Snapshot,
     pub(super) state: AddProject,
     pub(super) search: Entity<InputState>,
@@ -41,16 +41,27 @@ pub(super) struct Adding {
 }
 
 /// Opens the dialog over `window`, adding to `hub`, whose records are `records`, with the search's field focused, and
-/// asks for every repository its GitHub accounts can see, if it has any.
-pub(crate) fn open(hub: Hub, records: Snapshot, opened: Opened, window: &mut Window, cx: &mut App) {
+/// asks for every repository its GitHub accounts can see, if it has any. Returns the dialog, which the window tells of
+/// the records as they change.
+pub(crate) fn open(hub: Hub, records: Snapshot, opened: Opened, window: &mut Window, cx: &mut App) -> Entity<Adding> {
     let Opened { folder, connect } = opened;
     let search = cx.new(|cx| InputState::new(window, cx).placeholder(SEARCH));
     let address = cx.new(|cx| InputState::new(window, cx).placeholder(ADDRESS));
     let fields = (search.clone(), address);
     let adding = cx.new(|cx| Adding::new(hub, records, connect, fields, cx));
-    look::open_dialog(window, cx, move |_, cx| drawn::dialog(&adding, folder.clone(), cx));
+    let drawn = adding.clone();
+    look::open_dialog(window, cx, move |_, cx| drawn::dialog(&drawn, folder.clone(), cx));
     // After opening, which focuses the dialog itself.
     search.update(cx, |search, cx| search.focus(window, cx));
+    adding
+}
+
+impl Adding {
+    /// Takes the hub's records as they are now, so an account's name GitHub gave since it opened shows.
+    pub(crate) fn take_records(&mut self, records: Snapshot, cx: &mut Context<Self>) {
+        self.records = records;
+        cx.notify();
+    }
 }
 
 impl Adding {

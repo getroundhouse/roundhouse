@@ -7,7 +7,7 @@
   ![The hub switcher's menu](screens/hub-switcher-menu.png)
 
 - **Background hubs cannot take focus or open dialogs over the selected hub.** Their pending dialogs wait until they are selected again. An earlier connection request cannot override a later hub choice. Pairing again with the same hub key renews its saved connection and preserves its open view and pending drafts. A link from a hub with another key is saved as a separate hub. Quitting counts what it would lose on every hub the window has opened, not only the selected one. *Unconfirmed.*
-- **Add project opens one dialog on every hub, this Mac's and a remote one.** Its search has focus as it opens, the list of the repositories the hub's connected GitHub accounts can see is under it, and a field for an address on another host is under that. Each repository's row has GitHub's mark, its owner and name, Private for a private one, and the accounts that can see it, by what GitHub calls them. On this Mac's hub, **Choose a Folder…** at the dialog's foot closes it and opens the folder picker, which adds a checkout on this Mac. On a remote hub the foot has only Cancel and Add, and a remote hub with no projects offers Add project, as this Mac's does. *Unconfirmed:* what a remote hub with no projects says.
+- **Add project opens one dialog on every hub, this Mac's and a remote one.** Its search has focus as it opens, the list of the repositories the hub's connected GitHub accounts can see is under it, and a field for an address on another host is under that. Each repository's row has GitHub's mark, its owner and name, Private for a private one, and the accounts that can see it, by what GitHub calls them. On this Mac's hub, **Choose a Folder…** at the dialog's foot closes it and opens the folder picker, which adds a checkout on this Mac. On a remote hub the foot has only Cancel and Add, and a remote hub with no projects offers Add project, as this Mac's does. *Unconfirmed:* what a remote hub with no projects says, and that it offers only Add project, without Switch to This Mac.
 
   **Add project on this Mac's hub, with the repositories two GitHub accounts can see, and one picked.** *Unconfirmed.*
 
@@ -18,7 +18,12 @@
   ![Add project on a remote hub](screens/add-project-remote.png)
 
 - **Typing in the search asks the hub once typing has paused for a quarter of a second, not at every key,** and the list keeps what it showed until the answer comes. It finds what has the search in its owner or name, whatever the case. A long list is read a page at a time, the next once the list is scrolled to its end, with a last row saying Reading more… meanwhile. *Unconfirmed:* the pause, and the last row.
-- **Add, or Return, adds the repository picked, by GitHub's ID for it, or the address typed, by its address.** Typing an address unpicks the repository, and picking one empties the address, so what's added is plain. Once the hub has the project, the dialog closes. Adding a repository that's already a project adds nothing more, and the dialog closes as it would on adding it. What goes wrong is said in a red banner under the address, and the dialog stays open, such as a repository no account can see any more, or an address that holds a credential. *Unconfirmed:* the banner.
+- **Add, or Return, adds the repository picked, by GitHub's ID for it, or the address typed, by its address.** Typing an address unpicks the repository, and picking one empties the address, so what's added is plain. Once the hub has the project, the dialog closes. Adding a repository that's already a project adds nothing more, and the dialog closes as it would on adding it, with nothing more shown of the project. What goes wrong is said in a red banner under the address, and the dialog stays open, such as a repository no account can see any more, or an address that holds a credential. *Unconfirmed:* that the dialog only closes, showing nothing of the project, and the banner.
+
+  **Add project once the hub refused the repository picked, which no connected account can see any more.** *Unconfirmed.*
+
+  ![Add project when adding failed](screens/add-project-failed.png)
+
 - **While the list is first read, it says it's reading the repositories the GitHub accounts can see.** *Unconfirmed.*
 
   ![Add project while the list is read](screens/add-project-reading.png)

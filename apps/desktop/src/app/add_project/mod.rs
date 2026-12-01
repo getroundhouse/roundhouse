@@ -7,4 +7,4 @@ mod drawn;
 mod rows;
 mod window;
 
-pub(crate) use dialog::{InPlace, Opened, open};
+pub(crate) use dialog::{Adding, InPlace, Opened, open};

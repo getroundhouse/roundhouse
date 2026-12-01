@@ -67,6 +67,9 @@ pub struct GithubSays {
     pub references: Vec<Reference>,
     /// What the hub says as it's asked which repositories its GitHub accounts can see, to add a project from.
     pub repositories: RepositoriesSaid,
+    /// Why the hub refuses to add a project by its link, as one would that GitHub had none of. Without it, the hub
+    /// refuses as it does any change, since it holds only what it was made with.
+    pub adding_refused: Option<ApiError>,
 }
 
 /// What a fake hub says as it's asked which repositories its GitHub accounts can see.
@@ -84,6 +87,11 @@ impl Default for RepositoriesSaid {
     fn default() -> Self {
         RepositoriesSaid::Listed(Vec::new())
     }
+}
+
+/// Adding a project by its link, which the world refuses as it says, or as a change.
+pub(super) fn add_linked(world: &World) -> Answer {
+    Err(world.github_says.adding_refused.clone().unwrap_or_else(|| read_only("add a project")))
 }
 
 /// The repositories the world's GitHub accounts can see that `asked` searches for, as its [`RepositoriesSaid`] has it.

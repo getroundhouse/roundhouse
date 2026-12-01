@@ -1,13 +1,13 @@
 //! Add project's dialog, in each state its rules in `sidebar.md` say: on this Mac's hub and on a paired one, with the
-//! repositories its GitHub accounts can see, while they're read, with no account, with none matching the search, and
-//! when GitHub couldn't be read.
+//! repositories its GitHub accounts can see, while they're read, with no account, with none matching the search, when
+//! GitHub couldn't be read, and when the hub refuses what's added.
 
 #![cfg(test)]
 
 use super::frame::Frame;
 use super::screens::FOCUS;
 use super::steps::{Screen, Step};
-use super::worlds::{conversation, repositories_reading, repositories_seen, repositories_unread};
+use super::worlds::{conversation, repositories_reading, repositories_seen, repositories_unread, repository_gone};
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen {
@@ -33,6 +33,21 @@ pub(crate) const SCREENS: &[Screen] = &[
             Step::OnAPairedHub,
             Step::Click("add-project"),
             Step::WaitFor("github-repository-R_signals"),
+            Step::MoveAway,
+        ],
+    },
+    Screen {
+        name: "add-project-failed",
+        spec: "sidebar.md",
+        world: Some(repository_gone),
+        frame: Frame::Dialog,
+        steps: &[
+            Step::Select(FOCUS),
+            Step::Click("add-project"),
+            Step::WaitFor("github-repository-R_signals"),
+            Step::Click("github-repository-R_signals"),
+            Step::Click("add-project-confirm"),
+            Step::WaitFor("add-project-failure"),
             Step::MoveAway,
         ],
     },

@@ -13,7 +13,7 @@ pub(super) fn row(seen: &GithubRepositorySeen, who: &str, chosen: bool, cx: &App
     let colors = look::colors(cx);
     let detail = if seen.private { format!("Private · {who}") } else { who.to_owned() };
     look::list_row(format!("github-repository-{}", seen.id), RowSize::Regular)
-        .listed(seen.repository.to_string())
+        .listed(format!("{}, {detail}", seen.repository))
         .chosen(chosen)
         .child(
             h_flex()

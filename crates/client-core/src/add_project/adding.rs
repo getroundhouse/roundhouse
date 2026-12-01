@@ -83,10 +83,14 @@ impl AddProject {
         self.adding
     }
 
-    /// Why the last thing done didn't work, in words for a person, such as why adding failed, until something else is
-    /// picked or typed.
+    /// Why the last thing done didn't work, in words for a person: why adding failed, until something else is picked
+    /// or typed, or else why the list's next page couldn't be read, until the list is replaced.
     pub fn failure(&self) -> Option<&str> {
-        self.failure.as_deref()
+        let more_failed = match &self.listed {
+            Listed::Read { more_failed, .. } => more_failed.as_deref(),
+            Listed::NoAccount | Listed::Reading | Listed::Failed(_) => None,
+        };
+        self.failure.as_deref().or(more_failed)
     }
 
     /// Whether there's something to add, an address typed or a repository picked, and nothing being added.
@@ -119,10 +123,11 @@ impl AddProject {
         })
     }
 
-    /// The next page, as the list is scrolled to its end, when the hub has more and it isn't on its way already.
+    /// The next page, as the list is scrolled to its end, when the hub has more and it isn't on its way already. `None`
+    /// while the list shows an earlier search than the one typed, whose pages it would add to the wrong list.
     pub fn more(&mut self) -> Option<Ask> {
-        let Listed::Read { after: Some(after), reading_more, .. } = &mut self.listed else { return None };
-        if *reading_more {
+        let Listed::Read { turn, after: Some(after), reading_more, .. } = &mut self.listed else { return None };
+        if *reading_more || *turn != self.turn {
             return None;
         }
         *reading_more = true;
@@ -141,7 +146,8 @@ impl AddProject {
                 if !repositories.iter().any(|seen| Some(&seen.id) == self.chosen.as_ref()) {
                     self.chosen = None;
                 }
-                self.listed = Listed::Read { repositories, after, reading_more: false };
+                self.listed =
+                    Listed::Read { turn: ask.turn, repositories, after, reading_more: false, more_failed: None };
             }
             (false, Err(e)) => self.listed = Listed::Failed(refusals::couldnt("list the repositories", &e)),
             (true, read) => self.read_more(read),
@@ -151,7 +157,7 @@ impl AddProject {
     /// Takes a later page, or, when it failed, says why and asks for no more, so scrolling to the end doesn't ask again
     /// and again.
     fn read_more(&mut self, read: Result<GithubRepositories, ClientError>) {
-        let Listed::Read { repositories, after, reading_more } = &mut self.listed else { return };
+        let Listed::Read { repositories, after, reading_more, more_failed, .. } = &mut self.listed else { return };
         *reading_more = false;
         match read {
             Ok(page) => {
@@ -160,7 +166,7 @@ impl AddProject {
             }
             Err(e) => {
                 *after = None;
-                self.failure = Some(refusals::couldnt("list more of the repositories", &e));
+                *more_failed = Some(refusals::couldnt("list more of the repositories", &e));
             }
         }
     }

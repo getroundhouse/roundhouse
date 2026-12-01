@@ -123,6 +123,7 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         R::Subscribe(subscribe) => Ok(super::following::subscribe(world, connection, subscribe)),
         R::RepoList => reply(C::Repos(records::Repos { repos: world.repos_listed() })),
         R::GithubRepositoryList(asked) => github::repositories_seen(world, &asked),
+        R::RepoAddLinked(_) => github::add_linked(world),
         R::ModelsFor(asked) => reply(C::ModelList(world.model_list_for(&asked)?)),
         // As the app's own hub describes its agent, even as an older hub, so a screen of one draws the agent as it
         // would.
@@ -267,7 +268,6 @@ fn answer(world: &World, connection: u64, request: ClientRequest) -> Answer {
         | R::HubShutdownIfIdle
         | R::HubConfigure(_)
         | R::RepoAdd(_)
-        | R::RepoAddLinked(_)
         | R::WorkspaceArchive(_)
         | R::WorkspaceRestore(_)
         | R::WorkspaceRename(_)

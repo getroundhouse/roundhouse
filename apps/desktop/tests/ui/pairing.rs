@@ -96,7 +96,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     ui.input(&pairing.link.to_string());
     ui.press("enter");
     ui.wait("the app to switch to the remote hub", |ui| !ui.has_dialog() && ui.has("first-add-project"));
-    add_project_offers_no_folder(&mut ui);
+    adds_a_project_there_by_its_address(&mut ui, &remote, &local);
 
     let devices = remote.client().device_list().unwrap();
     assert_eq!(devices.len(), 1);
@@ -151,11 +151,20 @@ fn an_open_workspace_on_a_remote_hub_stays_drawn_when_the_hub_goes_unreachable(c
     assert!(ui.has(look::Region::Composer.id()), "the open workspace stays on screen while unreachable");
 }
 
-/// Add project opens its dialog on a remote hub, with no folder to choose on that hub's machine, and Cancel closes it.
-fn add_project_offers_no_folder(ui: &mut Ui<'_>) {
+/// Add project on the remote hub has no folder to choose on that hub's machine, and an address typed adds the
+/// project to that hub, and not to this machine's.
+fn adds_a_project_there_by_its_address(ui: &mut Ui<'_>, remote: &Stack, local: &Stack) {
     ui.click("add-project");
     ui.wait("Add project's dialog", |ui| ui.has("add-project-dialog"));
     assert!(!ui.has("add-project-folder"), "no folder to choose on the other machine");
-    ui.click("cancel-add-project");
-    assert!(!ui.has_dialog());
+
+    ui.click("add-project-address");
+    ui.input("https://gitlab.com/ada/elsewhere.git");
+    ui.click("add-project-confirm");
+    ui.wait("the dialog to close once it's added", |ui| !ui.has_dialog());
+
+    let named =
+        |stack: &Stack| stack.client().repo_list().unwrap().into_iter().map(|repo| repo.name).collect::<Vec<_>>();
+    assert_eq!(named(remote), ["elsewhere"], "added to the remote hub");
+    assert!(!named(local).contains(&"elsewhere".to_owned()), "and not to this machine's");
 }

@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{App, Context, PathPromptOptions, Window};
+use gpui_kit::{App, Context, PathPromptOptions, WeakEntity, Window};
 use protocol::client::records::RepoAdd;
 
 use super::{InPlace, Opened, open};
@@ -29,7 +29,15 @@ impl AppView {
                 .update(cx, |t, cx| t.present(cx, |t, window, cx| t.open_settings_at(Some(PageId::Git), window, cx)));
         });
         let opened = Opened { folder: here, connect };
-        open(self.linked.clone(), self.records.clone(), opened, window, cx);
+        let adding = open(self.linked.clone(), self.records.clone(), opened, window, cx);
+        self.add_project = Some(adding.downgrade());
+    }
+
+    /// Tells Add project's dialog, while it's open, of the records as they are now.
+    pub(in crate::app) fn show_records_in_add_project(&self, cx: &mut Context<Self>) {
+        let Some(adding) = self.add_project.as_ref().and_then(WeakEntity::upgrade) else { return };
+        let records = self.records.clone();
+        adding.update(cx, |adding, cx| adding.take_records(records, cx));
     }
 
     /// Adds the project whose checkout on this machine the person picks in the folder picker, on this machine's hub.

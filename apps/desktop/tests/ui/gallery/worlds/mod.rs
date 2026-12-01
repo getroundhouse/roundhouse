@@ -18,7 +18,7 @@ pub(super) use accounts::{
     accounts, automatic, context_held_login, context_in_reserve, context_placed_automatically, context_to_move,
     every_account_out, needs_an_account, none_found, reserves,
 };
-pub(super) use add_project::{repositories_reading, repositories_seen, repositories_unread};
+pub(super) use add_project::{repositories_reading, repositories_seen, repositories_unread, repository_gone};
 pub(super) use chat_servers::{
     chat_servers, chat_servers_edited, chat_servers_to_sign_in_to, chat_servers_wanting_more_access, chat_with_a_server,
 };

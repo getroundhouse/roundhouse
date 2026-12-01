@@ -7,7 +7,7 @@ use client_core::fake_hub::{RepositoriesSaid, World};
 use gpui_kit::{ScrollDelta, TestAppContext, point, px};
 use protocol::client::github_repositories::GithubRepositorySeen;
 use protocol::fixtures::{github_account, observed};
-use protocol::model::GithubRepositoryName;
+use protocol::model::{GithubRepositoryName, Observation, Observed, Rev};
 
 use crate::support::{FakeHub, Stack, Ui};
 
@@ -92,12 +92,6 @@ fn what_fails_is_said_in_the_dialog_which_stays_open(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_search_is_asked_once_typing_pauses(cx: &mut TestAppContext) {
     let mut world = with_an_account();
-    let seen = |id: &str, repository: &'static str| GithubRepositorySeen {
-        id: id.into(),
-        repository: GithubRepositoryName::named(repository),
-        private: false,
-        seen_by: vec!["g1".into()],
-    };
     world.github_says.repositories =
         RepositoriesSaid::Listed(vec![seen("R_notes", "ada/notes"), seen("R_signals", "ada/signals")]);
     let asked = world.asked.clone();
@@ -119,6 +113,29 @@ fn a_search_is_asked_once_typing_pauses(cx: &mut TestAppContext) {
     let last = asked.last("github_repository_list").unwrap();
     assert_eq!(last["search"], "sig");
     assert!(ui.has("github-repository-R_signals"));
+}
+
+/// An account GitHub names while the dialog is open is named in its rows, in place of its user's number.
+#[gpui_kit::test]
+fn an_account_named_while_the_dialog_is_open_is_named_in_its_rows(cx: &mut TestAppContext) {
+    let mut world = World::default();
+    world.github_accounts.push(github_account("g1"));
+    world.github_says.repositories = RepositoriesSaid::Listed(vec![seen("R_ledger", "northwind/ledger")]);
+    let fake = FakeHub::holding(world);
+    let mut ui = Ui::open_on(cx, &fake);
+    ui.click("add-project");
+    ui.wait("the repository, seen by the account's number", |ui| ui.texts_shown().contains("#1"));
+
+    // Newer than anything the fake hub listed, as the hub's next notice would be.
+    let username = Observed::Current { value: "ada".into() };
+    ui.view().feed().unwrap().take_observation(Observation::GithubUsername {
+        account: "g1".into(),
+        username,
+        rev: Rev::new(1_000),
+    });
+
+    ui.wait("the account's name", |ui| ui.texts_shown().contains("ada"));
+    assert!(ui.has_dialog());
 }
 
 /// With no GitHub account, the dialog says so, and offers Git in Settings, where one is connected.
@@ -164,4 +181,14 @@ fn with_an_account() -> World {
     world.github_accounts.push(github_account("g1"));
     world.observe(observed::username("g1", "ada"));
     world
+}
+
+/// A repository GitHub's account `g1` can see.
+fn seen(id: &str, repository: &'static str) -> GithubRepositorySeen {
+    GithubRepositorySeen {
+        id: id.into(),
+        repository: GithubRepositoryName::named(repository),
+        private: false,
+        seen_by: vec!["g1".into()],
+    }
 }

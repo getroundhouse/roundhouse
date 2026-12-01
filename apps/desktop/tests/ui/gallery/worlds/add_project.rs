@@ -3,6 +3,7 @@
 
 use client_core::fake_hub::{RepositoriesSaid, World};
 use protocol::client::github_repositories::GithubRepositorySeen;
+use protocol::client::{ApiError, ErrorCode};
 use protocol::model::GithubRepositoryName;
 
 use super::conversation;
@@ -26,6 +27,15 @@ pub(in crate::gallery) fn repositories_seen() -> World {
         seen("R_signals", "northwind/signals", false, &[ada, northwind]),
         seen("R_timetable", "railway-club/timetable", false, &[ada]),
     ]);
+    world
+}
+
+/// The repositories seen, on a hub that refuses the one picked, as one whose repository GitHub no longer shows any of
+/// the accounts.
+pub(in crate::gallery) fn repository_gone() -> World {
+    let mut world = repositories_seen();
+    let why = "GitHub has no such repository that any connected account can see";
+    world.github_says.adding_refused = Some(ApiError::new(ErrorCode::NotFound, why));
     world
 }
 

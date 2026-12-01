@@ -182,3 +182,26 @@ fn the_accounts_that_see_a_repository_are_named_as_github_calls_them_or_by_numbe
     assert!(!accounts_connected(&left.snapshot()), "an account whose login has gone lists nothing");
     assert!(!accounts_connected(&HubRecords::default().snapshot()));
 }
+
+#[test]
+fn a_next_page_is_asked_only_of_the_search_the_list_shows_and_what_it_failed_with_goes_with_that_list() {
+    let (mut adding, first) = AddProject::open(true);
+    adding.read(&first.unwrap(), page(&["R_a"], Some("50")));
+    let typed = adding.search_typed("no").unwrap();
+    let before_its_first_page = adding.more();
+    let ask_no = adding.pause_ended(typed.turn).unwrap();
+    let still_before = adding.more();
+    adding.read(&ask_no, page(&["R_b"], Some("50")));
+    let more = adding.more().unwrap();
+    adding.read(&more, Err(unavailable("GitHub didn't answer")));
+    let failed_then = adding.failure().map(str::to_owned);
+    let again = adding.search_typed("not").and_then(|typed| adding.pause_ended(typed.turn)).unwrap();
+    adding.read(&again, page(&["R_c"], None));
+
+    assert_eq!(before_its_first_page, None, "the list shows the earlier search's pages");
+    assert_eq!(still_before, None);
+    assert_eq!(more.request, GithubRepositoryList { search: "no".to_owned(), after: Some("50".to_owned()) });
+    assert_eq!(failed_then.as_deref(), Some("Couldn't list more of the repositories: GitHub didn't answer"));
+    assert_eq!(adding.failure(), None, "it went with the list it was of");
+    assert_eq!(ids(&adding), ["R_c"]);
+}
