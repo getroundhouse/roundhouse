@@ -66,7 +66,7 @@ pub(crate) struct RepositoryUnlinked;
 impl Kind for RepositoryUnlinked {
     type Of = RepoId;
     type Value = Unlinked;
-    const FORM: Form = Form { table: "repository_unlinked", version: 1 };
+    const FORM: Form = Form { table: "repository_unlinked", version: 2 };
     const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
 
     fn observation(repo: &RepoId, why: Observed<Unlinked>, rev: Rev) -> Option<Observation> {

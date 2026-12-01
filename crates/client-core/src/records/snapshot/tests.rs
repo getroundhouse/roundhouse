@@ -294,7 +294,7 @@ fn a_project_is_called_what_github_calls_its_linked_repository_or_says_why_it_is
     };
     let why = Observation::RepositoryUnlinked {
         repo: "r2".into(),
-        why: Observed::Current { value: Unlinked::NotFound },
+        why: Observed::Current { value: Unlinked::NotFound { said: "Could not resolve.".into() } },
         rev: Rev::new(3),
     };
     let mut held = HubRecords::default();
@@ -307,7 +307,7 @@ fn a_project_is_called_what_github_calls_its_linked_repository_or_says_why_it_is
     assert_eq!(before.github_name(&linked).cloned(), named("example/project"));
     assert_eq!(held.snapshot().github_name(&linked).cloned(), named("example/renamed"), "renamed on GitHub");
     assert_eq!(before.github_name(&unlinked), None);
-    assert_eq!(before.unlinked(&"r2".into()), Some(&Unlinked::NotFound));
+    assert_eq!(before.unlinked(&"r2".into()), Some(&Unlinked::NotFound { said: "Could not resolve.".into() }));
     assert_eq!(before.unlinked(&"r".into()), None);
 }
 

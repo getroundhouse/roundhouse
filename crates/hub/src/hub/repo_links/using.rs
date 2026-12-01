@@ -70,7 +70,7 @@ fn unlinked(why: Option<&Unlinked>) -> String {
     let Some(why) = why else { return "the hub hasn't asked GitHub yet".to_owned() };
     match why {
         Unlinked::NoAccount => "no GitHub account is connected to ask GitHub as".to_owned(),
-        Unlinked::NotFound => "GitHub has no such repository that any connected account can see".to_owned(),
+        Unlinked::NotFound { .. } => "GitHub has no such repository that any connected account can see".to_owned(),
         Unlinked::CouldntTell { why } => format!("GitHub couldn't say which repository it is ({why})"),
         Unlinked::Unknown => "of something this hub doesn't know".to_owned(),
     }

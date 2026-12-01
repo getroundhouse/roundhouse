@@ -29,13 +29,13 @@ Everything else works without `gh`.
 
 ## The pull request's bar says it can't see the pull request
 
-GitHub shows the default account no repository where the branch's pull requests are, so Roundhouse can't tell whether there's one. The workspace's name has a warning's sign after it. Rest the pointer on the name, or on the bar's words, for what GitHub said and what to do:
+GitHub shows the default account no repository where the branch's pull requests are, so Roundhouse can't tell whether there's one. It's the same when no account you've connected can see the repository the project's `origin` names, so Roundhouse hasn't linked the project to it. The workspace's name has a warning's sign after it. Rest the pointer on the name, or on the bar's words, for what GitHub said and what to do:
 
 - **If you signed in with GitHub,** and the repository's organization limits which apps can reach it, it has to approve Roundhouse. **Approve on GitHub** opens Roundhouse's page on GitHub, where you grant the organization access, or ask its owners to.
 - **If the default is a token,** give the token the repository, or use one that has it.
 - **Otherwise,** ask the repository's owner to give the account access, or connect an account that can see it in [Settings](../reference/settings.md#git), which **Open Settings** opens.
 
-The bar shows the pull request once Roundhouse reads it again, as it does each time the workspace is shown.
+The bar shows the pull request once Roundhouse reads it again, as it does each time the workspace is shown. For a project it hasn't linked, it links it first, which it tries again as you connect an account.
 
 ## An agent can't read or wait on a pull request
 

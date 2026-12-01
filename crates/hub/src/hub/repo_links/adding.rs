@@ -1,7 +1,7 @@
 //! Adding a project by its link alone, with no checkout on the hub's machine: one GitHub's list gave, by its ID, or an
 //! address a person typed, which is linked as a checkout's `origin` is.
 
-use github::{Leaving, RepositoryAsk, RepositoryFound};
+use github::{Leaving, RepositoryAnswer, RepositoryAsk, RepositoryFound};
 use protocol::client::records::RepoToAdd;
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{AddressForm, Repo, RepoId, RepoLink, RepoUrl};
@@ -66,8 +66,8 @@ impl Hub {
         for (_, token) in &readers {
             let read = self.github.read_repositories(token, std::slice::from_ref(ask), Leaving::Nothing).await;
             match read.answers.into_iter().next() {
-                Some(Ok(Some(found))) => return Ok(found),
-                Some(Ok(None)) => {}
+                Some(Ok(RepositoryAnswer::Found(found))) => return Ok(found),
+                Some(Ok(RepositoryAnswer::NotFound { .. })) => {}
                 Some(Err(e)) => failed = Some(e),
                 None => failed = Some(ApiError::new(ErrorCode::Unavailable, "GitHub said nothing of the repository")),
             }

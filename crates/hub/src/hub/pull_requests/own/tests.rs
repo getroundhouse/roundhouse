@@ -6,7 +6,7 @@ use protocol::model::{
     Upstream, Workspace,
 };
 
-use super::judging::{OwnRepository, Wanted, chosen, found_on_another_branch, local, wanted};
+use super::judging::{OwnRepository, PullRequestsIn, Wanted, chosen, found_on_another_branch, local, wanted};
 use super::scopes::scopes;
 use crate::hub::pull_requests::remote::Waited;
 use github::{Headed, HeadsAsk};
@@ -36,38 +36,35 @@ fn on(branch: Branch) -> Branches {
     Branches { head: Head::Branch { name: branch.name.clone() }, had: vec![branch] }
 }
 
-fn project() -> OwnRepository {
-    OwnRepository { now: name("example/project"), found_as: Some(name("example/project")) }
+fn project() -> PullRequestsIn {
+    PullRequestsIn::Linked(OwnRepository { now: name("example/project"), found_as: Some(name("example/project")) })
 }
 
 #[test]
 fn a_branch_pushed_to_github_is_asked_after_in_the_repository_its_work_merges_into() {
     let birch_on = || Some(BranchName::from("birch"));
 
-    let unpushed = wanted(Some(&on(birch("a", None))), Some(&project()));
-    let to_itself = wanted(Some(&on(birch("a", Some((".", None, "b"))))), Some(&project()));
+    let unpushed = wanted(Some(&on(birch("a", None))), &project());
+    let to_itself = wanted(Some(&on(birch("a", Some((".", None, "b"))))), &project());
     let detached = Branches { head: Head::Detached { commit: CommitId::from("a") }, had: Vec::new() };
-    let origin = wanted(
-        Some(&on(birch("a", Some(("origin", Some("git@github.com:example/project.git"), "b"))))),
-        Some(&project()),
-    );
+    let origin =
+        wanted(Some(&on(birch("a", Some(("origin", Some("git@github.com:example/project.git"), "b"))))), &project());
     let fork =
-        wanted(Some(&on(birch("a", Some(("ada", Some("https://github.com/ada/project.git"), "b"))))), Some(&project()));
-    let unsaid = wanted(Some(&on(birch("a", Some(("origin", None, "b"))))), Some(&project()));
+        wanted(Some(&on(birch("a", Some(("ada", Some("https://github.com/ada/project.git"), "b"))))), &project());
+    let unsaid = wanted(Some(&on(birch("a", Some(("origin", None, "b"))))), &project());
     // As `git switch -c birch origin/main` leaves it.
     let mut tracking = birch("a", Some(("origin", Some("https://github.com/example/project.git"), "b")));
     tracking.upstream.as_mut().unwrap().name = BranchName::from("main");
-    let tracking = wanted(Some(&on(tracking)), Some(&project()));
-    let renamed = OwnRepository { now: name("example/renamed"), found_as: Some(name("example/project")) };
-    let after_a_rename = wanted(
-        Some(&on(birch("a", Some(("origin", Some("git@github.com:example/project.git"), "b"))))),
-        Some(&renamed),
-    );
+    let tracking = wanted(Some(&on(tracking)), &project());
+    let renamed =
+        PullRequestsIn::Linked(OwnRepository { now: name("example/renamed"), found_as: Some(name("example/project")) });
+    let after_a_rename =
+        wanted(Some(&on(birch("a", Some(("origin", Some("git@github.com:example/project.git"), "b"))))), &renamed);
 
     assert_eq!(unpushed, Wanted::Nothing { on: birch_on() });
     assert_eq!(to_itself, Wanted::Nothing { on: birch_on() });
     assert_eq!(tracking, Wanted::Nothing { on: birch_on() }, "taken from main, and pushed nowhere yet");
-    assert_eq!(wanted(Some(&detached), Some(&project())), Wanted::Nothing { on: None });
+    assert_eq!(wanted(Some(&detached), &project()), Wanted::Nothing { on: None });
     let heads_in = |repository: &str, from: &str| HeadsAsk {
         repository: name(repository),
         from: name(from),
@@ -85,19 +82,27 @@ fn a_branch_pushed_to_github_is_asked_after_in_the_repository_its_work_merges_in
     assert_eq!(after_a_rename, Wanted::Heads { on: BranchName::from("birch"), ask: as_renamed }, "by its name now");
 }
 
-/// One linked to none on GitHub, as one elsewhere is, or one pushed elsewhere.
+/// One linked to none on GitHub, as one elsewhere is, or one pushed elsewhere. One that isn't linked since GitHub
+/// showed the default none of it is unseen, once its branch is pushed, as GitHub said.
 #[test]
 fn a_repository_or_a_remote_elsewhere_than_github_has_none_to_read() {
     let pushed = on(birch("a", Some(("origin", None, "b"))));
     let to_gitlab = on(birch("a", Some(("lab", Some("https://gitlab.com/ada/project.git"), "b"))));
+    let said = "Could not resolve to a Repository.";
+    let hidden = PullRequestsIn::Unseen { repository: name("example/private"), said: said.into() };
 
-    let unlinked = wanted(Some(&pushed), None);
-    let pushed_elsewhere = wanted(Some(&to_gitlab), Some(&project()));
+    let unlinked = wanted(Some(&pushed), &PullRequestsIn::Nowhere);
+    let pushed_elsewhere = wanted(Some(&to_gitlab), &project());
+    let unseen = wanted(Some(&pushed), &hidden);
+    let unpushed_unseen = wanted(Some(&on(birch("a", None))), &hidden);
 
     for wanted in [unlinked, pushed_elsewhere] {
         let Wanted::Unreadable { on, error } = wanted else { panic!("{wanted:?}") };
         assert_eq!((on.as_str(), error.code), ("birch", ErrorCode::Unavailable));
     }
+    let on = BranchName::from("birch");
+    assert_eq!(unseen, Wanted::Unseen { on: on.clone(), repository: name("example/private"), said: said.into() });
+    assert_eq!(unpushed_unseen, Wanted::Nothing { on: Some(on) }, "pushed nowhere, so nothing to see");
 }
 
 /// One found on a branch other than the one checked out isn't the workspace's now, but none found on no branch, as

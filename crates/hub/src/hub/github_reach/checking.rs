@@ -2,15 +2,16 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use protocol::model::{GithubRepositoryName, GithubUsername, Reach, RepoId};
+use protocol::model::{GithubUsername, Linking, Reach, RepoId};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, MissedTickBehavior};
 use tracing::warn;
 
 use super::super::Hub;
+use super::reaching::PushesTo;
 use crate::github_logins::DefaultCredential;
-use crate::hub::RepositoryReach;
+use crate::hub::{RepositoryReach, RepositoryUnlinked};
 use crate::store::{Store, now_ms};
 
 /// How often every repository is checked again, though nothing the hub knows of has changed, since what an account can
@@ -29,7 +30,8 @@ impl Hub {
     /// and each repository's checks side by side, each within GitHub's time limit, never under the logins' lock.
     ///
     /// Which repository on GitHub a repository is, is what GitHub last called the one it's linked to, as
-    /// `Hub::github_name_of` says, so one that isn't linked to one isn't on GitHub. Its link was found by where its
+    /// `Hub::github_name_of` says. One on github.com that isn't linked is the one its address names, which GitHub isn't
+    /// asked of, as [`PushesTo::Unlinked`] says, and any other isn't on GitHub. Its link was found by where its
     /// checkout fetches from, and a `pushurl` of the checkout's can send its pushes elsewhere, which this doesn't see.
     /// *Unconfirmed.* What it finds is what a push meets on a provider where Roundhouse sets up GitHub. A workspace on one where it leaves
     /// GitHub to the machine says nothing of it, as `GithubSettings::left_to_machine` says.
@@ -46,8 +48,8 @@ pub(super) struct Checks {
     /// What workers give their processes for github.com, which a push meets, and who GitHub knows that as, as the
     /// logins work it out.
     credential: watch::Receiver<DefaultCredential>,
-    /// Which repository on GitHub each repository was when it was last checked, by its record's address.
-    pushes_to: HashMap<RepoId, Option<GithubRepositoryName>>,
+    /// Which repository on GitHub each repository's pushes went to when it was last checked.
+    pushes_to: HashMap<RepoId, PushesTo>,
     under_way: JoinSet<Checked>,
     /// The number of each repository's newest check, whose answer alone is recorded.
     newest: HashMap<RepoId, u64>,
@@ -123,14 +125,15 @@ impl Checks {
         }
     }
 
-    /// Which repository on GitHub each repository is, as GitHub last called the one it's linked to, so the hub checks
-    /// them as it starts and as the hub has looked for the links. One with no address whose address a worker is still
-    /// to read, as each is once the hub that added it is upgraded to keep addresses, is checked for the one its last
-    /// check was of, as the hub holds it, if any, so it isn't left unchecked until a worker on the hub's machine links.
-    /// *Unconfirmed.* One whose last check the hub doesn't hold, or names no repository, isn't checked, since which
-    /// repository it is can't be told, and isn't taken to be on none, as [`Checks::read_addresses_left`] says. `None` if
-    /// the store can't say.
-    async fn recorded(&self) -> Option<HashMap<RepoId, Option<GithubRepositoryName>>> {
+    /// Which repository on GitHub each repository is, as GitHub last called the one it's linked to, or, for one on
+    /// github.com that isn't linked, as its address names it, with why it isn't, so the hub checks them as it starts
+    /// and as the hub has looked for the links, which can change why. One with no address whose address a worker is
+    /// still to read, as each is once the hub that added it is upgraded to keep addresses, is checked for the one its
+    /// last check was of, as the hub holds it, if any, so it isn't left unchecked until a worker on the hub's machine
+    /// links. *Unconfirmed.* One whose last check the hub doesn't hold, or names no repository, isn't checked, since
+    /// which repository it is can't be told, and isn't taken to be on none, as [`Checks::read_addresses_left`] says.
+    /// `None` if the store can't say.
+    async fn recorded(&self) -> Option<HashMap<RepoId, PushesTo>> {
         let read = |store: &Store| Ok((store.list_repos()?, store.repos_to_read()?));
         let (repos, to_read) = match self.hub.blocking(read).await {
             Ok(recorded) => recorded,
@@ -153,12 +156,16 @@ impl Checks {
             })
             .collect();
         let named = repos.into_iter().filter_map(|repo| {
-            let repository = match self.hub.github_name_of(&repo) {
-                Some(repository) => Some(repository),
-                None if to_read.contains(&repo.id) => Some(checked.remove(&repo.id)?),
-                None => None,
+            let pushes_to = match (self.hub.github_name_of(&repo), repo.link) {
+                (Some(repository), _) => PushesTo::Linked(repository),
+                (None, Linking::NotLinked { repository }) => {
+                    let why = observations.value_of::<RepositoryUnlinked>(&repo.id);
+                    PushesTo::Unlinked { repository, why }
+                }
+                (None, _) if to_read.contains(&repo.id) => PushesTo::Linked(checked.remove(&repo.id)?),
+                (None, Linking::Linked { .. } | Linking::NoAddress | Linking::Unknown) => PushesTo::Nowhere,
             };
-            Some((repo.id, repository))
+            Some((repo.id, pushes_to))
         });
         Some(named.collect())
     }
@@ -214,8 +221,8 @@ impl Checks {
                 | DefaultCredential::Blocked { .. } => None,
             };
             self.under_way.spawn(async move {
-                let reach = super::reaching::reach(&hub.github, pushes_to, &credential).await;
-                let answered_at_ms = reach.answered_for().is_some().then(now_ms);
+                let (reach, asked) = super::reaching::reach(&hub.github, pushes_to, &credential).await;
+                let answered_at_ms = (asked && reach.answered_for().is_some()).then(now_ms);
                 Checked { repo, number, reach, answered_at_ms, asked_as }
             });
         }

@@ -2,16 +2,16 @@
 //! when it can't be had.
 
 use protocol::client::{ApiError, ErrorCode};
-use protocol::model::{Branch, Branches, RepoUrl, Workspace, WorkspaceId};
+use protocol::model::{Branch, Branches, Linking, Repo, RepoUrl, Unlinked, Workspace, WorkspaceId};
 use tracing::warn;
 
-use super::judging::{OwnRepository, Wanted, wanted};
+use super::judging::{OwnRepository, PullRequestsIn, Wanted, wanted};
 use super::scopes::WaitsRead;
-use crate::hub::Hub;
 use crate::hub::pull_requests::reading::couldnt_read;
 use crate::hub::pull_requests::recording::Found;
 use crate::hub::pull_requests::remote::{Waited, waited};
 use crate::hub::pull_requests::unseen::OwnUnread;
+use crate::hub::{Hub, RepositoryUnlinked};
 use crate::store::Store;
 
 /// What a read found of one workspace: its own pull request, and what its waits watch, for them to judge.
@@ -72,6 +72,7 @@ impl Asking {
                 Wanted::Nothing { on } => Ok(Found::nothing(on)),
                 Wanted::NotKnown => Err(OwnUnread::NotKnown),
                 Wanted::Unreadable { error, .. } => Err(error.into()),
+                Wanted::Unseen { repository, said, .. } => Err(OwnUnread::Unseen { repository, said }),
                 Wanted::Heads { .. } => Err(error.clone().into()),
             };
             let waits =
@@ -94,16 +95,37 @@ impl Hub {
         let mut waited = waited(waits.into_iter().map(|wait| self.as_read(wait)).collect());
         let mut plans = Vec::new();
         for workspace in workspaces {
-            let repository = self.repo_of(&workspace).await.ok().and_then(|repo| {
-                let found_as = repo.origin.url().and_then(RepoUrl::on_github);
-                Some(OwnRepository { now: self.github_name_of(&repo)?, found_as })
-            });
+            let repository = match self.repo_of(&workspace).await {
+                Ok(repo) => self.pull_requests_in(&repo),
+                Err(_) => PullRequestsIn::Nowhere,
+            };
             let branches = self.branches_of(&workspace.id);
-            let own = wanted(branches.as_ref(), repository.as_ref());
+            let own = wanted(branches.as_ref(), &repository);
             let checked_out = branches.as_ref().and_then(Branches::checked_out).cloned();
             let waited = waited.remove(&workspace.id).unwrap_or_default();
             plans.push(Plan { workspace, checked_out, own, waited });
         }
         Asking(plans)
+    }
+
+    /// Where the pull requests of `repo`'s workspaces are: the repository on GitHub it's linked to, or, for one on
+    /// github.com that isn't linked since no connected account can see it, the one its address names, as GitHub showing
+    /// the default none of it. Only while there's a default to read as, since that's who the warning names, and
+    /// without one a read can't be had at all, as for any repository.
+    fn pull_requests_in(&self, repo: &Repo) -> PullRequestsIn {
+        if let Some(now) = self.github_name_of(repo) {
+            let found_as = repo.origin.url().and_then(RepoUrl::on_github);
+            return PullRequestsIn::Linked(OwnRepository { now, found_as });
+        }
+        let Linking::NotLinked { repository } = &repo.link else { return PullRequestsIn::Nowhere };
+        match self.observation_value::<RepositoryUnlinked>(&repo.id) {
+            Some(Unlinked::NotFound { said }) if self.reads_as().is_ok() => {
+                PullRequestsIn::Unseen { repository: repository.clone(), said }
+            }
+            Some(
+                Unlinked::NotFound { .. } | Unlinked::NoAccount | Unlinked::CouldntTell { .. } | Unlinked::Unknown,
+            )
+            | None => PullRequestsIn::Nowhere,
+        }
     }
 }
