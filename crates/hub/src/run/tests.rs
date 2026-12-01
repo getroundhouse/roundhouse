@@ -145,3 +145,26 @@ async fn a_stopping_hub_lets_go_of_its_lock_once_its_observations_are_written() 
     };
     assert_eq!(*kept, Observed::AsOf { value: lines, as_of_ms: 1_000 }, "the next hub has the write");
 }
+
+/// A client probing `hub.lock`, or a dying hub finishing teardown, holds the lock only for moments; a starting hub
+/// waits that out rather than exiting as if another hub were running, and still refuses a lasting lock.
+#[tokio::test]
+async fn a_starting_hub_waits_out_a_brief_hold_on_its_lock_and_refuses_a_lasting_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock = dir.path().join("hub.lock");
+    let socket = dir.path().join("hub.sock");
+    std::fs::write(&lock, "").unwrap();
+    let probe = std::fs::File::open(&lock).unwrap();
+    probe.try_lock_shared().unwrap();
+    let releasing = std::thread::spawn(move || {
+        waiting::thread::for_what_mustnt_happen(Duration::from_millis(100));
+        drop(probe);
+    });
+
+    let held = startup::take_lock_at(&lock, &socket).await;
+
+    releasing.join().unwrap();
+    let _held = held.expect("waited out the brief shared lock");
+    let refused = startup::take_lock_at(&lock, &socket).await;
+    assert!(matches!(refused, Err(crate::error::HubError::AlreadyRunning(_))), "{refused:?}");
+}

@@ -82,10 +82,26 @@ impl Ui<'_> {
     /// `Connection::connect`, never `stack.client()`, which would start that hub itself if it asked before the app had
     /// noticed the old one go. The test would then carry on while the app was still reconnecting.
     pub(crate) fn wait_for_new_hub(&mut self, stack: &Stack, pid: u32) {
-        self.wait("a new hub", |ui| {
-            matches!(ui.view().linking(), Linking::Ready)
-                && Connection::connect(&stack.hub.paths.socket, "test")
-                    .is_ok_and(|c| c.hub_status().is_ok_and(|s| s.pid != pid))
-        });
+        self.wait_saying(
+            "a new hub",
+            |ui| {
+                matches!(ui.view().linking(), Linking::Ready)
+                    && Connection::connect(&stack.hub.paths.socket, "test")
+                        .is_ok_and(|c| c.hub_status().is_ok_and(|s| s.pid != pid))
+            },
+            |ui| {
+                let linking = match ui.view().linking() {
+                    Linking::Connecting => "Connecting".to_owned(),
+                    Linking::Ready => "Ready".to_owned(),
+                    Linking::Failed(failure) => format!("Failed({failure:?})"),
+                    Linking::AcrossABreak(status) => format!("AcrossABreak(pid={})", status.pid),
+                    Linking::Stopped(stopped) => format!("Stopped({stopped:?})"),
+                };
+                let probe =
+                    Connection::connect(&stack.hub.paths.socket, "test").and_then(|c| c.hub_status()).map(|s| s.pid);
+                let log = std::fs::read_to_string(&stack.hub.paths.log).unwrap_or_else(|e| format!("<{e}>"));
+                format!("linking={linking}, old_pid={pid}, probe={probe:?}, hub.log:\n{log}")
+            },
+        );
     }
 }

@@ -18,6 +18,7 @@ use providers::Provider;
 use providers::local::{LocalConfig, LocalProvider};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tokio::task::JoinSet;
 use tracing::{info, warn};
 
@@ -100,13 +101,40 @@ impl Drop for HubLock {
     }
 }
 
+/// How long a starting hub looks again when its lock is held before giving up with [`HubError::AlreadyRunning`].
+/// A client checking whether a hub holds the lock takes a shared lock for a moment, and a dying hub's lock can linger
+/// briefly while the system closes its files; a second hub started while one is really running waits this long.
+const LOCK_LOOK_AGAIN_FOR: Duration = Duration::from_millis(500);
+
 /// One hub at a time per data directory. It holds what's returned for as long as it runs.
-fn take_lock(paths: &Paths) -> Result<std::fs::File, HubError> {
-    let lock_file = std::fs::File::create(&paths.lock).map_err(|e| HubError::io("opening the hub lock", e))?;
-    match lock_file.try_lock() {
-        Ok(()) => Ok(lock_file),
-        Err(std::fs::TryLockError::WouldBlock) => Err(HubError::AlreadyRunning(paths.socket.display().to_string())),
-        Err(std::fs::TryLockError::Error(e)) => Err(HubError::io("locking the hub lock", e)),
+async fn take_lock(paths: &Paths) -> Result<std::fs::File, HubError> {
+    take_lock_at(&paths.lock, &paths.socket).await
+}
+
+/// Takes the exclusive hub lock at `lock_path`, retrying briefly for [`LOCK_LOOK_AGAIN_FOR`] if it's held.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the pace a held hub lock is looked at again, in case a client is probing it or a dying hub is releasing it"
+)]
+pub(super) async fn take_lock_at(lock_path: &Path, socket_path: &Path) -> Result<std::fs::File, HubError> {
+    let lock_file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(lock_path)
+        .map_err(|e| HubError::io("opening the hub lock", e))?;
+    let deadline = Instant::now() + LOCK_LOOK_AGAIN_FOR;
+    loop {
+        match lock_file.try_lock() {
+            Ok(()) => return Ok(lock_file),
+            Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(HubError::AlreadyRunning(socket_path.display().to_string()));
+            }
+            Err(std::fs::TryLockError::Error(e)) => return Err(HubError::io("locking the hub lock", e)),
+        }
     }
 }
 
@@ -159,7 +187,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     } = config;
     private_files::create_dir_all(&paths.data_dir)
         .map_err(|e| HubError::io(format!("creating {}", paths.data_dir.display()), e))?;
-    let lock_file = take_lock(&paths)?;
+    let lock_file = take_lock(&paths).await?;
 
     let store = open_store(&paths)?;
     let lock = HubLock { store: store.clone(), _lock: lock_file };
