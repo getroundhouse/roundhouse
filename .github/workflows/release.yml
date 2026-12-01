@@ -1,11 +1,4 @@
-# Builds each merge to main and publishes it as a signed, notarized update in a signed feed. On a PR that touches
-# building, packaging or releasing, it packages signed ad hoc and runs a release's checks. It can't block a merge. The
-# keys are in the `release` environment, which only main can use, and the build jobs have none.
-#
-# Each Windows and Linux build, amd64 and ARM64, is packaged by vpk on Linux and published to a feed of its own, apart
-# from the others. The Windows app is unsigned. The Linux app is an AppImage built in Ubuntu 22.04, for its older glibc.
-# The Mac and each Linux release also publish the hub as an archive, for a machine with no app on it, which the feed
-# lists.
+# Publishes each merge to main as an update, and checks packaging on a PR that touches it. The Windows app is unsigned.
 #
 # The `release` environment's secrets:
 #   APPLE_DEVELOPER_ID_P12, APPLE_DEVELOPER_ID_P12_PASSWORD  The Developer ID Application certificate and key, a .p12
@@ -16,7 +9,6 @@
 #   B2_RELEASES_KEY_ID, B2_RELEASES_KEY                      A Backblaze key that can read and write the bucket
 # The repository's variables:
 #   RELEASES_BUCKET, RELEASES_S3_ENDPOINT, RELEASES_REGION   The bucket, through its S3 API
-# The feed's address and key are crates/update-feed/update-feed.url and update-feed.key.
 name: Release
 
 on:
@@ -44,24 +36,21 @@ on:
 permissions:
   contents: read
 
-# A PR's run is a check, so a newer push replaces it. On main, each platform and processor has a group for builds and
-# one for releases, so a slow Windows build delays only Windows, and a build runs while the last is released. A group
-# keeps only its newest waiting job, so a newer merge replaces a build that hasn't started. Started builds are never
-# cancelled, or with merges this frequent none would finish. Releases stay in merge order, as publish.py needs.
+# A job's group keeps only its newest waiting job, so a newer merge replaces a build that hasn't started. None cancels
+# a started job, since with merges this frequent no build would finish, and publish.py needs releases in merge order.
 concurrency:
   group: release-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
-  # The .NET SDK the jobs that package install, since the vpk dotnet-tools.json pins runs on 8, 9 or 10. Each installs
-  # it in a directory of its own, since next to the runner image's SDKs dotnet runs the newest, and 11 stopped vpk.sh.
+  # vpk runs on .NET 8, 9 or 10. Each job installs it in a directory of its own, since beside the runner image's SDKs
+  # dotnet runs the newest.
   # renovate: datasource=dotnet-version depName=dotnet-sdk
   DOTNET_SDK: 10.0.x
 
 jobs:
-  # Compiles every dependency, so it runs where no key is. It also packages, signed ad hoc, and runs what it packaged,
-  # which Windows and Linux do in jobs of their own.
+  # Compiles every dependency, so it runs where no key is.
   build-macos:
     runs-on: macos-26
     timeout-minutes: 45
@@ -73,8 +62,7 @@ jobs:
           # package.sh counts the commits for the version.
           fetch-depth: 0
           persist-credentials: false
-      # The Zig that builds Ghostty's terminal core for the worker, which its build script runs, as in ci.yml. Without
-      # Zig's own cache, since the cache below holds Ghostty's source and build, in target/.
+      # No Zig cache, since target/ holds Ghostty's build.
       - uses: ./.github/actions/zig
       - id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -84,12 +72,9 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          # Named as ci.yml's are. Not macos.yml's, since this holds release builds.
           key: release-macos-arm64-macos-26-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
           restore-keys: release-macos-arm64-macos-26-
-      # The cache above holds the dependencies. sccache holds our own crates, by their contents, since a checkout makes
-      # every file look changed to cargo. Only main adds to it. Its stats are on the run's page, and in the log of its
-      # post step.
+      # sccache holds our own crates by their contents, since a checkout makes every file look changed to cargo.
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
           version: v0.20.1
@@ -107,7 +92,7 @@ jobs:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: ${{ env.DOTNET_SDK }}
-      # Signed ad hoc, so package.sh checks the signature, hardened runtime and entitlements.
+      # So package.sh checks the signature, hardened runtime and entitlements.
       - name: Package, signed ad hoc
         run: tools/package/package.sh --prebuilt "$RUNNER_TEMP/binaries" --out "$RUNNER_TEMP/package" --sign -
       # Short, since a hub a failed step left running could hold it open.
@@ -117,7 +102,6 @@ jobs:
           BUILD: ${{ steps.build.outputs.build }}
         run: |
           tools/package/smoke.sh "$RUNNER_TEMP/package/Roundhouse.app/Contents/MacOS" "$BUILD" "$RUNNER_TEMP/smoke"
-      # The same binaries, out of the bundle, as a machine with no app on it installs them.
       - name: Run the CLI and a hub from the hub's archive
         timeout-minutes: 5
         env:
@@ -140,7 +124,6 @@ jobs:
           path: ${{ runner.temp }}/binaries.tar
           if-no-files-found: error
           retention-days: 7
-      # Only the dependencies are worth keeping, as in ci.yml, and these are release builds.
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace --release
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
@@ -153,8 +136,7 @@ jobs:
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # Signs, notarizes and publishes the build's binaries. Each key is only in the steps that use it, which remove what
-  # they wrote. Safe to rerun.
+  # Each key is only in the steps that use it, which remove what they wrote. Safe to rerun.
   release-macos:
     needs: build-macos
     if: github.ref == 'refs/heads/main'
@@ -169,7 +151,7 @@ jobs:
       S3_REGION: ${{ vars.RELEASES_REGION }}
       NOTARY_PROFILE: roundhouse
       # How many of the newest releases the feed and the bucket keep, besides the last before each break in the worker
-      # protocol, as publish.py says.
+      # protocol.
       KEEP: "10"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -180,13 +162,12 @@ jobs:
         with:
           name: macos-binaries
           path: ${{ runner.temp }}
-      # Outside the checkout, and empty, as publish.py needs.
+      # PACKAGE is outside the checkout, and empty, as publish.py needs.
       - run: |
           echo "PACKAGE=$RUNNER_TEMP/package" >> "$GITHUB_ENV"
           echo "KEYCHAIN=$RUNNER_TEMP/signing.keychain-db" >> "$GITHUB_ENV"
           version="$(tools/package/package.sh --print-version)"
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          # The feed address and key the app builds in.
           key="$(cat crates/update-feed/update-feed.key)"
           echo "FEED_PUBLIC_KEY=$key" >> "$GITHUB_ENV"
           url="$(cat crates/update-feed/update-feed.url)"
@@ -194,8 +175,8 @@ jobs:
           mkdir "$RUNNER_TEMP/binaries"
           tar -xf "$RUNNER_TEMP/binaries.tar" -C "$RUNNER_TEMP/binaries"
 
-      # Before any key is set up: stops a version no newer than the feed's, and checks the published feed's signature,
-      # so nothing else in the bucket gets into the feed this signs.
+      # Checks the published feed's signature before any key is set up, so nothing else in the bucket gets into the feed
+      # this signs.
       - name: Read the published feed
         id: feed
         env:
@@ -220,8 +201,7 @@ jobs:
           security set-keychain-settings -lut 3600 "$KEYCHAIN"
           security unlock-keychain -p "$password" "$KEYCHAIN"
           # OpenSSL 3, not LibreSSL, with the password from the environment, since a command line is visible to every
-          # process. -legacy reads RC2, which macOS exports with. Then imported as a key and certificate, with no
-          # password.
+          # process. -legacy reads RC2, which macOS exports with.
           openssl="$(tools/package/feed-signature.sh openssl)"
           (umask 077 && printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12")
           (umask 077 && "$openssl" pkcs12 -legacy -in "$RUNNER_TEMP/developer-id.p12" -passin env:P12_PASSWORD -nodes \
@@ -248,7 +228,6 @@ jobs:
           ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: |
           trap 'rm -f "$RUNNER_TEMP/notary.p8"' EXIT
-          # The .p8 file's text, ending in one newline either way.
           key="${KEY%$'\n'}"
           [[ "$key" == "-----BEGIN PRIVATE KEY-----"$'\n'* ]] \
             || { echo "::error::APPLE_API_KEY_P8 isn't the text of a .p8 file"; exit 1; }
@@ -261,7 +240,7 @@ jobs:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: ${{ env.DOTNET_SDK }}
-      # vpk deltas from the newest full package, which prepare fetched. package.sh checks notarization and stapling.
+      # vpk deltas from the newest full package, which prepare fetched.
       - name: Package, sign and notarize
         if: steps.feed.outputs.state == 'new'
         run: |
@@ -278,7 +257,7 @@ jobs:
         run: |
           feed="$(tools/package/publish.py merge --version "$VERSION" --keep "$KEEP" \
             --worker-versions "$RUNNER_TEMP/binaries/worker-versions.json" --work "$PACKAGE")"
-          # The older channel's feed too, `osx`, for an app or a hub still looking there. See TAKES_OVER in publish.py.
+          # The older channel's feed too, for an app or a hub still looking there, as TAKES_OVER in publish.py says.
           older="$(tools/package/publish.py bridge --version "$VERSION" --work "$PACKAGE")"
           trap 'rm -f "$RUNNER_TEMP/feed.pem"' EXIT
           (umask 077 && printf '%s\n' "$FEED_SIGNING_KEY" > "$RUNNER_TEMP/feed.pem")
@@ -300,8 +279,7 @@ jobs:
           tools/package/publish.py check --url "$UPDATE_URL" --key "$FEED_PUBLIC_KEY" --version "$VERSION" \
             --work "$PACKAGE"
 
-  # Built where it runs, with no keys. On the free runners, since only the next Windows build waits. Named per
-  # processor, so release-windows can find it.
+  # On the free runners, since only the next Windows build waits. Named per processor, so release-windows can find it.
   build-windows:
     name: build-windows (${{ matrix.arch }})
     strategy:
@@ -318,23 +296,19 @@ jobs:
     concurrency:
       group: release-build-windows-${{ matrix.arch }}-${{ github.ref }}
     env:
-      # So the binaries are for this processor whatever the runner's default. build.sh reads it too.
+      # So the binaries are for this processor whatever the runner's default.
       CARGO_BUILD_TARGET: ${{ matrix.target }}
     timeout-minutes: 90
     defaults:
       run:
-        # Git's bash, as on a Mac.
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # build.sh counts the commits for the version.
           fetch-depth: 0
           persist-credentials: false
-      # The Zig that builds Ghostty's terminal core for the worker, which its build script runs, as in ci.yml. Without
-      # Zig's own cache, since the cache below holds Ghostty's source and build, in target/.
       - uses: ./.github/actions/zig
-      # What assembles libvpx's x86 assembly, which the video crate builds. ARM64's is all C.
+      # ARM64's libvpx is all C.
       - if: matrix.arch == 'amd64'
         uses: ./.github/actions/nasm
       - id: cache
@@ -345,20 +319,17 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          # Named as ci.yml's are. Not windows.yml's, since this holds release builds.
           key: release-windows-${{ matrix.arch }}-${{ matrix.runner }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
           restore-keys: release-windows-${{ matrix.arch }}-${{ matrix.runner }}-
-      # No sccache, unlike the Mac and Linux, so our own crates build again each time. Since Cargo 1.100 gives each
-      # dependency a folder of its own, rustc's command line for a crate with many passes Windows' limit of 32,767
-      # characters. Cargo then hands rustc its arguments in a file, but sccache spells them out again to start rustc.
+      # No sccache, since it spells out the arguments Cargo hands rustc in a file, and for a crate with many
+      # dependencies they pass Windows' 32,767-character command line.
       - name: Build
         id: build
         run: |
           rustup target add "$CARGO_BUILD_TARGET"
           build="$(tools/build.sh --package "$RUNNER_TEMP/binaries")"
           echo "build=$build" >> "$GITHUB_OUTPUT"
-      # What packaging on Linux can't run, including the version the hub and the CLI report. Short, since a hub a failed
-      # step left running could hold it open.
+      # Packaging on Linux can't run these.
       - name: Run the built CLI and a hub from the build
         timeout-minutes: 5
         env:
@@ -374,7 +345,6 @@ jobs:
           path: ${{ runner.temp }}/binaries
           if-no-files-found: error
           retention-days: 7
-      # Only the dependencies are worth keeping, as in ci.yml, and these are release builds.
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace --release
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
@@ -387,7 +357,7 @@ jobs:
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # On a PR, packages as release-windows does, to show packaging works. Only a processor whose build failed fails here.
+  # Only a processor whose build failed fails here.
   package-windows:
     needs: build-windows
     if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
@@ -418,15 +388,13 @@ jobs:
             --out "$RUNNER_TEMP/package"
       - run: ls -l "$RUNNER_TEMP/package/releases"
 
-  # Packages and publishes each processor's binaries to a channel of its own. Each key is only in the steps that use it.
-  # Safe to rerun.
   release-windows:
     needs: build-windows
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     strategy:
       fail-fast: false
       matrix:
-        # Only the processor, so a job shows as its build does, and as release-windows alone on a PR, where it's skipped.
+        # Only the processor, so the job is named as its build is, and as release-windows alone on a PR.
         arch: [amd64, arm64]
     environment: release
     runs-on: ubuntu-latest
@@ -443,16 +411,13 @@ jobs:
       STORE: s3://${{ vars.RELEASES_BUCKET }}
       S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
       S3_REGION: ${{ vars.RELEASES_REGION }}
-      # How many of the newest releases the feed and the bucket keep, besides the last before each break in the worker
-      # protocol, as publish.py says.
       KEEP: "10"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      # If a newer merge replaced this processor's build, that merge releases it. This job starts anyway, since needs
-      # covers the whole matrix.
+      # This job starts even when a newer merge replaced this processor's build, since needs covers the whole matrix.
       - name: See whether a newer merge's build replaced this one's
         id: own-build
         env:
@@ -464,7 +429,6 @@ jobs:
         with:
           name: windows-binaries-${{ matrix.arch }}
           path: ${{ runner.temp }}/binaries
-      # Outside the checkout, and empty, as publish.py needs.
       - if: steps.own-build.outputs.replaced != 'true'
         run: |
           echo "PACKAGE=$RUNNER_TEMP/package" >> "$GITHUB_ENV"
@@ -475,7 +439,6 @@ jobs:
           url="$(cat crates/update-feed/update-feed.url)"
           echo "UPDATE_URL=$url" >> "$GITHUB_ENV"
 
-      # As for the Mac.
       - name: Read the published feed
         id: feed
         if: steps.own-build.outputs.replaced != 'true'
@@ -493,7 +456,6 @@ jobs:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: ${{ env.DOTNET_SDK }}
-      # vpk makes a delta from the newest full package, which prepare put in releases/.
       - name: Package
         if: steps.feed.outputs.state == 'new'
         run: tools/package/package-windows.sh --arch "$ARCH" --prebuilt "$RUNNER_TEMP/binaries" --out "$PACKAGE"
@@ -504,7 +466,6 @@ jobs:
         run: |
           feed="$(tools/package/publish.py --channel "$CHANNEL" merge --version "$VERSION" --keep "$KEEP" \
             --worker-versions "$RUNNER_TEMP/binaries/worker-versions.json" --work "$PACKAGE")"
-          # The older channel's feed too, for an app still looking there. See TAKES_OVER in publish.py.
           older="$(tools/package/publish.py --channel "$CHANNEL" bridge --version "$VERSION" --work "$PACKAGE")"
           trap 'rm -f "$RUNNER_TEMP/feed.pem"' EXIT
           (umask 077 && printf '%s\n' "$FEED_SIGNING_KEY" > "$RUNNER_TEMP/feed.pem")
@@ -526,8 +487,7 @@ jobs:
           tools/package/publish.py --channel "$CHANNEL" check --url "$UPDATE_URL" --key "$FEED_PUBLIC_KEY" \
             --version "$VERSION" --work "$PACKAGE"
 
-  # Built in Ubuntu 22.04, with no keys, so the app runs on 22.04 and every distro since. On the free runners, the ARM64
-  # one with ci.yml's 8-core image. Named per processor, so release-linux can find it.
+  # Built in Ubuntu 22.04, for its older glibc, so the app runs on 22.04 and every distro since.
   build-linux:
     name: build-linux (${{ matrix.arch }})
     strategy:
@@ -558,7 +518,6 @@ jobs:
         nasm
         build-essential ca-certificates curl git jq
         zstd xz-utils
-      # rustup's installer, pinned by version and checksum.
       # renovate: datasource=github-tags depName=rust-lang/rustup
       RUSTUP_VERSION: 1.29.3
     steps:
@@ -582,13 +541,10 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # build.sh counts the commits for the version.
           fetch-depth: 0
           persist-credentials: false
       # The container runs as root, and git won't read a repository another user owns until told to.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      # The Zig that builds Ghostty's terminal core for the worker, which its build script runs, as in ci.yml. Without
-      # Zig's own cache, since the cache below holds Ghostty's source and build, in target/.
       - uses: ./.github/actions/zig
       - id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -598,11 +554,8 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          # Named as ci.yml's are, but for the container it's built in rather than the runner. Not ci.yml's, since this
-          # holds release builds made on 22.04.
           key: release-linux-${{ matrix.arch }}-ubuntu-22.04-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
           restore-keys: release-linux-${{ matrix.arch }}-ubuntu-22.04-
-      # As for the Mac.
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
           version: v0.20.1
@@ -615,7 +568,6 @@ jobs:
         run: |
           build="$(tools/build.sh --package "$RUNNER_TEMP/binaries")"
           echo "build=$build" >> "$GITHUB_OUTPUT"
-      # As for Windows. Short, since a hub a failed step left running could hold it open.
       - name: Run the built CLI and a hub from the build
         timeout-minutes: 5
         env:
@@ -624,8 +576,7 @@ jobs:
       - name: Show the hub's log
         if: always()
         run: cat "$RUNNER_TEMP/smoke/home/hub.log" || true
-      # A tar, since artifacts drop file modes, and on a PR too, for packaging. Its path is the container's, which
-      # runner.temp isn't.
+      # A tar, since artifacts drop file modes. Its path is the container's, which runner.temp isn't.
       - id: tar
         run: |
           tar -cf "$RUNNER_TEMP/binaries.tar" -C "$RUNNER_TEMP/binaries" .
@@ -636,7 +587,6 @@ jobs:
           path: ${{ steps.tar.outputs.path }}
           if-no-files-found: error
           retention-days: 7
-      # Only the dependencies are worth keeping, as in ci.yml, and these are release builds.
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace --release
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
@@ -649,7 +599,6 @@ jobs:
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # On a PR, packages as release-linux does, to show packaging works. Only a processor whose build failed fails here.
   package-linux:
     needs: build-linux
     if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
@@ -684,14 +633,12 @@ jobs:
           tools/package/package-linux.sh --arch "$ARCH" --prebuilt "$RUNNER_TEMP/binaries" --out "$RUNNER_TEMP/package"
       - run: ls -l "$RUNNER_TEMP/package/releases"
 
-  # As release-windows, for Linux.
   release-linux:
     needs: build-linux
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     strategy:
       fail-fast: false
       matrix:
-        # Only the processor, so a job shows as its build does, and as release-linux alone on a PR, where it's skipped.
         arch: [amd64, arm64]
     environment: release
     runs-on: ubuntu-latest
@@ -700,7 +647,6 @@ jobs:
       group: release-publish-linux-${{ matrix.arch }}-${{ github.ref }}
     permissions:
       contents: read
-      # To see whether this processor's build was replaced.
       actions: read
     env:
       ARCH: ${{ matrix.arch }}
@@ -708,8 +654,6 @@ jobs:
       STORE: s3://${{ vars.RELEASES_BUCKET }}
       S3_ENDPOINT: ${{ vars.RELEASES_S3_ENDPOINT }}
       S3_REGION: ${{ vars.RELEASES_REGION }}
-      # How many of the newest releases the feed and the bucket keep, besides the last before each break in the worker
-      # protocol, as publish.py says.
       KEEP: "10"
       LINUX_PACKAGES: squashfs-tools
     steps:
@@ -717,7 +661,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # As for Windows.
       - name: See whether a newer merge's build replaced this one's
         id: own-build
         env:
@@ -731,7 +674,6 @@ jobs:
           path: ${{ runner.temp }}
       - if: steps.own-build.outputs.replaced != 'true'
         run: .github/install-linux-packages.sh
-      # Outside the checkout, and empty, as publish.py needs.
       - if: steps.own-build.outputs.replaced != 'true'
         run: |
           echo "PACKAGE=$RUNNER_TEMP/package" >> "$GITHUB_ENV"
@@ -744,7 +686,6 @@ jobs:
           mkdir "$RUNNER_TEMP/binaries"
           tar -xf "$RUNNER_TEMP/binaries.tar" -C "$RUNNER_TEMP/binaries"
 
-      # As for the Mac.
       - name: Read the published feed
         id: feed
         if: steps.own-build.outputs.replaced != 'true'
@@ -762,7 +703,6 @@ jobs:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: ${{ env.DOTNET_SDK }}
-      # vpk makes a delta from the newest full package, which prepare put in releases/.
       - name: Package
         if: steps.feed.outputs.state == 'new'
         run: tools/package/package-linux.sh --arch "$ARCH" --prebuilt "$RUNNER_TEMP/binaries" --out "$PACKAGE"

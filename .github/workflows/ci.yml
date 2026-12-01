@@ -1,13 +1,10 @@
-# docs/standards/merging.md's full checks and publish.py's tests, on Linux, for every PR and the queue. The gallery compiles only on
-# macOS, and macos.yml runs there. Changes to only Markdown and the site skip them, but for site/oauth, which a test
-# reads, and a change to what the guide is made of builds the guide, whatever else it changes. A change to the copy of
-# gpui-kit also runs the kit's own checks.
+# docs/standards/merging.md's full checks, on Linux, for every PR and the queue.
 name: CI
 
 on:
   pull_request:
   merge_group:
-  # Only main saves caches. The queue has tested what lands, so main runs only when the cache key could change.
+  # Only to save caches, since the queue has tested what lands.
   push:
     branches: [main]
     paths:
@@ -26,12 +23,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # The test runner, which Renovate raises.
   # renovate: datasource=crate depName=cargo-nextest
   NEXTEST_VERSION: 0.9.152
-  # What GPUI's Linux crates build against. Verified on 2026-11-08 in Docker, not minimized. Then ALSA, which `cpal`
-  # plays the speakers through, lld, which .cargo/config.toml links with on ARM64, and nasm, which assembles libvpx's
-  # x86 assembly for the video crate.
+  # GPUI's packages, then ALSA for `cpal`, lld, which .cargo/config.toml links with on ARM64, and nasm for libvpx.
   LINUX_PACKAGES: >-
     pkg-config cmake clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
     libfontconfig-dev libfreetype-dev libvulkan-dev libssl-dev libzstd-dev
@@ -39,12 +33,10 @@ env:
     lld
     nasm
 
-# The ruleset requires only `checks`. `changes` does the skipping, since a required check whose workflow never runs
-# stays pending. Actions are pinned to full commits.
+# The ruleset requires only `checks`, and `changes` skips the rest, since a required check whose workflow never runs
+# stays pending.
 jobs:
-  # Skips the checks when only Markdown and the site, but for site/oauth, differ from the base, or when the queue would
-  # check a tree a PR's run already passed. Says apart whether to build the guide, which is Markdown the checks don't
-  # read, and whether to run the kit's own checks, which only a change to the copy needs.
+  # site/oauth runs the checks, since a test reads it.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -60,8 +52,7 @@ jobs:
       tree: ${{ steps.diff.outputs.tree }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # A push has no base, and an error runs the checks. A PR entering the queue first gets the tree its own run
-      # passed. Only this repo's runs count, since a fork's could fake the artifact.
+      # An error runs the checks. Only this repo's runs count, since a fork's could fake the artifact.
       - id: diff
         env:
           BASE: ${{ github.base_ref || github.event.merge_group.base_ref }}
@@ -76,19 +67,15 @@ jobs:
           # Checking out fetched too, so only a fetch of the base that worked makes FETCH_HEAD the base.
           based=false
           if [ -n "$BASE" ] && git fetch --quiet --depth=1 origin "$BASE"; then based=true; fi
-          # What the guide is made of: its pages, the screens and the README they show and link to, the tool, and what
-          # the tool is built with. A page can link to any file, so a change that takes one away, or renames it, builds
-          # the guide too.
+          # A page can link to any file, so deleting or renaming one anywhere builds the guide too.
           if $based && git diff --quiet FETCH_HEAD HEAD -- \
             docs/guide docs/spec/screens README.md tools/guide Cargo.lock rust-toolchain.toml &&
             git diff --quiet --no-renames --diff-filter=D FETCH_HEAD HEAD; then
             guide=false
           fi
-          # The copy, and the job that checks it.
           if $based && git diff --quiet FETCH_HEAD HEAD -- third_party/gpui-kit/vendor .github/workflows/ci.yml; then
             kit=false
           fi
-          # What the worker protocol's versions are defined in, and the check and what it reads them with.
           # *Unconfirmed:* that the check runs for a change to these alone.
           if $based && git diff --quiet FETCH_HEAD HEAD -- \
             crates/protocol/src/worker crates/update-feed tools/update-steps; then
@@ -98,7 +85,7 @@ jobs:
             git diff --quiet FETCH_HEAD HEAD -- ':(exclude)*.md' ':(exclude)site' ':(exclude)tools/site' &&
             git diff --quiet FETCH_HEAD HEAD -- site/oauth; then
             run=false
-          # gh prints an error's body, so check `passed` is a run ID. A run that passed built the guide if it had to.
+          # gh prints an error's body, so `passed` must be a run ID. A run that passed built the guide if it had to.
           elif [ "$GITHUB_EVENT_NAME" = merge_group ] &&
             passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=ci-passed-$tree" --jq \
               "[.artifacts[] | select(.workflow_run.head_repository_id == $REPO_ID and (.expired | not))][0].workflow_run.id // empty") &&
@@ -111,7 +98,7 @@ jobs:
           fi
           { echo "run=$run"; echo "guide=$guide"; echo "kit=$kit"; echo "steps=$steps"; echo "tree=$tree"; } >> "$GITHUB_OUTPUT"
 
-  # The free arm64 runner, on Ubuntu 26.04 as the tests are. It still finishes before them.
+  # The free runner, which still finishes before the tests.
   lint:
     needs: changes
     if: needs.changes.outputs.run == 'true'
@@ -120,7 +107,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: .github/install-linux-packages.sh
-      # The Zig that builds Ghostty's terminal core, and Zig's global cache, which the last step saves.
       - id: zig
         uses: ./.github/actions/zig
         with:
@@ -133,21 +119,17 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          # Named for what it's for, as `lint`, `test`, `kit` or `release`, then the platform, the processor and the
-          # runner, as every workflow's target/ cache is, since a target/ fits only the image and path it was built on.
-          # Every Cargo.toml too, since a profile or a dependency's features change what's built without changing
-          # Cargo.lock.
+          # Named for the runner, since a target/ fits only the image it was built on. Every Cargo.toml too, since a
+          # profile or a feature changes what's built without changing Cargo.lock.
           key: lint-linux-arm64-ubuntu-26.04-arm-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
-          # Main rebuilds from nothing when the key changes, so a cache holds one lockfile's build. PRs take any.
+          # Main starts from nothing when the key changes, so a cache holds one lockfile's build.
           restore-keys: ${{ github.ref != 'refs/heads/main' && 'lint-linux-arm64-ubuntu-26.04-arm-' || '' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # As shipped, since the tests' `testing` features can hide what only tests use.
       - run: cargo clippy --workspace --locked -- -D warnings
-      # Only the binaries may read the build stamp, so each release compiles again only what its commit changed.
       - run: tools/check-stamp.sh
-      # Keep only the dependencies, since our crates rebuild after every checkout. The copy of gpui-kit rebuilds too, but
-      # `--workspace` doesn't reach it, so its build is kept, incremental cache and all.
+      # Keeps only the dependencies, since our crates rebuild after every checkout.
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
@@ -159,8 +141,7 @@ jobs:
             ~/.cargo/git/db/
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      # Zig's global cache, once Zig has built something, which it hasn't when target/ held Ghostty's build. What it
-      # built is then listed in h/.
+      # Only once Zig has built something, which it lists in h/, and hasn't when target/ held Ghostty's build.
       - if: >-
           github.ref == 'refs/heads/main' && steps.zig.outputs.cache-hit != 'true' &&
           hashFiles('.zig-cache/h/**') != ''
@@ -169,22 +150,18 @@ jobs:
           path: .zig-cache
           key: ${{ steps.zig.outputs.cache-primary-key }}
 
-  # 16 cores, since PRs and the queue wait for the tests, and nextest runs two per core, as .config/nextest.toml says,
-  # which also has the 10s a test may take, set for this runner at that many at once.
-  # A cold run took over 20 minutes on 2. On RunsOn in our AWS account, since GitHub bills its 16-core runners even on a
-  # public repository. A Spot instance AWS reclaims during a queue run drops the PR from the queue, before RunsOn reruns
-  # the job. From the 8th generation on, since on c7g and r7g the tests ran about 1.4 times as long as on c9g.
+  # 16 cores, since PRs and the queue wait for the tests. On RunsOn in our AWS account, since GitHub bills its 16-core
+  # runners even on a public repository, and of the 8th generation on, since the 7th runs the tests slower.
   test:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: runs-on=${{ github.run_id }}/runner=arm64-16-gen8
     timeout-minutes: 60
     steps:
-      # Sends the cache steps below to the stack's S3 bucket, beside the runner, rather than to GitHub's.
+      # Sends the cache steps below to RunsOn's S3 bucket, beside the runner, rather than to GitHub's.
       - uses: runs-on/action@4a3bfc79f21a9b97e972e2ba75a2b0b1e9688670 # v2.7.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: .github/install-linux-packages.sh
-      # The Zig that builds Ghostty's terminal core, and Zig's global cache, which the last step saves.
       - id: zig
         uses: ./.github/actions/zig
         with:
@@ -202,17 +179,14 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          # As in lint. Our test binaries each link GPUI, so they're over half the build.
           key: test-linux-arm64-runs-on-arm64-16-gen8-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
           restore-keys: ${{ github.ref != 'refs/heads/main' && 'test-linux-arm64-runs-on-arm64-16-gen8-' || '' }}
-      # One pool for every binary's tests. It skips doc tests, so they run after. The report the cache brought back with
-      # target/ goes first, so what reads it next reads only this run's.
+      # nextest skips doc tests, so they run after. The report the cache brought back goes first, so the next step reads
+      # only this run's.
       - run: rm -f target/nextest/ci/junit.xml && cargo nextest run --profile ci --workspace --locked
-      # Fails the job for each test that took longer than 10s, as .config/nextest.toml says, even one that passed. After
-      # a run with a failure too, so both are said.
+      # After a run with a failure too, so both are said.
       - if: ${{ !cancelled() && hashFiles('target/nextest/ci/junit.xml') != '' }}
         run: python3 .github/tests-over-limit.py target/nextest/ci/junit.xml
-      # Fails the job for each hub or worker the tests left running, after a run with a failure too.
       - if: ${{ !cancelled() }}
         run: .github/hubs-left-running.sh
       - run: cargo test --workspace --doc --locked
@@ -227,8 +201,6 @@ jobs:
             ~/.cargo/git/db/
             target/
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      # Zig's global cache, once Zig has built something, which it hasn't when target/ held Ghostty's build. What it
-      # built is then listed in h/.
       - if: >-
           github.ref == 'refs/heads/main' && steps.zig.outputs.cache-hit != 'true' &&
           hashFiles('.zig-cache/h/**') != ''
@@ -247,33 +219,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 -m unittest discover -s tools/package -v
 
-  # Builds the guide, docs/guide, as the site publishes it, which refuses a link, a heading or a picture that isn't
-  # there. No test does, since a change to only the guide's Markdown runs none, as tools/guide/README.md says. It
-  # builds nothing but the tool, so it needs neither Zig nor GPUI's packages.
   guide:
     needs: changes
-    # Not for a push to main, which only saves the other jobs' caches: the queue built what landed.
     if: needs.changes.outputs.guide == 'true' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The screens, which are in Git LFS, and which the guide reads each picture's size from.
+          # The guide reads each picture's size from the screens.
           lfs: true
       - run: cargo run --locked -p guide -- "$RUNNER_TEMP/docs"
 
-  # The copy of gpui-kit's own clippy and tests, which our lints and tests don't reach, as third_party/README.md runs
-  # them, on the versions the app ships. Only when the copy changes, since it builds GPUI and the kit's dependencies a
-  # second time, with upstream's settings. On the free arm64 runner, as the lints are.
+  # The copy of gpui-kit's own checks, which ours don't reach. Only when it changes, since it builds GPUI a second time.
   kit:
     needs: changes
     if: needs.changes.outputs.kit == 'true'
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
-    # What the copy's workspace needs beyond our Cargo.lock, its tests' dependencies, is resolved on each run, so it's
-    # taken however new. A release is taken by hand, often on the day it's out, and the publish age is for what's taken
-    # automatically, as docs/standards/rust.md says. The job has no secrets, and only it reads its cache.
+    # The kit's tests' dependencies, which our Cargo.lock lacks, resolve however new, since a kit release is taken by
+    # hand, often the day it's out. The job has no secrets, and only it reads its cache.
     env:
       CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE: allow
     steps:
@@ -287,11 +252,9 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/gpui-kit/
-          # As in lint, with the copy's manifests rather than ours.
           key: kit-linux-arm64-ubuntu-26.04-arm-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'third_party/gpui-kit/vendor/**/Cargo.toml') }}
           restore-keys: ${{ github.ref != 'refs/heads/main' && 'kit-linux-arm64-ubuntu-26.04-arm-' || '' }}
-      # Our lockfile, so the kit is checked on the versions the app ships rather than a fresh resolve. Cargo drops what
-      # the copy's workspace doesn't use.
+      # Our lockfile, so the kit is checked on the versions the app ships.
       - run: cp Cargo.lock third_party/gpui-kit/vendor/Cargo.lock
       - run: >-
           cargo clippy --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit
@@ -300,7 +263,6 @@ jobs:
       - run: >-
           cargo test --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit
           -p gpui-kit -p gpui-base -p gpui-component --features test-support
-      # Only the dependencies, as for the lints.
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --manifest-path third_party/gpui-kit/vendor/Cargo.toml --target-dir target/gpui-kit --workspace
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
@@ -313,11 +275,8 @@ jobs:
             target/gpui-kit/
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # Holds a break in the worker protocol back until each platform has published a release with the last
-  # one, so an app with that one's workers at work has a release to step to, as "A break in the worker protocol" in
-  # docs/standards/merging.md says. The one check that reads something from outside the repo, the published feeds, so it
-  # runs only for a change to what it reads. A PR's run that passed holds for the queue too, since a feed only gets
-  # newer.
+  # Holds a break in the worker protocol back, as docs/standards/merging.md says. It reads the published feeds, so it
+  # runs only for a change to what it reads, and a PR's pass holds for the queue, since a feed only gets newer.
   steps:
     needs: changes
     if: needs.changes.outputs.steps == 'true' && github.event_name != 'push'
@@ -327,8 +286,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: cargo run --locked -p update-steps
 
-  # libvpx as x86 builds it, with nasm's assembly, which the tests on ARM64 don't reach: decoding the video crate's
-  # fixtures to the frames ffmpeg does. windows.yml does the same with MSVC.
+  # libvpx's x86 assembly, which the tests on ARM64 don't reach.
   x86:
     needs: changes
     if: needs.changes.outputs.run == 'true'
@@ -341,7 +299,6 @@ jobs:
           LINUX_PACKAGES: nasm
       - run: cargo test --locked -p video -p libvpx-build
 
-  # The one required check. It fails if any job failed or was cancelled, and passes if the rest passed or were skipped.
   checks:
     needs: [changes, lint, test, publish, guide, kit, steps, x86]
     if: always()
@@ -350,7 +307,6 @@ jobs:
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
-      # What `changes` looks for: an artifact named for a tree that passed.
       - id: passed
         if: >-
           github.event_name == 'pull_request' && needs.lint.result == 'success' && needs.test.result == 'success' &&
