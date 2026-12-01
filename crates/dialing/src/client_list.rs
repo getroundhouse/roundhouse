@@ -6,20 +6,12 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use iroh::endpoint::{AfterHandshakeOutcome, Connection, ConnectionError, EndpointHooks, VarInt};
+use client_endpoint::NOT_LISTED;
+use iroh::endpoint::{AfterHandshakeOutcome, Connection, EndpointHooks, VarInt};
 use protocol::dialing::CLIENT_ALPN;
 use tracing::{info, warn};
 
 use crate::DialError;
-
-pub const NOT_LISTED: u32 = 2;
-
-/// Whether `error` is the hub closing a connection because its client isn't listed, which can be as the dial is made, as
-/// its stream opens, or as it's used.
-#[must_use]
-pub fn not_listed(error: &ConnectionError) -> bool {
-    matches!(error, ConnectionError::ApplicationClosed(closed) if closed.error_code == NOT_LISTED.into())
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {

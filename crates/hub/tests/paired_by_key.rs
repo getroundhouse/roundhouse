@@ -6,7 +6,8 @@
 use std::time::Duration;
 
 use client_core::Connection;
-use dialing::{ClientEndpoint, ClientKey, DialError, Dialed, PairedEndpoint, Relays};
+use client_endpoint::{ClientEndpoint, ClientKey, DialError, Dialed, PairedEndpoint, not_listed};
+use dialing::Relays;
 use protocol::client::{
     CLIENT_PROTOCOL_VERSION, ClientFrame, ClientRequest, ClientResponse, ErrorCode, Hello, HubFrame, ReplyOutcome,
 };
@@ -142,9 +143,9 @@ impl Asking {
     async fn ask(&mut self, request: ClientRequest) -> ReplyOutcome {
         let id = self.next;
         self.next += 1;
-        dialing::write_frame(&mut self.dialed.send, &ClientFrame { id, request }).await.unwrap();
+        client_endpoint::write_frame(&mut self.dialed.send, &ClientFrame { id, request }).await.unwrap();
         loop {
-            let frame: HubFrame = tokio::time::timeout(WITHIN, dialing::read_frame(&mut self.dialed.recv))
+            let frame: HubFrame = tokio::time::timeout(WITHIN, client_endpoint::read_frame(&mut self.dialed.recv))
                 .await
                 .expect("the hub answered")
                 .unwrap();
@@ -165,9 +166,9 @@ async fn dialed(device: &Device) -> Asking {
 async fn refused(dialed: Result<Dialed, DialError>) -> bool {
     match dialed {
         Err(error) => matches!(error, DialError::NotListed),
-        Ok(dialed) => tokio::time::timeout(WITHIN, dialed.connection.closed())
-            .await
-            .is_ok_and(|closed| dialing::client_list::not_listed(&closed)),
+        Ok(dialed) => {
+            tokio::time::timeout(WITHIN, dialed.connection.closed()).await.is_ok_and(|closed| not_listed(&closed))
+        }
     }
 }
 

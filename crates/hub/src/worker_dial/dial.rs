@@ -15,7 +15,7 @@ use providers::WorkerReach;
 use tokio::sync::{OnceCell, mpsc};
 use tracing::warn;
 
-use dialing::Connection;
+use client_endpoint::Connection;
 
 use super::Dialed;
 use super::arrivals::Arrivals;

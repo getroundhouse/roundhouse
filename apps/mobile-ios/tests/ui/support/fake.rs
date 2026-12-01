@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
+use client_core::Connection;
 use client_core::fake_hub::{self, Serving, World};
-use client_core::{Connection, RemoteHub};
+use client_dial::PairedHub;
 use gpui_kit::TestAppContext;
 use mobile::{MemoryVault, Vault as _};
-use protocol::pairing::Fingerprint;
 use tempfile::TempDir;
 
 use super::Phone;
@@ -25,7 +25,7 @@ impl<'a> Phone<'a> {
         let serving = fake_hub::serve(&socket, world);
         let vault = Arc::new(MemoryVault::default());
         vault.save(&paired()).unwrap();
-        let connect = move |_: &RemoteHub| Connection::connect(&socket, "roundhouse-ios");
+        let connect = move |_: &PairedHub| Connection::connect(&socket, "roundhouse-ios");
         let phone = Phone::opening(cx, vault, |vault, opened, options, cx| {
             mobile::open_window_connecting(vault, opened, connect, options, cx)
         });
@@ -33,12 +33,11 @@ impl<'a> Phone<'a> {
     }
 }
 
-fn paired() -> RemoteHub {
-    RemoteHub {
+fn paired() -> PairedHub {
+    PairedHub {
         hub_name: "Studio".to_string(),
-        hosts: vec!["127.0.0.1:1".to_string()],
-        fingerprint: Fingerprint::of_sha256([1; 32]),
-        device_id: "dev-1".into(),
-        token: "made-up".into(),
+        hub_key: "ab".repeat(32).into(),
+        relay: None,
+        direct: vec!["127.0.0.1:1".parse().unwrap()],
     }
 }

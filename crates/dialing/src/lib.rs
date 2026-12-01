@@ -5,8 +5,6 @@
 
 pub mod address_file;
 mod admission;
-mod client_endpoint;
-mod client_key;
 pub mod client_list;
 mod error;
 mod hub_endpoint;
@@ -18,15 +16,11 @@ mod worker_endpoint;
 #[cfg(test)]
 mod tests;
 
-pub use admission::{read_frame, write_frame};
-pub use client_endpoint::{ClientEndpoint, Closer, Dialed, PairedEndpoint};
-pub use client_key::ClientKey;
 pub use error::DialError;
 pub use hub_endpoint::{Clients, HubEndpoint, LOOPBACK_PORTS, Ports};
-pub use iroh::endpoint::{Connection, ConnectionError, Incoming, RecvStream, SendStream};
 pub use relays::{RelayUrls, Relays, RelaysError};
 pub use worker_endpoint::{Admitted, WorkerEndpoint};
 
-pub fn remote_key(connection: &Connection) -> String {
+pub fn remote_key(connection: &client_endpoint::Connection) -> String {
     connection.remote_id().to_string()
 }

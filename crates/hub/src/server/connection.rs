@@ -81,13 +81,13 @@ pub(crate) async fn accept_dialed_clients(hub: Arc<Hub>, mut arrived: mpsc::Unbo
 
 /// Serves the client protocol on the one stream a client opens on `connection`, as on the socket. The connection is closed
 /// at once if the client is revoked.
-async fn serve_dialed(hub: Arc<Hub>, connection: dialing::Connection, endpoint: Endpoint) {
+async fn serve_dialed(hub: Arc<Hub>, connection: client_endpoint::Connection, endpoint: Endpoint) {
     let Ok(Ok((send, recv))) = tokio::time::timeout(STREAM_WITHIN, connection.accept_bi()).await else {
         connection.close(0u32.into(), b"no stream opened");
         return;
     };
     let Ok((link, revoke)) = hub.admit_listed(&dialing::remote_key(&connection)).await else {
-        connection.close(dialing::client_list::NOT_LISTED.into(), b"not listed");
+        connection.close(client_endpoint::NOT_LISTED.into(), b"not listed");
         return;
     };
     // Held here, so whether the connection was revoked is known once it has been served.
@@ -104,7 +104,7 @@ async fn serve_dialed(hub: Arc<Hub>, connection: dialing::Connection, endpoint: 
 
 /// Lists the key a device's connection proved, if the pairing code it says is live. The code alone admits it: its key is on
 /// no list yet, and this is the only ALPN the endpoint takes for such a key.
-async fn pair_dialed(hub: Arc<Hub>, connection: dialing::Connection) {
+async fn pair_dialed(hub: Arc<Hub>, connection: client_endpoint::Connection) {
     let key = dialing::remote_key(&connection);
     // Held until it's answered, so connections that never say a code can't use up the hub's descriptors.
     let Ok(_unproven) = hub.remote.unauthenticated.clone().try_acquire_owned() else {
@@ -116,7 +116,7 @@ async fn pair_dialed(hub: Arc<Hub>, connection: dialing::Connection) {
     // clock.
     let asked = tokio::time::timeout(PAIR_WITHIN, async {
         let (send, mut recv) = connection.accept_bi().await.map_err(|e| e.to_string())?;
-        let request: PairRequest = dialing::read_frame(&mut recv).await.map_err(|e| e.to_string())?;
+        let request: PairRequest = client_endpoint::read_frame(&mut recv).await.map_err(|e| e.to_string())?;
         Ok::<_, String>((send, request))
     })
     .await;
@@ -127,7 +127,7 @@ async fn pair_dialed(hub: Arc<Hub>, connection: dialing::Connection) {
                 Err(refused) => Outcome::Error(refused),
             };
             let answered = tokio::time::timeout(PAIR_WITHIN, async {
-                dialing::write_frame(&mut send, &outcome).await.map_err(|e| e.to_string())?;
+                client_endpoint::write_frame(&mut send, &outcome).await.map_err(|e| e.to_string())?;
                 let _ = send.finish();
                 // So the device reads the answer before the connection closes.
                 let _ = tokio::time::timeout(CLOSED_WITHIN, send.stopped()).await;

@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use client_core::{ClientError, Connection, HubAdmin, Introduction, Transport};
-use dialing::{ClientEndpoint, Connection as Dialed, DialError, client_list};
+use client_endpoint::{ClientEndpoint, Connection as Dialed, DialError};
+use dialing::client_list;
 use protocol::paths::{LOOPBACK_WORKER_ADDRESS_FILE, Paths};
 
 /// The endpoint closes as its link is dropped, so the hub sees the client has gone at once, not once the connection

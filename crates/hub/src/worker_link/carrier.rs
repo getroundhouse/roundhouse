@@ -8,7 +8,7 @@ use crate::child_process::ChildProcess;
 /// a local worker that doesn't dial.
 pub(crate) enum Carrier {
     Command(ChildProcess),
-    Dialed(dialing::Connection),
+    Dialed(client_endpoint::Connection),
 }
 
 const ENDED: u32 = 0;

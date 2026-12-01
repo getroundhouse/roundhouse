@@ -37,7 +37,7 @@ pub(crate) struct Phone<'a> {
 pub(crate) fn paired_vault(stack: &Stack) -> Arc<MemoryVault> {
     let vault = Arc::new(MemoryVault::default());
     let link = PairingLink::parse(&stack.pairing_link()).unwrap();
-    vault.save(&client_core::pair(&link, "phone").unwrap()).unwrap();
+    vault.save(&client_dial::pair(&link, &vault.key().unwrap(), "phone").unwrap()).unwrap();
     vault
 }
 

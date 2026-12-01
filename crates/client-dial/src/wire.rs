@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use client_core::{Ends, Transport};
-use dialing::{Closer, Connection as Dialed, RecvStream, SendStream, client_list};
+use client_endpoint::{Closer, Connection as Dialed, RecvStream, SendStream, not_listed};
 use tokio::runtime::{Handle, Runtime};
 
 /// How long the endpoint gets to say goodbye as its link is dropped, so the hub sees the client gone at once, not once the
@@ -68,7 +68,7 @@ struct Writer {
 /// The stream a dialed connection opened, as the bytes `client-core` reads and writes. `hub_runs` is given for a hub on this
 /// machine: a client that asked it to stop waits for it to be false, since the hub closes its connections before it has finished.
 pub fn wire(
-    dialed: dialing::Dialed,
+    dialed: client_endpoint::Dialed,
     endpoint: Closer,
     hub_runs: Option<Box<dyn Fn() -> bool + Send + Sync>>,
 ) -> Transport {
@@ -123,7 +123,7 @@ impl Drop for Link {
 
 /// Says why a stream failed: a hub that refused this client's key, or one that has gone.
 fn failed(connection: &Dialed, e: &dyn std::fmt::Display) -> io::Error {
-    if connection.close_reason().as_ref().is_some_and(client_list::not_listed) {
+    if connection.close_reason().as_ref().is_some_and(not_listed) {
         io::Error::new(io::ErrorKind::PermissionDenied, "the hub doesn't list this client's key")
     } else {
         io::Error::new(io::ErrorKind::ConnectionReset, e.to_string())

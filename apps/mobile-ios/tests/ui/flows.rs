@@ -20,11 +20,10 @@ fn opens_on_pairing_and_pairs_from_a_link_the_phone_opens(cx: &mut TestAppContex
     // What the Camera app opens.
     phone.links.send(stack.pairing_link()).unwrap();
     phone.wait("the hub's workspaces", |phone| phone.has("hub") && phone.is_connected());
-    let paired = phone.vault.load().unwrap();
     let devices = stack.client().device_list().unwrap();
     // The hub lists every client it admits by its key, so only the phone's own line is looked at.
     let named_so: Vec<_> = devices.iter().filter(|d| d.name == "iPhone").map(|d| &d.id).collect();
-    assert_eq!(named_so, [&paired.device_id]);
+    assert_eq!(named_so, [&protocol::model::DeviceId::from(phone.vault.key().unwrap().public())]);
 }
 
 #[gpui_kit::test]
@@ -32,19 +31,23 @@ fn a_link_opened_while_paired_asks_before_replacing_the_hub(cx: &mut TestAppCont
     let stack = Stack::new();
     let mut phone = Phone::paired(cx, &stack);
     phone.wait("the connection", |phone| phone.is_connected());
-    let first = phone.vault.load().unwrap().device_id;
+    let first = phone.vault.load().unwrap();
+    let key = protocol::model::DeviceId::from(phone.vault.key().unwrap().public());
 
     phone.links.send(stack.pairing_link()).unwrap();
     phone.wait("the question", |phone| phone.has("confirm-pair"));
     phone.tap("keep-hub");
     assert!(phone.has("hub"));
-    assert_eq!(phone.vault.load().unwrap().device_id, first);
+    assert_eq!(phone.vault.load().unwrap(), first);
 
     phone.links.send(stack.pairing_link()).unwrap();
     phone.wait("the question", |phone| phone.has("confirm-pair"));
     phone.tap("confirm-pair");
-    phone.wait("the new pairing", |phone| phone.vault.load().is_some_and(|hub| hub.device_id != first));
-    phone.wait("its workspaces", |phone| phone.has("hub") && phone.is_connected());
+    phone.wait("the new pairing", |phone| !phone.has("confirm-pair") && phone.has("hub") && phone.is_connected());
+    // The phone has one key for every hub, so pairing the same hub again lists it once, as the one device.
+    let phones: Vec<_> = stack.client().device_list().unwrap().into_iter().filter(|d| d.name == "iPhone").collect();
+    assert_eq!(phones.len(), 1, "{phones:?}");
+    assert_eq!(phones[0].id, key);
 }
 
 #[gpui_kit::test]

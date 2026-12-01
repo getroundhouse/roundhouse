@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use dialing::{Connection, Relays, WorkerEndpoint};
+use client_endpoint::Connection;
+use dialing::{Relays, WorkerEndpoint};
 use protocol::client::{ErrorCode, Outcome};
 use protocol::dialing::{Admission, Admitted, Ticket};
 use protocol::model::{InstanceId, ProviderName};
@@ -131,7 +132,7 @@ async fn a_ticket_for_a_worker_on_the_hubs_machine_names_loopback_alone_and_no_r
     assert!(ticket.hub.direct.iter().all(|addr| addr.ip().is_loopback()), "{:?}", ticket.hub);
     assert!(dial.is_bound(Endpoint::Loopback));
     assert!(!dial.is_bound(Endpoint::Relayed), "nothing but loopback was bound");
-    let written = dialing::address_file::read(&dir.path().join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE));
+    let written = client_endpoint::address_file::read(&dir.path().join(protocol::paths::LOOPBACK_WORKER_ADDRESS_FILE));
     assert_eq!(written.unwrap(), ticket.hub, "where a local worker finds it once a dial has failed");
 }
 

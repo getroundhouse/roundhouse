@@ -9,6 +9,7 @@ license.workspace = true
 # Dev-dependencies, whose features only a build that names an example, test or bench takes in, so a build of the
 # product's code across the workspace, such as `cargo clippy --workspace --locked`, is as it ships.
 [dev-dependencies]
+client-endpoint.workspace = true
 dialing.workspace = true
 process = { workspace = true, features = ["testing"] }
 protocol.workspace = true

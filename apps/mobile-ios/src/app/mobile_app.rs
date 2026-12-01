@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use client_core::RemoteHub;
 use client_core::this_device::Preferences;
+use client_dial::PairedHub;
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render,
@@ -34,14 +34,15 @@ pub fn open_window(
     cx: &mut App,
 ) -> anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)> {
     settings::hold(settings, cx);
-    open(vault, preferences, links, hub_link::over_the_network(), options, cx)
+    let connect = hub_link::over_the_network(vault.clone());
+    open(vault, preferences, links, connect, options, cx)
 }
 
 #[cfg(feature = "testing")]
 pub fn open_window_connecting(
     vault: Arc<dyn Vault>,
     links: flume::Receiver<String>,
-    connect: impl Fn(&RemoteHub) -> Result<client_core::Connection, client_core::ClientError> + Send + Sync + 'static,
+    connect: impl Fn(&PairedHub) -> Result<client_core::Connection, client_core::ClientError> + Send + Sync + 'static,
     options: WindowOptions,
     cx: &mut App,
 ) -> anyhow::Result<(AnyWindowHandle, Entity<MobileApp>)> {
@@ -159,8 +160,8 @@ impl MobileApp {
         app
     }
 
-    pub(super) fn follow(&mut self, hub: RemoteHub, window: &mut Window, cx: &mut Context<Self>) {
-        if self.link().is_some_and(|link| link.read(cx).paired().fingerprint != hub.fingerprint) {
+    pub(super) fn follow(&mut self, hub: PairedHub, window: &mut Window, cx: &mut Context<Self>) {
+        if self.link().is_some_and(|link| link.read(cx).paired().hub_key != hub.hub_key) {
             self.left_on(None, cx);
         }
         let connect = self.connect.clone();

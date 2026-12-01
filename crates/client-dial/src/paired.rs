@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use client_core::{ClientError, Connection, Introduction, Result};
-use dialing::{ClientKey, DialError, PairedEndpoint};
+use client_endpoint::{ClientKey, DialError, PairedEndpoint, not_listed};
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::{HubAddress, PairRequest};
 use protocol::model::{ClientDevice, DeviceId, HubKey};
@@ -111,10 +111,10 @@ fn connect_within(hub: &PairedHub, key: &ClientKey, client: &str, within: Durati
 }
 
 /// The close can reach the client just after the stream failed, so a closing connection is given a moment to say so.
-fn refused_in_the_handshake(dialed: &dialing::Connection) -> bool {
+fn refused_in_the_handshake(dialed: &client_endpoint::Connection) -> bool {
     const SAYS_WITHIN: Duration = Duration::from_secs(1);
     let closed = block_on(async { tokio::time::timeout(SAYS_WITHIN, dialed.closed()).await });
-    closed.ok().and_then(std::result::Result::ok).is_some_and(|reason| dialing::client_list::not_listed(&reason))
+    closed.ok().and_then(std::result::Result::ok).is_some_and(|reason| not_listed(&reason))
 }
 
 fn not_paired() -> ClientError {

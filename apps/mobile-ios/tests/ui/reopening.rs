@@ -7,7 +7,6 @@ use client_core::this_device::Preferences;
 use gpui_kit::{ElementId, TestAppContext};
 use mobile::{MemoryVault, Vault as _};
 use protocol::model::{HubKey, Workspace, WorkspaceId};
-use protocol::pairing::Fingerprint;
 
 use crate::support::{Phone, Stack, TIMEOUT, paired_vault};
 
@@ -21,15 +20,13 @@ fn kept_in(dir: &Path) -> Preferences {
 
 fn left_on(workspace: &Workspace, vault: &MemoryVault, dir: &Path) -> Preferences {
     let mut preferences = kept_in(dir);
-    preferences.left_on(Some(&HubKey::from(vault.load().unwrap().fingerprint.as_str())), Some(&workspace.id));
+    preferences.left_on(Some(&vault.load().unwrap().hub_key), Some(&workspace.id));
     preferences.saved().recv_timeout(TIMEOUT).unwrap();
     preferences
 }
 
-fn wait_until_kept(phone: &mut Phone, hub: &Fingerprint, dir: &Path, workspace: Option<&WorkspaceId>) {
-    phone.wait("where it was left to be kept", |_| {
-        kept_in(dir).last_workspace(Some(&HubKey::from(hub.as_str()))) == workspace
-    });
+fn wait_until_kept(phone: &mut Phone, hub: &HubKey, dir: &Path, workspace: Option<&WorkspaceId>) {
+    phone.wait("where it was left to be kept", |_| kept_in(dir).last_workspace(Some(hub)) == workspace);
 }
 
 /// Each test app has its own memory, so each time the app opens it has only what was kept.
@@ -41,7 +38,7 @@ fn the_app_opens_on_the_chat_it_was_left_on_until_someone_goes_back_to_the_list(
 ) {
     let (stack, dir) = (Stack::new(), tempfile::tempdir().unwrap());
     let (vault, workspace) = (paired_vault(&stack), stack.workspace());
-    let hub = vault.load().unwrap().fingerprint;
+    let hub = vault.load().unwrap().hub_key;
     let open = |cx| Phone::open(cx, Arc::clone(&vault), kept_in(dir.path()));
     let mut phone = open(first);
     phone.open_chat(&workspace);
@@ -103,7 +100,7 @@ fn forgetting_the_hub_or_replacing_it_forgets_where_the_app_was_left_on_it(
     let (mut stack, other, dir) = (Stack::new(), Stack::new(), tempfile::tempdir().unwrap());
     let (vault, workspace) = (paired_vault(&stack), stack.workspace());
     let replaced = paired_vault(&stack);
-    let hub = vault.load().unwrap().fingerprint;
+    let hub = vault.load().unwrap().hub_key;
     stack.stop_hub();
 
     let preferences = left_on(&workspace, &vault, dir.path());
