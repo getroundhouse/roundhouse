@@ -11,7 +11,7 @@ What's built, and what's designed and not built. The order things are built in, 
 | **Linux** | A first preview, as an AppImage for amd64 and ARM64 |
 | **Agents** | Claude, Codex and Antigravity, through their CLIs; Codex and Antigravity are exercised on macOS |
 | **The hub** | Runs on your machine; another paired desktop can connect over a LAN or VPN |
-| **iPhone and iPad** | Built from source with Xcode, and not on the App Store; it pairs with a hub on the same network or a VPN, lists its workspaces and works in their chats. Dictation can be turned on in its Settings, which downloads its model, and the microphone in the composer that uses it isn't built yet. An iPad shows the phone's screens, at its own size |
+| **iPhone and iPad** | Built from source with Xcode, and not on the App Store; it pairs with a hub on the same network or a VPN, lists its workspaces and works in their chats. A chat's prompt can be dictated, from the microphone in the composer, with a model that hears it on the phone, which it downloads once dictation is turned on. An iPad shows the phone's screens, at its own size |
 
 [Install](get-started/install.md) says what each preview needs, and how it differs from the Mac.
 

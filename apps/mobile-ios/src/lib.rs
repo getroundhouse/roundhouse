@@ -19,6 +19,7 @@ mod vault;
 pub use app::open_window_connecting;
 pub use app::{DICTATION, LANGUAGE, MobileApp, open_window};
 pub use assets::Assets;
+pub use chat::{HIDE, MICROPHONE, OPEN_SETTINGS, TURN_ON};
 pub use dictating::{DOWNLOAD_ON_MOBILE_DATA, start as start_dictation};
 #[cfg(feature = "testing")]
 pub use dictating::{is_waiting, readiness, use_model};

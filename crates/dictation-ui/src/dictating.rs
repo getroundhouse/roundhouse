@@ -11,8 +11,17 @@ use crate::source::{self, Recorded};
 use crate::{InsertedBy, Keeping, Place};
 
 pub const NOTHING_HEARD: &str = "No speech was heard.";
-const ALLOW_THE_MICROPHONE: &str =
-    "Allow Roundhouse to use the microphone in System Settings › Privacy & Security › Microphone, then try again.";
+
+/// What to do once the person has said the app may not use the microphone: where to allow it, in a Mac's System
+/// Settings, or on a handheld, its Settings, which the host can open at the app's own page.
+pub fn allow_the_microphone() -> &'static str {
+    match look::Reach::now() {
+        look::Reach::Desk => {
+            "Allow Roundhouse to use the microphone in System Settings › Privacy & Security › Microphone, then try again."
+        }
+        look::Reach::Handheld => "Allow Roundhouse to use the microphone in Settings, then try again.",
+    }
+}
 
 /// A recording that has begun to dictate. Dropping it cancels the recording, which puts back what it quieted.
 pub(crate) struct Dictating {
@@ -56,7 +65,7 @@ pub(crate) fn may_start(place: Place, cx: &App) -> Result<(), Refused> {
         }
         Permission::Denied => {
             logged::microphone_denied(place);
-            Err(Refused::Denied(ALLOW_THE_MICROPHONE.to_string()))
+            Err(Refused::Denied(allow_the_microphone().to_string()))
         }
     }
 }
@@ -128,7 +137,7 @@ impl Dictating {
 
 fn failure(error: &DictationError) -> String {
     match error {
-        DictationError::Microphone(MicrophoneError::Denied) => ALLOW_THE_MICROPHONE.to_string(),
+        DictationError::Microphone(MicrophoneError::Denied) => allow_the_microphone().to_string(),
         DictationError::Microphone(MicrophoneError::NotAsked) => {
             "Dictate again, and allow Roundhouse to use the microphone when asked.".to_string()
         }

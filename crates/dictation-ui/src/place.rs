@@ -14,9 +14,11 @@ pub enum Place {
 }
 
 impl Place {
-    /// The corner of what the fine line runs along.
+    /// The corner of what the fine line runs along. A handheld's composer is a field with a control's corners, beside
+    /// the arrow, rather than a card around what's typed and its buttons.
     pub(crate) fn corner(self) -> look::Corner {
         match self {
+            Place::Composer if look::Reach::now() == look::Reach::Handheld => look::Corner::Control,
             Place::Composer | Place::NewWorkspace | Place::ProposalNote | Place::OtherApp => look::Corner::Card,
             Place::DiffComment | Place::Answer => look::Corner::Control,
         }

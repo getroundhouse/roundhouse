@@ -35,6 +35,9 @@
 		</dict>
 	</array>
 	<!-- iOS asks before an app reaches other devices on the network, showing this. -->
+	<!-- iOS asks before an app records, showing this, the first time the composer is dictated into. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Roundhouse hears what you dictate on this iPhone, so nothing you say leaves it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Roundhouse connects to the hub running on your computer, to show your workspaces and chats.</string>
 	<!-- An iPhone app runs at 60 Hz without this, whatever its display link asks for. -->
