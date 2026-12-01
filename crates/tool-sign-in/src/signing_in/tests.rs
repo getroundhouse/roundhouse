@@ -8,7 +8,6 @@ use crate::secrets::Verifier;
 use crate::tests::{CLIENT, REDIRECT, begun};
 use crate::{Client, Failure, Found, Iss, Person, Script, StandIn, ToolSignIn};
 
-/// A sign-in with `script`, to its end, and the stand-in it was with.
 async fn signed_in_with(script: Script) -> (Result<SignedIn, Failure>, StandIn) {
     let (client, stand_in) = (ToolSignIn::new(CLIENT), StandIn::with(script).await);
     let Started { page, pending } = begun(&client, &stand_in).await;
@@ -105,8 +104,7 @@ async fn refusing_at_the_page_says_so() {
     assert!(stand_in.asked_for("POST /token").is_empty());
 }
 
-/// Each row of MCP's table, in "Authorization Response Validation", of a person who approves and one who refuses, who
-/// isn't believed to have either until it's seen who says so.
+/// Each row of MCP's table in "Authorization Response Validation", for a person who approves and one who refuses.
 #[tokio::test]
 async fn what_comes_back_is_from_the_issuer_by_mcps_table() {
     let cases = [
@@ -132,8 +130,7 @@ async fn what_comes_back_is_from_the_issuer_by_mcps_table() {
     }
 }
 
-/// A page on another site could send the browser to where the app listens, so it takes nothing from what isn't its own,
-/// and goes on waiting.
+/// A page on another site could send the browser to where the app listens.
 #[tokio::test]
 async fn what_comes_back_without_the_sign_ins_state_leaves_it_waiting() {
     let (client, stand_in) = (ToolSignIn::new(CLIENT), StandIn::with(Script::default()).await);

@@ -7,55 +7,49 @@ use super::pull_requests::PullRequests;
 use super::references::References;
 use super::repositories::Repositories;
 
-/// What the stand-in answers each call with. A call it has run out of answers for gets the last again.
+/// A call it has run out of answers for gets the last again.
 #[derive(Default)]
 pub struct Script {
-    /// `GET /user`, by the token asked with. Any other is a 401, as GitHub answers a token it doesn't know.
+    /// `GET /user`, by the token. Any other token is a 401.
     pub users: Vec<(&'static str, Answer)>,
     /// `POST /login/device/code`, in turn.
     pub codes: Vec<Answer>,
-    /// `POST /login/oauth/access_token`, in turn, by the device code asked with. Any other is GitHub's
-    /// `incorrect_device_code`.
+    /// `POST /login/oauth/access_token`, by the device code, in turn. Any other code is `incorrect_device_code`.
     pub polls: Vec<(&'static str, Vec<Answer>)>,
-    /// `POST /login/oauth/access_token` renewing a sign-in's token, in turn, by what renews it asked with. Any other is
-    /// GitHub's `bad_refresh_token`, as it answers one it doesn't know, or that has ended, been revoked or been used.
+    /// Renewals at `POST /login/oauth/access_token`, by what renews the token, in turn. Any other is
+    /// `bad_refresh_token`.
     pub renewals: Vec<(&'static str, Vec<Answer>)>,
-    /// `POST /app-manifests/{code}/conversions`, by the code, each once, as GitHub takes a code. Any other, or one
-    /// asked again, is a 404, as GitHub answers a code it doesn't know.
+    /// `POST /app-manifests/{code}/conversions`, by the code, each once. Any other, or one asked again, is a 404.
     pub conversions: Vec<(&'static str, Answer)>,
     /// `GET /users/{name}`, by the name, such as `ada-roundhouse[bot]`. Any other is a 404.
     pub named: Vec<(&'static str, Answer)>,
-    /// `GET /user/{number}` asked with no login, by the number, in turn. Any other number is a 404, and any asked with
-    /// a login a 401, so a test sees it was asked as nobody.
+    /// `GET /user/{number}` with no login, by the number, in turn. Any other number is a 404, and any asked with a
+    /// login a 401.
     pub numbered: Vec<(u64, Vec<Answer>)>,
-    /// `GET /app`, in turn, to a JWT as `installations` takes one. With none, it's GitHub's 404.
+    /// `GET /app`, in turn, to a JWT as `installations` takes one. With none, it's a 404.
     pub apps: Vec<Answer>,
-    /// `GET /app/installations`, in turn, to a JWT signed with [`MADE_UP_APP_KEY`](super::MADE_UP_APP_KEY) that
-    /// hasn't ended. Any other JWT is a 401, as GitHub answers one it doesn't take.
+    /// `GET /app/installations`, in turn, to a JWT signed with [`MADE_UP_APP_KEY`](super::MADE_UP_APP_KEY) that hasn't
+    /// ended. Any other JWT is a 401.
     pub installations: Vec<Answer>,
-    /// `GET /app/installations`, as `installations` takes it, answered from these as they are when it's asked, in place
-    /// of `installations`, for a hub that looks when it likes, as it does as it checks its logins.
+    /// In place of `installations`, answered from these as they are when asked, for a hub that looks when it likes.
     pub installed: Option<Installed>,
-    /// `POST /app/installations/{id}/access_tokens`, in turn, by the installation, to a JWT as `installations` takes
-    /// one. Any other installation is a 404, as GitHub answers one that's gone.
+    /// `POST /app/installations/{id}/access_tokens`, by the installation, in turn, to a JWT as `installations` takes
+    /// one. Any other installation is a 404.
     pub minted: Vec<(u64, Vec<Answer>)>,
-    /// `GET /{owner}/{name}.git/info/refs?service=git-receive-pack`, which `git push` asks first, by the repository
-    /// asked of, such as `cli/cli`, in turn, whatever credential it's asked with. Any other is a 404, as GitHub answers a
-    /// repository it doesn't have.
+    /// `git push`'s first request, by the repository, such as `cli/cli`, in turn, whatever the credential. Any other is
+    /// a 404.
     pub pushes: Vec<(&'static str, Vec<Answer>)>,
     /// `POST /graphql`, in turn, whatever it asks.
     pub graphql: Vec<Answer>,
-    /// `POST /graphql` once `graphql` has none, answered from these as they are when it's asked.
+    /// `POST /graphql` once `graphql` has none, answered from these as they are when asked.
     pub pull_requests: Option<PullRequests>,
-    /// `POST /graphql` asking after issues or pull requests by number, once `graphql` has none, answered from these
-    /// as they are when it's asked, in place of `pull_requests`.
+    /// `POST /graphql` by issue or pull request number, once `graphql` has none, in place of `pull_requests`.
     pub references: Option<References>,
-    /// `POST /graphql` asking after repositories, once `graphql` has none, answered from these as they are when it's
-    /// asked. Without them, the repository `pull_requests` are of is answered for, as `R_project`.
+    /// `POST /graphql` for repositories, once `graphql` has none. Without them, the repository `pull_requests` are of
+    /// is answered for, as `R_project`.
     pub repositories: Option<Repositories>,
 }
 
-/// What it answers with still, as it goes through the script.
 pub(super) struct Answering {
     users: HashMap<&'static str, Answer>,
     codes: VecDeque<Answer>,
@@ -103,7 +97,6 @@ impl Answering {
     }
 }
 
-/// What the script has for the request whose head is `head`, and whose body is `body`.
 pub(super) fn chosen(answering: &mut Answering, head: &str, body: &str) -> Answer {
     if let Some(answer) =
         as_the_app(answering, head).or_else(|| named(answering, head)).or_else(|| numbered(answering, head))
@@ -157,7 +150,6 @@ pub(super) fn chosen(answering: &mut Answering, head: &str, body: &str) -> Answe
     answering.users.get(bearer(head)).cloned().unwrap_or_else(|| Answer::status(401, Vec::new()))
 }
 
-/// The token the request whose head is `head` was made with, if any.
 fn bearer(head: &str) -> &str {
     head.lines().find_map(|line| line.strip_prefix("authorization: Bearer ")).unwrap_or_default()
 }

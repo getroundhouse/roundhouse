@@ -1,5 +1,3 @@
-//! What an authorization server answers a client that asks to be registered, as RFC 7591, section 3.2, has it.
-
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
@@ -7,20 +5,16 @@ use crate::fetch::{Answer, json};
 use crate::token_endpoint::Refusal;
 use crate::{ClientId, Failure, OauthError};
 
-/// How a client with no secret says who it is for tokens.
+/// The `token_endpoint_auth_method` of a client with no secret.
 pub(crate) const NO_SECRET: &str = "none";
 
-/// What came of asking.
 pub(super) enum Answered {
     Registered(ClientId),
-    /// It registered a client, of which it wants a secret, and Roundhouse is none.
     WithSecret,
-    /// It won't register Roundhouse, for this of OAuth's errors where it says one.
     Refused(Option<OauthError>),
 }
 
-/// What's read of a registration. A secret in it is read only for whether it's there, and a token to change it with
-/// is left unread.
+/// A secret is read only for whether it's there.
 #[derive(Deserialize)]
 struct Given {
     client_id: String,

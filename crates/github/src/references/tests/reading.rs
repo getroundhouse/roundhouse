@@ -1,6 +1,3 @@
-//! The whole read, against a stand-in for GitHub answering from the issues and pull requests a test sets, or from
-//! answers scripted in turn.
-
 use protocol::model::{GithubToken, PullRequestNumber, PullRequestSelection};
 
 use super::parsing::{named, number};
@@ -9,7 +6,6 @@ use crate::{
     Answer, Github, GithubConfig, Leaving, PullRequestState, PullRequests, PullRequestsAsk, References, Script, StandIn,
 };
 
-/// `reference` as read at `read_at_ms`, to compare with what a read found whenever it was.
 fn read_at(reference: Reference, read_at_ms: i64) -> Reference {
     match reference {
         Reference::Issue(issue) => Reference::Issue(Issue { summary: Read { read_at_ms, ..issue.summary }, ..issue }),
@@ -20,8 +16,6 @@ fn read_at(reference: Reference, read_at_ms: i64) -> Reference {
     }
 }
 
-/// Issue #1021 of example/project, closed as done, and pull request #3 of ada/tools, open in the merge queue with its
-/// checks running, each as read at 0.
 fn set() -> (Reference, Reference) {
     let about = About {
         url: "https://github.com/example/project/issues/1021".to_string(),
@@ -62,9 +56,7 @@ fn set() -> (Reference, Reference) {
     (Reference::Issue(issue), Reference::PullRequest(pull_request))
 }
 
-/// Both read back as they were set, the issue twice for being asked twice, in one query, beside #5, which was set and
-/// then removed, and a repository with nothing set, which isn't there. Pull requests set beside them are still read
-/// as they were, and once GitHub fails, every ask does.
+/// Also #5, set and then removed, a repository with nothing set, and GitHub failing.
 #[tokio::test]
 async fn a_read_finds_what_github_has_in_one_query_and_says_what_it_hasnt() {
     let (issue, pull_request) = set();
@@ -105,8 +97,6 @@ async fn a_read_finds_what_github_has_in_one_query_and_says_what_it_hasnt() {
     assert_eq!(failed.answers[0].as_ref().unwrap_err().code, ErrorCode::Worker);
 }
 
-/// More than a query carries, once GitHub says its limit is down to the part kept for others, so the rest wait for it
-/// to reset, and a token GitHub refuses, which the read says.
 #[tokio::test]
 async fn a_read_stops_once_githubs_limit_is_nearly_spent_and_says_when_the_token_is_refused() {
     let gone = json!({"type": "NOT_FOUND", "path": ["r0"], "message": "Could not resolve to a Repository."});

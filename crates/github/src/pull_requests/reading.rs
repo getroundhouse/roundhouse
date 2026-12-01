@@ -1,6 +1,3 @@
-//! One ask's read, as it goes from round to round: which parts it asks GitHub for next, what it makes of each answer,
-//! and what it found once nothing's left to ask.
-
 use std::collections::{BTreeMap, BTreeSet};
 
 use protocol::client::{ApiError, ErrorCode};
@@ -19,17 +16,13 @@ use crate::references::pull_request_reference;
 
 pub(super) struct Reading {
     pub(super) ask: PullRequestsAsk,
-    /// When it began, by the wall clock, which is when what it finds was read, since none of it is older.
     began_ms: i64,
     repository: Option<GitHubRepository>,
-    /// Those to look at next round: the ones asked for, then those found under them.
     to_look: BTreeSet<PullRequestNumber>,
     looked: BTreeMap<PullRequestNumber, Looked>,
-    /// Each branch the open pull requests go into, with its rules for checks as far as they're read.
     branches: Vec<Branch>,
     /// Those above each, which a failure to read it fails too.
     dependents: BTreeMap<PullRequestNumber, BTreeSet<PullRequestNumber>>,
-    /// The summary of each looked at, or why it couldn't be read, which fails nothing else.
     summaries: Vec<(PullRequestNumber, Result<Reference, ApiError>)>,
     failed: Option<Unread>,
 }
@@ -51,7 +44,6 @@ struct Branch {
     policy: Policy,
     after: Option<String>,
     read: bool,
-    /// Whether the ask knew its rules, so they weren't read.
     known: bool,
 }
 
@@ -71,9 +63,8 @@ impl Reading {
         }
     }
 
-    /// What to ask GitHub for next: each pull request not looked at yet and each page past the first of what has been,
-    /// then once those are in, the rules of each branch they go into, with each pull request looked at again to
-    /// confirm it hasn't moved, then the rest of those rules. None once it's done, or failed.
+    /// Pull requests and their further pages first, then once those are in, each branch's rules, with each pull request
+    /// looked at again to confirm it hasn't moved. Empty once done or failed.
     pub(super) fn parts(&self) -> Vec<Part> {
         if self.failed.is_some() {
             return Vec::new();
@@ -102,7 +93,6 @@ impl Reading {
         parts
     }
 
-    /// Takes the repository's own part of an answer: which repository on GitHub it is, as GitHub writes it.
     pub(super) fn take_repository(&mut self, repository: &Value) {
         if repository.is_null() {
             let message = "the repository isn't there, or the token the pull requests are read with can't see it";
@@ -114,7 +104,6 @@ impl Reading {
         }
     }
 
-    /// Takes what GitHub answered for `part`.
     pub(super) fn take(&mut self, part: &Part, answered: &Value) {
         if self.failed.is_some() {
             return;
@@ -131,7 +120,6 @@ impl Reading {
         }
     }
 
-    /// Fails the read, about the pull request `about`, and those above it, if it's about one.
     pub(super) fn fail(&mut self, error: ApiError, about: Option<PullRequestNumber>) {
         if self.failed.is_some() {
             return;
@@ -187,7 +175,6 @@ impl Reading {
         self.stack_read(number)
     }
 
-    /// Once its stack is read whole, what it is and which open pull requests are under it, each to be looked at too.
     fn stack_read(&mut self, number: PullRequestNumber) -> Result<(), ApiError> {
         let looked = self.looked.get_mut(&number).ok_or_else(incomplete)?;
         if looked.stack_after.is_some() {
@@ -243,7 +230,7 @@ impl Reading {
         Ok(())
     }
 
-    /// What it is now, which has to be what it was when looked at first, in its place in the same stack.
+    /// It has to be what it was when looked at first, in the same place in the same stack.
     fn take_confirmed(&mut self, number: PullRequestNumber, pr: &Value) -> Result<(), ApiError> {
         let looked = self.looked.get_mut(&number).ok_or_else(incomplete)?;
         let earlier = looked.metadata.as_ref().ok_or_else(incomplete)?;
@@ -258,7 +245,7 @@ impl Reading {
             return Err(changed());
         }
         looked.confirmed = Some(pr.clone());
-        // What the read keeps is what it was confirmed to be, as its facets are, rather than what it was first.
+        // Keeps what it was confirmed to be, as its facets do, rather than what it was first.
         let summary = self.summary(pr);
         if let Some((_, kept)) = self.summaries.iter_mut().find(|(looked_at, _)| *looked_at == number) {
             *kept = summary;
@@ -266,25 +253,21 @@ impl Reading {
         Ok(())
     }
 
-    /// The summary `pr` gives, read as the read began.
     fn summary(&self, pr: &Value) -> Result<Reference, ApiError> {
         let repository = self.repository.as_ref().ok_or_else(incomplete)?;
         let name = GithubRepositoryName::try_from(repository.name_with_owner.clone()).map_err(|_| incomplete())?;
         pull_request_reference(name, pr, self.began_ms)
     }
 
-    /// The summary of each pull request it looked at, or why it couldn't be read, apart from whether the rest could.
     pub(super) fn take_summaries(&mut self) -> Vec<(PullRequestNumber, Result<Reference, ApiError>)> {
         std::mem::take(&mut self.summaries)
     }
 
-    /// The rules of each branch it read whole, which the ask didn't know.
     pub(super) fn read_rules(&self) -> Vec<(BranchName, Rules)> {
         let read = self.branches.iter().filter(|branch| branch.read && !branch.known);
         read.map(|branch| (BranchName::from(branch.name.as_str()), branch.policy.clone())).collect()
     }
 
-    /// What it found, once [`Reading::parts`] has nothing left to ask, or why it couldn't be read.
     pub(super) fn finish(mut self) -> Result<(PullRequestsSnapshot, Vec<(PullRequestNumber, PullFacets)>), Unread> {
         if let Some(failed) = self.failed.take() {
             return Err(failed);
@@ -304,8 +287,6 @@ impl Reading {
         Ok((PullRequestsSnapshot { repository, observed_at_ms: self.began_ms, pull_requests }, facets))
     }
 
-    /// What one pull request is: what it was confirmed to be, with the checks read of it and which of them its
-    /// branch's rules require, and its facets as they're kept.
     fn observed(
         &self,
         number: PullRequestNumber,

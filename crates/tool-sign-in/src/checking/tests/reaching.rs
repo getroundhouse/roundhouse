@@ -1,5 +1,3 @@
-//! Reaching a server, where its key goes, and how long and how much it's given.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -43,8 +41,7 @@ async fn moving(code: u16, to: impl Fn(u16) -> String + Send + Sync + 'static) -
     .await
 }
 
-/// One followed, with the key, and one that isn't. Which are followed is `tool_server_http`'s
-/// `a_redirect_is_followed_only_within_its_origin`.
+/// Which are followed is tested by `tool_server_http`'s `a_redirect_is_followed_only_within_its_origin`.
 #[tokio::test]
 async fn a_redirect_is_followed_only_within_its_origin() {
     let within = moving(307, |_| "/moved".into()).await;
@@ -72,7 +69,6 @@ async fn a_server_there_is_no_connecting_to_says_why() {
     assert!(plain.heard().is_empty(), "and it's sent no key");
 }
 
-/// The address of a server whose certificate it signed itself.
 async fn self_signed() -> String {
     let key = rcgen::KeyPair::generate().unwrap();
     let certificate = rcgen::CertificateParams::new(vec!["127.0.0.1".into()]).unwrap().self_signed(&key).unwrap();
@@ -134,8 +130,7 @@ async fn no_more_of_an_answer_is_read_than_a_limit() {
     assert_eq!(with_key(&fits).await, Ok(2));
 }
 
-/// A server that hangs at `hangs`, having sent its headers, and gives a session before its tools are asked for, and
-/// that, being asked for them, with how it went once it was asked that.
+/// A server that gives a session and hangs at `hangs` after sending its headers, and the call asking it for its tools.
 async fn hanging(hangs: &'static str) -> (StandIn, JoinHandle<Result<u32, NoToolList>>) {
     let server = StandIn::answering(move |heard: &Heard| match heard.asks() {
         asks if asks == hangs => held_after("application/json", "{"),
@@ -154,7 +149,6 @@ async fn hanging(hangs: &'static str) -> (StandIn, JoinHandle<Result<u32, NoTool
     (server, asking)
 }
 
-/// Time stands still once the server has been asked, and moves only by tokio's paused clock, so nothing is waited out.
 #[tokio::test]
 async fn a_server_that_doesnt_answer_in_time_is_given_up_on_within_the_limit() {
     for hangs in ["server/discover", "tools/list"] {

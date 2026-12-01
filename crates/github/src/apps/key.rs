@@ -9,24 +9,19 @@ use ring::signature::{RSA_PKCS1_SHA256, RsaKeyPair};
 use serde::{Deserialize, Serialize};
 
 protocol::tokens!(
-    /// An app of your own's private key, in PEM, as GitHub gave it once, as the app was made. It signs what the hub
-    /// asks GitHub as the app, which is all it takes to act as the app, so it's kept in a login file and sent nowhere.
+    /// All it takes to act as the app, so it's kept in a login file and sent nowhere.
     GithubAppKey,
-    /// What the hub asks GitHub as an app with: a JSON web token its key signed, which lasts [`LASTS`].
     AppJwt,
 );
 
-/// How long before the hub's clock a JWT says it was made, so a clock a little ahead of GitHub's makes one GitHub
-/// takes, as GitHub's docs give.
+/// So a hub clock a little ahead of GitHub's still makes a JWT GitHub takes.
 const MADE_BEFORE: Duration = Duration::from_secs(60);
 
-/// How long after the hub's clock a JWT ends: under the 10 minutes GitHub takes at most, so a clock a little behind
-/// GitHub's makes one it takes too. It says it was made [`MADE_BEFORE`] before the clock, so it lasts 10 minutes from
-/// then.
+/// Under the 10 minutes GitHub takes at most, so a clock a little behind GitHub's still makes one it takes. From
+/// [`MADE_BEFORE`], it lasts the whole 10.
 const LASTS: Duration = Duration::from_mins(9);
 
-/// What a JWT says, as GitHub reads it: who it's from, as the app's number, and when it was made and ends, in seconds
-/// since the epoch.
+/// Times are in seconds since the epoch.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub(crate) struct Claims {
     pub(crate) iat: i64,
@@ -35,9 +30,7 @@ pub(crate) struct Claims {
 }
 
 impl GithubAppKey {
-    /// A JWT as `app`, signed with this key, made at `now_ms` by the hub's clock, with RS256, as GitHub takes one.
-    /// `ring` signs it, which the hub has already for pairing, so an app's key adds no dependency. Refused with
-    /// `Conflict` for a key that isn't an RSA private key in PEM, which GitHub gives no app.
+    /// Refused with `Conflict` for a key that isn't an RSA private key in PEM.
     pub(crate) fn signed_as(&self, app: GithubAppId, now_ms: i64) -> Result<AppJwt, ApiError> {
         let key = self.key_pair().ok_or_else(|| {
             ApiError::new(ErrorCode::Conflict, "the app's key isn't an RSA private key Roundhouse can sign with")
@@ -53,8 +46,6 @@ impl GithubAppKey {
         Ok(AppJwt::new(format!("{signing}.{}", URL_SAFE_NO_PAD.encode(signature))))
     }
 
-    /// The key, from its PEM: `RSA PRIVATE KEY`, as GitHub gives one, or `PRIVATE KEY`, as PKCS #8 wraps one. `None`
-    /// for anything else.
     pub(crate) fn key_pair(&self) -> Option<RsaKeyPair> {
         let pem = self.as_str().trim();
         let (label, rest) = pem.strip_prefix("-----BEGIN ")?.split_once("-----")?;

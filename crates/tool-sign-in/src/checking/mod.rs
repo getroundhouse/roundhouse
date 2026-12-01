@@ -1,6 +1,5 @@
-//! Asking an MCP server for its tools, as a worker's agent would once the person had added it: at the URL they typed,
-//! with what it's to know them by. It shows whether the server is there, is an MCP server and takes the key, and
-//! nothing it says goes further than that.
+//! Asking an MCP server for its tools at the URL the person typed, with their key, to show whether it's there, is an
+//! MCP server and takes the key. Nothing it says goes further than that.
 
 #[cfg(test)]
 mod tests;

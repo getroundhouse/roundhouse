@@ -16,21 +16,18 @@ use crate::fetch::url_of;
 use crate::offline_access::lists_offline;
 use crate::{Failure, ToolSignIn};
 
-/// How long finding out has in all, which is several calls, each of which is answered in well under a second.
+/// For several calls together, each answered in well under a second.
 pub(super) const FIND_WITHIN: Duration = Duration::from_secs(30);
 
-/// What a server and its authorization server say of signing in.
 enum Said {
-    /// How to, or why Roundhouse can't.
     Found(Found),
     Nothing,
-    /// It couldn't be read whether they say.
     Unread(Failure),
 }
 
 impl ToolSignIn {
-    /// Finds out whether `server` takes a sign-in, and where. One that answers anyone may have one too, which its
-    /// metadata says, so it's looked at for that, and has none where that's not there or can't be read.
+    /// A server that answers anyone may still take a sign-in, which only its metadata says, and has none where that's
+    /// missing or can't be read.
     pub async fn find(&self, server: &ToolServerUrl) -> Result<Found, Failure> {
         let by = Instant::now() + FIND_WITHIN;
         let url = url_of(server)?;
@@ -52,8 +49,7 @@ impl ToolSignIn {
     }
 }
 
-/// What `server`'s metadata says, and its authorization server's, with `url` its address. A failure is of what's there
-/// and can't be right.
+/// An `Err` is of what's there and can't be right.
 async fn look(calls: &Caller<'_>, server: &ToolServerUrl, url: &Url, challenge: Challenge) -> Result<Said, Failure> {
     let metadata = match server_metadata(calls, url, &challenge).await? {
         Read::Right(metadata) => metadata,
@@ -69,7 +65,7 @@ async fn look(calls: &Caller<'_>, server: &ToolServerUrl, url: &Url, challenge: 
     match authorization_server_metadata(calls, issuer).await? {
         Read::Right(of_issuer) => Ok(Said::Found(way(calls, server, challenge, metadata, of_issuer)?)),
         Read::OfAnother(said) => {
-            // Only its host, as of any service a sign-in can't be made at, which one that was fetched always has.
+            // An issuer that was fetched always has a host.
             let asked = host_of(issuer).unwrap_or_default();
             Err(Failure::OtherIssuer { asked, host: host_of(&said) })
         }
@@ -78,7 +74,6 @@ async fn look(calls: &Caller<'_>, server: &ToolServerUrl, url: &Url, challenge: 
     }
 }
 
-/// How to sign in, unless the authorization server takes no client like Roundhouse.
 fn way(
     calls: &Caller<'_>,
     server: &ToolServerUrl,
@@ -87,7 +82,6 @@ fn way(
     authorization_server: AuthorizationServerMetadata,
 ) -> Result<Found, Failure> {
     let issuer = Issuer::new(&authorization_server.issuer);
-    // Only its host, which can hold no words of the server's, and which an issuer that was fetched always has.
     let host = || host_of(issuer.as_str()).unwrap_or_default();
     let takes = match (&authorization_server.registration_endpoint, authorization_server.takes_client_documents()) {
         (_, true) => Takes::Documents,

@@ -8,21 +8,18 @@ use tokio::sync::watch;
 use super::script::{Answering, chosen};
 use super::{Answer, Script};
 
-/// The stand-in, serving until the runtime it was started on ends.
+/// Serves until the runtime it was started on ends.
 pub struct StandIn {
     api: String,
-    /// The head of each request it was sent, lowercased, and then its body, in the order they came.
     asked: Arc<Mutex<Vec<String>>>,
     asked_count: watch::Receiver<usize>,
 }
 
 impl StandIn {
-    /// Serves on a port of its own, answering each token's `GET /user` in `users` as it says.
     pub async fn start(users: Vec<(&'static str, Answer)>) -> Self {
         Self::with(Script { users, ..Script::default() }).await
     }
 
-    /// Serves on a port of its own, answering as `script` says.
     pub async fn with(script: Script) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let api = format!("http://{}", listener.local_addr().unwrap());
@@ -40,23 +37,20 @@ impl StandIn {
         StandIn { api, asked, asked_count }
     }
 
-    /// Its address, as the hub's `GithubConfig` takes it for both GitHub's API and its device flow.
     pub fn api(&self) -> String {
         self.api.clone()
     }
 
-    /// Each request it was sent: its request line and headers, lowercased, and then its body as it came.
+    /// Each request's line and headers, lowercased, and then its body as it came.
     pub fn asked(&self) -> Vec<String> {
         self.asked.lock().clone()
     }
 
-    /// Once it has been sent `count` requests.
     pub async fn until_asked(&self, count: usize) {
         self.asked_count.clone().wait_for(|asked| *asked >= count).await.unwrap();
     }
 }
 
-/// Reads one request from `stream`, and answers as `answering` says for it.
 async fn answer(
     mut stream: TcpStream,
     answering: Arc<Mutex<Answering>>,

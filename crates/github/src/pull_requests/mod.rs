@@ -1,7 +1,3 @@
-//! Reading pull requests from GitHub's GraphQL API, as the hub does for the pull requests agents ask for and wait on:
-//! each with its checks and which of them are required, and those open under it in its stack, many at once, as one
-//! token, in as few queries as GitHub allows.
-
 mod asked;
 mod facets;
 pub use asked::{FacetsRead, PullRequestsAsk, PullRequestsRead, RulesRead, SummaryRead, Unread};

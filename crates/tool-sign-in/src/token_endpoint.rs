@@ -1,5 +1,3 @@
-//! What an authorization server's token endpoint answers, for a code or a renewal, as RFC 6749, section 5, has it.
-
 use std::time::Duration;
 
 use protocol::model::ToolScopes;
@@ -10,17 +8,15 @@ use crate::fetch::{Answer, json};
 use crate::offline_access::without_offline;
 use crate::{AccessToken, Failure, OauthError, RefreshToken};
 
-/// What a sign-in's tokens are.
 #[derive(Debug)]
 pub struct Granted {
     pub access: AccessToken,
-    /// How long the access token lasts from when it was given, or `None` where the authorization server doesn't say.
+    /// From when it was given. `None` where the authorization server doesn't say.
     pub lasts: Option<Duration>,
-    /// What renews it, from now on. `None` where it can't be renewed.
+    /// `None` where it can't be renewed.
     pub refresh: Option<RefreshToken>,
-    /// What the access token is allowed, but for what asks for a refresh token, which is asked for where it's listed
-    /// and nowhere else. `None` where the authorization server doesn't say, which means what was asked for, or, of a
-    /// renewal, what was granted before, by RFC 6749, sections 5.1 and 6.
+    /// Without the scope that asks for a refresh token. `None` where the authorization server doesn't say, which means
+    /// what was asked for or, of a renewal, what was granted before, by RFC 6749, sections 5.1 and 6.
     pub scopes: Option<ToolScopes>,
 }
 
@@ -36,7 +32,6 @@ struct Given {
     scope: Option<Value>,
 }
 
-/// Why it gave none.
 #[derive(Deserialize)]
 pub(crate) struct Refusal {
     #[serde(deserialize_with = "named")]
@@ -47,7 +42,6 @@ fn named<'de, D: Deserializer<'de>>(deserializer: D) -> Result<OauthError, D::Er
     Ok(OauthError::new(&String::deserialize(deserializer)?))
 }
 
-/// The tokens `answer` gives.
 pub(crate) fn granted(answer: Answer) -> Result<Granted, Failure> {
     if !answer.succeeded() {
         return Err(answer.failure());
@@ -63,15 +57,14 @@ pub(crate) fn granted(answer: Answer) -> Result<Granted, Failure> {
     Ok(Granted { access: access_token, lasts, refresh, scopes: scope.as_ref().and_then(scopes) })
 }
 
-/// What `said` allows. What scopes can't be read from says nothing, as [`seconds`] has it, and so does what allows
-/// nothing but a refresh token.
+/// `None` where `said` can't be read, as with [`seconds`], or allows nothing but a refresh token.
 fn scopes(said: &Value) -> Option<ToolScopes> {
     let scopes = without_offline(ToolScopes::said(said.as_str()?)?);
     (!scopes.is_empty()).then_some(scopes)
 }
 
-/// How long `said` is, which is a number of seconds, and which some write as text or with a fraction. What it can't be
-/// read from says nothing, rather than have the tokens beside it, which may be good once, thrown away.
+/// Some write it as text or with a fraction. What can't be read gives `None`, rather than throw away the tokens beside
+/// it, which may be good once.
 fn seconds(said: &Value) -> Option<Duration> {
     let seconds = said.as_f64().or_else(|| said.as_str()?.trim().parse().ok())?;
     Duration::try_from_secs_f64(seconds).ok()

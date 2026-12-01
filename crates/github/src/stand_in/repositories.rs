@@ -1,6 +1,3 @@
-//! What GitHub's GraphQL answers a read of repositories with, by owner and name or by ID, made from those a test sets,
-//! for a hub that reads them when it likes, such as as it starts, which a script can't follow.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -10,35 +7,25 @@ use serde_json::{Value, json};
 use super::Answer;
 use super::pull_requests::{aliased, answered};
 
-/// The repositories the stand-in answers any read of repositories with, each by GitHub's ID for it, as a test sets
-/// them. One a test hasn't set isn't there, and nor is one it has hidden, as GitHub answers for one a token can't see.
+/// Each by GitHub's ID for it. One a test hasn't set, or has hidden, isn't there.
 #[derive(Clone, Default)]
 pub struct Repositories(Arc<Mutex<Set>>);
 
 #[derive(Default)]
 struct Set {
-    /// Each repository's owner and name, by its ID.
     named: BTreeMap<String, String>,
     hidden: Vec<String>,
-    /// The token each repository shown to only one token is shown to, by its ID, as a private one is to its owner.
     only_to: BTreeMap<String, String>,
-    /// Where git reaches each repository a test serves itself over HTTPS, by its ID, in place of GitHub's address.
     served_at: BTreeMap<String, String>,
-    /// Whether every read fails, as GitHub does when it can't answer.
     failing: bool,
-    /// How many queries asking after repositories it has been sent.
     queries: usize,
 }
 
 impl Repositories {
-    /// The repository `id` is called `repository`, such as `example/project`, from now on, as after it's renamed or
-    /// moved to another owner, when it was there already.
     pub fn set(&self, id: &str, repository: &str) {
         self.0.lock().named.insert(id.to_string(), repository.to_string());
     }
 
-    /// GitHub shows no token the repository `id` from now on, as for a private one its account can't see, or shows it
-    /// again.
     pub fn hide(&self, id: &str, hidden: bool) {
         let mut set = self.0.lock();
         set.hidden.retain(|kept| kept != id);
@@ -47,29 +34,27 @@ impl Repositories {
         }
     }
 
-    /// GitHub shows the repository `id` to `token` alone from now on, as a private one is shown to its owner's, and
-    /// lists it as private.
+    /// It's listed as private, as GitHub shows a private one to its owner.
     pub fn show_only_to(&self, id: &str, token: &str) {
         self.0.lock().only_to.insert(id.to_string(), token.to_string());
     }
 
-    /// GitHub says git reaches the repository `id` over HTTPS at `url` from now on, rather than at its address on
-    /// github.com, as for a test that has a machine clone it from a repository of its own, such as a `file://` one.
+    /// In place of its address on github.com, for a test that has a machine clone from a repository of its own, such as
+    /// a `file://` one.
     pub fn serve_at(&self, id: &str, url: &str) {
         self.0.lock().served_at.insert(id.to_string(), url.to_string());
     }
 
-    /// Every read fails from now on, with the 503 GitHub answers with when it can't, or answers again.
+    /// Every read fails with a 503 while `failing`.
     pub fn fail(&self, failing: bool) {
         self.0.lock().failing = failing;
     }
 
-    /// How many queries asking after repositories it has been sent, those it failed included.
+    /// Those it failed included.
     pub fn queries(&self) -> usize {
         self.0.lock().queries
     }
 
-    /// What GitHub would answer the query in `body` with, from the repositories as they are, each ask by its alias.
     /// An owner and a name find a repository whatever their case, as GitHub's do.
     pub(super) fn answer(&self, token: &str, body: &str) -> Answer {
         let asked: Value = serde_json::from_str(body).unwrap_or_default();
@@ -115,13 +100,10 @@ impl Repositories {
 }
 
 impl Set {
-    /// Whether GitHub shows `token` the repository `id`.
     fn shows(&self, id: &str, token: &str) -> bool {
         !self.hidden.iter().any(|hidden| hidden == id) && self.only_to.get(id).is_none_or(|only| only == token)
     }
 
-    /// The page of the repositories `token` is shown that `query` asks for, by name, as many as its `first:` and from
-    /// its `after:`, which is where the last page ended.
     fn seen_by(&self, token: &str, query: &str) -> Value {
         let number = |after: &str| after.chars().take_while(char::is_ascii_digit).collect::<String>().parse().ok();
         let first: usize = query.split("first:").nth(1).and_then(number).unwrap_or(100);
@@ -145,8 +127,6 @@ impl Set {
 }
 
 impl Set {
-    /// The repository `id`, as GitHub's GraphQL answers for it, by the name it has, at its address on github.com, or
-    /// where a test serves it.
     fn repository(&self, id: &str) -> Value {
         let named = self.named.get(id).map_or("", String::as_str);
         let url = self.served_at.get(id).cloned().unwrap_or_else(|| format!("https://github.com/{named}"));

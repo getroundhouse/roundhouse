@@ -8,27 +8,21 @@ use crate::fetch::url_of;
 use crate::finding::Takes;
 use crate::{ClientId, Failure, RedirectUri, ToolSignIn, Way};
 
-/// The client Roundhouse is to an authorization server.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Client {
-    /// The one its document describes.
     Document,
-    /// The one that was registered there.
     Registered(Registration),
 }
 
-/// What asking for a client to sign in as came to.
 #[derive(Debug)]
 pub enum TakenAs {
     Client(Client),
-    /// The authorization server takes none that Roundhouse could be.
     NoWay(NoToolSignIn),
 }
 
 impl ToolSignIn {
-    /// The client to sign in as by `way`, with the person sent back to `redirect`: the one its document describes, where
-    /// that's taken, or `before`, where it's registered for both, and otherwise one that's registered now. So it's asked
-    /// for only once the person has chosen to sign in.
+    /// Registers a client unless the document is taken or `before` is registered for both `way` and `redirect`, so call
+    /// it only once the person has chosen to sign in.
     pub async fn client_for(
         &self,
         way: &Way,
@@ -65,7 +59,6 @@ impl ToolSignIn {
         })
     }
 
-    /// What `client` is called.
     pub(crate) fn id_of<'a>(&'a self, client: &'a Client) -> &'a ClientId {
         match client {
             Client::Document => &self.document,
@@ -75,7 +68,6 @@ impl ToolSignIn {
 }
 
 impl Client {
-    /// The registration that made it, where one did.
     pub fn registration(&self) -> Option<&Registration> {
         match self {
             Client::Document => None,

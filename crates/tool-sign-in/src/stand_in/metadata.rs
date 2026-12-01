@@ -7,13 +7,10 @@ use super::replies::{Reply, said, status};
 use super::script::{MetadataAt, Registers, Says, Script, ServerMetadataAt};
 use super::serving::Addresses;
 
-/// Where its server's metadata is when its 401 says, unless that's the well-known place for its host.
 const SAID: &str = "/metadata";
 
-/// The well-known place for its host's metadata, as RFC 9728 makes it.
 const WELL_KNOWN: &str = "/.well-known/oauth-protected-resource";
 
-/// A 401 that asks for a sign-in, as `script` has its server ask.
 pub(super) fn unauthorized(script: &Script, at: &Addresses) -> Reply {
     let mut asks = vec![r#"Bearer realm="made up""#.to_string()];
     asks.extend(script.challenge_scope.map(|scope| format!("scope=\"{scope}\"")));
@@ -31,7 +28,6 @@ pub(super) fn unauthorized(script: &Script, at: &Addresses) -> Reply {
     reply
 }
 
-/// A 403 to a token that isn't allowed `scope`, as MCP has a server refuse it.
 pub(super) fn forbidden(scope: &str) -> Reply {
     let mut reply = status(403);
     let wants = format!("Bearer error=\"insufficient_scope\", scope=\"{scope}\", error_description=\"made up\"");
@@ -39,7 +35,6 @@ pub(super) fn forbidden(scope: &str) -> Reply {
     reply
 }
 
-/// The metadata at `path`, if `script` has some there.
 pub(super) async fn at(path: &str, script: &Script, at: &Addresses) -> Option<Reply> {
     if let Some(gate) = &script.metadata_after {
         gate.opened().await;

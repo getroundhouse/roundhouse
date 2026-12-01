@@ -7,7 +7,6 @@ use super::super::Github;
 use super::super::client::{Answered, limited_now, unavailable, within};
 use super::GithubAppKey;
 
-/// An app GitHub made from its manifest, as it answered the hub's ask for it, with its key.
 #[derive(Debug)]
 pub struct MadeApp {
     pub id: GithubAppId,
@@ -17,9 +16,8 @@ pub struct MadeApp {
     pub key: GithubAppKey,
 }
 
-/// What `POST /app-manifests/{code}/conversions` answers that the hub reads. GitHub gives a client ID and secret, and a
-/// webhook's secret, too, which the hub has no use for, as nothing signs a person in as the app or sends it hooks, so
-/// it never reads them, and GitHub keeps them for the person on the app's page. *Unconfirmed.*
+/// The client and webhook secrets GitHub also gives go unread, since nothing signs in as the app or sends it hooks.
+/// *Unconfirmed.*
 #[derive(Deserialize)]
 struct Made {
     id: u64,
@@ -29,7 +27,6 @@ struct Made {
     pem: String,
 }
 
-/// A user, or an organization, as GitHub's API gives one.
 #[derive(Deserialize)]
 pub(super) struct Account {
     pub(super) id: u64,
@@ -43,11 +40,9 @@ impl Account {
 }
 
 impl Github {
-    /// Has GitHub make the app the person made from its manifest into its key, with `code`, which GitHub sent them back
-    /// with, within [`ASK_WITHIN`](super::super::ASK_WITHIN). GitHub takes each code once, within an hour, and nobody
-    /// asks as anyone. Refused with `InvalidRequest` when GitHub doesn't know the code, as once it's been used or has
-    /// ended, and with `Unavailable` when GitHub can't be reached, doesn't answer in time, or answers with anything
-    /// but an app, whose answer is never said, since it holds the key.
+    /// GitHub takes each code once, within an hour, asked with no login. Refused with `InvalidRequest` for a code
+    /// GitHub doesn't know, and otherwise with `Unavailable`, whose message never holds the answer, since it holds the
+    /// key.
     pub async fn make_app(&self, code: &GithubManifestCode) -> Result<MadeApp, ApiError> {
         let path = format!("/app-manifests/{}/conversions", path_part(code.as_str()));
         let answered = within(self.ask(http::Method::POST, &path, None, None)).await?;
@@ -73,9 +68,7 @@ impl Github {
         })
     }
 
-    /// The app `slug`'s bot, `{slug}[bot]`, as `GET /users/{slug}[bot]` gives it, asked as nobody, within
-    /// [`ASK_WITHIN`](super::super::ASK_WITHIN), since its number makes the address GitHub links its commits to.
-    /// Refused with `Unavailable` for whatever GitHub answers but the bot, as before it has made it.
+    /// For its number, which makes the address GitHub links its commits to.
     pub async fn bot(&self, slug: &GithubAppSlug) -> Result<GithubUser, ApiError> {
         let path = format!("/users/{}%5Bbot%5D", path_part(slug.as_str()));
         let answered = within(self.ask(http::Method::GET, &path, None, None)).await?;
@@ -91,8 +84,7 @@ impl Github {
     }
 }
 
-/// `text` as one part of an address's path, with anything but what GitHub's codes and slugs are made of escaped, so
-/// none can reach another of GitHub's addresses.
+/// Escapes all but what GitHub's codes and slugs are made of, so none can reach another of GitHub's addresses.
 pub(super) fn path_part(text: &str) -> String {
     text.bytes()
         .map(|byte| match byte {

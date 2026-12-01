@@ -5,7 +5,6 @@ use std::{io, iter};
 use hyper_util::client::legacy;
 use protocol::client::tool_server_checks::{NoToolList, ToolServerUnreached};
 
-/// What it came to that a request wasn't answered, for `error`, whose words are the system's and never the server's.
 pub(super) fn unreached(error: &(dyn Error + 'static)) -> NoToolList {
     // The only other is that the certificates couldn't be read.
     let Some(sending) = error.downcast_ref::<legacy::Error>() else {
@@ -32,7 +31,6 @@ pub(super) fn unreached(error: &(dyn Error + 'static)) -> NoToolList {
     NoToolList::Unreached { why: None }
 }
 
-/// Why TLS wasn't agreed on.
 fn not_agreed(tls: &rustls::Error) -> Option<ToolServerUnreached> {
     if let rustls::Error::InvalidCertificate(_) = tls {
         return Some(ToolServerUnreached::NotTrusted);
@@ -43,7 +41,7 @@ fn not_agreed(tls: &rustls::Error) -> Option<ToolServerUnreached> {
     None
 }
 
-/// `error` and what caused it, each in turn. An `io::Error` made of another error is that error's own cause.
+/// An `io::Error` made of another error is that error's own cause.
 fn causes<'a>(error: &'a (dyn Error + 'static)) -> impl Iterator<Item = &'a (dyn Error + 'static)> {
     iter::successors(Some(error), |error| {
         let error: &'a (dyn Error + 'static) = *error;

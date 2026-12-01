@@ -1,6 +1,3 @@
-//! What the hub asks GitHub of repositories, and a read against a stand-in answering from the repositories a test
-//! sets.
-
 use protocol::client::ErrorCode;
 use protocol::model::{GithubRepositoryName, GithubRepositorySaid, GithubToken, RepoUrl};
 use serde_json::json;
@@ -14,7 +11,6 @@ fn named(repository: &str) -> RepositoryAsk {
     RepositoryAsk::Named(GithubRepositoryName::try_from(repository.to_owned()).unwrap())
 }
 
-/// The repository `id`, as GitHub says of it while it's called `repository`.
 fn found(id: &str, repository: &str) -> RepositoryFound {
     let address = |url: String| RepoUrl::try_from(url).unwrap();
     let said = GithubRepositorySaid {
@@ -25,8 +21,7 @@ fn found(id: &str, repository: &str) -> RepositoryFound {
     RepositoryFound { id: id.into(), said }
 }
 
-/// One by its owner and name, and one by its ID, as one query asks for them, whole, so a change to what's asked is
-/// seen here.
+/// Whole, so a change to what's asked is seen here.
 #[test]
 fn a_query_asks_for_a_repository_by_its_name_or_its_id_and_whats_left_of_githubs_limit() {
     let asks = [named("example/project"), RepositoryAsk::Id("R_kgDO\"1".into())];
@@ -41,8 +36,7 @@ fn a_query_asks_for_a_repository_by_its_name_or_its_id_and_whats_left_of_githubs
     );
 }
 
-/// An error about one ask that isn't GitHub having none fails it alone, and one about the query itself fails them all.
-/// An ID that's of something other than a repository is none, of which GitHub says nothing.
+/// An ID of something other than a repository is none, of which GitHub says nothing.
 #[test]
 fn an_error_fails_the_ask_it_names_or_every_ask_when_it_names_none() {
     let not_a_repository = json!({});
@@ -58,9 +52,8 @@ fn an_error_fails_the_ask_it_names_or_every_ask_when_it_names_none() {
     assert!(all.iter().all(|answer| answer.as_ref().is_err_and(|e| e.code == ErrorCode::Worker)), "{all:?}");
 }
 
-/// A repository found by its name, whatever its case, then by its ID once it's renamed, and by its new name, while its
-/// old name, one that isn't there and one that's hidden find none, in GitHub's words. More than a query carries take
-/// two, and once GitHub fails, every ask does.
+/// Also its old name, one that isn't there and one that's hidden, which find none, more asks than a query carries, and
+/// GitHub failing.
 #[tokio::test]
 async fn a_read_finds_a_repository_by_its_name_and_after_a_rename_by_its_id() {
     let repositories = Repositories::default();
@@ -98,8 +91,6 @@ async fn a_read_finds_a_repository_by_its_name_and_after_a_rename_by_its_id() {
     assert_eq!(failed.answers[0].as_ref().unwrap_err().code, ErrorCode::Worker);
 }
 
-/// Each token's user sees the repositories GitHub shows them, a page at a time, by owner and name, whatever their case,
-/// with whether each is private, and a page's end says where the next starts.
 #[tokio::test]
 async fn the_repositories_a_token_can_see_are_listed_a_page_at_a_time() {
     let repositories = Repositories::default();

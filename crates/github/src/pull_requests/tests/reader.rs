@@ -1,13 +1,10 @@
-//! The whole read, against a stand-in for GitHub answering each round's query in turn, as GitHub would for synthetic
-//! pull requests: #3 and #7 of a stack of three, where #8 is above #7, which a read of #7 doesn't need.
+//! Synthetic pull requests #3 and #7 of a stack of three, where #8 is above #7, which a read of #7 doesn't need.
 
 use protocol::model::{GithubRepositoryName, GithubToken, PullRequestSelection};
 
 use super::*;
 use crate::{Answer, Github, GithubConfig, PullRequestsAsk, Script, StandIn};
 
-/// What GitHub answers a query whose repositories answer as `repositories` say, costing a point, with `remaining` of
-/// its limit of 5,000 left, and with `errors`.
 pub(super) fn answer_with(repositories: Value, remaining: u32, errors: &[Value]) -> Answer {
     let mut data = repositories;
     data["rateLimit"] = json!({"cost":1,"limit":5000,"remaining":remaining,"resetAt":"2026-01-01T01:00:00Z"});
@@ -18,7 +15,6 @@ pub(super) fn answer_with(repositories: Value, remaining: u32, errors: &[Value])
     Answer::With { status: 200, headers: Vec::new(), body: body.to_string() }
 }
 
-/// The repository `name` of example's, answering with `parts`, under its alias `r{at}`.
 pub(super) fn repository(at: usize, name: &str, parts: &[(&str, Value)]) -> (String, Value) {
     let mut repository =
         json!({"nameWithOwner": format!("example/{name}"), "url": format!("https://github.com/example/{name}")});
@@ -49,7 +45,7 @@ fn reported(name: &str, head: &str, pending: bool) -> Value {
         "checkSuite":{"createdAt":"2026-01-01T00:00:00Z","commit":{"oid":head},"app":{"databaseId":1},"workflowRun":{"runNumber":1,"workflow":{"id":"workflow"}}}})
 }
 
-/// Pull request `number` as every part asks for it, which GitHub would answer only in part.
+/// With every field any part asks for.
 pub(super) fn pull_request(number: u64) -> Value {
     let head = format!("head-{number}");
     let base = if number == 7 { "head-3" } else { "main-head" };
@@ -64,13 +60,11 @@ pub(super) fn pull_request(number: u64) -> Value {
         "statusCheckRollup":{"commit":{"oid":head},"contexts":connection(&[reported("checks",&head,number==7)],None,1)}})
 }
 
-/// `main`'s rules, which require `checks` from the app numbered 1.
 pub(super) fn rules() -> Value {
     json!({"branchProtectionRule":null,"refUpdateRule":null,"rules":connection(&[json!({"type":"REQUIRED_STATUS_CHECKS",
         "repositoryRuleset":{"enforcement":"ACTIVE"},"parameters":{"requiredStatusChecks":[{"context":"checks","integrationId":1}]}})],None,1)})
 }
 
-/// #7 as it's looked at first: the first page of its stack and of its checks.
 fn looked_at() -> Value {
     let mut first = pull_request(7);
     first["stack"]["entries"] = connection(&[entries()[0].clone()], Some("stack-2"), 3);
@@ -78,8 +72,8 @@ fn looked_at() -> Value {
     first
 }
 
-/// The four rounds of a read of #7: it, then the rest of its stack and its checks, then #3, which the stack says is
-/// under it, then `main`'s rules with both confirmed, as `confirmed` has #7.
+/// A read of #7 in four rounds: it, then the rest of its stack and checks, then #3 under it, then `main`'s rules with
+/// both confirmed.
 fn rounds(confirmed: Value) -> Vec<Answer> {
     let mut stack = json!({"headRefOid":"head-7"});
     stack["stack"] = json!({"baseRefName":"main","entries":connection(&entries()[1..], None, 3)});
@@ -94,7 +88,6 @@ fn rounds(confirmed: Value) -> Vec<Answer> {
     ]
 }
 
-/// #7 confirmed as it was looked at, and as it is after its branch was pushed.
 fn unmoved() -> Value {
     looked_at()
 }
@@ -115,7 +108,6 @@ pub(super) fn ask(name: &'static str, numbers: &[u64]) -> PullRequestsAsk {
     }
 }
 
-/// What a read of `asks` finds as a stand-in answers its queries with `answers`, in turn, and each query it asked.
 pub(super) async fn read(
     answers: Vec<Answer>,
     asks: Vec<PullRequestsAsk>,
@@ -154,8 +146,6 @@ async fn a_read_takes_in_what_is_under_it_reads_every_page_and_confirms_nothing_
     assert!(queries[3].contains("compare(headRef:") && queries.len() == 4, "{queries:?}");
 }
 
-/// A pull request retitled between the first look at it and the last, which moves nothing the read checks, is kept as
-/// it was last, in its summary as in its facets, so a read gives one summary of it.
 #[tokio::test]
 async fn the_summary_kept_is_the_one_confirmed() {
     let mut retitled = unmoved();
@@ -170,8 +160,6 @@ async fn the_summary_kept_is_the_one_confirmed() {
     assert_eq!(facets.facets.summary.about.title, "Retitled");
 }
 
-/// A read returns the rules of the branch it read them of, `main`, and an ask that knows them, as the hub does once
-/// it has read them, isn't asked them again, and still finds which checks they require.
 #[tokio::test]
 async fn rules_an_ask_knows_arent_read_again() {
     let (first, _) = read(rounds(unmoved()), vec![ask("project", &[7])]).await;
@@ -189,8 +177,6 @@ async fn rules_an_ask_knows_arent_read_again() {
     assert!(checks.iter().any(|check| check.required && check.state == CheckState::Pending), "{upper:?}");
 }
 
-/// Its branch pushed between the first look and the last, so the read starts again, and once that has moved too, and
-/// again, it fails, about #7.
 #[tokio::test]
 async fn a_read_whose_pull_requests_moved_under_it_reads_again_and_fails_once_they_keep_moving() {
     let once = [rounds(moved()), rounds(unmoved())].concat();

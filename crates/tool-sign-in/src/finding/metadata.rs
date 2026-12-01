@@ -3,7 +3,6 @@ use url::Url;
 
 use crate::registering::NO_SECRET;
 
-/// A protected server's metadata, as RFC 9728, section 2, has it, as far as a sign-in needs it.
 #[derive(Deserialize)]
 pub(super) struct ServerMetadata {
     pub(super) resource: String,
@@ -14,10 +13,8 @@ pub(super) struct ServerMetadata {
 }
 
 impl ServerMetadata {
-    /// Whether it says it's of `server`. An address is the same with its host in capitals, with its scheme's own port,
-    /// and with `/` for no path, as MCP's spec has a client take either, and otherwise letter for letter. But a server's
-    /// query, which may only choose among its tools, can be left out, as some services leave it out of theirs. One with
-    /// a query that isn't the server's is of another.
+    /// Compared as URLs, so a host in capitals, a scheme's own port and `/` for no path all match, as MCP has a client
+    /// take either. The server's query may be left out, as some services do, since it may only choose among its tools.
     pub(super) fn is_of(&self, server: &Url) -> bool {
         let without_query = || {
             let mut server = server.clone();
@@ -28,7 +25,6 @@ impl ServerMetadata {
     }
 }
 
-/// An authorization server's metadata, as RFC 8414, section 2, has it, as far as a sign-in needs it.
 #[derive(Deserialize)]
 pub(super) struct AuthorizationServerMetadata {
     pub(super) issuer: String,
@@ -57,8 +53,8 @@ impl AuthorizationServerMetadata {
         self.client_id_metadata_document_supported == Some(true)
     }
 
-    /// Whether it takes a client with no secret. One that doesn't say is tried, whatever RFC 8414, section 2, takes that
-    /// for, since it says so as it registers one. *Unconfirmed.*
+    /// One that doesn't say is tried, whatever RFC 8414, section 2, takes that for, since it says so as it registers
+    /// one. *Unconfirmed.*
     pub(super) fn takes_clients_without_secrets(&self) -> bool {
         let methods = self.token_endpoint_auth_methods_supported.as_ref();
         methods.is_none_or(|methods| methods.iter().any(|method| method == NO_SECRET))

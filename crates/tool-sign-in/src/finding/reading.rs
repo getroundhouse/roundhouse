@@ -7,18 +7,14 @@ use super::well_known::{of_authorization_server, of_server, root_of};
 use crate::Failure;
 use crate::fetch::{Caller, json};
 
-/// What's read of some metadata.
 pub(super) enum Read<T> {
     Right(T),
-    /// It's there, and says it's of this rather than of what was asked after.
+    /// It says it's of this, rather than of what was asked after.
     OfAnother(String),
-    /// There's none.
     Nothing,
-    /// There may be some, and it couldn't be read.
     Unread(Failure),
 }
 
-/// The server's metadata, from where its 401 says, or else from the well-known places.
 pub(super) async fn server_metadata(
     calls: &Caller<'_>,
     server: &Url,
@@ -26,9 +22,8 @@ pub(super) async fn server_metadata(
 ) -> Result<Read<ServerMetadata>, Failure> {
     let root = root_of(server);
     let said = challenge.resource_metadata.as_ref().map(|said| calls.address(said)).transpose()?;
-    // Metadata at the host's own well-known place may be of the host alone, as RFC 9728, section 3.3, has it. The same
-    // section has metadata that a 401 points to name the server's whole address, but when the 401 points to the host's
-    // well-known place, the document is the same one, so it's taken the same way. Some servers' 401s point there.
+    // Metadata at the host's well-known place may be of the host alone, by RFC 9728, section 3.3, and is taken the same
+    // way when a 401 points there, as some servers' do.
     let roots = of_server(&root);
     let places = said.map_or_else(|| of_server(server), |said| vec![said]);
     let is_right = |place: &Url, metadata: &ServerMetadata| {
@@ -37,7 +32,6 @@ pub(super) async fn server_metadata(
     Ok(first_right(calls, places, is_right, |metadata| metadata.resource).await)
 }
 
-/// The metadata of the authorization server called `issuer`.
 pub(super) async fn authorization_server_metadata(
     calls: &Caller<'_>,
     issuer: &str,
@@ -47,8 +41,8 @@ pub(super) async fn authorization_server_metadata(
     Ok(first_right(calls, places, is_right, |metadata| metadata.issuer).await)
 }
 
-/// The first of what's at `places` that's right. Where none is, whose the first is, by `of`, or else why the first that
-/// couldn't be read wasn't, since what's there may be right.
+/// Where none is right, whose the first is, by `of`, or else why the first unread one wasn't, since it may have been
+/// right.
 async fn first_right<T: DeserializeOwned>(
     calls: &Caller<'_>,
     places: Vec<Url>,

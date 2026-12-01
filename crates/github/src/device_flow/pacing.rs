@@ -7,28 +7,21 @@ use tracing::{info, warn};
 use super::super::client::within;
 use super::approval::Approval;
 
-/// How much longer GitHub asks the hub to wait between asks after `slow_down` that says no interval, as its docs give.
+/// As GitHub's docs give, for a `slow_down` that says no interval.
 const SLOWER_BY: Duration = Duration::from_secs(5);
 
-/// What one ask after a code's token came to.
 #[derive(Debug)]
 pub(super) enum Asked {
-    /// Not yet, so ask again.
     Again,
-    /// Not yet, and ask less often: between asks as long as `interval` says, or, when GitHub said none, [`SLOWER_BY`]
-    /// longer than before.
+    /// Between asks as long as `interval` says, or when it's `None`, [`SLOWER_BY`] longer than before.
     SlowDown {
         interval: Option<Duration>,
     },
     Done(Approval),
 }
 
-/// Asks with `ask` after a code's token, first and between each ask as long as `interval`, longer after GitHub says
-/// `slow_down`, and never sooner than `least`, until it's done or the code `ends`, as far as tokio's clock says. Each
-/// ask is within [`ASK_WITHIN`](super::super::ASK_WITHIN), and one that fails, as when GitHub can't be reached or
-/// doesn't answer in time, is asked again. No ask starts once the code has ended, but one started just before can wait
-/// out its limit, so it ends at the latest [`ASK_WITHIN`](super::super::ASK_WITHIN) after the code does. Dropping it
-/// stops asking.
+/// An ask that fails is asked again. No ask starts once the code has ended, but one started just before can run on for
+/// [`ASK_WITHIN`](super::super::ASK_WITHIN). Dropping the future stops asking.
 #[expect(
     clippy::disallowed_methods,
     reason = "the interval GitHub has the hub leave between asks after a sign-in's token"

@@ -10,41 +10,30 @@ use super::code::DeviceCode;
 use super::pacing::{Asked, paced};
 use super::refusal::DeviceFlowError;
 
-/// The grant a device code's token is asked for under, as OAuth's device flow names it.
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 protocol::tokens!(
-    /// What GitHub gives a sign-in beside its token, which renews the token without the person until this ends too.
-    /// It's kept in the sign-in's login file, and sent nowhere but GitHub.
+    /// Kept in the sign-in's login file, and sent nowhere but GitHub.
     GithubRefreshToken,
 );
 
-/// How a sign-in ended, as GitHub said, or by the clock.
 #[derive(Debug)]
 pub enum Approval {
-    /// The person approved it, and this is what GitHub gave.
     Granted(Granted),
-    /// The person refused it on GitHub.
     Refused,
-    /// Its code ended first.
     Ended,
-    /// GitHub answered with something the hub can't go on from, as when the app doesn't let people sign in through the
-    /// device flow, as the message says.
     Failed(String),
 }
 
-/// What GitHub gives a sign-in once the person approves it.
 #[derive(Debug)]
 pub struct Granted {
     pub token: GithubToken,
-    /// How long the token lasts from when GitHub gave it, or `None` for one that doesn't end, as an app whose tokens
-    /// don't end gives.
+    /// `None` for a token that doesn't end.
     pub lasts: Option<Duration>,
-    /// What renews the token, with how long it lasts, given with a token that ends.
+    /// Given only with a token that ends, with how long it lasts.
     pub refresh: Option<(GithubRefreshToken, Option<Duration>)>,
 }
 
-/// What `POST /login/oauth/access_token` is sent, to ask after a device code's token.
 #[derive(Serialize)]
 struct Asking<'a> {
     client_id: &'a str,
@@ -52,7 +41,6 @@ struct Asking<'a> {
     grant_type: &'a str,
 }
 
-/// A token, as `POST /login/oauth/access_token` grants one, for a device code or a renewal.
 #[derive(Deserialize)]
 pub(super) struct Given {
     access_token: String,
@@ -65,14 +53,12 @@ pub(super) struct Given {
 }
 
 impl Github {
-    /// Asks GitHub after `code`'s token, first and between each ask as long as GitHub says, longer after it says
-    /// `slow_down`, and never sooner than `least`, until the person approves or refuses, or the code ends, by GitHub's
-    /// word or by the clock, as [`paced`] says. Dropping it stops asking.
+    /// Asks no more often than `least` allows, as [`paced`] says. Dropping the future stops asking.
     pub async fn wait_for_approval(&self, code: &DeviceCode, least: Duration) -> Approval {
         paced(code.interval, least, code.ends, || self.ask_after_token(code)).await
     }
 
-    /// What one ask after `code`'s token comes to, as GitHub answers it, without a limit of its own.
+    /// Without a time limit of its own.
     pub(super) async fn ask_after_token(&self, code: &DeviceCode) -> Result<Asked, ApiError> {
         let asking = Asking {
             client_id: self.config.client_id.as_str(),

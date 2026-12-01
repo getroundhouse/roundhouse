@@ -13,7 +13,6 @@ use crate::{Asks, Failure, Found, MetadataAt, Query, Says, Script, ServerMetadat
 /// Far longer than a stand-in takes to be asked, on a busy machine.
 const ASKED_WITHIN: Duration = Duration::from_secs(5);
 
-/// What `stand_in`'s server is found to take.
 async fn find(stand_in: &StandIn) -> Result<Found, Failure> {
     ToolSignIn::new(CLIENT).find(&stand_in.server()).await
 }
@@ -63,8 +62,6 @@ async fn a_server_thats_signed_in_to_says_where_in_its_401_or_at_its_paths_or_it
     }
 }
 
-/// What's not there, or can't be read, says nothing of a server that answers anyone, and is why one that asks can't be
-/// signed in to.
 #[tokio::test]
 async fn a_server_that_answers_anyone_and_one_that_asks_with_no_way_to_are_told_apart() {
     let at_its_path = Script { server_metadata_at: ServerMetadataAt::ItsPath, ..Script::default() };
@@ -87,7 +84,6 @@ async fn a_server_that_answers_anyone_and_one_that_asks_with_no_way_to_are_told_
     }
 }
 
-/// Metadata that's there says there's a sign-in, whether or not the server asks for one.
 #[tokio::test]
 async fn a_server_whose_sign_in_isnt_one_roundhouse_gives_says_why_and_metadata_of_another_issuer_is_refused() {
     for asks in [Asks::SignIn, Asks::Nothing] {
@@ -114,7 +110,6 @@ async fn a_server_whose_sign_in_isnt_one_roundhouse_gives_says_why_and_metadata_
     }
 }
 
-/// As one whose address chooses among its tools, asked for its sign-in's tokens by what its metadata said.
 #[tokio::test]
 async fn a_server_with_a_query_is_signed_in_to_as_its_metadata_names_it_with_the_query_or_without() {
     for (query, resource) in [(Query::LeftOut("tools=a"), "/mcp"), (Query::Repeated("tools=a"), "/mcp?tools=a")] {
@@ -134,8 +129,7 @@ async fn a_server_with_a_query_is_signed_in_to_as_its_metadata_names_it_with_the
     assert!(matches!(found, Found::NoWay(NoToolSignIn::OtherServer { .. })), "{found:?}");
 }
 
-/// Time stands still once the authorization server has been asked, and moves only by tokio's paused clock, so nothing
-/// is waited out. Each of its three places would be waited for as long as one call may take, which is longer in all.
+/// Each of its three places would be waited for as long as one call may take, which is longer in all.
 #[tokio::test]
 async fn looking_ends_at_its_time_limit_and_a_server_that_answers_anyone_is_then_taken_to_have_no_sign_in() {
     for asks in [Asks::SignIn, Asks::Nothing] {
@@ -161,7 +155,6 @@ async fn looking_ends_at_its_time_limit_and_a_server_that_answers_anyone_is_then
     }
 }
 
-/// One on either side of MCP's handshake refuses the other's first message, some before they ask for a sign-in.
 #[tokio::test]
 async fn a_server_is_asked_as_by_a_client_of_either_side_of_the_handshake_before_its_taken_not_to_ask() {
     for (asks, refuses, asked) in [

@@ -1,5 +1,4 @@
-//! What the hub asks GitHub for an app of your own, and what each answer comes to, against the stand-in, which checks
-//! each JWT against the public half of the key it made the app with, as GitHub does.
+//! The stand-in takes only a JWT signed with the key it made the app with, as GitHub does.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -23,7 +22,6 @@ async fn github(script: Script) -> (StandIn, Github) {
     (stand_in, github)
 }
 
-/// Once, since GitHub takes each code once, and as nobody, since nobody is yet.
 #[tokio::test]
 async fn making_an_app_gives_its_key_once_for_each_code_asked_as_nobody() {
     let made = Answer::app_made(9, "ada-roundhouse", (1, "ada"));
@@ -53,7 +51,6 @@ async fn the_apps_bot_is_whom_github_names_for_its_slug() {
     assert!(stand_in.asked()[0].starts_with("get /users/ada-roundhouse%5bbot%5d http/1.1\r\n"));
 }
 
-/// The stand-in answers only a JWT signed with the key it made the app with, whose public half it checks it against.
 #[tokio::test]
 async fn asked_as_the_app_with_a_jwt_its_key_signed_github_lists_where_its_installed() {
     let listed = Answer::installations(&[(70, 2, "adalabs"), (71, 1, "ada")]);
@@ -106,7 +103,7 @@ async fn an_installations_token_ends_when_github_says() {
 }
 
 #[test]
-/// Spelled out whole, since each permission is the owner's to give, and a private app, which only its owner installs.
+/// Spelled out whole, so a change to what's asked for is seen here.
 fn the_manifest_asks_for_what_agents_use_as_a_private_app_with_no_webhook() {
     let asked = |name: &str, redirect_url: &str| GithubAppManifestWrite {
         name: name.to_string(),

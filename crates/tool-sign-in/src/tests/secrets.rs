@@ -28,7 +28,6 @@ async fn no_secret_is_in_the_debug_output_of_what_holds_it() {
     assert!(!kept.contains("made-up-"), "{kept}");
 }
 
-/// The tokens given are ones the server takes, as the hub's tests rely on, until they're ended.
 #[tokio::test]
 async fn the_stand_ins_server_takes_the_tokens_its_authorization_server_gives_until_theyre_ended() {
     let (client, stand_in) = (ToolSignIn::new(CLIENT), StandIn::with(Script::default()).await);

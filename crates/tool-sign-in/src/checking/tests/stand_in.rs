@@ -28,7 +28,6 @@ impl hyper::body::Body for Held {
 pub(super) type Body = Either<Full<Bytes>, Held>;
 pub(super) type Reply = Response<Body>;
 
-/// `status`, with nothing.
 pub(super) fn status(status: u16) -> Reply {
     Response::builder().status(status).body(Either::Left(Full::default())).unwrap()
 }
@@ -49,17 +48,14 @@ pub(super) fn held_after(content_type: &str, sent: impl Into<Bytes>) -> Reply {
     Response::builder().header(CONTENT_TYPE, content_type).body(Either::Right(Held(Some(sent.into())))).unwrap()
 }
 
-/// A server's answer to a request for its tools, of which there are two.
 pub(super) fn listed() -> Value {
     json!({"jsonrpc": "2.0", "id": 1, "result": {"tools": [{"name": "find"}, {"name": "close"}], "nextCursor": "more"}})
 }
 
-/// Asks `server` for its tools with its key.
 pub(super) async fn with_key(server: &StandIn) -> Result<u32, NoToolList> {
     list_tools(&server.url(), true).await
 }
 
-/// The same with none.
 pub(super) async fn with_none(server: &StandIn) -> Result<u32, NoToolList> {
     list_tools(&server.url(), false).await
 }

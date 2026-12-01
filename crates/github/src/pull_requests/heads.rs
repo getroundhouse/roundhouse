@@ -1,17 +1,7 @@
-//! Finding the pull requests whose head is a branch on GitHub, as a workspace's are: the pull requests of the branch
-//! its worktree pushes to, which its upstream names. A repository and a branch name are unique on GitHub, where local
-//! names repeat across machines, so the branch on GitHub is what says which pull requests a workspace's work goes to.
-//! Many branches go in one query, each under aliases of its own, as the waits' reads do.
-//!
-//! Each branch is asked after twice in the query. By the branch itself, in the repository it's pushed to, whose
-//! pull requests are its own alone, whatever repository each merges into, as a clone of a fork's merge into the one
-//! it was forked from. That's the answer while the branch is there. And by its name, in the repository cloned, for
-//! once it's gone, as GitHub can delete a branch as its pull request merges, or a fork it was pushed to can be
-//! deleted, when the pull requests that had it as their head are found only by its name. That lists those from every
-//! fork's branch of the same name too, so a name many forks use can crowd the branch's own out of the newest, but
-//! only for a branch that's gone, and it finds none into another repository. A query costs GitHub's points by how
-//! many lists it asks for, so both lists of fifty branches cost a point or so, which is less than a second query for
-//! the branches that are gone.
+//! Finds a workspace's pull requests by the branch on GitHub its worktree pushes to, since local branch names repeat
+//! across machines. Each branch is asked after twice in one query: by the branch itself, which gives its own pull
+//! requests whatever they merge into, and by its name, for once GitHub has deleted it. By name also finds other forks'
+//! branches of the same name, which can crowd out its own.
 
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{BranchName, CommitId, GithubRepositoryName, GithubToken, PrState, PullRequestNumber};
@@ -23,18 +13,15 @@ use super::said::RateLimit;
 use super::said::{failed, incomplete};
 use crate::Github;
 
-/// The branches one query asks after at most. Each asks for two lists of no more than [`NEWEST`] pull requests, with
-/// only what tells them apart, so a query of these costs a point or two.
+/// Each asks for two lists of at most [`NEWEST`], so a query costs a point or two.
 pub const BRANCHES_A_QUERY: usize = 50;
 
-/// The pull requests asked for of each branch, the newest first. One merged or closed and then another opened from
-/// the same branch, or a branch name used again once its pull request has merged and the branch is gone, gives a
-/// branch more than one, but one with more than this many leaves the oldest out.
+/// A branch has more than one when another pull request opens from it, or its name is used again once it's gone. Past
+/// this, the oldest are left out.
 const NEWEST: usize = 5;
 
-/// A branch on GitHub whose pull requests are asked for: those whose head is `branch` of `from`, which is
-/// `repository`, the one cloned, unless the branch is pushed to a fork. Once the branch is gone, only those into
-/// `repository` are found.
+/// `from` is `repository`, the one cloned, unless the branch is pushed to a fork. Once the branch is gone, only pull
+/// requests into `repository` are found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeadsAsk {
     pub repository: GithubRepositoryName,
@@ -42,45 +29,33 @@ pub struct HeadsAsk {
     pub branch: BranchName,
 }
 
-/// A pull request whose head is the branch asked after, with what tells it apart from another of the same head.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Headed {
-    /// The repository it merges into, which is another than the one asked of when the repository cloned is a fork
-    /// and its pull requests merge into the one it was forked from.
+    /// Can differ from the ask's `repository`, as for a fork's pull request into the one it was forked from.
     pub into: GithubRepositoryName,
     pub number: PullRequestNumber,
-    /// Its address, which tells it apart from one of the same number in another repository.
     pub url: String,
     pub state: PrState,
-    /// Its newest commit.
     pub head: CommitId,
 }
 
-/// What a query found of each ask, in the order they were asked, the newest pull request first.
+/// `answers` is in the order asked, and each newest first.
 #[derive(Debug)]
 pub struct HeadsRead {
     pub answers: Vec<Result<Vec<Headed>, HeadsUnread>>,
-    /// What GitHub last said is left of its limit for the token, if it said.
     pub rate_limit: Option<RateLimit>,
-    /// Whether GitHub refused the token.
     pub refused: bool,
 }
 
-/// Why GitHub gave none of a branch's pull requests.
+/// `Unseen` is GitHub showing the token no repository of that name: there's none, or the token's account can't see it,
+/// or its organization keeps out the token's OAuth App. Reading again won't change that until someone acts on GitHub.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HeadsUnread {
-    /// GitHub showed the token no repository by the name the branch's pull requests are asked of, in an error of type
-    /// `NOT_FOUND` or `FORBIDDEN` about the repository itself, saying `said`: there's none, or it's private and the
-    /// token's account can't see it, or its organization keeps out the OAuth App the token is from. Reading again
-    /// won't change that until someone does something on GitHub, and it says nothing of whether the branch has a pull
-    /// request.
     Unseen { said: String },
-    /// Anything else, as [`failed`] says of GitHub's errors.
     Failed(ApiError),
 }
 
 impl HeadsUnread {
-    /// It as an error, for whoever only reports it.
     pub fn error(&self) -> ApiError {
         match self {
             Self::Unseen { said } => ApiError::new(ErrorCode::Unavailable, format!("GitHub couldn't be read: {said}")),
@@ -90,9 +65,7 @@ impl HeadsUnread {
 }
 
 impl Github {
-    /// The pull requests of each of `asks`, as `token`, [`BRANCHES_A_QUERY`] to a query, each to its own answer, so one
-    /// GitHub has nothing for, such as a repository it doesn't show the token, fails no other. Stops asking once
-    /// GitHub's limit for the token is down to what `leaving` leaves.
+    /// Each ask gets its own answer, so one GitHub has nothing for fails no other.
     pub async fn read_heads(&self, token: &GithubToken, asks: &[HeadsAsk], leaving: Leaving) -> HeadsRead {
         let mut spent = Spent::new(leaving);
         let mut answers = Vec::with_capacity(asks.len());
@@ -106,8 +79,7 @@ impl Github {
     }
 }
 
-/// The query asking after `batch`, whose asks are numbered from `first`: `r` and the number, by the branch itself, and
-/// `n` and the number, by its name.
+/// Aliases `r` and the ask's number for the branch itself, and `n` and the number for its name.
 fn query(batch: &[HeadsAsk], first: usize) -> String {
     let fields =
         "nodes { number url state headRefOid headRepository { nameWithOwner } baseRepository { nameWithOwner } }";
@@ -129,10 +101,8 @@ fn query(batch: &[HeadsAsk], first: usize) -> String {
     format!("query {{ {} rateLimit {{ limit remaining resetAt }} }}", asked.join(" "))
 }
 
-/// Each ask's answer from `answer`, by its aliases, with the errors GitHub gave about either: one about the branch
-/// itself, as for a fork deleted since, leaves those its name finds, and one about those fails the ask, as
-/// [`HeadsUnread::Unseen`] where it's about the repository they're asked of. One whose path names no ask, as one about
-/// the query itself, fails them all.
+/// An error about the branch itself, as for a fork deleted since, leaves what its name finds. One about those by name
+/// fails the ask, and one naming no ask fails them all.
 fn taken(answer: &Value, batch: &[HeadsAsk], first: usize) -> Vec<Result<Vec<Headed>, HeadsUnread>> {
     let mut errors: Vec<Errors> = batch.iter().map(|_| Errors::default()).collect();
     for error in answer["errors"].as_array().into_iter().flatten() {
@@ -162,16 +132,12 @@ fn taken(answer: &Value, batch: &[HeadsAsk], first: usize) -> Vec<Result<Vec<Hea
         .collect()
 }
 
-/// What GitHub said was wrong with each of an ask's two parts.
 #[derive(Default)]
 struct Errors {
     branch: Option<ApiError>,
     by_name: Option<HeadsUnread>,
 }
 
-/// What `error`, about the pull requests asked for by a branch's name, means: GitHub showing no repository by the name
-/// they're asked of, where it's about the repository itself and says there's none or it's forbidden, and otherwise
-/// what [`failed`] says.
 fn unread(error: &Value) -> HeadsUnread {
     let of_the_repository = error["path"].as_array().is_some_and(|path| path.len() == 1);
     match error["type"].as_str() {
@@ -183,7 +149,6 @@ fn unread(error: &Value) -> HeadsUnread {
     }
 }
 
-/// The pull requests `branch`, the branch itself, lists, all of them its own, whatever repository each merges into.
 fn of_branch(branch: &Value) -> Result<Vec<Headed>, ApiError> {
     let nodes = branch["associatedPullRequests"]["nodes"].as_array().ok_or_else(incomplete)?;
     nodes
@@ -196,9 +161,7 @@ fn of_branch(branch: &Value) -> Result<Vec<Headed>, ApiError> {
         .collect()
 }
 
-/// The pull requests `found` lists by the branch's name, into the repository asked of, of those whose head is in the
-/// repository the branch is pushed to. One whose head repository is gone, as a fork deleted since, has no head to be
-/// the branch asked after.
+/// Only those headed in `ask.from`. One whose head repository is gone, as a fork deleted since, can't be the branch's.
 fn by_name(found: &Value, ask: &HeadsAsk) -> Result<Vec<Headed>, ApiError> {
     let nodes = found["nodes"].as_array().ok_or_else(incomplete)?;
     let from = |node: &Value| node["headRepository"]["nameWithOwner"].as_str().map(str::to_string);
@@ -209,7 +172,6 @@ fn by_name(found: &Value, ask: &HeadsAsk) -> Result<Vec<Headed>, ApiError> {
         .collect()
 }
 
-/// The pull request `node` says, which merges into `into`.
 fn headed(node: &Value, into: GithubRepositoryName) -> Result<Headed, ApiError> {
     let number = node["number"].as_u64().and_then(|n| PullRequestNumber::try_from(n).ok()).ok_or_else(incomplete)?;
     let url = node["url"].as_str().map(str::to_string).ok_or_else(incomplete)?;

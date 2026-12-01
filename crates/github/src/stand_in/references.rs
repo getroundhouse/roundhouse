@@ -1,6 +1,3 @@
-//! What GitHub's GraphQL answers a read of issues and pull requests by number with, made from those a test sets, for
-//! a hub that reads them when it likes, such as as a reply links to them, which a script can't follow.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -11,43 +8,37 @@ use serde_json::{Value, json};
 use super::pull_requests::{aliased, answered};
 use super::{Answer, Gate};
 
-/// The issues and pull requests the stand-in answers any read of them with, as a test sets them. A number a test
-/// hasn't set isn't there, and nor is a repository it has set none in, as GitHub answers for those a token can't see.
+/// A number a test hasn't set isn't there, and nor is a repository it has set none in.
 #[derive(Clone, Default)]
 pub struct References(Arc<Mutex<Set>>);
 
 #[derive(Default)]
 struct Set {
-    /// By repository, lowercased, as GitHub finds one whatever case it's asked in, and then by number.
+    /// Keyed by the repository lowercased, as GitHub finds one whatever its case.
     references: BTreeMap<(String, IssueNumber), Reference>,
-    /// Whether every read fails, as GitHub does when it can't answer.
     failing: bool,
-    /// How many queries asking after them it has been sent.
     queries: usize,
-    /// What holds every answer back while reads are held, as [`References::hold`] says.
     held: Option<Gate>,
 }
 
 impl References {
-    /// `reference` is there from now on, in place of whatever was at its repository and number, and GitHub answers
-    /// for it as it says, its repository named as it has it.
+    /// In place of whatever was at its repository and number. GitHub answers with the repository named as it has it.
     pub fn set(&self, reference: Reference) {
         let Some(asked) = reference.asked() else { return };
         let key = (asked.repository.as_str().to_lowercase(), asked.number);
         self.0.lock().references.insert(key, reference);
     }
 
-    /// `number` of `repository` isn't there from now on.
     pub fn remove(&self, repository: &GithubRepositoryName, number: IssueNumber) {
         self.0.lock().references.remove(&(repository.as_str().to_lowercase(), number));
     }
 
-    /// Every read fails from now on, with the 503 GitHub answers with when it can't, or answers again.
+    /// Every read fails with a 503 while `failing`.
     pub fn fail(&self, failing: bool) {
         self.0.lock().failing = failing;
     }
 
-    /// Holds every read back, as they are when asked, until [`References::release`].
+    /// Holds every read back until [`References::release`], answering as they were when asked.
     pub fn hold(&self) {
         self.0.lock().held = Some(Gate::closed());
     }
@@ -58,14 +49,11 @@ impl References {
         }
     }
 
-    /// How many queries asking after issues or pull requests it has been sent, those it failed included, so a test
-    /// can tell what was read again from what was kept.
+    /// Those it failed included.
     pub fn queries(&self) -> usize {
         self.0.lock().queries
     }
 
-    /// What GitHub would answer the query in `body` with, from the issues and pull requests as they are. Each
-    /// repository and each number in it is answered by its alias, as the hub's queries name them.
     pub(super) fn answer(&self, body: &str) -> Answer {
         let asked: Value = serde_json::from_str(body).unwrap_or_default();
         let query = asked["query"].as_str().unwrap_or_default();
@@ -80,7 +68,6 @@ impl References {
 }
 
 impl Set {
-    /// What GitHub answers `query` with, from the issues and pull requests as they are.
     fn answer(&self, query: &str) -> Answer {
         if self.failing {
             return Answer::status(503, Vec::new());
@@ -118,7 +105,7 @@ impl Set {
     }
 }
 
-/// The repository a query's `repository(owner:…,name:…)` asks of, from what follows its opening bracket, lowercased.
+/// The repository `repository(owner:…,name:…)` asks of, lowercased.
 fn repository(asks: &str) -> String {
     let (owner, rest) = asks.strip_prefix("owner:").and_then(|asks| asks.split_once(",name:")).unwrap_or_default();
     let name = rest.split(')').next().unwrap_or_default();
@@ -126,7 +113,6 @@ fn repository(asks: &str) -> String {
     format!("{}/{}", read(owner), read(name)).to_lowercase()
 }
 
-/// `reference` as GitHub's `issueOrPullRequest` answers for it.
 fn node(reference: &Reference) -> Value {
     let Some((asked, about)) = reference.asked().zip(reference.about()) else {
         // What GitHub might one day answer that this stand-in can't say.
