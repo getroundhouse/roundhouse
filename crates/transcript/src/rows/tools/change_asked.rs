@@ -44,7 +44,7 @@ impl ChangeAsked {
         Some(Self { path, files })
     }
 
-    /// Which is asked about as several edits.
+    /// Whether it changes more than one file, which is asked about as several edits.
     pub(crate) fn several(&self) -> bool {
         self.files.len() > 1
     }

@@ -122,7 +122,8 @@ impl Heights {
         self.above(self.rows())
     }
 
-    /// And how far into that row. Past the end, it's the last row, and however far past its top that is.
+    /// The row `down` from the top, and how far into that row. Past the end, it's the last row, and however far past
+    /// its top that is.
     pub(in super::super) fn row_at(&self, down: Pixels) -> (usize, Pixels) {
         let (guess, down) = (self.guess_at(), down.max(px(0.)).to_f64());
         let rows = self.rows();

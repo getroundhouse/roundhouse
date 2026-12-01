@@ -119,12 +119,12 @@ impl Button {
         self.kit(|kit| kit.accessibility_label(label))
     }
 
-    /// Or Enter or Space once it has the keyboard.
+    /// Runs `handler` on a click, or on Enter or Space once it has the keyboard.
     pub fn on_click(self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.kit(|kit| kit.on_click(handler))
     }
 
-    /// As it goes down, before it's let go, such as opening the menus as a menu bar does.
+    /// Runs `handler` as the pointer goes down, before it's let go, such as to open the menus as a menu bar does.
     pub fn on_press(self, handler: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static) -> Self {
         self.kit(|kit| kit.on_mouse_down(MouseButton::Left, handler))
     }
@@ -166,8 +166,8 @@ impl Button {
         self.kit(Styled::w_full)
     }
 
-    /// So its words or its icon line up with text or marks beside it or under it. Its fill, as the pointer lights it,
-    /// then reaches past them by that room.
+    /// Pulls it out by its room on `sides`, so its words or its icon line up with text or marks beside it or under it.
+    /// Its fill, as the pointer lights it, then reaches past them by that room.
     pub fn stands_out(self, sides: &[Side]) -> Self {
         let out = -self.shape.room();
         let sides = sides.to_vec();
@@ -181,8 +181,8 @@ impl Button {
         })
     }
 
-    /// Also shown while the keyboard's focus is on it, and it keeps its room. Under touch, where nothing rests on the
-    /// group, it always shows.
+    /// Shows it only while the pointer is over `group` or the keyboard's focus is on it, and it keeps its room. Under
+    /// touch, where nothing rests on the group, it always shows.
     pub fn shown_while_over(mut self, group: impl Into<SharedString>) -> Self {
         self.shown_while_over = Some(group.into());
         self
@@ -255,7 +255,8 @@ impl RenderOnce for Button {
     }
 }
 
-/// So a button can open what the kit opens from something, such as a popover, which marks it on while it's open.
+/// Selecting a button turns it on, so a button can open what the kit opens from something, such as a popover, which
+/// marks it on while it's open.
 impl Selectable for Button {
     fn selected(self, selected: bool) -> Self {
         self.on(selected)

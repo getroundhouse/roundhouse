@@ -117,7 +117,7 @@ fn line_start(start: &Point, labels: &[Label], text: &str) -> Option<String> {
     Some(starts)
 }
 
-/// From its start, or its box's, to its first child.
+/// Where `node`'s label is: from its start, or its box's, to its first child.
 fn label(node: &Node, text: &str) -> Option<Label> {
     let start = node.position()?.start.offset;
     let first = node.children()?.first()?.position()?.start.offset;

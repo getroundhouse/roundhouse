@@ -5,7 +5,7 @@ use crate::ControlSize;
 use crate::spec_table;
 use crate::traits::Reach;
 
-/// So a button doesn't touch the edges of what it's set in.
+/// The least room a button has above and below it, so it doesn't touch the edges of what it's set in.
 const ROOM: Pixels = px(2.);
 
 #[test]

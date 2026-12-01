@@ -38,7 +38,7 @@ impl Asks {
         asked_by.as_ref()
     }
 
-    /// As its agent calls it.
+    /// The server that asks, as its agent calls it.
     pub(super) fn server(&self) -> Option<&ServerName> {
         match self {
             Asks::Questions(_) => None,

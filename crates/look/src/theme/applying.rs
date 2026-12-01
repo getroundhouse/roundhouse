@@ -8,7 +8,7 @@ use gpui_kit::{App, Hsla, Pixels, Rgba};
 use serde_json::{Map, Value, json};
 use std::rc::Rc;
 
-/// So it shows on whatever ground it's on.
+/// How strongly what's under the pointer is washed, so it shows on whatever ground it's on.
 pub(crate) const UNDER_POINTER: Strength = Strength::XXSoft;
 pub(crate) const PRESSED: Strength = Strength::Soft;
 pub(crate) const CHOSEN: Strength = Strength::XSoft;

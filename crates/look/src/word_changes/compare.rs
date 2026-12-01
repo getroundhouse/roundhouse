@@ -3,7 +3,7 @@ use similar::{Algorithm, DiffOp, DiffTag, capture_diff_slices};
 use split::Split;
 use std::ops::Range;
 
-/// As byte ranges of its text, in order.
+/// What's marked in each line, as byte ranges of its text, in order.
 type Marked = Vec<Vec<Range<usize>>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,7 +78,7 @@ pub fn word_stretches(old: &str, new: &str) -> Option<Vec<WordStretch>> {
     Some(shared.into_iter().chain(stretches).collect())
 }
 
-/// After the words every line starts with, `start` bytes.
+/// How the lines' words differ after the words every line starts with, which take `start` bytes.
 struct Diff<'a> {
     old: Split<'a>,
     new: Split<'a>,

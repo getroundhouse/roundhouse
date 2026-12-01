@@ -56,8 +56,8 @@ impl TranscriptList {
         self.state.borrow().heights.rows()
     }
 
-    /// As the last frame laid them out. After the wheel has turned or the list has been sent to a row, it's where the
-    /// list was until the next frame.
+    /// Where the list's top is, as the last frame laid the rows out. After the wheel has turned or the list has been
+    /// sent to a row, it's where the list was until the next frame.
     pub fn top(&self) -> Place {
         self.state.borrow().top()
     }
@@ -76,7 +76,8 @@ impl TranscriptList {
         self.state.borrow_mut().all_out_of_date();
     }
 
-    /// So what they clicked stays under the pointer, as far as the session's end lets it.
+    /// Keeps `row` where it is in the window, so what they clicked stays under the pointer, as far as the session's end
+    /// lets it.
     pub(crate) fn keep_still(&self, row: usize, open: bool) {
         self.state.borrow_mut().keep_still(row, open);
     }
@@ -85,8 +86,8 @@ impl TranscriptList {
         self.state.borrow_mut().go_to_row(row);
     }
 
-    /// Until something else moves the list. A row taller than the list shows from its start, and one near the start of
-    /// the session shows where it is with the first row at the top.
+    /// Shows `row` at the list's bottom until something else moves the list. A row taller than the list shows from its
+    /// start, and one near the start of the session shows where it is with the first row at the top.
     pub(crate) fn go_to_row_at_bottom(&self, row: usize) {
         self.state.borrow_mut().go_to_row_at_bottom(row);
     }
@@ -124,7 +125,7 @@ impl TranscriptList {
         self.state.borrow_mut().head_to_latest(scrolling);
     }
 
-    /// Which is as far up as the list goes without loading more.
+    /// The first loaded row, which is as far up as the list goes without loading more.
     pub(super) fn first_loaded(&self) -> usize {
         self.state.borrow().first_loaded()
     }

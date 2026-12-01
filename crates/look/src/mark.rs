@@ -175,7 +175,8 @@ fn brightness(signal: Signal, dot: &Dot, rows: usize, t: f64) -> (f32, f32) {
     }
 }
 
-/// From 0 to 1, with the light at `sweep` along the inner row, and each row out `trail` further behind.
+/// How lit the dot at `along` on row `row` is, from 0 to 1, with the light at `sweep` along the inner row, and each row
+/// out `trail` further behind.
 pub(crate) fn light_on(along: f32, row: usize, sweep: f32, trail: f32) -> f32 {
     (1.0 - (along - (sweep - as_f32(row) * trail)).abs() * 3.5).clamp(0.0, 1.0)
 }

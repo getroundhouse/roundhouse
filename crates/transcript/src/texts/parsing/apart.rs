@@ -55,7 +55,7 @@ impl Texts {
         (Some(parsed), None)
     }
 
-    /// Unless what it says goes on from what's being parsed of it.
+    /// Parses `apart`'s text in the background, unless what it says goes on from what's being parsed of it.
     pub(in super::super) fn parse_apart(&self, id: TextKey, apart: Apart, cx: &mut App) {
         let Apart { source, taken, shown, was, again } = apart;
         let mut store = self.0.borrow_mut();

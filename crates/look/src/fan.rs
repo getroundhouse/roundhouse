@@ -128,7 +128,7 @@ pub(crate) fn rows_of_dots(
     })
 }
 
-/// From 0 at its left end, over the top, to 1 at its right end.
+/// The point `along` a half circle, from 0 at its left end, over the top, to 1 at its right end.
 pub(crate) fn on_half_circle(center: Point<Pixels>, radius: Pixels, along: f32) -> Point<Pixels> {
     let angle = PI * (along - 1.0);
     point(center.x + radius * angle.cos(), center.y + radius * angle.sin())

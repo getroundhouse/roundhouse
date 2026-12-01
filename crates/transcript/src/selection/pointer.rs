@@ -54,12 +54,13 @@ impl Selection {
         });
     }
 
-    /// Or the list it was pressed in has gone. What the drag selected stays.
+    /// Ends the drag as the button comes up, or the list it was pressed in has gone. What the drag selected stays.
     pub(super) fn release(&self) {
         self.inner.borrow_mut().drag = None;
     }
 
-    /// Or the nearest in the window to it if it's past the window's edge. Says whether that changed what's selected.
+    /// Moves the drag's end to the pointer, or the nearest place in the window to it if it's past the window's edge.
+    /// Says whether that changed what's selected.
     pub(super) fn follow(&self, bounds: Bounds<Pixels>) -> bool {
         let (pointer, unit, chosen) = {
             let selecting = self.inner.borrow();

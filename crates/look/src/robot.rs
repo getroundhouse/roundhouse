@@ -16,7 +16,7 @@ const ROBOT: IconSize = IconSize::Large;
 /// Each lit by how near the light is, so it fades at its edges. At the robot's size, each is a pixel wide.
 const STRIPS: usize = 16;
 
-/// As wide as a task's ring, so what follows it lines up with the other lines'.
+/// Draws a robot with a light sweeping it, as wide as a task's ring, so what follows it lines up with the other lines'.
 pub fn robot_at_work(cx: &App) -> impl IntoElement {
     let t = clock::moving(cx).then(|| clock::elapsed(cx));
     let drawn = canvas(
@@ -46,8 +46,8 @@ fn paint_at(t: Option<f64>, bounds: Bounds<Pixels>, window: &mut Window, cx: &Ap
     t.is_some()
 }
 
-/// From its left edge at 0 to its right at 1, starting and ending a little beyond each, so it comes on and goes off
-/// gradually.
+/// Where the light is across the robot at `t`, from its left edge at 0 to its right at 1, starting and ending a little
+/// beyond each, so it comes on and goes off gradually.
 fn sweep(t: f64) -> f32 {
     let from_still = (phase(t, BACKGROUND_S) - phase(STILL_S, BACKGROUND_S) + 0.5).rem_euclid(1.0);
     from_still * 1.5 - 0.25

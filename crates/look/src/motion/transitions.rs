@@ -86,7 +86,7 @@ impl Sliding {
         Self { from: value, to: value, since: None }
     }
 
-    /// From wherever it has got to, so one turned back partway doesn't jump.
+    /// Moves toward `to` from wherever it has got to, so one turned back partway doesn't jump.
     pub fn go(&mut self, to: f32, cx: &App) {
         *self = if cx.reduce_motion() {
             Self::at(to)

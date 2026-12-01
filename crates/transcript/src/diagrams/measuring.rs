@@ -15,7 +15,7 @@ use usvg::fontdb::{Family, Query, Weight};
 const FAMILIES: [&str; 6] = ["Helvetica Neue", "Helvetica", "Arial", "Segoe UI", "Noto Sans", "DejaVu Sans"];
 
 pub(super) struct Fonts {
-    /// Which finds the same font when GPUI draws it.
+    /// The family's name, which finds the same font when GPUI draws it.
     pub(super) family: String,
     regular: Face<'static>,
     bold: Face<'static>,

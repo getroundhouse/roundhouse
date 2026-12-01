@@ -19,7 +19,7 @@ use crate::{Input, Space};
 /// As long as GPUI waits before any other tooltip shows, so a card doesn't feel slower than one.
 const OPENS_AFTER: Duration = Duration::from_millis(500);
 const CLOSES_AFTER: Duration = Duration::ZERO;
-/// So the pointer can cross the gap to the button.
+/// How long a card with a button waits to close, so the pointer can cross the gap to the button.
 const CROSSING: Duration = Duration::from_millis(300);
 
 /// It draws no card of its own, so what it shows draws one, such as `look::raised`. Where it opens is the caller's.
@@ -48,7 +48,7 @@ pub struct HoverCard {
     flips: bool,
 }
 
-/// Since that's what assistive apps read out as it takes the focus.
+/// What assistive apps read out as what the card is for takes the focus.
 struct Focusable {
     role: Role,
     label: SharedString,
@@ -77,8 +77,8 @@ impl HoverCard {
         self
     }
 
-    /// While what it's for is in the half of the window that side faces. A card is moved only to stay in the window, so
-    /// one near the window's edge would otherwise cover what it's for.
+    /// Opens the card on the other side of what it's for while that's in the half of the window the card's side faces.
+    /// A card is moved only to stay in the window, so one near the window's edge would otherwise cover what it's for.
     #[must_use]
     pub fn flips_to_fit(mut self) -> Self {
         self.flips = true;
@@ -108,9 +108,9 @@ impl HoverCard {
         self
     }
 
-    /// Which makes that one of Tab's stops, and it shows at once, since the focus was moved there on purpose. What it's
-    /// for is said to assistive apps as `role`, named `label`, with what the card says as `said`, since they can't see
-    /// it.
+    /// Lets what the card is for take the focus, which makes that one of Tab's stops, and the card shows at once, since
+    /// the focus was moved there on purpose. What it's for is said to assistive apps as `role`, named `label`, with
+    /// what the card says as `said`, since they can't see it.
     #[must_use]
     pub fn on_focus(mut self, role: Role, label: impl Into<SharedString>, said: impl Into<SharedString>) -> Self {
         self.on_focus = Some(Focusable { role, label: label.into(), said: said.into() });

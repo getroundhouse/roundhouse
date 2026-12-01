@@ -68,9 +68,10 @@ pub(in super::super) struct Again {
     pub(super) leaf: usize,
 }
 
-/// From the line its last block starts on that has a blank line before it, and no list just before, so a block the new
-/// text continues isn't split in two, as the kit's text view parses a text it's given more of. From the line's start,
-/// not the block's, since a fence indented by a few spaces takes as many off each of its lines.
+/// Where to go on parsing `source` from: the line its last block starts on that has a blank line before it, and no list
+/// just before, so a block the new text continues isn't split in two, as the kit's text view parses a text it's given
+/// more of. From the line's start, not the block's, since a fence indented by a few spaces takes as many off each of
+/// its lines.
 ///
 /// The kit's parser reads a few things by what's far before them, such as a table after a quote's lazy line, so this
 /// can differ from a whole parse, as it can in the kit's text view.
@@ -249,8 +250,9 @@ pub(super) fn keyed(block: BlockNode, leaves: &mut Vec<Leaf>) -> BlockNode {
     }
 }
 
-/// Unless it's only images. The kit draws a keyed paragraph with an image in it as a flow of text, which doesn't grow
-/// when an image comes in after it's first laid out, and one that's only images as images, which do.
+/// Adds `paragraph`'s text to `leaves` and keys the paragraph to it, unless it's only images. The kit draws a keyed
+/// paragraph with an image in it as a flow of text, which doesn't grow when an image comes in after it's first laid
+/// out, and one that's only images as images, which do.
 fn leaf(paragraph: Paragraph, leaves: &mut Vec<Leaf>) -> Paragraph {
     let children = paragraph.children();
     if !children.is_empty() && children.iter().all(|node| node.as_image().is_some()) {

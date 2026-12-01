@@ -20,7 +20,8 @@ const TICK: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AtWork {
-    /// Which the transcript ends with the working line for. While the agent waits on someone, its card says so instead.
+    /// Whether the agent is working, which the transcript ends with the working line for. While the agent waits on
+    /// someone, its card says so instead.
     pub(crate) working: bool,
     /// By the hub's clock. `None` until one has.
     pub(crate) turn_started_at_ms: Option<i64>,
@@ -31,14 +32,14 @@ pub(crate) struct AtWork {
     pub(crate) waits: Vec<OpenWait>,
     /// 0 until one has.
     pub(crate) reply_seq: Seq,
-    /// So the agent is stopped short on it, and the request it failed on can be tried again.
+    /// Whether the turn failed, so the agent is stopped short on it, and the request it failed on can be tried again.
     pub(crate) failed: bool,
     /// While the agent waits on the person mid-turn, the newest turn's line is an earlier turn's, and says nothing of
     /// it.
     pub(crate) cache: Option<IdleCache>,
 }
 
-/// As [`client_core::prompt_cache::idle_cache`] says.
+/// The prompt cache while the agent is idle, as [`client_core::prompt_cache::idle_cache`] says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct IdleCache {
     pub(crate) cache: PromptCache,
@@ -46,7 +47,7 @@ pub(crate) struct IdleCache {
     pub(crate) worth_telling: bool,
 }
 
-/// As [`Snapshot::wait_read`] says.
+/// An open wait, and what it reads, as [`Snapshot::wait_read`] says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OpenWait {
     pub(crate) wait: Wait,
@@ -85,7 +86,7 @@ impl AtWork {
     }
 }
 
-/// Or of no subagent's, as the chat's own is.
+/// The background tasks that are part of `subagent`'s work, or of no subagent's, as the chat's own is.
 fn part_of(subagent: Option<&SubagentId>, session: &Session) -> Vec<AgentTask> {
     session.background_tasks.iter().filter(|task| task.part_of.as_ref() == subagent).cloned().collect()
 }
@@ -127,7 +128,8 @@ impl Transcript {
         self.references.records_changed(records, cx);
     }
 
-    /// Which only adding, renaming or removing one does, and the agent saying which it has.
+    /// Takes the tool servers' names if they changed, which only adding, renaming or removing one does, and the agent
+    /// saying which it has.
     fn set_tool_servers(&mut self, names: &ToolServerNames, cx: &mut Context<Self>) {
         if self.model.borrow().tool_servers == *names {
             return;
@@ -172,7 +174,7 @@ impl Transcript {
         cx.notify();
     }
 
-    /// Which draws the chat's end.
+    /// Puts the last row out of date, which draws the chat's end.
     pub(super) fn redraw_end(&self) {
         let rows = self.list.row_count();
         self.list.out_of_date(rows.saturating_sub(1)..rows);
@@ -277,8 +279,9 @@ impl Transcript {
     }
 }
 
-/// While the agent works, that's the time so far, every [`TICK`], which keeps the time going when Reduce Motion holds
-/// the mark still. Otherwise it's how long the cache has left, as each minute goes.
+/// Redraws what shows a time as it passes. While the agent works, that's the time so far, every [`TICK`], which keeps
+/// the time going when Reduce Motion holds the mark still. Otherwise it's how long the cache has left, as each minute
+/// goes.
 pub(super) fn tick(at_work: &AtWork, cx: &mut Context<Transcript>) -> Option<Task<()>> {
     if at_work.working {
         return Some(cx.spawn(async move |this, cx| {

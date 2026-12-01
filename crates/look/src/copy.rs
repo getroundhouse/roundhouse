@@ -16,8 +16,8 @@ pub fn copy_button(id: impl Into<ElementId>, value: impl Into<SharedString>, lab
     div().relative().child(cutout).child(div().opacity(0.8).child(copy)).child(div().absolute().inset_0().hand())
 }
 
-/// Also shown while the pointer is over the button itself, for one that reaches past `group`. `None` under touch, where
-/// a long press copies instead, with [`crate::RightClickMenu::copied_by_a_long_press`].
+/// A copy button shown while the pointer is over `group`, or over the button itself, for one that reaches past `group`.
+/// `None` under touch, where a long press copies instead, with [`crate::RightClickMenu::copied_by_a_long_press`].
 pub fn copy_button_shown_while_over(
     group: impl Into<SharedString>,
     id: impl Into<ElementId>,

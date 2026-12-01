@@ -18,7 +18,7 @@ use crate::step_keys::{Steps, with_step_keys};
 use crate::stops::{Within, stop_beside};
 use crate::texts::{Marked, Of, TextAt, Texts, TopBlock, Written, top_blocks};
 
-/// So one scrolled into sight is drawn already.
+/// How far past the window blocks are drawn, so one scrolled into sight is drawn already.
 const OVERDRAW: f32 = 400.;
 
 /// Only the blocks in sight are drawn, each as a text of its own, since a document drawn whole costs every frame what

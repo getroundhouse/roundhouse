@@ -31,10 +31,11 @@ use crate::DictationHints;
 
 pub struct Transcript {
     pub(super) hub: Hub,
-    /// Which it does once on each new one.
+    /// The hub's round as of the last catch up, since it asks again for what failed on the one before once on each new
+    /// one.
     pub(super) round: Round,
     pub(super) session_id: SessionId,
-    /// Which differs between a chat and the subagent tab showing its work.
+    /// The list's id, which differs between a chat and the subagent tab showing its work.
     pub(super) list_id: String,
     pub(super) session: OpenSession,
     /// Every row of a frame is drawn from it, and everything else reads it, until the next catch up.
@@ -53,7 +54,8 @@ pub struct Transcript {
     pub(super) waiting: Vec<Seq>,
     pub(super) finding: Option<Finding>,
     pub(super) dictation_hints: Option<DictationHints>,
-    /// Which [`Transcript::drawn`] paints them over, so their frames don't draw the transcript again.
+    /// The moving marks the rows leave room for, which [`Transcript::drawn`] paints, so their frames don't draw the
+    /// transcript again.
     pub(super) moving: MovingMarks,
 }
 
@@ -205,7 +207,7 @@ impl Transcript {
         self.log.row_count()
     }
 
-    /// Or lets the action go on when nothing is.
+    /// Copies what's selected, or lets the action go on when nothing is.
     pub fn copy_selection(&self, cx: &mut App) {
         self.selection.copy(cx);
     }
@@ -222,7 +224,8 @@ impl Transcript {
         cx.notify();
     }
 
-    /// So every frame until the next is drawn from a log whose changes the list has been told of.
+    /// Takes the session's newest log and tells the list what changed, so every frame until the next is drawn from a
+    /// log whose changes the list has been told of.
     pub(super) fn catch_up(&mut self, cx: &mut Context<Self>) {
         self.caught_up_again(cx);
         let (log, changes) = self.session.catch_up();

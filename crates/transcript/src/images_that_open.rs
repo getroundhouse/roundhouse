@@ -15,7 +15,8 @@ pub(crate) fn opening(frame: Stateful<Div>, image: impl Into<ImageSource>, cover
     frame.hand().on_click(move |_: &ClickEvent, window, cx| open(image.clone(), covers, window, cx))
 }
 
-/// So one made smaller to fit is as big as it is opened, if the window has room.
+/// Draws `image` up to its own width, and opens it on a click, so one made smaller to fit is as big as it is opened, if
+/// the window has room.
 pub(crate) fn whole(frame: Stateful<Div>, image: impl Into<ImageSource>, covers: (u32, u32)) -> AnyElement {
     let image = image.into();
     let (width, height) = (pixels(covers.0), pixels(covers.1));

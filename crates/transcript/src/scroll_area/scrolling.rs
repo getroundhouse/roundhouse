@@ -84,7 +84,8 @@ pub(crate) fn holding_wide<E: ParentElement + Styled>(area: E, content: impl Int
     area.flex().items_start().child(div().flex_none().min_w_full().child(content))
 }
 
-/// Until that's drawn where it's scrolled to, what scrolls the texts leaves them where they are.
+/// Scrolls the area `id` to what the `Reveal` is bringing into view. Until that's drawn where it's scrolled to, what
+/// scrolls the texts leaves them where they are.
 fn follows_the_reveal(id: ElementId, scrolls: Scrolls, handle: ScrollHandle, reveal: Reveal) -> impl IntoElement {
     canvas(
         |_, _, _| {},

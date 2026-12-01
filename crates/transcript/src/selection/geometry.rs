@@ -34,7 +34,7 @@ impl Geometry {
         }
     }
 
-    /// As tall as the row it's on, from the row's top, as a caret there would be.
+    /// The bounds of a caret at `byte`: as tall as the row it's on, from the row's top, as a caret there would be.
     pub(super) fn caret(&self, byte: usize) -> Bounds<Pixels> {
         let (top, row) = match self {
             Geometry::Markdown(leaf) => (leaf.position_for_index(byte), leaf.line_height()),

@@ -26,7 +26,7 @@ named! {
 }
 
 impl ButtonKind {
-    /// But for its words' colour, which [`Self::words`] gives.
+    /// Draws the kit's button as this kind, but for its words' colour, which [`Self::words`] gives.
     pub(super) fn drawn(self, button: KitButton) -> KitButton {
         match self {
             // Its fill is the error's, which the button sets, as it does a pull request's colour.

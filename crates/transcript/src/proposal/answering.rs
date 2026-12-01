@@ -143,7 +143,7 @@ impl ProposalView {
         cx.notify();
     }
 
-    /// Which showing another proposal would lose.
+    /// Whether anything is chosen or written and not yet sent, which showing another proposal would lose.
     pub fn has_unsent(&self, cx: &App) -> bool {
         let noted = self.answering.note.as_ref().is_some_and(|note| {
             !note.input.read(cx).text().to_string().trim().is_empty() || note.dictation.read(cx).has_live_words()
@@ -155,7 +155,7 @@ impl ProposalView {
         self.proposal.standing() == RevisionStanding::Waiting
     }
 
-    /// While the revision shown isn't responded to and nothing is being sent.
+    /// Whether a note can be written, which is while the revision shown isn't responded to and nothing is being sent.
     pub(super) fn takes_a_note(&self) -> bool {
         self.waits() && !self.answering.going()
     }

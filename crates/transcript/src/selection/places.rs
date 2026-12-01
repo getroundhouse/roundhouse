@@ -100,8 +100,9 @@ pub(super) fn spot_at(drawn: &[Drawn], position: Point<Pixels>) -> Option<(Spot,
     nearest
 }
 
-/// Or the character there if it isn't in one. The text can say other than it did when it was drawn, once a parse has
-/// landed since, so a byte past its end, or inside one of its characters, is taken as the nearest place before.
+/// The word around `byte`, or the character there if it isn't in one. The text can say other than it did when it was
+/// drawn, once a parse has landed since, so a byte past its end, or inside one of its characters, is taken as the
+/// nearest place before.
 pub(super) fn word_around(text: &str, byte: usize) -> Range<usize> {
     let byte = text.floor_char_boundary(byte);
     let (before, after) = text.split_at(byte);

@@ -16,7 +16,7 @@ use written_counts::whole;
 
 pub(crate) struct Finding {
     pub(super) bar: Bar,
-    /// Once it's been looked for.
+    /// `None` until something has been looked for.
     pub(super) query: Option<Query>,
 }
 
@@ -30,7 +30,7 @@ pub(super) struct Query {
     pub(super) at: Option<At>,
     /// Whose row is loading, to show once it has.
     pub(super) going_to: Option<At>,
-    /// Once it's known which it is.
+    /// Whether it's still to go to the first match, once it's known which it is.
     pub(super) first: bool,
     /// On another thread, since it can be a thousand events.
     pub(super) counting: Option<Task<()>>,
@@ -98,7 +98,7 @@ pub(super) fn says(place: Option<usize>, total: usize, more: More) -> String {
 }
 
 impl Transcript {
-    /// Or brings focus back to it with what's in it selected.
+    /// Opens the find bar, or brings focus back to it with what's in it selected.
     pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.finding.is_none() {
             let bar = Bar::new(window, cx);
@@ -187,7 +187,7 @@ impl Transcript {
         self.after_counting(cx);
     }
 
-    /// And says if the search failed.
+    /// Counts what the search has found since, and says if the search failed.
     pub(crate) fn find_news(&mut self, cx: &mut Context<Self>) {
         let model = self.model.clone();
         let settled = self.log.settled_prompts();

@@ -33,9 +33,9 @@ pub(crate) struct TopTable {
     pub(crate) aligns: Vec<ColumnAlign>,
 }
 
-/// But for those that draw nothing, such as a link's definition. One the kit's parser can't read, that doesn't say its
-/// blocks' places, or that may define a footnote other than at its top, is one block, since the kit draws a footnote in
-/// a list or a quote as part of that.
+/// The blocks at the top of `source`, but for those that draw nothing, such as a link's definition. One the kit's
+/// parser can't read, that doesn't say its blocks' places, or that may define a footnote other than at its top, is one
+/// block, since the kit draws a footnote in a list or a quote as part of that.
 pub(crate) fn top_blocks(source: &str) -> Vec<TopBlock> {
     cut(source, false)
 }
@@ -188,8 +188,8 @@ fn referred_to(own: &str, definitions: &[Definition<'_>]) -> String {
     referred.flat_map(|definition| ["\n\n", definition.written]).collect()
 }
 
-/// As Markdown matches a reference to its definition. Markdown folds case by Unicode's rules, which differ from lower
-/// case for a few letters, such as `ß`, whose references this misses.
+/// Folds `text` as Markdown does to match a reference to its definition. Markdown folds case by Unicode's rules, which
+/// differ from lower case for a few letters, such as `ß`, whose references this misses.
 fn matched(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }

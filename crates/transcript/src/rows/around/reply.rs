@@ -12,7 +12,7 @@ pub(in crate::rows) enum Reply {
     /// So far or ever: its result may be on its way, or its turn may have ended first.
     Nothing,
     Result(Answer),
-    /// As the log says with `ToolCallDropped`, so to the agent the call was never made.
+    /// The call was dropped, as the log says with `ToolCallDropped`, so to the agent it was never made.
     Dropped,
 }
 
@@ -48,16 +48,16 @@ pub(in crate::rows) struct Answer {
     pub(in crate::rows) images: Vec<Carried>,
     /// For the model alone, so `text` holds none of it.
     pub(in crate::rows) encrypted: bool,
-    /// Which says how its text is read if it failed.
+    /// The form of its text, which says how it's read if it failed.
     form: ResultForm,
-    /// Which isn't a failure, so it's said apart.
+    /// Its denial, which isn't a failure, so it's said apart.
     denied: Option<Denied>,
 }
 
 pub(in crate::rows) enum Outcome<'a> {
     Ran(&'a str),
     Failed(Failure<'a>),
-    /// Which isn't a failure, and it sent back nothing of its own.
+    /// The person denied the call, which isn't a failure, and it sent back nothing of its own.
     Denied(&'a Denied),
 }
 
@@ -88,13 +88,14 @@ impl Answer {
         if self.success().is_some() { &self.images } else { &[] }
     }
 
-    /// Unless that's blank and it sent back images too, which are then all there is to show.
+    /// The text it sent back, unless that's blank and it sent back images too, which are then all there is to show.
     pub(in crate::rows) fn text_beside_images(&self) -> Option<&str> {
         let text = self.shown();
         (!text.trim().is_empty() || self.images().is_empty()).then_some(text)
     }
 
-    /// So what it sent back is only what it had by then, as [`calls::in_the_background`] says.
+    /// Whether the call goes on in the background, so what it sent back is only what it had by then, as
+    /// [`calls::in_the_background`] says.
     pub(in crate::rows) fn in_the_background(&self) -> bool {
         calls::in_the_background(&self.output)
     }

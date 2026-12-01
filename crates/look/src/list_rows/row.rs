@@ -142,7 +142,7 @@ impl ListRow {
         self
     }
 
-    /// As it goes down, before it's let go.
+    /// Runs as the pointer goes down on the row, before it's let go.
     pub fn on_press(mut self, on_press: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_press = Some(Box::new(on_press));
         self

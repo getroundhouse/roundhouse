@@ -40,12 +40,12 @@ pub fn open_dialog(window: &mut Window, cx: &mut App, build: impl Fn(&mut Window
     window.open_dialog(cx, move |surface, window, cx| build(window, cx).drawn(surface, cx));
 }
 
-/// As the app does once what it waited on has come, so what's done once someone closes it isn't.
+/// Closes the dialog as the app does once what it waited on has come, so what's done once someone closes it isn't.
 pub fn close_dialog(window: &mut Window, cx: &mut App) {
     window.close_dialog(cx);
 }
 
-/// And not on its way out.
+/// Whether a dialog is open and not on its way out.
 pub fn dialog_open(window: &mut Window, cx: &mut App) -> bool {
     window.has_active_dialog(cx)
 }
@@ -108,7 +108,7 @@ impl Dialog {
         self
     }
 
-    /// So Enter closes it, keeping things as they are, and only its button confirms it, as quitting with something
+    /// Makes Enter close it, keeping things as they are, so only its button confirms it, as quitting with something
     /// unsent asks.
     pub fn careful(mut self) -> Self {
         self.careful = true;
@@ -121,8 +121,8 @@ impl Dialog {
         self
     }
 
-    /// After what confirming does if they confirmed it. Nothing is done when the app closes it itself, with
-    /// [`close_dialog`].
+    /// Runs `closed` as someone closes it, after what confirming does if they confirmed it. Nothing is done when the
+    /// app closes it itself, with [`close_dialog`].
     pub fn on_close(mut self, closed: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_close = Some(Rc::new(closed));
         self

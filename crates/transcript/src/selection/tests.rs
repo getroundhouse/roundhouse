@@ -28,7 +28,8 @@ fn a_selection_stays_in_a_text_that_moves(cx: &mut TestAppContext) {
     assert_eq!(selection.held(), Some(recorded..=recorded), "and it's where it is now that's kept for a copy");
 }
 
-/// So a shift-click can extend from it once its row's been let go of.
+/// The text a press was on is kept with nothing selected, so a shift-click can extend from it once its row's been let
+/// go of.
 #[gpui_kit::test]
 fn the_text_a_press_was_on_is_kept_with_nothing_selected(cx: &mut TestAppContext) {
     let texts = Texts::alone();
@@ -44,8 +45,8 @@ fn the_text_a_press_was_on_is_kept_with_nothing_selected(cx: &mut TestAppContext
     assert_eq!(selection.held(), Some(at..=at), "but the text's kept");
 }
 
-/// Though the space is within its bounds, so nothing finds a place in a line of it that doesn't show. Once a line
-/// shows, its leaf does.
+/// A text that shows only the space between its lines shows none of its leaves, though the space is within its bounds,
+/// so nothing finds a place in a line of it that doesn't show. Once a line shows, its leaf does.
 #[gpui_kit::test]
 fn a_text_that_shows_only_the_space_between_its_lines_shows_none_of_its_leaves(cx: &mut TestAppContext) {
     let selection = Selection::new(Texts::alone(), cx.update(|cx| cx.focus_handle()));

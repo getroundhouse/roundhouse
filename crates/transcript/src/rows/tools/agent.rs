@@ -111,7 +111,8 @@ pub(crate) enum Opens {
 }
 
 impl Opens {
-    /// As its agent names it, or else as the one its call started, once the agent has said either.
+    /// The subagent `task` opens, as its agent names it, or else as the one its call started, once the agent has said
+    /// either.
     pub(in crate::rows) fn task(task: &AgentTask) -> Option<Opens> {
         if task.kind != TaskKind::Subagent {
             return None;
@@ -120,7 +121,7 @@ impl Opens {
     }
 }
 
-/// Until its record comes.
+/// The title of a task's tab, which is untitled until its record comes.
 pub(in crate::rows) fn tab_title(task: &AgentTask, servers: &ToolServerNames) -> String {
     Says::of(task, servers).map_or_else(|| agent::UNTITLED.to_string(), Says::into_words)
 }

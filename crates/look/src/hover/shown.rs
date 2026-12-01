@@ -55,7 +55,7 @@ pub(super) struct Shown {
     pub(super) trigger_at: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// It only closes once nothing does.
     pub(super) holders: Vec<EntityId>,
-    /// So a hold handed out an earlier time does nothing.
+    /// How many times the card has opened, so a hold handed out an earlier time does nothing.
     pub(super) opening: usize,
 }
 
@@ -131,7 +131,7 @@ impl Shown {
         self.set_open(open, window, cx);
     }
 
-    /// Unless it's on what it's for, whose tap does.
+    /// Closes the card for a press off it, unless the press is on what it's for, whose own tap does that.
     pub(super) fn pressed_off_the_card(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let on_trigger = self.trigger_at.get().is_some_and(|trigger| trigger.contains(&at));
         if !on_trigger && self.holders.is_empty() {
@@ -184,7 +184,7 @@ impl Shown {
         }
     }
 
-    /// From its first, to what it's for.
+    /// Moves the focus back a stop, and from the card's first to what it's for.
     pub(super) fn tab_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((Focus { trigger, card }, _)) = &self.focus else { return };
         window.focus_prev(cx);

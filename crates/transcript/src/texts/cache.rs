@@ -251,8 +251,9 @@ impl Texts {
         Some((first, last))
     }
 
-    /// But for those in `selected`, so a copy still has them. The subagent tab's head and foot are kept with the tab,
-    /// and the end of the chat keeps the few it drew most recently, as `moves` says.
+    /// Lets go of the texts of events the log no longer has loaded, but for those in `selected`, so a copy still has
+    /// them. The subagent tab's head and foot are kept with the tab, and the end of the chat keeps the few it drew most
+    /// recently, as `moves` says.
     pub(crate) fn let_go(&self, log: &SessionLog, selected: Option<&RangeInclusive<TextAt>>) {
         let loaded = |at: &TextAt| match at.of {
             Of::Event(seq) => log.row_of(seq).is_some_and(|row| matches!(log.row(row), Row::Event(_))),
@@ -291,8 +292,8 @@ impl Texts {
 }
 
 impl Texts {
-    /// Unless it's known, so a copy has it before it's drawn, as a document's blocks out of sight are. It's parsed when
-    /// it's drawn.
+    /// Keeps `leaves` as `element`'s text unless it's known, so a copy has it before it's drawn, as a document's blocks
+    /// out of sight are. It's parsed when it's drawn.
     pub(crate) fn read_ahead(&self, element: ElementId, at: TextAt, leaves: Arc<[Leaf]>) {
         let known = TextKey(element);
         let mut store = self.0.borrow_mut();

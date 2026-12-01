@@ -34,7 +34,7 @@ impl ToDo {
         Self { end, step, past: false, line: None, scroll: None, drawing: false }
     }
 
-    /// Which a key held down, repeating, goes on with.
+    /// Whether it's moving `end` by `step`, which a key held down, repeating, goes on with.
     pub(super) fn waits_to(&self, end: &End, step: Step) -> bool {
         self.end == *end && self.step == step
     }
@@ -88,7 +88,8 @@ impl Selection {
         by.inspect(|by| scroller.scroll_down(*by)).is_some()
     }
 
-    /// As at the chat's start or end, so what they waited for isn't there.
+    /// Forgets what the keys were to do once they went nowhere, as at the chat's start or end, so what they waited for
+    /// isn't there.
     pub(in crate::selection) fn keys_went_nowhere(&self) {
         self.inner.borrow_mut().keyed.to_do = None;
     }
@@ -106,8 +107,8 @@ impl Selection {
         selecting.keyed.to_do.as_ref().is_some_and(|to_do| to_do.scroll.is_some())
     }
 
-    /// From where it was drawn in the last frame, if it was, so the next scrolls to it at once, even with a key
-    /// repeating faster than that. Says whether it could, which it can't for a text never drawn.
+    /// Brings `end` into view from where it was drawn in the last frame, if it was, so the next scrolls to it at once,
+    /// even with a key repeating faster than that. Says whether it could, which it can't for a text never drawn.
     pub(super) fn bring_into_view(&self, end: End) -> bool {
         let Some(at) = self.texts.last_drawn_at(&end.text) else { return false };
         // In an area that scrolls, which goes first, it's for the frame to say where it's drawn, as the area paints.
@@ -133,7 +134,8 @@ impl Selection {
         Some(within(caret, bounds) && within(caret, drawn.bounds))
     }
 
-    /// As for a view that wasn't drawn in the last frame, such as another tab's, which comes back to them where it was.
+    /// Lets go of what the keys were doing, as for a view that wasn't drawn in the last frame, such as another tab's,
+    /// which comes back to them where it was.
     pub(in crate::selection) fn let_go_of_the_keys(&self) {
         let mut selecting = self.inner.borrow_mut();
         let to_do = selecting.keyed.to_do.take();

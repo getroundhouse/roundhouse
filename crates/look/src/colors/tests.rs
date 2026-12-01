@@ -61,7 +61,7 @@ proptest! {
     }
 }
 
-/// As CSS Color 4 gives them.
+/// The Oklab values match the ones CSS Color 4 gives.
 #[test]
 fn oklab_is_as_css_gives_it() {
     let given = [
@@ -78,7 +78,7 @@ fn oklab_is_as_css_gives_it() {
     }
 }
 
-/// As APCA's own tests of 0.0.98G-4g give it, dark on light and light on dark.
+/// Contrast matches APCA's own tests of 0.0.98G-4g, dark on light and light on dark.
 #[test]
 fn contrast_is_as_apca_gives_it() {
     let given = [

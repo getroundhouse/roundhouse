@@ -104,7 +104,8 @@ fn standing(proposal: &Proposal, revision: RevisionNumber) -> String {
     if proposal.revised() { format!("Revision {revision} · {said}") } else { said }
 }
 
-/// As the chat's line says it and the queue above the composer does while the prompt that tells the agent waits there.
+/// A response to a proposal, as the chat's line says it and the queue above the composer does while the prompt that
+/// tells the agent waits there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResponseLine {
     pub verb: &'static str,

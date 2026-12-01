@@ -60,7 +60,8 @@ fn is_the_agents_own_failure(body: &EventBody) -> bool {
     matches!(body, EventBody::RequestFailed { subagent: None, .. })
 }
 
-/// As the next failure after it says, which the hub says only when nothing between them ended the row.
+/// Whether the failure at `seq` is inside a row of them, as the next failure after it says, which the hub says only
+/// when nothing between them ended the row.
 fn inside_a_row(log: &SessionLog, seq: Seq) -> bool {
     let next = nearby::events_after(log, seq, NEAR).find(|event| is_the_agents_own_failure(&event.body));
     next.is_some_and(
@@ -68,8 +69,9 @@ fn inside_a_row(log: &SessionLog, seq: Seq) -> bool {
     )
 }
 
-/// From as far as [`NEAR`] rows before them when they hold a failure of the agent's own, which hosts the card that says
-/// what's before it. A page that loads puts every row out of date already.
+/// The rows to redraw when the rows `changed` change, from as far as [`NEAR`] rows before them when they hold a failure
+/// of the agent's own, which hosts the card that says what's before it. A page that loads puts every row out of date
+/// already.
 pub(crate) fn redrawn_with(log: &SessionLog, changed: Range<usize>) -> Range<usize> {
     let loaded = changed.start..changed.end.min(log.row_count());
     let fails =

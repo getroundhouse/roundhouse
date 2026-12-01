@@ -29,10 +29,10 @@ pub(in super::super) struct EndOfChat<'a> {
     pub(in super::super) tail: &'a Tail,
     pub(in super::super) waiting: &'a [Waiting],
     pub(in super::super) at_work: &'a AtWork,
-    /// Which says how a thought still being written shows, and which lines for several background tasks have theirs
-    /// under them.
+    /// What's open and closed, which says how a thought still being written shows, and which lines for several
+    /// background tasks have theirs under them.
     pub(in super::super) folds: &'a Folds,
-    /// Which dims what of one still being written wasn't heard.
+    /// What of each reply was heard, which dims what of one still being written wasn't.
     pub(in super::super) heard: &'a HashMap<MessageId, Arc<ReplyHeard>>,
     pub(in super::super) tool_servers: &'a ToolServerNames,
 }
@@ -147,7 +147,7 @@ fn waiting_prompt(prompt: &Waiting, at: TextAt, shared: &Shared, cx: &App) -> An
     }
 }
 
-/// As tall as a call's, so nothing jumps when what's above it is recorded.
+/// A line at the tail, as tall as a call's, so nothing jumps when what's above it is recorded.
 pub(super) fn tail_line(cx: &App) -> Div {
     div().flex().items_center().gap(look::Space::Small).h(SIZE.height()).text_color(look::colors(cx).text_muted)
 }

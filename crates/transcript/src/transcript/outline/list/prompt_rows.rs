@@ -22,9 +22,9 @@ const GAP: look::Space = look::Space::XSmall;
 const ROW_SIZE: look::RowSize = look::RowSize::Regular;
 /// Up to four digits.
 const NUMBER_WIDTH: Pixels = px(28.);
-/// So one is ready before it scrolls in.
+/// How far past the list's edges rows are drawn, so one is ready before it scrolls in.
 const OVERDRAW: Pixels = px(200.);
-/// So it's seen among those before it.
+/// How many rows above the prompt being read the list opens at, so it's seen among those before it.
 const LEAD: usize = 2;
 
 /// Set rather than left to the list, because the list measures a row before it knows how wide it is, which would count

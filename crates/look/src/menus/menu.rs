@@ -58,7 +58,8 @@ impl Menu {
         self
     }
 
-    /// Once its rows would make it taller than half the window, or 450px, and opens on the row that's chosen.
+    /// Makes it scroll once its rows would make it taller than half the window, or 450px, and open on the row that's
+    /// chosen.
     pub fn scrolls(mut self) -> Self {
         self.kit = self.kit.scrollable(true);
         self

@@ -12,7 +12,8 @@ impl Transcript {
         matches!(self.model.borrow().pictures.get(id), Some(Picture::Unreadable))
     }
 
-    /// Which can be ahead of what the transcript draws until it hears the log has changed.
+    /// The event at `row` in the session's log, which can be ahead of what the transcript draws until it hears the log
+    /// has changed.
     pub fn event_at(&self, row: usize) -> Option<SessionEvent> {
         self.session.read(|log| event(log, row))
     }
@@ -59,7 +60,7 @@ impl Transcript {
         self.session.read(|log| rows_and_loaded(log).1.iter().map(ExactSizeIterator::len).sum())
     }
 
-    /// Until then the session's height isn't settled.
+    /// Whether every long text is parsed. Until then the session's height isn't settled.
     pub fn long_texts_parsed(&self) -> bool {
         self.texts.all_parsed()
     }
@@ -74,7 +75,7 @@ impl Transcript {
         self.selection.all_as_copied()
     }
 
-    /// Which a test can read while a drag is still going.
+    /// What a copy of the selection would hold, which a test can read while a drag is still going.
     pub fn as_copied(&self) -> String {
         self.selection.as_copied()
     }

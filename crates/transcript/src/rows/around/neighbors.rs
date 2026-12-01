@@ -40,7 +40,7 @@ pub(in super::super) struct Around {
     pub(in super::super) cache: Option<IdleCache>,
     pub(in super::super) mode_before: Option<ApprovalMode>,
     pub(in super::super) open: bool,
-    /// As [`retry_at`] says.
+    /// Whether Retry shows here, as [`retry_at`] says.
     pub(in super::super) retry: bool,
     pub(in super::super) failures: Failures,
     /// For a turn's end, the reply it ended on, which its line says. `None` for one drawn as written.
@@ -116,7 +116,7 @@ pub(in super::super) struct BlockAround {
     pub(in super::super) names: Option<Names>,
     /// By the person's own name for it where it's one of the hub's.
     pub(in super::super) server: Option<SharedString>,
-    /// Once the record has come.
+    /// `None` until the proposal's record has come.
     pub(in super::super) proposal: Option<ProposalCall>,
     pub(in super::super) with_call: bool,
     pub(in super::super) unheard_from: Option<usize>,
@@ -124,9 +124,9 @@ pub(in super::super) struct BlockAround {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) enum Opening {
-    /// As the person left them, or as their kind starts.
+    /// Folds open as the person left them, or as their kind starts.
     AsChosen,
-    /// As finding reads them, since it opens what a match is in.
+    /// Every fold open, as finding reads them, since it opens what a match is in.
     All,
 }
 
@@ -274,7 +274,8 @@ pub(in super::super) fn asks_questions(body: &EventBody) -> bool {
     Approval::of(body).is_some_and(|approval| approval.questions().is_some())
 }
 
-/// Or of a plan the agent is to keep planning, which says so as a denial does.
+/// Whether `body` resolves an approval with a denial, or with a plan the agent is to keep planning, which says so as a
+/// denial does.
 pub(in super::super) fn denied(body: &EventBody) -> bool {
     let EventBody::ApprovalResolved { decision: Some(decision), .. } = body else { return false };
     matches!(**decision, Decision::Deny { .. } | Decision::KeepPlanning { .. })

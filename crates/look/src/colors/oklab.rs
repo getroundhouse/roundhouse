@@ -15,7 +15,7 @@ impl Oklab {
         self.b.atan2(self.a)
     }
 
-    /// So the steps between two colours look even.
+    /// The colour `share` of the way toward `to` in Oklab, so the steps between two colours look even.
     pub(super) fn toward(self, to: Oklab, share: f64) -> Oklab {
         let step = |from: f64, to: f64| from + share * (to - from);
         Oklab { l: step(self.l, to.l), a: step(self.a, to.a), b: step(self.b, to.b) }

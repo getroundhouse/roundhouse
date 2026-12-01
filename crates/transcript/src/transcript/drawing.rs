@@ -8,7 +8,7 @@ use crate::step_keys::with_step_keys;
 use crate::texts::Of;
 
 impl Transcript {
-    /// From the version of the log the transcript last caught up with.
+    /// Draws a frame's rows from the version of the log the transcript last caught up with.
     pub(super) fn frame_rows(
         &self,
         line_text: LineText,

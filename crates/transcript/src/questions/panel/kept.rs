@@ -9,7 +9,7 @@ use crate::questions::choice::Choice;
 use crate::transcript::TranscriptEvent;
 
 impl QuestionPanel {
-    /// Which would be lost with what's asked.
+    /// Whether anything is typed in an answer, which would be lost with what's asked.
     pub fn has_typed(&self, cx: &App) -> bool {
         self.asked.iter().any(|asked| !asked.typed(cx).trim().is_empty())
     }

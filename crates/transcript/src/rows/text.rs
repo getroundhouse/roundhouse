@@ -54,8 +54,9 @@ pub(super) fn from_blocks(written: &Written<'_>, draws: Draws, shared: &Shared) 
 mod tests {
     use super::{Among, Part, among};
 
-    /// As a call shows them: what went wrong, under its line, what a subagent was asked, what the call nests, and then
-    /// what it opens to of its own, such as a command, what it printed, and a subagent's report.
+    /// A call's texts go in the order it shows them: what went wrong, under its line, what a subagent was asked, what
+    /// the call nests, and then what it opens to of its own, such as a command, what it printed, and a subagent's
+    /// report.
     #[test]
     fn a_call_s_texts_go_in_the_order_it_shows_them() {
         let places = [

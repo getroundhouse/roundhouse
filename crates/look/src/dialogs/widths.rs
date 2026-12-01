@@ -15,7 +15,7 @@ named! {
 }
 
 impl DialogWidth {
-    /// Unless the window is narrower.
+    /// How wide a dialog is, unless the window is narrower.
     pub fn width(self) -> Pixels {
         match self {
             DialogWidth::Small => px(360.),

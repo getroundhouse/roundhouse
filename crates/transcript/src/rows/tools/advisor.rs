@@ -18,7 +18,7 @@ const ENCRYPTED: &str = "The advisor's reply is encrypted, so only the agent can
 const NO_REPLY: &str = "The advisor hasn't replied.";
 const DROPPED: &str = "The advisor didn't reply, and the agent went on without it.";
 const TITLE: &str = "Ask the advisor";
-/// So closed, it reads apart from the call the agent then makes again.
+/// What a dropped call's line says, so closed, it reads apart from the call the agent then makes again.
 const DROPPED_NOTE: &str = "No reply";
 const EMPTY: &str = "The advisor's reply was empty.";
 

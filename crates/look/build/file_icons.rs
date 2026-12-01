@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 /// at the size it says it is, and a few of Catppuccin's are a point or two taller.
 const SIZE: u32 = 16;
 const COLOUR: &str = "var(--vscode-ctp-";
-/// As `tools/file-icons/update.py` checks, so an icon changed by hand since can't hold more than a drawing either. No
-/// `<use>`, which can repeat a part of the drawing until it takes minutes to draw.
+/// The only elements an icon may have, as `tools/file-icons/update.py` checks, so an icon changed by hand since can't
+/// hold more than a drawing either. No `<use>`, which can repeat a part of the drawing until it takes minutes to draw.
 const DRAWING: [&str; 17] = [
     "svg",
     "g",

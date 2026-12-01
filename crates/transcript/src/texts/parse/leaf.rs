@@ -52,7 +52,7 @@ impl Leaf {
         self.says(0..self.shows.len()).unwrap_or_default()
     }
 
-    /// As the ranges of what it shows that [`Leaf::shown`] has.
+    /// What `find` finds in what it says, as the ranges of what it shows that [`Leaf::shown`] has.
     pub(crate) fn found(&self, find: impl FnOnce(&str) -> Vec<Range<usize>>) -> Vec<Range<usize>> {
         find(&self.said()).into_iter().map(|range| self.shown(range)).collect()
     }
@@ -65,7 +65,7 @@ impl Leaf {
         self.shown_at(range.start, false)..self.shown_at(range.end, true)
     }
 
-    /// As the start of a range, or its end if `end`.
+    /// Where `said` falls in what it shows, as the start of a range, or its end if `end`.
     fn shown_at(&self, said: usize, end: bool) -> usize {
         let (mut shown_from, mut said_from) = (0, 0);
         for ((shown_at, _), atom) in self.shows.match_indices(ATOM).zip(&self.atoms) {

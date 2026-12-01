@@ -81,7 +81,7 @@ fn several(
         .into_any_element()
 }
 
-/// As far as a line could have room for.
+/// What the tasks are for, as far as a line could have room for.
 fn what_for(tasks: &[&AgentTask], names: &ToolServerNames) -> String {
     let mut said = String::new();
     for what in tasks.iter().filter_map(|task| Says::of(task, names)).map(Says::into_words) {

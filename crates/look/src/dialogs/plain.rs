@@ -49,7 +49,7 @@ impl PlainDialog {
         self
     }
 
-    /// Since there's nothing in it to press.
+    /// Makes a click anywhere in it close it, for one with nothing in it to press.
     pub fn click_closes(mut self) -> Self {
         self.click_closes = true;
         self

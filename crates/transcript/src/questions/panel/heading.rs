@@ -69,7 +69,7 @@ fn header(question: Option<&Question>, around: &AroundRequest) -> String {
     parts.into_iter().flatten().collect::<Vec<_>>().join(BETWEEN)
 }
 
-/// Which assistive apps read as it's drawn.
+/// A label of `text`, which assistive apps read as it's drawn.
 pub(super) fn said(id: &'static str, text: impl Into<SharedString>) -> Stateful<Div> {
     let text: SharedString = text.into();
     div().id(id).role(Role::Label).aria_label(text.clone()).child(text)

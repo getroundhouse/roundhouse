@@ -24,7 +24,7 @@ pub(super) enum Owner {
     #[default]
     Undecided,
     Area(ElementId),
-    /// Or which an area at its end handed it to.
+    /// The transcript, as what the gesture's first movement scrolled, or what an area at its end handed it to.
     Transcript,
 }
 
@@ -53,7 +53,8 @@ pub(super) struct Wheel {
 impl Global for Wheel {}
 
 impl Wheel {
-    /// Before any area acts. A trackpad's movement is `precise`, and a mouse wheel's notches aren't.
+    /// Takes in a wheel event before any area acts. A trackpad's movement is `precise`, and a mouse wheel's notches
+    /// aren't.
     fn hear(&mut self, phase: TouchPhase, delta: Point<Pixels>, precise: bool, now: Instant) {
         let quiet = |gap| self.last_at.is_none_or(|at| now.saturating_duration_since(at) >= gap);
         let fresh = phase == TouchPhase::Started

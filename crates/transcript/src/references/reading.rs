@@ -20,7 +20,7 @@ pub(crate) fn named(node: &InlineNode) -> bool {
 #[derive(Clone, Debug)]
 pub(super) struct Named {
     pub(super) ask: ReferenceAsk,
-    /// Which shows its title.
+    /// Whether it's the first mention, which shows its title.
     pub(super) first: bool,
     /// In the whole text, so repeat mentions in incrementally parsed blocks never share an ID.
     pub(super) at: usize,
@@ -31,7 +31,7 @@ pub(crate) fn reading(extensions: MarkdownExtensions, from: usize, seen: HashSet
     extensions.plugin(ReadsReferences { from, named: Mutex::new(seen) })
 }
 
-/// So a parse of what follows them knows which mentions are not first.
+/// The mentions in `blocks`, so a parse of what follows them knows which mentions are not first.
 pub(crate) fn seen_in(blocks: &[BlockNode]) -> HashSet<Seen> {
     let mut seen = HashSet::new();
     collect_blocks(blocks, &mut seen);
@@ -82,7 +82,7 @@ fn seen_key(ask: &ReferenceAsk) -> Seen {
 
 struct ReadsReferences {
     from: usize,
-    /// As the kit reads it from its start.
+    /// The mentions named so far, as the kit reads the text from its start.
     named: Mutex<HashSet<Seen>>,
 }
 

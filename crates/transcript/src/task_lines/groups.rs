@@ -82,7 +82,8 @@ pub(crate) fn task_lines<'a>(tasks: &'a [AgentTask], folds: &Folds) -> Vec<TaskL
     lines
 }
 
-/// So a line that comes back, such as for the next lot of subagents, starts closed.
+/// Forgets whether each group's line was open once it's gone, so a line that comes back, such as for the next lot of
+/// subagents, starts closed.
 pub(crate) fn forget_gone(tasks: &[AgentTask], folds: &mut Folds) {
     let listed = with_lines(tasks);
     for group in TaskGroup::ALL {

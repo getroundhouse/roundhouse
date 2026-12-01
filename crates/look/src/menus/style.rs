@@ -12,7 +12,7 @@ use crate::theme::UNDER_POINTER;
 pub(super) const ROW: ControlSize = ControlSize::Large;
 pub(super) const AROUND: Space = Space::XSmall;
 pub(super) const CORNER: Corner = Corner::Card;
-/// So they sit inside the menu's evenly.
+/// A control's, so the rows' corners sit inside the menu's evenly.
 pub(super) const ROW_CORNER: Corner = Corner::Control;
 
 pub(crate) fn style(colors: &Colors) -> PopupMenuStyle {

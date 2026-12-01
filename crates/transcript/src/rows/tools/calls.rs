@@ -21,7 +21,7 @@ pub(in super::super) struct Toggle<'a> {
     pub(in super::super) open: bool,
     pub(in super::super) shared: &'a Shared,
     pub(in super::super) find: &'a FindLook,
-    /// Which says where its texts are placed among those that row draws.
+    /// Where it is in its row, which says where its texts are placed among those that row draws.
     pub(in super::super) in_row: InRow,
 }
 
@@ -105,7 +105,7 @@ pub(in super::super) fn amount(lines: usize, images: usize) -> Option<String> {
     }
 }
 
-/// Because its call isn't near it.
+/// Draws a call's result in a row of its own, because its call isn't near it.
 pub(in super::super) fn result(toggle: &Toggle, answer: &Answer, cx: &App) -> AnyElement {
     let (text, images) = (answer.text_beside_images(), answer.images());
     let lines = text.map_or(0, |text| text.lines().count());

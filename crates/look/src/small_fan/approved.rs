@@ -126,7 +126,7 @@ pub(crate) const TWO_ROWS: Still = Still {
     set_up: &[2, 2],
 };
 
-/// As the one beside text is on a display with one pixel to a point.
+/// How the fan beside text is lit when it's still, on a display with one pixel to a point.
 pub(crate) const ONE_ROW: Still = Still {
     width: 16.,
     scale: 1.,

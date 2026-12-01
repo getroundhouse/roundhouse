@@ -4,7 +4,8 @@ use crate::transcript::Model;
 
 /// Wide windows keep lines short enough to read.
 const COLUMN: f32 = 848.0;
-/// So the transcript's text sits inside the composer's edges.
+/// How far the composer reaches past the column on each side, so the transcript's text sits inside the composer's
+/// edges.
 const COMPOSER_REACH: f32 = 24.0;
 pub const ABOVE_THE_COMPOSER: look::Space = look::Space::XSmall;
 

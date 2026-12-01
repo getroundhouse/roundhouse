@@ -57,7 +57,7 @@ impl Card {
         self
     }
 
-    /// As far from the parts on either side as they are from each other.
+    /// Adds a rule, as far from the parts on either side as they are from each other.
     pub fn rule(mut self) -> Self {
         self.parts.push(Part::Rule);
         self

@@ -5,8 +5,9 @@ use gpui_kit::{
 use super::super::test_layouts::{in_pieces, laid_out};
 use super::{Pieces, Span, boxes, highlight};
 
-/// As one in Markdown does, so a drag selects the same characters in either. Past a line's end, or below the last, it
-/// goes to the nearest place on the nearest line.
+/// A press in plain text goes to the nearer side of the character under it, as one in Markdown does, so a drag selects
+/// the same characters in either. Past a line's end, or below the last, it goes to the nearest place on the nearest
+/// line.
 #[gpui_kit::test]
 fn a_press_goes_to_the_nearer_side_of_the_character_under_it(cx: &mut TestAppContext) {
     let layout = laid_out(cx.add_empty_window(), &["abc\nde"], 0.).remove(0);
@@ -61,7 +62,7 @@ fn pieces_lay_out_only_what_their_text_says(cx: &mut TestAppContext) {
     assert!(!pieces.lay_out("abc\nxy"), "each piece laid out as what it says");
 }
 
-/// So what's found in the text is drawn in the piece it's in.
+/// Each piece knows where it is in the text, so what's found in the text is drawn in the piece it's in.
 #[gpui_kit::test]
 fn each_piece_is_laid_out_knowing_where_it_is_in_the_text(cx: &mut TestAppContext) {
     let texts = ["one\n", "three"];

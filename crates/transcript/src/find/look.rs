@@ -54,7 +54,7 @@ pub(crate) enum Part {
     /// What the agent last printed before it stopped unexpectedly.
     Exit,
     Question,
-    /// After `Question`, since a call's texts go in the order of their parts.
+    /// What was answered to the question, after `Question`, since a call's texts go in the order of their parts.
     Answered,
 }
 
@@ -103,8 +103,8 @@ impl Part {
 
 pub(crate) type TextId = (ItemKey, Part);
 
-/// Which `crate::texts` knows it by. A prompt, the agent's words and its thinking are only their element, and prose in
-/// a block is an element inside the part.
+/// The element `crate::texts` knows a text by. A prompt, the agent's words and its thinking are only their element, and
+/// prose in a block is an element inside the part.
 pub(crate) fn view_id((key, part): &TextId) -> ElementId {
     if matches!(part, Part::Prompt | Part::Text | Part::Thinking) {
         part.element(key)

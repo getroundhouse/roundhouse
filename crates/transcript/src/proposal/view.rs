@@ -28,14 +28,14 @@ pub const ICON: gpui_kit::assets::IconName = gpui_kit::assets::IconName::Split;
 /// As wide as an option's label needs to be read at a glance.
 const OUTLINE_WIDTH: f32 = 220.;
 
-/// So it reads as the question's.
+/// How far a part under the question is set in, so it reads as the question's.
 const UNDER: look::Space = look::Space::Medium;
 /// As the chat's is, so its lines are as easy to read.
 pub(super) const COLUMN: f32 = 848.;
 
 pub struct ProposalView {
     pub(super) proposal: Arc<Proposal>,
-    /// While the page stays on a revision the agent has since replaced.
+    /// The newest revision, while the page stays on one the agent has since replaced.
     pub(super) newest: Option<Arc<Proposal>>,
     pub(super) answering: Answering,
     texts: Texts,
@@ -45,7 +45,7 @@ pub struct ProposalView {
     references: References<()>,
     pub(super) hub: Hub,
     pub(super) selection: Selection,
-    /// Which a press on the page's text takes, so a copy and a select all come to it.
+    /// The focus a press on the page's text takes, so a copy and a select all come to it.
     focus: FocusHandle,
     scroll: ScrollHandle,
     /// As it was last drawn, for the keys that move the end of what's selected to a part's start.
@@ -108,7 +108,7 @@ impl ProposalView {
         self.references.records_changed(records, cx);
     }
 
-    /// Which isn't the hub's newest while that's held back.
+    /// The revision shown, which isn't the hub's newest while that's held back.
     pub fn proposal(&self) -> &Arc<Proposal> {
         &self.proposal
     }

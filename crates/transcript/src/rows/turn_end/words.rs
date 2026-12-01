@@ -3,8 +3,8 @@ use protocol::model::ModelName;
 
 use crate::model_names::model_name;
 
-/// As "Opus 5.5 via Claude Code". Only the agent, from a turn whose end doesn't say which models, and only the models
-/// with an agent the hub hasn't described. `None` with neither.
+/// The models and the agent a turn ran on, as "Opus 5.5 via Claude Code". Only the agent, from a turn whose end doesn't
+/// say which models, and only the models with an agent the hub hasn't described. `None` with neither.
 pub(super) fn heading(models: &[ModelName], agent: Option<&str>) -> Option<String> {
     let models = names(models);
     match (models, agent) {
@@ -41,7 +41,7 @@ impl Moment {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Times {
-    /// Once, when it started and ended on one day. Each row says its own otherwise.
+    /// The day, said once when it started and ended on one day. Each row says its own otherwise.
     pub(super) day: Option<String>,
     pub(super) rows: Vec<(&'static str, String)>,
 }
