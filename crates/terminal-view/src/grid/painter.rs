@@ -1,4 +1,3 @@
-//! Paints what's in a cell, or a run of them: a glyph, with its underline or line through it, and the cursor.
 use client_core::drawn::{Cursor, CursorShape, Glyph, GlyphText, Rgb};
 use gpui_kit::{BorderStyle, Bounds, Font, FontStyle, FontWeight, Pixels, Window, fill, outline, point, px, size};
 
@@ -6,10 +5,8 @@ use super::glyphs::{self, GlyphKey, Glyphs};
 use super::metrics::Metrics;
 use crate::color;
 
-/// How thick a bar or underline cursor is.
 const CURSOR_THICKNESS: Pixels = px(2.);
 
-/// Paints cells at their place in the grid.
 pub(super) struct Painter<'a> {
     pub(super) origin: gpui_kit::Point<Pixels>,
     pub(super) metrics: &'a Metrics,
@@ -17,7 +14,6 @@ pub(super) struct Painter<'a> {
 }
 
 impl Painter<'_> {
-    /// The box of `cells` cells from `col` along row `row`.
     pub(super) fn cells(&self, col: u16, row: u16, cells: u16) -> Bounds<Pixels> {
         let Metrics { cell_width, line_height, .. } = *self.metrics;
         let at = point(self.origin.x + cell_width * f32::from(col), self.origin.y + line_height * f32::from(row));
@@ -56,8 +52,7 @@ impl Painter<'_> {
         }
     }
 
-    /// A block over the cell while the view has the keys, and its outline while it doesn't, or a bar or a line under
-    /// it in the shape the program set.
+    /// A block while the view has the keys, and its outline while it doesn't, unless the program set another shape.
     pub(super) fn cursor(&self, at: Cursor, ink: Rgb, focused: bool, window: &mut Window) {
         let cell = self.cells(at.col, at.row, if at.wide { 2 } else { 1 });
         let ink = color::to_hsla(ink);

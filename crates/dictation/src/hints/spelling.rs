@@ -1,16 +1,14 @@
 //! Writing a hyphenated hint as it's hinted where the model wrote its parts another way. Hinted, the model still
-//! writes many hyphenated names with spaces, as `sentence transformers`, or joined, as `NodeFetch`. Hints spaced too,
-//! as `words.rs` gives them, get the parts right more often but write them spaced, and this puts the hyphens back:
-//! `tools/speech-eval` found that the two together spell over half again as many hyphenated terms right as the hints
-//! alone, where the spaced hints alone spell fewer.
+//! writes many hyphenated names spaced, as `sentence transformers`, or joined, as `NodeFetch`. Hints spaced too, as
+//! `words.rs` gives them, get the parts right more often but write them spaced, and this puts the hyphens back.
 
 use super::Hints;
 
 impl Hints {
-    /// `text` with each hyphenated hint that's [`crate::Hint::spelled`], such as `sqlite-vec`, written as it's hinted wherever its parts are, in any
-    /// case, with a hyphen, a space or nothing in place of each of its hyphens and a space or a hyphen in place of each
-    /// of its spaces. A hint that starts with a small letter keeps the capital a sentence starts with. The longest hint
-    /// that fits wins, and the earliest where two overlap.
+    /// Writes each hyphenated hint that's [`crate::Hint::spelled`], such as `sqlite-vec`, as it's hinted wherever its
+    /// parts are, in any case, with a hyphen, a space or nothing for each of its hyphens and a space or a hyphen for
+    /// each of its spaces. A hint that starts with a small letter keeps the capital a sentence starts with. The longest
+    /// hint that fits wins, and the earliest where two overlap.
     pub(crate) fn spell(&self, text: &str) -> String {
         if self.spelled().is_empty() {
             return text.to_string();

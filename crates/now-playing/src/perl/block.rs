@@ -1,23 +1,19 @@
-//! The blocks `MediaRemote` calls back with what it's asked, laid out as Apple's C lays out a block, since this crate
-//! uses no crates, `block2` among them.
+//! Laid out as Apple's C lays out a block, since this crate uses no crates, `block2` among them.
 
 use std::ffi::{c_int, c_void};
 use std::sync::atomic::{AtomicI32, Ordering};
 
-/// How long `MediaRemote` is given to answer, which it does in milliseconds, unless `mediaremoted`, the process that
-/// answers for it, is wedged. Long enough for a busy Mac, and short enough that a wedged one doesn't hold dictating's
-/// pausing up for long, since each of its steps waits for the one before.
+/// `MediaRemote` answers in milliseconds unless `mediaremoted`, the process that answers for it, is wedged. Long enough
+/// for a busy Mac, and short enough that a wedged one doesn't hold dictating's pausing up for long.
 const TIMEOUT_NS: i64 = 2_000_000_000;
 
-/// A block whose answer is waited for: the fields every block has, then the one its function sets. Each is made on
-/// the heap and never freed, and marked global, so the runtime neither copies nor frees it, and an answer that comes
-/// after its wait has given up still has somewhere to go. This process makes a few, and lasts one dictation.
+/// Each is made on the heap, never freed, and marked global, so the runtime neither copies nor frees it, and an answer
+/// that comes after its wait has given up still has somewhere to go. This process makes a few, and lasts one dictation.
 #[repr(C)]
 pub(crate) struct Block {
     isa: *const c_void,
     flags: c_int,
     reserved: c_int,
-    /// [`invoke`], for the type of answer this block is given, which the call it's given to decides.
     invoke: *const c_void,
     descriptor: &'static Descriptor,
     answer: AtomicI32,
@@ -33,10 +29,8 @@ struct Descriptor {
 
 static DESCRIPTOR: Descriptor = Descriptor { reserved: 0, size: size_of::<Block>() };
 
-/// The flag that marks a block as global, which the runtime never copies or frees.
 const BLOCK_IS_GLOBAL: c_int = 1 << 28;
 
-/// Apple's semaphore, from Grand Central Dispatch.
 struct Semaphore(*mut c_void);
 
 unsafe extern "C" {
@@ -49,7 +43,6 @@ unsafe extern "C" {
 }
 
 impl Block {
-    /// A block whose function takes a `T`, which [`Block::wait`] then gives as an `i32`.
     pub(crate) fn answering<T: Into<i32>>() -> &'static Self {
         let invoke: unsafe extern "C" fn(&Self, T) = invoke::<T>;
         Box::leak(Box::new(Self {
@@ -69,7 +62,6 @@ impl Block {
     }
 }
 
-/// A block's function, which `MediaRemote` calls with the block and what it was asked.
 unsafe extern "C" fn invoke<T: Into<i32>>(block: &Block, answer: T) {
     block.answer.store(answer.into(), Ordering::Release);
     block.answered.signal();

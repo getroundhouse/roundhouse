@@ -1,6 +1,3 @@
-//! What the copy was made from, and our patches on top of it, which [`crate::sync`] and [`crate::patch`] write beside
-//! it, and read to bring the next release in or check the copy.
-
 use std::fmt::{self, Write as _};
 use std::fs;
 use std::path::Path;
@@ -12,10 +9,10 @@ use crate::files::{CopyPath, read_if_there};
 use crate::patches::PatchName;
 use crate::pin::{Commit, Kept, Release};
 
-/// Where the record is, from the root of this repository.
+/// From the root of this repository.
 pub const RECORD: &str = "third_party/gpui-kit/gpui-kit.toml";
 
-/// A git tree's hash, for what [`crate::cut`] kept of upstream's release before any patch or notice was added.
+/// A git tree's hash, of what [`crate::cut`] kept of upstream's release before any patch or notice was added.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(transparent)]
 pub struct Tree(String);
@@ -35,19 +32,15 @@ impl fmt::Display for Tree {
 /// A merge onto a new release that stopped on a patch with conflicts left in the copy to settle.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settling {
-    /// Which patch in [`Record::patches`] stopped with conflicts.
     pub patch: PatchName,
     /// The commit the copy was moving from, whose blobs git merges later patches from.
     pub from: Commit,
-    /// What the copy kept of `from`.
     pub from_kept: Vec<Kept>,
     /// The patches on `from`, in order, as they were before the merge, which [`crate::BEFORE`] holds until it's done.
     pub from_patches: Vec<PatchName>,
-    /// The files `patch` left with conflicts.
     pub files: Vec<CopyPath>,
 }
 
-/// The release and commit of upstream's that the copy was made from, what it kept of them, and our patches on top.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     pub release: Release,
@@ -81,7 +74,7 @@ struct WrittenSettling {
 }
 
 impl Record {
-    /// The record in the repository at `root`, or `None` when there isn't one.
+    /// `None` when there isn't one.
     pub fn read(root: &Path) -> Result<Option<Self>, Error> {
         let path = root.join(RECORD);
         let Some(text) = read_if_there(&path)? else { return Ok(None) };

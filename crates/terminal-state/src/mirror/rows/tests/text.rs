@@ -1,6 +1,3 @@
-//! The ends of a word or a line and the text of cells, as the worker's copy finds them by number, against what a
-//! click in Ghostty selects and copies.
-
 use libghostty_vt::selection::gesture::Behavior;
 use protocol::terminal::{Bounds, Numbering, RowNumber, TerminalPoint, TerminalRange, TerminalSize, TerminalTextReply};
 
@@ -33,12 +30,10 @@ fn point(row: RowNumber, col: u16) -> TerminalPoint {
     TerminalPoint { row, col }
 }
 
-/// Everything from the oldest row the copy keeps to the screen's last cell.
 fn everything(now: Numbered) -> TerminalRange {
     TerminalRange { from: point(now.first, 0), to: point(now.top.plus(u64::from(SIZE.rows) - 1), SIZE.cols - 1) }
 }
 
-/// The pages joined as a client joins them.
 fn copied(mirror: &mut Mirror, numbering: Numbering, range: TerminalRange, rectangle: bool, page: usize) -> String {
     let mut text = String::new();
     let mut from = range.from;
@@ -54,8 +49,7 @@ fn copied(mirror: &mut Mirror, numbering: Numbering, range: TerminalRange, recta
     }
 }
 
-/// However small a page is, the pages joined are what one copy of everything would be, which is what Select All
-/// copies today, though a page ends at a line's end. A line the terminal wrapped is one line, as it was written.
+/// A line the terminal wrapped is one line, as it was written.
 #[test]
 fn the_pages_joined_are_what_copying_everything_at_once_is() {
     let (mut mirror, now) = written();
@@ -69,8 +63,7 @@ fn the_pages_joined_are_what_copying_everything_at_once_is() {
     }
 }
 
-/// A run of blank lines is copied as it is, however pages cut it, and those at the end are left out, as copying
-/// everything at once leaves them out.
+/// Blank lines at the end are left out, as copying everything at once leaves them out.
 #[test]
 fn blank_lines_are_copied_as_at_once_wherever_a_page_ends() {
     let mut mirror = Mirror::new(SIZE).unwrap();
@@ -101,7 +94,6 @@ fn blank_lines_are_copied_as_at_once_wherever_a_page_ends() {
     }
 }
 
-/// A rectangle's columns, each row a line of its own, the same in pages as at once.
 #[test]
 fn a_rectangles_pages_joined_are_what_it_is_at_once() {
     let (mut mirror, now) = written();
@@ -115,8 +107,7 @@ fn a_rectangles_pages_joined_are_what_it_is_at_once() {
     }
 }
 
-/// Where a double or a triple click selects is what's found, and what's copied of it is what the click copies, for a
-/// word cut by the wrap, whose end is on a row the click wasn't on.
+/// Including a word cut by the wrap, whose end is on a row the click wasn't on.
 #[test]
 fn a_words_and_a_lines_ends_are_where_a_click_selects() {
     let (mut mirror, now) = written();
@@ -141,8 +132,7 @@ fn a_words_and_a_lines_ends_are_where_a_click_selects() {
     assert!(word.from.row < now.top, "the word began on the row before: {word:?}");
 }
 
-/// Nothing is found in another numbering, past what the terminal keeps, or for what a newer client asks the ends of,
-/// and nothing is copied in another numbering.
+/// In another numbering, past what the terminal keeps, or for ends of a kind only a newer client knows.
 #[test]
 fn nothing_is_found_or_copied_where_the_terminal_has_nothing() {
     let (mut mirror, now) = written();
@@ -156,7 +146,6 @@ fn nothing_is_found_or_copied_where_the_terminal_has_nothing() {
     assert_eq!((copied.numbering, copied.text.as_str(), copied.rest), (now.numbering, "", None));
 }
 
-/// A full-screen program's screen, numbered apart from the shell's, has its own text, and its word's ends.
 #[test]
 fn a_programs_screen_has_its_own_text_and_words() {
     let (mut mirror, _) = written();

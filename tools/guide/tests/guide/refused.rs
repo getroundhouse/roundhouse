@@ -1,5 +1,3 @@
-//! What the build refuses, each by the kind of error it gives, with nothing written.
-
 use std::fs;
 
 use guide::{Error, NotDrawn};

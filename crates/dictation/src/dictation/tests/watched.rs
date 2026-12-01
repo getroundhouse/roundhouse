@@ -1,5 +1,3 @@
-//! The fake engine, watched by a test, and held where the test says.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -26,14 +24,10 @@ impl Gate {
     }
 }
 
-/// What a test sees of a [`Watched`] engine.
 #[derive(Clone)]
 pub(super) struct Watch {
-    /// How many recordings it has started hearing.
     listened: Arc<AtomicUsize>,
-    /// How many samples of audio it has heard live.
     heard: Arc<AtomicUsize>,
-    /// Told each time an engine is let go of.
     let_go: flume::Sender<()>,
 }
 

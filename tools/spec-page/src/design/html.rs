@@ -10,16 +10,13 @@ use crate::page::marked;
 pub(super) const STYLE: &str = include_str!("../design.css");
 const SCRIPT: &str = include_str!("../design.js");
 
-/// The spec's file that names the foundations.
 pub(crate) const FOUNDATIONS: &str = "look.md";
 
-/// The spec's file that has the components built on the foundations.
 pub(crate) const COMPONENTS: &str = "components.md";
 
-/// The type whose table names the colours, which the page is in.
 pub(crate) const COLOURS: &str = "look::Colors";
 
-/// Writes the page into `out`, beside the spec's page, whose copy of the screens it shows, and gives its path.
+/// Beside the spec's page, whose copy of the screens it shows.
 pub(crate) fn write(index: &Index, out: &Path) -> Result<PathBuf> {
     let file = |name: &str| {
         let area = index.areas.iter().find(|area| area.file == name);
@@ -31,7 +28,6 @@ pub(crate) fn write(index: &Index, out: &Path) -> Result<PathBuf> {
     Ok(path.canonicalize()?)
 }
 
-/// The page: the foundations, then the components built on them, each under a heading of its own.
 pub(crate) fn draw(foundations: &Area, components: &Area) -> Markup {
     let halves = [Half { title: "Foundations", area: foundations }, Half { title: "Components", area: components }];
     let style = format!("{}\n{STYLE}", colours(foundations));
@@ -45,7 +41,6 @@ pub(crate) fn draw(foundations: &Area, components: &Area) -> Markup {
                 style { (PreEscaped(style)) }
             }
             body {
-                // Stays beside the page as it scrolls, with the box that finds a name.
                 aside {
                     h1 { "The design system" }
                     p.about {
@@ -71,30 +66,27 @@ pub(crate) fn draw(foundations: &Area, components: &Area) -> Markup {
     }
 }
 
-/// The foundations or the components, under its own heading.
 struct Half<'a> {
     title: &'a str,
     area: &'a Area,
 }
 
 impl Half<'_> {
-    /// A heading's ID, which says which half it's in, since each half's file has headings of its own.
+    /// Says which half it's in, since each half's file has headings of its own.
     fn anchor(&self, title: &str) -> String {
         format!("{}-{}", slug(self.title), slug(title))
     }
 }
 
-/// A link to the spec's file, from where the page is written.
 fn spec_link(area: &Area) -> Markup {
     html! { a href={ "../../docs/spec/" (area.file) } { (area.file) } }
 }
 
-/// A part of what a section says.
 enum Part<'a> {
     /// Its rules, together where the first of them is.
     Rules(Vec<&'a Block>),
     Named(Named<'a>),
-    /// Words that aren't a rule, such as a paragraph under a table, with any screens they have.
+    /// Words that aren't a rule, such as a paragraph under a table.
     Words(&'a Block),
     Screen(&'a Screen),
 }
@@ -105,7 +97,7 @@ pub(super) struct Named<'a> {
     pub(super) kind: &'a str,
     caption: &'a Block,
     table: &'a Table,
-    /// The gallery's sheet of them, which each row's picture is cut from.
+    /// Each row's picture is cut from it.
     pub(super) sheet: Option<&'a Screen>,
 }
 
@@ -116,7 +108,6 @@ impl Named<'_> {
     }
 }
 
-/// What a section says, in its order, with its rules together where the first of them is.
 fn sort<'a>(area: &'a Area, section: &'a Section) -> Vec<Part<'a>> {
     let mut parts = Vec::new();
     let mut rules = Vec::new();
@@ -141,7 +132,6 @@ fn sort<'a>(area: &'a Area, section: &'a Section) -> Vec<Part<'a>> {
     parts
 }
 
-/// The table in `block` as the names the type its caption names gives, if the caption names one.
 fn named<'a>(area: &'a Area, caption: &'a Block, block: &'a Block) -> Option<Named<'a>> {
     let table = block.table.as_ref()?;
     caption.lead.as_ref()?;
@@ -150,14 +140,13 @@ fn named<'a>(area: &'a Area, caption: &'a Block, block: &'a Block) -> Option<Nam
     Some(Named { kind, caption, table, sheet })
 }
 
-/// The type in `look` that a caption names first, in code, such as `look::Space`.
+/// The first in code, such as `look::Space`.
 fn kind(caption: &str) -> Option<&str> {
     let start = caption.find("<code>look::")? + "<code>".len();
     let end = start + caption[start..].find("</code>")?;
     Some(&caption[start..end])
 }
 
-/// Every table of names in the area, with its section's title.
 pub(super) fn all_named(area: &Area) -> impl Iterator<Item = (&str, Named<'_>)> {
     area.sections.iter().flat_map(move |section| {
         let title = section.title.as_deref().unwrap_or_default();
@@ -168,7 +157,7 @@ pub(super) fn all_named(area: &Area) -> impl Iterator<Item = (&str, Named<'_>)> 
     })
 }
 
-/// The page's colours, as CSS properties named as the spec's table of colours names them, such as `--pane`.
+/// CSS properties named as the spec's table of colours names them, such as `--pane`.
 pub(super) fn colours(area: &Area) -> String {
     let named = all_named(area).find(|(_, named)| named.kind == COLOURS);
     let rows = named.iter().flat_map(|(_, named)| named.rows());
@@ -180,7 +169,6 @@ pub(super) fn colours(area: &Area) -> String {
     format!(":root {{\n{}}}", properties.collect::<String>())
 }
 
-/// The half's heading, with its headings under it, each with those under it, and how many names each has.
 fn draw_nav(half: &Half) -> Markup {
     let area = half.area;
     let mut tops: Vec<(&Section, Vec<&Section>)> = Vec::new();
@@ -216,8 +204,8 @@ fn draw_nav(half: &Half) -> Markup {
     }
 }
 
-/// A section under its heading, in its order, with its rules folded away when it has names to look up.
-/// What comes before the first heading says what the area is about, and goes at the top of its half.
+/// Its rules are folded away when it has names to look up. What comes before the first heading goes at the top of its
+/// half.
 fn draw_section(half: &Half, section: &Section) -> Markup {
     let area = half.area;
     let Some(title) = &section.title else {
@@ -255,7 +243,7 @@ fn draw_rules(rules: &[&Block]) -> Markup {
     }
 }
 
-/// A screen, and a sheet folded away, since its pieces are in the table above it.
+/// A sheet is folded away, since its pieces are in the table above it.
 fn draw_screen(screen: &Screen) -> Markup {
     let half = screen.size.map(|size| (size.width / 2, size.height / 2));
     let figure = html! {
@@ -275,7 +263,6 @@ fn draw_screen(screen: &Screen) -> Markup {
 }
 
 fn draw_named(title: &str, named: &Named) -> Markup {
-    // The names with each value.
     let mut same: BTreeMap<&[String], Vec<String>> = BTreeMap::new();
     for row in named.rows().filter(|row| !value(row).is_empty()) {
         same.entry(value(row)).or_default().push(text(&row[0]));
@@ -300,8 +287,7 @@ fn draw_named(title: &str, named: &Named) -> Markup {
     }
 }
 
-/// A name's row: its piece of the sheet, the name, its value and what it's for, and the other names with the same
-/// value, out of `same`, which has it too.
+/// `same` holds the names with the same value, this one included.
 fn draw_name(title: &str, named: &Named, row: &[String], same: &[String]) -> Markup {
     let name = text(&row[0]);
     let anchor = format!("{}-{name}", named.kind.trim_start_matches("look::"));
@@ -328,7 +314,7 @@ fn draw_name(title: &str, named: &Named, row: &[String], same: &[String]) -> Mar
     }
 }
 
-/// The piece of `sheet` at `place`, at the size it has in the app, since the gallery draws at twice that.
+/// At the size it has in the app, since the gallery draws at twice that.
 fn cut(sheet: &Screen, place: Place, name: &str) -> Markup {
     let Some(size) = sheet.size else { return html! { span.no-picture { "No picture" } } };
     let half = |pixels: u32| f64::from(pixels) / 2.;
@@ -346,12 +332,12 @@ fn cut(sheet: &Screen, place: Place, name: &str) -> Markup {
     html! { span.cut role="img" aria-label=(name) style=(style) {} }
 }
 
-/// A row that heads a group of names, such as the colours' Surfaces: words in bold, and nothing else.
+/// Such as the colours' Surfaces: words in bold, and nothing else.
 fn is_group(row: &[String]) -> bool {
     row.first().is_some_and(|name| name.starts_with("<strong>")) && row.iter().skip(1).all(String::is_empty)
 }
 
-/// What a name stands for, such as a colour or a size: its row's cells between the name and what it's for.
+/// The cells between the name and what it's for.
 fn value(row: &[String]) -> &[String] {
     if row.len() > 2 { &row[1..row.len() - 1] } else { &[] }
 }
@@ -371,7 +357,6 @@ pub(super) fn text(html: &str) -> String {
     text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
 }
 
-/// A heading as an ID to link to, such as `space-and-shape`.
 fn slug(title: &str) -> String {
     let words = title.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
     words.map(str::to_lowercase).collect::<Vec<_>>().join("-")

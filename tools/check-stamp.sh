@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Checks that only the binaries read the build stamp, as `crates/protocol/src/build.rs` says, so the libraries compile
 # the same whatever the stamp. Checks the binaries with one stamp and then another, and fails if the second compiles
-# anything but a binary again. CI's lint job runs it. Needs `jq`.
+# anything but a binary again. Needs `jq`.
 #
 #   tools/check-stamp.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# What `cargo check` compiled again with the stamp BUILD and NUMBER, rather than found fresh, as `name kind` lines.
+# Prints what was compiled again rather than found fresh, as `name kind` lines.
 compiled() {
   ROUNDHOUSE_BUILD="$1" ROUNDHOUSE_BUILD_NUMBER="$2" cargo check --workspace --bins --locked --message-format json |
     jq -r 'select(.reason == "compiler-artifact" and .fresh == false) | "\(.target.name) \(.target.kind | join(","))"'

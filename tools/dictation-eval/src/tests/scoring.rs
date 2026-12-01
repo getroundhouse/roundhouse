@@ -1,5 +1,3 @@
-//! A case's score, what makes a case invalid, and how scores are compared with a baseline.
-
 use dictation::Hints;
 
 use crate::{Case, FieldKind, Invalid, Score, Scores, Term};
@@ -49,7 +47,6 @@ fn a_term_is_hinted_when_a_hint_favours_any_of_its_spellings_and_the_rest_are_un
     assert_eq!((score.hints, score.unused), (3, 1), "only relay favours none of them");
 }
 
-/// The one example of a case scored through the field it's dictated into.
 #[test]
 fn a_case_is_scored_on_the_hints_its_field_gives() {
     let score = case(COMPOSER).score().unwrap();

@@ -1,6 +1,3 @@
-//! The records a case's field is around, made with `protocol`'s builders as a hub would send them, and the field
-//! the app would make of them.
-
 use client_core::hints::{Around, Field, Workspace};
 use client_core::records::{HubRecords, InWorkspace};
 use client_core::session_log::SessionLog;
@@ -12,7 +9,7 @@ use protocol::prompt::{Prompt, PromptFrom};
 
 use crate::case::{Case, ChatEntry, FieldKind, Invalid, ProposalCase, QuestionCase, WorkspaceCase};
 
-/// What a case's field is around, kept so the field can borrow it.
+/// Kept so the field can borrow it.
 pub(crate) struct Built<'c> {
     case: &'c Case,
     shown: Option<InWorkspace>,
@@ -35,9 +32,8 @@ impl<'c> Built<'c> {
         }
     }
 
-    /// The field, as the app makes it from what's around it, unless the case lacks what its kind of field needs: a
-    /// composer its workspace, an answer its question, a note its proposal, a comment its comment, and a new
-    /// workspace its repositories.
+    /// Fails if the case lacks what its kind of field needs: a composer its workspace, an answer its question, a note
+    /// its proposal, a comment its comment, and a new workspace its repositories.
     pub(crate) fn field(&self) -> Result<Field<'_>, Invalid> {
         let case = self.case;
         let typed = case.typed.as_str();

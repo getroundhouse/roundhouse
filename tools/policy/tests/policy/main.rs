@@ -1,6 +1,5 @@
-//! Rules from `docs/standards/dependencies.md`, `docs/principles/layers.md`, `docs/standards/rust.md`,
-//! `docs/standards/components.md`, `docs/standards/documentation.md` and `docs/principles/observability.md`, checked against the real dependency graph,
-//! source tree and docs, so breaking one fails the build rather than waiting to be noticed in review.
+//! Rules from the standards and principles in `docs/`, checked against the real dependency graph, source tree and docs,
+//! so breaking one fails the build rather than waiting to be noticed in review.
 
 #![cfg(test)]
 

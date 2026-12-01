@@ -1,5 +1,3 @@
-//! Starting a process's log.
-
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::fmt::writer::BoxMakeWriter;
 use tracing_subscriber::layer::SubscriberExt as _;
@@ -9,40 +7,35 @@ use crate::json::JsonLines;
 use crate::levels::Levels;
 use crate::panics;
 
-/// A process's log, and where it goes. Only a process's `main` starts one, since a test has a log of its own.
+/// Only a process's `main` starts one, since a test has a log of its own.
 pub struct Log {
     levels: Levels,
     json: Option<BoxMakeWriter>,
     text: Option<BoxMakeWriter>,
 }
 
-/// The process has a log already.
 #[derive(Debug, thiserror::Error)]
 #[error("this process has started its log already")]
 pub struct AlreadyStarted;
 
 impl Log {
-    /// One that goes nowhere yet.
     pub fn new(levels: Levels) -> Self {
         Self { levels, json: None, text: None }
     }
 
-    /// Writes a line of JSON for each event, as a log's file has it.
     #[must_use]
     pub fn json_to(mut self, to: impl for<'w> MakeWriter<'w> + Send + Sync + 'static) -> Self {
         self.json = Some(BoxMakeWriter::new(to));
         self
     }
 
-    /// Writes each event as text, for someone reading it as it happens in a terminal.
     #[must_use]
     pub fn text_to(mut self, to: impl for<'w> MakeWriter<'w> + Send + Sync + 'static) -> Self {
         self.text = Some(BoxMakeWriter::new(to));
         self
     }
 
-    /// Logs everything the process does from now on, and each panic. What it's built on that logs with the `log`
-    /// crate, such as GPUI, is logged too.
+    /// Also logs each panic, and what's logged with the `log` crate, such as by GPUI.
     pub fn start(self) -> Result<(), AlreadyStarted> {
         let Self { levels, json, text } = self;
         let unread = levels.unread().map(str::to_owned);

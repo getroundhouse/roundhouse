@@ -1,6 +1,3 @@
-//! Downloading a model's files from a server on this computer, standing in for Hugging Face, with files made up for
-//! the test.
-
 #![cfg(feature = "download")]
 
 use std::ops::ControlFlow;
@@ -12,7 +9,6 @@ use ring::digest::{SHA256, digest};
 
 use super::{ModelFile, ModelFiles, Progress, bytes_on_disk, delete};
 
-/// A file of a model, made up: `bytes` of a pattern, with its SHA-256.
 fn made_up(path: &'static str, bytes: usize) -> (ModelFile, Vec<u8>) {
     let body: Vec<u8> = (0..bytes).map(|i| u8::try_from(i % 251).unwrap()).collect();
     let sha256 = digest(&SHA256, &body).as_ref().try_into().unwrap();
@@ -23,7 +19,6 @@ fn model(revision: &'static str, files: Vec<ModelFile>) -> ModelFiles {
     ModelFiles { repository: "test", revision, files: Box::leak(files.into_boxed_slice()) }
 }
 
-/// Downloads `model` into `model_dir` from `from`, keeping what it says of its progress.
 fn download(model: &ModelFiles, model_dir: &Path, from: &str) -> (Fetched, Vec<Progress>) {
     let mut told = Vec::new();
     let fetched = model.download(model_dir, from, &mut |progress| {
@@ -105,8 +100,8 @@ fn deleting_removes_every_revision_and_leaves_the_folder_and_its_lock() {
     assert_eq!(bytes_on_disk(model_dir.path()), 0);
 }
 
-/// The mark is an extended attribute of the folder, which Time Machine reads. The temporary folder it's in is left out
-/// of backups already, so asking Time Machine would say so either way.
+/// Reads the extended attribute rather than asking Time Machine, which leaves the temporary folder out of backups
+/// already.
 #[cfg(target_os = "macos")]
 #[test]
 fn the_folder_is_kept_out_of_backups() {
@@ -124,7 +119,6 @@ fn the_folder_is_kept_out_of_backups() {
     assert!(excluded());
 }
 
-/// A disk too full to save a file says so, naming the device.
 #[test]
 fn a_full_disk_says_so() {
     let full = std::io::Error::from(std::io::ErrorKind::StorageFull);

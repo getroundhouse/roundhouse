@@ -1,61 +1,46 @@
-//! What a kept dictation's JSON file says.
-
 use hint_words::{HintWord, PickedFrom};
 use serde::{Deserialize, Serialize};
 
-/// The audio, in a dictation's folder.
 pub const AUDIO: &str = "audio.wav";
 
-/// What's said of it, in its folder.
 pub const FILE: &str = "recording.json";
 
-/// The form this build writes. A later build reads an earlier one's, which it knows by this. Version 1 didn't have
-/// [`Kept::picked_from`], and versions 1 and 2 had neither [`Kept::app`] nor [`Kept::inserted`].
+/// The form this build writes. A later build reads an earlier one's.
 pub const VERSION: u32 = 3;
 
-/// A dictation someone chose to keep. It's written as the dictation starts, and again as it ends.
+/// Written as the dictation starts, and again as it ends.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Kept {
     pub version: u32,
-    /// Its ID, which the app's log has too.
     pub id: String,
-    /// When it started, in milliseconds since 1970, in UTC.
+    /// Since the Unix epoch.
     pub started_at_ms: u64,
-    /// The build of the app that heard it.
     pub build: String,
-    /// The revision of the model that heard it.
     pub model: String,
-    /// The language it was heard in, by its code, or `auto`.
+    /// By its code, or `auto`.
     pub language: String,
-    /// How strongly its hints were favoured.
     pub hint_boost: f32,
-    /// The words it was biased toward, in order.
     pub hints: Vec<HintWord>,
-    /// What they were picked from, unless version 1 wrote it.
+    /// `None` if version 1 wrote it.
     pub picked_from: Option<PickedFrom>,
     pub field: Field,
-    /// The workspace it was in, by its ID, unless it was for one not made yet.
+    /// `None` when it was for one not made yet.
     pub workspace: Option<String>,
-    /// The chat it was in, by its ID, if it was in one.
     pub chat: Option<String>,
-    /// Whether it was said in conversation mode.
     pub said_out_loud: bool,
-    /// The microphone's device, once it opened.
+    /// `None` until the microphone opened.
     pub device: Option<Device>,
-    /// What was written of it, in order, live and final.
     pub said: Vec<Said>,
-    /// When it was stopped, and its last words were still to come, from its start.
+    /// From its start, when it was stopped with its last words still to come.
     pub stopped_ms: Option<u64>,
-    /// How it ended, or `None` if the app went before it did.
+    /// `None` if the app went before it ended.
     pub ended: Option<Ended>,
-    /// The app whose field it was dictated into, by name, when it was another app's and the system said.
+    /// By name, when it was another app's field and the system said which.
     pub app: Option<String>,
-    /// What went into another app's field, which stands in for what's sent from one of the app's own, or `None` if
-    /// nothing did.
+    /// Stands in for what's sent from one of the app's own fields. `None` if nothing went in.
     pub inserted: Option<Inserted>,
 }
 
-/// What went into another app's field, and how.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Inserted {
     pub text: String,
@@ -65,13 +50,10 @@ pub struct Inserted {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum InsertedBy {
-    /// Set as the field's selected text, through Accessibility.
     Accessibility,
-    /// Pasted, with what the clipboard held put back after.
     Pasting,
 }
 
-/// The field it was dictated into.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum Field {
@@ -80,11 +62,9 @@ pub enum Field {
     DiffComment,
     Answer,
     ProposalNote,
-    /// Another app's field, which [`Kept::app`] names.
     OtherApp,
 }
 
-/// The device it was heard through.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Device {
     pub name: Option<String>,
@@ -113,7 +93,6 @@ pub enum Text {
 pub struct Ended {
     pub at_ms: u64,
     pub how: How,
-    /// Why it failed, if it did.
     pub error: Option<String>,
 }
 
@@ -122,7 +101,6 @@ pub struct Ended {
 pub enum How {
     Heard,
     NothingHeard,
-    /// The person cancelled it, and the field was put back as it was.
     Cancelled,
     /// Its field was hidden, or reused for something else, or another field dictated.
     FieldGone,
@@ -135,7 +113,6 @@ mod tests {
 
     use super::{Field, InsertedBy, Kept};
 
-    /// What version 1 wrote, which every later build reads.
     #[test]
     fn version_1_is_read() {
         let kept: Kept = serde_json::from_value(version_1()).unwrap();
@@ -147,7 +124,6 @@ mod tests {
         );
     }
 
-    /// What version 2 wrote, which every later build reads.
     #[test]
     fn version_2_is_read() {
         let kept: Kept = serde_json::from_value(version_2()).unwrap();
@@ -155,7 +131,6 @@ mod tests {
         assert_eq!(without(serde_json::to_value(&kept).unwrap(), &["app", "inserted"]), version_2());
     }
 
-    /// What version 3 writes, which every later build reads.
     #[test]
     fn version_3_is_read() {
         let written = version_3();
@@ -176,7 +151,6 @@ mod tests {
         })
     }
 
-    /// Version 1's, with what version 2 added.
     fn version_2() -> Value {
         let asked = json!({
             "header": "Pooling", "text": "Keep idle links?",
@@ -197,7 +171,6 @@ mod tests {
         written
     }
 
-    /// What version 3 writes of a recording dictated into another app: its field, the app, and what went in.
     fn version_3() -> Value {
         let mut written = version_2();
         written["version"] = json!(3);
@@ -207,7 +180,6 @@ mod tests {
         written
     }
 
-    /// `written` without what a later version added.
     fn without(mut written: Value, added: &[&str]) -> Value {
         for field in added {
             written.as_object_mut().unwrap().remove(*field);

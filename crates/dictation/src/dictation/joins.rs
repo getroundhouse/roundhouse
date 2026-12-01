@@ -4,25 +4,20 @@
 
 use crate::Heard;
 
-/// The marks that end a sentence, and those that join two parts of one.
 const ENDS_A_SENTENCE: [char; 3] = ['.', '?', '!'];
 const JOINS: [char; 3] = [',', ';', ':'];
 
-/// Whether `heard` is a mark that ends a sentence or joins two parts of one, rather than a word, part of one, or a
-/// symbol such as `%` or `$`, which belongs to the word it's beside.
+/// A symbol such as `%` or `$` isn't a mark, since it belongs to the word it's beside.
 pub(super) fn is_mark(heard: &Heard) -> bool {
     heard.text.trim().chars().all(|c| ENDS_A_SENTENCE.contains(&c) || JOINS.contains(&c))
 }
 
-/// How the live text joins two pieces.
 pub(super) struct Join {
-    /// The marks between them, such as `,`, or `.` where a sentence ends.
     pub(super) marks: String,
-    /// How the word after the marks begins, once the live text has given it.
+    /// Once the live text has given it.
     pub(super) next: Option<Begins>,
 }
 
-/// How a word begins, as the live text has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Begins {
     /// In lower case, so a sentence cut short before it carries on in lower case.
@@ -32,8 +27,7 @@ pub(super) enum Begins {
 }
 
 impl Join {
-    /// How the live text `before` a join is joined to what's `after` it: the marks at the end of what's before, and
-    /// those after it before the next word.
+    /// The marks at the end of what's `before`, and those after it before the next word.
     pub(super) fn of<'h>(before: &[Heard], after: impl IntoIterator<Item = &'h Heard>) -> Self {
         let at_its_end = before.iter().rev().take_while(|heard| is_mark(heard)).count();
         let mut marks: String = before[before.len() - at_its_end..].iter().map(|heard| heard.text.trim()).collect();
@@ -47,28 +41,24 @@ impl Join {
         Self { marks, next: None }
     }
 
-    /// The mark it ends a sentence with, if it does.
     pub(super) fn ends_sentence(&self) -> Option<char> {
         self.marks.chars().find(|c| ENDS_A_SENTENCE.contains(c))
     }
 }
 
-/// How a sentence that's final ends.
 #[derive(Debug)]
 pub(super) enum Ends {
-    /// With `mark`, such as `.` or `?`: where the live text ended it, or where the recording ended and the live text
-    /// ends a sentence there.
+    /// Where the live text ended it, or where the recording ended and the live text ends a sentence there.
     Marked(char),
-    /// Cut short, since it would be too long to be heard whole with the next piece, and joined to the rest as the live
-    /// text joins them: with the marks between them, such as `,`, and the next word beginning as it does.
+    /// Cut short, since it would be too long to hear whole with the next piece, and joined to the rest as the live text
+    /// joins them.
     Cut { marks: String, next: Begins },
     /// Where the recording does, with no mark from the live text.
     Unmarked,
 }
 
-/// What of a sentence goes in: its final `text`, heard whole, beginning in lower case when it `carries_on` a
-/// sentence cut short, and ending as `ends` says. With it, whether the next carries this one on. `None` when nothing
-/// but marks was heard in it.
+/// Begins in lower case when it `carries_on` a sentence cut short. With it, whether the next carries this one on.
+/// `None` when nothing but marks was heard in it.
 pub(super) fn final_text(text: &str, carries_on: bool, ends: Ends) -> Option<(String, bool)> {
     let text = text.trim();
     let mut text = if carries_on { lower_case_first(text) } else { text.to_string() };
@@ -91,12 +81,10 @@ pub(super) fn final_text(text: &str, carries_on: bool, ends: Ends) -> Option<(St
     }
 }
 
-/// `text`, unless it's no more than marks.
 fn words(text: String, carries_on: bool) -> Option<(String, bool)> {
     has_words(&text).then_some((text, carries_on))
 }
 
-/// Whether `text` has more in it than marks and spaces.
 pub(super) fn has_words(text: &str) -> bool {
     text.chars().any(|c| !(c.is_whitespace() || ENDS_A_SENTENCE.contains(&c) || JOINS.contains(&c)))
 }

@@ -1,5 +1,3 @@
-//! Why the copy or its patches were left as they were.
-
 use std::fmt::Display;
 use std::io;
 use std::path::{Path, PathBuf};

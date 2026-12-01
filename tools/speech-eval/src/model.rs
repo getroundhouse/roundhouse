@@ -1,5 +1,3 @@
-//! The model's files, and the engine loaded from them.
-
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
@@ -24,7 +22,7 @@ pub(crate) fn files(given: Option<PathBuf>, cache: &Cache) -> anyhow::Result<Pat
     }
 }
 
-/// The engine from the files in `dir`, boosting hints by `boost` rather than the app's boost, if it's given.
+/// `boost` in place of the app's, if it's given.
 pub(crate) fn engine(dir: &Path, boost: Option<f32>) -> Result<Box<dyn Engine>, dictation::EngineError> {
     // Each clip is heard under every condition in turn, so its audio is encoded once.
     let engine = Nemotron::load(dir)?.remembering_encodings();

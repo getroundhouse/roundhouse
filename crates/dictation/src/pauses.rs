@@ -1,74 +1,58 @@
-//! Cutting a recording at its pauses, into pieces, which are heard whole a sentence at a time for their final text.
-//!
-//! Each 30 ms of audio is speech when it's well above the room's noise, whose level is the quietest the recording has
-//! been lately. A piece ends a little into a pause that follows speech, so pieces meet with no audio between them or
-//! in both. One that would be longer than the engine takes is cut sooner, at the latest of its quiet moments. Audio
-//! with no speech is cut off in pieces of its own as it comes, so a piece doesn't start with a long silence.
+//! Cutting a recording into pieces at its pauses. A moment is speech when it's well above the room's noise, whose
+//! level is the quietest the recording has been lately.
 
 use crate::Samples;
 
-/// How much audio each level is taken over.
 const FRAME: usize = Samples::from_millis(30).0;
 
-/// How long a quiet has to last, after speech, to end a piece: longer than the gaps between words and sentences of
-/// someone thinking as they speak, shorter than someone stopping to think.
+/// Longer than the gaps between words and sentences of someone thinking as they speak, shorter than someone stopping
+/// to think.
 const PAUSE_FRAMES: usize = 27;
 
-/// How far into a pause a piece ends, so its last word's tail is in it.
+/// So the last word's tail is in the piece.
 const INTO_PAUSE_FRAMES: usize = 10;
 
-/// How long a piece with no speech can grow before it's cut off, which a piece that's begun keeps.
+/// How long a piece with no speech can grow before it's cut off, so a piece doesn't start with a long silence.
 const SILENCE_FRAMES: usize = 67;
 
-/// How far back from where it would have to end, a piece that's too long is cut, or nearly all of it, for an engine
-/// that takes pieces shorter than this.
+/// How far back from its limit a piece that's too long is searched for where to cut it.
 const SEARCH_FRAMES: usize = 100;
 
-/// How much louder than the quietest a moment can be and still count as quiet, so a piece that's too long is cut at
-/// the latest of its quiet moments, which leaves the next piece the least, rather than at the very quietest.
+/// So a piece that's too long is cut at the latest of its quiet moments, leaving the next piece the least, rather than
+/// at the very quietest.
 const NEARLY_QUIETEST_DB: f32 = 3.0;
 
-/// How much speech a piece needs to have speech in it, so a click or a knock isn't heard as some.
+/// So a click or a knock isn't heard as speech.
 const LEAST_SPEECH_FRAMES: usize = 3;
 
-/// How far above the room's noise speech is.
 const ABOVE_THE_ROOM_DB: f32 = 12.0;
 
-/// Nothing quieter is speech, however quiet the room.
 const QUIETEST_SPEECH_DB: f32 = -55.0;
 
-/// The room's noise until the recording says, a little above a quiet room's, so speech from the first moment counts.
+/// A little above a quiet room's, so speech from the first moment counts.
 const FIRST_ROOM_DB: f32 = -50.0;
 
-/// The room is taken to be no quieter than this, which is below any microphone's own noise.
+/// Below any microphone's own noise.
 const QUIETEST_ROOM_DB: f32 = -70.0;
 
-/// How fast the room's level rises after it was quieter, a frame at a time, so speech, with its gaps, doesn't raise it
-/// far.
+/// A frame at a time, so speech, with its gaps, doesn't raise it far.
 const ROOM_RISE_DB: f32 = 0.15;
 
-/// Where a piece ends, and whether it had speech in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Cut {
     pub(crate) at: Samples,
     pub(crate) speech: bool,
 }
 
-/// What's heard of the piece that hasn't ended.
 pub(crate) struct Pauses {
     longest_frames: usize,
-    /// How far back from `longest_frames` a piece that's too long is cut.
     search_frames: usize,
     room_db: f32,
-    /// Audio that isn't a whole frame yet.
     partial: Vec<f32>,
-    /// Where the piece begins.
     start: Samples,
-    /// Each frame of it so far.
     frames: Vec<Frame>,
 }
 
-/// 30 ms of a piece.
 #[derive(Clone, Copy, Debug)]
 struct Frame {
     level_db: f32,
@@ -76,7 +60,7 @@ struct Frame {
 }
 
 impl Pauses {
-    /// For pieces no longer than `longest`, or than one frame, if it's shorter.
+    /// Pieces no longer than `longest`, or one frame if it's shorter.
     pub(crate) fn new(longest: Samples) -> Self {
         let longest_frames = (longest.0 / FRAME).max(1);
         Self {
@@ -90,7 +74,6 @@ impl Pauses {
         }
     }
 
-    /// Takes the next of the recording's audio, and gives where any piece ends in it.
     pub(crate) fn hear(&mut self, audio: &[f32]) -> Vec<Cut> {
         self.partial.extend_from_slice(audio);
         let whole = self.partial.len() / FRAME * FRAME;
@@ -98,7 +81,6 @@ impl Pauses {
         frames.chunks(FRAME).filter_map(|frame| self.frame(level_db(frame))).collect()
     }
 
-    /// Whether the piece that hasn't ended has speech in it so far.
     pub(crate) fn speech(&self) -> bool {
         has_speech(&self.frames)
     }
@@ -121,8 +103,6 @@ impl Pauses {
         Some(self.cut_at(cut))
     }
 
-    /// The latest frame of the last `search_frames` that's nearly as quiet as the quietest of them, to cut a piece
-    /// that's too long.
     fn latest_quiet(&self) -> usize {
         let from = self.frames.len() - self.search_frames;
         let last = &self.frames[from..];
@@ -130,7 +110,6 @@ impl Pauses {
         from + last.iter().rposition(|frame| frame.level_db <= quietest + NEARLY_QUIETEST_DB).unwrap_or(0)
     }
 
-    /// Ends the piece before its frame `frame`, which begins the next.
     fn cut_at(&mut self, frame: usize) -> Cut {
         let speech = has_speech(&self.frames[..frame]);
         self.frames.drain(..frame);
@@ -143,7 +122,7 @@ fn has_speech(frames: &[Frame]) -> bool {
     frames.iter().filter(|frame| frame.speech).count() >= LEAST_SPEECH_FRAMES
 }
 
-/// The level of `audio`, in dB from a full-scale sine's.
+/// In dB from a full-scale sine's.
 pub(crate) fn level_db(audio: &[f32]) -> f32 {
     let power = audio.iter().map(|x| x * x).sum::<f32>() / count(audio.len()).max(1.0);
     10.0 * (power + 1e-12).log10() + 3.0
@@ -226,7 +205,7 @@ mod tests {
         }
     }
 
-    /// Audio made of `parts`, each a tone or a hiss at a level, or silence, for a while.
+    /// Each part is silence (0), a tone (1) or a hiss, at a level in dB, for a number of milliseconds.
     fn made_of(parts: &[(u8, f32, usize)]) -> Vec<f32> {
         let mut audio = Vec::new();
         let mut hiss = 0x2545_f491_u32;

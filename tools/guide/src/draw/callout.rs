@@ -25,7 +25,7 @@ impl Callout {
         })
     }
 
-    /// What the note is headed with. Its class is the same word in lower case.
+    /// Its class is the same word in lower case.
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Note => "Note",
@@ -37,8 +37,8 @@ impl Callout {
     }
 }
 
-/// Which kind of note `quote` is, and what it says without its marker, or `None` for a plain quote. The marker has
-/// its line to itself, as GitHub asks, so a quote that only starts with one reads the same in both places.
+/// The marker has its line to itself, as GitHub asks, so a quote that only starts with one reads the same in both
+/// places.
 pub(crate) fn of(quote: &Blockquote) -> Option<(Callout, Vec<Node>)> {
     let Some(Node::Paragraph(first)) = quote.children.first() else { return None };
     let Some(Node::Text(start)) = first.children.first() else { return None };

@@ -8,25 +8,19 @@ license.workspace = true
 
 [dependencies]
 flume.workspace = true
-# Pausing what's playing while something is heard, each platform its own way.
 now-playing.workspace = true
 parking_lot.workspace = true
 thiserror.workspace = true
-# Hears the microphone and plays through the speakers: Core Audio on a Mac, an iPhone and an iPad, WASAPI on Windows
-# and ALSA on Linux.
 cpal.workspace = true
 
-# Asking whether the app may use the microphone.
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 block2.workspace = true
 objc2.workspace = true
 objc2-av-foundation.workspace = true
 
-# Muting the sound output.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-core-audio.workspace = true
 
-# The audio session the microphone is heard in, and what interrupts it.
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2-avf-audio = { workspace = true, features = ["AVAudioSession", "AVAudioSessionTypes"] }
 objc2-foundation = { workspace = true, features = ["NSDictionary", "NSNotification", "NSValue"] }

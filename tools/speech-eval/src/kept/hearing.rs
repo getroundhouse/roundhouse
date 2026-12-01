@@ -1,5 +1,3 @@
-//! Hearing each recording again, and noting what was written as it goes.
-
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, ensure};
@@ -13,7 +11,7 @@ use super::words::{Chats, ToHear};
 use crate::hearing::{Hearer, Written};
 use crate::{lines, running};
 
-/// What recordings are heard with, in place of what each was.
+/// In place of what each recording was heard with.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Settings {
@@ -24,28 +22,25 @@ pub(crate) struct Settings {
     pub(crate) todays_words: bool,
 }
 
-/// What a run was run with, and on.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Stamp {
     pub(super) settings: Settings,
     /// The model's revision.
     pub(super) model: String,
-    /// The commit, and the tree of every file in the checkout as it was.
+    /// The commit and the checkout's tree.
     pub(super) code: String,
-    /// The Mac and its system.
     pub(super) machine: String,
 }
 
 impl Stamp {
-    /// Whether a run with `other` can go on from one with this, whichever Mac each is on.
+    /// Whichever Mac each is on.
     fn goes_on(&self, other: &Self) -> bool {
         let wherever = |stamp: &Self| Self { machine: String::new(), ..stamp.clone() };
         wherever(self) == wherever(other)
     }
 }
 
-/// One recording, heard again.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Heard {
@@ -61,7 +56,6 @@ pub(super) struct Heard {
     pub(super) final_text: String,
 }
 
-/// A run's folder.
 pub(super) struct Run {
     dir: PathBuf,
     pub(super) stamp: Stamp,
@@ -87,7 +81,6 @@ impl Run {
         Ok(Self { dir: dir.to_path_buf(), stamp, heard: Vec::new() })
     }
 
-    /// The run in `dir`, as far as it got.
     pub(super) fn read(dir: &Path) -> anyhow::Result<Self> {
         let stamp = crate::results::read_json(&dir.join("run.json"))?;
         Ok(Self { dir: dir.to_path_buf(), stamp, heard: lines::read(dir)? })
@@ -100,8 +93,7 @@ impl Run {
     }
 }
 
-/// Hears each recording in `recordings` with `settings` and the model's files in `model`, into the run in `out`. Today's
-/// words are picked from the chats in the hub's database at `hub`.
+/// Today's words are picked from the chats in the hub's database at `hub`.
 pub(crate) fn hear(
     recordings: &Path,
     out: &Path,
@@ -134,7 +126,6 @@ pub(crate) fn hear(
     Ok(())
 }
 
-/// Hears each of `to_hear` the run hasn't, with the hearer `start` gives for the boost it's heard with.
 pub(super) fn hear_all(
     to_hear: &[(Recording, Hints)],
     run: &mut Run,

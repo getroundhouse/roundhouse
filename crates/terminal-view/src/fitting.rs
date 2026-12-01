@@ -1,25 +1,20 @@
-//! The size a view gives its terminal: as many cells as fit in its room, once the room has stopped changing.
 use protocol::terminal::TerminalSize;
 
-/// Whether the room a terminal's view has is still changing, as it is on each frame of a sidebar's slide beside it.
+/// `Moving` on each frame of a sidebar's slide beside the view.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Room {
     Settled,
     Moving,
 }
 
-/// The size a view last gave its terminal, which it gives again only once it has room for another.
 #[derive(Clone, Copy, Default, Debug)]
 pub(crate) struct Fitting {
     given: Option<TerminalSize>,
 }
 
 impl Fitting {
-    /// The size to give the terminal with room for `fits` in a room that's `room`, if there's one to give. None while
-    /// the room is moving, since each size given resizes the program, and the worker and every client showing the
-    /// terminal reflow it, so a slide would resize it on every frame. Until the room settles, the view draws the
-    /// terminal at the size it has, cut off where the room is smaller, with the rest of its room empty where it's
-    /// bigger. None for the size given last either, which the terminal already has.
+    /// None while the room is moving, since each size given resizes the program, and the worker and every client
+    /// showing the terminal reflow it, so a slide would resize it on every frame. None for the size given last too.
     pub(crate) fn give(&mut self, fits: TerminalSize, room: Room) -> Option<TerminalSize> {
         match room {
             Room::Moving => None,

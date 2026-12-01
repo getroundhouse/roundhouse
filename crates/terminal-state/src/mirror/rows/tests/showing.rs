@@ -1,5 +1,3 @@
-//! What the worker's copy shows for a picture: the screen's rows by number, the cursor, and the rest of its state.
-
 use std::fmt::Write as _;
 
 use protocol::terminal::{

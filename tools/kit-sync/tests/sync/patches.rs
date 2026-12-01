@@ -1,5 +1,3 @@
-//! Recording, updating, applying upstream and dropping individual patches.
-
 use std::fs;
 
 use kit_sync::{Error, NOTICE, PatchName, Patched};
@@ -14,7 +12,6 @@ fn each_patch_is_kept_separate_without_notices_and_applies_alone_upstream() {
     assert_eq!(stand.patch("first").unwrap(), Patched::Added);
     assert_eq!(stand.patch("first").unwrap(), Patched::Already);
 
-    // A second patch changes the same file further down, and another file too.
     write(
         &stand.copy,
         &[

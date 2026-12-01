@@ -1,11 +1,9 @@
-//! What became of what was dictated, in what was sent: sent as it was written, changed, or not there. Text that was typed
-//! is what's left over.
+//! What became of dictated text in what was sent. Text that was typed is what's left over.
 
 use std::cmp::Reverse;
 
 use crate::score::{Span, Word, apostrophes, found, words};
 
-/// What became of one recording's text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Became {
     AsWritten,
@@ -16,8 +14,8 @@ pub(super) enum Became {
     NotThere,
 }
 
-/// What became of each of `written`, in order, in `sent`, which they were all dictated into. Each word sent came from one
-/// recording at most. Those there as they were written are found first, then the longest, since it's the surest.
+/// One for each of `written`, in order. Each word sent came from one recording at most. Those there as they were
+/// written are found first, then the longest, since it's the surest.
 pub(super) fn became(written: &[String], sent: &str) -> Vec<Became> {
     let sent = apostrophes(sent);
     let written: Vec<String> = written.iter().map(|text| apostrophes(text)).collect();
@@ -50,8 +48,7 @@ pub(super) fn became(written: &[String], sent: &str) -> Vec<Became> {
     became.into_iter().map(|became| became.unwrap_or(Became::NotThere)).collect()
 }
 
-/// Where the words closest to `written` are among those of `sent` that aren't `taken`, if they're close enough to be its
-/// own.
+/// Only if they're close enough to be its own.
 fn closest(written: &[Word], sent: &[Word], taken: &[Span]) -> Option<Span> {
     let is_taken = |word: &Word| taken.iter().any(|taken| taken.start < word.span.end && word.span.start < taken.end);
     let written: Vec<char> = joined(written).into_iter().map(|(c, _)| c).collect();
@@ -60,7 +57,7 @@ fn closest(written: &[Word], sent: &[Word], taken: &[Span]) -> Option<Span> {
     (edits * 5 <= written.len() * 2).then_some(span)
 }
 
-/// `words` with a space between, each character with the word it's of.
+/// Each character with the word it's of.
 fn joined(words: &[Word]) -> Vec<(char, usize)> {
     let mut joined = Vec::new();
     for (i, word) in words.iter().enumerate() {

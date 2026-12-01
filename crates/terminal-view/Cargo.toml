@@ -7,7 +7,6 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# What only tests read: the text of each row the view last drew, whether it shows a selection, and the size of a cell.
 testing = []
 
 [dependencies]
@@ -17,9 +16,7 @@ look.workspace = true
 protocol.workspace = true
 
 [dev-dependencies]
-# A window to measure cells in.
 gpui-kit = { workspace = true, features = ["test-support"] }
-# Whether a key is sent as Ghostty encodes it.
 terminal-state.workspace = true
 
 [lints]

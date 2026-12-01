@@ -1,28 +1,24 @@
 use std::path::{Path, PathBuf};
 
-/// One revision of a model's files, from a repository on Hugging Face, pinned so what's downloaded is what was
-/// measured.
+/// One revision of a model's files on Hugging Face, pinned so what's downloaded is what was measured.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ModelFiles {
-    /// The repository on Hugging Face its files are in.
     pub repository: &'static str,
-    /// The revision of it they're from, which names the folder they're kept in, so another revision's go beside them.
+    /// Names the folder they're kept in, so another revision's go beside them.
     pub revision: &'static str,
     pub files: &'static [ModelFile],
 }
 
-/// One of a model's files, with its size and SHA-256, so it's checked before it's used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ModelFile {
-    /// Where it is, both in the repository and in the folder the engine loads from.
+    /// Both in the repository and in the folder the engine loads from.
     pub path: &'static str,
     pub size_bytes: u64,
     pub sha256: [u8; 32],
 }
 
 impl ModelFile {
-    /// A file, with its SHA-256 in lowercase hex, decoded while compiling, so a build given a malformed one fails
-    /// rather than the app.
+    /// `sha256` is lowercase hex, decoded while compiling, so a build given a malformed one fails rather than the app.
     pub const fn new(path: &'static str, size_bytes: u64, sha256: &str) -> Self {
         let hex = sha256.as_bytes();
         assert!(hex.len() == 64, "a SHA-256 is 64 hex digits");
@@ -44,13 +40,11 @@ const fn nibble(digit: u8) -> u8 {
 }
 
 impl ModelFiles {
-    /// Where its files are kept, under `model_dir`.
     pub fn dir(&self, model_dir: &Path) -> PathBuf {
         model_dir.join(self.revision)
     }
 
-    /// Whether every file is in its folder under `model_dir`. A file is put there only once it's checked, so only its
-    /// size is looked at.
+    /// A file is put there only once it's checked, so only its size is looked at.
     pub fn is_here(&self, model_dir: &Path) -> bool {
         self.files.iter().all(|file| self.has(model_dir, file))
     }
@@ -59,7 +53,6 @@ impl ModelFiles {
         std::fs::metadata(self.dir(model_dir).join(file.path)).is_ok_and(|found| found.len() == file.size_bytes)
     }
 
-    /// How much there is to download.
     pub const fn size_bytes(&self) -> u64 {
         let (mut total, mut i) = (0, 0);
         while i < self.files.len() {
@@ -69,13 +62,12 @@ impl ModelFiles {
         total
     }
 
-    /// Where Hugging Face serves this revision's files, each at its path under it.
     pub fn hugging_face(&self) -> String {
         format!("https://huggingface.co/{}/resolve/{}", self.repository, self.revision)
     }
 }
 
-/// How many bytes of a model are in `model_dir`: every revision's files, whole or partly downloaded.
+/// Every revision's files, whole or partly downloaded.
 pub fn bytes_on_disk(model_dir: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(model_dir) else { return 0 };
     let size = |entry: std::fs::DirEntry| match entry.file_type() {

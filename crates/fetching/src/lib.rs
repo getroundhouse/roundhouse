@@ -1,7 +1,5 @@
-//! Fetching files over HTTP(S) with `ureq`, on the caller's thread: a body into memory, refused past a limit, a file
-//! that has to be just as long as it should, or a big file of known size and SHA-256 that goes on from where a stopped
-//! fetch got to, into a folder one fetch at a time writes to. It knows nothing of what it fetches, and has no UI and no
-//! async runtime, so any client on any device can fetch with it.
+//! Fetching files over HTTP(S) on the caller's thread. It knows nothing of what it fetches, and has no async runtime,
+//! so any client on any device can fetch with it.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

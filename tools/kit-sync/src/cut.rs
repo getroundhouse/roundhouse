@@ -1,5 +1,3 @@
-//! What a copy that keeps what a pin says holds of upstream's files at a release, before our patches and notices.
-
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -13,7 +11,7 @@ use crate::pin::Kept;
 use crate::reads::unkept;
 use crate::targets::targets_cut;
 
-/// Writes to `out` what a copy that keeps `kept` holds of upstream's files in `checkout`.
+/// Before our patches and notices.
 pub(crate) fn cut(checkout: &Path, out: &Path, kept: &[Kept]) -> Result<(), Error> {
     let (mut whole, mut left_out) = (Vec::new(), Vec::new());
     for path in kept {

@@ -1,6 +1,3 @@
-//! The versions in `Cargo.toml` that move with the copy: gpui-kit's, and the GPUI the app draws with off the main
-//! thread, which has to be the kit's.
-
 use std::fs;
 use std::path::Path;
 
@@ -9,17 +6,15 @@ use toml::{Table, Value};
 use crate::copy::COPY;
 use crate::error::{At, Error};
 
-/// The versions `Cargo.toml` was moved to, as it writes them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Versions {
-    /// gpui-kit's, such as `=0.9.0`.
+    /// Such as `=0.9.0`.
     pub kit: String,
-    /// gpui-pre-apple's, such as `=0.3.11`, which is the GPUI the kit's workspace pins.
+    /// gpui-pre-apple's, such as `=0.3.11`.
     pub gpui: String,
 }
 
-/// Moves `gpui-kit` in `Cargo.toml` to the version of the copy's, and `gpui-pre-apple` to the GPUI the copy pins.
-/// Returns them if they moved.
+/// Returns the versions if they moved.
 pub(crate) fn pin_versions(root: &Path) -> Result<Option<Versions>, Error> {
     let copy = root.join(COPY);
     let workspace = read(&copy.join("Cargo.toml"))?;
@@ -48,7 +43,6 @@ fn read(path: &Path) -> Result<Table, Error> {
     text.parse().map_err(|source| Error::Toml { path: path.to_path_buf(), source })
 }
 
-/// `manifest` with the version on the one line that gives `name` one moved to `version`.
 fn moved(manifest: &str, name: &'static str, version: &str) -> Result<String, Error> {
     const SAYS: &str = "version = \"";
     let start = format!("{name} = {{ ");

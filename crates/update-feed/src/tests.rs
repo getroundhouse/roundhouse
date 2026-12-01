@@ -12,7 +12,6 @@ fn full(version: &str, oldest: u32, newest: u32) -> String {
     format!(r#"{{"Version":"{version}","Type":"Full","WorkerVersions":{{"oldest":{oldest},"newest":{newest}}}}}"#)
 }
 
-/// A full package with the archive of its hub, as `publish.py` lists one on a channel that publishes them.
 fn with_hub(version: &str, oldest: u32, newest: u32) -> String {
     let hub = format!(
         r#""Hub":{{"FileName":"Roundhouse-{version}-macos-arm64-hub.tar.gz","Size":9,"SHA1":"A","SHA256":"B"}}"#
@@ -20,17 +19,14 @@ fn with_hub(version: &str, oldest: u32, newest: u32) -> String {
     format!(r#"{{"Version":"{version}","Type":"Full","WorkerVersions":{{"oldest":{oldest},"newest":{newest}}},{hub}}}"#)
 }
 
-/// A full package that says the oldest release it updates from.
 fn updating_from(version: &str, oldest: u32, newest: u32, from: &str) -> String {
     full(version, oldest, newest).replace(r#","Type""#, &format!(r#","UpdatesFrom":"{from}","Type""#))
 }
 
-/// [`with_hub`], saying the oldest release it updates from.
 fn with_hub_from(version: &str, oldest: u32, newest: u32, from: &str) -> String {
     with_hub(version, oldest, newest).replace(r#","Type""#, &format!(r#","UpdatesFrom":"{from}","Type""#))
 }
 
-/// The versions of the releases in `feed` an update from `running` can take.
 fn taken(feed: &Feed, version: &str, workers: Option<u32>) -> Vec<String> {
     let running = Running { version, hub: HubRelease::On(version), workers };
     feed.taking_over(running).map(|release| release.version.to_owned()).collect()
@@ -40,9 +36,7 @@ fn assets(packages: &[String]) -> Feed {
     feed(&format!(r#"{{"Assets":[{}]}}"#, packages.join(",")))
 }
 
-/// `tools/package/test_publish.py` checks that the same file names the fields as `publish.py` writes them, so the two
-/// can't come to call them different things, which would have every app that steps drop every release, every app step
-/// past every floor, and every hub find no archive to update from.
+/// `tools/package/test_publish.py` checks the same file, so the two can't name the fields differently.
 #[test]
 fn the_fixture_the_publisher_s_tests_check_says_its_floors_and_where_its_archive_is() {
     let feed: Feed = serde_json::from_slice(crate::fixture::FEED).unwrap();
@@ -77,13 +71,10 @@ fn a_release_is_its_full_package_and_speaks_what_that_says() {
     assert!(!releases[1].speaks(4), "from before releases said, so its hub may not");
 }
 
-/// A build's floors, speaking workers of `oldest` and the one after, and updating from `release` and nothing older.
 fn floors(oldest: u32, release: Option<&'static str>) -> Floors {
     Floors { workers: Versions { oldest, newest: oldest + 1 }, release }
 }
 
-/// A hub that can't talk to the newest release's workers strands the apps with those at work, and one that can strands
-/// none, however old the releases before it.
 #[test]
 fn only_a_hub_past_the_newest_release_s_workers_strands_its_apps() {
     let feed = feed(&format!(r#"{{"Assets":[{},{}]}}"#, full("0.1.10", 4, 5), full("0.1.9", 3, 4)));
@@ -114,14 +105,11 @@ fn a_version_that_isnt_three_numbers_is_refused() {
     }
 }
 
-/// Releases on either side of the break to protocol 5, and the one after: 0.1.9 is the last whose hub doesn't speak
-/// workers of 5, and 0.1.11 the last that doesn't speak 6.
+/// 0.1.9 is the last whose hub doesn't speak workers of 5, and 0.1.11 the last that doesn't speak 6.
 fn across_two_breaks() -> Feed {
     assets(&[full("0.1.8", 3, 4), full("0.1.9", 3, 4), full("0.1.10", 4, 5), full("0.1.11", 4, 5)])
 }
 
-/// An app on the newest release would have none to step to past a floor newer than it, and a person whose hub refuses
-/// its database could install none that the feed doesn't keep.
 #[test]
 fn a_floor_strands_apps_unless_it_s_a_release_the_feed_keeps_to_step_to() {
     let feed = across_two_breaks();
@@ -132,8 +120,6 @@ fn a_floor_strands_apps_unless_it_s_a_release_the_feed_keeps_to_step_to() {
     assert_eq!(feed.stranded_by(floors(5, Some("0.1.9"))).unwrap(), None);
 }
 
-/// Only a release whose hub's workers are as new as the build's oldest takes it, so a floor no newer than the last
-/// release before those carries even an app that doesn't read floors.
 #[test]
 fn a_floor_is_no_newer_than_the_last_release_before_the_build_s_oldest_workers() {
     let feed = across_two_breaks();
@@ -145,7 +131,6 @@ fn a_floor_is_no_newer_than_the_last_release_before_the_build_s_oldest_workers()
     assert_eq!(none_before, Some(Stranded::PastTheWorkerStep(None)), "no release in the feed is before workers of 4");
 }
 
-/// The newest that's newer, by version rather than as text, as the app's own update takes it.
 #[test]
 fn a_hub_updates_to_the_newest_release_with_an_archive() {
     let feed = assets(&[with_hub("0.1.9", 3, 4), with_hub("0.1.10", 3, 4), full("0.1.11", 3, 4)]);
@@ -164,7 +149,6 @@ fn a_hub_that_s_the_newest_has_no_update() {
     assert_eq!(feed.hub_update("0.1.11", 3).unwrap(), None, "newer than any in the feed");
 }
 
-/// So the update crosses one break in the worker protocol at a time, and ends none of the workers at work.
 #[test]
 fn a_hub_updates_only_to_a_release_that_speaks_its_oldest_worker() {
     let feed = assets(&[with_hub("0.1.9", 3, 4), with_hub("0.1.10", 4, 5), with_hub("0.1.11", 5, 6)]);
@@ -174,7 +158,6 @@ fn a_hub_updates_only_to_a_release_that_speaks_its_oldest_worker() {
     assert_eq!(feed.hub_update("0.1.10", 4).unwrap(), None, "0.1.11 can't talk to workers of 4");
 }
 
-/// Its hub can't migrate the database of a release before it, by version rather than as text.
 #[test]
 fn a_release_is_taken_only_from_the_oldest_release_it_updates_from_or_a_newer_one() {
     let feed = assets(&[full("0.1.9", 3, 4), updating_from("0.1.11", 3, 4, "0.1.10")]);
@@ -185,7 +168,6 @@ fn a_release_is_taken_only_from_the_oldest_release_it_updates_from_or_a_newer_on
     assert_eq!(taken(&feed, "0.1.10-dirty-20261120234543", None), ["0.1.9"], "not known to be past it");
 }
 
-/// An update keeps its workers and its database at once, so it takes only what's past both floors.
 #[test]
 fn a_release_is_taken_only_past_both_its_floors() {
     let feed = assets(&[updating_from("0.1.11", 3, 4, "0.1.10"), updating_from("0.1.12", 4, 5, "0.1.9")]);
@@ -196,8 +178,6 @@ fn a_release_is_taken_only_past_both_its_floors() {
     assert!(taken(&feed, "0.1.9", Some(3)).is_empty());
 }
 
-/// The hub's database is from its own release, which can be older than the app's while the hub waits to restart, and
-/// may be older than any floor while the app hasn't heard from the hub.
 #[test]
 fn a_release_is_taken_only_from_the_oldest_release_it_updates_from_for_the_hub_too() {
     let feed = assets(&[full("0.1.9", 3, 4), updating_from("0.1.11", 3, 4, "0.1.10")]);
@@ -210,8 +190,6 @@ fn a_release_is_taken_only_from_the_oldest_release_it_updates_from_for_the_hub_t
     assert_eq!(taken(HubRelease::NotHeard), ["0.1.9"], "not heard from yet");
 }
 
-/// So an app drops the update it has ready when it hears of a hub on an older release than before, whose database that
-/// update's hub may not migrate.
 #[test]
 fn only_a_hub_on_the_same_release_or_a_newer_one_is_past_every_floor_of_another() {
     let (on, not_heard) = (HubRelease::On, HubRelease::<&str>::NotHeard);
@@ -225,7 +203,6 @@ fn only_a_hub_on_the_same_release_or_a_newer_one_is_past_every_floor_of_another(
     assert!(on("0.1.9").past_every_floor_of(&on("4421741972d8")));
 }
 
-/// So a hub that's far behind steps through the release its update can't skip, as an app does.
 #[test]
 fn a_hub_updates_only_to_a_release_that_updates_from_it() {
     let feed = assets(&[with_hub("0.1.9", 3, 4), with_hub_from("0.1.10", 3, 4, "0.1.9")]);
@@ -254,8 +231,6 @@ fn an_archive_s_checksum_reads_as_its_bytes_in_either_case_and_anything_else_is_
     }
 }
 
-/// `roundhoused worker-versions` prints a build's floors, and `tools/package/publish.py` reads them in this form, which
-/// says nothing more than the worker versions until a build says the oldest release it updates from.
 #[test]
 fn a_build_s_floors_are_said_as_the_publisher_reads_them() {
     let say = |release| serde_json::to_string(&floors(3, release)).unwrap();

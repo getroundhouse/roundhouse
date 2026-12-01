@@ -1,7 +1,3 @@
-//! What the thread does with the voice and the output: when it opens and closes the output, what a failure stops, and
-//! what a stop counts as heard. A fake voice and output stand in for Phonon and the speakers, and the test says when the
-//! output reaches each mark.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -22,8 +18,6 @@ const KEEP: Duration = Duration::from_secs(600);
 const REPLY: TextId = TextId(1);
 const NEXT: TextId = TextId(2);
 
-/// A voice that makes a sample of silence for each byte of what it says, in two pieces, and tells the test what it
-/// said at which speed.
 struct FakeVoice {
     speed: Speed,
     spoken: flume::Sender<(String, Speed)>,
@@ -46,14 +40,12 @@ impl Voice for FakeVoice {
     }
 }
 
-/// What a test sees of the fake output: each mark it's given, and its closing.
 #[derive(Debug, PartialEq, Eq)]
 enum Seen {
     Mark(u64),
     Closed,
 }
 
-/// The output the thread has open, as the test drives it.
 #[derive(Default)]
 struct Device {
     /// The marks given that the test hasn't had it reach.
@@ -63,7 +55,6 @@ struct Device {
     tell: Option<flume::Sender<Played>>,
 }
 
-/// An output the test says when to reach each mark, and fails when the test says.
 struct FakeOutput {
     device: Arc<Mutex<Device>>,
     seen: flume::Sender<Seen>,
@@ -100,7 +91,6 @@ impl Drop for FakeOutput {
     }
 }
 
-/// The thread, with a fake voice and output, and what the test sees of them.
 struct Harness {
     speaking: Speaking,
     updates: flume::Receiver<Update>,
@@ -108,7 +98,6 @@ struct Harness {
     seen: flume::Receiver<Seen>,
     loads: Arc<AtomicUsize>,
     opens: Arc<AtomicUsize>,
-    /// What the voice said, and at which speed.
     spoken: flume::Receiver<(String, Speed)>,
 }
 
@@ -135,7 +124,6 @@ impl Harness {
         Self { speaking, updates, device, seen, loads, opens, spoken }
     }
 
-    /// Reads all of `text` as `id`.
     fn read(&self, id: TextId, text: &str) {
         self.speaking.say(id, 0, text);
         self.speaking.end(id);
@@ -149,12 +137,10 @@ impl Harness {
         }
     }
 
-    /// Waits until the output is closed.
     fn closed(&self) {
         assert_eq!(self.seen.recv_timeout(TIMEOUT), Ok(Seen::Closed));
     }
 
-    /// Has the output reach the first `count` marks it was given.
     fn reach(&self, count: usize) {
         let mut device = self.device.lock();
         let reached: Vec<u64> = device.given.drain(..count).collect();
@@ -163,13 +149,11 @@ impl Harness {
         }
     }
 
-    /// Has the output fail.
     fn fail(&self) {
         let device = self.device.lock();
         let _ = device.tell.as_ref().unwrap().send(Played::Failed(SpeakersError::Missing));
     }
 
-    /// Updates, as text, until one is `last`.
     fn until(&self, last: &str) -> Vec<String> {
         let mut seen = Vec::new();
         while seen.last().is_none_or(|update| update != last) {
@@ -182,7 +166,6 @@ impl Harness {
     }
 }
 
-/// A text is heard as the output reaches each phrase's mark, and finishes with its last.
 #[test]
 fn a_text_is_heard_as_the_output_reaches_its_marks() {
     let harness = Harness::start(KEEP);
@@ -200,7 +183,7 @@ fn a_text_is_heard_as_the_output_reaches_its_marks() {
     );
 }
 
-/// A stop counts what the output reached just before it stopped, which the thread is told only after.
+/// The output tells the thread what it reached just before it stopped only after.
 #[test]
 fn a_stop_counts_what_was_reached_just_before_it() {
     let harness = Harness::start(KEEP);
@@ -215,7 +198,6 @@ fn a_stop_counts_what_was_reached_just_before_it() {
     );
 }
 
-/// An output that failed while reading stops the reading and is closed, so the next text opens another.
 #[test]
 fn a_failure_stops_the_reading_and_closes_the_output() {
     let harness = Harness::start(KEEP);
@@ -238,7 +220,6 @@ fn a_failure_stops_the_reading_and_closes_the_output() {
     assert_eq!(harness.opens.load(Ordering::SeqCst), 2);
 }
 
-/// An output that fails with nothing being read is only closed, and the next text opens it again.
 #[test]
 fn a_failure_with_nothing_being_read_only_closes_the_output() {
     let harness = Harness::start(KEEP);
@@ -259,8 +240,6 @@ fn a_failure_with_nothing_being_read_only_closes_the_output() {
     );
 }
 
-/// The output is closed once nothing has played for a while, so the device isn't held open, and opened again for the
-/// next text.
 #[test]
 fn the_output_closes_once_nothing_has_played_for_a_while() {
     let harness = Harness::start(Duration::from_millis(20));
@@ -275,7 +254,6 @@ fn the_output_closes_once_nothing_has_played_for_a_while() {
     assert_eq!(harness.opens.load(Ordering::SeqCst), 2);
 }
 
-/// A text with nothing to say finishes at once, without loading the voice or opening the output.
 #[test]
 fn a_text_with_nothing_to_say_needs_no_voice_or_output() {
     let harness = Harness::start(KEEP);
@@ -289,8 +267,7 @@ fn a_text_with_nothing_to_say_needs_no_voice_or_output() {
     assert_eq!((harness.loads.load(Ordering::SeqCst), harness.opens.load(Ordering::SeqCst)), (0, 0));
 }
 
-/// A speed chosen before the voice is loaded is the one it speaks at once loaded, and one chosen later is the one it
-/// speaks the next phrase at.
+/// Chosen before the voice is loaded, and then again.
 #[test]
 fn the_voice_speaks_at_the_speed_last_chosen() {
     let harness = Harness::start(KEEP);

@@ -1,5 +1,3 @@
-//! The clips each set is made of, from its dataset at a pinned revision, and how a run picks some of them.
-//!
 //! Only clips' names and counts go in the repository, never what's said in them, so the datasets' texts stay with
 //! the datasets.
 

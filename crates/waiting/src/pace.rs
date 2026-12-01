@@ -3,14 +3,12 @@ use std::time::Duration;
 /// The longest a wait leaves between looks, so it notices what it waits for within this of its happening.
 const AT_MOST: Duration = Duration::from_millis(10);
 
-/// The longest a wait on a clock that has run ahead of the system's leaves between looks. A paused clock moves on to
-/// each look at once, so a wait of minutes on it would take tens of thousands of looks, and as long to run, at
-/// [`AT_MOST`]. On it, what's waited for is seen up to this late by that clock, which is as long as the longest any
-/// test here left between looks before there was this crate.
+/// A paused clock moves on to each look at once, so a wait of minutes on it would take tens of thousands of looks at
+/// [`AT_MOST`].
 const RUN_AHEAD_AT_MOST: Duration = Duration::from_millis(100);
 
-/// How long a wait leaves before it looks again: a millisecond at first, since most of what's waited for is a few
-/// milliseconds away, then twice as long each time, up to [`AT_MOST`].
+/// A millisecond at first, since most of what's waited for is a few milliseconds away, then twice as long each time, up
+/// to [`AT_MOST`].
 pub(crate) struct Pace(Duration);
 
 impl Pace {
@@ -18,16 +16,14 @@ impl Pace {
         Self(Duration::from_millis(1))
     }
 
-    /// How long to leave before the next look.
     pub(crate) fn next_pause(&mut self) -> Duration {
         let pause = self.0;
         self.0 = (self.0 * 2).min(AT_MOST);
         pause
     }
 
-    /// The same, on a clock that has run `ahead` of the system's since the wait began, as tokio's paused clock does:
-    /// a tenth of how far ahead it is, once that's longer, up to [`RUN_AHEAD_AT_MOST`]. On a clock that keeps to the
-    /// system's, it's [`Pace::next_pause`].
+    /// On a clock that has run `ahead` of the system's, as tokio's paused clock does: a tenth of how far ahead, once
+    /// that's longer, up to [`RUN_AHEAD_AT_MOST`].
     pub(crate) fn next_pause_ahead(&mut self, ahead: Duration) -> Duration {
         self.next_pause().max((ahead / 10).min(RUN_AHEAD_AT_MOST))
     }

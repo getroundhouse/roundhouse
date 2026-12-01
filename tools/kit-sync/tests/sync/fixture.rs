@@ -1,6 +1,3 @@
-//! A repository standing in for upstream's, whose releases are tags, and one standing in for this one, whose copy is
-//! committed as the real one is.
-
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,25 +8,20 @@ use kit_sync::{
 };
 use tempfile::TempDir;
 
-/// The crates the copy keeps.
 pub(crate) const CRATES: [&str; 5] =
     ["crates/kit", "crates/base", "crates/component", "crates/component-macros", "crates/assets"];
-/// The files the copy keeps beside them.
 pub(crate) const FILES: [&str; 4] = [".rustfmt.toml", "LICENSE-APACHE", "README.md", "themes/aurora.json"];
-/// What the copy leaves out of a crate it keeps.
 pub(crate) const LEFT_OUT: &str = "crates/base/examples";
-/// What upstream has that the copy doesn't keep: a demo app, an example and the website.
 pub(crate) const UNKEPT: [&str; 3] = ["crates/story/Cargo.toml", "examples/hello/Cargo.toml", "website/index.md"];
-/// Upstream's link from a crate to the license at the top, which the real copy has too.
+/// A link to the license at the top, as upstream and the real copy have.
 pub(crate) const LINK: &str = "crates/component-macros/LICENSE-APACHE";
 
-/// What the copy keeps of upstream's in these tests, as the real one does.
 pub(crate) fn kept() -> Vec<Kept> {
     let whole = CRATES.into_iter().chain(["Cargo.toml"]).chain(FILES);
     whole.map(Kept::from).chain([Kept::from(format!("!{LEFT_OUT}").as_str())]).collect()
 }
 
-/// A file of numbered lines, some `changed`, so changes far enough apart merge.
+/// Numbered, so changes far enough apart merge.
 pub(crate) fn lines(count: usize, changed: &[(usize, &str)]) -> String {
     (1..=count)
         .map(|number| match changed.iter().find(|(line, _)| *line == number) {
@@ -39,12 +31,11 @@ pub(crate) fn lines(count: usize, changed: &[(usize, &str)]) -> String {
         .collect()
 }
 
-/// `body` preceded by the Rust comment notice line the copy puts on changed files.
 pub(crate) fn noticed_rs(body: &str) -> String {
     format!("// {NOTICE}\n{body}")
 }
 
-/// Upstream's workspace manifest, on `gpui`, with `after_members` on the line that ends its members.
+/// `after_members` goes on the line that ends its members.
 pub(crate) fn workspace(gpui: &str, after_members: &str) -> String {
     let members = CRATES.into_iter().chain(["crates/base/examples/native", "crates/story", "examples/hello"]);
     let listed: String = members.flat_map(|member| ["    \"", member, "\",\n"]).collect();
@@ -55,7 +46,7 @@ pub(crate) fn workspace(gpui: &str, after_members: &str) -> String {
     )
 }
 
-/// Runs git in `dir` for a fixture, without the person's settings, which could change what it makes.
+/// Without the person's settings, which could change what it makes.
 pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     let nothing = if cfg!(windows) { "NUL" } else { "/dev/null" };
     let output = Command::new("git")
@@ -73,7 +64,6 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-/// Writes each of `files`, as (its path from `dir`, what it holds), in place of what's there.
 pub(crate) fn write(dir: &Path, files: &[(&str, &str)]) {
     for (name, text) in files {
         let path = dir.join(name);
@@ -106,7 +96,7 @@ fn link(target: &str, at: &Path) {
     std::os::windows::fs::symlink_file(target, at).unwrap();
 }
 
-/// Upstream's repository, and this repository with no copy yet, with upstream's first release, `v1`, tagged.
+/// This repository with no copy yet, and upstream's first release, `v1`, tagged.
 pub(crate) struct Stand {
     _work: TempDir,
     pub(crate) work: PathBuf,
@@ -177,12 +167,10 @@ impl Stand {
         stand
     }
 
-    /// Commits what upstream has as a release, tagged `tag`.
     pub(crate) fn release(&self, tag: &str) -> Commit {
         release(&self.upstream, tag)
     }
 
-    /// Tags upstream's commit that's checked out, and returns it.
     pub(crate) fn tag(&self, tag: &str) -> Commit {
         tag_head(&self.upstream, tag)
     }
@@ -192,7 +180,7 @@ impl Stand {
         Pin { upstream, release: Release::new(release), commit: commit.clone(), kept }
     }
 
-    /// Syncs the copy to `release`, keeping what the real copy does, with the person's git as this process has it.
+    /// With the person's git, as this process has it.
     pub(crate) fn sync(&self, release: &str, commit: &Commit) -> Result<Synced, Error> {
         self.sync_keeping(release, commit, kept())
     }
@@ -201,7 +189,7 @@ impl Stand {
         kit_sync::sync(&Git::new(std::env::vars_os()), &self.root, &self.pin(release, commit, kept))
     }
 
-    /// Syncs the copy to `release` with git run in `environment` on top of this process's.
+    /// With `environment` on top of this process's.
     pub(crate) fn sync_in(
         &self,
         environment: &[(OsString, OsString)],
@@ -212,14 +200,12 @@ impl Stand {
         kit_sync::sync(&git, &self.root, &self.pin(release, commit, kept()))
     }
 
-    /// Records changes in `copy` into `<name>.patch`.
     pub(crate) fn patch(&self, name: &str) -> Result<Patched, Error> {
         let upstream = format!("file://{}", self.upstream.display());
         let name = PatchName::parse(name)?;
         kit_sync::patch(&Git::new(std::env::vars_os()), &self.root, &upstream, &name)
     }
 
-    /// Records changes in `copy` into `<name>.patch` with git run in `environment`.
     pub(crate) fn patch_in(&self, environment: &[(OsString, OsString)], name: &str) -> Result<Patched, Error> {
         let git = Git::new(std::env::vars_os().chain(environment.iter().cloned()));
         let upstream = format!("file://{}", self.upstream.display());
@@ -227,13 +213,11 @@ impl Stand {
         kit_sync::patch(&git, &self.root, &upstream, &name)
     }
 
-    /// Drops `<name>.patch` from the copy and the record.
     pub(crate) fn drop_patch(&self, name: &str) -> Result<(), Error> {
         let name = PatchName::parse(name)?;
         kit_sync::drop_patch(&Git::new(std::env::vars_os()), &self.root, &name)
     }
 
-    /// Runs the offline policy check against `release` and `commit`.
     pub(crate) fn verify(&self, release: &str, commit: &Commit) -> Result<(), Error> {
         kit_sync::verify(&Git::new(std::env::vars_os()), &self.root, &self.pin(release, commit, kept()))
     }
@@ -256,7 +240,6 @@ impl Stand {
         Record::read(&self.root).unwrap().unwrap()
     }
 
-    /// The versions of gpui-kit and gpui-pre-apple in this repository's `Cargo.toml`.
     pub(crate) fn versions(&self) -> (String, String) {
         let manifest: toml::Table = fs::read_to_string(self.root.join("Cargo.toml")).unwrap().parse().unwrap();
         let pinned = &manifest["workspace"]["dependencies"];

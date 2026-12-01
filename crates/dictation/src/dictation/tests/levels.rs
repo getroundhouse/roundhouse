@@ -1,5 +1,3 @@
-//! Loudness reaches a field independently of a recognizer that is still loading.
-
 use super::support::{KEEP, TIMEOUT};
 use super::watched::Gate;
 use crate::fake::FakeEngine;

@@ -1,15 +1,10 @@
-//! The model's files: Fluid Inference's Core ML export of NVIDIA's model, at a revision of its Hugging Face repository
-//! pinned so what's downloaded is what was measured. Only the files the engine loads: the 70/2/5 live encoder, the
-//! offline encoder, the decoder, the joint that takes one step at a time, and the vocabulary. The encoders are the
-//! repository's 8-bit ones, which take half the memory of its 16-bit ones, and half the download, so an iPhone has
-//! room for them. They hear English as well, and the other languages measured with about 2 more errors in 1,000
-//! words, as #3027 has it. The model is NVIDIA's,
-//! under the OpenMDW-1.1 licence, which lets it be used, and passed on with the licence and its notices. The app
-//! downloads them, as "Dictation" in `docs/spec/settings.md` says, rather than pass them on.
+//! Fluid Inference's Core ML export of NVIDIA's model, at a revision pinned so what's downloaded is what was measured.
+//! The encoders are its 8-bit ones, which take half the memory of its 16-bit ones, so an iPhone has room for them. The
+//! model is under the OpenMDW-1.1 licence, so the app downloads it, as "Dictation" in `docs/spec/settings.md` says,
+//! rather than pass it on.
 
 use models::{ModelFile, ModelFiles};
 
-/// The files the engine loads.
 pub const MODEL: ModelFiles = ModelFiles {
     repository: "FluidInference/nemotron-labs-unified-asr-0.6b-coreml",
     revision: "bd13ddde81d3134719c520845346b3252daf3175",

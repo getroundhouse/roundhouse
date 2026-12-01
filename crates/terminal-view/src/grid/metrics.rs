@@ -1,8 +1,6 @@
-//! How big a cell is, and so how many fit in the room the grid has.
 use gpui_kit::{Font, Pixels, Window, px};
 use protocol::terminal::TerminalSize;
 
-/// How big a cell is, in the terminal's font.
 #[derive(Clone, Debug)]
 pub(crate) struct Metrics {
     pub(crate) font: Font,
@@ -10,18 +8,15 @@ pub(crate) struct Metrics {
     /// A whole number of device pixels, at `scale`.
     pub(crate) cell_width: Pixels,
     pub(crate) line_height: Pixels,
-    /// How far down a line its baseline is.
     pub(crate) baseline: Pixels,
-    /// The window's device pixels to each of its pixels, which the cell was measured for.
+    /// The window's device pixels to each of its pixels.
     pub(crate) scale: f32,
 }
 
-/// How tall a cell is, for the size of the font: a value chosen to space lines about as a terminal app does.
+/// Spaces lines about as a terminal app does.
 const LINE_SPACING: f32 = 1.3;
 
 impl Metrics {
-    /// The cells of `font` at `font_size` in `window`, as wide as its `m` to the nearest device pixel, and as tall as
-    /// its lines, in whole pixels.
     pub(crate) fn of(font: Font, font_size: Pixels, window: &Window) -> Self {
         let text = window.text_system();
         let id = text.resolve_font(&font);
@@ -33,8 +28,7 @@ impl Metrics {
         Self { font, font_size, cell_width: whole_device_pixels(advance, scale), line_height, baseline, scale }
     }
 
-    /// The same cells for `window`, measured again if its scale isn't the one they were measured for, as when the
-    /// window moves to another display.
+    /// Measured again only if the window's scale changed, as when it moves to another display.
     pub(crate) fn for_window(&self, window: &Window) -> Option<Self> {
         let scale = window.scale_factor();
         #[expect(clippy::float_cmp, reason = "the scale is a display's, set rather than worked out, and only changes")]
@@ -42,7 +36,6 @@ impl Metrics {
         (!same).then(|| Self::of(self.font.clone(), self.font_size, window))
     }
 
-    /// How many cells fit in `bounds`, at least one each way.
     pub(crate) fn fit(&self, bounds: gpui_kit::Size<Pixels>) -> TerminalSize {
         let cols = (bounds.width / self.cell_width).floor().max(1.);
         let rows = (bounds.height / self.line_height).floor().max(1.);
@@ -50,11 +43,10 @@ impl Metrics {
     }
 }
 
-/// A cell's width for a font's `advance`, to the nearest whole device pixel at `scale`, and at least one. Every
-/// column then starts a whole number of device pixels from the grid's left edge, so each cell's background, the selection and the cursor are as wide as every
-/// other's, and a block glyph meets the one beside it, where a cell part of a pixel wide leaves a faint seam between
-/// two `█`s on a 1x display. The text is then a little tighter or looser than the font spaces it. Rounded in device
-/// pixels rather than the window's, as Ghostty does, so a scale such as 1.5 keeps the columns on them too.
+/// To the nearest whole device pixel, so every column starts on one, and each cell's background, the selection and the
+/// cursor are as wide as every other's, where a cell part of a pixel wide leaves a faint seam between two `█`s on a 1x
+/// display. Rounded in device pixels rather than the window's, as Ghostty does, so a scale such as 1.5 keeps the
+/// columns on them too.
 fn whole_device_pixels(advance: Pixels, scale: f32) -> Pixels {
     px((f32::from(advance) * scale).round().max(1.) / scale)
 }
@@ -109,8 +101,6 @@ mod tests {
         assert_eq!(whole_device_pixels(px(0.2), 1.), px(1.), "at least one");
     }
 
-    /// A window that moves to a display of another scale has its cells measured again, so they stay on its device
-    /// pixels.
     #[gpui_kit::test]
     fn cells_are_measured_again_at_another_scale(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();

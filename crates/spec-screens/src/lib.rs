@@ -1,9 +1,5 @@
-//! The spec's screens, for the galleries that draw them. Each client's gallery draws its screens from made-up data,
-//! and checks each against its approved image, which the spec keeps in `docs/spec/screens/` and shows in its area's
-//! file, as `docs/spec/README.md` says. The desktop's images are in that folder, and the phone's in `phone/` inside
-//! it, so each gallery knows which images are its own to draw. What each screen looks like now goes in
-//! `.context/gallery/` at the repo's root, in the same folders, for looking at. What the screens' chats say is here
-//! too, in [`chats`], so a chat reads the same in every client's pictures.
+//! The spec's screens, for the galleries that draw them, and what their chats say, so a chat reads the same in every
+//! client's pictures.
 
 #![expect(clippy::unwrap_used, reason = "only tests use it, so failing loudly is what it should do")]
 
@@ -24,22 +20,17 @@ use image::RgbaImage;
 /// Set to accept how every screen looks now, as its approved image.
 pub const UPDATE: &str = "ROUNDHOUSE_UPDATE_SCREENS";
 
-/// A picture a gallery took.
 pub struct Picture {
     pub image: RgbaImage,
-    /// It stopped changing. If not, something on the screen moves, and the picture won't match from run to run.
     pub settled: bool,
 }
 
-/// One client's screens, by where its images are kept in `docs/spec/screens/`.
 pub struct Screens {
-    /// The folder inside `docs/spec/screens/`, or none for that folder itself.
+    /// Inside `docs/spec/screens/`, or `None` for that folder itself.
     folder: Option<&'static str>,
 }
 
-/// The desktop app's screens, and the design system's sheets at a desk.
 pub const DESKTOP: Screens = Screens { folder: None };
-/// The iPhone app's screens.
 pub const PHONE: Screens = Screens { folder: Some("phone") };
 
 pub enum Verdict {
@@ -49,8 +40,8 @@ pub enum Verdict {
 }
 
 impl Screens {
-    /// What's wrong with a picture: its spec doesn't show it, it keeps changing, or it isn't as approved. With
-    /// [`UPDATE`] set, it's accepted instead of compared. Either way it's kept to look at.
+    /// What's wrong with a picture. With [`UPDATE`] set, it's accepted instead of compared. Either way it's kept to
+    /// look at.
     pub fn look_at(&self, name: &str, spec: &str, picture: &Picture) -> Vec<String> {
         let mut problems = Vec::new();
         if !self.shown_in(name, spec) {
@@ -72,7 +63,6 @@ impl Screens {
         problems
     }
 
-    /// Puts the picture in `.context/gallery/`, to look at.
     pub fn keep_to_look_at(&self, name: &str, picture: &Picture) {
         let out = self.within(&root().join(".context/gallery"));
         std::fs::create_dir_all(&out).unwrap();
@@ -87,7 +77,6 @@ impl Screens {
         accept_file(&self.path(name), drawn);
     }
 
-    /// Images with no screen to draw them, so nothing checks them any more.
     pub fn without_a_screen(&self, screens: &[&str]) -> Vec<String> {
         let images = std::fs::read_dir(self.dir()).into_iter().flatten().map(|entry| entry.unwrap().path());
         images
@@ -97,14 +86,13 @@ impl Screens {
             .collect()
     }
 
-    /// Whether the spec's file for its area shows it, so its image is beside the rules it goes with.
     pub fn shown_in(&self, name: &str, spec: &str) -> bool {
         let text = std::fs::read_to_string(root().join("docs/spec").join(spec)).unwrap_or_default();
         let folder = self.folder.map_or_else(String::new, |folder| format!("{folder}/"));
         text.contains(&format!("](screens/{folder}{name}.png)"))
     }
 
-    /// Where a file kept beside a screen's image is, such as where a sheet draws each name: `name` with its extension.
+    /// A file kept beside the screens' images, by `name` with its extension.
     pub fn beside(&self, name: &str) -> PathBuf {
         self.dir().join(name)
     }
@@ -137,7 +125,6 @@ pub fn compare_file(path: &Path, drawn: &RgbaImage) -> Verdict {
     if image::load_from_memory(&bytes).unwrap().to_rgba8() == *drawn { Verdict::Matches } else { Verdict::Differs }
 }
 
-/// How the file Git LFS checks out in an image's place starts, until the image is fetched.
 const LFS_POINTER: &str = "version https://git-lfs.github.com/spec/v1";
 
 pub fn accept_file(path: &Path, drawn: &RgbaImage) {
@@ -145,7 +132,6 @@ pub fn accept_file(path: &Path, drawn: &RgbaImage) {
     drawn.save(path).unwrap();
 }
 
-/// Fails with what's wrong, and how a change that's meant is accepted.
 pub fn report(problems: &[String]) {
     assert!(
         problems.is_empty(),
@@ -155,7 +141,6 @@ pub fn report(problems: &[String]) {
     );
 }
 
-/// The repo's root.
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }

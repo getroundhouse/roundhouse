@@ -5,11 +5,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// How the spec marks what the owner hasn't confirmed, as the HTML of a rule or a caption has it. The mark can end
-/// there, or go on to say which part of a rule isn't confirmed, as "*Unconfirmed:* the copper." does.
+/// The mark can end there, or go on to say which part of a rule isn't confirmed, as "*Unconfirmed:* the copper." does.
 pub(crate) const UNCONFIRMED: &str = "<em>Unconfirmed";
 
-/// How the spec marks what's decided and not built yet, as the HTML of a rule has it.
 pub(crate) const NOT_BUILT: &str = "<em>Not built";
 
 #[derive(Serialize)]
@@ -22,7 +20,6 @@ pub(crate) struct Area {
     /// Its file in `docs/spec/`, such as `chats.md`.
     pub(crate) file: String,
     pub(crate) title: String,
-    /// What it covers, as the spec's README says.
     pub(crate) covers: String,
     pub(crate) sections: Vec<Section>,
 }
@@ -31,29 +28,26 @@ pub(crate) struct Area {
 pub(crate) struct Section {
     /// `None` for what comes before the area's first heading.
     pub(crate) title: Option<String>,
-    /// How deep its heading is, from 2, for one under the area's title, and 2 for what comes before the first.
+    /// 2 for a heading under the area's title, and for what comes before the first heading.
     pub(crate) depth: u8,
-    /// What it says, in order.
     pub(crate) blocks: Vec<Block>,
 }
 
-/// A rule, or anything else a section says, such as a paragraph or a table, with the screens that show it. Screens
-/// shown on their own, with their own captions, are a block with no words.
+/// Screens shown on their own, with their own captions, are a block with no words.
 #[derive(Serialize)]
 pub(crate) struct Block {
-    /// The words in bold it starts with, as HTML, which say a rule in short.
+    /// The words in bold it starts with, as HTML.
     pub(crate) lead: Option<String>,
-    /// All its words as HTML, without its screens and their captions.
+    /// Without its screens and their captions.
     pub(crate) html: String,
     /// How many times its words are marked *Unconfirmed*.
     pub(crate) unconfirmed: usize,
     pub(crate) not_built: bool,
     pub(crate) screens: Vec<Screen>,
-    /// Its cells, if it's a table.
     pub(crate) table: Option<Table>,
 }
 
-/// A table, each cell as HTML, without a paragraph around it.
+/// Each cell as HTML, without a paragraph around it.
 #[derive(Serialize)]
 pub(crate) struct Table {
     pub(crate) header: Vec<String>,
@@ -63,16 +57,13 @@ pub(crate) struct Table {
 #[derive(Serialize)]
 pub(crate) struct Screen {
     pub(crate) name: ScreenName,
-    /// Where the image is from `docs/spec/`, as the spec gives it.
+    /// From `docs/spec/`, as the spec gives it.
     pub(crate) image: String,
     pub(crate) alt: String,
-    /// How big the image is, if it's a PNG, which every screen is.
     pub(crate) size: Option<Size>,
-    /// The caption as HTML.
     pub(crate) caption: Option<String>,
     pub(crate) confirmation: Confirmation,
-    /// Where it draws each name it shows, if it's one of the gallery's sheets of the foundations, from what
-    /// the gallery keeps beside its image, and otherwise empty.
+    /// Empty unless it's one of the gallery's sheets of the foundations.
     #[serde(skip_serializing_if = "Places::is_empty")]
     pub(crate) places: Places,
 }
@@ -81,7 +72,6 @@ pub(crate) struct Screen {
 /// spec's table of them names it, then by each one's name, such as `Medium`.
 pub(crate) type Places = BTreeMap<String, BTreeMap<String, Place>>;
 
-/// A box in an image's pixels: its left and top edges, and how wide and tall it is.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Place {
     pub(crate) x: u32,
@@ -90,14 +80,13 @@ pub(crate) struct Place {
     pub(crate) height: u32,
 }
 
-/// An image's size in pixels.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Size {
     pub(crate) width: u32,
     pub(crate) height: u32,
 }
 
-/// The name of a screen's image without its extension, which is the gallery's name for the screen.
+/// The image's name without its extension, which is the gallery's name for the screen.
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(transparent)]
 pub(crate) struct ScreenName(pub(super) String);
@@ -123,7 +112,7 @@ impl Area {
     }
 }
 
-/// Every area the spec's README lists, in its order, from the spec in `spec`.
+/// Every area the spec's README lists, in its order.
 pub(crate) fn read(spec: &Path) -> Result<Index> {
     let read = |file: &str| {
         let path = spec.join(file);
@@ -141,8 +130,7 @@ pub(crate) fn read(spec: &Path) -> Result<Index> {
     Ok(Index { areas })
 }
 
-/// What the gallery keeps at `path`, beside a sheet's image, of where it draws each name, or nothing if it keeps
-/// nothing there, as for any screen but a sheet.
+/// Empty if the gallery keeps nothing at `path`, as for any screen but a sheet.
 fn places(path: &Path) -> Result<Places> {
     let read = || format!("reading {}", path.display());
     match std::fs::read_to_string(path) {
@@ -152,7 +140,6 @@ fn places(path: &Path) -> Result<Places> {
     }
 }
 
-/// The size a PNG's header gives, if `path` is one.
 fn png_size(path: &Path) -> Option<Size> {
     let mut header = [0; 24];
     std::io::Read::read_exact(&mut std::fs::File::open(path).ok()?, &mut header).ok()?;
@@ -161,7 +148,7 @@ fn png_size(path: &Path) -> Option<Size> {
     png.then(|| Some(Size { width: number(16)?, height: number(20)? })).flatten()
 }
 
-/// The files the README's table lists, each with what it covers, from rows such as `| `chats.md` | Chats |`.
+/// From rows such as `| `chats.md` | Chats |`.
 pub(super) fn listed(readme: &str) -> Vec<(String, String)> {
     let row = |line: &str| {
         let (file, covers) = line.strip_prefix("| `")?.split_once("` | ")?;
@@ -172,10 +159,8 @@ pub(super) fn listed(readme: &str) -> Vec<(String, String)> {
     readme.lines().filter_map(row).collect()
 }
 
-/// One area, from the text of its file.
 pub(crate) fn area(file: &str, covers: &str, text: &str) -> Result<Area> {
-    // The parser panics on some texts, as the comment on it in the workspace's manifest says, so a file that makes it
-    // is refused as one it can't read.
+    // The parser panics on some texts, as the comment on it in the workspace's manifest says.
     let tree = std::panic::catch_unwind(|| markdown::to_mdast(text, &ParseOptions::gfm()))
         .map_err(|_| anyhow!("{file}: the parser panicked"))?
         .map_err(|message| anyhow!("{file}: {message}"))?;
@@ -219,15 +204,13 @@ pub(crate) fn area(file: &str, covers: &str, text: &str) -> Result<Area> {
     })
 }
 
-/// Reads blocks from an area's file.
 struct Reader<'a> {
     pub(super) file: &'a str,
     pub(super) text: &'a str,
 }
 
 impl Reader<'_> {
-    /// The block at `ix` in the area, if it says anything, added to `blocks`. A run of images is one block, as it
-    /// has one caption.
+    /// A run of images is one block, as it has one caption.
     pub(super) fn top(&self, nodes: &[Node], ix: usize, blocks: &mut Vec<Block>) -> Result<()> {
         let node = &nodes[ix];
         let in_a_run = ix > 0 && images(&nodes[ix - 1]).is_some();
@@ -244,7 +227,6 @@ impl Reader<'_> {
         Ok(())
     }
 
-    /// A rule in a list, with the screens under it.
     pub(super) fn item(&self, item: &ListItem) -> Result<Block> {
         let children = &item.children;
         let mut words = Vec::new();
@@ -261,7 +243,6 @@ impl Reader<'_> {
         Ok(Block { screens, ..self.block(children.first(), &words.join("\n\n"))? })
     }
 
-    /// A block of `markdown`, which starts as `first` does.
     pub(super) fn block(&self, first: Option<&Node>, markdown: &str) -> Result<Block> {
         let html = if markdown.is_empty() { String::new() } else { self.html(markdown)? };
         let lead = match first {
@@ -285,7 +266,6 @@ impl Reader<'_> {
         })
     }
 
-    /// A table's cells, its heading's first.
     fn table(&self, table: &mdast::Table) -> Result<Table> {
         let mut rows = table.children.iter().map(|row| {
             let cells = row.children().map_or(&[][..], Vec::as_slice);
@@ -295,7 +275,6 @@ impl Reader<'_> {
         Ok(Table { header, rows: rows.collect::<Result<_>>()? })
     }
 
-    /// A cell's words as HTML, from the first to the last, without the spaces and the bars around them.
     fn cell(&self, cell: &Node) -> Result<String> {
         let words = cell.children().map_or(&[][..], Vec::as_slice);
         let (Some(first), Some(last)) = (words.first(), words.last()) else { return Ok(String::new()) };
@@ -304,8 +283,7 @@ impl Reader<'_> {
         self.words(source)
     }
 
-    /// Markdown that's words alone, such as a cell's or a rule's first words, as HTML, without the paragraph the
-    /// renderer puts them in, since they go among other words.
+    /// Without the paragraph the renderer puts them in, since they go among other words.
     fn words(&self, markdown: &str) -> Result<String> {
         let html = self.html(markdown)?;
         Ok(html.trim_end().trim_start_matches("<p>").trim_end_matches("</p>").to_string())
@@ -318,7 +296,6 @@ impl Reader<'_> {
         above.filter(|above| starts_in_bold(above)).map(|above| self.html(self.source(above)?)).transpose()
     }
 
-    /// The node's own text in the file.
     pub(super) fn source(&self, node: &Node) -> Result<&str> {
         let position = node.position().context("the parser gives every block a position")?;
         self.text.get(position.start.offset..position.end.offset).context("a block's position is in its file")
@@ -338,7 +315,6 @@ impl Reader<'_> {
     }
 
     pub(super) fn html(&self, markdown: &str) -> Result<String> {
-        // As in `area`, a panic is refused as an error.
         std::panic::catch_unwind(|| markdown::to_html_with_options(markdown, &Options::gfm()))
             .map_err(|_| anyhow!("{}: the parser panicked", self.file))?
             .map_err(|message| anyhow!("{}: {message}", self.file))
@@ -377,7 +353,6 @@ fn images(block: &Node) -> Option<Vec<&Image>> {
     (!images.is_empty()).then_some(images)
 }
 
-/// Whether the block at `ix` is the caption of images right below it.
 fn captions_the_next(blocks: &[Node], ix: usize) -> bool {
     starts_in_bold(&blocks[ix]) && blocks.get(ix + 1).is_some_and(|next| images(next).is_some())
 }

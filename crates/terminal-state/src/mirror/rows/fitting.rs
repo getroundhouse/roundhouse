@@ -1,5 +1,5 @@
-//! Cells a client wants kept through a new size, such as the top of its view and its selection's ends, which Ghostty
-//! keeps a reference to on the same text as it rewraps, as `protocol::terminal::TerminalFitReply` says.
+//! Ghostty keeps a reference to a cell on the same text as it rewraps, so a client's view and selection keep their
+//! place through a new size.
 
 use libghostty_vt::grid_ref::TrackedGridRef;
 use libghostty_vt::point::Space;
@@ -7,7 +7,7 @@ use protocol::terminal::{Numbering, TerminalFitReply, TerminalPoint};
 
 use crate::{Mirror, MirrorError};
 
-/// References to cells, each kept on its text until this goes, as Ghostty frees a reference when it's dropped.
+/// Each kept on its text until this goes, as Ghostty frees a reference when it's dropped.
 pub struct Tracked(Vec<Option<TrackedGridRef>>);
 
 impl Mirror {
@@ -23,7 +23,7 @@ impl Mirror {
         Ok(Tracked(tracked))
     }
 
-    /// Where each cell `tracked` kept is now, in the numbering the terminal is in now, in the same order.
+    /// In the numbering now, in the order they were tracked.
     pub fn tracked(&mut self, tracked: &Tracked) -> Result<TerminalFitReply, MirrorError> {
         let now = self.numbered()?;
         let mut kept = Vec::with_capacity(tracked.0.len());

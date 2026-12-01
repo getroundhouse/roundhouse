@@ -1,5 +1,3 @@
-//! The audio session the microphone is heard in, each system's own way.
-
 #[cfg(target_os = "ios")]
 mod ios;
 #[cfg(target_os = "macos")]

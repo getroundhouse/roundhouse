@@ -61,7 +61,6 @@ fn a_paste_loses_its_escapes_and_has_its_marks_if_the_program_asked() {
     assert_eq!(bracketed, b"\x1b[200~a\nb\x1b[201~");
 }
 
-/// A full-screen program's screen has no history, so it's told of the wheel as arrow keys, to scroll itself.
 #[test]
 fn the_wheel_over_a_full_screen_program_sends_arrow_keys() {
     let mut mirror = mirror_of(b"\x1b[?1049h");

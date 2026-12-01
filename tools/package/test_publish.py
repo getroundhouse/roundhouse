@@ -27,7 +27,6 @@ HERE = Path(__file__).resolve().parent
 # A throwaway key, and a feed it signed, which the app's tests check too, so the two sides can't disagree on the form.
 FIXTURE = HERE.parent.parent / "crates" / "update-feed" / "fixture"
 THROWAWAY_KEY = FIXTURE / "throwaway-key.pem"
-# Which versions of the worker protocol a release's hub speaks, unless a test says otherwise.
 SPEAKS = {"oldest": 3, "newest": 4}
 
 
@@ -171,7 +170,6 @@ class Publishing(unittest.TestCase):
             (releases / entry["FileName"]).write_bytes(f"{entry['Type'].lower()} {version} of run {self.runs}".encode())
         for download in publish.DOWNLOADS:
             (releases / download).write_bytes(f"{download} {version}".encode())
-        # What the packaging script makes beside vpk's.
         if publishes_hubs():
             (releases / hub_name(version)).write_bytes(f"hub {version} of run {self.runs}".encode())
         feed.write_text(json.dumps({"Assets": assets + made}))
@@ -273,7 +271,6 @@ class Publishing(unittest.TestCase):
         self.assertEqual(hub, publish.described(self.bucket / hub_name("0.1.2")))
         self.assertEqual(hub["FileName"], hub_name("0.1.2"))
         self.assertEqual(self.hub_of("0.1.1"), publish.described(work / "releases" / hub_name("0.1.1")))
-        # The newest, under the name that stays the same.
         self.assertEqual(publish.hub_download(), f"Roundhouse-{publish.CHANNEL}-hub.tar.gz")
         self.assertEqual((self.bucket / publish.hub_download()).read_bytes(),
                          (self.bucket / hub_name("0.1.2")).read_bytes())
@@ -701,10 +698,8 @@ class BesideAnother:
     `Publishing` for each platform, so every test above runs again for it, and the ones here are about two platforms
     side by side."""
 
-    # The platform's channel, and another's, published into the same bucket first.
     CHANNEL = ""
     BESIDE = ""
-    # Its first full package, and what people download, as vpk names them.
     PACKAGE = ""
     DOWNLOADS: tuple[str, ...] = ()
 

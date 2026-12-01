@@ -1,6 +1,4 @@
-//! The eval's cache, outside the repository: the datasets' indexes, `LibriSpeech`'s recordings, each Tech-Sentences
-//! clip once it's been fetched, and the model, unless the run is given its files. Every file is from a pinned
-//! revision, so a run hears what the baseline's run heard.
+//! Every file in the cache is from a pinned revision, so a run hears what the baseline's run heard.
 
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -13,8 +11,7 @@ use models::ModelFile;
 /// How long a read can take before a download is given up on.
 const STALLED: Duration = Duration::from_secs(60);
 
-/// A file the eval downloads whole from `url`, checked against its size and SHA-256 as a model's files are, and kept
-/// at its path in the cache.
+/// Checked against its size and SHA-256 as a model's files are.
 pub(crate) struct Pinned {
     pub(crate) url: &'static str,
     pub(crate) file: ModelFile,
@@ -38,7 +35,6 @@ impl Cache {
         self.lock.dir()
     }
 
-    /// Where `pinned` is, downloaded first if it isn't here.
     pub(crate) fn file(&self, pinned: &Pinned) -> anyhow::Result<PathBuf> {
         let Pinned { url, file } = pinned;
         let at = self.dir().join(file.path);
@@ -56,7 +52,6 @@ impl Cache {
         }
     }
 
-    /// `length` bytes of the file at `url` from `start`, kept at `path` in the cache once they've come.
     pub(crate) fn range(&self, url: &str, start: u64, length: u64, path: &str) -> anyhow::Result<Vec<u8>> {
         let at = self.dir().join(path);
         if let Ok(bytes) = std::fs::read(&at) {
@@ -75,7 +70,7 @@ impl Cache {
     }
 }
 
-/// The cache's folder unless a run is given another: the user's caches, where the system can clear it.
+/// The user's caches, where the system can clear it.
 pub(crate) fn default_dir() -> anyhow::Result<PathBuf> {
     let home = std::env::var_os("HOME").context("HOME isn't set, so pass --cache")?;
     let caches = if cfg!(target_os = "macos") { "Library/Caches" } else { ".cache" };

@@ -1,5 +1,4 @@
-//! Stand-ins for the model's parts, to test what runs them without Core ML: encoders that make out a step of nothing
-//! for each 80 ms of audio, and scripted transducers for deterministic and ambiguous beam-search paths.
+//! Stand-ins for the model's parts, to test what runs them without Core ML.
 
 use std::sync::Arc;
 
@@ -12,7 +11,6 @@ use super::transducer::{BLANK, ENCODED, HIDDEN, PredState, Transducer, VOCAB_SIZ
 use super::windows::WINDOW;
 use crate::EngineError;
 
-/// `n`, as a part gives a count.
 pub(super) fn count(n: usize) -> Tensor {
     Tensor { values: vec![real(n)], shape: vec![1] }
 }
@@ -33,7 +31,6 @@ pub(super) fn counting_parts() -> Parts {
     deterministic_parts(|step, heard| if heard < step { heard + 1 } else { BLANK })
 }
 
-/// Parts whose transducer never says a step is done, giving token 1 every time.
 pub(super) fn never_done_parts() -> Parts {
     deterministic_parts(|_, _| 1)
 }
@@ -45,7 +42,6 @@ pub(super) fn parts_with_transducer(transducer: impl Transducer + 'static) -> Pa
 /// Each prompt the encoders were given, in order, with which encoder was: `"live"` or `"offline"`.
 pub(super) type Prompts = Arc<Mutex<Vec<(&'static str, usize)>>>;
 
-/// Parts with `transducer`, and the prompts their encoders are given.
 pub(super) fn parts_noting_prompts(transducer: impl Transducer + 'static) -> (Parts, Prompts) {
     let prompts = Prompts::default();
     let encoder = |which, expected_frames| Box::new(Encoder { which, expected_frames, prompts: prompts.clone() });

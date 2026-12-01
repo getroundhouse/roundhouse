@@ -1,8 +1,8 @@
-//! Says a sentence with the model through the speakers, and how fast it was: to check the engine and the speakers by
-//! hand, since the model is too big for CI, and CI has no speakers.
+//! Says a sentence through the speakers, and how fast it was, to check the engine by hand, since the model is too big
+//! for CI, and CI has no speakers.
 //!
 //! `cargo run -p phonon --release --example say -- <model directory> "<sentence>"`, where the directory holds the
-//! files `phonon::MODEL` lists, or is where they're downloaded to first, as the app keeps them, by revision.
+//! files `phonon::MODEL` lists, or is where they're downloaded to first.
 
 #![expect(clippy::unwrap_used, reason = "a tool run by hand, which stops at the first problem")]
 

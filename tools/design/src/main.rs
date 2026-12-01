@@ -1,5 +1,4 @@
-//! Writes `design/Index.bl`, a row for each canvas of the design with its status, from the badge at each one's top.
-//! Brilliant lays it out when it's opened.
+//! Writes `design/Index.bl`, which Brilliant lays out when it's opened.
 
 use std::fs;
 use std::path::Path;

@@ -1,7 +1,6 @@
-//! The paths the design's files name each other by. A copy of a component names its master's canvas by path, as
-//! `canvas(Board/Status)`, and a film names the canvases its states are on. Brilliant points both at a canvas it moves
-//! itself, but a canvas added on a branch from before the move still names the old path once they're merged. A copy
-//! whose canvas isn't there draws nothing, and nothing says so, so a button could go missing from a screen unseen.
+//! A copy of a component names its master's canvas by path, as `canvas(Board/Status)`, and a film names its states'
+//! canvases. Brilliant moves both with a canvas, but a canvas added on a branch from before the move still names the
+//! old path once they're merged, and a copy whose canvas isn't there draws nothing, and nothing says so.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -10,21 +9,19 @@ fn design() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../design")
 }
 
-/// The canvases that `text` names by path, in each `canvas(…)`.
 fn named_canvases(text: &str) -> Vec<String> {
     let after = text.split("canvas(").skip(1);
     after.filter_map(|after| after.split_once(')')).map(|(path, _)| path.to_string()).collect()
 }
 
-/// The canvases a film's `canvases["…", "…"]` names, each by its name or its path.
+/// Each by its name or its path.
 fn a_films_canvases(film: &str) -> Vec<String> {
     let listed = film.split_once("canvases[").and_then(|(_, rest)| rest.split_once(']'));
     let names = listed.map(|(names, _)| names.split('"').skip(1).step_by(2).map(String::from).collect());
     names.unwrap_or_default()
 }
 
-/// Whether a film in `film` can play the canvas it names `name`: Brilliant looks for it by path from the design, and in
-/// the folder that the film's `Motion/` is in.
+/// Brilliant looks for the canvas by path from the design, and in the folder that the film's `Motion/` is in.
 fn found(name: &str, film: &Path, canvases: &BTreeSet<String>) -> bool {
     let beside = film.parent().and_then(Path::parent).map(|folder| folder.join(name));
     let beside = beside

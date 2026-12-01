@@ -1,6 +1,5 @@
-//! RNN-T beam search across encoded steps over [`Transducer`] and [`HintGraph`]: scores candidate subword paths across
-//! each encoded audio step, protects the best unboosted acoustic path while hint prefixes are still provisional, and
-//! emits only the prefix every active beam agrees on during live streaming.
+//! RNN-T beam search over [`Transducer`] and [`HintGraph`]. It keeps the best unboosted acoustic path while hint
+//! prefixes are provisional, and live, gives only the prefix every active beam agrees on.
 
 mod beam;
 mod encoded;

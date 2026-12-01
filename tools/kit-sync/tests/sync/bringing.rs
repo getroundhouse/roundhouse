@@ -1,5 +1,3 @@
-//! Making the copy, and bringing it and each patch to a release.
-
 use std::fs;
 
 use kit_sync::{Kept, NOTICE, PatchName, Synced, Versions};

@@ -1,5 +1,3 @@
-//! Nothing more said of a recording once it's cancelled, whatever the thread was doing.
-
 use flume::RecvTimeoutError;
 
 use super::support::{KEEP, SCRIPT, TIMEOUT, dictation, feed, final_text, the_rest, until};

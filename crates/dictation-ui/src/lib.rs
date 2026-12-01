@@ -1,11 +1,5 @@
-//! Dictation attached to an existing text field. The app supplies recordings from its model and keeps its settings;
-//! each attachment owns its recording, tentative words and cancellation snapshot. Final words emit the input's usual
-//! change event, so the host saves them as typing. Hosts attach it with [`Field::attach`], enable only visible
-//! targets, draw the optional live line and microphone, and keep their own submission actions, which [`Pending`] holds
-//! until the last words are in for a host with more than one. Holding the right Command key dictates into another app's
-//! field the same way, once the app turns it on with [`dictate_elsewhere`]. Nothing here knows a hub, chat or question.
-//! It's a crate of its own because the desktop app and `transcript` both attach it, and `transcript` can't depend on
-//! the app.
+//! Nothing here knows a hub, chat or question. It's a crate of its own because the desktop app and `transcript` both
+//! attach it, and `transcript` can't depend on the app.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

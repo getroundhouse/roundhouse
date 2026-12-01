@@ -1,5 +1,3 @@
-//! The controls that replace a host's ordinary toolbar until the last words have settled.
-
 use gpui_kit::component::h_flex;
 use gpui_kit::{App, Entity, Focusable as _, IntoElement, ParentElement as _, Styled as _, div, px};
 use look::Shaped as _;
@@ -54,7 +52,6 @@ impl Field {
     }
 }
 
-/// Cancel, by its key, Esc, which a pointer's tooltip says, or on a touch screen, by its word.
 fn cancel_button(size: look::ControlSize, cx: &App) -> look::Button {
     let button = |words| look::button(CANCEL, look::ButtonKind::Borderless, size, words);
     match look::Input::of(cx) {

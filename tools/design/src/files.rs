@@ -1,5 +1,4 @@
-//! The design's canvases and films, as files under `design/`. Brilliant keeps what it makes for itself in folders that
-//! start with a dot, and a workspace's own folder, which `.conductor/settings.toml` makes and git ignores, starts with
+//! Brilliant keeps what it makes for itself in folders that start with a dot, and a workspace's own folder starts with
 //! `@`, so neither is the design's.
 
 use std::fmt;
@@ -23,7 +22,6 @@ impl CanvasPath {
         &self.0
     }
 
-    /// Its folders and its name, from the outermost.
     pub fn parts(&self) -> impl Iterator<Item = &str> {
         self.0.split('/')
     }
@@ -35,14 +33,13 @@ impl fmt::Display for CanvasPath {
     }
 }
 
-/// A file of the design and its text: a canvas by its `CanvasPath`, or a film by its path with `.bm`.
+/// A canvas by its `CanvasPath`, or a film by its path with `.bm`.
 #[derive(Debug, Clone)]
 pub struct File<P> {
     pub path: P,
     pub text: String,
 }
 
-/// Every canvas of the design in `design`, by path.
 pub fn canvases(design: &Path) -> Result<Vec<File<CanvasPath>>, Error> {
     let found = files(design, "bl")?;
     let canvases = found.into_iter().map(|(path, text)| {
@@ -54,12 +51,11 @@ pub fn canvases(design: &Path) -> Result<Vec<File<CanvasPath>>, Error> {
     Ok(canvases.collect())
 }
 
-/// Every film of the design in `design`, by its path from there, such as `Screens/Motion/Opens.bm`.
 pub fn films(design: &Path) -> Result<Vec<File<PathBuf>>, Error> {
     Ok(files(design, "bm")?.into_iter().map(|(path, text)| File { path, text }).collect())
 }
 
-/// Each file under `design` with `extension`, by its path from there, in order of path.
+/// In order of path.
 fn files(design: &Path, extension: &str) -> Result<Vec<(PathBuf, String)>, Error> {
     let mut found = Vec::new();
     walk(design, Path::new(""), extension, &mut found)?;
@@ -67,7 +63,6 @@ fn files(design: &Path, extension: &str) -> Result<Vec<(PathBuf, String)>, Error
     Ok(found)
 }
 
-/// Adds each file with `extension` in `folder`, which is at `relative` in the design, and in the folders in it.
 fn walk(folder: &Path, relative: &Path, extension: &str, found: &mut Vec<(PathBuf, String)>) -> Result<(), Error> {
     for entry in fs::read_dir(folder).map_err(unreadable(folder))? {
         let entry = entry.map_err(unreadable(folder))?;
@@ -85,7 +80,6 @@ fn walk(folder: &Path, relative: &Path, extension: &str, found: &mut Vec<(PathBu
     Ok(())
 }
 
-/// The error for a file or folder at `path` that couldn't be read.
 fn unreadable(path: &Path) -> impl Fn(io::Error) -> Error + '_ {
     move |source| Error::Read { path: path.to_path_buf(), source }
 }

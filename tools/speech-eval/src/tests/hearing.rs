@@ -1,4 +1,4 @@
-//! The eval run against `FakeEngine`, which stands in for the model, so the tool doesn't break between runs by hand.
+//! Against `FakeEngine`, so the tool doesn't break between runs by hand.
 
 use std::collections::BTreeMap;
 

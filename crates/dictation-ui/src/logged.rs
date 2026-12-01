@@ -1,5 +1,4 @@
-//! What's said of a recording: to the app's log, which never has what was said or hinted, and to whatever keeps it, if
-//! the person chose to.
+//! The app's log never has what was said or hinted.
 
 use std::fmt;
 use std::time::{Duration, Instant};
@@ -11,8 +10,7 @@ use uuid::Uuid;
 use crate::Place;
 use crate::keeping::{How, InsertedBy, Said};
 
-/// One recording, with an event in the log as it starts and another as it ends, however it ends, since this goes with
-/// the recording. A recording that's kept has the same said of it, with what was heard.
+/// An event in the log as it starts and another as it ends, however it ends, since this goes with the recording.
 pub(crate) struct Logged {
     id: RecordingId,
     started: Instant,
@@ -22,7 +20,6 @@ pub(crate) struct Logged {
     keeping: Option<flume::Sender<(Duration, Said)>>,
 }
 
-/// Which recording an event is about.
 #[derive(Clone, Copy)]
 struct RecordingId(Uuid);
 
@@ -33,7 +30,7 @@ impl fmt::Display for RecordingId {
 }
 
 impl Logged {
-    /// A recording for the field at `place` starts, biased toward `hinted` words.
+    /// `hinted` is how many words it's biased toward.
     pub(crate) fn start(place: Place, hinted: usize) -> Self {
         let id = RecordingId(Uuid::new_v4());
         tracing::info!(
@@ -48,8 +45,7 @@ impl Logged {
         Self { id, started, stopped: None, how: How::FieldGone, error: None, keeping: None }
     }
 
-    /// Has what keeps the recording told what's said of it from now on, and gives what tells it, and the recording's
-    /// ID.
+    /// Returns the recording's ID, and what's said of it from now on.
     pub(crate) fn keep(&mut self) -> (String, flume::Receiver<(Duration, Said)>) {
         let (keeping, said) = flume::unbounded();
         self.keeping = Some(keeping);
@@ -70,12 +66,10 @@ impl Logged {
         self.tell(Said::Final(text.to_string()));
     }
 
-    /// What was heard of it went into another app's field.
     pub(crate) fn inserted(&self, text: &str, by: InsertedBy) {
         self.tell(Said::Inserted { text: text.to_string(), by });
     }
 
-    /// The microphone is open, hearing `device`.
     pub(crate) fn opened(&self, device: &InputDevice) {
         let InputDevice { name, sample_rate, channels } = device;
         tracing::info!(
@@ -89,7 +83,6 @@ impl Logged {
         self.tell(Said::Opened(device.clone()));
     }
 
-    /// The last words are being heard, until it ends.
     pub(crate) fn stopped(&mut self) {
         self.stopped = Some(Instant::now());
         self.tell(Said::Stopped);
@@ -130,7 +123,6 @@ impl Drop for Logged {
     }
 }
 
-/// The system won't let a recording for the field at `place` hear the microphone, so none started.
 pub(crate) fn microphone_denied(place: Place) {
     tracing::warn!(name: "dictation.microphone_denied", place = place.as_str(), "The microphone isn't allowed");
 }

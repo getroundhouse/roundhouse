@@ -1,5 +1,3 @@
-//! A body or a file fetched whole or by its range, what's refused, and what an error names.
-
 use std::time::Duration;
 
 use fetching::serving::{NOWHERE, Reply, serve};
@@ -78,7 +76,6 @@ fn a_range_of_nothing_asks_for_nothing() {
     assert!(server.requests().is_empty(), "{:?}", server.requests());
 }
 
-/// A server that doesn't answer ranges sends the whole file, which isn't the bytes asked for.
 #[test]
 fn a_range_answered_with_the_whole_file_is_refused() {
     let server = serve(vec![("archive".to_string(), vec![Reply::file("the whole archive")])]).unwrap();

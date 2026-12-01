@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The app bundle's Info.plist. package.sh fills in both versions and the icon for each build, so they're left out
-     here. vpk would write one of its own, but it gives the short version four parts, where macOS expects three, and
-     nothing else that macOS reads beyond the basics. -->
+<!-- package.sh fills in both versions and the icon for each build. vpk would write one of its own, but it gives the
+     short version four parts, where macOS expects three. -->
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
@@ -26,8 +25,7 @@
 	<string>11.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
-	<!-- What macOS says when it asks whether the app may use the microphone, the first time someone dictates. Without
-	     it, macOS ends the app rather than ask. -->
+	<!-- Without it, macOS ends the app rather than ask whether it may use the microphone. -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Roundhouse hears what you dictate into a prompt, on this Mac, and nothing you say leaves it.</string>
 	<key>NSPrincipalClass</key>

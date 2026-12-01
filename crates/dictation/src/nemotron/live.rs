@@ -1,5 +1,3 @@
-//! Hearing a recording live, a window at a time as its audio comes, as `windows` places them.
-
 use super::decoding::{Decoder, Token};
 use super::engine::Nemotron;
 use super::language::Prompt;
@@ -10,12 +8,11 @@ use crate::{EngineError, Heard, Hints, Listening, Samples};
 
 pub(super) struct Live<'e> {
     engine: &'e Nemotron,
-    /// What the live encoder is told of the recording's language.
     prompt: Prompt,
     hints: HintGraph,
     windows: Windows,
     decoder: Decoder<'e>,
-    /// The recording's audio from `kept_from`, which windows to come can still need.
+    /// From `kept_from`, which windows to come can still need.
     audio: Vec<f32>,
     kept_from: Samples,
     heard: Samples,
@@ -37,7 +34,6 @@ impl<'e> Live<'e> {
         }
     }
 
-    /// What's heard in `window`.
     fn run(&mut self, window: Window) -> Result<Vec<Heard>, EngineError> {
         let from = (window.start.audio() - self.kept_from).0;
         let audio = &self.audio[from..from + window.audio().0];
@@ -60,7 +56,6 @@ impl<'e> Live<'e> {
             .collect()
     }
 
-    /// Lets go of the audio no window to come needs.
     fn let_go(&mut self) {
         let needed_from = self.windows.needed_from();
         if needed_from > self.kept_from {

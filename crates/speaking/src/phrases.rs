@@ -1,5 +1,5 @@
-//! Cutting a text into phrases as it comes: the first as soon as it can end, at a comma or a sentence's end, so the
-//! voice starts at once, and each after at a sentence's end or a line's, so a place heard falls between whole phrases.
+//! The first phrase ends as soon as it can, at a comma or a sentence's end, so the voice starts at once, and each
+//! after at a sentence's end or a line's, so a place heard falls between whole phrases.
 
 use std::ops::Range;
 
@@ -7,40 +7,29 @@ use std::ops::Range;
 /// even through prose with no full stop.
 pub(crate) const LONGEST: usize = 300;
 
-/// One text being cut into phrases as it comes.
 #[derive(Debug, Default)]
 pub(crate) struct Cutting {
     text: String,
-    /// Where the next phrase starts, in bytes.
     from: usize,
-    /// No more of it is coming.
     ended: bool,
-    /// The next phrase starts inside a fenced code block.
     fenced: bool,
-    /// The phrase that ends the text has been cut.
     closed: bool,
 }
 
-/// A phrase: where it is in the text, and what kind it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Piece {
     pub(crate) range: Range<usize>,
     pub(crate) kind: Kind,
 }
 
-/// What a phrase is, which says how it's read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
-    /// Read without Markdown's marks.
     Prose,
-    /// A line of a fenced code block, read as it's written.
     Code,
-    /// A fenced code block's fence, which says nothing.
     Fence,
 }
 
 impl Cutting {
-    /// Takes the next of the text.
     pub(crate) fn push(&mut self, more: &str) {
         if !self.ended {
             self.text.push_str(more);
@@ -52,8 +41,8 @@ impl Cutting {
         self.ended = true;
     }
 
-    /// Whether the phrase that ends it has been cut. A text that ended after its last phrase was cut, or ended empty,
-    /// has one more, with nothing in it, so its end is heard in its turn.
+    /// A text that ended after its last phrase was cut, or ended empty, has one more, with nothing in it, so its end
+    /// is heard in its turn.
     pub(crate) fn finished(&self) -> bool {
         self.closed
     }
@@ -62,7 +51,7 @@ impl Cutting {
         &self.text
     }
 
-    /// The next phrase, once all of it has come: once what follows its end has come, or the text has ended.
+    /// Only once all of it has come: once what follows its end has, or the text has ended.
     pub(crate) fn next(&mut self) -> Option<Piece> {
         let piece = self.find()?;
         self.from = piece.range.end;
@@ -88,7 +77,6 @@ impl Cutting {
             return Some(Piece { range: self.from..end, kind: Kind::Fence });
         }
         if self.fenced {
-            // Code is read a line at a time, as it's written.
             let end = whole_line.or(self.ended.then_some(self.text.len()))?;
             return Some(Piece { range: self.from..capped(&self.text, self.from, end), kind: Kind::Code });
         }
@@ -105,7 +93,6 @@ impl Cutting {
     }
 }
 
-/// How many bytes of `text` are whole lines with nothing but spaces in them, at its start.
 fn blank_lines(text: &str) -> usize {
     let mut at = 0;
     while let Some(newline) = text[at..].find('\n') {
@@ -117,7 +104,6 @@ fn blank_lines(text: &str) -> usize {
     at
 }
 
-/// Whether `line` opens or closes a fenced code block.
 fn is_fence(line: &str) -> bool {
     let line = line.trim_start();
     line.starts_with("```") || line.starts_with("~~~")
@@ -148,8 +134,6 @@ fn sentence_end(line: &str, first: bool) -> Option<usize> {
     None
 }
 
-/// Where a phrase from `from` to `end` in `text` ends once it's no longer than [`LONGEST`]: at the last space before
-/// that, or at that, between characters, if there's none.
 fn capped(text: &str, from: usize, end: usize) -> usize {
     if end - from <= LONGEST {
         return end;

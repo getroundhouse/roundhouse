@@ -1,5 +1,3 @@
-//! Waiting for App Store Connect to process an upload, which can reject it after `xcodebuild` said it succeeded.
-
 use std::time::{Duration, Instant};
 
 use anyhow::bail;
@@ -12,21 +10,18 @@ use crate::stamp::BuildNumber;
 /// How often to ask, since processing takes minutes.
 const ASK_EVERY: Duration = Duration::from_secs(30);
 
-/// A build App Store Connect has processed, by its ID there.
 pub(crate) struct BuildId(pub(super) String);
 
-/// Where App Store Connect is with an upload.
 #[derive(Debug, PartialEq, Eq)]
 enum Processing {
     /// Not listed yet, as it isn't for a minute or so after the upload.
     NotListed,
     Underway,
     Processed(String),
-    /// Rejected, as `FAILED` or `INVALID`, which Apple's email to the team says why.
+    /// As `FAILED` or `INVALID`. Apple's email to the team says why.
     Rejected(String),
 }
 
-/// Waits until App Store Connect has processed `build`, and fails if it rejects it or takes longer than `within`.
 pub(crate) fn wait_for_processing(
     client: &Client<'_>,
     app: &AppRecord,
@@ -61,7 +56,6 @@ fn pause() {
     std::thread::sleep(ASK_EVERY);
 }
 
-/// Where the build in App Store Connect's answer to a request for it is.
 fn state(builds: &Value) -> Processing {
     let Some(build) = builds["data"].as_array().and_then(|builds| builds.first()) else { return Processing::NotListed };
     match build["attributes"]["processingState"].as_str() {

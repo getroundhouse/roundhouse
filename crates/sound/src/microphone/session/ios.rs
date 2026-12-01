@@ -1,7 +1,5 @@
-//! An iPhone's or an iPad's audio session, which the app shares with every other app that plays or records. It's set
-//! to record while any microphone is heard, which silences what else is playing, and once none is, it's let go of,
-//! telling the app that was playing that it can go on, and set back as it was, so what the app plays after is heard.
-//! The session is the app's alone, so microphones that overlap, such as one still closing as the next opens, share it.
+//! The app's one audio session, set to record while any microphone is heard. Once none is, it's let go of, telling
+//! the app that was playing that it can go on, and set back as it was, so what the app plays after is heard.
 
 use std::ptr::NonNull;
 
@@ -18,24 +16,20 @@ use parking_lot::Mutex;
 
 use crate::microphone::MicrophoneError;
 
-/// The app's audio session, set to record, until this and every other is dropped.
+/// Set to record until this and every other `Session` is dropped.
 pub(in crate::microphone) struct Session {
-    /// What the notification center calls when the system interrupts the session.
     interrupted: Retained<ProtocolObject<dyn NSObjectProtocol>>,
 }
 
-/// The sessions there are, while there's one.
 static HELD: Mutex<Option<Held>> = Mutex::new(None);
 
 struct Held {
     count: usize,
-    /// How the session was set before the first, which the last sets it back to, since a category outlives the
-    /// session's being active.
+    /// The last sets the session back to this, since a category outlives the session's being active.
     before: Settings,
 }
 
-/// How a session is set: its category, its mode and their options. The category and the mode are kept as text, since
-/// the system's strings can't be kept in a `static`, and made into strings again to set the session back.
+/// Text, since the system's strings can't be kept in a `static`.
 struct Settings {
     category: String,
     mode: String,
@@ -43,8 +37,7 @@ struct Settings {
 }
 
 impl Session {
-    /// Sets the session to record and makes it active, unless another `Session` has. `taken` is called, on a thread of
-    /// the system's, if the system then interrupts it, such as for a call, which stops the microphone until it's over.
+    /// `taken` is called, on a thread of the system's, if the system interrupts the session, such as for a call.
     pub(in crate::microphone) fn start(taken: impl Fn() + Send + Sync + 'static) -> Result<Self, MicrophoneError> {
         // SAFETY: the app's one session, which the system makes and keeps for as long as the app runs.
         let session = unsafe { AVAudioSession::sharedInstance() };
@@ -103,14 +96,12 @@ impl Drop for Session {
 }
 
 impl Settings {
-    /// How `session` is set now.
     fn of(session: &AVAudioSession) -> Self {
         // SAFETY: getters of the app's session, which take calls from any thread.
         let (category, mode, options) = unsafe { (session.category(), session.mode(), session.categoryOptions()) };
         Self { category: category.to_string(), mode: mode.to_string(), options }
     }
 
-    /// Sets `session` back to these.
     fn set_back(&self, session: &AVAudioSession) {
         // Failing leaves the session set to record, so what the app plays next is silent until something sets it
         // again, and nothing here could do better.
@@ -120,12 +111,10 @@ impl Settings {
     }
 }
 
-/// Why the system wouldn't record.
 fn refused(error: &NSError) -> MicrophoneError {
     MicrophoneError::Failed(error.localizedDescription().to_string())
 }
 
-/// Whether `notification` says an interruption began, rather than ended.
 fn began(notification: &NSNotification) -> bool {
     // SAFETY: as in `Session::start`.
     let Some(key) = (unsafe { AVAudioSessionInterruptionTypeKey }) else { return false };

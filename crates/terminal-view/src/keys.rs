@@ -1,11 +1,8 @@
-//! A key GPUI heard, as a key for the terminal, unless it's one the app keeps for itself.
-
 use gpui_kit::{KeyDownEvent, OperatingSystem};
 use protocol::terminal::{Key, KeyPress, Mods};
 
-/// The key for the terminal, or none for one that isn't the terminal's: Command with anything on a Mac, which is the
-/// app's, as in other Mac terminal apps, but for the keys `bind_keys` gives the meaning Ghostty does, which never come
-/// here, a modifier pressed alone, and a key the terminal has no use for.
+/// None for Command with anything on a Mac, which is the app's, as in other Mac terminal apps, for a modifier pressed
+/// alone, and for a key the terminal has no use for. The keys `bind_keys` binds never come here.
 pub(crate) fn key_press(event: &KeyDownEvent, os: OperatingSystem) -> Option<KeyPress> {
     let (keystroke, mac) = (&event.keystroke, os == OperatingSystem::Mac);
     let held = &keystroke.modifiers;
@@ -46,7 +43,6 @@ pub(crate) fn key_press(event: &KeyDownEvent, os: OperatingSystem) -> Option<Key
     Some(KeyPress { key, mods, text, consumed })
 }
 
-/// A function key by its name, such as `f5`, or a key that types one character.
 fn named_or_char(name: &str) -> Option<Key> {
     if let Some(number) = name.strip_prefix('f').and_then(|number| number.parse::<u8>().ok()) {
         return (1..=12).contains(&number).then_some(Key::F(number));
@@ -94,8 +90,7 @@ mod tests {
         assert!(press.mods.ctrl);
     }
 
-    /// On a Mac, Command is the app's, so its shortcuts work from a terminal. Elsewhere it's Super, which goes to the
-    /// terminal, but for the keys the app binds, which take it first.
+    /// Elsewhere it's Super, which goes to the terminal, but for the keys the app binds, which take it first.
     #[test]
     fn command_is_the_apps_on_a_mac() {
         let command = Modifiers { platform: true, ..Modifiers::default() };

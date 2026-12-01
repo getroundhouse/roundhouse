@@ -1,12 +1,8 @@
-//! The model's parts: the live and offline encoders, run on the Neural Engine through Core ML, and [`Transducer`],
-//! which runs the prediction and joint networks in Rust from their weight files.
-
 use std::path::Path;
 
 use super::transducer::{RustTransducer, Transducer};
 use crate::EngineError;
 
-/// One input to an encoder part.
 #[cfg_attr(
     all(not(any(target_os = "macos", target_os = "ios")), not(test), not(feature = "testing")),
     expect(
@@ -19,16 +15,15 @@ pub(super) enum Input<'a> {
     Ints { name: &'static str, values: &'a [i32], shape: &'a [usize] },
 }
 
-/// One output of an encoder part: its values, first dimension first, and its shape.
+/// Its values are first dimension first.
 #[derive(Clone)]
 pub(super) struct Tensor {
     pub(super) values: Vec<f32>,
     pub(super) shape: Vec<usize>,
 }
 
-/// An encoder part of the model, loaded and ready to run: on Core ML, or, in tests, a stand-in from `stand_in`.
 pub(super) trait Part {
-    /// Runs it on `inputs`, and gives the outputs named in `outputs`, in their order.
+    /// Gives the outputs named in `outputs`, in their order.
     fn run(&self, inputs: &[Input<'_>], outputs: &[&str]) -> Result<Vec<Tensor>, EngineError>;
 }
 
@@ -38,14 +33,13 @@ pub(super) struct Parts {
     pub(super) transducer: Box<dyn Transducer>,
 }
 
-/// Where each part is, in the directory the engine loads from, as `super::files` lists them.
+/// In the directory the engine loads from, as `super::files` lists them.
 pub(super) const LIVE: &str = "coreml/nemotron_unified_encoder_streaming_70_2_5_int8.mlmodelc";
 pub(super) const OFFLINE: &str = "coreml/nemotron_unified_encoder_int8.mlmodelc";
 pub(super) const DECODER: &str = "coreml/nemotron_unified_decoder.mlmodelc";
 pub(super) const JOINT: &str = "coreml/nemotron_unified_joint_decision_single_step.mlmodelc";
 
 impl Parts {
-    /// The parts from the files in `dir`.
     pub(super) fn load(dir: &Path) -> Result<Self, EngineError> {
         Ok(Self {
             live: load_encoder(&dir.join(LIVE))?,

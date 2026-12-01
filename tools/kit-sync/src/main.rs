@@ -1,5 +1,4 @@
-//! `kit-sync` brings `third_party/gpui-kit/vendor` and our patches in `third_party/gpui-kit/patches` to the release it
-//! pins, and records or drops patches. `third_party/README.md` says when to run each command.
+//! `third_party/README.md` says when to run each command.
 
 use std::path::Path;
 use std::process::ExitCode;

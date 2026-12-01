@@ -1,16 +1,13 @@
-//! The design's index, the canvas `Index`: a row for each other canvas, with a copy of its badge, in the order of the
-//! design's levels. Each branch that adds a part would add a row to it by hand, and rows added in the same place
-//! conflict as they merge, so it's written from the badges, and written again after a merge.
+//! Each branch that adds a part would add a row to the index by hand, and rows added in the same place conflict as they
+//! merge, so it's written from the canvases' badges, and written again after a merge.
 
 use crate::error::Error;
 use crate::files::{CanvasPath, File};
 use crate::status::{BADGE, Status};
 
-/// The index's own canvas, which isn't listed in it.
 pub const INDEX: &str = "Index";
 
-/// The design's levels, each a folder at the top of the design, in the order `docs/standards/design.md` has them. The
-/// board's own parts, such as the status badge, come last.
+/// In the order `docs/standards/design.md` has them, with the board's own parts, such as the status badge, last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
     Foundations,
@@ -33,7 +30,6 @@ impl Level {
         }
     }
 
-    /// The level a canvas is in, by the folder at the top of its path.
     pub fn of(path: &CanvasPath) -> Option<Level> {
         let mut parts = path.parts();
         let folder = parts.next()?;
@@ -42,7 +38,7 @@ impl Level {
     }
 }
 
-/// What the index lists: each canvas but the index, with its status, in order of level and then of path.
+/// In order of level, then of path.
 fn entries(canvases: &[File<CanvasPath>]) -> Result<Vec<(CanvasPath, Status)>, Error> {
     let others = canvases.iter().filter(|canvas| canvas.path.as_str() != INDEX);
     let mut entries = others
@@ -60,9 +56,9 @@ fn entries(canvases: &[File<CanvasPath>]) -> Result<Vec<(CanvasPath, Status)>, E
     Ok(entries.into_iter().map(|(_, path, status)| (path, status)).collect())
 }
 
-/// The index's canvas, as Brilliant reads it, for `canvases`. It holds no position or size that Brilliant measures,
-/// and names its colours and text by their tokens alone, so Brilliant lays it out and draws it from the design system
-/// when it's opened. Each element's ID is made from what it is, so the same design writes the same file.
+/// It holds no position or size, and names its colours and text by their tokens alone, so Brilliant lays it out and
+/// draws it from the design system when it's opened. Each element's ID is made from what it is, so the same design
+/// writes the same file.
 pub fn index(canvases: &[File<CanvasPath>]) -> Result<String, Error> {
     let mut rows = vec![
         "bp:v1".to_string(),
@@ -97,8 +93,7 @@ pub fn index(canvases: &[File<CanvasPath>]) -> Result<String, Error> {
     Ok(rows.join("\n") + "\n")
 }
 
-/// What an index lists, each canvas with its status, from its rows as Brilliant keeps them, which it may have laid out
-/// and written again since.
+/// From the index's rows as Brilliant keeps them, which it may have written again since.
 pub fn listed(index: &str) -> Vec<(CanvasPath, Status)> {
     let rows: Vec<&str> = index.lines().skip_while(|line| *line != "---").skip(1).collect();
     let starts = rows.iter().enumerate().filter(|(_, row)| row.starts_with("  ") && !row.starts_with("   "));
@@ -111,8 +106,8 @@ pub fn listed(index: &str) -> Vec<(CanvasPath, Status)> {
     entries.collect()
 }
 
-/// An element's ID, 16 hexadecimal digits as Brilliant's are, from what the element is: FNV-1a, which needs no
-/// dependency and spreads short names well enough that a design's few hundred don't meet.
+/// 16 hexadecimal digits, as Brilliant's are. FNV-1a needs no dependency, and spreads short names well enough that a
+/// design's few hundred don't meet.
 fn id(what: &str) -> String {
     let hash = what
         .bytes()

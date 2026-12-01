@@ -8,8 +8,7 @@ use crate::source::Source;
 use markdown::mdast::{AlignKind, Blockquote, Code, Heading, Image, Link, List, ListItem, Node, Paragraph, Table};
 use std::collections::BTreeMap;
 
-/// The page's own words as HTML, with each picture it shows noted in `pictures`. `pages` is every page of the guide,
-/// which a link to one is checked against.
+/// `pages` is every page of the guide, which a link to one is checked against.
 pub(crate) fn draw(
     source: &Source,
     page: &Page,
@@ -158,7 +157,6 @@ impl Drawing<'_> {
         Ok(format!("<a class=\"link\" href=\"{}\"{}>{text}</a>", escape(&href), title(link.title.as_deref())))
     }
 
-    /// The address of another page, or of a heading in one, once both are known to be there.
     pub(super) fn page_href(&self, to: &PagePath, fragment: Option<&str>) -> Result<String, Error> {
         let from = &self.page.path;
         let Some(page) = self.pages.get(to) else {
@@ -171,7 +169,7 @@ impl Drawing<'_> {
         Ok(if to == from { format!("#{fragment}") } else { format!("{}#{fragment}", from.href(to)) })
     }
 
-    /// Where a picture is published, as this page links to it, and the picture drawn.
+    /// Where the picture is published, as this page links to it, and the picture drawn.
     pub(super) fn picture(&mut self, image: &Image) -> Result<(String, String), Error> {
         let Target::File { file, fragment: None } = target(self.source, &self.page.path, &image.url)? else {
             return Err(self.not_drawn(NotDrawn::PictureElsewhere));
@@ -188,8 +186,7 @@ impl Drawing<'_> {
         Ok((address, drawn))
     }
 
-    /// A table's first row is its headings. It's in a box that scrolls sideways, so a wide one doesn't widen a phone's
-    /// page.
+    /// In a box that scrolls sideways, so a wide table doesn't widen a phone's page.
     pub(super) fn table(&mut self, table: &Table) -> Result<String, Error> {
         let mut rows = Vec::new();
         for row in &table.children {
@@ -213,7 +210,6 @@ impl Drawing<'_> {
     }
 }
 
-/// What a link or a picture says when it's pointed at, as an attribute, if it was given something to say.
 fn title(title: Option<&str>) -> String {
     title.map_or_default(|title| format!(" title=\"{}\"", escape(title)))
 }
@@ -227,7 +223,7 @@ fn code_block(code: &Code) -> String {
     format!("<pre><code{language}>{}</code></pre>\n", escape(&code.value))
 }
 
-/// `text` as HTML says it, between tags or in an attribute's quotes.
+/// Between tags or in an attribute's quotes.
 pub(crate) fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for c in text.chars() {

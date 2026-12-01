@@ -1,14 +1,10 @@
-//! The one function perl calls, which holds a pause until `dictation` writes a byte to this process's standard input,
-//! or the input ends.
-
 use std::io::{self, Read as _};
 
 use super::media_remote::{Command, MediaRemote};
 use crate::now_playing::{ASKED_EVERY, NowPlaying, PAUSE_SHOWS_WITHIN, wait_until_paused};
 
-/// Pauses the Now Playing app, if it's playing, and waits until the pause shows. Then, once a byte comes on standard
-/// input, which is when `dictation` lets go of the pause, or the input ends, as it does however the app ends, plays it
-/// again if it's still the Now Playing app and still paused. Returns at once where it pauses nothing.
+/// Once a byte comes on standard input, when `dictation` lets go of the pause, or the input ends, as it does however
+/// the app ends, plays the app again if it's still the Now Playing app and still paused.
 #[unsafe(no_mangle)]
 extern "C" fn roundhouse_pause_while_held() {
     let Some(media) = MediaRemote::load() else { return };

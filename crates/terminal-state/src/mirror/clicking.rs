@@ -1,5 +1,4 @@
-//! What Ghostty selects for a double or a triple click, and copies of what's selected, which only tests use. A client
-//! shows the ends the worker finds and copies the text it gives, so they're checked against what a click in Ghostty
+//! Only tests use these, to check the ends the worker finds and the text it gives against what a click in Ghostty
 //! itself would select and copy.
 
 use libghostty_vt::fmt::{Format, Formatter};
@@ -12,8 +11,7 @@ use super::Mirror;
 const CELL: f64 = 1000.;
 
 impl Mirror {
-    /// Selects as a click at the middle of the cell at `col` and `row` of the screen does, as Ghostty's gesture takes
-    /// it, a double click selecting by words and a triple by lines.
+    /// A double click selects by words, and a triple by lines.
     pub(in crate::mirror) fn click(&mut self, col: u16, row: u16, by: Behavior) {
         let mut gesture = Gesture::new().unwrap();
         let mut press = PressEvent::new().unwrap();
@@ -26,7 +24,6 @@ impl Mirror {
         self.terminal.set_selection(selection.as_ref()).unwrap();
     }
 
-    /// Selects everything, the history included.
     pub(in crate::mirror) fn select_all(&mut self) {
         let all = self.terminal.select_all().unwrap();
         self.terminal.set_selection(all.as_ref()).unwrap();
@@ -36,8 +33,7 @@ impl Mirror {
         self.terminal.set_selection(None).unwrap();
     }
 
-    /// What's selected, as Ghostty copies it, with a line the terminal wrapped joined again, and the spaces at the end
-    /// of a line left out. None while nothing is.
+    /// As Ghostty copies it. None while nothing is selected.
     pub(in crate::mirror) fn selected_text(&self) -> Option<String> {
         let mut formatter = Formatter::new_selection(&self.terminal).unwrap()?;
         self.history_read();

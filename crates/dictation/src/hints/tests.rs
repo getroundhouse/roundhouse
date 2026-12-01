@@ -168,8 +168,7 @@ proptest! {
     }
 }
 
-/// A hint favours writing it as it is, and a lowercase one with a capital first letter, as the graph matches them,
-/// but not any other casing, and a `snake_case` one only as the words it's said as.
+/// But not any other casing, and a `snake_case` one only as the words it's said as.
 #[test]
 fn hints_favour_their_own_spellings_and_a_capital_first_letter() {
     let hints = Hints::new(["tokio", "SQLite", "dwell_ms"]);

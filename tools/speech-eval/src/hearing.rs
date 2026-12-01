@@ -1,10 +1,5 @@
-//! Hearing a clip as the app hears a recording: through `Dictation`, cut at its pauses, with live text as it's said
-//! and each sentence's final text once it has ended.
-//!
-//! The clip is fed 10 ms at a time, as the microphone gives it, and each 10 ms only once the engine has heard the
-//! last, so the engine is never behind, as it isn't in the app on a Mac fast enough to keep up. The run takes only as
-//! long as the engine does, rather than as long as the clip, and the time from the end of the clip to its last final
-//! text is what a person would wait after letting go of the key.
+//! A clip is fed 10 ms at a time, as the microphone gives it, and each 10 ms only once the engine has heard the last,
+//! so the engine is never behind, as it isn't in the app on a Mac fast enough to keep up.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -14,39 +9,32 @@ use dictation::{AudioIn, Dictation, Engine, EngineError, Heard, Hints, Language,
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
-/// How much audio the microphone gives at a time: 10 ms.
 const BUFFER: usize = Samples::from_millis(10).0;
 
-/// How long dictation keeps the engine without a recording: longer than any run, so one waiting on a download between
-/// sets doesn't load the model again and put the time it takes into a clip's.
+/// Longer than any run, so one waiting on a download between sets doesn't load the model again and put the time it
+/// takes into a clip's.
 const KEPT_FOR: Duration = Duration::from_hours(24);
 
 /// How long the engine has to hear 10 ms before the clip is given up on, as when it has stopped.
 const STUCK: Duration = Duration::from_secs(120);
 
-/// What was written of a clip.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Written {
-    /// All the live text, as the engine gave it.
     pub(crate) live: String,
-    /// The final texts, one after another.
     #[serde(rename = "final")]
     pub(crate) final_text: String,
-    /// How long the engine took over all of it.
     pub(crate) engine_ms: u64,
-    /// How long from the end of the clip to its last final text.
+    /// From the end of the clip to its last final text.
     pub(crate) after_ms: u64,
 }
 
-/// What the engine has heard of the recording it's hearing, which the engine's thread notes as it hears.
 #[derive(Default)]
 struct Noted {
     live: String,
-    /// How many of the recording's samples it has heard live.
+    /// How many of the recording's samples the engine has heard live.
     heard: usize,
 }
 
-/// Dictation's thread, with an engine that notes what it hears.
 pub(crate) struct Hearer {
     dictation: Dictation,
     noted: Arc<Mutex<Noted>>,
@@ -54,7 +42,7 @@ pub(crate) struct Hearer {
 }
 
 impl Hearer {
-    /// Starts dictation's thread, which loads the engine `load` gives when the first clip is heard.
+    /// The engine `load` gives is loaded when the first clip is heard.
     pub(crate) fn start(
         mut load: impl FnMut() -> Result<Box<dyn Engine>, EngineError> + Send + 'static,
     ) -> anyhow::Result<Self> {
@@ -79,7 +67,7 @@ impl Hearer {
         self.hear(&vec![0.0; Samples::SECOND.0], Hints::default(), Language::default()).map(|_| ())
     }
 
-    /// Hears `audio`, at the model's rate, in `language`, biased toward `hints`.
+    /// `audio` is at the model's rate.
     pub(crate) fn hear(&self, audio: &[f32], hints: Hints, language: Language) -> anyhow::Result<Written> {
         *self.noted.lock() = Noted::default();
         while self.heard.try_recv().is_ok() {}
@@ -118,7 +106,6 @@ impl Hearer {
     }
 }
 
-/// Takes the final texts that have come, and fails if the recording has.
 fn take(updates: &flume::Receiver<Update>, final_text: &mut Vec<String>) -> anyhow::Result<()> {
     for update in updates.try_iter() {
         match update {
@@ -135,7 +122,6 @@ fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// An engine that notes what its recordings are heard as live, and how far into each it has heard.
 struct Noting {
     engine: Box<dyn Engine>,
     noted: Arc<Mutex<Noted>>,

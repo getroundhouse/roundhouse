@@ -1,6 +1,3 @@
-//! What a Mac does for dictating into other apps: hearing keys pressed anywhere, reading the app in front and its
-//! field, and putting text in.
-
 mod accessibility;
 mod clipboard;
 mod displays;

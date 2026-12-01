@@ -3,7 +3,6 @@ use std::path::PathBuf;
 
 use crate::files::CanvasPath;
 
-/// Why the design couldn't be read, or its index written.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("couldn't read {path}")]

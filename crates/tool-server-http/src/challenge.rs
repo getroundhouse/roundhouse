@@ -1,5 +1,3 @@
-//! What a server says of signing in as it refuses a request, in its `WWW-Authenticate`.
-
 use std::mem;
 
 use http::HeaderMap;
@@ -9,22 +7,18 @@ use protocol::model::ToolScopes;
 /// What RFC 6750, section 3.1, calls a token that's good, and isn't allowed what was asked.
 const INSUFFICIENT_SCOPE: &str = "insufficient_scope";
 
-/// What a server's 403, with these `headers`, says its access token would have to allow as well, by MCP's "Scope
-/// Challenge Handling". Empty where it says that's why it refused, and not what it wants. `None` where it doesn't say
-/// that's why. It's the server's own text, of any number and length.
+/// What a server's 403 says its access token would have to allow as well, by MCP's "Scope Challenge Handling". Empty
+/// where it says that's why it refused, without what it wants, and `None` where it doesn't say that's why.
 pub fn access_wanted(headers: &HeaderMap) -> Option<ToolScopes> {
     let Challenge { error, scope, .. } = Challenge::of(headers);
     (error? == INSUFFICIENT_SCOPE).then(|| scope.unwrap_or_default())
 }
 
-/// What a refusal says of signing in, as RFC 9728, section 5.1, and RFC 6750, section 3, have it.
+/// As RFC 9728, section 5.1, and RFC 6750, section 3, have it.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Challenge {
-    /// Where the server's metadata is. Any scheme's may say it.
     pub resource_metadata: Option<String>,
-    /// What to ask to be allowed, which `Bearer`'s says.
     pub scope: Option<ToolScopes>,
-    /// Why it refused, which `Bearer`'s says.
     pub error: Option<String>,
 }
 
@@ -44,7 +38,6 @@ impl Challenge {
         challenge
     }
 
-    /// Takes `parameter`, such as `scope="read write"`, of `scheme`, unless it's said already.
     fn take(&mut self, scheme: &str, parameter: &str) {
         let Some((name, value)) = parameter.split_once('=') else { return };
         let value = unquoted(value.trim());
@@ -63,8 +56,7 @@ impl Challenge {
     }
 }
 
-/// What's between the commas of `header`, but for a comma in quotes. Each is a scheme, a parameter, or a scheme and its
-/// first parameter.
+/// Split at commas outside quotes. Each part is a scheme, a parameter, or a scheme and its first parameter.
 fn parts(header: &str) -> Vec<String> {
     let (mut parts, mut part) = (Vec::new(), String::new());
     let (mut quoted, mut escaped) = (false, false);
@@ -83,14 +75,12 @@ fn parts(header: &str) -> Vec<String> {
     parts
 }
 
-/// The scheme `part` starts with, if it does, and the rest. A parameter's name has `=` after it, with spaces or not,
-/// and a scheme has a space, or nothing.
+/// A parameter's name has `=` after it, with spaces or not, and a scheme has a space, or nothing.
 fn split_scheme(part: &str) -> (Option<&str>, &str) {
     let (first, rest) = part.split_once(' ').unwrap_or((part, ""));
     if first.contains('=') || rest.trim_start().starts_with('=') { (None, part) } else { (Some(first), rest) }
 }
 
-/// `value`, without its quotes and what escapes a character in them.
 fn unquoted(value: &str) -> String {
     let Some(inside) = value.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')) else {
         return value.to_string();

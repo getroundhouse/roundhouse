@@ -1,6 +1,4 @@
-//! What each crate may depend on, from `docs/principles/layers.md`, and the pins that have to agree: the tool that
-//! packages the app and the crate that reads its packages, the copy of gpui-kit, its tool's pin and the GPUI the app
-//! draws with, and what's kept of libvpx and its script's pin.
+//! What each crate may depend on, from `docs/principles/layers.md`, and the pins that have to agree.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -13,7 +11,7 @@ use serde_json::Value;
 
 use super::workspace::{built_by, metadata};
 
-/// Everything `package` pulls in, excluding dev-dependencies.
+/// Excluding dev-dependencies.
 fn runtime_closure(metadata: &Value, package: &str) -> HashSet<String> {
     let id_to_name: HashMap<&str, &str> = metadata["packages"]
         .as_array()
@@ -84,10 +82,9 @@ fn clients_only_reach_the_hub_through_the_protocol() {
     }
 }
 
-/// No client builds Ghostty. The worker keeps the only copy of each terminal, and a client shows the rows it sends.
-/// Tests still may, through `client-core`'s `testing` feature, for the fake hub to make pictures from its world's
-/// bytes. `cargo metadata` resolves features for the whole workspace at once, tests and all, so it counts that as
-/// what ships, and this asks `cargo tree`, which resolves them as a build of each client does.
+/// The worker keeps the only copy of each terminal. Tests still build Ghostty, through `client-core`'s `testing`
+/// feature, and `cargo metadata` resolves features for the whole workspace at once, so this asks `cargo tree`, which
+/// resolves them as a build of each client does.
 #[test]
 fn no_client_builds_ghostty() {
     let clients =
@@ -105,8 +102,7 @@ fn no_client_builds_ghostty() {
     }
 }
 
-/// Every client builds `client-core`, and a phone starts no process, so starting a hub on this machine, and what it
-/// takes, are `local-hub`'s, which only the clients that start one build.
+/// A phone starts no process, and every client builds `client-core`, so starting a hub is `local-hub`'s alone.
 #[test]
 fn client_core_and_the_phone_start_no_processes() {
     let metadata = metadata();
@@ -118,8 +114,7 @@ fn client_core_and_the_phone_start_no_processes() {
     }
 }
 
-/// Checks that `package` needs none of our other crates but those in `but`, no async runtime and no UI, so any client
-/// on any device can use it.
+/// So any client on any device can use `package`.
 fn needs_none_of_ours_no_async_runtime_and_no_ui(package: &str, but: &[&str]) {
     let metadata = metadata();
     let closure = runtime_closure(metadata, package);
@@ -132,23 +127,16 @@ fn needs_none_of_ours_no_async_runtime_and_no_ui(package: &str, but: &[&str]) {
     }
 }
 
-/// Dictation is the device's alone, with threads rather than a runtime and no UI, so any client on any device can hear
-/// with it. It keeps its model's files with `models`, which downloads them with `fetching`, and hears the microphone
-/// and quiets what's playing with `sound`, which pauses it with `now-playing`, which are free of the same.
 #[test]
 fn dictation_needs_none_of_our_other_crates_but_models_and_sound_no_async_runtime_and_no_ui() {
     needs_none_of_ours_no_async_runtime_and_no_ui("dictation", &["models", "fetching", "sound", "now-playing"]);
 }
 
-/// The device's sound knows nothing of speech, with threads rather than a runtime and no UI, so any client on any
-/// device can hear or play with it. It pauses what's playing with `now-playing`, which is free of the same.
 #[test]
 fn sound_needs_none_of_our_other_crates_but_now_playing_no_async_runtime_and_no_ui() {
     needs_none_of_ours_no_async_runtime_and_no_ui("sound", &["now-playing"]);
 }
 
-/// Reading out knows nothing of chats or the hub, with threads rather than a runtime and no UI, so any client on any
-/// device can read with it. It speaks with `phonon` and plays through `sound`, which are free of the same.
 #[test]
 fn speaking_needs_none_of_our_other_crates_but_phonon_and_sound_no_async_runtime_and_no_ui() {
     needs_none_of_ours_no_async_runtime_and_no_ui(
@@ -157,9 +145,6 @@ fn speaking_needs_none_of_our_other_crates_but_phonon_and_sound_no_async_runtime
     );
 }
 
-/// Conversation mode's voice is every client's, with threads rather than a runtime and no UI, so the phone can read
-/// out with it as the desktop app does. It joins `client-core`'s reading out to `speaking`'s voice, so `client-core`
-/// itself stays free of audio.
 #[test]
 fn conversation_needs_none_of_our_other_crates_but_client_core_and_speaking_no_async_runtime_and_no_ui() {
     needs_none_of_ours_no_async_runtime_and_no_ui(
@@ -180,7 +165,7 @@ fn conversation_needs_none_of_our_other_crates_but_client_core_and_speaking_no_a
     );
 }
 
-/// `client-core` reads replies out without a voice of its own, so the CLI never builds one.
+/// So the CLI never builds a voice.
 #[test]
 fn client_core_has_no_voice() {
     let closure = runtime_closure(metadata(), "client-core");
@@ -189,42 +174,32 @@ fn client_core_has_no_voice() {
     }
 }
 
-/// Phonon knows nothing of what it says or where the audio goes, with no runtime and no UI, so any client on any device
-/// can speak with it. It keeps its model's files with `models`, which downloads them with `fetching`.
 #[test]
 fn phonon_needs_none_of_our_other_crates_but_models_no_async_runtime_and_no_ui() {
     needs_none_of_ours_no_async_runtime_and_no_ui("phonon", &["models", "fetching"]);
 }
 
-/// Every process logs with `logging`, so it's free of the rest, and can be in any of them.
+/// Every process logs with `logging`, so it can be in any of them.
 #[test]
 fn logging_needs_none_of_our_other_crates_no_async_runtime_and_no_ui() {
     needs_none_of_ours_no_async_runtime_and_no_ui("logging", &[]);
 }
 
-/// A model's files know nothing of what the model does, and are downloaded on the caller's thread, so any client on any
-/// device can keep a model with them.
 #[test]
 fn models_need_none_of_our_other_crates_but_fetching_no_async_runtime_and_no_ui() {
     needs_none_of_ours_no_async_runtime_and_no_ui("models", &["fetching"]);
 }
 
-/// Fetching knows nothing of what it fetches, and runs on the caller's thread, so any client on any device can fetch
-/// with it.
 #[test]
 fn fetching_needs_none_of_our_other_crates_no_async_runtime_and_no_ui() {
     needs_none_of_ours_no_async_runtime_and_no_ui("fetching", &[]);
 }
 
-/// `now-playing` knows nothing of what's dictated, and runs on the caller's thread, so any client on any device can
-/// pause with it.
 #[test]
 fn now_playing_needs_none_of_our_other_crates_no_async_runtime_and_no_ui() {
     needs_none_of_ours_no_async_runtime_and_no_ui("now-playing", &[]);
 }
 
-/// Decoding video knows nothing of where a video is shown, with threads rather than a runtime and no UI, so any client
-/// on any device can play with it. What its build script compiles is `libvpx-build`'s, which only builds it.
 #[test]
 fn video_needs_none_of_our_other_crates_no_async_runtime_and_no_ui() {
     needs_none_of_ours_no_async_runtime_and_no_ui("video", &[]);
@@ -238,8 +213,7 @@ fn the_hub_and_the_worker_stay_apart() {
     assert!(!runtime_closure(metadata, "worker").contains("hub"));
 }
 
-/// The app builds gpui-kit's crates from its copy, so a change to the copy is what the app gets, and no dependency
-/// brings another kit, whose types wouldn't be the copy's.
+/// So a change to the copy is what the app gets, and no dependency brings a kit whose types aren't the copy's.
 #[test]
 fn the_app_builds_the_kit_from_its_copy() {
     let metadata = metadata();
@@ -258,8 +232,7 @@ fn the_app_builds_the_kit_from_its_copy() {
     assert!(elsewhere.is_empty(), "these aren't the copy's, so the app builds a kit of their own: {elsewhere:?}");
 }
 
-/// `vpk` makes the packages and the feed that the app's `velopack` reads, and Velopack releases the two together,
-/// so they stay on one version. `tools/package/dotnet-tools.json` pins `vpk`.
+/// `vpk` makes the packages and the feed that the app's `velopack` reads, and Velopack releases the two together.
 #[test]
 fn vpk_is_the_velopack_crate_s_version() {
     let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
@@ -269,7 +242,6 @@ fn vpk_is_the_velopack_crate_s_version() {
     assert_eq!(locked("velopack"), [tools["tools"]["vpk"]["version"].as_str().unwrap()]);
 }
 
-/// The versions of `name` that `Cargo.lock` has, which are the versions every build takes.
 fn locked(name: &str) -> Vec<String> {
     let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let lock: toml::Table = std::fs::read_to_string(root.join("Cargo.lock")).unwrap().parse().unwrap();
@@ -279,8 +251,7 @@ fn locked(name: &str) -> Vec<String> {
         .collect()
 }
 
-/// The GPUI the app draws with off the main thread is the GPUI the kit is built on, since each would have types of its
-/// own. `tools/kit-sync` moves both.
+/// Each GPUI would have types of its own.
 #[test]
 fn gpui_pre_apple_is_the_kit_s_gpui() {
     let gpui = locked("gpui-pre");
@@ -288,10 +259,8 @@ fn gpui_pre_apple_is_the_kit_s_gpui() {
     assert_eq!(locked("gpui-pre-apple"), gpui, "run `cargo run -p kit-sync`, which moves gpui-pre-apple");
 }
 
-/// Each crate copied whole into `third_party/`, as that folder's README says, is the one every build takes, rather than
-/// the release on crates.io. A copy whose version no longer matches what's asked for, such as GPUI's after
-/// `tools/kit-sync` moves it, only has Cargo warn that the patch went unused, and the build takes the release without
-/// our changes. GPUI's copies are on the GPUI the app builds, since each would have types of its own.
+/// A copy whose version no longer matches what's asked for only has Cargo warn that the patch went unused, and the
+/// build takes the release on crates.io, without our changes.
 #[test]
 fn every_copied_crate_is_the_one_the_app_builds() {
     let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
@@ -316,9 +285,8 @@ fn every_copied_crate_is_the_one_the_app_builds() {
     }
 }
 
-/// The copy of gpui-kit is on the release `tools/kit-sync` pins, with only the patches in `third_party/gpui-kit/patches`
-/// on top, notices on the files they change, and no conflict left to settle, so neither an unfinished sync nor an
-/// unrecorded change to the copy can merge.
+/// With only the patches in `third_party/gpui-kit/patches` on top, so neither an unfinished sync nor an unrecorded
+/// change to the copy can merge.
 #[test]
 fn the_kit_s_copy_is_on_the_release_its_tool_pins() {
     let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
@@ -329,9 +297,7 @@ fn the_kit_s_copy_is_on_the_release_its_tool_pins() {
     }
 }
 
-/// `third_party/libvpx` is for the release and commit `tools/libvpx-sync.sh` pins, file for file as the script wrote
-/// it, by the SHA-256 it wrote of each, so neither a release half taken nor a change the script didn't make can merge.
-/// The `video` crate's build script fetches the source at the commit it names.
+/// File for file, so neither a release half taken nor a change the script didn't make can merge.
 #[test]
 fn libvpx_s_folder_is_what_its_script_wrote_for_the_release_it_pins() {
     let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
@@ -361,7 +327,7 @@ fn libvpx_s_folder_is_what_its_script_wrote_for_the_release_it_pins() {
     );
 }
 
-/// The SHA-256 of each file under `dir`, by its path from `folder`, as `sha256sum` writes them.
+/// By each file's path from `folder`, as `sha256sum` writes them.
 fn sums_under(folder: &Path, dir: &Path, found: &mut BTreeMap<String, String>) {
     for entry in std::fs::read_dir(dir).unwrap().map(Result::unwrap) {
         let path = entry.path();

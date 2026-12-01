@@ -1,10 +1,9 @@
-//! What the model is told of the language a recording is heard in: the prompt its encoders are given, and the alphabet
-//! what's heard is written in. The prompt only leans the model toward the language. On a short phrase it can't make out, it can still choose
-//! pieces in another language's alphabet, NVIDIA's own decoding included, so the decoder leaves those pieces out.
+//! What the model is told of the language a recording is heard in. The prompt only leans the model toward the
+//! language. On a short phrase it can't make out, it can still choose pieces in another language's alphabet, NVIDIA's
+//! own decoding included, so the decoder leaves those pieces out.
 
 use super::vocab::Vocabulary;
 
-/// An alphabet the model's pieces are written in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Alphabet {
     Latin,
@@ -13,7 +12,7 @@ pub(super) enum Alphabet {
 }
 
 impl Alphabet {
-    /// The alphabet `letter` is in, or `None` for one in none of the model's, by the Unicode blocks each is in.
+    /// `None` for a letter in none of the model's alphabets.
     fn of(letter: char) -> Option<Self> {
         match u32::from(letter) {
             0x0370..=0x03FF | 0x1F00..=0x1FFF => Some(Self::Greek),
@@ -26,8 +25,7 @@ impl Alphabet {
     }
 }
 
-/// What the model is told of a recording's language: its prompt's number, as the model's `metadata.json` numbers them,
-/// and the alphabet it's written in, unless the model is left to tell.
+/// `number` is as the model's `metadata.json` numbers prompts, and there's no alphabet when the model is left to tell.
 pub(super) struct Prompt {
     pub(super) number: i32,
     alphabet: Option<Alphabet>,
@@ -68,7 +66,6 @@ impl Prompt {
     }
 }
 
-/// The tokens a recording isn't heard as, for each alphabet, worked out once from the vocabulary.
 pub(super) struct LeftOut {
     latin: OtherAlphabets,
     cyrillic: OtherAlphabets,
@@ -85,7 +82,7 @@ impl LeftOut {
         }
     }
 
-    /// Those a recording `prompt` is given isn't heard as: none, when the model is left to tell its language.
+    /// None, when the model is left to tell the language.
     pub(super) fn of(&self, prompt: &Prompt) -> &OtherAlphabets {
         match prompt.alphabet {
             None => &LEAVES_OUT_NONE,
@@ -96,7 +93,7 @@ impl LeftOut {
     }
 }
 
-/// What a recording whose language the model is left to tell leaves out, which lasts as long as what it's of does.
+/// Static, so it lasts as long as what it's of does.
 static LEAVES_OUT_NONE: OtherAlphabets = OtherAlphabets::NONE;
 
 /// The tokens whose pieces have a letter outside an alphabet. Pieces with no letters, such as punctuation, digits and
@@ -105,7 +102,6 @@ static LEAVES_OUT_NONE: OtherAlphabets = OtherAlphabets::NONE;
 pub(super) struct OtherAlphabets(Vec<usize>);
 
 impl OtherAlphabets {
-    /// None.
     pub(super) const NONE: Self = Self(Vec::new());
 
     fn new(vocabulary: &Vocabulary, alphabet: Alphabet) -> Self {
@@ -115,9 +111,8 @@ impl OtherAlphabets {
         Self((0..vocabulary.pieces().len()).filter(|&token| in_another(vocabulary.text(token))).collect())
     }
 
-    /// Takes every chance away from these tokens in `row`, one step's log-probabilities for each token. The rest keep
-    /// theirs as they were, without being normalised again, so a step the model heard as another alphabet's piece
-    /// still scores as poorly as the model thought it fit.
+    /// `row` is one step's log-probabilities for each token. The rest keep theirs without being normalised again, so a
+    /// step the model heard as another alphabet's piece still scores as poorly as the model thought it fit.
     pub(super) fn leave_out(&self, row: &mut [f32]) {
         for &token in &self.0 {
             if let Some(chance) = row.get_mut(token) {

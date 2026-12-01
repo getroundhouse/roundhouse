@@ -1,9 +1,6 @@
-//! [Tech-Sentences](https://huggingface.co/datasets/danielrosehill/Tech-Sentences), under CC BY 4.0: one speaker's
-//! recordings of dictation-style sentences dense in developer terms, each with the terms in it. Its index says where
-//! each clip's file is in the dataset's archives, so each clip is fetched alone.
-//!
-//! Sentences the dataset took from elsewhere are left out, since its licence doesn't say what theirs are: those it
-//! mined, and passages of books.
+//! [Tech-Sentences](https://huggingface.co/datasets/danielrosehill/Tech-Sentences), under CC BY 4.0. Sentences the
+//! dataset took from elsewhere, those it mined and passages of books, are left out, since its licence doesn't say
+//! what theirs are.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -16,7 +13,7 @@ use super::{AMONG, spread, unrelated};
 use crate::cache::{Cache, Pinned};
 use crate::clip::{Clip, Set, Source};
 
-/// The dataset's revision, pinned so every run hears the same clips, since the dataset grows.
+/// Pinned so every run hears the same clips, since the dataset grows.
 macro_rules! revision {
     () => {
         "7ff1bf5e42d0e9c6ca00f318bf2b0474932ad43d"
@@ -25,7 +22,6 @@ macro_rules! revision {
 
 pub(crate) const TECH_SENTENCES: &str = revision!();
 
-/// Where the dataset's files are, at its revision.
 const BASE: &str = concat!("https://huggingface.co/datasets/danielrosehill/Tech-Sentences/resolve/", revision!());
 
 const TEST: Pinned = Pinned {
@@ -54,7 +50,6 @@ const TRAIN: Pinned = Pinned {
     ),
 };
 
-/// How many clips each sound-alike is heard in, at most.
 const PER_SOUND_ALIKE: usize = 8;
 
 /// A word said in the training split, and one that sounds like it and isn't said, hinted as though a field had it.
@@ -83,7 +78,6 @@ impl SoundAlike {
     }
 }
 
-/// One clip in the index, with what the eval reads of it.
 #[derive(Deserialize)]
 struct Row {
     id: String,
@@ -102,8 +96,8 @@ impl Row {
         !(self.prompt_source.starts_with("mined:") || self.prompt_source.starts_with("book:"))
     }
 
-    /// Its clip, with its terms but those its sentence doesn't say as the scorer finds them, such as "Z alias" for "a
-    /// z alias", which couldn't be scored.
+    /// Without the terms its sentence doesn't say as the scorer finds them, such as "Z alias" for "a z alias", which
+    /// couldn't be scored.
     fn clip(mut self, set: Set, sound_alikes: Vec<String>, pool: &BTreeSet<String>) -> Clip {
         let text = self.text.clone();
         self.target_terms.retain(|term| crate::score::says(&text, term, true));
@@ -125,7 +119,6 @@ impl Row {
     }
 }
 
-/// The test split's clips.
 pub(super) fn test(cache: &Cache) -> anyhow::Result<Vec<Clip>> {
     let rows = rows(&cache.file(&TEST)?)?;
     let pool = terms(&rows);
@@ -161,17 +154,14 @@ fn rows(index: &Path) -> anyhow::Result<Vec<Row>> {
         .collect()
 }
 
-/// Every term the clips say.
 fn terms(rows: &[Row]) -> BTreeSet<String> {
     rows.iter().flat_map(|row| row.target_terms.iter().cloned()).collect()
 }
 
-/// Whether `word` is in `text` as a word of its own.
 fn has_word(text: &str, word: &str) -> bool {
     positions(text, word).next().is_some()
 }
 
-/// Whether `word` is in `text` as a word of its own, somewhere other than a sentence's start.
 fn mid_sentence(text: &str, word: &str) -> bool {
     positions(text, word).any(|at| {
         let before = text[..at].trim_end();

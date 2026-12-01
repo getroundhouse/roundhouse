@@ -1,5 +1,3 @@
-//! What an MP4 or a QuickTime file says of its video, wherever its `moov` box is, and whatever its boxes say.
-
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngSeed};
 use std::io::Cursor;
@@ -31,7 +29,6 @@ fn boxed(kind: [u8; 4], inside: &[u8], long: bool) -> Vec<u8> {
     boxed
 }
 
-/// A version 1 movie header, a duration of `duration` in `scale`ths of a second.
 fn movie_header(scale: u32, duration: u64) -> Vec<u8> {
     let mut header = vec![1, 0, 0, 0];
     header.extend([0; 16]);
@@ -41,7 +38,6 @@ fn movie_header(scale: u32, duration: u64) -> Vec<u8> {
     boxed(*b"mvhd", &header, false)
 }
 
-/// A version 0 track header, of a track shown at `width` by `height`.
 fn track_header(width: u16, height: u16) -> Vec<u8> {
     let mut header = vec![0; 4 + 20 + 52];
     header.extend(width.to_be_bytes());
@@ -60,11 +56,9 @@ fn a_file_says_how_big_its_picture_is_and_how_long_it_is_wherever_its_moov_is() 
     assert_eq!(moov_first, About { size: Some((48, 32)), duration: Some(Duration::from_secs(2)) });
 }
 
-/// A file read through a hub is read a part at a time, so what comes after the `moov` box, such as the picture's
-/// frames, isn't read at all.
+/// A file read through a hub is read a part at a time.
 #[test]
 fn nothing_after_the_moov_box_is_read() {
-    /// A file that notes the furthest it's been read to.
     struct Noting<'a>(Cursor<&'a [u8]>, u64);
     impl std::io::Read for Noting<'_> {
         fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
@@ -87,8 +81,7 @@ fn nothing_after_the_moov_box_is_read() {
     assert!(file.1 <= moov_end, "read to {}, past the moov box's end at {moov_end}", file.1);
 }
 
-/// A box's size can be in eight bytes, or say it goes to the end, and version 1 of a header has its times in eight
-/// bytes.
+/// Version 1 of a header has its times in eight bytes too.
 #[test]
 fn long_sizes_and_a_box_to_the_end_are_read() {
     let track = boxed(*b"trak", &track_header(320, 240), true);
@@ -101,7 +94,7 @@ fn long_sizes_and_a_box_to_the_end_are_read() {
     assert_eq!(read(&file), About { size: Some((320, 240)), duration: Some(Duration::from_millis(2500)) });
 }
 
-/// What a file can't say, it doesn't, and a box that says it's bigger than what holds it ends the reading there.
+/// A box that says it's bigger than what holds it ends the reading there.
 #[test]
 fn what_a_file_doesn_t_say_is_none() {
     let unknown = [movie_header(600, u64::MAX), movie_header(0, 10)].concat();
@@ -115,8 +108,7 @@ fn what_a_file_doesn_t_say_is_none() {
 proptest! {
     #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-    /// Whatever a file holds, reading it ends, and doesn't panic. One with bytes changed or cut short is most like a
-    /// real one.
+        /// One with bytes changed or cut short is most like a real one.
     #[test]
     fn any_bytes_are_read_without_panicking(
         at in 0..SOUND_FIRST.len(),

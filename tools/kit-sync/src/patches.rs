@@ -1,4 +1,4 @@
-//! Our patches to the copy, kept one to a file in [`PATCHES`], in the order [`crate::Record`] lists them.
+//! Kept one to a file in [`PATCHES`], in the order [`crate::Record`] lists them.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -11,20 +11,19 @@ use serde::{Deserialize, Deserializer};
 use crate::error::{At, Error};
 use crate::files::CopyPath;
 
-/// Where the patch files live, from the root of this repository.
+/// From the root of this repository.
 pub const PATCHES: &str = "third_party/gpui-kit/patches";
 
-/// Where the patches are kept as they were on the release a sync is moving from, while it waits for a conflict to be
-/// settled, since by then the patches before the conflict in [`PATCHES`] are on the new release, and those after it
-/// can only be brought from commits of the old patches each on all those before it.
+/// The patches as they were on the release a sync is moving from, while a conflict waits to be settled. By then those
+/// before the conflict in [`PATCHES`] are on the new release, and those after it can only be brought from the old ones.
 pub const BEFORE: &str = "third_party/gpui-kit/settling";
 
-/// A patch's name, without `.patch`, such as `code-block-actions`.
+/// Without `.patch`, such as `code-block-actions`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PatchName(String);
 
 impl PatchName {
-    /// Parses `input`, accepting an optional `.patch` suffix.
+    /// With or without `.patch`.
     pub fn parse(input: &str) -> Result<Self, Error> {
         let bare = input.strip_suffix(".patch").unwrap_or(input);
         Self::parse_bare(bare).map_err(|()| Error::InvalidPatchName(input.to_string()))
@@ -41,17 +40,14 @@ impl PatchName {
         &self.0
     }
 
-    /// Its file's name in [`PATCHES`].
     pub fn file_name(&self) -> String {
         format!("{}.patch", self.0)
     }
 
-    /// Where its file is in the repository at `root`.
     pub(crate) fn path(&self, root: &Path) -> PathBuf {
         root.join(PATCHES).join(self.file_name())
     }
 
-    /// Where its file is in `dir`.
     pub(crate) fn path_in(&self, dir: &Path) -> PathBuf {
         dir.join(self.file_name())
     }
@@ -70,7 +66,6 @@ impl<'de> Deserialize<'de> for PatchName {
     }
 }
 
-/// Checks that `listed` has no duplicates and matches the `.patch` files in [`PATCHES`] at `root`.
 pub(crate) fn check_patch_files(root: &Path, listed: &[PatchName]) -> Result<(), Error> {
     let mut seen = BTreeSet::new();
     for name in listed {
@@ -129,7 +124,6 @@ pub(crate) fn touched_by_patches(root: &Path, listed: &[PatchName]) -> Result<BT
     Ok(touched)
 }
 
-/// Writes `diff` to `name`'s file in [`PATCHES`] at `root`.
 pub(crate) fn write_patch(root: &Path, name: &PatchName, diff: &str) -> Result<(), Error> {
     let dir = root.join(PATCHES);
     fs::create_dir_all(&dir).at(&dir)?;
@@ -137,7 +131,7 @@ pub(crate) fn write_patch(root: &Path, name: &PatchName, diff: &str) -> Result<(
     fs::write(&path, diff).at(&path)
 }
 
-/// Deletes `name`'s file in [`PATCHES`] at `root`, and the folder itself when that leaves it empty.
+/// And the folder, if that leaves it empty.
 pub(crate) fn remove_patch(root: &Path, name: &PatchName) -> Result<(), Error> {
     let path = name.path(root);
     match fs::remove_file(&path) {
@@ -152,7 +146,6 @@ pub(crate) fn remove_patch(root: &Path, name: &PatchName) -> Result<(), Error> {
     Ok(())
 }
 
-/// Keeps `listed`, as they are in [`PATCHES`] at `root`, in [`BEFORE`], in place of what's there.
 pub(crate) fn keep_before(root: &Path, listed: &[PatchName]) -> Result<(), Error> {
     forget_before(root)?;
     let dir = root.join(BEFORE);
@@ -164,7 +157,6 @@ pub(crate) fn keep_before(root: &Path, listed: &[PatchName]) -> Result<(), Error
     Ok(())
 }
 
-/// Deletes [`BEFORE`] at `root`, if it's there.
 pub(crate) fn forget_before(root: &Path) -> Result<(), Error> {
     let dir = root.join(BEFORE);
     match fs::remove_dir_all(&dir) {

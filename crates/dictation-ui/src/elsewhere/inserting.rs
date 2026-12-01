@@ -1,10 +1,6 @@
-//! Putting what was said into the field another app has focused: through Accessibility first, by setting the field's
-//! selected text, which leaves the clipboard alone, and where that fails or can't be confirmed, by pasting it, then
-//! putting back what the clipboard held, unless something else has been copied since.
-
 use crate::InsertedBy;
 
-/// What the clipboard held: each of its items, with the data it has of each type it offers.
+/// Each of its items, with the data it has of each type it offers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Held {
     pub(crate) items: Vec<Vec<(String, Vec<u8>)>>,
@@ -14,59 +10,44 @@ pub(crate) struct Held {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Changes(pub(crate) isize);
 
-/// What to put back on the clipboard once the app the text was pasted into has read it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct PutBack {
     pub(crate) held: Held,
-    /// How the clipboard's changes stood as what it held was saved, which tells whether the text a paste just before
-    /// put there is still all it holds.
+    /// Tells whether the text a paste just before put there is still all the clipboard holds.
     pub(crate) saved_at: Changes,
-    /// How the clipboard's changes stood once the text was put on it.
     pub(crate) ours: Changes,
 }
 
-/// Why nothing went in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NotInserted {
-    /// The field that has focus is for a password.
     #[cfg_attr(not(any(target_os = "macos", test)), expect(dead_code, reason = "Only a Mac reads another app's field"))]
     Secure,
-    /// The text couldn't be put on the clipboard, or the paste couldn't be posted.
     #[cfg_attr(not(any(target_os = "macos", test)), expect(dead_code, reason = "Only a Mac pastes into another app"))]
     CouldntPaste,
-    /// This platform puts nothing into other apps.
     NotHere,
 }
 
-/// How what was said went in, with what to put back on the clipboard once it's been pasted, or why nothing did.
 pub(crate) type Insertion = Result<(InsertedBy, Option<PutBack>), NotInserted>;
 
-/// What a Mac does to another app's field and to the clipboard, which a test stands in for.
+/// What a Mac does to another app's field and to the clipboard, so a test can stand in for it.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) trait Apps {
-    /// A field, as Accessibility knows it.
     type Field;
 
-    /// The field that has focus, if Accessibility says.
     fn focused(&self) -> Option<Self::Field>;
     fn is_secure(&self, field: &Self::Field) -> bool;
-    /// All the text in it, if it says.
     fn value(&self, field: &Self::Field) -> Option<String>;
-    /// Replaces what's selected in it with `text`, which goes in at the cursor where nothing is. Whether the app said
-    /// it did, which some say without doing it.
+    /// Some apps say they did without doing it.
     fn set_selected_text(&self, field: &Self::Field, text: &str) -> bool;
     fn clipboard(&self) -> Held;
-    /// Puts `text` alone on the clipboard, and gives how its changes then stand.
     fn put_on_clipboard(&self, text: &str) -> Option<Changes>;
     fn changes(&self) -> Changes;
     fn put_on_clipboard_again(&self, held: &Held);
-    /// Posts the keys that paste, `Cmd-V`. Whether they could be posted.
     fn paste(&self) -> bool;
 }
 
-/// Puts `text` into the field that has focus, unless it's for a password: through Accessibility when the field's text
-/// can be read before and after, and shows it went in, and otherwise by pasting it, which gives what to put back on
-/// the clipboard once the app has read it.
+/// Through Accessibility when the field's text can be read before and after, and shows it went in, which leaves the
+/// clipboard alone, and otherwise by pasting it.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn insert<A: Apps>(apps: &A, text: &str) -> Insertion {
     if let Some(field) = apps.focused() {
@@ -93,8 +74,7 @@ pub(crate) fn insert<A: Apps>(apps: &A, text: &str) -> Insertion {
     Ok((InsertedBy::Pasting, Some(PutBack { held, saved_at, ours })))
 }
 
-/// Puts back what the clipboard held before the text was pasted, unless something has been copied since, which is
-/// left as it is. Whether it put it back.
+/// Unless something has been copied since, which is left as it is.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn put_back<A: Apps>(apps: &A, PutBack { held, ours, .. }: PutBack) -> bool {
     let unchanged = apps.changes() == ours;
@@ -111,7 +91,6 @@ mod tests {
     use super::{Apps, Changes, Held, NotInserted, PutBack, insert, put_back};
     use crate::InsertedBy;
 
-    /// What has focus.
     #[derive(Default)]
     enum Focus {
         #[default]
@@ -119,22 +98,18 @@ mod tests {
         Password,
         /// A field that won't say what text it has.
         Silent,
-        /// A field with this text in it.
         Typed(String),
     }
 
-    /// How far pasting gets.
     #[derive(Default, PartialEq)]
     enum Pasting {
         #[default]
         Pastes,
-        /// The text can't be put on the clipboard, though what was there is cleared trying.
+        /// What was there is cleared trying.
         CantPut,
-        /// The keys that paste can't be posted.
         CantPost,
     }
 
-    /// A field and a clipboard, with how the app the field is in takes being told to change it.
     #[derive(Default)]
     struct Stands {
         field: Focus,

@@ -1,7 +1,5 @@
 #![cfg(test)]
 
-//! Every case's score against the baseline checked in beside the cases.
-
 use std::path::Path;
 
 use dictation_eval::Scores;

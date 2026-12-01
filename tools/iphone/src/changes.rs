@@ -1,6 +1,3 @@
-//! Whether the app changed since an upload, and what `TestFlight` tells testers changed. The `TestFlight` workflow uploads
-//! on a schedule only when the app changed since the last run that passed.
-
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -9,14 +6,12 @@ use crate::{cargo, git};
 /// Besides the app's crates: the versions they're built at, and how Cargo and Rust build them.
 const BUILT_WITH: [&str; 4] = ["Cargo.lock", "Cargo.toml", "rust-toolchain.toml", ".cargo"];
 
-/// Whether what the app is built from differs between `commit` and HEAD: the crates it builds for an iPhone, as
-/// HEAD's `Cargo.lock` has them, which include its own crate and so its Xcode project, and what they're built with.
+/// The crates the app builds for an iPhone, as HEAD's `Cargo.lock` has them, include its own crate and so its Xcode
+/// project.
 pub(crate) fn changed_since(root: &Path, commit: &str) -> anyhow::Result<bool> {
     git::differs(root, commit, &sources(root)?)
 }
 
-/// What `TestFlight` tells testers to try: the commit it was built from, and the titles of the commits since `since`
-/// that changed what the app is built from.
 pub(crate) fn what_to_test(root: &Path, since: Option<&str>) -> anyhow::Result<String> {
     let head = git::head(root)?;
     let titles = match since {
@@ -32,7 +27,6 @@ fn sources(root: &Path) -> anyhow::Result<Vec<String>> {
     Ok(sources)
 }
 
-/// The notes for a build of `head`, with the titles of what changed since the last build, if that's known.
 fn notes(head: &str, titles: Option<&[String]>) -> String {
     let short = head.get(..12).unwrap_or(head);
     let mut notes = format!("Built from {short} on main.\n");

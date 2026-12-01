@@ -1,6 +1,3 @@
-//! The microphone of a Mac, an iPhone or an iPad, through Core Audio as `cpal` reaches it, and its permission, through
-//! `AVFoundation`.
-
 use std::sync::Arc;
 
 use block2::RcBlock;
@@ -15,7 +12,6 @@ use super::{InputDevice, MicrophoneError};
 use crate::Permission;
 use crate::resample::Resampler;
 
-/// The system's default input device, heard until this is dropped.
 pub struct Microphone {
     // Dropped in this order: the stream stops before the session lets go of the microphone.
     _stream: cpal::Stream,
@@ -24,9 +20,8 @@ pub struct Microphone {
 }
 
 impl Microphone {
-    /// Starts hearing the default input device. Core Audio calls `heard` on a thread of its own with each buffer, at
-    /// `rate` in one channel, and `failed` if the device stops working, such as when it's unplugged, or the system
-    /// takes it for something else, such as a call.
+    /// Core Audio calls `heard` on a thread of its own with each buffer, at `rate` in one channel, and `failed` if the
+    /// device stops working, such as when it's unplugged, or the system takes it for a call.
     pub fn open(
         rate: u32,
         mut heard: impl FnMut(Vec<f32>) + Send + 'static,
@@ -79,13 +74,12 @@ impl Microphone {
         Ok(Self { _stream: stream, device: input, _session: session })
     }
 
-    /// The device it hears, for as long as it does, since a change of device ends it.
+    /// For as long as it's heard, since a change of device ends it.
     pub fn device(&self) -> &InputDevice {
         &self.device
     }
 }
 
-/// What `cpal`'s error means here.
 fn failure(e: &cpal::Error) -> MicrophoneError {
     // Compared rather than matched, since `cpal` can add kinds, and every other is the device failing.
     if e.kind() == ErrorKind::PermissionDenied {
@@ -97,8 +91,7 @@ fn failure(e: &cpal::Error) -> MicrophoneError {
     }
 }
 
-/// What `AVFoundation` says of the app using the microphone. On a Mac, a build run from a checkout is the terminal's to
-/// allow, since a Mac asks of the app that started it.
+/// On a Mac, a build run from a checkout is the terminal's to allow, since a Mac asks of the app that started it.
 pub fn microphone_permission() -> Permission {
     // SAFETY: AVFoundation's constant, which it sets once as it loads and never changes.
     let Some(audio) = (unsafe { AVMediaTypeAudio }) else { return Permission::Denied };
@@ -110,8 +103,7 @@ pub fn microphone_permission() -> Permission {
     }
 }
 
-/// Has the system ask the person whether the app may use the microphone, if it hasn't yet, and calls `answered` with
-/// whether it may, on a thread of the system's. Asked again, the system answers at once with what was said before.
+/// Calls `answered` on a thread of the system's. Asked again, the system answers at once with what was said before.
 pub fn ask_for_microphone(answered: impl FnOnce(bool) + Send + 'static) {
     // SAFETY: as in `microphone_permission`.
     let Some(audio) = (unsafe { AVMediaTypeAudio }) else { return answered(false) };

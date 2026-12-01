@@ -1,6 +1,4 @@
-//! Dictating into another app's field, such as Slack's or a browser's, by holding the right Command key there, as
-//! `docs/spec/chats.md` says: the keys heard anywhere, what holding the key has under way, and putting what was said
-//! in. Nothing here knows whether the person chose it: the app turns it on.
+//! Nothing here knows whether the person chose to dictate into other apps: the app turns it on.
 
 mod held;
 mod inserting;

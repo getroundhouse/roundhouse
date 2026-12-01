@@ -8,8 +8,6 @@ license.workspace = true
 
 [dependencies]
 image = { workspace = true, features = ["png"] }
-
-# What the made-up chats are made with: the fake hub's builders and the records they make. The fake hub is on a Unix
 # socket, so the chats are built only where it is.
 [target.'cfg(unix)'.dependencies]
 client-core = { workspace = true, features = ["testing"] }

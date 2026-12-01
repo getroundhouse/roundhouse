@@ -1,6 +1,3 @@
-//! Another app's focused field, through Accessibility, which a Mac lets only an app the person has trusted use: which
-//! app is in front, whether its field is for a password, its text, and setting what's selected in it.
-
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
@@ -22,18 +19,14 @@ const ANSWER_WITHIN_SECONDS: f32 = 0.25;
 /// The subrole a Mac gives a field for a password, `kAXSecureTextFieldSubrole`.
 const SECURE_TEXT_FIELD: &str = "AXSecureTextField";
 
-/// A field another app has, as Accessibility knows it.
 pub(super) type Field = CFRetained<AXUIElement>;
 
-/// Whether the person has let the app use Accessibility. A Mac says only whether they have, not whether they've been
-/// asked.
+/// A Mac says only whether the person has, not whether they've been asked.
 pub fn accessibility() -> bool {
     // SAFETY: It takes nothing, and only reads what the person allowed.
     unsafe { AXIsProcessTrusted() }
 }
 
-/// Has the system ask the person to let the app use Accessibility, unless it may already, which also lists the app in
-/// System Settings, switched off, for the person to switch on.
 pub fn ask_for_accessibility() {
     let prompt = CFDictionary::<CFString, CFBoolean>::from_slices(
         // SAFETY: `kAXTrustedCheckOptionPrompt` is a constant the framework defines.
@@ -44,8 +37,8 @@ pub fn ask_for_accessibility() {
     let _ = unsafe { AXIsProcessTrustedWithOptions(Some(prompt.as_opaque())) };
 }
 
-/// The app in front, which holding the key dictates into, unless it's this one, whose own fields dictate themselves,
-/// or its field is for a password, or Accessibility isn't allowed, without which nothing could go in.
+/// Not this app, whose own fields dictate themselves, nor one whose field is for a password, nor any without
+/// Accessibility, without which nothing could go in.
 pub(crate) fn target() -> Option<Target> {
     if !accessibility() || NSRunningApplication::currentApplication().isActive() {
         return None;
@@ -59,7 +52,7 @@ pub(crate) fn target() -> Option<Target> {
     Some(Target { app, field: field.and_then(|field| bounds(&field)) })
 }
 
-/// Where `field` is, in points from the top left of the main display, if it says.
+/// In points from the top left of the main display.
 fn bounds(field: &AXUIElement) -> Option<Rect> {
     let mut at = CGPoint::default();
     let mut size = CGSize::default();
@@ -73,7 +66,6 @@ fn bounds(field: &AXUIElement) -> Option<Rect> {
     Some(Rect { x: points(at.x), y: points(at.y), width: points(size.width), height: points(size.height) })
 }
 
-/// The field that has focus, in whichever app, if Accessibility says.
 pub(super) fn focused() -> Option<Field> {
     // SAFETY: It takes nothing, and gives an element that stands for every app.
     let everywhere = unsafe { AXUIElement::new_system_wide() };
@@ -86,12 +78,10 @@ pub(super) fn is_secure(field: &AXUIElement) -> bool {
     text(field, "AXSubrole").as_deref() == Some(SECURE_TEXT_FIELD)
 }
 
-/// All the text in `field`, if it says.
 pub(super) fn value(field: &AXUIElement) -> Option<String> {
     text(field, "AXValue")
 }
 
-/// Replaces what's selected in `field` with `text`. Whether the app said it did.
 pub(super) fn set_selected_text(field: &AXUIElement, text: &str) -> bool {
     let (name, text) = (CFString::from_str("AXSelectedText"), CFString::from_str(text));
     // SAFETY: `AXSelectedText` takes a string, which `text` is.
@@ -102,7 +92,6 @@ fn text(element: &AXUIElement, name: &str) -> Option<String> {
     attribute(element, name)?.downcast::<CFString>().ok().map(|text| text.to_string())
 }
 
-/// What `element` says its attribute `name` is, if it says.
 fn attribute(element: &AXUIElement, name: &str) -> Option<CFRetained<CFType>> {
     let name = CFString::from_str(name);
     let mut value: *const CFType = std::ptr::null();

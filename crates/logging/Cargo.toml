@@ -7,7 +7,6 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# Capturing what a test's thread logs.
 testing = ["dep:parking_lot"]
 
 [dependencies]

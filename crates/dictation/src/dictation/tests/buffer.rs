@@ -1,5 +1,3 @@
-//! Backpressure never blocks capture or shutdown, and never silently loses part of a recording.
-
 use crate::DictationError;
 use crate::dictation::buffer::{Buffer, MAX_SAMPLES};
 use crate::dictation::recording::Input;

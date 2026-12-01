@@ -6,7 +6,6 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# What the worker's tests and the hub's need: a stand-in for an MCP server over HTTP.
 testing = ["dep:parking_lot", "dep:serde_json"]
 
 [dependencies]

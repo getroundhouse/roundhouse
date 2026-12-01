@@ -10,8 +10,7 @@ use super::buffer::Buffer;
 use super::recording::Input;
 use crate::{DictationError, SAMPLE_RATE};
 
-/// Opens a capture resource on its owning thread. Tests supply a watched resource through the same path, without
-/// opening the person's microphone.
+/// Tests supply a watched resource through the same path, without opening the person's microphone.
 pub(super) type Open = Arc<dyn Fn(Buffer) -> Result<Opened, DictationError> + Send + Sync>;
 
 /// What capture opened. Its concrete type matters only to its destructor.
@@ -23,7 +22,7 @@ pub(super) struct Opened {
 pub(super) struct Capture(Buffer);
 
 impl Capture {
-    /// Starts capture, and gives the device it hears, unless the recording had ended before it opened one.
+    /// No device if the recording had ended before it opened one.
     pub(super) fn start(buffer: Buffer, open: Open) -> Result<(Self, Option<InputDevice>), DictationError> {
         let (started, ready) = flume::bounded(1);
         let capture = buffer.clone();

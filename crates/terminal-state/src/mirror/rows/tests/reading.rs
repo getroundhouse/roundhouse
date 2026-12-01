@@ -1,5 +1,3 @@
-//! What a row says of its cells, and what's read of history by number.
-
 use std::fmt::Write as _;
 
 use protocol::terminal::{CellAttributes, CellColor, CellStyle, MOST_ROWS, RowNumber, Span, TerminalRow, TerminalSize};
@@ -84,7 +82,7 @@ fn a_row_says_whether_its_line_goes_on_in_the_next() {
     assert_eq!(text(&second), "xxxxx");
 }
 
-/// By number, in the numbering asked for, and none in another, which the reply says.
+/// None in another numbering, which the reply says.
 #[test]
 fn history_is_read_by_row_number() {
     let mut mirror = Mirror::new(SIZE).unwrap();

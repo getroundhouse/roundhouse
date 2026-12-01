@@ -1,9 +1,6 @@
-//! A recording to hear, what's said in it, and the words each condition hints while it's heard.
-
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
-/// Where a clip comes from, which is also what its scores are grouped by.
 #[derive(Serialize, Deserialize, ValueEnum, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Set {
@@ -34,14 +31,12 @@ impl Set {
         Self::ALL.into_iter().find(|set| set.name() == name)
     }
 
-    /// Whether what's said in it is written with capitals, as a person would, so a term is spelled right only with
-    /// its own. `LibriSpeech`'s is all lower case.
+    /// So a term is spelled right only with its own capitals. `LibriSpeech`'s is all lower case.
     pub(crate) fn is_cased(self) -> bool {
         !matches!(self, Self::Librispeech)
     }
 }
 
-/// Which words a clip is heard with.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Condition {
@@ -66,13 +61,12 @@ impl Condition {
     }
 }
 
-/// A recording, and what's said in it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Clip {
     pub(crate) set: Set,
     /// Its dataset's own name for it.
     pub(crate) id: String,
-    /// What's said, as it should be written.
+    /// As it should be written.
     pub(crate) text: String,
     /// The terms in it a person would want spelled right, hinted but for [`Condition::NoHints`].
     pub(crate) terms: Vec<String>,
@@ -83,19 +77,18 @@ pub(crate) struct Clip {
     pub(crate) audio: Source,
 }
 
-/// Where a clip's audio is.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Source {
     /// Bytes of a file at a URL, a FLAC or WAV file of its own.
     Range { url: String, start: u64, length: u64 },
-    /// A file in the eval's cache, by its path in it.
+    /// By its path in the eval's cache.
     Cached(String),
-    /// Samples already at the model's rate, for a test.
+    /// Already at the model's rate, for a test.
     Samples(Vec<f32>),
 }
 
 impl Clip {
-    /// The words `condition` hints, in order: the terms, then what sounds like them, then the unrelated words.
+    /// The terms, then what sounds like them, then the unrelated words.
     pub(crate) fn hint_words(&self, condition: Condition) -> Vec<String> {
         let unrelated: &[String] = if condition == Condition::AmongOthers { &self.unrelated } else { &[] };
         match condition {
@@ -106,12 +99,11 @@ impl Clip {
         }
     }
 
-    /// Every word any condition hints that isn't said, which the score counts when it's written.
     pub(crate) fn unsaid(&self) -> impl Iterator<Item = &str> {
         self.sound_alikes.iter().chain(&self.unrelated).map(String::as_str)
     }
 
-    /// Its name in results: its set's, then its own.
+    /// Its set's name, then its own.
     pub(crate) fn key(&self) -> String {
         format!("{}/{}", self.set.name(), self.id)
     }

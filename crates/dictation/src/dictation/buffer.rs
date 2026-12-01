@@ -1,5 +1,5 @@
-//! Audio awaiting recognition, bounded by samples rather than callback count. Closing wakes capture separately
-//! from recognition, so neither a full queue nor a blocked model can delay releasing the microphone.
+//! Closing wakes capture apart from recognition, so neither a full queue nor a blocked model can delay letting go of
+//! the microphone.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -28,7 +28,6 @@ struct State {
     samples: usize,
     accepting: bool,
     ending: Option<Input>,
-    /// Where a copy of the audio goes, until the last of it has come.
     copy: Option<flume::Sender<Vec<f32>>>,
 }
 

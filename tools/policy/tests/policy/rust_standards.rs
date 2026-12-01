@@ -1,5 +1,3 @@
-//! The Rust standards every crate keeps: how long a file can be, where its modules' code is, and the workspace's lints.
-
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -8,13 +6,12 @@ use serde_json::Value;
 
 use super::workspace::workspace;
 
-/// The most lines a Rust file can have, tests included. `docs/standards/rust.md` has the reasoning.
+/// Tests included. `docs/standards/rust.md` says why.
 const MAX_FILE_LINES: usize = 400;
 
-/// Files allowed past that limit, as (path from the repo root, why). Empty so far.
+/// As (path from the repo root, why).
 const LONG_FILES: &[(&str, &str)] = &[];
 
-/// The directory of each crate the Rust standards cover, which is every workspace member.
 pub(super) fn covered_crates(metadata: &Value) -> Vec<PathBuf> {
     let members: HashSet<&str> =
         metadata["workspace_members"].as_array().unwrap().iter().map(|id| id.as_str().unwrap()).collect();
@@ -64,14 +61,13 @@ fn every_file_stays_within_the_length_limit() {
 /// doesn't say.
 #[derive(Debug, PartialEq, Eq)]
 enum Reach {
-    /// An attribute names a module's file, as `path = "…"` does, on its own or in a `cfg_attr`.
     NamesAFile,
     /// `include!` takes a file in as source, rather than what a build script wrote to `OUT_DIR`.
     IncludesSource,
 }
 
-/// Each reach in `code`, which is a file's tokens, so a string or a comment that looks like one isn't, and what a
-/// macro's body holds is found too.
+/// From a file's tokens, so a string or a comment that looks like a reach isn't one, and a macro's body is searched
+/// too.
 fn reaches(code: TokenStream) -> Vec<Reach> {
     let tokens: Vec<TokenTree> = code.into_iter().collect();
     let mut found = Vec::new();
@@ -104,7 +100,6 @@ fn reaches(code: TokenStream) -> Vec<Reach> {
     found
 }
 
-/// Whether an attribute's inside, `attribute`, names a file: `path = …`, or a `cfg_attr` that holds one.
 fn names_a_file(attribute: TokenStream) -> bool {
     let tokens: Vec<TokenTree> = attribute.into_iter().collect();
     match tokens.as_slice() {
@@ -121,7 +116,7 @@ fn names_a_file(attribute: TokenStream) -> bool {
     }
 }
 
-/// Whether `include!`'s input, `input`, is a file in `OUT_DIR`, as `concat!(env!("OUT_DIR"), …)` is.
+/// As `concat!(env!("OUT_DIR"), …)` is.
 fn written_by_a_build_script(input: TokenStream) -> bool {
     let opens = |stream: TokenStream, name: &str| match stream.into_iter().collect::<Vec<_>>().as_slice() {
         [TokenTree::Ident(called), TokenTree::Punct(bang), TokenTree::Group(inside), ..]
@@ -135,7 +130,6 @@ fn written_by_a_build_script(input: TokenStream) -> bool {
     named.is_some_and(|variable| variable.to_string() == r#""OUT_DIR""#)
 }
 
-/// Each reach in the covered crates' Rust, with the file it's in, from the repo root.
 fn reaches_in_the_workspace() -> Vec<(String, Reach)> {
     let metadata = workspace();
     let root = Path::new(metadata["workspace_root"].as_str().unwrap());
@@ -174,8 +168,7 @@ fn f() {}",
     }
 }
 
-/// A module is the file its name says, in its own package, as `docs/standards/rust.md` says, so another crate's code
-/// comes through a dependency, which Cargo and the policy tests see.
+/// So another crate's code comes through a dependency, which Cargo and the policy tests see.
 #[test]
 fn every_module_is_the_file_its_name_says() {
     let found = reaches_in_the_workspace();

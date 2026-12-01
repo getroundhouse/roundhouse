@@ -16,7 +16,6 @@ fn encoded(steps: &[f32], first: Steps) -> Encoded {
     Encoded::new(encoder, &stand_in::count(steps.len()), first).unwrap()
 }
 
-/// A decoder given this leaves no piece out.
 static EVERY_ALPHABET: OtherAlphabets = OtherAlphabets::NONE;
 
 fn ids(tokens: &[Token]) -> Vec<(usize, usize)> {

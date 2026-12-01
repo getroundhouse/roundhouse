@@ -1,6 +1,5 @@
-//! The strip that floats near another app's field while it's dictated into: what's heard, as it's heard, over the fine
-//! copper line. It's a window of the app's own, a panel above every other, that never takes focus from the app in front,
-//! since it's opened without being made key, as GPUI's pop-up is, and every click goes through it.
+//! The strip is a window of the app's own, a panel above every other, that never takes focus from the app in front,
+//! since it's opened without being made key, and every click goes through it.
 
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Context, DisplayId, Entity, IntoElement, ParentElement as _, Render,
@@ -16,23 +15,19 @@ use crate::fine_line::FineLine;
 const SHOWS_CHARACTERS: usize = 52;
 /// The window's room around the card, for its shadow, which the window would otherwise cut off.
 const AROUND: f32 = 16.;
-/// The window: the card, as wide as a regular one, and a line of text tall, with room around it.
 const SIZE: (f32, f32) = (380. + 2. * AROUND, 48. + 2. * AROUND);
 
-/// What's heard, over the fine line.
 pub struct Strip {
     line: Entity<FineLine>,
     words: String,
 }
 
-/// A strip, and the window it floats in.
 pub(crate) struct Floating {
     window: AnyWindowHandle,
     strip: Entity<Strip>,
 }
 
-/// Opens a strip near `field`, with its line following `levels`, or by the bottom of the main display where the field's
-/// place isn't known.
+/// By the bottom of the main display where the field's place isn't known.
 pub(crate) fn open(field: Option<Rect>, levels: flume::Receiver<dictation::Level>, cx: &mut App) -> Option<Floating> {
     let apps = OtherApps::of(cx);
     let displays = (apps.displays)(cx);
@@ -76,18 +71,15 @@ impl Floating {
 }
 
 impl Strip {
-    /// Shows `words`, all that's heard so far.
     pub(crate) fn show(&mut self, words: String, cx: &mut Context<Self>) {
         self.words = words;
         cx.notify();
     }
 
-    /// Stops following the microphone, once the key is let go of, while the last words are heard.
     pub(crate) fn settle(&mut self, cx: &mut Context<Self>) {
         self.line.update(cx, FineLine::settle);
     }
 
-    /// A strip showing `words`, with its line still, for a picture of it.
     #[cfg(any(test, feature = "testing"))]
     pub fn still(words: &str, cx: &mut Context<Self>) -> Self {
         let line = cx.new(|cx| FineLine::still(look::Corner::Card, cx));

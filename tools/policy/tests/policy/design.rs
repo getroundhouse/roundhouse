@@ -1,14 +1,11 @@
-//! The design system's tokens, which Brilliant's canvases name. A canvas whose token the design system no longer has is
-//! still drawn, with the value the token last had, and nothing says so. So a merge of two branches, one removing a token
-//! and the other using it, reads as fine. And Brilliant makes nine steps of a palette, which can be drawn with whether or
-//! not anyone chose them, so a canvas draws with roles alone. A foundation's board draws every token it shows, so one
-//! added to the design system is seen where it's looked for.
+//! A canvas whose token the design system no longer has is still drawn, with the value the token last had, and nothing
+//! says so. Brilliant makes nine steps of a palette whether or not anyone chose them, so a canvas draws with roles
+//! alone.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The names `marker` is followed by in `canvas`, up to the first character a token's name can't have.
 fn named_after(canvas: &str, marker: &str) -> Vec<String> {
     canvas
         .split(marker)
@@ -19,18 +16,14 @@ fn named_after(canvas: &str, marker: &str) -> Vec<String> {
         .collect()
 }
 
-/// The names that a canvas uses: `tok(color.raised)` in a colour and `$space.Small` in a size.
+/// As `tok(color.raised)` in a colour and `$space.Small` in a size.
 fn used(canvas: &str) -> BTreeSet<String> {
     ["tok(", "$"].into_iter().flat_map(|marker| named_after(canvas, marker)).collect()
 }
 
-/// What Brilliant names a scale's steps, from the smallest.
+/// Brilliant's names for a scale's steps, from the smallest.
 const STEPS: [&str; 6] = ["xs", "sm", "md", "lg", "xl", "2xl"];
 
-/// The names the design system has: `color.text.faint` for a line `color.text.faint: #7c7671`, `font.size.Body` for one
-/// with a value for each mode, `font.size.Body { $default: 14, reach.handheld: 17 }`, and, for a line such as
-/// `spacing: tshirt(number([4, 8]), min: { none: 0 })`, a step for each of its numbers, and the step it starts at.
-/// Brilliant makes more steps of some scales than they're given, such as `radius.xl`, and those aren't the design's.
 fn defined(system: &str) -> BTreeSet<String> {
     let lines = system.lines().filter_map(|line| match line.split_once(" { ") {
         Some((name, modes)) if !name.contains(':') => Some((name, modes)),
@@ -66,7 +59,6 @@ fn a_token_with_a_value_for_each_mode_is_named_once() {
     assert_eq!(names, ["font.size.Body", "typography.Body"].map(String::from).into());
 }
 
-/// Every canvas of the design, as the path it's shown by and its text.
 fn the_designs_canvases() -> Vec<(String, String)> {
     let canvases = design::canvases(&design()).expect("the design's canvases");
     canvases.into_iter().map(|canvas| (format!("{}.bl", canvas.path), canvas.text)).collect()
@@ -76,7 +68,6 @@ fn design() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../design")
 }
 
-/// The colours a canvas draws with by name that aren't roles, such as a palette's step: `tok(grey.soft,#201b18)`.
 fn colours_that_are_not_roles(canvas: &str) -> BTreeSet<String> {
     named_after(canvas, "tok(").into_iter().filter(|name| !name.starts_with("color.")).collect()
 }
@@ -115,9 +106,8 @@ fn no_canvas_names_a_token_the_design_system_does_not_have() {
     assert!(missing.is_empty(), "tokens that design/Styles/default.ds doesn't have: {missing:#?}");
 }
 
-/// Each foundation's board, and how the names of the tokens it shows begin. It draws every one of them in its frame named
-/// `Values`, as `docs/standards/design.md` says. Its other frames, such as the heading and the rail, draw with some of
-/// the same tokens, so what they draw isn't counted.
+/// Each foundation's board, and how the names of the tokens it shows begin. Only its frame named `Values` counts, since
+/// its other frames draw with some of the same tokens.
 const BOARDS: [(&str, &[&str]); 4] = [
     ("Foundations/Colours.bl", &["color.", "strength.", "shadow."]),
     ("Foundations/Type.bl", &["font.", "typography."]),
@@ -125,7 +115,6 @@ const BOARDS: [(&str, &[&str]); 4] = [
     ("Foundations/Motion.bl", &["motion."]),
 ];
 
-/// The rows of the frame in `canvas` named `name`: its own, and the ones under it, which are indented further.
 fn frame(canvas: &str, name: &str) -> Option<String> {
     let indent = |line: &str| line.len() - line.trim_start().len();
     let quoted = format!("\"{name}\"");

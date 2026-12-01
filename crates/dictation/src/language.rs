@@ -1,10 +1,6 @@
-//! The language a recording is heard in, as the person chose it: one of the 25 languages the model hears, or Auto,
-//! which leaves the engine to tell which. An app keeps it in its settings by its code, such as `"en"`, or `"auto"`.
-
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// The language a recording is heard in. Auto unless one is chosen, since a wrong one hears far worse than none: the
-/// model told to hear English hears Russian with four times the errors, and Greek with half its words lost.
+/// Auto unless one is chosen, since a wrong one hears far worse than none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Language {
     #[default]
@@ -67,7 +63,6 @@ impl Language {
         Self::Ukrainian,
     ];
 
-    /// Its name in English.
     pub fn name(self) -> &'static str {
         match self {
             Self::Auto => "Auto",
@@ -131,7 +126,6 @@ impl Language {
         }
     }
 
-    /// The language whose [`Language::code`] is `code`, if there's one.
     pub fn from_code(code: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|language| language.code() == code)
     }
@@ -143,8 +137,8 @@ impl Serialize for Language {
     }
 }
 
-/// What's kept, or Auto for anything else, such as a language a newer build hears and this one doesn't, since Auto hears
-/// every language this one does.
+/// Auto for anything this build doesn't know, such as a language a newer build hears, since Auto hears every language
+/// this one does.
 impl<'de> Deserialize<'de> for Language {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let saved = serde_json::Value::deserialize(deserializer)?;

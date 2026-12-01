@@ -7,7 +7,6 @@ publish.workspace = true
 license.workspace = true
 
 [features]
-# A voice that's ready and reads nothing, for an app's tests of conversation mode.
 testing = []
 
 [dependencies]

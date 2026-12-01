@@ -1,5 +1,4 @@
-//! How every process logs, as `docs/principles/observability.md` says: its `main` starts a [`Log`], and everything it
-//! builds logs with `tracing`.
+//! How every process logs: its `main` starts a [`Log`], and everything it builds logs with `tracing`.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 

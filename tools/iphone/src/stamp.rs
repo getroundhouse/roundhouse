@@ -1,14 +1,11 @@
-//! What a build of the app says it is: the version people see, and the build number App Store Connect orders a
-//! version's builds by.
-
 use std::fmt;
 use std::path::Path;
 use std::process::Command;
 
 use crate::program;
 
-/// The desktop's version for the same commit, `0.1.<commits>`, as `docs/decisions/publish-every-merge.md` says,
-/// which `tools/build.sh` works out for every build, so it's asked rather than worked out again here.
+/// The desktop's version for the same commit, which `tools/build.sh` works out for every build, so it's asked rather
+/// than worked out again here.
 pub(crate) struct Version(String);
 
 impl Version {
@@ -30,9 +27,8 @@ impl fmt::Display for Version {
     }
 }
 
-/// When the build was made, in UTC, as year-month-day.hour-minute, each part read as a number, so the time loses its
-/// leading zeros: 05:55 on 22 November 2026 is `20261122.555`. Each upload's has to be higher than the last one's. A
-/// commit count isn't, from a branch with more commits than main, so it's the time, and uploads are a minute apart.
+/// When the build was made, in UTC, each part read as a number, so 05:55 on 22 November 2026 is `20261122.555`. Each
+/// upload's has to be higher than the last one's, which a commit count isn't from a branch with more commits than main.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct BuildNumber(String);
 

@@ -1,5 +1,4 @@
-//! A run set against a baseline, in Markdown, to go on a pull request: each set's scores under each condition, final
-//! and live, with how far each moved, then the clips whose terms or unsaid words changed, with what was written.
+//! A run set against a baseline, in Markdown, to go on a pull request.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -11,12 +10,11 @@ use crate::score::{Counts, SCORER};
 /// Which of a clip's texts a table is of.
 type Pick = fn(&Both) -> &Counts;
 
-/// Whose the recordings and what's said in them are, since what's written of them is quoted.
+/// Since what's written of the recordings is quoted.
 const ATTRIBUTION: &str = "\nThe recordings are [Tech-Sentences](https://huggingface.co/datasets/danielrosehill/Tech-Sentences), by \
     Daniel Rosehill, and [LibriSpeech](https://www.openslr.org/12)'s test-clean, both under CC BY 4.0, with Le et al.'s \
     [lists of words](https://github.com/facebookresearch/fbai-speech/tree/main/is21_deep_bias), under MIT.\n";
 
-/// How many changed clips are listed, at most.
 const LISTED: usize = 40;
 
 pub(crate) fn compare(run: &Run, baseline: &Baseline) -> String {
@@ -89,7 +87,6 @@ fn rate(now: &Counts, then: &Counts) -> String {
     if delta.abs() < 0.05 { format!("{rate:.1}%") } else { format!("{rate:.1}% ({delta:+.1})") }
 }
 
-/// How far `now` moved from `was`, if it did.
 fn moved(now: usize, was: usize) -> String {
     match now.cmp(&was) {
         std::cmp::Ordering::Equal => String::new(),
@@ -122,8 +119,6 @@ fn times(now: &Times, then: &Times) -> String {
     )
 }
 
-/// Lists the clips whose terms right or unsaid words written changed, with what's written now and how it differs
-/// from what was said.
 fn changed_clips(out: &mut String, run: &Run, baseline: &Baseline) {
     let now = run.baseline();
     let (shared_now, shared_then) = (shared(&now, baseline), shared(baseline, &now));
@@ -161,7 +156,6 @@ fn changed_clips(out: &mut String, run: &Run, baseline: &Baseline) {
     list(out, run, changed);
 }
 
-/// A clip whose terms right or unsaid hints written changed under a condition.
 struct Changed {
     clip: String,
     condition: Condition,
@@ -174,8 +168,6 @@ fn pairs(baseline: &Baseline) -> usize {
     baseline.clips.values().map(BTreeMap::len).sum()
 }
 
-/// Lists the first of `changed`, each with how its counts moved and how what's written now differs from what was
-/// said.
 fn list(out: &mut String, run: &Run, changed: Vec<Changed>) {
     let heard: BTreeMap<(&str, Condition), _> =
         run.heard.iter().map(|heard| ((heard.clip.as_str(), heard.condition), heard)).collect();

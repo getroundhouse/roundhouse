@@ -1,16 +1,13 @@
-//! Symbolic links, which upstream's repository has, made and taken away as each platform does it.
-
 use std::io;
 use std::path::Path;
 
-/// Makes a link at `at` to `target`, which is from the link's folder.
+/// `target` is from the link's folder.
 #[cfg(unix)]
 pub(crate) fn link(target: &Path, at: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(target, at)
 }
 
-/// Makes a link at `at` to `target`, which is from the link's folder. Windows makes a link to a folder differently
-/// from one to a file, so it asks which `target` is.
+/// `target` is from the link's folder. Windows makes a link to a folder differently from one to a file.
 #[cfg(windows)]
 pub(crate) fn link(target: &Path, at: &Path) -> io::Result<()> {
     if at.parent().is_some_and(|folder| folder.join(target).is_dir()) {
@@ -20,14 +17,12 @@ pub(crate) fn link(target: &Path, at: &Path) -> io::Result<()> {
     }
 }
 
-/// Takes away the file or link at `at`. Taking a link away leaves what it points to.
 #[cfg(unix)]
 pub(crate) fn unlink(at: &Path) -> io::Result<()> {
     std::fs::remove_file(at)
 }
 
-/// Takes away the file or link at `at`. Taking a link away leaves what it points to. Windows takes a link to a folder
-/// away as it would a folder.
+/// Windows takes a link to a folder away as it would a folder.
 #[cfg(windows)]
 pub(crate) fn unlink(at: &Path) -> io::Result<()> {
     let link_to_folder = std::fs::symlink_metadata(at).is_ok_and(|there| there.is_symlink())

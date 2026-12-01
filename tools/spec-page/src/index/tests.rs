@@ -143,8 +143,7 @@ fn the_spec_reads_with_every_area_it_lists() {
     );
 }
 
-/// Whether the file at `path` is Git LFS's pointer to its image, as a checkout that hasn't fetched the images has it,
-/// such as CI's. The galleries check the images themselves, where they're fetched.
+/// As a checkout that hasn't fetched the images has it, such as CI's.
 fn lfs_pointer(path: &Path) -> bool {
     std::fs::read(path).is_ok_and(|bytes| bytes.starts_with(b"version https://git-lfs.github.com/spec/v1\n"))
 }

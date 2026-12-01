@@ -1,5 +1,3 @@
-//! A run: each set's clips heard under each condition, into a run's folder, stamped with what it heard with.
-
 use std::path::Path;
 use std::process::Command;
 
@@ -14,7 +12,6 @@ use crate::hearing::Hearer;
 use crate::results::{Run, Stamp};
 use crate::sets::{self, LIBRISPEECH, SoundAlike, TECH_SENTENCES};
 
-/// The words said in the training split, and what sounds like them.
 const SOUND_ALIKES: &str = include_str!("../sound-alikes.toml");
 
 #[derive(Deserialize)]
@@ -34,8 +31,6 @@ pub(crate) fn clips_heard(set: Set) -> Option<usize> {
     }
 }
 
-/// Hears, of each set, as many clips as `clips` says, or all of them, with the model's files in `model` and hints
-/// boosted by `boost`, into the run in `out`.
 pub(crate) fn run(
     out: &Path,
     clips: &[(Set, Option<usize>)],
@@ -70,9 +65,8 @@ pub(crate) fn run(
     Ok(())
 }
 
-/// The code a run is heard with: the commit, and the tree of every file in the checkout as it is, changes and new
-/// files too, so a run resumed after a change refuses to mix the two. The tree is written with an index of its own in
-/// `out`, so the checkout's index isn't touched.
+/// The commit and the checkout's tree, changes and new files too, so a run resumed after a change refuses to mix the
+/// two. The tree is written with an index of its own in `out`, so the checkout's index isn't touched.
 pub(crate) fn code(out: &Path) -> anyhow::Result<String> {
     std::fs::create_dir_all(out).with_context(|| format!("couldn't make {}", out.display()))?;
     let index = out.join(".tree-index");
@@ -92,12 +86,10 @@ pub(crate) fn code(out: &Path) -> anyhow::Result<String> {
     Ok(format!("{commit}, tree {}", &tree?[..12]))
 }
 
-/// Whether git ignores `path`.
 fn ignored(path: &Path) -> bool {
     Command::new("git").arg("check-ignore").arg("-q").arg(path).status().is_ok_and(|status| status.success())
 }
 
-/// What `git` writes, run with `index` as its index if it's given.
 fn git(args: &[&str], index: Option<&Path>) -> anyhow::Result<String> {
     let mut command = Command::new("git");
     command.args(args);
@@ -114,7 +106,6 @@ fn git(args: &[&str], index: Option<&Path>) -> anyhow::Result<String> {
     Ok(String::from_utf8(output.stdout)?.trim().to_string())
 }
 
-/// The Mac and its system, which say where the times are from.
 pub(crate) fn machine() -> String {
     let output = |program: &str, args: &[&str]| {
         Command::new(program)

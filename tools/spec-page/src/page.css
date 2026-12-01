@@ -50,7 +50,6 @@ main { padding: 0 32px 64px; }
 .part h3 { margin: 0 0 8px; font-size: 18px; }
 .part h4 { margin: 0 0 8px; font-size: 16px; }
 .design { margin-left: auto; }
-/* A rule beside the screens that show it. */
 .row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);

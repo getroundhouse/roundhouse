@@ -1,5 +1,3 @@
-//! The handle to the thread, and what the thread does with each command and with what the output says.
-
 use std::io;
 use std::ops::ControlFlow;
 use std::time::Duration;
@@ -11,11 +9,10 @@ use super::parts::{Output, Voice};
 use crate::reader::{Phrase, Reader};
 use crate::{SpeakingError, TextId, Update};
 
-/// How long the speakers stay open once everything given has gone to them: longer than they take to play what they
-/// hold, so the end of a reply isn't cut off, and long enough that a reply's next block doesn't open them again.
+/// Longer than the speakers take to play what they hold, so the end of a reply isn't cut off, and long enough that a
+/// reply's next block doesn't open them again.
 const CLOSE_AFTER: Duration = Duration::from_secs(1);
 
-/// Reading out, on a thread of its own, until this is dropped.
 pub struct Speaking {
     commands: flume::Sender<Command>,
     updates: flume::Receiver<Update>,
@@ -29,14 +26,12 @@ enum Command {
 }
 
 impl Speaking {
-    /// Starts the thread, which loads the voice with `load` when it's first given something to say, and again after it
-    /// failed.
+    /// Loads the voice with `load` when it's first given something to say, and again after it failed.
     pub fn start(load: impl Fn() -> Result<Phonon, PhononError> + Send + 'static) -> io::Result<Self> {
         Self::start_with(load, Speakers::open, CLOSE_AFTER)
     }
 
-    /// Starts the thread with a voice and an output of the caller's, which it opens at the voice's rate, and closes
-    /// after `close_after` with nothing playing.
+    /// Opens the output at the voice's rate, and closes it after `close_after` with nothing playing.
     pub(crate) fn start_with<V: Voice + 'static, O: Output + 'static>(
         load: impl Fn() -> Result<V, PhononError> + Send + 'static,
         open: impl Fn(u32) -> Result<O, SpeakersError> + Send + 'static,
@@ -59,14 +54,12 @@ impl Speaking {
         Ok(Self { commands, updates })
     }
 
-    /// Reads `more` of `text`, which starts `at` bytes into it, after every text given before it. A text starts with
-    /// what's given at 0, and what doesn't follow on from what's been given is dropped, such as the rest of a text
-    /// stopped while it was still coming.
+    /// `more` starts `at` bytes into `text`. A text starts with what's given at 0, and what doesn't follow on from
+    /// what's been given is dropped, such as the rest of a text stopped while it was still coming.
     pub fn say(&self, text: TextId, at: usize, more: &str) {
         let _ = self.commands.send(Command::Say(text, at, more.to_string()));
     }
 
-    /// No more of `text` is coming, so it's read to its end.
     pub fn end(&self, text: TextId) {
         let _ = self.commands.send(Command::End(text));
     }
@@ -81,21 +74,18 @@ impl Speaking {
         let _ = self.commands.send(Command::Speed(speed));
     }
 
-    /// What it says as it reads, which any thread or async task can wait on. Each update goes to one receiver, so a
-    /// clone of it takes updates from the other.
+    /// Each update goes to one receiver, so a clone of it takes updates from the other.
     pub fn updates(&self) -> flume::Receiver<Update> {
         self.updates.clone()
     }
 }
 
-/// The thread's own state, but the output, which [`Thread::run`] keeps while it's open.
 struct Thread<V, O> {
     load: Box<dyn Fn() -> Result<V, PhononError> + Send>,
     open: Box<dyn Fn(u32) -> Result<O, SpeakersError> + Send>,
     close_after: Duration,
     reader: Reader,
     voice: Option<V>,
-    /// How fast the voice speaks, which one loaded later is set to as well.
     speed: Speed,
     said: flume::Sender<Update>,
 }
@@ -103,13 +93,10 @@ struct Thread<V, O> {
 enum Event {
     Command(Command),
     Played(Played),
-    /// Nothing has played for [`Thread::close_after`].
     Quiet,
-    /// The handle has gone, so nobody is listening.
     Gone,
 }
 
-/// How making a phrase ended.
 enum Made {
     Played,
     Stopped,
@@ -142,7 +129,6 @@ impl<V: Voice, O: Output> Thread<V, O> {
         }
     }
 
-    /// The next command, what the open output says, or, once it has nothing to play, that it's been quiet a while.
     fn wait(&self, commands: &flume::Receiver<Command>, output: Option<&O>) -> Event {
         let selector = flume::Selector::new().recv(commands, |command| command.map_or(Event::Gone, Event::Command));
         let Some(output) = output else { return selector.wait() };
@@ -167,8 +153,7 @@ impl<V: Voice, O: Output> Thread<V, O> {
         ControlFlow::Continue(())
     }
 
-    /// Has the voice speak at `speed`, now if it's loaded, and once it is otherwise. One that can't keeps the speed it
-    /// had, and reads on.
+    /// Now if the voice is loaded, and once it is otherwise. One that can't keeps the speed it had, and reads on.
     fn set_speed(&mut self, speed: Speed) {
         if std::mem::replace(&mut self.speed, speed) == speed {
             return;
@@ -180,7 +165,6 @@ impl<V: Voice, O: Output> Thread<V, O> {
         }
     }
 
-    /// Makes `phrase` and plays it, then its mark, opening the output first if it's closed.
     fn make(&mut self, phrase: &Phrase, output: &mut Option<O>, commands: &flume::Receiver<Command>) {
         let mut open = match output.take() {
             Some(open) => open,
@@ -204,7 +188,6 @@ impl<V: Voice, O: Output> Thread<V, O> {
         }
     }
 
-    /// The voice, loaded, and the output, opened at its rate.
     fn open(&mut self) -> Result<O, SpeakingError> {
         let rate = self.voice()?.sample_rate();
         Ok((self.open)(rate)?)
@@ -223,8 +206,8 @@ impl<V: Voice, O: Output> Thread<V, O> {
         Ok(self.voice.insert(voice))
     }
 
-    /// Plays `phrase` through `output`, then its mark. Between each piece of its audio, it passes on what the output
-    /// has reached and takes any command, so a stop cuts it short.
+    /// Between each piece of the audio, passes on what the output has reached and takes any command, so a stop cuts it
+    /// short.
     fn play(&mut self, phrase: &Phrase, output: &mut O, commands: &flume::Receiver<Command>) -> Made {
         if !phrase.say.is_empty() {
             let speech = match self.voice() {
@@ -259,7 +242,6 @@ impl<V: Voice, O: Output> Thread<V, O> {
         Made::Played
     }
 
-    /// Passes on each mark `output` has reached since it was last asked, or says it failed.
     fn take_played(&mut self, output: &O) -> Result<(), SpeakersError> {
         for played in output.played().try_iter() {
             match played {
@@ -273,7 +255,6 @@ impl<V: Voice, O: Output> Thread<V, O> {
         Ok(())
     }
 
-    /// Stops at once, and says how far each text was heard, counting what the output reached before it stopped.
     fn stop(&mut self, output: &mut Option<O>) {
         if let Some(open) = output {
             open.stop();
@@ -285,7 +266,6 @@ impl<V: Voice, O: Output> Thread<V, O> {
         self.tell([stopped]);
     }
 
-    /// The voice or the output failed: says so, closes the output and stops, so what's read next opens it again.
     fn fail(&mut self, failure: SpeakingError, output: &mut Option<O>) {
         *output = None;
         let stopped = self.reader.stop();

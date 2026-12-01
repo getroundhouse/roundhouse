@@ -1,8 +1,4 @@
-//! Where the strip floats: just under the field it dictates into, or over it where there's no room under it, and
-//! near the bottom of the screen where the field's place can't be read or the field fills the screen.
-
-/// A rectangle in points, from the top left, across every display, as the system gives a field's place and each
-/// display's.
+/// In points, from the top left, across every display.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Rect {
     pub(crate) x: f32,
@@ -11,16 +7,14 @@ pub(crate) struct Rect {
     pub(crate) height: f32,
 }
 
-/// A display, by the system's ID for it, and where it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Display {
     pub(crate) id: u32,
     pub(crate) bounds: Rect,
 }
 
-/// Between the strip and the field, or the bottom of the screen.
 const GAP: f32 = 8.;
-/// How far above the bottom of the screen the strip floats where it isn't by the field, clear of the Dock.
+/// Where the strip isn't by the field, clear of the Dock.
 const ABOVE_THE_BOTTOM: f32 = 96.;
 
 impl Rect {
@@ -37,9 +31,8 @@ impl Rect {
     }
 }
 
-/// Where a strip of `size` floats for a field at `field`, on the display it's on, as a rectangle from that display's
-/// top left, or `None` with no display. The first display is the main one, which takes it where the field's isn't
-/// known.
+/// As a rectangle from the top left of the display it's on, or `None` with no display. The first display is the
+/// main one, which takes it where the field's place isn't known.
 pub(crate) fn place(field: Option<Rect>, displays: &[Display], (width, height): (f32, f32)) -> Option<(u32, Rect)> {
     let on = |field: Rect| displays.iter().find(|display| display.bounds.holds(field.x, field.y));
     let (display, field) = match field.and_then(|field| Some((on(field)?, field))) {

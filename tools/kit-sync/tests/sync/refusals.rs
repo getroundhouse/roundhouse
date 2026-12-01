@@ -1,5 +1,3 @@
-//! What's refused before anything of the copy or its patches is lost or left out of step.
-
 use std::fs;
 
 use kit_sync::{CopyPath, Error, Read};
@@ -96,13 +94,11 @@ fn unpatched_changes_missing_patches_and_missing_notices_are_refused() {
     assert!(matches!(stand.drop_patch("recorded"), Err(Error::UnpatchedChanges)));
     write(&stand.copy, &[("crates/kit/src/lib.rs", &lines(12, &[]))]);
 
-    // Removing the notice line from a patched file is refused.
     write(&stand.copy, &[("crates/base/src/lib.rs", &lines(12, &[(2, "recorded")]))]);
     let Err(Error::WrongNotices(wrong)) = stand.verify("v1", &stand.first) else { panic!("missing notice passed") };
     assert_eq!(wrong, [CopyPath::new("crates/base/src/lib.rs")]);
     stand.patch("recorded").unwrap();
 
-    // An unlisted file in the patches folder is refused.
     write(&stand.patches, &[("stray.patch", "stray\n")]);
     let Err(Error::UnlistedPatch(stray)) = stand.verify("v1", &stand.first) else { panic!("unlisted patch passed") };
     assert_eq!(stray, "stray.patch");

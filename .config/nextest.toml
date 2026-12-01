@@ -1,38 +1,24 @@
-# How CI runs the tests on Linux: `cargo nextest run --profile ci`, and on a Mac with the mac profile below. Locally they
-# run under `cargo test`, as docs/standards/testing.md says.
 [profile.ci]
-# Every test runs, so one failure doesn't hide another behind it.
 fail-fast = false
-# No retries, since a test that passes on a second try is flaky, and docs/standards/merging.md says to fix one rather than hide it.
+# A test that passes on a second try is flaky, and gets fixed rather than hidden.
 retries = 0
-# Two tests at once per core on CI's 16 cores, rather than nextest's one. The tests spend much of their time waiting
-# rather than computing, so at one per core every slot is full while the cores are about half idle. More than two
-# saved only a few seconds, and loaded the tests enough to widen a race in one of them.
+# Two per core on CI's 16 cores, since the tests spend much of their time waiting. More than two loaded the tests
+# enough to widen a race in one of them.
 test-threads = 32
-# A test takes under 5s, so the log marks one that takes longer, and the end of the run lists them. One that takes
-# longer than 10s fails the job, as docs/standards/testing.md says, even if it passed. Those are for CI's test job's runner, 16 cores
-# of the 8th Graviton generation or later, at the 32 tests at once above, and a slower runner or fewer cores would need
-# them measured again. CI reads how long each took from the report below once every test has run, rather than stopping
-# a test at 10s, so one that waits on something that never comes runs on to its own timeout and says what it waited
-# for. One still running after 2 minutes has hung, since its waits give up well before then, and is stopped and fails,
-# rather than holding the job until its 60-minute limit. `terminate-after` counts periods, so 24 of 5s is 2 minutes.
+# Marks a test over 5 s. CI fails one over 10 s from the report below, rather than stopping it, so it runs on to
+# its own timeout and says what it waited for. One still running after 2 minutes, 24 periods of 5 s, has hung.
 slow-timeout = { period = "5s", terminate-after = 24 }
 final-status-level = "slow"
 
-# How long each test took, in target/nextest/ci/junit.xml, which .github/tests-over-limit.py reads.
+# Which .github/tests-over-limit.py reads.
 [profile.ci.junit]
 path = "junit.xml"
 
-# How the Mac workflow runs the tests: `cargo nextest run --profile mac`, a quarter of them on each of four runners of
-# 3 cores. The tests take all of a runner's cores there, so more at once only slows each down.
 [profile.mac]
 fail-fast = false
 retries = 0
-# Two at once per core, as on CI's runner. On one Mac runner, 6 at once ran the tests in 567s, 3 in 759s and 9 in
-# 685s, with a test failing at 9.
+# Two per core on the Mac runners' 3 cores, as on CI's.
 test-threads = 6
-# A UI test takes up to about 35s on a Mac runner at 6 at once, and CI's limit is for its own runner, so the log marks
-# only a test that takes longer than 30s. One still running after 2 minutes has hung, and is stopped and fails, as in
-# the ci profile.
+# A UI test takes up to about 35 s on a Mac runner, so only one over 30 s is marked.
 slow-timeout = { period = "30s", terminate-after = 4 }
 final-status-level = "slow"

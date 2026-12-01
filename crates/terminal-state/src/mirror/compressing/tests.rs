@@ -7,7 +7,6 @@ use crate::{Mirror, QUIET_BEFORE_COMPRESSING};
 
 const SIZE: TerminalSize = TerminalSize { cols: 200, rows: 50 };
 
-/// A copy whose history is full, as one written to for a while is.
 fn full() -> Mirror {
     let mut mirror = Mirror::new(SIZE).unwrap();
     for line in 0..12_000 {
@@ -16,14 +15,13 @@ fn full() -> Mirror {
     mirror
 }
 
-/// The screen showing, with its history, and its colours, as escape sequences.
 fn styled(mirror: &Mirror) -> Vec<u8> {
     let mut formatter = Formatter::new(&mirror.terminal).unwrap();
     formatter.set_format(Format::Vt).unwrap().set_extras(Extras::ALL).unwrap().set_trim(false).unwrap();
     formatter.format_alloc(None).unwrap().to_vec()
 }
 
-/// Whether Ghostty can compress here, which isn't so everywhere.
+/// Which isn't so everywhere.
 fn compresses(mirror: &Mirror) -> bool {
     mirror.terminal.memory_usage().unwrap().compression_supported
 }
@@ -32,8 +30,7 @@ fn held(mirror: &Mirror) -> u64 {
     mirror.terminal.memory_usage().unwrap().primary_resident_bytes
 }
 
-/// Calls `compress` each time `compress_at` says to, from `now`, until it says there's no more to do. Returns when that
-/// was, and how many calls it took.
+/// Returns when `compress_at` said there's no more to do, and how many calls it took.
 fn compress_until_done(mirror: &mut Mirror, now: Instant) -> (Instant, usize) {
     let (mut now, mut calls) = (now, 0);
     while let Some(at) = mirror.compress_at(now).unwrap() {

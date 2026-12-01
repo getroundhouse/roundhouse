@@ -1,6 +1,3 @@
-//! The voice this device reads with, and its files, which are fetched once speech is turned on, and only then, as
-//! `docs/spec/chats.md` says.
-
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -11,50 +8,37 @@ use parking_lot::Mutex;
 use phonon::{MODEL, Phonon, Speed};
 use speaking::{Speaking, SpeakingError, TextId, Update};
 
-/// The voice's files, as [`Voices`] keeps them in its folder, such as for a test to put stand-ins for them there.
 pub const FILES: ModelFiles = MODEL;
 
-/// Phonon's files, which every chat whose conversation is on this device reads with, and whether they're here.
 #[derive(Clone)]
 pub struct Voices {
     shared: Arc<Shared>,
 }
 
 struct Shared {
-    /// Where Phonon's files are kept, by revision, in a folder of their own.
     model_dir: PathBuf,
-    /// Where they're fetched from, which serves each at its path.
     from: String,
-    /// The device, as words about it name it, such as "this Mac".
     here: &'static str,
-    /// Whether speech is on.
     on: Mutex<bool>,
-    /// How the files stand, once speech is on.
     ready: Mutex<Readiness>,
-    /// Whether the files are being fetched now.
     fetching: Mutex<bool>,
-    /// How fast every voice speaks, from the next thing it says on.
     speed: Mutex<Speed>,
-    /// A test's voice, which has no files and reads nothing.
     silent: bool,
-    /// Holds one signal at a time, so changes nobody has looked at gather into one.
     tell: flume::Sender<()>,
     changed: flume::Receiver<()>,
 }
 
 impl Voices {
-    /// Phonon's voice, with its files kept in `model_dir`, on the device `here` names, such as "this Mac". It's off,
-    /// and nothing is fetched, until [`Self::turn_on`].
+    /// `here` names the device as words about it do, such as "this Mac". Nothing is fetched until
+    /// [`Self::turn_on`].
     pub fn new(model_dir: PathBuf, here: &'static str) -> Self {
         Self::fetched_from(model_dir, here, MODEL.hugging_face())
     }
 
-    /// The same, with the files fetched from `from`, such as a test's server.
     pub fn fetched_from(model_dir: PathBuf, here: &'static str, from: String) -> Self {
         Self::made(model_dir, here, from, false)
     }
 
-    /// A voice that's ready once it's on, with nothing to fetch, and reads nothing, for a test of what uses it.
     #[cfg(any(test, feature = "testing"))]
     pub fn silent() -> Self {
         Self::made(PathBuf::new(), "this device", String::new(), true)
@@ -67,8 +51,7 @@ impl Voices {
         Self { shared: Arc::new(Shared { model_dir, from, here, on, ready, fetching, speed, silent, tell, changed }) }
     }
 
-    /// Turns speech on, as the person did, and fetches Phonon's files unless they're here or being fetched, as trying
-    /// again after a failure does too.
+    /// Also tries a failed fetch again.
     pub fn turn_on(&self) {
         *self.shared.on.lock() = true;
         if self.shared.silent || MODEL.is_here(&self.shared.model_dir) {
@@ -95,26 +78,22 @@ impl Voices {
         }
     }
 
-    /// Turns speech off, as the person did, so nothing more is read. Files being fetched go on coming, since they're
-    /// small, and stay for when it's on again.
+    /// Files being fetched go on coming, since they're small, and stay for when it's on again.
     pub fn turn_off(&self) {
         if std::mem::replace(&mut *self.shared.on.lock(), false) {
             let _ = self.shared.tell.try_send(());
         }
     }
 
-    /// Has every voice speak at `speed`, as the person chose, from the next text each is given on: the next reply, or
-    /// the rest of one still being written.
+    /// From the next text each voice is given on: the next reply, or the rest of one still being written.
     pub fn set_speed(&self, speed: Speed) {
         *self.shared.speed.lock() = speed;
     }
 
-    /// How fast every voice speaks.
     pub fn speed(&self) -> Speed {
         *self.shared.speed.lock()
     }
 
-    /// Fetches the files, saying how far as it goes.
     fn fetch(&self) -> Result<(), String> {
         let mut progress = |now: Progress| {
             #[expect(clippy::cast_precision_loss, reason = "a bar's width needs nothing like 2^24 steps")]
@@ -128,7 +107,6 @@ impl Voices {
         }
     }
 
-    /// How speech stands: off, getting its files, ready to read, or failed.
     pub fn ready(&self) -> Readiness {
         if !*self.shared.on.lock() {
             return Readiness::NotOn;
@@ -136,7 +114,8 @@ impl Voices {
         self.shared.ready.lock().clone()
     }
 
-    /// Says that [`Self::ready`] changed. It holds one signal at a time.
+    /// Says that [`Self::ready`] changed. It holds one signal at a time, so changes nobody has looked at gather into
+    /// one.
     pub fn changed(&self) -> &flume::Receiver<()> {
         &self.shared.changed
     }
@@ -149,8 +128,7 @@ impl Voices {
         }
     }
 
-    /// A voice for one chat's conversation, which loads Phonon the first time it has something to read, once its
-    /// files are here.
+    /// Loads Phonon the first time it has something to read, once its files are here.
     pub fn voice(&self) -> Spoken {
         let dir = MODEL.dir(&self.shared.model_dir);
         let speaking = (!self.shared.silent).then(|| Speaking::start(move || Phonon::load(&dir)).ok()).flatten();
@@ -158,14 +136,12 @@ impl Voices {
     }
 }
 
-/// Phonon reading out through the speakers, as `client-core`'s reading out has it.
 pub struct Spoken {
     /// `None` when its thread couldn't start, so it reads nothing.
     speaking: Option<Speaking>,
     voices: Voices,
-    /// The speed its thread was last told, which starts at the default, as the thread does.
+    /// Starts at the default, as the thread does.
     speed: Speed,
-    /// What says nothing, while it's kept, in place of what a voice that couldn't start would say.
     never: (flume::Sender<Update>, flume::Receiver<Update>),
 }
 
@@ -231,7 +207,6 @@ mod tests {
 
     use super::Voices;
 
-    /// Files that can't be fetched say why, in words, and asking again fetches them again.
     #[test]
     fn files_that_cant_be_fetched_say_why_and_are_fetched_again_when_asked() {
         let dir = tempfile::tempdir().unwrap();

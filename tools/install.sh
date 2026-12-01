@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Installs this checkout as the Roundhouse you use every day, outside `target/`, so that rebuilding or archiving
 # a worktree can't touch what's running. Each version gets its own directory, and `current` names the one to
-# start. A running hub starts its workers from the version it came from, so moving `current` doesn't affect it.
-# Run this by hand. It's macOS only, like the desktop app. `tools/build.sh` builds and stamps it, so it needs `jq` too.
+# start. macOS only, and needs `jq`.
 #
 #   tools/install.sh                 Build this commit in release, and make it current
 #   tools/install.sh --allow-dirty   The same, with uncommitted changes in the build

@@ -1,10 +1,6 @@
-//! Compiles libvpx's VP8 and VP9 decoders, from the source it fetches at the commit `third_party/libvpx` pins, with the
-//! config `tools/libvpx-sync.sh` wrote there for the target, into one static library, `vpx`. `libvpx-build` says what
-//! that is.
-//!
-//! On x86, libvpx's fast paths are nasm's assembly, so nasm has to be on the PATH, and the build fails without it, as
-//! `docs/reference/commands.md` says. libvpx's plain C would build without it, but decodes 3 to 5 times slower, which
-//! can't keep up with a 60 fps Retina recording on an older x86 core.
+//! Compiles libvpx's decoders from the source it fetches, with the config `tools/libvpx-sync.sh` wrote for the target,
+//! into one static library. On x86 nasm has to be on the PATH, since libvpx's plain C can't keep up with a 60 fps
+//! Retina recording on an older core.
 
 use libvpx_build::{Compiler, Config, flags, sources};
 use std::collections::BTreeMap;
@@ -52,8 +48,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Which flags the target's C compiler takes, by what `cc` finds it is: MSVC's own `cl.exe`, clang-cl, which takes
-/// the same flags but for libvpx's extensions, or one that takes GCC's.
+/// clang-cl takes MSVC's flags, but for libvpx's extensions.
 fn compiler() -> Result<Compiler, cc::Error> {
     let found = cc::Build::new().try_get_compiler()?;
     Ok(if found.is_like_clang_cl() {
@@ -65,8 +60,8 @@ fn compiler() -> Result<Compiler, cc::Error> {
     })
 }
 
-/// A build of libvpx's C from `source`, which finds the config's headers before the source's. It's optimized and
-/// without libvpx's own checks whatever the profile, so a debug build of the app plays video as a release does.
+/// Finds the config's headers before the source's. Optimized and without libvpx's own checks whatever the profile, so
+/// a debug build of the app plays video as a release does.
 fn c_build(libvpx: &Path, configured: &Path, source: &Path) -> cc::Build {
     let mut build = cc::Build::new();
     build
@@ -80,7 +75,6 @@ fn c_build(libvpx: &Path, configured: &Path, source: &Path) -> cc::Build {
     build
 }
 
-/// Assembles `file`, a path in libvpx's source, with nasm, into `out`, and returns the object it wrote.
 fn assemble(source: &Path, configured: &Path, file: &str, format: &str, out: &Path) -> Result<PathBuf, Box<dyn Error>> {
     let object = out.join(format!("{}.o", file.replace('/', "_")));
     // nasm adds a file it includes to `-I` as it's written, so each folder ends with a separator.

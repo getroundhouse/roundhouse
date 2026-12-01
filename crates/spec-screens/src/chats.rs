@@ -1,6 +1,3 @@
-//! What the screens' chats say. It's all made up, mostly about a change this repo might make, so it reads like real
-//! work.
-
 use protocol::attachment::Attachment;
 use protocol::capability::approvals::Asks;
 use protocol::capability::calls::Call;
@@ -21,7 +18,6 @@ use protocol::prompt::PromptFrom;
 
 const ASK: &str = "The sidebar should show each workspace's PR state. Where would that come from?";
 
-/// The reply that ends [`finished`].
 const REPLY: &str = "The sidebar only knows what's in `Workspace`, so the PR state has to reach it through the feed.\n\n\
      **Two ways to get it there:**\n\n\
      1. The hub asks GitHub for each workspace's branch, and puts the answer on `Workspace`. Every client gets it from \
@@ -31,10 +27,9 @@ const REPLY: &str = "The sidebar only knows what's in `Workspace`, so the PR sta
      ```rust\npub struct Workspace {\n    // ...\n    /// As the hub last saw it. `None` if there isn't one.\n    \
      pub pull_request: Option<PullRequest>,\n}\n```";
 
-/// The line [`finished`] ends with, its tenth event.
 pub const FINISHED_TURN_END: &str = "turn-end/event/10/0";
 
-/// A turn that's over: a prompt, two tools and a reply with a list and some code.
+/// A prompt, two tools and a reply with a list and some code.
 pub fn finished() -> Vec<EventBody> {
     let mut events = looked_around();
     events.push(text("msg-3", REPLY));
@@ -42,7 +37,7 @@ pub fn finished() -> Vec<EventBody> {
     events
 }
 
-/// A turn that's over with the test run it started still going in the background, which the agent comes back to.
+/// Over, with the test run it started still going in the background, which the agent comes back to.
 pub fn background() -> Vec<EventBody> {
     let reply = "The full test suite is running in the background, since it takes a few minutes. I'll pick up again \
                  when it finishes, or sooner if something fails.";
@@ -74,8 +69,7 @@ pub fn started_in_background() -> Vec<EventBody> {
     events
 }
 
-/// A turn that's over with the agent waiting in the background on its pull request's checks, through the worker's tool,
-/// to queue it once they pass.
+/// Over, with the agent waiting in the background on its pull request's checks, to queue it once they pass.
 pub fn waiting() -> Vec<EventBody> {
     let reply = "I've opened #182. I'm waiting on its checks in the background, and I'll add it to the merge queue once \
                  they pass.";
@@ -102,17 +96,14 @@ pub fn waiting() -> Vec<EventBody> {
     )
 }
 
-/// A short turn that's over: a prompt and a reply, and nothing else.
 pub fn answered(prompt: &str, reply: &str) -> Vec<EventBody> {
     first_turn(user_prompt(prompt), [text("msg-1", reply), replied(reply, 9, 0.04)])
 }
 
-/// The reply that ends [`attached`].
 const ATTACHED_REPLY: &str = "The badge comes after the name in the row, but the name isn't allowed to shrink, so at \
      this width the badge is pushed over it rather than the name being cut short. Letting the name shrink and end in \
      an ellipsis, with the badge kept at its own width, fixes it.";
 
-/// A prompt carrying a screenshot and a log, and the reply to it.
 pub fn attached(attachments: Vec<Attachment>) -> Vec<EventBody> {
     first_turn(
         EventBody::UserPrompt {
@@ -134,7 +125,7 @@ row aspen: width 212, name 148 (min 148), badge 58
 row aspen: overflow 6 px, badge moved left over the name
 ";
 
-/// Partway through a turn, with a reply still being written. The rest of it is [`streaming_tail`].
+/// Partway through a turn. The rest of it is [`streaming_tail`].
 pub fn streaming() -> Vec<EventBody> {
     let mut events = looked_around();
     events.push(EventBody::AgentState { state: AgentRunState::Running });
@@ -157,7 +148,6 @@ pub fn calling_tail() -> Tail {
     tail
 }
 
-/// A message the agent is still writing, with one block of `kind` so far.
 fn writing(message: &str, kind: BlockKind, text: &str) -> Tail {
     Tail {
         messages: vec![TailMessage {
@@ -170,7 +160,7 @@ fn writing(message: &str, kind: BlockKind, text: &str) -> Tail {
     }
 }
 
-/// Waiting for someone to allow a command, as an agent that's planning asks before it runs one.
+/// Waiting for someone to allow a command.
 pub fn approval() -> Vec<EventBody> {
     let mut events = looked_around();
     for event in &mut events {
@@ -209,7 +199,6 @@ pub fn steered() -> Vec<EventBody> {
     events
 }
 
-/// Stopped partway, after looking around.
 pub fn stopped() -> Vec<EventBody> {
     let mut events = looked_around();
     events.push(EventBody::TurnEnded {
@@ -234,8 +223,7 @@ const FIRST_THOUGHT: &str = "**The test says a train should slow at caution, not
 That's the bug: it should brake only at stop, and slow at caution. I'll check how `brake` and `slow` differ before \
 changing it, since `slow` might need a speed.";
 
-/// Thinking between calls, about the signalling crate the tool calls' chats work on: a long thought opened, and a
-/// short one closed.
+/// A long thought opened, and a short one closed.
 pub fn thinking() -> Vec<EventBody> {
     let reply = "The train treats caution as stop: `approach` brakes for any signal that isn't clear. It should brake \
                  only at stop, and slow to half speed at caution.";
@@ -248,8 +236,7 @@ pub fn thinking() -> Vec<EventBody> {
     events
 }
 
-/// Partway through [`thinking`], with its second thought still being written. The rest of it is
-/// [`thinking_tail`].
+/// The rest of it is [`thinking_tail`].
 pub fn thinking_so_far() -> Vec<EventBody> {
     let mut events = thought_then_read();
     events.push(EventBody::AgentState { state: AgentRunState::Running });
@@ -267,7 +254,6 @@ pub fn thinking_tail() -> Tail {
     writing("msg-3", BlockKind::Thinking, "So slow takes a target speed, and caution can pass half the line")
 }
 
-/// The prompt, a thought about it, and a look at the code it's about.
 fn thought_then_read() -> Vec<EventBody> {
     first_turn(
         user_prompt("Why does the train stop at a caution signal in the depot test?"),
@@ -283,7 +269,7 @@ fn thought_then_read() -> Vec<EventBody> {
     )
 }
 
-/// The start every chat here shares: the prompt, a search and a file read.
+/// The start every chat here shares.
 pub fn looked_around() -> Vec<EventBody> {
     let mut events = first_turn(
         user_prompt(ASK),
@@ -331,7 +317,6 @@ fn step(text: &str, status: TodoStatus, doing: Option<&str>) -> Todo {
     Todo { id: None, text: text.into(), status, doing: doing.map(Into::into), priority: None, after: Vec::new() }
 }
 
-/// An active step list midway through a task, with all four step states and a brief note.
 pub fn steps_active() -> TodoList {
     TodoList {
         items: vec![
@@ -349,7 +334,6 @@ pub fn steps_active() -> TodoList {
     }
 }
 
-/// A finished step list once every remaining step is done, settling to a quiet summary until the next prompt.
 pub fn steps_done() -> TodoList {
     TodoList {
         items: vec![

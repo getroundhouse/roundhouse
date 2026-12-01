@@ -1,12 +1,9 @@
-//! What `speech-eval` is asked to do.
-
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
 use crate::clip::Set;
 
-/// The baseline, beside the eval.
 pub(crate) const BASELINE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/baseline.json");
 
 #[derive(Parser)]

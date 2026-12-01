@@ -3,7 +3,6 @@
 
 use std::collections::HashSet;
 
-/// What a link to a heading ends in, after `#`, which is the heading's `id` on its page.
 pub(crate) struct Slug(String);
 
 impl Slug {
@@ -17,15 +16,13 @@ impl Slug {
     }
 }
 
-/// A page's slugs, in the order of its headings, which numbers one that's already taken.
 #[derive(Default)]
 pub(crate) struct Slugs {
     taken: HashSet<String>,
 }
 
 impl Slugs {
-    /// The slug of the page's next heading, which says `text`: its own if none before it made the same, and with
-    /// `-1`, `-2` and so on until it's one no heading before it has.
+    /// With `-1`, `-2` and so on until it's one no heading before it has.
     pub(crate) fn next(&mut self, text: &str) -> Slug {
         let own = slug(text);
         let mut unique = own.clone();
@@ -38,7 +35,6 @@ impl Slugs {
     }
 }
 
-/// Lower case, with a hyphen for each space, and without anything but letters, digits, hyphens and underscores.
 fn slug(text: &str) -> String {
     text.trim()
         .to_lowercase()

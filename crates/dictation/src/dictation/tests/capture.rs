@@ -1,5 +1,3 @@
-//! A capture resource must be dropped while the model is still held at a gate, not once recognition resumes.
-
 use std::sync::Arc;
 
 use sound::{InputDevice, MicrophoneError};

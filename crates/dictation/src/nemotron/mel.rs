@@ -1,7 +1,5 @@
-//! The log-mel features the model was trained on, as NVIDIA's `NeMo` makes them: a frame every 10 ms of 25 ms of audio,
-//! after pre-emphasis, under a Hann window, through 128 of librosa's Slaney mel filters up to 8 kHz, as logs, each
-//! filter then normalised over the window's audio. Ported from `FluidAudio`'s `AudioMelSpectrogram` and
-//! `UnifiedMelExtractor`, which were checked against the model's own transcripts.
+//! The log-mel features the model was trained on, as NVIDIA's `NeMo` makes them. Ported from `FluidAudio`'s
+//! `AudioMelSpectrogram` and `UnifiedMelExtractor`.
 
 use std::sync::Arc;
 
@@ -9,22 +7,20 @@ use realfft::{RealFftPlanner, RealToComplex};
 
 use crate::Samples;
 
-/// How many mel filters each frame has.
 pub(super) const MELS: usize = 128;
 
-/// How far apart frames start, in samples: 10 ms.
+/// In samples: 10 ms.
 pub(super) const HOP: usize = 160;
 
-/// How much audio each frame is made from, in samples: 25 ms.
+/// In samples: 25 ms.
 const SPAN: usize = 400;
 
-/// The transform's length, which each frame's span is centred in.
+/// Each frame's span is centred in it.
 const FFT: usize = 512;
 
-/// The transform's bins, from 0 Hz to half the sample rate.
 const BINS: usize = FFT / 2 + 1;
 
-/// How much of the sample before is taken from each sample, which lifts the high frequencies speech's consonants are in.
+/// Lifts the high frequencies speech's consonants are in.
 const PRE_EMPHASIS: f32 = 0.97;
 
 /// Added before the log, so silence has one: 2^-24, as `NeMo` adds.
@@ -33,14 +29,13 @@ const LOG_GUARD: f32 = 5.960_464_5e-8;
 /// Added to each filter's spread, so a filter whose level never changes isn't divided by nothing.
 const SPREAD_GUARD: f32 = 1e-5;
 
-/// Makes the features of windows of audio. Each call is independent, so one serves every window.
+/// Each call is independent, so one serves every window.
 pub(super) struct Mel {
     hann: Vec<f32>,
     filters: Vec<Filter>,
     fft: Arc<dyn RealToComplex<f32>>,
 }
 
-/// The features of one window, and how many of its frames are audio rather than the padding after it.
 pub(super) struct Features {
     /// Filter-major: `MELS` rows of `frames` values.
     pub(super) values: Vec<f32>,
@@ -78,7 +73,7 @@ impl Mel {
         Features { values, frames, audio_frames }
     }
 
-    /// The log of each filter's power in each frame, frame-major.
+    /// Frame-major.
     fn logs(&self, window: &[f32], frames: usize) -> Vec<f32> {
         // Pre-emphasised, with half a transform of silence on each side, so the first and last frames are centred on
         // the window's ends.
@@ -115,20 +110,18 @@ impl Mel {
     }
 }
 
-/// One mel filter: its weights for the bins it covers, from `first`. It has none for the rest, so they're left out.
 struct Filter {
     first: usize,
     weights: Vec<f32>,
 }
 
 impl Filter {
-    /// How much of `power`, a frame's power in each bin, the filter takes.
     fn sum(&self, power: &[f32]) -> f32 {
         self.weights.iter().zip(&power[self.first..]).map(|(w, p)| w * p).sum()
     }
 }
 
-/// The filters, each cut to the bins it has weights for, since most of a filter's weights are 0.
+/// Each cut to the bins it has weights for, since most of a filter's weights are 0.
 fn filters() -> Vec<Filter> {
     weights()
         .into_iter()

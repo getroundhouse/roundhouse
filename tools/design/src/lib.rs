@@ -1,5 +1,4 @@
-//! Reads the design, the Brilliant project in `design/`, as `docs/standards/design.md` says it's laid out, and writes
-//! its index from each canvas's status badge.
+//! Reads the Brilliant project in `design/`, and writes its index from each canvas's status badge.
 
 mod error;
 mod files;

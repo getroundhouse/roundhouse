@@ -1,6 +1,3 @@
-//! A chat that hands work to subagents: one that searched while the agent read, and one that checks the change. The
-//! same made-up signalling crate as the other chats.
-
 use client_core::fake_hub::events::{
     command, first_turn, launched, on, printed, read, read_back, replied, subagent, subagent_context, subagent_ended,
     subagent_started, subagents_listed, text, user_prompt, within,
@@ -8,7 +5,6 @@ use client_core::fake_hub::events::{
 use protocol::capability::calls::call::Runs;
 use protocol::event::EventBody;
 
-/// What the first subagent is for, which its call says, and which the screen that shows its work is titled.
 pub const SEARCH: &str = "Find checks for a stop signal";
 
 const FIND_PROMPT: &str = "In /workspaces/aspen, find every place that checks whether a signal shows Stop, such as \
@@ -22,7 +18,6 @@ const REPORT: &str = "Two places check for a stop signal outside the signal itse
 
 Both compare with `Aspect::Stop` directly, so either could use `may_pass`.";
 
-/// The first subagent's search, on Haiku, with the agent's own read of the signal in the middle of it.
 fn finding(agent: &str) -> Vec<EventBody> {
     let found = "crates/signals/src/signal.rs:16:            Self::Caution => Self::Stop,\n\
                  crates/signals/src/train.rs:53:        if signal == Aspect::Stop {\n\
@@ -57,8 +52,6 @@ fn finding(agent: &str) -> Vec<EventBody> {
     events.into_iter().map(haiku).collect()
 }
 
-/// What the second subagent, started by the call `agent`, has done while the screens show it at work: it read both
-/// files, then started the signal tests.
 fn reviewing(agent: &str) -> Vec<EventBody> {
     vec![
         within(agent, text("sub-6", "I'll read both files, then run the signal tests.")),
@@ -73,9 +66,7 @@ fn reviewing(agent: &str) -> Vec<EventBody> {
 
 const REVIEW_PROMPT: &str = "Check that train.rs and depot.rs now use `may_pass`, and that the signal tests pass.";
 
-/// A subagent that searched while the agent read, its work interleaved with the agent's own, and a second one that
-/// checks the change, with the agent's word on when each started and ended, and what was in the background, as the hub
-/// records it. With `working`, the second is still at its tests, and the agent waits on it.
+/// With `working`, the second subagent is still at its tests, and the agent waits on it.
 pub fn subagents(working: bool) -> Vec<EventBody> {
     let mut events = first_turn(
         user_prompt("Find every place that treats a stop signal specially, and make them use `may_pass`."),

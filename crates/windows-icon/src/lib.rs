@@ -1,14 +1,5 @@
-//! The compiled resource file, a `.res`, that holds an icon, as `rc.exe` compiles one from an `.ico`.
-//!
-//! An `.ico` is a list of its pictures, each with its size and where it starts in the file, then the pictures. The
-//! `.res` holds each picture as a resource of its own, numbered from 1 in the list's order, and then the icon, whose
-//! list is the `.ico`'s with each picture's number in place of where it starts. Each resource has a header in front and
-//! padding after, to the next four bytes, and the file starts with an empty one, which says it's for 32-bit Windows.
-//! It's what `rc.exe` compiles from `LANGUAGE 0, 0` and `1 ICON "AppIcon.ico"`, byte for byte, which is how to check a
-//! change to it.
-//!
-//! The desktop app's build script uses it, and it's a crate of its own so its tests run, since a build script's never
-//! do.
+//! The `.res` that `rc.exe` compiles from `LANGUAGE 0, 0` and `1 ICON "AppIcon.ico"`, byte for byte, which is how to
+//! check a change to it. A crate of its own so its tests run, since a build script's never do.
 
 #![warn(clippy::wildcard_enum_match_arm)]
 
@@ -18,28 +9,24 @@ use std::fmt;
 /// The icon's number, which GPUI's Windows backend loads its windows' icon by.
 const ICON: u16 = 1;
 
-/// How an `.ico` starts, and the icon resource's list too: reserved, then 1 for an icon rather than a cursor. How many
-/// pictures it has follows, to make a header of six bytes.
+/// Reserved, then 1 for an icon rather than a cursor.
 const ICO_START: [u8; 4] = [0, 0, 1, 0];
 const ICO_HEADER: usize = 6;
-/// How long each entry in an `.ico`'s list is, and how much of it the icon resource's list keeps: a picture's width,
-/// height, colours, a reserved byte, planes, bits a pixel and length. The rest is where the picture starts.
+/// The icon resource's list keeps the first `KEPT` bytes of each entry, all but where the picture starts.
 const ICO_ENTRY: usize = 16;
 const KEPT: usize = 12;
-/// How long a resource's header is when its kind and its name are both numbers.
+/// When a resource's kind and its name are both numbers.
 const HEADER: u32 = 32;
-/// Neutral, since an icon has no language. Windows matches a resource's language against the one it looks for, and
-/// falls back to neutral, so it finds this whatever the user's is.
+/// Neutral, since an icon has no language, and Windows falls back to neutral whatever the user's is.
 const LANGUAGE: u16 = 0;
 
-/// The kinds of resource the file holds, each with the type Windows finds it by and the flags `rc.exe` marks it with.
 #[derive(Clone, Copy)]
 enum Kind {
-    /// The empty one the file starts with.
+    /// The empty one the file starts with, which says it's for 32-bit Windows.
     Empty,
-    /// One picture of an icon, `RT_ICON`.
+    /// `RT_ICON`, one picture.
     Picture,
-    /// An icon, which lists its pictures, `RT_GROUP_ICON`.
+    /// `RT_GROUP_ICON`, which lists the pictures.
     Icon,
 }
 
@@ -62,16 +49,11 @@ impl Kind {
     }
 }
 
-/// Why a file isn't an icon a `.res` can be made from.
 #[derive(Debug, PartialEq, Eq)]
 pub enum NotAnIcon {
-    /// It doesn't start as an icon does.
     Header,
-    /// It lists no pictures.
     NoPictures,
-    /// It ends before its list does, or before a picture the list gives.
     CutShort,
-    /// A resource would be longer than one can be, which is 4 GiB.
     TooLong,
 }
 
@@ -88,7 +70,6 @@ impl fmt::Display for NotAnIcon {
 
 impl Error for NotAnIcon {}
 
-/// The `.res` that holds the icon an `.ico` holds, as icon `ICON`.
 pub fn from_ico(ico: &[u8]) -> Result<Vec<u8>, NotAnIcon> {
     let header = ico.get(..ICO_HEADER).ok_or(NotAnIcon::CutShort)?;
     if header[..4] != ICO_START {
@@ -111,7 +92,6 @@ pub fn from_ico(ico: &[u8]) -> Result<Vec<u8>, NotAnIcon> {
     Ok(res)
 }
 
-/// The picture an entry in an `.ico`'s list gives, by its length and where it starts.
 fn picture<'a>(ico: &'a [u8], entry: &[u8; ICO_ENTRY]) -> Result<&'a [u8], NotAnIcon> {
     let number = |at: usize| u32::from_le_bytes([entry[at], entry[at + 1], entry[at + 2], entry[at + 3]]);
     let (Ok(len), Ok(start)) = (usize::try_from(number(8)), usize::try_from(number(12))) else {
@@ -120,7 +100,6 @@ fn picture<'a>(ico: &'a [u8], entry: &[u8; ICO_ENTRY]) -> Result<&'a [u8], NotAn
     start.checked_add(len).and_then(|end| ico.get(start..end)).ok_or(NotAnIcon::CutShort)
 }
 
-/// Adds a resource of a kind, by its number, with its header in front and padding after to the next four bytes.
 fn add(res: &mut Vec<u8>, kind: Kind, id: u16, data: &[u8]) -> Result<(), NotAnIcon> {
     res.extend(u32::try_from(data.len()).map_err(|_| NotAnIcon::TooLong)?.to_le_bytes());
     res.extend(HEADER.to_le_bytes());
@@ -147,15 +126,12 @@ mod tests {
 
     use super::*;
 
-    /// The desktop app's icon, which `tools/package/ico.py` made.
     const APP_ICON: &[u8] =
         include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/desktop/icons/AppIcon.ico"));
 
-    /// A picture in an `.ico`, with the start of its entry in the list: width, height, colours, a reserved byte,
-    /// planes and bits a pixel.
+    /// The first 8 bytes of its entry in the list, and the picture.
     type Picture = ([u8; 8], Vec<u8>);
 
-    /// A resource read back from a `.res`.
     #[derive(Debug, PartialEq, Eq)]
     struct Resource {
         type_id: u16,
@@ -164,7 +140,7 @@ mod tests {
         data: Data,
     }
 
-    /// A resource's data, which a failure shows whole only when it's short, rather than every byte of a picture.
+    /// Shown whole in a failure only when it's short.
     #[derive(PartialEq, Eq)]
     struct Data(Vec<u8>);
 
@@ -177,7 +153,7 @@ mod tests {
         }
     }
 
-    /// An `.ico` that holds each picture, after the list and in its order, as `ico.py` lays one out.
+    /// Laid out as `tools/package/ico.py` lays one out.
     fn ico(pictures: &[Picture]) -> Vec<u8> {
         let mut ico = ICO_START.to_vec();
         ico.extend(u16::try_from(pictures.len()).unwrap().to_le_bytes());
@@ -194,7 +170,6 @@ mod tests {
         ico
     }
 
-    /// The pictures an `.ico` holds, as its list gives them.
     fn pictures_of(ico: &[u8]) -> Vec<Picture> {
         let count = usize::from(u16::from_le_bytes([ico[4], ico[5]]));
         let number = |bytes: &[u8]| usize::try_from(u32::from_le_bytes(bytes.try_into().unwrap())).unwrap();
@@ -203,8 +178,6 @@ mod tests {
         entries.iter().map(|entry| (entry[..8].try_into().unwrap(), picture(entry))).collect()
     }
 
-    /// Each resource in a `.res`, in order, failing unless each has a 32-byte header, starts on a four-byte boundary
-    /// and is padded with zeros to the next.
     fn read_back(res: &[u8]) -> Vec<Resource> {
         let mut resources = Vec::new();
         let mut at = 0;
@@ -224,8 +197,6 @@ mod tests {
         resources
     }
 
-    /// What an icon of these pictures compiles to: the empty resource, each picture as one of an icon's, numbered from
-    /// 1, and the icon, as resource 1, listing them by those numbers. Each is neutral.
     fn compiled(pictures: &[Picture]) -> Vec<Resource> {
         let resource = |type_id, id, data| Resource { type_id, id, language: 0, data: Data(data) };
         let mut list = ICO_START.to_vec();

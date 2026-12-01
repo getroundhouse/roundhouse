@@ -1,14 +1,11 @@
-//! That every image of the spec's screens is committed as Git LFS's pointer to it, as
-//! `docs/decisions/screens-in-lfs.md` says. On a machine without git-lfs, `git add` commits the image itself, and says
-//! nothing, so it's checked in what's staged, which is what a commit takes, rather than in the files checked out.
+//! On a machine without git-lfs, `git add` commits a screen's image itself rather than its pointer, and says nothing,
+//! so this checks what's staged, rather than the files checked out.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-/// Where the images are, from the repo root.
 const SCREENS: &str = "docs/spec/screens";
-/// How a pointer starts.
 const POINTER: &[u8] = b"version https://git-lfs.github.com/spec/v1\n";
 
 #[test]
@@ -38,14 +35,12 @@ fn every_screen_is_committed_as_a_pointer() {
     );
 }
 
-/// What git prints for `args`, run in `root`.
 fn git(root: &Path, args: &[&str]) -> String {
     let output = Command::new("git").arg("-C").arg(root).args(args).output().expect("running git");
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     String::from_utf8(output.stdout).unwrap()
 }
 
-/// Each of `objects`' contents, in order, from one `git cat-file --batch`.
 fn contents<'a>(root: &Path, objects: impl Iterator<Item = &'a str>) -> Vec<Vec<u8>> {
     let mut child = Command::new("git")
         .arg("-C")

@@ -12,8 +12,7 @@ import wave
 
 RATE = 44100
 
-# Each partial of the bar, as (times the note, level, how fast it dies away per second): a strong fundamental, its
-# overtones nearly four and ten times up, which die fast, as a tuned bar's do, and a soft hum an octave down.
+# Each partial of the bar, as (times the note, level, how fast it dies away per second).
 BAR = [(1.0, 1.0, 4.0), (3.93, 0.15, 12.0), (9.6, 0.03, 25.0), (0.5, 0.05, 5.0)]
 NOTE_HZ = 440.0
 # How long the bar is heard ringing before the room's echo, and how long the echo lasts.

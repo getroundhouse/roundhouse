@@ -7,13 +7,11 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-# Phonon's files, which say what to download.
 models.workspace = true
 ptts.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-# The example downloads the model when it isn't there, and plays what it says.
 models = { workspace = true, features = ["download"] }
 sound.workspace = true
 

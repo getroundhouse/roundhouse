@@ -8,7 +8,6 @@ use super::{THREADS, VP8_KEYFRAMES};
 /// Far longer than decoding a fixture's frame takes, on a loaded machine.
 const LONG: Duration = Duration::from_secs(10);
 
-/// A player of `bytes`, and what it's woken by.
 fn playing(bytes: &'static [u8]) -> (Player, Receiver<()>) {
     let (woke, woken) = mpsc::channel();
     let open = move || WebmVideo::open(Cursor::new(bytes), THREADS);
@@ -19,7 +18,6 @@ fn playing(bytes: &'static [u8]) -> (Player, Receiver<()>) {
     (player, woken)
 }
 
-/// The next thing the player's thread did, waiting for it.
 fn next(player: &Player, woken: &Receiver<()>) -> Decoded {
     loop {
         if let Some(decoded) = player.take() {
@@ -29,7 +27,6 @@ fn next(player: &Player, woken: &Receiver<()>) -> Decoded {
     }
 }
 
-/// The time of the next frame, and the seek it follows, or what came instead.
 fn frame(player: &Player, woken: &Receiver<()>) -> (u64, Duration) {
     match next(player, woken) {
         Decoded::Frame(shown) => {
@@ -40,8 +37,7 @@ fn frame(player: &Player, woken: &Receiver<()>) -> (u64, Duration) {
     }
 }
 
-/// It gives every frame in order, ready to draw, then its end, and after a seek, the frames from there, which say they
-/// follow it.
+/// After a seek, the frames say they follow it.
 #[test]
 fn a_player_gives_each_frame_in_order_and_goes_where_it_s_asked() {
     let (mut player, woken) = playing(VP8_KEYFRAMES);
@@ -57,7 +53,6 @@ fn a_player_gives_each_frame_in_order_and_goes_where_it_s_asked() {
     assert!(matches!(end, Decoded::End { seek: ended } if ended == seek), "{end:?}");
 }
 
-/// A file that isn't a video it plays says why, and a player dropped stops its thread.
 #[test]
 fn a_player_says_why_it_can_t_play_and_stops_once_dropped() {
     let (broken, woken) = playing(b"\x89PNG\r\n\x1a\n");

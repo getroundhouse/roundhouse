@@ -1,4 +1,4 @@
-//! `MediaRemote`'s calls that this crate makes, found by name in the private framework, which has no headers.
+//! Found by name in the private framework, which has no headers.
 
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::ptr;
@@ -11,10 +11,9 @@ const FRAMEWORK: &CStr = c"/System/Library/PrivateFrameworks/MediaRemote.framewo
 
 /// One of `MediaRemote`'s calls that answer, on `queue`, by calling `block` with one value.
 type Ask = unsafe extern "C" fn(queue: *mut c_void, block: &Block);
-/// `MRMediaRemoteSendCommand`, which sends the Now Playing app a command, with no options for those sent here.
+/// `MRMediaRemoteSendCommand`.
 type Send = unsafe extern "C" fn(command: u32, options: *const c_void) -> u8;
 
-/// `MediaRemote`, loaded, with the calls this crate makes.
 pub(crate) struct MediaRemote {
     /// `MRMediaRemoteGetNowPlayingApplicationPID`, whose block takes an `int`.
     app: Ask,
@@ -22,7 +21,6 @@ pub(crate) struct MediaRemote {
     /// a value but 0 or 1 is read rather than being undefined.
     playing: Ask,
     send: Send,
-    /// Where `MediaRemote` calls the blocks it's given.
     queue: *mut c_void,
 }
 
@@ -39,7 +37,6 @@ unsafe extern "C" {
     fn dispatch_get_global_queue(identifier: isize, flags: usize) -> *mut c_void;
 }
 
-/// Loads the framework's symbols as they're first called.
 const RTLD_LAZY: c_int = 1;
 
 impl MediaRemote {
@@ -75,7 +72,6 @@ impl MediaRemote {
         Some(NowPlaying { app: App::from_pid(app), playing: playing != 0 })
     }
 
-    /// Sends the Now Playing app `command`, and returns once it has gone.
     pub(crate) fn send(&self, command: Command) {
         // SAFETY: a command MediaRemote has, and no options, which it takes as nil.
         unsafe { (self.send)(command as u32, ptr::null()) };
@@ -84,7 +80,6 @@ impl MediaRemote {
         let _ = self.ask::<c_int>(self.app);
     }
 
-    /// Asks `call` and waits for its answer, whose block takes a `T`.
     fn ask<T: Into<i32>>(&self, call: Ask) -> Option<i32> {
         let block = Block::answering::<T>();
         // SAFETY: `call` is one of MediaRemote's that answer on a queue through a block taking a `T`, and the block is
@@ -94,7 +89,6 @@ impl MediaRemote {
     }
 }
 
-/// The address of `name` in `framework`, or `None` where it has none.
 fn symbol(framework: *mut c_void, name: &CStr) -> Option<*mut c_void> {
     // SAFETY: `framework` is a handle `dlopen` gave, and `name` a C string.
     let address = unsafe { dlsym(framework, name.as_ptr()) };

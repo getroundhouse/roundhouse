@@ -1,5 +1,5 @@
-//! The guide's contents: the sections `README.md` lists its pages under. The site's navigation follows them, and so
-//! do each page's links to the pages before and after it.
+//! The sections `README.md` lists the guide's pages under, which the navigation and each page's links to the pages
+//! before and after it follow.
 
 use markdown::mdast::{List, Node};
 
@@ -21,7 +21,7 @@ pub(crate) struct Entry {
     /// What the navigation calls the page, which can be shorter than its title.
     pub(crate) label: String,
     pub(crate) page: PagePath,
-    /// The pages that are parts of this one, such as the parts of a chat under Chats.
+    /// The pages that are parts of this one.
     pub(crate) under: Vec<Entry>,
 }
 
@@ -43,7 +43,7 @@ impl Contents {
         Ok(Self { sections })
     }
 
-    /// Every page they list, in the order they list them, each before the pages under it.
+    /// In the order they list them, each before the pages under it.
     pub(crate) fn pages(&self) -> Vec<&Entry> {
         let mut pages = Vec::new();
         for section in &self.sections {
@@ -64,8 +64,6 @@ fn entries(source: &Source, list: &List) -> Result<Vec<Entry>, Error> {
     list.children.iter().map(|item| entry(source, item)).collect()
 }
 
-/// An item of the contents: a link to another page, read as a link anywhere on the page is, then whatever says what
-/// the page is for, then perhaps a list of the pages under it.
 fn entry(source: &Source, item: &Node) -> Result<Entry, Error> {
     let not_a_page = || Error::NotAPage(plain(item));
     let parts = item.children().ok_or_else(not_a_page)?;

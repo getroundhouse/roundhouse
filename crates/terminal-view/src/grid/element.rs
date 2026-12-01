@@ -1,5 +1,3 @@
-//! The grid as a GPUI element, which fills its parent, says how many cells fit there, and paints the frame inside one
-//! layer.
 use std::sync::Arc;
 
 use client_core::drawn::{CursorShape, Frame, Rgb};
@@ -15,7 +13,6 @@ use super::painter::Painter;
 use super::pointer::{Pointing, follow_the_pointer};
 use crate::color;
 
-/// The terminal's grid, which fills its parent.
 pub(crate) struct Grid {
     pub(crate) frame: Option<Arc<Frame>>,
     pub(crate) background: Rgb,
@@ -23,11 +20,9 @@ pub(crate) struct Grid {
     pub(crate) glyphs: Glyphs,
     /// Whether the view has the keys, which a block cursor shows by being filled.
     pub(crate) focused: bool,
-    /// What selected cells are painted in, under their text.
     pub(crate) selection: Hsla,
-    /// Told how many cells fit, once the grid is laid out.
+    /// Once the grid is laid out.
     pub(crate) fits: Box<dyn Fn(TerminalSize)>,
-    /// Where presses and drags on the grid go.
     pub(crate) pointing: Pointing,
 }
 

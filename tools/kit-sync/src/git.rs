@@ -1,5 +1,3 @@
-//! Runs git: in the tool's own repositories without the person's settings, and in theirs with them.
-
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -9,10 +7,9 @@ use std::path::Path;
 
 use crate::error::Error;
 
-/// The file that's always empty, which git reads in place of the person's settings, attributes and ignore files.
 const NOTHING: &str = if cfg!(windows) { "NUL" } else { "/dev/null" };
 
-/// The variables that say where a repository is, which git would take over the folder it's run in.
+/// Git would take these over the folder it's run in.
 const WHERE: &[&str] = &[
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -23,19 +20,16 @@ const WHERE: &[&str] = &[
     "GIT_NAMESPACE",
 ];
 
-/// Whose settings git reads.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Settings {
-    /// None of the person's, in the tool's own repositories: no config, attributes, ignore files, templates or any
-    /// other variable of git's, since any could change what git does there, such as merging only by fast-forward,
-    /// writing diffs without prefixes, running a hook, ignoring a file or taking one as binary.
+    /// None of the person's, in the tool's own repositories, since any could change what git does there, such as
+    /// merging only by fast-forward or running a hook.
     Isolated,
-    /// The person's, for reaching upstream, which they say how to reach, and for reading this repository, whose
-    /// ignore files they are.
+    /// For reaching upstream, which the person says how to reach, and for reading this repository, whose ignore files
+    /// are theirs.
     Persons,
 }
 
-/// Runs git with an environment of its own, such as the process's, as `main` gives it.
 #[derive(Clone, Debug)]
 pub struct Git {
     environment: BTreeMap<OsString, OsString>,
@@ -46,7 +40,6 @@ impl Git {
         Self { environment: environment.into_iter().collect() }
     }
 
-    /// What git printed, run in `dir` with `args`, or why it failed.
     pub(crate) fn run<A: AsRef<OsStr>>(
         &self,
         settings: Settings,
@@ -64,7 +57,7 @@ impl Git {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
-    /// What git did, run in `dir` with `args` and `input` to read, whether it failed or not.
+    /// Whether it failed or not.
     pub(crate) fn output(
         &self,
         settings: Settings,

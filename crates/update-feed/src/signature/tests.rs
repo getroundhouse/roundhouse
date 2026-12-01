@@ -3,7 +3,6 @@ use ring::signature::{Ed25519KeyPair, KeyPair as _};
 
 use super::*;
 
-/// A feed, its signature, and the key that checks it, as the release workflow makes them.
 fn signed(feed: &[u8]) -> (Vec<u8>, UpdateFeedKey) {
     let pair = key_pair();
     (pair.sign(feed).as_ref().to_vec(), public(&pair))
@@ -30,7 +29,6 @@ fn a_feed_openssl_signed_checks_out() {
 #[test]
 fn a_changed_feed_is_refused() {
     let (signature, key) = signed(FEED);
-    // Another size, as a changed package would have.
     let changed = String::from_utf8(FEED.to_vec()).unwrap().replace("18889777", "28889777");
 
     assert!(key.verify(FEED, &signature).is_ok());
@@ -60,7 +58,6 @@ fn a_key_decodes_from_base64() {
     assert_eq!(UpdateFeedKey::from_base64("//////////////////////////////////////////8=").0, [255; 32]);
 }
 
-/// The key the release workflow signs with, which a build with no `ROUNDHOUSE_UPDATE_KEY` is given.
 #[test]
 fn the_published_feed_s_key_and_address_decode() {
     assert!(URL.starts_with("https://"), "{URL}");

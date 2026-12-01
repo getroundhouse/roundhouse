@@ -1,6 +1,3 @@
-//! Deleting the model's files, which stops whatever is under way first, and follows the person's choice again once
-//! they're gone.
-
 use std::io;
 use std::sync::Arc;
 
@@ -8,7 +5,6 @@ use models::FolderError;
 
 use super::following::Model;
 
-/// Why the model couldn't all be deleted.
 #[derive(Debug, thiserror::Error)]
 pub enum NotDeleted {
     #[error("the thread to delete it on couldn't start: {0}")]
@@ -18,10 +14,9 @@ pub enum NotDeleted {
 }
 
 impl Model {
-    /// Deletes every revision of the model's files, on a thread of its own, and says how that went, or gives nothing
-    /// while they're being deleted already. It stops a download and lets go of the model first, and once they're gone,
-    /// it's made ready again if it's on, so turning it on meanwhile downloads them again only then. A download that's
-    /// stopping finishes its read first, since the files' folder is one download or deletion at a time.
+    /// Gives nothing while they're being deleted already. It stops a download and lets go of the model first, and
+    /// once they're gone, the model is made ready again if it's on. A download that's stopping finishes its read
+    /// first, since the files' folder is one download or deletion at a time.
     pub fn delete(&self) -> Option<flume::Receiver<Result<(), NotDeleted>>> {
         let mut state = self.shared.state.lock();
         if state.deleting {

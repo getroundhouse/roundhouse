@@ -1,22 +1,17 @@
-//! Which phrase is made next, how far each text has been heard as marks come back, and what a stop leaves.
-
 use crate::reader::{AHEAD, Phrase, Reader};
 use crate::{TextId, Update};
 
 const REPLY: TextId = TextId(1);
 const NEXT: TextId = TextId(2);
 
-/// Every phrase ready to make, until none is.
 fn ready(reader: &mut Reader) -> Vec<Phrase> {
     std::iter::from_fn(|| reader.next()).collect()
 }
 
-/// What `updates` say, as text, to compare.
 fn said(updates: &[Update]) -> Vec<String> {
     updates.iter().map(|update| format!("{update:?}")).collect()
 }
 
-/// A text's places come as each phrase's mark comes back, not as it's made, and its end once its last is heard.
 #[test]
 fn a_text_is_heard_as_its_marks_come_back_and_finishes_with_its_last() {
     let mut reader = Reader::default();
@@ -40,7 +35,6 @@ fn a_text_is_heard_as_its_marks_come_back_and_finishes_with_its_last() {
     assert_eq!(said(&reader.reached(phrases[1].mark)), [] as [String; 0], "once");
 }
 
-/// No more than [`AHEAD`] phrases are made before the first of them is heard.
 #[test]
 fn only_a_few_phrases_are_made_ahead_of_what_is_heard() {
     let mut reader = Reader::default();
@@ -52,7 +46,6 @@ fn only_a_few_phrases_are_made_ahead_of_what_is_heard() {
     assert_eq!(ready(&mut reader).len(), 1);
 }
 
-/// A text is read only once every text given before it has been cut whole, so two replies never mix.
 #[test]
 fn texts_are_read_one_after_another() {
     let mut reader = Reader::default();
@@ -66,8 +59,7 @@ fn texts_are_read_one_after_another() {
     assert_eq!(says, ["then", "Second."]);
 }
 
-/// A stop says which text was being read and how far it was heard, and which never started, and a mark from before
-/// it matches nothing after.
+/// A mark from before the stop matches nothing after it.
 #[test]
 fn a_stop_says_where_the_text_was_cut_and_which_never_started() {
     let mut reader = Reader::default();
@@ -100,7 +92,6 @@ fn a_stop_says_where_the_text_was_cut_and_which_never_started() {
     );
 }
 
-/// A phrase with nothing to say still has its place, so a table's rule is heard in its turn, and an empty text ends.
 #[test]
 fn a_phrase_with_nothing_to_say_still_has_its_place() {
     let mut reader = Reader::default();
@@ -123,8 +114,7 @@ fn a_phrase_with_nothing_to_say_still_has_its_place() {
     );
 }
 
-/// A text that ends only after its last phrase was made still finishes, once that phrase is heard, or after it if it
-/// already was.
+/// Once that phrase is heard, or after it if it already was.
 #[test]
 fn a_text_ended_after_its_last_phrase_was_made_still_finishes() {
     let mut reader = Reader::default();
@@ -146,8 +136,6 @@ fn a_text_ended_after_its_last_phrase_was_made_still_finishes() {
     assert!(!reader.is_reading());
 }
 
-/// What's given of a text a stop forgot, or that doesn't follow on from what was given, is dropped, so a place is
-/// never counted from the middle of a text.
 #[test]
 fn what_doesnt_follow_on_from_a_text_is_dropped() {
     let mut reader = Reader::default();

@@ -1,5 +1,4 @@
-//! What a run wrote of each recording, set against what another run or the app did. No right text is known for most of
-//! them, so those that came out differently are listed, to be judged by ear.
+//! No right text is known for most recordings, so those that came out differently are listed, to be judged by ear.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -8,7 +7,6 @@ use std::path::Path;
 use super::hearing::{Heard, Run};
 use crate::score::diff;
 
-/// Lists what differs between the run in `run` and the one in `other`, or what the app wrote.
 pub(crate) fn compare(run: &Path, other: Option<&Path>) -> anyhow::Result<String> {
     let run = Run::read(run)?;
     Ok(match other {
@@ -17,7 +15,6 @@ pub(crate) fn compare(run: &Path, other: Option<&Path>) -> anyhow::Result<String
     })
 }
 
-/// How many recordings came out the same and not, and those that didn't.
 #[derive(Default)]
 struct Compared {
     same: usize,
@@ -92,7 +89,6 @@ fn with_the_app(run: &Run) -> String {
     out
 }
 
-/// What a run heard, in the order it was dictated.
 fn in_order(run: &Run) -> Vec<&Heard> {
     let mut heard: Vec<&Heard> = run.heard.iter().collect();
     heard.sort_by_key(|heard| (heard.started_at_ms, &heard.id));

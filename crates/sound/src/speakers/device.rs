@@ -1,5 +1,3 @@
-//! The system's default output device, through `cpal`: Core Audio on a Mac, WASAPI on Windows and ALSA on Linux.
-
 use std::sync::Arc;
 
 use cpal::traits::{DeviceTrait as _, HostTrait as _, StreamTrait as _};
@@ -10,23 +8,18 @@ use super::SpeakersError;
 use super::queue::Queue;
 use crate::resample::Resampler;
 
-/// What the speakers say as they play, on [`Speakers::played`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Played {
     /// Everything given before this mark has gone to the device, a moment before it's heard.
     Reached(u64),
-    /// The device stopped working, such as when it was unplugged, so nothing more is played.
     Failed(SpeakersError),
 }
 
-/// The system's default output device, playing what it's given as soon as it can, and silence otherwise, until this is
-/// dropped. It plays at the device's own rate, since on a Mac asking for another changes it for every app using it, so
-/// what's given is converted to it first. It stays on the thread that opened it, since not every platform's stream
+/// Plays silence while it's given nothing. It stays on the thread that opened it, since not every platform's stream
 /// can move to another.
 pub struct Speakers {
     _stream: cpal::Stream,
     queue: Arc<Mutex<Queue>>,
-    /// From the rate audio is given at to the device's.
     resampler: Resampler,
     rate: u32,
     device_rate: u32,
@@ -34,7 +27,7 @@ pub struct Speakers {
 }
 
 impl Speakers {
-    /// Opens the default output device, to play audio given in one channel at `rate`.
+    /// To play audio in one channel at `rate`.
     pub fn open(rate: u32) -> Result<Self, SpeakersError> {
         let device = cpal::default_host().default_output_device().ok_or(SpeakersError::Missing)?;
         let config = device.default_output_config().map_err(|e| failure(&e))?;
@@ -82,15 +75,12 @@ impl Speakers {
         &self.played
     }
 
-    /// Plays `audio`, in one channel at the rate this was opened for, after what's still to be played. A little of it
-    /// is kept back until what follows it comes, or [`Self::mark`] ends it.
+    /// A little of `audio` is kept back until what follows it comes, or [`Self::mark`] ends it.
     pub fn play(&mut self, audio: &[f32]) {
         let converted = self.resampler.push(audio);
         self.queue.lock().give(&converted);
     }
 
-    /// Plays what [`Self::play`] kept back, then puts `mark` after it, so it's [`Played::Reached`] once everything given
-    /// so far has gone to the device.
     pub fn mark(&mut self, mark: u64) {
         let rest = self.resampler.finish();
         let mut queue = self.queue.lock();
@@ -98,22 +88,19 @@ impl Speakers {
         queue.mark(mark);
     }
 
-    /// Stops at once: drops what's still to be played, and its marks, which are never sent.
+    /// Drops what's still to be played, and its marks, which are never sent.
     pub fn stop(&mut self) {
         self.queue.lock().clear();
         self.resampler = Resampler::new(self.rate, 1, self.device_rate);
     }
 }
 
-/// A sample as a 16-bit device takes it.
 #[expect(clippy::cast_possible_truncation, reason = "clamped to what 16 bits hold first")]
 fn to_i16(sample: f32) -> i16 {
     (sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16
 }
 
-/// What `cpal`'s error means here.
 fn failure(e: &cpal::Error) -> SpeakersError {
-    // Compared rather than matched, since `cpal` can add kinds, and every other is the device failing.
     if e.kind() == ErrorKind::DeviceNotAvailable {
         SpeakersError::Missing
     } else {

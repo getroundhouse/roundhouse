@@ -1,4 +1,3 @@
-//! Each character's glyph, found once and kept, and painting one, or a cluster's.
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -9,7 +8,6 @@ use gpui_kit::{Font, FontId, GlyphId, Hsla, Pixels, SharedString, TextRun, Windo
 /// next draws the window, and a row of fast output is new text every time. `None` for one no font has.
 pub(crate) type Glyphs = Rc<RefCell<HashMap<GlyphKey, Option<FoundGlyph>>>>;
 
-/// A character in a style, which is drawn with one glyph.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct GlyphKey {
     pub(super) character: char,
@@ -17,7 +15,6 @@ pub(crate) struct GlyphKey {
     pub(super) italic: bool,
 }
 
-/// A character's glyph, in the font that has it.
 #[derive(Clone, Copy)]
 pub(crate) struct FoundGlyph {
     font: FontId,
@@ -25,8 +22,6 @@ pub(crate) struct FoundGlyph {
     emoji: bool,
 }
 
-/// The glyph of `key`'s character in `font`, which is its style, from `glyphs`, or shaped and kept there the first
-/// time it's asked for.
 pub(super) fn find(
     glyphs: &Glyphs,
     key: GlyphKey,
@@ -42,8 +37,7 @@ pub(super) fn find(
     })
 }
 
-/// A cluster, which is rare enough to shape each time it's drawn, with its glyphs on the baseline at `origin`, as
-/// every other cell's are.
+/// Rare enough to shape each time it's drawn.
 pub(super) fn paint_cluster(
     window: &mut Window,
     origin: gpui_kit::Point<Pixels>,
@@ -62,7 +56,7 @@ pub(super) fn paint_cluster(
     }
 }
 
-/// One glyph, with its baseline at `origin`. One GPUI can't rasterize is left out, as a font without it would leave it.
+/// One GPUI can't rasterize is left out, as a font without it would leave it.
 pub(super) fn paint(
     window: &mut Window,
     origin: gpui_kit::Point<Pixels>,

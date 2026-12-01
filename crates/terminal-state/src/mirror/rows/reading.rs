@@ -1,5 +1,3 @@
-//! What a row holds, read cell by cell from Ghostty, by the row's place among the screen's and its history's.
-
 use std::collections::HashMap;
 
 use libghostty_vt::Terminal;
@@ -14,12 +12,10 @@ use super::Counting;
 use super::counting::Numbered;
 use crate::{Mirror, MirrorError};
 
-/// About a frame's worth of rows, as JSON, past which a reply has the rows before.
+/// About a frame's worth of rows, as JSON.
 const MOST_BYTES: usize = 64 * 1024;
 
 impl Mirror {
-    /// The numbering the screen showing is in, and where its rows are in it, which counting starts with, the first time
-    /// it's asked.
     pub(in crate::mirror) fn numbered(&mut self) -> Result<Numbered, MirrorError> {
         let counting = match &mut self.rows {
             Some(counting) => counting,
@@ -28,7 +24,6 @@ impl Mirror {
         Ok(counting.now())
     }
 
-    /// Rows of the shell's history by their numbers in `numbering`, as `protocol::worker::TerminalRows` asks.
     pub fn history_rows(
         &mut self,
         numbering: Numbering,
@@ -56,12 +51,12 @@ impl Mirror {
     }
 }
 
-/// Where a row is, which Ghostty finds by walking its pages from that end.
+/// Ghostty finds a row by walking its pages from the end it's counted from.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::mirror) enum Place {
-    /// So many rows from the oldest the terminal keeps, of history and then of the screen showing.
+    /// From the oldest row the terminal keeps, of history and then of the screen showing.
     Kept(u64),
-    /// So many rows from the screen's first, which is quicker to find than the same row from the oldest.
+    /// Quicker to find than the same row from the oldest.
     Screen(u16),
 }
 
@@ -74,7 +69,6 @@ impl Place {
     }
 }
 
-/// The row at `place`.
 pub(in crate::mirror) fn row(terminal: &Terminal<'_, '_>, place: Place) -> Result<TerminalRow, MirrorError> {
     let mut building = Building::default();
     let mut wraps = false;
@@ -114,7 +108,7 @@ pub(in crate::mirror) fn row(terminal: &Terminal<'_, '_>, place: Place) -> Resul
     Ok(row)
 }
 
-/// The whole of a cell's cluster, which can be longer than any buffer guessed at.
+/// A cluster can be longer than any buffer guessed at.
 fn graphemes(at: &GridRef<'_>) -> Result<String, MirrorError> {
     let mut buffer = vec!['\0'; 8];
     loop {
@@ -164,7 +158,6 @@ fn color(color: StyleColor) -> Option<CellColor> {
     }
 }
 
-/// What a cell holds.
 enum Text {
     None,
     Char(char),
@@ -172,13 +165,12 @@ enum Text {
     Cluster(String),
 }
 
-/// A row as its cells are read, left to right, each joined to the span before it where they're alike.
+/// Each cell joined to the span before it where they're alike.
 #[derive(Default)]
 struct Building {
     row: TerminalRow,
-    /// The column after the last cell taken in.
     next_col: u16,
-    /// The place of each of the row's styles, which a row with a colour in every cell has hundreds of.
+    /// A row with a colour in every cell has hundreds of styles.
     places: HashMap<CellStyle, u16>,
 }
 
@@ -216,7 +208,6 @@ impl Building {
         self.row.spans.push(Span { col, text, blank, style, wide, cluster });
     }
 
-    /// The place of `style` among the row's, added if it's new.
     fn style(&mut self, style: CellStyle) -> u16 {
         let styles = &mut self.row.styles;
         *self.places.entry(style).or_insert_with(|| {
