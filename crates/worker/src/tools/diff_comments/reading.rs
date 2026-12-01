@@ -29,8 +29,7 @@ pub(in super::super) async fn call(asks: &Asks, session_id: &SessionId) -> Calle
     }
 }
 
-/// The comments in words, each on a line of its own as Add to chat puts one in the composer, with any lines it goes on
-/// to indented under it.
+/// Each on a line as Add to chat puts one in the composer, with any lines it goes on to indented under it.
 pub(super) fn describe(comments: &[DiffComment]) -> String {
     let count = match comments.len() {
         0 => return "There are no comments on this workspace's diff.".to_string(),

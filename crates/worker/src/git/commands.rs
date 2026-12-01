@@ -14,8 +14,7 @@ pub(super) fn git_error(message: impl Into<String>) -> ApiError {
     ApiError::new(ErrorCode::Worker, message)
 }
 
-/// The error for `command`, a git that ended with `status`, which isn't success, having printed `said` on stderr. It
-/// says how git ended, with a code or by a signal, since one ended by a signal can have printed nothing.
+/// Says how git ended, by a code or a signal, since one ended by a signal can have printed nothing.
 pub(super) fn git_failed(command: &str, status: ExitStatus, said: &str) -> ApiError {
     let said = said.trim();
     if said.is_empty() {
@@ -25,27 +24,22 @@ pub(super) fn git_failed(command: &str, status: ExitStatus, said: &str) -> ApiEr
 }
 
 pub(super) struct GitOutput {
-    /// `git` and its arguments, which an error names.
     pub(super) command: String,
     pub(super) status: ExitStatus,
     pub(super) stdout: String,
     pub(super) stderr: String,
 }
 
-/// Runs git, with what it prints as it printed it.
 pub(super) async fn run(given: &Environment, cwd: &Path, args: &[&str]) -> Result<std::process::Output, ApiError> {
     let output = command(given, cwd, args).output().await;
     output.map_err(|e| git_error(format!("could not run git in {}: {e}", cwd.display())))
 }
 
-/// What every git the worker starts is told before its own arguments. On Windows, to read and write paths longer than
-/// the 260 characters Git for Windows keeps to unless told, as a build's output in a worktree can have, such as Ghostty's
-/// source unpacked under `target/`, or removing a worktree fails part way. As arguments, since the worker gives every
-/// process its own git settings through `GIT_CONFIG_COUNT`, and only for the worker's own git, so a person's own
-/// settings aren't changed. Git elsewhere has no such limit.
+/// On Windows, lets git handle paths longer than 260 characters, as a build's output in a worktree can have, or
+/// removing a worktree fails part way. As arguments rather than in `GIT_CONFIG_COUNT`, which every process the worker
+/// starts is given, so only the worker's own git gets it.
 const GIT_FIRST: &[&str] = if cfg!(windows) { &["-c", "core.longpaths=true"] } else { &[] };
 
-/// Git, ready to start, as everything here starts it, with what the worker gives every process it starts.
 pub(super) fn command(given: &Environment, cwd: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(given.resolve("git"));
     command
@@ -64,13 +58,10 @@ pub(super) fn command(given: &Environment, cwd: &Path, args: &[&str]) -> Command
     command
 }
 
-/// What `git --version` says, such as `git version 2.54.0`.
 pub(crate) async fn version(given: &Environment) -> Result<String, ApiError> {
     git_ok(given, Path::new("."), &["--version"]).await
 }
 
-/// Where git keeps the programs it runs, as `git --exec-path` says, which is inside the folder git is installed in,
-/// such as `C:/Program Files/Git/mingw64/libexec/git-core` for Git for Windows.
 #[cfg(windows)]
 pub(crate) async fn exec_path(given: &Environment) -> Result<PathBuf, ApiError> {
     let said = git_ok_bytes(given, Path::new("."), &["--exec-path"]).await?;
@@ -92,20 +83,16 @@ pub(super) async fn git_ok(given: &Environment, cwd: &Path, args: &[&str]) -> Re
 }
 
 impl GitOutput {
-    /// What git printed, if it succeeded, or an error naming the command, with what git said.
     pub(super) fn succeeded(self) -> Result<String, ApiError> {
         if self.status.success() { Ok(self.stdout) } else { Err(git_failed(&self.command, self.status, &self.stderr)) }
     }
 
-    /// What a `git diff --no-index` printed, as [`Self::succeeded`] says, but that it exits with 1 when the two files
-    /// differ, which isn't a failure.
+    /// As [`Self::succeeded`], but for `git diff --no-index`, which exits with 1 when the two files differ.
     pub(super) fn compared(self) -> Result<String, ApiError> {
         if self.status.code() == Some(1) { Ok(self.stdout) } else { self.succeeded() }
     }
 }
 
-/// What git printed, byte for byte, if it succeeded, for output whose paths a person's files can have in bytes that
-/// aren't UTF-8, such as a list git separates with NULs.
 pub(super) async fn git_ok_bytes(given: &Environment, cwd: &Path, args: &[&str]) -> Result<Vec<u8>, ApiError> {
     let output = run(given, cwd, args).await?;
     if output.status.success() {
@@ -115,7 +102,6 @@ pub(super) async fn git_ok_bytes(given: &Environment, cwd: &Path, args: &[&str])
     Err(git_failed(&format!("git {}", args.join(" ")), output.status, &said))
 }
 
-/// For commands that print NUL-separated paths, such as `git ls-files -z`.
 pub(crate) async fn list_nul_separated(
     given: &Environment,
     repo: &Path,
@@ -126,8 +112,8 @@ pub(crate) async fn list_nul_separated(
     Ok(nul_separated(&output).map(|path| String::from_utf8_lossy(path).into_owned()).collect())
 }
 
-/// The commit `name` is in the worktree at `cwd`: a branch, a tag, a commit or `HEAD`. `None` if it's none there, as
-/// a branch with no commits yet isn't, and an error when git couldn't say, as outside a repository.
+/// The commit `name` names in the worktree at `cwd`. `None` if it names none, as a branch with no commits yet doesn't,
+/// and an error when git couldn't say, as outside a repository.
 pub(super) async fn commit_of(given: &Environment, cwd: &Path, name: &str) -> Result<Option<CommitId>, ApiError> {
     let found = git(given, cwd, &["rev-parse", "--verify", "--quiet", &format!("{name}^{{commit}}")]).await?;
     match found.status.code() {
@@ -149,8 +135,7 @@ pub(super) fn reject_option_like(value: &str, what: &str) -> Result<(), ApiError
     Ok(())
 }
 
-/// Refuses a branch name git can't have at all, as `InvalidRequest`, before it's looked for, so it's refused as that
-/// rather than as one something else has.
+/// Refuses a branch name git can't have, as `InvalidRequest`, before it's looked for, so it isn't refused as taken.
 pub(super) async fn valid_branch_name(given: &Environment, cwd: &Path, branch: &BranchName) -> Result<(), ApiError> {
     reject_option_like(branch.as_str(), "a branch name")?;
     if !git(given, cwd, &["check-ref-format", "--branch", branch.as_str()]).await?.status.success() {
@@ -159,7 +144,6 @@ pub(super) async fn valid_branch_name(given: &Environment, cwd: &Path, branch: &
     Ok(())
 }
 
-/// Filesystem calls block, so they run where that can't hold up other requests.
 pub(super) async fn off_thread<T: Send + 'static>(
     path: PathBuf,
     work: impl FnOnce(PathBuf) -> std::io::Result<T> + Send + 'static,
@@ -171,7 +155,6 @@ pub(super) async fn exists(path: &Path) -> bool {
     off_thread(path.to_path_buf(), |path| Ok(path.exists())).await.unwrap_or(false)
 }
 
-/// Puts the worktree at `path` back on `branch`, from the repository `repo`, its checkout or its clone.
 pub async fn restore_workspace(
     given: &Environment,
     repo: &Path,
@@ -191,10 +174,8 @@ pub async fn restore_workspace(
     Ok(())
 }
 
-/// Whether a worktree is at `path`: a folder git reads as the top of a working tree. A folder git hasn't made a
-/// worktree of yet, or that's something else, isn't. One a `git worktree add` was stopped part way through is, since
-/// git reads it as one, with its branch checked out and only some of its files. Fails if git couldn't be run to say, so
-/// a hub that settles a record from the answer doesn't take a worktree it couldn't ask about for one that has gone.
+/// Including one a `git worktree add` stopped part way through. Fails if git couldn't be run, so a hub settling a
+/// record from the answer doesn't take a worktree it couldn't ask about for one that has gone.
 pub async fn worktree_there(given: &Environment, path: &str) -> Result<bool, ApiError> {
     let worktree = PathBuf::from(path);
     if !worktree.is_dir() {
@@ -271,8 +252,7 @@ pub async fn diff(given: &Environment, worktree_path: &str, base_ref: Option<&st
         let patch = git_ok(given, worktree, &["diff", "--no-color", "--no-ext-diff", base.as_str()]).await?;
         Ok::<_, ApiError>((base, patch))
     };
-    // Beside the diff of what git tracks, since neither changes anything. Its failure is taken first, whichever
-    // finishes first.
+    // Alongside the tracked diff, since neither changes anything.
     let untracked = git_ok_bytes(given, worktree, &["ls-files", "--others", "--exclude-standard", "-z"]);
     let (tracked, untracked) = tokio::join!(tracked, untracked);
     let (base, mut patch) = tracked?;
@@ -291,8 +271,7 @@ pub async fn diff(given: &Environment, worktree_path: &str, base_ref: Option<&st
     Ok(GitDiff { base_commit: base, patch, truncated })
 }
 
-/// The commit a diff, a change summary, or one file's diff, is compared with, as [`diff_base`] finds it. Fails when HEAD has
-/// no commit yet, since there's nothing to compare with.
+/// [`diff_base`], failing when HEAD has no commit yet.
 pub(super) async fn compared_base(
     given: &Environment,
     worktree: &Path,
@@ -302,9 +281,8 @@ pub(super) async fn compared_base(
     base.ok_or_else(|| git_error("HEAD has no commit yet, so there's nothing to compare it with"))
 }
 
-/// The commit a diff is taken from, by its full object ID, so a client can read a file as it was there: the merge base
-/// with `base_ref`, or HEAD's commit when there's no base ref or git finds no merge base with it. `None` only when
-/// HEAD has no commit yet.
+/// The commit a diff is taken from, by full object ID, so a client can read a file as it was there: the merge base with
+/// `base_ref`, or HEAD's commit when there's no base ref or no merge base. `None` only when HEAD has no commit yet.
 pub(super) async fn diff_base(
     given: &Environment,
     worktree: &Path,

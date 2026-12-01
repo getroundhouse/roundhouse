@@ -1,7 +1,3 @@
-//! The files the worker hands its processes for github.com, in a directory of its state directory that only its user
-//! can open: a git config file, who commits are by in a repository on github.com, a `gh` config directory, and what
-//! its credential helper answers with.
-
 use std::ffi::OsString;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -10,51 +6,39 @@ use process::Environment;
 use protocol::model::GithubToken;
 use protocol::worker::{GitCredential, GitIdentity, GithubCredential};
 
-/// The directory in the worker's state directory that holds them.
 const DIR: &str = "git-credential";
-/// The git config file every process is given, which git reads again on every run.
 const CONFIG: &str = "config";
-/// Who commits are by, which the git config includes only in a repository on github.com, and which is there only while
-/// the credential has a commit identity. The git config names it by this alone, which git reads as a file beside it.
+/// The git config names it by this alone, which git reads as a file beside the config.
 const IDENTITY: &str = "identity";
-/// What the credential helper answers with, which is the credential as the hub sent it. A file of its own, so the token
-/// isn't in git's config, where `git config --list` would print it. *Unconfirmed.*
+/// A file of its own, so the token isn't in git's config, where `git config --list` would print it. *Unconfirmed.*
 pub(super) const ANSWER: &str = "credential.json";
-/// The `gh` config directory every process is given, and the file in it where `gh` keeps its logins.
 const GH: &str = "gh";
 const HOSTS: &str = "hosts.yml";
 
-/// Who `gh` is logged in to github.com as while the credential is blocked, with a token GitHub refuses. `gh` takes a
-/// token in its `hosts.yml` before the one it keeps in the system's keychain, and goes on to that one when the file
-/// holds none, as `gh` 2.103.3 does, so a block that logged it in to nothing would leave it the machine's own.
+/// A block logs `gh` in with a token GitHub refuses, since `gh` goes on to the keychain's token when `hosts.yml` holds
+/// none, as `gh` 2.103.3 does.
 const BLOCKED_USER: &str = "blocked-by-roundhouse";
 const BLOCKED_TOKEN: &str = "blocked-by-roundhouse";
 
-/// Taken out of what every process given the files inherits, since `gh` takes any of them over its config directory.
+/// `gh` takes any of these over its config directory.
 const GH_TOKENS: [&str; 4] = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"];
 
-/// Where the git config sends GitHub's SSH addresses, so a push to one goes through the helper.
 const SENT_TO: &str = "https://github.com/";
 
-/// How GitHub's SSH addresses start, which the git config sends to [`SENT_TO`], so a remote over SSH goes through the
-/// helper too, rather than push with the machine's key. Not `ssh://github.com/` or one with a port, which git takes
-/// for others.
+/// Sent over HTTPS, so a remote over SSH goes through the helper rather than push with the machine's key. Not
+/// `ssh://github.com/` or one with a port, which git takes for others.
 const GITHUB_OVER_SSH: [&str; 2] = ["git@github.com:", "ssh://git@github.com/"];
 
-/// How the address of a repository on github.com starts over HTTPS, as a pattern of git's `includeIf`: without a user
-/// or with one, since git asks the helper for `https://github.com` whatever user an address names.
+/// With a user and without, since git asks the helper for `https://github.com` whatever user an address names.
 const GITHUB_OVER_HTTPS: [&str; 2] = ["https://github.com/", "https://*@github.com/"];
 
-/// What a process can be handed for github.com: an account to push as, or a block, with what to do about it.
 pub(super) enum Handed {
     Account(GitCredential),
     Blocked(String),
 }
 
-/// Where the files are, and the helper the git config names.
 pub(super) struct Files {
     dir: PathBuf,
-    /// The helper's program and its arguments, after which the helper is given the directory, and git the action.
     helper: Vec<OsString>,
 }
 
@@ -63,9 +47,7 @@ impl Files {
         Self { dir: state_dir.join(DIR), helper }
     }
 
-    /// What a process is given on a machine whose own is `machine`, so its `git` and `gh` read the files: the git
-    /// config as an `include.path` given in `GIT_CONFIG_*`, which replaces any of those the worker inherited, and the
-    /// `gh` directory as `GH_CONFIG_DIR`. *Unconfirmed:* replacing what it inherited.
+    /// Replaces any `GIT_CONFIG_*` the worker inherited. *Unconfirmed.*
     pub(super) fn environment(&self, machine: &Environment) -> Environment {
         GH_TOKENS
             .into_iter()
@@ -76,12 +58,9 @@ impl Files {
             .with("GH_CONFIG_DIR", self.dir.join(GH))
     }
 
-    /// Rewrites each file for `handed`, the helper's answer, `gh`'s logins and who commits are by before the git config
-    /// that sends git to them. Each is replaced whole, by renaming a new one over it, so a process reading one meanwhile
-    /// reads the last or the next, never part of either. Who commits are by is removed for a credential without a
-    /// commit identity, and for a block, and git passes over an include of a file that isn't there. None is synced,
-    /// since the worker removes them all as it starts, so nothing reads what a power cut leaves. *Unconfirmed:* not
-    /// syncing.
+    /// The git config goes last, after the files it sends git to, and each is renamed over the last, so a process
+    /// never reads part of one. Git passes over an include of a file that isn't there. None is synced, since the worker
+    /// removes them all as it starts. *Unconfirmed:* not syncing.
     pub(super) fn write(&self, handed: &Handed) -> io::Result<()> {
         let gh = self.dir.join(GH);
         private_files::create_dir_all(&gh)?;
@@ -112,8 +91,7 @@ impl Files {
         replace(&self.dir.join(CONFIG), &self.config())
     }
 
-    /// Removes the directory and everything in it, the git config first, so a process that reads it meanwhile goes
-    /// on with the machine's own. Nothing to do once it has gone.
+    /// The git config first, so a process that reads it meanwhile goes on with the machine's own.
     pub(super) fn remove(&self) -> io::Result<()> {
         remove_file(&self.dir.join(CONFIG))?;
         match std::fs::remove_dir_all(&self.dir) {
@@ -122,14 +100,10 @@ impl Files {
         }
     }
 
-    /// The machine's helpers for `https://github.com` reset, then the worker's own, and GitHub's SSH addresses sent
-    /// over HTTPS, so a remote over SSH goes through the helper too. And who commits are by, included only in a
-    /// repository with a remote on github.com, since the helper is only for github.com, so one elsewhere, such as on
-    /// GitLab or GitHub Enterprise, commits as its own config or the machine's says. So does every repository under a
-    /// git before 2.36, the first to know `hasconfig:remote.*.url`, since git takes a condition it doesn't know as
-    /// false. It's the same for every account and block, since what the helper answers says which, and whether who
-    /// commits are by is there says whether there's anyone. `docs/reference/git.md` has what git does with the
-    /// condition. *Unconfirmed:* any remote counting, not only `origin`, and what a git before 2.36 does.
+    /// Who commits are by is included only in a repository with a remote on github.com, since the helper is only for
+    /// github.com. A git before 2.36 takes `hasconfig:remote.*.url` as false, so includes it nowhere.
+    /// `docs/reference/git.md` has what git does with the condition. *Unconfirmed:* any remote counting, not only
+    /// `origin`, and what a git before 2.36 does.
     fn config(&self) -> Vec<u8> {
         let words =
             self.helper.iter().map(|word| word.as_encoded_bytes()).chain([self.dir.as_os_str().as_encoded_bytes()]);
@@ -158,9 +132,8 @@ impl Files {
     }
 }
 
-/// Who commits are by, as git's own `user.name` and `user.email`, which the git config's include puts in the command's
-/// own config, so git takes them over the repository's and the person's own. Nothing else, since every git would fail
-/// on a remote's address in a file it includes for `hasconfig:remote.*.url`, as git 2.54 does.
+/// Included as the command's own config, so git takes it over the repository's and the person's own. Nothing else,
+/// since git fails on a remote's address in a file it includes for `hasconfig:remote.*.url`, as git 2.54 does.
 fn identity_config(identity: &GitIdentity) -> Vec<u8> {
     let mut config = b"# Rewritten by the Roundhouse worker whenever its hub sets the git credential.\n".to_vec();
     config.extend(b"[user]\n\tname = ");
@@ -171,9 +144,8 @@ fn identity_config(identity: &GitIdentity) -> Vec<u8> {
     config
 }
 
-/// `gh`'s logins, as `gh` writes them with the token in the file, logged in to github.com as `credential`. Each value
-/// is quoted as JSON is, which YAML reads the same. Its user is the username git gives GitHub, so for an app's
-/// installation `gh` is logged in as `x-access-token`, and not as the app's bot. *Unconfirmed.*
+/// Each value is quoted as JSON is, which YAML reads the same. Its user is the username git gives GitHub, so for an
+/// app's installation `gh` is logged in as `x-access-token`, and not as the app's bot. *Unconfirmed.*
 fn hosts(credential: &GitCredential) -> String {
     let quoted = |text: &str| serde_json::Value::from(text).to_string();
     let (user, token) = (quoted(credential.username.as_str()), quoted(credential.token.as_str()));
@@ -183,7 +155,6 @@ fn hosts(credential: &GitCredential) -> String {
     )
 }
 
-/// `word` as one word to the shell git runs a helper with.
 fn shell_quoted(word: &[u8]) -> Vec<u8> {
     let mut quoted = b"'".to_vec();
     for &byte in word {
@@ -197,7 +168,6 @@ fn shell_quoted(word: &[u8]) -> Vec<u8> {
     quoted
 }
 
-/// `value` as a git config file holds it, in double quotes, so nothing in it reads as a comment or ends the line.
 fn config_quoted(value: &[u8]) -> Vec<u8> {
     let mut quoted = b"\"".to_vec();
     for &byte in value {
@@ -212,7 +182,6 @@ fn config_quoted(value: &[u8]) -> Vec<u8> {
     quoted
 }
 
-/// Replaces `path` with `bytes` all at once: a new file, only this user's, renamed over it.
 fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut partial = path.as_os_str().to_owned();
     partial.push(".partial");

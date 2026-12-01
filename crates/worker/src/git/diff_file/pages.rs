@@ -1,6 +1,3 @@
-//! One page of a patch, read as git writes it, so a later page keeps none of what's before it, and git is stopped once
-//! the page is full.
-
 use super::super::{git_error, git_failed};
 use protocol::client::ApiError;
 use std::io;
@@ -8,16 +5,15 @@ use std::process::Stdio;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt as _, BufReader};
 use tokio::process::Command;
 
-/// The lines a page holds, and the line the next page starts at, which is `None` for the last.
+/// `next_line` is `None` for the last page.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Page {
     pub(super) patch: String,
     pub(super) next_line: Option<u32>,
 }
 
-/// The page of the patch `diff` writes from its line `first_line`, with at most `most` bytes, as [`read_page`] reads
-/// it. Unless git is stopped with lines still to write, it has to have exited well, which for a `--no-index` diff,
-/// where `compared`, includes saying the two files differ.
+/// Fails if git exited badly, unless it was stopped with lines still to write. `compared` takes exit code 1 as success,
+/// for a `--no-index` diff.
 pub(super) async fn patch_page(
     mut diff: Command,
     first_line: u32,
@@ -44,9 +40,7 @@ fn couldnt(what: &str, e: &io::Error) -> ApiError {
     git_error(format!("couldn't {what} git's diff of one file: {e}"))
 }
 
-/// The page of what `lines` holds from its line `first_line`, which is lines up to `most` bytes in all once each is
-/// made UTF-8, with any byte that isn't replaced, as a summary's paths are. A line longer than that is a page alone,
-/// cut to fit with its newline after it.
+/// Lines up to `most` bytes once made UTF-8. A line longer than that is a page alone, cut to fit, with a newline.
 pub(super) async fn read_page<R: AsyncBufRead + Unpin>(
     lines: &mut R,
     first_line: u32,
@@ -67,7 +61,6 @@ pub(super) async fn read_page<R: AsyncBufRead + Unpin>(
             continue;
         }
         if !patch.is_empty() {
-            // This line starts the next page.
             return Ok(Page { patch, next_line: Some(first_line.saturating_add(taken)) });
         }
         patch.push_str(&text[..text.floor_char_boundary(most.saturating_sub(1))]);
@@ -78,8 +71,8 @@ pub(super) async fn read_page<R: AsyncBufRead + Unpin>(
     Ok(Page { patch, next_line: None })
 }
 
-/// The next line `lines` holds, with its newline, and whether it was cut: of a line longer than `most` bytes, its
-/// first `most`, with the rest read past. `None` once there are no more.
+/// The next line with its newline, and whether it was cut to `most` bytes, the rest read past. `None` once there are no
+/// more.
 async fn line<R: AsyncBufRead + Unpin>(lines: &mut R, most: usize) -> io::Result<Option<(Vec<u8>, bool)>> {
     let (mut line, mut cut, mut any) = (Vec::new(), false, false);
     loop {

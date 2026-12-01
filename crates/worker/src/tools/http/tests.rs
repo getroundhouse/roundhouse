@@ -22,7 +22,6 @@ fn tools() -> Tools {
     tools
 }
 
-/// The headers the CLI sends with `tools/list`.
 fn sent() -> HeaderMap {
     let mut headers = HeaderMap::new();
     headers.insert(HOST, HeaderValue::from_static("127.0.0.1:50123"));
@@ -60,7 +59,6 @@ async fn a_request_from_an_agent_of_this_workers_is_answered_as_json() {
     assert_eq!(body["result"]["tools"][0]["name"], "get_pull_requests");
 }
 
-/// A body that fails the test if anything reads it.
 struct NotToBeRead;
 
 impl hyper::body::Body for NotToBeRead {

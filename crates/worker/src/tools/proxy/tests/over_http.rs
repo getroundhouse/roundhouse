@@ -1,5 +1,3 @@
-//! A server signed in to over plain `http`, whose name comes to an address on the internet, or a private one.
-
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};
 
@@ -15,8 +13,8 @@ use super::{Agent, Reply, StandIn};
 const NOT_PRIVATE: &str = "Linear (Northwind)'s address isn't private, so its sign-in isn't sent to it over http. Give \
                            it an https URL in Settings › MCP servers.";
 
-/// On the internet, as [`tool_server_http::is_private`] says, so a test that's broken on purpose dials one, and neither answered when
-/// that was tried, so it fails once connecting times out.
+/// On the internet, as [`tool_server_http::is_private`] says, and neither answered when tried, so a test broken on
+/// purpose fails once connecting times out.
 const PUBLIC: [&str; 2] = ["11.0.0.1", "3ffe::1"];
 
 fn names() -> Names {

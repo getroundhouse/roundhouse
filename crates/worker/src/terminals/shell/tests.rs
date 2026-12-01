@@ -1,5 +1,3 @@
-//! Opening a terminal's PTY.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use portable_pty::{PtyPair, PtySize, PtySystem, native_pty_system};
@@ -22,9 +20,8 @@ impl PtySystem for Watched {
     }
 }
 
-/// macOS's `openpty` isn't safe to call from two threads at once, as [`OPENING_A_PTY`] says, and losing that race is
-/// too rare to show in a test that's quick, so this shows that each holds the lock as it opens. Nothing else in these
-/// tests opens a PTY, so only this one can hold it.
+/// Losing the race [`OPENING_A_PTY`] guards is too rare to show in a quick test, so this checks that an open holds the
+/// lock. Nothing else in these tests opens a PTY, so only this one can hold it.
 #[test]
 fn a_pty_opens_only_while_no_other_is_opening() {
     let watched = Watched::default();
@@ -34,9 +31,6 @@ fn a_pty_opens_only_while_no_other_is_opening() {
     assert!(watched.alone.load(Ordering::SeqCst), "it opened without the lock");
 }
 
-/// The shell a test gives what it gives the worker's git has nothing of the test's own environment, such as what Cargo
-/// sets for a test, but what the worker tells it, its `TERM` and the variables it's started with, and what the test
-/// gives it.
 #[test]
 fn a_shell_given_what_a_test_gives_has_only_what_it_was_told() {
     assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some(), "Cargo sets it for a test");

@@ -10,10 +10,8 @@ use std::time::Duration;
 /// Long enough for git on a busy machine.
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// A worktree of a repository part way through being made, as `git worktree add` leaves its entry for a moment: git's
-/// own lock and its `gitdir` written, and its `commondir` made but not yet written. Git 2.44 and later write `HEAD`
-/// only after `commondir`, and git before has a placeholder `HEAD` written by then, as this does. The commands that
-/// fail on one fail either way. With the repository's worktrees held alone, as a worker making one holds them.
+/// An entry as `git worktree add` leaves it for a moment, with `commondir` made but empty, and the worktrees held alone
+/// as a worker making one holds them.
 struct BeingMade {
     entry: PathBuf,
     _changing: Changing,
@@ -33,18 +31,16 @@ impl BeingMade {
         Self { entry, _changing: changing }
     }
 
-    /// Done with, as when git gives up on it, and the lock let go of.
     fn done(self) {
         std::fs::remove_dir_all(&self.entry).unwrap();
     }
 }
 
-/// Runs `work` while a worktree of `repo` is being made, and has it done once `work` waits for the lock, as a worker
-/// does. So `work` fails if it runs a git command that the half-made entry breaks without waiting for the lock first.
-/// Panics if `work` ends before it has waited.
+/// Runs `work` while a worktree of `repo` is being made, finished once `work` waits for the lock, so `work` fails if
+/// it runs git on the half-made entry without the lock. Panics if `work` ends before it has waited.
 ///
-/// Not an `async fn`, whose future would hold `work` whole: making a workspace is a future of about 16 KB, so one that
-/// held it would be past clippy's `large_futures` on Linux. This boxes `work`, and its future holds only the box.
+/// Not an `async fn`, whose future would hold `work` whole: making a workspace is a future of about 16 KB, past
+/// clippy's `large_futures` on Linux.
 pub(crate) fn while_one_is_made<T: Debug>(repo: &Path, work: impl Future<Output = T>) -> impl Future<Output = T> {
     let mut work = Box::pin(work);
     async move {
@@ -61,12 +57,10 @@ pub(crate) fn while_one_is_made<T: Debug>(repo: &Path, work: impl Future<Output 
     }
 }
 
-/// Waits until `logs` has a line that says `message`.
 pub(crate) async fn until_logged(logs: &Logs, message: &str) {
     waiting::task::until(TIMEOUT, format!("nothing logged {message:?}"), || logs.text().contains(message)).await;
 }
 
-/// Whether the lock's file could be held now, as `how` says, by something other than this test.
 fn free(worktrees: &Worktrees, how: Hold) -> bool {
     let file = OpenOptions::new().read(true).open(&worktrees.lock).unwrap();
     let tried = match how {
@@ -80,9 +74,8 @@ fn free(worktrees: &Worktrees, how: Hold) -> bool {
     }
 }
 
-/// Waits for nothing to hold the lock's file. A process that another test in this process starts while this one holds
-/// it has a copy of the file until it starts its program, which holds the lock a millisecond or so longer. Under
-/// nextest, which runs each test in a process of its own, none does.
+/// Waits, since a process another test starts while this one holds the lock has a copy of its file until it runs its
+/// program.
 fn comes_free(worktrees: &Worktrees) {
     waiting::thread::until(TIMEOUT, "the lock was kept after it went", || free(worktrees, Hold::Alone));
 }

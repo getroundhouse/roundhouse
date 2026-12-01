@@ -1,13 +1,9 @@
-//! The threads a terminal's shell is served by, beside the one that keeps what it shows: one reads what its program
-//! writes, one writes what's typed, and one waits for the shell to end.
-
 use std::io::{Read, Write};
 
 use portable_pty::Child;
 use protocol::terminal::TerminalExit;
 use tokio::sync::{mpsc, oneshot};
 
-/// The most a read takes from the PTY at once.
 const READ_BYTES: usize = 64 * 1024;
 
 pub(super) fn read_output(mut reader: Box<dyn Read + Send>, output: &mpsc::Sender<Vec<u8>>) {
@@ -27,7 +23,6 @@ pub(super) fn read_output(mut reader: Box<dyn Read + Send>, output: &mpsc::Sende
     }
 }
 
-/// Until the terminal has gone, and with it every way to type.
 pub(super) fn write_typed(mut writer: Box<dyn Write + Send>, to_type: &std::sync::mpsc::Receiver<Vec<u8>>) {
     for typed in to_type {
         if writer.write_all(&typed).and_then(|()| writer.flush()).is_err() {

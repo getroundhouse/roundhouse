@@ -1,5 +1,3 @@
-//! What watches each worktree's branches and changes, and how a request starts, replaces or stops one.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -18,8 +16,6 @@ use crate::serve::dialing::without_hub;
 use crate::serve::{Outgoing, handle};
 use crate::testing::given;
 
-/// A watch of a worktree replaces the earlier one of it and no other, and stopping one, as removing it does, leaves
-/// the rest.
 #[tokio::test]
 async fn a_watch_replaces_only_its_own_worktree_s_and_stopping_one_leaves_the_rest() {
     let mut watches = Watches::default();
@@ -40,8 +36,7 @@ async fn a_watch_replaces_only_its_own_worktree_s_and_stopping_one_leaves_the_re
     ends(&again, "that replaced another").await;
 }
 
-/// A removal refused for the work it would lose leaves the worktree there, so its branches go on being watched. Its
-/// changes stop being watched all the same, since that comes before git removes anything, as Windows needs.
+/// Its changes stop being watched all the same, since that comes before git removes anything, as Windows needs.
 #[tokio::test]
 async fn a_removal_that_s_refused_leaves_the_worktree_s_branches_watched() {
     let served = served().await;
@@ -63,17 +58,14 @@ async fn a_removal_that_s_refused_leaves_the_worktree_s_branches_watched() {
     assert!(changes_watch(&served, &path).is_none(), "its changes' watch is still held");
 }
 
-/// The request that has the worktree at `path` watched against `base_ref`.
 fn watching(path: &str, base_ref: Option<&str>) -> WatchChanges {
     WatchChanges { path: path.to_string(), base_ref: base_ref.map(str::to_string), watching: true }
 }
 
-/// What's watching the changes of the worktree at `path`, if anything is.
 fn changes_watch(served: &Served, path: &str) -> Option<AbortHandle> {
     served.worker.state.watches.lock().changes.get(Path::new(path)).map(JoinHandle::abort_handle)
 }
 
-/// The commit the next summary of the worktree at `worktree` is against, skipping any other frame.
 async fn next_base(frames: &mut mpsc::Receiver<Outgoing>, worktree: &str) -> String {
     next_frame(frames, |frame| {
         let WorkerFrame::Changes { path, summary } = frame else { return None };
@@ -82,9 +74,6 @@ async fn next_base(frames: &mut mpsc::Receiver<Outgoing>, worktree: &str) -> Str
     .await
 }
 
-/// The hub has a worktree's changes watched while a client follows its workspace, through the worker's requests: the
-/// watch sends the summary, a watch asked for again, with another base, takes the place of the first, and one asked to
-/// stop does.
 #[tokio::test]
 async fn a_watch_of_changes_is_replaced_by_the_next_and_stops_when_the_hub_says() {
     let served = served().await;
@@ -111,9 +100,6 @@ async fn a_watch_of_changes_is_replaced_by_the_next_and_stops_when_the_hub_says(
     assert!(worker.state.watches.lock().changes.is_empty(), "a watch is still held");
 }
 
-/// Through what the worker does with each request: another worktree is made beside the workspace's own, its watch
-/// sends frames naming it while the watch of the workspace's own goes on, and removing it stops its watches, and only
-/// its, and lets go of what was read of its changes.
 #[tokio::test]
 async fn a_child_worktree_is_made_watched_and_removed_through_the_worker_s_requests() {
     let served = served().await;
@@ -149,8 +135,6 @@ async fn a_child_worktree_is_made_watched_and_removed_through_the_worker_s_reque
     assert!(left.own.is_some(), "the workspace's own goes on");
 }
 
-/// A stopped watch of a worktree's changes, once waited for, has let go of all it held, the OS's watch among it, as
-/// removing the worktree needs on Windows.
 #[tokio::test]
 async fn a_stopped_changes_watch_has_let_go_of_what_it_held_once_waited_for() {
     let mut watches = Watches::default();
@@ -169,8 +153,6 @@ async fn a_stopped_changes_watch_has_let_go_of_what_it_held_once_waited_for() {
     assert_eq!(Arc::strong_count(&held), 1, "the watch still holds what it held");
 }
 
-/// A watch of a worktree's changes is for the hub that asked, so it ends as soon as the worker carries on without that
-/// hub, rather than at its next read, which can be minutes later, since the next hub says again what it wants.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_watch_ends_once_its_hub_has_gone() {

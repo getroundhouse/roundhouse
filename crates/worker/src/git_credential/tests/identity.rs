@@ -1,5 +1,4 @@
-//! Who commits are by under the files, with real git, on a machine of the test's own, whose git config says who its
-//! own commits are by.
+//! With real git, on a machine of the test's own whose git config says who its own commits are by.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -16,15 +15,10 @@ use crate::git::tests::new_repo;
 use crate::git::{Clones, prepare_workspace};
 use crate::testing::given;
 
-/// Who the machine's own git config says commits are by.
 const MACHINES_OWN: &str = "Ada Lovelace <ada@example.com>";
-/// Who the installation's commits are by.
 const BOT: &str = "ada-roundhouse[bot] <41+ada-roundhouse[bot]@users.noreply.github.com>";
-/// A repository on github.com, by its address over HTTPS.
 const ON_GITHUB: &str = "https://github.com/ada/rails.git";
 
-/// A machine with a home of its own, whose git config says who commits are by, and the worker's files, under an app's
-/// installation's credential, which has its bot as its commit identity.
 struct Machine {
     home: TempDir,
     state: TempDir,
@@ -41,8 +35,7 @@ impl Machine {
         Self { home, state, files }
     }
 
-    /// `git` in `dir`, given the files, as what the worker starts is, with the machine's own config but for the
-    /// system's, which can say anything, as "What still goes round it" says.
+    /// Without the system's config, which can say anything, as "What still goes round it" says.
     fn git(&self, dir: &Path, args: &[&str]) -> String {
         let mut environment = WholeEnvironment::for_a_test(self.home.path());
         environment.set("GIT_CONFIG_NOSYSTEM", "1");
@@ -55,7 +48,7 @@ impl Machine {
         String::from_utf8(output.stdout).unwrap()
     }
 
-    /// A repository at `dir` whose `origin` is at `address`, or that has no remote.
+    /// With no remote for `None`.
     fn repo(&self, dir: &Path, origin: Option<&str>) -> PathBuf {
         std::fs::create_dir_all(dir).unwrap();
         self.git(dir, &["init", "--quiet"]);
@@ -65,7 +58,6 @@ impl Machine {
         dir.to_path_buf()
     }
 
-    /// Who the commit git makes in `repo` now is by, and who committed it.
     fn commit(&self, repo: &Path) -> String {
         self.git(repo, &["commit", "--allow-empty", "--quiet", "-m", "made up"]);
         self.git(repo, &["log", "-1", "--format=%an <%ae>, %cn <%ce>"])
@@ -81,7 +73,6 @@ fn by(who: &str) -> String {
     format!("{who}, {who}\n")
 }
 
-/// Over the machine's own, whichever of GitHub's addresses `origin` has, as the helper is given for each.
 #[test]
 fn a_repository_on_github_commits_as_the_credentials_identity_whatever_form_its_address_takes() {
     let (machine, dir) = (Machine::new(), tempfile::tempdir().unwrap());
@@ -98,8 +89,6 @@ fn a_repository_on_github_commits_as_the_credentials_identity_whatever_form_its_
     }
 }
 
-/// As on GitHub Enterprise, on GitLab, at an address that only starts as GitHub's does, or with no remote at all, which
-/// the helper isn't for.
 #[test]
 fn a_repository_elsewhere_or_with_no_remote_commits_as_the_machines_own() {
     let (machine, dir) = (Machine::new(), tempfile::tempdir().unwrap());
@@ -116,9 +105,7 @@ fn a_repository_elsewhere_or_with_no_remote_commits_as_the_machines_own() {
     }
 }
 
-/// Workspaces' worktrees as the worker makes them: of a checkout whose `origin` is on github.com, which its worktrees
-/// share, and of the worker's own clone of a repository's address on github.com, which is the clone's `origin`. Each
-/// git the worker runs here is told the address is the checkout, since nothing reaches GitHub from a test.
+/// Each git the worker runs here is told the address is the checkout, since nothing reaches GitHub from a test.
 #[tokio::test]
 async fn a_workspaces_worktree_commits_as_the_credentials_identity_from_a_checkout_or_a_clone() {
     let (machine, dir) = (Machine::new(), tempfile::tempdir().unwrap());
@@ -139,15 +126,13 @@ async fn a_workspaces_worktree_commits_as_the_credentials_identity_from_a_checko
     assert_eq!(machine.commit(&of_the_clone), by(BOT), "a worktree of the clone");
 }
 
-/// The worktree of the workspace `name`, made of `repo` in `root`, as the worker makes it, given `given`.
 async fn worktree(given: &Environment, root: &Path, repo: &Path, name: &str) -> PathBuf {
     let branch = BranchName::from(format!("{name}/start"));
     let ready = prepare_workspace(given, root, "rails", repo, name, &branch, None).await.unwrap();
     PathBuf::from(ready.path)
 }
 
-/// Over the repository's own, as the person's would be, and only while the credential says so: one without a commit
-/// identity, and a block, take it out again.
+/// Over the repository's own. A credential without one, or a block, takes it out again.
 #[test]
 fn commits_are_by_the_credentials_identity_while_it_has_one() {
     let (machine, dir) = (Machine::new(), tempfile::tempdir().unwrap());

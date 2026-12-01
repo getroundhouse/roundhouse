@@ -1,7 +1,5 @@
-//! Linux's watch: an inotify watch on each folder git doesn't ignore, and none on what it does, since a watch on each
-//! folder of a 300,000-file `node_modules` uses some 150,000 of the user's watches, more than a stock limit gives them,
-//! shared with their editor and every other worker. A folder that appears is watched as the loop finds git doesn't
-//! ignore it.
+//! Linux's watch: an inotify watch on each folder git doesn't ignore, and none on what it does, since a large
+//! `node_modules` alone can take more than a stock limit of the user's watches.
 
 use super::heard::Heard;
 use super::system::{TooMany, Watching, folders_in, os_watcher, unwatch};
@@ -11,8 +9,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tracing::{info, warn};
 
-/// Where Linux says how many inotify watches each user may hold, all their processes together. Only Linux reads it,
-/// where the rest of this module also builds for every platform's tests.
 #[cfg(target_os = "linux")]
 const MOST_USER_WATCHES: &str = "/proc/sys/fs/inotify/max_user_watches";
 
@@ -20,16 +16,14 @@ const MOST_USER_WATCHES: &str = "/proc/sys/fs/inotify/max_user_watches";
 #[cfg(target_os = "linux")]
 const MOST_IF_NOT_SAID: usize = 4096;
 
-/// How many folders one worktree's watch may hold: half of what the user may hold in all, so a worktree that needs
-/// more than that leaves the rest to the person's editor and the other workers, and is read on a timer instead. A test
-/// gives the watch a limit of its own.
+/// Half of what the user may hold in all, so a worktree that needs more leaves the rest to the person's editor and the
+/// other workers, and is read on a timer instead.
 #[cfg(target_os = "linux")]
 pub(super) fn most_watches() -> usize {
     let said = std::fs::read_to_string(MOST_USER_WATCHES).ok().and_then(|said| said.trim().parse::<usize>().ok());
     said.map_or(MOST_IF_NOT_SAID, |most| most / 2)
 }
 
-/// A watch on each folder of a worktree that git doesn't ignore.
 pub(super) struct EachFolder {
     watcher: RecommendedWatcher,
     watched: HashSet<PathBuf>,
@@ -37,8 +31,7 @@ pub(super) struct EachFolder {
 }
 
 impl EachFolder {
-    /// Watches every folder of the worktree `heard` is of that git doesn't ignore, and its git directory, unless that's
-    /// more than `most` folders or the OS won't, when it holds none of them.
+    /// `None`, holding no watch, if more than `most` folders need one, or the OS won't watch one.
     pub(super) fn start(heard: &Arc<Heard>, most: usize) -> Option<Self> {
         let Some(folders) = folders_of(heard, most) else {
             info!(
@@ -113,9 +106,7 @@ impl Watching for EachFolder {
     }
 }
 
-/// The worktree's folders that git doesn't ignore, as `heard` knows what it does, its top among them, without
-/// following a link, and its own git directory. `None` once that's more than `most`, which it stops reading at, as a
-/// `node_modules` git doesn't ignore has it.
+/// `None` once that's more than `most`, where it stops reading.
 fn folders_of(heard: &Heard, most: usize) -> Option<Vec<PathBuf>> {
     let mut folders = vec![heard.root.clone()];
     folders.extend(heard.git_dir.iter().filter(|git_dir| !git_dir.starts_with(&heard.root)).cloned());

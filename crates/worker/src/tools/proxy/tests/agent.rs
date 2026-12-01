@@ -20,7 +20,6 @@ use super::super::Upstream;
 use crate::asks::Asks;
 use crate::tools::{Caller, Tools};
 
-/// An agent's end of a worker that has tool servers set, over HTTP, as its CLI reaches it.
 pub(super) struct Agent {
     pub(super) tools: Arc<Tools>,
     port: u16,
@@ -31,7 +30,6 @@ impl Agent {
         Self::whose_hub(servers, |ask| panic!("{ask:?}")).await
     }
 
-    /// One whose worker's hub answers what the worker asks as `answer` says.
     pub(super) async fn whose_hub(
         servers: Vec<ProxiedServer>,
         answer: impl FnMut(WorkerAsk) -> AskOutcome + Send + 'static,
@@ -39,7 +37,6 @@ impl Agent {
         Self::reaching(servers, Upstream::default(), answer).await
     }
 
-    /// One whose worker finds where a server signed in to over `http` is with `names`.
     pub(super) async fn looking_up(servers: Vec<ProxiedServer>, names: Names) -> Self {
         Self::reaching(servers, Upstream::looking_up(names), |ask| panic!("{ask:?}")).await
     }
@@ -68,14 +65,13 @@ impl Agent {
         Self { tools, port }
     }
 
-    /// The path of the only server, as an agent is launched with it.
     pub(super) async fn path(&self) -> String {
         let addresses = self.tools.addresses().await.unwrap();
         let [HubToolServer { url, .. }] = &addresses.servers[..] else { panic!("{addresses:?}") };
         url.strip_prefix(&format!("http://127.0.0.1:{}", self.port)).unwrap().to_string()
     }
 
-    /// Sends a request with the session's token, and `headers` over the rest, each of which an empty value takes off.
+    /// An empty value in `headers` takes that header off.
     pub(super) async fn request(
         &self,
         method: Method,
@@ -86,8 +82,8 @@ impl Agent {
         self.keeping(method, path, headers, body).await.unwrap().0
     }
 
-    /// The same, on a connection that's kept open for as long as what's returned with the answer is held, as a CLI that
-    /// doesn't close its connections keeps it. An error where the worker didn't take the connection.
+    /// The connection stays open while what's returned with the answer is held. An error where the worker didn't take
+    /// the connection.
     pub(super) async fn keeping(
         &self,
         method: Method,
@@ -114,7 +110,6 @@ impl Agent {
         Ok((sender.send_request(request).await?, sender))
     }
 
-    /// The connection a request was sent on, with no answer read, which ends as it's dropped.
     pub(super) async fn raw(&self, method: &Method, path: &str, body: &str) -> TcpStream {
         let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).await.unwrap();
         let headers = format!("Host: 127.0.0.1:{}\r\nAuthorization: Bearer token-s", self.port);
@@ -123,7 +118,6 @@ impl Agent {
         stream
     }
 
-    /// Sends a message to the only server, and reads all of what came back.
     pub(super) async fn post(&self, body: impl Into<Bytes>) -> Answer {
         Answer::of(self.request(Method::POST, &self.path().await, &[], body).await).await
     }
@@ -133,7 +127,7 @@ impl Agent {
     }
 }
 
-/// All an agent gets back, none of which may have the key, or what the server's URL has in its query.
+/// None of it may have the key, or what the server's URL has in its query.
 #[derive(Debug)]
 pub(super) struct Answer {
     pub(super) status: StatusCode,
@@ -155,7 +149,6 @@ impl Answer {
         self.headers[name].to_str().unwrap()
     }
 
-    /// The ID and the message of the JSON-RPC error it is.
     pub(super) fn error(&self) -> (Value, String) {
         assert_eq!((self.status, self.header("content-type")), (StatusCode::OK, "application/json"), "{self:?}");
         let body: Value = serde_json::from_str(&self.body).unwrap();

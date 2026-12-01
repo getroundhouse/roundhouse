@@ -1,5 +1,5 @@
-//! One file's diff, taken from real repositories with a git that reads none of the person's config. The patches are
-//! checked by the lines they add and remove, and by what git says of a rename, which every git prints the same.
+//! Patches are checked by the lines they add and remove, and by what git says of a rename, which every git prints the
+//! same.
 
 use super::diff_file;
 use super::diffing::of_one_version;
@@ -12,13 +12,11 @@ use protocol::model::{ChangedFile, ChangedFileAt, FileDiff, FileDiffBody, MOST_P
 use protocol::worker::DiffFile;
 use std::path::Path;
 
-/// The tracked entry at `file`, or the untracked one where git tracks nothing there, as a request names either that
-/// doesn't say which.
+/// As a request that doesn't say whether `file` is untracked.
 async fn diff(worktree: &Path, file: &str, from: Option<&str>, first_line: u32) -> Result<FileDiff, ApiError> {
     diff_of(worktree, (file, false), from, first_line).await
 }
 
-/// The entry at `file` that's untracked, or not, as `untracked` says.
 async fn diff_of(
     worktree: &Path,
     (file, untracked): (&str, bool),
@@ -36,7 +34,6 @@ async fn diff_of(
     diff_file(&given(), &asked).await
 }
 
-/// What a page's patch should hold and lack, or that it's binary or unchanged.
 #[derive(Debug)]
 enum Expected {
     Patch { holds: &'static [&'static str], lacks: &'static [&'static str] },
@@ -48,7 +45,6 @@ fn write(worktree: &Path, file: &str, content: impl AsRef<[u8]>) {
     std::fs::write(worktree.join(file), content).unwrap();
 }
 
-/// A repository in `dir` with each kind of change a summary names, and a change put back.
 fn changing_each_kind(dir: &Path) -> std::path::PathBuf {
     let repo = new_repo(dir);
     for file in ["old.txt", "gone.txt"] {
@@ -78,10 +74,8 @@ fn changing_each_kind(dir: &Path) -> std::path::PathBuf {
     repo
 }
 
-/// Each kind of change a summary names, each entry asked for as the summary names it, and what's been put back since,
-/// with the version the summary gives each and the base it's taken against. Not what git ignores. A file taken out of
-/// git's index and left in the worktree is two entries, a deletion and an untracked file, and each is read apart. An
-/// untracked file asked for without saying so is read as a request from before `untracked` asks for it.
+/// A file taken out of git's index and left in the worktree is two entries, a deletion and an untracked file, each read
+/// apart. An untracked file asked for without saying so is read as a request from before `untracked`.
 #[tokio::test]
 async fn diff_file_takes_each_kind_of_change_against_the_summary_s_base_with_its_version() {
     let dir = tempfile::tempdir().unwrap();
@@ -129,8 +123,6 @@ async fn diff_file_takes_each_kind_of_change_against_the_summary_s_base_with_its
     }
 }
 
-/// A link is diffed as itself, as git tracks one, so its version is the summary's, of the path it leads to, and a file
-/// reached through a link to a folder outside the worktree, which git lists nothing of, has no version.
 #[cfg(unix)]
 #[tokio::test]
 async fn diff_file_takes_a_link_as_itself_and_reads_nothing_through_one_out_of_the_worktree() {
@@ -150,9 +142,7 @@ async fn diff_file_takes_a_link_as_itself_and_reads_nothing_through_one_out_of_t
     assert_eq!((through_a_link.version, through_a_link.body), (None, FileDiffBody::Unchanged));
 }
 
-/// A path that names nothing in the worktree, as one going up a folder or from the root does, is refused rather than
-/// handed to git, which would read a file anywhere as one it doesn't track, and so is one no summary would name, as
-/// `worktree_file::relative` says.
+/// Rather than handed to git, which would read a file anywhere as one it doesn't track.
 #[tokio::test]
 async fn diff_file_refuses_a_path_from_outside_the_worktree() {
     let dir = tempfile::tempdir().unwrap();
@@ -168,8 +158,6 @@ async fn diff_file_refuses_a_path_from_outside_the_worktree() {
     }
 }
 
-/// A new file of more lines than a page holds comes in two pages, the first as full as whole lines let it be, which
-/// together are the whole patch.
 #[tokio::test]
 async fn diff_file_reads_a_patch_over_a_page_in_pages_of_whole_lines() {
     let dir = tempfile::tempdir().unwrap();
@@ -198,7 +186,6 @@ async fn diff_file_reads_a_patch_over_a_page_in_pages_of_whole_lines() {
     assert_eq!(first.version, second.version);
 }
 
-/// A file written while it's diffed has no version, since the patch may be of neither.
 #[tokio::test]
 async fn diff_file_gives_no_version_of_a_file_that_changed_while_it_was_diffed() {
     let dir = tempfile::tempdir().unwrap();
@@ -217,8 +204,6 @@ async fn diff_file_gives_no_version_of_a_file_that_changed_while_it_was_diffed()
     assert_eq!(changed, None);
 }
 
-/// A page is whole lines while they fit, and a line longer than a page is one alone, cut to fit with a newline. Pages
-/// count lines from the first, and one past the end is empty and the last.
 #[tokio::test]
 async fn diff_file_pages_are_whole_lines_and_a_line_longer_than_a_page_is_cut_to_one() {
     let patch = b"one\ntwo\nthree is long\nfour\n";
@@ -233,7 +218,6 @@ async fn diff_file_pages_are_whole_lines_and_a_line_longer_than_a_page_is_cut_to
     assert_eq!(page(4, 9).await, paged("", None), "past the end");
 }
 
-/// A line cut where a character's bytes would be split is cut before the character, so the page is still UTF-8.
 #[tokio::test]
 async fn diff_file_cuts_a_long_line_between_characters() {
     let patch = "+caf\u{e9}\u{e9}\u{e9}\n".as_bytes();
@@ -243,7 +227,7 @@ async fn diff_file_cuts_a_long_line_between_characters() {
     assert_eq!(page, Page { patch: "+caf\n".into(), next_line: None });
 }
 
-/// A name with a character git would take as a wildcard, which only Unix lets a file have, names only that file.
+/// Only Unix lets a name have `*`.
 #[cfg(unix)]
 #[tokio::test]
 async fn diff_file_takes_a_wildcard_in_a_name_as_itself() {

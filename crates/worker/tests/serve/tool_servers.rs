@@ -1,5 +1,3 @@
-//! An agent reaching the hub's tool servers through its worker, which sends each the key no agent is given.
-
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 use std::time::Duration;
@@ -20,7 +18,6 @@ use super::{
     KEEPS_ITS_MCP_CONFIG, Worker, agent_start, cli, config, given, hello, next_frame, reply, send, start_worker,
 };
 
-/// Answers one call as an MCP server would, and gives back what it was asked.
 async fn one_call(server: TcpListener) -> String {
     let (stream, _) = server.accept().await.unwrap();
     let mut stream = BufReader::new(stream);
@@ -38,8 +35,8 @@ async fn one_call(server: TcpListener) -> String {
 /// own.
 const SAYS_ITS_SERVERS: &str = r#"printf '%s\n' '{"type":"system","subtype":"init","session_id":"a","mcp_servers":[{"name":"linear","status":"connected"},{"name":"docs","status":"failed"}]}'"#;
 
-/// The set holds for an agent whose start was sent right behind it, and the worker keeps what it was set in no file. What
-/// the agent says of its servers comes with which of them is the hub's.
+/// The set holds for an agent whose start was sent right behind it, and the worker keeps what it was set in no file.
+/// What the agent says of its servers comes with which of them is the hub's.
 #[tokio::test]
 async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_with_its_key() {
     let dir = tempfile::tempdir().unwrap();
@@ -91,7 +88,6 @@ async fn an_agent_is_launched_with_the_servers_set_before_it_and_reaches_one_wit
     timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
 }
 
-/// The first report of the agent's tool servers.
 async fn servers_said<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>) -> Vec<ToolServerState> {
     let said = async {
         loop {
@@ -103,7 +99,6 @@ async fn servers_said<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>) ->
     timeout(Duration::from_secs(10), said).await.expect("a report")
 }
 
-/// One that needs signing in to is given too, so its agent can be connected to it once it's signed in to.
 #[tokio::test]
 async fn an_agent_is_given_each_server_whether_or_not_its_signed_in_to() {
     let dir = tempfile::tempdir().unwrap();
@@ -131,7 +126,6 @@ async fn an_agent_is_given_each_server_whether_or_not_its_signed_in_to() {
     timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
 }
 
-/// The server `id` at `url`, which needs no key, as a hub sets it on its workers.
 fn proxied(id: &str, name: &str, url: &str) -> ProxiedServer {
     ProxiedServer {
         id: id.into(),

@@ -17,8 +17,7 @@ const TEMP_DIR_NAME: &str = ".roundhouse-bundles";
 const ORIGIN_HEAD: &str = "refs/remotes/origin/HEAD";
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
-/// Removes a temporary bundle file when dropped so failures never leave bundles behind. Lives inside a private
-/// `0700` subdirectory of the repository so `git bundle create` never exposes commits in a shared temp directory.
+/// In a private subdirectory of the repository, so a bundle's commits are never in a shared temporary directory.
 struct TempBundle(PathBuf);
 
 impl TempBundle {
@@ -43,10 +42,8 @@ impl Drop for TempBundle {
     }
 }
 
-/// Captures every local branch in `repo` and a git bundle of commits reachable from local branches and not from
-/// `origin`'s default branch (`refs/remotes/origin/HEAD`). Refuses with `NeedsForce` when the raw bundle exceeds
-/// [`MAX_ARCHIVED_BUNDLE_BYTES`] unless `force` is set, in which case the oversized bundle is dropped and
-/// `bundle_omitted` is set.
+/// Over [`MAX_ARCHIVED_BUNDLE_BYTES`] of unpushed commits, refuses with `NeedsForce`, or, forced, leaves the bundle
+/// out and sets `bundle_omitted`.
 pub(crate) async fn capture_archived(given: &Environment, repo: &Path, force: bool) -> Result<ArchivedGit, ApiError> {
     capture_archived_with_limit(given, repo, force, MAX_ARCHIVED_BUNDLE_BYTES).await
 }
@@ -78,7 +75,7 @@ pub(super) async fn capture_archived_with_limit(
 }
 
 async fn list_local_branches(given: &Environment, repo: &Path) -> Result<Vec<ArchivedBranch>, ApiError> {
-    // `lstrip=2` strips `refs/heads/` reliably even when a tag shares the branch's name (where `:short` adds `heads/`).
+    // Not `:short`, which gives `heads/NAME` when a tag has the branch's name.
     let output =
         git_ok(given, repo, &["for-each-ref", "--format=%(refname:lstrip=2)%00%(objectname)", "refs/heads"]).await?;
     let mut branches = Vec::new();
@@ -138,11 +135,8 @@ async fn create_bundle(
     Ok((Some(ArchivedBundle::new(bytes)), false))
 }
 
-/// Imports `archived`'s bundle (if any) into `repo` and creates each recorded local branch ref that doesn't already
-/// exist. Existing branches are never overwritten, so a surviving or shared clone never rewinds live work. When
-/// `archived.bundle_omitted` is true and `target_branch` isn't present after unbundling, creates it from
-/// `refs/remotes/origin/<target_branch>` or `refs/remotes/origin/HEAD` so a force-archived oversized workspace can
-/// still be restored.
+/// Never overwrites a branch that's there, so a surviving or shared clone never rewinds live work. With
+/// `bundle_omitted`, a missing `target_branch` is made from `origin`'s branch of that name or its `HEAD`.
 pub(crate) async fn restore_archived(
     given: &Environment,
     repo: &Path,
@@ -196,7 +190,7 @@ async fn restore_branch_if_absent(given: &Environment, repo: &Path, branch: &Arc
         }
         return Ok(());
     }
-    // Empty old-value creates the ref atomically only if absent, never overwriting a branch created concurrently.
+    // The empty old value makes the ref only if it's absent, so a branch made meanwhile isn't overwritten.
     git_ok(given, repo, &["update-ref", &ref_name, resolved.as_str(), ""]).await?;
     Ok(())
 }

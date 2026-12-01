@@ -10,7 +10,6 @@ use protocol::worker::ProxiedServer;
 use tokio::sync::mpsc;
 use tool_server_http::StandIn;
 
-/// A body sent as it's handed over.
 pub(super) struct Events(pub(super) mpsc::Receiver<Bytes>);
 
 impl Body for Events {
@@ -24,7 +23,7 @@ impl Body for Events {
 
 pub(super) type Reply = Response<Either<Full<Bytes>, Events>>;
 
-/// `server` as the hub sets it, with a query no agent may be given either, and its key.
+/// With a query no agent may be given, and its key.
 pub(super) fn as_set(server: &StandIn) -> ProxiedServer {
     ProxiedServer {
         id: "t-1".into(),

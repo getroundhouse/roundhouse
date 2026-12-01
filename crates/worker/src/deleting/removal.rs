@@ -18,9 +18,8 @@ impl Deleter {
         Self { program: program.into(), args: args.into_iter().map(Into::into).collect() }
     }
 
-    /// Starts deleting `paths`, with what the worker gives every process it starts, and returns without waiting. It's
-    /// in a process group of its own, so nothing that stops this worker's group stops it. Its errors go to this
-    /// worker's log, since it shares its stderr. *Unconfirmed:* giving it what every process is given.
+    /// Returns without waiting. In a process group of its own, so nothing that stops this worker's group stops it.
+    /// *Unconfirmed:* giving it what every process is given.
     pub(crate) fn start(&self, given: &Environment, paths: &[PathBuf]) {
         let mut command = Command::new(&self.program);
         command.args(&self.args).args(paths).stdin(Stdio::null()).stdout(Stdio::null());
@@ -59,9 +58,8 @@ impl Deleter {
     }
 }
 
-/// Deletes each tree, making its directories writable first if that's what stops it, as with the read-only ones a
-/// package cache makes. A tree that's gone already is no failure, since two archives can both be deleting one.
-/// Returns what it couldn't delete, and why.
+/// Makes a tree's directories writable if that's what stops it, as with the read-only ones a package cache makes. A
+/// tree that's gone already is no failure, since two archives can both be deleting one.
 pub fn delete_trees(paths: &[PathBuf]) -> Vec<(PathBuf, io::Error)> {
     paths.iter().filter_map(|path| delete_tree(path).err().map(|e| (path.clone(), e))).collect()
 }
@@ -79,7 +77,7 @@ fn delete_tree(path: &Path) -> io::Result<()> {
     }
 }
 
-/// Lets the owner change every directory in the tree, without following links out of it.
+/// Without following links out of the tree.
 fn make_writable(dir: &Path) -> io::Result<()> {
     let metadata = std::fs::symlink_metadata(dir)?;
     if !metadata.is_dir() {

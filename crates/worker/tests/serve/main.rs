@@ -1,5 +1,3 @@
-//! The worker's main loop, driven directly over an in-memory stream.
-
 #![cfg(test)]
 
 mod git_credential;
@@ -29,7 +27,6 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use worker::{Config, CredentialHelper, Deleter, serve};
 
-/// What a hub of this build says first.
 fn hello() -> WorkerRequest {
     WorkerRequest::Hello(Hello {
         protocol_version: WORKER_PROTOCOL_VERSION,
@@ -38,8 +35,7 @@ fn hello() -> WorkerRequest {
     })
 }
 
-/// Neither an agent's start nor serving its tools, under way as the hub goes, can leave anything behind that keeps the
-/// worker running.
+/// Serving its tools is under way too.
 #[tokio::test]
 async fn a_start_racing_the_hub_going_away_cannot_leave_the_worker_running() {
     let dir = tempfile::tempdir().unwrap();
@@ -110,8 +106,6 @@ async fn a_stop_right_behind_a_setup_stops_it_even_before_its_script_starts() {
     assert_eq!(setup, WorkerOutcome::Response(WorkerResponse::SetupDone(SetupDone { code: None })));
 }
 
-/// A call to the worker's tools from an agent it started, with what its CLI was told of them, in a file of the run's own
-/// in the worker's state directory, is asked of the hub, for that agent's chat, and answered with what the hub says.
 #[tokio::test]
 async fn an_agents_call_to_the_tools_is_asked_of_the_hub_and_answered_with_its_answer() {
     let dir = tempfile::tempdir().unwrap();
@@ -166,7 +160,6 @@ async fn an_agents_call_to_the_tools_is_asked_of_the_hub_and_answered_with_its_a
     timeout(Duration::from_secs(10), running).await.expect("the worker didn't exit").unwrap();
 }
 
-/// A worker serving over an in-memory stream, and the hub's ends of it.
 struct Worker {
     read: ReadHalf<DuplexStream>,
     write: WriteHalf<DuplexStream>,
@@ -180,8 +173,7 @@ fn start_worker(config: Config) -> Worker {
     Worker { read, write, running: tokio::spawn(serve(worker_read, worker_write, config)) }
 }
 
-/// A worker's config for workspaces in `dir`, whose Claude CLI is `claude_bin`, with its state directory made, as
-/// claiming the instance makes it.
+/// With its state directory made, as claiming the instance makes it.
 fn config(dir: &Path, claude_bin: Option<PathBuf>) -> Config {
     std::fs::create_dir_all(dir.join("state")).unwrap();
     Config {
@@ -204,7 +196,6 @@ fn config(dir: &Path, claude_bin: Option<PathBuf>) -> Config {
     }
 }
 
-/// Serves a worker running with `config`, sends it `calls` in one go, and collects its reply to each, by ID.
 async fn replies_to(config: Config, calls: &[Vec<u8>]) -> std::collections::BTreeMap<u64, WorkerOutcome> {
     let Worker { read: hub_read, write: mut hub_write, .. } = start_worker(config);
     for call in calls {
@@ -221,27 +212,23 @@ async fn replies_to(config: Config, calls: &[Vec<u8>]) -> std::collections::BTre
     answered
 }
 
-/// A stand-in for the Claude CLI, in `dir`, that runs `body`.
 fn cli(dir: &Path, body: &str) -> PathBuf {
     let cli = dir.join("fake-cli");
     process::testing::write_program(&cli, format!("#!/bin/sh\n{body}\n")).unwrap();
     cli
 }
 
-/// A stand-in for the Claude CLI, in `dir`, that only waits.
 fn waiting_cli(dir: &Path) -> PathBuf {
     cli(dir, "exec sleep 100")
 }
 
-/// Writes the path of the file it's told to add to its system prompt to `prompt`, with what the file says after it, then
-/// the path it's given as `--mcp-config` to `given`, in the directory it runs in, with what that file says after it, or
-/// an empty line if it's given none, then waits.
+/// Writes the path and contents of its system prompt file to `prompt`, and of its `--mcp-config` to `given`, or an
+/// empty line if it has none, then waits.
 const KEEPS_ITS_MCP_CONFIG: &str = r#": > prompt; prev=
 for arg in "$@"; do [ "$prev" = --append-system-prompt-file ] && { printf '%s\n' "$arg"; cat "$arg"; } > prompt; prev=$arg; done
 while [ $# -gt 0 ] && [ "$1" != --mcp-config ]; do shift; done
 { printf '%s\n' "$2"; [ $# -gt 0 ] && cat "$2"; } > given.tmp; mv given.tmp given; exec sleep 100"#;
 
-/// The path a CLI running [`KEEPS_ITS_MCP_CONFIG`] in `dir` was given, and what the file said, once it has written them.
 async fn given(dir: &Path) -> (String, String) {
     let given = dir.join("given");
     waiting::task::until(Duration::from_secs(10), "the CLI to start", || given.exists()).await;
@@ -250,8 +237,6 @@ async fn given(dir: &Path) -> (String, String) {
     (path.to_string(), told.to_string())
 }
 
-/// The file a CLI running [`KEEPS_ITS_MCP_CONFIG`] in `dir` was told to add to its system prompt, and what it said,
-/// once the CLI has said what it was given.
 async fn prompt(dir: &Path) -> (String, String) {
     given(dir).await;
     let prompt = std::fs::read_to_string(dir.join("prompt")).unwrap();
@@ -259,8 +244,7 @@ async fn prompt(dir: &Path) -> (String, String) {
     (file.to_string(), told.to_string())
 }
 
-/// How a worker in `dir` answers a start with a token for the tools, or none, after being asked to serve them if
-/// `serving`, and, once one has started, what its CLI was given as `--mcp-config` and told in its system prompt.
+/// And, once one has started, what its CLI was given as `--mcp-config` and told in its system prompt.
 async fn at_start(dir: &Path, serving: bool, token: bool) -> (WorkerOutcome, Option<(String, String)>) {
     let Worker { read: hub_read, write: mut hub_write, running } =
         start_worker(config(dir, Some(cli(dir, KEEPS_ITS_MCP_CONFIG))));
@@ -297,7 +281,6 @@ fn agent_start(session_id: &str, cwd: &Path, tools_token: Option<ToolsToken>) ->
     }
 }
 
-/// What a Claude chat starts with, as a launch says it.
 fn claude_defaults() -> protocol::capability::settings::Settings {
     agents::claude::description().defaults()
 }
@@ -328,9 +311,8 @@ async fn reply<R: AsyncRead + Unpin>(frames: &mut Lines<BufReader<R>>, to: u64) 
     .unwrap_or_else(|_| panic!("call {to} was never answered"))
 }
 
-/// Calls `get_pull_request` as the Claude CLI does, offering tasks, over one connection, and returns the response.
-/// The fake agent, in `tools/stand-ins/fake-claude/examples/fake_claude/mcp.rs`, writes the same, so a change to it
-/// goes in both.
+/// As the Claude CLI calls it, offering tasks. The fake agent's
+/// `tools/stand-ins/fake-claude/examples/fake_claude/mcp.rs` writes the same, so a change goes in both.
 async fn call_tool(port: u16, token: &str) -> String {
     let meta = r#"{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{"extensions":{"io.modelcontextprotocol/tasks":{}}},"claudecode/toolUseId":"toolu_1"}"#;
     let body = format!(
@@ -349,9 +331,7 @@ async fn call_tool(port: u16, token: &str) -> String {
     response
 }
 
-/// An agent handed a token for the tools starts only while the worker serves them, since it would otherwise start
-/// without them. One handed none starts without them, told of them all the same, as one with them is, since a chat keeps
-/// what it was first told.
+/// One handed none is told of them all the same, since a chat keeps what it was first told.
 #[tokio::test]
 async fn an_agent_handed_a_token_starts_only_while_the_tools_are_served() {
     let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());

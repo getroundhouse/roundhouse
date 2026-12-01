@@ -59,7 +59,6 @@ async fn a_legacy_call_uses_the_same_hub_ask_and_legacy_result() {
     );
 }
 
-/// Codex speaks only this version, and reads the diff's comments as an agent on the current one does.
 #[tokio::test]
 async fn a_legacy_client_reads_the_diffs_comments_through_the_same_hub_ask() {
     let (asks, mut sent) = asks();

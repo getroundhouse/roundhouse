@@ -1,13 +1,9 @@
-//! Which files a worktree changes, as git lists them: those it tracks with their lines, from one diff against the base
-//! commit, and those it doesn't track or ignore.
-
 use super::super::{compared_base, git_error, git_ok_bytes, nul_separated};
 use process::Environment;
 use protocol::client::ApiError;
 use protocol::model::{ChangeStatus, CommitId, LineCounts};
 use std::path::Path;
 
-/// A file git lists as changed, before the worker reads what the worktree holds of it.
 pub(in crate::git) struct Listed {
     /// As git wrote it, which is how the worker finds it in the worktree.
     pub(in crate::git) path: Vec<u8>,
@@ -17,8 +13,7 @@ pub(in crate::git) struct Listed {
     pub(in crate::git) lines: Option<LineCounts>,
 }
 
-/// The commit the worktree at `worktree` is compared with, as [`compared_base`] finds it from `base_ref`, and each
-/// file it changes: the tracked ones in git's order, then the untracked ones.
+/// The tracked files in git's order, then the untracked ones.
 pub(super) async fn listed(
     given: &Environment,
     worktree: &Path,
@@ -29,24 +24,22 @@ pub(super) async fn listed(
         let files = tracked(given, worktree, &base, &[]).await?;
         Ok::<_, ApiError>((base, files))
     };
-    // Beside the diff, since neither changes anything. Its failure is taken first, whichever finishes first.
     let (tracked, untracked) = tokio::join!(tracked, untracked(given, worktree, &[]));
     let (base, mut files) = tracked?;
     files.extend(untracked?);
     Ok((base, files))
 }
 
-/// Each file git tracks that the worktree at `worktree` changes against `base`, in git's order: those at `paths`, as
-/// they're written, or every one where `paths` is empty.
+/// Each tracked file the worktree changes against `base`, in git's order: those at `paths`, or every one where `paths`
+/// is empty.
 pub(in crate::git) async fn tracked(
     given: &Environment,
     worktree: &Path,
     base: &CommitId,
     paths: &[&str],
 ) -> Result<Vec<Listed>, ApiError> {
-    // Renames are looked for whatever `diff.renames` says, and copies aren't, so a copy is an added file with all its
-    // lines added. No program a person's config names runs, so lines are counted from what the files hold. A path
-    // with `*` or `:` in it names only itself.
+    // Renames are found whatever `diff.renames` says, and copies aren't, so a copy is added with all its lines. No
+    // program a person's config names runs, and a path with `*` or `:` names only itself.
     let args = [
         "--literal-pathspecs",
         "diff",
@@ -63,8 +56,7 @@ pub(in crate::git) async fn tracked(
     tracked_files(&output)
 }
 
-/// Each file at `paths` in the worktree at `worktree`, or every one where `paths` is empty, that git neither tracks
-/// nor ignores, which git counts no lines of.
+/// Each file at `paths`, or every one where `paths` is empty, that git neither tracks nor ignores.
 pub(in crate::git) async fn untracked(
     given: &Environment,
     worktree: &Path,
@@ -120,16 +112,14 @@ fn tracked_files(output: &[u8]) -> Result<Vec<Listed>, ApiError> {
     Ok(files)
 }
 
-/// git's letter for how a file changed, from its raw entry.
 fn status_of(letter: u8) -> ChangeStatus {
     match letter {
         b'A' => ChangeStatus::Added,
         b'D' => ChangeStatus::Deleted,
         b'R' => ChangeStatus::Renamed,
         b'T' => ChangeStatus::TypeChanged,
-        // `M`, and every other, none of which this diff gives: `C`, since copies aren't looked for, `U`, which a
-        // diff against a commit gives a file in conflict as `M`, and `X`, which is a fault in git. Whatever it is, the
-        // file is changed.
+        // `M`, and those this diff doesn't give: `C`, since copies aren't looked for, `U`, which a diff against a
+        // commit gives as `M`, and `X`, a fault in git.
         _ => ChangeStatus::Modified,
     }
 }

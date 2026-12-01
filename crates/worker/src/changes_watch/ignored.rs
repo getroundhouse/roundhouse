@@ -1,5 +1,4 @@
-//! What git ignores in a watched worktree, as the watch keeps it, so it can drop what the OS says of those paths at
-//! once, without asking git about each.
+//! What git ignores in a watched worktree, so the watch drops what the OS says of those paths without asking git.
 
 use crate::git::path_from_git;
 use std::collections::HashSet;
@@ -26,12 +25,12 @@ impl Ignored {
         ignored
     }
 
-    /// Takes in that git ignores the folder `folder` whole, as it found of one made since it listed them.
+    /// For a folder made since the listing, which git ignores whole.
     pub(super) fn add_folder(&mut self, folder: PathBuf) {
         self.folders.insert(folder);
     }
 
-    /// Whether git ignores `path`, from the top of the worktree: it's an ignored file, or in an ignored folder, or one.
+    /// Whether git ignores `path`, from the top of the worktree.
     pub(super) fn covers(&self, path: &Path) -> bool {
         self.files.contains(path) || path.ancestors().any(|folder| self.folders.contains(folder))
     }

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 pub(in super::super) const NAME: &str = "get_pull_request";
 
-// The older MCP envelope still discovers the workspace-only tool; the current envelope lists explicit PR selections.
+// Only the 2025 protocol lists this tool.
 const DESCRIPTION: &str = "Says where the pull request of the branch checked out in this workspace stands on \
     GitHub: open, a draft, merged or closed; whether it's in the merge queue; its checks on its newest commit; its \
     review; whether it conflicts; and how this worktree differs from it. Roundhouse reads it from GitHub when asked, \
@@ -31,7 +31,6 @@ pub(in super::super) async fn call(asks: &Asks, session_id: &SessionId) -> Calle
     }
 }
 
-/// The pull request in words: what it is, where it stands, then what GitHub says of it and what's here that isn't.
 pub(in super::super) fn describe(pull_request: Option<&OwnPullRequest>) -> String {
     let Some(own) = pull_request else {
         return "This workspace's branch has no pull request on GitHub.".to_string();
@@ -63,7 +62,6 @@ pub(in super::super) fn describe(pull_request: Option<&OwnPullRequest>) -> Strin
     lines.join("\n")
 }
 
-/// The one thing most in the way of merging it, or that nothing is.
 pub(in super::super) fn standing(standing: Standing) -> String {
     match standing {
         Standing::NoPullRequest => "This workspace's branch has no pull request on GitHub.".to_string(),
@@ -144,8 +142,7 @@ fn review(review: Review) -> &'static str {
     }
 }
 
-/// The word GitHub used, which is what an agent that knows GitHub knows it by, or that it said one Roundhouse doesn't
-/// know.
+/// The word GitHub used, which an agent that knows GitHub knows it by.
 fn merge_state(state: MergeState) -> &'static str {
     match state {
         MergeState::Behind => "BEHIND",

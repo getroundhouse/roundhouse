@@ -1,5 +1,3 @@
-//! Making, setting up, archiving and putting back a workspace through the worker's requests.
-
 use std::path::Path;
 
 use protocol::client::ErrorCode;
@@ -14,8 +12,6 @@ use super::support::{added, config, served};
 use crate::git::tests::{new_repo, run};
 use crate::serve::{Worker, handle};
 
-/// The ignored files setup copies are copied into a new one, and into one asked for again where it's missing them,
-/// which leaves what's there as it is.
 #[tokio::test]
 async fn ignored_files_are_copied_into_a_new_one_and_again_only_where_they_re_missing() {
     let served = served().await;
@@ -35,8 +31,6 @@ async fn ignored_files_are_copied_into_a_new_one_and_again_only_where_they_re_mi
     assert_eq!(again.copied, [".env"], "copied again once it was missing");
 }
 
-/// An archive script runs in the worktree, and one that fails refuses the archive as what forcing goes past, so the
-/// hub leaves the workspace as it was unless it's forced.
 #[tokio::test]
 async fn an_archive_script_that_fails_refuses_the_archive_and_one_that_passes_lets_it_go_on() {
     for (exits, refused) in [(0, None), (1, Some(ErrorCode::NeedsForce))] {
@@ -55,9 +49,6 @@ async fn an_archive_script_that_fails_refuses_the_archive_and_one_that_passes_le
     }
 }
 
-/// A workspace whose repository is given by its address is named, made, set up, archived and put back through the
-/// worker's requests as one from a checkout is, from the one clone the first of them makes, which has no local files
-/// to copy.
 #[tokio::test]
 async fn a_workspace_made_from_a_clone_is_archived_and_put_back_through_the_worker_s_requests() {
     let dir = tempfile::tempdir().unwrap();

@@ -11,16 +11,14 @@ fn tools() -> Arc<Tools> {
     Arc::new(Tools::new(Arc::new(Asks::new(frames)), Build::UNSTAMPED, crate::Timers::DEFAULT.wait_poll))
 }
 
-/// A port nothing is on, as of just now, which the system chooses.
 async fn free_port() -> u16 {
     let port = listen(0, false).unwrap().local_addr().unwrap().port();
     until_nothing_answers(port).await;
     port
 }
 
-/// Waits until nothing answers on `port`. A process another test starts just as a socket is made can inherit it, since
-/// on a Mac a socket is marked not to be inherited only a moment after it's made, and then the port answers until that
-/// process exits.
+/// On a Mac a socket is marked not to be inherited a moment after it's made, so a process another test starts then can
+/// hold the port until it exits.
 async fn until_nothing_answers(port: u16) {
     waiting::task::until_ok_async(Duration::from_secs(10), || async move {
         if answered(port).await { Err(format!("something went on answering on {port}")) } else { Ok(()) }
@@ -74,9 +72,8 @@ async fn a_port_another_program_listens_on_is_left_to_it() {
     assert_eq!(heard, b"theirs", "what's sent to their port still reaches them");
 }
 
-/// The worker's own listener, on a port below the range the system gives whoever asks for any port, as other tests
-/// and their connections do, so none of them can be given it while it's closing. That's from 49152 on a Mac, and from
-/// 32768 on Linux.
+/// On a port below the range the system gives out, from 49152 on a Mac and 32768 on Linux, so no other test's
+/// connection can be given it while it's closing.
 fn listener_of_its_own() -> TcpListener {
     let start = u16::try_from(uuid::Uuid::new_v4().as_u128() % 10_000).unwrap();
     (0..10_000)

@@ -1,6 +1,3 @@
-//! Against real git, with a git config of the person's own for each test, and none of the machine's, so what this
-//! machine's own rewrites doesn't count.
-
 use std::path::Path;
 
 use process::Environment;
@@ -11,9 +8,7 @@ use super::repo_url;
 use crate::git::tests::{new_repo, run};
 use crate::testing::given;
 
-/// The machine's own config, as the person's global `config` alone, written in `dir`, in what a test gives the worker's
-/// git, which has none of the `GIT_CONFIG_*` of whatever runs the tests, such as a worker's own, which gives its git
-/// credential's rewriting to what runs in a workspace, so only the code under test adds that.
+/// A person's global `config` alone, so this machine's own rewriting of addresses doesn't count.
 fn machine(dir: &Path, config: &str) -> Environment {
     let global = dir.join("person.gitconfig");
     std::fs::write(&global, config).unwrap();
@@ -25,7 +20,7 @@ async fn read(repo: &Path) -> RepoUrlReply {
     repo_url(&machine(dir, ""), repo).await.unwrap()
 }
 
-/// Where it fetches from, as the person's own rewriting of addresses has it, and not where it pushes.
+/// As the person's rewriting of addresses has it, and not where it pushes.
 #[tokio::test]
 async fn a_checkout_says_where_origin_fetches_from_and_none_without_one() {
     let dir = tempfile::tempdir().unwrap();

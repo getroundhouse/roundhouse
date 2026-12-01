@@ -6,7 +6,6 @@ use protocol::model::{Apart, BranchName, CommitId, Head, RemoteName, RepoUrl, Up
 use super::*;
 use crate::git::tests::{new_repo, run};
 
-/// A repository, and a worktree of it on a branch of its own, `aspen`, as a workspace's is.
 fn worktree(dir: &Path) -> (PathBuf, PathBuf) {
     let repo = new_repo(dir);
     let worktree = dir.join("aspen");
@@ -90,8 +89,6 @@ async fn a_branch_pushed_under_another_name_has_that_name_upstream_and_its_tip_a
     assert_eq!(branches.had[1].upstream, None);
 }
 
-/// Its remote's address as git gives it, without the token an `https` address can carry, and how far apart it and
-/// the upstream are once a fetch brings someone else's commit.
 #[tokio::test]
 async fn an_upstream_says_its_remotes_address_without_a_credential_and_how_far_apart_they_are() {
     let dir = tempfile::tempdir().unwrap();
@@ -148,7 +145,6 @@ async fn a_branch_being_rebased_still_counts_while_head_is_detached() {
     assert_eq!(names(&branches), ["aspen"]);
 }
 
-/// In a repository that keeps its refs in a reftable rather than as files, which git's own reflog command reads.
 #[tokio::test]
 async fn a_reftable_worktree_counts_every_branch_it_left() {
     let dir = tempfile::tempdir().unwrap();

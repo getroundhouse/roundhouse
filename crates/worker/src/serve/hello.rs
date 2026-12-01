@@ -1,5 +1,3 @@
-//! What the worker answers a hub's hello with: the protocol it speaks, and which build it is.
-
 use protocol::Build;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::versions::Versions;

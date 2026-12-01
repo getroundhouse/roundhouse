@@ -1,5 +1,3 @@
-//! Each terminal a worker runs, from starting its shell to its end.
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -12,13 +10,12 @@ use protocol::worker::{
     WorkerOutcome, WorkerRequest, WorkerResponse,
 };
 
-/// A new size for `t`, keeping no cells.
 fn fit(size: TerminalSize) -> WorkerRequest {
     WorkerRequest::TerminalFit(TerminalFit { terminal: "t".into(), size, numbering: Numbering::new(0), keep: vec![] })
 }
 
-/// As every process a worker starts is, so `git` and `gh` typed in a terminal use the default GitHub account, as its
-/// agents do, rather than the machine's own login, and a token the shell would have had doesn't reach them.
+/// So `git` and `gh` typed in a terminal use the account its hub set, as its agents do, and a token the shell would
+/// have had doesn't reach them.
 #[tokio::test]
 async fn a_terminal_is_given_the_git_credential_its_hub_set() {
     let dir = tempfile::tempdir().unwrap();
@@ -34,9 +31,8 @@ async fn a_terminal_is_given_the_git_credential_its_hub_set() {
     hub.finish().await;
 }
 
-/// What's typed comes back worked out, in the worktree, with the terminal the worker says it is and the environment the
-/// hub gave it, but for terminal apps', and starting the terminal again starts nothing more. The worker lists it with
-/// the time the hub opened it at.
+/// Also, the hub's environment reaches it but for terminal apps' variables, starting it again starts nothing more, and
+/// it's listed with when the hub opened it.
 #[tokio::test]
 async fn a_terminal_runs_a_shell_in_the_worktree_that_does_what_is_typed() {
     let dir = tempfile::tempdir().unwrap();
@@ -52,8 +48,7 @@ async fn a_terminal_runs_a_shell_in_the_worktree_that_does_what_is_typed() {
     hub.finish().await;
 }
 
-/// A hub asks for rows of a terminal's history by number, in the numbering the worker says they're in, and is sent
-/// what its program wrote, oldest first. An ask in another numbering is sent none, and told which it is.
+/// An ask in another numbering is sent none, and told which it is.
 #[tokio::test]
 async fn rows_of_history_are_sent_by_number() {
     let dir = tempfile::tempdir().unwrap();
@@ -91,8 +86,6 @@ async fn rows_of_history_are_sent_by_number() {
     hub.finish().await;
 }
 
-/// The program is told of the new size, and so is the hub, in a picture at it. The worker's copy takes it too, and
-/// answers where the cursor is from it: as far down and right as it goes, at the new size.
 #[tokio::test]
 async fn a_new_size_reaches_the_program_the_workers_copy_and_the_hub() {
     let dir = tempfile::tempdir().unwrap();
@@ -116,7 +109,7 @@ async fn a_new_size_reaches_the_program_the_workers_copy_and_the_hub() {
     hub.finish().await;
 }
 
-/// More than any screen shows would only cost the worker memory. Neither starts or resizes anything.
+/// More than any screen shows would only cost the worker memory.
 #[tokio::test]
 async fn a_size_with_no_cells_or_too_many_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -137,8 +130,8 @@ async fn a_size_with_no_cells_or_too_many_is_refused() {
     hub.finish().await;
 }
 
-/// Its ID names the files its processes are recorded in, so one that would name a file elsewhere, or that a disk that
-/// ignores case would take for another's, starts nothing.
+/// Its ID names the files its processes are recorded in, so one naming a file elsewhere, or one a disk that ignores
+/// case would take for another's, is refused.
 #[tokio::test]
 async fn a_terminal_whose_id_cant_name_a_file_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -153,8 +146,7 @@ async fn a_terminal_whose_id_cant_name_a_file_is_refused() {
     hub.finish().await;
 }
 
-/// One that can't start, here since its folder has gone, says so, leaves nothing running, and the worker goes on to
-/// start the next.
+/// Here, since its folder has gone.
 #[tokio::test]
 async fn a_terminal_that_cant_start_is_refused_and_the_next_still_starts() {
     let dir = tempfile::tempdir().unwrap();
@@ -171,7 +163,6 @@ async fn a_terminal_that_cant_start_is_refused_and_the_next_still_starts() {
     hub.finish().await;
 }
 
-/// A shell that exits ends its terminal with its code, and the worker lists it no longer.
 #[tokio::test]
 async fn a_shell_that_exits_ends_its_terminal_with_its_code() {
     let dir = tempfile::tempdir().unwrap();
@@ -187,7 +178,6 @@ async fn a_shell_that_exits_ends_its_terminal_with_its_code() {
     hub.finish().await;
 }
 
-/// So a hub can stop one again, and a hub asking anything of one that has ended hears it's gone.
 #[tokio::test]
 async fn stopping_a_terminal_again_changes_nothing_and_it_shows_nothing_after() {
     let dir = tempfile::tempdir().unwrap();
@@ -208,13 +198,11 @@ async fn stopping_a_terminal_again_changes_nothing_and_it_shows_nothing_after() 
     hub.finish().await;
 }
 
-/// A worker's timers, but for a stop grace short enough that a test of what doesn't end when it's hung up on doesn't wait
-/// out a worker's.
+/// A stop grace short enough that a test of a shell that ignores hangups doesn't wait out a worker's.
 const SHORT_STOP_GRACE: worker::Timers =
     worker::Timers { terminal_stop_grace: Duration::from_millis(200), ..worker::Timers::FOR_TESTS };
 
-/// Closing a terminal's tab ends its shell, and the job it runs, even one that doesn't end when it's hung up on, and
-/// even while the shell runs something else in front as it exits, as its exit trap's `sleep` is here.
+/// Even one that ignores hangups, and while the shell runs its exit trap's `sleep` in front.
 #[tokio::test]
 async fn stopping_a_terminal_ends_its_shell_and_the_job_it_runs() {
     let dir = tempfile::tempdir().unwrap();
@@ -234,8 +222,7 @@ async fn stopping_a_terminal_ends_its_shell_and_the_job_it_runs() {
     hub.finish().await;
 }
 
-/// So the provider can stop them if the worker is killed: the shell as it starts, and the job it runs in front once the
-/// worker has looked, as often as its timers say, until that job ends. Nothing is left recorded once the terminal has.
+/// So the provider can stop them if the worker is killed.
 #[tokio::test]
 async fn a_terminal_records_its_shell_and_the_job_in_front_while_they_run() {
     let dir = tempfile::tempdir().unwrap();
@@ -258,8 +245,7 @@ async fn a_terminal_records_its_shell_and_the_job_in_front_while_they_run() {
     assert!(left.is_empty(), "{left:?}");
 }
 
-/// A stop gives the job in front a grace to end, and a worker killed in it leaves the job recorded, so the provider
-/// still stops it: it's recorded until it has ended, or been killed. The grace is shorter here than a worker's, and long
+/// So a worker killed during the grace leaves the job recorded for the provider to stop. The grace here is long
 /// enough to read the record in.
 #[tokio::test]
 async fn a_terminal_being_stopped_keeps_its_job_recorded_until_the_job_has_ended() {
@@ -268,9 +254,8 @@ async fn a_terminal_being_stopped_keeps_its_job_recorded_until_the_job_has_ended
     let mut hub = Hub::start_with(dir.path(), timers).await;
     hub.open("t", dir.path()).await;
     let hupped = dir.path().join("hupped");
-    // It notes the hangup and runs on, until it's killed. It waits on its `sleep` with `wait`, which a hangup interrupts,
-    // since `sh` holds a trap until the command it runs in front ends. A hangup that comes before `sleep` has started
-    // doesn't end that `sleep`, which would hold the note for a minute.
+    // It notes the hangup and runs on until killed. It waits on `sleep` with `wait`, which a hangup interrupts, since
+    // `sh` holds a trap until the command it runs in front ends.
     let job =
         format!(r#"sh -c 'trap ": > {}" HUP; echo "job $$"; while :; do sleep 60 & wait $!; done'"#, hupped.display());
     hub.type_in("t", &job).await;
@@ -292,7 +277,6 @@ async fn a_terminal_being_stopped_keeps_its_job_recorded_until_the_job_has_ended
     hub.finish().await;
 }
 
-/// It's killed once it has had as long as it gets to end, so a stop always ends.
 #[tokio::test]
 async fn stopping_a_terminal_ends_a_shell_that_doesnt_end_when_its_hung_up_on() {
     let dir = tempfile::tempdir().unwrap();
@@ -309,7 +293,6 @@ async fn stopping_a_terminal_ends_a_shell_that_doesnt_end_when_its_hung_up_on() 
     hub.finish().await;
 }
 
-/// As archiving a workspace stops its worker, which sends the hub each terminal's end before it goes.
 #[tokio::test]
 async fn a_worker_that_stops_ends_its_terminals() {
     let dir = tempfile::tempdir().unwrap();
@@ -335,7 +318,7 @@ async fn typing_into_a_terminal_that_isnt_running_says_so() {
     hub.finish().await;
 }
 
-/// Until the worker has recorded `pid` as `name`, or nothing, as it does once it has looked at what's in front.
+/// Until `name` records `pid`, or no record is left if `None`.
 async fn until_recorded(dir: &Path, name: &str, pid: Option<u32>) {
     let path = process_records_dir(dir).join(name);
     let recorded = || process::ProcessRecord::read(&path).map(|record| record.pid);
@@ -346,7 +329,6 @@ async fn until_recorded(dir: &Path, name: &str, pid: Option<u32>) {
     .await;
 }
 
-/// Once there's no process with `pid`.
 async fn gone(pid: u32) {
     if !waiting::task::up_to(WAIT, || process::start_time(pid).is_none()).await {
         let mut ps = std::process::Command::new("ps");

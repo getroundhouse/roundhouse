@@ -13,7 +13,6 @@ fn asks() -> (Asks, mpsc::Receiver<WorkerFrame>) {
     (Asks::new(frames), sent)
 }
 
-/// What the hub was asked, by the ID it answers with.
 async fn asked(sent: &mut mpsc::Receiver<WorkerFrame>) -> AskId {
     match sent.recv().await {
         Some(WorkerFrame::Ask { id, .. }) => id,
@@ -42,8 +41,7 @@ async fn an_answer_reaches_the_ask_it_names() {
     assert_eq!(second.unwrap_err().code, ErrorCode::NotFound);
 }
 
-/// So a tool has only the answer it asked for to handle. The log says which kind came, but not what was in it, which can
-/// be what someone wrote.
+/// The log says which kind came, but not what was in it, which can be what someone wrote.
 #[tokio::test]
 async fn an_answer_of_another_kind_than_the_ask_names_fails_where_its_read_and_is_logged_by_its_kind() {
     let logs = Logs::capture();
@@ -99,8 +97,7 @@ async fn a_hub_that_never_answers_is_given_up_on() {
     assert!(asks.waiting.lock().as_ref().is_some_and(HashMap::is_empty), "it isn't waited for any more");
 }
 
-/// Making or removing a worktree can take minutes, so each is still waited for once two other asks, one after the
-/// other, have each been given up on, which is twice as long as either is waited for.
+/// Each is still waited for once two other asks, one after the other, have each been given up on.
 #[tokio::test]
 async fn an_ask_for_a_worktree_is_waited_for_longer_than_the_rest() {
     let (frames, mut sent) = mpsc::channel(8);

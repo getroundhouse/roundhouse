@@ -83,9 +83,7 @@ async fn what_an_agent_sends_is_passed_on_with_the_servers_key_and_the_answer_as
     }
 }
 
-/// A server with no header is sent none, the session's token included, and is sent the agent's own. How a server's
-/// own takes the place of the agent's of its name is `tool_server_http`'s
-/// `a_servers_own_header_goes_with_each_request_over_any_of_its_name`.
+/// Not the session's token either, though the agent's own header goes on.
 #[tokio::test]
 async fn a_server_with_no_header_is_sent_none() {
     let server = StandIn::answering(|_| reply(202, &[], "")).await;
@@ -99,7 +97,6 @@ async fn a_server_with_no_header_is_sent_none() {
     assert!(!heard[0].headers.contains_key("authorization"), "{heard:?}");
 }
 
-/// Each event as the server sends it, and once the agent has hung up, the server's end of it goes too.
 #[tokio::test]
 async fn events_arrive_as_they_are_sent_and_the_stream_ends_with_the_agents() {
     let (events, sent) = mpsc::channel(1);
@@ -142,8 +139,7 @@ async fn a_status_is_passed_on() {
     }
 }
 
-/// One followed, with the key, and one that isn't, which the agent is told of. Which are followed is
-/// `tool_server_http`'s `a_redirect_is_followed_only_within_its_origin`.
+/// One followed with the key, and one not, which the agent is told of.
 #[tokio::test]
 async fn a_redirect_is_followed_only_within_its_origin() {
     let to = Arc::new(Mutex::new(String::new()));

@@ -25,8 +25,7 @@ fn refusing(status: StatusCode) -> Reply {
     refusal.body(Either::Left(Full::from(KEY))).unwrap()
 }
 
-/// What the agent is told of a call to `server`, and that nothing else it could send is answered with what a CLI takes
-/// for its own sign-in failing.
+/// Also checks that nothing else the agent could send is answered as its CLI's own sign-in failing.
 async fn told(server: ProxiedServer) -> String {
     let agent = Agent::with(vec![server]).await;
 
@@ -125,8 +124,7 @@ async fn an_agent_that_hangs_up_ends_its_call_to_the_server() {
     assert!(rest.is_empty());
 }
 
-/// By its ID, so a new header moves nothing, and an agent launched with a server that's since gone from the set is told
-/// Roundhouse can't use it. The hub leaves out one whose key it can't read as well, so it isn't said to be removed.
+/// The hub also leaves out a server whose key it can't read, so the agent isn't told it was removed.
 #[tokio::test]
 async fn a_server_keeps_its_path_as_its_header_changes_and_says_once_its_not_set() {
     let server = StandIn::answering(|_| refusing(StatusCode::OK)).await;
@@ -150,7 +148,6 @@ async fn a_server_keeps_its_path_as_its_header_changes_and_says_once_its_not_set
 /// A request, by its method, path and headers, and the status it's refused with.
 type Refused = (Method, String, &'static [(&'static str, &'static str)], StatusCode);
 
-/// As the worker's own tools are, before anything reaches the server.
 #[tokio::test]
 async fn only_a_request_from_one_of_this_workers_agents_reaches_a_server() {
     let server = StandIn::answering(|_| refusing(StatusCode::OK)).await;

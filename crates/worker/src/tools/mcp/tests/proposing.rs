@@ -1,5 +1,3 @@
-//! The proposal tools, on the current version of MCP.
-
 use protocol::attachment::MediaType;
 use protocol::model::{Choice, OptionPlace, Proposal, ProposalRevision, Response, RevisionNumber, ToolUseId};
 use protocol::worker::{AskReply, ProposalRecord, Propose, Revise, Withdraw, WorkerAsk};
@@ -8,8 +6,7 @@ use serde_json::json;
 use super::super::proposals;
 use super::current::{answered, answered_by, asks, caller_in, headers, hub_answers, offering_tasks};
 
-/// So the hub makes one proposal for the call however often it's asked, as each new hub is asked what the last
-/// didn't answer, and the chat draws the proposal's line for that call.
+/// So a hub asked again makes one proposal, and the chat draws its line for that call.
 #[tokio::test]
 async fn a_proposal_is_asked_for_by_the_call_that_made_it() {
     let (asks, mut sent) = asks();
@@ -31,8 +28,7 @@ async fn a_proposal_is_asked_for_by_the_call_that_made_it() {
     assert!(text.starts_with("Proposed \"Search\" as p1."), "{text}");
 }
 
-/// What the agent wrote points to images in its worktree, which go to the hub with the proposal, as they are now, each
-/// named once by its address however many parts point to it, so the proposal keeps what it showed.
+/// Each image goes once, however many parts point to it, as it is now, so the proposal keeps what it showed.
 #[tokio::test]
 async fn a_proposal_carries_the_images_it_points_to_in_the_worktree() {
     let worktree = tempfile::tempdir().unwrap();
@@ -60,8 +56,6 @@ async fn a_proposal_carries_the_images_it_points_to_in_the_worktree() {
     assert_eq!(images[0].attachment, attachments[0].attachment, "each named by the bytes sent beside it");
 }
 
-/// The agent revises by the proposal's ID, saying what changed, and keeps an option's letter, and is told the person
-/// had already chosen in the revision before, since their prompt for it may not have reached it.
 #[tokio::test]
 async fn a_revision_is_asked_for_with_what_changed_and_says_what_the_person_said_before() {
     let (asks, mut sent) = asks();
@@ -101,8 +95,7 @@ async fn a_revision_is_asked_for_with_what_changed_and_says_what_the_person_said
     assert!(text.ends_with("get_proposal reads what they said, with their note, given revision 1."), "{text}");
 }
 
-/// The agent withdraws by the proposal's ID, saying why, by its call, which the chat draws the line for, and one it
-/// gives no reason for isn't asked of the hub.
+/// One with no reason isn't asked of the hub.
 #[tokio::test]
 async fn a_withdrawal_is_asked_for_with_why_by_the_call_that_withdrew() {
     let (asks, mut sent) = asks();

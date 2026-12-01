@@ -13,13 +13,11 @@ use tokio::sync::mpsc;
 use super::*;
 use crate::tools::wait::tests::{ended, waiting};
 
-/// Asks that go nowhere, for requests that don't ask the hub anything.
 pub(super) fn asks() -> (Asks, mpsc::Receiver<WorkerFrame>) {
     let (frames, sent) = mpsc::channel(8);
     (Asks::new(frames), sent)
 }
 
-/// Headers that agree with a request for `method`, as the CLI sends them.
 pub(super) fn headers(method: &str, name: Option<&str>) -> Headers {
     Headers {
         version: Said::Value(VERSION.into()),
@@ -34,7 +32,7 @@ pub(super) fn request(method: &str, params: &Value) -> Vec<u8> {
     serde_json::to_vec(&json!({ "jsonrpc": "2.0", "id": 7, "method": method, "params": params })).unwrap()
 }
 
-/// A request from a client that offers to take a task, as the Claude CLI's do, naming the agent's call as it does.
+/// As the Claude CLI sends one, naming the agent's call.
 pub(super) fn offering_tasks(method: &str, params: &Value) -> Vec<u8> {
     let mut body: Value = serde_json::from_slice(&request(method, params)).unwrap();
     body["params"]["_meta"][CAPABILITIES_KEY] = json!({ "extensions": { TASKS: {} } });
@@ -42,7 +40,6 @@ pub(super) fn offering_tasks(method: &str, params: &Value) -> Vec<u8> {
     serde_json::to_vec(&body).unwrap()
 }
 
-/// Answers the next ask as the hub would, with `reply`, and says what was asked.
 pub(super) async fn hub_answers(
     asks: &Asks,
     sent: &mut mpsc::Receiver<WorkerFrame>,
@@ -56,12 +53,10 @@ pub(super) async fn hub_answers(
     ask
 }
 
-/// The agent in the session `s`, working in `worktree`.
 pub(super) fn caller_in(worktree: &Path) -> Caller {
     Caller { session_id: "s".into(), worktree: worktree.to_path_buf() }
 }
 
-/// The agent in `s`, in a worktree with nothing in it.
 fn caller() -> Caller {
     caller_in(Path::new("/no/worktree"))
 }
@@ -254,7 +249,6 @@ async fn a_call_asks_the_hub_for_the_chat_that_called_and_answers_with_what_it_s
     let said = headers("tools/call", Some(pull_request::NAME));
     let calling = answered(&asks, &said, &call);
     let hub = async {
-        // Within a time, so a request answered without asking fails the test rather than holding it.
         let asked = tokio::time::timeout(std::time::Duration::from_secs(5), sent.recv()).await;
         let Ok(Some(WorkerFrame::Ask { id, session_id, ask })) = asked else { panic!("the hub wasn't asked") };
         assert_eq!((session_id.as_str(), ask), ("s", WorkerAsk::PullRequest));
@@ -311,7 +305,6 @@ async fn a_call_the_hub_cant_answer_is_the_tools_failure_not_mcps() {
     assert_eq!(result["content"][0]["type"], "text", "{result}");
 }
 
-/// A wait can only be answered as a task, so the client has to offer to take one, as MCP's tasks extension says.
 #[tokio::test]
 async fn a_client_that_doesnt_take_tasks_is_told_a_wait_needs_them() {
     let (asks, _) = asks();
@@ -381,7 +374,6 @@ async fn a_task_cancelled_without_its_name_in_a_header_is_still_cancelled() {
     assert_eq!(answer.to_json()["result"], json!({ "resultType": "complete" }));
 }
 
-/// A wait never asks for input, so an update has nothing to do, once it's known to be the chat's task.
 #[tokio::test]
 async fn an_update_to_a_task_is_taken_and_an_offer_of_nothing_is_no_offer() {
     let (asks, mut sent) = asks();

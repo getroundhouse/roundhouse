@@ -1,5 +1,3 @@
-//! The watch's loop: what's heard taken in, the summary worked out and sent if it differs, and the wait for the next.
-
 use super::heard::{Heard, News};
 use super::ignored::Ignored;
 use super::system::{self, Watching};
@@ -16,35 +14,27 @@ use tokio::sync::{Semaphore, watch};
 use tokio::time::Instant;
 use tracing::{debug, info};
 
-/// How the watch waits: until writes have stopped for 100 ms, as a save or a checkout writes several files one after
-/// another, or for a second of writes that don't stop, as a long run of edits makes, and at least every five minutes.
+/// Quiet for 100 ms, as a save or a checkout writes several files in a row, and at most a second, as a long run of
+/// edits doesn't stop.
 const SETTLING: Settling = Settling {
     quiet: Duration::from_millis(100),
     at_most: Some(Duration::from_secs(1)),
     at_least_every: Duration::from_mins(5),
 };
 
-/// How the watch reads where the OS won't watch the worktree, as once a Linux user has used up their inotify watches:
-/// every ten seconds, which the hub still counts as keeping the summary current. That's the owner's choice. The others
-/// were the frame saying the summary isn't watched, which the hub sends as of its read, and refusing the watch, which
-/// leaves the summary as of each turn's end.
+/// Every ten seconds, which the hub still counts as keeping the summary current.
 const WHERE_THE_OS_WONT_WATCH: Settling = Settling { at_least_every: Duration::from_secs(10), ..SETTLING };
 
-/// How often the OS's watch is started again, whatever it heard, since on Windows notify ends a watch whose buffer
-/// filled without saying so, as `from_the_top::WATCH_EACH_TOP_FOLDER` says: as often as the watch reads anyway,
-/// counted from when it was last started, so a worktree that's never quiet for that long, as one a build fills, is
-/// watched again all the same. Elsewhere a watch that's lost track says so.
+/// Only on Windows, where notify ends a watch whose buffer filled without saying so.
 const WATCH_AGAIN_EVERY: Option<Duration> = if cfg!(windows) { Some(SETTLING.at_least_every) } else { None };
 
-/// What a worktree's watch reads and sends.
 pub(crate) struct Watched {
     /// As the hub named it, which the frames name it as.
     pub(crate) worktree: PathBuf,
     pub(crate) base_ref: Option<String>,
 }
 
-/// Sends the summary of `watched`'s worktree at once, and again whenever it differs from the last one sent, to `hub`,
-/// until the worker stops, `hub` is no longer connected, or another watch replaces this one, which aborts it.
+/// Runs until the worker stops, `hub` is no longer connected, or another watch replaces this one, which aborts it.
 pub(crate) async fn watch(
     given: watch::Receiver<Arc<Environment>>,
     changes: ChangeSummaries,
@@ -105,19 +95,15 @@ pub(crate) async fn watch(
     }
 }
 
-/// Whether the OS's watch, last started at `started`, is to be started again by `now`, every `every`, if ever.
 pub(super) fn due_again(every: Option<Duration>, started: Instant, now: Instant) -> bool {
     every.is_some_and(|every| now.duration_since(started) >= every)
 }
 
-/// How the watch waits for what it hears, given the OS's watch of the worktree, if it has one.
 pub(super) fn settling(os: Option<&dyn Watching>) -> Settling {
     if os.is_some() { SETTLING } else { WHERE_THE_OS_WONT_WATCH }
 }
 
-/// What the watch of the worktree at `worktree` shares with the OS's watcher, as git says it then: which folders and
-/// files it ignores, and where its own git directory is. What git can't say leaves the watch hearing more, which
-/// costs only summaries that find nothing new.
+/// What git can't say leaves the watch hearing more, which costs only summaries that find nothing new.
 pub(super) async fn heard_of(given: &Environment, worktree: &Path) -> Arc<Heard> {
     // As the OS names what it tells of, which macOS does with every link followed.
     let named = |path: PathBuf| std::fs::canonicalize(&path).unwrap_or(path);
@@ -136,7 +122,6 @@ pub(super) async fn heard_of(given: &Environment, worktree: &Path) -> Arc<Heard>
     Arc::new(Heard::new(named(worktree.to_path_buf()), git_dir, ignored(given, worktree).await))
 }
 
-/// What git ignores in the worktree at `worktree`, or nothing where it can't say.
 async fn ignored(given: &Environment, worktree: &Path) -> Ignored {
     match git::ignored::ignored(given, worktree).await {
         Ok(listed) => Ignored::listed(&listed),
@@ -152,11 +137,8 @@ async fn ignored(given: &Environment, worktree: &Path) -> Ignored {
     }
 }
 
-/// Takes in what was heard besides that something changed: a watch that lost track, or a `.gitignore` that changed,
-/// starts again with what git ignores now, and a folder that appeared is watched, with each folder in it, unless git
-/// ignores it. Each folder in it is looked at, a level at a time, wherever the worktree is watched from the top too,
-/// since the folders in it can be made before the OS tells of them, and what git ignores among them has to be known
-/// for what's heard of them to be dropped. A watch that can't hold them all is given up for reads on a timer.
+/// A new folder's folders are read a level at a time, even where the worktree is watched from the top, since they can
+/// be made before the OS tells of them, and what git ignores among them has to be known to drop what's heard of them.
 pub(super) async fn take_in(
     given: &Environment,
     worktree: &Path,
@@ -167,7 +149,6 @@ pub(super) async fn take_in(
     let News { folders_made, folders_gone, ignores_changed, lost_track } = news;
     if lost_track || ignores_changed {
         *heard.ignored.write() = ignored(given, worktree).await;
-        // Before the next, so the two don't hold the OS's watches at once.
         drop(os.take());
         *os = system::start(heard).await;
         return;
@@ -192,7 +173,7 @@ pub(super) async fn take_in(
     }
 }
 
-/// Which of `folders`, in the worktree `heard` is of, git doesn't ignore, taking in those it does.
+/// Which of `folders` git doesn't ignore, adding those it does to `heard`'s.
 async fn not_ignored(given: &Environment, worktree: &Path, heard: &Heard, folders: Vec<PathBuf>) -> Vec<PathBuf> {
     let from_top: Vec<(PathBuf, PathBuf)> = folders
         .into_iter()
@@ -225,9 +206,8 @@ async fn not_ignored(given: &Environment, worktree: &Path, heard: &Heard, folder
     kept
 }
 
-/// Waits until `until`, so the next summary begins no sooner after the last ended than the last took, and a worktree
-/// whose summary takes two seconds, as a large one on a Mac does, costs at most half a core while its files go on
-/// changing. False once the worker's stopping.
+/// So the next summary begins no sooner after the last ended than the last took, which holds a slow one to half a
+/// core while files go on changing. False once the worker's stopping.
 #[expect(clippy::disallowed_methods, reason = "pacing summaries by how long the last one took")]
 async fn paced(until: Instant, stopping: &mut watch::Receiver<bool>) -> bool {
     tokio::select! {

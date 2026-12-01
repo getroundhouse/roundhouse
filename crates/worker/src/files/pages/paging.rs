@@ -14,15 +14,13 @@ use tracing::{debug, info};
 pub(super) const PAGE_LINES: u32 = 256;
 /// The most lines a page can be asked to have, so a page stays a few screens.
 const MOST_PAGE_LINES: u32 = 4096;
-/// The most of a line of the file that's sent when it's read in pages, far more than anyone reads on one line.
+/// Far more than anyone reads on one line.
 const MAX_LINE_BYTES: usize = 16 * 1024;
 /// What a line takes to send besides its text, roughly, so a page of short lines counts for what it is.
 pub(super) const LINE_BYTES: u64 = 16;
-/// A read that takes longer than this is logged where it's seen without asking for more, so a slow one stands out.
 const SLOW: Duration = Duration::from_millis(100);
 
-/// Opens the file at `path` in `commit`, from the repository of the worktree at `worktree`, with every page when it's
-/// no bigger than text's limit, none of its lines cut short. Refused as [`super::super::read_at`] is.
+/// With every page, none of its lines cut short, when the file is no bigger than text's limit.
 pub(crate) async fn open_at(
     given: &Environment,
     worktree: &Path,
@@ -49,9 +47,7 @@ pub(crate) async fn open_at(
     Ok(opened)
 }
 
-/// Pages `pages` of the file at `path` in `commit`, with `page_lines` lines a page, in the order the file has them,
-/// as many as fit in text's limit and always the first, and none past its end. Refused as [`open_at`] is, and when
-/// `page_lines` is 0 or more than a page can have.
+/// In the order the file has them, as many as fit in text's limit and always the first, and none past its end.
 pub(crate) async fn pages(
     given: &Environment,
     worktree: &Path,
@@ -76,8 +72,6 @@ pub(crate) async fn pages(
     Ok(FilePages { pages: read.pages })
 }
 
-/// What one read was: opening a file, which has its size and how many lines it has, or reading pages, which has how
-/// many were asked for, how many were sent and the last asked for.
 struct Read<'a> {
     path: &'a str,
     commit: &'a CommitId,
@@ -88,8 +82,6 @@ struct Read<'a> {
     last: Option<u32>,
 }
 
-/// Says what a read did, and how long it took: where it's seen without asking for more when it's of a file too big to
-/// send whole, which is what's read in pages, or when it was slow, and otherwise only when asked for.
 fn logged(big: bool, read: &Read<'_>, streamed: &Streamed, started: Instant) {
     let Read { path, commit, file_bytes, lines, asked, sent, last } = *read;
     let ms = started.elapsed().as_millis();
@@ -109,30 +101,26 @@ fn logged(big: bool, read: &Read<'_>, streamed: &Streamed, started: Instant) {
     }
 }
 
-/// Which pages are kept.
 pub(super) enum Wanted {
     All,
     /// In any order.
     Pages(Vec<u32>),
 }
 
-/// How far a file is read.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Reads {
     /// To its end, to count its lines and check it's text.
     ToTheEnd,
-    /// Only as far as the last page wanted.
     AsFarAsNeeded,
 }
 
-/// How much is sent: the most bytes of the file that a line is sent with, and the most a reply's pages can take.
+/// The most bytes of a line that are sent, and the most a reply's pages can take.
 #[derive(Clone, Copy)]
 pub(super) struct Limits {
     pub(super) line: usize,
     pub(super) reply: u64,
 }
 
-/// The pages wanted of a file that's given to it a chunk at a time, and how many lines it has.
 pub(super) struct Paging {
     pub(super) page_lines: u32,
     pub(super) limits: Limits,
@@ -153,7 +141,6 @@ pub(super) struct Paging {
     pub(super) sent: u64,
     /// The last byte so far, which says whether the last line has an ending, so one without is still counted.
     pub(super) last_byte: Option<u8>,
-    /// The file's first bytes, which say whether it's text.
     pub(super) start: Vec<u8>,
 }
 
@@ -190,7 +177,7 @@ impl Paging {
         }
     }
 
-    /// The first line of the next page wanted, which is the line the next byte is in when every page is.
+    /// The first line of the next page wanted.
     pub(super) fn next_start(&self) -> Option<u32> {
         if self.all {
             return Some(self.line);
@@ -234,7 +221,6 @@ impl Paging {
         ControlFlow::Continue(())
     }
 
-    /// What's left of `rest` once the lines before line `start` are passed over.
     pub(super) fn skip<'a>(&mut self, rest: &'a [u8], start: u32) -> &'a [u8] {
         let (needed, mut passed) = (start - self.line, 0);
         for ix in memchr::memchr_iter(b'\n', rest) {
@@ -271,7 +257,6 @@ impl Paging {
         ControlFlow::Continue(())
     }
 
-    /// Keeps the page just read, unless it doesn't fit beside those kept already, when no more are kept.
     pub(super) fn end_page(&mut self) -> ControlFlow<()> {
         let lines = std::mem::take(&mut self.page);
         let index = (self.line - 2) / self.page_lines;
@@ -310,7 +295,6 @@ impl Paging {
     }
 }
 
-/// A line, from what was kept of it and how long it is, cut where a character ends when only its start was kept.
 fn page_line(mut kept: Vec<u8>, length: u64) -> PageLine {
     let cut = (u64::try_from(kept.len()).unwrap_or(u64::MAX) < length).then_some(length);
     if cut.is_some() {
@@ -319,8 +303,7 @@ fn page_line(mut kept: Vec<u8>, length: u64) -> PageLine {
     PageLine { text: String::from_utf8_lossy_owned(kept), cut }
 }
 
-/// How far into `bytes` the last character that's there whole ends, leaving out one that was cut, however the bytes
-/// before it read.
+/// Where the last whole character in `bytes` ends, leaving out one that was cut.
 fn whole_characters(bytes: &[u8]) -> usize {
     // A character in UTF-8 is at most four bytes, and only its first isn't `10xxxxxx`.
     let Some(first) = bytes.iter().rev().take(4).position(|byte| byte & 0xC0 != 0x80) else { return bytes.len() };
@@ -334,8 +317,7 @@ fn whole_characters(bytes: &[u8]) -> usize {
     if bytes.len() - at < needs { at } else { bytes.len() }
 }
 
-/// Whether a file that starts with `start` is text: not an image made of pixels, and without a NUL byte, as git decides.
-/// A drawing is text.
+/// Without a NUL byte, as git decides, and not an image made of pixels. A drawing is text.
 fn is_text(start: &[u8]) -> bool {
     !MediaType::sniff(start).is_bitmap() && !start.contains(&0)
 }

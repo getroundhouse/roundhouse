@@ -1,5 +1,3 @@
-//! A terminal given a new size by a hub, keeping the cells the hub names.
-
 use protocol::client::ErrorCode;
 use protocol::terminal::{
     MOST_KEPT_POINTS, Numbering, RowNumber, TerminalFitReply, TerminalPoint, TerminalRange, TerminalSize,
@@ -13,9 +11,8 @@ async fn fit(hub: &mut Hub, size: TerminalSize, numbering: Numbering, keep: Vec<
     hub.call(WorkerRequest::TerminalFit(TerminalFit { terminal: "t".into(), size, numbering, keep })).await
 }
 
-/// A cell kept through a new size is still the same character, in the numbering the new size starts, and the hub is
-/// sent a picture in it though the program writes nothing, as `cat` doesn't on a new size. The same size again starts
-/// no new numbering.
+/// The hub is sent a picture in the new numbering though the program writes nothing, as `cat` doesn't. The same size
+/// again starts no new numbering.
 #[tokio::test]
 async fn a_cell_kept_through_a_new_size_is_the_same_character_in_the_new_numbering() {
     let dir = tempfile::tempdir().unwrap();
@@ -54,7 +51,6 @@ async fn a_cell_kept_through_a_new_size_is_the_same_character_in_the_new_numberi
     hub.finish().await;
 }
 
-/// A size no terminal can have, and more cells to keep than a fit keeps, are refused, and the terminal keeps its size.
 #[tokio::test]
 async fn a_fit_too_big_or_keeping_too_much_is_refused() {
     let dir = tempfile::tempdir().unwrap();

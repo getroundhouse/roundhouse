@@ -28,7 +28,6 @@ async fn a_worktree_holding_another_repository_is_refused_unless_forced() {
     archived.wait_until_deleted().await;
 }
 
-/// As git decides, a gitlink with no repository checked out at its path has no commits in the worktree to lose.
 #[tokio::test]
 async fn a_gitlink_with_nothing_checked_out_is_archived() {
     let archived = Archived::ready().await;
@@ -44,7 +43,6 @@ async fn a_gitlink_with_nothing_checked_out_is_archived() {
     archived.wait_until_deleted().await;
 }
 
-/// Deleting it where it is instead could stop part way, after git had forgotten it, leaving half a worktree.
 #[tokio::test]
 async fn a_worktree_that_cant_be_moved_aside_is_refused_and_left_whole() {
     let archived = Archived::ready().await;

@@ -12,7 +12,6 @@ fn read(path: impl AsRef<Path>) -> String {
     std::fs::read_to_string(path).unwrap()
 }
 
-/// What git is given for each account and block, whose helper is the one [`files`] names.
 fn config(dir: &Path) -> String {
     // As a git config file quotes it, which on Windows doubles each of the path's backslashes.
     let dir = dir.display().to_string().replace('\\', r"\\");
@@ -30,8 +29,7 @@ fn config(dir: &Path) -> String {
     )
 }
 
-/// In a file of its own, which the git config includes only in a repository on github.com, and which goes with a
-/// credential that has none.
+/// The file is removed for a credential that has none.
 #[test]
 fn a_commit_identity_is_in_a_file_the_config_includes_only_on_github() {
     let state = tempfile::tempdir().unwrap();
@@ -98,7 +96,6 @@ fn removing_takes_the_directory_and_everything_in_it() {
     files.remove().unwrap();
 }
 
-/// Git reads the helper back as the shell is to run it, whatever the worker's paths hold.
 #[test]
 fn git_reads_the_helper_as_it_was_written_whatever_its_path_holds() {
     let state = tempfile::tempdir().unwrap();
@@ -161,7 +158,6 @@ fn a_process_given_the_files_reads_them_rather_than_any_token_it_would_inherit()
     assert!(given.contains(&("GH_CONFIG_DIR", Some(dir.join("gh").as_os_str()))), "{given:?}");
 }
 
-/// The modes, which only Unix has.
 #[cfg(unix)]
 #[test]
 fn only_this_user_can_open_them() {

@@ -1,6 +1,3 @@
-//! What the hub tells a terminal to do with what it shows: turn what's pressed into what the program reads, and take
-//! a new size, keeping the cells it names.
-
 use protocol::client::{ApiError, ErrorCode};
 use protocol::terminal::{TerminalFitReply, TerminalSize, Typed};
 use protocol::worker::TerminalFit;
@@ -26,8 +23,7 @@ impl Shell {
         }
     }
 
-    /// Gives the worker's copy the new size, and the PTY, which tells the program. The same size again changes
-    /// nothing, and so does one either can't take, so the two never differ.
+    /// Resizes both the worker's copy and the PTY, or neither, so the two never differ.
     fn resize(&mut self, mirror: &mut Mirror, size: TerminalSize) {
         if size == self.size {
             return;
@@ -59,8 +55,7 @@ impl Shell {
         self.watching.changed(mirror);
     }
 
-    /// Gives the terminal the new size, as [`Shell::resize`] does, and says where each cell the hub named went, in
-    /// the numbering its rows are in after.
+    /// Resizes as [`Shell::resize`] does, and says where each cell the hub named went, in the rows' numbering after.
     pub(super) fn fit(&mut self, mirror: &mut Mirror, fit: &TerminalFit) -> Result<TerminalFitReply, ApiError> {
         let terminal = self.terminal.clone();
         let failed = move |e| ApiError::new(ErrorCode::Worker, format!("keeping cells of terminal {terminal}: {e}"));

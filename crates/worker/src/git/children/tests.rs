@@ -8,7 +8,6 @@ use protocol::worker::ChildBranch;
 use super::add_child_worktree;
 use crate::git::tests::{new_repo, post_checkout_hook, prepare, run};
 
-/// A repository, and a workspace `alder` with a commit of its own.
 struct Made {
     _dir: tempfile::TempDir,
     root: PathBuf,
@@ -31,7 +30,6 @@ fn children(root: &Path) -> PathBuf {
     root.join("repo").join(".children")
 }
 
-/// What adding a worktree gave.
 #[derive(Debug)]
 struct Added {
     path: PathBuf,
@@ -39,7 +37,6 @@ struct Added {
     warnings: Vec<String>,
 }
 
-/// Adds the worktree at `directory` in `.children/`, as the workspace `alder`'s.
 async fn add(made: &Made, directory: &str, on: ChildBranch) -> Result<Added, ApiError> {
     let path = children(&made.root).join(directory);
     let mut warnings = Vec::new();
@@ -59,7 +56,6 @@ fn code<T>(result: Result<T, ApiError>) -> Option<ErrorCode> {
     result.err().map(|e| e.code)
 }
 
-/// Made as `making` makes any worktree, whose tests have what it decides, so this is the one example of it.
 #[tokio::test]
 async fn a_new_branch_starts_from_what_the_workspace_has_checked_out() {
     let made = workspace().await;
@@ -95,9 +91,7 @@ async fn what_git_cant_make_there_is_refused_and_nothing_is_left_behind() {
         (code(add(&made, "alder/.deleting", new("alder/fresh", "HEAD")).await), ErrorCode::InvalidRequest),
         (code(add(&made, "alder/x/y", new("alder/fresh", "HEAD")).await), ErrorCode::InvalidRequest),
         (code(add(&made, "alder", new("alder/fresh", "HEAD")).await), ErrorCode::InvalidRequest),
-        // Another workspace's folder.
         (code(add(&made, "beech/fresh", new("alder/fresh", "HEAD")).await), ErrorCode::InvalidRequest),
-        // One of what git can't make, which `making` refuses, all of which it tests.
         (code(add(&made, "alder/fresh", new("alder/fresh", "no-such-base")).await), ErrorCode::InvalidRequest),
     ];
 
@@ -114,8 +108,6 @@ async fn what_git_cant_make_there_is_refused_and_nothing_is_left_behind() {
     assert_eq!(code(again), Some(ErrorCode::NameTaken), "its directory is taken");
 }
 
-/// A new hub asks again for what the last didn't hear back about, and is answered with what's there, on a new branch
-/// or as one that exists by then.
 #[tokio::test]
 async fn one_asked_for_again_is_what_was_made_before() {
     let made = workspace().await;
@@ -130,9 +122,6 @@ async fn one_asked_for_again_is_what_was_made_before() {
     assert!(first.path.join("kept.txt").exists(), "and left as it was");
 }
 
-/// A `git worktree add` stopped part way, as when the worker or the machine goes, leaves the branch checked out, only
-/// some of the files, and git's own lock, which nothing takes off. Asked for again, it's made again rather than answered
-/// with.
 #[tokio::test]
 async fn one_git_was_stopped_part_way_through_making_is_made_again() {
     let made = workspace().await;
@@ -148,8 +137,7 @@ async fn one_git_was_stopped_part_way_through_making_is_made_again() {
     assert!(!listed.contains("locked"), "git's lock went with what it left: {listed}");
 }
 
-/// One stopped part way on another branch than the one asked for is removed, and the worktree made as the ask says,
-/// so a new branch that's taken is refused rather than checked out there.
+/// A new branch that's taken is refused, rather than checked out there.
 #[tokio::test]
 async fn one_stopped_part_way_on_another_branch_is_made_only_as_asked() {
     let made = workspace().await;
@@ -163,8 +151,6 @@ async fn one_stopped_part_way_on_another_branch_is_made_only_as_asked() {
     assert!(!first.path.exists(), "the one git was stopped part way through is removed");
 }
 
-/// Another repository's worktree where this one was to go, locked as git leaves one it was stopped part way through,
-/// isn't this repository's to remove, so it's left as it is.
 #[tokio::test]
 async fn another_repository_s_part_made_worktree_at_the_path_is_left_as_it_is() {
     let made = workspace().await;
@@ -179,7 +165,6 @@ async fn another_repository_s_part_made_worktree_at_the_path_is_left_as_it_is() 
     assert!(path.join("a.txt").exists(), "its files are as they were");
 }
 
-/// One an agent deleted without git, which git still has registered, is made again.
 #[tokio::test]
 async fn a_worktree_deleted_without_git_is_made_again() {
     let made = workspace().await;
@@ -191,8 +176,6 @@ async fn a_worktree_deleted_without_git_is_made_again() {
     assert!(again.path.join("b.txt").exists(), "made again, on its branch");
 }
 
-/// A folder of `.children/` that's a worktree itself, as one made there by hand, would have a new one made inside it,
-/// to go with it when it's removed.
 #[tokio::test]
 async fn one_that_would_be_inside_another_worktree_isnt_made() {
     let made = workspace().await;
@@ -205,7 +188,6 @@ async fn one_that_would_be_inside_another_worktree_isnt_made() {
     assert!(!folder.join("y").exists() && folder.exists());
 }
 
-/// Another repository's checkout where the worktree was to go, on the branch asked for, isn't the worktree asked for.
 #[tokio::test]
 async fn another_repository_s_checkout_at_the_path_isnt_what_was_asked_for() {
     let made = workspace().await;
@@ -217,8 +199,6 @@ async fn another_repository_s_checkout_at_the_path_isnt_what_was_asked_for() {
     assert_eq!(code(elsewhere), Some(ErrorCode::NameTaken));
 }
 
-/// One left locked as part-made whose branch was cleaned up still has a dangling `HEAD` for that branch; trying again
-/// removes the part-made directory and makes the branch afresh rather than looking for it as existing.
 #[tokio::test]
 async fn one_left_part_made_without_its_branch_is_made_afresh() {
     let made = workspace().await;

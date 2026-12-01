@@ -1,11 +1,8 @@
-//! The ends of a word and the text of cells, which a hub asks a worker of a terminal by number.
-
 use protocol::terminal::{Bounds, TerminalBoundsReply, TerminalPoint, TerminalRange, TerminalTextReply};
 use protocol::worker::{TerminalBounds, TerminalText, WorkerOutcome, WorkerRequest, WorkerResponse};
 
 use super::hub::{Hub, row_of};
 
-/// A word a program wrote, found by a cell of it in the row the worker numbered, and copied, as a double click would.
 #[tokio::test]
 async fn a_word_is_found_and_copied_by_its_rows_number() {
     let dir = tempfile::tempdir().unwrap();

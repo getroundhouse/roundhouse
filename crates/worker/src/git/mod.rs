@@ -1,5 +1,5 @@
-//! Worktrees and git state, by running the `git` binary. Local config, credentials and hooks then
-//! behave exactly as they do for the user.
+//! Worktrees and git state, by running the `git` binary, so local config, credentials and hooks behave as they do for
+//! the user.
 
 pub(crate) mod blob;
 pub(crate) mod branches;

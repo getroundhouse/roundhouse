@@ -1,6 +1,3 @@
-//! One terminal's shell, in a PTY, and the threads that serve it: one reads what its program writes, one writes what's
-//! typed, one waits for the shell to end, and one keeps what the terminal shows and sends the hub pictures of it.
-
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,14 +23,11 @@ use crate::serve::Outbox;
 use crate::terminals::process_records::ProcessRecords;
 use crate::terminals::running::{Ending, Running, ToShell};
 
-/// Reads waiting to be taken in. Few, so a program that writes faster than the hub reads waits in the PTY, as it would
-/// for a slow terminal, rather than here.
+/// Few, so a program that writes faster than the hub reads waits in the PTY, as for a slow terminal, rather than here.
 const QUEUED_READS: usize = 4;
-/// How long after the shell ends to wait for the last of what it wrote, which a program it left running can hold the
-/// PTY open past. What the shell wrote as it ended is in the PTY already, so this is only for such a program, which
-/// would otherwise keep the terminal open as long as it ran.
+/// Only for a program the shell left running, which can hold the PTY open past the shell's end, and would otherwise
+/// keep the terminal open as long as it ran.
 const LAST_OUTPUT: Duration = Duration::from_secs(1);
-/// A shell that has started, with what serves it, until the worker lists it.
 pub(in crate::terminals) struct Serving {
     shell: Shell,
     runtime: tokio::runtime::Runtime,
@@ -44,7 +38,7 @@ pub(in crate::terminals) struct Serving {
 }
 
 impl Serving {
-    /// Starts the thread that keeps what the terminal shows, or ends the shell if it can't.
+    /// Ends the shell if the terminal's thread can't start.
     pub(in crate::terminals) fn serve(self) -> Result<(), ApiError> {
         let Self { shell, runtime, read, told, exit, ending } = self;
         let pid = shell.pid;
@@ -58,14 +52,11 @@ impl Serving {
     }
 }
 
-/// Held while a PTY opens. macOS's `openpty` isn't safe to call from two threads at once: called from sixteen together,
-/// about one call in three hundred fails, with errno -6, and none does one at a time. A worker starts one terminal at a
-/// time, but a process can serve more than one worker, as the worker's own tests do.
+/// Held while a PTY opens, since macOS's `openpty` isn't safe to call from two threads at once. A worker starts one
+/// terminal at a time, but a process can serve more than one worker, as the worker's own tests do.
 pub(super) static OPENING_A_PTY: Mutex<()> = Mutex::new(());
 
-/// Starts the shell in `start.cwd`, given what every process the worker starts is, and the threads that read and write
-/// it, and waits on it, with the worker's `timers`, and keeps the process records of what it runs in `records_dir`. It
-/// blocks.
+/// Blocks.
 pub(in crate::terminals) fn start(
     start: TerminalStart,
     records_dir: &Path,
@@ -79,9 +70,8 @@ pub(in crate::terminals) fn start(
     if !Path::new(&cwd).is_dir() {
         return Err(ApiError::new(ErrorCode::NotFound, format!("there's no folder at {cwd}")));
     }
-    // The terminal's thread runs one of its own, since Ghostty's terminal can't move between threads, as a task on the
-    // worker's runtime does, and a runtime gives it the timers and channels the rest of the worker has. Made here, so
-    // failing to make one fails the start.
+    // A runtime of the terminal's own, since Ghostty's terminal can't move between threads, as a task on the worker's
+    // runtime does. Made here, so failing to make one fails the start.
     let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build();
     let runtime = runtime.map_err(|e| failed("couldn't keep what a terminal shows", &e))?;
     let pty = open_pty(&*native_pty_system(), size)?;
@@ -131,7 +121,6 @@ pub(in crate::terminals) fn start(
     Ok((running, Serving { shell, runtime, read, told, exit, ending }))
 }
 
-/// A PTY of `size`, from `system`, opened while no other thread is opening one, as [`OPENING_A_PTY`] says.
 pub(super) fn open_pty(system: &dyn PtySystem, size: TerminalSize) -> Result<PtyPair, ApiError> {
     let _opening = OPENING_A_PTY.lock();
     system.openpty(pty_size(size)).map_err(|e| failed("couldn't open a terminal", &e))
@@ -145,7 +134,6 @@ fn spawn(name: &str, run: impl FnOnce() + Send + 'static) -> std::io::Result<()>
     std::thread::Builder::new().name(name.to_string()).spawn(run).map(drop)
 }
 
-/// What the thread that keeps a terminal's screen holds.
 pub(super) struct Shell {
     pub(super) terminal: TerminalId,
     pub(super) size: TerminalSize,
@@ -154,20 +142,16 @@ pub(super) struct Shell {
     pid: Option<u32>,
     front: Front,
     process_records: ProcessRecords,
-    /// How often to look at which job the shell runs in front, to record it.
     look_every: Duration,
-    /// How long the shell asked to end, and the job it runs, have to end by themselves before they're killed.
     stop_grace: Duration,
     outbox: Arc<Outbox>,
     pub(super) watching: Watching,
-    /// To the thread that writes what the program reads: what's typed, and the copy's answers to what it asks.
+    /// What's typed, and the copy's answers to what the program asks of its terminal.
     pub(super) to_program: std::sync::mpsc::Sender<Vec<u8>>,
-    /// How the shell ended, once it has.
     exit: Option<TerminalExit>,
 }
 
 impl Shell {
-    /// Until the shell has ended and the last of what it wrote is in, then lets the hub know it ended.
     async fn serve(
         mut self,
         mut read: mpsc::Receiver<Vec<u8>>,
@@ -175,7 +159,7 @@ impl Shell {
         mut exit: oneshot::Receiver<TerminalExit>,
         ending: Ending,
     ) {
-        // Made here, since it can't be sent between threads. It answers what the program asks of its terminal.
+        // Made here, since it can't be sent between threads.
         let answers = self.to_program.clone();
         let mirror = Mirror::answering(self.size, move |answer| {
             let _ = answers.send(answer.to_vec());
@@ -245,7 +229,6 @@ impl Shell {
                         self.watching.send(mirror, written).await;
                     }
                 }
-                // Not on Windows, which has no groups to look at.
                 _ = look.tick(), if cfg!(unix) && self.exit.is_none() => self.look_in_front(),
                 output = read.recv(), if !read_all => match output {
                     Some(output) => self.wrote(mirror, &output),
@@ -263,7 +246,6 @@ impl Shell {
         }
     }
 
-    /// Asks the shell to end, and the job it runs in front now, and kills them if they haven't by `kill_at`.
     fn hang_up(&mut self, kill_at: &mut Option<Instant>) {
         if kill_at.is_none() && self.exit.is_none() {
             // Before the shell is signalled, since the PTY says which it is only while the shell runs.
@@ -274,8 +256,7 @@ impl Shell {
         }
     }
 
-    /// Kills the shell's group, the job it was hung up on, and whatever it runs in front now, such as its exit trap's
-    /// command.
+    /// Also kills whatever runs in front now, such as the shell's exit trap's command.
     fn kill(&self) {
         // Before the shell is killed, as for a hangup.
         let now = front::in_front(&*self.master).filter(|now| ![self.pid, self.front.group()].contains(&Some(*now)));
@@ -290,9 +271,8 @@ impl Shell {
         self.watching.changed(mirror);
     }
 
-    /// Signals the shell's group, only before the shell has ended, since its PID can be another process's after, and
-    /// the group of the job it runs in front. A shell that's hung up on sends it on to the jobs it runs behind, so
-    /// those end too, but for one started to outlive the terminal, such as with `nohup`.
+    /// Signals the shell's group only before the shell has ended, since its PID can be another process's after. A shell
+    /// that's hung up on passes it on to its background jobs, but for one started to outlive it, such as with `nohup`.
     fn signal(&self, signal: process::Signal) {
         if let Some(pid) = self.pid.filter(|_| self.exit.is_none()) {
             process::signal_group(pid, signal);
@@ -302,8 +282,8 @@ impl Shell {
         }
     }
 
-    /// Notes which job the shell runs in front, but for the shell itself, and records it, since it can outlast the
-    /// shell. Once the shell has been hung up on, the job it ran then is the one recorded, as [`Front::HungUpOn`] says.
+    /// Records the job in front, since it can outlast the shell. Once the shell has been hung up on, the job it ran
+    /// then stays recorded, as [`Front::HungUpOn`] says.
     fn look_in_front(&mut self) {
         let Front::Looked(_) = self.front else { return };
         let Some(front) = front::in_front(&*self.master) else { return };
@@ -326,7 +306,6 @@ async fn until(deadline: Option<Instant>) {
     }
 }
 
-/// Room for a terminal's next frame, once it's due.
 async fn room_at(due: Option<Instant>, room: Arc<Semaphore>) -> Option<OwnedSemaphorePermit> {
     until(due).await;
     room.acquire_owned().await.ok()

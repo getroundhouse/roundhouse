@@ -1,7 +1,5 @@
-//! Watching a worktree's branches, so the hub hears when the agent, or anyone, commits, switches branch or pushes,
-//! rather than only when a turn ends. The OS says when git writes one of the files that hold them, so nothing runs
-//! between changes, and git is run to read them only once it has finished writing, and every few minutes in case the
-//! OS missed something.
+//! Watching a worktree's branches, so the hub hears of a commit, a switch or a push as it happens, not only when a turn
+//! ends.
 
 #[cfg(test)]
 use crate::git::branches;

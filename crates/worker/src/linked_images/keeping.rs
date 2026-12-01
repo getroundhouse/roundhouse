@@ -6,13 +6,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use tracing::debug;
 
-/// The most of what one event's texts point to that's kept, or one proposal's. Each, and what it carries, travels to
-/// the hub in one frame, as base64, which [`protocol::frame::MAX_FRAME_BYTES`] caps, so this leaves room for the event
-/// or the proposal itself.
+/// An event or a proposal travels to the hub in one frame with what it carries, as base64, which
+/// [`protocol::frame::MAX_FRAME_BYTES`] caps, so this leaves room for the event or proposal itself.
 const MAX_BYTES_PER_FRAME: u64 = 128 * 1024 * 1024;
 
-/// `body`, with each image its texts point to named in its text's block, and those images, to send beside it. Files
-/// are read off the async threads, and only for an event whose text might point to an image.
 pub(crate) async fn keep_in(worktree: &Path, body: EventBody) -> (EventBody, Vec<NewAttachment>) {
     if !texts(&body).any(addresses::might_have) {
         return (body, Vec::new());
@@ -27,8 +24,6 @@ pub(crate) async fn keep_in(worktree: &Path, body: EventBody) -> (EventBody, Vec
     keeping.await.unwrap_or((unchanged, Vec::new()))
 }
 
-/// The images `texts`, which are what an agent wrote for a proposal, point to in the worktree at `worktree`, each named
-/// once, by its address, and their bytes, to send beside what names them. Files are read off the async threads.
 pub(crate) async fn keep_for(worktree: &Path, texts: Vec<String>) -> (Vec<LinkedImage>, Vec<NewAttachment>) {
     if !texts.iter().any(|text| addresses::might_have(text)) {
         return (Vec::new(), Vec::new());
@@ -44,13 +39,11 @@ pub(crate) async fn keep_for(worktree: &Path, texts: Vec<String>) -> (Vec<Linked
         }
         (named, reading.kept)
     });
-    // Only a panic ends it early, and the proposal is still made, without its images.
     reading.await.unwrap_or_default()
 }
 
-/// Reads each image the texts in `body` point to from the worktree at `worktree`, and names it in its text's block.
-/// One that isn't there, or isn't an image inside the worktree, is left out, and so is one past the `left` bytes the
-/// event can carry.
+/// One that isn't there, isn't an image inside the worktree, or is past the `left` bytes the event can carry, is left
+/// out.
 pub(super) fn keep(worktree: &Path, body: &mut EventBody, left: u64) -> Vec<NewAttachment> {
     let mut reading = Reading::new(worktree, left);
     for (text, images) in texts_mut(body) {
@@ -59,12 +52,9 @@ pub(super) fn keep(worktree: &Path, body: &mut EventBody, left: u64) -> Vec<NewA
     reading.kept
 }
 
-/// What's been read from a worktree of what some texts point to, which travels in one frame.
 struct Reading<'a> {
     worktree: &'a Path,
-    /// How many more bytes can be read.
     left: u64,
-    /// Each address is read once, however many of the texts point to it.
     read: HashMap<String, Option<Attachment>>,
     kept: Vec<NewAttachment>,
 }
@@ -92,10 +82,10 @@ impl<'a> Reading<'a> {
     }
 }
 
-/// The image or video at `address`, under a new ID, if it's one inside the worktree that fits in what's `left`.
+/// `None` unless it's an image or video inside the worktree that fits in what's `left`.
 fn read_one(worktree: &Path, address: &str, left: &mut u64) -> Option<NewAttachment> {
     let path = addresses::path(address)?;
-    // What's left of what one event can carry, which a file bigger than is read no further than that.
+    // A file bigger than what's left is read no further than that.
     let (media_type, bytes) = crate::images::read(worktree, &path, *left)
         .inspect_err(|e| debug!(name: "image.not_kept", path, error = %e, "Not keeping what an agent's text points to"))
         .ok()?;
@@ -107,7 +97,6 @@ fn read_one(worktree: &Path, address: &str, left: &mut u64) -> Option<NewAttachm
     Some(NewAttachment { attachment, data: AttachmentBytes::new(bytes) })
 }
 
-/// The text of each block of the agent's own words in `body`.
 fn texts(body: &EventBody) -> impl Iterator<Item = &str> {
     let (EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. }) = body else {
         return [].iter().filter_map(text_of);
@@ -126,7 +115,6 @@ fn text_of(block: &ContentBlock) -> Option<&str> {
     }
 }
 
-/// Each block of text in `body`, with the images it names.
 fn texts_mut(body: &mut EventBody) -> impl Iterator<Item = (&str, &mut Vec<LinkedImage>)> {
     let (EventBody::Assistant { blocks, .. } | EventBody::AgentUser { blocks, .. }) = body else {
         return [].iter_mut().filter_map(text_and_images);

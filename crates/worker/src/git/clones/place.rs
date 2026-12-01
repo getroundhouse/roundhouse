@@ -3,11 +3,9 @@ use std::path::PathBuf;
 use protocol::worker::RepoSource;
 use uuid::Uuid;
 
-/// The folder in the clones directory where each clone is made, beside the lock workers take turns at making it by.
-/// Its name starts with a dot, which no clone's does, so what's listed in the clones directory is the whole clones.
+/// Starts with a dot, which no clone's name does, so the clones directory lists only whole clones.
 pub(super) const MAKING: &str = ".making";
 
-/// The directory where the workers on a machine keep their clones, which their provider names.
 pub(crate) struct Clones {
     dir: PathBuf,
 }
@@ -17,8 +15,7 @@ impl Clones {
         Self { dir }
     }
 
-    /// Where git runs for `source`'s repository: the checkout, or where the clone of the address is, whether or not
-    /// it's there.
+    /// The checkout, or where the clone of the address is, whether or not it's there.
     pub(crate) fn repository(&self, source: &RepoSource) -> PathBuf {
         match source {
             RepoSource::Checkout { path } => PathBuf::from(path),
@@ -26,23 +23,19 @@ impl Clones {
         }
     }
 
-    /// Where the clone of `url` is, once it's whole.
     pub(super) fn of(&self, url: &str) -> PathBuf {
         self.dir.join(name(url))
     }
 
-    /// Where the clone of `url` is made, and the file of the lock workers take turns at making it by, which is never
-    /// deleted, since they share it.
+    /// The lock's file is never deleted, since workers share it.
     pub(super) fn making(&self, url: &str) -> (PathBuf, PathBuf) {
         let (making, name) = (self.dir.join(MAKING), name(url));
         (making.join(&name), making.join(format!("{name}.lock")))
     }
 }
 
-/// A clone's name: the repository's, as the last part of its address has it, so a person can tell which repository
-/// each is, and the address's UUID in the URL namespace, which every build and machine works out the same, so no two
-/// addresses share one, however alike they are, such as one with `.git` at the end and one without. Ends with `.git`,
-/// as a bare repository's name does.
+/// The repository's name, so a person can tell which each is, and the address's UUID, which every build works out the
+/// same and no two addresses share.
 fn name(url: &str) -> String {
     let last = url.trim_end_matches(['/', '\\']).rsplit(['/', '\\', ':']).next().unwrap_or_default();
     let repository: String = last
@@ -79,8 +72,6 @@ mod tests {
         assert_eq!(Path::new(&name("https://github.com/ada/rails")).extension(), Some("git".as_ref()));
     }
 
-    /// The same on every build and machine, so the workers of any build share one, rather than each making its own:
-    /// the UUID Python's `uuid.uuid5(uuid.NAMESPACE_URL, url)` gives too.
     #[test]
     fn an_address_names_the_same_clone_on_every_build() {
         assert_eq!(name("https://github.com/ada/rails.git"), "rails-32c5b9a70a5f50d8b81edaaa133969f3.git");

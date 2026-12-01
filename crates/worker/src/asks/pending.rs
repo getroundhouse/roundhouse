@@ -8,18 +8,14 @@ use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
 
-/// A hub answers most asks in seconds, even when it reads GitHub for the answer. Every wait on another process has a
-/// limit, as `docs/principles/failure.md` says, and this one fails an agent's call that no hub answers, as when it's
-/// asked while the hub is restarting or gone, and no hub connects in time to be asked it again.
+/// A hub answers most asks in seconds, even when it reads GitHub.
 const ANSWER_TIMEOUT: Duration = Duration::from_mins(1);
 
-/// How many times as long an ask that makes or removes a worktree is waited for, since a fetch, checking out a large
-/// repository and copying its ignored files can take minutes, and the hub has a removal wait for every one being made,
-/// and one being made wait for a removal under way.
+/// Making or removing a worktree can take minutes, for a fetch, a large checkout and copying ignored files, and the hub
+/// has a removal and an add wait for each other.
 const SLOW: u32 = 10;
 
 pub(crate) struct Asks {
-    /// How long to wait for an answer to most asks. [`SLOW`] says which are waited for longer.
     pub(super) patience: Duration,
     pub(super) next: AtomicU64,
     /// `None` once the worker is stopping, so nothing waits for an answer that won't come.
@@ -27,7 +23,7 @@ pub(crate) struct Asks {
     pub(super) frames: mpsc::Sender<WorkerFrame>,
 }
 
-/// An ask whose answer is waited for, and what was asked, to ask again of a hub that connects meanwhile.
+/// Kept to ask again of a hub that connects meanwhile.
 pub(super) struct Waiting {
     pub(super) answered: oneshot::Sender<AskOutcome>,
     pub(super) session_id: SessionId,
@@ -47,9 +43,7 @@ impl Asks {
         Self { patience, next: AtomicU64::new(1), waiting: Mutex::new(Some(HashMap::new())), frames }
     }
 
-    /// Asks the hub, for the agent in `session_id`, and waits for its answer, as what the ask is answered with. An
-    /// answer of another kind fails here, so whoever asked has only the answer it asked for to handle. Only a hub
-    /// that's wrong sends one, so which kind it was goes to the log, and the agent hears only that it came.
+    /// An answer of another kind, which only a wrong hub sends, fails here.
     pub(crate) async fn ask<A: Ask>(&self, session_id: SessionId, ask: A) -> Result<A::Answer, ApiError> {
         let reply = self.reply_to(session_id, ask.into_ask()).await?;
         A::Answer::read(reply).map_err(|reply| {
@@ -63,8 +57,7 @@ impl Asks {
         })
     }
 
-    /// Sends the ask as it goes on the wire, and waits for the hub's reply as it came, of whatever kind. Sending
-    /// counts as waiting, since the way to the hub is shared with everything the agents say.
+    /// Sending counts as waiting, since the way to the hub is shared with everything the agents say.
     pub(super) async fn reply_to(&self, session_id: SessionId, ask: WorkerAsk) -> Result<AskReply, ApiError> {
         let id = AskId::new(self.next.fetch_add(1, Ordering::Relaxed));
         let (answered, answer) = oneshot::channel();
@@ -104,7 +97,6 @@ impl Asks {
         }
     }
 
-    /// Hands the hub's answer to whoever asked, if they're still waiting.
     pub(crate) fn answer(&self, answer: AskAnswer) {
         let waiting = self.waiting.lock().as_mut().and_then(|waiting| waiting.remove(&answer.answer));
         if let Some(waiting) = waiting {
@@ -112,9 +104,8 @@ impl Asks {
         }
     }
 
-    /// Asks a hub that has just connected whatever is still waiting for an answer, which the last hub may not have
-    /// heard, or went before answering. So every ask has to be safe to ask twice, as reading the workspace's pull
-    /// request is. Only the first answer reaches whoever asked.
+    /// The last hub may not have heard or answered these, so every ask has to be safe to ask twice. Only the first
+    /// answer reaches whoever asked.
     pub(crate) async fn ask_again(&self) {
         let again: Vec<_> = self
             .waiting
@@ -134,7 +125,7 @@ impl Asks {
         }
     }
 
-    /// The worker is stopping, so whatever waits for an answer fails now, and so does anything asked from here on.
+    /// Whatever waits for an answer fails now, and so does anything asked from here on.
     pub(crate) fn close(&self) {
         self.waiting.lock().take();
     }

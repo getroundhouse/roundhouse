@@ -14,7 +14,6 @@ fn credentials(state: &Path) -> GitCredentials {
     GitCredentials::new(state, &CredentialHelper::new("/opt/roundhoused", ["git-credential", "--"]), given())
 }
 
-/// Where a process started now is told git's config is, if it's told.
 fn config_given(credentials: &GitCredentials) -> Option<String> {
     let mut command = Command::new("git");
     credentials.given().apply(&mut command);
@@ -53,7 +52,6 @@ async fn a_git_older_than_2_31_is_refused_and_leaves_the_machines_own() {
     assert!(!state.path().join("git-credential").exists());
 }
 
-/// From a newer hub, which may mean an account this worker can't hand on, so nothing goes out as the wrong one.
 #[tokio::test]
 async fn a_credential_of_a_kind_this_worker_doesnt_know_blocks_and_is_refused() {
     let state = tempfile::tempdir().unwrap();

@@ -1,5 +1,3 @@
-//! Pictures of what a terminal shows, which its worker sends while the hub watches it.
-
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -32,8 +30,7 @@ fn screen(pictures: &[(TerminalPicture, Instant)]) -> Vec<String> {
     numbers.map(|number| rows.get(&number).map_or_else(String::new, |row| text(row))).collect()
 }
 
-/// The first picture is the whole screen, and those after it only the rows that changed, as typing changes a row at a
-/// time on a screen that doesn't scroll.
+/// As typing changes a row at a time on a screen that doesn't scroll.
 #[tokio::test]
 async fn a_watched_terminal_is_sent_its_screen_whole_and_then_what_changes() {
     let dir = tempfile::tempdir().unwrap();
@@ -56,8 +53,7 @@ async fn a_watched_terminal_is_sent_its_screen_whole_and_then_what_changes() {
     hub.finish().await;
 }
 
-/// Nothing is sent of a terminal no hub watches, and once the hub stops watching, nothing of what comes after, until
-/// it watches again, and is sent what the terminal shows by then.
+/// Once watched again, it's sent what the terminal shows by then.
 #[tokio::test]
 async fn a_terminal_is_sent_as_pictures_only_while_its_hub_watches_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -85,8 +81,6 @@ async fn a_terminal_is_sent_as_pictures_only_while_its_hub_watches_it() {
     hub.finish().await;
 }
 
-/// What a program writes is taken in in full while the hub watches, however much it is, and the hub is sent where it
-/// ended up.
 #[tokio::test]
 async fn after_a_flood_the_hub_is_sent_where_it_ended() {
     let dir = tempfile::tempdir().unwrap();
@@ -102,9 +96,7 @@ async fn after_a_flood_the_hub_is_sent_where_it_ended() {
     hub.finish().await;
 }
 
-/// However often the program changes the screen, a picture begins at most every 16 ms, so a slow link is sent the
-/// newest of what the terminal shows rather than all that came between. Small writes, each changing a row, which a
-/// picture is quick to take, so only the pace holds them back.
+/// Small writes, each changing a row, so only the pace holds the pictures back.
 #[tokio::test]
 async fn pictures_come_at_most_about_60_a_second() {
     let dir = tempfile::tempdir().unwrap();

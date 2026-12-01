@@ -8,7 +8,7 @@ use protocol::worker::{CancelWait, ReadWait, WaitAnswer};
 use serde_json::{Value, json};
 use std::time::Duration;
 
-/// `tasks/get`: how the wait stands, with how it ended once it has.
+/// `tasks/get`.
 pub(in super::super) async fn get(
     asks: &Asks,
     wait_poll: Duration,
@@ -36,7 +36,7 @@ fn not_said(e: &ApiError) -> RpcError {
     }
 }
 
-/// The wait as an MCP task, as `tasks/get` reads it, which the CLI is to ask after every `wait_poll`.
+/// The CLI is told to ask after it every `wait_poll`.
 pub(in crate::tools) fn task(wait: &Wait, pull_request: Option<&OwnPullRequest>, wait_poll: Duration) -> Value {
     let updated_at_ms = wait.ended.map_or_else(
         || wait.watch.as_ref().map_or(wait.started_at_ms, |watch| watch.last_attempt_at_ms),
@@ -90,8 +90,8 @@ pub(in crate::tools) fn task(wait: &Wait, pull_request: Option<&OwnPullRequest>,
     task
 }
 
-/// What the agent hears as a wait ends: why, then where the pull request stands, as `get_pull_request` says it. That's
-/// as last read, which for a task asked after once more has been read can be later than the read that ended it.
+/// Where the pull request stands is as last read, which for a task asked after again can be later than the read that
+/// ended it.
 fn ended_text(wait: &Wait, how_it_ended: WaitEnd, pull_request: Option<&OwnPullRequest>) -> String {
     format!(
         "The wait on pull request #{} has ended: {}\n\nAs Roundhouse last read it:\n{}",
@@ -101,7 +101,6 @@ fn ended_text(wait: &Wait, how_it_ended: WaitEnd, pull_request: Option<&OwnPullR
     )
 }
 
-/// What the agent hears of a wait that was called off, as its CLI tells it in a turn of its own.
 fn called_off(how: WaitEnd) -> &'static str {
     match how {
         WaitEnd::CalledOffByPerson => "The person stopped this wait. Don't start another unless they ask.",

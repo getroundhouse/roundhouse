@@ -1,5 +1,3 @@
-//! One hub's connection to the worker: its calls in, and the replies and what agents say out.
-
 use std::sync::Arc;
 
 use protocol::client::{ApiError, ErrorCode};
@@ -18,7 +16,6 @@ use super::{Outgoing, Worker, handle, hello};
 /// Enough for a burst of what agents say, without holding much for a hub that's slow to read.
 const QUEUED_FRAMES: usize = 1024;
 
-/// What the hub said about losing it, which decides whether the worker carries on once it has gone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ended {
     /// It asked the worker to stop, or never asked it to keep running without a hub.
@@ -27,7 +24,6 @@ pub(crate) enum Ended {
     Lost,
 }
 
-/// A connection the hub has stopped sending on, which can still send the hub whatever is on its way.
 pub(crate) struct Closing {
     pub(crate) ended: Ended,
     frames: mpsc::Sender<Outgoing>,
@@ -35,8 +31,7 @@ pub(crate) struct Closing {
 }
 
 impl Closing {
-    /// Once every reply under way has gone, and everything else sent to it, such as what agents said as they stopped.
-    /// The outbox has to have let go of it first.
+    /// Waits until everything sent has been written. The outbox has to have let go of it first.
     pub(crate) async fn finish(self) {
         drop(self.frames);
         let _ = self.writer.await;
@@ -48,8 +43,7 @@ impl Closing {
     }
 }
 
-/// Until the hub stops sending. A worker that can't serve this hub, because of `refused`, answers every call by saying
-/// so, and sends it nothing else.
+/// A worker `refused` answers every call by saying so, and sends nothing else.
 pub(crate) async fn serve<R, W>(worker: &Worker, reader: R, writer: W, refused: Option<String>) -> Closing
 where
     R: AsyncRead + Send + Unpin + 'static,
@@ -91,12 +85,10 @@ where
                 asked_to_stop = true;
                 let _ = frames.send(reply(Ok(WorkerResponse::Ok))).await;
             }
-            // Before the next frame is read, so sets apply in the order sent, and what's asked after one has it.
             Ok(WorkerRequest::GitCredentialSet(GitCredentialSet { credential })) => {
                 let answer = worker.state.credentials.set(credential).await;
                 let _ = frames.send(reply(answer.map(|()| WorkerResponse::Ok))).await;
             }
-            // As above, so an agent started after one has its servers.
             Ok(WorkerRequest::ToolServersSet(ToolServersSet { servers })) => {
                 worker.state.tools.proxy.set(servers);
                 let _ = frames.send(reply(Ok(WorkerResponse::Ok))).await;
@@ -120,9 +112,7 @@ where
     Closing { ended, frames, writer }
 }
 
-/// Hands what's typed, new sizes and fits to their terminal as they're read, so they reach it in the order they were
-/// sent, and answers once it has them, or for a fit, once it has fitted, on a task of its own, so other calls don't
-/// wait for that. Gives back any other request.
+/// Hands typing and fits to their terminal as they're read, so they reach it in order. Gives back any other request.
 async fn hand_to_terminal(
     worker: &Worker,
     frames: &mpsc::Sender<Outgoing>,
@@ -149,8 +139,7 @@ async fn hand_to_terminal(
     None
 }
 
-/// Answers the hub's hello, and once the worker speaks the hub's version, sends it what's on its way and says whether
-/// it asked the worker to keep running without it.
+/// `None` unless the worker speaks the hub's version, and otherwise whether it asked to keep running without it.
 async fn greet(
     worker: &Worker,
     frames: &mpsc::Sender<Outgoing>,
@@ -170,8 +159,7 @@ async fn greet(
     Some(keep_running_without_hub)
 }
 
-/// The next call the hub sends, or answer to what the worker asked, or `None` once it has stopped sending, or sent more
-/// than a frame can hold.
+/// `None` once the hub has stopped sending, or sent more than a frame can hold.
 async fn next_line<R: AsyncRead + Unpin>(reader: &mut BufReader<R>, line: &mut Vec<u8>) -> Option<ToWorker> {
     loop {
         frame::clear_buffer(line);
@@ -202,8 +190,8 @@ async fn next_line<R: AsyncRead + Unpin>(reader: &mut BufReader<R>, line: &mut V
     }
 }
 
-/// Writes each frame, and only then lets go of what it holds. Once there are no more, it shuts `writer`, which waits
-/// until the hub has had everything written, where that's something to wait for, as on a stream a worker dialed.
+/// Lets go of each frame's permit only once it's written. Shutting `writer` waits until the hub has everything, as on
+/// a stream a worker dialed.
 async fn write_frames<W: AsyncWrite + Unpin>(mut writer: W, mut frames: mpsc::Receiver<Outgoing>) {
     while let Some(Outgoing { frame: item, written }) = frames.recv().await {
         let line = match frame::encode(item.as_ref()) {

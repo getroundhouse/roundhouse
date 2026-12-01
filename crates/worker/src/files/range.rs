@@ -6,8 +6,6 @@ use std::io;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
 
-/// Part of the file at `path`, relative to the worktree at `worktree`, as it is now, such as a video's, which a player
-/// reads as it needs it. Refused as [`super::read`] is.
 pub(crate) fn read_range(worktree: &Path, path: &str, range: ByteRange) -> Result<FileRange, ApiError> {
     relative(path)?;
     let file = crate::worktree_file::find(worktree, path)?;

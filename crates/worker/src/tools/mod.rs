@@ -1,7 +1,3 @@
-//! The worker's tools, which it serves to its agents over MCP, on 127.0.0.1, and answers by asking its hub, and the
-//! hub's tool servers, which it passes their calls on to. Each agent is given a token by its hub, which says whose a
-//! call is, so the server is for this worker's agents alone.
-
 #[cfg(test)]
 use crate::asks::Asks;
 #[cfg(test)]

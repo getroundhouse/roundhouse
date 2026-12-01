@@ -1,10 +1,5 @@
-//! What the worker holds of one agent's line: the prompts and requests to compact it gave the agent that the agent
-//! hasn't taken, each by where the hub recorded it, and the approvals the agent waits on.
-//!
-//! The hub's log has every prompt the agent hasn't read, and can't tell one the hub never sent from one the agent holds
-//! until its next chance to read it. Only the worker can, so it says as each hub connects, in
-//! [`RunningAgent`](protocol::worker::RunningAgent), and a hub that has restarted sends the rest of the line and no
-//! more. An agent never outlives its worker, so what this keeps, in memory, is all there is to keep.
+//! The prompts an agent was handed and hasn't taken, and the approvals it waits on. Only the worker can tell a prompt
+//! the hub never sent from one the agent holds, so it says, as each hub connects.
 
 use std::collections::BTreeSet;
 
@@ -24,25 +19,19 @@ struct Held {
 }
 
 impl Holding {
-    /// Notes a prompt, or a request to compact, recorded at `seq`, as the agent is handed it, before it's handed over,
-    /// since the agent can say it took it before the hub has the reply. [`Holding::refused`] takes it back if the agent
-    /// didn't take it.
+    /// Before the agent is handed what's recorded at `seq`, since it can say it took it before the hub has the reply.
     pub(crate) fn handing(&self, seq: Seq) {
         self.held.lock().unread.insert(seq);
     }
 
-    /// The agent wasn't handed what was recorded at `seq`, which it gave back, or kept for the turn's end.
     pub(crate) fn refused(&self, seq: Seq) {
         self.held.lock().unread.remove(&seq);
     }
 
-    /// The agent was given the answer to `approval`.
     pub(crate) fn answered(&self, approval: &ApprovalId) {
         self.held.lock().approvals.remove(approval);
     }
 
-    /// What the agent said, which settles what it holds: it took or dropped a prompt, asked for an approval, or had one
-    /// settled some other way, or went.
     #[expect(clippy::wildcard_enum_match_arm, reason = "only these events change what's held")]
     pub(crate) fn said(&self, body: &EventBody) {
         let mut held = self.held.lock();
@@ -61,7 +50,7 @@ impl Holding {
         }
     }
 
-    /// The prompts and requests to compact it holds, oldest first, and the approvals it waits on.
+    /// Oldest first.
     pub(crate) fn report(&self) -> (Vec<Seq>, Vec<ApprovalId>) {
         let held = self.held.lock();
         (held.unread.iter().copied().collect(), held.approvals.iter().cloned().collect())

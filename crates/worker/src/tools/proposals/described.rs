@@ -4,9 +4,6 @@ use protocol::model::{
     Proposal, ProposalQuestion, ProposalRevision, ResponseSummary, RevisionStanding, chosen_in_words,
 };
 
-/// The whole proposal, as its revision `revision` says it, or its newest: its title and ID, which revision it is once
-/// there are several, and what changed in it, its context, then each question with its options and what was
-/// recommended, and the person's answer or request for another round, or that it waits for them.
 pub(super) fn describe(proposal: &Proposal, revision: Option<&ProposalRevision>) -> String {
     let current = revision.unwrap_or(&proposal.current);
     let proposed = &current.proposed;
@@ -35,9 +32,8 @@ pub(super) fn describe(proposal: &Proposal, revision: Option<&ProposalRevision>)
     parts.join("\n\n")
 }
 
-/// What the person said to the newest of the revisions before `proposal`'s newest that they responded to, and how to
-/// read it. Their prompt for it may reach the agent after it revised, naming no revision when there was only the one,
-/// so whatever reads the newest is told of it.
+/// What the person said to the newest earlier revision they responded to. Their prompt for it may reach the agent
+/// after it revised, so whatever reads the newest is told of it.
 pub(super) fn responded_before(proposal: &Proposal) -> Option<String> {
     let newest = proposal.current.number;
     let (before, response) = proposal
@@ -57,8 +53,6 @@ pub(super) fn responded_before(proposal: &Proposal) -> Option<String> {
     ))
 }
 
-/// What the person said to `current`, as `standing` says, which, if it isn't the `newest`, was revised before they
-/// answered when they said nothing, or that the agent withdrew it.
 fn answer_in_words(current: &ProposalRevision, standing: RevisionStanding<'_>, newest: bool) -> String {
     let choice = match standing {
         RevisionStanding::Waiting if newest => return "The person hasn't answered yet.".to_string(),

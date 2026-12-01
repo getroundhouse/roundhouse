@@ -1,6 +1,5 @@
-//! macOS's and Windows' watch: one watch from the top of the worktree that tells of every folder in it, with what git
-//! ignores dropped as it's heard. `FSEvents` watches a whole tree for about the same at any size, and notify can't give
-//! it thousands of folders one by one, and Windows watches a folder and all in it with one handle.
+//! macOS's and Windows' watch, from the top of the worktree, since `FSEvents` watches a whole tree for about the same
+//! at any size, and Windows watches a folder and all in it with one handle.
 
 use super::heard::Heard;
 use super::system::{TooMany, Watching, folders_in, os_watcher, unwatch};
@@ -9,18 +8,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tracing::warn;
 
-/// Whether each folder at the top of the worktree has a watch of its own, with the top itself watched alone, rather
-/// than one watch on the top that holds everything. Windows does, since notify gives each of its watches a buffer of 16
-/// KB, and when a build's burst into `target/` fills one, Windows says so with an error that notify doesn't know, and
-/// notify ends that watch without saying. So `target/`, and a `node_modules/` at the top, aren't watched at all there.
-/// `FSEvents` has no such buffer.
+/// On Windows, since notify ends a watch whose 16 KB buffer a build's burst into `target/` fills, without saying. So
+/// `target/`, and a `node_modules/` at the top, aren't watched there.
 #[cfg_attr(
     target_os = "linux",
     expect(dead_code, reason = "Linux watches each folder, and builds this only for tests")
 )]
 pub(super) const WATCH_EACH_TOP_FOLDER: bool = cfg!(windows);
 
-/// A watch from the top of a worktree.
 pub(super) struct FromTheTop {
     watcher: RecommendedWatcher,
     root: PathBuf,
@@ -28,8 +23,7 @@ pub(super) struct FromTheTop {
 }
 
 impl FromTheTop {
-    /// Watches the worktree `heard` is of, and its git directory, from the top, or, with `each_top_folder`, each folder
-    /// at the top that git doesn't ignore, as [`WATCH_EACH_TOP_FOLDER`] says. `None` if the OS won't.
+    /// `None` if the OS won't watch the worktree.
     pub(super) fn start(heard: &Arc<Heard>, each_top_folder: bool) -> Option<Self> {
         match Self::watching(heard, each_top_folder) {
             Ok(watching) => Some(watching),
@@ -68,7 +62,6 @@ impl FromTheTop {
 }
 
 impl Watching for FromTheTop {
-    /// A folder new at the top gets a watch of its own where each has one, and any other is in a watch already.
     fn add(&mut self, folders: &[PathBuf]) -> Result<(), TooMany> {
         if !self.each_top_folder {
             return Ok(());

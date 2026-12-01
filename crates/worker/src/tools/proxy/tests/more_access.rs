@@ -1,5 +1,4 @@
-//! A server that's signed in to, and refuses a call for want of more access than its sign-in has. Each scope is made up
-//! by name, so no answer of an agent's may have one.
+//! Each scope is made up, so no answer an agent gets may have one.
 
 use http_body_util::{Either, Full};
 use hyper::{Response, StatusCode};
@@ -22,7 +21,6 @@ fn reply(status: StatusCode, challenge: Option<&str>, asked: &Heard) -> Reply {
     reply.body(Either::Left(Full::new(asked.body.clone()))).unwrap()
 }
 
-/// Refuses each call of a tool with `challenge`, and answers anything else with its own body.
 async fn refusing_calls(challenge: Option<&'static str>) -> StandIn {
     StandIn::answering(move |asked| {
         let calls = asked.body.as_ref() == CALL.as_bytes();
@@ -53,7 +51,8 @@ async fn a_call_that_wants_more_access_is_told_to_the_hub_and_is_the_only_one_th
     assert_eq!(server.heard().len(), 2, "what it refused isn't called again");
 }
 
-/// What the hub made of it, as a newer hub's that this worker doesn't know too, and that it couldn't be told, or is older.
+/// Each thing the hub can make of it, one a newer hub's that this worker doesn't know, and a hub that couldn't be told,
+/// or is older.
 #[tokio::test]
 async fn the_agent_is_told_what_the_person_can_do_about_it() {
     let server = refusing_calls(Some(WANTS)).await;

@@ -11,7 +11,6 @@ use super::keeping::*;
 const WAIT: Duration = Duration::from_secs(10);
 const SIGKILL: i32 = 9;
 
-/// A process leading a group of its own, as a shell or the job it runs in front does.
 fn a_group() -> Child {
     let mut command = Command::new("sleep");
     command.arg("60");

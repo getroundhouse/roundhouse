@@ -33,8 +33,6 @@ async fn every_file_is_listed_in_order_ignored_ones_too() {
     assert!(!files.truncated);
 }
 
-/// A folder such as `target` can hold hundreds of thousands of files, so it's listed as a folder, to read when it's
-/// opened, and so is a repository inside the worktree, which git lists as a folder.
 #[tokio::test]
 async fn a_folder_git_ignores_whole_or_another_repository_is_listed_as_a_folder() {
     let dir = tempfile::tempdir().unwrap();
@@ -95,8 +93,6 @@ async fn a_submodule_and_a_link_to_a_folder_git_tracks_are_listed_as_folders() {
     assert_eq!(files.folders, folders);
 }
 
-/// Git lists a link as a file whatever it leads to, so a new or ignored one that leads to a folder is listed as a folder,
-/// as one git tracks is, rather than as a file that won't open.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_new_or_ignored_link_to_a_folder_is_listed_as_a_folder() {
@@ -191,8 +187,6 @@ fn a_file_as_big_as_the_limit_is_sent() {
     assert!(matches!(read, FileContents::Text { text } if text.len() as u64 == MAX_TEXT_BYTES));
 }
 
-/// What it is goes by what it starts with, whatever its name says, and an image is sent whole past text's limit, since
-/// it can't be shown in part.
 #[test]
 fn an_image_is_sent_whole_by_what_it_starts_with() {
     let dir = tempfile::tempdir().unwrap();
@@ -209,7 +203,6 @@ fn an_image_is_sent_whole_by_what_it_starts_with() {
     assert_eq!(read(dir.path(), "huge.png").unwrap(), FileContents::TooBig { bytes: MAX_IMAGE_BYTES + 1 });
 }
 
-/// A video is said to be one, whatever its size, and read a part at a time, each part what the file has of it.
 #[test]
 fn a_video_is_read_in_parts() {
     let dir = tempfile::tempdir().unwrap();
@@ -229,7 +222,7 @@ fn a_video_is_read_in_parts() {
     );
 }
 
-/// The side a diff was taken from, after the worktree has changed it, which is what the diff shows it replaced.
+/// After the worktree has changed it, as the side a diff was taken from.
 #[tokio::test]
 async fn a_file_reads_as_a_commit_held_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -255,8 +248,7 @@ async fn a_file_reads_as_a_commit_held_it() {
     assert_eq!(notes, text("notes\n"), "a name, not what git reads into it");
 }
 
-/// A commit holds a link as the path it leads to, which is what it reads as, so what it leads to is never read, even
-/// outside the worktree.
+/// What the link leads to, outside the worktree, is never read.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_link_at_a_commit_reads_as_the_path_it_leads_to() {
@@ -275,7 +267,6 @@ async fn a_link_at_a_commit_reads_as_the_path_it_leads_to() {
     );
 }
 
-/// Past text's limit only an image is sent, and its start says whether it is one, as for a file in the worktree.
 #[tokio::test]
 async fn a_file_at_a_commit_past_text_s_limit_is_sent_only_if_it_s_an_image() {
     let dir = tempfile::tempdir().unwrap();
@@ -312,7 +303,6 @@ async fn a_commit_without_the_file_or_not_named_in_full_is_refused() {
     }
 }
 
-/// What a PNG starts with.
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
 fn image(data: Vec<u8>) -> FileContents {
@@ -323,14 +313,12 @@ fn text(text: &str) -> FileContents {
     FileContents::Text { text: text.to_string() }
 }
 
-/// Commits everything in the repository at `repo`, and gives the commit.
 fn commit_all(repo: &Path) -> CommitId {
     run(repo, &["add", "."]);
     run(repo, &["commit", "-qm", "files"]);
     CommitId::from(run(repo, &["rev-parse", "HEAD"]))
 }
 
-/// The one example, of reading a file and a folder, of how a path is written, which `worktree_file` tests in full.
 #[test]
 fn a_path_no_list_would_give_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -341,7 +329,7 @@ fn a_path_no_list_would_give_is_refused() {
     assert_eq!(read_folder(dir.path(), "src/").unwrap_err().code, ErrorCode::InvalidRequest);
 }
 
-/// The one example of the worktree's own check, which `worktree_file` tests in full: a link that leads out of it.
+/// Through a link that leads out of it.
 #[cfg(unix)]
 #[test]
 fn nothing_outside_the_worktree_is_read() {

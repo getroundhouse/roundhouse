@@ -8,20 +8,14 @@ use std::time::Duration;
 /// The MCP version with stateless discovery and tasks.
 pub(in super::super) const VERSION: &str = "2026-07-28";
 
-/// Where a request's `_meta` names its version.
 pub(super) const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
 
-/// Where a request's `_meta` says what its client can do.
 pub(super) const CAPABILITIES_KEY: &str = "io.modelcontextprotocol/clientCapabilities";
 
-/// MCP's tasks extension, which a client offers in each request it can take a task for.
 pub(super) const TASKS: &str = "io.modelcontextprotocol/tasks";
 
-/// What the agent is told of these tools from its first turn: what they're for, as a whole, and what to look among
-/// them for, since the Claude CLI shows it each tool only by name until it loads that tool, as `docs/reference/claude-cli.md`
-/// says. When to use each, and how, is in its description, so this grows only with what they're for, rather than with
-/// each tool, as `docs/principles/agents.md` says of the worker's tools. Every agent's system prompt also says when
-/// to reach for them, in `crate::instructions`, so a change to what they cover may change that too.
+/// Told to the agent from its first turn, since the Claude CLI shows each tool only by name until it loads it.
+/// `crate::instructions` also says when to reach for these tools, so a change to what they cover may change it too.
 const INSTRUCTIONS: &str = "Roundhouse's tools, for pull requests in this workspace's repository and their lower stack \
     dependencies, for the comments the person has left on this workspace's diff, and for proposing a decision too \
     large for a question, which the person answers in a tab of its own. For reading the pull requests' current state \
@@ -34,7 +28,6 @@ const READ_ONLY_INSTRUCTIONS: &str = "Roundhouse's tools, for pull requests in t
     decision too large for a question, which the person answers in a tab of its own. For reading the pull requests' \
     current state, look among these before you use `gh` or write a loop of your own.";
 
-/// What one of a request's HTTP headers says, which has to agree with its body.
 #[derive(Debug, PartialEq, Eq)]
 pub(in super::super) enum Said {
     Nothing,
@@ -43,12 +36,10 @@ pub(in super::super) enum Said {
     Value(String),
 }
 
-/// What a request's HTTP headers say of it.
 #[derive(Debug)]
 pub(in super::super) struct Headers {
     pub(in super::super) version: Said,
     pub(in super::super) method: Said,
-    /// The tool a call names.
     pub(in super::super) name: Said,
 }
 
@@ -79,7 +70,6 @@ impl Answer {
     }
 }
 
-/// JSON-RPC's codes, and MCP's, that these tools answer with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) enum Code {
     Parse,
@@ -119,7 +109,6 @@ impl RpcError {
         Self { code, message: message.into(), data: None }
     }
 
-    /// For a client that didn't offer to take a task, where only a task will do.
     pub(super) fn needs_tasks() -> Self {
         Self {
             code: Code::MissingCapability,
@@ -129,7 +118,6 @@ impl RpcError {
     }
 }
 
-/// The methods these tools answer, and the one of the versions before, which they refuse with the version they speak.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Method<'a> {
     Discover,
@@ -159,8 +147,7 @@ impl<'a> Method<'a> {
     }
 }
 
-/// Answers one message, from `caller`. Only a JSON-RPC request or notification is taken, since a client sends nothing
-/// else.
+/// Takes only a JSON-RPC request or notification, since a client sends nothing else.
 pub(in super::super) async fn answer(
     asks: &Asks,
     build: Build,
@@ -176,7 +163,6 @@ pub(in super::super) async fn answer(
     let Some(message) = message.as_object() else {
         return refused(Value::Null, Code::InvalidRequest, "a message is an object");
     };
-    // A request's ID is a string or a number, and a notification has none.
     let id = match message.get("id") {
         None => None,
         Some(id @ (Value::String(_) | Value::Number(_))) => Some(id.clone()),
@@ -251,12 +237,10 @@ fn version(params: &Map<String, Value>) -> Option<&str> {
     params.get("_meta")?.get(VERSION_KEY)?.as_str()
 }
 
-/// The task a request for one names.
 fn task(params: &Map<String, Value>) -> Option<&str> {
     params.get("taskId")?.as_str()
 }
 
-/// The task a request about one names, from a client that offered to take tasks, as the tasks extension requires.
 fn task_in<'a>(params: &'a Map<String, Value>, method: &str) -> Result<&'a str, RpcError> {
     if !takes_tasks(params) {
         return Err(RpcError::needs_tasks());
@@ -264,7 +248,6 @@ fn task_in<'a>(params: &'a Map<String, Value>, method: &str) -> Result<&'a str, 
     task(params).ok_or_else(|| RpcError::new(Code::InvalidParams, format!("{method} names its task")))
 }
 
-/// Whether the client offered to take a task for this request, which it says in each one.
 fn takes_tasks(params: &Map<String, Value>) -> bool {
     let offered = params.get("_meta").and_then(|meta| meta.get(CAPABILITIES_KEY)?.get("extensions")?.get(TASKS));
     offered.is_some_and(Value::is_object)
@@ -290,7 +273,6 @@ pub(super) fn unsupported(requested: Option<&str>) -> RpcError {
     }
 }
 
-/// Every tool a client is offered, which leaves out a wait for one that doesn't take tasks.
 fn definitions(takes_tasks: bool) -> Vec<Value> {
     let mut tools = pull_requests::definitions(takes_tasks);
     tools.push(diff_comments::definition());
@@ -323,7 +305,6 @@ async fn call(
     };
     match Tool::named(name) {
         Some(Tool::PullRequests) => Ok(pull_requests::read(asks, session_id, params).await),
-        // A wait is answered with a task, which a client that didn't offer to take one can't be given.
         Some(Tool::Waits) if !takes_tasks(params) => Err(RpcError::needs_tasks()),
         Some(Tool::Waits) => Ok(pull_requests::start(asks, wait_poll, session_id, params).await),
         Some(Tool::PullRequest) => Ok(pull_request::call(asks, session_id).await.to_json()),
@@ -336,7 +317,6 @@ async fn call(
     }
 }
 
-/// The tools there are, each listed by `tools/list` and answered by `tools/call`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Tool {
     PullRequest,
@@ -365,7 +345,6 @@ impl Tool {
     }
 }
 
-/// What a tool says back, as text for the agent to read.
 pub(in super::super) struct Called {
     pub(super) text: String,
     /// The tool couldn't do what it's for, which the agent reads as its result rather than as MCP failing.
