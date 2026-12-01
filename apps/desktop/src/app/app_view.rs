@@ -231,6 +231,11 @@ impl AppView {
         &self.linking
     }
 
+    /// Whether the app is asking an older hub if it has gone idle.
+    pub fn looking_for_idle(&self) -> bool {
+        self.looking.is_active()
+    }
+
     /// Has the app be connecting, or without a hub. Each pane holds what it would send until there's one again, and is
     /// told whether it's still drawn, which it is while connecting, with the window where it was last known to be,
     /// since this is often in the middle of updating it. A connection that's ready is told of by `refresh`, once the
