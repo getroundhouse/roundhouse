@@ -47,6 +47,12 @@ pub(in super::super) struct Looking {
     owed: bool,
 }
 
+impl Looking {
+    pub(in super::super) fn is_active(&self) -> bool {
+        self.under_way.is_some() || self.owed
+    }
+}
+
 /// The hub the app is connected to, when it's an older one a client started, which this app may restart. A hub's build
 /// can't change while it runs, so this is only found when connecting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

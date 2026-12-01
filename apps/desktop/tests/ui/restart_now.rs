@@ -34,6 +34,9 @@ fn restart_now_finishes_at_once_when_nothing_is_using_the_older_hub(cx: &mut Tes
     stack.hub.build_number = Some(2);
     let mut older = stack.start_stand_in_hub(&["--speaks-this-protocol", "--build", "1", "--requests", "1"]);
     let mut ui = Ui::open(cx, &stack);
+    // Connecting refreshes the window and asks the older hub whether it's idle; let that check finish while the
+    // request is still counted so it can't see 0 and finish the update before the click below.
+    ui.wait("the older hub's card to settle", |ui| ui.has("finish-update") && !ui.view().looking_for_idle());
     older.set_requests(0);
 
     ui.click("finish-update");
