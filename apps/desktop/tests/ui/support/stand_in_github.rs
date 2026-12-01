@@ -3,7 +3,7 @@
 
 #![cfg(test)]
 
-use hub::{GithubAnswer, GithubPullRequests, GithubScript, GithubStandIn};
+use hub::{GithubAnswer, GithubPullRequests, GithubScript, GithubStandIn, Watchers};
 use protocol::model::{GithubToken, Workspace, WorkspaceId};
 
 use super::hub_ahead::HubAhead;
@@ -25,9 +25,21 @@ pub(crate) struct StandInGithub {
 impl Stack {
     /// Starts the hub before the app opens, calling a stand-in for GitHub that answers as `script` says.
     pub(crate) fn start_hub_with_stand_in_github(&self, script: GithubScript) -> StandInGithub {
+        self.start_hub_with_stand_in_github_watching(script, Watchers::NONE)
+    }
+
+    /// As [`Stack::start_hub_with_stand_in_github`], with the hub running `watchers`.
+    pub(crate) fn start_hub_with_stand_in_github_watching(
+        &self,
+        script: GithubScript,
+        watchers: Watchers,
+    ) -> StandInGithub {
         let serving = tokio::runtime::Runtime::new().unwrap();
         let github = serving.block_on(GithubStandIn::with(script));
-        let hub = self.start_hub_ahead(hub_environment().set(protocol::testing::ENV_TEST_GITHUB_API, github.api()));
+        let (watchers, enabled) = watchers.env();
+        let mut environment = hub_environment();
+        environment.set(protocol::testing::ENV_TEST_GITHUB_API, github.api()).set(watchers, enabled);
+        let hub = self.start_hub_ahead(&environment);
         StandInGithub { _hub: hub, github, _serving: serving }
     }
 }

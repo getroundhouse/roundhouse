@@ -7,6 +7,7 @@ use crate::provider_set::ProviderSet;
 use crate::store::{Move, RecordedInstance, Store, StoreError};
 use crate::terminate::Terminate;
 use crate::timers::Timers;
+use crate::watchers::Watchers;
 use github::{Github, GithubConfig};
 use process::Environment;
 use protocol::Build;
@@ -45,6 +46,9 @@ pub struct HubConfig {
     /// the hub doesn't run.
     pub agents: Vec<AgentDescription>,
     pub timers: Timers,
+    /// Which background watchers this hub starts while it serves. [`Watchers::ALL`] in the product; only a test's
+    /// daemon leaves unrelated watchers off so they don't race a test that isn't about them.
+    pub watchers: Watchers,
     /// Where a hub installed as a service reads the update feed, for the release it would update to. `None` for any
     /// other hub, which updates as whoever runs it says.
     pub update_feed: Option<UpdateFeed>,
@@ -148,7 +152,7 @@ pub enum Ended {
 /// Runs until asked to stop or signalled, or until `stops_with` returns, and says whether another hub is to start. Returns an error if another hub
 /// is using these paths.
 pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Result<Ended, HubError> {
-    let (update_feed, relays) = (config.update_feed, config.relays);
+    let (update_feed, relays, watchers) = (config.update_feed, config.relays, config.watchers);
     let endpoint_ports = config.endpoint_ports;
     let HubConfig {
         network_address, build, paths, worker_exe, shell, home, path, start, agents, timers, github, ..
@@ -199,8 +203,8 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
         let hub = hub.clone();
         tokio::spawn(crate::server::accept_loop(hub, listener))
     };
-    watch_while_serving(&hub, &mut serving);
-    let watching_github_logins = tokio::spawn(hub.clone().watch_github_logins());
+    watch_while_serving(&hub, watchers, &mut serving);
+    let watching_github_logins = watchers.github_logins.then(|| tokio::spawn(hub.clone().watch_github_logins()));
     let mut terminate = Terminate::listen().map_err(|e| HubError::io("listening for a signal to stop", e))?;
     let signalled = asked_to_go(&hub, &mut terminate, stops_with).await;
     accept.abort();
@@ -209,7 +213,7 @@ pub async fn run(config: HubConfig, stops_with: impl Future<Output = ()>) -> Res
     hub.stop_jobs();
     listener::unbind(&paths.socket);
     // Before the lock goes, so what a renewal under way is given is written before the next hub can start.
-    tokio::join!(hub.stop_checking_github_logins(watching_github_logins), hub.stop_renewing_tool_sign_ins());
+    tokio::join!(stop_github_logins(&hub, watching_github_logins), hub.stop_renewing_tool_sign_ins());
     let ended = end_workers(&hub, signalled).await;
     hub.shut_down_providers().await;
     if let Some(awake) = awake {
@@ -259,14 +263,28 @@ async fn end_workers(hub: &Arc<Hub>, signalled: bool) -> Ended {
 
 /// What `hub` watches while it serves, each a task of `serving`: its waits' deadlines, its pull requests, what's sent
 /// of GitHub as observations, its reach on GitHub, its sign-ins to tool servers, and the update feed, if it reads one.
-fn watch_while_serving(hub: &Arc<Hub>, serving: &mut JoinSet<()>) {
-    serving.spawn(Arc::clone(hub).watch_wait_deadlines());
-    serving.spawn(Arc::clone(hub).watch_pull_requests());
+fn watch_while_serving(hub: &Arc<Hub>, watchers: Watchers, serving: &mut JoinSet<()>) {
+    if watchers.wait_deadlines {
+        serving.spawn(Arc::clone(hub).watch_wait_deadlines());
+    }
+    if watchers.pull_requests {
+        serving.spawn(Arc::clone(hub).watch_pull_requests());
+    }
     serving.spawn(Arc::clone(hub).observe_github());
-    // What it would record is checked again as the next hub starts.
-    serving.spawn(Arc::clone(hub).watch_github_reach());
-    serving.spawn(Arc::clone(hub).watch_tool_sign_ins());
+    if watchers.github_reach {
+        // What it would record is checked again as the next hub starts.
+        serving.spawn(Arc::clone(hub).watch_github_reach());
+    }
+    if watchers.tool_sign_ins {
+        serving.spawn(Arc::clone(hub).watch_tool_sign_ins());
+    }
     serving.spawn(Arc::clone(hub).look_for_updates());
+}
+
+async fn stop_github_logins(hub: &Hub, watching: Option<tokio::task::JoinHandle<()>>) {
+    if let Some(watching) = watching {
+        hub.stop_checking_github_logins(watching).await;
+    }
 }
 
 /// Gives `hub` the update feed, if it has one and this build is a release, since a build of a commit has no version

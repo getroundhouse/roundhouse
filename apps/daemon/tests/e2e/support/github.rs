@@ -2,7 +2,7 @@
 //! starting again, and answers each read from the pull requests of example/project a test sets.
 
 use client_core::Connection;
-use hub::{GithubAnswer, GithubPullRequestState, GithubPullRequests, GithubScript, GithubStandIn};
+use hub::{GithubAnswer, GithubPullRequestState, GithubPullRequests, GithubScript, GithubStandIn, Watchers};
 use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::model::{GithubToken, Session, Workspace};
 use protocol::testing::ENV_TEST_GITHUB_API;
@@ -90,7 +90,12 @@ impl StandInGithub {
     /// A stack whose hub reads GitHub from this, as its default account, whose token is [`LOGGED_IN_WITH`], whose
     /// repository's `origin` is example/project on github.com, and whose machine's own `gh` is a stand-in.
     pub(crate) fn stack(&self) -> (Stack, StandInGh) {
-        let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, self.stand_in.api())]);
+        self.stack_watching(Watchers::NONE)
+    }
+
+    /// As [`StandInGithub::stack`], with the hub running `watchers`.
+    pub(crate) fn stack_watching(&self, watchers: Watchers) -> (Stack, StandInGh) {
+        let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, self.stand_in.api()), watchers.env()]);
         git(&stack.repo(), &["remote", "add", "origin", "https://github.com/example/project.git"]);
         let gh = StandInGh::start(&mut stack);
         let connect = GithubAccountConnect { token: GithubToken::new(LOGGED_IN_WITH), id: None };

@@ -7,7 +7,7 @@
 use client_core::fake_hub::World;
 use desktop::workspace_pane::{INSTALL_APP, OPEN_GIT};
 use gpui_kit::TestAppContext;
-use hub::{GithubAnswer, GithubScript};
+use hub::{GithubAnswer, GithubScript, Watchers};
 use protocol::fixtures::observed;
 use protocol::model::{GithubRepositoryName, GithubToken, InstalledApp, Reach, SessionStatus};
 
@@ -28,7 +28,8 @@ fn a_workspace_on_this_machine_says_nothing_of_whether_the_default_can_push(cx: 
         pushes: vec![("cli/cli", vec![refused])],
         ..GithubScript::default()
     };
-    let _github = stack.start_hub_with_stand_in_github(script);
+    let _github =
+        stack.start_hub_with_stand_in_github_watching(script, Watchers { github_reach: true, ..Watchers::NONE });
     let repo = stack.repo();
     git(&repo, &["remote", "add", "origin", "https://github.com/cli/cli.git"]);
     let client = stack.client();

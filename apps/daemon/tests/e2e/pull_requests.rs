@@ -7,6 +7,7 @@ use std::path::Path;
 
 use client_core::{ClientError, Connection};
 use hub::GithubPullRequestState::{Merged, Open};
+use hub::Watchers;
 use protocol::client::ErrorCode;
 use protocol::client::subscriptions::Follow;
 use protocol::model::{BranchName, Head, PrState, PullRequestLinked, WorkspaceId};
@@ -114,7 +115,7 @@ fn with_nothing_known_a_read_github_cant_answer_fails() {
 #[test]
 fn a_starting_hub_reads_every_workspaces_pull_request_without_being_asked() {
     let github = StandInGithub::start();
-    let (mut stack, _gh) = github.stack();
+    let (mut stack, _gh) = github.stack_watching(Watchers { pull_requests: true, ..Watchers::NONE });
     let client = stack.client();
     let (first, _) = github.pushed_workspace(&stack, &client);
     let (second, _) = github.pushed_workspace(&stack, &client);
@@ -186,7 +187,7 @@ fn checking_out_another_branch_reads_the_pull_request_again_though_it_was_merged
 #[test]
 fn a_worker_started_only_for_a_read_is_stopped_after() {
     let github = StandInGithub::start();
-    let (mut stack, _gh) = github.stack();
+    let (mut stack, _gh) = github.stack_watching(Watchers { pull_requests: true, ..Watchers::NONE });
     let client = stack.client();
     let (workspace, session) = github.pushed_workspace(&stack, &client);
     github.say_from(7, Open, workspace.branch.as_str());
@@ -206,7 +207,7 @@ fn a_worker_started_only_for_a_read_is_stopped_after() {
 #[test]
 fn a_worker_started_only_for_a_read_stays_once_a_prompt_wants_it() {
     let github = StandInGithub::start();
-    let (mut stack, _gh) = github.stack();
+    let (mut stack, _gh) = github.stack_watching(Watchers { pull_requests: true, ..Watchers::NONE });
     let client = stack.client();
     let (workspace, session) = github.pushed_workspace(&stack, &client);
     github.say_from(7, Open, workspace.branch.as_str());
@@ -234,7 +235,7 @@ fn a_worker_started_only_for_a_read_stays_once_a_prompt_wants_it() {
 #[test]
 fn reads_nobody_asked_for_leave_the_last_of_githubs_limit_to_the_rest() {
     let github = StandInGithub::start();
-    let (mut stack, _gh) = github.stack();
+    let (mut stack, _gh) = github.stack_watching(Watchers { pull_requests: true, ..Watchers::NONE });
     let client = stack.client();
     let (workspace, _) = github.pushed_workspace(&stack, &client);
     github.say_from(7, Open, workspace.branch.as_str());
