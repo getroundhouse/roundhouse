@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use protocol::capability::Report;
 use protocol::capability::setup::{ServerName, ServerState, ToolServerState};
 use protocol::event::EventBody;
-use protocol::worker::TOOLS_SERVER;
 use serde_json::Value;
 
 use super::super::normalize::value_of;
@@ -62,8 +61,7 @@ pub(in crate::claude) fn said(body: &EventBody, line: &str) -> Option<Vec<ToolSe
         .filter_map(|server| Some((server["name"].as_str()?, &server["status"])))
         .collect();
     let tools = ToolCounts::of(&init["tools"], listed.iter().map(|(name, _)| *name));
-    let the_agents = listed.iter().filter(|(name, _)| *name != TOOLS_SERVER);
-    let servers = the_agents.map(|(name, status)| {
+    let servers = listed.iter().map(|(name, status)| {
         let state = state(status);
         ToolServerState {
             name: (*name).into(),
@@ -182,6 +180,7 @@ mod tests {
         assert_eq!(
             reported(&init(&servers, &tools)),
             Some(vec![
+                is("roundhouse", ServerState::Connected, Some(1)),
                 is("Docs Site.v2", ServerState::Connected, Some(2)),
                 is("empty", ServerState::Connected, Some(0)),
                 is("tickets", ServerState::NeedsSignIn, None),
@@ -189,8 +188,7 @@ mod tests {
                 is("slow", ServerState::Starting, None),
                 is("off", ServerState::Disabled, None),
                 is("later", ServerState::Unknown, None),
-            ]),
-            "Roundhouse's own is left out"
+            ])
         );
     }
 
@@ -253,7 +251,6 @@ mod tests {
     #[test]
     fn an_init_that_lists_none_says_there_are_none_and_one_with_no_list_says_nothing() {
         assert_eq!(reported(&init(&json!([]), &[])), Some(Vec::new()));
-        assert_eq!(reported(&init(&json!([server("roundhouse", "connected")]), &[])), Some(Vec::new()));
         assert_eq!(reported(&json!({"type": "system", "subtype": "init", "session_id": "c"})), None);
     }
 }

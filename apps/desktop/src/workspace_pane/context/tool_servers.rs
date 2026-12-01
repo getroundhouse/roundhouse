@@ -41,8 +41,8 @@ impl WorkspacePane {
         let said = servers.said();
         let heading = Heading {
             own: match self.agent() {
-                Some(agent) => format!("{}'s own", agent.name).into(),
-                None => "The agent's own".into(),
+                Some(agent) => agent.name.clone().into(),
+                None => "The agent".into(),
             },
             machine: crate::names::runs_on(self.workspace()),
         };
