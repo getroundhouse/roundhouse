@@ -6,7 +6,7 @@
 //! matches when what follows diverges.
 
 mod blob;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 mod coreml;
 mod decoding;
 mod engine;
@@ -15,6 +15,8 @@ mod language;
 mod linear;
 mod live;
 mod mel;
+#[cfg(target_os = "ios")]
+mod memory;
 mod parts;
 #[cfg(any(test, feature = "testing"))]
 mod remembering;
