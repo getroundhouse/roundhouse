@@ -12,7 +12,7 @@ mod references;
 pub use references::issue;
 
 mod repo;
-pub use repo::repo;
+pub use repo::{github_repository_said, repo};
 
 mod typed;
 pub use typed::{

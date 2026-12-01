@@ -1,9 +1,10 @@
 //! The kinds of what GitHub says of what the hub holds of GitHub: whether its default account can push to each
-//! repository, who each GitHub account it holds a login for is, and what each app of your own is, and where each of
-//! its installations is.
+//! repository, what each repository on GitHub a repository is linked to is called now, why one isn't linked, who each
+//! GitHub account it holds a login for is, and what each app of your own is, and where each of its installations is.
 
 use protocol::model::{
-    GithubAccountId, GithubAppId, GithubUser, Observation, ObservationKey, Observed, Reach, RepoId, Rev,
+    GithubAccountId, GithubAppId, GithubRepositoryId, GithubRepositorySaid, GithubUser, Observation, ObservationKey,
+    Observed, Reach, RepoId, Rev, Unlinked,
 };
 
 use super::keepers::Unkept;
@@ -31,6 +32,53 @@ impl Kind for RepositoryReach {
 
     fn table(tables: &mut Tables) -> &mut Table<Self> {
         &mut tables.repository_reach
+    }
+}
+
+/// What GitHub says of a repository on GitHub a repository is linked to, by GitHub's ID for it, as the hub last read it
+/// by that ID, sent at the hub's level. Of no record, since two repositories can be linked to one on GitHub, so the hub
+/// lets go of each that no repository is linked to, as it reads them all again.
+pub(crate) struct GithubRepository;
+
+impl Kind for GithubRepository {
+    type Of = GithubRepositoryId;
+    type Value = GithubRepositorySaid;
+    const FORM: Form = Form { table: "github_repository", version: 1 };
+    const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
+
+    fn observation(id: &GithubRepositoryId, said: Observed<GithubRepositorySaid>, rev: Rev) -> Option<Observation> {
+        Some(Observation::GithubRepository { id: id.clone(), said, rev })
+    }
+
+    fn key(id: &GithubRepositoryId) -> Option<ObservationKey> {
+        Some(ObservationKey::GithubRepository { id: id.clone() })
+    }
+
+    fn table(tables: &mut Tables) -> &mut Table<Self> {
+        &mut tables.github_repository
+    }
+}
+
+/// Why a repository whose address names one on github.com isn't linked to it, as the hub last asked GitHub which
+/// repository that is, sent at the hub's level. Forgotten once it's linked.
+pub(crate) struct RepositoryUnlinked;
+
+impl Kind for RepositoryUnlinked {
+    type Of = RepoId;
+    type Value = Unlinked;
+    const FORM: Form = Form { table: "repository_unlinked", version: 1 };
+    const UNKEPT: Unkept = Unkept::AsOfItsLastRead;
+
+    fn observation(repo: &RepoId, why: Observed<Unlinked>, rev: Rev) -> Option<Observation> {
+        Some(Observation::RepositoryUnlinked { repo: repo.clone(), why, rev })
+    }
+
+    fn key(repo: &RepoId) -> Option<ObservationKey> {
+        Some(ObservationKey::RepositoryUnlinked { repo: repo.clone() })
+    }
+
+    fn table(tables: &mut Tables) -> &mut Table<Self> {
+        &mut tables.repository_unlinked
     }
 }
 

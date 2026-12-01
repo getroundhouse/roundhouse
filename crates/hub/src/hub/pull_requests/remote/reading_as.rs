@@ -79,8 +79,8 @@ impl Hub {
     /// requests, which one that isn't on github.com has none of.
     pub(in crate::hub) async fn on_github(&self, workspace: &Workspace) -> Result<GithubRepositoryName, ApiError> {
         self.github_repository_of(workspace).await?.ok_or_else(|| {
-            let message = "the workspace's repository has no address on github.com the hub knows of, so the hub can't \
-                           read its pull requests";
+            let message = "the workspace's repository isn't linked to one on github.com, so the hub can't read its pull \
+                           requests";
             ApiError::new(ErrorCode::Unavailable, message)
         })
     }

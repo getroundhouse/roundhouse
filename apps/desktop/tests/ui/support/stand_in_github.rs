@@ -63,8 +63,9 @@ impl StandInGithub {
 }
 
 impl Stack {
-    /// Starts the hub before the app opens, reading GitHub from a stand-in, with the repository's `origin` on github.com
-    /// as example/project, so the hub knows which repository its pull requests are of.
+    /// Starts the hub before the app opens, reading GitHub from a stand-in, with the repository's `origin` on
+    /// github.com as example/project, which the hub links the project to, so it knows which repository its pull
+    /// requests are of.
     pub(crate) fn start_hub_reading_stand_in_github(&self) -> ReadingStandInGithub {
         git(&self.repo(), &["remote", "add", "origin", "https://github.com/example/project.git"]);
         let serving = tokio::runtime::Runtime::new().unwrap();

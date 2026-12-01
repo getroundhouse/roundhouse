@@ -118,6 +118,11 @@ impl Store {
         Ok(ids.map(|id| id.map(GithubAccountId::from)).collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Every GitHub account, oldest first.
+    pub(crate) fn list_github_accounts(&self) -> Result<Vec<GithubAccount>, StoreError> {
+        Ok(github_accounts(&lock(&self.reader))?)
+    }
+
     pub(crate) fn github_account(&self, id: &GithubAccountId) -> Result<Option<GithubAccount>, StoreError> {
         Ok(row_of(&lock(&self.reader), id)?.map(|(account, _)| account))
     }

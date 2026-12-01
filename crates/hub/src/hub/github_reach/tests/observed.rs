@@ -10,17 +10,22 @@ use tokio::sync::watch;
 use super::support::{CLI, account, checking, told};
 use crate::hub::Hub;
 use crate::hub::RepositoryReach;
-use crate::hub::tests::{hub_calling_github, hub_calling_github_again, serving};
+use crate::hub::linked_on_github;
+use crate::hub::tests::{hub_calling_github, hub_calling_github_again, reading_as_ada, serving};
 use crate::store::BEFORE_REACH_OBSERVED;
 use crate::store::columns::OneValue;
 use crate::store::older::store_from_before;
 use crate::worker_link::WorkerLink;
-use github::{Answer, Script, StandIn};
+use github::{Answer, Repositories, Script, StandIn};
 
-/// GitHub, refusing every push to `cli/cli`.
+/// GitHub, refusing every push to `cli/cli`, which it has as `R_cli`.
 async fn refusing() -> StandIn {
     let refused = Answer::git_says(403, "Permission to cli/cli.git denied.");
-    StandIn::with(Script { pushes: vec![("cli/cli", vec![refused])], ..Script::default() }).await
+    let repositories = Repositories::default();
+    repositories.set("R_cli", "cli/cli");
+    let script =
+        Script { pushes: vec![("cli/cli", vec![refused])], repositories: Some(repositories), ..Script::default() };
+    StandIn::with(script).await
 }
 
 /// What GitHub says of a push to `cli/cli` as ada.
@@ -38,10 +43,15 @@ async fn listed(hub: &Hub, repo: &str) -> Option<Observed<Reach>> {
     })
 }
 
-/// Has the hub's repository, `r`, fetch from `cli/cli`, as a worker read it.
+fn cli() -> RepoUrl {
+    RepoUrl::try_from("https://github.com/cli/cli.git".to_string()).unwrap()
+}
+
+/// Has the hub's repository, `r`, fetch from `cli/cli`, as a worker read it, linked to it, as the hub links it once
+/// GitHub says which repository that is.
 fn on_cli(hub: &Hub) {
-    let address = RepoUrl::try_from("https://github.com/cli/cli.git".to_string()).unwrap();
-    hub.store.read_repo_url(&"r".into(), "/repo", Some(&address)).unwrap();
+    hub.store.read_repo_url(&"r".into(), "/repo", Some(&cli())).unwrap();
+    linked_on_github(hub, &cli());
 }
 
 /// A hub that starts again has each repository's reach as of GitHub's answer, until it's checked again.
@@ -69,7 +79,7 @@ async fn a_reach_is_kept_across_a_restart_as_of_githubs_answer() {
 }
 
 /// A database from before reach left it opens with its table gone, the repository as it was, and its reach not known,
-/// so none is listed, and the first check as the hub starts reads it.
+/// so none is listed, and the first check as the hub starts reads it, once the repository is linked.
 #[tokio::test]
 async fn a_repository_from_before_opens_with_its_reach_not_known_until_the_first_check() {
     let dir = tempfile::tempdir().unwrap();
@@ -81,6 +91,7 @@ async fn a_repository_from_before_opens_with_its_reach_not_known_until_the_first
 
     let hub = hub_calling_github_again(dir.path(), github.api());
     let before_a_check = listed(&hub, "r").await;
+    linked_on_github(&hub, &cli());
     let mut feed = hub.subscribe_feed();
     let (_credential, following) = watch::channel(account("ada", "a-token"));
     let _checking = checking(&hub, following);
@@ -105,7 +116,8 @@ async fn a_repository_from_before_opens_with_its_reach_not_known_until_the_first
 
 /// A repository whose address is still to be read, as one just added, or added again, with no reach known, as on the
 /// first start after reach left the database, can't be told which repository on GitHub it is, so the checks have a
-/// worker on the hub's machine read its address as they start, and check it then, rather than once a worker next links.
+/// worker on the hub's machine read its address as they start, and check it once the hub has linked it by that
+/// address, rather than once a worker next links.
 #[tokio::test]
 async fn as_the_checks_start_a_repository_whose_reach_and_address_arent_known_has_its_address_read_and_is_checked() {
     let github = refusing().await;
@@ -117,8 +129,10 @@ async fn as_the_checks_start_a_repository_whose_reach_and_address_arent_known_ha
         Some(Ok(WorkerResponse::RepoUrl(RepoUrlReply { url: Some(address.clone()) })))
     });
     serving(&hub, &here);
+    reading_as_ada(&hub);
     let mut feed = hub.subscribe_feed();
     let (_credential, following) = watch::channel(account("ada", "a-token"));
+    let _linking = tokio::spawn(std::sync::Arc::clone(&hub).watch_repo_links(false));
 
     let _checking = checking(&hub, following);
     let checked = told(&mut feed).await;

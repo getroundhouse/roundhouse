@@ -2,10 +2,13 @@
 
 use std::time::Duration;
 
-use hub::Timers;
+use hub::{GithubAnswer, GithubRepositories, GithubScript, GithubStandIn, Timers, Watchers};
+use protocol::client::github_accounts::GithubAccountConnect;
 use protocol::event::EventBody;
-use protocol::model::WorkspaceStatus;
+use protocol::model::{GithubToken, Observation, Observed, WorkspaceStatus};
+use protocol::testing::ENV_TEST_GITHUB_API;
 
+use crate::support::gh::{LOGGED_IN_AS, LOGGED_IN_WITH};
 use crate::support::{Stack, assistant_text, git, is_alive, read_all, started_pid, wait_for_turn_end, wait_until};
 
 /// The hub waits for an adapter's hello, which mustn't keep clients waiting for the hub. Its limit here is far longer
@@ -28,8 +31,9 @@ fn a_hub_serves_while_a_providers_adapter_has_yet_to_say_hello() {
     assert!(client.repo_list().is_ok());
 }
 
-/// A provider whose workers run on a separate filesystem clones from the repository's remote address rather than using
-/// the hub's checkout, so creating a workspace works even once the hub's checkout is gone.
+/// A provider whose workers run on a separate filesystem clones from the repository's remote address, which links a
+/// repository that isn't on github.com, rather than using the hub's checkout, so creating a workspace works even once
+/// the hub's checkout is gone.
 #[test]
 fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout() {
     let mut stack = Stack::start();
@@ -42,10 +46,10 @@ fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout()
     let client = stack.client();
     let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
 
-    // One local workspace lets the hub's worker read the checkout's remote address onto the record.
+    // One local workspace lets the hub's worker read the checkout's remote address onto the record, which links it.
     let local_ws = client.workspace_create(&repo.id, Some("local-first".into()), None, None).unwrap();
-    wait_until("the repository's address to be read", || {
-        client.repo_list().unwrap().into_iter().any(|r| r.id == repo.id && r.origin.url().is_some())
+    wait_until("the repository to be linked by its address", || {
+        client.repo_list().unwrap().into_iter().any(|r| r.id == repo.id && r.link.link().is_some())
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 
@@ -63,6 +67,53 @@ fn a_separate_provider_clones_from_the_repos_address_without_the_hubs_checkout()
     );
 }
 
+/// A project on github.com is cloned on a separate machine from where GitHub says the repository it's linked to is now,
+/// so once the repository is renamed, and the hub that starts again has read it, the clone comes from its new address,
+/// with the hub's checkout gone, as #2406 asks of a workspace on a machine of its own. The stand-in for GitHub says git
+/// reaches it at a repository of the test's own.
+#[test]
+fn a_separate_provider_clones_a_project_on_github_from_where_github_says_it_is_now() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let repositories = GithubRepositories::default();
+    repositories.set("R_project", "example/project");
+    let users = vec![(LOGGED_IN_WITH, GithubAnswer::user(1, LOGGED_IN_AS, None))];
+    let script = GithubScript { users, repositories: Some(repositories.clone()), ..GithubScript::default() };
+    let github = runtime.block_on(GithubStandIn::with(script));
+    let linking = Watchers { repo_links: true, ..Watchers::NONE };
+    let mut stack = Stack::start_with(vec![(ENV_TEST_GITHUB_API, github.api()), linking.env()]);
+    std::fs::write(stack.repo().join("tracked.txt"), "from GitHub\n").unwrap();
+    git(&stack.repo(), &["add", "tracked.txt"]);
+    git(&stack.repo(), &["commit", "-qm", "add tracked file"]);
+    let renamed = stack.path("renamed.git");
+    git(&stack.repo(), &["clone", "--bare", stack.repo().to_str().unwrap(), renamed.to_str().unwrap()]);
+    git(&stack.repo(), &["remote", "add", "origin", "https://github.com/example/project.git"]);
+    let client = stack.client();
+    client.call(GithubAccountConnect { token: GithubToken::new(LOGGED_IN_WITH), id: None }).unwrap();
+    let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
+    let local_ws = client.workspace_create(&repo.id, Some("local-first".into()), None, None).unwrap();
+    wait_until("the repository to be linked to GitHub's", || {
+        client.repo_list().unwrap().into_iter().any(|r| r.id == repo.id && r.link.github().is_some())
+    });
+    client.workspace_archive(&local_ws.id, false).unwrap();
+
+    repositories.set("R_project", "example/renamed");
+    repositories.serve_at("R_project", &format!("file://{}", renamed.display()));
+    stack.make_through_separate_adapter();
+    std::fs::remove_dir_all(stack.repo()).unwrap();
+    let client = stack.client();
+    wait_until("the hub to read the repository's new name", || {
+        client.records().unwrap().observations.iter().any(|observation| {
+            matches!(observation, Observation::GithubRepository { said: Observed::Current { value }, .. }
+                if value.repository.as_str() == "example/renamed")
+        })
+    });
+    let ws = client.workspace_create(&repo.id, Some("separate-one".into()), None, None).unwrap();
+
+    assert_eq!(ws.status, WorkspaceStatus::Ready);
+    let cloned = std::path::Path::new(ws.path.as_deref().unwrap()).join("tracked.txt");
+    assert_eq!(std::fs::read_to_string(cloned).unwrap(), "from GitHub\n");
+}
+
 /// An ephemeral provider destroys its instance and repository clone on archive, while the hub keeps unpushed commits
 /// in a bundle and restores them into a fresh clone on restore.
 #[test]
@@ -75,8 +126,8 @@ fn an_ephemeral_provider_keeps_unpushed_commits_across_archive_and_restore() {
     let repo = client.repo_add(stack.repo().to_str().unwrap()).unwrap();
 
     let local_ws = client.workspace_create(&repo.id, Some("local-first".into()), None, None).unwrap();
-    wait_until("the repository's address to be read", || {
-        client.repo_list().unwrap().into_iter().any(|r| r.id == repo.id && r.origin.url().is_some())
+    wait_until("the repository to be linked by its address", || {
+        client.repo_list().unwrap().into_iter().any(|r| r.id == repo.id && r.link.link().is_some())
     });
     client.workspace_archive(&local_ws.id, false).unwrap();
 

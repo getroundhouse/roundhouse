@@ -3,16 +3,16 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    AccountIdentity, ConversationCache, GithubAppSaid, Observed, OtherBuild, OwnPullRequestDetail, OwnPullRequestSaid,
-    ReferenceSaid, ReleaseOffer, WaitRead,
+    AccountIdentity, ConversationCache, GithubAppSaid, GithubRepositorySaid, Observed, OtherBuild,
+    OwnPullRequestDetail, OwnPullRequestSaid, ReferenceSaid, ReleaseOffer, WaitRead,
 };
 use crate::capability::output::TodoList;
 use crate::capability::settings::ModelCatalog;
 use crate::capability::setup::ToolServerState;
 use crate::model::{
-    AccountId, Branches, ChangeSummary, ContextUsage, GithubAccountId, GithubAppId, GithubUser, GithubUsername, Level,
-    LineCounts, ModelListKey, Reach, ReferenceAsk, RepoId, RepositoryUnseen, Rev, SessionId, UsageLimit, WaitId,
-    WorkspaceId,
+    AccountId, Branches, ChangeSummary, ContextUsage, GithubAccountId, GithubAppId, GithubRepositoryId, GithubUser,
+    GithubUsername, Level, LineCounts, ModelListKey, Reach, ReferenceAsk, RepoId, RepositoryUnseen, Rev, SessionId,
+    Unlinked, UsageLimit, WaitId, WorkspaceId,
 };
 
 /// One observation, of any kind, with what it's of, its revision and what it says, as a list or the feed gives it. A
@@ -53,6 +53,15 @@ pub enum Observation {
     /// GitHub last answered, or what the hub says of it without asking. Sent at the hub's level, since every workspace
     /// of the repository draws it. It's current while the hub checks every repository again each half hour.
     RepositoryReach { repo: RepoId, reach: Observed<Reach>, rev: Rev },
+    /// What GitHub says of a repository on GitHub a repository is linked to, by GitHub's ID for it: what it's called
+    /// now, and where git reaches it. Sent at the hub's level, since a project's name for it is drawn wherever its
+    /// chats are. It's current while the hub reads every linked repository again each half hour. The ID stays on the
+    /// repository's record, as its link.
+    GithubRepository { id: GithubRepositoryId, said: Observed<GithubRepositorySaid>, rev: Rev },
+    /// Why a repository whose address names one on github.com isn't linked to it, as the hub last asked GitHub which
+    /// repository that is. Sent at the hub's level, beside the repository's record, which says it isn't linked. Not
+    /// known until the hub has asked, and gone once the repository is linked.
+    RepositoryUnlinked { repo: RepoId, why: Observed<Unlinked>, rev: Rev },
     /// What GitHub calls a GitHub account's user now, its username, as the hub last asked GitHub. Sent at the hub's
     /// level, since every view of the account names it. It's current while the hub asks again each day. The user's
     /// number stays on the account's record, as what links the two.
@@ -144,6 +153,12 @@ pub enum ObservationKey {
     RepositoryReach {
         repo: RepoId,
     },
+    GithubRepository {
+        id: GithubRepositoryId,
+    },
+    RepositoryUnlinked {
+        repo: RepoId,
+    },
     GithubUsername {
         account: GithubAccountId,
     },
@@ -213,6 +228,8 @@ impl Observation {
                 ObservationKey::WorkspaceWorkerBuild { workspace_id: workspace_id.clone() }
             }
             Observation::RepositoryReach { repo, .. } => ObservationKey::RepositoryReach { repo: repo.clone() },
+            Observation::GithubRepository { id, .. } => ObservationKey::GithubRepository { id: id.clone() },
+            Observation::RepositoryUnlinked { repo, .. } => ObservationKey::RepositoryUnlinked { repo: repo.clone() },
             Observation::GithubUsername { account, .. } => ObservationKey::GithubUsername { account: account.clone() },
             Observation::GithubAppSaid { app, .. } => ObservationKey::GithubAppSaid { app: *app },
             Observation::GithubAppBot { app, .. } => ObservationKey::GithubAppBot { app: *app },
@@ -255,6 +272,8 @@ impl Observation {
             | Observation::WorkspaceBranches { rev, .. }
             | Observation::WorkspaceWorkerBuild { rev, .. }
             | Observation::RepositoryReach { rev, .. }
+            | Observation::GithubRepository { rev, .. }
+            | Observation::RepositoryUnlinked { rev, .. }
             | Observation::GithubUsername { rev, .. }
             | Observation::GithubAppSaid { rev, .. }
             | Observation::GithubAppBot { rev, .. }
@@ -286,6 +305,8 @@ impl ObservationKey {
             | ObservationKey::WorkspacePullRequest { .. }
             | ObservationKey::WorkspaceWorkerBuild { .. }
             | ObservationKey::RepositoryReach { .. }
+            | ObservationKey::GithubRepository { .. }
+            | ObservationKey::RepositoryUnlinked { .. }
             | ObservationKey::GithubUsername { .. }
             | ObservationKey::GithubAppSaid { .. }
             | ObservationKey::GithubAppBot { .. }

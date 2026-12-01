@@ -11,7 +11,7 @@ use protocol::model::{
     AccountIdentity, BranchName, Branches, CacheTtl, ContextUsage, ConversationCache, GithubAppSaid,
     GithubRepositoryName, GithubUser, GithubUserId, HubUpdate, LimitWindow, LineCounts, Local, ModelName,
     ObservationKey, OtherBuild, OwnPullRequestDetail, OwnPullRequestSaid, OwnSummary, PromptCache, PullRequestDetail,
-    PullRequestSaid, Reach, ReferenceSaid, ReleaseOffer, RepositoryUnseen, UsageLimit, Wait,
+    PullRequestSaid, Reach, ReferenceSaid, ReleaseOffer, RepositoryUnseen, Unlinked, UsageLimit, Wait,
 };
 
 use super::kinds::{APP, chip, installation, models, s, v, w};
@@ -92,6 +92,13 @@ pub(super) async fn make(hub: &Hub, kind: &ObservationKey, round: u8) {
             let reach =
                 Reach::Pushes { repository: GithubRepositoryName::named("example/project"), username: said.into() };
             read::<hub::RepositoryReach>(hub, repo.clone(), reach, at).await;
+        }
+        K::GithubRepository { id } => {
+            let said = protocol::fixtures::github_repository_said(&format!("example/project-{said}"));
+            read::<hub::GithubRepository>(hub, id.clone(), said, at).await;
+        }
+        K::RepositoryUnlinked { repo } => {
+            read::<hub::RepositoryUnlinked>(hub, repo.clone(), Unlinked::CouldntTell { why: said }, at).await;
         }
         K::GithubUsername { .. } => read::<hub::GithubUsername>(hub, installation(), said.into(), at).await,
         K::GithubAppSaid { .. } => {

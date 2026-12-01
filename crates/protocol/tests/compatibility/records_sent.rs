@@ -7,16 +7,17 @@
 
 use protocol::fixtures;
 use protocol::model::{
-    Account, GithubAccount, GithubApp, GithubAppId, GithubInstallation, GithubInstallationId, GithubRepositoryName,
-    HubUpdate, IssueNumber, ModelList, ModelListKey, ModelLookup, PullRequestLink, PullRequestLinked, Records, Repo,
-    RepoOrigin, RepoUrl, Rev, Session, Wait, WaitEnd, WaitEnded, Workspace,
+    Account, AddressForm, GithubAccount, GithubApp, GithubAppId, GithubInstallation, GithubInstallationId,
+    GithubRepositoryName, HubUpdate, IssueNumber, Linking, ModelList, ModelListKey, ModelLookup, PullRequestLink,
+    PullRequestLinked, Records, Repo, RepoLink, RepoOrigin, RepoUrl, Rev, Session, Wait, WaitEnd, WaitEnded, Workspace,
 };
 
 use crate::keeps_its_form;
 
-/// A repository with no checkout, where it is said by `origin` alone.
+/// A repository with no checkout, where it is said by `origin` alone, linked to its repository on GitHub.
 const REPO: &str = concat!(
     r#"{"id":"r","name":"repo","origin":{"kind":"remote","url":"https://github.com/ada/roundhouse.git"},"#,
+    r#""link":{"state":"linked","link":{"host":"github","id":"R_kgDOJbBqvw","by":"https"}},"#,
     r#""created_at_ms":1,"rev":2}"#,
 );
 
@@ -200,7 +201,15 @@ const RECORDS_FILLED: &str = concat!(
 
 fn repo() -> Repo {
     let url = RepoUrl::try_from("https://github.com/ada/roundhouse.git".to_owned()).unwrap();
-    Repo { id: "r".into(), name: "repo".into(), origin: RepoOrigin::Remote { url }, created_at_ms: 1, rev: Rev::new(2) }
+    let link = Linking::Linked { link: RepoLink::Github { id: "R_kgDOJbBqvw".into(), by: AddressForm::Https } };
+    Repo {
+        id: "r".into(),
+        name: "repo".into(),
+        origin: RepoOrigin::Remote { url },
+        link,
+        created_at_ms: 1,
+        rev: Rev::new(2),
+    }
 }
 
 fn workspace() -> Workspace {
@@ -288,7 +297,8 @@ fn a_record_keeps_the_form_a_client_of_version_5_reads() {
 /// wait's watch, which that hub fills with what the wait last read, and which a client reads from its observation.
 #[test]
 fn a_record_the_hub_of_the_build_before_fills_reads_as_it_does_without_the_fields() {
-    assert_eq!(serde_json::from_str::<Repo>(REPO_FILLED).unwrap(), repo());
+    // That build's hub says nothing of links.
+    assert_eq!(serde_json::from_str::<Repo>(REPO_FILLED).unwrap(), Repo { link: Linking::Unknown, ..repo() });
     assert_eq!(serde_json::from_str::<Workspace>(WORKSPACE_FILLED).unwrap(), workspace());
     assert_eq!(
         serde_json::from_str::<Session>(SESSION_FILLED).unwrap(),

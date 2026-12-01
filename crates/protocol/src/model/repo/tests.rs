@@ -135,3 +135,17 @@ fn any_other_address_names_none() {
         assert_eq!(on_github(address), None, "{address}");
     }
 }
+
+/// An address over HTTP or HTTPS, or git's own, which has no login, is HTTPS's form, and every other that names a host
+/// is SSH's, as git reads it.
+#[test]
+fn an_address_is_in_the_form_git_reaches_it_by() {
+    let form = |address: &str| AddressForm::of(&RepoUrl::try_from(address.to_owned()).unwrap());
+
+    for https in ["https://github.com/cli/cli.git", "HTTP://github.com/cli/cli", "git://github.com/cli/cli.git"] {
+        assert_eq!(form(https), AddressForm::Https, "{https}");
+    }
+    for ssh in ["git@github.com:cli/cli.git", "ssh://git@github.com/cli/cli.git", "git+ssh://github.com/cli/cli"] {
+        assert_eq!(form(ssh), AddressForm::Ssh, "{ssh}");
+    }
+}

@@ -64,3 +64,6 @@ pub(crate) const BEFORE_TITLES_TIDIED: usize = 105;
 
 /// How many migrations there were before each background task stored with no kind was given `command`.
 pub(crate) const BEFORE_TASK_KINDS_GIVEN: usize = 107;
+
+/// How many migrations there were before each repository kept its link to its repository on a host.
+pub(crate) const BEFORE_REPO_LINKS: usize = 110;

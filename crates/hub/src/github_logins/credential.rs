@@ -51,6 +51,23 @@ impl GithubLogins {
         changed
     }
 
+    /// Every connected account whose login can be used at `now_ms`, by its ID, with its token: the default's first,
+    /// then the others oldest first. So the hub can read what any of them can see, as it does to link a project to its
+    /// repository. One whose login can't be used now is left out, as GitHub would refuse it.
+    pub(crate) fn readers(&self, now_ms: i64) -> Result<Vec<(GithubAccountId, GithubToken)>, ApiError> {
+        let files = self.files.lock();
+        let default = self.store.hub_settings()?.github.and_then(|github| github.account);
+        let mut accounts = self.store.list_github_accounts()?;
+        accounts.sort_by_key(|account| Some(&account.id) != default.as_ref());
+        let mut readers = Vec::new();
+        for account in accounts {
+            if let Ok(token) = self.token_of(&files, &account, now_ms)? {
+                readers.push((account.id, token));
+            }
+        }
+        Ok(readers)
+    }
+
     /// The token the hub holds for `account`, a token's, a sign-in's or an installation's, or why it can't be used at
     /// `now_ms`. An installation's record doesn't say when its token ends, as
     /// [`HeldGithubLogin::ends_at_ms`](protocol::model::HeldGithubLogin::ends_at_ms) says, so its file does.

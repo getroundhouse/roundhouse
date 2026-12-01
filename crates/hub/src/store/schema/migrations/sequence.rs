@@ -93,4 +93,6 @@ pub(in super::super) const MIGRATIONS: &[Migration] = &[
     Sql(super::tool_servers::TOOL_SERVERS),
     // The ticket each instance's worker dials the hub with, and the key of the worker it admitted, in `instances`.
     Sql(super::instances::WORKER_TICKETS),
+    // Each repository's link to its repository on a host, in `repos`.
+    Rust(super::repos::links),
 ];

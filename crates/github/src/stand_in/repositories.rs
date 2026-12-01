@@ -22,6 +22,8 @@ struct Set {
     hidden: Vec<String>,
     /// The token each repository shown to only one token is shown to, by its ID, as a private one is to its owner.
     only_to: BTreeMap<String, String>,
+    /// Where git reaches each repository a test serves itself over HTTPS, by its ID, in place of GitHub's address.
+    served_at: BTreeMap<String, String>,
     /// Whether every read fails, as GitHub does when it can't answer.
     failing: bool,
     /// How many queries asking after repositories it has been sent.
@@ -49,6 +51,12 @@ impl Repositories {
     /// lists it as private.
     pub fn show_only_to(&self, id: &str, token: &str) {
         self.0.lock().only_to.insert(id.to_string(), token.to_string());
+    }
+
+    /// GitHub says git reaches the repository `id` over HTTPS at `url` from now on, rather than at its address on
+    /// github.com, as for a test that has a machine clone it from a repository of its own, such as a `file://` one.
+    pub fn serve_at(&self, id: &str, url: &str) {
+        self.0.lock().served_at.insert(id.to_string(), url.to_string());
     }
 
     /// Every read fails from now on, with the 503 GitHub answers with when it can't, or answers again.
@@ -87,7 +95,7 @@ impl Repositories {
         });
         for (alias, id) in by_name.chain(by_id).collect::<Vec<_>>() {
             if let Some(id) = id.filter(|id| set.shows(id, token)) {
-                data[alias] = repository(&id, &set.named[&id]);
+                data[alias] = set.repository(&id);
             } else {
                 let message = "Could not resolve to a Repository.";
                 errors.push(json!({"type": "NOT_FOUND", "path": [alias], "message": message}));
@@ -124,8 +132,8 @@ impl Set {
             .iter()
             .skip(after)
             .take(first)
-            .map(|(id, named)| {
-                let mut node = repository(id, named);
+            .map(|(id, _)| {
+                let mut node = self.repository(id);
                 node["isPrivate"] = json!(self.only_to.contains_key(*id));
                 node
             })
@@ -136,8 +144,12 @@ impl Set {
     }
 }
 
-/// The repository `id`, called `named`, as GitHub's GraphQL answers for it.
-fn repository(id: &str, named: &str) -> Value {
-    json!({"id": id, "nameWithOwner": named, "url": format!("https://github.com/{named}"),
-        "sshUrl": format!("git@github.com:{named}.git")})
+impl Set {
+    /// The repository `id`, as GitHub's GraphQL answers for it, by the name it has, at its address on github.com, or
+    /// where a test serves it.
+    fn repository(&self, id: &str) -> Value {
+        let named = self.named.get(id).map_or("", String::as_str);
+        let url = self.served_at.get(id).cloned().unwrap_or_else(|| format!("https://github.com/{named}"));
+        json!({"id": id, "nameWithOwner": named, "url": url, "sshUrl": format!("git@github.com:{named}.git")})
+    }
 }
