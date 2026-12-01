@@ -59,9 +59,9 @@ pub enum Asks {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file: Option<String>,
     },
-    /// As [`Capability::NetworkRequests`] says.
+    /// See [`Capability::NetworkRequests`].
     Network { host: String, protocol: NetworkProtocol },
-    /// As [`Capability::AccessRequests`] says.
+    /// See [`Capability::AccessRequests`].
     Access { access: Vec<Access> },
     /// What a tool server asks the person, through the agent.
     Server(ServerRequest),

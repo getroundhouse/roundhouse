@@ -56,7 +56,8 @@ fn subscribing_at_every_level_keeps_its_form() {
     keeps_its_form(&ClientRequest::Subscribe(Subscribe::default()), r#"{"method":"subscribe"}"#);
 }
 
-/// So the hub can refuse that one start and make the rest.
+/// A start with a level or a place this build doesn't know reads as unknown, so the hub can refuse that one start and
+/// make the rest.
 #[test]
 fn a_level_or_a_place_from_a_newer_client_reads_as_unknown() {
     let line = concat!(

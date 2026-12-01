@@ -9,7 +9,7 @@ pub const ENV_TEST_GITHUB_API: &str = "ROUNDHOUSE_TEST_GITHUB_API";
 /// The PID of the test a process was started for, which it stops with once it has gone, as
 /// `process::testing::TestProcess` says.
 pub const ENV_TEST_PROCESS: &str = "ROUNDHOUSE_TEST_PROCESS";
-/// As one from before an update would say.
+/// The version the daemon says it is, as one from before an update would.
 pub const ENV_TEST_BUILD: &str = "ROUNDHOUSE_TEST_BUILD";
 
 /// The hub's endpoint for workers uses no relay and binds only to loopback, which keeps the test off the internet.

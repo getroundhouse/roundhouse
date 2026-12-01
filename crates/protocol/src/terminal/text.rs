@@ -40,9 +40,9 @@ pub struct TerminalBoundsReply {
     pub range: Option<TerminalRange>,
 }
 
-/// As Ghostty copies it: a wrapped line joined again, without the spaces at each line's end. A page ends where a line
-/// does, unless one line is longer, so pages joined with a newline, but after one that `joins`, make the same text as
-/// one would. Its text is kept out of `Debug`, since what a terminal shows can be a secret.
+/// The text asked for, as Ghostty copies it: a wrapped line joined again, without the spaces at each line's end. A
+/// page ends where a line does, unless one line is longer, so pages joined with a newline, but after one that `joins`,
+/// make the same text as one would. Its text is kept out of `Debug`, since what a terminal shows can be a secret.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
 pub struct TerminalTextReply {
     /// The numbering the terminal's rows are in now. The text is empty once that's another than the one asked about.

@@ -79,7 +79,7 @@ fn a_model_offered_is_called_by_its_label_and_any_other_has_none() {
     assert_eq!(agent.label(&ModelName::named("claude-opus-5-5")), None);
 }
 
-/// Or on the first model offered when they name none.
+/// When the claims name no model that's offered, a chat starts on the first one offered, at its default effort.
 #[test]
 fn a_chat_starts_on_the_model_its_claims_name_at_its_default_effort() {
     let agent = described();

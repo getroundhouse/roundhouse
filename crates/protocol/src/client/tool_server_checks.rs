@@ -18,7 +18,7 @@ pub struct ToolServerCheck {
 pub enum ToolServerToCheck {
     Add(ToolServerAdd),
     Edit(ToolServerEdit),
-    /// From a newer client, which the hub refuses.
+    /// One a newer client sent, which the hub refuses.
     #[serde(other)]
     Unknown,
 }
@@ -44,7 +44,7 @@ pub enum ToolServerChecked {
     NotListed {
         why: NoToolList,
     },
-    /// From a newer hub.
+    /// One a newer hub sent, which this build doesn't know.
     #[serde(other)]
     Unknown,
 }
@@ -91,7 +91,7 @@ pub enum NoToolList {
     WontConnect,
     /// It answered a request for its tools with an error, or with none.
     WontList,
-    /// From a newer hub.
+    /// One a newer hub sent, which this build doesn't know.
     #[serde(other)]
     Unknown,
 }

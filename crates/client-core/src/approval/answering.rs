@@ -77,8 +77,9 @@ impl<'a> Approval<'a> {
         Decision::Answer { answers }
     }
 
-    /// As a person types one in a terminal, leaving any other question unanswered. Words naming an option's label
-    /// choose it, as do labels separated by ", " where several can be. Otherwise they're what was typed.
+    /// Answers `question` with what a person typed in a terminal, `said`, leaving any other question unanswered. Words
+    /// naming an option's label choose it, as do labels separated by ", " where several can be. Otherwise they're what
+    /// was typed.
     pub fn answered_in_words(&self, question: &str, said: &str) -> Option<Decision> {
         let questions = self.questions()?;
         let at = questions.iter().position(|asked| asked.text == question)?;

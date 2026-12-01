@@ -20,7 +20,7 @@ pub enum FileDiffBody {
     Patch { patch: String, next_line: Option<u32> },
     /// git takes it as binary, or it's larger than git reads to compare. A client reads either side whole.
     Binary,
-    /// As when the file was put back, or an untracked one was deleted.
+    /// Nothing differs, as when the file was put back, or an untracked one was deleted.
     Unchanged,
     /// One a newer peer sends, which this build shows as a diff it can't draw.
     #[serde(other)]

@@ -45,12 +45,12 @@ pub enum Runs {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "part", rename_all = "snake_case")]
 pub enum CommandPart {
-    /// As `cat` and `sed -n` do.
+    /// Reads a file, as `cat` and `sed -n` do.
     Read { path: String },
-    /// As `ls` does, in `path`, or where the command ran.
+    /// Lists what's in `path`, or where the command ran, as `ls` does.
     List { path: Option<String> },
-    /// As `rg` and `grep` do. A search of names, as `find` and `fd` make, is [`CommandPart::Other`], since they can do
-    /// more with what they find.
+    /// Searches what files hold, as `rg` and `grep` do. A search of names, as `find` and `fd` make, is
+    /// [`CommandPart::Other`], since they can do more with what they find.
     Search { pattern: Option<String>, path: Option<String> },
     /// Says the command does more than the other parts say.
     #[serde(other)]

@@ -226,8 +226,8 @@ impl Snapshot {
         self.proposals.find(session, proposal)
     }
 
-    /// Once a followed session's subscription has listed them. `None` for a reply that wasn't read out, or hasn't
-    /// ended.
+    /// How `message`'s reply ended for the person hearing it, once a followed session's subscription has listed them.
+    /// `None` for a reply that wasn't read out, or hasn't ended.
     pub fn reply_heard(&self, session: &SessionId, message: &MessageId) -> Option<&Arc<ReplyHeard>> {
         self.replies_heard.find(session, message)
     }

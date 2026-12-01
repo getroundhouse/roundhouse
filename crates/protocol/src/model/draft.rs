@@ -95,7 +95,7 @@ pub struct CommentDraft {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct DecisionDraft {
-    /// So what was typed for a request that's gone is never taken for the next.
+    /// The request it answers, so what was typed for a request that's gone is never taken for the next.
     pub approval_id: ApprovalId,
     pub so_far: SoFar,
 }
@@ -113,7 +113,8 @@ impl DecisionDraft {
 }
 
 impl DecisionDraft {
-    /// As the hub keeps it, since a secret answer reaches the agent and nothing else.
+    /// Returns the draft as the hub keeps it, with each secret answer taken out, since a secret answer reaches the
+    /// agent and nothing else.
     #[must_use]
     pub fn without_secrets(&self, request: &crate::capability::approvals::Request) -> DecisionDraft {
         let mut draft = self.clone();

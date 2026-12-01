@@ -90,7 +90,7 @@ fn rows_still_to_come_are_blank_and_those_in_sight_are_asked_for_first() {
     assert_eq!(text(&mut window), ["line 46", "line 47", "line 48", "line 49", "line 50"]);
 }
 
-/// As after the terminal was resized meanwhile.
+/// Rows come in another numbering after the terminal was resized meanwhile.
 #[test]
 fn rows_in_another_numbering_are_dropped() {
     let mut worker = worker(SIZE, lines(100).as_bytes());
@@ -224,7 +224,7 @@ fn rows_too_large_to_hold_two_thousand_of_shorten_the_lead_so_none_is_asked_for_
     assert!(held_still.is_empty(), "held still, it asked for {held_still:?}");
 }
 
-/// As one 200 rows tall does with rows that large.
+/// A window 200 rows tall wants more than it has room for with rows that large.
 #[test]
 fn a_window_that_wants_more_rows_than_it_has_room_for_stops_asking() {
     let size = TerminalSize { cols: 20, rows: 200 };

@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-/// As its agent reported it, so a client shows the file's own line numbers rather than work them out from the call.
+/// How a call changed a file, as its agent reported it, so a client shows the file's own line numbers rather than work
+/// them out from the call.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FileChange {

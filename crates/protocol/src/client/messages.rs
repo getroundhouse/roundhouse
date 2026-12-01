@@ -130,8 +130,8 @@ pub struct HubStatus {
     pub protocol_version: u32,
     pub started_at_ms: i64,
     pub workers: u32,
-    /// As [`crate::model::SessionStatus::counts_as_running`] says. A hub from before waits counts every session at
-    /// work.
+    /// How many sessions [`crate::model::SessionStatus::counts_as_running`] is true of. A hub from before waits counts
+    /// every session at work.
     pub running_sessions: u32,
     /// Including the one asking.
     pub clients: u32,

@@ -146,7 +146,7 @@ impl Kept {
         open
     }
 
-    /// Once the link has gone, so no view keeps a connection open.
+    /// Drops the connection once the link has gone, so no view keeps one open.
     pub(crate) fn let_go(&self) {
         *self.ready.lock() = None;
         self.opened.lock().connection = None;

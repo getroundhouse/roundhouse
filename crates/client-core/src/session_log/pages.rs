@@ -29,7 +29,8 @@ impl SessionLog {
         wanted.into_iter().map(page_range).collect()
     }
 
-    /// So a stationary viewport doesn't copy the log or wake the fetcher on every frame once its pages are loaded.
+    /// Whether a page in sight still needs fetching, so a stationary viewport doesn't copy the log or wake the fetcher
+    /// on every frame once its pages are loaded.
     pub(crate) fn wants_pages(&self) -> bool {
         self.wanted_pages().any(|page| self.needs_page(page))
     }

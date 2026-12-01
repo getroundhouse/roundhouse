@@ -65,7 +65,7 @@ impl Snapshot {
 }
 
 impl Changes<'_> {
-    /// Also true where whether the hub has listed its level changed.
+    /// Whether `workspace`'s changes changed, or whether the hub lists its level changed.
     pub fn workspace_changes(&self, workspace: &WorkspaceId) -> bool {
         let listed = |snapshot: &Snapshot| snapshot.observations.workspaces_listed.contains(workspace);
         let key = ObservationKey::WorkspaceChanges { workspace_id: workspace.clone() };

@@ -92,7 +92,8 @@ impl Question {
     }
 }
 
-/// As Claude's CLI takes them. Of two questions alike, the answer to the last is kept.
+/// Maps each answered question's text to what was said, as Claude's CLI takes answers. Of two questions alike, the
+/// answer to the last is kept.
 pub fn by_text(questions: &[Question], answers: &[QuestionAnswer]) -> BTreeMap<String, String> {
     let said = |(question, answer): (&Question, &QuestionAnswer)| {
         let parts: Vec<&str> = question.said(answer).collect();

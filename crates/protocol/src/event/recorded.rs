@@ -215,7 +215,7 @@ pub enum EventBody {
         #[serde(default)]
         stderr_tail: Vec<String>,
     },
-    /// From the hub or the agent's CLI. Its message can hold Markdown.
+    /// A notice from the hub or the agent's CLI, whose message can hold Markdown.
     Notice {
         level: NoticeLevel,
         message: String,

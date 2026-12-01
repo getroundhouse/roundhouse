@@ -13,11 +13,11 @@ crate::tokens!(
 pub enum ToolServerAuth {
     /// By a key, sent in `header`.
     Key { header: ToolServerHeader },
-    /// Which the hub keeps and renews.
+    /// By a sign-in, which the hub keeps and renews.
     SignIn { status: ToolSignInStatus },
-    /// As one that anyone who can reach it can use.
+    /// By neither, as a server anyone who can reach it can use.
     Neither,
-    /// From a newer peer, or a newer build's row.
+    /// One a newer peer sent, or a newer build's row holds, which this build doesn't know.
     #[serde(other)]
     Unknown,
 }
@@ -25,13 +25,13 @@ pub enum ToolServerAuth {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolSignInStatus {
-    /// Though its tokens can have ended while its authorization server can't be reached.
+    /// The sign-in works, though its tokens can have ended while its authorization server can't be reached.
     Works,
     /// Its authorization server refused to renew it, or it has ended and nothing renews it.
     NeedsSignIn,
     /// The server refused a call for want of more, so signing in again asks to be allowed that too.
     NeedsMoreAccess,
-    /// From a newer peer, or a newer build's row.
+    /// One a newer peer sent, or a newer build's row holds, which this build doesn't know.
     #[serde(other)]
     Unknown,
 }
@@ -46,7 +46,7 @@ pub enum ToolServerAuthGiven {
         key: ToolServerKey,
     },
     Neither,
-    /// From a newer client, which the hub refuses.
+    /// One a newer client sent, which the hub refuses.
     #[serde(other)]
     Unknown,
 }
@@ -54,17 +54,18 @@ pub enum ToolServerAuthGiven {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ToolServerAuthEdit {
-    /// As [`ToolServerAuthGiven::Key`] says.
+    /// See [`ToolServerAuthGiven::Key`].
     Key {
         header: String,
         /// `None` keeps the one the server has.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         key: Option<ToolServerKey>,
-        /// So a key for one server is never sent to another that a second client has moved it to meanwhile.
+        /// The URL the key is given for, so a key for one server is never sent to another that a second client has
+        /// moved it to meanwhile.
         url: String,
     },
     Neither,
-    /// From a newer client, which the hub refuses.
+    /// One a newer client sent, which the hub refuses.
     #[serde(other)]
     Unknown,
 }

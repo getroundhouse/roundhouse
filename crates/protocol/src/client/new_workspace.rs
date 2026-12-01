@@ -3,10 +3,10 @@ use serde::{Deserialize, Serialize};
 use super::{ApiError, ClientRequest, ClientResponse, Reply, Request};
 use crate::model::{ClientRequestId, NewWorkspaceDraftToKeep, Session, Workspace};
 
-/// From the dialog as the hub keeps it, so a client doesn't send its files again. A file `made_of` names that the hub
-/// doesn't keep is refused before anything is made. The hub keeps the dialog until the chat has the prompt, then
-/// empties it if it still says what `made_of` does. A prompt the chat can't be sent goes to its composer if every file
-/// it carries can be copied there, and otherwise stays in the dialog.
+/// Makes a workspace and its chat from the dialog as the hub keeps it, so a client doesn't send its files again. A file
+/// `made_of` names that the hub doesn't keep is refused before anything is made. The hub keeps the dialog until the
+/// chat has the prompt, then empties it if it still says what `made_of` does. A prompt the chat can't be sent goes to
+/// its composer if every file it carries can be copied there, and otherwise stays in the dialog.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct NewWorkspaceCreate {
     pub made_of: NewWorkspaceDraftToKeep,

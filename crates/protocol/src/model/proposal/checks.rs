@@ -1,18 +1,18 @@
 use super::{OptionLetter, ProposalQuestion, Proposed};
 use crate::client::{ApiError, ErrorCode};
 
-/// As the question tool asks at most four. A project with more splits into proposals, by phase. *Unconfirmed.*
+/// As many as the question tool asks at most. A project with more splits into proposals, by phase. *Unconfirmed.*
 pub const MAX_QUESTIONS: usize = 4;
 
 pub const MIN_OPTIONS: usize = 2;
 
-/// So they can be compared side by side. *Unconfirmed.*
+/// Few enough to compare side by side. *Unconfirmed.*
 pub const MAX_OPTIONS: usize = 4;
 
 /// What the outline and the answer bar have room for. *Unconfirmed.*
 pub const MAX_HEADER_CHARS: usize = 30;
 
-/// Since every client that shows its chat is sent it. A large picture goes in as a file. *Unconfirmed.*
+/// Small, since every client that shows a proposal's chat is sent it. A large picture goes in as a file. *Unconfirmed.*
 pub const MAX_PROPOSAL_BYTES: usize = 128 * 1024;
 
 /// The message is written for the agent, which reads it as the tool's result.

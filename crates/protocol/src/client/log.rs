@@ -156,8 +156,8 @@ impl Reply for Compactions {
     }
 }
 
-/// As [`crate::find::Needle::is_in_event`] says. An empty query, or one longer than
-/// [`crate::find::Needle::MOST_CHARS`], is refused as invalid.
+/// Finds `query` in the log of a chat or one of its subagents, as [`crate::find::Needle::is_in_event`] matches it. An
+/// empty query, or one longer than [`crate::find::Needle::MOST_CHARS`], is refused as invalid.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SessionFind {
     pub id: SessionId,

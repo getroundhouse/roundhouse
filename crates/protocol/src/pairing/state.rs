@@ -26,7 +26,7 @@ pub fn device_name_from(name: &str) -> Result<&str, ApiError> {
     Ok(name)
 }
 
-/// So [`device_name_from`] accepts it, or `fallback` when nothing printable remains.
+/// Makes `raw` a name [`device_name_from`] accepts, or `fallback` when nothing printable remains.
 pub fn clean_device_name(raw: &str, fallback: &str) -> String {
     let filtered: String = raw
         .chars()

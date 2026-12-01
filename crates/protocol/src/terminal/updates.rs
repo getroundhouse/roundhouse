@@ -11,7 +11,7 @@ pub struct TerminalExit {
 pub enum TerminalUpdate {
     /// Nothing comes after it.
     Exited(TerminalExit),
-    /// From a newer peer, or from a worker from before rows, which sent what its program wrote. A client skips it.
+    /// One a newer peer sent, or one a worker from before rows sent with what its program wrote. A client skips it.
     #[serde(other)]
     Unknown,
 }

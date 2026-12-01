@@ -49,8 +49,8 @@ pub enum ServerSignIn {
     Unknown,
 }
 
-/// Which of a server's access tokens one is. Each its sign-in is given has a higher one, through signing in to it again
-/// too, so it also says whether what the hub has is what it had.
+/// The number of one of a server's access tokens. Each token its sign-in is given has a higher one, through signing in
+/// to it again too, so it also says whether what the hub has is what it had.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(transparent)]
 pub struct TokenNumber(u64);

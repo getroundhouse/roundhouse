@@ -49,7 +49,8 @@ pub enum Follow {
     /// event, delta and notice at the session's level.
     Session {
         id: SessionId,
-        /// After a reconnect, one past the last event the client received. `None` from the first event.
+        /// The event to start from: after a reconnect, one past the last the client received. `None` starts from the
+        /// first.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<LogFrom>,
     },
@@ -58,7 +59,7 @@ pub enum Follow {
     Terminal { id: TerminalId },
     /// Sends a [`Listed::Reference`](super::listed::Listed::Reference), then each change to it.
     Reference { reference: ReferenceAsk },
-    /// From a newer client. Refused as unsupported.
+    /// One a newer client sent, which the hub refuses as unsupported.
     #[serde(other)]
     Unknown,
 }
@@ -87,7 +88,7 @@ pub enum LogFrom {
         subagent: Option<SubagentId>,
         place: Place,
     },
-    /// From a newer client. Refused as unsupported.
+    /// One a newer client sent, which the hub refuses as unsupported.
     #[serde(other)]
     Unknown,
 }

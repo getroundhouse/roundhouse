@@ -8,7 +8,7 @@ pub struct Dictating {
     pub audio: AudioIn,
     /// Such as "this Mac".
     here: &'static str,
-    /// So each failure is logged once.
+    /// The failure last logged, so each is logged once.
     logged: Option<Arc<Failure>>,
     /// Draw again what shows how the model stands, and how far its download has got, as each changes.
     _following: [Task<()>; 2],

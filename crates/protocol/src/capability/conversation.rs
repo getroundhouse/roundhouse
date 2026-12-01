@@ -79,7 +79,7 @@ pub enum Start {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         conversation: Option<AgentSessionId>,
     },
-    /// As [`Capability::Resume`] says.
+    /// See [`Capability::Resume`].
     Resume { conversation: AgentSessionId },
     /// `before` is `None` for all of `from`. `conversation` is the copy's ID where it's [`ConversationIds::Given`].
     Fork {
@@ -89,7 +89,7 @@ pub enum Start {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         before: Option<AgentPoint>,
     },
-    /// As [`Capability::Import`] says.
+    /// See [`Capability::Import`].
     Import { conversation: AgentSessionId },
 }
 

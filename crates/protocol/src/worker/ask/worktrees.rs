@@ -41,7 +41,7 @@ pub struct WorktreeCreated {
     pub commit: CommitId,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub copied: Vec<String>,
-    /// Which didn't stop it being made.
+    /// Problems that didn't stop the worktree being made.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }

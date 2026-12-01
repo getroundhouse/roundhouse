@@ -17,7 +17,7 @@ pub(super) fn result(id: &str) -> ContentBlock {
     typed_result(id, CallOutput::Words { text: "a.rs".into() }, false)
 }
 
-/// From the agent's launch `run`, or about it, as its start and its exit are.
+/// An event from the agent's launch `run`, or about it, as its start and its exit are.
 pub(super) fn from_run(run: u64, seq: u64, body: EventBody) -> SessionEvent {
     SessionEvent { run: Some(RunId::new(run)), ..event(Seq::new(seq), body) }
 }

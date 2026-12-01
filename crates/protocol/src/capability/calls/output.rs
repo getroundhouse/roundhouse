@@ -49,8 +49,9 @@ pub enum CallOutput {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         structured: Option<Value>,
     },
-    /// As the agent was told it, without what its CLI wraps a failure in. Also for a call the adapter no longer knows,
-    /// unless the words say how a command exited, and for a search's lines with context, which [`Found`] doesn't hold.
+    /// The words the agent was told, without what its CLI wraps a failure in. Also for a call the adapter no longer
+    /// knows, unless the words say how a command exited, and for a search's lines with context, which [`Found`] doesn't
+    /// hold.
     Words {
         text: String,
     },
@@ -119,7 +120,7 @@ pub struct FileOutcome {
     pub change: Option<FileChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved_to: Option<String>,
-    /// As [`super::Capability::Diagnostics`] says.
+    /// See [`super::Capability::Diagnostics`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub diagnostics: Vec<Diagnostic>,
 }

@@ -7,7 +7,7 @@ use super::{Rev, TerminalId, WorkspaceId};
 pub struct Terminal {
     pub id: TerminalId,
     pub workspace_id: WorkspaceId,
-    /// So every client shows a workspace's terminals in the same order.
+    /// When it opened, so every client shows a workspace's terminals in the same order.
     pub opened_at_ms: i64,
     pub rev: Rev,
 }

@@ -276,7 +276,7 @@ fn typed_now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
-/// Before it's sent, so the thread can't count it down first.
+/// Counts `key`'s draft as not yet kept before it's sent, so the thread can't count it down first.
 fn count_handed(counts: &mut Counted, key: &DraftKey) {
     *counts.unkept.entry(key.clone()).or_default() += 1;
 }

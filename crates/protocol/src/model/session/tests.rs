@@ -29,7 +29,7 @@ fn session(status: &str) -> Session {
     }
 }
 
-/// As the hub's store writes them, with a `call` the CLI didn't say as null.
+/// A session reads its open waits as the hub's store writes them, with a `call` the CLI didn't say as null.
 #[test]
 fn a_session_has_its_open_waits() {
     let mut said = serde_json::to_value(session("background")).unwrap();

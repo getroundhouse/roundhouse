@@ -134,7 +134,7 @@ pub fn thought(message: &str, text: &str) -> EventBody {
     from_the_agent(message, ContentBlock::Thinking { text: text.to_string() })
 }
 
-/// From the agent, in the call's message, since the API runs the advisor.
+/// The advisor's result, from the agent in the call's message, since the API runs the advisor.
 pub fn advised(message: &str, id: &str, text: &str) -> EventBody {
     from_the_agent(message, fixtures::typed_result(id, words(text), false))
 }

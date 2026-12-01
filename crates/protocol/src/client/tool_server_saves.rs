@@ -30,11 +30,11 @@ pub struct ToolServerSave {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SaveWhen {
-    /// Or at once where there's nothing to ask it.
+    /// Saved once the server has listed its tools, or at once where there's nothing to ask it.
     Listed,
     /// Without asking it anything. An edit saved so has running agents list the server's tools again.
     Anyway,
-    /// From a newer client, which the hub refuses.
+    /// One a newer client sent, which the hub refuses.
     #[serde(other)]
     Unknown,
 }
@@ -56,7 +56,7 @@ pub enum ToolServerSaved {
     NotListed { why: NoToolList },
     /// Nothing changed.
     Cancelled,
-    /// From a newer hub.
+    /// One a newer hub sent, which this build doesn't know.
     #[serde(other)]
     Unknown,
 }

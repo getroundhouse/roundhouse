@@ -126,7 +126,7 @@ fn a_known_request_with_a_new_field_still_decodes() {
     assert_eq!(frame.request, ClientRequest::RepoAdd(records::RepoAdd { path: "a".to_string() }));
 }
 
-/// As the hub records its own events, and as a worker sends a delta, before the hub sets it.
+/// The event is as the hub records its own, and the delta as a worker sends it before the hub sets its run.
 #[test]
 fn an_event_or_delta_that_names_no_run_has_none() {
     let event: SessionEvent =
@@ -177,7 +177,7 @@ fn a_models_own_week_keeps_its_form_with_the_models_label() {
     assert_eq!(said, [(LimitWindow::ModelSevenDays, Some(ModelLabel::new("Fable")), 88, Some(9))]);
 }
 
-/// As a worker sends it, before the hub adds when the turn started.
+/// The event is as a worker sends it, before the hub adds when the turn started.
 #[test]
 fn a_turns_end_that_doesnt_say_its_start_models_or_tokens_has_none() {
     let event: SessionEvent =
@@ -203,7 +203,7 @@ fn a_turns_end_keeps_the_form_of_its_models_and_tokens() {
     assert_eq!(serde_json::to_vec(&event).unwrap(), stored, "and it's written the way it's read");
 }
 
-/// As a record stored before the hub kept it may be.
+/// The record is as one stored before the hub kept when a workspace was last worked in may be.
 #[test]
 fn a_workspace_that_doesnt_say_when_it_was_last_worked_in_goes_by_when_it_was_made() {
     let line = br#"{"notice":"workspace","id":"w","repo_id":"r","name":"n","branch":"n","base_ref":null,"path":null,"status":"ready","provider":"local","instance_id":"w","created_at_ms":7,"archived_at_ms":null,"setup":{"state":"succeeded"},"port_base":55000,"rev":2}"#;
@@ -254,7 +254,7 @@ fn a_background_task_of_a_kind_this_build_doesnt_know_is_a_command() {
     assert_eq!(serde_json::to_string(&monitor).unwrap(), r#"{"id":"t1","description":null,"kind":"monitor"}"#);
 }
 
-/// As a list stored before the hub kept these, or a task whose agent doesn't say, has it.
+/// The task is as a list stored before the hub kept these has it, or as one whose agent doesn't say.
 #[test]
 fn a_background_task_that_names_no_call_no_command_and_no_subagent_has_none() {
     let unnamed: AgentTask = serde_json::from_str(r#"{"id":"t1","description":null,"kind":"subagent"}"#).unwrap();
@@ -267,7 +267,7 @@ fn a_background_task_that_names_no_call_no_command_and_no_subagent_has_none() {
     assert_eq!(serde_json::to_string(&task).unwrap(), newer);
 }
 
-/// As a list from an older worker or in a log has it, and a task that isn't a call to an MCP server's.
+/// The task is as a list from an older worker or in a log has it, or as one that isn't a call to an MCP server's.
 #[test]
 fn a_background_task_that_names_no_tool_has_none() {
     let unnamed: AgentTask = serde_json::from_str(r#"{"id":"t1","description":"docs/find","kind":"command"}"#).unwrap();

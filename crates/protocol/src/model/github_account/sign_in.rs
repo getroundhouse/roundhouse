@@ -17,9 +17,10 @@ pub struct GithubSignIn {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum GithubSignInStatus {
-    /// Until `code_ends_at_ms`, by the hub's clock. `address` is such as `https://github.com/login/device`.
+    /// Waits for the person to enter `code` at `address`, such as `https://github.com/login/device`, until
+    /// `code_ends_at_ms` by the hub's clock.
     Waiting { code: GithubUserCode, address: String, code_ends_at_ms: i64 },
-    /// As `account`, which it made, or whose login it renewed.
+    /// Signed in as `account`, which it made, or whose login it renewed.
     Approved { account: GithubAccountId },
     /// The person refused it on GitHub.
     Refused,

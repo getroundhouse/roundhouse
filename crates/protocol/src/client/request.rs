@@ -139,7 +139,7 @@ pub enum ClientRequest {
     TerminalTyped(terminals::TerminalTyped),
     TerminalFit(terminals::TerminalFit),
     TerminalClose(terminals::TerminalClose),
-    /// From a newer client. A hub answers with [`super::ErrorCode::Unsupported`] and carries on.
+    /// One a newer client sent, which a hub answers with [`super::ErrorCode::Unsupported`] before carrying on.
     #[serde(other)]
     Unknown,
 }

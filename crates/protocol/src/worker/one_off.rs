@@ -6,7 +6,7 @@ use super::{Reply, Request, WorkerRequest, WorkerResponse};
 use crate::attachment::NewAttachment;
 use crate::model::{AgentAccount, AgentKind, AgentLogin};
 
-/// From a call of its own to a small model of `agent`'s.
+/// Asks a small model of `agent`'s for a title for `prompt`, in a call of its own.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct TitleFor {
     pub agent: AgentKind,

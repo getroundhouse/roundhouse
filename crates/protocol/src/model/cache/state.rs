@@ -1,9 +1,9 @@
 use super::super::ModelName;
 use serde::{Deserialize, Serialize};
 
-/// So a 1h cache warns with 15 minutes left.
+/// A cache warns with a quarter of its time left, so a 1h cache warns with 15 minutes left.
 const WARN_WITH_TTL_DIVIDED_BY: i64 = 4;
-/// But never with less left than this, so a 5m cache, a quarter of which is 75 seconds, still leaves time to act.
+/// A cache warns with at least this left, so a 5m cache, a quarter of which is 75 seconds, still leaves time to act.
 const WARN_AT_LEAST_MS: i64 = 2 * 60 * 1000;
 /// A chat with less in its context than this says nothing of its cache but in its turn's card, since writing that
 /// again costs little. About 15k tokens, which every chat shares, stay cached anyway.
@@ -95,7 +95,7 @@ impl PromptCache {
         })
     }
 
-    /// From 1 as it's written or read to 0 once it has expired.
+    /// The share of the cache's time that's left, from 1 as it's written or read to 0 once it has expired.
     pub fn share_left(&self, now_ms: i64) -> Option<f32> {
         let ttl = self.ttl.ms()?;
         let left = self.used_at_ms.saturating_add(ttl).saturating_sub(now_ms).clamp(0, ttl);

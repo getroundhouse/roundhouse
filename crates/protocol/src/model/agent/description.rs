@@ -21,7 +21,7 @@ impl RunCapabilities {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct AgentDescription {
     pub kind: AgentKind,
-    /// Unless a run says otherwise as it launches.
+    /// What the kind's runs can do, unless a run says otherwise as it launches.
     pub capabilities: Capabilities,
     /// What answered a turn, as its card says, such as "Opus 5.5 via Claude Code".
     pub name: String,

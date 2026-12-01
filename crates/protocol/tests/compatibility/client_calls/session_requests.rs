@@ -84,7 +84,7 @@ fn moving_a_chat_to_an_account_keeps_its_form() {
     );
 }
 
-/// So a client that never stops an agent at work can leave `force` out.
+/// A move that leaves `force` out isn't forced, so a client that never stops an agent at work can leave it out.
 #[test]
 fn moving_a_chat_without_saying_to_force_it_doesnt_and_without_saying_where_is_refused() {
     let line = br#"{"id":7,"request":{"method":"session_assign_account","id":"s","account":"claude-1"}}"#;

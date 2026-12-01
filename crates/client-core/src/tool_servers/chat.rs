@@ -19,7 +19,7 @@ pub struct ChatToolServer {
 }
 
 impl ChatToolServer {
-    /// As it's read out.
+    /// Its name, how it stands and why, as they're read out.
     pub fn said(&self) -> String {
         let words = self.stands.words();
         let said = [Some(self.name.as_str()), words.as_deref(), self.stands.why()];
@@ -76,7 +76,8 @@ impl ChatToolServers {
         self.hubs.iter().chain(own)
     }
 
-    /// As much as the plug's colour says.
+    /// What's read out for the plug, which says as much as its colour does: which servers need you to sign in, and
+    /// which want more access.
     pub fn said(&self) -> String {
         let of = |wanted, one_does, several_do| {
             let needing = self.hubs.iter().filter(|server| server.stands.sign_in_for() == Some(wanted));

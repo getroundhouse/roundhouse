@@ -26,7 +26,8 @@ impl FileToSend {
         Ok(Self { attachment: Attachment { id: new_attachment_id(), name, media_type, size_bytes }, data })
     }
 
-    /// As the kind its bytes say it is. Its size is checked before it's read, so something huge isn't read first.
+    /// Reads the file at `path` as the kind its bytes say it is. Its size is checked before it's read, so something
+    /// huge isn't read first.
     pub fn read(path: &Path) -> std::result::Result<Self, NotAttached> {
         let name = file_name(&path.to_string_lossy());
         let refused = |why: String| NotAttached { name: name.clone(), why };

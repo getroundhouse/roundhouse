@@ -312,7 +312,7 @@ impl Phone {
         self.cx.run_until_parked();
     }
 
-    /// Before the hub goes, so the app doesn't see it go and try to connect again.
+    /// Closes the window before the hub goes, so the app doesn't see it go and try to connect again.
     fn close(mut self) {
         self.cx.update_window(self.handle, |_, window, _| window.remove_window()).unwrap();
         self.cx.run_until_parked();

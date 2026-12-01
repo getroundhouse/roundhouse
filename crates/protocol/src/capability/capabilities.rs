@@ -4,7 +4,7 @@ use super::{
     account, approvals, asking, background, calls, context, conversation, output, prompts, settings, setup, turns,
 };
 
-/// So an area can't be named without its claims.
+/// Names each area of capabilities along with its claims, so an area can't be named without them.
 macro_rules! areas {
     ($($area:ident => $variant:ident,)+) => {
         /// It's only ever compared, so it has no form on the wire.
@@ -20,8 +20,9 @@ macro_rules! areas {
             }
         })+
 
-        /// As a run's adapter reports it, or as its kind claims until the run reports. A claim missing, from an older
-        /// hub, or in an area or of a capability this build doesn't know, is one the agent doesn't make.
+        /// What an agent claims it can do, as a run's adapter reports it, or as its kind claims until the run reports.
+        /// A claim missing, from an older hub, or in an area or of a capability this build doesn't know, is one the
+        /// agent doesn't make.
         #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
         #[serde(default)]
         pub struct Capabilities {

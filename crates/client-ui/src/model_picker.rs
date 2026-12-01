@@ -35,8 +35,8 @@ struct Offered {
 }
 
 impl Offered {
-    /// Before the hub has described the agent, or for a kind this build has no description of, only what the chat runs
-    /// now, since nothing else is known to be one it takes.
+    /// What the picker offers for `agent`. Before the hub has described it, or for a kind this build has no description
+    /// of, that's only what the chat runs now, since nothing else is known to be one it takes.
     fn to(agent: Option<&AgentDescription>, model: &ModelName, effort: Effort) -> Offered {
         let Some(agent) = agent else {
             let models = vec![(model.clone(), SharedString::from(model.as_str().to_string()))];

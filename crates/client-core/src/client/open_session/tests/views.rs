@@ -115,7 +115,7 @@ fn session() -> Session {
     Session { last_seq: Seq::new(LAST_SEQ), ..protocol::fixtures::session("s") }
 }
 
-/// Then a hub of that same build is caught up with from one past the last.
+/// After that, a hub of the same build is caught up with from one past the last event the view holds.
 #[test]
 fn an_open_view_reads_its_events_again_from_a_hub_of_another_build_once() {
     let cases = [(View::Own, OWN.as_slice()), (View::Subagent("call".into()), THE_SUBAGENTS.as_slice())];

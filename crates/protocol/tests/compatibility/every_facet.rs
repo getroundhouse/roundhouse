@@ -14,7 +14,7 @@ pub(super) fn every_facet() -> PullRequest {
     pull_request
 }
 
-/// As every peer writes it, and the cache and the store keep it.
+/// `every_facet`'s pull request as every peer writes it, and the cache and the store keep it.
 pub(super) const EVERY_FACET: &str = concat!(
     r#"{"repository":"example/project","number":7,"summary":{"said":{"about":{"#,
     r#""url":"https://github.com/example/project/pull/7","title":"Change 7","author":"ada","opened_at_ms":1,"#,

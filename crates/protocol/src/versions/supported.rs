@@ -24,7 +24,7 @@ impl Versions {
         self.oldest <= version && version <= self.newest
     }
 
-    /// Which a hello's reply names as the one chosen.
+    /// The newest version both speak, which a hello's reply names as the one chosen. `None` when they share none.
     pub fn newest_shared(self, other: Self) -> Option<u32> {
         let shared = self.newest.min(other.newest);
         (shared >= self.oldest.max(other.oldest)).then_some(shared)

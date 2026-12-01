@@ -2,7 +2,7 @@ use gpui_kit::component::v_flex;
 use gpui_kit::{AnyElement, App, IntoElement, ParentElement, Styled, div};
 use look::{Lined as _, Reach, Shaped as _};
 
-/// So a long queue or checklist never pushes the composer out of view.
+/// The most the tray's rows take, in pixels, so a long queue or checklist never pushes the composer out of view.
 pub const TRAY_ROWS_MOST_HEIGHT: f32 = 200.;
 
 pub fn composer_tray(sections: Vec<AnyElement>, cx: &App) -> Option<AnyElement> {

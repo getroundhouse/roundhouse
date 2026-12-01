@@ -38,7 +38,7 @@ pub fn chat_signal(session: &Session) -> Signal {
     }
 }
 
-/// As the hub said of the pull request, however long ago.
+/// The pull request's work as the hub last said it, however long ago.
 pub fn recorded_work(pull_request: &Observed<Option<WorkspacePullRequest<'_>>>) -> Work {
     match pull_request {
         Observed::Current { value } | Observed::AsOf { value, .. } => {
@@ -62,7 +62,7 @@ pub fn work(pull_request: Option<&PullRequestSaid>) -> Work {
     }
 }
 
-/// As with none, since any other colour says what it is.
+/// Shown as no pull request, since any other colour says what it is.
 pub fn work_not_known() -> Work {
     Work::NoPr
 }

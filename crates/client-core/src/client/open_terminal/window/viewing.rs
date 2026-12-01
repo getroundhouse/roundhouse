@@ -55,9 +55,9 @@ pub(in crate::client::open_terminal) struct Window {
     pub(super) heading: Heading,
     pub(super) room: Option<TerminalSize>,
     pub(super) fitting: Option<Fitting>,
-    /// Until the first picture on a connection, which takes the terminal back to the view's own size. One that comes
-    /// after falling behind on the same connection keeps a size another device gave it, so two devices don't take it
-    /// from each other.
+    /// True until the first picture on a connection, which takes the terminal back to the view's own size. One that
+    /// comes after falling behind on the same connection keeps a size another device gave it, so two devices don't take
+    /// it from each other.
     pub(super) connecting: bool,
     pub(super) drawn: Vec<Arc<Row>>,
     pub(super) changed: bool,

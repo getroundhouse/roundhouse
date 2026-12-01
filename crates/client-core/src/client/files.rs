@@ -90,7 +90,7 @@ impl Connection {
         self.call(files::WorkspaceFileOpenAt { id: id.clone(), commit: commit.clone(), path: path.to_string() })
     }
 
-    /// As many pages as fit in a reply, so what's asked for and not sent is asked for again.
+    /// Reads as many of `pages` as fit in a reply, so what's asked for and not sent is asked for again.
     pub fn workspace_file_pages(
         &self,
         id: &WorkspaceId,

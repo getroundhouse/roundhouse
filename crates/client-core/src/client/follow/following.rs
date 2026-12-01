@@ -11,8 +11,8 @@ use crate::client::{ClientError, Connection, Result, Subscription, SubscriptionI
 pub(in crate::client) trait Source: 'static {
     type Held: Send + 'static;
 
-    /// Also catches up on what the subscription won't send, such as a list of records. Runs to start with, after
-    /// falling behind, and on each new connection.
+    /// Subscribes, and catches up on what the subscription won't send, such as a list of records. Runs to start with,
+    /// after falling behind, and on each new connection.
     fn resume(&mut self, connection: &Connection, held: &Mutex<Self::Held>) -> Result<Subscription>;
 
     /// Returns whether it changed what's held.
@@ -155,7 +155,7 @@ impl<H: Send + 'static> Following<H> {
         Following::unstarted(held).start(connection, source)
     }
 
-    /// Before its thread starts, so what its source needs can be given a handle on it first.
+    /// Makes a follow without starting its thread, so what its source needs can be given a handle on it first.
     pub(in crate::client) fn unstarted(held: H) -> Unstarted<H> {
         let (signal, changed) = flume::bounded(1);
         let (wake, woken) = flume::bounded(1);

@@ -248,7 +248,7 @@ impl Session {
         self.reply_seq > self.read_seq
     }
 
-    /// So the chat needs the person until a turn starts again.
+    /// Whether the chat was stopped or its turn failed, so it needs the person until a turn starts again.
     pub fn stopped_short(&self) -> bool {
         self.status == SessionStatus::Interrupted || self.turn_failed()
     }

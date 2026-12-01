@@ -24,8 +24,8 @@ impl Request for Hello {
     }
 }
 
-/// So the client can say which of the two is older. It never changes form, as the hellos don't, since it's read across
-/// a break.
+/// What a hub that refuses a hello for its versions says of itself, so the client can say which of the two is older.
+/// It never changes form, as the hellos don't, since it's read across a break.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct HubRefusing {
     pub version: String,

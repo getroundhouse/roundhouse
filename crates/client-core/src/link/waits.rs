@@ -27,7 +27,7 @@ impl Waits {
         Waits { catch_up, ..self }
     }
 
-    /// After `failures` in a row before this one.
+    /// How long to wait before a try that comes after `failures` in a row.
     pub(super) fn before_try(self, failures: u32) -> Duration {
         self.first.saturating_mul(2u32.saturating_pow(failures)).min(self.longest)
     }

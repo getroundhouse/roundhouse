@@ -10,7 +10,8 @@ area! { "the agent's output";
     /// The model's reasoning is recorded beside its words, in the form a chat chooses of those [`Thinking`] offers.
     Thinking => thinking: Thinking,
     StreamThinking => stream_thinking: Claimed,
-    /// While the reasoning isn't shown, how many tokens of it there are so far, each count replacing the last.
+    /// While the reasoning isn't shown, the agent reports how many tokens of it there are so far, each count replacing
+    /// the last.
     ThinkingProgress => thinking_progress: Claimed,
     /// The agent marks what it says along the way apart from its answer.
     Commentary => commentary: Claimed,

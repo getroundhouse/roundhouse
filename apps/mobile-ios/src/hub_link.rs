@@ -11,10 +11,10 @@ use protocol::model::{Workspace, WorkspaceStatus};
 
 const CLIENT_NAME: &str = "roundhouse-ios";
 
-/// So a test can have the app connect to a hub of its own, such as the gallery's.
+/// How the app connects to a paired hub, which a test replaces to connect to a hub of its own, such as the gallery's.
 pub(crate) type ConnectTo = Arc<dyn Fn(&PairedHub) -> Result<Connection, ClientError> + Send + Sync>;
 
-/// As the app connects on a phone: through the hub's relay, by the phone's key from the vault.
+/// Connects as the app does on a phone: through the hub's relay, by the phone's key from the vault.
 pub(crate) fn over_the_network(vault: Arc<dyn Vault>) -> ConnectTo {
     Arc::new(move |hub| {
         let key = vault.key().map_err(|e| ClientError::NoKey(e.to_string()))?;

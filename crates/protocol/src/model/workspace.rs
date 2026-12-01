@@ -11,11 +11,11 @@ pub const PORTS_PER_WORKSPACE: u16 = 10;
 pub enum WorkspaceStatus {
     Creating,
     Ready,
-    /// From the moment it's asked until its worktree is removed. Back to `Ready` if anything on the way refuses or
-    /// fails.
+    /// Set from the moment archiving is asked until its worktree is removed. Back to `Ready` if anything on the way
+    /// refuses or fails.
     Archiving,
     Archived,
-    /// From the moment it's asked. Back to `Archived` if making its worktree again fails.
+    /// Set from the moment restoring is asked. Back to `Archived` if making its worktree again fails.
     Restoring,
     #[serde(other)]
     Unknown,

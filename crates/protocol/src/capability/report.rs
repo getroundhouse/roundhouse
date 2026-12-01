@@ -102,7 +102,7 @@ pub enum Report {
     Findings {
         findings: Vec<Finding>,
     },
-    /// As the JSON its prompt's schema asked for.
+    /// The agent's reply, as the JSON its prompt's schema asked for.
     Reply {
         json: Value,
     },
@@ -130,11 +130,11 @@ pub enum Report {
         every_models_week: bool,
     },
     Credits(Credits),
-    /// As of the agent's newest request to its model.
+    /// How much of the context is used, as of the agent's newest request to its model.
     Context {
         context: ContextUsage,
     },
-    /// As the model started to answer one of the agent's own requests.
+    /// What one of the agent's own requests read from the cache and wrote to it, said as the model started to answer.
     Cache {
         request: CacheRequest,
     },
@@ -153,7 +153,7 @@ pub enum Progress {
     Output { text: String },
     /// How far it has got, such as a tool server says.
     Message { text: String },
-    /// As much of its input as has streamed.
+    /// The call's input, as much of it as has streamed.
     Input { json: String },
     #[serde(other)]
     Unknown,

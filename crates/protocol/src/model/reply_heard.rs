@@ -44,7 +44,7 @@ pub enum Ending {
     TalkedOver { through: ReplyPlace },
     /// With Stop or by typing.
     Stopped { through: ReplyPlace },
-    /// As when the person talked over a reply before it.
+    /// Never read out, as when the person talked over a reply before it.
     NotReadOut,
     #[serde(other)]
     Unknown,

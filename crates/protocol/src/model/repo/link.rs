@@ -14,7 +14,7 @@ pub enum RepoLink {
     /// A repository on a host with nothing behind it to ask, by its address, which is its ID. It has nothing to follow
     /// a rename by, and nothing of pull requests.
     Plain { url: RepoUrl },
-    /// From a newer peer.
+    /// One a newer peer sent, which this build doesn't know.
     #[serde(other)]
     Unknown,
 }
@@ -25,7 +25,7 @@ pub enum AddressForm {
     Https,
     /// `ssh://`, or scp's form, such as `git@github.com:ada/roundhouse.git`.
     Ssh,
-    /// From a newer peer.
+    /// One a newer peer sent, which this build doesn't know.
     #[serde(other)]
     Unknown,
 }
@@ -57,7 +57,8 @@ pub enum Linking {
     /// It has no address to link by: its checkout's `origin` has none, or no worker on the hub's machine has read it.
     /// It works on the hub's machine, from its checkout.
     NoAddress,
-    /// From a newer peer, or from a hub from before links, which says nothing of one.
+    /// One a newer peer sent, which this build doesn't know. Also what a hub from before links reads as, since it says
+    /// nothing of one.
     #[default]
     #[serde(other)]
     Unknown,
@@ -76,7 +77,7 @@ pub enum Unlinked {
     },
     /// GitHub couldn't be asked, or didn't say, as `why` says, such as while it can't be reached.
     CouldntTell { why: String },
-    /// From a newer hub.
+    /// One a newer hub sent, which this build doesn't know.
     #[serde(other)]
     Unknown,
 }

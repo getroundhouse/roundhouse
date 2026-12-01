@@ -17,7 +17,7 @@ const SPEC: &str = "components.md";
 const WIDTH: f32 = 402.;
 
 pub(super) struct Sheet {
-    /// Also the image's file name, in `docs/spec/screens/phone/`.
+    /// The sheet's name, which is also its image's file name in `docs/spec/screens/phone/`.
     pub(super) name: &'static str,
     pub(super) spec: &'static str,
     /// In points.

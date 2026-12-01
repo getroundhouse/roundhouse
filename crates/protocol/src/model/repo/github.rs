@@ -4,8 +4,9 @@ use crate::model::GithubRepositoryName;
 const SCHEMES: [&str; 6] = ["https://", "http://", "ssh://", "git://", "git+ssh://", "ssh+git://"];
 
 impl RepoUrl {
-    /// As git takes an address: a URL, or one in scp's form, such as `git@github.com:cli/cli.git`, with or without
-    /// `.git` and a `/` at its end. `None` for any other host, a path, or what isn't an owner and a name.
+    /// The GitHub repository the address names, read as git takes an address: a URL, or one in scp's form, such as
+    /// `git@github.com:cli/cli.git`, with or without `.git` and a `/` at its end. `None` for any other host, a path, or
+    /// what isn't an owner and a name.
     pub fn on_github(&self) -> Option<GithubRepositoryName> {
         let (host, path) = host_and_path(self.as_str())?;
         if !host.eq_ignore_ascii_case("github.com") {

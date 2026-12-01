@@ -45,7 +45,7 @@ impl ApprovalMode {
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum Unasked {
-    /// As in Claude's `default` and Codex's `untrusted`.
+    /// Only reads go unasked, as in Claude's `default` and Codex's `untrusted`.
     Reads,
     /// A command is beyond it.
     Edits,
@@ -61,7 +61,7 @@ pub enum Unasked {
 #[serde(rename_all = "snake_case")]
 pub enum Beyond {
     Asks,
-    /// As Claude's `dontAsk` and Codex's `never` do.
+    /// Refused without asking, as Claude's `dontAsk` and Codex's `never` do.
     Refused,
     /// Safe uses go through silently and the person is asked before risky ones, with no verdict recorded for each.
     Classifier,

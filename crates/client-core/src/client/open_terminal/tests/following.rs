@@ -195,7 +195,7 @@ fn without_a_connection_the_held_history_scrolls_and_what_is_typed_is_dropped() 
     assert_eq!(second_asked.recv_timeout(WAIT).unwrap(), typed('c'), "not what was typed while there was no hub");
 }
 
-/// As when its shell ended while there was no connection to hear it.
+/// The record goes as it does when the shell ended while there was no connection to hear it.
 #[test]
 fn a_terminal_whose_record_has_gone_has_ended() {
     let dir = tempfile::tempdir().unwrap();
