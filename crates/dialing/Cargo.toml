@@ -19,6 +19,7 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+iroh-relay = { workspace = true, features = ["server"] }
 tempfile.workspace = true
 
 [lints]

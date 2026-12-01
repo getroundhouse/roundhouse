@@ -9,7 +9,7 @@ use iroh::{Endpoint, RelayMode};
 use protocol::dialing::{HubAddress, WORKER_ALPN};
 use tracing::{info, warn};
 
-use crate::{DialError, key_file};
+use crate::{DialError, Relays, key_file};
 
 /// How long a ticket waits for the hub's endpoint to reach its relay, so the ticket names it. A hub whose relay is out
 /// of reach still makes one, with its direct addresses alone, so a worker on its network still reaches it.
@@ -47,17 +47,6 @@ impl Ports {
 /// How many ports of its range a loopback endpoint tries before it gives up.
 const LOOPBACK_TRIES: u16 = 64;
 
-/// Which relays the hub's endpoint uses, which the tickets it makes name, so its workers use them too.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Relays {
-    /// iroh's default, n0's public relays, until a hub can name its own.
-    N0,
-    /// None, so every connection is direct, and the endpoint binds only to loopback, at a port in the range it's
-    /// given, [`LOOPBACK_PORTS`] but for a test's, which keeps it off the internet. The endpoint the hub's own machine's workers dial is
-    /// this, and a test's other endpoint too.
-    None,
-}
-
 /// The hub's end: one endpoint, which every worker dials, by the key kept in the data directory.
 pub struct HubEndpoint {
     endpoint: Endpoint,
@@ -70,14 +59,14 @@ impl HubEndpoint {
     pub async fn bind(key_file: &Path, relays: Relays, ports: Ports) -> Result<Self, DialError> {
         let (key, port) = key_file::read_or_make(key_file)?;
         let endpoint = match port {
-            Some(kept) => match bind_again(&key, relays, kept).await {
+            Some(kept) => match bind_again(&key, &relays, kept).await {
                 Ok(endpoint) => endpoint,
                 Err(e) => {
                     warn!(name: "endpoint.port_taken", port = kept, error = %e, "Couldn't bind the port the hub's endpoint had, so it takes another");
-                    bind_another(&key, relays, ports).await?
+                    bind_another(&key, &relays, ports).await?
                 }
             },
-            None => bind_another(&key, relays, ports).await?,
+            None => bind_another(&key, &relays, ports).await?,
         };
         let bound = endpoint.bound_sockets().iter().find(|socket| socket.is_ipv4()).map(SocketAddr::port);
         if bound != port {
@@ -89,7 +78,7 @@ impl HubEndpoint {
 
     /// Where it is now, for a ticket, once it has reached its relay or given up waiting to.
     pub async fn address(&self) -> HubAddress {
-        if self.relays == Relays::N0 && tokio::time::timeout(ONLINE_WITHIN, self.endpoint.online()).await.is_err() {
+        if self.relays.any() && tokio::time::timeout(ONLINE_WITHIN, self.endpoint.online()).await.is_err() {
             warn!(name: "endpoint.offline", "The hub's endpoint hasn't reached its relay, so a ticket names its direct addresses alone");
         }
         let addr = self.endpoint.addr();
@@ -114,7 +103,7 @@ impl HubEndpoint {
 /// Binds `port` again, trying for [`BOUND_AGAIN_WITHIN`], since the endpoint that had it may not have let it go yet,
 /// as when a hub restarts at once.
 #[expect(clippy::disallowed_methods, reason = "the pace between tries to bind a port that's still being let go of")]
-async fn bind_again(key: &iroh::SecretKey, relays: Relays, port: u16) -> Result<Endpoint, DialError> {
+async fn bind_again(key: &iroh::SecretKey, relays: &Relays, port: u16) -> Result<Endpoint, DialError> {
     let deadline = tokio::time::Instant::now() + BOUND_AGAIN_WITHIN;
     loop {
         match bind(key, relays, port).await {
@@ -127,8 +116,8 @@ async fn bind_again(key: &iroh::SecretKey, relays: Relays, port: u16) -> Result<
 
 /// Binds a port of its own choosing: any the system gives, or, on loopback, the first of `ports` that's free, from one
 /// the key picks, so hubs with different keys mostly try different ones.
-async fn bind_another(key: &iroh::SecretKey, relays: Relays, Ports(range): Ports) -> Result<Endpoint, DialError> {
-    if relays == Relays::N0 {
+async fn bind_another(key: &iroh::SecretKey, relays: &Relays, Ports(range): Ports) -> Result<Endpoint, DialError> {
+    if relays.any() {
         return bind(key, relays, 0).await;
     }
     // At least one, as `Ports` holds.
@@ -149,10 +138,13 @@ async fn bind_another(key: &iroh::SecretKey, relays: Relays, Ports(range): Ports
     Err(last.unwrap_or_else(|| DialError::Bind("no port to try".into())))
 }
 
-async fn bind(key: &iroh::SecretKey, relays: Relays, port: u16) -> Result<Endpoint, DialError> {
+async fn bind(key: &iroh::SecretKey, relays: &Relays, port: u16) -> Result<Endpoint, DialError> {
     let builder = Endpoint::builder(presets::Minimal).secret_key(key.clone()).alpns(vec![WORKER_ALPN.to_vec()]);
     let builder = match relays {
         Relays::N0 => builder.relay_mode(RelayMode::Default).bind_addr(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))),
+        Relays::Named(urls) => {
+            builder.relay_mode(urls.mode()).bind_addr(SocketAddr::from((Ipv4Addr::UNSPECIFIED, port)))
+        }
         Relays::None => builder
             .relay_mode(RelayMode::Disabled)
             .portmapper_config(PortmapperConfig::Disabled)
