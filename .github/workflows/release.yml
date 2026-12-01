@@ -1,13 +1,13 @@
 # Publishes each merge to main as an update, and checks packaging on a PR that touches it. The Windows app is unsigned.
 #
-# The `release` environment's secrets:
+# The `release` environment's secrets, which infra/github.tf sets, as infra/README.md says:
 #   APPLE_DEVELOPER_ID_P12, APPLE_DEVELOPER_ID_P12_PASSWORD  The Developer ID Application certificate and key, a .p12
 #                                                            in base64, and its password
 #   APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID  The App Store Connect key notarytool uses, the .p8 file's
 #                                                            text, and its IDs
 #   FEED_SIGNING_KEY                                         The update feed's private key, a PKCS#8 PEM file's text
 #   B2_RELEASES_KEY_ID, B2_RELEASES_KEY                      A Backblaze key that can read and write the bucket
-# The repository's variables:
+# The repository's variables, which infra/github.tf sets:
 #   RELEASES_BUCKET, RELEASES_S3_ENDPOINT, RELEASES_REGION   The bucket, through its S3 API
 name: Release
 

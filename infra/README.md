@@ -2,6 +2,8 @@
 
 Terraform for Roundhouse's AWS account, in `us-east-2`. It holds [RunsOn](https://runs-on.com)'s stack, which launches an EC2 instance for each CI job that names one of its runners, the bucket this root's state is kept in, and the key its secrets are encrypted with. Nothing applies it but a person, by hand.
 
+It also sets what the repository's workflows read from GitHub: the `release` and `github-pages` environments, and their secrets and variables, in `github.tf`. None is set by hand in GitHub's settings, since GitHub never shows a secret again, so a value set there is lost to everyone but GitHub. A secret's value is in `secrets.enc.yaml`, as "Secrets" says.
+
 `relay.tf` and `relay/` are the relay Roundhouse runs, on machines outside this account, which `relay/README.md` describes.
 
 | File | What it holds |
@@ -15,14 +17,15 @@ Terraform for Roundhouse's AWS account, in `us-east-2`. It holds [RunsOn](https:
 | `vultr.tf` | The provider for the relay's machines, with the API key from `secrets.enc.yaml` |
 | `dns.tf` | The domain's DNS zone, which its registration names as its nameservers, and the site's records |
 | `relay.tf` | The relay's machines, their reserved addresses, their firewall and their DNS records, their health checks and alarms, as `relay/README.md` says |
+| `github.tf` | The repository's environments, which only `main` can enter, and their secrets and variables |
 | `alerts.tf` | The topic alarms email the address alerts go to through |
-| `secrets.enc.yaml` | RunsOn's license key, the API key for the relay's machines, and the address alerts go to, which is also the relay's Let's Encrypt contact, encrypted with SOPS |
+| `secrets.enc.yaml` | RunsOn's license key, the API key for the relay's machines, the address alerts go to, which is also the relay's Let's Encrypt contact, and the workflows' secrets, encrypted with SOPS |
 | `.sops.yaml` | The key SOPS encrypts a new file with |
 | `../.github/runs-on.yml` | The runners a job's label can name |
 
 This root takes no variables: each value is in the file it configures.
 
-Working on it needs Terraform 1.10 or later, SOPS 3.9 or later, and the AWS CLI.
+Working on it needs Terraform 1.10 or later, SOPS 3.9 or later, the AWS CLI, and a GitHub token that can administer the repository, such as the GitHub CLI's.
 
 ## Runners
 
@@ -36,9 +39,10 @@ A runner that can't get a Spot instance starts on-demand, at several times the p
 
 ## Planning and applying
 
-With `AWS_PROFILE` naming a profile for the account, and signed in, plan from this directory:
+With `AWS_PROFILE` naming a profile for the account, and signed in, and `GITHUB_TOKEN` holding a token that can administer the repository, plan from this directory:
 
 ```sh
+export GITHUB_TOKEN="$(gh auth token)"
 terraform init
 terraform plan
 ```
@@ -50,6 +54,18 @@ After a provider or module update, record both platforms' hashes, so a Mac and L
 ```sh
 terraform providers lock -platform=darwin_arm64 -platform=linux_amd64
 ```
+
+## Secrets
+
+`secrets.enc.yaml` holds every value this root needs that the repository can't show, encrypted with SOPS, so only someone signed in to the account can read it. A workflow's secret has the key of its name in lower case, so `FEED_SIGNING_KEY` is `feed_signing_key`. A key file's text, a `.p8` or a PEM, goes in as a block, as in `apple_api_key_p8: |` followed by its lines indented, and every other value on one line, the `.p12`'s base64 included, since a block would add a newline to a password or an ID.
+
+To add a secret a workflow reads, add its name to its environment's list in `github.tf`, and its value from this directory with SOPS, which opens an editor and encrypts what's saved. Commit the file, then plan and apply:
+
+```sh
+sops edit secrets.enc.yaml
+```
+
+To change a value, edit it the same way, and apply. A variable, whose value the logs show, is in `github.tf` itself.
 
 ## Setting it up
 
@@ -81,7 +97,7 @@ terraform init -migrate-state
 rm terraform.tfstate terraform.tfstate.backup
 ```
 
-Put the secrets in with SOPS, from this directory, which opens an editor and encrypts what's saved. The license key comes from [RunsOn's site](https://runs-on.com/pricing/). Commit the file, since only the key can read it:
+Put the secrets in with SOPS, as "Secrets" says. The license key comes from [RunsOn's site](https://runs-on.com/pricing/):
 
 ```sh
 sops edit secrets.enc.yaml
@@ -91,6 +107,8 @@ sops edit secrets.enc.yaml
 runs_on_license_key: ...
 alert_email: ...
 ```
+
+Add `vultr_api_key` too, and a key for each secret `github.tf` names.
 
 Set `enable_admin_routes` to `true` in `runs-on.tf`, which turns on RunsOn's setup page, and apply the rest:
 

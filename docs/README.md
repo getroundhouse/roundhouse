@@ -81,4 +81,4 @@ A README beside code says how to build, run or change that code, and agents keep
 | `third_party/README.md` | What the copies of other projects' code are, how each is changed, and how a change goes upstream and a release comes in |
 | `site/README.md` | How to preview the marketing site, and how it follows the app's look |
 | `tools/guide/README.md` | How the guide is organized and written, and how it's built and published |
-| `infra/README.md` | How the AWS account where RunsOn can run CI's jobs is set up, planned and applied, and how a job uses its runners. *Unconfirmed* |
+| `infra/README.md` | How the AWS account where RunsOn can run CI's jobs is set up, planned and applied, how a job uses its runners, and how a workflow's secret is set. *Unconfirmed* |
