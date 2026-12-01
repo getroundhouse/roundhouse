@@ -53,9 +53,9 @@ What differs there:
 
 ## Pairing with a hub
 
-The phone reaches a hub over the network, so the hub has to listen for phones, and `roundhouse phone pair` sets that up and shows the QR code. Scan it with the Camera app, which offers to open Roundhouse. `roundhouse phone list` shows the paired phones, and `roundhouse phone revoke` removes one.
+The phone reaches a hub over the network, so the hub has to listen for phones, and `roundhouse device pair` sets that up and shows the QR code. Scan it with the Camera app, which offers to open Roundhouse. `roundhouse device list` shows the paired phones, and `roundhouse device revoke` removes one.
 
-From a checkout, `cargo run -p cli -- phone pair` pairs with the checkout's own hub, in `.context/dev`, so a phone used for development never reaches the hub of the app used every day.
+From a checkout, `cargo run -p cli -- device pair` pairs with the checkout's own hub, in `.context/dev`, so a phone used for development never reaches the hub of the app used every day.
 
 ## How it's put together
 

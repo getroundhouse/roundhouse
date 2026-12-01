@@ -1,7 +1,7 @@
 mod agents;
 mod args;
+mod device;
 mod modes;
-mod phone;
 mod render;
 mod run;
 mod service;

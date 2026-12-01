@@ -117,7 +117,7 @@ impl MobileApp {
             .bg(colors.inset)
             .typeset_code(cx)
             .text_center()
-            .child("roundhouse phone pair");
+            .child("roundhouse device pair");
         v_flex()
             .gap(Space::Large)
             .child(div().typeset(Type::Body).text_center().text_color(colors.text_muted).child(

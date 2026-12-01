@@ -7,16 +7,16 @@ use protocol::client::ErrorCode;
 use qrcode::QrCode;
 use qrcode::render::unicode::Dense1x2;
 
-use crate::args::PhoneCmd;
+use crate::args::DeviceCmd;
 use crate::run::short;
 
-pub(crate) fn phone_command(client: &Connection, command: PhoneCmd) -> anyhow::Result<()> {
+pub(crate) fn device_command(client: &Connection, command: DeviceCmd) -> anyhow::Result<()> {
     match command {
-        PhoneCmd::Pair => pair(client),
-        PhoneCmd::List => {
+        DeviceCmd::Pair => pair(client),
+        DeviceCmd::List => {
             let devices = client.device_list()?;
             if devices.is_empty() {
-                println!("no device has paired. Pair a device with `roundhouse phone pair`");
+                println!("no device has paired. Pair a device with `roundhouse device pair`");
             }
             for device in devices {
                 let seen = if device.connections > 0 {
@@ -29,10 +29,10 @@ pub(crate) fn phone_command(client: &Connection, command: PhoneCmd) -> anyhow::R
             }
             Ok(())
         }
-        PhoneCmd::Revoke { phone } => {
+        DeviceCmd::Revoke { device: named } => {
             let devices = client.device_list()?;
             let found: Vec<_> =
-                devices.iter().filter(|d| d.name == phone || d.id.as_str().starts_with(&phone)).collect();
+                devices.iter().filter(|d| d.name == named || d.id.as_str().starts_with(&named)).collect();
             let [device] = found.as_slice() else { bail!("name exactly one paired device") };
             client.device_revoke(&device.id)?;
             println!("revoked {}. It has to pair again to reconnect", device.name);
@@ -43,7 +43,7 @@ pub(crate) fn phone_command(client: &Connection, command: PhoneCmd) -> anyhow::R
 
 fn pair(client: &Connection) -> anyhow::Result<()> {
     let pairing = client.pairing_start()?;
-    println!("Scan this on your phone, or paste the link into another desktop's hub switcher:\n");
+    println!("Scan this on a phone, or paste the link into another desktop's hub switcher:\n");
     println!("{}\n", qr_code(&pairing.link.to_string())?);
     println!("Pairing link:\n{}\n", pairing.link);
     let minutes =
@@ -55,9 +55,9 @@ fn pair(client: &Connection) -> anyhow::Result<()> {
             Ok(())
         }
         Err(ClientError::Api(e)) if e.code == ErrorCode::NotFound => bail!(
-            "the code expired before a device paired. Both machines need the internet, to reach a relay. Run `roundhouse phone pair` for a new code"
+            "the code expired before a device paired. Both machines need the internet, to reach a relay. Run `roundhouse device pair` for a new code"
         ),
-        Err(e) => Err(e).context("waiting for a phone to pair"),
+        Err(e) => Err(e).context("waiting for a device to pair"),
     }
 }
 
