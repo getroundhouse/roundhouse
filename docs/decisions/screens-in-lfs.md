@@ -1,6 +1,6 @@
 # The spec's screens are in Git LFS
 
-**Status:** Decided. Built in part: the history before it still holds every earlier version of each screen, until it's rewritten.
+**Status:** Decided, and built. The history was rewritten on 2026-12-01, as #3111 asked, so every earlier version of each screen is in LFS too.
 **First recorded:** 2026-12-01, in #3112.
 
 The images in `docs/spec/screens/`, the desktop app's and the phone's, are committed as Git LFS's pointers, and GitHub's LFS storage holds the images. A clone or a checkout downloads only the images of the commit it checks out. The galleries compare against them and accept them as before, and git-lfs turns an accepted image into a pointer when it's committed. `tools/policy` checks that every image staged there is a pointer, since on a machine without git-lfs `git add` commits the image itself and says nothing. In CI only the guide reads them, in CI's `guide` job and the site's, so only those fetch them.
