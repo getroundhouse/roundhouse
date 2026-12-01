@@ -2,8 +2,9 @@
 
 use std::ops::Range;
 
-use client_core::add_project::Listed;
+use client_core::add_project::{Listed, Toward};
 use gpui_kit::assets::IconName as Lucide;
+use gpui_kit::component::input::{MoveDown, MoveUp};
 use gpui_kit::component::{IconName, v_flex};
 use gpui_kit::{
     AnyElement, App, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
@@ -64,8 +65,23 @@ impl Render for Adding {
             .w_full()
             .gap(Space::Medium)
             .child(
-                look::field("add-project-search", &self.search, look::FieldKind::Boxed, ControlSize::Large)
-                    .icon(IconName::Search),
+                // Down and Up move the pick through the list from the search, before the search takes them, as the
+                // kit's input does for a list it offers.
+                div()
+                    .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
+                        if this.step(Toward::Next, window, cx) {
+                            cx.stop_propagation();
+                        }
+                    }))
+                    .capture_action(cx.listener(|this, _: &MoveUp, window, cx| {
+                        if this.step(Toward::Previous, window, cx) {
+                            cx.stop_propagation();
+                        }
+                    }))
+                    .child(
+                        look::field("add-project-search", &self.search, look::FieldKind::Boxed, ControlSize::Large)
+                            .icon(IconName::Search),
+                    ),
             )
             .child(v_flex().w_full().h(LIST).child(self.list(cx)))
             .child(div().typeset(Type::Detail).text_color(muted).child("Or an address on another host"))
@@ -100,7 +116,7 @@ impl Adding {
         div()
             .id("add-project-list")
             .size_full()
-            .child(rows.size_full().p(look::ROWS_INSET))
+            .child(rows.track_scroll(&self.scroll).size_full().p(look::ROWS_INSET))
             .test_support()
             .into_any_element()
     }

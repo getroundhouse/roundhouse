@@ -24,6 +24,7 @@
 
   ![Add project when adding failed](screens/add-project-failed.png)
 
+- **Down and Up in the search move the pick through the list a row at a time, as clicking a row picks it, so the address empties,** and the list scrolls to keep the picked row in sight. Down with nothing picked picks the first row, and Up with nothing picked does nothing. The pick stays on the first or last row rather than going past it, and moving it to the last row reads the next page, as scrolling to it does. Typing in the search still types, so a search can be typed, picked from and added without the pointer. *Unconfirmed.*
 - **While the list is first read, it says it's reading the repositories the GitHub accounts can see.** *Unconfirmed.*
 
   ![Add project while the list is read](screens/add-project-reading.png)

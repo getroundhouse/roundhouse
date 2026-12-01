@@ -205,3 +205,36 @@ fn a_next_page_is_asked_only_of_the_search_the_list_shows_and_what_it_failed_wit
     assert_eq!(adding.failure(), None, "it went with the list it was of");
     assert_eq!(ids(&adding), ["R_c"]);
 }
+
+#[test]
+fn the_pick_moves_a_row_at_a_time_from_the_first_stays_in_the_list_and_reads_more_at_its_end() {
+    let (mut adding, first) = AddProject::open(true);
+    let before_any_row = adding.step(Toward::Next);
+    adding.read(&first.unwrap(), page(&["R_a", "R_b"], Some("50")));
+    let up_with_none = adding.step(Toward::Previous);
+    adding.address_typed("https://gitlab.com/ada/notes.git");
+
+    let down = adding.step(Toward::Next).unwrap();
+    let picked_first = adding.chosen().cloned();
+    let to_last = adding.step(Toward::Next).unwrap();
+    let past_last = adding.step(Toward::Next).unwrap();
+    let up = adding.step(Toward::Previous).unwrap();
+    let past_first = adding.step(Toward::Previous).unwrap();
+
+    assert_eq!((before_any_row, up_with_none), (None, None));
+    assert_eq!((down.at, down.more), (0, None));
+    assert_eq!(picked_first, Some("R_a".into()));
+    assert_eq!(
+        adding.add(),
+        Some(RepoAddLinked { repository: RepoToAdd::Github { id: "R_a".into() } }),
+        "in place of the address"
+    );
+    assert_eq!(to_last.at, 1);
+    assert_eq!(
+        to_last.more.map(|ask| ask.request.after),
+        Some(Some("50".to_owned())),
+        "the last row reads the next page"
+    );
+    assert_eq!((past_last.at, past_last.more), (1, None), "once, while it's on its way");
+    assert_eq!((up.at, past_first.at), (0, 0));
+}
