@@ -1,6 +1,3 @@
-//! Telling a workspace's worker whether to watch its worktree, as the hub's list of followers says, and taking in what
-//! it sends.
-
 use std::sync::Arc;
 
 use crate::spans;
@@ -16,20 +13,14 @@ use crate::store::now_ms;
 use crate::worker_link::{WorkerLink, WorkerLinkId};
 
 impl Hub {
-    /// Tells the workspace's worker whether to watch its worktree: it watches while a subscription follows the
-    /// workspace and the workspace is ready, and only a worker running already is told, as the module says. Each change
-    /// to whether it watches is kept, so its lines and changed files are current while it does, and as of when it stopped
-    /// once it does. The worker answers at once, and sends what it sees after, so it's given only so long, since a call
-    /// left waiting on it would hold the workspace's turn to be told, and an archive of it, and keep the workspace from
-    /// being idle, so its worker from being replaced.
+    /// The worker answers at once and sends what it sees after, so it's given only so long, since a call left waiting
+    /// on it would hold the workspace's turn to be told, and keep its worker from being replaced.
     pub(crate) async fn changes_watching(self: &Arc<Self>, id: &WorkspaceId) {
         let told = self.changes_watches.turn(id).await;
         self.tell_watching(id, told).await;
     }
 
-    /// Tells the workspace's worker, as [`Hub::changes_watching`] does, on a task of its own, for where nothing waits
-    /// for it, such as a subscription that has gone, unless a telling is waiting for its turn already, as
-    /// [`Tellings`](crate::hub::tellings::Tellings) says.
+    /// On a task of its own, unless a telling is waiting for its turn already.
     pub(crate) fn changes_watching_soon(self: &Arc<Self>, id: &WorkspaceId) {
         // Spawning panics outside a runtime, and nothing stops a following being dropped outside one.
         let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
@@ -45,7 +36,6 @@ impl Hub {
         );
     }
 
-    /// Tells the worker, as [`Hub::changes_watching`] says, in the workspace's turn `told`.
     async fn tell_watching(self: &Arc<Self>, id: &WorkspaceId, mut told: Turn<'_>) {
         // Read in its turn, so what's told last is what's so.
         let followed = self.followers.follows(&Followed::Workspace(id.clone()));
@@ -104,8 +94,6 @@ impl Hub {
         }
     }
 
-    /// Takes in that `link`, the workspace's worker, has gone, so nothing watches its worktree, and the next worker is
-    /// told to. What it watched is let go of as it goes, with all else it kept, as [`Hub::keeper_went`] says.
     pub(crate) async fn changes_watcher_gone(&self, id: &WorkspaceId, link: &WorkerLink) {
         let mut told = self.changes_watches.turn(id).await;
         if told.as_ref().is_some_and(|was| was.link == link.id) {
@@ -113,8 +101,6 @@ impl Hub {
         }
     }
 
-    /// The summary in a frame from the workspace's worker, `link`, if it's one, which is kept only if `link` is the
-    /// workspace's worker now and it's of the workspace's own worktree. Gives back a frame that isn't one.
     pub(crate) async fn changes_frame(
         self: &Arc<Self>,
         id: &WorkspaceId,
@@ -130,9 +116,7 @@ impl Hub {
         None
     }
 
-    /// Tells the worker that was told to watch to stop, if it's still the workspace's, and keeps that nothing watches,
-    /// whether it answered that it watches or didn't answer in time. A worker that refused is left as it was, so it
-    /// isn't asked again once the workspace is followed again.
+    /// A worker that refused is left as it was, so it isn't asked again once the workspace is followed again.
     async fn stop_watching(&self, id: &WorkspaceId, told: &mut Turn<'_>) {
         let Some(was) = told.take_if(|was| was.answer != Answer::Refused) else { return };
         self.changes_let_go(id, was.link).await;
@@ -154,16 +138,12 @@ impl Hub {
         }
     }
 
-    /// Keeps that `link`, the worker watching the workspace's worktree, keeps both observations of its changes up to
-    /// date from now on, until it goes: its lines, and its changed files.
     async fn changes_kept_current(&self, id: &WorkspaceId, link: &Arc<WorkerLink>) {
         let Some(word) = self.worker_word(id, link) else { return };
         word.keeps::<WorkspaceLines>(id.clone()).await;
         word.keeps::<WorkspaceChanges>(id.clone()).await;
     }
 
-    /// Keeps that the worker `link` no longer keeps either observation of the workspace's changes up to date, though it
-    /// stays, so each is as of now, as [`WorkspaceLines`] and [`WorkspaceChanges`] say once unkept.
     async fn changes_let_go(&self, id: &WorkspaceId, link: WorkerLinkId) {
         let (keeper, at_ms) = (Keeper::Worker(link), now_ms());
         self.observation_no_longer_kept_by::<WorkspaceLines>(id.clone(), keeper, at_ms).await;

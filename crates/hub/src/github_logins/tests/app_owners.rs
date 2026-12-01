@@ -1,12 +1,11 @@
-//! An app of your own whose owner the hub doesn't know, as on the first start after the hub stopped keeping what GitHub
-//! says of the app in its database, until it has asked GitHub as the app.
+//! As on the first start after the hub stopped keeping what GitHub says of the app in its database.
 
 use super::super::*;
 use super::apps::{APP, ENDS_AT_MS, bot, code, installed, kept, made, on_adalabs};
 use super::logins_in;
 
-/// Which installation is on the app's owner can't be told, so the hub connects nothing, as by the clock or as the
-/// person asks, and forgets nothing, though GitHub lists no installation at all, until it knows the owner again.
+/// Which installation is on the app's owner can't be told, so nothing is connected or forgotten, though GitHub lists
+/// no installation at all.
 #[test]
 fn an_app_whose_owner_isnt_known_has_nothing_connected_and_nothing_forgotten() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,5 +1,3 @@
-//! Which build a workspace's worker is, an observation at the hub's level, kept in memory alone.
-
 use std::sync::Arc;
 
 use protocol::client::subscriptions::{Follow, Subscribe};
@@ -16,7 +14,6 @@ use crate::store::columns::OneValue;
 use crate::store::older::store_from_before;
 use crate::worker_link::WorkerLink;
 
-/// What `client` was told of `w`'s worker's build as an observation: each copy, and `None` for its removal.
 fn observed_sent(client: &Connection) -> Vec<Option<Observed<OtherBuild>>> {
     let gone = ObservationKey::WorkspaceWorkerBuild { workspace_id: "w".into() };
     let told = client.sent.iter().filter_map(|frame| {
@@ -30,15 +27,13 @@ fn observed_sent(client: &Connection) -> Vec<Option<Observed<OtherBuild>>> {
     told.collect()
 }
 
-/// Has `link` be `w`'s worker, and the hub hear which build it is, as it does of one it carries on with.
 async fn heard(hub: &Hub, link: &Arc<WorkerLink>) {
     let w = WorkspaceId::from("w");
     serving(hub, link);
     hub.worker_build_heard(&w, &hub.worker_word(&w, link).unwrap()).await;
 }
 
-/// As the hub carries on with a worker of another build, a client is sent the observation, current, and its removal
-/// once it's gone. A worker too old to name its build is another all the same.
+/// Also that a worker too old to name its build is another all the same.
 #[tokio::test]
 async fn which_build_a_worker_is_is_sent_as_an_observation_and_its_removal() {
     let dir = tempfile::tempdir().unwrap();
@@ -57,8 +52,7 @@ async fn which_build_a_worker_is_is_sent_as_an_observation_and_its_removal() {
     assert_eq!(observed_sent(&client), [said(Some("0.9.0")), None, said(None)]);
 }
 
-/// It's kept in memory alone, so a hub that starts again knows no worker's build until it carries on with one, and a
-/// database from before it left the record opens with the column gone and the workspace as it was.
+/// Also that a database from before it left the record opens with the column gone and the workspace as it was.
 #[tokio::test]
 async fn which_build_a_worker_is_is_not_known_after_a_restart_nor_from_a_database_from_before() {
     let dir = tempfile::tempdir().unwrap();

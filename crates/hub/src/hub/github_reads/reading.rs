@@ -13,9 +13,7 @@ use crate::store::now_ms;
 pub(in crate::hub) const RULES_FRESH_FOR: Duration = Duration::from_mins(10);
 
 impl Hub {
-    /// Reads from GitHub the summaries of those of `asks` the cache has none of as fresh as `fresh_for`, and keeps what
-    /// it found, or why it couldn't, and waits for those another ask is reading, so each is read once however many
-    /// ask for it.
+    /// Waits for those another ask is reading, so each is read once however many ask for it.
     pub(super) async fn read_summaries(&self, asks: &[(GithubRepositoryName, IssueNumber)], fresh_for: Duration) {
         let items: Vec<Item> = asks.iter().map(|(repository, number)| Item::new(repository, *number)).collect();
         let (mine, theirs) = self.github_cache.claim(&items, Facet::Summary, fresh_for);
@@ -41,9 +39,7 @@ impl Hub {
         }
     }
 
-    /// Reads `asks` as `token`, leaving what `leaving` leaves of GitHub's limit, as [`github::Github::read_pull_requests`]
-    /// does, but for the rules of their branches the cache has read within [`RULES_FRESH_FOR`], which it gives each ask
-    /// as known. Keeps the summaries, rules and facets it read.
+    /// Skips the rules of branches the cache has read within [`RULES_FRESH_FOR`], which it gives each ask as known.
     pub(in crate::hub) async fn read_pull_requests(
         &self,
         token: &GithubToken,
@@ -76,8 +72,7 @@ impl Hub {
         read
     }
 
-    /// Keeps the summaries a read of pull requests that began at `began_ms` found as it read the rest of them, as a read
-    /// of the summaries alone would, so a chip of one says what the bar's read, or a wait's, found.
+    /// So a chip of one says what the bar's read, or a wait's, found.
     async fn keep_read_summaries(&self, summaries: Vec<SummaryRead>, began_ms: i64) {
         let read = summaries
             .into_iter()
@@ -89,8 +84,6 @@ impl Hub {
         self.keep_summaries(read, began_ms).await;
     }
 
-    /// Keeps what GitHub said of each summary to a read that began at `began_ms`, as
-    /// [`crate::github_cache::GithubCache::keep`] says.
     async fn keep_summaries(&self, read: Vec<(Item, Result<Option<Reference>, String>)>, began_ms: i64) {
         if read.is_empty() {
             return;
@@ -101,7 +94,6 @@ impl Hub {
         }
     }
 
-    /// What GitHub says of the summary of each of `asks`, or why it couldn't be read.
     async fn summaries_from_github(
         &self,
         asks: &[(GithubRepositoryName, IssueNumber)],

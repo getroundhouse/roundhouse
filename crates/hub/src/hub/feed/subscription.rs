@@ -6,17 +6,15 @@ use std::sync::Arc;
 use tokio::sync::broadcast;
 use tracing::trace;
 
-/// How many notices the feed holds for a receiver that hasn't taken them yet. Every level's notices share them, so a
-/// receiver falls behind once this many of any level arrive while it waits, as a subscription does for room on a slow
-/// connection, and then recovers as it says, as a `Subscribe` subscription is sent its level's list again. It's more
-/// than a burst sends, such as GitHub's observer working out each workspace and chip in turn as the hub starts. Each
-/// notice is shared, so the feed holds one copy of each of the last this many, and a receiver copies only what it sends.
+/// More than a burst sends, such as GitHub's observer working out each workspace as the hub starts. Every level's
+/// notices share them, and a receiver that falls this far behind recovers in its own way, as a `Subscribe`
+/// subscription is sent its level's list again.
 const CAPACITY: usize = 256;
 
 pub(in super::super) struct Feed {
     pub(super) sender: broadcast::Sender<Arc<HubNotice>>,
-    /// The revision of the newest copy sent of each record, or of its removal. It keeps them for each record the feed
-    /// has told of since the hub started, since a late copy of one removed long ago is still older.
+    /// The revision of the newest copy sent of each record, or of its removal. Kept for every record since the hub
+    /// started, since a late copy of one removed long ago is still older.
     pub(super) sent: Mutex<HashMap<RecordKey, Rev>>,
 }
 
@@ -29,11 +27,8 @@ impl Feed {
         self.sender.subscribe()
     }
 
-    /// Tells every client following the feed of `notice`, unless it's a copy of a record no newer than one it has told
-    /// of, or than that record's removal, so each copy of a record that a client hears is newer than the last. Several
-    /// tasks can announce one record, each with a copy read at or after its own change, so two can carry the same copy,
-    /// or finish in the other order, and a change made while another's copy was read is told of only by the newer copy.
-    /// The check and the sending happen under one lock, so the order they're checked in is the order clients hear them.
+    /// Leaves out a copy no newer than the last told of its record, or than its removal. Several tasks can announce one
+    /// record and finish in either order, so the check and the send happen under one lock.
     pub(in super::super) fn send(&self, notice: HubNotice) {
         let mut sent = self.sent.lock();
         let notice = match RecordNotice::try_from(notice) {

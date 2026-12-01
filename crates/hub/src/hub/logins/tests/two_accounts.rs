@@ -1,7 +1,3 @@
-//! Chats on a hub whose workspaces have stand-ins for their workers, on machines where nobody is logged in to Claude's
-//! CLI unless a test says so, and what the hub hands each launch of their agents and records of which account each is
-//! on.
-
 use std::sync::Arc;
 
 use protocol::capability::settings::Settings;
@@ -18,7 +14,6 @@ use crate::hub::Hub;
 use crate::hub::observations::SessionKey;
 use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, a_turn, hub_with_stand_in_workers, the_agent_says};
 
-/// A hub whose workspaces have stand-ins for their workers, and what those have been asked.
 pub(super) struct Chats {
     pub(super) hub: Arc<Hub>,
     pub(super) asked: Arc<Asked>,
@@ -37,28 +32,24 @@ impl Chats {
         self.hub.account_connect(asked).await.unwrap()
     }
 
-    /// Another chat of Claude's in `workspace`, on no account until its agent first launches.
     pub(super) async fn another_chat(&self, workspace: &Workspace) -> SessionId {
         let unchanged = Settings::default();
         self.hub.session_create(workspace.id.clone(), AgentKind::Claude, unchanged, None).await.unwrap().id
     }
 
-    /// A turn of the chat's agent, which first asks its model `asking`, if anything, and the token of the login its
-    /// launch was handed, or `None` when it was handed none and runs under its machine's own.
+    /// Asks its model `asking` first, if anything. `None` when the launch was handed no login and runs under its
+    /// machine's own.
     pub(super) async fn token_in_turn(&self, chat: &SessionId, asking: Option<CacheRequest>) -> Option<String> {
         let spec = a_turn(&self.hub, &self.asked, chat, Prompt::new("go"), asking).await;
         spec.login.map(|login| login.token.as_str().to_string())
     }
 
-    /// The agent exits by itself between turns, so the next prompt launches another under whatever account the chat
-    /// runs under by then.
     pub(super) async fn crash(&self, chat: &SessionId) {
         let exited =
             EventBody::AgentExited { reason: ExitReason::Unexpected, code: Some(3), signal: None, stderr_tail: vec![] };
         the_agent_says(&self.hub, &self.asked, chat, [exited]).await;
     }
 
-    /// Prompts a chat whose launch is refused, and says why, as the launch's failure does.
     pub(super) async fn refused_launch(&self, chat: &SessionId) -> String {
         self.hub.session_prompt(chat.clone(), None, Prompt::new("go"), None).await.unwrap();
         let failed = || {
@@ -83,17 +74,14 @@ impl Chats {
         self.hub.session_assign_account(asked).await
     }
 
-    /// The account the chat is on, as the hub records it.
     pub(super) fn on(&self, chat: &SessionId) -> Option<AccountId> {
         self.record(chat).hub_account().cloned()
     }
 
-    /// `chat`'s record.
     pub(super) fn record(&self, chat: &SessionId) -> Session {
         self.hub.store.get_session(chat).unwrap().session
     }
 
-    /// What the API's cache holds of `chat`'s conversation, as the hub observes it.
     pub(super) fn cache_held(&self, chat: &SessionId) -> Option<PromptCache> {
         let session_id = chat.clone();
         let of = SessionKey { workspace_id: self.record(chat).workspace_id, session_id };
@@ -104,7 +92,6 @@ impl Chats {
         self.hub.store.read_events(chat, Seq::FIRST, 1000, u64::MAX, false).unwrap()
     }
 
-    /// Whether each launch of the chat's agent resumed its conversation, in order, as the log records them.
     pub(super) fn launches(&self, chat: &SessionId) -> Vec<bool> {
         let resumed = |e: SessionEvent| {
             let EventBody::AgentStarted { resumed, .. } = e.body else { return None };
@@ -113,15 +100,12 @@ impl Chats {
         self.log(chat).into_iter().filter_map(resumed).collect()
     }
 
-    /// Each time the log says one of the chat's requests found the cache expired.
     pub(super) fn found_expired(&self, chat: &SessionId) -> Vec<EventBody> {
         let expired = |e: SessionEvent| matches!(e.body, EventBody::CacheExpired { .. }).then_some(e.body);
         self.log(chat).into_iter().filter_map(expired).collect()
     }
 }
 
-/// A request that reads nothing of the cache and writes the conversation into it, as the first for a prompt, as one
-/// does when nothing of the conversation is cached, and as one does once what was cached has expired.
 pub(super) fn cold() -> CacheRequest {
     CacheRequest {
         sent_ms_ago: 0,
@@ -133,10 +117,8 @@ pub(super) fn cold() -> CacheRequest {
     }
 }
 
-/// A hub that holds logins for two accounts of Claude's, Work, which is the default as the first added, and Personal,
-/// whose workspaces' machines have nobody logged in, so every launch runs under a login the hub hands out, and a chat
-/// that has had a turn under Work, which put it on Work. Its agent wrote the conversation into the cache in that turn,
-/// so the chat's record says what the cache holds.
+/// Work, the default as the first added, and Personal. Nobody is logged in on the machines, so every launch runs
+/// under a login the hub hands out. The chat has had a turn under Work, which wrote its conversation into the cache.
 pub(super) struct TwoAccounts {
     pub(super) chats: Chats,
     pub(super) workspace: Workspace,
@@ -160,7 +142,6 @@ impl TwoAccounts {
     }
 }
 
-/// The account the feed first announces `chat` as on.
 pub(super) async fn announced_on(feed: &mut crate::hub::Notices, chat: &SessionId) -> AccountId {
     loop {
         let told = tokio::time::timeout(TIMEOUT, feed.recv()).await.expect("the chat to be announced as on an account");

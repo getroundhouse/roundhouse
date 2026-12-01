@@ -8,17 +8,14 @@ use crate::login_files::LoginFile;
 use crate::store::tests::{idle_session, store_with_session};
 use crate::store::{ByColumn, Columns, Connecting, Placed, SessionLogin, columns, now_ms};
 
-/// The account the session `s` names.
 fn account_of_s(store: &Store) -> Option<AccountId> {
     store.get_session(&"s".into()).unwrap().session.account
 }
 
 columns! {
-    /// The columns [`runs_given_logins`] reads of each run.
     struct RunColumns { session_id, run, account_id }
 }
 
-/// Every run the hub's record says it gave a login, in any chat, by chat and account.
 fn runs_given_logins(store: &Store) -> Vec<(String, u64, String)> {
     let conn = lock(&store.reader);
     let sql = format!("SELECT {} FROM runs_under_logins ORDER BY session_id, run", RunColumns::LIST);
@@ -30,12 +27,10 @@ fn runs_given_logins(store: &Store) -> Vec<(String, u64, String)> {
     rows.collect::<rusqlite::Result<_>>().unwrap()
 }
 
-/// Connecting the login in `file` to `account`, an account whose ID the hub chose, called `name`.
 fn connecting<'a>(account: &'a AccountId, name: &'a str, file: &'a LoginFile) -> Connecting<'a> {
     Connecting { account, agent: AgentKind::Claude, name, file, connected_at_ms: 100, ends_at_ms: None }
 }
 
-/// A store with the chat `s`, and an account whose ID the hub chose, `given`, for its runs to be given the login of.
 fn store_with_a_login(dir: &Path) -> Store {
     let store = store_with_session(dir);
     let file = LoginFile::new();
@@ -43,9 +38,7 @@ fn store_with_a_login(dir: &Path) -> Store {
     store
 }
 
-/// A run given no login stops a chat on none naming the account of a login the hub holds, as one from before chats were
-/// put on accounts can, since its agent isn't under it. A chat on the hub's login goes on naming the account it's on,
-/// which the launch that put it there named, and only a move changes.
+/// As one from before chats were put on accounts can. A chat on the hub's login goes on naming the account it's on.
 #[test]
 fn a_run_given_no_login_stops_a_chat_on_none_naming_a_held_logins_account_but_not_a_chat_on_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -137,9 +130,6 @@ fn the_logins_a_chats_runs_were_given_go_with_the_chat() {
     assert_eq!(runs_given_logins(&store), []);
 }
 
-/// A chat's first launch under a login the hub holds puts it on the hub's login for that account, which its record
-/// names from then, and which moves its record on for every client to hear. A later launch under another login leaves
-/// it there.
 #[test]
 fn a_chats_first_launch_under_a_held_login_puts_it_on_the_hubs_for_that_account_and_a_later_one_leaves_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -164,10 +154,8 @@ fn a_chats_first_launch_under_a_held_login_puts_it_on_the_hubs_for_that_account_
     assert_eq!(store.get_session(&s).unwrap().session.rev, after.rev, "nothing about it changed");
 }
 
-/// A chat's first launch under a held login says to forget what was cached when its record named another account, or
-/// none, as a move does, so neither a retry after that launch failed nor a later launch takes the first request under
-/// the account for one that found the cache expired. One whose record named the account already keeps what was cached.
-/// The hub keeps what the cache holds, so the record doesn't change for it.
+/// So neither a retry after that launch failed nor a later launch takes the first request under the account for one
+/// that found the cache expired. One whose record named the account already keeps what was cached.
 #[test]
 fn a_chats_first_launch_under_a_held_login_forgets_another_accounts_cache_as_a_move_does() {
     let launched = |named: Option<&str>| {
@@ -185,9 +173,7 @@ fn a_chats_first_launch_under_a_held_login_forgets_another_accounts_cache_as_a_m
     assert!(!launched(Some("given")));
 }
 
-/// What a run under another login than the one a chat on the hub's is on says it's under leaves the chat on its
-/// account, as when its agent from before a move is still running: filing the login the hub gave the run, and the
-/// account its worker says an ambient one is, or that it can't tell.
+/// As when its agent from before a move is still running.
 #[test]
 fn filing_a_run_under_another_login_leaves_a_chat_on_the_hubs_on_its_account() {
     let dir = tempfile::tempdir().unwrap();
@@ -210,9 +196,8 @@ fn filing_a_run_under_another_login_leaves_a_chat_on_the_hubs_on_its_account() {
     assert_eq!((SessionLogin::of_record(&after), after.rev), (SessionLogin::Hub("given".into()), before.rev));
 }
 
-/// A chat whose agent ran under an ambient login is put on it once its worker says whose that is, and stays there
-/// whatever its later launches are given, until it's moved. One whose worker can't say, as with nobody logged in, is
-/// left on none, so its next launch given a login puts it on the hub's.
+/// One whose worker can't say, as with nobody logged in, is left on none, so its next launch given a login puts it on
+/// the hub's.
 #[test]
 fn a_chat_is_put_on_the_ambient_login_once_its_worker_says_whose_it_is_until_its_moved() {
     let dir = tempfile::tempdir().unwrap();
@@ -247,7 +232,6 @@ fn a_chat_is_put_on_the_ambient_login_once_its_worker_says_whose_it_is_until_its
     assert_eq!(given_after_nobody.on, SessionLogin::Hub("given".into()));
 }
 
-/// A record that says the hub's login but names no account is on none, so its next launch given a login fills it in.
 /// One given none leaves it so, rather than put it on the ambient login, since it was put on the hub's.
 #[test]
 fn a_chat_whose_record_says_the_hubs_but_names_no_account_is_put_on_its_next_launchs() {
@@ -269,9 +253,7 @@ fn a_chat_whose_record_says_the_hubs_but_names_no_account_is_put_on_its_next_lau
     assert_eq!(SessionLogin::of_record(&other.get_session(&s).unwrap().session), SessionLogin::NoneYet);
 }
 
-/// Moving a chat puts it on the account, has its record name it, and says to forget what was cached when the record
-/// named another account, or none, since that account's cache may not hold the conversation. A move to where it is
-/// changes nothing.
+/// A move to where it is changes nothing.
 #[test]
 fn a_moved_chat_is_on_its_account_and_names_it_and_forgets_another_accounts_cache() {
     let (dir, fresh_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -297,8 +279,7 @@ fn a_moved_chat_is_on_its_account_and_names_it_and_forgets_another_accounts_cach
     assert!(fresh_moved.forgot_cache, "a record that named no account can't say whose cache it was");
 }
 
-/// A chat's first launch on the account Automatic chose says so on its record, which a later launch leaves, and a move
-/// ends, since the person chose the account then.
+/// Also that a later launch leaves it.
 #[test]
 fn a_chat_automatic_put_on_an_account_says_so_until_its_moved() {
     let dir = tempfile::tempdir().unwrap();
@@ -317,8 +298,7 @@ fn a_chat_automatic_put_on_an_account_says_so_until_its_moved() {
     assert!(!placed(&store), "a move ends it");
 }
 
-/// A chat that needed an account no longer does once a launch is given one, as when it's sent again after an account
-/// has usage to spare, and only a chat on none is marked as needing one.
+/// Also that only a chat on none is marked as needing one.
 #[test]
 fn a_chat_that_needed_an_account_doesnt_once_a_launch_is_given_one() {
     let dir = tempfile::tempdir().unwrap();

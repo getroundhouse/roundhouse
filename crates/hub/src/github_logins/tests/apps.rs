@@ -1,6 +1,3 @@
-//! Keeping an app of your own's key, connecting its installations as accounts, making each its next token, and
-//! forgetting them, as GitHub accounts' logins, and what workers are sent of each.
-
 use std::path::Path;
 
 use protocol::client::github_apps::GithubManifestCode;
@@ -32,8 +29,6 @@ pub(super) fn code() -> GithubManifestCode {
     GithubManifestCode::new("a-code")
 }
 
-/// The app 9, as GitHub made it from [`code`], under the organization adalabs, with a key that only needs to be kept,
-/// since nothing here signs with it.
 pub(super) fn made() -> MadeApp {
     MadeApp {
         id: APP,
@@ -44,12 +39,10 @@ pub(super) fn made() -> MadeApp {
     }
 }
 
-/// The installation `id` of the app on the organization adalabs, its owner.
 pub(super) fn on_adalabs(id: u64) -> Installation {
     Installation { id: GithubInstallationId::new(id), on: user(2, "adalabs") }
 }
 
-/// The app [`made`], kept as the hub keeps it, with what GitHub said of it as it made it.
 pub(super) fn kept(logins: &GithubLogins) -> GithubApp {
     let app = logins.keep_app(&made(), &code()).unwrap().app;
     let MadeApp { slug, name, owner, .. } = made();
@@ -57,7 +50,6 @@ pub(super) fn kept(logins: &GithubLogins) -> GithubApp {
     app
 }
 
-/// `installation`, connected at 1000 as the hub's check would, with `token`, which ends at `ends_at_ms`.
 pub(super) fn installed(
     logins: &GithubLogins,
     installation: &Installation,
@@ -68,7 +60,6 @@ pub(super) fn installed(
     logins.installation_connected(APP, &bot(), installation, token, false, 1000).unwrap().unwrap().account
 }
 
-/// What workers are sent while the default is an installation whose token is `token`.
 fn bots(token: &str) -> GithubCredential {
     let identity = GitIdentity {
         name: "ada-roundhouse[bot]".into(),
@@ -236,7 +227,7 @@ fn an_app_installed_again_where_it_was_uninstalled_connects_in_place_of_the_last
     assert_eq!(sent(&logins), bots("ghs_again"));
 }
 
-/// The next token is made before the last ends, and a default whose last has ended meanwhile blocks until it is.
+/// Also that a default whose last has ended meanwhile blocks until the next is made.
 #[test]
 fn a_check_makes_an_installations_next_token_before_its_last_ends_and_workers_are_sent_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -264,8 +255,7 @@ fn a_check_makes_an_installations_next_token_before_its_last_ends_and_workers_ar
     assert!(logins.check(ENDS_AT_MS + 1).unwrap().minting.is_empty(), "the next isn't due till it has 20 minutes left");
 }
 
-/// Its record says nothing of when its token ends, so only the hub can say it blocks once it has, and a new token,
-/// which changes only the token, changes nothing the settings say.
+/// Its record says nothing of when its token ends, so only the hub can say it blocks once it has.
 #[test]
 fn the_settings_say_a_default_installation_whose_token_has_ended_blocks_until_the_next_is_made() {
     let dir = tempfile::tempdir().unwrap();
@@ -306,8 +296,7 @@ fn an_installation_github_has_no_more_as_its_token_is_made_is_forgotten() {
     assert!(reason(sent(&logins)).contains("the app uninstalled from adalabs"));
 }
 
-/// Its installations' logins go first, then its key, then its record, so a hub stopped between leaves no token or key
-/// that was to be forgotten, and tidying removes a record whose key is gone.
+/// So a hub stopped between leaves no token or key that was to be forgotten.
 #[test]
 fn removing_an_app_forgets_its_installations_logins_its_key_and_its_record() {
     let dir = tempfile::tempdir().unwrap();
@@ -349,10 +338,8 @@ fn tidying_removes_an_app_whose_key_is_gone_as_removing_it_would_have() {
     assert_eq!(store.github_app(APP).unwrap(), None);
 }
 
-/// What GitHub calls an installation's user is its app's bot, as the app's record says, so a check reads it from there,
-/// each day, and at once while the hub doesn't know it, asking GitHub nothing. While the app's record doesn't say its
-/// bot, as once the app is removed, it's asked of GitHub with no login, by the installation's user's number, which is
-/// its bot's.
+/// While the app's record doesn't say its bot, as once the app is removed, it's asked of GitHub with no login, by its
+/// bot's number.
 #[test]
 fn a_check_reads_what_github_calls_an_installation_from_its_apps_bot() {
     let dir = tempfile::tempdir().unwrap();

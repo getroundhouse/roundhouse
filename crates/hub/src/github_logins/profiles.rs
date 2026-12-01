@@ -1,8 +1,5 @@
-//! Reading again, as the hub checks by the wall clock, who each GitHub account is on GitHub: for a token's, a
-//! sign-in's and `gh`'s, what GitHub calls its user, and the name and public email its commit identity is made from,
-//! as GitHub says them, and for an app's installation, what GitHub calls its user, which is the app's bot, as the app's
-//! record says. Which are due, and what an answer comes to. The hub asks GitHub between the two, never under the
-//! logins' lock, and keeps what it heard as observations, as `crate::hub::observations::GithubUsername` says.
+//! The hub asks GitHub between finding which are due and keeping the answer, never under the logins' lock, and keeps
+//! what it heard as observations, as `crate::hub::observations::GithubUsername` says.
 
 use std::time::Duration;
 
@@ -15,14 +12,11 @@ use crate::hub::{GithubAppBot, GithubProfile, GithubUsername as Username};
 use crate::login_files::{Locked, LoginFile, Stored};
 use github::TokenOwner;
 
-/// How long after the hub last asked GitHub who an account is it asks again, so a username, a name or an email changed
-/// on GitHub reaches workers within a day, at a call a day for each account. One the hub doesn't know, as every
-/// account's on the first start after the hub stopped keeping them in its database, is asked at the next check, so
-/// within a minute of the hub starting, or as it starts. *Unconfirmed.*
+/// So a change on GitHub reaches workers within a day, at a call a day for each account. One the hub doesn't know is
+/// asked at the next check. *Unconfirmed.*
 pub(crate) const PROFILE_READ_EVERY: Duration = Duration::from_hours(24);
 
-/// An account to read who it is again, as a check found it: its record's user, to check an answer is the same user,
-/// and what to read it from.
+/// With its record's user, to check an answer is the same user.
 #[derive(Debug)]
 pub(crate) struct ProfileDue {
     pub(crate) account: GithubAccountId,
@@ -30,20 +24,17 @@ pub(crate) struct ProfileDue {
     pub(crate) from: ReadFrom,
 }
 
-/// What a due read of who an account is reads.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum ReadFrom {
     /// GitHub, with the token the account's login's file held as the check found it.
     Github(GithubToken),
-    /// Nothing outside the hub, since the account is an app's installation, whose user is the app's bot, which GitHub
-    /// calls this, as the app's record says.
+    /// Nothing outside the hub, since the account is an app's installation, whose user is the app's bot.
     Bot(GithubUsername),
     /// GitHub, with no login, by the user's number, since the account's own login can't be asked with.
     Nobody,
 }
 
-/// What the hub heard of who an account's user is, to keep as observations: what GitHub calls it, and, for any but an
-/// app's installation, whose bot has none, what its profile says, as GitHub said them at `at_ms`.
+/// As GitHub said them at `at_ms`. An app's installation's bot has no profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Heard {
     pub(crate) account: GithubAccountId,
@@ -53,15 +44,10 @@ pub(crate) struct Heard {
 }
 
 impl GithubLogins {
-    /// Each account whose user the hub doesn't know, or last read [`PROFILE_READ_EVERY`] or longer before `now_ms`, as
-    /// [`GithubLogins::read_due`] says, under the lock `files` holds. A token's, a sign-in's or `gh`'s is read from
-    /// GitHub with its token while its login works by its record and holds one. One being renewed, among `renewing`, is
-    /// left for the next check, which asks with the token renewing gives, since GitHub revokes the token its file holds
-    /// now as it gives the next. An app's installation is read from what the hub holds of its app's bot, while it holds it.
-    /// Any other, whose own login can't be asked with, as one whose token has ended, or that GitHub has refused since it
-    /// was connected, or an installation whose app has been removed, is asked of GitHub with no login, by its user's
-    /// number, as far as [`NobodyAsks`](super::nobody::NobodyAsks) lets it, unless GitHub has said that it has no such
-    /// user since `now_ms` less [`PROFILE_READ_EVERY`].
+    /// One being renewed, among `renewing`, is left for the next check, since GitHub revokes the token its file holds
+    /// now as it gives the next. One whose own login can't be asked with is asked of GitHub with no login, as far as
+    /// [`NobodyAsks`](super::nobody::NobodyAsks) lets it, unless GitHub has said it has no such user since `now_ms`
+    /// less [`PROFILE_READ_EVERY`].
     pub(super) fn profiles_due(
         &self,
         files: &Locked<'_, GithubLogin>,
@@ -96,10 +82,8 @@ impl GithubLogins {
         Ok(due)
     }
 
-    /// The token to ask GitHub who `account` is with, under the lock `files` holds: its login's, held in `file`, while it
-    /// works at `now_ms` by its record, and GitHub hasn't refused it since it was connected. `None` for one whose file
-    /// holds no token, one in a form only a newer build reads, or one that can't be read, which blocks as it is while
-    /// it's the default's, as `token_of` says.
+    /// While it works at `now_ms` by its record, and GitHub hasn't refused it since it was connected. `None` for one
+    /// whose file holds no token, one only a newer build reads, or one that can't be read.
     fn token_to_read_with(
         &self,
         files: &Locked<'_, GithubLogin>,
@@ -122,8 +106,8 @@ impl GithubLogins {
         }
     }
 
-    /// Whether who `account` is on GitHub is due to be read: what GitHub calls its user isn't known, or, for any but an
-    /// app's installation, what its profile says, or the last read of either was at `read_by` or before.
+    /// What GitHub calls its user isn't known, or, for any but an app's installation, what its profile says, or the
+    /// last read of either was at `read_by` or before.
     fn read_due(&self, account: &GithubAccount, read_by: i64) -> bool {
         let username = self.observations.read_at::<Username>(&account.id);
         let read = if account.installation.is_some() {
@@ -136,10 +120,8 @@ impl GithubLogins {
         read.is_none_or(|at_ms| at_ms <= read_by)
     }
 
-    /// What asking GitHub who `due`'s account is came to, as GitHub was asked at `asked_at_ms`: what the hub heard, to
-    /// keep, while the account is still there as the same user. GitHub naming another user than the account's is let go
-    /// of. GitHub refusing the token is kept, so the next check asks with no login, and anything else, such as no
-    /// answer, is asked again at the next check. What the hub kept before stays, as it was.
+    /// GitHub naming another user than the account's is let go of. GitHub refusing the token is kept, so the next check
+    /// asks with no login, and anything else is asked again at the next check.
     pub(crate) fn profile_read(
         &self,
         due: &ProfileDue,
@@ -187,8 +169,7 @@ impl GithubLogins {
         }
     }
 
-    /// Works out what workers are sent again at `now_ms`, once the hub has kept what it heard of who an account is,
-    /// which the default's credential is made from.
+    /// The default's credential is made from what the hub heard.
     pub(crate) fn heard_of(&self, now_ms: i64) -> Result<(), ApiError> {
         self.changing(now_ms, |_| Ok(()))
     }

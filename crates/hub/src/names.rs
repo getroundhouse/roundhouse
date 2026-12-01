@@ -1,13 +1,9 @@
-//! Workspace names: the ones the hub picks from, how it picks one, and what makes a name, chosen or picked, safe to
-//! use.
-
 use std::fmt;
 
 use protocol::model::BranchName;
 
-/// The names the hub gives workspaces, in alphabetical order so they're easy to keep, and picked at random, as
-/// [`Picked`] says. Each is a railway station somewhere in the world, as a roundhouse is a railway's building, with
-/// an article about a station by that name on English Wikipedia. A station joins the list when its name is:
+/// In alphabetical order, each a railway station with an article on English Wikipedia. A station joins the list when
+/// its name is:
 ///
 /// - One word, as English writes it in plain lowercase letters, such as `ryogoku` for Ryōgoku. One that needs an
 ///   accent, such as Chamartín, or two words joined, such as Flinders Street, is left out.
@@ -135,8 +131,7 @@ pub(crate) const NAMES: &[&str] = &[
     "yoyogi",
 ];
 
-/// A name the hub picked: a station from [`NAMES`], with a number after it, from 2 up, when the station alone is
-/// taken.
+/// With a number after it, from 2 up, when the station alone is taken.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Picked {
     station: &'static str,
@@ -144,8 +139,8 @@ pub(crate) struct Picked {
 }
 
 impl Picked {
-    /// The station `random` falls on, of those no workspace in `taken` has, so names picked one after another are
-    /// seldom alike. Once every one is taken, the station it falls on, of them all, with the lowest number nobody has.
+    /// Of the stations no workspace in `taken` has, so names picked one after another are seldom alike. Once every one
+    /// is taken, of them all, with the lowest number nobody has.
     pub(crate) fn new(taken: &[String], random: usize) -> Self {
         let free: Vec<&'static str> = NAMES.iter().copied().filter(|station| !is_taken(taken, station)).collect();
         if free.is_empty() {
@@ -154,9 +149,8 @@ impl Picked {
         Self { station: free[random % free.len()], number: None }
     }
 
-    /// The same station, with the lowest number after this one's that nobody in `taken` has. It only goes up, since a
-    /// name the worker refused, for a branch or a folder the hub doesn't know of, leaves the store once the workspace
-    /// takes the next, and going back down would try it again.
+    /// Only goes up, since a name the worker refused leaves the store once the workspace takes the next, and going back
+    /// down would try it again.
     pub(crate) fn next(self, taken: &[String]) -> Self {
         let mut number = self.number.map_or(2, |number| number + 1);
         loop {
@@ -195,9 +189,8 @@ pub(crate) fn is_valid(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
-/// The branch a workspace named `name` starts on. Its branches go in a folder of its name, so the branches its agents
-/// make sit under it, and one prefix finds them all. Git can't have a branch `euston` beside a folder `euston/`, so the
-/// first has a name of its own in the folder.
+/// In a folder of its name, so one prefix finds its agents' branches. Git can't have a branch `euston` beside a folder
+/// `euston/`, so the first has a name of its own in the folder.
 pub(crate) fn start_branch(name: &str) -> BranchName {
     BranchName::from(format!("{name}/start"))
 }
@@ -236,8 +229,6 @@ mod tests {
     proptest! {
         #![proptest_config(Config { rng_seed: RngSeed::Fixed(1), failure_persistence: None, ..Config::default() })]
 
-        /// Taken names drawn from the stations, or every one of them, and from a few numbers of each, so a pick from
-        /// the stations free and one from the numbers both come up.
         #[test]
         fn a_name_picked_and_the_one_after_it_are_the_lowest_nobody_has(
             every_station: bool,
@@ -267,8 +258,7 @@ mod tests {
         }
     }
 
-    /// The name the workspace has is in the store as it's refused, and the one before isn't once it's renamed, so going
-    /// up is what keeps a workspace from trying a number twice.
+    /// Going up is what keeps a workspace from trying a number twice.
     #[test]
     fn the_next_name_is_the_same_station_with_the_next_number_nobody_has() {
         let first = Picked::new(&[], 0);

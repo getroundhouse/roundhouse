@@ -1,5 +1,4 @@
-//! Having a chat's agent connect again to a tool server it was given, once the person has signed in to it. Each on
-//! tokio's clock, paused, so that nothing more is asked is known once the clock moves.
+//! On tokio's paused clock, so that nothing more is asked is known once the clock moves.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,17 +25,13 @@ use crate::worker_link::{Answer, WorkerLink};
 
 pub(super) type Answered = Result<WorkerResponse, ApiError>;
 
-/// What an answer waits for, if a test has it wait.
 type Held<T> = Arc<Mutex<Option<oneshot::Receiver<T>>>>;
 
-/// A stand-in for `w`'s worker, as the hub's own link to one is once it has opened.
 pub(super) struct Worker {
     pub(super) link: Arc<WorkerLink>,
-    /// Each set of the tool servers, as `set`, each server its agent was asked to connect to again, by its name, after
-    /// `reload` for one it's connected to, and each prompt it was given, as `prompt`, with what a test has said beside
-    /// them, in order.
+    /// Each set of the tool servers, as `set`, each server its agent was asked to connect to again, by name, after
+    /// `reload` for one it's connected to, and each prompt, as `prompt`, with what a test said beside them, in order.
     told: Arc<Mutex<Vec<String>>>,
-    /// The run its agent is of already, if it runs.
     running: Arc<Mutex<Option<RunId>>>,
     /// What the next set's answer, the next launch's, or the next of the agent's waits for.
     pub(super) next_set: Held<Answered>,
@@ -52,7 +47,6 @@ pub(super) fn claims_reconnecting() -> Capabilities {
 }
 
 impl Worker {
-    /// Whose agent claims `claims`, and which answers being asked to connect again with `answers`.
     pub(super) async fn serving(
         hub: &Arc<Hub>,
         claims: Capabilities,
@@ -105,19 +99,16 @@ impl Worker {
         Self { link, told, running, next_set, next_start, next_control }
     }
 
-    /// The same, whose agent claims it can connect again, and does.
     async fn reconnecting(hub: &Arc<Hub>) -> Self {
         Self::serving(hub, claims_reconnecting(), || Ok(WorkerResponse::Ok)).await
     }
 
-    /// The same, whose agent is of `run`, and runs already.
     pub(super) async fn running(hub: &Arc<Hub>, claims: Capabilities, run: RunId) -> Self {
         let worker = Self::serving(hub, claims, || Ok(WorkerResponse::Ok)).await;
         *worker.running.lock() = Some(run);
         worker
     }
 
-    /// That `mark` came after whatever it's been asked.
     pub(super) fn mark(&self, mark: &str) {
         self.told.lock().push(mark.into());
     }
@@ -127,19 +118,17 @@ impl Worker {
     }
 }
 
-/// Once everything under way has come to rest.
 #[expect(clippy::disallowed_methods, reason = "on tokio's paused clock, which moves once nothing else can")]
 pub(super) async fn settled(live: &LiveSession) {
     flushed(live).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
 }
 
-/// What `run` says of the server `t`, which it knows as `Linear`, once all that comes of it has.
 async fn says(live: &LiveSession, run: RunId, state: ServerState) {
     says_of(live, run, Some("t"), "Linear", state).await;
 }
 
-/// The same, of the one it knows as `name`, which is `hubs` of the hub's if it's any, as its worker says.
+/// `hubs` is the hub's name for it, if it's any, as its worker says.
 pub(super) async fn says_of(live: &LiveSession, run: RunId, hubs: Option<&str>, name: &str, state: ServerState) {
     let server = ToolServerState {
         name: name.into(),
@@ -152,7 +141,6 @@ pub(super) async fn says_of(live: &LiveSession, run: RunId, hubs: Option<&str>, 
     says_server(live, run, server).await;
 }
 
-/// The same, as `server` says.
 pub(super) async fn says_server(live: &LiveSession, run: RunId, server: ToolServerState) {
     live.send_item(Item::Report { run, report: Report::ToolServers { servers: vec![server] }, seq: None }).await;
     settled(live).await;
@@ -215,8 +203,8 @@ async fn an_agent_is_asked_only_if_it_claims_it_can_and_was_given_the_server_and
     }
 }
 
-/// So one the server works for stays connected, rather than being put to connecting again, whether it's signed in to again
-/// for more access or for nothing it wanted.
+/// So one the server works for stays connected, rather than being put to connecting again, whether it's signed in to
+/// again for more access or for nothing it wanted.
 #[tokio::test(start_paused = true)]
 async fn signing_in_again_is_asked_of_an_agent_that_isnt_connected_and_never_of_one_that_is() {
     let cases = [

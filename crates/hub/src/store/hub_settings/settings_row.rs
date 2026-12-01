@@ -6,7 +6,6 @@ use protocol::model::{
 use rusqlite::{Connection, params};
 
 columns! {
-    /// What the hub's settings read of their row.
     struct SettingsColumns {
         keep_awake, allow_asked_in_full_access, rev, github_account_id, github_sent, github_left_to_machine,
         github_set_up,
@@ -14,7 +13,6 @@ columns! {
 }
 
 columns! {
-    /// What the hub's settings read of each kind's default account.
     struct DefaultColumns { agent, account_id, automatic }
 }
 
@@ -63,9 +61,8 @@ impl Store {
         })
     }
 
-    /// Puts `agent`'s chats on accounts automatically, keeping the account chosen for it, and answers with the settings,
-    /// or `None` when no account has been chosen for it, as before any login for it was added. Called with the logins
-    /// lock held.
+    /// Keeping the account chosen for it. `None` when none has been chosen, as before any login for it was added.
+    /// Called with the logins lock held.
     pub(crate) fn set_automatic(&self, agent: AgentKind) -> Result<Option<HubSettings>, StoreError> {
         self.lasting(|tx| {
             let chosen = tx.execute(
@@ -81,9 +78,8 @@ impl Store {
         })
     }
 
-    /// Makes `account` the default GitHub account, or none with `None`. Called with the GitHub
-    /// logins' lock held, after checking the account and its login. Only a default that ends up different gives the
-    /// settings a newer revision.
+    /// Called with the GitHub logins' lock held, after checking the account and its login. Only a default that ends up
+    /// different moves the revision.
     pub(crate) fn set_github_default(&self, account: Option<&GithubAccountId>) -> Result<HubSettings, StoreError> {
         self.lasting(|tx| {
             tx.execute(
@@ -94,10 +90,9 @@ impl Store {
         })
     }
 
-    /// Records `sent` as what the hub sends every worker for the default GitHub account, and answers with the settings
-    /// when that changed them, which moves their revision, so a renewal that changes only the token changes nothing.
-    /// Called with the GitHub logins' lock held, as what's sent is worked out. Not synced, since the hub works it out
-    /// and records it again as it starts, before any client reads it.
+    /// Returns the settings when that changed them, so a renewal that changes only the token changes nothing. Called
+    /// with the GitHub logins' lock held. Not synced, since the hub records it again as it starts, before any client
+    /// reads it.
     pub(crate) fn record_github_sent(&self, sent: &SentCredential) -> Result<Option<HubSettings>, StoreError> {
         let sent = serde_json::to_string(sent)?;
         let conn = lock(&self.writer);
@@ -105,9 +100,7 @@ impl Store {
         Ok(if changed == 0 { None } else { Some(hub_settings(&conn)?) })
     }
 
-    /// Records `left` as the providers whose machines Roundhouse leaves GitHub to, in order of name, and `set_up` as
-    /// the ones it sets up GitHub on, in the order given, on the hub's settings, and returns the settings when that
-    /// changed them.
+    /// `left` in order of name and `set_up` in the order given. Returns the settings when that changed them.
     pub(crate) fn record_github_providers(
         &self,
         left: &[ProviderName],
@@ -133,8 +126,7 @@ impl Store {
         Ok(hub_settings(&lock(&self.reader))?)
     }
 
-    /// Changes the settings `change` names. Only a setting that ends up different gives the record a newer revision,
-    /// so setting the same again says nothing new.
+    /// Only a setting that ends up different moves the revision.
     pub fn change_hub_settings(&self, change: &HubSettingsChange) -> Result<HubSettings, StoreError> {
         let conn = lock(&self.writer);
         if let Some(keep_awake) = change.keep_awake {

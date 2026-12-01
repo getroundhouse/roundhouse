@@ -1,6 +1,3 @@
-//! A chat whose agent takes what it's given and ends its turn as a test says, and what the chat's log and record say
-//! of it.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -13,7 +10,6 @@ use protocol::prompt::Prompt;
 use crate::hub::Hub;
 use crate::hub::stand_in_workers::{Asked, TIMEOUT, a_chat, hub_with_stand_in_workers, the_agent_says};
 
-/// A chat in a workspace of its own, on a hub whose workers are stand-ins, and what they've been asked.
 pub(super) struct Chat {
     pub(super) hub: Arc<Hub>,
     pub(super) asked: Arc<Asked>,
@@ -22,14 +18,12 @@ pub(super) struct Chat {
 }
 
 impl Chat {
-    /// One that has been sent nothing.
     pub(super) async fn idle(dir: &Path) -> Self {
         let (hub, asked) = hub_with_stand_in_workers(dir);
         let (workspace, chat) = a_chat(&hub).await;
         Self { hub, asked, workspace, id: chat.id }
     }
 
-    /// One whose agent is at work on the prompt the chat was sent, which it took.
     pub(super) async fn at_work(dir: &Path) -> Self {
         let chat = Self::idle(dir).await;
         let (seq, _) = chat.hub.session_prompt(chat.id.clone(), None, Prompt::new("work"), None).await.unwrap();
@@ -38,7 +32,6 @@ impl Chat {
         chat
     }
 
-    /// Where each prompt the agent has been given is recorded, once it has been given `count`.
     pub(super) async fn given(&self, count: usize) -> Vec<Seq> {
         let given = || {
             let given = self.asked.prompts_given(&self.id);
@@ -47,10 +40,8 @@ impl Chat {
         waiting::task::until_ok(TIMEOUT, given).await
     }
 
-    /// Once the chat has done all it was asked to before, and the agent has been handed what that has to reach it, such
-    /// as what was ready in its queue. A chat takes what it's asked in turn, so asking it to send a prompt that isn't
-    /// queued, which does nothing else, comes after the rest. Its delivery task hands the agent what each has to reach
-    /// it after the chat has answered, in the order it was handed on.
+    /// A chat takes what it's asked in turn, so asking it to send a prompt that isn't queued, which does nothing else,
+    /// comes after the rest, and its delivery task hands the agent what each needs in that order.
     pub(super) async fn caught_up(&self) {
         self.hub.session_send_queued(self.id.clone(), "not queued".into()).await.unwrap();
         self.hub.live_session(&self.id).await.unwrap().delivered().await;
@@ -60,8 +51,6 @@ impl Chat {
         the_agent_says(&self.hub, &self.asked, &self.id, said).await;
     }
 
-    /// The agent takes the prompt at `taking`, if there's one, then ends its turn with `outcome` and says it's idle, as
-    /// Claude's CLI does.
     pub(super) async fn finishes(&self, taking: Option<Seq>, outcome: TurnOutcome) {
         let taken = taking.map(|prompt| EventBody::PromptTaken { prompt });
         let idle = EventBody::AgentState { state: AgentRunState::Idle };
@@ -85,7 +74,6 @@ impl Chat {
     }
 }
 
-/// Where the prompt queued under `id` was recorded, once it has been.
 pub(super) fn sent_at(events: &[SessionEvent], id: &str) -> Option<Seq> {
     events.iter().find_map(|e| {
         let EventBody::UserPrompt { client_msg_id: Some(sent), .. } = &e.body else { return None };

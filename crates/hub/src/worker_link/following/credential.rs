@@ -1,5 +1,3 @@
-//! The hub's git credential, as a link follows it.
-
 use protocol::client::{ApiError, ErrorCode};
 use protocol::worker::{GitCredentialSet, GithubCredential};
 use tokio::sync::watch;
@@ -9,9 +7,8 @@ use super::super::WorkerLink;
 use super::Followed;
 use crate::github_logins::DefaultCredential;
 
-/// What the hub has workers give their processes for github.com, or `None` for a worker on a provider whose machines
-/// Roundhouse leaves GitHub to, as `Hub::leaves_github_to_machine` says, which is sent the machine's own as its link
-/// opens, and nothing after.
+/// `None` for a worker on a provider whose machines Roundhouse leaves GitHub to, which is sent the machine's own as its
+/// link opens, and nothing after.
 pub(in super::super) struct Credential(pub(in super::super) Option<watch::Receiver<DefaultCredential>>);
 
 impl Followed for Credential {
@@ -36,8 +33,7 @@ impl Followed for Credential {
         }
     }
 
-    /// One that answered that it can't apply it is used on, with the machine's own, as [`GitCredentialSet`] says, and
-    /// the log says so.
+    /// One that can't apply it is used on, with the machine's own, and the log says so.
     fn refused(&mut self, link: &WorkerLink, refused: ApiError) -> Result<(), ApiError> {
         let message = &refused.message;
         match refused.code {

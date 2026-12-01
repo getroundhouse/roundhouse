@@ -11,42 +11,34 @@ use std::sync::Arc;
 use tokio::sync::oneshot;
 use tracing::{error, warn};
 
-/// A recorded prompt to get to the agent, and where it's recorded.
 type Delivery = Seq;
 
-/// What the log says about whether the agent can take a queued prompt as a turn of its own.
 #[derive(Debug, Default)]
 pub(in super::super) struct QueueWatch {
-    /// Recorded prompts the agent hasn't taken or dropped, oldest first, as the store keeps them. Until it has taken
-    /// every one, a queued prompt could fold into the turn one of them starts.
+    /// Oldest first. Until the agent has taken every one, a queued prompt could fold into the turn one of them starts.
     pub(super) untaken: Vec<Seq>,
-    /// The queue waits for the person, as `Session::queue_held` says.
     pub(super) held: bool,
 }
 
 impl QueueWatch {
-    /// For a session as the store has it. The hub has already dropped every prompt its last run's agents had.
+    /// The hub has already dropped every prompt its last run's agents had.
     pub(in super::super) fn starting(held: bool) -> Self {
         Self { held, ..Self::default() }
     }
 
-    /// Whether the queue waits for the person.
     pub(in super::super) fn is_held(&self) -> bool {
         self.held
     }
 
-    /// Whether the agent can take a queued prompt as a turn of its own, in a session with this status. One that went
-    /// away mid-turn can, once the person lets the queue go on, since sending a prompt resumes the conversation.
+    /// One that went away mid-turn can, once the person lets the queue go on, since sending a prompt resumes the
+    /// conversation.
     pub(in super::super) fn ready(&self, status: SessionStatus, closed: bool) -> bool {
         status.is_done() && self.untaken.is_empty() && !self.held && !closed
     }
 
-    /// Whether the queue is held after an event for the session that takes its status `from` one `to` another, if
-    /// that changes, and `never_started` says whether it's a turn that never did, as
-    /// [`super::super::status::never_started`] says. The agent stopped, went away or failed its turn, or the hub
-    /// couldn't give it the prompt that started one, and it's for the person to say whether to go on, since the next
-    /// prompt could fail as the turn did, as on a usage limit. A prompt the person sends lets it go on once its turn
-    /// ends.
+    /// The agent stopped, went away or failed its turn, or the hub couldn't give it the prompt that started one, so
+    /// it's for the person to say whether to go on, since the next prompt could fail as the turn did. A prompt the
+    /// person sends lets it go on once its turn ends.
     pub(in super::super) fn held_after(
         &self,
         body: &EventBody,
@@ -70,7 +62,6 @@ impl QueueWatch {
         self.held = held;
     }
 
-    /// Whether an `idle` comes from before a prompt the agent has yet to take, so the agent isn't idle after all.
     pub(in super::super) fn idle_is_stale(&self) -> bool {
         !self.untaken.is_empty()
     }
@@ -85,9 +76,8 @@ impl QueueWatch {
 }
 
 impl LiveSession {
-    /// Queues a prompt the hub has checked can go, which the person sent from `device`, if their client said one. Each
-    /// of its files has to be one of the session's. One said out loud has to come from the device that has the
-    /// conversation, as one sent straight away does.
+    /// Each of its files has to be one of the session's. One said out loud has to come from the device that has the
+    /// conversation.
     pub(crate) async fn queue(
         &self,
         client_msg_id: ClientMessageId,
@@ -116,10 +106,8 @@ impl LiveSession {
         queued.ok_or_else(|| ApiError::new(ErrorCode::Conflict, "that prompt has already been sent"))
     }
 
-    /// Queues a prompt with `write`, which keeps it in the store with whatever else it writes, such as the answer to a
-    /// proposal whose prompt tells the agent of it, and says what queuing it left, if it queued one. Then tells every
-    /// client of the queue, and sends the prompt if the agent's ready for it. Returns what `write` did, and the session
-    /// as queuing left it, unless the prompt had been sent already.
+    /// `write` keeps it in the store with whatever else it writes, such as the answer to a proposal. Returns what
+    /// `write` did, and the session as queuing left it, unless the prompt had been sent already.
     pub(crate) async fn queue_with<T: Send + 'static>(
         &self,
         write: impl FnOnce(&Store) -> Result<(T, Option<Queuing>), StoreError> + Send + 'static,
@@ -147,7 +135,6 @@ impl LiveSession {
         Ok((written, Some(session)))
     }
 
-    /// Changes the text of a queued prompt, unless it's too late to.
     pub(crate) async fn change_queued(
         &self,
         client_msg_id: ClientMessageId,
@@ -187,15 +174,14 @@ impl LiveSession {
         self.state.lock().ready_for_queue()
     }
 
-    /// Asks the command task to send the first queued prompt. It looks again whether the agent is ready when it gets
-    /// there, so asking when it's no longer ready, or twice, does nothing.
+    /// It looks again whether the agent is ready when it gets there, so asking when it's no longer ready, or twice,
+    /// does nothing.
     pub(in super::super) fn wake_queue(&self) {
         if let Err(e) = self.commands.try_send(Command::SendQueued) {
             warn!(name: "queue.unasked", session_id = %self.id, error = %e, "Couldn't ask for the queue to be sent");
         }
     }
 
-    /// Sends the first queued prompt, if the agent is ready for it.
     pub(in super::super) async fn send_queued(&self) {
         let Ok(hub) = self.hub() else { return };
         let to_deliver = {
@@ -233,8 +219,7 @@ impl LiveSession {
         }
     }
 
-    /// Sends the queued prompt with this ID now, whether or not the agent is ready for it: into the turn it's working on,
-    /// which steers it, or as a turn of its own. Answers once the prompt is recorded, as a prompt does.
+    /// Into the turn it's working on, which steers it, or as a turn of its own. Answers once the prompt is recorded.
     pub(in super::super) async fn send_queued_now(
         &self,
         client_msg_id: ClientMessageId,
@@ -271,10 +256,8 @@ impl LiveSession {
         }
     }
 
-    /// Sends the queued prompt with this ID now, as [`Self::send_queued_now`] does, unless the queue waits for the
-    /// person, when it's left there for them to let go. For a prompt the hub wrote that the agent should have at its
-    /// next chance, such as the person's answer to a proposal, rather than once the turn ends. Answers once it's
-    /// recorded.
+    /// Unless the queue waits for the person. For a prompt the hub wrote that the agent should have at its next chance,
+    /// such as the person's answer to a proposal.
     pub(crate) async fn send_now_unless_held(&self, client_msg_id: ClientMessageId) -> Result<(), ApiError> {
         if self.state.lock().progress.queue.is_held() {
             return Ok(());
@@ -284,9 +267,8 @@ impl LiveSession {
         sent.await.map_err(|_| crate::error::internal("the session has stopped"))?.map(drop)
     }
 
-    /// Records a queued prompt as a prompt, under its own ID, which takes it out of the queue in the same commit. The
-    /// caller holds `queue_lock`, so a change can't land between reading the prompt and recording it, and be lost.
-    /// Returns what to deliver, which is nothing if the prompt was recorded already.
+    /// The caller holds `queue_lock`, so a change can't land between reading the prompt and recording it, and be lost.
+    /// Returns nothing if the prompt was recorded already.
     pub(super) async fn send_from_queue(
         &self,
         hub: &Arc<Hub>,
@@ -297,7 +279,6 @@ impl LiveSession {
         Ok(prompt.map(|_| seq))
     }
 
-    /// Tells everyone following the feed, if the queue changed.
     pub(super) fn changed_queue(&self, reading: Reading) -> Session {
         if reading.changed
             && let Ok(hub) = self.hub()
@@ -309,7 +290,6 @@ impl LiveSession {
 }
 
 impl LiveState {
-    /// Whether the agent can take a queued prompt as a turn of its own now, in a chat that's open.
     pub(in super::super) fn ready_for_queue(&self) -> bool {
         self.progress.queue.ready(self.progress.status, !self.is_open())
     }

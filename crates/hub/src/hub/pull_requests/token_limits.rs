@@ -1,7 +1,4 @@
-//! What's left of GitHub's hourly limit for each token the hub reads pull requests as, as GitHub said in the answer
-//! to the last query read as it. Every GraphQL answer says what's left, so the hub keeps no count of its own: how
-//! often each workspace is read sets the pace, and GitHub's word keeps it from spending the part of the limit kept
-//! for agents and the person, whose own `gh` shares it.
+//! Every GraphQL answer says what's left of a token's limit, so the hub keeps no count of its own.
 
 use std::collections::HashMap;
 
@@ -15,17 +12,15 @@ use github::RateLimit;
 pub(in crate::hub::pull_requests) struct TokenLimits(Mutex<HashMap<ReadsAs, RateLimit>>);
 
 impl TokenLimits {
-    /// Records `limit`, what GitHub last said is left for `reads_as`, in place of what it said before. An answer that
-    /// said nothing changes nothing.
+    /// An answer that said nothing changes nothing.
     pub(in crate::hub::pull_requests) fn said(&self, reads_as: &ReadsAs, limit: Option<RateLimit>) {
         if let Some(limit) = limit {
             self.0.lock().insert(reads_as.clone(), limit);
         }
     }
 
-    /// Whether a read as `reads_as` for `asked` can go at `now_ms`, or else when GitHub's limit resets. One someone is
-    /// waiting on goes unless nothing is left. One an agent asks for, or nobody does, leaves the part kept for others.
-    /// One GitHub hasn't said of since it last reset goes, and finds out.
+    /// Whether a read may go now, or else when GitHub's limit resets. One someone waits on goes unless nothing is left,
+    /// and others leave the part kept for others. One GitHub hasn't said of since it last reset goes, and finds out.
     pub(in crate::hub::pull_requests) fn allows(
         &self,
         reads_as: &ReadsAs,
@@ -48,7 +43,6 @@ mod tests {
         ReadsAs(GithubAccountId::from(format!("account-{n}")))
     }
 
-    /// Each token by what GitHub said of it alone, and none once its limit has reset.
     #[test]
     fn a_read_leaves_the_part_kept_for_others_of_its_own_tokens_limit_until_it_resets() {
         let limits = TokenLimits::default();

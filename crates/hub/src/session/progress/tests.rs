@@ -1,6 +1,3 @@
-//! What one step does to everything an event changes together, which the rules in `status` and the queue's hold each
-//! decide a part of.
-
 use std::collections::HashMap;
 
 use protocol::capability::turns::OwnTurn;
@@ -93,8 +90,7 @@ fn the_agent_going_away_mid_turn_ends_its_work_and_holds_the_queue_in_one_change
     assert_eq!(change.queue_held, Some(true));
 }
 
-/// As the hub stops, a chat whose only work is a wait the next hub keeps is left as that hub finds it, and one at work
-/// on anything else is cut off.
+/// Also that one at work on anything else is cut off.
 #[test]
 fn an_agent_that_goes_with_the_hub_cuts_off_nothing_but_its_work_besides_a_wait() {
     let wait = AgentTask::new("w", TaskKind::Wait);
@@ -154,8 +150,8 @@ fn an_event_that_changes_nothing_has_nothing_to_commit() {
     assert!(change.is_none());
 }
 
-/// The hub dropped the prompt that started the turn before the agent said anything of it, as when its files can't be
-/// put in the worktree or its run refuses it, so the agent, running and idle, never says the turn ended.
+/// As when its files can't be put in the worktree or its run refuses it, so the agent, running and idle, never says
+/// the turn ended.
 #[test]
 fn a_turn_whose_prompt_the_hub_dropped_before_the_agent_said_anything_never_started() {
     let prompt = EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("x"), from: PromptFrom::Person };
@@ -230,9 +226,8 @@ fn says(text: &str, subagent: Option<&str>) -> EventBody {
     EventBody::Assistant { message_id: None, subagent, model: None, blocks, first_index: None }
 }
 
-/// What Claude's CLI sends between two failed requests of the agent's own as one of its tasks ends and it picks up
-/// by itself, as the hub's own logs have it: a subagent's last words, its task's change and its end, the shorter list, the turn's start and
-/// the agent's own lines with no form, its state, why it picked up, and its limits.
+/// What Claude's CLI sends between two failed requests as one of its tasks ends and it picks up by itself, as the hub's
+/// own logs have it.
 fn picks_up_by_itself() -> Vec<EventBody> {
     let other = |kind: &str| EventBody::AgentOther { kind: kind.into(), subagent: None };
     vec![
@@ -256,14 +251,11 @@ fn picks_up_by_itself() -> Vec<EventBody> {
     ]
 }
 
-/// Records each of `bodies`, from the hub if it's a prompt and otherwise from the current agent, from seq 1, and
-/// returns what each failed request, a subagent's too, says it repeats, by its seq.
 fn agains(bodies: Vec<EventBody>) -> Vec<(u64, Option<Again>)> {
     let origin = |body: &EventBody| if matches!(body, EventBody::UserPrompt { .. }) { Origin::Hub } else { current(1) };
     agains_from(bodies.into_iter().map(|body| (origin(&body), body)).collect())
 }
 
-/// The same, each from its own origin.
 fn agains_from(bodies: Vec<(Origin, EventBody)>) -> Vec<(u64, Option<Again>)> {
     let mut progress = progress(SessionStatus::Running, 0);
     let mut said = Vec::new();
@@ -281,9 +273,7 @@ fn repeats(previous: u64, times: u32) -> Again {
     Again { previous: Seq::new(previous), times }
 }
 
-/// Each turn the agent started by itself as one of its tasks ended failed the same way again, with what the CLI sends
-/// between, and one in between came to nothing, so each failure says it repeats the one before, and how many times it
-/// has failed in a row.
+/// Also that it says how many times it has failed in a row.
 #[test]
 fn the_same_failure_after_turns_that_came_to_nothing_else_repeats_the_one_before() {
     let mut bodies = vec![failed("limit", None), ended_on_a_failure()];
@@ -301,8 +291,6 @@ fn the_same_failure_after_turns_that_came_to_nothing_else_repeats_the_one_before
     assert_eq!(agains(bodies), [(1, None), (second, Some(repeats(1, 2))), (third, Some(repeats(second, 3)))]);
 }
 
-/// A prompt, Retry's included, anything the agent says, a turn someone stopped, and the agent going, each end the row,
-/// so the failure after starts another.
 #[test]
 fn anything_the_person_or_the_agent_does_between_two_failures_ends_the_row() {
     let prompt =
@@ -315,9 +303,8 @@ fn anything_the_person_or_the_agent_does_between_two_failures_ends_the_row() {
     }
 }
 
-/// Only the same failure carries on the row: one that differs only in when its limit resets, or only in its kind,
-/// starts another. A subagent's is in its own tab, so it's no part of the agent's row, doesn't end it, and repeats
-/// nothing, whatever it came with.
+/// One that differs only in when its limit resets, or only in its kind, starts another. A subagent's is in its own tab,
+/// so it's no part of the agent's row.
 #[test]
 fn another_failure_starts_a_row_and_a_subagents_is_no_part_of_one() {
     let mut resets_later = failed("limit", None);
@@ -337,9 +324,7 @@ fn another_failure_starts_a_row_and_a_subagents_is_no_part_of_one() {
     assert_eq!(agains(bodies), [(1, None), (2, None), (3, None), (4, Some(repeats(2, 2))), (5, None)]);
 }
 
-/// The failures in a row are the log's, which a session started again reads whoever said each event, so what an agent
-/// that was replaced says ends the row as the current agent's words would, and its failure counts as one of the row,
-/// with what the hub says of it rather than what it came with, though it changes nothing else.
+/// The failures in a row are the log's, which a session started again reads whoever said each event.
 #[test]
 fn what_a_replaced_agent_says_ends_the_row_too() {
     let replaced = Origin::Run { run: RunId::new(1), current: false, numbered: None };

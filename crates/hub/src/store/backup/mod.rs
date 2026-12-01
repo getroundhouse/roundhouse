@@ -1,5 +1,4 @@
-//! Copies of the database from before it migrates. A build from before a migration can't open what the
-//! migration leaves, so a copy is the way back to it.
+//! A build from before a migration can't open what the migration leaves, so a copy from before it is the way back.
 
 #[cfg(test)]
 use super::error::BackupError;

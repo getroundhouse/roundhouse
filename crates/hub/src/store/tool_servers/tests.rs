@@ -5,14 +5,12 @@ use crate::login_files::LoginFile;
 use crate::store::tests::open_in;
 use crate::store::{OneValue, Store, lock};
 
-/// The server `t`, called `Sentry`.
 fn renamed(store: &Store) -> ToolServer {
     let name = ToolServerName::stored("Sentry".into());
     let editing = EditingToolServer { name: Some(&name), ..EditingToolServer::default() };
     store.edit_tool_server(&"t".into(), &editing).unwrap().unwrap()
 }
 
-/// Each is a change to the record a client follows, so each has a revision of its own.
 #[test]
 fn a_tool_servers_record_has_a_revision_of_its_own_as_its_added_edited_and_removed() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,6 +1,5 @@
-//! That every record a reply or a frame carries has a revision, as `crate::server::tests::revised` checks of every frame
-//! a test's connection reads. This drives each request whose reply carries a record that the hub here can answer, on a
-//! connection that follows each level, so what each sends reaches the connection as well.
+//! This drives each request whose reply carries a record that the hub here can answer, on a connection that follows
+//! each level, so what each sends reaches the connection as well.
 
 use protocol::client::subscriptions::{Follow, Subscribe, Subscription};
 use protocol::client::{
@@ -15,7 +14,6 @@ use super::given::{ByKind, Given, ok, start};
 use crate::hub::tests::terminal_in_w;
 use crate::server::tests::Connection;
 
-/// Follows each level, each reading GitHub as observations, so a reference's level lists them.
 fn follows() -> Subscribe {
     let reference = ReferenceAsk {
         repository: GithubRepositoryName::named("example/project"),
@@ -32,8 +30,7 @@ fn follows() -> Subscribe {
     Subscribe { stop: Vec::new(), start: starts.collect() }
 }
 
-/// Each request whose reply carries a record, or a list of them, that the hub here answers, but adding a comment, whose
-/// edit names it.
+/// Every request but adding a comment, whose edit names it.
 fn asked() -> Vec<ClientRequest> {
     let settings = HubSettingsChange { keep_awake: Some(false), ..HubSettingsChange::default() };
     let draft = NewWorkspaceDraftToKeep { text: "Next".into(), ..NewWorkspaceDraftToKeep::default() };
@@ -51,7 +48,7 @@ fn asked() -> Vec<ClientRequest> {
     ]
 }
 
-/// What each reply is, by name, so a request that stops carrying a record fails the test.
+/// So a request that stops carrying a record fails the test.
 fn kind(reply: &ClientResponse) -> String {
     let named = format!("{reply:?}");
     named.split(['(', ' ']).next().unwrap_or_default().to_string()

@@ -1,5 +1,3 @@
-//! Connecting a token, disconnecting it, choosing the default and tidying, as GitHub accounts' logins.
-
 use std::path::Path;
 use std::sync::Barrier;
 
@@ -11,13 +9,11 @@ use crate::login_files::LoginFile;
 use crate::store::tests::store_with_session;
 use github::GithubProfile;
 
-/// The GitHub logins of a hub whose data directory is `dir`, started at 1000, and its store.
 pub(super) fn logins_in(dir: &Path) -> (Arc<GithubLogins>, Arc<Store>) {
     let store = Arc::new(store_with_session(dir));
     (Arc::new(super::logins_over(&store, dir, 1000)), store)
 }
 
-/// `token`, connected at 1000, renewing `id`'s login, or else making the account `new_id`.
 pub(super) fn connect(token: &str, id: Option<&str>, new_id: &str) -> Connect {
     Connect {
         token: GithubToken::new(token),
@@ -27,8 +23,6 @@ pub(super) fn connect(token: &str, id: Option<&str>, new_id: &str) -> Connect {
     }
 }
 
-/// The GitHub user `name`, of the number `user`, whose token ends at `ends_at_ms`, with no name and no public email on
-/// its profile.
 pub(super) fn owner(user: u64, name: &str, ends_at_ms: Option<i64>) -> TokenOwner {
     let user = GithubUser { id: GithubUserId::new(user), name: name.into() };
     TokenOwner { user, profile: GithubProfile::default(), ends_at_ms }
@@ -38,7 +32,6 @@ pub(super) fn ada() -> TokenOwner {
     owner(7, "ada", None)
 }
 
-/// Every file in the GitHub logins' directory, by what's in it.
 fn tokens_kept(dir: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir.join("github-logins")) else { return Vec::new() };
     let mut tokens: Vec<String> =
@@ -215,8 +208,7 @@ fn choosing_the_default_moves_the_settings_revision_and_choosing_it_again_doesnt
     assert_eq!(again, home);
 }
 
-/// A sign-in's login in a form only a newer build reads is kept with its account, for that build. An account whose
-/// file isn't a token goes, as disconnecting it would have.
+/// Also that a sign-in's login in a form only a newer build reads is kept with its account, for that build.
 #[test]
 fn tidying_removes_an_account_whose_file_isnt_a_token_and_what_no_account_names_but_not_agents_or_a_newer_form() {
     let dir = tempfile::tempdir().unwrap();
@@ -242,10 +234,9 @@ fn tidying_removes_an_account_whose_file_isnt_a_token_and_what_no_account_names_
     assert_eq!(std::fs::read_dir(dir.path().join("logins")).unwrap().count(), 1, "an agent's login is another's");
 }
 
-/// A sign-in in a form a newer build knows, and this one doesn't.
 const NEWER_FORM: &str = r#"{"format":"sign_in_with_a_passkey","passkey":"made-up"}"#;
 
-/// Each would make an account of its own ID, as each request's would be, so only checking again under the lock keeps
+/// Each would make an account of its own ID, as each request's would, so only checking again under the lock keeps
 /// them to one.
 #[test]
 fn eight_connects_of_one_token_at_once_make_one_account() {

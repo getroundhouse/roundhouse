@@ -1,5 +1,3 @@
-//! Keeping the key of an app of your own, as GitHub made it, reading it to ask GitHub as the app, and forgetting it.
-
 use protocol::client::github_apps::GithubManifestCode;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::{GithubAccount, GithubApp, GithubAppId, Rev};
@@ -10,14 +8,13 @@ use crate::login_files::{Locked, Stored};
 use crate::store::{GithubAppMaking, StoreError};
 use github::{GithubAppKey, MadeApp};
 
-/// An app's record after keeping it, and whether that changed it, so the hub announces only what did.
+/// With whether it changed, so the hub announces only what did.
 pub(crate) struct AppChange {
     pub(crate) app: GithubApp,
     pub(crate) changed: bool,
 }
 
-/// What removing an app came to: its record as it last was, the revision of its removal, and the record of each of
-/// its installations' accounts whose login that forgot.
+/// With the record of each of its installations' accounts whose login that forgot.
 pub(crate) struct AppRemoved {
     pub(crate) app: GithubApp,
     pub(crate) rev: Rev,
@@ -25,15 +22,13 @@ pub(crate) struct AppRemoved {
 }
 
 impl GithubLogins {
-    /// The app GitHub made from `code`, if the hub keeps one, which making it again answers with. *Unconfirmed:*
-    /// keeping the code an app was made from.
+    /// Making it again is answered with it. *Unconfirmed:* keeping the code an app was made from.
     pub(crate) fn made_from(&self, code: &GithubManifestCode) -> Result<Option<GithubApp>, ApiError> {
         Ok(self.store.github_app_made_from(code)?)
     }
 
-    /// Keeps `made`'s key, which GitHub made from `code`, in a file of its own, and then its record, as
-    /// [`Locked::connect`] says, unless an app from that code, or of its number, is kept already, which is let be. It
-    /// changes no account's login, so what workers are sent stays as it is.
+    /// Its key is kept before its record, as [`Locked::connect`] says, unless an app from that code, or of its number,
+    /// is kept already. It changes no account's login, so what workers are sent stays as it is.
     pub(crate) fn keep_app(&self, made: &MadeApp, code: &GithubManifestCode) -> Result<AppChange, ApiError> {
         let files = self.files.lock();
         if let Some(app) = self.store.github_app_made_from(code)?.or(self.store.github_app(made.id)?) {
@@ -46,13 +41,12 @@ impl GithubLogins {
         Ok(AppChange { app, changed: true })
     }
 
-    /// The app `id`'s record and its key, to ask GitHub as the app. Refused with `NotFound` when the hub has no record
-    /// of it, and with `Conflict` when its key is gone, or in a form only a newer build reads.
+    /// Refused with `NotFound` when the hub has no record of it, and with `Conflict` when its key is gone, or in a form
+    /// only a newer build reads.
     pub(crate) fn app_key(&self, id: GithubAppId) -> Result<(GithubApp, GithubAppKey), ApiError> {
         self.app_key_in(&self.files.lock(), id)
     }
 
-    /// The app `id`'s record and its key, as [`GithubLogins::app_key`] says, under the lock `files` holds.
     pub(super) fn app_key_in(
         &self,
         files: &Locked<'_, GithubLogin>,
@@ -71,11 +65,9 @@ impl GithubLogins {
         }
     }
 
-    /// Has the hub forget the app `id`, at `now_ms`, as `GithubAppRemove` says: the login of each of its
-    /// installations, as disconnecting each does, then its key, and then its record, so whatever stops the hub between
-    /// leaves a record whose key is gone, which tidying removes as the hub next starts, and never a token or a key
-    /// that was to be forgotten. Then what workers are sent is worked out again, so a default that was one of them
-    /// blocks. Refused with `NotFound` when the hub has no record of it.
+    /// Each installation's login goes first, then its key, then its record, so whatever stops the hub between leaves a
+    /// record whose key is gone, which tidying removes, and never a token or a key that was to be forgotten. Refused
+    /// with `NotFound` when the hub has no record of it.
     pub(crate) fn remove_app(&self, id: GithubAppId, now_ms: i64) -> Result<AppRemoved, ApiError> {
         self.changing(now_ms, |files| {
             let (app, key) = self.store.github_app_key(id)?;

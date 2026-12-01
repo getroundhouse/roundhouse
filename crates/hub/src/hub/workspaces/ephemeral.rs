@@ -1,6 +1,5 @@
-//! Archive, restore, and crash-settling steps specific to workspaces whose repository is a clone on
-//! `ClonePersistence::Ephemeral` compute, whose instances and clones are destroyed on archive and recreated on
-//! restore.
+//! Workspaces whose repository is a clone on `ClonePersistence::Ephemeral` compute, whose instances and clones are
+//! destroyed on archive and recreated on restore.
 
 use std::sync::Arc;
 
@@ -16,8 +15,7 @@ use crate::hub::Hub;
 use crate::store::{InstanceStage, Move, RecordedInstance, WorkspacePlacement};
 use crate::worker_link::WorkerLink;
 
-/// Whether archiving this workspace destroys its repository clone and must capture and restore via a hub bundle. A
-/// workspace on a hub checkout never destroys the checkout, even if its provider declares `Ephemeral`.
+/// A workspace on a hub checkout never destroys the checkout, even if its provider declares `Ephemeral`.
 pub(super) fn uses_ephemeral_clone(placement: &WorkspacePlacement) -> bool {
     placement.environment.clones == ClonePersistence::Ephemeral && matches!(placement.source, RepoSource::Clone { .. })
 }
@@ -28,9 +26,7 @@ impl Hub {
         self.blocking(move |store| store.recorded_instance(&owned)).await
     }
 
-    /// Probes whether capturing the archive bundle would trip the size cap, returning the `NeedsForce` message to
-    /// combine with dirty/unmerged losses before anything changes. Non-`NeedsForce` errors are ignored here so the
-    /// normal archive flow surfaces them at the right stage.
+    /// Other errors than `NeedsForce` are ignored here, so the archive surfaces them at the right stage.
     pub(super) async fn probe_oversized_archive(link: &WorkerLink, source: &RepoSource) -> Option<String> {
         match link.call(CaptureArchive { source: source.clone(), force: false }).await {
             Err(e) if e.code == ErrorCode::NeedsForce => Some(e.message),
@@ -38,8 +34,6 @@ impl Hub {
         }
     }
 
-    /// Captures local branches and unpushed commits from the worker and writes them atomically to `bundles/` before
-    /// the worktree is removed.
     pub(super) async fn capture_and_save_archive(
         &self,
         workspace: &Workspace,
@@ -51,9 +45,8 @@ impl Hub {
         self.save_archived_git(&workspace.id, &archived).await
     }
 
-    /// Closes the worker and destroys an ephemeral workspace's instance once its bundle is on disk and its worktree is
-    /// gone. A transient `provider.destroy` failure is logged rather than returned because the bundle is already synced
-    /// and the instance is marked `Destroying` in SQLite for startup or restore to finish.
+    /// A failure to destroy is logged rather than returned, since the bundle is already synced and the instance is
+    /// marked `Destroying` for startup or restore to finish.
     pub(super) async fn destroy_ephemeral_instance(
         &self,
         workspace: &Workspace,
@@ -64,9 +57,8 @@ impl Hub {
         self.destroy_instance_best_effort(provider, &workspace.instance_id).await;
     }
 
-    /// Restores an archived ephemeral workspace. If no hub bundle exists and the recorded instance is still `Ready`
-    /// (archived by an older build before bundles existed), restores in place without destroying the only copy of its
-    /// commits. Otherwise destroys any leftover instance, creates a fresh instance, and restores from the saved bundle.
+    /// With no bundle and the instance still `Ready`, as one archived before bundles existed, restores in place, so the
+    /// only copy of its commits isn't destroyed.
     pub(super) async fn restore_ephemeral(
         self: &Arc<Self>,
         workspace: &Workspace,
@@ -111,8 +103,8 @@ impl Hub {
         }
     }
 
-    /// Settles an interrupted archive or restore on an ephemeral workspace, finishing any unfinished `Creating` or
-    /// `Destroying` instance for this workspace directly so local moves never wait on remote adapters.
+    /// Finishes this workspace's own `Creating` or `Destroying` instance directly, so local moves never wait on remote
+    /// adapters.
     pub(super) async fn settle_ephemeral_move(
         self: &Arc<Self>,
         workspace: &Workspace,

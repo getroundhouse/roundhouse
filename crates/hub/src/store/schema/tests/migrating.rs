@@ -63,8 +63,7 @@ fn a_database_that_cant_be_copied_isnt_migrated() {
     assert_eq!(schema_version(&older).unwrap(), STARTS_AT.migrations);
 }
 
-/// An update with two migrations, where the second fails, stops part way, and each start after that
-/// copies the half-migrated database again. The copy from before the update has to survive that.
+/// Each start after the failure copies the half-migrated database again.
 #[test]
 fn retrying_an_update_that_stops_part_way_keeps_the_copy_from_before_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -84,9 +83,7 @@ fn retrying_an_update_that_stops_part_way_keeps_the_copy_from_before_it() {
     assert_eq!(versions, [KNOWN, KNOWN + 1]);
 }
 
-/// What's running in the background is on the session's record, so writing it moves the session's revision, as
-/// writing the rest of the record does. Every change to it comes with its status today, which moves the revision
-/// anyway, so this writes it alone.
+/// Every change to it comes with its status today, which moves the revision anyway, so this writes it alone.
 #[test]
 fn writing_whats_running_in_the_background_gives_the_session_a_newer_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -101,11 +98,10 @@ fn writing_whats_running_in_the_background_gives_the_session_a_newer_revision() 
 }
 
 columns! {
-    /// The columns [`renaming`] reads of each repo.
     struct NameColumns { id, name }
 }
 
-/// Rewrites every repo's name, as a migration in Rust can, where SQL couldn't say how.
+/// As a migration in Rust can, where SQL couldn't say how.
 fn renaming(tx: &rusqlite::Transaction<'_>) -> Result<(), StoreError> {
     let c = NameColumns::at(0);
     let names: Vec<(String, String)> = tx
@@ -124,8 +120,6 @@ fn failing(tx: &rusqlite::Transaction<'_>) -> Result<(), StoreError> {
     Err(StoreError::NotFound { kind: "a repo", id: "r".into() })
 }
 
-/// A migration in Rust runs in its place among the others, and one that fails leaves what it changed undone, and the
-/// database at the one before it.
 #[test]
 fn a_migration_in_rust_runs_in_its_place_and_one_that_fails_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -173,7 +167,7 @@ fn workspaces_from_before_placement_migrate_to_their_repos_checkout_without_movi
     );
 }
 
-/// What GitHub's profile of its user said goes with every other account's, as `github_profiles` leaves the database.
+/// Also that what GitHub's profile of its user said goes with every other account's.
 #[test]
 fn a_github_account_disconnected_before_removal_is_removed_and_as_the_default_but_an_installation_isnt() {
     let dir = tempfile::tempdir().unwrap();

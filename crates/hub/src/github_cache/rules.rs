@@ -10,8 +10,7 @@ use super::file::Row;
 use super::kept::{KEPT_FOR, millis};
 use super::keys::{BranchOf, Facet, Subject};
 
-/// What the cache keeps of each branch's rules for the checks a pull request into it needs. A read of them that fails
-/// fails the read of the pull requests into it, so nothing's kept of why.
+/// A read of them that fails fails the read of the pull requests into it, so nothing's kept of why.
 #[derive(Default)]
 pub(super) struct KeptRules(Mutex<HashMap<BranchOf, KeptRule>>);
 
@@ -22,7 +21,6 @@ struct KeptRule {
 }
 
 impl KeptRules {
-    /// Takes in `row`, as the file kept it, if it's a branch's rules.
     pub(super) fn load(&self, row: &Row) {
         let (Subject::Branch(branch), Facet::Rules) = (&row.subject, row.facet) else { return };
         let Ok(rules) = serde_json::from_str(&row.said) else { return };
@@ -30,8 +28,7 @@ impl KeptRules {
         self.0.lock().insert(branch.clone(), kept);
     }
 
-    /// The rules of the branches of `repository` read within `fresh_for` by `now_ms`, which counts as their being
-    /// asked about.
+    /// Counts as their being asked about.
     pub(super) fn known(
         &self,
         repository: &GithubRepositoryName,
@@ -51,8 +48,7 @@ impl KeptRules {
             .collect()
     }
 
-    /// Keeps `read`, each branch's rules as a read that began at `read_at_ms` found them, by `now_ms`, but for those a
-    /// read begun since has kept, and returns the rows the file keeps them as.
+    /// Keeps what `read` found, but for those a read begun since has kept.
     pub(super) fn keep(&self, read: Vec<(BranchOf, Rules)>, read_at_ms: i64, now_ms: i64) -> Vec<Row> {
         let mut kept = self.0.lock();
         let mut rows = Vec::new();
@@ -77,7 +73,6 @@ impl KeptRules {
         rows
     }
 
-    /// Forgets what nothing has asked for in [`KEPT_FOR`] by `now_ms`, and returns it.
     pub(super) fn forget_unasked(&self, now_ms: i64) -> Vec<(Subject, Facet)> {
         let mut forgotten = Vec::new();
         self.0.lock().retain(|branch, kept| {
@@ -90,7 +85,6 @@ impl KeptRules {
         forgotten
     }
 
-    /// Makes what's kept as old as if `by` had gone by, for a test.
     #[cfg(test)]
     pub(super) fn age(&self, by: Duration) {
         for kept in self.0.lock().values_mut() {

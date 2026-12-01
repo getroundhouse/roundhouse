@@ -1,43 +1,34 @@
-//! The hub's timers that a test of the hub from outside it would otherwise sit through, or time by the clock, gathered so
-//! a test's hub can be given shorter ones, or, for a test that something didn't wait for a time limit, a longer one.
-//! The hub's own tests pause tokio's clock instead, which checks each timer's rules without waiting.
+//! Gathered so a test of the hub from outside can give it shorter ones. The hub's own tests pause tokio's clock
+//! instead.
 
 #[cfg(any(test, feature = "testing"))]
 use protocol::testing::ENV_TEST_HUB_TIMERS;
 use std::time::Duration;
 
-/// How long the hub waits by the clock, where a test of it from outside would otherwise wait as long. A hub runs with
-/// [`Timers::DEFAULT`], and only a test's daemon gives it others.
+/// A hub runs with [`Timers::DEFAULT`], and only a test's daemon gives it others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(any(test, feature = "testing"), derive(serde::Serialize, serde::Deserialize))]
 pub struct Timers {
-    /// How long after a workspace's last read of its pull request an agent asking waits before its own.
     pub agent_spacing: Duration,
     /// How long the agent has to pick up again by itself once the last of its work in the background has gone between
     /// turns, before the hub takes it to be idle.
     pub picks_up_within: Duration,
-    /// How long a worker the hub has asked to stop has, before the hub ends it as stuck. As the hub restarts, it's how
-    /// long its workers have to let it go, before it goes all the same.
+    /// Before the hub ends it as stuck. As the hub restarts, it's how long its workers have to let it go.
     pub shutdown_grace: Duration,
-    /// How long a worker has to answer the hub's hello.
     pub hello_within: Duration,
-    /// How long a provider's adapter has to answer the hub's hello, which is the provider protocol's
-    /// `HELLO_ANSWERED_WITHIN`.
+    /// The provider protocol's `HELLO_ANSWERED_WITHIN`.
     pub adapter_hello_within: Duration,
-    /// How long the hub waits as it starts, before it serves, for a provider to list its instances, or the local
-    /// provider to say how to reach a worker, and how long it gives a worker an earlier hub left to dial it before it
-    /// serves. A provider that takes longer to list has its sessions interrupted, as if their workers had gone, so a
-    /// slow one doesn't keep every client waiting. A worker that hasn't dialed by then, and that its provider doesn't say
-    /// is gone, isn't ended: its workspace is disconnected, and carried on with when the worker dials, so this is how
-    /// long clients wait for it, not how long it has. For an adapter, it's the provider protocol's
+    /// How long the hub waits as it starts for a provider to list its instances, and for a worker an earlier hub left
+    /// to dial. A slow provider has its sessions interrupted, and a worker that hasn't dialed isn't ended: its
+    /// workspace is disconnected until it dials. For an adapter, the provider protocol's
     /// `ANSWERED_AS_THE_HUB_STARTS_WITHIN`.
     pub before_serving: Duration,
     /// How often the hub looks at a workspace whose worker is another build.
     pub look_every: Duration,
     /// How often the hub looks for a pull request to read that nobody asked for.
     pub read_pace: Duration,
-    /// How long after a read of a workspace's open pull request began a client that asks for it takes what that read
-    /// found, rather than having it read again.
+    /// How long after a read of an open pull request began a client that asks takes what it found rather than read
+    /// again.
     pub fresh_for_clients: Duration,
     /// How long after the hub tried to read a pull request its cache had forgotten, of an archived workspace a client
     /// shows, it tries again, where the read failed or found nothing.
@@ -45,19 +36,15 @@ pub struct Timers {
     /// The least time between two asks after a sign-in's token, whatever GitHub says, so a code that says none between
     /// them isn't asked after in a loop.
     pub sign_in_pace: Duration,
-    /// How often the hub checks its GitHub logins by the wall clock, after the check as it starts: whether the default's
-    /// token has ended, and which sign-ins to renew and installations to make a token for, as
-    /// `Hub::watch_github_logins` says.
+    /// How often the hub checks its GitHub logins by the wall clock, after the check as it starts.
     pub check_github_logins_every: Duration,
-    /// How often the hub checks its sign-ins to tool servers by the wall clock, for which to renew, after the check as it
-    /// starts.
+    /// How often the hub checks its sign-ins to tool servers for which to renew, after the check as it starts.
     pub check_tool_sign_ins_every: Duration,
     /// How often a hub installed as a service reads the update feed, after the read as it starts.
     pub look_for_updates_every: Duration,
 }
 
 impl Timers {
-    /// What a hub runs with.
     pub const DEFAULT: Self = Self {
         // Long enough that an agent asking in a loop reads at most six times a minute, and short enough that one
         // asking again after it pushes waits little.
@@ -91,10 +78,8 @@ impl Timers {
         read_forgotten_again: Duration::from_secs(60),
         // GitHub's docs give five seconds between asks, so only a code that says less than this keeps to it.
         sign_in_pace: Duration::from_secs(1),
-        // Tokio's timers don't count the time a Mac sleeps, so waiting until a token's end, or until it's due to be
-        // renewed, would wait as long again as the Mac slept, where checking every minute it's awake finds it within a
-        // minute of waking. Until then, a push fails at GitHub, which says the token is bad, rather than with the
-        // block, which says what to do. *Unconfirmed:* a minute.
+        // Tokio's timers don't count the time a Mac sleeps, so waiting until a token's end would wait as long again as
+        // the Mac slept, where checking every minute finds it within a minute of waking. *Unconfirmed:* a minute.
         check_github_logins_every: Duration::from_secs(60),
         // As its GitHub logins are, for the same reason.
         check_tool_sign_ins_every: Duration::from_secs(60),
@@ -119,13 +104,9 @@ impl Timers {
             .map_or(Self::DEFAULT, |given| serde_json::from_str(&given).expect("timers as `Timers::env` writes them"))
     }
 
-    /// What a test's hub runs with, unless the test is about one of them: the timers that only make a test wait
-    /// shortened, as is how long a client's ask takes what a read just before found, which a test would otherwise wait
-    /// out to see a change, and the time limits as they are, since they guard against a process being slow, which one
-    /// on a busy runner can be. A test about a time limit sets it to a second or a few, which still outlasts a process
-    /// starting there. The GitHub logins are checked as seldom as the product checks them, since a check can call
-    /// GitHub, whose stand-in gives a test's scripted answers in turn, so a check the test didn't ask for would take
-    /// one. A test about a check after the first sets how often.
+    /// The timers that only make a test wait are shortened, and the time limits kept, since a process on a busy runner
+    /// can be slow. GitHub logins are checked as seldom as in the product, since a check the test didn't ask for would
+    /// take one of the stand-in's scripted answers.
     pub const FOR_TESTS: Self = Self {
         agent_spacing: Duration::from_millis(100),
         look_every: Duration::from_millis(100),
@@ -136,7 +117,6 @@ impl Timers {
         ..Self::DEFAULT
     };
 
-    /// The variable to give a hub, and its value, to have it run with these.
     #[must_use]
     #[expect(clippy::expect_used, reason = "nothing but durations, which always serialize")]
     pub fn env(&self) -> (&'static str, String) {

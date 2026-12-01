@@ -1,5 +1,3 @@
-//! The session requests, most of which pass straight to the live session.
-
 #[cfg(test)]
 use super::Hub;
 #[cfg(test)]

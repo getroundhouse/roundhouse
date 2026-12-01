@@ -1,5 +1,4 @@
-//! Which sign-ins a check finds due, and what renewing one comes to, as its authorization server answered. When, and what
-//! is asked of it, is tested with the hub's check, in `crate::hub`.
+//! When, and what is asked of it, is tested with the hub's check, in `crate::hub`.
 
 use protocol::client::tool_sign_ins::ToolSignInTo;
 use protocol::model::ToolSignInStatus;
@@ -12,17 +11,14 @@ use super::sign_ins::{GIVEN_AT_MS, LASTS, again, granted, signed_in, signed_in_f
 use super::support::{files_in, holding, path, servers_in, with_key};
 use crate::store::later_ms;
 
-/// When each access token here ends, where that's said.
 fn ends_at_ms() -> i64 {
     later_ms(GIVEN_AT_MS, LASTS)
 }
 
-/// The last moment one that ends then isn't due.
 fn not_due_at_ms() -> i64 {
     ends_at_ms() - i64::try_from(RENEWED_WITH_LEFT.as_millis()).unwrap()
 }
 
-/// The one renewal a check finds due.
 fn only_due(servers: &ToolServers) -> Due {
     let mut due = servers.check_sign_ins(not_due_at_ms() + 1).unwrap().due;
     assert_eq!(due.len(), 1, "{due:?}");
@@ -131,8 +127,8 @@ fn one_refused_for_good_has_its_tokens_forgotten_and_its_record_say_it_needs_sig
     assert_eq!(asked.to_string(), "read", "what it was asked to allow is kept");
 }
 
-/// As on a full disk, here with a directory where the file is written beside the one it replaces. The file goes first, so
-/// the record never says what it doesn't, and workers have the token that's still there.
+/// As on a full disk. The file goes first, so the record never says what it doesn't, and workers have the token that's
+/// still there.
 #[test]
 fn one_whose_file_cant_be_written_leaves_the_file_the_record_and_what_workers_have_as_they_were() {
     let dir = tempfile::tempdir().unwrap();

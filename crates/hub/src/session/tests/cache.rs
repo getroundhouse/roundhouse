@@ -1,5 +1,4 @@
-//! What the API's cache holds of a chat's conversation, which the session tells of as the observation `SessionCache`,
-//! and which the next request is compared with to find whether it found the cache expired.
+//! The next request is compared with what the cache holds to find whether it found the cache expired.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -22,7 +21,6 @@ use crate::store::tests::idle_session;
 
 const RUN: RunId = RunId::new(1);
 
-/// `s`, carried on with on `hub`, whose run claims to say how full its context is and what each request cached.
 fn chat(hub: &Arc<Hub>) -> Arc<LiveSession> {
     let link = stand_in_worker(hub);
     let live = carried_on(hub, &link, RUN);
@@ -33,7 +31,6 @@ fn chat(hub: &Arc<Hub>) -> Arc<LiveSession> {
     live
 }
 
-/// A prompt's first request, which read `read_tokens` of the cache and wrote `written_tokens` to it.
 fn request(read_tokens: u64, written_tokens: u64) -> CacheRequest {
     CacheRequest {
         sent_ms_ago: 0,
@@ -45,18 +42,15 @@ fn request(read_tokens: u64, written_tokens: u64) -> CacheRequest {
     }
 }
 
-/// What `live`'s agent says, once the session has taken it in.
 async fn says(live: &LiveSession, report: Report) {
     live.send_item(Item::Report { run: RUN, report, seq: None }).await;
     flushed(live).await;
 }
 
-/// How full a context with `used_tokens` in it is.
 fn context(used_tokens: u64) -> ContextUsage {
     ContextUsage { used_tokens, max_tokens: 200_000, model_tokens: None, max_set_by: None, parts: Vec::new() }
 }
 
-/// What `hub` lists of what the cache holds of `s`.
 async fn listed(hub: &Hub) -> Option<Observed<ConversationCache>> {
     let records = hub.records_list().await.unwrap();
     records.observations.into_iter().find_map(|observation| {
@@ -65,22 +59,19 @@ async fn listed(hub: &Hub) -> Option<Observed<ConversationCache>> {
     })
 }
 
-/// Whether `s`'s log says a request found the cache expired.
 fn found_expired(hub: &Hub) -> bool {
     let events = store_of(hub).read_events(&"s".into(), Seq::FIRST, 1000, u64::MAX, false).unwrap();
     events.iter().any(|event| matches!(event.body, EventBody::CacheExpired { .. }))
 }
 
-/// The columns of `sessions` in the database in `dir`.
 fn columns(dir: &Path) -> Vec<String> {
     let db = Connection::open(dir.join("hub.db")).unwrap();
     let mut statement = db.prepare("SELECT name FROM pragma_table_info('sessions')").unwrap();
     statement.query_map([], OneValue::read).unwrap().map(Result::unwrap).collect()
 }
 
-/// A request while the agent is idle is told of at once, as of when it was sent, with whether the context is big
-/// enough to tell of, which follows the context's reports. A hub that starts again has it as of then, and compares
-/// the next request with it, so a prompt whose request wrote the conversation again found the cache expired.
+/// Also that a hub that starts again compares the next request with it, so a prompt whose request wrote the
+/// conversation again found the cache expired.
 #[tokio::test]
 async fn what_the_cache_holds_is_told_as_of_its_request_and_kept_across_a_restart_for_the_next_to_compare_with() {
     let dir = tempfile::tempdir().unwrap();
@@ -111,8 +102,8 @@ async fn what_the_cache_holds_is_told_as_of_its_request_and_kept_across_a_restar
     assert!(found_expired(&again), "compared with what the hub before kept");
 }
 
-/// While the agent works, it makes a request every few seconds, and what the cache holds is told of only once it
-/// stops, as the turn ends, which the daemon's tests see.
+/// The agent makes a request every few seconds while it works, so what the cache holds is told of only as the turn
+/// ends, which the daemon's tests see.
 #[tokio::test]
 async fn a_request_while_the_agent_works_isnt_told_of() {
     let dir = tempfile::tempdir().unwrap();
@@ -125,9 +116,7 @@ async fn a_request_while_the_agent_works_isnt_told_of() {
     assert_eq!(listed(&hub).await, None);
 }
 
-/// A database from before what the cache holds left it opens with the column gone and the session as it was but for
-/// it, and what the cache holds not known, as nothing is carried out of the database. So the first request after can't
-/// be told to have found the cache expired, and records nothing of it, and is told of.
+/// Nothing is carried out of the database, so the first request after can't be told to have found the cache expired.
 #[tokio::test]
 async fn a_session_from_before_opens_with_what_its_cache_holds_not_known() {
     let dir = tempfile::tempdir().unwrap();

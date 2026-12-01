@@ -1,14 +1,11 @@
-//! What a phone needs to find this machine: what it's called, and the hosts it might reach it at. Read each time a
-//! pairing link is made, because a laptop's addresses change as it moves.
+//! Read each time a pairing link is made, since a laptop's addresses change as it moves.
 
 use std::net::Ipv4Addr;
 use std::process::Command;
 
 pub(crate) struct Machine {
-    /// For people, such as "Ada's `MacBook` Pro".
     pub(crate) name: String,
-    /// The machine's `.local` name, then each IPv4 address that isn't loopback or link-local, which includes a
-    /// Tailscale address. Without ports.
+    /// The `.local` name, then each IPv4 address that isn't loopback or link-local. Without ports.
     pub(crate) hosts: Vec<String>,
 }
 
@@ -31,7 +28,6 @@ pub(crate) fn this_machine() -> Machine {
     Machine { name, hosts }
 }
 
-/// One of the machine's names from `scutil --get`, on a Mac.
 fn scutil(name: &str) -> Option<String> {
     if !cfg!(target_os = "macos") {
         return None;
@@ -52,7 +48,6 @@ fn host_name() -> String {
     String::from_utf8_lossy(&buffer[..end]).into_owned()
 }
 
-/// Every IPv4 address on an interface that's up, in the order the OS lists them.
 fn ipv4_addresses() -> Vec<Ipv4Addr> {
     let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: getifaddrs only writes the pointer it's given, to a list it allocates, which is freed below.

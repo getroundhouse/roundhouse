@@ -1,5 +1,3 @@
-//! The hub's own settings, which are one record, and who the hub is.
-
 #[cfg(test)]
 mod tests;
 

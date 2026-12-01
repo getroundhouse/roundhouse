@@ -1,13 +1,11 @@
-//! Devices paired with the hub, and the hashes of their tokens.
-
 use protocol::model::DeviceId;
 use protocol::pairing::{Device, DeviceToken};
 use rusqlite::{OptionalExtension, Row, params};
 
 use super::{ByColumn, Columns, OneValue, Store, StoreError, columns, lock};
 
-/// A token's SHA-256, which is all the hub keeps of it. A token is 32 random bytes, so a hash with no salt is as
-/// hard to reverse as guessing the token.
+/// All the hub keeps of a token. A token is 32 random bytes, so a hash with no salt is as hard to reverse as guessing
+/// it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct TokenHash([u8; 32]);
 
@@ -21,7 +19,7 @@ impl TokenHash {
 }
 
 columns! {
-    /// What a device's row holds, as it's written and read, and its token's hash, which is only written.
+    /// The token's hash is only written.
     struct DeviceColumns { id, name, paired_at_ms, last_seen_ms }
     written as DeviceValues with { token_sha256 }
 }

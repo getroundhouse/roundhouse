@@ -1,5 +1,5 @@
-//! The account whose login the hub gave each run of a session's agent it launched under one, which is how the hub
-//! knows which account such a run is under, since a token doesn't say whose it is and the worker isn't told.
+//! A token doesn't say whose it is and the worker isn't told, so this is how the hub knows which account a run is
+//! under.
 
 #[cfg(test)]
 use super::{Store, lock};

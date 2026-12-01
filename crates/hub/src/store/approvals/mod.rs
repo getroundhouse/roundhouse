@@ -1,5 +1,3 @@
-//! The approvals each session's agent is waiting on, kept on the session's record.
-
 #[cfg(test)]
 use super::Store;
 #[cfg(test)]

@@ -1,6 +1,3 @@
-//! Replacing a worker of another build, against a hub that never starts a worker, with a stand-in for the one it
-//! replaces, which `s` carries on with an agent on.
-
 use std::path::Path;
 use std::time::Instant;
 
@@ -32,24 +29,18 @@ fn prompt() -> EventBody {
     EventBody::UserPrompt { client_msg_id: None, prompt: Prompt::new("next"), from: PromptFrom::Person }
 }
 
-/// The hub, with a stand-in as `w`'s worker.
 fn with_worker(dir: &Path) -> (Arc<Hub>, Arc<WorkerLink>) {
     let hub = hub_in(dir);
     let link = stand_in_worker(&hub);
     (hub, link)
 }
 
-/// The same, with `s` carrying on with an agent on it, which is idle. It asks which account the agent runs under,
-/// which the stand-in doesn't say, so it asks again now and then.
 fn carrying_on(dir: &Path) -> (Arc<Hub>, Arc<WorkerLink>, Arc<LiveSession>) {
     let (hub, link) = with_worker(dir);
     let live = carried_on(&hub, &link, RUN);
     (hub, link, live)
 }
 
-/// Stopping the worker brings its agent's exit, which is of an agent the session has let go of, so a prompt recorded
-/// first goes on to the next worker, rather than the chat being interrupted and its queue held. What only its run kept,
-/// its tool servers, goes as the session lets go of it, before any exit, which may never reach the hub.
 #[tokio::test]
 async fn a_prompt_recorded_as_the_worker_is_replaced_isnt_interrupted_by_its_agent_stopping() {
     let dir = tempfile::tempdir().unwrap();
@@ -88,7 +79,6 @@ async fn a_worker_whose_workspace_has_a_session_at_work_isnt_replaced() {
     assert!(hub.existing_worker(&w()).is_some());
 }
 
-/// Its shell would end with it, which only closing the terminal or archiving the workspace does.
 #[tokio::test]
 async fn a_worker_with_a_terminal_open_isnt_replaced() {
     let dir = tempfile::tempdir().unwrap();
@@ -101,7 +91,6 @@ async fn a_worker_with_a_terminal_open_isnt_replaced() {
     assert!(hub.existing_worker(&w()).is_some());
 }
 
-/// Such as a read of the worktree, which would fail if the worker stopped while it waits for the reply.
 #[tokio::test]
 async fn a_worker_with_a_call_under_way_isnt_replaced() {
     let dir = tempfile::tempdir().unwrap();
@@ -119,10 +108,8 @@ async fn a_worker_with_a_call_under_way_isnt_replaced() {
     assert!(hub.existing_worker(&w()).is_some());
 }
 
-/// Each look comes [`crate::Timers::look_every`] after the last, and this checks halfway between them: idle at the
-/// first, at work at the second, idle at the third, which follows one that wasn't, and replaced at the fourth. A setup
-/// script is what's at work, since recording anything would let paused time run on while the record is written, and
-/// there's no session, whose asking which account its agent runs under would be a call under way now and then.
+/// Checks halfway between looks: idle, at work, idle, then replaced at the fourth. A setup script is what's at work,
+/// since recording anything would let paused time run on.
 #[tokio::test(start_paused = true)]
 #[expect(
     clippy::disallowed_methods,
@@ -155,7 +142,6 @@ async fn a_worker_of_another_build_is_replaced_once_two_looks_in_a_row_find_noth
         assert!(Instant::now() < deadline, "not replaced after two looks in a row that found nothing at work");
         tokio::task::yield_now().await;
     }
-    // The next worker is the hub's own build, so which build it was is forgotten as it goes, and every client hears it.
     let workspace = hub.workspace(&w()).await.unwrap();
     let provider = hub.provider(&workspace.provider).unwrap();
     hub.worker_gone(&w(), &link, provider.as_ref(), &workspace.instance_id).await;
@@ -171,8 +157,6 @@ async fn a_worker_of_another_build_is_replaced_once_two_looks_in_a_row_find_noth
     assert!(!hub.observations.keeps::<WorkspaceWorkerBuild>(&w()));
 }
 
-/// What the app needs to take an update that ends none of the workers: the oldest protocol among them, counting the
-/// hub's own, since it goes on starting its own.
 #[tokio::test]
 async fn the_status_says_the_oldest_running_worker_protocol_counting_the_hub_s_own() {
     let dir = tempfile::tempdir().unwrap();

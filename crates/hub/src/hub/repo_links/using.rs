@@ -6,22 +6,18 @@ use protocol::model::{
 use crate::hub::{GithubRepository, Hub, RepositoryUnlinked};
 
 impl Hub {
-    /// What GitHub last said of the repository on GitHub `repo` is linked to, if it's linked to one and GitHub has said.
     fn github_said_of(&self, repo: &Repo) -> Option<GithubRepositorySaid> {
         self.observation_value::<GithubRepository>(repo.link.github()?)
     }
 
-    /// Which repository on GitHub `repo` is now, as GitHub last said of the one it's linked to, so it's what GitHub calls
-    /// it after a rename. `None` for one linked to none, which has nothing of GitHub's, or that GitHub hasn't said of.
+    /// What GitHub calls it now, after any rename. `None` for one linked to none, or that GitHub hasn't said of.
     pub(crate) fn github_name_of(&self, repo: &Repo) -> Option<GithubRepositoryName> {
         Some(self.github_said_of(repo)?.repository)
     }
 
-    /// What a machine of `provider`'s with no checkout of `repo` clones, by its link: GitHub's address for it now, over
-    /// HTTPS where Roundhouse sets up GitHub, which sends GitHub's SSH addresses over HTTPS anyway, and otherwise in the
-    /// form the link was found by, since a machine left to its own git login may have a login for only one. A plain
-    /// link's is its address. Refused with `Unavailable` for one with no link, or whose repository GitHub hasn't said
-    /// where it is, saying why.
+    /// Over HTTPS where Roundhouse sets up GitHub, which sends GitHub's SSH addresses over HTTPS anyway, and
+    /// otherwise in the form the link was found by, since a machine left to its own git login may have a login for
+    /// only one.
     pub(crate) fn clone_url_of(&self, repo: &Repo, provider: &ProviderName) -> Result<RepoUrl, ApiError> {
         let name = &repo.name;
         let link = match &repo.link {
@@ -57,15 +53,11 @@ impl Hub {
     }
 }
 
-/// Which of GitHub's addresses for a repository, as `said`, a machine clones by, whose link was found by an address
-/// of the form `by`, as [`Hub::clone_url_of`] says, where Roundhouse leaves GitHub to the machine's own login, as
-/// `left_to_machine` says.
 pub(super) fn github_clone(said: GithubRepositorySaid, by: AddressForm, left_to_machine: bool) -> RepoUrl {
     if by == AddressForm::Ssh && left_to_machine { said.ssh } else { said.https }
 }
 
-/// Why a project isn't linked, as a clause after "since", where `why` is what the hub last found, or `None` while it
-/// hasn't asked.
+/// A clause to follow "since". `None` while the hub hasn't asked.
 fn unlinked(why: Option<&Unlinked>) -> String {
     let Some(why) = why else { return "the hub hasn't asked GitHub yet".to_owned() };
     match why {

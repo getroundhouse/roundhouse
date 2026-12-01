@@ -1,8 +1,5 @@
-//! The hub's observations, its copies of what others own, as it last observed them: one store for every kind, in memory
-//! and in the cache file, [`crate::cache_file`], with a table and a version for each kind, so a build that changes one
-//! kind's form empties only that kind. `docs/principles/observations.md` and `docs/principles/keeping-observations.md`
-//! have the rules. The code that reads each kind fills it, as `super::workspace_lines` does a workspace's lines added
-//! and removed.
+//! One store for every kind, with a table and a version for each in the cache file, so a build that changes one kind's
+//! form empties only that kind.
 
 mod changes;
 mod failing;

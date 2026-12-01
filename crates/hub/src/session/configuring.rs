@@ -1,5 +1,3 @@
-//! Changing the model, mode and effort a chat runs with.
-
 use protocol::capability::settings::Settings;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::event::EventBody;
@@ -11,14 +9,12 @@ use super::controls::Askable;
 use crate::hub::Hub;
 
 impl LiveSession {
-    /// Saved only once a running agent has agreed, so what's shown is never ahead of what's true. A running agent reports
-    /// a change of mode itself, and with none running, it goes in the log here, in the commit that saves it, so the log
-    /// says when every change was made. *Unconfirmed:* that the hub records it.
+    /// Saved only once a running agent has agreed, so what's shown is never ahead of what's true. With none running, a
+    /// change of mode goes in the log here, so the log says when every change was made. *Unconfirmed:* that the hub
+    /// records it.
     ///
-    /// It's refused unless the chat's kind takes the settings the change leaves it with, which hold every setting the
-    /// change names, so this is the only check a change needs. For a kind that discovers its models, those are judged
-    /// by what the agent offers where the chat runs. They're judged under the lock that keeps changes in order, against
-    /// the settings the change before left.
+    /// Refused unless the chat's kind takes the settings the change leaves it with, so this is the only check a change
+    /// needs. They're judged under the lock that keeps changes in order.
     pub(crate) async fn configure(&self, mut change: Settings) -> Result<Session, ApiError> {
         let hub = self.hub()?;
         // Before the lock, which a launch takes, since the agent may be asked what it offers, which can take a while.
@@ -72,8 +68,7 @@ impl LiveSession {
         self.announce(&hub).await
     }
 
-    /// Saves the model, mode and effort `change` sets, where no event says they changed, and launches the next agent
-    /// with them.
+    /// Where no event says they changed.
     pub(super) async fn keep_settings(&self, hub: &Hub, change: Settings) -> Result<(), ApiError> {
         let (id, saved) = (self.id.clone(), change.clone());
         hub.blocking(move |store| store.set_session_settings(&id, &saved)).await?;

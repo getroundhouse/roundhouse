@@ -1,6 +1,3 @@
-//! Which account Automatic hands a launch of a chat on none yet, of the logins the hub holds, and how choosing an
-//! account ends it.
-
 use super::super::automatic::Heard;
 use super::super::*;
 use super::{connect, logins_in};
@@ -8,7 +5,6 @@ use crate::store::{Placed, SessionLogin};
 use protocol::client::ApiError;
 use protocol::model::{HubSettings, Reserve};
 
-/// The account a launch of a chat on none yet is handed at `now`, and what put it there.
 fn placed(logins: &Logins, now: i64) -> Result<(AccountId, Placed), ApiError> {
     let handed = logins.to_hand(AgentKind::Claude, &SessionLogin::NoneYet, &Heard::default(), now)?.unwrap();
     Ok((handed.account, handed.placed))
@@ -44,8 +40,7 @@ fn automatic_puts_a_chat_on_the_account_with_usage_to_spare_until_an_account_is_
     assert_eq!(placed(&logins, 1700).unwrap(), (work, Placed::ByDefault), "a default ignores what's reserved");
 }
 
-/// With no added login that works, Automatic says to renew or reconnect one, rather than that none has usage to spare,
-/// since waiting for usage wouldn't help.
+/// Waiting for usage wouldn't help.
 #[test]
 fn automatic_with_no_login_that_works_says_to_renew_one() {
     let dir = tempfile::tempdir().unwrap();

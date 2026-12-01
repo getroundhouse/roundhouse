@@ -1,6 +1,3 @@
-//! Choosing a new workspace's name: one no other workspace in its repository has, and git has no branch, folder of
-//! branches or directory by.
-
 use protocol::client::{ApiError, ErrorCode, HubNotice};
 use protocol::model::{Repo, RepoId, Workspace};
 use protocol::worker::{NamesGitHas, NamesGitHasReply, RepoSource};
@@ -9,18 +6,13 @@ use crate::hub::Hub;
 use crate::names::Picked;
 use crate::worker_link::WorkerLink;
 
-/// The names a new workspace tries, in turn. One the person chose gets one try. One the hub picks gets a few: a station
-/// nobody in the repository has, then the same station with the next number each time. The first can be one git has,
-/// which the hub learns only once the workspace's worker is up, and one picked after that can still be taken by the
-/// time its worktree is made, or by a workspace made at the same moment.
+/// The first name can be one git has, which the hub learns only once the workspace's worker is up, and one picked after
+/// that can still be taken by the time its worktree is made.
 pub(super) struct Names {
     chosen: Option<String>,
     left: usize,
-    /// The name the hub picked last.
     last: Option<Picked>,
-    /// The names git has in the repository, as the workspace's worker last said, lowercased here, since git's names
-    /// count whatever their case. A name the hub picks skips them, so finding the first taken costs one more try
-    /// rather than one for each.
+    /// Lowercased, since git's names count whatever their case.
     git_has: Vec<String>,
 }
 
@@ -30,7 +22,7 @@ impl Names {
         Self { chosen, left, last: None, git_has: Vec::new() }
     }
 
-    /// The next name to try in the repository, or `None` once there are no tries left.
+    /// `None` once there are no tries left.
     pub(super) async fn next(&mut self, hub: &Hub, repo_id: &RepoId) -> Result<Option<String>, ApiError> {
         let Some(left) = self.left.checked_sub(1) else { return Ok(None) };
         self.left = left;
@@ -48,8 +40,6 @@ pub(super) fn name_taken(name: &str, repo: &Repo) -> ApiError {
 }
 
 impl Hub {
-    /// A station nobody in the repository has, neither its workspaces nor git, or after `last`, the same station with
-    /// the next number nobody has.
     async fn next_name(&self, repo_id: &RepoId, git_has: &[String], last: Option<Picked>) -> Result<Picked, ApiError> {
         let owned = repo_id.clone();
         let mut taken = self.blocking(move |store| store.names_in_repo(&owned)).await?;
@@ -60,9 +50,7 @@ impl Hub {
         })
     }
 
-    /// Learns from the workspace's worker which names git has in the repository, so the next name picked skips them
-    /// all, and refuses the workspace's own if git has it, whatever its case. A new workspace's worker is always the
-    /// hub's own build, so it can say.
+    /// A new workspace's worker is always the hub's own build, so it can say.
     pub(super) async fn refuse_a_name_git_has(
         &self,
         link: &WorkerLink,
@@ -85,8 +73,7 @@ impl Hub {
         Ok(())
     }
 
-    /// Gives a workspace still being made the next of `names` that no other workspace has, and announces it. Fails
-    /// with `refused`, what refused the name it has, or the last tried, once there are none left to try.
+    /// Fails with `refused`, what refused the name it has, once there are none left to try.
     pub(super) async fn rename_unready(
         &self,
         workspace: Workspace,

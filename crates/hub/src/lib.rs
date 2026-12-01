@@ -58,7 +58,6 @@ pub use tool_sign_in::{
     Script as ToolServerScript, StandIn as ToolServerStandIn, Wants as ToolServerWants,
 };
 
-/// The names the hub picks a new workspace's from, so a test can have git hold every one.
 #[cfg(any(test, feature = "testing"))]
 #[must_use]
 pub fn workspace_names() -> &'static [&'static str] {

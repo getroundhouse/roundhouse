@@ -1,5 +1,3 @@
-//! A launch, the claims the run it starts is held to, and how the session's record keeps them.
-
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -16,11 +14,8 @@ use crate::hub::tests::{claimed, flushed, hub_with_worktree, serving, taken};
 use crate::session::{Item, LiveSession, Origin};
 use crate::worker_link::WorkerLink;
 
-/// What a stand-in for a worker has been asked, as JSON, in order.
 pub(super) type Asked = Arc<Mutex<Vec<Value>>>;
 
-/// A stand-in for `w`'s worker, whose launch claims `claims`, and finds `found` running if it's given, and which takes
-/// everything else it's asked.
 pub(super) fn worker(hub: &Hub, found: Option<RunId>, claims: Capabilities) -> (Arc<WorkerLink>, Asked) {
     let asked = Asked::default();
     let kept = asked.clone();
@@ -38,14 +33,12 @@ pub(super) fn worker(hub: &Hub, found: Option<RunId>, claims: Capabilities) -> (
     (link, asked)
 }
 
-/// The agent's requests among what `asked` says, by their methods.
 pub(super) fn methods(asked: &Asked) -> Vec<String> {
     let asked = asked.lock();
     let methods = asked.iter().filter_map(|request| request["method"].as_str());
     methods.filter(|method| method.starts_with("agent_")).map(str::to_string).collect()
 }
 
-/// The launch among what `asked` says.
 fn launch(asked: &Asked) -> Value {
     let asked = asked.lock();
     asked.iter().find(|request| request["method"] == "agent_start").expect("a launch").clone()
@@ -122,8 +115,7 @@ async fn a_chat_in_a_mode_this_build_has_no_name_for_starts_its_agent_with_full_
     assert_eq!(settings.mode, Some(claimed().approvals.modes.unwrap().default));
 }
 
-/// Whether the record held them already or not, as when a hub carried on with the run and put them back itself, which
-/// is then told to nobody, since the record is as it was.
+/// Also that it's told to nobody where the record held them already, as when a hub carried on with the run.
 #[tokio::test]
 async fn a_run_its_worker_finds_running_has_its_claims_put_back_on_the_record_and_told_if_that_changed_it() {
     let found = RunId::new(1);
@@ -180,8 +172,7 @@ async fn a_run_that_claims_what_needs_a_claim_it_doesnt_make_is_stopped_and_its_
     assert_eq!(on_record(&hub).await, None);
 }
 
-/// Whatever asks for the launch, and however late the chat was closed: a prompt on its way to the agent as the chat
-/// was closed, past where its delivery looked, or a wait that ended meanwhile, is refused here, under the lock closing
+/// A prompt on its way as the chat was closed, or a wait that ended meanwhile, is refused here, under the lock closing
 /// takes.
 #[tokio::test]
 async fn a_closed_chats_agent_is_never_launched() {

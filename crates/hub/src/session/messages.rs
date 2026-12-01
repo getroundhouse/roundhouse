@@ -1,5 +1,3 @@
-//! What a session is sent: what arrives from its agent's worker, and what clients ask of it.
-
 use protocol::attachment::NewAttachment;
 use protocol::capability::Report;
 use protocol::capability::approvals::Decision;
@@ -13,7 +11,6 @@ use tokio::sync::oneshot;
 
 use crate::worker_link::WorkerLinkId;
 
-/// What arrives from a worker.
 pub(crate) enum Item {
     Event {
         run: RunId,
@@ -22,7 +19,7 @@ pub(crate) enum Item {
         raw: Option<String>,
         /// Images `body` names, which are kept before it's recorded.
         attachments: Vec<NewAttachment>,
-        /// Its number among what the agent's worker sent, for a hub that asked the worker to keep running without it.
+        /// For a hub that asked the worker to keep running without it.
         seq: Option<u64>,
     },
     Delta {
@@ -34,29 +31,28 @@ pub(crate) enum Item {
         run: RunId,
         retrying: Retrying,
     },
-    /// What the agent of `run` is writing, as its worker kept it for this hub, which missed the deltas that wrote it. It
-    /// comes after what the worker kept for the hub and before anything new, so the deltas after it follow on from it.
+    /// What the agent of `run` is writing, as its worker kept it for this hub, which missed the deltas that wrote it.
+    /// Before anything new, so the deltas after it follow on from it.
     Tail {
         run: RunId,
         tail: Tail,
     },
-    /// What the agent of `run` reported that isn't an event, which the session keeps where the report's keeper says. It
-    /// comes in the queue with the agent's events, so it's never taken for a later run's, or kept after the run has
-    /// gone, and so that a request to the model that found the cache expired is recorded before what the agent wrote.
+    /// What the agent of `run` reported that isn't an event. In the queue with the agent's events, so it's never taken
+    /// for a later run's, or kept after the run has gone.
     Report {
         run: RunId,
         report: Report,
-        /// Its number among what the agent's worker sent, for a hub that asked the worker to keep running without it.
+        /// For a hub that asked the worker to keep running without it.
         seq: Option<u64>,
     },
-    /// The agent on the worker connection `link` has gone, unless a newer one has replaced it, as when the connection
-    /// ends. Everything it sent has been queued ahead of this.
+    /// The agent on `link` has gone, unless a newer one has replaced it. Everything it sent has been queued ahead of
+    /// this.
     AgentLost {
         link: WorkerLinkId,
         reason: ExitReason,
     },
-    /// The agent has had long enough to pick up again after its work in the background, as [`super::pickup`] says, in
-    /// this `wait`. In the queue with the agent's events, which may have ended the wait.
+    /// The agent has had long enough to pick up again in this `wait`. In the queue with the agent's events, which may
+    /// have ended the wait.
     PickupDue {
         wait: u64,
     },
@@ -103,10 +99,11 @@ pub(crate) enum Command {
     },
     /// Starts the agent, if it's waiting on nothing but a wait, so it hears how the wait ended.
     WakeAgent,
-    /// Tells the run how the person talks with the agent, if that changed since it was last told, after whatever was
-    /// asked before, so a prompt said out loud reaches a run that knows the mode is on.
+    /// If that changed since it was last told, after whatever was asked before, so a prompt said out loud reaches a run
+    /// that knows the mode is on.
     TellTheMode,
-    /// Asks the run to connect again to each tool server that's due, after whatever was asked before, so after a launch.
+    /// Asks the run to connect again to each tool server that's due, after whatever was asked before, so after a
+    /// launch.
     ReconnectToolServers,
     /// Sends the prompts kept for the turn's end, which has come.
     SendAfterTheTurn,

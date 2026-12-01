@@ -1,5 +1,4 @@
-//! Links following what the hub has workers use, to stand-ins for workers, on a paused clock, so one that never answers
-//! holds a test up only as long as it takes to move the clock.
+//! On a paused clock, so a stand-in that never answers holds a test up only as long as it takes to move the clock.
 
 mod credential;
 mod support;

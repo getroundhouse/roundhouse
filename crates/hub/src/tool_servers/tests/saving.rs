@@ -1,6 +1,3 @@
-//! Saving a server once it has been asked for its tools: what's done at once, what's asked first, and what's saved once
-//! it has been asked, when something has changed meanwhile.
-
 use protocol::client::tool_server_checks::ToolServerToCheck;
 use protocol::client::tool_servers::{ToolServerAdd, ToolServerEdit};
 use protocol::client::{ApiError, ErrorCode};
@@ -30,8 +27,6 @@ fn came_to(servers: &ToolServers, saved: Result<Kept, ApiError>) -> CameTo {
     (saved, set.servers.into_iter().map(each).collect())
 }
 
-/// What saving `of` comes to once its server has been asked what saving it asks, with `meanwhile` done between, and
-/// `still` saying whether it's still wanted after.
 fn asked_then(
     servers: &ToolServers,
     of: &ToolServerToCheck,
@@ -51,7 +46,6 @@ fn keyed(key: &str, given_for: &str) -> ToolServerAuthEdit {
     ToolServerAuthEdit::Key { header, key, url: given_for.into() }
 }
 
-/// What another client does meanwhile.
 type Meanwhile = fn(&ToolServers);
 
 fn server(name: &str, url: &str, key: Option<&str>) -> (String, String, Option<String>) {
@@ -75,7 +69,6 @@ fn a_save_is_done_at_once_where_theres_nothing_to_ask_or_its_saved_anyway_and_ot
     assert_eq!(came_to(&servers, Ok(Kept::LetGo)).1, [server("Sentry", URL, Some("made-up"))]);
 }
 
-/// An edit of the server's query, with its key as it is, once something has changed meanwhile.
 #[test]
 fn an_edit_thats_been_asked_is_saved_only_as_it_was_asked_or_where_nothing_would_be_asked_now() {
     let queried = ToolServerToCheck::Edit(ToolServerEdit { url: Some(QUERIED.into()), ..edit("t") });

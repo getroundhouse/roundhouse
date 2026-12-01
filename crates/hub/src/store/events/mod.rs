@@ -1,5 +1,3 @@
-//! Each session's event log.
-
 #[cfg(test)]
 use super::{Store, lock};
 #[cfg(test)]

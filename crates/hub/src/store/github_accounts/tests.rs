@@ -5,15 +5,13 @@ fn ada() -> GithubUser {
     GithubUser { id: GithubUserId::new(7), name: "ada".into() }
 }
 
-/// A token of `user`'s for `id`, kept in `file`, connected at 100.
 fn connecting<'a>(id: &'a GithubAccountId, user: &'a GithubUser, file: &'a LoginFile) -> GithubConnecting<'a> {
     let how = GithubLoginKind::Token;
     let (connected_at_ms, ends_at_ms, installation) = (100, None, None);
     GithubConnecting { account: id, user, how, file, connected_at_ms, ends_at_ms, installation }
 }
 
-/// The same again moves neither, as `same_again` has it of every record. The record names its user by its number,
-/// since what GitHub calls the user is an observation, which the hub fills it with as it leaves.
+/// Also that the same again moves neither, and that the record names its user by its number.
 #[test]
 fn connecting_disconnecting_and_choosing_each_move_their_records_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -49,8 +47,7 @@ fn a_row_naming_a_file_the_hub_doesnt_make_holds_no_login_and_is_listed_for_tidy
     assert_eq!(store.github_login_files().unwrap(), [(id, None)]);
 }
 
-/// Beside a token's account, which isn't listed to renew. Needing it once more moves nothing, as `same_again` has it of
-/// every record.
+/// Also that a token's account isn't listed to renew.
 #[test]
 fn renewing_a_sign_in_and_its_needing_signing_in_again_each_move_its_records_revision() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,6 +1,5 @@
-//! Reaching the hub over the network: its certificate, the TCP listener for paired devices, pairing codes, and the
-//! connections each device has open, so revoking one can close them. What a request does with these is in
-//! `hub::devices`.
+//! Reaching the hub over the network: its certificate, its listener, pairing codes, and each device's connections, so
+//! revoking one can close them.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -27,11 +26,10 @@ use super::codes::Codes;
 use crate::error::internal;
 use crate::hub::Hub;
 
-/// How long a pairing code works.
 const PAIRING_LIFE: Duration = Duration::from_mins(10);
 
-/// How many connections from the network can be waiting to authenticate at once. A phone authenticates within a
-/// second of connecting, so this leaves room for several at once, and one more is closed straight away.
+/// A phone authenticates within a second of connecting, so this leaves room for several, and one more is closed
+/// straight away.
 pub(crate) const MAX_UNAUTHENTICATED: usize = 16;
 
 pub(crate) struct RemoteConfig {
@@ -44,20 +42,15 @@ pub(crate) struct RemoteConfig {
 pub(crate) struct Remote {
     config: RemoteConfig,
     pub(crate) pairing_life: Duration,
-    /// Loaded or made the first time the hub listens, and kept.
     identity: Mutex<Option<Arc<Identity>>>,
-    /// Held while devices, codes or the listener change, and while a device authenticates, so each sees the
-    /// others' changes whole: a revoke can't miss a connection that's authenticating, and the listener can't stop
-    /// while a device is being saved.
+    /// Held while devices, codes or the listener change, and while a device authenticates, so a revoke can't miss a
+    /// connection that's authenticating, and the listener can't stop while a device is being saved.
     pub(crate) changing: AsyncMutex<()>,
     listening: Mutex<Option<Listening>>,
     pub(crate) codes: Mutex<Codes>,
-    /// Woken when a device pairs.
     pub(crate) paired: Notify,
-    /// Each device's open connections, and how to close each one.
     connections: Mutex<HashMap<DeviceId, HashMap<u64, Revoke>>>,
     next_connection: AtomicU64,
-    /// A place for each connection from the network that hasn't authenticated yet, up to [`MAX_UNAUTHENTICATED`].
     pub(crate) unauthenticated: Arc<Semaphore>,
 }
 
@@ -66,14 +59,12 @@ struct Listening {
     accept: JoinHandle<()>,
 }
 
-/// Set when a connection's device is revoked. The connection holds it from when it's accepted, and watches it around
-/// everything it does, so revoking closes it however it's waiting, such as on a device that has stopped reading.
+/// The connection watches it around everything it does, so revoking closes it however it's waiting, such as on a
+/// device that has stopped reading.
 pub(crate) type Revoke = Arc<watch::Sender<bool>>;
 
-/// One connection's claim to be a device.
 pub(crate) struct DeviceLink {
     pub(crate) device_id: DeviceId,
-    /// What the device called itself when it paired.
     pub(crate) device_name: String,
     connection: u64,
 }
@@ -94,13 +85,11 @@ impl Remote {
         }
     }
 
-    /// The port it's listening on, while it is.
     pub(crate) fn port(&self) -> Option<u16> {
         self.listening.lock().as_ref().map(|listening| listening.port)
     }
 
-    /// Starts listening, if it isn't, and returns the port. Making the certificate the first time blocks, so it
-    /// runs aside.
+    /// Making the certificate the first time blocks, so it runs aside.
     pub(crate) async fn listen(&self, hub: &Arc<Hub>) -> Result<u16, ApiError> {
         if let Some(port) = self.port() {
             return Ok(port);
@@ -118,8 +107,7 @@ impl Remote {
         Ok(port)
     }
 
-    /// Connections already open carry on, but nothing new can connect. Returns once the port is free, so listening
-    /// again straight away can have it.
+    /// Connections already open carry on. Returns once the port is free, so listening again straight away can have it.
     pub(crate) async fn stop_listening(&self) {
         let listening = self.listening.lock().take();
         let Some(listening) = listening else { return };
@@ -129,8 +117,7 @@ impl Remote {
         info!(name: "device.listening_stopped", port = listening.port, "Stopped listening for devices");
     }
 
-    /// The hosts a pairing link offers, without ports: the one IP the hub listens on, if it was given one, and
-    /// otherwise each of `machine_hosts`.
+    /// Without ports: the one IP the hub listens on, if it was given one, and otherwise each of `machine_hosts`.
     pub(crate) fn hosts(&self, machine_hosts: Vec<String>) -> Vec<String> {
         match self.config.address.ip() {
             ip if ip.is_unspecified() => machine_hosts,
@@ -155,7 +142,6 @@ impl Remote {
         Ok(self.identity.lock().get_or_insert(Arc::new(identity)).clone())
     }
 
-    /// Notes a connection as this device's, so revoking the device sets the connection's `revoke`.
     pub(crate) fn connected(&self, device: &Device, revoke: &Revoke) -> DeviceLink {
         let connection = self.next_connection.fetch_add(1, Ordering::Relaxed);
         self.connections.lock().entry(device.id.clone()).or_default().insert(connection, revoke.clone());
@@ -172,7 +158,6 @@ impl Remote {
         }
     }
 
-    /// Closes every connection this device has open.
     pub(crate) fn close_all(&self, device_id: &DeviceId) {
         for (_, revoke) in self.connections.lock().remove(device_id).unwrap_or_default() {
             revoke.send_replace(true);
@@ -184,7 +169,6 @@ impl Remote {
     }
 }
 
-/// `N` random bytes, in unpadded base64url.
 pub(crate) fn random_text<const N: usize>() -> Result<String, ApiError> {
     let mut bytes = [0u8; N];
     ring::rand::SystemRandom::new()

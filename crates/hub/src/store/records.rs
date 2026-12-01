@@ -1,6 +1,3 @@
-//! Every record at once, for a client that's starting to follow the feed, and the records of one session at once, for
-//! one that's starting to follow the session.
-
 use protocol::client::listed::SessionRecords;
 use protocol::model::{Records, SessionId};
 use rusqlite::{Row, Transaction};
@@ -22,8 +19,7 @@ use super::workspaces::{WorkspaceColumns, workspace_from_row};
 use super::{Columns, Store, StoreError, current_rev, lock};
 
 impl Store {
-    /// Read in one transaction, so it's everything as of one revision. Repositories, workspaces, sessions, comments
-    /// and tool servers are each in the order `protocol` lists them in, as the `by_name` or `oldest_first` of each says.
+    /// In one transaction, so it's everything as of one revision. Each kind is in the order `protocol` lists them in.
     pub fn list_records(&self) -> Result<Records, StoreError> {
         let mut conn = lock(&self.reader);
         let tx = conn.transaction()?;
@@ -63,8 +59,7 @@ impl Store {
         Ok(records)
     }
 
-    /// The records of one session, read in one transaction, so they're all as of one revision, as
-    /// [`Store::list_records`] reads every other record.
+    /// In one transaction, so they're all as of one revision.
     pub fn list_session_records(&self, session_id: &SessionId) -> Result<SessionRecords, StoreError> {
         let mut conn = lock(&self.reader);
         let tx = conn.transaction()?;

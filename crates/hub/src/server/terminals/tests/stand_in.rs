@@ -1,5 +1,3 @@
-//! A stand-in for a client connected to a hub, and a paused clock to let what the hub does meanwhile all be done.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,8 +11,8 @@ use crate::hub::Hub;
 /// Long enough for anything here on a busy machine.
 pub(super) const WAIT: Duration = Duration::from_secs(10);
 
-/// Until everything else is waiting. Only a moment on tokio's paused clock, where a sleep lasts until everything else
-/// is waiting, so the hub's own timers, of seconds, don't pass.
+/// On tokio's paused clock a sleep lasts until everything else is waiting, so the hub's own timers, of seconds, don't
+/// pass.
 #[expect(
     clippy::disallowed_methods,
     reason = "on tokio's paused clock, which moves on once everything else is waiting"
@@ -23,7 +21,6 @@ pub(super) async fn settled() {
     tokio::time::sleep(Duration::from_millis(1)).await;
 }
 
-/// A client's end of a connection to the hub, over a buffer of `buffer` bytes each way, which has said hello.
 pub(super) struct Connected {
     pub(super) frames: Lines<BufReader<ReadHalf<DuplexStream>>>,
     pub(super) requests: WriteHalf<DuplexStream>,

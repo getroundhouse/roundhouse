@@ -1,6 +1,3 @@
-//! What every level that holds records sends after where it stands: each notice of its level, and where it stands again
-//! whenever it has fallen behind.
-
 use std::future::Future;
 use std::sync::Arc;
 
@@ -13,16 +10,14 @@ use tracing::warn;
 use crate::hub::Notices;
 use crate::server::{Closer, Outgoing};
 
-/// Sends subscription `subscription_id` where it stands, `listed`, before anything else it's sent. False once the
-/// connection has gone.
+/// Before anything else it's sent. False once the connection has gone.
 pub(super) async fn send_listed(frames: &mpsc::Sender<Outgoing>, subscription_id: u64, listed: Listed) -> bool {
     frames.send(HubFrame::Listed { subscription_id, listed }.into()).await.is_ok()
 }
 
-/// Sends subscription `subscription_id` each notice of `feed` of `level`, until the connection goes. Whenever it falls
-/// behind the feed, it's sent where it stands again, as `list` reads it, in place of the notices it missed. Where that
-/// list can't be read, as when the database fails or a session is deleted meanwhile, `closer` closes the connection, as
-/// the log says, so the client follows everything again, rather than going on without what it missed.
+/// Whenever it falls behind the feed, it's sent where it stands again in place of the notices it missed. Where that
+/// can't be read, `closer` closes the connection, so the client follows everything again rather than going on without
+/// what it missed.
 pub(super) async fn forward<F: Future<Output = Result<Listed, ApiError>>>(
     mut feed: Notices,
     level: &Level,

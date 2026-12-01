@@ -1,9 +1,3 @@
-//! Checking the GitHub logins by the wall clock, renewing each sign-in the check finds due, making each installation of
-//! an app of your own the check finds due a new token, looking for where each app is installed, and asking GitHub who
-//! each account the check finds due is again. GitHub is asked between two turns at the logins' lock, never under it.
-//! What it answers is the `github` crate's to read, and what's kept of it, and in what order, is
-//! `crate::github_logins`'s.
-
 use std::sync::Arc;
 
 use tokio::task::JoinSet;
@@ -15,16 +9,9 @@ use crate::github_logins::{Checked, Due, GithubAccountChange};
 use crate::store::now_ms;
 
 impl Hub {
-    /// Checks the GitHub logins at `now_ms` by the wall clock, as `GithubLogins::check` says, tells every client of
-    /// each account the check changed, and renews each sign-in it found due, makes each installation it found due a
-    /// token, looks for where each app is installed, asks GitHub who each account it found due is, and reads `gh` while
-    /// an account holds its login, all at once, and
-    /// waits for them, each call within GitHub's time limit. Only [`Hub::watch_github_logins`] checks, once the last
-    /// check has finished, so no check finds a sign-in due while it's being renewed, and none is renewed twice at once,
-    /// which would send GitHub what renews its token after GitHub had revoked it. Each is a task of its own, so one
-    /// that panics fails only itself. Once the hub has stopped checking, as [`Hub::stop_checking_github_logins`] says,
-    /// a check starts none, and the stop waits for the renewals started before, and drops the rest where they are.
-    /// *Unconfirmed:* a check waiting for its renewals, so they run one at a time.
+    /// Only [`Hub::watch_github_logins`] checks, once the last check has finished, so none is renewed twice at once,
+    /// which would send GitHub what renews its token after GitHub had revoked it. *Unconfirmed:* a check waiting for
+    /// its renewals, so they run one at a time.
     pub(in super::super) async fn check_github_logins(self: &Arc<Self>, now_ms: i64) {
         let logins = Arc::clone(&self.github_logins);
         let Checked { due, changed, minting, apps, profiles, gh } = match off_thread(move || logins.check(now_ms)).await
@@ -80,10 +67,8 @@ impl Hub {
         });
     }
 
-    /// Renews the sign-in `due`: asks GitHub, within its time limit, then has `GithubLogins::renewed` keep what GitHub
-    /// gave, or that it refused what renews the token, and tells every client what that changed. One GitHub doesn't
-    /// answer, or answers as may pass by the next try, is said in the log and left as it is, for the next check to
-    /// renew, so a default whose token ends meanwhile blocks, saying it's being renewed.
+    /// One GitHub doesn't answer, or answers as may pass by the next try, is left for the next check, so a default
+    /// whose token ends meanwhile blocks, saying it's being renewed.
     async fn renew_sign_in(&self, due: Due) {
         let renewal = match self.github.renew(&due.refresh).await {
             Ok(renewal) => renewal,
@@ -115,7 +100,6 @@ impl Hub {
     }
 }
 
-/// Once every task in `tasks` has ended, saying in the log each that failed at `what`.
 async fn joined(tasks: &mut JoinSet<()>, what: &str) {
     while let Some(ended) = tasks.join_next().await {
         if let Err(e) = ended {

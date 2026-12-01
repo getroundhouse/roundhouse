@@ -1,6 +1,3 @@
-//! A prompt sent to a chat whose workspace's worker can't be reached: recorded at once, and given to the agent once the
-//! worker is back, as one sent during setup is given once setup has ended.
-
 use std::time::Duration;
 
 use protocol::event::EventBody;
@@ -40,7 +37,6 @@ async fn a_prompt_sent_while_the_worker_is_disconnected_is_recorded_and_given_to
     assert_eq!(launched_while_away, 0, "nothing was started on a worker that couldn't be reached");
 }
 
-/// A stop for idleness ends each workspace's worker, so it leaves a hub alone that can't reach one, which may be at work.
 #[tokio::test]
 async fn a_hub_that_cant_reach_a_workspaces_worker_isnt_idle() {
     let dir = tempfile::tempdir().unwrap();
@@ -56,8 +52,6 @@ async fn a_hub_that_cant_reach_a_workspaces_worker_isnt_idle() {
     assert_eq!(refused.unwrap_err().code, protocol::client::ErrorCode::Conflict);
 }
 
-/// So a chat whose agent was on a connection that dropped records its loss once the worker is found gone, though it's
-/// idle, and once only.
 #[tokio::test]
 async fn a_chat_with_an_idle_agent_on_a_dropped_connection_records_its_loss_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -81,8 +75,6 @@ async fn a_chat_with_an_idle_agent_on_a_dropped_connection_records_its_loss_once
     assert_eq!((told.len(), told_again.len(), lost(&hub)), (1, 0, 1));
 }
 
-/// A prompt waiting for setup to end holds up the next from being recorded and answered, and a prompt queued meanwhile
-/// is answered at once too. Both sent reach the agent in the order they were sent once setup has ended.
 #[tokio::test]
 async fn a_prompt_waiting_for_setup_holds_up_neither_the_next_prompt_nor_a_queued_one() {
     use crate::hub::setup::SetupGate;
@@ -109,7 +101,6 @@ async fn a_prompt_waiting_for_setup_holds_up_neither_the_next_prompt_nor_a_queue
     assert_eq!(asked.prompts_given(&chat.id), [first, second], "in the order they were sent");
 }
 
-/// The same while the worker is disconnected.
 #[tokio::test]
 async fn prompts_sent_while_the_worker_is_disconnected_are_each_recorded_at_once_and_reach_the_agent_in_order() {
     let dir = tempfile::tempdir().unwrap();

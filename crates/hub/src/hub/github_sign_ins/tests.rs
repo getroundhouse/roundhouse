@@ -1,8 +1,4 @@
-//! Signing in as a client asks, against a hub that never starts a worker and a stand-in for GitHub, on tokio's clock as
-//! it runs, since a request to the stand-in races a paused clock, as the `github` crate's device flow tests say. So the
-//! stand-in's codes say no time between asks, and the hub asks as often as a test's hub does, so no test waits out the
-//! product's pace. How often GitHub is asked, and what its answers come to, is tested in the `github` crate, on the
-//! paused clock where it matters, and what approving keeps, and what it renews, in `crate::github_logins`.
+//! On tokio's clock as it runs, since a request to the stand-in races a paused clock.
 
 use std::time::Duration;
 
@@ -40,15 +36,12 @@ async fn github(device: &'static str, polls: Vec<Answer>) -> StandIn {
     .await
 }
 
-/// How long what's waited for has to come, so a test fails rather than hangs.
 const SOON: Duration = Duration::from_secs(10);
 
-/// What `waited` comes to, failing rather than hanging when it never comes.
 async fn soon<T>(what: &str, waited: impl Future<Output = T>) -> T {
     tokio::time::timeout(SOON, waited).await.unwrap_or_else(|_| panic!("{what} never came"))
 }
 
-/// The next notice of a sign-in, or its removal, passing over the rest.
 async fn next_sign_in(feed: &mut crate::hub::Notices) -> HubNotice {
     soon("a notice of a sign-in", async {
         loop {
@@ -62,7 +55,6 @@ async fn next_sign_in(feed: &mut crate::hub::Notices) -> HubNotice {
     .await
 }
 
-/// The next notice of a sign-in that has ended, passing over the rest.
 async fn next_ended(feed: &mut crate::hub::Notices) -> protocol::model::GithubSignIn {
     loop {
         if let HubNotice::GithubSignIn(sign_in) = next_sign_in(feed).await
@@ -73,7 +65,6 @@ async fn next_ended(feed: &mut crate::hub::Notices) -> protocol::model::GithubSi
     }
 }
 
-/// Once no sign-in's job is running.
 async fn until_no_job_runs(hub: &Hub) {
     ::waiting::task::until(SOON, "the end of every sign-in's job never came", || hub.sign_ins.busy().is_empty()).await;
 }
@@ -217,8 +208,6 @@ async fn a_github_that_never_answers_one_sign_in_holds_up_only_that_one() {
     hub.stop_jobs();
 }
 
-/// The hub stopping ends every sign-in's job where it is, and starts none after. The next hub ends what they left,
-/// as `crate::run` tests.
 #[tokio::test]
 async fn the_hub_stopping_ends_every_sign_ins_job_and_starts_none_after() {
     let github = StandIn::with(Script { codes: vec![code("a-device-code")], ..Script::default() }).await;

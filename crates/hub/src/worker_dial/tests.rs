@@ -19,7 +19,6 @@ async fn listening(dir: &std::path::Path) -> WorkerDial {
     dial
 }
 
-/// Dials as a worker given `ticket` would, with its own key, and says what admits it.
 async fn dial_as(worker: &WorkerEndpoint, ticket: &Ticket) -> (Connection, Outcome<Admitted>) {
     let connection = worker.dial().await.unwrap();
     let (mut send, recv) = connection.open_bi().await.unwrap();
@@ -35,7 +34,6 @@ fn admitted_as(outcome: Outcome<Admitted>) -> InstanceId {
     instance_id
 }
 
-/// So a ticket admits one worker, once, and that worker again whenever it dials, as after a restart of the hub.
 #[tokio::test]
 async fn a_ticket_admits_one_worker_once_and_that_worker_again_by_its_key() {
     let dir = tempfile::tempdir().unwrap();
@@ -57,8 +55,7 @@ async fn a_ticket_admits_one_worker_once_and_that_worker_again_by_its_key() {
     assert!(dial.worker(&"w".into(), WITHIN).await.is_some(), "and its connection is the instance's from then on");
 }
 
-/// So a hub that still holds a worker's connection learns, from the worker's own dial, that the worker has given up on
-/// it, which the worker's timer can say before the hub's does.
+/// The worker's timer can say the connection dropped before the hub's does.
 #[tokio::test]
 async fn a_worker_dialing_again_is_heard_while_the_connection_it_left_is_open() {
     let dir = tempfile::tempdir().unwrap();
@@ -79,8 +76,7 @@ async fn a_worker_dialing_again_is_heard_while_the_connection_it_left_is_open() 
     assert!(heard);
 }
 
-/// Only the newest ticket of an instance's admits a worker, so one handed to a provider that didn't use it is no use
-/// to anyone else.
+/// So one handed to a provider that didn't use it is no use to anyone else.
 #[tokio::test]
 async fn a_newer_ticket_for_an_instance_leaves_the_one_before_admitting_none() {
     let dir = tempfile::tempdir().unwrap();
@@ -106,8 +102,6 @@ async fn an_instance_the_hub_has_no_record_of_gets_no_ticket() {
     assert_eq!(ticket.unwrap_err().code, ErrorCode::NotFound);
 }
 
-/// So a hub whose workers all run elsewhere binds no endpoint as it starts, and one whose workers all run on its own
-/// machine binds only the loopback one, and reaches no relay.
 #[tokio::test]
 async fn a_hub_knows_which_providers_workers_dial_it_from_its_instances_records() {
     let dir = tempfile::tempdir().unwrap();
@@ -122,8 +116,8 @@ async fn a_hub_knows_which_providers_workers_dial_it_from_its_instances_records(
     assert!(store.instance_dials(&"w".into()).unwrap());
 }
 
-/// The owner's: a hub whose workers all run on its own machine reaches nothing beyond loopback, with no relay, no
-/// port mapping and no address lookup, even where its endpoint for other machines' workers would use Roundhouse's relays.
+/// No relay, no port mapping and no address lookup, even where the endpoint for other machines' workers would use
+/// Roundhouse's relays.
 #[tokio::test]
 async fn a_ticket_for_a_worker_on_the_hubs_machine_names_loopback_alone_and_no_relay() {
     let dir = tempfile::tempdir().unwrap();
@@ -141,7 +135,6 @@ async fn a_ticket_for_a_worker_on_the_hubs_machine_names_loopback_alone_and_no_r
     assert_eq!(written.unwrap(), ticket.hub, "where a local worker finds it once a dial has failed");
 }
 
-/// Both endpoints admit by the same records, so a worker is admitted wherever it dials, by its ticket and then its key.
 #[tokio::test]
 async fn either_endpoint_admits_a_worker_by_a_ticket_the_other_made() {
     let dir = tempfile::tempdir().unwrap();
@@ -156,7 +149,6 @@ async fn either_endpoint_admits_a_worker_by_a_ticket_the_other_made() {
     assert!(dial.worker(&"w".into(), WITHIN).await.is_some());
 }
 
-/// A test's hub given ports that would run past the last is refused them, rather than given fewer.
 #[test]
 fn a_tests_ports_past_the_last_port_are_none() {
     assert!(EndpointPorts::for_a_test(u16::MAX - 2).is_none());

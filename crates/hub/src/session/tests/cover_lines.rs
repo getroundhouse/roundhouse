@@ -1,5 +1,4 @@
-//! What the agent is doing, said for it while it can't answer what was said out loud, as its adapter reports it, and
-//! how long every subscriber's tail has it.
+//! Said for the agent while it can't answer what was said out loud, as its adapter reports it.
 
 use std::sync::Arc;
 
@@ -25,7 +24,6 @@ fn line(wait: u32, number: u32) -> CoverLine {
     CoverLine { wait: CoverWait(wait), number, text: "Hold on.".into() }
 }
 
-/// The session `s`, whose agent of [`RUN`] claims to say lines, with its hub and the worker its agent is on.
 fn claiming_cover_lines(dir: &std::path::Path) -> (Arc<Hub>, Arc<LiveSession>, WorkerLinkId) {
     let hub = hub_in(dir);
     let (link, _) = taking_worker(&hub);
@@ -36,7 +34,6 @@ fn claiming_cover_lines(dir: &std::path::Path) -> (Arc<Hub>, Arc<LiveSession>, W
     (hub, live, link.id)
 }
 
-/// The run `by` reports `report`, and the line the tail has once the session has dealt with it.
 async fn reported(live: &LiveSession, by: RunId, report: Report) -> Option<(Option<RunId>, CoverLine)> {
     live.send_item(Item::Report { run: by, report, seq: None }).await;
     said(live).await
@@ -47,13 +44,11 @@ async fn said(live: &LiveSession) -> Option<(Option<RunId>, CoverLine)> {
     live.snapshot().tail.covering.map(|covering| (covering.run, covering.line))
 }
 
-/// How many times the session's followers have been told to read its tail again since `following` was last asked.
 fn told_to_read_again(following: &mut broadcast::Receiver<Live>) -> usize {
     std::iter::from_fn(|| following.try_recv().ok()).filter(|live| matches!(live.item, LiveItem::Rewritten)).count()
 }
 
-/// A line reaches every subscriber's tail only from the run that's going while conversation mode is on, since only
-/// then is anyone listening for it, and only its wait closing ends it.
+/// Only then is anyone listening for it, and only its wait closing ends it.
 #[tokio::test]
 async fn a_line_said_for_the_agent_shows_from_its_run_while_the_mode_is_on_until_its_wait_closes() {
     let dir = tempfile::tempdir().unwrap();
@@ -80,8 +75,7 @@ async fn a_line_said_for_the_agent_shows_from_its_run_while_the_mode_is_on_until
     assert_eq!(reported(&live, RUN, says(2, 1)).await, None, "a run that doesn't claim them, as Codex's doesn't");
 }
 
-/// A hub that connects to the worker again takes the line from what the worker kept of the run, as it does what the
-/// agent is writing, unless the mode is off, and a line goes with its agent, since nothing will close its wait.
+/// A line goes with its agent, since nothing will close its wait.
 #[tokio::test]
 async fn a_line_handed_over_by_the_worker_shows_only_while_the_mode_is_on_and_goes_with_its_agent() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,5 +1,3 @@
-//! When the hub checks each repository, with which login, and what it keeps of the answers.
-
 use std::sync::Arc;
 
 use protocol::client::github_accounts::GithubAccountConnect;
@@ -20,18 +18,15 @@ fn refused_as(username: &str) -> Reach {
     Reach::Refused { repository: CLI, username: username.into(), reason, installation: None }
 }
 
-/// GitHub, refusing every push to `cli/cli`.
 async fn refusing() -> StandIn {
     let refused = Answer::git_says(403, "Permission to cli/cli.git denied.");
     StandIn::with(Script { pushes: vec![("cli/cli", vec![refused])], ..Script::default() }).await
 }
 
-/// Has a worker read that the checkout of the hub's repository, `r`, fetches from `cli/cli` on GitHub.
 async fn says_cli(hub: &Arc<Hub>) {
     reads(hub, "https://github.com/cli/cli.git").await;
 }
 
-/// What `hub` lists of the reach of its repository, `r`.
 async fn listed(hub: &Hub) -> Option<Observed<Reach>> {
     let records = hub.records_list().await.unwrap();
     records.observations.into_iter().find_map(|observation| {
@@ -40,7 +35,6 @@ async fn listed(hub: &Hub) -> Option<Observed<Reach>> {
     })
 }
 
-/// What the last run kept, as the hub starts, from the cache file.
 fn left_by_the_last_run(hub: &Hub, reach: &Reach, answered_at_ms: i64) {
     hub.observations.keep_as_read::<RepositoryReach>("r".into(), reach.clone(), answered_at_ms);
 }
@@ -50,9 +44,7 @@ async fn tells_no_reach(feed: &mut crate::hub::Notices) -> bool {
     tokio::time::timeout(std::time::Duration::from_millis(500), told(feed)).await.is_err()
 }
 
-/// The repository's address is still to be read, as it is from when the repository is added, or added again, until a
-/// worker reads it, so the last run's record names which repository on GitHub to check, and no worker has to read it
-/// first. Once it's checked, it's this run's, with when GitHub answered.
+/// The address is still to be read, so the last run's record names which repository on GitHub to check.
 #[tokio::test]
 async fn as_the_hub_starts_each_repository_the_last_run_recorded_is_checked_again_with_the_default() {
     let github = refusing().await;
@@ -73,8 +65,7 @@ async fn as_the_hub_starts_each_repository_the_last_run_recorded_is_checked_agai
     assert!(github.asked()[0].starts_with("get /cli/cli.git/info/refs?service=git-receive-pack "));
 }
 
-/// GitHub doesn't answer, so the last run's answer stays as it was, with when GitHub gave it, still stale, and nothing
-/// is told. One of another login is no answer for this one, so not knowing replaces it.
+/// Also that an answer for another login is replaced by not knowing.
 #[tokio::test]
 async fn a_check_github_doesnt_answer_keeps_what_it_last_answered_for_the_login() {
     let dir = tempfile::tempdir().unwrap();
@@ -94,7 +85,6 @@ async fn a_check_github_doesnt_answer_keeps_what_it_last_answered_for_the_login(
     assert!(matches!(unknown.observed, Observed::Current { value: Reach::CouldntTell { .. } }), "{unknown:?}");
 }
 
-/// A repository is checked once a worker reads its address, and every client is told, whatever the login.
 #[tokio::test]
 async fn a_repository_is_checked_once_a_worker_reads_its_address_and_every_client_told() {
     let github = refusing().await;
@@ -114,8 +104,7 @@ async fn a_repository_is_checked_once_a_worker_reads_its_address_and_every_clien
     assert_eq!(github.asked().len(), 1, "only the account's was asked of GitHub");
 }
 
-/// Its address, once read, names which repository on GitHub it is, over what the last run checked, so one elsewhere
-/// isn't on GitHub, and isn't asked of it. Added again, its address is read again, and a new one is checked for.
+/// Also that a repository added again has its address read again, and the new one checked.
 #[tokio::test]
 async fn a_repository_is_checked_for_what_its_address_names_as_each_is_read() {
     let github = refusing().await;
@@ -137,8 +126,6 @@ async fn a_repository_is_checked_for_what_its_address_names_as_each_is_read() {
     assert_eq!(github.asked().len(), 1, "only cli/cli was asked of GitHub");
 }
 
-/// As when another default is chosen, and as when the default's sign-in is renewed, which changes its token, and so
-/// can change what it can push to.
 #[tokio::test]
 async fn a_new_default_or_a_renewed_login_has_every_repository_checked_again_with_it() {
     let github = refusing().await;
@@ -160,8 +147,7 @@ async fn a_new_default_or_a_renewed_login_has_every_repository_checked_again_wit
     assert!(github.asked()[2].contains("authorization: basic z3jhy2u6zy1yzw5ld2vk\r\n"), "{}", github.asked()[2]);
 }
 
-/// GitHub answers the first login's check only once the default has changed twice, so what it says is the old login's,
-/// and never recorded. The next login's is.
+/// GitHub answers the first login's check only once the default has changed twice.
 #[tokio::test]
 async fn an_answer_for_a_login_that_has_since_changed_is_let_go_of() {
     let gate = Gate::closed();
@@ -207,8 +193,7 @@ async fn every_half_hour_each_repository_is_checked_again() {
     assert!(started.elapsed() >= CHECKED_AGAIN_EVERY / 2, "checked again after {:?}", started.elapsed());
 }
 
-/// The hub's own checks follow what its logins have workers sent, so connecting the first account, which makes it the
-/// default, has it checked with that account's token, and named by its username, not the name it commits as.
+/// Named by its username, not the name it commits as.
 #[tokio::test]
 async fn the_hub_checks_with_the_default_its_logins_work_out() {
     let github = StandIn::with(Script {
@@ -259,11 +244,8 @@ async fn an_installation_the_default_refused_a_repository_is_named_as_its_bot() 
     assert_eq!(reach.reach(), Reach::Refused { repository: CLI, username, reason: denied.into(), installation });
 }
 
-/// One that isn't linked, for no account to ask as and then for none that can see it, which the hub's links found by
-/// asking GitHub which repository its address names, is checked for that repository, asking GitHub nothing of it, as
-/// nothing of GitHub's works for it until it's linked: with no account, a push is blocked, as the default says, until
-/// the links have asked as the account connected, it can't be told, and where no account can see it, nor can the
-/// default, which is one of them.
+/// Asks GitHub nothing of it: with no account a push is blocked, until the links have asked as a connected account it
+/// can't be told, and where no account can see it, nor can the default.
 #[tokio::test]
 async fn a_repository_that_isnt_linked_says_what_a_push_meets_by_why_without_asking_github() {
     let github = refusing().await;
@@ -291,7 +273,6 @@ async fn a_repository_that_isnt_linked_says_what_a_push_meets_by_why_without_ask
     assert!(github.asked().is_empty(), "{:?}", github.asked());
 }
 
-/// No default, whose block says to connect one.
 fn no_account() -> DefaultCredential {
     DefaultCredential::NoAccount { reason: "Connect one".into() }
 }

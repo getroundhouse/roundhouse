@@ -1,5 +1,4 @@
-//! Having a chat's agent connect again to a tool server it was given, once the person has edited it: when, and only once.
-//! What decides it is tested in `crate::session::had_servers`. Each on tokio's clock, paused, so that nothing more is asked
+//! What decides it is tested in `crate::session::had_servers`. On tokio's paused clock, so that nothing more is asked
 //! is known once the clock moves.
 
 use std::sync::Arc;
@@ -43,7 +42,6 @@ fn edited(hub: &Arc<Hub>, asked: ToolServerEdit) {
     tool_servers_of(hub).edit(asked).unwrap();
 }
 
-/// What a run says of the server.
 async fn says(live: &LiveSession, run: RunId, state: ServerState) {
     let (name, hubs) = ("Linear".into(), Some("t".into()));
     let said = ToolServerState { name, hubs, state, error: None, tools: None, connects_again: None };
@@ -56,7 +54,6 @@ async fn event(live: &LiveSession, run: RunId, body: EventBody) {
     settled(live).await;
 }
 
-/// The server has been added with a key, as the run's agent launched, which is connected to it.
 pub(super) async fn connected() -> Running {
     given(claims_reloading(), ServerState::Connected).await
 }
@@ -79,7 +76,6 @@ impl Running {
         says(&self.live, self.run, state).await;
     }
 
-    /// It has connected, having been asked to.
     pub(super) async fn connects(&self) {
         self.said(ServerState::Starting).await;
         self.said(ServerState::Connected).await;
@@ -89,7 +85,6 @@ impl Running {
         event(&self.live, self.run, EventBody::AgentState { state }).await;
     }
 
-    /// Its agent has taken the one prompt it was given.
     async fn taken(&self) {
         let log = self.hub.blocking(|store| store.read_events(&"s".into(), Seq::FIRST, 100, u64::MAX, false)).await;
         let is_prompt = |body: &EventBody| matches!(body, EventBody::UserPrompt { .. });
@@ -103,8 +98,8 @@ impl Running {
     }
 }
 
-/// One change, which asks a connected Claude: whether each change asks a run, by how it stands and what it claims, is
-/// `crate::session::had_servers`' table, and what ends a turn is the session's progress's.
+/// Whether each change asks a run is `crate::session::had_servers`' table, and what ends a turn is the session's
+/// progress's.
 #[tokio::test(start_paused = true)]
 async fn a_run_is_asked_once_its_turn_ends_or_at_once_where_its_on_none_and_only_once() {
     let idle = connected().await;

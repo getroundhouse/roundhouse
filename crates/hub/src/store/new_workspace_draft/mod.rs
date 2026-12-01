@@ -1,6 +1,4 @@
-//! What's in the new-workspace dialog and not made yet, which is one record, and the files waiting with it. No session
-//! exists yet to add them to, so they're kept apart from every session's. What a file is never changes once it's added.
-//! Its bytes aren't here, but in a file of their own, which `attachment_files` keeps.
+//! No session exists yet to add its files to, so they're kept apart from every session's.
 
 #[cfg(test)]
 use super::{lock, now_ms};

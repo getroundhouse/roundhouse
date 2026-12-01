@@ -15,7 +15,6 @@ use crate::cache_file::CacheFile;
 use crate::store::columns::OneValue;
 use crate::store::now_ms;
 
-/// Issue `n` of `example/project`.
 fn issue(n: u64) -> Reference {
     let about = About {
         url: format!("https://github.com/example/project/issues/{n}"),
@@ -37,7 +36,6 @@ fn project() -> GithubRepositoryName {
     GithubRepositoryName::named("example/project")
 }
 
-/// Open pull request `n`, alone in no stack, with no checks, every facet read at `read_at_ms`.
 fn pull_request(n: u64, read_at_ms: i64) -> PullRequest {
     let mut pull_request = protocol::fixtures::pull_request(n);
     pull_request.summary.read_at_ms = read_at_ms;
@@ -54,12 +52,10 @@ fn pull_request(n: u64, read_at_ms: i64) -> PullRequest {
     pull_request
 }
 
-/// `pull_request` with its summary alone, as a read of summaries keeps it.
 fn summary_of(pull_request: &PullRequest) -> Reference {
     Reference::PullRequest(PullRequest { history: None, stack: None, checks: None, ..pull_request.clone() })
 }
 
-/// What a read of pull requests found of `pull_request`, with no checks reported.
 fn facets(pull_request: &PullRequest) -> PullFacets {
     let summary = pull_request.said().clone();
     let checks = Checks { head: summary.head.clone(), revision: Some(summary.head.clone()), reported: Vec::new() };
@@ -71,7 +67,6 @@ fn facets(pull_request: &PullRequest) -> PullFacets {
     }
 }
 
-/// Keeps `pull_request`, as a read of pull requests does: its summary, then its other facets.
 fn keep_pull(cache: &GithubCache, pull_request: &PullRequest) {
     let read_at_ms = pull_request.summary.read_at_ms;
     let item = item(pull_request.number.get());
@@ -80,8 +75,6 @@ fn keep_pull(cache: &GithubCache, pull_request: &PullRequest) {
     cache.keep_pulls(vec![FacetsRead { repository: project(), number, facets, read_at_ms }]);
 }
 
-/// What the cache gives of `pull_request`, kept as [`keep_pull`] keeps it, with no checks reported, which its branch's
-/// rules judge.
 fn given(pull_request: &PullRequest) -> PullRequest {
     let revision = Some(pull_request.said().head.clone());
     let said = protocol::model::Checks { revision, requirements_known: true, checks: Vec::new() };
@@ -96,19 +89,16 @@ fn found(n: u64) -> ReferenceRead {
     ReferenceRead::Found { reference: Box::new(issue(n)) }
 }
 
-/// The cache kept in the file at `path`, which has GitHub's part alone.
 fn open(path: &Path) -> GithubCache {
     GithubCache::open(Arc::new(CacheFile::open(path, &[&super::PART])))
 }
 
-/// The version the file at `path` says it's of.
 fn version_of(path: &Path) -> i64 {
     let conn = rusqlite::Connection::open(path).unwrap();
     conn.pragma_query_value(None, "user_version", OneValue::read).unwrap()
 }
 
-/// A hub that starts again has what was read before it stopped, what GitHub found and what it said wasn't there, and
-/// branches' rules and pull requests' facets, but not why a read failed, which says nothing of what's on GitHub.
+/// Also that why a read failed isn't kept, since it says nothing of what's on GitHub.
 #[test]
 fn what_was_read_is_kept_across_a_restart() {
     let dir = tempfile::tempdir().unwrap();
@@ -134,8 +124,6 @@ fn what_was_read_is_kept_across_a_restart() {
     assert_eq!(again.fresh_pull_request(&item(7), fresh, fresh), Some(given(&seven)));
 }
 
-/// A file a build with another form left, older or newer, is emptied rather than read or migrated, so the hub reads
-/// GitHub again, and keeps what it reads.
 #[test]
 fn a_file_of_another_form_is_started_again_empty() {
     let dir = tempfile::tempdir().unwrap();
@@ -154,8 +142,6 @@ fn a_file_of_another_form_is_started_again_empty() {
     assert_eq!(open(&path).summary(&item(2)), Some(found(2)), "kept in the file of this form");
 }
 
-/// What nothing has asked about for as long as the cache keeps things is forgotten, in memory and in the file, as the
-/// next read is kept, and what's asked about stays.
 #[test]
 fn what_nothing_asks_about_is_forgotten() {
     let dir = tempfile::tempdir().unwrap();
@@ -176,8 +162,7 @@ fn what_nothing_asks_about_is_forgotten() {
     assert_eq!(again.summary(&item(3)), Some(found(3)));
 }
 
-/// A read that began before another, and lands after it, as a slow one can, leaves what the newer one kept, of a
-/// summary, a branch's rules and a pull request's facets alike, so what's shown never goes back.
+/// Of a summary, a branch's rules and a pull request's facets alike, so what's shown never goes back.
 #[test]
 fn a_read_that_lands_late_leaves_what_a_newer_one_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -205,9 +190,8 @@ fn a_read_that_lands_late_leaves_what_a_newer_one_kept() {
     assert_eq!(cache.fresh_pull_request(&item(7), Duration::MAX, Duration::MAX), Some(given(&merged)));
 }
 
-/// A summary read since a pull request's checks were, as a chip's read can be, at a head they weren't run on, leaves
-/// them out, so the commit before a push isn't taken for its head: the pull request is known without them, as checks
-/// not read yet, and isn't fresh.
+/// As a chip's read can be, so the commit before a push isn't taken for its head: the pull request is known without
+/// them, and isn't fresh.
 #[test]
 fn checks_of_another_head_than_the_summarys_are_left_out() {
     let dir = tempfile::tempdir().unwrap();
@@ -229,8 +213,7 @@ fn checks_of_another_head_than_the_summarys_are_left_out() {
     assert_eq!(cache.fresh_pull_request(&item(7), fresh, fresh), None);
 }
 
-/// An open pull request's checks can't be judged without its branch's rules, so it isn't fresh without them, but a
-/// merged one's need none.
+/// A merged one's need none.
 #[test]
 fn an_open_pull_request_is_fresh_only_with_its_branchs_rules() {
     let dir = tempfile::tempdir().unwrap();

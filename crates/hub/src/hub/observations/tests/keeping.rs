@@ -1,5 +1,3 @@
-//! What keeps an observation, and what each kind is once that goes.
-
 use protocol::client::HubNotice;
 use protocol::model::{Observed, OtherBuild, ReleaseOffer, Rev, RunId, WorkspaceId};
 
@@ -14,14 +12,11 @@ use crate::store::now_ms;
 use crate::store::tests::another_workspace;
 use crate::worker_link::WorkerLink;
 
-/// What the store keeps of the observation of kind `K` of `of`, as a client is sent it.
 fn observed<K: Kind>(hub: &Hub, of: &K::Of) -> Option<Observed<K::Value>> {
     K::table(&mut hub.observations.tables.lock()).said(of).map(Said::observed)
 }
 
-/// Whatever keeps several kinds lets go of every one with one call as it goes, each as its kind says: a worker's watch
-/// of a worktree's lines is as of when it went, which build it is is gone, and what's as of its last read once unkept
-/// is as of that read. What another keeps is left as it was, and clients are told of each that changed.
+/// Also that what another keeps is left as it was.
 #[tokio::test]
 async fn whatever_keeps_observations_lets_go_of_every_kind_as_each_says_as_it_goes() {
     let dir = tempfile::tempdir().unwrap();
@@ -60,7 +55,6 @@ async fn whatever_keeps_observations_lets_go_of_every_kind_as_each_says_as_it_go
     assert!(revs.windows(2).all(|pair| pair[0] == pair[1]), "one revision for each: {revs:?}");
 }
 
-/// The revision a notice of an observation is at.
 fn rev_of(notice: &HubNotice) -> Option<Rev> {
     if let HubNotice::ObservationRemoved { rev, .. } = notice {
         return Some(*rev);
@@ -69,9 +63,7 @@ fn rev_of(notice: &HubNotice) -> Option<Rev> {
     Some(observation.rev())
 }
 
-/// What a run says is never current, though the run goes on, and what's only true of it goes as another run keeps it
-/// in its place, so a late word from the first, or its going, leaves the next's. Nothing is kept of a word that's no
-/// longer wanted.
+/// Also that nothing is kept of a word that's no longer wanted.
 #[tokio::test]
 async fn what_only_a_run_keeps_goes_as_another_keeps_it_and_its_late_word_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -104,8 +96,6 @@ async fn what_only_a_run_keeps_goes_as_another_keeps_it_and_its_late_word_change
     assert_eq!(servers(&of), None);
 }
 
-/// A worker's word is had only while it's the workspace's worker, and what it says, keeps or reads after another has
-/// replaced it, as a frame on the way can land, changes nothing, while the next one's word is kept.
 #[tokio::test]
 async fn a_workers_word_is_kept_only_while_it_is_the_workspaces_worker() {
     let dir = tempfile::tempdir().unwrap();

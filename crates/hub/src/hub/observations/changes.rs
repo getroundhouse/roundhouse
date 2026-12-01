@@ -1,5 +1,3 @@
-//! How the code that reads something changes what the store keeps of it, and the one place that tells clients.
-
 use std::collections::HashSet;
 
 use protocol::client::{ApiError, ObservationNotice};
@@ -15,20 +13,14 @@ use crate::hub::Hub;
 use crate::store::{Store, now_ms};
 
 impl Hub {
-    /// Keeps that the observation of `of` was read at `read_at_ms`, by the hub's clock, and found `value`. It's current
-    /// if something keeps it up to date, as [`Hub::observation_kept_by`] says, and otherwise as of `read_at_ms`. A
-    /// read that finds what's kept tells clients nothing and moves no revision, and the file keeps only that it was
-    /// read then, so a hub that starts again has it as of this read. One that began before the read kept, and lands
-    /// after it, is dropped, and so is one of what goes with a record that isn't there any more, as
-    /// [`Hub::change_observation`] says.
+    /// A read that finds what's kept tells clients nothing and moves no revision. One that began before the read kept,
+    /// and lands after it, is dropped.
     pub(crate) async fn observation_read<K: Kind>(&self, of: K::Of, value: K::Value, read_at_ms: i64) -> Keeping {
         self.change_observation::<K>(of, |_| Change::Read { value, read_at_ms }).await
     }
 
-    /// Keeps a read, as [`Hub::observation_read`] does, if `wanted` says it's still wanted, which it's asked under the
-    /// lock every change takes. So whatever stops wanting it, and then forgets what's kept of it, as
-    /// [`Hub::observations_gone_where`] does, finds the read either kept by then, and forgets it, or never made, as when
-    /// the hub lets go of a list of models while its agent's answer lands.
+    /// `wanted` is asked under the lock every change takes, so whatever stops wanting it and then forgets what's kept
+    /// finds the read either kept by then, and forgets it, or never made.
     pub(crate) async fn observation_read_while<K: Kind>(
         &self,
         of: K::Of,
@@ -39,11 +31,8 @@ impl Hub {
         self.change_observation_while::<K>(of, wanted, |_| Change::Read { value, read_at_ms }).await
     }
 
-    /// Keeps what `merge` makes of what the store keeps of the observation of `of`, or of nothing where it keeps none,
-    /// with what was heard at `heard_at_ms`, for a kind whose every hearing says only part of it, such as what an agent
-    /// hears of its account's limits, which can leave out what hasn't changed. Under the lock every change takes, so of
-    /// two at once, each merges what the other left. It's as of the newest hearing, and a hearing that lands late isn't
-    /// dropped, since `merge` keeps each part as it was last heard.
+    /// For a kind whose every hearing says only part of it. Under the lock every change takes, so of two at once, each
+    /// merges what the other left, and a hearing that lands late isn't dropped.
     pub(crate) async fn observation_updated<K: Kind>(
         &self,
         of: K::Of,
@@ -54,19 +43,13 @@ impl Hub {
         self.change_observation::<K>(of, |table| Change::Merged { value: merge(table.value(&held)), heard_at_ms }).await
     }
 
-    /// Keeps that the observation of `of`, worked out now from what it's worked out from, says `value`, as of
-    /// `as_of_ms`, when what it's worked out from was read. It's current if something keeps it up to date, as
-    /// [`Hub::observation_kept_by`] says, and otherwise as of `as_of_ms`. Unlike [`Hub::observation_read`], it
-    /// drops nothing as a late read, since a value worked out from what's kept now is never older than one worked out
-    /// before, even where what it's worked out from was read earlier, as when a workspace's pull request becomes
-    /// another. So whatever works out a kind works each out in turn.
+    /// Unlike [`Hub::observation_read`], it drops nothing as a late read, since a value worked out from what's kept now
+    /// is never older than one worked out before. So whatever works out a kind works each out in turn.
     pub(crate) async fn observation_worked_out<K: Kind>(&self, of: K::Of, value: K::Value, as_of_ms: i64) -> Keeping {
         self.change_observation::<K>(of, |_| Change::WorkedOut { value, as_of_ms }).await
     }
 
-    /// Keeps the observation of `of` as `again` leaves what it says, as of when that was read, for a part of what's read
-    /// that the hub works out from other state, as that changes. Under the lock every change takes, so a read that lands
-    /// meanwhile isn't undone. Where nothing is kept, there's nothing to work out again.
+    /// Under the lock every change takes, so a read that lands meanwhile isn't undone.
     pub(crate) async fn observation_worked_out_again<K: Kind>(
         &self,
         of: K::Of,
@@ -79,23 +62,17 @@ impl Hub {
         self.changed_observation_held::<K>(of, |_| Change::WorkedOut { value, as_of_ms: read_at_ms }).await.into()
     }
 
-    /// What the observation of `of` says, however fresh it is, for what the hub decides from it. `None` where it isn't
-    /// known, which is never taken for "none".
+    /// `None` where it isn't known, which is never taken for "none".
     pub(crate) fn observation_value<K: Kind>(&self, of: &K::Of) -> Option<K::Value> {
         self.observations.value_of::<K>(of)
     }
 
-    /// Keeps that the hub keeps every observation of kind `K` up to date from now on, by reading each again on a
-    /// schedule of its own, as it reads every GitHub account's username each day, so each read of any from now is
-    /// current. What was read before isn't, so each stays as of when it was read until its next read.
+    /// What was read before isn't current, so each stays as of when it was read until its next read.
     pub(crate) async fn observations_kept_current<K: Kind>(&self) {
         let _changing = self.observations.changing.lock().await;
         K::table(&mut self.observations.tables.lock()).all_kept_current = true;
     }
 
-    /// Keeps that the hub no longer reads the observations of kind `K` again on its schedule, as
-    /// [`Hub::observations_kept_current`] said it did, as when it stops, so each that was current is as its kind says
-    /// once unkept, which clients are told, as [`Hub::observation_no_longer_kept_by`] does for one.
     pub(crate) async fn observations_no_longer_kept<K: Kind>(&self) {
         {
             let _changing = self.observations.changing.lock().await;
@@ -107,20 +84,16 @@ impl Hub {
         }
     }
 
-    /// Holds the lock every change to an observation and every list takes, until what this returns is dropped, so each
-    /// waits as it would for a change under way.
     #[cfg(test)]
     pub(crate) async fn holding_observations(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.observations.changing.lock().await
     }
 
-    /// Forgets the observation of `of`, since what it's of is gone, such as a workspace, and tells clients it's gone.
     pub(crate) async fn observation_gone<K: Kind>(&self, of: K::Of) -> Keeping {
         self.change_observation::<K>(of, |_| Change::Gone).await
     }
 
-    /// Forgets the observation of `of` when its current value satisfies `gone`, checked under the lock every change
-    /// takes so a concurrent update can't be wiped out by a stale read.
+    /// Checked under the lock every change takes, so a concurrent update can't be wiped out by a stale read.
     pub(crate) async fn observation_gone_if<K: Kind>(
         &self,
         of: K::Of,
@@ -133,11 +106,8 @@ impl Hub {
         self.changed_observation_held::<K>(of, |_| Change::Gone).await.into()
     }
 
-    /// Forgets each observation of kind `K` that `gone` picks out, and tells clients, as [`Hub::observation_gone`] does
-    /// of each, under the lock every change takes from before it picks them out. So a read kept while it was still
-    /// wanted, as [`Hub::observation_read_while`] says, is forgotten, where the caller stopped wanting it first, and one
-    /// that asks after finds it isn't wanted. Stops at the first that fails, which only a database that gives no
-    /// revision has.
+    /// Under the lock every change takes from before it picks them out, so a read kept while it was still wanted is
+    /// forgotten, and one that asks after finds it isn't wanted.
     pub(crate) async fn observations_gone_where<K: Kind>(&self, gone: impl Fn(&K::Of) -> bool) -> Keeping {
         let _changing = self.observations.changing.lock().await;
         for of in self.observations.kept_of::<K>().into_iter().filter(|of| gone(of)) {
@@ -148,11 +118,8 @@ impl Hub {
         Ok(()).into()
     }
 
-    /// Forgets every observation of workspace `id`, and of its worktrees and its sessions, of every kind, since the
-    /// workspace is gone, and tells clients. One operation, so no kind is left out. Called where a workspace is
-    /// discarded, once its record is, so a read that lands after is never kept, as [`Hub::observation_read`] says. A
-    /// failure, which only a database that gives no revision has, is only logged, and
-    /// [`Hub::observations_of_no_workspace_gone`] forgets what's left.
+    /// One operation, so no kind is left out. Called once the workspace's record is discarded, so a read that lands
+    /// after is never kept.
     pub(crate) async fn workspace_observations_gone(&self, id: &WorkspaceId) {
         let _changing = self.observations.changing.lock().await;
         if let Err(e) = self.forget_observations_of(&|goes_with| goes_with.workspace() == Some(id)).await {
@@ -165,11 +132,8 @@ impl Hub {
         }
     }
 
-    /// Forgets every observation of workspace `id` that goes with its own worktree, of every kind, such as its lines,
-    /// its changed files and its branches, since the workspace is archived, and tells clients, as
-    /// [`Hub::workspace_observations_gone`] does for all of a workspace's. Called once its record says it's archived,
-    /// so a read that lands after is never kept, and what its worker says once it's restored is. What a failure
-    /// leaves is forgotten as the hub next starts.
+    /// Called once its record says it's archived, so a read that lands after is never kept. What a failure leaves is
+    /// forgotten as the hub next starts.
     pub(crate) async fn worktree_observations_gone(&self, id: &WorkspaceId) {
         let _changing = self.observations.changing.lock().await;
         if let Err(e) = self.forget_observations_of(&|goes_with| goes_with == GoesWith::Worktree(id)).await {
@@ -182,10 +146,7 @@ impl Hub {
         }
     }
 
-    /// Forgets every observation of the GitHub account `id`, of every kind, since the account is gone, and tells clients,
-    /// as [`Hub::workspace_observations_gone`] does for a workspace. Called where an account is removed, once its record
-    /// is, so a read of its username that lands after is never kept. What a failure leaves is forgotten as the hub next
-    /// starts.
+    /// Called once the account's record is removed, so a read of its username that lands after is never kept.
     pub(crate) async fn github_account_observations_gone(&self, id: &GithubAccountId) {
         let _changing = self.observations.changing.lock().await;
         if let Err(e) = self.forget_observations_of(&|goes_with| goes_with == GoesWith::GithubAccount(id)).await {
@@ -198,9 +159,6 @@ impl Hub {
         }
     }
 
-    /// Forgets every observation of the app of your own `id`, of every kind, since the app is gone, and tells clients, as
-    /// [`Hub::github_account_observations_gone`] does for a GitHub account. What a failure leaves is forgotten as the
-    /// hub next starts.
     pub(crate) async fn app_observations_gone(&self, id: GithubAppId) {
         let _changing = self.observations.changing.lock().await;
         if let Err(e) = self.forget_observations_of(&|goes_with| goes_with == GoesWith::App(&id)).await {
@@ -213,9 +171,6 @@ impl Hub {
         }
     }
 
-    /// Forgets every observation of a GitHub account the hub doesn't have, and tells clients, as one tidying removed as
-    /// the hub starts leaves. The accounts are listed under the lock every change takes, as
-    /// [`Hub::observations_of_no_workspace_gone`] lists the workspaces.
     pub(crate) async fn observations_of_no_github_account_gone(&self) {
         let _changing = self.observations.changing.lock().await;
         let have = match self.blocking(Store::github_account_ids).await {
@@ -238,10 +193,8 @@ impl Hub {
         }
     }
 
-    /// Forgets every observation of a workspace the hub doesn't have, and of its sessions, and tells clients: what a
-    /// hub that stopped between removing a workspace and forgetting its observations left, where the store couldn't
-    /// read which records are there as it opened. The workspaces are listed under the lock every change takes, so none
-    /// made since has one yet.
+    /// What a hub that stopped between removing a workspace and forgetting its observations left. The workspaces are
+    /// listed under the lock every change takes, so none made since has one yet.
     pub(crate) async fn observations_of_no_workspace_gone(&self) {
         let _changing = self.observations.changing.lock().await;
         let workspaces = match self.workspace_list(true).await {
@@ -265,8 +218,6 @@ impl Hub {
         }
     }
 
-    /// Forgets every observation of session `key`, of every kind, since the session is gone, and tells clients, as
-    /// [`Hub::workspace_observations_gone`] does a workspace's.
     pub(crate) async fn session_observations_gone(&self, key: &SessionKey) {
         let _changing = self.observations.changing.lock().await;
         if let Err(e) = self.forget_observations_of(&|goes_with| goes_with == GoesWith::Session(key)).await {
@@ -279,10 +230,8 @@ impl Hub {
         }
     }
 
-    /// Forgets every observation that goes with what `gone` picks out, under one revision, since a client compares a
-    /// removal's revision only with what it holds of that observation and with its level's list, and what keeps each,
-    /// including one that has said nothing yet. The caller holds the lock every change takes. Changes nothing it would
-    /// tell of where there's no revision to give.
+    /// Under one revision, since a client compares a removal's revision only with what it holds of that observation and
+    /// with its level's list. The caller holds the lock every change takes.
     async fn forget_observations_of(&self, gone: Gone<'_>) -> Result<(), ApiError> {
         let observations = &self.observations;
         if !observations.tables.lock().keep_of(gone) {
@@ -297,19 +246,13 @@ impl Hub {
         Ok(())
     }
 
-    /// Waits until every change made before has been written to the cache file, as the hub does as it stops, so the
-    /// next hub starts with them.
     pub(crate) async fn observations_written(&self) {
         self.observations.writer.written().await;
     }
 
-    /// Makes `change` to the observation of `of`, under the lock every change takes, from before it takes a revision
-    /// until clients are told, so a list of records has every change its revision takes in. Its write to the file is
-    /// queued under the lock too, so the file is written in the order the changes are made, and made after, so no list
-    /// waits on the file. A change to what it says keeps nothing where the record it goes with isn't there, as
-    /// [`Kind::goes_with`] says, which the database says as it gives the revision, so a word that lands after a
-    /// workspace was removed, or its worktree archived, is never kept, whoever said it. Fails only where the database
-    /// gives no revision, which is logged, and then changes nothing but whether something keeps it current.
+    /// Under the lock every change takes, from before it takes a revision until clients are told, so a list of records
+    /// has every change its revision takes in. Its write to the file is queued under the lock, so the file is written
+    /// in order, and made after, so no list waits on the file.
     pub(super) async fn change_observation<K: Kind>(
         &self,
         of: K::Of,
@@ -318,8 +261,6 @@ impl Hub {
         self.change_observation_while::<K>(of, || true, change).await
     }
 
-    /// What [`Hub::change_observation`] does, if `wanted` says the change is still wanted, as
-    /// [`Hub::observation_read_while`] says.
     pub(super) async fn change_observation_while<K: Kind>(
         &self,
         of: K::Of,
@@ -333,7 +274,7 @@ impl Hub {
         self.changed_observation_held::<K>(of, change).await.into()
     }
 
-    /// What [`Hub::change_observation_while`] does once it holds the lock every change takes, which the caller holds.
+    /// The caller holds the lock every change takes.
     pub(super) async fn changed_observation_held<K: Kind>(
         &self,
         of: K::Of,
@@ -383,8 +324,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Tells clients of a change to an observation, the one place the hub sends an observation's notice. Which clients
-    /// are sent it is decided where every notice's is, by its level, in `crate::server::subscribe`.
     pub(super) fn tell_of_observation(&self, notice: ObservationNotice) {
         self.notify(notice.into());
     }

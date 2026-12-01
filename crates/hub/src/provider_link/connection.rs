@@ -25,34 +25,29 @@ use tracing::{info, warn};
 /// How long an adapter gets to exit once its stdin closes.
 pub(crate) const ADAPTER_GRACE: Duration = Duration::from_secs(5);
 
-/// The command that runs an adapter.
 #[derive(Clone, Debug)]
 pub(crate) struct AdapterCommand {
     pub program: String,
     pub args: Vec<String>,
 }
 
-/// An adapter's stdin and stdout, and its process, which an adapter in a test has none of.
+/// An adapter in a test has no process.
 pub(crate) struct Opened {
     pub reader: Box<dyn AsyncRead + Send + Unpin>,
     pub writer: Box<dyn AsyncWrite + Send + Unpin>,
     pub process: Option<ChildProcess>,
 }
 
-/// Starts the adapter. A process for real, and something in-process in tests.
+/// A process for real, and something in-process in tests.
 pub(crate) type Open = Box<dyn Fn() -> io::Result<Opened> + Send + Sync>;
 
 pub(crate) struct AdapterProvider {
     pub(super) name: String,
     pub(super) hub_id: HubId,
-    /// The hub's, which its hello tells the adapter.
     pub(super) build: Build,
-    /// How long the adapter has to answer each hello.
     pub(super) hello_within: Duration,
     pub(super) open: Open,
-    /// As the newest hello declared them.
     pub(super) capabilities: Mutex<Capabilities>,
-    /// As the newest hello declared it.
     pub(super) environment: Mutex<WorkerEnvironment>,
     pub(super) connection: AsyncMutex<Option<Arc<Connection>>>,
     /// Set once the hub is shutting down, which gives up on a hello in flight and starts no more adapters.
@@ -75,13 +70,12 @@ impl AdapterProvider {
         }
     }
 
-    /// Starts its adapter, unless it's running, and says hello, so a problem with it is found before anything needs
-    /// it.
+    /// So a problem with it is found before anything needs it.
     pub(crate) async fn say_hello(&self) -> Result<(), ProviderError> {
         self.connection().await.map(drop)
     }
 
-    /// Closes its adapter's stdin, and ends it if it hasn't exited within `grace`. Nothing starts it again.
+    /// Nothing starts it again.
     pub(crate) async fn shut_down(&self, grace: Duration) {
         self.shut.send_replace(true);
         let connection = self.connection.lock().await.take();
@@ -90,7 +84,6 @@ impl AdapterProvider {
         }
     }
 
-    /// The one running, or a new one if it has exited.
     pub(super) async fn connection(&self) -> Result<Arc<Connection>, ProviderError> {
         let mut current = self.connection.lock().await;
         if let Some(connection) = current.as_ref().filter(|c| c.calls.is_open()) {
@@ -135,7 +128,7 @@ impl AdapterProvider {
         Ok(connection)
     }
 
-    /// What the adapter answers `request` with, which fails here if it's of another kind than the request names.
+    /// Fails if the answer is of another kind than the request names.
     pub(super) async fn call<R: Request>(&self, request: R) -> Result<R::Reply, ProviderError> {
         let request = request.into_request();
         let failed = |e: io::Error| ProviderError::io(format!("asking provider {}", self.name), e);
@@ -180,7 +173,7 @@ fn unexpected(response: &ProviderResponse) -> ProviderError {
     ProviderError::io("a provider's adapter", io::Error::other(format!("unexpected answer {response:?}")))
 }
 
-/// Runs `command` as the adapter, given `machine`'s variables. What it writes to stderr goes to the hub's.
+/// What it writes to stderr goes to the hub's.
 pub(crate) fn process(command: AdapterCommand, machine: MachineEnvironment) -> Open {
     Box::new(move || {
         let Spawned { process, reader, writer } =
@@ -214,7 +207,7 @@ impl Connection {
         connection
     }
 
-    /// The adapter's answer, or `None` if it has gone without giving one.
+    /// `None` if the adapter has gone without answering.
     pub(super) async fn call(&self, request: &ProviderRequest) -> Result<Option<ProviderOutcome>, ProviderError> {
         let replied = match self.calls.send(|id| ProviderCall { id, request: request.clone() }).await {
             Ok(replied) => replied,
@@ -224,7 +217,6 @@ impl Connection {
         Ok(replied.await.ok())
     }
 
-    /// Closes its stdin, and kills it if it hasn't exited within `grace`.
     pub(super) async fn end(&self, grace: Duration) {
         self.calls.end();
         let process = self.process.lock().take();
@@ -235,7 +227,6 @@ impl Connection {
 }
 
 impl Drop for Connection {
-    /// As [`Connection::end`] does, with nobody waiting for it.
     fn drop(&mut self) {
         let Some(process) = self.process.get_mut().take() else { return };
         match tokio::runtime::Handle::try_current() {

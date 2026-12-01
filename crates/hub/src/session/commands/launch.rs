@@ -1,5 +1,3 @@
-//! Starting the session's agent: finding or starting its workspace's worker, and launching the agent there.
-
 use std::sync::Arc;
 
 use protocol::capability::Capabilities;
@@ -20,18 +18,16 @@ use crate::store::Store;
 use crate::tool_servers::ServersAsSent;
 use crate::worker_link::WorkerLink;
 
-/// What an agent is launched with, besides what the session keeps.
 struct Launch {
     cwd: String,
     env: Vec<(String, String)>,
-    /// The login the hub gives it, as [`Hub::launching`] chose, or `None` to run it under its machine's own.
+    /// As [`Hub::launching`] chose, or `None` to run it under its machine's own.
     login: Option<Handed>,
-    /// The workspace's repository on GitHub, which the agent is told, if it's on github.com.
+    /// If it's on github.com.
     repository: Option<GithubRepositoryName>,
 }
 
 impl LiveSession {
-    /// Finds or starts the worker and the agent, and returns the connection to use.
     pub(super) async fn ensure_agent(&self) -> Result<Arc<WorkerLink>, ApiError> {
         let hub = self.hub()?;
         let link = hub.ensure_worker(&self.workspace_id).await?;
@@ -64,8 +60,7 @@ impl LiveSession {
         Ok(link)
     }
 
-    /// Records that the chat couldn't start, since Automatic found no account with usage to spare, and tells every
-    /// client, so it says so until the chat is on an account.
+    /// So it says so until the chat is on an account.
     async fn needs_an_account(&self, hub: &Hub) -> Result<(), ApiError> {
         let _in_order = self.recording.lock().await;
         let id = self.id.clone();
@@ -75,8 +70,7 @@ impl LiveSession {
         Ok(())
     }
 
-    /// Has the agent started, if it's waiting on nothing but a wait, once what's asked of the session before this is
-    /// done.
+    /// Once what's asked of the session before this is done.
     pub(crate) fn wake_agent(&self) {
         if let Err(e) = self.commands.try_send(Command::WakeAgent) {
             warn!(
@@ -88,11 +82,8 @@ impl LiveSession {
         }
     }
 
-    /// Starts the agent for a chat that's idle or at work only in the background, with its queue not held. It needs no
-    /// prompt: a CLI started again lists its tasks again and asks after them, and starts a turn by itself once one has
-    /// ended, as `docs/reference/claude-cli.md` says. One that was cut off, or held for the person, is left for them, and hears
-    /// how its wait ended with their next prompt, since its CLI lists its tasks again then too, so the wait comes off
-    /// its list meanwhile, rather than leave it at work on a wait that's over.
+    /// It needs no prompt: a CLI started again lists its tasks again and asks after them, as
+    /// `docs/reference/claude-cli.md` says. One that was cut off, or held for the person, is left for them.
     pub(super) async fn handle_wake_agent(&self) {
         let Ok(hub) = self.hub() else { return };
         let waiting_on_nothing = {
@@ -124,8 +115,7 @@ impl LiveSession {
         }
     }
 
-    /// Tells every client the agent couldn't be started, or reached, for what was asked of it, and ends what it had
-    /// asked approval for, since it won't hear the answer.
+    /// Ends what it had asked approval for, since it won't hear the answer.
     pub(super) async fn record_start_failed(&self, e: &ApiError) {
         self.cancel_approvals(None).await;
         let failed = EventBody::AgentExited {
@@ -137,8 +127,7 @@ impl LiveSession {
         self.record_or_log(Origin::Hub, failed).await;
     }
 
-    /// Picks the run before the launch and marks it current, so the new agent's first deltas aren't
-    /// taken for a replaced agent's and dropped.
+    /// Before the launch, so the new agent's first deltas aren't taken for a replaced agent's and dropped.
     async fn start_agent(&self, hub: &Hub, link: &WorkerLink, launch: Launch) -> Result<(), ApiError> {
         let Launch { cwd, env, login, repository } = launch;
         let (resume, start, kept, interaction) = {
@@ -204,8 +193,8 @@ impl LiveSession {
         Ok(())
     }
 
-    /// What the agent launches with: the chat's settings, `kept`, but in the mode a chat starts in if its kind doesn't
-    /// offer the chat's, which the agent went into by itself, since that can't be asked for, rather than not at all.
+    /// In the mode a chat starts in if its kind doesn't offer the chat's, which the agent went into by itself, since
+    /// that can't be asked for.
     fn launched_with(&self, hub: &Hub, mut kept: ChatSettings) -> Result<Settings, ApiError> {
         let kind = hub.agent(self.agent)?;
         if !kind.modes().contains(&kept.mode)
@@ -216,10 +205,8 @@ impl LiveSession {
         Ok(kept.settings())
     }
 
-    /// Makes the run its worker started current, with its claims, its tool servers as its worker `has` them and the mode it
-    /// was told as it started, and says whether it is. An agent that was already running keeps the run it started with,
-    /// was told the mode as it was then, and has had its servers as the session has it, if it does. A new one can exit
-    /// before its worker's reply arrives, and then its exit has already been recorded, so it isn't made current again.
+    /// An agent that was already running keeps the run it started with. A new one can exit before its worker's reply
+    /// arrives, and then its exit has already been recorded, so it isn't made current again.
     fn take_started(
         &self,
         starting: AgentRun,
@@ -245,15 +232,12 @@ impl LiveSession {
         current
     }
 
-    /// Records whose login the run `asked` is given, if the hub gives it one. Before the launch is sent, so no agent
-    /// runs under a login the hub gave it without the hub's record of whose it is, since the token doesn't say, and a
-    /// hub that stops after sending it can't learn it later.
+    /// Before the launch is sent, so no agent runs under a login the hub gave it without the hub's record of whose it
+    /// is, since the token doesn't say.
     ///
-    /// A session on no login yet given one is put on the hub's for its kind's default, without another account's cache,
-    /// as a move is. The session's copy follows the row at once, before the launch is sent, so every later launch is
-    /// under the same login, even once this one has failed. Announced if that changed its record, under the lock events
-    /// are recorded under, so the feed hears each copy of the record in the order they were made. One given none is put
-    /// on the ambient login only once its worker says whose that is, as filing the account it runs under does.
+    /// A session on no login yet given one is put on its kind's default, and the session's copy follows the row at
+    /// once, so every later launch is under the same login. One given none is put on the ambient login only once its
+    /// worker says whose that is.
     async fn record_login(&self, hub: &Hub, asked: RunId, login: Option<&Handed>) -> Result<(), ApiError> {
         let Some(Handed { account, placed, .. }) = login else { return Ok(()) };
         let _in_order = self.recording.lock().await;
@@ -280,17 +264,15 @@ impl LiveSession {
         Ok(())
     }
 
-    /// Sends the launch, and returns the worker's reply, unless its run claims what it can't be held to.
+    /// Unless its run claims what it can't be held to.
     async fn launch(&self, link: &WorkerLink, spec: AgentSpec) -> Result<AgentStarted, ApiError> {
         let started: AgentStarted = link.call(spec).await?;
         self.held_to(link, &started.capabilities).await?;
         Ok(started)
     }
 
-    /// The worker has said which run the session's agent is, so the logins other runs were given are never asked
-    /// after. Only on what it says, since a call that failed doesn't say the agent didn't start. One that couldn't be
-    /// forgotten is only said: its run doesn't start again, so nothing reads it, and the next launch's reply tries
-    /// again.
+    /// Only on what the worker says, since a call that failed doesn't say the agent didn't start. One that couldn't be
+    /// forgotten is only said, and the next launch's reply tries again.
     async fn forget_other_run_logins(&self, hub: &Hub, run: RunId) {
         let id = self.id.clone();
         if let Err(e) = hub.blocking(move |store| store.forget_other_run_logins(&id, run)).await {
@@ -303,8 +285,7 @@ impl LiveSession {
         }
     }
 
-    /// Refuses a run whose claims it can't be held to, since a claim that needs another without it means nothing, as
-    /// [`Capabilities::unmet_needs`] says, and stops it, so nothing is asked of it or recorded as its. *Unconfirmed.*
+    /// A claim that needs another without it means nothing, as [`Capabilities::unmet_needs`] says. *Unconfirmed.*
     async fn held_to(&self, link: &WorkerLink, claims: &Capabilities) -> Result<(), ApiError> {
         let unmet = claims.unmet_needs();
         if unmet.is_empty() {
@@ -330,11 +311,9 @@ impl LiveSession {
         Err(ApiError::new(ErrorCode::Worker, message))
     }
 
-    /// Puts `claims` on the session's record, and tells everyone if it didn't hold them already, for a run found
-    /// running, unless it has exited since, in order with what's recorded, so its exit finds them to take off. It's a
-    /// write outside any event, which repairs a record that let go of what the run's start set, so the claims stay a
-    /// record, as `docs/principles/observations.md` says. One that can't be recorded is only said: the run is held to
-    /// them all the same, and a client offers what its kind claims until the next launch says them.
+    /// A write outside any event, which repairs a record that let go of what the run's start set, as
+    /// `docs/principles/observations.md` says. One that can't be recorded is only said: the run is held to them all the
+    /// same.
     pub(super) async fn keep_claims(&self, hub: &Hub, claims: RunCapabilities) {
         let _in_order = self.recording.lock().await;
         if self.state.lock().agent.is_none_or(|agent| agent.run != claims.run) {
@@ -365,8 +344,7 @@ impl LiveSession {
         }
     }
 
-    /// The build the chat's agent last ran on, when it's another than `build`, the one it starts on now. Builds are
-    /// compared by their version, as a hub compares a worker's with its own, so every build that isn't stamped is one.
+    /// Compared by version, as a hub compares a worker's with its own, so every build that isn't stamped is one.
     async fn previous_build(&self, hub: &Hub, build: Option<&str>) -> Option<String> {
         let (build, id) = (build?, self.id.clone());
         match hub.blocking(move |store| store.last_agent_build(&id)).await {

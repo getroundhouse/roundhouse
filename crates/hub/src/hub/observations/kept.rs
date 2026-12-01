@@ -1,5 +1,3 @@
-//! What the store keeps of each observation in memory, and what a change to one makes of it.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -17,25 +15,18 @@ use super::writer::Writer;
 use crate::cache_file::CacheFile;
 use crate::store::Store;
 
-/// Every observation the hub holds, in memory, and in the cache file.
 pub(crate) struct Observations {
-    /// Held while an observation changes, from before it takes its revision until its notice is sent, and while every
-    /// record is listed, so a list has every observation whose revision it takes in. An observation and a record are
-    /// in different files, so a change can't take its revision in a record's transaction. A change queues its write
-    /// to the file under it, and the write is made after, so no list waits on the file.
+    /// Held from before an observation's change takes its revision until its notice is sent, and while every record is
+    /// listed. An observation and a record are in different files, so a change can't take its revision in a record's
+    /// transaction.
     pub(super) changing: AsyncMutex<()>,
     pub(super) tables: Mutex<Tables>,
     pub(super) writer: Writer,
 }
 
-/// What's kept of one kind of observation.
 pub(crate) struct Table<K: Kind> {
     pub(super) kept: HashMap<K::Of, Kept<K::Value>>,
-    /// What keeps each observation it keeps now, such as a worker watching a worktree, so what's read of it is current,
-    /// as [`Keeper::keeps_current`] says, and it's let go of as its kind says once that goes.
     pub(super) keepers: HashMap<K::Of, Keeper>,
-    /// Whether something keeps every observation of the kind up to date now, as the hub's own reads on a schedule do,
-    /// such as of every GitHub account's username each day, so what's read of any is current, whatever it's of.
     pub(super) all_kept_current: bool,
 }
 
@@ -45,23 +36,18 @@ impl<K: Kind> Default for Table<K> {
     }
 }
 
-/// One observation, as its revision says it.
 pub(super) struct Kept<V> {
     pub(super) said: Said<V>,
     pub(super) rev: Rev,
 }
 
-/// What an observation says, and when it was read.
 #[derive(Clone)]
 pub(super) struct Said<V> {
     pub(super) value: V,
-    /// Whether it's read as something keeps it up to date.
     pub(super) current: bool,
-    /// When it was read, as clients are told while it isn't current: the read that found what it says, or, once
-    /// nothing keeps it current, when nothing did any more. A later read that finds the same moves no revision, so it moves this
-    /// neither, and every client of one revision is told the same.
+    /// A later read that finds the same moves no revision, so it doesn't move this either, and every client of one
+    /// revision is told the same.
     pub(super) as_of_ms: i64,
-    /// When it was last read, which the cache file keeps.
     pub(super) read_at_ms: i64,
 }
 
@@ -72,52 +58,32 @@ impl<V: Clone> Said<V> {
     }
 }
 
-/// A change the code that reads something makes to an observation.
 pub(super) enum Change<V> {
-    /// It was read, and found `value`.
     Read { value: V, read_at_ms: i64 },
-    /// It was worked out now, from what was read at `as_of_ms`, and says `value`.
     WorkedOut { value: V, as_of_ms: i64 },
-    /// Part of it was heard at `heard_at_ms`, and `value` is what's kept merged with that part, as an account's limits
-    /// are, each kept as it was last heard. It's as of the newest hearing, and never dropped as a late read, since the
-    /// merge keeps each part as it was last heard, however late a hearing lands.
     Merged { value: V, heard_at_ms: i64 },
-    /// `keeper` keeps it from now on, so what's read of it from now is current if [`Keeper::keeps_current`] says so.
-    /// Another that kept it stops at `at_ms`, so it's as its kind says once unkept.
     KeptBy { keeper: Keeper, at_ms: i64 },
-    /// `keeper` no longer keeps it, from `at_ms`, so it's as its kind says once unkept. Changes nothing where another
-    /// keeps it.
     NoLongerKeptBy { keeper: Keeper, at_ms: i64 },
-    /// What kept every observation of its kind no longer does, from `at_ms`, so it's as its kind says once unkept,
-    /// unless a keeper of its own keeps it current.
     NoLongerKeptWithItsKind { at_ms: i64 },
-    /// What it's of is gone.
     Gone,
 }
 
-/// What a change makes of an observation, worked out before it takes a revision.
 pub(super) enum Step<V> {
-    /// Nothing to keep or tell.
     Same,
-    /// It says what it said, read again since, which the file keeps. Nothing is told, and its revision stays.
+    /// Read again since, which the file keeps. Nothing is told, and its revision stays.
     Reread(Said<V>),
-    /// It says what it said, as its kind compares what it says, but holds something newer that clients aren't told of,
-    /// such as when each of an account's limits was heard, which memory and the file keep. Nothing is told, and its
-    /// revision stays.
+    /// Says what it said, as its kind compares it, but holds something newer clients aren't told of. Nothing is told.
     Reheard(Said<V>),
-    /// It says something new, or is gone, under a new revision.
     Changed(Changed<V>),
 }
 
-/// What changes under a new revision.
 pub(super) enum Changed<V> {
     Says(Said<V>),
     Gone,
 }
 
 impl<K: Kind> Table<K> {
-    /// What `change` makes of the observation of `of`. Whether something keeps it current changes here, since that's
-    /// told of only through what's read.
+    /// Whether something keeps it current changes here, since that's told of only through what's read.
     pub(super) fn step(&mut self, of: &K::Of, change: Change<K::Value>) -> Step<K::Value> {
         let kept = self.kept.get(of).map(|kept| &kept.said);
         match change {
@@ -159,17 +125,14 @@ impl<K: Kind> Table<K> {
         }
     }
 
-    /// Whether something keeps the observation of `of` up to date now, on its own or with every one of its kind.
     pub(super) fn kept_current(&self, of: &K::Of) -> bool {
         self.all_kept_current || self.kept_current_by_its_keeper(of)
     }
 
-    /// Whether what keeps the observation of `of` keeps it up to date, as [`Keeper::keeps_current`] says.
     fn kept_current_by_its_keeper(&self, of: &K::Of) -> bool {
         self.keepers.get(of).is_some_and(|keeper| keeper.keeps_current())
     }
 
-    /// What a [`Change::Merged`] of `value`, heard at `heard_at_ms`, makes of the observation of `of`.
     fn merged(&self, of: &K::Of, value: K::Value, heard_at_ms: i64) -> Step<K::Value> {
         let (kept, current) = (self.kept.get(of).map(|kept| &kept.said), self.kept_current_by_its_keeper(of));
         let at = kept.map_or(heard_at_ms, |kept| kept.read_at_ms.max(heard_at_ms));
@@ -182,32 +145,25 @@ impl<K: Kind> Table<K> {
         }
     }
 
-    /// What the observation of `of` says, however fresh it is.
     pub(super) fn value(&self, of: &K::Of) -> Option<&K::Value> {
         self.said(of).map(|said| &said.value)
     }
 
-    /// What the observation of `of` says, and when it was read.
     pub(super) fn said(&self, of: &K::Of) -> Option<&Said<K::Value>> {
         self.kept.get(of).map(|kept| &kept.said)
     }
 
-    /// Keeps that the observation of `of` says `value`, as of `read_at_ms`, at `rev`, as the cache file kept it, since
-    /// nothing keeps it up to date yet.
     pub(super) fn keep_loaded(&mut self, of: K::Of, value: K::Value, read_at_ms: i64, rev: Rev) {
         let said = Said { value, current: false, as_of_ms: read_at_ms, read_at_ms };
         self.kept.insert(of, Kept { said, rev });
     }
 
-    /// Keeps when the observation of `of` was read again, as `said` says, under the revision it has.
     pub(super) fn reread(&mut self, of: &K::Of, said: Said<K::Value>) {
         if let Some(kept) = self.kept.get_mut(of) {
             kept.said = said;
         }
     }
 
-    /// Keeps what `changed` made of the observation of `of`, at `rev`, queues its write to the file on `writer`, and
-    /// returns what clients are to be told of it, which is nothing for a kind sent nowhere.
     pub(super) fn change(
         &mut self,
         of: &K::Of,
@@ -232,13 +188,9 @@ impl<K: Kind> Table<K> {
 }
 
 impl Observations {
-    /// The store kept in `file`, opened with [`PART`](super::PART), with each observation it kept from before as of
-    /// when it was read, under one revision newer than any a client holds, since a client of the hub before can hold
-    /// any revision that hub gave. Where there's no revision to give, as when the database fails, it starts with none
-    /// of them, as the log says, and each is not known until it's read again. Those that go with a workspace, its own
-    /// worktree, another worktree, a session, an agent's account, a repository, a GitHub account, an app of your own or
-    /// an open wait the database doesn't have are forgotten, as one a hub stopped before forgetting, or a file refused
-    /// to, leaves, so no client is listed them. A workspace's own worktree isn't there once it's archived.
+    /// Each observation it kept is as of when it was read, under one revision newer than any a client holds, since a
+    /// client of the hub before can hold any revision that hub gave. Those that go with a record the database doesn't
+    /// have are forgotten, so no client is listed them.
     pub(crate) fn open(file: Arc<CacheFile>, store: &Store) -> Self {
         let mut tables = Tables::default();
         match store.next_rev() {
@@ -283,25 +235,20 @@ impl Observations {
         Self { changing: AsyncMutex::new(()), tables: Mutex::new(tables), writer }
     }
 
-    /// The store kept in the cache file `cache.db` in `dir`, as [`Observations::open`] opens it, for a test of what reads
-    /// it that has no hub.
     #[cfg(test)]
     pub(crate) fn in_a_test(dir: &std::path::Path, store: &Store) -> Arc<Self> {
         let file = CacheFile::open(&dir.join("cache.db"), &[&super::PART]);
         Arc::new(Self::open(Arc::new(file), store))
     }
 
-    /// Lists the records of `level` along with `list`, and every observation the hub sends at that level, under the
-    /// lock a change takes, so the list's revision takes in none it lacks.
     pub(crate) async fn listed_with<T>(&self, level: &Level, list: impl Future<Output = T>) -> (T, Vec<Observation>) {
         let _changing = self.changing.lock().await;
         let listed = list.await;
         (listed, self.tables.lock().listed(level))
     }
 
-    /// Every observation of `level`, which isn't the hub's, with the hub's newest revision, `rev_now`, read under the
-    /// lock every change takes, so the revision covers no change the list lacks. A record that changes meanwhile moves
-    /// the revision too, which costs nothing, since a client compares only this level's copies with the list.
+    /// Read under the lock every change takes, so the revision covers no change the list lacks. A record that changes
+    /// meanwhile moves the revision too, which costs nothing, since a client compares only this level's copies.
     pub(crate) async fn listed_at(
         &self,
         level: &Level,
@@ -312,43 +259,33 @@ impl Observations {
         Ok((self.tables.lock().listed(level), rev))
     }
 
-    /// Whether the store keeps an observation of kind `K` of `of`.
     pub(crate) fn keeps<K: Kind>(&self, of: &K::Of) -> bool {
         K::table(&mut self.tables.lock()).kept.contains_key(of)
     }
 
-    /// What the store keeps of the observation of kind `K` of `of`, however fresh it is.
     pub(crate) fn value_of<K: Kind>(&self, of: &K::Of) -> Option<K::Value> {
         K::table(&mut self.tables.lock()).kept.get(of).map(|kept| kept.said.value.clone())
     }
 
-    /// What the store keeps of each observation of kind `K`, by what it's of, however fresh each is.
     pub(crate) fn values_of<K: Kind>(&self) -> HashMap<K::Of, K::Value> {
         K::table(&mut self.tables.lock()).kept.iter().map(|(of, kept)| (of.clone(), kept.said.value.clone())).collect()
     }
 
-    /// When the observation of kind `K` of `of` was last read, however fresh it is, or `None` while it isn't known, for
-    /// what reads it again on a schedule of its own.
+    /// `None` while it isn't known.
     pub(crate) fn read_at<K: Kind>(&self, of: &K::Of) -> Option<i64> {
         K::table(&mut self.tables.lock()).kept.get(of).map(|kept| kept.said.read_at_ms)
     }
 
-    /// Keeps that the observation of kind `K` of `of` was read at `read_at_ms` and found `value`, as of then, under the
-    /// first revision, as if kept before anything else, telling nobody, for a test of what reads it that has no hub to
-    /// keep it, as one of `crate::github_logins`'s, or that sets up a hub before it's served.
     #[cfg(test)]
     pub(crate) fn keep_as_read<K: Kind>(&self, of: K::Of, value: K::Value, read_at_ms: i64) {
         K::table(&mut self.tables.lock()).keep_loaded(of, value, read_at_ms, Rev::new(1));
     }
 
-    /// Forgets the observation of kind `K` of `of`, telling nobody, for a test of what reads it that has no hub, as
-    /// [`Observations::keep_as_read`] keeps one.
     #[cfg(test)]
     pub(crate) fn forget_for_a_test<K: Kind>(&self, of: &K::Of) {
         K::table(&mut self.tables.lock()).kept.remove(of);
     }
 
-    /// What each observation of kind `K` the store keeps is of.
     pub(crate) fn kept_of<K: Kind>(&self) -> Vec<K::Of> {
         K::table(&mut self.tables.lock()).kept.keys().cloned().collect()
     }

@@ -1,5 +1,4 @@
-//! Checking a server as it's to be added or edited: whether there's anything to ask it, and with what. It changes
-//! nothing, and the hub asks the server once the servers' lock has been let go.
+//! It changes nothing, and the hub asks the server once the servers' lock has been let go.
 
 use protocol::client::ApiError;
 use protocol::client::tool_server_checks::{ToolServerCheck, ToolServerToCheck};
@@ -13,14 +12,12 @@ use super::sending::{Known, LeftOut, knows_by, secret};
 use super::servers::{Adding, ToAdd};
 use crate::login_files::Locked;
 
-/// What there is to ask of a server that's checked.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Checking {
     Nothing,
     Ask(ToAsk),
 }
 
-/// A server to ask, as workers would be sent it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ToAsk {
     /// `None` for one that isn't the hub's.
@@ -30,13 +27,11 @@ pub(crate) struct ToAsk {
 }
 
 impl ToolServers {
-    /// What there is to ask of a server to check it, refused as `ToolServerCheck` says.
     pub(crate) fn checking(&self, asked: ToolServerCheck) -> Result<Checking, ApiError> {
         self.checking_in(&self.files.lock(), asked.of)
     }
 
-    /// What there is to ask of a server before `of` is done, under the servers' lock, `files`. A key the server has is
-    /// read with where the server is, under the lock, so it's only ever asked of the server it was given for.
+    /// A key is read with where the server is, under the lock, so it's only ever asked of the server it was given for.
     pub(super) fn checking_in(
         &self,
         files: &Locked<'_, ToolServerSecret>,
@@ -81,8 +76,8 @@ impl ToolServers {
 }
 
 impl Checking {
-    /// Nothing is asked of a server that's signed in to, whose sign-in says whether it works, nor of one whose key this
-    /// build can't read, which workers aren't sent either.
+    /// Nothing is asked of one signed in to, whose sign-in says whether it works, nor of one whose key this build can't
+    /// read.
     fn of(id: Option<ToolServerId>, url: ToolServerUrl, known: Result<Known, LeftOut>) -> Self {
         let header = match known {
             Ok(Known::Not) => None,

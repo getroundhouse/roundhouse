@@ -1,6 +1,3 @@
-//! Editing a server by signing in to it, from its start to what its approval comes to. What's kept, in what order, and
-//! what's refused is tested in `crate::tool_servers`.
-
 use std::path::Path;
 
 use protocol::client::ErrorCode;
@@ -13,13 +10,11 @@ use super::support::{WORKS, access, finished, kept, page, servers, signed_in, st
 use crate::hub::Hub;
 use crate::hub::tests::{hub_in, hub_in_again};
 
-/// Signing in, as `id`, to have the server `t` be at `stand_in`'s address, called `Linear (EU)`.
 fn edit(id: &str, stand_in: &StandIn) -> ToolSignInStart {
     let url = Some(stand_in.server().as_str().to_string());
     start(id, ToolSignInTo::Edit { id: "t".into(), name: Some("Linear (EU)".into()), url })
 }
 
-/// A hub whose server `t` is signed in to at the first of two stand-ins.
 async fn at_the_first(dir: &Path) -> (std::sync::Arc<Hub>, StandIn, StandIn) {
     let (hub, first, second) =
         (hub_in(dir), StandIn::with(Script::default()).await, StandIn::with(Script::default()).await);

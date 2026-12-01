@@ -1,5 +1,3 @@
-//! How long a sign-in waits, and what else of its ID does meanwhile, by times made up.
-
 use std::sync::Arc;
 
 use protocol::client::ErrorCode;
@@ -11,7 +9,6 @@ use crate::store::later_ms;
 use crate::store::tests::open_in;
 use crate::tool_servers::{SigningIn, ToolServers};
 
-/// What one is to, which is nothing to how long it waits.
 fn to() -> SigningIn {
     let dir = tempfile::tempdir().unwrap();
     let servers = ToolServers::new(Arc::new(open_in(dir.path())), dir.path());

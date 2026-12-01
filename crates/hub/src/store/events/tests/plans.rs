@@ -1,6 +1,5 @@
-//! Each read of a session's events of some kinds reads only those events, already in order, from the index of kinds.
-//! SQLite chooses how it reads, so this is what it chose: one that read the session's every event to find a few of
-//! them still gives the right answer, only from far more of the database.
+//! SQLite chooses how it reads, so a read that took the session's every event would still give the right answer, only
+//! from far more of the database.
 
 use super::super::recording::newest_own_failure;
 use super::super::{Connection, lock};
@@ -9,7 +8,6 @@ use crate::store::{approvals, builds, lines};
 use rusqlite::params_from_iter;
 use rusqlite::types::Null;
 
-/// What SQLite plans for `sql`, a step to a line.
 #[expect(
     clippy::disallowed_methods,
     reason = "SQLite fixes the reply's columns, and a step's text is its fourth, `detail`"

@@ -1,16 +1,11 @@
-//! A chat whose first launch, while its kind had no default, ran under its machine's own login, or found nobody logged
-//! in there, and what its launches are handed once the hub holds a login.
-
 use protocol::model::AccountSource;
 use protocol::worker::WorkerRequest;
 
 use super::two_accounts::{Chats, cold};
 use crate::hub::stand_in_workers::{TIMEOUT, a_chat, logged_in, logged_in_as};
 
-/// On a machine with an ambient login, a chat's first launch while its kind has no default puts it on that login, and
-/// it stays there once the hub holds a login, which a new chat on the same machine is put on instead, since the hub's
-/// default wins over the machine's own. Moving it puts it on the hub's, and
-/// that launch's first request isn't taken for one that found the cache expired, since the ambient account's cache is
+/// A new chat on the same machine goes on the hub's login, since the hub's default wins over the machine's own. Once
+/// moved, its first request isn't taken for one that found the cache expired, since the ambient account's cache is
 /// another.
 #[tokio::test]
 async fn a_chat_on_the_ambient_login_stays_on_it_once_a_login_is_added_until_its_moved() {
@@ -43,10 +38,8 @@ async fn a_chat_on_the_ambient_login_stays_on_it_once_a_login_is_added_until_its
     assert_eq!(chats.found_expired(&chat.id), []);
 }
 
-/// A chat whose first launch, while its kind had no default, found nobody logged in on its machine isn't put on the
-/// ambient login, since there's no account to show it under, and so nothing to move it off from. So once a login is
-/// added, its next launch puts it on that one. That launch's first request isn't taken for one that found the cache
-/// expired, since the record named no account, so it can't say whose the cache was.
+/// Not put on the ambient login, since there's no account to show it under. Its first request under the login isn't
+/// taken for one that found the cache expired, since the record named no account.
 #[tokio::test]
 async fn a_chat_whose_first_launch_found_nobody_logged_in_is_put_on_the_default_once_one_is_added() {
     let dir = tempfile::tempdir().unwrap();

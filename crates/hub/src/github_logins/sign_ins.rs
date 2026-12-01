@@ -5,13 +5,12 @@ use super::{GithubAccountChange, GithubLogin, GithubLogins, SignedIn};
 use crate::store::{GithubApproved, GithubApproving, GithubConnected, StoreError};
 use github::TokenOwner;
 
-/// What GitHub gave a sign-in the person approved, to keep.
 pub(crate) struct Approved {
     pub(crate) sign_in: GithubSignInId,
     pub(crate) login: SignedIn,
-    /// The ID of the account it makes, if the hub holds no sign-in as the same GitHub user.
+    /// Used if the hub holds no sign-in as the same GitHub user.
     pub(crate) new_id: GithubAccountId,
-    /// When GitHub gave it, by the hub's clock.
+    /// By the hub's clock.
     pub(crate) signed_in_at_ms: i64,
 }
 
@@ -22,13 +21,11 @@ impl Approved {
     }
 }
 
-/// How a sign-in ends, when it isn't approved.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum SignInEnd {
     Refused,
     Ended,
     Cancelled,
-    /// With why, as a person reads it.
     Failed(String),
 }
 
@@ -43,8 +40,7 @@ impl SignInEnd {
     }
 }
 
-/// A sign-in's record after it was approved or ended, whether that changed it, and the account approving it made or
-/// renewed, so the hub announces only what changed.
+/// With the account approving it made or renewed, so the hub announces only what changed.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct SignInChange {
     pub(crate) sign_in: GithubSignIn,
@@ -59,10 +55,8 @@ impl SignInChange {
 }
 
 impl GithubLogins {
-    /// Ends the sign-in `id` as `end` says, unless it has ended already, as when GitHub approved it as a client
-    /// cancelled it. Under the lock approving takes, so one that's approved is never then ended, and one ended never
-    /// approved. It changes no login, so what workers are sent stays as it is. Refused with `NotFound` when the hub has
-    /// no record of it.
+    /// Unless it has ended already, as when GitHub approved it as a client cancelled it. Under the lock approving
+    /// takes, so one approved is never then ended, and one ended never approved.
     pub(crate) fn end_sign_in(&self, id: &GithubSignInId, end: SignInEnd) -> Result<SignInChange, ApiError> {
         let _files = self.files.lock();
         let sign_in = self.sign_in(id)?;
@@ -73,12 +67,9 @@ impl GithubLogins {
         Ok(SignInChange { sign_in, changed: true, account: None })
     }
 
-    /// Keeps what GitHub gave `approved`'s sign-in, which GitHub said is `owner`'s, as the login of the account the hub
-    /// holds a sign-in for as that GitHub user, in place of the one it held, or else of a new account, which becomes
-    /// the default if it's the first the hub has a record of. Unless the sign-in has ended meanwhile, as when a client
-    /// cancelled it, which keeps nothing. The login is kept, and then the account's row and the sign-in's written in
-    /// one transaction, as [`Locked::connect`](crate::login_files::Locked::connect) says, and then what workers are
-    /// sent worked out again, as every change to a login has it, so a default it renews or makes reaches every worker.
+    /// In place of the login the hub holds as that GitHub user, or else of a new account, which becomes the default if
+    /// it's the first. Keeps nothing if the sign-in ended meanwhile. The login is kept before the rows are written, as
+    /// [`Locked::connect`](crate::login_files::Locked::connect) says.
     pub(crate) fn approve_sign_in(&self, approved: &Approved, owner: &TokenOwner) -> Result<SignInChange, ApiError> {
         let change = self.changing(approved.signed_in_at_ms, |files| {
             let sign_in = self.sign_in(&approved.sign_in)?;

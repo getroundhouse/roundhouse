@@ -1,5 +1,3 @@
-//! Adding a project by its link alone: one picked from GitHub's list, by its ID, or an address typed.
-
 use protocol::client::ErrorCode;
 use protocol::client::records::RepoToAdd;
 use protocol::model::{AddressForm, Linking, RepoLink, RepoOrigin};
@@ -7,8 +5,7 @@ use protocol::model::{AddressForm, Linking, RepoLink, RepoOrigin};
 use super::super::adding::named_for;
 use super::{holding, hub_reading, url};
 
-/// One picked from GitHub's list is linked by its ID at once, found by GitHub's HTTPS address, with no checkout, and
-/// a machine of its own clones it. Adding it again returns the first record.
+/// Also that a machine of its own clones it, and adding it again returns the first record.
 #[tokio::test]
 async fn a_repository_picked_from_githubs_list_is_added_linked_by_its_id_with_no_checkout() {
     let dir = tempfile::tempdir().unwrap();
@@ -32,8 +29,6 @@ async fn a_repository_picked_from_githubs_list_is_added_linked_by_its_id_with_no
     assert_eq!(hub.clone_url_of(&added, &"incus".into()).unwrap(), url("https://github.com/example/project"));
 }
 
-/// An address typed on github.com is linked as a checkout's `origin` is, by the form it's in, and one elsewhere by
-/// itself. One no account can see, or with no account to ask as, isn't added.
 #[tokio::test]
 async fn an_address_typed_is_linked_as_a_checkouts_origin_is_and_one_no_account_sees_isnt_added() {
     let dir = tempfile::tempdir().unwrap();

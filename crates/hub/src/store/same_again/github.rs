@@ -1,5 +1,3 @@
-//! The rule's rows for what the hub keeps of GitHub: its accounts and the sign-ins to them.
-
 use protocol::fixtures;
 use protocol::model::{GithubAccountId, GithubLoginKind, GithubSignInStatus, GithubUser, GithubUserId, Rev};
 
@@ -11,7 +9,6 @@ pub(super) fn account(store: &Store) -> Rev {
     store.github_account(&"g".into()).unwrap().unwrap().rev
 }
 
-/// The GitHub account `g`, ada's, connected `how`, which makes it the default.
 fn connected(store: &Store, how: GithubLoginKind, ends_at_ms: Option<i64>) {
     let (account, user, file) = (GithubAccountId::from("g"), ada(), LoginFile::new());
     let (connected_at_ms, installation) = (100, None);

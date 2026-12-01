@@ -1,5 +1,3 @@
-//! What the hub asks of the session's run, which its claims allow, as its worker said them as it launched it.
-
 use super::{LiveSession, LiveState};
 use crate::worker_link::WorkerLink;
 use protocol::capability::{Capabilities, Control};
@@ -7,7 +5,7 @@ use protocol::client::{ApiError, ErrorCode};
 use protocol::worker::{AgentControl, Delivery};
 
 impl LiveState {
-    /// What the run that's running claims, as it said, and nothing when none is.
+    /// Nothing when none is running.
     pub(super) fn run_claims(&self) -> Option<&Capabilities> {
         let run = self.agent?.run;
         self.capabilities.as_ref().filter(|reported| reported.run == run).map(|reported| &*reported.claims)
@@ -15,13 +13,12 @@ impl LiveState {
 }
 
 impl LiveSession {
-    /// What the run that's running claims, as [`LiveState::run_claims`] says, as of now.
     pub(super) fn run_claims(&self) -> Option<Capabilities> {
         self.state.lock().run_claims().cloned()
     }
 
-    /// How the session's run is asked anything. A run says its claims as it launches, so one with none said isn't
-    /// asked, and with no run current, none is running.
+    /// A run says its claims as it launches, so one with none said isn't asked, and with no run current, none is
+    /// running.
     pub(super) fn askable(&self) -> Result<Askable, ApiError> {
         if let Some(claims) = self.run_claims() {
             return Ok(Askable::Claimed(Box::new(claims)));
@@ -32,7 +29,6 @@ impl LiveSession {
         Ok(Askable::NotRunning)
     }
 
-    /// Asks the session's run to do what `control` says, if it claims it can.
     pub(super) async fn control_agent(&self, link: &WorkerLink, control: Control) -> Result<Delivery, ApiError> {
         match self.askable()? {
             Askable::Claimed(claims) => self.control_claimed(link, control, &claims).await,
@@ -40,7 +36,6 @@ impl LiveSession {
         }
     }
 
-    /// Asks the session's run, which claims `claims`, to do what `control` says, if they allow it.
     pub(super) async fn control_claimed(
         &self,
         link: &WorkerLink,
@@ -54,10 +49,7 @@ impl LiveSession {
     }
 }
 
-/// How the session's run is asked anything, as [`LiveSession::askable`] says.
 pub(super) enum Askable {
-    /// By the claims it said.
     Claimed(Box<Capabilities>),
-    /// It isn't, since none is running.
     NotRunning,
 }

@@ -1,5 +1,3 @@
-//! Running a workspace's setup script.
-
 use std::sync::Arc;
 
 use crate::spans;
@@ -14,32 +12,26 @@ use super::ready::ReadyWorkspace;
 use super::repo_source::workspace_env_for;
 use crate::worker_link::WorkerLink;
 
-/// How far a workspace's setup has got while it holds a gate.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SetupPhase {
-    /// Setup is running; another rerun is refused with `Conflict`.
     Running,
     /// Setup has finished and the hub is recording the outcome; a rerun waits for that write instead of racing it.
     Finishing,
 }
 
-/// A workspace's setup, from when the hub records it as running until it records how it ended.
 pub(super) struct SetupGate {
     /// Prompts, and a rerun that arrives while the outcome is being recorded, wait on this.
     done: watch::Sender<bool>,
-    /// Asks for the script to be stopped, whether or not it has started yet.
     stop: watch::Sender<bool>,
     phase: SetupPhase,
 }
 
 #[cfg(test)]
 impl SetupGate {
-    /// One for a script that's running, as far as anything that only reads the hub's map of them can tell.
     pub(super) fn running() -> Self {
         Self { done: watch::channel(false).0, stop: watch::channel(false).0, phase: SetupPhase::Running }
     }
 
-    /// One whose script has ended and whose outcome is being recorded, with the sender that finishes it.
     pub(super) fn finishing() -> (Self, watch::Sender<bool>) {
         let (done, _) = watch::channel(false);
         let gate = Self { done: done.clone(), stop: watch::channel(false).0, phase: SetupPhase::Finishing };
@@ -48,8 +40,8 @@ impl SetupGate {
 }
 
 impl Hub {
-    /// Claims the setup gate for `id`. Refuses with `Conflict` while another setup is running, and waits if the last
-    /// one has already ended and is only recording its outcome in SQLite.
+    /// Refuses with `Conflict` while another setup is running, and waits if the last one has only its outcome to
+    /// record.
     async fn claim_setup_gate(
         &self,
         id: &WorkspaceId,
@@ -77,8 +69,7 @@ impl Hub {
         }
     }
 
-    /// Records that setup is running, starts it in the background, and returns the workspace as stored,
-    /// so a reply says only what the hub has recorded. Prompts wait for setup.
+    /// Returns the workspace as stored, so a reply says only what the hub has recorded.
     pub(super) async fn start_setup(self: &Arc<Self>, ready: ReadyWorkspace) -> Result<Workspace, ApiError> {
         let (done, stopped) = self.claim_setup_gate(ready.id()).await?;
         self.work_changed();
@@ -119,8 +110,8 @@ impl Hub {
         Ok(running)
     }
 
-    /// Asks the worker to stop the script once `stopped` says so. Only once the request to run it is on
-    /// its way, so the worker always knows which script is meant, even if it hasn't started it yet.
+    /// The stop is sent only once the request to run the script is on its way, so the worker always knows which is
+    /// meant.
     async fn run_setup(self: &Arc<Self>, ready: &ReadyWorkspace, mut stopped: watch::Receiver<bool>) -> SetupStatus {
         let workspace = ready.workspace();
         let started = async {
@@ -158,7 +149,7 @@ impl Hub {
         }
     }
 
-    /// Waits for setup, if it's running. Agents shouldn't start in a half-prepared worktree.
+    /// Agents shouldn't start in a half-prepared worktree.
     pub(crate) async fn wait_for_setup(&self, workspace_id: &WorkspaceId) {
         let gate = self.setup_gates.lock().get(workspace_id).map(|gate| gate.done.subscribe());
         if let Some(mut gate) = gate {
@@ -177,10 +168,8 @@ impl Hub {
         self.start_setup(ready).await
     }
 
-    /// Stops the setup script that a worker the hub has just taken up may still run. It was asked for on a connection
-    /// that has gone, this hub's or an earlier hub's, so how it ends can't reach the hub, and the workspace's record
-    /// says it failed. Before any agent is given anything, so none works beside a script nothing watches, and running
-    /// setup again starts no second script beside it. Harmless when none runs, as [`CancelSetup`] says.
+    /// How a script asked for on a connection that has gone ends can't reach the hub. Before any agent is given
+    /// anything, so none works beside a script nothing watches, and running setup again starts no second script.
     pub(super) async fn stop_setup_left_running(&self, workspace_id: &WorkspaceId, link: &WorkerLink) {
         if let Err(e) = link.call(CancelSetup).await {
             warn!(
@@ -192,8 +181,6 @@ impl Hub {
         }
     }
 
-    /// Stops the setup script if it's running, or keeps it from starting if it hasn't yet. The workspace stays
-    /// usable.
     pub(crate) fn cancel_setup(&self, workspace_id: &WorkspaceId) {
         if let Some(gate) = self.setup_gates.lock().get(workspace_id) {
             gate.stop.send_replace(true);

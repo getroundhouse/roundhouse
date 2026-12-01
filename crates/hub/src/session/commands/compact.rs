@@ -1,6 +1,3 @@
-//! Asking the agent to compact its conversation: refused when it can't be, and otherwise recorded, then passed on
-//! as a prompt is.
-
 use protocol::capability::Capabilities;
 use protocol::capability::context::Keeping;
 use protocol::client::{ApiError, ErrorCode};
@@ -12,7 +9,6 @@ use super::super::{LiveSession, LiveState, Origin};
 use crate::hub::Hub;
 
 impl LiveSession {
-    /// Records that someone asked the agent to compact, and asks it, unless [`refused_compaction`] says it can't be.
     pub(super) async fn handle_compact(&self, keeping: Option<String>, reply: oneshot::Sender<Result<(), ApiError>>) {
         let recorded = match self.hub() {
             Ok(hub) => self.record_compaction(&hub, keeping).await,
@@ -29,7 +25,6 @@ impl LiveSession {
         self.hand_over_line(seq).await;
     }
 
-    /// Where the request is recorded.
     async fn record_compaction(&self, hub: &Hub, keeping: Option<String>) -> Result<Seq, ApiError> {
         self.can_be_asked(hub).await?;
         let claims = self.run_claims().or_else(|| hub.agent(self.agent).ok().map(|kind| kind.capabilities.clone()));
@@ -43,8 +38,8 @@ impl LiveSession {
     }
 }
 
-/// Why the agent can't be asked to compact, if it can't: it's on a turn, or has a prompt it hasn't taken, since it
-/// would only compact once that's done, which may be long after it was wanted, or it has had no conversation yet.
+/// On a turn, or with a prompt it hasn't taken, since it would only compact once that's done, which may be long after
+/// it was wanted, or with no conversation yet.
 fn refused_compaction(status: SessionStatus, untaken: bool, opened: bool) -> Option<ApiError> {
     let why = if status.in_turn() {
         "the agent can't compact until it's done with its turn"
@@ -58,15 +53,14 @@ fn refused_compaction(status: SessionStatus, untaken: bool, opened: bool) -> Opt
     Some(ApiError::new(ErrorCode::Conflict, why))
 }
 
-/// What to keep, said in words, for an agent that reads it, as its run's claims say, or its kind's with none running.
-/// One that doesn't, such as Codex, is sent nothing to keep, and the request records none, rather than its being
-/// refused, as the agent's claims would have it.
+/// One that doesn't read it, such as Codex, is sent nothing to keep, and the request records none, rather than its
+/// being refused.
 fn to_keep(keeping: Option<&str>, claims: Option<&Capabilities>) -> Option<String> {
     let reads = claims.and_then(|claims| claims.context.compaction.as_ref());
     keeping.and_then(said).filter(|_| reads.is_some_and(|compaction| compaction.keeping == Keeping::Read))
 }
 
-/// What to keep, said in words, so nothing but space is the same as saying nothing.
+/// So nothing but space is the same as saying nothing.
 fn said(keeping: &str) -> Option<String> {
     let keeping = keeping.trim();
     (!keeping.is_empty()).then(|| keeping.to_string())

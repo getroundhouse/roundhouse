@@ -1,6 +1,3 @@
-//! Making a workspace, with a stand-in for its worker, and settling one an earlier hub left part way through being
-//! archived or restored.
-
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -19,14 +16,11 @@ use crate::store::{Ended, Move};
 use crate::timers::Timers;
 use crate::worker_link::WorkerLink;
 
-/// The worktree a worker was asked to make.
 fn worktree_asked_for(request: &WorkerRequest) -> Option<PrepareWorkspace> {
     let WorkerRequest::PrepareWorkspace(prepare) = request else { return None };
     Some(prepare.clone())
 }
 
-/// Its worker is asked for a worktree from the repository's checkout, on a branch in a folder of the workspace's name,
-/// and where the worker says it made it is where the workspace is.
 #[tokio::test]
 async fn a_workspace_is_ready_where_its_worker_made_the_worktree_it_was_asked_for() {
     let dir = tempfile::tempdir().unwrap();
@@ -49,8 +43,6 @@ async fn a_workspace_is_ready_where_its_worker_made_the_worktree_it_was_asked_fo
     assert_eq!(hub.workspace(&made.id).await.unwrap().path.as_deref(), Some("/ws/birch"), "as its record says");
 }
 
-/// So a client shows it on its way until it goes: it's announced as soon as it's recorded, and once its worker couldn't
-/// make the worktree, its removal, which is newer, and nothing of it is left.
 #[tokio::test]
 async fn a_workspace_that_cant_be_made_is_announced_on_its_way_and_then_removed() {
     let dir = tempfile::tempdir().unwrap();
@@ -75,8 +67,7 @@ async fn a_workspace_that_cant_be_made_is_announced_on_its_way_and_then_removed(
     assert!(hub.workspace_list(true).await.unwrap().iter().all(|workspace| workspace.id != making.id));
 }
 
-/// So a client that loses the reply can send it again, whatever has happened meanwhile, and get what it made rather
-/// than a refusal, or a second one. Here the workspace has been archived since, where a new chat is refused.
+/// Here the workspace has been archived since, where a new chat is refused.
 #[tokio::test]
 async fn a_request_sent_again_gets_what_it_made_however_things_have_changed_since() {
     let dir = tempfile::tempdir().unwrap();
@@ -99,17 +90,9 @@ async fn a_request_sent_again_gets_what_it_made_however_things_have_changed_sinc
     assert_eq!(another.err(), Some(ErrorCode::Conflict), "a new one is checked, and refused");
 }
 
-/// How far an earlier hub got with archiving or restoring a workspace is for the worker that was doing it to say, by
-/// whether the worktree is there once it has finished with it. The hub records what it says, even with the worktree's
-/// folder there, which git makes before it has finished with it. An archive that left the worktree, or a restore that
-/// didn't put it back, got no further than that, so the workspace is as it was. An archive that removed it is done, on
-/// the branch the worktree was last seen on, and a restore that put it back is done, and sets the worktree up again,
-/// as one that wasn't cut short does. One the worker can't say of is put back as it was.
-///
-/// Then its worker is dealt with as the workspace now is: an archived one's is asked to stop, and a ready one's to
-/// watch the worktree's branches, as one the hub carries on with is, and to stop once nothing is at work in it, if
-/// it's another build's, which build it is said meanwhile. Each is asked once: a restore that put the worktree back has it watch them as it's recorded,
-/// as one that wasn't cut short does, and not again once it's settled.
+/// The hub records what the worker says, even with the worktree's folder there, which git makes before it has finished
+/// with it. One the worker can't say of is put back as it was. Then its worker is dealt with as the workspace now is,
+/// and each is asked once.
 #[tokio::test]
 async fn a_move_cut_short_is_settled_by_whether_its_worker_says_the_worktree_is_there() {
     use WorkspaceStatus::{Archived, Ready};
@@ -172,8 +155,6 @@ async fn a_move_cut_short_is_settled_by_whether_its_worker_says_the_worktree_is_
     assert!(wrong.is_empty(), "status, branch, whether it was set up again, and what its worker was asked: {wrong:#?}");
 }
 
-/// A restore put back leaves the workspace archived, so what was said of its worktree while it was being restored,
-/// which was kept, since the worktree was on its way back, is forgotten, and clients are told.
 #[tokio::test]
 async fn a_restore_put_back_forgets_what_was_said_of_the_worktree_meanwhile() {
     let dir = tempfile::tempdir().unwrap();
@@ -201,13 +182,9 @@ async fn a_restore_put_back_forgets_what_was_said_of_the_worktree_meanwhile() {
     assert!(removed, "clients told");
 }
 
-/// One of what a worker is asked that says what becomes of it: to watch the worktree's branches.
 const WATCH: &str = "watch the branches";
-/// The other: to stop.
 const STOP: &str = "stop";
 
-/// A stand-in for a worker that says `said` of whether the worktree is there, passes its setup script, and does
-/// whatever else it's asked, and which of [`WATCH`] and [`STOP`] it was asked, in order.
 fn worker_saying(said: Result<WorkerResponse, ApiError>) -> (Arc<WorkerLink>, Arc<Mutex<Vec<&'static str>>>) {
     let asked = Arc::new(Mutex::new(Vec::new()));
     let kept = asked.clone();

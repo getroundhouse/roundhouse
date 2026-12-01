@@ -49,95 +49,56 @@ pub(crate) struct Hub {
     pub(super) build: Build,
     pub(super) store: Arc<Store>,
     pub(super) attachment_files: AttachmentFiles,
-    /// Where the hub keeps archived git bundles for ephemeral workspaces whose clones are destroyed on archive.
     pub(super) bundles_dir: PathBuf,
-    /// What each worker's command writes to stderr, a file per instance. Apart from any provider's own files.
     pub(super) worker_logs_dir: PathBuf,
     pub(super) logins: Arc<Logins>,
     pub(super) github_logins: Arc<GithubLogins>,
     pub(super) tool_servers: Arc<ToolServers>,
     pub(super) tool_sign_ins: ToolSignIns,
-    /// What the hub asks GitHub, such as whose a token is.
     pub(super) github: Github,
-    /// `gh` on the hub's own machine, whose login an account can use.
     pub(super) gh: Gh,
-    /// `ssh` on the hub's own machine, whose key GitHub takes as someone's.
     pub(super) ssh: Ssh,
-    /// What everything the hub starts on its machine is given, such as a worker's command.
     pub(crate) machine: MachineEnvironment,
-    /// Told each time what a repository's link may be found by has changed, for the hub to look for the links it lacks:
-    /// a worker has read a repository's address, or a GitHub account has changed.
     pub(super) links_wanted: Notify,
-    /// Told each time the hub has looked for the links it lacks and read what GitHub says of each linked repository,
-    /// for the check of reach to look again at which repository on GitHub each repository is.
     pub(super) links_read: Notify,
-    /// What was last read of the repositories the GitHub accounts can see, for a person picking one to add.
     pub(super) repositories_seen: super::repo_links::SeenLately,
     pub(super) providers: ProviderSet,
-    /// What each kind of agent the hub runs is called and offers, as `HubConfig` gave them.
     pub(super) agents: Vec<AgentDescription>,
     pub(super) workers: Mutex<HashMap<WorkspaceId, Arc<WorkerLink>>>,
-    /// Held while a workspace's worker starts or is cleaned up, so an instance never has two. One per
-    /// workspace, because a slow or stuck worker mustn't hold up the others. It guards whether nothing but the
-    /// workspace's worker in [`Hub::workers`] can be on the instance: false until the hub has stopped whatever an
-    /// earlier one left there, and from the moment a worker is started or let go of until it's in the map or the
-    /// instance has been cleared, so a start or stop dropped partway leaves the next start to clear it. A start that
-    /// fails leaves it false too, but one refused because another worker serves the instance leaves it as it was.
-    /// The workspaces whose worker the hub can't reach, because an earlier hub left it and it hasn't dialed this one, or
-    /// its connection dropped, so its agents may still be running there. Each is waited for, and nothing replaces its worker, as [`Hub::ensure_worker`] says, until it
-    /// dials, its provider says it's gone, or the hub stops. Only in memory, since a hub that starts finds each again
-    /// from the workers that last dialed.
     pub(crate) disconnected: super::Disconnected,
+    /// Held while a workspace's worker starts or is cleaned up, so an instance never has two. One per workspace, so a
+    /// stuck worker holds up no other. Its `bool` is whether nothing but the workspace's worker in [`Hub::workers`] can
+    /// be on the instance, so a start or stop dropped partway leaves the next start to clear it.
     pub(super) worker_gates: Mutex<HashMap<WorkspaceId, Arc<AsyncMutex<bool>>>>,
     /// Held to read while one of a workspace's other worktrees is made, and to write while one is removed, their
     /// records are settled or the workspace is archived, so nothing is removed or forgotten as it's made, which would
     /// leave it there unrecorded.
     pub(super) child_gates: Mutex<HashMap<WorkspaceId, Arc<tokio::sync::RwLock<()>>>>,
-    /// Held while finding or making a workspace's first session.
     pub(super) ensuring_session: AsyncMutex<()>,
-    /// The kind of agent each workspace being made from the new-workspace dialog is to run its first chat on, from the
-    /// moment it's recorded until that chat is made, so a first chat asked for meanwhile, such as by a client showing
-    /// the workspace once it's ready, is that one, whoever asks first.
+    /// So a first chat asked for meanwhile, such as by a client showing the workspace once it's ready, is the one
+    /// chosen.
     pub(super) first_chats: Mutex<HashMap<WorkspaceId, AgentKind>>,
     pub(super) sessions: Mutex<Sessions>,
     /// Workspaces whose setup is running. Removed as it finishes, which also wakes anyone waiting.
     pub(super) setup_gates: Mutex<HashMap<WorkspaceId, SetupGate>>,
     pub(super) terminals: Terminals,
-    /// What the agents that discover their own models offer, where the hub has been asked.
     pub(super) model_lists: ModelLists,
-    /// What the hub last found in the update feed, which it reads only as a service.
     pub(crate) updates: Updates,
     pub(super) pull_requests: pull_requests::Reading,
-    /// Held while the hub judges waits on what was read of their pull requests, and while it settles what ended ones
-    /// read, as `Hub::judge_waits` says.
     pub(super) waits_judged: AsyncMutex<()>,
-    /// What the hub last read from GitHub, for every part of it that reads GitHub, and every client.
     pub(super) github_cache: Arc<GithubCache>,
-    /// The hub's observations of what others own, as it last observed them.
     pub(super) observations: Arc<Observations>,
-    /// The reads of workspaces' changes from their workers that are running now, by workspace, as `Hub::read_lines`
-    /// says.
     pub(super) line_reads: Jobs<WorkspaceId>,
-    /// What each workspace's worker was last told of watching its worktree.
     pub(super) changes_watches: changes_watch::Watches,
-    /// Who follows what, which is what the hub keeps current.
     pub(super) followers: Followers,
-    /// Tells of each read of a workspace's pull request that ends, for what's sent of it as observations.
     pub(super) github_reads_ended: github_observed::ReadsEnded,
-    /// When the hub last tried to read each pull request of an archived workspace that the cache had forgotten.
     pub(super) github_forgotten: github_reads::Forgotten,
-    /// The reads of workspaces' own pull requests nobody asked for that are running now, by whose token each reads
-    /// as.
     pub(super) own_reads: Jobs<pull_requests::ReadsAs>,
-    /// The sign-ins with GitHub the hub is asking GitHub after, a job for each, as `Hub::wait_for_sign_in` says.
     pub(super) sign_ins: Jobs<GithubSignInId>,
-    /// Whether the hub has stopped checking its GitHub logins, as it does as it stops, so no check, and no renewal,
-    /// starts after, as `Hub::stop_checking_github_logins` says.
+    /// Set as the hub stops, so no check, and no renewal, starts after.
     pub(super) github_checks_stopped: watch::Sender<bool>,
     pub(super) awake: Arc<Awake>,
-    /// Whether the hub allows what an agent with full access still asks about, as its settings say.
     pub(super) allows_asked_in_full_access: AtomicBool,
-    /// Held while the hub's settings change.
     pub(super) configuring: AsyncMutex<()>,
     pub(super) feed: Feed,
     pub(super) start: HubStart,
@@ -150,7 +111,6 @@ pub(crate) struct Hub {
     /// Asked to stop, which stops its workers and their agents, even once it was asked to restart.
     pub(super) stopping: AtomicBool,
     pub(crate) remote: crate::remote::Remote,
-    /// The endpoints workers dial, and the workers they have admitted.
     pub(crate) dial: WorkerDial,
     pub(crate) clients: AtomicU32,
     pub(crate) requests: AtomicU32,
@@ -234,39 +194,31 @@ impl Hub {
         }
     }
 
-    /// Which build this hub is.
     pub(crate) fn build(&self) -> Build {
         self.build
     }
 
-    /// The refusal of a request this hub doesn't know, or can't read.
     pub(crate) fn unsupported(&self, unreadable: Option<&serde_json::Error>) -> ApiError {
         ApiError::unsupported_request("this hub", self.build.version(), unreadable)
     }
 
-    /// A workspace's provider. One the hub isn't set up with, such as one taken out of its settings, is unavailable
-    /// until it's back.
+    /// One the hub isn't set up with, such as one taken out of its settings, is unavailable until it's back.
     pub(super) fn provider(&self, name: &ProviderName) -> Result<Arc<dyn Provider>, ApiError> {
         self.providers
             .get(name)
             .ok_or_else(|| ApiError::new(ErrorCode::Unavailable, format!("there's no provider {name}")))
     }
 
-    /// Whether Roundhouse leaves GitHub on `name`'s machines to the machine, as
-    /// [`ProviderSet::leaves_github_to_machine`] says.
     pub(crate) fn leaves_github_to_machine(&self, name: &ProviderName) -> bool {
         self.providers.leaves_github_to_machine(name)
     }
 
-    /// The builds of the worker for other machines than the hub's, as [`ProviderSet::workers`] says.
     pub(crate) fn worker_builds(&self) -> &[providers::WorkerBinary] {
         self.providers.workers()
     }
 
-    /// Ends every job where it is, sign-ins', lookups of models and reads of workspaces' changes included, and starts
-    /// none after, as the hub stops, before its workers are stopped or left. A sign-in left waiting is recorded as
-    /// ended as the next hub starts, lists of models aren't kept, and a workspace's changes are read again as its
-    /// worker says its branches to the next hub.
+    /// As the hub stops, before its workers are stopped or left. A sign-in left waiting is recorded as ended as the
+    /// next hub starts, and a workspace's changes are read again as its worker says its branches to the next hub.
     pub(crate) fn stop_jobs(&self) {
         self.own_reads.stop();
         self.line_reads.stop();
@@ -274,7 +226,6 @@ impl Hub {
         self.model_lists.stop();
     }
 
-    /// Ends each provider's adapter, after the workers are stopped.
     pub(crate) async fn shut_down_providers(&self) {
         self.providers.shut_down().await;
     }
@@ -288,9 +239,8 @@ impl Hub {
         off_thread(move || f(&store)).await
     }
 
-    /// What a request with this ID made, the first time it was sent. Sent again, it gets that back, however
-    /// things have changed since, rather than being checked again as if it were new. A comment deleted since
-    /// is gone, along with its ID, so sending its request again adds it again.
+    /// Sent again, a request gets this back, however things have changed since. A comment deleted since is gone with
+    /// its ID, so its request sent again adds it again.
     pub(crate) async fn made_earlier<T: MadeByRequest + Send + 'static>(
         &self,
         client_request_id: Option<&ClientRequestId>,
@@ -299,8 +249,6 @@ impl Hub {
         self.blocking(move |store| store.made_by(&id)).await
     }
 
-    /// Every record, and every observation the hub sends at its own level, as of one revision, for a client starting to
-    /// follow the feed.
     pub(crate) async fn records_list(&self) -> Result<Records, ApiError> {
         let listing = self.model_lists.listed_with(self.blocking(Store::list_records));
         let listing = self.updates.listed_with(self.terminals.listed_with(listing));
@@ -314,7 +262,6 @@ impl Hub {
         self.blocking(move |store| store.get_workspace(&id)).await
     }
 
-    /// Output for a session goes through here on its way to the log.
     pub(crate) async fn route(self: &Arc<Self>, session_id: &SessionId, item: Item) {
         match self.live_session(session_id).await {
             Ok(session) => session.send_item(item).await,
@@ -337,8 +284,6 @@ impl Hub {
         let starting = self.blocking(move |store| Starting::read(store, &owned)).await?;
         self.sessions.lock().keep(id, || LiveSession::start(self, starting, None))
     }
-
-    // Platform API --------------------------------------------------------------------------------
 
     pub(crate) fn status(&self) -> HubStatus {
         let running_sessions = self.sessions.lock().live.values().filter(|session| session.counts_as_running()).count();
@@ -365,9 +310,8 @@ impl Hub {
         }
     }
 
-    /// How many workers it has, and the oldest version of the worker protocol among those still open, counting its own,
-    /// as [`HubStatus::oldest_running_worker_protocol`] says, from one look at them. A worker joins them once its hello
-    /// has chosen its version, and a closed one is still among them until whatever ends it has given back its instance.
+    /// A worker joins them once its hello has chosen its version, and a closed one is still among them until whatever
+    /// ends it has given back its instance.
     pub(super) fn workers_running(&self) -> (u32, u32) {
         let workers = self.workers.lock();
         let oldest = workers
@@ -378,13 +322,11 @@ impl Hub {
         (u32::try_from(workers.len()).unwrap_or(u32::MAX), oldest)
     }
 
-    /// Says that what's at work may have changed, for whatever keeps this machine awake.
     pub(crate) fn work_changed(&self) {
         self.awake.work_changed();
     }
 }
 
-/// Runs `f` off the async threads, for what's synchronous, such as the store and the logins' files.
 pub(super) async fn off_thread<T, E>(f: impl FnOnce() -> Result<T, E> + Send + 'static) -> Result<T, ApiError>
 where
     T: Send + 'static,

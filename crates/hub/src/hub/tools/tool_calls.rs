@@ -9,16 +9,13 @@ use protocol::worker::{
 use std::sync::Arc;
 use std::time::Duration;
 
-/// A worker on this machine starts serving in milliseconds. Every wait on another process has a limit, as
-/// `docs/principles/failure.md` says, so a worker slow to serve fails the launch it was asked for, and the next launch
+/// A worker on this machine starts serving in milliseconds, so one slow to serve fails the launch, and the next launch
 /// asks it again.
 const SERVE_TIMEOUT: Duration = Duration::from_secs(10);
 
 impl Hub {
-    /// What the session's agent reaches the worker's tools with, once the worker serves them: on the port they were
-    /// last on, or on another it records when something else has taken that, with the token the session has had since
-    /// its first. An agent never starts without them, so a worker that doesn't serve them, in time or at all, fails the
-    /// launch, and nothing is kept of it for the next.
+    /// On the port the tools were last on, unless something else has taken it, with the session's first token. An
+    /// agent never starts without them, so a worker that doesn't serve them fails the launch.
     pub(crate) async fn tools_for(
         &self,
         workspace_id: &WorkspaceId,
@@ -40,8 +37,7 @@ impl Hub {
         self.blocking(move |store| store.tools_token(&id, &made)).await
     }
 
-    /// Answers what the worker on `link`, for `workspace_id`, asked for the agent in `session_id`, which has to be one
-    /// of that workspace's. Through that worker, since it's the one that asked, so answering never starts one.
+    /// The session has to be one of `workspace_id`'s. Answered through `link`, so answering never starts a worker.
     pub(crate) async fn answer_ask(
         self: &Arc<Self>,
         workspace_id: &WorkspaceId,
@@ -89,7 +85,6 @@ impl Hub {
     }
 }
 
-/// Why an agent didn't start: its worker didn't serve Roundhouse's tools, because of `why`.
 fn unserved(why: &str) -> ApiError {
     ApiError::new(ErrorCode::Worker, format!("the worker didn't serve Roundhouse's tools: {why}"))
 }

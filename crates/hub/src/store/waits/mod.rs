@@ -1,5 +1,4 @@
-//! Each agent's waits on the pull requests it names, in a table of their own, from when it asks until they end, and
-//! after. Closing a chat or archiving a workspace ends its waits, by the triggers in their migration.
+//! Closing a chat or archiving a workspace ends its waits, by the triggers in their migration.
 
 use super::{OneValue, Store, StoreError, lock, text_of};
 #[cfg(test)]

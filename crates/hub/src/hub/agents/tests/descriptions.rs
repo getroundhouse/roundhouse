@@ -1,6 +1,3 @@
-//! What the hub does with its agents' descriptions, against a hub that never starts a worker: what a new chat runs,
-//! what a chat is refused, and whether the agent is asked to compact.
-
 use crate::session::ChatSettings;
 use protocol::capability::settings::Effort;
 use protocol::capability::settings::Settings;
@@ -15,7 +12,6 @@ fn ready(hub: &crate::hub::Hub) {
     hub.store.workspace_ready(&W.into(), "/w", &"alder".into(), "main").unwrap();
 }
 
-/// What a refusal's code is, or `None` for what was done.
 fn code<T>(result: &Result<T, ApiError>) -> Option<ErrorCode> {
     result.as_ref().err().map(|e| e.code)
 }
@@ -59,7 +55,7 @@ async fn a_kind_of_agent_the_hub_has_no_description_of_is_refused() {
     assert_eq!(claudes.session_list(W.into()).await.unwrap().len(), 1, "no chat of a kind from a newer client");
 }
 
-/// One this hub doesn't know, as from a newer client, as well as one the agent's description leaves out.
+/// Also one this hub doesn't know, as from a newer client.
 #[tokio::test]
 async fn an_effort_or_a_mode_the_agent_isnt_offered_is_refused_for_a_new_chat_and_for_a_change() {
     let dir = tempfile::tempdir().unwrap();
@@ -106,9 +102,6 @@ async fn an_effort_or_a_mode_the_agent_isnt_offered_is_refused_for_a_new_chat_an
     }
 }
 
-/// Which efforts a model takes is its own, so a change is judged by the settings it leaves the chat with, not by what
-/// it names alone: an effort the agent is offered, but not with the chat's model, and a model that isn't offered the
-/// chat's effort, are each refused, though neither change names both.
 #[tokio::test]
 async fn a_change_is_refused_for_the_settings_it_leaves_the_chat_with_as_well_as_for_what_it_names() {
     let dir = tempfile::tempdir().unwrap();

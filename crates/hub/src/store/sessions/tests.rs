@@ -13,7 +13,6 @@ fn effort(store: &Store) -> Effort {
     store.get_session(&"s".into()).unwrap().session.effort
 }
 
-/// A change of effort alone.
 fn at(effort: Effort) -> Settings {
     Settings { effort: Some(effort), ..Settings::default() }
 }
@@ -55,7 +54,6 @@ fn a_mode_is_kept_until_another_is_set() {
     assert_eq!(mode(), protocol::fixtures::full_access(), "changing the others leaves it");
 }
 
-/// The trigger names the column, as typing the modes left it.
 #[test]
 fn a_new_mode_moves_the_sessions_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -68,8 +66,7 @@ fn a_new_mode_moves_the_sessions_revision() {
     assert!(store.get_session(&"s".into()).unwrap().session.rev > before, "the feed has to announce it");
 }
 
-/// The trigger names the column. Setting options also sets the model, which it names already, so this sets the effort
-/// alone.
+/// Setting options also sets the model, which the trigger names already, so this sets the effort alone.
 #[test]
 fn a_new_effort_moves_the_sessions_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -106,7 +103,7 @@ fn a_session_nothing_has_been_sent_in_is_deleted_with_a_revision_of_its_own() {
 }
 
 /// Files are added just before the prompt that carries them, so one no prompt carried is from a prompt that never
-/// arrived, and nothing shows it.
+/// arrived.
 #[test]
 fn a_file_no_prompt_carried_goes_with_its_session() {
     let dir = tempfile::tempdir().unwrap();
@@ -120,7 +117,6 @@ fn a_file_no_prompt_carried_goes_with_its_session() {
     assert_eq!(store.attachment(&"s".into(), &file.id).unwrap(), None);
 }
 
-/// Sends something in the session `s`, and checks that it then isn't deleted.
 fn kept_once(what: &str, send: impl Fn(&Store)) {
     let dir = tempfile::tempdir().unwrap();
     let store = store_with_session(dir.path());
@@ -158,7 +154,7 @@ fn making_a_chat_is_when_the_person_last_did_something_in_its_workspace() {
     assert!(after.rev > before.rev, "a client only takes a newer copy");
 }
 
-/// Kept with what was recorded, so the next hub knows what a worker sends it again.
+/// So the next hub knows what a worker sends it again.
 #[test]
 fn what_was_last_recorded_from_a_worker_is_kept_with_the_event_and_left_by_others() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,5 +1,3 @@
-//! Which list of models applies where a chat would launch, and the description of its agent there.
-
 use protocol::capability::settings::{ModelCatalog, Settings};
 use protocol::client::{ApiError, ErrorCode, admin};
 use protocol::model::{AgentDescription, AgentKind, ModelList, ModelListKey, WorkspaceId};
@@ -11,7 +9,6 @@ use crate::session::ChatSettings;
 use crate::store::SessionLogin;
 
 impl Hub {
-    /// The list `asked` names, as `ModelsFor` says.
     pub(crate) async fn models_for(self: &Arc<Self>, asked: admin::ModelsFor) -> Result<ModelList, ApiError> {
         if !self.agent(asked.agent)?.discovers_models() {
             let message = "this agent's description says what it offers";
@@ -21,8 +18,6 @@ impl Hub {
         self.ensure_model_list(lookup, asked.again).await
     }
 
-    /// What a new chat in `workspace` runs with: its agent's defaults there, in the mode its claims give first, changed
-    /// by `chosen`, once its agent is offered them.
     pub(crate) async fn initial_settings(
         self: &Arc<Self>,
         agent: AgentKind,
@@ -40,8 +35,7 @@ impl Hub {
         Ok(settings)
     }
 
-    /// What `agent` is called and offers where `target` would launch: its kind's description, with the models the hub
-    /// holds for there in place of its kind's, for an agent that discovers its own, once the agent has said them.
+    /// For an agent that discovers its own models, those the hub holds for there, once the agent has said them.
     pub(crate) async fn agent_for(
         self: &Arc<Self>,
         agent: AgentKind,
@@ -58,8 +52,6 @@ impl Hub {
         Ok(description.with_catalog(catalog))
     }
 
-    /// Which list applies where `target` would launch: the project, the provider its workspace is on, or new ones go
-    /// to, and the account whose login the launch would be handed.
     async fn model_lookup(self: &Arc<Self>, agent: AgentKind, target: admin::ModelTarget) -> Result<Lookup, ApiError> {
         let (repo, provider, on) = match target {
             admin::ModelTarget::Project(repo) => {
@@ -89,7 +81,6 @@ impl Hub {
         Ok(Lookup { key, origin })
     }
 
-    /// Asks the agent which models it offers, in the project's checkout on the list's provider, under its login.
     pub(super) async fn look_up_models(&self, lookup: &Lookup) -> Result<ModelCatalog, ApiError> {
         let Lookup { key, origin } = lookup;
         let unavailable = || ApiError::new(ErrorCode::Unavailable, format!("provider {} isn't set up", key.provider));

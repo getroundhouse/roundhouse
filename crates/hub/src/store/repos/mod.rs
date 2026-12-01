@@ -1,6 +1,3 @@
-//! Repositories, each added by its checkout on the hub's machine, with the address a worker there read from it, and
-//! its link to its repository on a host.
-
 #[cfg(test)]
 mod tests;
 

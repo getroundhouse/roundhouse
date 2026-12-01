@@ -6,7 +6,6 @@ use protocol::model::{AttachmentId, NewWorkspaceDraft, NewWorkspaceDraftToKeep, 
 use rusqlite::{Connection, OptionalExtension as _, params};
 use std::collections::HashSet;
 
-/// Which of the rows of `new_workspace_draft_files` the draft doesn't name.
 const UNNAMED: &str = "NOT EXISTS (
     SELECT 1 FROM new_workspace_draft, json_each(new_workspace_draft.draft, '$.files') AS named
     WHERE json_extract(named.value, '$.id') = new_workspace_draft_files.id)";
@@ -30,10 +29,8 @@ impl Store {
         Ok(new_workspace_draft(&lock(&self.reader))?)
     }
 
-    /// Keeps `draft` as what's in the new-workspace dialog, in place of what was. Each file is named as the hub has it,
-    /// and one it hasn't been given is left out, as are any past what a prompt can carry. Keeping what's kept already
-    /// changes nothing, so the record's revision only moves when the draft does. Returns the draft, and whether it
-    /// changed.
+    /// Files the hub hasn't been given are left out, as are any past what a prompt can carry. Keeping what's kept
+    /// already doesn't move the revision. Returns the draft, and whether it changed.
     pub fn set_new_workspace_draft(
         &self,
         draft: &NewWorkspaceDraftToKeep,
@@ -42,8 +39,7 @@ impl Store {
         keep(&conn, draft)
     }
 
-    /// Keeps `then` in place of what's in the new-workspace dialog, as [`Self::set_new_workspace_draft`] does, but only
-    /// if what's there says what `now` does, so what's typed in it meanwhile, such as in another client, is never
+    /// Only if what's there says what `now` does, so what's typed in it meanwhile, such as in another client, is never
     /// replaced. Returns the draft, and whether it changed.
     pub fn replace_new_workspace_draft(
         &self,
@@ -58,8 +54,8 @@ impl Store {
         keep(&conn, then)
     }
 
-    /// Records `file` for the draft to name, unless one with its ID is there already, and returns the one recorded, so
-    /// adding the same ID again returns the first.
+    /// Unless one with its ID is there already. Returns the one recorded, so adding the same ID again returns the
+    /// first.
     pub fn add_new_workspace_draft_file(&self, file: &Attachment) -> Result<Attachment, StoreError> {
         let conn = lock(&self.writer);
         conn.execute(
@@ -70,13 +66,11 @@ impl Store {
         read_draft_file(&conn, &file.id)?.ok_or_else(|| not_found(&file.id))
     }
 
-    /// What `id` is, if the hub has it for the draft.
     pub fn new_workspace_draft_file(&self, id: &AttachmentId) -> Result<Option<Attachment>, StoreError> {
         read_draft_file(&lock(&self.reader), id)
     }
 
-    /// Has each of `ids` that the hub has for the draft wait as long again for a draft to name it, as if just added,
-    /// such as one a workspace is being made from, which the draft may stop naming meanwhile.
+    /// As if just added, such as one a workspace is being made from, which the draft may stop naming meanwhile.
     pub fn renew_new_workspace_draft_files(&self, ids: &[AttachmentId]) -> Result<(), StoreError> {
         let conn = lock(&self.writer);
         let mut statement = conn.prepare("UPDATE new_workspace_draft_files SET created_at_ms = ?1 WHERE id = ?2")?;
@@ -87,16 +81,15 @@ impl Store {
         Ok(())
     }
 
-    /// Lets go of a file the draft doesn't name. Says whether it did, so the caller lets go of its bytes too.
+    /// Says whether it did, so the caller lets go of its bytes too.
     pub fn let_go_of_new_workspace_draft_file(&self, id: &AttachmentId) -> Result<bool, StoreError> {
         let removed = lock(&self.writer)
             .execute(&format!("DELETE FROM new_workspace_draft_files WHERE id = ?1 AND {UNNAMED}"), [id.as_str()])?;
         Ok(removed > 0)
     }
 
-    /// Lets go of every file added before `before_ms` that the draft doesn't name, such as one a client took out of the
-    /// dialog without the hub hearing, and returns their IDs, so the caller lets go of their bytes too. One added since
-    /// may be named by a draft that's on its way.
+    /// Such as one a client took out of the dialog without the hub hearing. One added since may be named by a draft
+    /// that's on its way.
     pub fn let_go_of_unnamed_new_workspace_draft_files(&self, before_ms: i64) -> Result<Vec<AttachmentId>, StoreError> {
         let conn = lock(&self.writer);
         let mut statement = conn.prepare(&format!(
@@ -106,7 +99,7 @@ impl Store {
         Ok(ids.map(|id| id.map(AttachmentId::from)).collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Every file the hub has for the draft, named or not.
+    /// Named or not.
     pub fn new_workspace_draft_file_ids(&self) -> Result<HashSet<AttachmentId>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare("SELECT id FROM new_workspace_draft_files")?;
@@ -115,7 +108,6 @@ impl Store {
     }
 }
 
-/// Keeps `draft`, on the writer, as [`Store::set_new_workspace_draft`] says.
 fn keep(conn: &Connection, draft: &NewWorkspaceDraftToKeep) -> Result<(NewWorkspaceDraft, bool), StoreError> {
     let files = named_on(conn, &FileFor::NewWorkspace, &draft.files)?;
     let NewWorkspaceDraftToKeep { agent, repo_id, text, model, effort, mode, .. } = draft.clone();
@@ -128,7 +120,7 @@ fn keep(conn: &Connection, draft: &NewWorkspaceDraftToKeep) -> Result<(NewWorksp
     Ok((new_workspace_draft(conn)?, changed))
 }
 
-/// Whether what's kept says what `draft` does, its files in the same order.
+/// Its files in the same order.
 fn says(kept: &NewWorkspaceDraft, draft: &NewWorkspaceDraftToKeep) -> bool {
     let files = kept.files.iter().map(|file| &file.id);
     (kept.agent, &kept.repo_id, &kept.text, &kept.model, kept.effort.clone(), kept.mode)

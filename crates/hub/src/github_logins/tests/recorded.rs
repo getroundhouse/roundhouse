@@ -1,5 +1,4 @@
-//! What the hub's settings say workers are sent for the default, as each change to the logins records it: what's sent,
-//! without its token, moving the settings' revision only as that changes, so not as a renewal changes only the token.
+//! The settings' revision moves only as what's sent changes, so not as a renewal changes only the token.
 
 use protocol::model::{SentCredential, UnusableLogin};
 
@@ -11,10 +10,8 @@ use crate::store::{BEFORE_GITHUB_SET_UP, older};
 
 const HOUR: i64 = 60 * 60 * 1000;
 
-/// When the sign-in's token ends, by the hub's clock.
 const ENDS: i64 = 10 * HOUR;
 
-/// What the settings say workers are sent, as the store has them.
 fn recorded(store: &Store) -> Option<SentCredential> {
     store.hub_settings().unwrap().github.unwrap().sent
 }
@@ -52,9 +49,8 @@ fn the_settings_say_what_workers_are_sent_and_move_as_it_changes_but_not_as_a_re
     assert_eq!(store.hub_settings().unwrap(), no_default, "what's told is what the store has");
 }
 
-/// A token's end is on its account's record, but one only a newer build can read, or that's gone, isn't, and the
-/// settings say which, so a client draws the hub's word rather than working it out. The settings the first account
-/// makes the default are told of as they are once what's sent for it is recorded, never as they were just before.
+/// So a client draws the hub's word rather than working it out. The settings the first account makes the default are
+/// told of once what's sent for it is recorded, never as they were just before.
 #[test]
 fn the_settings_say_why_a_default_blocks_as_workers_are_told() {
     let dir = tempfile::tempdir().unwrap();

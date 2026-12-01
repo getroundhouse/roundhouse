@@ -1,6 +1,3 @@
-//! When the hub sends what's queued: at once to an agent that's idle, and otherwise once its turn has ended, one turn at
-//! a time, unless the person stopped the turn, or sends one from the queue themselves.
-
 use protocol::capability::Control;
 use protocol::event::{EventBody, TurnOutcome};
 use protocol::model::ClientDevice;
@@ -9,7 +6,6 @@ use protocol::worker::{AgentControl, WorkerRequest};
 
 use super::turns::{Chat, ids, sent_at, turn_ends};
 
-/// Each queued prompt is a turn of its own, so the next waits until the agent has taken the one before and finished it.
 #[tokio::test]
 async fn a_prompt_queued_for_an_idle_agent_is_sent_at_once_and_the_rest_in_order_each_as_a_turn_once_it_has_finished() {
     let dir = tempfile::tempdir().unwrap();
@@ -39,7 +35,7 @@ async fn a_prompt_queued_for_an_idle_agent_is_sent_at_once_and_the_rest_in_order
     assert!(chat.record().queued.is_empty());
 }
 
-/// The prompt the person sends after the stop is the agent's next, and the queue waits for its turn to end.
+/// The prompt the person sends after the stop is the agent's next.
 #[tokio::test]
 async fn a_stopped_turn_holds_the_queue_until_another_turn_ends() {
     let dir = tempfile::tempdir().unwrap();
@@ -68,8 +64,6 @@ async fn a_stopped_turn_holds_the_queue_until_another_turn_ends() {
     assert!(!chat.record().queue_held);
 }
 
-/// Into the turn the agent is working on, which steers it, while what's ahead of it in the queue waits for that turn to
-/// end.
 #[tokio::test]
 async fn a_queued_prompt_sent_now_steers_the_turn_and_the_rest_wait_their_turn() {
     let dir = tempfile::tempdir().unwrap();
@@ -94,8 +88,6 @@ async fn a_queued_prompt_sent_now_steers_the_turn_and_the_rest_wait_their_turn()
     assert!(steered < ends[0] && ends[0] < later, "into the running turn, and q1 after it: {ends:?} {steered} {later}");
 }
 
-/// Said out loud, on the device that has the conversation, sent at once or from the queue, so the agent's adapter can
-/// tell it how to talk, and clients mark it.
 #[tokio::test]
 async fn a_spoken_prompt_is_recorded_and_given_to_the_agent_as_spoken_whether_sent_or_queued() {
     let dir = tempfile::tempdir().unwrap();
@@ -128,8 +120,6 @@ async fn a_spoken_prompt_is_recorded_and_given_to_the_agent_as_spoken_whether_se
     assert_eq!(recorded, [(sent, true), (queued, true)]);
 }
 
-/// Said out loud and queued, then sent once the mode was off, it goes as typed, so it gets a written reply, since nobody
-/// is listening for one.
 #[tokio::test]
 async fn a_prompt_said_out_loud_that_waited_until_the_mode_was_off_goes_as_typed() {
     let dir = tempfile::tempdir().unwrap();
@@ -154,8 +144,6 @@ async fn a_prompt_said_out_loud_that_waited_until_the_mode_was_off_goes_as_typed
     assert!(!prompt.spoken);
 }
 
-/// A prompt sent or queued again under its ID, once the mode it was said in has ended, gets what it got the first time,
-/// rather than being refused as said out loud with the mode off.
 #[tokio::test]
 async fn a_spoken_prompt_sent_again_after_the_mode_ended_gets_what_it_got_the_first_time() {
     let dir = tempfile::tempdir().unwrap();

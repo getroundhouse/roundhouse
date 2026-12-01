@@ -15,16 +15,11 @@ use github::{ASK_WITHIN, Approval, DeviceCode, Granted};
 /// on nothing outside the hub and runs uncut.
 const BEYOND_ITS_CODE: Duration = ASK_WITHIN.saturating_mul(3);
 
-/// How long a sign-in's job has to record how it ended, once its work was cut short, which only writes its row.
 const RECORDING_WITHIN: Duration = Duration::from_secs(15);
 
 impl Hub {
-    /// Starts the job that asks GitHub after the sign-in `id`, whose code is `code`, until GitHub approves or refuses
-    /// it or its code ends, and then keeps what GitHub gave, or records how it ended, and tells every client. The job
-    /// ends with the sign-in, so how many may run at once is how many sign-ins can wait, and it holds `code`, which is
-    /// what GitHub is asked with, so nothing else does. One called off, as cancelling does, stops asking where it is.
-    /// One cut short before it kept what GitHub gave is recorded as having failed, unless it has ended meanwhile.
-    /// Refused as [`Jobs::start`](crate::jobs::Jobs::start) refuses it.
+    /// The job ends with the sign-in, so how many may run at once is how many sign-ins can wait, and it holds `code`,
+    /// so nothing else asks with it. One cut short before it kept what GitHub gave is recorded as having failed.
     pub(super) fn wait_for_sign_in(self: &Arc<Self>, id: GithubSignInId, code: DeviceCode) -> Result<(), NotStarted> {
         let limits = Limits { work: code.lasts.saturating_add(BEYOND_ITS_CODE), after: RECORDING_WITHIN };
         let (key, ending) = (id.clone(), id.clone());
@@ -51,10 +46,7 @@ impl Hub {
         self.sign_ins.start(JobKind::WaitForGithubSignIn, key, limits, work, after)
     }
 
-    /// Keeps what GitHub `granted` the sign-in `id` at `granted_at_ms`, as whoever GitHub says the token is, and tells
-    /// every client, or records that it failed, as when GitHub won't say whose the token is. GitHub is asked first,
-    /// and then the rest runs uncut, so a cancel meanwhile is decided under the logins' lock, as
-    /// `GithubLogins::approve_sign_in` says.
+    /// GitHub is asked first, and then the rest runs uncut, so a cancel meanwhile is decided under the logins' lock.
     async fn keep_sign_in(self: &Arc<Self>, id: GithubSignInId, granted: Granted, granted_at_ms: i64) {
         step("asking GitHub whose the sign-in's token is");
         let owner = match self.github.token_owner(&granted.token).await {

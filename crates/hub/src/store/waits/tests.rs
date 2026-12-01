@@ -5,13 +5,11 @@ use crate::store::columns::OneValue;
 use crate::store::tests::{idle_session, store_with_session};
 use crate::store::{Ended, Move};
 
-/// Archives the workspace `w`, as the hub does once its worktree has gone.
 fn archive(store: &Store) -> protocol::model::Workspace {
     store.start_move(&"w".into(), Move::Archive).unwrap().expect("it was ready");
     store.end_move(&"w".into(), Move::Archive, Ended::Done).unwrap()
 }
 
-/// A wait of session `s`'s, in workspace `w`, as [`store_with_session`] makes them.
 fn wait(id: &str) -> Wait {
     Wait {
         id: id.into(),
@@ -26,7 +24,6 @@ fn wait(id: &str) -> Wait {
     }
 }
 
-/// The store, with a second chat, `t`, in `w`.
 fn store_with_two_chats(dir: &std::path::Path) -> Store {
     let store = store_with_session(dir);
     let mut other = idle_session(1);
@@ -111,8 +108,7 @@ fn a_workspaces_waits_are_called_off_together_and_no_others() {
     assert_eq!((how(&store, "a"), how(&store, "b")), (cancelled, cancelled));
 }
 
-/// Only the wait named, and only while the chat has it open: not one that has ended, nor another chat's, and sent again
-/// after the agent has started another, not that one.
+/// Not one that has ended, nor another chat's, and sent again after the agent has started another, not that one.
 #[test]
 fn a_chats_open_wait_is_called_off_by_its_id_and_no_other() {
     let dir = tempfile::tempdir().unwrap();
@@ -173,8 +169,7 @@ fn a_wait_is_found_by_the_call_that_started_it_whether_or_not_it_has_ended() {
     assert_eq!(none, None);
 }
 
-/// The chat's record shows the wait it has open, and each start and end moves its revision, so the feed announces it,
-/// however the wait ends: by the agent, or as its workspace is archived.
+/// However the wait ends: by the agent, or as its workspace is archived.
 #[test]
 fn a_chats_record_shows_its_open_wait_and_moves_as_one_starts_or_ends() {
     let dir = tempfile::tempdir().unwrap();
@@ -210,9 +205,8 @@ fn a_chats_record_shows_its_open_wait_and_moves_as_one_starts_or_ends() {
     assert_eq!(read().waits, [shown], "as it was asked for");
 }
 
-/// A wait an older hub kept keeps what it asked for, what it saw as it started and its deadline, but none of the pull
-/// requests it saw, which were kept in a form that isn't their facets, so the hub's next read finds them again. One
-/// that's open moves its chat's revision, so a client hears it. A watch that isn't one is left as it was.
+/// What it asked for, what it saw as it started and its deadline stay, so the hub's next read finds the rest again. One
+/// that's open moves its chat's revision. A watch that isn't one is left as it was.
 #[test]
 fn a_wait_from_before_facets_keeps_its_watch_but_the_pull_requests_it_saw() {
     let dir = tempfile::tempdir().unwrap();
@@ -241,9 +235,7 @@ fn a_wait_from_before_facets_keeps_its_watch_but_the_pull_requests_it_saw() {
     assert_eq!(left.as_deref(), Some("not a watch"));
 }
 
-/// A database at the floor can hold an open wait the singular tool started, which nothing judges now, so migrating it
-/// ends that wait once, as called off, and moves its chat's revision, so a client sees it gone. One that had ended
-/// keeps how it ended.
+/// Also that its chat's revision moves, and that one that had ended keeps how it ended.
 #[test]
 fn an_open_wait_the_singular_tool_started_is_called_off_once_as_the_database_migrates() {
     let dir = tempfile::tempdir().unwrap();

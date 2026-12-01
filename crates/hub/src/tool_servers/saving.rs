@@ -1,7 +1,5 @@
-//! Saving a server as `ToolServerSave` has it: adding it, or saving an edit of it, once it has listed its tools, or at
-//! once where there's nothing to ask it or the person chose to. The hub asks the server with no lock held, so what would
-//! be asked is worked out again under the lock the change is made under, and the change is made only where that's what
-//! was asked.
+//! The hub asks the server with no lock held, so what would be asked is worked out again under the lock the change is
+//! made under, and the change is made only where that's what was asked.
 
 use protocol::client::tool_server_checks::ToolServerToCheck;
 use protocol::client::{ApiError, ErrorCode};
@@ -12,25 +10,20 @@ use super::secret::{ToolServerSecret, refused};
 use super::{ToolServerChange, ToolServers};
 use crate::login_files::Locked;
 
-/// When a save is made, as its client chose. It's `SaveWhen` without `Unknown`, which the hub refuses as the request
-/// comes, so what saves a server matches only what it knows.
+/// `SaveWhen` without `Unknown`, which the hub refuses as the request comes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum When {
-    /// Once the server has listed its tools, where there's anything to ask it.
     Listed,
     /// At once, without asking it anything, so running agents list its tools again.
     Anyway,
 }
 
-/// What a save comes to before its server is asked anything.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Saving {
     Done(Kept),
-    /// The server is to be asked this first.
     Ask(ToAsk),
 }
 
-/// What a save that wasn't refused comes to.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Kept {
     Saved(ToolServerChange),
@@ -39,8 +32,7 @@ pub(crate) enum Kept {
 }
 
 impl ToolServers {
-    /// Does what `of` says at once, where `when` says, or where there's nothing to ask of its server, unless `still`
-    /// says it has been let go of, or says what the server is to be asked first. Refused as `ToolServerSave` says.
+    /// At once where `when` says, or where there's nothing to ask its server, and otherwise says what it's to be asked.
     pub(crate) fn save_or_ask(
         &self,
         of: &ToolServerToCheck,
@@ -61,10 +53,8 @@ impl ToolServers {
         })
     }
 
-    /// Does what `of` says, whose server was asked `asked` and listed its tools, unless `still` says it has been let go
-    /// of. Refused as `ToolServerSave` says, with `Conflict` where the server would now be asked anything else, as when
-    /// it was moved or given another key meanwhile. Where there's now nothing to ask, as when another client made the
-    /// same change meanwhile, it's done.
+    /// Refused with `Conflict` where the server would now be asked anything else, as when it was moved or given another
+    /// key meanwhile. Where there's now nothing to ask, it's done.
     pub(crate) fn save_asked(
         &self,
         of: &ToolServerToCheck,
@@ -83,8 +73,7 @@ impl ToolServers {
         })
     }
 
-    /// Adds or edits as `of` says, under the servers' lock, `files`, unless `still` says it has been let go of. A cancel
-    /// after `still` is too late.
+    /// A cancel after `still` is too late.
     fn keep_saved(
         &self,
         files: &Locked<'_, ToolServerSecret>,
@@ -103,7 +92,6 @@ impl ToolServers {
     }
 }
 
-/// The server `of` edits, if it's an edit.
 fn edited(of: &ToolServerToCheck) -> Option<&ToolServerId> {
     match of {
         ToolServerToCheck::Edit(edit) => Some(&edit.id),

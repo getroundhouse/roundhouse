@@ -11,9 +11,8 @@ use std::sync::Arc;
 use tracing::{info, warn};
 
 impl Hub {
-    /// For once the hub is serving, so a slow adapter can't keep clients waiting for it. Says hello to each provider's
-    /// adapter, so a problem with one is logged before anything needs it, then destroys the instances in `unfinished`,
-    /// which the last run left part way. One it can't destroy is left recorded, for the next start.
+    /// Run once the hub is serving, so a slow adapter can't keep clients waiting. An instance it can't destroy stays
+    /// recorded for the next start.
     pub(crate) async fn settle_providers(self: Arc<Self>, unfinished: Vec<RecordedInstance>) {
         self.providers.say_hello().await;
         for instance in unfinished {
@@ -43,8 +42,6 @@ impl Hub {
         }
     }
 
-    /// As the hub starts, admits the workers that dial it from then on, at each endpoint the providers' workers dial
-    /// whose instances have a worker that dials, or a ticket one could dial with, which may be one an earlier hub left.
     pub(crate) async fn listen_for_workers(&self) {
         let providers = match self.blocking(Store::providers_with_dialing_workers).await {
             Ok(providers) => providers,
@@ -65,14 +62,11 @@ impl Hub {
         }
     }
 
-    /// A ticket for the instance's next worker, which its provider's `start` gives a worker it starts there, to dial
-    /// `endpoint` with.
     pub(crate) async fn worker_ticket(&self, id: &InstanceId, endpoint: Endpoint) -> Result<WorkerTicket, ApiError> {
         self.dial.ticket(id, endpoint).await
     }
 
-    /// Destroys an instance the hub recorded. It's marked as being destroyed first, so a destroy cut short is finished
-    /// when the hub next starts, and its record goes once its provider says it's gone.
+    /// Marked as being destroyed first, so a destroy cut short is finished when the hub next starts.
     pub(crate) async fn destroy_instance(&self, provider: &dyn Provider, id: &InstanceId) -> Result<(), ApiError> {
         let owned = id.clone();
         self.blocking(move |store| store.instance_destroying(&owned)).await?;

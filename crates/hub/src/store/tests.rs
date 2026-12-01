@@ -8,8 +8,7 @@ use protocol::model::{
 
 use super::*;
 
-/// The store in `dir`, with its backups beside it. One that isn't there yet starts as a copy of one already migrated,
-/// as `migrated` says.
+/// With its backups beside it. One that isn't there yet starts as a copy of one already migrated.
 pub(crate) fn open_in(dir: &Path) -> Store {
     let path = dir.join("hub.db");
     migrated::copy_to(&path);
@@ -26,15 +25,13 @@ pub(crate) fn store_with_session(dir: &Path) -> Store {
     store
 }
 
-/// Has `store` hold the workspace `id` too, of the repository `r` that [`store_with_session`] adds, for a test of
-/// what's kept of another workspace, which the hub keeps only of one the database has.
+/// Of the repository `r` that [`store_with_session`] adds, for a test of what's kept of another workspace, which the
+/// hub keeps only of one the database has.
 pub(crate) fn another_workspace(store: &Store, id: &str) {
     let placement = WorkspacePlacement::local_checkout("/repo");
     store.insert_workspace(&protocol::fixtures::workspace(id), &placement, None).unwrap();
 }
 
-/// The session `s`, in the workspace `w`, with nothing said in it, and with no approval, no prompt and no conversation
-/// open, as the hub makes one.
 pub(crate) fn idle_session(now: i64) -> StoredSession {
     StoredSession {
         session: Session {
@@ -50,7 +47,7 @@ pub(crate) fn idle_session(now: i64) -> StoredSession {
     }
 }
 
-/// The workspace `w`, ready in the repository `r`, before its setup has started.
+/// Ready in the repository `r`, before its setup has started.
 pub(crate) fn workspace_w(now: i64) -> Workspace {
     Workspace {
         name: "alder".into(),
@@ -141,8 +138,7 @@ fn open_approvals_are_those_requested_and_not_resolved() {
     assert_eq!(store.open_approvals(&"s".into()).unwrap(), vec![ApprovalId::from("b")]);
 }
 
-/// Every record whole, as well as the log, so a hub that starts again on the store serves each as it was, whichever of
-/// its parts the last one changed. The daemon's `e2e/records_kept.rs` restarts a real hub once for all of a chat's.
+/// Every record whole, as well as the log, whichever of its parts the last one changed.
 #[test]
 fn data_survives_reopening_and_migrations_do_not_rerun() {
     let dir = tempfile::tempdir().unwrap();
@@ -180,8 +176,7 @@ fn an_event_keeps_its_run_and_no_run_is_handed_out_twice() {
     assert_eq!(events.iter().map(|e| e.run).collect::<Vec<_>>(), vec![Some(first), None]);
 }
 
-/// Every way a record changes moves its revision past everything before it, and a list says how far
-/// it reaches, so a client can always tell which of two copies is newer.
+/// Also that a list says how far it reaches, so a client can always tell which of two copies is newer.
 #[test]
 fn every_change_to_a_record_gives_it_a_newer_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -247,8 +242,8 @@ fn every_change_to_a_record_gives_it_a_newer_revision() {
     assert_eq!(store.delete_comment(&"c".into()).unwrap().made, None, "nothing to remove");
 }
 
-/// Two of the same request can both get past the hub's check before either is stored, so the store finds
-/// what the first made, under the same lock as the insert.
+/// Two of the same request can both get past the hub's check before either is stored, so the store finds what the
+/// first made, under the same lock as the insert.
 #[test]
 fn a_request_sent_again_gets_what_it_made_the_first_time() {
     let dir = tempfile::tempdir().unwrap();
@@ -346,7 +341,6 @@ fn adding_a_repo_twice_returns_the_same_record() {
     assert_eq!(again.id, "r".into());
 }
 
-/// Every write goes through the writer, so a store that keeps it for good makes no more.
 #[test]
 fn a_store_that_stops_writing_keeps_its_writer_for_good() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,5 +1,3 @@
-//! The hub's copy of a watched terminal, from pictures a worker's sender makes.
-
 use protocol::terminal::{
     Numbering, PictureSending, RowJson, RowNumber, ScreenState, Shown, Span, TerminalPicture, TerminalRow, TerminalSize,
 };
@@ -11,7 +9,6 @@ fn row(text: &str) -> RowJson {
         .unwrap()
 }
 
-/// A screen of `rows`, its first numbered `top`, with 100 rows of history above.
 fn shown(top: u64, rows: &[&str]) -> Shown {
     Shown {
         numbering: Numbering::new(1),
@@ -28,7 +25,6 @@ fn none(_: RowNumber) -> Option<RowJson> {
     None
 }
 
-/// Every frame of the next picture the worker's sender makes of `now`, for a hub that has what it was sent.
 fn frames(
     sending: &mut PictureSending,
     now: Shown,
@@ -62,7 +58,7 @@ fn the_copy_is_the_screen_of_the_newest_whole_picture() {
     assert_eq!(screen(&copy), Some(vec!["a".into(), "B".into(), "c".into()]));
 }
 
-/// Only a whole picture is shown, since one partway through has some rows of one moment and some of another.
+/// One partway through has some rows of one moment and some of another.
 #[test]
 fn a_picture_shows_only_once_its_last_frame_has_come() {
     let (mut copy, mut sending) = (Copy::default(), PictureSending::default());
@@ -80,8 +76,6 @@ fn a_picture_shows_only_once_its_last_frame_has_come() {
     assert_eq!(screen(&copy), Some(texts));
 }
 
-/// Rows that left the screen are kept from where the worker says they're history as it is, so a client's copy of one
-/// can be checked, and one the worker says changed before it left isn't.
 #[test]
 fn rows_that_left_the_screen_are_kept_only_while_the_worker_vouches_for_them() {
     let (mut copy, mut sending) = (Copy::default(), PictureSending::default());
@@ -104,8 +98,6 @@ fn rows_that_left_the_screen_are_kept_only_while_the_worker_vouches_for_them() {
     assert_eq!(copy.kept().lock().row(Numbering::new(2), RowNumber::new(202)), None, "another numbering's");
 }
 
-/// Once the worker is asked to watch again, what it sent before it began again is for a watch that ended, which the
-/// frames of a picture can't say, so the copy takes nothing until the fresh picture it begins with.
 #[test]
 fn after_the_worker_is_asked_again_what_came_before_the_fresh_picture_is_let_go() {
     let (mut copy, mut stale) = (Copy::default(), PictureSending::default());
@@ -122,8 +114,6 @@ fn after_the_worker_is_asked_again_what_came_before_the_fresh_picture_is_let_go(
     assert_eq!(screen(&copy), Some(vec!["new".into(), "screen".into()]));
 }
 
-/// A picture that leaves out a row the copy doesn't have, as one made for another receiver would, can't be shown, so
-/// the copy waits for a fresh one.
 #[test]
 fn a_picture_lacking_a_row_the_copy_doesnt_have_waits_for_a_fresh_one() {
     let (mut copy, mut sending) = (Copy::default(), PictureSending::default());

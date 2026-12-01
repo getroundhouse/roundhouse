@@ -1,6 +1,4 @@
-//! Who a token's and a sign-in's account commits as, from GitHub's profile of its user: as it's connected or signed in,
-//! and as a check has GitHub asked again, under the logins' lock. What GitHub's answer says is tested in
-//! the `github` crate, and asking it as the hub's check does in `crate::hub`.
+//! What GitHub's answer says is tested in the `github` crate, and asking it as the hub's check does in `crate::hub`.
 
 use std::path::Path;
 
@@ -15,20 +13,15 @@ use crate::github_logins::NOBODY_ASKS_AN_HOUR;
 use crate::hub::GithubUsername;
 use github::GithubProfile;
 
-/// [`PROFILE_READ_EVERY`], in milliseconds.
 fn a_day_ms() -> i64 {
     i64::try_from(PROFILE_READ_EVERY.as_millis()).unwrap()
 }
 
-/// The GitHub user `name`, of the number `user`, whose token doesn't end, whose profile says it's `named` and shows
-/// `email`.
 fn owner_with(user: u64, name: &str, named: Option<&str>, email: Option<&str>) -> TokenOwner {
     let profile = GithubProfile { name: named.map(str::to_string), email: email.map(str::to_string) };
     TokenOwner { profile, ..owner(user, name, None) }
 }
 
-/// Who `credential` commits as, as `name <email>`, or `None` for one that carries no commit identity. Fails for
-/// anything but an account's.
 fn commits_as(credential: &GithubCredential) -> Option<String> {
     let GithubCredential::Account(GitCredential { identity, .. }) = credential else { panic!("{credential:?}") };
     identity.as_ref().map(|GitIdentity { name, email }| format!("{name} <{email}>"))
@@ -74,7 +67,6 @@ fn a_name_falls_back_to_the_username_and_an_email_to_the_address_github_gives_th
 /// with more, which git commits as with that taken out.
 const NAMES: [&str; 7] = [".", "<>", r#" .,:;"\' "#, "\n<\t>\n", "Ada.", "<Ada>", "🚀"];
 
-/// Who ada commits as, as workers are sent it, while her profile on GitHub says she's named each of [`NAMES`] in turn.
 fn identities_of_each_name() -> Vec<GitIdentity> {
     let dir = tempfile::tempdir().unwrap();
     let (logins, _) = logins_in(dir.path());
@@ -89,7 +81,6 @@ fn identities_of_each_name() -> Vec<GitIdentity> {
     identities
 }
 
-/// Whether git commits in `repo` as `name` and `email`, given in its config, as a worker gives them.
 fn commits_through_git(repo: &Path, name: &str, email: &str) -> bool {
     let mut command = git_in(repo);
     // `git_in` names a made-up author in the environment, which git would take over the config.
@@ -101,9 +92,8 @@ fn commits_through_git(repo: &Path, name: &str, email: &str) -> bool {
     command.output().unwrap().status.success()
 }
 
-/// Those that are only what git takes out are sent as the username, and the rest as GitHub gives them. Then through
-/// the git on this machine, as an agent's commits are. Git 2.31 refuses every name that falls back, but a later one,
-/// such as 2.54, keeps `.`, and so commits as a name with one, so only those without are refused by every git.
+/// Git 2.31 refuses every name that falls back, but a later one, such as 2.54, keeps `.`, so only those without one
+/// are refused by every git.
 #[test]
 fn a_name_git_wont_commit_as_falls_back_to_the_username_and_git_commits_as_every_name_sent() {
     let repo = tempfile::tempdir().unwrap();
@@ -121,8 +111,6 @@ fn a_name_git_wont_commit_as_falls_back_to_the_username_and_git_commits_as_every
     }
 }
 
-/// Her name, her email and her username changed on GitHub. What the hub heard is answered with, for the hub to keep, and
-/// once it has, workers are sent what it makes of the default.
 #[test]
 fn a_check_a_day_on_has_github_asked_again_and_whats_changed_there_reaches_workers() {
     let dir = tempfile::tempdir().unwrap();
@@ -149,10 +137,8 @@ fn a_check_a_day_on_has_github_asked_again_and_whats_changed_there_reaches_worke
     );
 }
 
-/// As on the first start after the hub stopped keeping them in its database. Until the hub has heard what GitHub calls
-/// the default's user, workers are sent a block, which no check of reach reads as the default's, and the account is
-/// due to be asked at once. Once the username is known, and the profile isn't, she commits as the address GitHub gives
-/// her, never as nobody.
+/// As on the first start after the hub stopped keeping them in its database. Once the username is known, and the
+/// profile isn't, she commits as the address GitHub gives her, never as nobody.
 #[test]
 fn an_account_whose_user_isnt_known_is_asked_at_once_and_blocks_until_then_and_its_profile_falls_back_meanwhile() {
     let dir = tempfile::tempdir().unwrap();
@@ -171,9 +157,8 @@ fn an_account_whose_user_isnt_known_is_asked_at_once_and_blocks_until_then_and_i
     assert_eq!(logins.check(1002).unwrap().profiles.len(), 1, "its profile is still to be read");
 }
 
-/// No answer, and GitHub naming another user, keep nothing, so the next check asks again. GitHub refusing the token, as
-/// one revoked, has the next check ask with no login, until the account is connected again, and what GitHub said
-/// before stands.
+/// No answer, and GitHub naming another user, keep nothing, so the next check asks again. What GitHub said before
+/// stands.
 #[test]
 fn a_token_github_refuses_is_asked_about_with_no_login_and_any_other_failure_with_it_at_the_next_check() {
     let dir = tempfile::tempdir().unwrap();
@@ -203,8 +188,7 @@ fn a_token_github_refuses_is_asked_about_with_no_login_and_any_other_failure_wit
     );
 }
 
-/// A sign-in the check renews, whose token GitHub revokes as it gives the next, is asked about at the next check, with
-/// that one. A token that has ended can't be asked with, so it's asked about with no login.
+/// GitHub revokes the token as it gives the next, so the renewed one is asked with at the next check.
 #[test]
 fn a_check_leaves_a_sign_in_it_renews_for_the_next_and_asks_with_no_login_of_an_ended_token() {
     let dir = tempfile::tempdir().unwrap();
@@ -220,9 +204,6 @@ fn a_check_leaves_a_sign_in_it_renews_for_the_next_and_asks_with_no_login_of_an_
     assert_eq!(asked, [("g2", &ReadFrom::Nobody)]);
 }
 
-/// However many accounts can't be asked about with their own login, the hub asks GitHub with no login at most
-/// [`NOBODY_ASKS_AN_HOUR`] times an hour, leaving the rest for later in the hour after, and none for an hour once GitHub
-/// says it's limiting such calls, each then not known as it was.
 #[test]
 fn asks_with_no_login_are_kept_well_under_githubs_limit_and_stop_for_an_hour_once_it_limits_them() {
     let dir = tempfile::tempdir().unwrap();

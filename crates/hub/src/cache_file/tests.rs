@@ -6,15 +6,11 @@ use rusqlite::Connection;
 use super::{CacheFile, Part, drop_named};
 use crate::store::columns::OneValue;
 
-/// How long these tests' files wait for another connection that holds them, which the holder outlasts, since it lets
-/// go only once the file has opened.
+/// The holder outlasts it, since it lets go only once the file has opened.
 const BUSY_TIMEOUT: Duration = Duration::from_millis(50);
 
-/// A part made up for these tests, which keeps its rows in a table named for it, and makes the table where it isn't
-/// there.
 static ONE: Part = Part { name: "one", prepare: |conn| made(conn, "one"), empty: |conn| drop_named(conn, ["one"]) };
 
-/// Another part like [`ONE`].
 static TWO: Part = Part { name: "two", prepare: |conn| made(conn, "two"), empty: |conn| drop_named(conn, ["two"]) };
 
 /// A part whose tables can't be made, even once emptied.
@@ -28,14 +24,13 @@ static FULL: Part = Part {
     empty: |_| Ok(()),
 };
 
-/// Makes `table`, failing where it's of another form, which hasn't the column `x`.
+/// Fails where it's of another form, which hasn't the column `x`.
 fn made(conn: &mut Connection, table: &str) -> rusqlite::Result<()> {
     conn.execute_batch(&format!("CREATE TABLE IF NOT EXISTS {table} (x INTEGER NOT NULL)"))?;
     conn.prepare(&format!("SELECT x FROM {table}"))?;
     Ok(())
 }
 
-/// Makes the file at `path`, with [`ONE`] and [`TWO`], and keeps a row in each.
 fn kept_in_both(path: &Path) {
     let file = CacheFile::open_waiting(path, &[&ONE, &TWO], BUSY_TIMEOUT);
     for part in [&ONE, &TWO] {
@@ -44,14 +39,12 @@ fn kept_in_both(path: &Path) {
     }
 }
 
-/// How many rows `file` keeps of `part`, or `None` where it neither reads nor writes it.
 fn rows(file: &CacheFile, part: &Part) -> Option<i64> {
     file.with(part, |conn| conn.query_row(&format!("SELECT count(*) FROM {}", part.name), [], OneValue::read)).unwrap()
 }
 
-/// A file another connection holds as the hub opens it, as the hub before this one can as it stops, is left as it is:
-/// a part whose tables it would have had to make is neither read nor written, the others are read as they are, and
-/// once it's let go, a hub that starts again has what the file kept, each part made as it opens.
+/// A part whose tables it would have had to make is neither read nor written, the others are read as they are, and once
+/// it's let go a hub that starts again has what the file kept.
 #[test]
 fn a_file_another_holds_as_it_opens_keeps_what_it_held() {
     let dir = tempfile::tempdir().unwrap();
@@ -75,8 +68,6 @@ fn a_file_another_holds_as_it_opens_keeps_what_it_held() {
     assert_eq!((rows(&let_go, &ONE), rows(&let_go, &TWO)), (Some(1), Some(0)), "kept, and two made");
 }
 
-/// A part whose tables can't be made, as where a table of its has another form, is emptied and made again, and one
-/// that can't be made even then is neither read nor written, each leaving the other parts as they were.
 #[test]
 fn a_part_whose_tables_can_t_be_made_is_emptied_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -92,9 +83,8 @@ fn a_part_whose_tables_can_t_be_made_is_emptied_alone() {
     assert_eq!(rows(&file, &NEVER), None);
 }
 
-/// Only a file SQLite says isn't a database, or is damaged, is made again. One the hub can't open for another reason,
-/// which says nothing of what's in it, as one it can't write, is left as it is, neither read nor written, so a hub that
-/// starts again once it can has what it kept.
+/// One the hub can't open for another reason, as one it can't write, is left as it is, so a hub that starts again once
+/// it can has what it kept.
 #[test]
 fn only_a_file_sqlite_can_t_read_is_made_again() {
     let dir = tempfile::tempdir().unwrap();

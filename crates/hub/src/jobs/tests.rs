@@ -12,7 +12,6 @@ use super::*;
 const LIMITS: Limits = Limits { work: Duration::from_secs(60), after: Duration::from_secs(10) };
 const KIND: JobKind = JobKind::ReadOwnPullRequests;
 
-/// Sets its flag once it's dropped, as a job's work is when it's stopped.
 struct Dropped(Arc<AtomicBool>);
 
 impl Drop for Dropped {
@@ -21,7 +20,6 @@ impl Drop for Dropped {
     }
 }
 
-/// An after-step that says how the work ended.
 fn telling(ends: &mpsc::UnboundedSender<Ended>) -> impl FnOnce(Ended) -> std::future::Ready<()> + Send + 'static {
     let ends = ends.clone();
     move |ended| {
@@ -30,19 +28,15 @@ fn telling(ends: &mpsc::UnboundedSender<Ended>) -> impl FnOnce(Ended) -> std::fu
     }
 }
 
-/// The next way a job ended, failing rather than hanging if none does.
 async fn next(ended: &mut mpsc::UnboundedReceiver<Ended>) -> Ended {
     tokio::time::timeout(Duration::from_secs(600), ended.recv()).await.unwrap().unwrap()
 }
 
-/// Waits for a job's work to say it has got to where a test needs it, failing with `what` rather than hanging if it
-/// never does.
 async fn reached(said: tokio::sync::oneshot::Receiver<()>, what: &str) {
     let reached = tokio::time::timeout(Duration::from_secs(600), said).await;
     assert!(matches!(reached, Ok(Ok(()))), "{what}");
 }
 
-/// Waits until `done`, on the test's paused clock, which moves on while it does.
 async fn until(done: impl Fn() -> bool) {
     waiting::task::until(Duration::from_secs(600), "timed out waiting for the jobs", done).await;
 }
@@ -262,9 +256,8 @@ async fn a_job_called_off_ends_where_it_is_and_its_after_step_runs_once_what_it_
     until(|| jobs.busy().is_empty()).await;
 }
 
-/// Asked for several times while one of its kind about its key runs, a job of a kind that runs once more does, once,
-/// as the last asked for, once the one running and its after-step have ended, while a job of another kind about the
-/// key is refused. One asked for again goes with the job about its key when that's called off.
+/// Also that a job of another kind about the key is refused, and one asked for again goes with the job about its key
+/// when that's called off.
 #[tokio::test(start_paused = true)]
 async fn a_job_asked_for_again_while_one_about_its_key_runs_runs_once_more_after_it() {
     const ONCE_MORE: JobKind = JobKind::ReadWorkspaceChanges;

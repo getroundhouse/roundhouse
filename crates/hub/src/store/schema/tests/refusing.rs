@@ -1,5 +1,3 @@
-//! Databases the hub refuses to migrate, which it leaves as they are.
-
 use super::super::*;
 use super::older::{made_from, older_database};
 use crate::store::backup::files_in;
@@ -19,7 +17,7 @@ fn a_database_from_a_newer_build_is_refused_and_left_as_it_is() {
     assert_eq!(files_in(&backups), Vec::<String>::new());
 }
 
-/// A database a migration short of the floor's, which 0.1.870's migrations made before they were one schema.
+/// A migration short of the floor's.
 const SHORT_OF_THE_FLOOR: &str = include_str!("short_of_0.1.870.sql");
 
 /// So the release at the floor can still migrate it, which is what the error says to install.

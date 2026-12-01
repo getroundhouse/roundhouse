@@ -1,5 +1,3 @@
-//! The hub's end of one worker connection.
-
 #[cfg(test)]
 use crate::calls::Calls;
 #[cfg(test)]

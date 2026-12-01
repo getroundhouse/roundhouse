@@ -12,8 +12,7 @@ use serde::Serialize;
 
 const FIRST_PORT_BASE: u16 = 55_000;
 
-/// Archiving or restoring a workspace, which its record says from when it's asked until it's done, or until it's put
-/// back as it was, when it can't be done.
+/// Its record says so from when it's asked until it's done, or until it's put back as it was, when it can't be done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Move {
     Archive,
@@ -21,7 +20,6 @@ pub enum Move {
 }
 
 impl Move {
-    /// Where it starts from.
     pub fn before(self) -> WorkspaceStatus {
         match self {
             Move::Archive => WorkspaceStatus::Ready,
@@ -29,7 +27,6 @@ impl Move {
         }
     }
 
-    /// What the record says meanwhile.
     pub fn during(self) -> WorkspaceStatus {
         match self {
             Move::Archive => WorkspaceStatus::Archiving,
@@ -37,7 +34,6 @@ impl Move {
         }
     }
 
-    /// Where it ends once it's done.
     pub fn after(self) -> WorkspaceStatus {
         match self {
             Move::Archive => WorkspaceStatus::Archived,
@@ -46,7 +42,6 @@ impl Move {
     }
 }
 
-/// How archiving or restoring a workspace ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ended {
     Done,
@@ -55,7 +50,6 @@ pub enum Ended {
 }
 
 columns! {
-    /// What a workspace's row holds, as it's written, then its revision.
     pub(in super::super) struct WorkspaceColumns {
         id, repo_id, name, branch, base_ref, path, status, provider, instance_id, created_at_ms, archived_at_ms, setup,
         port_base, title, title_source, pull_request_link, user_active_at_ms, comment_draft, pull_request_branch,
@@ -65,7 +59,7 @@ columns! {
     written as WorkspaceValues with { client_request_id, repo_source, worker_environment }
 }
 
-/// The workspace's record as `conn` reads it, such as the writer inside a change, so its revision is that change's.
+/// As `conn` reads it, so inside a change its revision is that change's.
 pub(in super::super) fn workspace_on(conn: &Connection, id: &WorkspaceId) -> Result<Workspace, StoreError> {
     conn.query_row(
         &format!("SELECT {} FROM workspaces WHERE id = ?", WorkspaceColumns::LIST),
@@ -76,7 +70,6 @@ pub(in super::super) fn workspace_on(conn: &Connection, id: &WorkspaceId) -> Res
     .ok_or_else(|| StoreError::NotFound { kind: "workspace", id: id.to_string() })
 }
 
-/// The workspace in a row of [`WorkspaceColumns`].
 pub(in super::super) fn workspace_from_row(row: &Row) -> rusqlite::Result<Workspace> {
     let c = WorkspaceColumns::at(0);
     Ok(Workspace {
@@ -105,8 +98,8 @@ pub(in super::super) fn workspace_from_row(row: &Row) -> rusqlite::Result<Worksp
     })
 }
 
-/// Which pull request the hub found, as the column holds it: `None` until it has looked, which is SQL's NULL. Without
-/// how many files were uncommitted, which the hub keeps in the observation `WorkspacePullRequest`.
+/// `None` until it has looked. Without how many files were uncommitted, which the hub keeps in the observation
+/// `WorkspacePullRequest`.
 fn linked_text(linked: Option<&PullRequestLinked>) -> Result<Option<String>, StoreError> {
     let stored = |linked: &PullRequestLinked| {
         let link = linked.link.as_ref().map(|link| StoredLink {
@@ -119,7 +112,7 @@ fn linked_text(linked: Option<&PullRequestLinked>) -> Result<Option<String>, Sto
     Ok(linked.map(stored).transpose()?)
 }
 
-/// A pull request's link, as the column holds it, which reads back as [`PullRequestLink`](protocol::model::PullRequestLink).
+/// Reads back as [`PullRequestLink`](protocol::model::PullRequestLink).
 #[derive(Serialize)]
 struct StoredLink<'a> {
     repository: &'a GithubRepositoryName,
@@ -128,8 +121,8 @@ struct StoredLink<'a> {
 }
 
 impl Store {
-    /// Returns the workspace as stored, or `None` if its name is taken in its repository. Its instance is recorded with
-    /// it, as being made if the workspace is, so it's recorded before its provider is asked for it.
+    /// `None` if its name is taken in its repository. Its instance is recorded with it, so it's recorded before its
+    /// provider is asked for it.
     pub fn insert_workspace(
         &self,
         workspace: &Workspace,
@@ -179,7 +172,7 @@ impl Store {
         Ok(Some(made))
     }
 
-    /// Returns the revision of the removal, or `None` if there was nothing to remove.
+    /// `None` if there was nothing to remove.
     pub fn delete_workspace(&self, id: &WorkspaceId) -> Result<Option<Rev>, StoreError> {
         self.delete("workspaces", id.as_str())
     }
@@ -198,10 +191,9 @@ impl Store {
         self.get_workspace(id)
     }
 
-    /// Gives a workspace still being made another name, and the branch it starts on in that name's folder, as when git
-    /// already has a directory, a branch or a folder of branches by the one it had. Only before it's ready, since a
-    /// workspace's name is its worktree's directory once it has one. Returns the workspace renamed, or `None` if
-    /// another in its repository has the name, or it's no longer being made.
+    /// As when git already has a directory, a branch or a folder of branches by the one it had. Only before it's ready,
+    /// since a workspace's name is its worktree's directory once it has one. `None` if another in its repository has
+    /// the name, or it's no longer being made.
     pub fn rename_unready_workspace(
         &self,
         id: &WorkspaceId,
@@ -218,8 +210,7 @@ impl Store {
         self.get_workspace(id).map(Some)
     }
 
-    /// Records that the workspace is being archived or restored, if it's where that starts from, so only one request
-    /// can do it at once. Returns the workspace if it was.
+    /// If it's where that starts from, so only one request can do it at once.
     pub fn start_move(&self, id: &WorkspaceId, moving: Move) -> Result<Option<Workspace>, StoreError> {
         let changed = lock(&self.writer).execute(
             "UPDATE workspaces SET status = ? WHERE id = ? AND status = ?",
@@ -231,8 +222,7 @@ impl Store {
         self.get_workspace(id).map(Some)
     }
 
-    /// Records that archiving or restoring the workspace is done, or puts it back as it was before. When it was
-    /// archived moves only as archiving is done, and goes only as restoring is.
+    /// When it was archived moves only as archiving is done, and goes only as restoring is.
     pub fn end_move(&self, id: &WorkspaceId, moving: Move, ended: Ended) -> Result<Workspace, StoreError> {
         let conn = lock(&self.writer);
         match ended {
@@ -254,8 +244,7 @@ impl Store {
         workspace_on(&conn, id)
     }
 
-    /// Every workspace a hub was archiving or restoring when it stopped, and which it was doing. Their records go on
-    /// saying so until the next hub has settled each.
+    /// Their records go on saying so until the next hub has settled each.
     pub fn moves_left(&self) -> Result<Vec<(WorkspaceId, Move)>, StoreError> {
         let conn = lock(&self.reader);
         let mut left = Vec::new();
@@ -270,9 +259,8 @@ impl Store {
         Ok(left)
     }
 
-    /// Records which pull request the hub found is the workspace's, or that it has none, and on which branch it looked,
-    /// or with `None`, that it's no longer known. Returns the workspace only when that changed it, so finding the same
-    /// again moves no revision and announces nothing.
+    /// Records the pull request found, or with `None`, that it's no longer known. Returns the workspace only when that
+    /// changed it, so finding the same again moves no revision.
     pub fn set_workspace_pull_request(
         &self,
         id: &WorkspaceId,
@@ -291,8 +279,7 @@ impl Store {
         self.get_workspace(id).map(Some)
     }
 
-    /// Records where the workspace's setup has got to, and returns the workspace, as it was if its setup had got there
-    /// already.
+    /// As it was if its setup had got there already.
     pub fn set_workspace_setup(&self, id: &WorkspaceId, setup: SetupStatus) -> Result<Workspace, StoreError> {
         lock(&self.writer).execute(
             "UPDATE workspaces SET setup = ?1 WHERE id = ?2 AND setup IS NOT ?1",
@@ -319,7 +306,7 @@ impl Store {
         Ok(())
     }
 
-    /// Records the branch the workspace is on. Returns whether it was on another.
+    /// Returns whether it was on another.
     pub fn set_workspace_branch(&self, id: &WorkspaceId, branch: &BranchName) -> Result<bool, StoreError> {
         let update = "UPDATE workspaces SET branch = ?1 WHERE id = ?2 AND branch IS NOT ?1";
         Ok(lock(&self.writer).execute(update, params![branch.as_str(), id.as_str()])? > 0)
@@ -329,7 +316,7 @@ impl Store {
         workspace_on(&lock(&self.reader), id)
     }
 
-    /// Every workspace, but for those archived unless `include_archived`, as [`Workspace::oldest_first`] orders them.
+    /// As [`Workspace::oldest_first`] orders them.
     pub fn list_workspaces(&self, include_archived: bool) -> Result<Vec<Workspace>, StoreError> {
         let conn = lock(&self.reader);
         let filter = if include_archived { "" } else { "WHERE status != 'archived'" };
@@ -348,9 +335,7 @@ impl Store {
         rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
     }
 
-    /// A workspace left half-made by a crash has no usable worktree or sessions. Its instance is marked to be
-    /// destroyed, however far it got, since nothing else names it once the workspace goes: one its provider made is
-    /// recorded as made before the worker makes the worktree, which can take minutes.
+    /// Its instance is marked to be destroyed, however far it got, since nothing else names it once the workspace goes.
     pub fn take_unfinished_workspaces(&self) -> Result<Vec<Workspace>, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;

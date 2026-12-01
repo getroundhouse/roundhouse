@@ -1,11 +1,8 @@
-//! Nothing is removed as it's made: making one, removing one and archiving take the workspace's gate.
-
 use tokio::sync::mpsc;
 
 use super::*;
 
-/// Archiving waits for one being made before it looks at any, so one made as it starts is checked and removed too.
-/// One asked for after finds the workspace archived.
+/// Also that one asked for after finds the workspace archived.
 #[tokio::test(start_paused = true)]
 async fn archiving_waits_for_one_being_made_and_removes_it_too() {
     let dir = tempfile::tempdir().unwrap();
@@ -27,7 +24,6 @@ async fn archiving_waits_for_one_being_made_and_removes_it_too() {
     assert_eq!(late.code, ErrorCode::Conflict);
 }
 
-/// One asked for while one is removed, or the workspace archived, waits until that's done.
 #[tokio::test(start_paused = true)]
 async fn one_asked_for_waits_while_one_is_removed() {
     let dir = tempfile::tempdir().unwrap();
@@ -44,8 +40,6 @@ async fn one_asked_for_waits_while_one_is_removed() {
     assert!(creating.await.unwrap().is_ok());
 }
 
-/// One asked for just as archiving starts waits for it, and is refused once it's done, rather than made in a workspace
-/// that's on its way out because it looked before the record said so.
 #[tokio::test(start_paused = true)]
 async fn one_asked_for_as_archiving_starts_is_refused_rather_than_made() {
     let dir = tempfile::tempdir().unwrap();
@@ -64,8 +58,6 @@ async fn one_asked_for_as_archiving_starts_is_refused_rather_than_made() {
     assert!(seen.lock().added.is_empty() && hub.store.every_child_of(&"w".into()).unwrap().is_empty());
 }
 
-/// A link to a worker that tells `reached` of each request `held` picks and never answers it, and answers the rest as
-/// a stand-in does.
 fn holding(held: fn(&WorkerRequest) -> bool) -> (Arc<WorkerLink>, mpsc::UnboundedReceiver<()>) {
     let (reaching, reached) = mpsc::unbounded_channel();
     let seen = Mutex::new(Seen::default());
@@ -79,8 +71,6 @@ fn holding(held: fn(&WorkerRequest) -> bool) -> (Arc<WorkerLink>, mpsc::Unbounde
     (link, reached)
 }
 
-/// Settling holds the gate while it asks the worker what's there, so one being made by an ask isn't forgotten as not
-/// there yet, and archiving holds it while the worker removes the worktrees, so none is made beside them.
 #[tokio::test]
 async fn the_gate_is_held_while_the_records_are_settled_and_while_archiving_removes_the_worktrees() {
     let dir = tempfile::tempdir().unwrap();
@@ -108,8 +98,6 @@ async fn the_gate_is_held_while_the_records_are_settled_and_while_archiving_remo
     assert!(!free_to_make_while_archiving);
 }
 
-/// The gate is held for as long as the worker is making one, or removing one, not only while the hub decides to, so
-/// neither can start while the worker is still at the other.
 #[tokio::test]
 async fn the_gate_is_held_while_the_worker_makes_one_and_while_it_removes_one() {
     let dir = tempfile::tempdir().unwrap();

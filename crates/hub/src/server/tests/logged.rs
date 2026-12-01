@@ -1,5 +1,3 @@
-//! What the hub logs of a connection's requests.
-
 use logging::testing::Logs;
 use protocol::client::{CLIENT_PROTOCOL_VERSION, ClientRequest, ReplyOutcome};
 use serde_json::json;

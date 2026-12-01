@@ -1,14 +1,11 @@
-//! What a workspace's record keeps of its worktree and of GitHub, since the floor.
-
 use rusqlite::{Transaction, params};
 use serde_json::Value;
 
 use crate::store::{ByColumn, Columns, OneValue, StoreError, columns};
 
-/// The repository source and worker environment settled when each workspace was created, as JSON. Kept in the hub's
-/// store (not on the client-facing record) so later operations never query the provider's adapter or flip a workspace
-/// between a checkout and a clone. The trigger names only the columns the record shows so neither internal column moves
-/// `rev`. Every workspace created before this migration was made from its repository's checkout on the hub's machine.
+/// As JSON, kept off the client's record, so later operations never ask the provider's adapter again or flip a
+/// workspace between a checkout and a clone. Every workspace created before was made from its repository's checkout on
+/// the hub's machine.
 pub(super) const PLACEMENT: &str = r#"
     ALTER TABLE workspaces ADD COLUMN repo_source TEXT;
     ALTER TABLE workspaces ADD COLUMN worker_environment TEXT;
@@ -29,15 +26,11 @@ pub(super) const PLACEMENT: &str = r#"
 "#;
 
 columns! {
-    /// The columns [`pull_request_links`] reads of each workspace, as the table was before it.
     struct FoundColumns { id, pull_request }
 }
 
-/// Each workspace's record keeps only which pull request is its own, as JSON, in `pull_request_link` in place of
-/// `pull_request`, since what GitHub says of it is kept in the hub's cache of what it reads from GitHub. JSON's `null`
-/// where the hub found none, and NULL until it has looked, as before. One whose address isn't a pull request's on
-/// github.com is NULL, so the hub looks for it again. Every record it changes moves its revision, so a client that
-/// keeps records hears it, and the workspaces' trigger takes the new column in the old one's place.
+/// What GitHub says of it is kept in the hub's cache. JSON's `null` where the hub found none, and NULL until it has
+/// looked. One whose address isn't a pull request's on github.com is NULL, so the hub looks for it again.
 pub(super) fn pull_request_links(tx: &Transaction<'_>) -> Result<(), StoreError> {
     let named = "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'workspaces_rev_on_update'";
     let revisions: String = tx.query_row(named, [], OneValue::read)?;
@@ -60,12 +53,10 @@ pub(super) fn pull_request_links(tx: &Transaction<'_>) -> Result<(), StoreError>
     Ok(())
 }
 
-/// The link to what `found`, a pull request the hub found as an older build kept it, or `null` for none, is: its
-/// repository, number and address, and how many files were uncommitted when it was read, as the record keeps it. In
-/// the order this build writes it, so the first read after the update that finds the same doesn't count as a change.
-/// `None` for what isn't one.
+/// In the order this build writes it, so the first read after the update that finds the same doesn't count as a
+/// change. `None` for what isn't one.
 fn link_of(found: &str) -> Option<String> {
-    /// A link, as this build wrote one, whatever later builds do.
+    /// As this build wrote one, whatever later builds do.
     #[derive(serde::Serialize)]
     struct Link<'a> {
         repository: &'a str,
@@ -86,11 +77,7 @@ fn link_of(found: &str) -> Option<String> {
     serde_json::to_string(&Link { repository: repository.as_str(), number, url, uncommitted }).ok()
 }
 
-/// Each workspace's branches, and each of its other worktrees', which the hub keeps as observations, in its cache file,
-/// and no longer here, and how many files each workspace had uncommitted as its pull request was read, which the hub
-/// keeps in the observation of that pull request. Nothing of either is carried there: a workspace's branches are known
-/// again once its worker next says them. The workspaces' trigger names the columns left, and moves no revision for
-/// what this takes out of each link.
+/// Nothing of either is carried: a workspace's branches are known again once its worker next says them.
 pub(super) const BRANCHES_OBSERVED: &str = r"
     DROP TRIGGER workspaces_rev_on_update;
     ALTER TABLE workspaces DROP COLUMN branches;
@@ -108,8 +95,6 @@ pub(super) const BRANCHES_OBSERVED: &str = r"
     END;
 ";
 
-/// Which build each workspace's worker is, which the hub keeps as an observation in memory alone, and forgot as it
-/// started anyway. The workspaces' trigger names the columns left.
 pub(super) const WORKER_BUILD_OBSERVED: &str = r"
     DROP TRIGGER workspaces_rev_on_update;
     ALTER TABLE workspaces DROP COLUMN worker_build;

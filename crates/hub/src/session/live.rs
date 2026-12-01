@@ -32,8 +32,7 @@ pub(crate) enum LiveItem {
     Appended {
         seq: Seq,
         subagent: Option<SubagentId>,
-        /// It ended what another agent or subagent was writing, as the end of a turn ends a subagent's message, which
-        /// a subscriber following only that one doesn't see.
+        /// As the end of a turn ends a subagent's message, which a subscriber following only that one doesn't see.
         ended_others: bool,
     },
     Delta(StreamDelta),
@@ -56,7 +55,6 @@ pub(crate) struct Snapshot {
     pub version: u64,
 }
 
-/// What a stop asked while its worker couldn't be reached is to do once it can be.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Stopping {
     /// End the turn, and leave the agent running.
@@ -65,29 +63,23 @@ pub(super) enum Stopping {
     Stop,
 }
 
-/// One launch of an agent, on one connection to a worker.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct AgentRun {
     pub(super) link: WorkerLinkId,
     pub(super) run: RunId,
 }
 
-/// What a session carries on with from an earlier hub, whose agent is still running on a worker this hub has
-/// connected to again.
+/// A session whose agent is still running on a worker this hub has connected to again.
 #[derive(Clone)]
 pub(crate) struct CarriedOver {
-    /// The connection this hub reached the agent's worker on.
     pub link: WorkerLinkId,
     pub run: RunId,
-    /// The last of what the agent's worker numbered that the session recorded, with the run it's from.
     pub recorded: Option<(RunId, u64)>,
     /// Prompts the agent hadn't taken when the earlier hub went, which it may take yet.
     pub untaken: Vec<Seq>,
 }
 
 impl CarriedOver {
-    /// Its agent's run, what the session recorded of it, and the prompts it hadn't taken, or none of them for a session
-    /// with no agent to carry on with.
     fn parts(carried: Option<Self>) -> (Option<AgentRun>, Option<(RunId, u64)>, Vec<Seq>) {
         match carried {
             Some(Self { link, run, recorded, untaken }) => (Some(AgentRun { link, run }), recorded, untaken),
@@ -98,57 +90,44 @@ impl CarriedOver {
 
 pub(super) struct LiveState {
     pub(super) last_seq: Seq,
-    /// Where the agent has got to, as the session's record says, which only recording an event changes.
+    /// As the session's record says, which only recording an event changes.
     pub(super) progress: Progress,
     pub(super) tail: Tail,
     pub(super) version: u64,
-    /// What the API's cache holds of the conversation, as the session last heard, which starts as the hub last told it.
+    /// As the session last heard, which starts as the hub last told it.
     pub(super) prompt_cache: super::cache::CacheHeld,
-    /// Which account a launch of the agent runs under, learnt as it launches, for filing what it hears.
+    /// Learnt as it launches, for filing what it hears.
     pub(super) hearing: Option<(RunId, limits::Hearing)>,
-    /// The agent running, or being started. Events from any other run are leftovers from one that has
-    /// been replaced: they go in the log, but don't speak for the session's current state, and its
-    /// deltas are dropped.
+    /// Events from any other run are leftovers from one that has been replaced: they go in the log, but don't speak for
+    /// the session, and its deltas are dropped.
     pub(super) agent: Option<AgentRun>,
-    /// The last of what the agent's worker numbered that the session has recorded, with the run it's from.
     pub(super) recorded: Option<(RunId, u64)>,
     /// How many waits for the agent to pick up again have begun, so a timer ends only its own.
     pub(super) pickup_waits: u64,
     pub(super) agent_opened: bool,
     pub(super) agent_session_id: Option<AgentSessionId>,
     pub(super) capabilities: Option<protocol::model::RunCapabilities>,
-    /// What the next agent launches with.
     pub(super) settings: ChatSettings,
-    /// Which login the chat is on, as its record says, which the next agent launches under. On none until a launch is
-    /// handed a login, which puts it on the hub's for that account, or its worker says whose the ambient login an agent
-    /// of it runs under is, which puts it on that.
+    /// On none until a launch is handed a login, or its worker says whose the ambient login an agent of it runs under
+    /// is.
     pub(super) login: SessionLogin,
     pub(super) closed_at_ms: Option<i64>,
-    /// How the person talks with the agent, as the chat's record says, with the device that has the conversation while
-    /// conversation mode is on.
+    /// With the device that has the conversation while conversation mode is on.
     pub(super) interaction: protocol::model::Interaction,
-    /// The reply that device is reading out, if any.
     pub(super) reading_out: super::reading_out::ReadingOut,
-    /// How the run has had each of its tool servers, as [`super::reconnecting`] says.
     pub(super) had_servers: Option<HadServers>,
-    /// What the run has been asked to connect to again, as [`super::reloading`] says.
     pub(super) reloading: Option<Reloading>,
-    /// How the run was last told the person talks with the agent, as [`super::mode_told`] says.
     pub(super) mode_told: Option<(RunId, protocol::model::InteractionMode)>,
-    /// Prompts recorded for the agent that it's sent once its turn ends, oldest first, as
-    /// [`super::commands::Sendable`]'s module says. Only this hub has them, so a hub that goes before the turn ends
-    /// loses them, and they stay untaken.
+    /// Oldest first. Only this hub has them, so a hub that goes before the turn ends loses them, and they stay untaken.
     pub(super) after_the_turn: Vec<Sendable>,
-    /// The newest prompt, or request to compact, handed to the agent, or kept for the turn's end, as the untaken ones up
-    /// to it were. The untaken ones past it are still in the line, as [`super::commands`]'s delivery task says, so they
-    /// start no turn. It starts as what was recorded before the session was made, which the worker's report of what it
-    /// holds then settles, as [`super::commands`]'s taking up of the line says.
+    /// As the untaken ones up to it were. The untaken ones past it are still in the line, so they start no turn. It
+    /// starts as what was recorded before the session was made, which the worker's report of what it holds then
+    /// settles.
     pub(super) handed_through: Option<Seq>,
-    /// A stop or a cancel asked while the worker couldn't be reached, which is the first thing the agent is told once it
-    /// can be, as [`super::commands`]'s delivery task says. A stop is a cancel and more, so it stays one.
+    /// The first thing the agent is told once the worker can be reached. A stop is a cancel and more, so it stays one.
     pub(super) pending_stop: Option<Stopping>,
-    /// The answers to approvals that were recorded while the worker couldn't be reached, which the delivery task gives
-    /// the agent once it can be, so a worker that says the agent still waits on one isn't given it a second time.
+    /// Given once the worker can be reached, so a worker that says the agent still waits on one isn't given it a second
+    /// time.
     pub(super) kept_answers: std::collections::BTreeSet<protocol::model::ApprovalId>,
     /// Only exists while someone is subscribed. It's a large buffer, and most sessions a long-running
     /// hub has touched have nobody watching.
@@ -162,22 +141,20 @@ pub(crate) struct LiveSession {
     /// So a failed setup is mentioned once, rather than on every prompt.
     pub(super) warned_about_setup: std::sync::atomic::AtomicBool,
     pub(super) hub: Weak<Hub>,
-    /// The hub's [`crate::Timers::picks_up_within`], copied as the session starts, since it holds the hub weakly.
+    /// Copied as the session starts, since it holds the hub weakly.
     pub(super) picks_up_within: Duration,
     pub(super) commands: mpsc::Sender<Command>,
-    /// What the command task hands on for the delivery task to get to the agent, as [`commands::Outgoing`] says.
     pub(super) outgoing: mpsc::UnboundedSender<commands::Outgoing>,
-    /// Set once the session has ended, which stops the tasks that wait on the worker.
+    /// Stops the tasks that wait on the worker.
     pub(super) ended: tokio::sync::watch::Sender<bool>,
     /// Held while the delivery task hands a prompt to the agent, so a stop that takes back the prompts not yet handed
     /// over waits for the one being handed, and finds the rest still waiting.
     pub(super) handing: tokio::sync::Mutex<()>,
     pub(super) ingest: mpsc::Sender<Item>,
     pub(super) state: Mutex<LiveState>,
-    /// Held while the session's record changes and is announced, by an event being recorded or by filing which account
-    /// a launch runs under, so they happen one at a time and the feed hears each copy in the order they were made. A
-    /// check of the live state that has to agree with what a client can read is made under it too, since the store has
-    /// each event before the live state takes it in.
+    /// Held while the session's record changes and is announced, so the feed hears each copy in the order they were
+    /// made. A check of the live state that has to agree with what a client can read is made under it too, since the
+    /// store has each event before the live state takes it in.
     pub(super) recording: tokio::sync::Mutex<()>,
     /// Held while a queued prompt is sent, and while the queue changes, so a change can't land between reading the
     /// prompt and taking it out of the queue, and be lost.
@@ -189,7 +166,7 @@ pub(crate) struct LiveSession {
     pub(super) settling: tokio::sync::Mutex<()>,
 }
 
-/// Tells subscribers something changed, under the lock, so their order matches `version`.
+/// Under the lock, so their order matches `version`.
 pub(super) fn publish(state: &mut LiveState, item: LiveItem) {
     state.version += 1;
     let version = state.version;
@@ -202,8 +179,7 @@ pub(super) fn publish(state: &mut LiveState, item: LiveItem) {
 }
 
 impl LiveSession {
-    /// From what it starts from, as [`Starting::read`] reads it. `carried` is what it carries on with from an earlier
-    /// hub, if its agent is still running.
+    /// `carried` is what it carries on with from an earlier hub, if its agent is still running.
     pub(crate) fn start(hub: &Arc<Hub>, starting: Starting, carried: Option<CarriedOver>) -> Arc<Self> {
         let Starting { stored, open_approvals, failing } = starting;
         let has_queue = !stored.session.queued.is_empty();
@@ -271,8 +247,6 @@ impl LiveSession {
         session
     }
 
-    /// Starts the session's three tasks: the one that records what it's asked, the one that gets what's recorded to its
-    /// agent, and the one that takes in what its agent says.
     fn spawn_tasks(
         self: &Arc<Self>,
         commands: mpsc::Receiver<Command>,
@@ -284,7 +258,6 @@ impl LiveSession {
         tokio::spawn(run_ingest(self.clone(), ingest).instrument(self.span()));
     }
 
-    /// Returns once the session has ended.
     pub(super) async fn until_ended(&self) {
         let _ = self.ended.subscribe().wait_for(|ended| *ended).await;
     }
@@ -297,8 +270,8 @@ impl LiveSession {
         self.commands.send(command).await.map_err(|_| internal("the session has stopped"))
     }
 
-    /// Lets go of a session that's been deleted. Its two tasks each hold it, and so does everyone following it, so
-    /// both tasks stop, and every follower does once what it waits on is gone.
+    /// Its two tasks each hold it, and so does everyone following it, so both tasks stop, and every follower does once
+    /// what it waits on is gone.
     pub(crate) async fn end(&self) {
         self.ended.send_replace(true);
         self.state.lock().live = None;
@@ -328,7 +301,6 @@ impl LiveSession {
         self.state.lock().progress.status
     }
 
-    /// The kind of agent it runs, as its record names it, which never changes.
     pub(crate) fn agent(&self) -> AgentKind {
         self.agent
     }
@@ -381,7 +353,6 @@ impl LiveSession {
 }
 
 impl LiveState {
-    /// Whether the chat is open, as [`Session::is_open`] says.
     pub(super) fn is_open(&self) -> bool {
         self.closed_at_ms.is_none()
     }

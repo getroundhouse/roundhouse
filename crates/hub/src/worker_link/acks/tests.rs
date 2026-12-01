@@ -1,5 +1,3 @@
-//! Telling a worker what the hub has recorded, as it runs and as it leaves the worker for the next hub.
-
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -22,12 +20,8 @@ const RUN: RunId = RunId::new(1);
 /// reaching it means the hub waited for an answer that never came.
 const LEAVING: Duration = Duration::from_secs(15);
 
-/// What a stand-in worker was told the hub had recorded through, each with the newest event the session `s` had
-/// recorded then.
 type Told = Arc<Mutex<Vec<(u64, Seq)>>>;
 
-/// A stand-in for `w`'s worker, which answers every call, but what the hub says it has recorded only if `answers`, and
-/// what it was told of that.
 fn worker(hub: &Hub, answers: bool) -> (Arc<WorkerLink>, Told) {
     let told = Told::default();
     let (noted, store) = (told.clone(), store_of(hub).clone());
@@ -46,7 +40,6 @@ fn s() -> SessionId {
     "s".into()
 }
 
-/// What the worker would send of what the agent of `s` said, numbered `seq`, as the hub's reader passes it on.
 async fn said(hub: &Arc<Hub>, link: &WorkerLink, seq: u64) {
     let body = Box::new(EventBody::Notice { level: NoticeLevel::Info, message: "said".into(), subagent: None });
     hub.route(&s(), Item::Event { run: RUN, body, raw: None, attachments: Vec::new(), seq: Some(seq) }).await;
@@ -57,8 +50,7 @@ async fn wait_for(what: &str, done: impl FnMut() -> bool) {
     waiting::task::until(Duration::from_secs(10), format!("timed out waiting for {what}"), done).await;
 }
 
-/// So a worker doesn't keep for good what its hub has recorded, and one that crashes leaves it only what came last,
-/// which the next hub drops as recorded already. Only once it's recorded, or a hub that crashed first would lose it.
+/// Only once it's recorded, or a hub that crashed first would lose it.
 #[tokio::test]
 async fn a_hub_tells_its_worker_what_it_has_recorded_once_it_has() {
     let dir = tempfile::tempdir().unwrap();
@@ -76,8 +68,6 @@ async fn a_hub_tells_its_worker_what_it_has_recorded_once_it_has() {
     assert!(recorded > before, "told before it was recorded");
 }
 
-/// A hub that leaves its worker while it's telling it what it recorded waits for that, rather than finding nothing
-/// left to tell and closing first, which would leave the worker to send it all again to the next hub.
 #[tokio::test]
 #[expect(
     clippy::await_holding_lock,
@@ -105,8 +95,7 @@ async fn a_hub_that_leaves_while_it_tells_its_worker_what_it_recorded_waits_for_
     assert!(told.lock().iter().any(|(through, _)| *through == 1), "the worker was told nothing: {:?}", told.lock());
 }
 
-/// The worker lets go of what it's told of on a task of its own, so nothing but its answer says it has, before the
-/// next hub's hello would have it send that again. A worker that never answers holds the hub up only so long.
+/// A worker that never answers holds the hub up only so long.
 #[tokio::test(start_paused = true)]
 async fn a_hub_leaves_its_worker_once_it_has_said_it_let_go_of_what_was_recorded() {
     for answers in [true, false] {

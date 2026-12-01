@@ -1,5 +1,3 @@
-//! How a GitHub account's login is kept in its file, and what a file this build didn't write reads as.
-
 use crate::login_files::{LoginSecret as _, Stored};
 
 use super::*;
@@ -44,8 +42,6 @@ fn an_installations_token_and_an_apps_key_are_kept_as_json_objects_of_their_form
     assert_eq!(GithubLogin::from_bytes(app_bytes).unwrap(), Stored::Secret(app));
 }
 
-/// A field a newer build added is read past, a form a newer build knows is kept for it, and a JSON object that's no
-/// form, or one cut short, holds none, as bytes that aren't text don't.
 #[test]
 fn a_form_from_a_newer_build_is_kept_and_what_isnt_a_form_holds_nothing() {
     let read = |bytes: &[u8]| GithubLogin::from_bytes(bytes.to_vec()).unwrap();

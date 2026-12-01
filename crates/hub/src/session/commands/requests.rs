@@ -19,13 +19,11 @@ use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
 
-/// What the agent is asked, once it's recorded.
 pub(super) enum Asking {
     Prompt(Prompt<Attachment>),
     Compact { keeping: Option<String> },
 }
 
-/// What the agent's run did with what it was sent.
 pub(super) enum Sent {
     Took,
     /// It won't take a prompt while its turn runs, so it took nothing, as [`Delivery::AfterTheTurn`] says.
@@ -82,7 +80,6 @@ impl LiveSession {
         }
     }
 
-    /// Sends what was recorded to the agent, starting one if it has to, and says what its run did with it.
     pub(super) async fn send_to_agent(&self, control: Control) -> Result<Sent, ApiError> {
         // Twice, because the agent can exit between checking on it and sending to it.
         for _ in 0..2 {
@@ -100,7 +97,6 @@ impl LiveSession {
         Err(ApiError::new(ErrorCode::Worker, "the agent keeps exiting before it can be asked"))
     }
 
-    /// Whether the agent can be asked anything: its chat is open, and its workspace is ready.
     pub(super) async fn can_be_asked(&self, hub: &Hub) -> Result<(), ApiError> {
         if self.is_closed() {
             return Err(ApiError::new(ErrorCode::Conflict, "this chat is closed"));
@@ -108,8 +104,8 @@ impl LiveSession {
         hub.ready_workspace(&self.workspace_id).await.map(drop)
     }
 
-    /// Returns the prompt's place in the log, and the prompt to deliver, as [`LiveSession::record_carrying`] does, with
-    /// the hub's record of each file it carries. The person sent it from `device`, as [`Sending::Sent`] says.
+    /// With the hub's record of each file it carries, as [`LiveSession::record_carrying`] does. The person sent it from
+    /// `device`.
     pub(super) async fn record_prompt(
         &self,
         hub: &Arc<Hub>,
@@ -124,10 +120,8 @@ impl LiveSession {
         self.record_carrying(hub, client_msg_id, prompt, PromptFrom::Person, sent).await
     }
 
-    /// Records a prompt whose files are known already, such as a queued one's, and returns its place in the log, and
-    /// the prompt as it was recorded, to deliver, or none if it had been recorded already. `from` says who wrote it,
-    /// and only the person's names an untitled chat. `sending` says how it came, which decides what it does to
-    /// conversation mode, and whether it goes as said out loud.
+    /// `None` for the prompt if it had been recorded already. Only the person's names an untitled chat. `sending`
+    /// decides what it does to conversation mode, and whether it goes as said out loud.
     pub(in super::super) async fn record_carrying(
         &self,
         hub: &Arc<Hub>,
@@ -160,9 +154,7 @@ impl LiveSession {
         Ok((event.seq, Some(prompt)))
     }
 
-    /// Where a prompt that can't be recorded now, for `refusal`, was recorded, if it was sent before under
-    /// `client_msg_id`, so a request sent again gets what the first one got whatever has changed since, as
-    /// [`LiveSession::record_unless`] says of a prompt recorded twice, and nothing is delivered again.
+    /// So a request sent again gets what the first one got whatever has changed since, and nothing is delivered again.
     async fn sent_before(
         &self,
         hub: &Hub,
@@ -204,9 +196,8 @@ impl LiveSession {
         }
     }
 
-    /// Gets what was recorded at `seq` to the agent, starting one if it has to. Failures go in the log, and so does
-    /// what never reaches an agent, since no agent will say so, but for what its worker is left to say, as [`Handed`]
-    /// has it. Only the delivery task does, once setup has ended and the worker is connected.
+    /// What never reaches an agent goes in the log, since no agent will say so, but for what its worker is left to say.
+    /// Only the delivery task does this, once setup has ended and the worker is connected.
     pub(super) async fn deliver(&self, hub: &Hub, seq: Seq, asking: Asking) -> Handed {
         if self.is_closed() {
             self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
@@ -221,7 +212,6 @@ impl LiveSession {
         Handed::Settled
     }
 
-    /// Says in the log that what was recorded at `seq` never reached an agent, and why, `e`.
     pub(super) async fn not_delivered(&self, seq: Seq, e: ApiError) {
         self.record_or_log(Origin::Hub, EventBody::PromptDropped { prompt: seq }).await;
         if self.is_closed() {
@@ -301,8 +291,7 @@ impl LiveSession {
         self.pass_on(approval_id, decision).await
     }
 
-    /// Passes `decision` on the request `approval` to the agent that asked, once it's recorded, and says in the log if it
-    /// had gone.
+    /// Once it's recorded, and says in the log if the agent had gone.
     pub(in super::super) async fn pass_on(&self, approval: ApprovalId, decision: Decision) -> Result<(), ApiError> {
         let hub = self.hub()?;
         let link = hub
@@ -329,8 +318,8 @@ impl LiveSession {
         Err(ApiError::new(ErrorCode::Conflict, "the agent has exited"))
     }
 
-    /// Stops the turn the agent is on, at once if its worker can be reached, and otherwise once it can be, which is the
-    /// first thing it's told then. Either way what the agent hasn't been handed is taken back, so it's never sent.
+    /// At once if its worker can be reached, and otherwise first thing once it can be. Either way what the agent hasn't
+    /// been handed is taken back, so it's never sent.
     pub(super) async fn handle_cancel(&self) -> Result<(), ApiError> {
         self.take_back_what_wasnt_handed_over().await;
         if self.worker_unreachable() {
@@ -340,7 +329,6 @@ impl LiveSession {
         self.handle_cancel_now().await
     }
 
-    /// Stops the agent, as [`Self::handle_cancel`] cancels its turn.
     pub(crate) async fn handle_stop(&self) -> Result<(), ApiError> {
         self.take_back_what_wasnt_handed_over().await;
         if self.worker_unreachable() {
@@ -350,7 +338,6 @@ impl LiveSession {
         self.handle_stop_now().await
     }
 
-    /// Whether the workspace's worker is one the hub can't reach, which a stop or an answer then waits for.
     fn worker_unreachable(&self) -> bool {
         self.hub().is_ok_and(|hub| hub.is_disconnected(&self.workspace_id))
     }

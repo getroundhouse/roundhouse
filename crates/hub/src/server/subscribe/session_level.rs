@@ -1,6 +1,3 @@
-//! A subscription at a session's level: where the session's own records stand, then its events from where the client
-//! says, its tail, and every event, delta and notice of the session's records after.
-
 use std::sync::Arc;
 
 use protocol::client::ApiError;
@@ -15,8 +12,7 @@ use crate::hub::Hub;
 use crate::server::pump::{Following, pump};
 use crate::server::{Closer, Outgoing};
 
-/// What feeds a subscription at session `id`'s level, from `from`, once the hub has the session and its records, so
-/// one it doesn't have is refused.
+/// Refused for a session the hub doesn't have.
 pub(super) async fn feeding(
     hub: &Arc<Hub>,
     id: SessionId,

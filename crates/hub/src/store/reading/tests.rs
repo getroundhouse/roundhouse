@@ -10,7 +10,6 @@ const TURN_ENDS: StatusChange = StatusChange {
     background_tasks: None,
 };
 
-/// A prompt, then the event that ends its turn. Returns that event's `seq`.
 fn turn(store: &Store) -> Seq {
     store.append(&"s".into(), None, &notice("prompt"), None, None, Some(SessionStatus::Running.into())).unwrap();
     store.append(&"s".into(), None, &notice("done"), None, None, Some(TURN_ENDS.into())).unwrap().event.seq
@@ -94,8 +93,7 @@ fn marking_unread_brings_back_only_the_newest_reply() {
     assert!(store.mark_read(&"s".into(), newest).unwrap().changed, "and it can be read again");
 }
 
-/// A client only takes a copy with a newer revision, so each change has to move it. Asking for what's already so
-/// leaves it, as `same_again` has it of every record.
+/// A client only takes a copy with a newer revision, so each change has to move it.
 #[test]
 fn each_change_to_how_far_its_read_moves_its_revision() {
     let dir = tempfile::tempdir().unwrap();

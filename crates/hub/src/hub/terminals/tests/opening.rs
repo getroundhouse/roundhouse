@@ -1,5 +1,3 @@
-//! A hub's terminals, with a stand-in for `w`'s worker that runs any terminal it's asked to.
-
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
@@ -15,7 +13,6 @@ use crate::hub::Hub;
 use crate::hub::tests::{hub_with_worktree, serving, terminal_in_w as open};
 use crate::worker_link::WorkerLink;
 
-/// The hub, with a stand-in as `w`'s worker that answers every call, and what it was asked.
 fn with_worker(dir: &std::path::Path) -> (Arc<Hub>, Arc<WorkerLink>, Arc<Mutex<Vec<WorkerRequest>>>) {
     let hub = hub_with_worktree(dir);
     let asked = Arc::new(Mutex::new(Vec::new()));
@@ -48,7 +45,7 @@ async fn listed(hub: &Hub) -> Records {
     hub.records_list().await.unwrap()
 }
 
-/// In the worktree, with what its agents get, and only once however often it's asked.
+/// Also that it opens only once however often it's asked.
 #[tokio::test]
 async fn a_terminal_opens_in_the_worktree_with_the_workspaces_environment() {
     let dir = tempfile::tempdir().unwrap();
@@ -74,7 +71,6 @@ async fn a_terminal_opens_in_the_worktree_with_the_workspaces_environment() {
     assert_eq!(records.rev, opened.rev, "the terminal's revision isn't from the records' counter");
 }
 
-/// Whether the worker refuses it, or the hub does before asking the worker, nothing is left of it.
 #[tokio::test]
 async fn a_terminal_that_cant_open_leaves_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -96,7 +92,6 @@ async fn a_terminal_that_cant_open_leaves_nothing() {
     assert_eq!(listed(&hub).await.terminals, Vec::new());
 }
 
-/// Its ID names files its worker keeps, so one that can't name a file is refused before the worker is asked anything.
 #[tokio::test]
 async fn a_terminal_whose_id_cant_name_a_file_is_refused_before_its_worker_is_asked() {
     let dir = tempfile::tempdir().unwrap();
@@ -109,8 +104,6 @@ async fn a_terminal_whose_id_cant_name_a_file_is_refused_before_its_worker_is_as
     assert_eq!(hub.terminals.count(), 0);
 }
 
-/// One sent again before the first has opened it waits for that, rather than starting it too, so the two can't
-/// undo each other, as one failing took away what the other noted.
 #[tokio::test]
 async fn opening_a_terminal_again_as_it_opens_waits_for_how_that_ends() {
     let dir = tempfile::tempdir().unwrap();
@@ -144,7 +137,6 @@ async fn opening_a_terminal_again_as_it_opens_waits_for_how_that_ends() {
     assert_eq!(listed(&hub).await.terminals, vec![opened]);
 }
 
-/// The shell's end, however it comes, closes the terminal, which a client then drops.
 #[tokio::test]
 async fn a_terminal_whose_shell_ends_is_removed() {
     let dir = tempfile::tempdir().unwrap();
@@ -161,8 +153,6 @@ async fn a_terminal_whose_shell_ends_is_removed() {
     assert!(!hub.terminals.open_in(&"w".into()));
 }
 
-/// A worker from before rows goes on sending what its programs write, which reads as an update this build doesn't
-/// know, and leaves the terminal open.
 #[tokio::test]
 async fn an_update_from_a_worker_before_rows_leaves_the_terminal_open() {
     let dir = tempfile::tempdir().unwrap();
@@ -176,7 +166,6 @@ async fn an_update_from_a_worker_before_rows_leaves_the_terminal_open() {
     assert_eq!(listed(&hub).await.terminals.len(), 1);
 }
 
-/// What one worker says of a terminal doesn't reach one another worker runs, such as its replacement's.
 #[tokio::test]
 async fn what_another_worker_says_doesnt_reach_a_terminal() {
     let dir = tempfile::tempdir().unwrap();
@@ -195,7 +184,6 @@ async fn what_another_worker_says_doesnt_reach_a_terminal() {
     assert!(timeout(Duration::from_millis(50), feed.recv()).await.is_err(), "removed twice");
 }
 
-/// Whichever reaches the hub first, the open or its shell's end, no record is left of it.
 #[tokio::test]
 async fn a_shell_that_ends_as_its_terminal_opens_leaves_no_record() {
     let dir = tempfile::tempdir().unwrap();
@@ -222,8 +210,6 @@ async fn a_shell_that_ends_as_its_terminal_opens_leaves_no_record() {
     .await;
 }
 
-/// The close is answered once the worker is told, and the record goes once the shell's end reaches the hub, as any
-/// shell's does.
 #[tokio::test]
 async fn closing_a_terminal_ends_its_shell_which_removes_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -246,7 +232,6 @@ async fn closing_a_terminal_ends_its_shell_which_removes_it() {
     assert_eq!(again.map_err(|e| e.code), Err(ErrorCode::NotFound));
 }
 
-/// Its shell went with it.
 #[tokio::test]
 async fn a_terminal_whose_worker_has_gone_is_removed() {
     let dir = tempfile::tempdir().unwrap();
@@ -260,7 +245,6 @@ async fn a_terminal_whose_worker_has_gone_is_removed() {
     assert_eq!(listed(&hub).await.terminals, Vec::new());
 }
 
-/// As a hub that starts carries on with what a worker an earlier hub left runs, each as it was opened.
 #[tokio::test]
 async fn a_hub_carries_on_with_the_terminals_a_worker_it_finds_runs() {
     let dir = tempfile::tempdir().unwrap();
@@ -278,8 +262,7 @@ async fn a_hub_carries_on_with_the_terminals_a_worker_it_finds_runs() {
     assert!(hub.open_terminal(&"t".into()).is_ok(), "it isn't the worker's");
 }
 
-/// The worker lists a shell, which then ends, and its end reaches the hub before the list does, so it's given no
-/// record. One that comes after the list removes the record, as any shell's end does.
+/// Also that one whose end comes after the list has its record removed.
 #[tokio::test]
 async fn a_shell_that_ends_as_a_hub_carries_on_with_it_is_given_no_record() {
     let dir = tempfile::tempdir().unwrap();
@@ -303,8 +286,6 @@ async fn a_shell_that_ends_as_a_hub_carries_on_with_it_is_given_no_record() {
     assert!(!hub.terminals.open_in(&"w".into()));
 }
 
-/// Stopping it would stop its workers, and end the shells, as replacing an idle hub of an older build does, so its
-/// status counts them, for a client to say what stopping it ends.
 #[tokio::test]
 async fn a_hub_with_a_terminal_open_isnt_idle() {
     let dir = tempfile::tempdir().unwrap();

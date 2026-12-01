@@ -1,5 +1,3 @@
-//! Which login the hub gives a launch, of those it holds.
-
 use super::super::automatic::Heard;
 use super::*;
 use crate::store::SessionLogin;
@@ -73,8 +71,6 @@ fn selecting_requires_a_live_held_login_of_the_same_kind() {
     assert_eq!(logins.set_default(AgentKind::Claude, &id, 1000).unwrap_err().code, ErrorCode::Conflict);
 }
 
-/// The account a chat is on is handed, whichever is the default, and doesn't change when it does. A chat on the
-/// ambient login is handed none, whatever the default is.
 #[test]
 fn a_chats_account_is_handed_whatever_the_default_is_and_a_chat_on_the_ambient_login_none() {
     let dir = tempfile::tempdir().unwrap();
@@ -96,8 +92,7 @@ fn a_chats_account_is_handed_whatever_the_default_is_and_a_chat_on_the_ambient_l
     assert!(logins.to_hand(AgentKind::Claude, &SessionLogin::Ambient, &Heard::default(), 1700).unwrap().is_none());
 }
 
-/// A chat whose account can't be used is blocked, as a new one whose default can't be is, rather than falling back to
-/// the default, and the refusal says it's the chat's account.
+/// Also that the refusal says it's the chat's account.
 #[test]
 fn a_chats_account_that_cant_be_used_blocks_it_rather_than_falling_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -113,8 +108,7 @@ fn a_chats_account_that_cant_be_used_blocks_it_rather_than_falling_back() {
     assert!(handed(&logins, 1700).is_some(), "the default is still handed to chats on none yet");
 }
 
-/// A move is refused where choosing the account as the default would be, since it would leave the chat unable to
-/// launch, and the refusal names the account alone, since it isn't the chat's yet.
+/// The refusal names the account alone, since it isn't the chat's yet.
 #[test]
 fn a_move_is_refused_as_choosing_a_default_is() {
     let dir = tempfile::tempdir().unwrap();

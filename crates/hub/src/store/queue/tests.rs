@@ -141,7 +141,6 @@ fn a_prompt_that_has_been_sent_cant_be_queued_or_changed() {
     assert!(session(&store).queued.is_empty(), "not put back");
 }
 
-/// The hub's words stay the hub's, whatever a client offers, so the person's can't be sent as an answer to a proposal.
 #[test]
 fn a_prompt_the_hub_wrote_cant_be_changed() {
     let dir = tempfile::tempdir().unwrap();
@@ -206,7 +205,6 @@ fn recording_a_queued_prompt_takes_it_out_of_the_queue_in_the_same_commit() {
     assert!(store.sessions_with_queues().unwrap().is_empty());
 }
 
-/// Queuing a prompt is when the person sent it, so the hub sending it later isn't.
 #[test]
 fn a_queued_prompt_is_the_persons_as_its_queued_and_not_again_as_the_hub_sends_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -234,7 +232,7 @@ fn a_queued_prompt_is_the_persons_as_its_queued_and_not_again_as_the_hub_sends_i
     assert_eq!((session(&store).user_active_at_ms, workspace()), (Some(1), Some(1)));
 }
 
-/// What's queued is what the person sent, so it's when the chat's account was last used, and queuing it again isn't.
+/// Also that queuing it again isn't.
 #[test]
 fn queuing_a_prompt_is_when_the_chats_account_was_last_used() {
     let dir = tempfile::tempdir().unwrap();

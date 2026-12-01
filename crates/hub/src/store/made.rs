@@ -8,17 +8,16 @@ use super::sessions::{SessionColumns, session_from_row};
 use super::workspaces::{WorkspaceColumns, workspace_from_row};
 use super::{Columns, Store, StoreError, StoredSession, lock};
 
-/// A record a request made: just now, or the first time the same request was sent.
+/// Just now, or the first time the same request was sent.
 #[derive(Debug, PartialEq)]
 pub enum Made<T> {
     New(T),
     Earlier(T),
 }
 
-/// A kind of record a request can make.
 pub trait MadeByRequest: Sized {
     const TABLE: &'static str;
-    /// What a read of a row selects, its revision with it, as [`Self::from_row`] reads it.
+    /// With its revision, as [`Self::from_row`] reads it.
     const COLUMNS: &'static str;
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self>;
 }
@@ -48,7 +47,6 @@ impl MadeByRequest for DiffComment {
 }
 
 impl Store {
-    /// What a request with this ID made, if it made anything.
     pub fn made_by<T: MadeByRequest>(&self, client_request_id: &ClientRequestId) -> Result<Option<T>, StoreError> {
         Ok(made_by(&lock(&self.reader), Some(client_request_id))?)
     }
@@ -64,7 +62,7 @@ pub(super) fn made_by<T: MadeByRequest>(
     conn.query_row(&query, [id.as_str()], T::from_row).optional()
 }
 
-/// The row just inserted with this ID, as stored, with its revision.
+/// As stored, with its revision.
 pub(super) fn inserted<T: MadeByRequest>(conn: &Connection, id: &str) -> rusqlite::Result<Made<T>> {
     let query = format!("SELECT {} FROM {} WHERE id = ?", T::COLUMNS, T::TABLE);
     Ok(Made::New(conn.query_row(&query, [id], T::from_row)?))

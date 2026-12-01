@@ -6,8 +6,7 @@ use super::rows::{GithubAccountColumns, account_at, connect_login};
 use crate::login_files::LoginFile;
 
 impl Store {
-    /// Every GitHub account that's an installation of `app`, oldest first, with the file of the login it holds, if it
-    /// holds one.
+    /// Oldest first, with the file of the login it holds, if it holds one.
     pub(crate) fn installation_accounts(
         &self,
         app: GithubAppId,
@@ -20,8 +19,7 @@ impl Store {
         Ok(statement.query_map([app.get()], account_at)?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Every installation of an app the hub holds a login for, oldest first, with the account's record and the
-    /// login's file, for making each a token before its last ends.
+    /// Oldest first, for making each a token before its last ends.
     pub(crate) fn held_github_installations(&self) -> Result<Vec<(GithubAccount, LoginFile)>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&format!(
@@ -32,10 +30,8 @@ impl Store {
         Ok(rows.into_iter().filter_map(|(account, file)| Some((account, file?))).collect())
     }
 
-    /// Has the account of `installation`'s app on the same user or organization hold the login in `connecting.file`,
-    /// as `installation`, or else `connecting.account`, a new account, as [`connect_login`] says, so an app installed
-    /// again where it was removed is the same account again. Its commit is on disk before this returns, as connecting
-    /// a token's is.
+    /// As `installation`, or else as `connecting.account`, a new account, so an app installed again where it was
+    /// removed is the same account again. On disk before this returns, as connecting a token is.
     pub(crate) fn connect_github_installation(
         &self,
         connecting: &GithubConnecting<'_>,
@@ -52,8 +48,6 @@ impl Store {
         })
     }
 
-    /// The account that's an installation of `app` on the user or organization `on`, if there is one, as
-    /// [`Store::connect_github_installation`] would keep a login for it as.
     pub(crate) fn installed_on(&self, app: GithubAppId, on: GithubUserId) -> Result<Option<GithubAccount>, StoreError> {
         let conn = lock(&self.reader);
         let found = conn.query_row(

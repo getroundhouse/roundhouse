@@ -1,7 +1,5 @@
-//! The check by the wall clock, on tokio's paused clock, which doesn't count a Mac's sleep, as tokio's timers don't, so
-//! a test moves the wall clock by as long as it likes and tokio's only to the next check. Each check here is
-//! `GithubLogins::check` alone, since renewing calls GitHub, whose stand-in a paused clock races, as the `github`
-//! crate's device flow tests say, so what a renewal comes to is tested in `renewals`, on tokio's clock as it runs.
+//! On tokio's paused clock, which doesn't count a Mac's sleep, so a test moves the wall clock by as long as it likes
+//! and tokio's only to the next check.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -23,12 +21,10 @@ use github::TokenOwner;
 
 const ENDS_AT_MS: i64 = 1_000_000_000;
 
-/// How often the product checks, which tokio's paused clock moves through without waiting.
 const CHECKED_EVERY: Duration = Timers::DEFAULT.check_github_logins_every;
 
 const HOUR_MS: i64 = 60 * 60 * 1000;
 
-/// The GitHub logins of a hub whose data directory is `dir`, started at 0, and its store.
 fn logins_in(dir: &std::path::Path) -> (Arc<GithubLogins>, Arc<Store>) {
     let store = Arc::new(store_with_session(dir));
     (Arc::new(crate::github_logins::tests::logins_over(&store, dir, 0)), store)
@@ -38,8 +34,6 @@ fn sent(logins: &GithubLogins) -> GithubCredential {
     logins.git_credential().borrow().for_workers()
 }
 
-/// Checks `logins` at once, and every [`CHECKED_EVERY`] after, at what `wall_clock` says then, on a task of its own,
-/// and sends what each check finds due, by what renews each token.
 fn checking(logins: &Arc<GithubLogins>, wall_clock: &Arc<AtomicI64>) -> mpsc::UnboundedReceiver<Vec<String>> {
     let (found, checks) = mpsc::unbounded_channel();
     let (logins, wall_clock) = (Arc::clone(logins), Arc::clone(wall_clock));

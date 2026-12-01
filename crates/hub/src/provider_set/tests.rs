@@ -22,7 +22,6 @@ fn local(dir: &Path) -> Arc<dyn Provider> {
     }))
 }
 
-/// A script that says hello as an adapter called `name` would, then waits for its stdin to close.
 fn adapter(dir: &Path, name: &str) -> PathBuf {
     let hello = ProviderResponse::Hello(HelloReply {
         protocol_version: PROVIDER_PROTOCOL_VERSION,
@@ -66,8 +65,6 @@ async fn without_a_file_there_is_only_the_local_provider() {
     assert!(set.get(&"local".into()).is_some());
 }
 
-/// Roundhouse sets up GitHub on each provider the file names unless its entry says not to, and never on the local
-/// provider's machine, which is the person's own, whether there's a file or not.
 #[tokio::test]
 async fn only_the_local_provider_and_one_whose_entry_says_so_are_left_to_their_machines() {
     let dir = tempfile::tempdir().unwrap();
@@ -128,8 +125,7 @@ async fn a_default_that_isnt_set_up_leaves_no_provider_for_new_workspaces() {
     assert_eq!(default_name(&set).unwrap_err().code, ErrorCode::Unavailable);
 }
 
-/// So an adapter can tell whether an instance holds the worker already. One the hub can't read is left out, so an
-/// adapter that needs it says the hub has none for its machine.
+/// So an adapter can tell whether an instance holds the worker already. One the hub can't read is left out.
 #[tokio::test]
 async fn the_file_names_the_worker_builds_for_other_machines_with_their_checksums() {
     let dir = tempfile::tempdir().unwrap();

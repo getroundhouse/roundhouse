@@ -13,7 +13,6 @@ use crate::tool_servers::{Checking, ToAsk};
 /// *Unconfirmed.*
 pub(super) const MOST_CHECKING: usize = 4;
 
-/// The room there is for another server to be asked for its tools.
 pub(super) struct Checks(Semaphore);
 
 impl Default for Checks {
@@ -23,7 +22,6 @@ impl Default for Checks {
 }
 
 impl Checks {
-    /// Refused with `Unavailable` when as many are asked as may be.
     pub(super) fn begin(&self) -> Result<SemaphorePermit<'_>, ApiError> {
         let message = "as many MCP servers are being asked for their tools as may be at once; try again in a moment";
         self.0.try_acquire().map_err(|_| ApiError::new(ErrorCode::Unavailable, message))
@@ -31,8 +29,7 @@ impl Checks {
 }
 
 impl Hub {
-    /// Checks a tool server for a client from before saves, as `ToolServerCheck` says. It's on its request's own task,
-    /// which goes on if its client goes, within the time limit on asking.
+    /// On its request's own task, which goes on if its client goes.
     pub(crate) async fn tool_server_check(&self, asked: ToolServerCheck) -> Result<ToolServerChecked, ApiError> {
         let servers = Arc::clone(&self.tool_servers);
         let to_ask = match off_thread(move || servers.checking(asked)).await? {
@@ -46,9 +43,7 @@ impl Hub {
         })
     }
 
-    /// Asks a server for its tools as `to_ask` says, within the time limit on asking, with a place among those asked
-    /// taken already, and answers with how many it listed, or why it listed none. It's logged, as what came of it, which
-    /// is of kinds and statuses, so nothing of the URL, the key or what the server said is in it.
+    /// What came of it is logged by kind and status, so nothing of the URL, the key or what the server said is logged.
     pub(super) async fn ask_for_tools(&self, to_ask: &ToAsk) -> Result<u32, NoToolList> {
         let ToAsk { id, url, header } = to_ask;
         let listed = self.tool_sign_ins.client.list_tools(url, header.as_ref()).await;

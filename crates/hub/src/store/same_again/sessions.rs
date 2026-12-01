@@ -1,5 +1,3 @@
-//! The rule's rows for a session, for its subagents, and for how its replies were heard.
-
 use protocol::capability::Capabilities;
 use protocol::event::{ContentBlock, EventBody};
 use protocol::fixtures;
@@ -15,7 +13,6 @@ pub(super) fn session(store: &Store) -> Rev {
     store.get_session(&"s".into()).unwrap().session.rev
 }
 
-/// A prompt, and the end of its turn.
 pub(super) fn replied(store: &Store) {
     let ends = StatusChange {
         status: SessionStatus::Idle,
@@ -75,7 +72,6 @@ pub(super) fn subagent(store: &Store) -> Rev {
     store.get_subagent(&"s".into(), &"agent".into()).unwrap().unwrap().rev
 }
 
-/// Whether recording `body` changed a subagent's record.
 fn recorded(store: &Store, body: &EventBody) -> Said {
     Said::Changed(!store.append(&"s".into(), None, body, None, None, None).unwrap().subagents.is_empty())
 }

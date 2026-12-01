@@ -18,8 +18,6 @@ use std::sync::Arc;
 use tokio::task::JoinSet;
 use tracing::{Instrument as _, debug, info, warn};
 
-/// What an earlier hub left at work: its sessions at work, by workspace, every workspace that isn't archived, for
-/// finding the workers it left running, and the prompts each session's agent hadn't taken.
 pub(crate) struct LeftAtWork {
     pub(super) sessions: HashMap<WorkspaceId, Vec<SessionId>>,
     pub(super) workspaces: Vec<Workspace>,
@@ -37,22 +35,18 @@ impl LeftAtWork {
     }
 }
 
-/// What became of a workspace's worker that the hub couldn't reach.
 #[derive(PartialEq, Eq)]
 pub(super) enum Carried {
-    /// Its sessions were carried on with its agents, or interrupted if it couldn't be reached or has gone.
     Done,
-    /// It hasn't dialed this hub, and nothing says it's gone, so its workspace is disconnected: nothing was ended or
-    /// interrupted.
+    /// Nothing says it's gone, so its workspace is disconnected, and nothing was ended or interrupted.
     NotDialed,
 }
 
-/// The prompts each session's agent hadn't taken, which a session takes as it carries on or is interrupted.
 type Untaken = Arc<Mutex<HashMap<SessionId, Vec<Seq>>>>;
 
 impl Hub {
-    /// Before the hub serves anything, so no session is live yet, and each one starts with the agent it still has, if
-    /// it has one. Each workspace's worker is reached on its own, so a slow one holds up only its own sessions.
+    /// Before the hub serves anything, so no session is live yet. Each workspace's worker is reached on its own, so a
+    /// slow one holds up only its own sessions.
     pub(crate) async fn carry_on(self: &Arc<Self>, left: LeftAtWork) {
         let LeftAtWork { mut sessions, workspaces, untaken } = left;
         let at_work_by_workspace = sessions.clone();
@@ -79,10 +73,9 @@ impl Hub {
             self.write(move |store| interrupt(store, &id, prompts)).await;
         }
         carrying.join_all().await;
-        // Every agent still running has been carried on with, so whatever the rest claimed, and what was only true of
-        // them, such as the tool servers they had, are gone with them. The agents of a workspace whose worker hasn't
-        // dialed the hub may still be running, so their sessions are left as the earlier hub had them, until the worker
-        // does.
+        // Every agent still running has been carried on with, so whatever the rest claimed goes with them. A workspace
+        // whose worker hasn't dialed may still have agents running, so its sessions are left as the earlier hub had
+        // them.
         self.unkept_observations_gone().await;
         let waiting_for: Vec<SessionId> = {
             at_work_by_workspace
@@ -102,9 +95,7 @@ impl Hub {
         }
     }
 
-    /// Those of `workspaces` whose instance a worker may serve, which may be one an earlier hub left: one the hub
-    /// admitted a dialing worker to, which dials again, or one its provider says a worker serves, as the local one says
-    /// of a worker an earlier build left listening.
+    /// One the hub admitted a dialing worker to, which dials again, or one its provider says a worker serves.
     pub(in super::super) async fn with_workers_running(&self, workspaces: &[Workspace]) -> Vec<WorkspaceId> {
         let mut by_provider: HashMap<&ProviderName, Vec<&Workspace>> = HashMap::new();
         for workspace in workspaces {
@@ -149,9 +140,8 @@ impl Hub {
         running
     }
 
-    /// `being_moved` is whether the earlier hub was archiving or restoring the workspace. A worker that hasn't dialed
-    /// the hub within [`Timers::before_serving`](crate::Timers::before_serving), and that its provider doesn't say is
-    /// gone, leaves the workspace disconnected, as [`Hub::wait_for_worker`] says, and the hub serves meanwhile.
+    /// A worker that hasn't dialed within [`Timers::before_serving`](crate::Timers::before_serving), and that its
+    /// provider doesn't say is gone, leaves the workspace disconnected, and the hub serves meanwhile.
     pub(super) async fn carry_on_in(
         self: Arc<Self>,
         workspace_id: WorkspaceId,
@@ -165,7 +155,8 @@ impl Hub {
                 %workspace_id,
                 "The worker an earlier hub left hasn't dialed this one, so it's waited for"
             );
-            // Its provider was asked as the hub waited, and didn't say it's gone, so nothing waits for that to be known.
+            // Its provider was asked as the hub waited, and didn't say it's gone, so nothing waits for that to be
+            // known.
             match self.workspace(&workspace_id).await {
                 Ok(workspace) => {
                     self.disconnected.mark(&workspace_id, &workspace.instance_id, Cause::LeftByEarlierHub, true, None);
@@ -184,8 +175,6 @@ impl Hub {
         }
     }
 
-    /// What's left at work in the workspace, whether an earlier hub left it or its worker's connection dropped, carried
-    /// on with or recovered, or left for its worker to dial.
     pub(super) async fn carry_on_workspace(
         self: &Arc<Self>,
         workspace_id: &WorkspaceId,
@@ -258,8 +247,6 @@ impl Hub {
         Carried::Done
     }
 
-    /// What each of `running` agents' workers holds of its line says which of the log's untaken prompts it was never
-    /// handed, and which approvals it waits on that the log has answered, as [`LiveSession::take_up_line`] says.
     async fn take_up_lines(&self, running: &[RunningAgent]) {
         for agent in running {
             let live = self.sessions.lock().live.get(&agent.session_id).cloned();
@@ -269,8 +256,6 @@ impl Hub {
         }
     }
 
-    /// Keeps `link`, to the worker an earlier hub left, while its workspace has a session, or it has a terminal, as
-    /// `has_terminals` says, or while the earlier hub was moving the workspace. Otherwise it's ended.
     async fn keep_or_end(
         self: Arc<Self>,
         workspace_id: WorkspaceId,
@@ -306,10 +291,8 @@ impl Hub {
         }
     }
 
-    /// `claims` are what the agent's worker says its run claims, while it's running, and they go on the session's
-    /// record. It's a write outside any event, which repairs a record that lacks them, so the claims stay a record, as
-    /// `docs/principles/observations.md` says. One that has gone since says none, and the record keeps what it held,
-    /// since a hub that stops records no exit.
+    /// `claims` go on the session's record, in a write outside any event, which repairs a record that lacks them. One
+    /// that has gone since says none, and the record keeps what it held, since a hub that stops records no exit.
     pub(super) async fn carry_on_session(
         self: &Arc<Self>,
         id: &SessionId,
@@ -349,7 +332,6 @@ impl Hub {
         }
     }
 
-    /// Something only the store has to know, which is logged if it fails, for the next hub to try again.
     pub(super) async fn write(&self, change: impl FnOnce(&Store) -> Result<(), StoreError> + Send + 'static) {
         if let Err(e) = self.blocking(change).await {
             warn!(name: "recovery.unrecorded", error = e.message, "Couldn't record what an earlier hub left");
@@ -357,13 +339,9 @@ impl Hub {
     }
 }
 
-/// A session an earlier hub left at work whose agent has gone. A prompt it hadn't taken never will be, its open
-/// approvals can't be answered, and then its agent's exit is recorded, which does what it does with the hub there: the
-/// session is interrupted, what it ran in the background went with it, and its queue is held. But a session whose only
-/// work was a wait, which the hub keeps, had nothing cut off, as when this hub stops with it, so it's still at work in
-/// the background, with the wait listed and its queue free, and its agent is started again once the wait ends.
-/// It records only the hub's own events, none of which the agent's failures in a row carry on through, so it starts from
-/// none.
+/// A session whose only work was a wait, which the hub keeps, had nothing cut off, so it stays at work in the
+/// background, and its agent is started again once the wait ends. It records only the hub's own events, so it starts
+/// from no failures in a row.
 pub(super) fn interrupt(store: &Store, id: &SessionId, untaken: Vec<Seq>) -> Result<(), StoreError> {
     let open_approvals = store.open_approvals(id)?;
     let session = store.get_session(id)?.session;
@@ -378,8 +356,6 @@ pub(super) fn interrupt(store: &Store, id: &SessionId, untaken: Vec<Seq>) -> Res
     progress.record_in(store, id, exited)
 }
 
-/// Drops the prompts a session that isn't at work had left untaken, as [`interrupt`] does those of one that is, from no
-/// failures in a row, as it does.
 fn drop_untaken(store: &Store, id: &SessionId, untaken: Vec<Seq>) -> Result<(), StoreError> {
     let session = store.get_session(id)?.session;
     let mut progress = Progress::recorded(&session, &store.open_approvals(id)?, None, untaken.clone(), None);

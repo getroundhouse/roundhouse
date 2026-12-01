@@ -1,6 +1,3 @@
-//! Having stand-ins for workers read where repositories' checkouts fetch from, as links to them open and as a
-//! repository is added.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -22,13 +19,11 @@ fn roundhouse() -> RepoUrl {
     RepoUrl::try_from("https://github.com/ada/roundhouse.git".to_owned()).unwrap()
 }
 
-/// A stand-in for a worker that reads `url` from every checkout, as [`worker_answering`] says.
 fn worker_reading(url: Option<RepoUrl>) -> (Arc<WorkerLink>, Arc<Mutex<Vec<String>>>) {
     worker_answering(Some(Ok(WorkerResponse::RepoUrl(RepoUrlReply { url }))))
 }
 
-/// A stand-in for a worker that answers each read with `answer`, or never, for `None`, and the checkouts it was asked
-/// about, in turn.
+/// A stand-in that answers each read with `answer`, or never for `None`.
 fn worker_answering(answer: Answer) -> (Arc<WorkerLink>, Arc<Mutex<Vec<String>>>) {
     let asked = Arc::new(Mutex::new(Vec::new()));
     let kept = Arc::clone(&asked);
@@ -40,7 +35,6 @@ fn worker_answering(answer: Answer) -> (Arc<WorkerLink>, Arc<Mutex<Vec<String>>>
     (link, asked)
 }
 
-/// The next repository the feed tells of.
 async fn told(feed: &mut crate::hub::Notices) -> Repo {
     let repo = async {
         loop {
@@ -52,7 +46,6 @@ async fn told(feed: &mut crate::hub::Notices) -> Repo {
     tokio::time::timeout(Duration::from_secs(5), repo).await.expect("the feed told of no repository")
 }
 
-/// Which repositories' addresses are still to be read, by ID.
 fn to_read(hub: &Hub) -> Vec<String> {
     hub.store.repos_to_read().unwrap().into_iter().map(|repo| repo.id.to_string()).collect()
 }
@@ -106,8 +99,6 @@ async fn only_a_worker_whose_recorded_environment_shares_the_hubs_filesystem_is_
     assert_eq!(to_read(&hub), [] as [String; 0]);
 }
 
-/// One that fails or never answers is asked about each, and leaves the repository its checkout, for the next worker
-/// here to read.
 #[tokio::test(start_paused = true)]
 async fn a_worker_that_doesnt_say_leaves_the_checkout_to_be_read_by_the_next() {
     let dir = tempfile::tempdir().unwrap();
@@ -135,7 +126,7 @@ async fn a_worker_that_doesnt_say_leaves_the_checkout_to_be_read_by_the_next() {
     assert_eq!(to_read(&hub), [] as [String; 0]);
 }
 
-/// A directory with a `.git` in it, which is all adding a checkout looks for, since the hub runs no git.
+/// A `.git` is all adding a checkout looks for.
 fn checkout_in(dir: &std::path::Path) -> String {
     let checkout = dir.join("ada-checkout");
     std::fs::create_dir_all(checkout.join(".git")).unwrap();
@@ -164,7 +155,6 @@ async fn adding_a_checkout_has_a_worker_on_this_machine_read_its_address_at_once
     assert_eq!(*asked.lock(), [checkout.clone(), checkout]);
 }
 
-/// So with only workers elsewhere, the next worker here to link reads it.
 #[tokio::test]
 async fn adding_a_checkout_with_no_worker_on_this_machine_leaves_its_address_to_be_read() {
     let dir = tempfile::tempdir().unwrap();

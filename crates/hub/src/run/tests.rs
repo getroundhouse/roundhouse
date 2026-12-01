@@ -9,8 +9,6 @@ use crate::hub::tests::{hub_in, hub_in_again};
 use crate::store::tests::store_with_session;
 use crate::store::{InstanceStage, Move};
 
-/// A workspace the last run left half-made is discarded as the hub starts, and its instance is handed over to be
-/// destroyed once the hub is serving, whether it was still being made or its provider had made it.
 #[test]
 fn a_half_made_workspace_is_discarded_and_its_instance_handed_over_to_be_destroyed() {
     let dir = tempfile::tempdir().unwrap();
@@ -35,8 +33,7 @@ fn a_half_made_workspace_is_discarded_and_its_instance_handed_over_to_be_destroy
     assert!(store.get_workspace(&"w".into()).is_ok(), "a ready one stays");
 }
 
-/// How far archiving or restoring got is the worker's to say, so each workspace's record goes on saying what the last
-/// run was doing, and the hub is handed them to settle once it's serving.
+/// How far it got is the worker's to say, so the record goes on saying what the last run was doing.
 #[test]
 fn a_workspace_left_being_archived_or_restored_is_handed_over_as_it_was_left() {
     let dir = tempfile::tempdir().unwrap();
@@ -55,8 +52,7 @@ fn a_workspace_left_being_archived_or_restored_is_handed_over_as_it_was_left() {
     assert_eq!(store.get_workspace(&"birch".into()).unwrap().status, WorkspaceStatus::Restoring);
 }
 
-/// A setup the last run left running never finished, and its worker can't tell this hub how it ended, so it's recorded
-/// as failed rather than as running for ever.
+/// Its worker can't tell this hub how it ended.
 #[test]
 fn a_starting_hub_records_a_setup_the_last_left_running_as_failed() {
     let dir = tempfile::tempdir().unwrap();
@@ -69,7 +65,7 @@ fn a_starting_hub_records_a_setup_the_last_left_running_as_failed() {
     assert_eq!(setup, protocol::model::SetupStatus::Failed { code: None }, "it's left as the last run left it");
 }
 
-/// What GitHub is asked after a sign-in with was only in the last hub's memory, so none it left waiting can go on.
+/// What GitHub is asked after a sign-in was only in the last hub's memory.
 #[test]
 fn a_starting_hub_records_every_sign_in_with_github_the_last_left_waiting_as_ended() {
     let dir = tempfile::tempdir().unwrap();
@@ -84,8 +80,6 @@ fn a_starting_hub_records_every_sign_in_with_github_the_last_left_waiting_as_end
     assert_eq!(statuses, [protocol::model::GithubSignInStatus::Ended]);
 }
 
-/// What a hub started can still be running once it lets go of its lock, which the next hub can take at once, so its
-/// store stops writing first.
 #[test]
 fn letting_go_of_the_lock_stops_the_store_writing() {
     let dir = tempfile::tempdir().unwrap();
@@ -106,9 +100,7 @@ fn letting_go_of_the_lock_stops_the_store_writing() {
     });
 }
 
-/// A stopping hub lets go of its lock only once every observation it changed is written to the cache file, which
-/// another process can hold up for seconds, since the next hub can take the lock at once, and starts with what the file
-/// kept.
+/// Another process can hold up the write for seconds.
 #[tokio::test]
 async fn a_stopping_hub_lets_go_of_its_lock_once_its_observations_are_written() {
     let dir = tempfile::tempdir().unwrap();
@@ -146,8 +138,6 @@ async fn a_stopping_hub_lets_go_of_its_lock_once_its_observations_are_written() 
     assert_eq!(*kept, Observed::AsOf { value: lines, as_of_ms: 1_000 }, "the next hub has the write");
 }
 
-/// A client probing `hub.lock`, or a dying hub finishing teardown, holds the lock only for moments; a starting hub
-/// waits that out rather than exiting as if another hub were running, and still refuses a lasting lock.
 #[tokio::test]
 async fn a_starting_hub_waits_out_a_brief_hold_on_its_lock_and_refuses_a_lasting_one() {
     let dir = tempfile::tempdir().unwrap();
@@ -169,8 +159,6 @@ async fn a_starting_hub_waits_out_a_brief_hold_on_its_lock_and_refuses_a_lasting
     assert!(matches!(refused, Err(crate::error::HubError::AlreadyRunning(_))), "{refused:?}");
 }
 
-/// A hub that has the lock writes its process ID in it, which a client reads to tell it from the next hub, and one that's
-/// refused leaves the first's there.
 #[tokio::test]
 async fn a_hub_with_its_lock_has_its_process_id_in_it_and_a_refused_one_leaves_it() {
     let dir = tempfile::tempdir().unwrap();

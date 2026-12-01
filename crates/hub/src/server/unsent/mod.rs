@@ -1,6 +1,3 @@
-//! How much of what's written to a device's connection the kernel holds unsent, as `network` sets it, each platform
-//! its own way.
-
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]

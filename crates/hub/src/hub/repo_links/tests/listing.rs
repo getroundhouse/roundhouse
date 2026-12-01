@@ -1,13 +1,9 @@
-//! The repositories every connected GitHub account can see, together, searched and a page at a time.
-
 use protocol::client::ErrorCode;
 use protocol::client::github_repositories::GithubRepositoryList;
 
 use super::{holding, hub_reading, named};
 
-/// Each repository once, by owner and name, with every account that sees it, the default's first, and one only its
-/// owner's account sees, as private. A search finds what has it in its owner and name, whatever its case, and a long
-/// list comes a page at a time.
+/// One only its owner's account sees is private, and a search ignores case.
 #[tokio::test]
 async fn every_accounts_repositories_are_listed_together_searched_and_a_page_at_a_time() {
     let dir = tempfile::tempdir().unwrap();

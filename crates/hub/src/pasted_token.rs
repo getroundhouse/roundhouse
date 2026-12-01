@@ -1,6 +1,3 @@
-//! What a person pastes as a token for a login the hub is to hold, of any kind: trimmed, since what's pasted often ends
-//! in a line break, and refused when it can't be a token.
-
 use protocol::client::{ApiError, ErrorCode};
 
 /// Longer than any token the hub is given: `claude setup-token`'s is about a hundred characters, and GitHub's at most

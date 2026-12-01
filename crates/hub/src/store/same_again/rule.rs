@@ -1,21 +1,15 @@
-//! The rule's table, a row for each write, and the test that goes through it.
-
 use protocol::model::Rev;
 
 use super::super::tests::store_with_session;
 use super::super::{OneValue, Store, lock};
 use super::{github, hub, proposals, sessions, workspaces};
 
-/// A write the hub can be asked for again with nothing new in it.
 struct Row {
-    /// The table that holds the record.
     table: &'static str,
-    /// What's written, to name the row when it fails.
     what: &'static str,
-    /// Makes what the write is to, on a store that has the repository `r`, its workspace `w`, and the session `s`.
+    /// On a store that has the repository `r`, its workspace `w`, and the session `s`.
     given: fn(&Store),
     write: Writing,
-    /// The record's revision.
     rev: Revision,
 }
 
@@ -26,12 +20,9 @@ const fn row(table: &'static str, what: &'static str, given: fn(&Store), write: 
     Row { table, what, given, write, rev }
 }
 
-/// What a write gives back.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Said {
-    /// Whether it changed the record.
     Changed(bool),
-    /// The record, as the write gives it back whether or not it changed it, in its debug form.
     Record(String),
 }
 
@@ -40,7 +31,6 @@ impl Said {
         Self::Record(format!("{record:?}"))
     }
 
-    /// What the same write should give back after this: that it changed nothing, or the record as it was.
     fn again(&self) -> Self {
         match self {
             Self::Changed(_) => Self::Changed(false),
@@ -91,8 +81,8 @@ const ROWS: &[Row] = &[
     row("proposals", "withdrawn again", proposals::proposed, proposals::withdraw, proposals::proposal),
 ];
 
-/// So a record with a revision can't be added without a row, since each table that has one is either among the rows
-/// or says why it isn't.
+/// So a record with a revision can't be added without a row, since each table that has one is either among the rows or
+/// says why it isn't.
 #[test]
 fn writing_what_a_record_holds_already_leaves_its_revision_and_the_hubs() {
     let dir = tempfile::tempdir().unwrap();
@@ -125,7 +115,6 @@ fn writing_what_a_record_holds_already_leaves_its_revision_and_the_hubs() {
     }
 }
 
-/// Every table with a `rev` column.
 fn with_revisions(store: &Store) -> Vec<String> {
     let conn = lock(&store.reader);
     let select = "SELECT m.name FROM sqlite_master AS m JOIN pragma_table_info(m.name) AS c

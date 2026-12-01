@@ -1,6 +1,5 @@
-//! The hub's record of each instance it asks a provider for. It's written before the provider is asked, so the hub
-//! knows which instances are its own whatever a provider lists, and can finish making or destroying one that a crash
-//! cut short. Whether an instance exists, and whether it's running, is the provider's to say.
+//! Written before the provider is asked, so the hub knows which instances are its own and can finish what a crash cut
+//! short.
 
 #[cfg(test)]
 use super::Store;

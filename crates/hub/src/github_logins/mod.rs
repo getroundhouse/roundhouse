@@ -1,9 +1,5 @@
-//! The logins the hub holds for GitHub accounts, the keys of apps of your own, which account is the default, what a
-//! sign-in with GitHub keeps once it's approved, what GitHub's profile of each account's user says, and so what every
-//! worker gives its processes for github.com, its commit identity too. Each login and key is a file of its own, in a
-//! directory apart from agents' logins, which `crate::login_files` keeps in the order it says, and everything else
-//! about the login is on its account's row in the database, and about the key on its app's, as `crate::logins` does
-//! for agents' accounts.
+//! Each login and key is a file of its own, in a directory apart from agents' logins, and everything else about it is
+//! on its account's or app's row, as `crate::logins` does for agents' accounts.
 
 #[cfg(test)]
 use crate::store::Store;

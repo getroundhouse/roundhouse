@@ -1,16 +1,12 @@
-//! What many lines of the log share, as a span around the work they're from, so a line says what it's about wherever in
-//! that work it's from.
-//!
-//! A task has only the spans it's given, so each begun for something has one of these, or the one it's begun in. Each
-//! starts afresh, rather than in the span it's made in, since a session or a worker's link that a request brings about
-//! outlasts the request. They're at `error`, since one below the level a log has isn't there for the lines in it.
+//! Each span starts afresh, rather than in the one it's made in, since a session or a worker's link a request brings
+//! about outlasts the request. They're at `error`, since one below the level a log has isn't there for its lines.
 
 use protocol::model::{InstanceId, SessionId, WorkspaceId};
 use tracing::{Span, error_span};
 
 use crate::session::LiveSession;
 
-/// A client's request: the connection it came on, and its call's ID there, which another connection's can have too.
+/// Its call's ID, which another connection's can have too, with the connection.
 pub(crate) fn request(connection: u64, call: u64) -> Span {
     error_span!(parent: None, "request", connection, call)
 }
@@ -20,7 +16,6 @@ pub(crate) fn session(workspace_id: &WorkspaceId, session_id: &SessionId) -> Spa
 }
 
 impl LiveSession {
-    /// What the log has of the session, for a task begun for it.
     pub(crate) fn span(&self) -> Span {
         session(&self.workspace_id, &self.id)
     }
@@ -30,7 +25,6 @@ pub(crate) fn workspace(workspace_id: &WorkspaceId) -> Span {
     error_span!(parent: None, "workspace", %workspace_id)
 }
 
-/// The hub's link to a workspace's worker.
 pub(crate) fn worker(workspace_id: &WorkspaceId, instance_id: &InstanceId) -> Span {
     error_span!(parent: None, "worker", %workspace_id, %instance_id)
 }

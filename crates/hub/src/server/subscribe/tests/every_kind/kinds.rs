@@ -1,6 +1,3 @@
-//! Every kind of observation, one of each, as the test makes them, from one exhaustive match, with where a client is
-//! sent each.
-
 use protocol::model::{
     AgentKind, GithubAccountId, GithubAppId, GithubRepositoryName, IssueNumber, ModelListKey, ObservationKey,
     ReferenceAsk, SessionId, WorkspaceId,
@@ -12,11 +9,9 @@ pub(super) const WORKSPACE: u64 = 2;
 pub(super) const SESSION: u64 = 3;
 pub(super) const CHIP: u64 = 4;
 
-/// The app of your own the test's hub has, whose installation is the GitHub account [`installation`].
 pub(super) const APP: GithubAppId = GithubAppId::new(9);
 
-/// The workspace each kind of a workspace is of, which has no session, so reading its pull request, as following it at
-/// its level does, judges no wait, and leaves alone what the test makes the wait `a` of the session `s`, in `w`, read.
+/// It has no session, so reading its pull request, as following it does, judges no wait.
 pub(super) fn v() -> WorkspaceId {
     "v".into()
 }
@@ -29,12 +24,10 @@ pub(super) fn s() -> SessionId {
     "s".into()
 }
 
-/// The GitHub account the test's hub has, an installation of [`APP`].
 pub(super) fn installation() -> GithubAccountId {
     "g".into()
 }
 
-/// The issue a chip follows.
 pub(super) fn chip() -> ReferenceAsk {
     ReferenceAsk {
         repository: GithubRepositoryName::named("example/project"),
@@ -42,7 +35,6 @@ pub(super) fn chip() -> ReferenceAsk {
     }
 }
 
-/// The list of models whose catalog the test makes.
 pub(super) fn models() -> ModelListKey {
     ModelListKey {
         agent: AgentKind::Codex,
@@ -53,13 +45,11 @@ pub(super) fn models() -> ModelListKey {
     }
 }
 
-/// One observation of every kind a client can be sent, each of what the test makes it of.
 pub(super) fn every_kind() -> Vec<ObservationKey> {
     std::iter::successors(Some(ObservationKey::WorkspaceLines { workspace_id: v() }), after).collect()
 }
 
-/// The kind after `kind`, in a match that's exhaustive, so a kind added fails to compile here until the test makes one
-/// of it, as it does in `making` and [`sent_at`].
+/// Exhaustive, so a kind added fails to compile here until the test makes one of it.
 fn after(kind: &ObservationKey) -> Option<ObservationKey> {
     use ObservationKey as K;
     Some(match kind {
@@ -90,7 +80,7 @@ fn after(kind: &ObservationKey) -> Option<ObservationKey> {
     })
 }
 
-/// The subscription a client is sent `kind` on, at its level, or `None` for a kind sent to no client.
+/// `None` for a kind sent to no client.
 pub(super) fn sent_at(kind: &ObservationKey) -> Option<u64> {
     use ObservationKey as K;
     Some(match kind {

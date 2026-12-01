@@ -1,6 +1,4 @@
-//! The hub's copy of a watched terminal, from its worker's pictures: the screen of the newest whole picture, which each
-//! client watching is sent what it lacks of, and the rows that have left the screen since the hub was sent them, which
-//! say whether a client's copy of a row that left its screen is right. Nothing older, since the history is the
+//! The hub keeps nothing older than the rows that have left the screen since it was sent them, since the history is the
 //! worker's, and a client asks it for history by number.
 
 use std::collections::{BTreeMap, HashMap};
@@ -18,14 +16,12 @@ use tokio::sync::watch;
 const MOST_KEPT_ROWS: usize = 1_000;
 const MOST_KEPT_BYTES: usize = 8 * 1024 * 1024;
 
-/// What a client watching the terminal is sent from: the newest whole picture, and the shell's end, once it has.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Watched {
     pub(crate) shown: Option<Arc<Shown>>,
     pub(crate) exited: Option<TerminalExit>,
 }
 
-/// The rows that have left the screen, as the hub had them, from where the worker says they're history as it is on.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
     numbering: Option<Numbering>,
@@ -34,7 +30,6 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
-    /// The row with `number` in `numbering`, as the terminal keeps it, if the hub has it.
     pub(crate) fn row(&self, numbering: Numbering, number: RowNumber) -> Option<RowJson> {
         (self.numbering == Some(numbering)).then(|| self.rows.get(&number).cloned()).flatten()
     }
@@ -54,7 +49,6 @@ impl Kept {
         }
     }
 
-    /// Lets go of every row before `number`, which the worker no longer says is history as it is.
     fn let_go_before(&mut self, number: RowNumber) {
         let kept = self.rows.split_off(&number);
         let gone = std::mem::replace(&mut self.rows, kept);
@@ -62,7 +56,6 @@ impl Kept {
     }
 }
 
-/// A picture whose frames have begun to come, and not its last.
 #[derive(Debug)]
 struct Gathering {
     numbering: Numbering,
@@ -84,7 +77,6 @@ impl Gathering {
     }
 }
 
-/// Why a whole picture couldn't be taken in.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Incomplete;
 
@@ -92,10 +84,7 @@ pub(crate) struct Incomplete;
 /// worker is asked to watch. What comes before that fresh picture is for a watch that ended.
 #[derive(Debug, PartialEq, Eq)]
 enum Fresh {
-    /// The worker is to be asked for a fresh picture, as before the first watch, and after a picture the hub
-    /// couldn't take in.
     ToAsk,
-    /// The worker has been asked.
     Asked,
     Taken,
 }
@@ -115,7 +104,6 @@ impl Default for Copy {
 }
 
 impl Copy {
-    /// The newest whole picture, from now on, for a client that watches.
     pub(crate) fn watched(&self) -> watch::Receiver<Watched> {
         self.newest.subscribe()
     }
@@ -124,12 +112,10 @@ impl Copy {
         self.kept.clone()
     }
 
-    /// Whether the worker is to be asked for a fresh picture, which it sends as it's asked to watch.
     pub(crate) fn wants_fresh(&self) -> bool {
         self.fresh == Fresh::ToAsk
     }
 
-    /// As the worker is asked to watch, after which it begins with a fresh picture.
     pub(crate) fn asked(&mut self) {
         self.fresh = Fresh::Asked;
         self.gathering = None;
@@ -140,20 +126,18 @@ impl Copy {
         self.gathering = None;
     }
 
-    /// Lets go of what it has, once nobody watches.
     pub(crate) fn clear(&mut self) {
         self.ask_again();
         self.kept.lock().clear(None);
         self.newest.send_modify(|watched| watched.shown = None);
     }
 
-    /// The shell's end, for every client watching.
     pub(crate) fn exited(&self, exit: TerminalExit) {
         self.newest.send_modify(|watched| watched.exited = Some(exit));
     }
 
-    /// Takes in a frame of a picture, and on its last, makes the picture the newest. A picture that lacks a row the hub
-    /// doesn't have is `Incomplete`, after which the worker is to be asked for a fresh one.
+    /// A picture that lacks a row the hub doesn't have is `Incomplete`, after which the worker is to be asked for a
+    /// fresh one.
     pub(crate) fn take(&mut self, picture: TerminalPicture) -> Result<(), Incomplete> {
         if picture.fresh {
             self.fresh = Fresh::Taken;
@@ -184,8 +168,6 @@ impl Copy {
         Ok(())
     }
 
-    /// Keeps the rows of `before` that have left the screen as of `now`, from `kept_from` on, which the worker says are
-    /// history as it is, and lets go of what it kept before `kept_from`.
     fn keep_what_left(&self, before: Option<&Shown>, now: &Shown, kept_from: RowNumber) {
         let mut kept = self.kept.lock();
         if kept.numbering != Some(now.numbering) || before.is_none() {
@@ -204,14 +186,13 @@ impl Copy {
     }
 }
 
-/// What a picture's last frame says of the screen besides its rows.
 struct Ending {
     first: RowNumber,
     cursor: Option<TerminalCursor>,
     state: Option<ScreenState>,
 }
 
-/// The screen a whole picture makes, from its rows and those of `base` it didn't send, or `None` if it lacks one.
+/// From its rows and those of `base` it didn't send. `None` if it lacks one.
 fn screen(mut gathering: Gathering, base: Option<&Shown>, ending: Ending) -> Option<Shown> {
     let rows = (gathering.top.get()..gathering.top.get() + u64::from(gathering.size.rows))
         .map(RowNumber::new)

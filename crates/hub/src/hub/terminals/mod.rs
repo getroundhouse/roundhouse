@@ -1,6 +1,4 @@
-//! A workspace's terminals as the hub keeps them: each one's record, in memory, since its shell lasts only as long as
-//! its worker, and what the worker sends of it, for every client watching. The shells and what they show are the
-//! workers', since a worker does a workspace's work, as `docs/principles/parts.md` says.
+//! Each terminal's record is kept in memory, since its shell lasts only as long as its worker.
 
 #[cfg(test)]
 mod tests;

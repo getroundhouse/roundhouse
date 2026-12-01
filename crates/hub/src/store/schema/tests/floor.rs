@@ -1,5 +1,3 @@
-//! The floor's database: one that 0.1.870 left, which this build migrates, and a new one, which starts from its schema.
-
 use protocol::event::{AgentTask, EventBody, TaskKind};
 use protocol::fixtures;
 use protocol::model::{Place, Rev, Seq};
@@ -11,11 +9,9 @@ use crate::store::backup::files_in;
 use crate::store::columns::OneValue;
 use crate::store::{Store, WorkspacePlacement};
 
-/// A database as 0.1.870's migrations left it, with rows in it, which those migrations made before they were one
-/// schema.
+/// With rows in it, which those migrations made before they were one schema.
 const LEFT_BY_THE_FLOOR: &str = include_str!("left_by_0.1.870.sql");
 
-/// What `sql` reads, with `name` as its parameter if it has one, each row as its values say it.
 #[expect(
     clippy::disallowed_methods,
     reason = "it reads every column of SQLite's own tables of a schema and its pragmas, whose columns SQLite fixes"
@@ -29,9 +25,7 @@ fn read(conn: &Connection, sql: &str, name: Option<&str>) -> Vec<String> {
     rows.unwrap().map(|row| format!("{:?}", row.unwrap())).collect()
 }
 
-/// Everything SQLite keeps of the database's schema, but where its pages are: how many migrations have run, each
-/// table, index and trigger as SQLite keeps it, and each table's columns, foreign keys and indexes, and each index's
-/// columns.
+/// All but where its pages are.
 fn schema_of(path: &std::path::Path) -> Vec<String> {
     let conn = open_connection(path).unwrap();
     let mut schema = vec![format!("user_version {}", schema_version(&conn).unwrap())];
@@ -52,7 +46,6 @@ fn schema_of(path: &std::path::Path) -> Vec<String> {
     schema
 }
 
-/// A new database starts from the floor's schema, so it's what 0.1.870 left, as SQLite keeps it.
 #[test]
 fn a_new_database_starts_as_the_floors_release_left_one() {
     let dir = tempfile::tempdir().unwrap();
@@ -66,7 +59,6 @@ fn a_new_database_starts_as_the_floors_release_left_one() {
     assert_eq!(schema_of(&new), schema_of(&left));
 }
 
-/// What 0.1.870 left opens, is copied before it migrates, and keeps what it holds.
 #[test]
 fn a_database_the_floors_release_left_migrates_with_what_it_holds() {
     let dir = tempfile::tempdir().unwrap();

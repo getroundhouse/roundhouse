@@ -1,5 +1,4 @@
-//! Which sign-ins to renew before their access tokens end, by the wall clock, and keeping what renewing one came to. The
-//! hub asks the authorization server between the two, never under the files' lock.
+//! The hub asks the authorization server between finding and keeping, never under the files' lock.
 
 use std::time::Duration;
 
@@ -16,13 +15,11 @@ use super::{ToolServerChange, ToolServers};
 use crate::login_files::{Locked, LoginFile};
 use crate::store::later_ms;
 
-/// How much an access token has left when the hub renews it. Authorization servers give ones that last an hour or so, so
-/// this leaves a check each minute a few tries before the token ends, and renews one that lasts as little as this at
-/// each check.
+/// Authorization servers give ones that last an hour or so, so this leaves a check each minute a few tries before the
+/// token ends.
 pub(crate) const RENEWED_WITH_LEFT: Duration = Duration::from_mins(5);
 
-/// A sign-in to renew, as it was found, which tells, once its authorization server has answered, whether it's that
-/// sign-in still.
+/// As it was found, which tells, once its authorization server has answered, whether it's that sign-in still.
 #[derive(Clone, Debug)]
 pub(crate) struct Due {
     pub(crate) server: ToolServerId,
@@ -31,7 +28,7 @@ pub(crate) struct Due {
     pub(crate) of: Held,
 }
 
-/// Which tokens of which sign-in: the file they're in, which no other server's ever is, and which of those it has held.
+/// The file they're in, which no other server's ever is, and which of those it has held.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Held {
     file: LoginFile,
@@ -39,24 +36,20 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    /// Those renewing these gave.
     pub(crate) fn renewed(&self) -> Self {
         Self { file: self.file.clone(), number: self.number.next() }
     }
 }
 
-/// What a check of the sign-ins found, or of one whose token its server refused.
 #[derive(Debug, Default)]
 pub(crate) struct Checked {
     pub(crate) due: Vec<Due>,
-    /// The record of each server whose sign-in the check found ended, with nothing to renew it.
     pub(crate) changed: Vec<ToolServer>,
 }
 
 impl ToolServers {
-    /// Checks the sign-ins at `now_ms` by the wall clock. One whose access token has less than [`RENEWED_WITH_LEFT`]
-    /// left, or has ended, is due. One nothing renews works until its access token ends, and is then gone, so it needs
-    /// signing in to. One whose end nobody said is used until it's refused.
+    /// One nothing renews works until its access token ends, and is then gone. One whose end nobody said is used until
+    /// it's refused.
     pub(crate) fn check_sign_ins(&self, now_ms: i64) -> Result<Checked, ApiError> {
         self.changing(|files| self.check_sign_ins_in(files, now_ms))
     }
@@ -80,8 +73,7 @@ impl ToolServers {
         Ok(checked)
     }
 
-    /// Checks the sign-in to the server `id`, which refused the access token `refused`. It's due when that's the token
-    /// the hub has, and gone when nothing renews it. A token the hub has another in place of is no news of that one.
+    /// A token the hub has another in place of is no news of that one.
     pub(crate) fn refused(&self, id: &ToolServerId, refused: TokenNumber) -> Result<Checked, ApiError> {
         self.changing(|files| {
             let mut checked = Checked::default();
@@ -104,15 +96,11 @@ impl ToolServers {
         })
     }
 
-    /// Whether the hub still has the tokens of `due`, so it's worth asking with.
     pub(crate) fn holds(&self, due: &Due) -> Result<bool, ApiError> {
         Ok(self.held_still(&self.files.lock(), due)?.is_some())
     }
 
-    /// Keeps what renewing `due` came to, as its authorization server answered at `answered_at_ms`, and answers with the
-    /// server's record: the new tokens in its file, on disk before anything uses them, or, when it was refused for good,
-    /// the last of them forgotten and then the record saying it needs signing in to, and its registration forgotten too
-    /// where the authorization server knows no such client. `None`, and nothing kept, when the server has been removed or
+    /// The new tokens are on disk before anything uses them. `None`, and nothing kept, when the server was removed or
     /// signed in to again meanwhile, since that isn't the sign-in that was asked about.
     pub(crate) fn renewed(
         &self,
@@ -146,7 +134,6 @@ impl ToolServers {
         self.keep(files, server_id, &due.of.file, kept).map(Some)
     }
 
-    /// The sign-in of `due`, while its server has it with those tokens.
     fn held_still(&self, files: &Locked<'_, ToolServerSecret>, due: &Due) -> Result<Option<KeptSignIn>, ApiError> {
         let holds = self.store.tool_server(&due.server)?.and_then(|(_, file)| file);
         let kept = holds.filter(|file| *file == due.of.file).and_then(|file| kept_in(files, &due.server, &file));
@@ -154,7 +141,6 @@ impl ToolServers {
     }
 }
 
-/// `server`'s sign-in `kept`, in `file`, to renew with `refresh`.
 fn due(server: ToolServer, file: LoginFile, kept: &KeptSignIn, refresh: &RefreshToken) -> Due {
     Due {
         server: server.id,

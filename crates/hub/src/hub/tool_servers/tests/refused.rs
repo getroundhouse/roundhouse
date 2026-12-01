@@ -1,5 +1,3 @@
-//! What a worker is answered that asks for another access token than the one its server refused.
-
 use std::path::Path;
 use std::sync::Arc;
 
@@ -15,14 +13,12 @@ use crate::worker_link::WorkerLink;
 
 const FIRST: TokenNumber = TokenNumber::FIRST;
 
-/// A hub, and a stand-in answering as `script` says, which its server `t` is signed in to at, with its first token.
 async fn hub_signed_in(dir: &Path, script: Script) -> (Arc<Hub>, StandIn) {
     let (hub, stand_in) = (hub_in(dir), StandIn::with(script).await);
     signed_in(&hub, &stand_in).await;
     (hub, stand_in)
 }
 
-/// What a worker is answered that asks as `refused` was refused.
 async fn asked(hub: &Arc<Hub>, refused: TokenNumber) -> Result<ProxiedServer, ApiError> {
     let ask = WorkerAsk::RenewToolServer(RenewToolServer { server: "t".into(), refused });
     let answer = hub.answer_ask(&"w".into(), &WorkerLink::unconnected(), "s".into(), ask).await?;
@@ -30,17 +26,14 @@ async fn asked(hub: &Arc<Hub>, refused: TokenNumber) -> Result<ProxiedServer, Ap
     Ok(server)
 }
 
-/// Which token a worker was answered with, and all its header says.
 fn given(server: &ProxiedServer) -> (Option<ServerSignIn>, Option<String>) {
     (server.sign_in, server.header.as_ref().map(|header| header.value.as_str().to_string()))
 }
 
-/// `number` is the one its server has now, at which it's in the hub's file.
 fn now(dir: &Path, number: TokenNumber) -> (Option<ServerSignIn>, Option<String>) {
     (Some(ServerSignIn::Works { token: number }), access(dir).map(|token| format!("Bearer {token}")))
 }
 
-/// As when the worker asks the next hub what the last didn't answer.
 #[tokio::test]
 async fn a_worker_is_answered_with_another_token_and_one_that_asks_again_with_the_same() {
     let dir = tempfile::tempdir().unwrap();
@@ -82,8 +75,6 @@ async fn workers_that_ask_at_once_and_a_check_have_one_renewal_between_them() {
     assert_eq!(stand_in.asked_for("POST /token").len(), 2);
 }
 
-/// So an agent that goes on calling a server that refuses every token doesn't have the authorization server asked for
-/// one at each call.
 #[tokio::test]
 async fn a_token_refused_moments_after_it_was_given_is_answered_with_itself_until_the_person_signs_in_again() {
     let dir = tempfile::tempdir().unwrap();

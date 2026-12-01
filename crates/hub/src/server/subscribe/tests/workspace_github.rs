@@ -1,5 +1,3 @@
-//! What GitHub says of a workspace's own pull request, sent as observations at the hub's level and the workspace's.
-
 use std::sync::Arc;
 
 use github::{PullRequestState, PullRequests, StandIn};
@@ -13,8 +11,6 @@ use crate::hub::Hub;
 use crate::hub::tests::hub_on_github;
 use crate::server::tests::Connection;
 
-/// A hub on GitHub's stand-in, where the workspace `w`'s branch has pull request 7, open with a check running, working
-/// out what's sent of GitHub as it serves.
 async fn hub_with_a_pull_request(dir: &std::path::Path) -> (Arc<Hub>, PullRequests, StandIn) {
     let (hub, pull_requests, github) = hub_on_github(dir).await;
     pull_requests.set(7, PullRequestState::Open);
@@ -22,14 +18,12 @@ async fn hub_with_a_pull_request(dir: &std::path::Path) -> (Arc<Hub>, PullReques
     (hub, pull_requests, github)
 }
 
-/// A connection that has started `starts` through one `Subscribe`.
 async fn following(hub: &Arc<Hub>, starts: Vec<Subscription>) -> Connection {
     let mut connection = Connection::greeted(hub, CLIENT_PROTOCOL_VERSION).await;
     ok(&mut connection, 1, Subscribe { stop: Vec::new(), start: starts }).await;
     connection
 }
 
-/// Every observation `frame` carries, in a list or a notice.
 fn observations(frame: &HubFrame) -> Vec<ObservationKey> {
     let listed = |observations: &[Observation]| observations.iter().map(Observation::key).collect();
     if let HubFrame::Listed { listed: kept, .. } = frame {
@@ -44,7 +38,6 @@ fn observations(frame: &HubFrame) -> Vec<ObservationKey> {
     ObservationNotice::try_from(notice.clone()).ok().map(|told| told.key()).into_iter().collect()
 }
 
-/// How `w`'s pull request stands, with the revision, if `frame` is a notice of it.
 fn stands(frame: &HubFrame) -> Option<(PrState, u64)> {
     let HubFrame::Notice {
         notice: HubNotice::Observation(Observation::WorkspacePullRequest { workspace_id, pull_request, rev }),
@@ -58,13 +51,11 @@ fn stands(frame: &HubFrame) -> Option<(PrState, u64)> {
     (workspace_id.as_str() == "w").then(|| (own.pull_request.summary.state, rev.get()))
 }
 
-/// The revision of the hub's list `frame` is, if it is one.
 fn listed_rev(frame: &HubFrame) -> Option<u64> {
     let HubFrame::Listed { listed: Listed::Hub(records), .. } = frame else { return None };
     Some(records.rev.get())
 }
 
-/// A notice of the hub's level, after whatever was sent before it, so a client that has it would have that too.
 fn after_the_rest(hub: &Hub) {
     hub.notify(super::given::comment_made(hub, "why"));
 }
@@ -73,8 +64,6 @@ fn has_the_rest(sent: &[HubFrame]) -> bool {
     sent.iter().any(|frame| matches!(frame, HubFrame::Notice { notice: HubNotice::Comment(_), .. }))
 }
 
-/// Two clients that follow the hub are each sent how a workspace's pull request stands as GitHub changes it, under a
-/// revision newer than the one before and than their list.
 #[tokio::test]
 async fn two_clients_that_follow_the_hub_are_both_sent_the_newer_summary_by_its_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -99,8 +88,6 @@ async fn two_clients_that_follow_the_hub_are_both_sent_the_newer_summary_by_its_
     }
 }
 
-/// A client that follows the hub alone is sent how a workspace's pull request stands, and no checks, while one that
-/// follows the workspace too is sent its checks at the workspace's level.
 #[tokio::test]
 async fn a_client_that_follows_the_hub_alone_is_sent_no_checks() {
     let dir = tempfile::tempdir().unwrap();

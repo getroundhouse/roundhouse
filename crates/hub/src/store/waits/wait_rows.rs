@@ -8,7 +8,6 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::collections::HashSet;
 
 columns! {
-    /// What a wait's row holds, as it's written and read.
     pub(super) struct WaitColumns {
         id, session_id, workspace_id, number, call, until, started_at_ms, ended_at_ms, ended, watch,
     }
@@ -16,9 +15,8 @@ columns! {
 }
 
 impl Store {
-    /// Starts an independent wait in an open chat. Retrying a tool call returns its original wait, even after it ends,
-    /// as its record keeps it, which it returns. One that's open keeps none of what it read, which the hub keeps apart, and one that ended
-    /// as it started keeps it, as `Store::revise_remote_waits` says.
+    /// In an open chat. Retrying a tool call returns its original wait, even after it ends. One that's open keeps none
+    /// of what it read, which the hub keeps apart, as `Store::revise_remote_waits` says.
     pub fn start_wait(&self, wait: &Wait) -> Result<Wait, StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
@@ -58,7 +56,7 @@ impl Store {
         Ok(kept)
     }
 
-    /// Ends the workspace's open waits as cancelled, as it starts being archived. Returns those it ended.
+    /// As it starts being archived. Returns those it ended.
     pub fn call_off_workspace_waits(&self, workspace_id: &WorkspaceId, at_ms: i64) -> Result<Vec<Wait>, StoreError> {
         let conn = lock(&self.writer);
         let mut query = conn.prepare_cached(&format!(
@@ -70,8 +68,7 @@ impl Store {
         Ok(waits.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Ends the session's wait `wait` as the person calling it off, if it's the one the session has open. Returns it,
-    /// if it was.
+    /// If it's the one the session has open. Returns it, if it was.
     pub fn call_off_session_wait(
         &self,
         session_id: &SessionId,
@@ -88,12 +85,12 @@ impl Store {
         wait.ok_or_else(|| StoreError::NotFound { kind: "wait", id: id.to_string() })
     }
 
-    /// The session's newest wait that `call` started, whether or not it has ended.
+    /// Whether or not it has ended.
     pub fn wait_of_call(&self, session_id: &SessionId, call: &ToolUseId) -> Result<Option<Wait>, StoreError> {
         wait_by_call(&lock(&self.reader), session_id, call)
     }
 
-    /// Ends the wait, unless it has ended already, and returns it if this ended it.
+    /// Returns it if this ended it.
     pub fn end_wait(&self, id: &WaitId, ended: WaitEnded) -> Result<Option<Wait>, StoreError> {
         let conn = lock(&self.writer);
         let mut update = conn.prepare_cached(&format!(
@@ -103,7 +100,6 @@ impl Store {
         Ok(update.query_row(params![ended.at_ms, text_of(&ended.how), id.as_str()], wait_from_row).optional()?)
     }
 
-    /// Every session with a wait that hasn't ended.
     pub fn sessions_waiting(&self) -> Result<HashSet<SessionId>, StoreError> {
         let conn = lock(&self.reader);
         let mut query = conn.prepare_cached("SELECT DISTINCT session_id FROM waits WHERE ended_at_ms IS NULL")?;
@@ -111,7 +107,7 @@ impl Store {
         Ok(ids.map(|id| id.map(SessionId::from)).collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Every workspace with a wait that hasn't ended, whose pull request is read at the soonest.
+    /// Workspaces with an open wait, whose pull request is read at the soonest.
     pub fn workspaces_waited_on(&self) -> Result<HashSet<WorkspaceId>, StoreError> {
         let conn = lock(&self.reader);
         let mut query = conn.prepare_cached("SELECT DISTINCT workspace_id FROM waits WHERE ended_at_ms IS NULL")?;
@@ -120,7 +116,7 @@ impl Store {
     }
 }
 
-/// Ends the chat's open wait, if it has one, and it's `wait` when that's given, as called off `how`.
+/// If it has one, and it's `wait` when that's given.
 fn call_off(
     conn: &Connection,
     session_id: &SessionId,
@@ -137,13 +133,12 @@ fn call_off(
     .map(|id| id.map(WaitId::from))
 }
 
-/// What `wait`'s record keeps of its watch: none of what it read while it's open.
+/// None of what it read while it's open.
 fn kept_watch(wait: &Wait) -> Option<PullRequestWatch> {
     let watch = wait.watch.as_deref()?;
     Some(if wait.ended.is_some() { watch.clone() } else { watch.recorded() })
 }
 
-/// The wait in a row of [`WaitColumns`].
 pub(super) fn wait_from_row(row: &Row<'_>) -> rusqlite::Result<Wait> {
     let c = WaitColumns::at(0);
     let ended = match (row.at(c.ended_at_ms)?, row.at::<Option<String>>(c.ended)?) {
@@ -163,7 +158,7 @@ pub(super) fn wait_from_row(row: &Row<'_>) -> rusqlite::Result<Wait> {
     })
 }
 
-/// Historical databases can contain duplicate call IDs, so both retry paths choose the newest recorded one.
+/// Older databases can hold duplicate call IDs, so both retry paths choose the newest recorded one.
 fn wait_by_call(conn: &Connection, session_id: &SessionId, call: &ToolUseId) -> Result<Option<Wait>, StoreError> {
     let mut query = conn.prepare_cached(&format!(
         "SELECT {} FROM waits WHERE session_id = ? AND call = ? ORDER BY started_at_ms DESC, id DESC LIMIT 1",

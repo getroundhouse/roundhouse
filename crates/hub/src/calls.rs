@@ -1,6 +1,4 @@
-//! The calls in flight on a stream that carries calls one way and their replies the other, matched by ID, as a
-//! worker's stream and a provider's adapter's both do, and any other line sent the calls' way, such as the answer to
-//! something the other end asked.
+//! The calls in flight on a stream that carries calls one way and their replies the other, matched by ID.
 
 use std::collections::HashMap;
 use std::pin::Pin;
@@ -15,7 +13,6 @@ use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
 
-/// Why a call, or another line, wasn't sent.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum NotSent {
     #[error("the stream has closed")]
@@ -32,12 +29,10 @@ pub(crate) struct Calls<O> {
     waiting: Arc<Waiting<O>>,
 }
 
-/// Where each call's reply goes, by its ID. `None` once the stream has ended, so a call can't wait for a reply that
-/// won't come.
+/// `None` once the stream has ended, so a call can't wait for a reply that won't come.
 type Waiting<O> = Mutex<Option<HashMap<u64, oneshot::Sender<O>>>>;
 
-/// A call's reply, to wait for. Dropping it forgets the call, so a call nobody waits for any more, such as one its
-/// caller gave up on partway, isn't counted as waiting until a reply that may never come.
+/// Dropping it forgets the call, so one its caller gave up on isn't counted as waiting.
 pub(crate) struct Replied<O> {
     id: u64,
     answer: oneshot::Receiver<O>,
@@ -47,7 +42,6 @@ pub(crate) struct Replied<O> {
 }
 
 impl<O> Future for Replied<O> {
-    /// An error once the stream has ended without its reply.
     type Output = Result<O, oneshot::error::RecvError>;
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
@@ -73,30 +67,27 @@ impl<O> Calls<O> {
         Self { next_id: AtomicU64::new(1), lines: Mutex::new(Some(lines)), waiting }
     }
 
-    /// Queues the call `call` makes of its ID, and returns its reply to wait for, which is dropped unsent if the
-    /// stream ends first. Calls are written in the order they're queued.
+    /// Dropped unsent if the stream ends first. Calls are written in the order they're queued.
     pub(crate) async fn send<C: Serialize>(&self, call: impl FnOnce(u64) -> C) -> Result<Replied<O>, NotSent> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let line = frame::encode(&call(id))?;
         let lines = self.lines.lock().clone().ok_or(NotSent::Closed)?;
         let (reply, answer) = oneshot::channel();
         self.waiting.lock().as_mut().ok_or(NotSent::Closed)?.insert(id, reply);
-        // Made before the line is queued, so a call that can't be queued, or is dropped while it waits to be, is forgotten
-        // too.
+        // Made before the line is queued, so a call that can't be queued, or is dropped while it waits to be, is
+        // forgotten too.
         let replied = Replied { id, answer, waiting: Arc::downgrade(&self.waiting) };
         // Not held while the reply is waited for. A long call would otherwise keep the stream open after `close`.
         lines.send(line).await.map_err(|_| NotSent::Closed)?;
         Ok(replied)
     }
 
-    /// Queues a line that isn't a call, such as the answer to something the other end asked, after what's queued.
     pub(crate) async fn write(&self, line: &impl Serialize) -> Result<(), NotSent> {
         let line = frame::encode(line)?;
         let lines = self.lines.lock().clone().ok_or(NotSent::Closed)?;
         lines.send(line).await.map_err(|_| NotSent::Closed)
     }
 
-    /// Gives the reply to the call it's for, if that's still waiting.
     pub(crate) fn reply(&self, id: u64, outcome: O) {
         let reply = self.waiting.lock().as_mut().and_then(|waiting| waiting.remove(&id));
         if let Some(reply) = reply {
@@ -109,18 +100,16 @@ impl<O> Calls<O> {
         self.lines.lock().take();
     }
 
-    /// For when the stream has ended. Every call still waiting is woken without its reply.
+    /// Every call still waiting is woken without its reply.
     pub(crate) fn end(&self) {
         self.close();
         drop(self.waiting.lock().take());
     }
 
-    /// How many calls wait for their reply.
     pub(crate) fn waiting(&self) -> usize {
         self.waiting.lock().as_ref().map_or(0, HashMap::len)
     }
 
-    /// Whether calls can still be sent.
     pub(crate) fn is_open(&self) -> bool {
         self.lines.lock().is_some() && self.waiting.lock().is_some()
     }

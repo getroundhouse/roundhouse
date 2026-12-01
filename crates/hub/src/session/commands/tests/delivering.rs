@@ -1,6 +1,3 @@
-//! Where a prompt goes once it's sent: what one the run refuses leaves, and where one goes that a run which has gone
-//! wasn't given.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use protocol::capability::Control;
@@ -13,8 +10,8 @@ use super::launching::{Asked, methods};
 use crate::hub::tests::{claimed, hub_with_worktree, serving, taken};
 use crate::worker_link::WorkerLink;
 
-/// Its run refused the prompt, so it never had it, and says nothing more of the turn the prompt started. The queue
-/// waits for the person, as after a failed turn.
+/// Its run refused the prompt, so it says nothing more of the turn the prompt started. The queue waits for the person,
+/// as after a failed turn.
 #[tokio::test]
 async fn a_chat_whose_prompt_its_running_agent_never_had_isnt_left_at_work() {
     let dir = tempfile::tempdir().unwrap();
@@ -44,8 +41,7 @@ async fn a_chat_whose_prompt_its_running_agent_never_had_isnt_left_at_work() {
     assert!(log.iter().any(|event| matches!(event.body, EventBody::PromptDropped { .. })), "{log:?}");
 }
 
-/// An agent can exit after the hub last heard it was running and before what's sent to it gets there, as when what it
-/// wrote last is still on its way. Its worker says it isn't running, and the hub starts another and sends that to it.
+/// As when what it wrote last is still on its way. Its worker says it isn't running, and the hub starts another.
 #[tokio::test]
 async fn a_prompt_an_agent_that_has_gone_wasnt_given_goes_to_the_next_one() {
     let dir = tempfile::tempdir().unwrap();

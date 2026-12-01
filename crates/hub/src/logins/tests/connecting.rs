@@ -3,14 +3,11 @@ use crate::store::tests::store_with_session;
 use std::path::Path;
 use std::sync::Barrier;
 
-/// The logins of a hub whose data directory is `dir`, and its store.
 pub(super) fn logins_in(dir: &Path) -> (Arc<Logins>, Arc<Store>) {
     let store = Arc::new(store_with_session(dir));
     (Arc::new(Logins::new(store.clone(), dir)), store)
 }
 
-/// A login of Claude's, named `name`, with `token`, connected at 1000 and ending at 2000. A new account gets an ID
-/// made from `name`.
 pub(super) fn connect(name: &str, token: &str, account: Option<&AccountId>) -> Connect {
     Connect {
         agent: AgentKind::Claude,
@@ -23,7 +20,6 @@ pub(super) fn connect(name: &str, token: &str, account: Option<&AccountId>) -> C
     }
 }
 
-/// Every file in the logins directory, by what's in it.
 fn tokens_kept(dir: &Path) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(dir.join("logins")) else { return Vec::new() };
     let mut tokens: Vec<String> =
@@ -32,7 +28,6 @@ fn tokens_kept(dir: &Path) -> Vec<String> {
     tokens
 }
 
-/// Has the database refuse every write of a row's login, as `trigger` says when, as a full disk or a failed sync would.
 fn refuse_writes_of_logins(dir: &Path, trigger: &str) {
     let conn = rusqlite::Connection::open(dir.join("hub.db")).unwrap();
     conn.execute_batch(&format!("CREATE TRIGGER refuse {trigger} BEGIN SELECT RAISE(ABORT, 'refused'); END;")).unwrap();
@@ -214,8 +209,7 @@ fn a_renewal_whose_row_cant_be_written_keeps_the_old_login_whole() {
     assert_eq!(store.account(&before.id).unwrap(), Some(before));
 }
 
-/// Connects `token` from eight threads at once, under the names `name` gives each, and answers with what each got.
-/// Each would make an account of its own ID, as each request's would be, so only the lock keeps them to one.
+/// Each would make an account of its own ID, as each request's would, so only the lock keeps them to one.
 fn eight_at_once(
     logins: &Arc<Logins>,
     token: &'static str,

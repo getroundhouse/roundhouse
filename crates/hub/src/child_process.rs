@@ -1,6 +1,4 @@
-//! Runs a child of the hub whose stdin and stdout are a stream, and ends it: a worker's command, which its provider's
-//! `connect` answers with, or a provider's adapter. The hub runs a worker's command rather than its provider, so a
-//! provider is never in a worker's stream, and ending a connection works the same whatever the provider.
+//! The hub runs a worker's command rather than its provider, so a provider is never in a worker's stream.
 
 use std::io;
 use std::path::Path;
@@ -15,7 +13,7 @@ use tracing::{info, warn};
 
 use crate::machine_environment::MachineEnvironment;
 
-/// The running child. Dropping this leaves it running, and the task watching it reaps it.
+/// Dropping this leaves it running, and the task watching it reaps it.
 pub(crate) struct ChildProcess {
     program: String,
     kill: Arc<Notify>,
@@ -28,18 +26,15 @@ pub(crate) struct Spawned {
     pub writer: Box<dyn AsyncWrite + Send + Unpin>,
 }
 
-/// Where what a child writes to stderr goes.
 #[derive(Clone, Copy)]
 pub(crate) enum Stderr<'a> {
-    /// Appended to this file, which is made if need be.
+    /// Appended to, and made if need be.
     Log(&'a Path),
-    /// The hub's own.
     Hubs,
 }
 
-/// Starts `program`, given `machine`'s variables and its command's `own` over them, over what it inherits from the
-/// hub, as the leader of a process group of its own, so Ctrl-C on a foreground hub goes through the hub's clean
-/// shutdown, and ending it ends whatever it started.
+/// As the leader of a process group of its own, so Ctrl-C on a foreground hub goes through the hub's clean shutdown,
+/// and ending it ends whatever it started.
 pub(crate) fn spawn(
     program: &str,
     args: &[String],
@@ -92,12 +87,11 @@ async fn watch_child(mut child: Child, kill: Arc<Notify>, exited: watch::Sender<
 }
 
 impl ChildProcess {
-    /// Ends it at once, without waiting.
     pub(crate) fn kill(&self) {
         self.kill.notify_one();
     }
 
-    /// Waits up to `grace` for it to exit, as it does once its stdin has closed, and ends it if it hasn't.
+    /// Waits up to `grace` for it to exit, as it does once its stdin has closed.
     pub(crate) async fn end(&self, grace: Duration) {
         let mut exited = self.exited.clone();
         if tokio::time::timeout(grace, exited.wait_for(|done| *done)).await.is_err() {
@@ -111,13 +105,11 @@ impl ChildProcess {
         }
     }
 
-    /// One that has exited already, for a stream with no child behind it.
     #[cfg(test)]
     pub(crate) fn already_exited() -> Self {
         Self { program: "nothing".to_string(), kill: Arc::new(Notify::new()), exited: watch::channel(true).1 }
     }
 
-    /// One that exits only once it's killed, for a stand-in whose stop takes all its grace.
     #[cfg(test)]
     pub(crate) fn until_killed() -> Self {
         let kill = Arc::new(Notify::new());
@@ -130,7 +122,6 @@ impl ChildProcess {
         Self { program: "a stand-in".to_string(), kill, exited }
     }
 
-    /// Resolves once it has exited, however that came about.
     pub(crate) fn exited(&self) -> impl Future<Output = ()> + Send + 'static {
         let mut exited = self.exited.clone();
         async move {
@@ -151,7 +142,6 @@ mod tests {
         spawn("sh", &args, &[], &machine, Stderr::Log(&dir.join("logs/worker.log"))).unwrap()
     }
 
-    /// As a worker's command, a preflight and a provider's adapter are started.
     #[tokio::test]
     async fn a_child_has_the_machines_environment_with_its_commands_own_over_it() {
         let machine = MachineEnvironment::only(&[("FROM_THE_MACHINE", "the machine's"), ("BOTH", "the machine's")]);

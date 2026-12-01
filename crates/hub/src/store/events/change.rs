@@ -1,28 +1,24 @@
-//! What an event changes about its session's record, which commits with it.
-
 use super::super::{StoreError, seq_column, text_of};
 use protocol::capability::settings::Settings;
 use protocol::event::{AgentTask, TurnOutcome};
 use protocol::model::{Interaction, RunId, Seq, SessionId, SessionStatus};
 use rusqlite::{Connection, params};
 
-/// What an event changes about where a session's agent has got to, which commits with the event that brings it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatusChange {
     pub status: SessionStatus,
     pub turn: TurnEdge,
-    /// What it's running in the background now, if the event changes that.
+    /// If the event changes that.
     pub background_tasks: Option<Vec<AgentTask>>,
 }
 
-/// What a change of status does to the session's turns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TurnEdge {
-    /// The event starts a turn, so its time becomes when the newest turn started.
+    /// Its time becomes when the newest turn started.
     Starts,
-    /// The event ends a turn, so it becomes the session's newest reply, which ended as it says, if it says.
+    /// It becomes the session's newest reply, which ended as it says, if it says.
     Ends(Option<TurnOutcome>),
-    /// It does neither, such as the agent stopping to ask, or going away mid-turn.
+    /// Such as the agent stopping to ask, or going away mid-turn.
     Neither,
 }
 
@@ -32,24 +28,19 @@ impl From<SessionStatus> for StatusChange {
     }
 }
 
-/// What an event changes about its session, which commits with it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionChange {
     pub status: Option<StatusChange>,
-    /// Whether the queue is held from here on.
     pub queue_held: Option<bool>,
-    /// The run whose worker numbered what's recorded, and its number, which is the last recorded from that worker.
+    /// The number is the last recorded from that worker.
     pub recorded: Option<(RunId, u64)>,
-    /// A current run opened its conversation, whose identity commits with its initialization.
     pub initialized: Option<Initialized>,
-    /// What the current run said it claims, which the record holds until it exits.
+    /// What the current run claims, which the record holds until it exits.
     pub claims: Option<protocol::model::RunCapabilities>,
-    /// How the person talks with the agent from here on: conversation mode turned on, with the conversation on its
-    /// device, as the event that draws its rule says, or typing again, as a prompt they type says.
+    /// Conversation mode turned on, with the conversation on its device, or typing again, as a prompt they type says.
     pub interaction: Option<Interaction>,
-    /// The model, mode and effort the session changes to, which the next launch starts with: what the person changed,
-    /// where the event says they did, or the approval mode the current run said it's in, where that's another than the
-    /// record's. What it leaves `None` stays as it is.
+    /// The settings the next launch starts with: what the person changed, or the approval mode the current run said
+    /// it's in where that's another than the record's. What it leaves `None` stays as it is.
     pub settings: Option<Settings>,
 }
 
@@ -59,7 +50,7 @@ pub struct Initialized {
 }
 
 impl SessionChange {
-    /// Whether nothing on the session's record changes. Which number from its worker it has recorded isn't there.
+    /// Whether nothing on the record changes. Which number from its worker it has recorded isn't counted.
     pub fn is_none(&self) -> bool {
         self.status.is_none()
             && self.queue_held.is_none()
@@ -82,8 +73,7 @@ impl From<SessionStatus> for SessionChange {
     }
 }
 
-/// Makes `change` to the session, and moves its log on to `seq`, as part of the transaction that records the event
-/// there, at `ts_ms`.
+/// In the transaction that records the event.
 pub(super) fn change_session(
     tx: &Connection,
     session_id: &SessionId,

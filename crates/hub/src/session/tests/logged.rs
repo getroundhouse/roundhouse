@@ -1,5 +1,3 @@
-//! What the log has of a session.
-
 use super::super::Item;
 use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker};
 use logging::testing::Logs;

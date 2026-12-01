@@ -1,18 +1,13 @@
-//! The providers a hub runs workspaces on, by the name each workspace records, and the one new workspaces go to.
+//! The providers a hub runs workspaces on, by name, and the one new workspaces go to.
 //!
 //! The local provider is always there. *Not built:* naming the others in the hub's settings, as
-//! `docs/spec/workspaces.md` has it. Until then a hub reads them from `providers.json` in its data directory, as it
-//! starts:
+//! `docs/spec/workspaces.md` has it. Until then a hub reads them from `providers.json` in its data directory:
 //!
 //! ```json
 //! {"default": "incus", "providers": [{"name": "incus", "program": "/path/to/roundhouse-incus", "args": []}]}
 //! ```
 //!
-//! An entry can also say `"set_up_github": false`, so Roundhouse leaves GitHub on that provider's machines to the
-//! machine, as it always does on the local provider's, as `ProviderSet::leaves_github_to_machine` says.
-//!
-//! The file can also name the builds of the worker for machines other than the hub's, which the hub gives an adapter
-//! to put on an instance as it starts, as `ProviderSet::workers` says:
+//! An entry can say `"set_up_github": false`, and the file can name the worker builds for other machines:
 //!
 //! ```json
 //! {"workers": [{"target": "aarch64-unknown-linux-gnu", "path": "/path/to/linux/roundhoused"}]}

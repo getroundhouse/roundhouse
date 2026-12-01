@@ -1,7 +1,4 @@
-//! The account each chat is on, since the floor.
-
-/// Whether each chat couldn't start since Automatic found no account with usage to spare, which its record shows, so it
-/// moves the revision. No chat from before was stopped so.
+/// Whether each chat couldn't start for want of an account, which its record shows, so it moves the revision.
 pub(super) const NEEDS_AN_ACCOUNT: &str = r"
     ALTER TABLE sessions ADD COLUMN needs_an_account INTEGER NOT NULL DEFAULT 0;
     CREATE TRIGGER sessions_rev_on_needs_an_account
@@ -12,8 +9,7 @@ pub(super) const NEEDS_AN_ACCOUNT: &str = r"
     END;
 ";
 
-/// Whether Automatic chose the account each chat is on, which its record shows, so it moves the revision. Every chat
-/// from before was put on its account some other way.
+/// Whether Automatic chose each chat's account, which its record shows, so it moves the revision.
 pub(super) const PLACED_AUTOMATICALLY: &str = r"
     ALTER TABLE sessions ADD COLUMN placed_automatically INTEGER NOT NULL DEFAULT 0;
     CREATE TRIGGER sessions_rev_on_placed_automatically

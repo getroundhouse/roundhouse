@@ -1,14 +1,8 @@
-//! What an account's limits are once an agent under it has said some of them: each window kept by itself, and each
-//! model's own week by its model, as it was last heard, since an agent says only some at a time, and one that lands
-//! late, as one a worker sends again to a hub that connects, is no newer than what was heard since.
-
 use protocol::model::{LimitWindow, ModelLabel, UsageLimit};
 
-/// `held`, the account's limits as kept, with `heard` merged in, as heard at `heard_at_ms`, shortest window first, and
-/// models' weeks by their models. A limit heard earlier never replaces one heard later. When `heard` is
-/// `every_models_week` the account has, as an answer that lists them all is, a model's week heard earlier that isn't
-/// among them has gone, such as one whose label changed, and is forgotten. A window this build has no name for isn't
-/// kept, nor a model's week that doesn't say whose, since there'd be nothing to tell either from another by.
+/// A limit heard earlier never replaces one heard later. When `heard` is `every_models_week`, a model's week heard
+/// earlier that isn't among them has gone, such as one whose label changed. A window this build has no name for isn't
+/// kept, nor a model's week that doesn't say whose.
 pub(crate) fn merged(
     held: Option<&[UsageLimit]>,
     heard: &[UsageLimit],
@@ -32,8 +26,7 @@ pub(crate) fn merged(
     kept
 }
 
-/// `limit` as it's kept, as heard at `heard_at_ms`: a model's own week by its model, without spaces around it, and any
-/// other window by itself alone, whatever model it says. `None` for one that isn't kept, as [`merged`] says.
+/// A model's own week is kept by its model, trimmed, and any other window alone, whatever model it says.
 fn as_kept(limit: &UsageLimit, heard_at_ms: i64) -> Option<UsageLimit> {
     let model = match limit.window {
         LimitWindow::ModelSevenDays => {

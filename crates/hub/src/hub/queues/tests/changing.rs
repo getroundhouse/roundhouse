@@ -1,5 +1,3 @@
-//! What the queue takes, and what a change to it does, until a prompt in it is sent.
-
 use protocol::attachment::{AttachmentBytes, MediaType};
 use protocol::capability::Control;
 use protocol::client::{ErrorCode, HubNotice};
@@ -12,8 +10,7 @@ use super::turns::{Chat, ids, sent_at};
 use crate::attachment_files::FileFor;
 use crate::store::AddedBy;
 
-/// Adds a file to the chat for a prompt to carry. An image is enough of a PNG for anything that only looks at how it
-/// starts, which is all the hub does.
+/// An image is only a PNG's signature, which is all the hub looks at.
 async fn add(chat: &Chat, id: &str, name: &str, media_type: MediaType) -> protocol::attachment::Attachment {
     let data = if media_type == MediaType::Png {
         let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
@@ -52,8 +49,6 @@ async fn a_queued_prompt_changes_or_goes_until_its_sent_and_not_after() {
     assert_eq!(sent_at(&events, "q2"), None, "and the one taken out never was");
 }
 
-/// Queuing a prompt is when the person last did something in its chat's workspace, which the feed says then, and the
-/// hub sending it later, with nobody there, isn't.
 #[tokio::test]
 async fn a_queued_prompt_moves_its_workspace_as_its_queued_and_not_again_as_its_sent() {
     let dir = tempfile::tempdir().unwrap();
@@ -80,7 +75,6 @@ async fn a_queued_prompt_moves_its_workspace_as_its_queued_and_not_again_as_its_
     assert_eq!(listed.user_active_at_ms, queued);
 }
 
-/// Its files are written into the worktree as it's sent, and the agent is given it where they are.
 #[tokio::test]
 async fn a_queued_prompt_carries_its_files_to_the_agent_and_a_change_keeps_them() {
     let dir = tempfile::tempdir().unwrap();

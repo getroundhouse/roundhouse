@@ -1,5 +1,3 @@
-//! What a client reads of a terminal's copy, which the hub asks its worker, and waits for only so long.
-
 use std::time::Duration;
 
 use protocol::client::ErrorCode;
@@ -15,8 +13,6 @@ use crate::worker_link::WorkerLink;
 
 const AT: TerminalPoint = TerminalPoint { row: RowNumber::new(40), col: 3 };
 
-/// The ends of a word and a page of text are the worker's answers, to what the client asked, of the terminal it
-/// asked about.
 #[tokio::test]
 async fn the_ends_of_a_word_and_its_text_are_asked_of_the_worker() {
     let dir = tempfile::tempdir().unwrap();
@@ -48,8 +44,6 @@ async fn the_ends_of_a_word_and_its_text_are_asked_of_the_worker() {
     assert_eq!(text.text, "from 40");
 }
 
-/// A worker that doesn't answer what's read of a terminal, as one whose terminal's thread is stuck, fails the read
-/// after a while, rather than leaving the client waiting, so it can ask again.
 #[tokio::test(start_paused = true)]
 async fn a_read_the_worker_doesnt_answer_fails_after_a_while() {
     let dir = tempfile::tempdir().unwrap();
@@ -69,7 +63,6 @@ async fn a_read_the_worker_doesnt_answer_fails_after_a_while() {
     assert!(waited >= Duration::from_secs(10) && waited < Duration::from_secs(11), "{waited:?}");
 }
 
-/// A fit is answered with where the worker says the cells went, and given as long as a read for it.
 #[tokio::test(start_paused = true)]
 async fn a_fit_the_worker_doesnt_answer_fails_after_a_while() {
     let dir = tempfile::tempdir().unwrap();

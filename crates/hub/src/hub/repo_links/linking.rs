@@ -11,18 +11,12 @@ use tracing::warn;
 use crate::hub::{GithubRepository, Hub, RepositoryUnlinked};
 use crate::store::{RepoToLink, Store, now_ms};
 
-/// How often the hub reads again what GitHub says of each linked repository, and looks again for the links it lacks,
-/// though nothing it knows of has changed, since a repository is renamed, moved to another owner or given to an
-/// account on GitHub, which says so to nobody. As often as the check of a push, at one query for every hundred
-/// repositories. *Unconfirmed.*
+/// GitHub tells nobody when a repository is renamed, moved or transferred, so it's read again though nothing changed.
+/// As often as the check of a push, at one query for every hundred repositories. *Unconfirmed.*
 const READ_AGAIN_EVERY: Duration = Duration::from_mins(30);
 
 impl Hub {
-    /// Looks for the links the hub's repositories lack, and reads what GitHub says of each linked one, until the hub
-    /// stops: as what a link may be found by changes, which is a worker reading an address and a GitHub account
-    /// changing, and as the default or its login changes. Where `again` says so, also as it starts and every
-    /// [`READ_AGAIN_EVERY`], and what it reads is then current meanwhile, since it's read again each half hour, as
-    /// every hub but a test's that isn't about it does. Each time, it tells the check of reach, which goes by the links.
+    /// Where `again` says so, also reads as it starts and every [`READ_AGAIN_EVERY`], as every hub but a test's does.
     pub(crate) async fn watch_repo_links(self: Arc<Self>, again: bool) {
         if again {
             self.observations_kept_current::<GithubRepository>().await;
@@ -53,13 +47,8 @@ impl Hub {
         }
     }
 
-    /// Asks GitHub, as each connected account in turn, the default's first, which repository each repository's address
-    /// on github.com names, where it isn't linked, and what's said of each linked one now, until one account has
-    /// answered for each. Links each found, and keeps what GitHub says of each as its observation. One no account finds
-    /// keeps why it isn't linked as its observation: no account to ask as, GitHub failing for one of them, or none of
-    /// them seeing it, in the words GitHub said that in to the first. One that's linked and that no account sees now
-    /// keeps its link, and what GitHub said of it last.
-    /// What GitHub said of one no repository is linked to now is let go of.
+    /// One no account finds keeps why it isn't linked as its observation, in GitHub's words to the first account. One
+    /// that's linked and that no account sees now keeps its link, and what GitHub said of it last.
     pub(super) async fn link_repos(&self) {
         let read = |store: &Store| Ok((store.repos_to_link()?, store.github_links()?));
         let (mut finding, linked) = match self.blocking(read).await {
@@ -102,15 +91,12 @@ impl Hub {
         }
     }
 
-    /// Lets go of what GitHub said of each repository on GitHub that none of the hub's is linked to now, as `linked`
-    /// says, since nothing reads it again.
     async fn forget_unlinked_said(&self, linked: &BTreeSet<GithubRepositoryId>) {
         self.observations_gone_where::<GithubRepository>(|id| !linked.contains(id)).await;
     }
 
-    /// Reads `finding` by their names and `reading` by their IDs as `token`, links and keeps what it finds, and returns
-    /// what it didn't find, for the next account to read, keeping why in `heard`: that GitHub failed for one, over
-    /// anything said before, since asking again may find it, or else what GitHub said first of having none.
+    /// Returns what it didn't find, keeping why in `heard`. A failure wins over anything said before, since asking
+    /// again may find it.
     async fn read_as(
         &self,
         token: &GithubToken,
@@ -149,8 +135,6 @@ impl Hub {
         (still_finding, still_reading)
     }
 
-    /// Links `repo` to `found`, by the form of address it was found by, keeps what GitHub says of it, and forgets why it
-    /// wasn't linked.
     async fn link(&self, repo: RepoToLink, found: RepositoryFound, read_at_ms: i64) {
         let RepositoryFound { id, said } = found;
         let link = RepoLink::Github { id: id.clone(), by: AddressForm::of(&repo.url) };
@@ -162,7 +146,6 @@ impl Hub {
         self.observation_gone::<RepositoryUnlinked>(id).await;
     }
 
-    /// Tells every client of a repository's record that `changed`, if it did.
     fn announce_repo(&self, changed: Result<Option<Repo>, ApiError>) {
         match changed {
             Ok(Some(repo)) => self.notify(HubNotice::Repo(repo)),

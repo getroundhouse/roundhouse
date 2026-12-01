@@ -1,5 +1,3 @@
-//! A title from a prompt's first line, and one typed by hand, which the first prompt leaves alone.
-
 use protocol::client::ErrorCode;
 use protocol::model::{TitleSource, WorkspaceId};
 use protocol::prompt::Prompt;

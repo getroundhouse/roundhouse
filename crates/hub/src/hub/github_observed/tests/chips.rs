@@ -1,6 +1,3 @@
-//! What GitHub says of a chip's issue or pull request, worked out as an observation from what the cache keeps, with a
-//! stand-in for GitHub.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,7 +11,6 @@ use protocol::model::{
 use crate::hub::tests::hub_on_github_with;
 use crate::hub::{Followed, Hub};
 
-/// Long enough for anything here on a busy machine.
 const WAIT: Duration = Duration::from_secs(10);
 
 /// Older than any read of a chip is kept fresh for, so the next ask reads it again.
@@ -27,12 +23,11 @@ fn number(n: u64) -> IssueNumber {
     IssueNumber::try_from(n).unwrap()
 }
 
-/// The issue or pull request numbered `n` in `example/project`, the repository the hub's test workspace is on.
+/// In `example/project`, the repository the hub's test workspace is on.
 fn own(n: u64) -> ReferenceAsk {
     ReferenceAsk { repository: GithubRepositoryName::named("example/project"), number: number(n) }
 }
 
-/// What GitHub says of an open issue numbered `n` in `example/project`, titled `title`.
 fn summary(title: &str, n: u64) -> IssueSummary {
     let about = About {
         url: format!("https://github.com/example/project/issues/{n}"),
@@ -46,7 +41,6 @@ fn summary(title: &str, n: u64) -> IssueSummary {
     IssueSummary { about, state: IssueState::Open }
 }
 
-/// That issue, as the stand-in answers for it.
 fn issue(n: u64, title: &str) -> Reference {
     Reference::Issue(Issue {
         repository: GithubRepositoryName::named("example/project"),
@@ -55,7 +49,6 @@ fn issue(n: u64, title: &str) -> Reference {
     })
 }
 
-/// That issue, as its observation says it.
 fn said(n: u64, title: &str) -> ReferenceSaid {
     ReferenceSaid::Issue(IssueSaid {
         repository: GithubRepositoryName::named("example/project"),
@@ -64,20 +57,17 @@ fn said(n: u64, title: &str) -> ReferenceSaid {
     })
 }
 
-/// A hub reading the stand-in's `references`, working out what's sent of GitHub as it serves.
 async fn observing(dir: &std::path::Path, references: &References) -> Arc<Hub> {
     let (hub, _, _) = hub_on_github_with(dir, references).await;
     tokio::spawn(hub.clone().observe_github());
     hub
 }
 
-/// Has the hub read `asks` again now, as a reply that links to them does, however fresh what it has of them is.
 async fn read_again(hub: &Hub, asks: &[ReferenceAsk]) {
     hub.github_cache.age(STALE);
     hub.references_read(&"w".into(), asks.to_vec()).await.unwrap();
 }
 
-/// The next notice the feed tells of an observation.
 async fn next(feed: &mut crate::hub::Notices) -> ObservationNotice {
     let next = async {
         loop {
@@ -90,7 +80,6 @@ async fn next(feed: &mut crate::hub::Notices) -> ObservationNotice {
     tokio::time::timeout(WAIT, next).await.expect("the feed told of an observation")
 }
 
-/// The next copy the feed tells of `ask`'s observation, as it says it, with its revision.
 async fn next_of(feed: &mut crate::hub::Notices, ask: &ReferenceAsk) -> (Observed<ReferenceSaid>, u64) {
     let ObservationNotice::Copy(Observation::Reference { reference, said, rev }) = next(feed).await else {
         panic!("not a copy of a chip's")
@@ -103,9 +92,6 @@ fn current(value: ReferenceSaid) -> Observed<ReferenceSaid> {
     Observed::Current { value }
 }
 
-/// A chip that something follows is read, and is current from that read, under a new revision each time GitHub says
-/// something else of it, and none when it says the same. A read that fails makes it as of the read before, until the
-/// next that doesn't, and once nothing follows it, it's as of its last read.
 #[tokio::test]
 async fn a_followed_chip_is_current_from_its_read_and_moves_only_as_github_says_something_else() {
     let dir = tempfile::tempdir().unwrap();
@@ -145,8 +131,6 @@ async fn a_followed_chip_is_current_from_its_read_and_moves_only_as_github_says_
     assert!(matches!(let_go, Observed::AsOf { ref value, .. } if *value == said(12, "Decided")), "{let_go:?}");
 }
 
-/// What the cache has of a chip from before anything followed it is as of when it was read, until the read that
-/// following it starts. One that GitHub has none of says so.
 #[tokio::test]
 async fn a_chip_read_before_it_was_followed_is_as_of_that_read_and_a_missing_one_says_so() {
     let dir = tempfile::tempdir().unwrap();
@@ -177,7 +161,6 @@ async fn a_chip_read_before_it_was_followed_is_as_of_that_read_and_a_missing_one
     );
 }
 
-/// Once the cache forgets a chip, as it does what nothing has asked for in a week, its observation is gone.
 #[tokio::test]
 async fn a_chip_the_cache_forgets_is_gone() {
     let dir = tempfile::tempdir().unwrap();
@@ -198,8 +181,6 @@ async fn a_chip_the_cache_forgets_is_gone() {
     assert_eq!(observation, ObservationKey::Reference { reference: own(12) });
 }
 
-/// A hub that starts again on a cache that has nothing of a chip it kept an observation of, as once the cache forgot
-/// it while no hub was there to hear, removes that observation.
 #[tokio::test]
 async fn a_hub_that_starts_again_removes_what_its_cache_no_longer_has() {
     use crate::hub::observations::Referenced;

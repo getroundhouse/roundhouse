@@ -7,7 +7,6 @@ use super::super::{Made, Store, StoreError, lock};
 use super::{AnswerToKeep, Answering, NewRevision, Revising};
 use crate::store::tests::store_with_session;
 
-/// Writes the revisions from 2 to `newest` of the proposal `p`, each titled by its number.
 fn revise_to(store: &Store, newest: u32) {
     for number in 2..=newest {
         let mut proposed = fixtures::proposal("p").current.proposed;
@@ -48,8 +47,7 @@ fn a_proposal_is_kept_once_for_its_ask_and_listed_by_its_chat_oldest_first() {
     assert_eq!(store.get_proposal(&"p1".into()).unwrap(), kept);
 }
 
-/// Kept with the prompt that tells its agent, so an answer is never kept that its agent won't be told of. The hub wrote
-/// the prompt, for the proposal, and gave it an ID of its own, apart from the request's.
+/// The hub wrote the prompt, for the proposal, and gave it an ID of its own, apart from the request's.
 #[test]
 fn a_proposal_is_answered_once_with_its_prompt_queued_in_its_chat() {
     let dir = tempfile::tempdir().unwrap();
@@ -96,9 +94,6 @@ fn a_proposal_is_answered_once_with_its_prompt_queued_in_its_chat() {
     assert_eq!(queue(), told_of_p());
 }
 
-/// Taking the prompt that tells the agent out of the queue takes the answer back with it, from the revision it
-/// answered, so no answer is kept that its agent won't be told of, and the proposal waits for the person again, for
-/// the same request or another to answer.
 #[test]
 fn an_answer_whose_prompt_is_taken_out_of_the_queue_is_taken_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -129,8 +124,7 @@ fn an_answer_whose_prompt_is_taken_out_of_the_queue_is_taken_back() {
     assert!(matches!(again, Answering::Kept { .. }), "the same request answers it afresh");
 }
 
-/// A chat's list stays as small however often its proposals are revised, and the revisions before the newest are read
-/// a page at a time, oldest first.
+/// A chat's list stays as small however often its proposals are revised.
 #[test]
 fn only_a_proposals_newest_revision_is_listed_and_the_rest_are_read_a_page_at_a_time() {
     let dir = tempfile::tempdir().unwrap();
@@ -156,8 +150,7 @@ fn only_a_proposals_newest_revision_is_listed_and_the_rest_are_read_a_page_at_a_
     assert!(matches!(unknown, Err(StoreError::NotFound { .. })));
 }
 
-/// So an answer is always to what the person read: once the agent revises, an answer to the revision before is left
-/// unkept, and one to a revision there isn't is refused.
+/// An answer to the revision before is left unkept, and one to a revision there isn't is refused.
 #[test]
 fn only_the_newest_revision_can_be_answered() {
     let dir = tempfile::tempdir().unwrap();
@@ -190,8 +183,7 @@ fn answered() -> Choice {
     Choice { chosen: Vec::new(), note: String::new(), at_ms: 5 }
 }
 
-/// Checked in the commit that would keep it, against the revision as it's kept then, so an answer checked against an
-/// older copy, such as one read before an answer was taken back, isn't kept unchecked.
+/// Checked in the commit that would keep it, so an answer checked against an older copy isn't kept unchecked.
 #[test]
 fn an_answer_that_doesnt_fit_the_revision_is_refused_and_nothing_is_kept() {
     let dir = tempfile::tempdir().unwrap();

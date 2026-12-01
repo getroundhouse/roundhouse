@@ -1,5 +1,3 @@
-//! Starting and stopping the subscriptions a `Subscribe` says.
-
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -16,11 +14,9 @@ use crate::server::Connection;
 use crate::server::subscribing::{self, taken, unsubscribe};
 use crate::server::terminals::Watching;
 
-/// What feeds one subscription, until the connection goes.
 pub(super) type Feeding = Pin<Box<dyn Future<Output = ()> + Send>>;
 
-/// Stops each subscription `asked` stops, then starts each it starts, in order, and says which it couldn't start. Each
-/// is sent what its level sends.
+/// Stops first, then starts in order, and says which it couldn't start.
 pub(in crate::server) async fn subscribe(hub: &Arc<Hub>, connection: &Connection, asked: Subscribe) -> Subscribed {
     let Subscribe { stop, start } = asked;
     for subscription_id in stop {
@@ -35,7 +31,7 @@ pub(in crate::server) async fn subscribe(hub: &Arc<Hub>, connection: &Connection
     Subscribed { refused }
 }
 
-/// Starts subscription `subscription_id`, unless it already follows the same, as when a request is sent again.
+/// Unless it already follows the same, as when a request is sent again.
 async fn start_one(
     hub: &Arc<Hub>,
     connection: &Connection,
@@ -70,8 +66,7 @@ async fn start_one(
     Ok(())
 }
 
-/// What feeds one subscription, and, at a level whose list is queued before the reply to the `Subscribe` that starts
-/// it, what says that the list is queued.
+/// With, at a level whose list is queued before the reply to its `Subscribe`, what says that the list is queued.
 struct Started {
     feeding: Feeding,
     listed: Option<oneshot::Receiver<()>>,
@@ -83,8 +78,8 @@ impl From<Feeding> for Started {
     }
 }
 
-/// What feeds what `follow` follows, once the hub has what that needs: refused with `NotFound` for what it doesn't
-/// have, and `Unsupported` for a level, or a place in a log, it doesn't know.
+/// Refused with `NotFound` for what the hub doesn't have, and `Unsupported` for a level, or a place in a log, it
+/// doesn't know.
 async fn feeding(
     hub: &Arc<Hub>,
     connection: &Connection,
@@ -113,7 +108,6 @@ async fn feeding(
     })
 }
 
-/// The refusal of what a newer client follows, which this hub doesn't know.
 pub(super) fn unknown(what: &str) -> ApiError {
     ApiError::new(ErrorCode::Unsupported, format!("{what} this hub doesn't know"))
 }

@@ -1,6 +1,3 @@
-//! What each of GitHub's answers, and each credential the hub can't check with, comes to. What GitHub's answers are, and
-//! the time limit, is tested in the `github` crate.
-
 use protocol::model::{GithubRepositoryName, GithubToken, InstalledApp, Reach, UnusableLogin};
 use protocol::worker::{GitCredential, GitIdentity};
 
@@ -45,8 +42,6 @@ async fn each_answer_github_gives_an_accounts_push_is_what_the_push_would_meet()
     );
 }
 
-/// GitHub is asked as git asks it, as `x-access-token` with the installation's token, and the answer names the bot, as
-/// GitHub knows it, and where its app is installed.
 #[tokio::test]
 async fn an_installations_answer_names_its_bot_and_where_its_installed_not_the_username_git_gives() {
     let denied = "Permission to cli/cli.git denied to ada-roundhouse[bot].";
@@ -86,8 +81,6 @@ async fn an_installations_answer_names_its_bot_and_where_its_installed_not_the_u
     );
 }
 
-/// No default, which the hub holds no token for, a block, and a repository on no GitHub, none of which
-/// asks GitHub, and a GitHub that can't be reached.
 #[tokio::test]
 async fn what_the_hub_cant_check_with_says_why_without_asking_github() {
     let github = StandIn::start(Vec::new()).await;

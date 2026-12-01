@@ -1,5 +1,3 @@
-//! What's left of an account's limits, which the hub keeps as an observation.
-
 use protocol::model::{Observation, Observed, UsageLimit};
 use rusqlite::Connection;
 
@@ -11,17 +9,14 @@ use crate::store::BEFORE_ACCOUNT_LIMITS_OBSERVED;
 use crate::store::columns::OneValue;
 use crate::store::older::store_from_before;
 
-/// The account's week, a limit an agent under it said.
 fn the_week() -> Vec<UsageLimit> {
     vec![week()]
 }
 
-/// `limits` as heard at `heard_at_ms`, as the hub keeps them.
 fn heard_at(limits: Vec<UsageLimit>, heard_at_ms: i64) -> Vec<UsageLimit> {
     limits.into_iter().map(|limit| UsageLimit { heard_at_ms: Some(heard_at_ms), ..limit }).collect()
 }
 
-/// What `hub` lists of what's left of `account`'s limits.
 async fn listed(hub: &Hub, account: &str) -> Option<Observed<Vec<UsageLimit>>> {
     let records = hub.records_list().await.unwrap();
     records.observations.into_iter().find_map(|observation| {
@@ -30,8 +25,6 @@ async fn listed(hub: &Hub, account: &str) -> Option<Observed<Vec<UsageLimit>>> {
     })
 }
 
-/// A hub that starts again has what's left of an account's limits as of the newest hearing, each with when it was
-/// heard.
 #[tokio::test]
 async fn an_account_s_limits_are_kept_across_a_restart_as_of_the_newest_hearing() {
     let dir = tempfile::tempdir().unwrap();
@@ -46,8 +39,6 @@ async fn an_account_s_limits_are_kept_across_a_restart_as_of_the_newest_hearing(
     assert_eq!(observed, Some(Observed::AsOf { value: heard_at(the_week(), 1_000), as_of_ms: 1_000 }));
 }
 
-/// Hearing the same again tells no client and moves no revision, since only when it was heard is new, which the hub
-/// keeps all the same, in memory and in the file, so a hearing that lands late is taken as no newer.
 #[tokio::test]
 async fn hearing_the_same_again_tells_nobody_and_is_kept_as_heard_later() {
     let dir = tempfile::tempdir().unwrap();
@@ -67,9 +58,6 @@ async fn hearing_the_same_again_tells_nobody_and_is_kept_as_heard_later() {
     assert_eq!(value, heard_at(the_week(), 2_000), "the file keeps when it was heard");
 }
 
-/// A database from before what's left of an account's limits left it opens with the table gone and the account's
-/// record as it was, and its limits not known, as nothing is carried out of the database, until an agent under it next
-/// says them.
 #[tokio::test]
 async fn an_account_from_before_opens_with_its_limits_not_known() {
     let dir = tempfile::tempdir().unwrap();

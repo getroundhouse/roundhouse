@@ -5,7 +5,7 @@ use super::{
 };
 
 impl Store {
-    /// Deadline expiry reads only due rows, rather than deserializing every open observation on each timer tick.
+    /// Reads only due rows, rather than parsing every open observation on each timer tick.
     pub fn expire_remote_waits(&self, at_ms: i64) -> Result<Vec<Wait>, StoreError> {
         let conn = lock(&self.writer);
         let mut query = conn.prepare_cached(&format!(
@@ -16,7 +16,7 @@ impl Store {
         Ok(query.query_map([at_ms], wait_from_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Durable open tasks. The scheduler is recreated after a restart, making their groups immediately due.
+    /// The scheduler is made again after a restart, so their groups are due at once.
     pub fn remote_waits(&self) -> Result<Vec<Wait>, StoreError> {
         let conn = lock(&self.reader);
         let mut query = conn.prepare_cached(&format!(
@@ -26,13 +26,10 @@ impl Store {
         Ok(query.query_map([], wait_from_row)?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Applies one read, failure or deadline to each matching open wait, as `revise` says, with what it last read,
-    /// `reads`, which the hub keeps as an observation, in place of what its record keeps, which is none of it. One that
-    /// isn't in `reads` is judged as its record has it, so nothing it read before can end it. A wait that ends keeps
-    /// what it last read in its record from then, frozen in the same transaction. One that goes on keeps none, since
-    /// the hub keeps it, and nothing else of its record changes as it's judged. Returns each that changed, with what it
-    /// read. The writer lock also serializes cancellation, so a terminal result can never be overwritten by a late
-    /// read.
+    /// With what it last read, `reads`, which the hub keeps apart from its record. One that isn't in `reads` is judged
+    /// as its record has it, so nothing it read before can end it. A wait that ends keeps what it last read in its
+    /// record, in the same transaction. Under the writer lock, which cancelling takes too, so a late read never
+    /// overwrites an end.
     pub fn revise_remote_waits(
         &self,
         workspace: Option<&WorkspaceId>,
@@ -74,8 +71,7 @@ impl Store {
 }
 
 impl Store {
-    /// Keeps `read` as what the wait `id`, which has ended, last read, in its record, where the hub kept it apart while
-    /// the wait was open. Nothing for a wait that hasn't ended, or has no watch.
+    /// Where the hub kept it apart while the wait was open. Nothing for a wait that hasn't ended, or has no watch.
     pub fn freeze_wait_read(&self, id: &WaitId, read: &WaitRead) -> Result<(), StoreError> {
         let mut conn = lock(&self.writer);
         let tx = conn.transaction()?;
@@ -97,7 +93,7 @@ impl Store {
         Ok(())
     }
 
-    /// Every open wait's ID, so the hub forgets what it read of one that has ended.
+    /// So the hub forgets what it read of one that has ended.
     pub(crate) fn open_wait_ids(&self) -> Result<HashSet<WaitId>, StoreError> {
         let conn = lock(&self.reader);
         let mut query = conn.prepare_cached("SELECT id FROM waits WHERE ended_at_ms IS NULL")?;

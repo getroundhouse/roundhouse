@@ -1,5 +1,4 @@
-//! Reading whose key GitHub takes, against a stand-in for `ssh` on the `PATH`, which prints on stderr what GitHub
-//! answers `ssh -T` with in each case, and exits as `ssh` does.
+//! The stand-in prints on stderr what GitHub answers `ssh -T` with in each case, and exits as `ssh` does.
 
 use std::path::Path;
 
@@ -13,8 +12,6 @@ use super::reading::said;
 const GREETED: &str =
     "echo \"Hi ada! You've successfully authenticated, but GitHub does not provide shell access.\" >&2\nexit 1";
 
-/// A stand-in for `ssh` in `dir`, alone on the `PATH` it's given, that writes what it's asked to `asked`, then runs
-/// `answer`, which uses only what the shell has built in.
 fn ssh(dir: &Path, answer: &str) -> MachineEnvironment {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -24,7 +21,6 @@ fn ssh(dir: &Path, answer: &str) -> MachineEnvironment {
     MachineEnvironment::only(&[("PATH", &bin.display().to_string())])
 }
 
-/// What [`Ssh::read`] makes of a stand-in that runs `answer`, and what the stand-in was asked.
 async fn read(answer: &str) -> (SshLogin, String) {
     let dir = tempfile::tempdir().unwrap();
     let path = ssh(dir.path(), answer);
@@ -72,7 +68,6 @@ fn anything_else_couldnt_tell() {
     }
 }
 
-/// What a warning `ssh` prints first, such as of a host key it has just learned, doesn't hide the greeting after it.
 #[test]
 fn the_greeting_is_found_after_what_ssh_prints_first() {
     let stderr = "Warning: Permanently added 'github.com' (ED25519) to the list of known hosts.\nHi ada! You've \

@@ -1,6 +1,3 @@
-//! What a read of a chat's events is sent, on a hub whose workspaces have stand-ins for their workers. How much a read
-//! is sent is `protocol`'s `ReadLimit`, as its tests say, and these show the hub reads by it.
-
 use protocol::model::{Place, Seq};
 use protocol::prompt::Prompt;
 

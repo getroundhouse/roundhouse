@@ -1,5 +1,4 @@
-//! Which tool servers workers are sent, worked out in one place, under the servers' lock, and kept as it changes for each
-//! worker's link to follow.
+//! Worked out in one place, under the servers' lock, and kept as it changes for each worker's link to follow.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -15,36 +14,29 @@ use super::{ServersAsSent, ToolServers};
 use crate::login_files::{Locked, LoginFile, Stored};
 use crate::store::StoreError;
 
-/// The tool servers workers are sent, with their keys, and those they aren't, and why. Not `Debug`, since nothing but a
-/// worker is told of the first.
+/// Not `Debug`, since nothing but a worker is told of the keys.
 #[derive(Clone, Default)]
 pub(crate) struct SentToolServers {
     sent: Vec<ProxiedServer>,
     as_sent: ServersAsSent,
-    /// The last change `as_sent` numbers.
     last: Change,
     left_out: Vec<(ToolServerId, LeftOut)>,
 }
 
 impl SentToolServers {
-    /// What a worker is set.
     pub(crate) fn set(&self) -> ToolServersSet {
         ToolServersSet { servers: self.sent.clone() }
     }
 
-    /// How each is, for a worker that's set them to have them so.
     pub(crate) fn as_sent(&self) -> &ServersAsSent {
         &self.as_sent
     }
 
-    /// Whether workers would be sent the same as `other` has them sent, and have them as the same, whatever is left out
-    /// and why.
+    /// Whatever is left out and why.
     fn sends_as(&self, other: &SentToolServers) -> bool {
         self.sent == other.sent && self.as_sent == other.as_sent
     }
 
-    /// Adds `server`, known by the sign-in `signed_in_by` if it's signed in to, to what workers are sent after `before`,
-    /// as [`ServersAsSent::after`] says.
     fn add(
         &mut self,
         before: &SentToolServers,
@@ -60,16 +52,12 @@ impl SentToolServers {
     }
 }
 
-/// Why workers aren't sent a server, which the log says, so never with what was read.
+/// What a call left out, which the log says, so never with what was read.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum LeftOut {
-    /// Only a newer build knows how it knows the person.
     UnknownAuth,
-    /// Only a newer build can read its key or its sign-in.
     Newer,
-    /// Its key or its sign-in is gone.
     Gone,
-    /// Its file can't be read.
     Unreadable(std::io::ErrorKind),
 }
 
@@ -85,20 +73,19 @@ impl fmt::Display for LeftOut {
 }
 
 impl ToolServers {
-    /// The tool servers workers are to have, from now on, as they change. They change under the servers' lock, as each
-    /// change to the servers is made, so they change in the order those were made. Each worker's link follows them on a
+    /// They change under the servers' lock, in the order the changes were made. Each worker's link follows them on a
     /// task of its own, so nothing is sent to a worker under the lock, and no change waits on a worker.
     pub(crate) fn sent(&self) -> watch::Receiver<SentToolServers> {
         self.sent.subscribe()
     }
 
-    /// The server `id` as workers are sent it, or `None` when they aren't, or the hub hasn't it.
+    /// `None` when workers aren't sent it, or the hub hasn't it.
     pub(crate) fn sent_server(&self, id: &ToolServerId) -> Option<ProxiedServer> {
         self.sent.borrow().sent.iter().find(|server| server.id == *id).cloned()
     }
 
-    /// Runs `change` under the servers' lock, then, still under it, works out what workers are to be sent, whether
-    /// `change` worked or not, since one that failed part way can have changed something.
+    /// Works out what workers are sent whether `change` worked or not, since one that failed part way can have changed
+    /// something.
     pub(super) fn changing<T, E>(
         &self,
         change: impl FnOnce(&Locked<'_, ToolServerSecret>) -> Result<T, E>,
@@ -106,7 +93,6 @@ impl ToolServers {
         self.changing_saved(None, change)
     }
 
-    /// The same, where the person saves what changes of the server `saved_anyway` though the hub couldn't use it.
     pub(super) fn changing_saved<T, E>(
         &self,
         saved_anyway: Option<&ToolServerId>,
@@ -118,8 +104,7 @@ impl ToolServers {
         changed
     }
 
-    /// Has workers sent the servers the hub has now, if that has changed, and says each that's left out. If they can't
-    /// be read, workers have what they were last sent until the next change.
+    /// If they can't be read, workers have what they were last sent until the next change.
     pub(super) fn publish(&self, files: &Locked<'_, ToolServerSecret>, saved_anyway: Option<&ToolServerId>) {
         let worked_out = self.worked_out(files, &self.sent.borrow(), saved_anyway);
         let worked_out = match worked_out {
@@ -146,7 +131,6 @@ impl ToolServers {
         });
     }
 
-    /// What workers are to be sent after `before`.
     fn worked_out(
         &self,
         files: &Locked<'_, ToolServerSecret>,
@@ -170,11 +154,10 @@ impl ToolServers {
     }
 }
 
-/// What a server knows the person by, as workers are sent it.
 pub(super) enum Known {
     Not,
     By(ServerHeader),
-    /// Its access token, which is the token `number` of those it has had, given by a sign-in and what renewed it since.
+    /// Its access token, the token `number` of those it has had.
     SignedIn {
         header: ServerHeader,
         number: TokenNumber,
@@ -183,7 +166,6 @@ pub(super) enum Known {
     NeedsSignIn,
 }
 
-/// What a server that knows the person by `auth` knows them by, with the key or the access token `secret` gives.
 pub(super) fn knows_by(
     auth: &ToolServerAuth,
     secret: impl FnOnce() -> Result<ToolServerSecret, LeftOut>,

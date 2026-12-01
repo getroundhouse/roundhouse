@@ -1,6 +1,3 @@
-//! Reaching a worker: starting its instance, if it's to be started, and then taking the connection its worker dials
-//! the hub on, or, for one of the local provider's workers that doesn't dial, running the command it gives.
-
 use std::time::Duration;
 
 use protocol::client::{ApiError, ErrorCode, error_chain};
@@ -15,32 +12,23 @@ use crate::error::provider_failed;
 use crate::hub::{Asked, Hub, NextAsk};
 use crate::worker_dial::{Dialed, Endpoint};
 
-/// The worker a link is opened to.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Opening {
-    /// One started on the instance if it's not running already. What it sends goes to its sessions from the start.
+    /// What it sends goes to its sessions from the start.
     Started,
-    /// One an earlier hub left running, which is looked for as the hub starts, for
-    /// [`Timers::before_serving`](crate::Timers::before_serving) to dial the hub again, or its provider to say how to
-    /// reach it, and then again and again while its workspace is disconnected. What it sends is held until
-    /// [`WorkerLink::release`], so the hub can say first which agent each session has, and what the worker sends again
-    /// of what the earlier hub missed is taken for that agent's.
+    /// What it sends is held until [`WorkerLink::release`], so the hub can say first which agent each session has, and
+    /// what it sends again of what the earlier hub missed is taken for that agent's.
     LeftRunning,
 }
 
-/// A worker's stream, and what carries it.
 pub(super) struct Reached {
     pub(super) carrier: Carrier,
     pub(super) reader: Box<dyn AsyncRead + Send + Unpin>,
     pub(super) writer: Box<dyn AsyncWrite + Send + Unpin>,
 }
 
-/// Reaches the instance's worker, starting the instance first if it's to be started, with the hub's worker builds for
-/// the provider to put there, and a ticket for the worker to dial the hub with, at the endpoint the provider's
-/// [`WorkerReach`](providers::WorkerReach) says. On failure nothing is left running that the hub started. A worker
-/// [`Opening::LeftRunning`] has the hub's `before_serving` to dial, or its provider to say how to reach it, as for one
-/// an earlier build left, which doesn't dial, and fails with `Unavailable` if it doesn't, which leaves the workspace
-/// disconnected, or `Worker` if its provider says it's gone.
+/// On failure nothing is left running that the hub started. One [`Opening::LeftRunning`] that doesn't dial in time
+/// fails with `Unavailable`, leaving the workspace disconnected, or `Worker` if its provider says it's gone.
 pub(super) async fn reach(
     hub: &Hub,
     provider: &dyn Provider,
@@ -71,8 +59,7 @@ pub(super) async fn reach(
     reached
 }
 
-/// The endpoint the instance's worker dials, or `None` if it doesn't: one whose provider's workers don't, or one an
-/// earlier build left running, which has no ticket, nor a key the hub admitted it by, since it listens.
+/// `None` for one whose provider's workers don't dial, or one an earlier build left running, which has no ticket.
 async fn dialing(
     hub: &Hub,
     provider: &dyn Provider,
@@ -88,8 +75,6 @@ async fn dialing(
     Ok(endpoint.filter(|_| dials))
 }
 
-/// The connection the instance's worker dials, at `endpoint`, which a worker started now dials with the ticket its
-/// provider was given, and one an earlier hub left dials again by itself.
 async fn dialed(
     hub: &Hub,
     provider: &dyn Provider,
@@ -121,20 +106,15 @@ async fn dialed(
     })
 }
 
-/// How often the hub asks again whether a worker that hasn't dialed is gone, where nothing yet says how long it's been
-/// disconnected, as for a hub that's starting. One that has just died can still read as running for a moment, since the
-/// system lets go of its claim only as the last of its threads exits.
+/// Where nothing yet says how long it's been disconnected, as for a hub that's starting. One that has just died can
+/// still read as running for a moment, since the system lets go of its claim only as the last of its threads exits.
 const ASK_AGAIN_EVERY: Duration = Duration::from_millis(250);
 
-/// The connection a worker that isn't connected dials, if it does within `within`, or an error as soon as its provider
-/// says it's gone, since a worker that's gone can't dial, and waiting out `within` for one would hold up every client
-/// of the hub that's starting. Anything else the provider answers, or fails to within `within`, is no reason to stop
-/// waiting: only proof is.
+/// Fails as soon as its provider says it's gone, since waiting out `within` would hold up every client of a hub that's
+/// starting. Anything else the provider answers is no reason to stop waiting: only proof is.
 ///
-/// How often the provider is asked is the workspace's [`Disconnected`](crate::hub::Disconnected) entry's to say, not
-/// this wait's, which is made again every `within` for as long as the worker doesn't dial: so a worker that's been
-/// disconnected a long while is asked after seldom however often this is called, and a provider that said it can't
-/// tell isn't asked again. Where there's no entry, as for a hub that's starting, it's asked every [`ASK_AGAIN_EVERY`].
+/// How often the provider is asked is the workspace's [`Disconnected`](crate::hub::Disconnected) entry's to say, or
+/// every [`ASK_AGAIN_EVERY`] where there's none.
 pub(crate) async fn dial_unless_gone(
     hub: &Hub,
     provider: &dyn Provider,
@@ -194,8 +174,7 @@ async fn pause(pause: Duration) {
     tokio::time::sleep(pause).await;
 }
 
-/// A worker started now that doesn't dial has failed, and one an earlier hub left that doesn't is unavailable, since
-/// it may still be running, so asking again later may find it.
+/// One an earlier hub left that doesn't is unavailable rather than failed, since it may still be running.
 fn didnt_dial(within: Duration, opening: Opening) -> ApiError {
     let code = match opening {
         Opening::Started => ErrorCode::Worker,
@@ -204,7 +183,6 @@ fn didnt_dial(within: Duration, opening: Opening) -> ApiError {
     ApiError::new(code, format!("the worker didn't dial the hub within {within:?}"))
 }
 
-/// Runs the command the local provider gives to reach one of its workers that doesn't dial.
 async fn by_command(
     hub: &Hub,
     provider: &dyn Provider,

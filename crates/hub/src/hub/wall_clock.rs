@@ -2,9 +2,8 @@ use std::time::Duration;
 
 use tokio::time::MissedTickBehavior;
 
-/// Has `check` check at once, and every `every` after, at the time `wall_clock` says then, each once the last has
-/// finished, so no two run at once, until `stopped`, which a check under way runs to its end past. One that comes late,
-/// as on a hub that's busy or after a check that took long, isn't followed by others to catch up.
+/// Each check starts once the last has finished, so no two run at once, and a stop lets one under way run to its end.
+/// One that comes late isn't followed by others to catch up.
 pub(super) async fn check_by_the_wall_clock<F>(
     every: Duration,
     wall_clock: impl Fn() -> i64,

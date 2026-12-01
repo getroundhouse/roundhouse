@@ -1,5 +1,3 @@
-//! Recording instances, against a provider that does only what it's told.
-
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -22,8 +20,8 @@ use crate::timers::Timers;
 use crate::worker_link::WorkerLink;
 use github::Github;
 
-/// Makes and destroys nothing, and says it has unless it's told to refuse. One that holds its first start says so on
-/// `started`, and waits for `go_on` before refusing it. It lists nothing, and starts no worker that dials.
+/// Says it made or destroyed what it's asked to, unless told to refuse. One that holds its first start says so on
+/// `started`, and waits for `go_on` before refusing it.
 #[derive(Default)]
 struct Fake {
     refuses_to_create: bool,
@@ -94,7 +92,6 @@ impl Provider for Fake {
     }
 }
 
-/// A hub whose store has the workspace `w`, and whose only provider is `fake`.
 fn hub_with(dir: &Path, fake: Fake) -> (Arc<Hub>, Arc<Fake>) {
     let fake = Arc::new(fake);
     let providers = ProviderSet::only(fake.clone());
@@ -131,8 +128,6 @@ async fn an_instance_its_provider_couldnt_make_is_destroyed_and_its_record_goes(
     assert_eq!(stages(&hub).await, [("w".to_string(), InstanceStage::Ready)]);
 }
 
-/// A crash between asking the provider for an instance and recording that it's made leaves it being made. The next
-/// start destroys it, and keeps trying, start after start, until its provider has.
 #[tokio::test]
 async fn an_instance_the_last_run_left_part_way_is_destroyed_once_its_provider_can() {
     let dir = tempfile::tempdir().unwrap();
@@ -153,7 +148,6 @@ async fn an_instance_the_last_run_left_part_way_is_destroyed_once_its_provider_c
         .await
         .unwrap();
     }
-    // As the next start finds it, then the one after.
     let next_start = || async {
         hub.blocking(|store| {
             store.take_unfinished_workspaces()?;
@@ -175,8 +169,6 @@ async fn an_instance_the_last_run_left_part_way_is_destroyed_once_its_provider_c
     assert_eq!(stages(&hub).await, [ready, destroying("cedar-vm")], "one whose provider isn't set up is left");
 }
 
-/// Marked made once its provider has made it, and to be destroyed before its provider is asked to destroy it, so one
-/// its provider can't destroy is destroyed at the next start, however far it got.
 #[tokio::test]
 async fn an_instance_is_marked_made_once_its_made_and_to_be_destroyed_before_it_is() {
     let dir = tempfile::tempdir().unwrap();
@@ -200,8 +192,7 @@ async fn an_instance_is_marked_made_once_its_made_and_to_be_destroyed_before_it_
     assert_eq!(birch(stages(&hub).await), Some(InstanceStage::Destroying), "its provider couldn't destroy it");
 }
 
-/// Adds the workspace `birch`, on `fake`, whose gate says nothing but its own worker can be on its instance, as once
-/// one has started, and starts its worker, on a task of its own.
+/// Its gate says nothing but its own worker can be on its instance, as once one has started.
 async fn starting_birch(hub: &Arc<Hub>) -> (WorkspaceId, JoinHandle<Result<Arc<WorkerLink>, ApiError>>) {
     let mut birch: Workspace = hub.workspace(&"w".into()).await.unwrap();
     (birch.id, birch.name, birch.instance_id, birch.provider) =
@@ -221,7 +212,6 @@ async fn starting_birch(hub: &Arc<Hub>) -> (WorkspaceId, JoinHandle<Result<Arc<W
     (id, starting)
 }
 
-/// A start cut short as its worker starts leaves the next to clear the instance first, since its worker may be there.
 #[tokio::test]
 async fn a_start_dropped_partway_leaves_the_next_to_clear_the_instance() {
     let dir = tempfile::tempdir().unwrap();
@@ -235,7 +225,6 @@ async fn a_start_dropped_partway_leaves_the_next_to_clear_the_instance() {
     assert!(!*hub.worker_gate(&id).lock().await, "its worker may be on the instance");
 }
 
-/// A start that fails may not have ended what it started, so it leaves the next to clear the instance first.
 #[tokio::test]
 async fn a_start_that_fails_leaves_the_next_to_clear_the_instance() {
     let dir = tempfile::tempdir().unwrap();
@@ -250,8 +239,7 @@ async fn a_start_that_fails_leaves_the_next_to_clear_the_instance() {
     assert!(!*hub.worker_gate(&id).lock().await, "what it started may be on the instance");
 }
 
-/// A starting hub carries on only where a worker that dialed it before may dial again, and not on an instance whose
-/// worker it never admitted, or whose worker it has ended since.
+/// Also not on an instance whose worker it has ended since.
 #[tokio::test]
 async fn a_starting_hub_carries_on_only_where_a_worker_dialed_it() {
     let dir = tempfile::tempdir().unwrap();

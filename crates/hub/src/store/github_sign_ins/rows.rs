@@ -10,22 +10,19 @@ use protocol::model::{
 use rusqlite::{Connection, OptionalExtension as _, Row, params};
 
 columns! {
-    /// The columns every read of a sign-in's row takes, as [`sign_in_at`] reads them.
     struct SignInColumns { id, status, rev }
 }
 
-/// What starting a sign-in did.
 #[derive(Debug)]
 pub(crate) struct StartedSignIn {
-    /// Its record, as starting it left it, or as it was when one of its ID was started already.
+    /// As starting it left it, or as it was when one of its ID was started already.
     pub(crate) sign_in: GithubSignIn,
-    /// Whether this started it, rather than finding one of its ID, as when a client sends its start again meanwhile.
+    /// Rather than finding one of its ID, as when a client sends its start again meanwhile.
     pub(crate) made: bool,
-    /// Each sign-in that had ended, which starting it removed, with the revision of its removal.
+    /// Each that had ended, with the revision of its removal.
     pub(crate) removed: Vec<(GithubSignInId, Rev)>,
 }
 
-/// A sign-in the person approved, whose login is to be kept as an account's.
 #[derive(Clone, Copy)]
 pub(crate) struct GithubApproving<'a> {
     pub(crate) sign_in: &'a GithubSignInId,
@@ -39,13 +36,12 @@ pub(crate) struct GithubApproving<'a> {
     pub(crate) ends_at_ms: Option<i64>,
 }
 
-/// The account a sign-in made or renewed, as connecting a token's says, and the sign-in's record, approved.
 pub(crate) struct GithubApproved {
     pub(crate) connected: GithubConnected,
     pub(crate) sign_in: GithubSignIn,
 }
 
-/// A row's record. A status this build can't read, which only a newer build's row could hold, is `Unknown`.
+/// A status this build can't read, which only a newer build's row could hold, is `Unknown`.
 fn sign_in_at(row: &Row<'_>) -> rusqlite::Result<GithubSignIn> {
     let c = SignInColumns::at(0);
     Ok(GithubSignIn {
@@ -55,7 +51,7 @@ fn sign_in_at(row: &Row<'_>) -> rusqlite::Result<GithubSignIn> {
     })
 }
 
-/// Every sign-in, oldest first, for a list of every record.
+/// Oldest first.
 pub(in super::super) fn github_sign_ins(conn: &Connection) -> rusqlite::Result<Vec<GithubSignIn>> {
     let mut statement =
         conn.prepare_cached(&format!("SELECT {} FROM github_sign_ins ORDER BY rowid", SignInColumns::LIST))?;
@@ -71,7 +67,7 @@ fn row_of(conn: &Connection, id: &GithubSignInId) -> rusqlite::Result<Option<Git
     .optional()
 }
 
-/// Returns the sign-in as it is then, which is as it was if it had got to `status` already.
+/// As it was if it had got to `status` already.
 fn set_status(conn: &Connection, id: &GithubSignInId, status: &str) -> rusqlite::Result<GithubSignIn> {
     let update = "UPDATE github_sign_ins SET status = ?1 WHERE id = ?2 AND status IS NOT ?1";
     conn.execute(update, params![status, id.as_str()])?;
@@ -83,8 +79,8 @@ impl Store {
         Ok(row_of(&lock(&self.reader), id)?)
     }
 
-    /// Records the sign-in `id` as `waiting`, and removes every sign-in that has ended, in one transaction, unless one
-    /// of its ID is recorded already, which this leaves, with the rest, as they were.
+    /// Removes every sign-in that has ended, in the same transaction, unless one of its ID is recorded already, which
+    /// leaves them all as they were.
     pub(crate) fn start_github_sign_in(
         &self,
         id: &GithubSignInId,
@@ -107,8 +103,7 @@ impl Store {
         Ok(StartedSignIn { sign_in, made: true, removed })
     }
 
-    /// Records where the sign-in `id` has got to, and returns it, as it was if it had got there already. Refused when
-    /// there's no such sign-in.
+    /// As it was if it had got there already. Refused when there's no such sign-in.
     pub(crate) fn set_github_sign_in(
         &self,
         id: &GithubSignInId,
@@ -124,9 +119,8 @@ impl Store {
         }
     }
 
-    /// Has the account the hub holds a sign-in for as `approving.user` hold the login in `approving.file` in place of
-    /// the one it held, or else a new account hold it, as connecting a token does, and records the sign-in as approved
-    /// as that account, in one transaction. Its commit is on disk before this returns, as connecting a token's is.
+    /// In place of the login that account held, or else a new account holds it, and the sign-in is recorded as
+    /// approved, in one transaction. On disk before this returns.
     pub(crate) fn approve_github_sign_in(&self, approving: &GithubApproving<'_>) -> Result<GithubApproved, StoreError> {
         let GithubApproving { sign_in, user, file, new_account, signed_in_at_ms, ends_at_ms } = *approving;
         self.lasting(|tx| {
@@ -151,8 +145,7 @@ impl Store {
         })
     }
 
-    /// Records every sign-in the last hub left waiting as ended, as the hub starts, since none can be asked after: what
-    /// GitHub is asked with was only in that hub's memory. One that had ended stays as it was.
+    /// As the hub starts, since what GitHub is asked with was only in the last hub's memory.
     pub(crate) fn end_waiting_github_sign_ins(&self) -> Result<(), StoreError> {
         let ended = serde_json::to_string(&GithubSignInStatus::Ended)?;
         let mut conn = lock(&self.writer);

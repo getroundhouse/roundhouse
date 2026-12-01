@@ -1,7 +1,4 @@
-//! Renewing as the hub's check does, against a hub that never starts a worker and a stand-in for GitHub, on tokio's
-//! clock as it runs, since a request to the stand-in races a paused clock. Which sign-ins are due, what each of
-//! GitHub's answers keeps, and what renewing one that has changed meanwhile comes to, is tested in
-//! `crate::github_logins`, and what GitHub is asked, and what its answers come to, in the `github` crate.
+//! On tokio's clock as it runs, since a request to the stand-in races a paused clock.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -31,7 +28,6 @@ pub(super) async fn renewing(answers: Vec<Answer>) -> StandIn {
     StandIn::with(Script { renewals: vec![("a-token-refresh", answers)], ..Script::default() }).await
 }
 
-/// Every notice in `feed` so far.
 fn told(feed: &mut crate::hub::Notices) -> Vec<HubNotice> {
     std::iter::from_fn(|| feed.try_recv().ok().map(std::sync::Arc::unwrap_or_clone)).collect()
 }
@@ -110,8 +106,6 @@ async fn a_renewal_that_may_pass_leaves_the_sign_in_as_it_is_and_past_its_end_it
     assert!(reason.contains("has ended, and Roundhouse is renewing it"), "{reason}");
 }
 
-/// The settings that say so, once the hub follows them as it does as it serves, as a renewal that fails leaves the
-/// default blocked past its renewed token's end, and the same settings as a renewal changes only the token.
 #[tokio::test]
 async fn every_client_is_told_of_the_settings_as_what_workers_are_sent_changes_and_not_as_a_renewal_does() {
     let renewals = vec![

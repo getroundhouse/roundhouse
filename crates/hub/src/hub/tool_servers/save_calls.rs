@@ -11,10 +11,8 @@ use super::saves::Save;
 use crate::tool_servers::{Kept, Saving, When};
 
 impl Hub {
-    /// Begins saving a tool server, as `ToolServerSave` says, as its connection reads it, so a cancel the connection
-    /// sends after it finds it, and answers with the rest, which goes on while the connection reads on. That's let go of
-    /// once `closed` says the connection has closed, or its sender has gone, before the hub begins to save it, as if it
-    /// had been cancelled, since nobody is left to say it was saved, or to cancel it.
+    /// Begun as its connection reads it, so a cancel the connection sends after it finds it. Let go of once `closed`
+    /// says the connection has closed, before the hub begins to save it, since nobody is left to say it was saved.
     pub(crate) fn tool_server_save(
         self: &Arc<Self>,
         asked: ToolServerSave,
@@ -26,13 +24,12 @@ impl Hub {
         Ok(async move { Arc::clone(&under_way.hub).save_tool_server(of, when, under_way, closed).await })
     }
 
-    /// Lets go of a save of a tool server, as `ToolServerSaveCancel` says.
     pub(crate) fn tool_server_save_cancel(&self, id: &ToolServerSaveId) {
         self.tool_sign_ins.saves.cancel(id);
     }
 
-    /// Saves `of` once it has listed its tools, or `when` says. Nothing is held while the server is asked, which ends as
-    /// soon as the save is let go of, so its place among those asked is free at once.
+    /// Nothing is held while the server is asked, which ends as soon as the save is let go of, so its place among those
+    /// asked is free at once.
     async fn save_tool_server(
         &self,
         of: ToolServerToCheck,
@@ -70,8 +67,6 @@ impl Hub {
         Ok(self.saved(kept, under_way))
     }
 
-    /// What a save that wasn't refused answers, having released the save gate and told every client of a record it
-    /// changed.
     fn saved(&self, kept: Kept, under_way: UnderWay) -> ToolServerSaved {
         drop(under_way);
         match kept {
@@ -81,7 +76,6 @@ impl Hub {
     }
 }
 
-/// A save the hub has under way, which it forgets however it ends, as when the hub stops first.
 struct UnderWay {
     hub: Arc<Hub>,
     id: ToolServerSaveId,
@@ -94,8 +88,6 @@ impl Drop for UnderWay {
     }
 }
 
-/// Whether `save` is still wanted, which it isn't once it has been cancelled or `closed` says its connection has, and
-/// has the hub begin to save it if it is.
 fn still_wanted(save: &Arc<Save>, closed: &watch::Receiver<bool>) -> impl FnOnce() -> bool + Send + 'static {
     let (save, closed) = (Arc::clone(save), closed.clone());
     move || !*closed.borrow() && closed.has_changed().is_ok() && save.keep()

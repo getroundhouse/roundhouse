@@ -20,25 +20,18 @@ use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard};
 use tokio::time::Instant;
 use tracing::{Instrument as _, debug};
 
-/// Who a read is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::hub::pull_requests) enum Asked {
-    /// Someone is waiting on it, so it goes at once: a client that asked, or an agent whose turn has ended, which may
-    /// have committed, pushed or opened a pull request.
     Waiting,
-    /// An agent asked, through the worker's tools, or its worktree checked out another branch or pushed the one it's
-    /// on, which an agent can do over and over. It goes at once, as a read someone waits on does, but no sooner than
-    /// [`crate::Timers::agent_spacing`] after the last, and leaves the part of GitHub's limit kept for everything else,
-    /// as a read in turn does. So an agent asking, switching or pushing in a loop can't spend the limit that the user's
-    /// own `gh` and the other agents share. It's never answered with what was known before, which may be from before
-    /// the agent pushed.
+    /// No sooner than [`crate::Timers::agent_spacing`] after the last, and leaving the part of GitHub's limit kept for
+    /// everything else, so an agent in a loop can't spend the limit the user's own `gh` shares. Never answered with
+    /// what was known before, which may be from before the agent pushed.
     Agent,
-    /// Nobody asked, and it's this workspace's turn, so it leaves the part of GitHub's limit kept for everything else.
+    /// Leaves the part of GitHub's limit kept for everything else.
     InTurn,
 }
 
 impl Asked {
-    /// What it leaves of GitHub's limit for its token.
     pub(in crate::hub::pull_requests) fn leaving(self) -> Leaving {
         match self {
             Self::Waiting => Leaving::Nothing,
@@ -47,31 +40,25 @@ impl Asked {
     }
 }
 
-/// Whether a read goes ahead whatever's known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) enum When {
     Always,
-    /// Only while what's known was found on another branch than the one checked out, as just after the worktree
-    /// checks out another, since a read that began meanwhile may have found the new one's already.
+    /// Only while what's known was found on another branch than the one checked out, since a read that began meanwhile
+    /// may have found the new one's.
     OnAnotherBranch,
-    /// Only while the cache has no read of it that began within [`crate::Timers::fresh_for_clients`], for a client that
-    /// asks,
-    /// which takes what a read just before it found, as [`Hub::own_from_cache`] says. Never for a read that follows
-    /// something that may have changed it, such as a turn ending, which has to begin after it.
+    /// Only while the cache has no read that began within [`crate::Timers::fresh_for_clients`]. Never for a read that
+    /// follows something that may have changed it, such as a turn ending.
     UnlessFresh,
 }
 
-/// What a read has to say.
 #[derive(Debug)]
 pub(super) enum Answer {
-    /// What it found, read since it was asked for.
     Read(Option<OwnPullRequest>),
-    /// That it couldn't be read now, and why, with what was known before, if anything was.
     Known(Option<PullRequestFound>, ApiError),
 }
 
 impl Answer {
-    /// For a client, which shows what was known when it can't be read now, and fails only when nothing was.
+    /// Fails only when nothing was known.
     pub(super) fn or_known(self) -> Result<Option<OwnPullRequest>, ApiError> {
         match self {
             Self::Read(pull_request) | Self::Known(Some(PullRequestFound { pull_request }), _) => Ok(pull_request),
@@ -79,7 +66,7 @@ impl Answer {
         }
     }
 
-    /// For an agent, which hears only what was read since it asked.
+    /// Only what was read since it was asked.
     pub(super) fn read(self) -> Result<Option<OwnPullRequest>, ApiError> {
         match self {
             Self::Read(pull_request) => Ok(pull_request),
@@ -88,31 +75,23 @@ impl Answer {
     }
 }
 
-/// A workspace's reads, held back while it's kept.
 pub(in super::super) type ReadsHeld = OwnedMutexGuard<()>;
 
-/// What the hub keeps to read pull requests.
 pub(in super::super) struct Reading {
     /// Held while a workspace's pull request is read, so its answers are recorded in the order they were asked for.
     pub(super) gates: Mutex<HashMap<WorkspaceId, Arc<AsyncMutex<()>>>>,
-    /// When each workspace's was last read since the hub started, and how long it goes before a read nobody asks for.
     pub(super) schedules: Mutex<HashMap<WorkspaceId, Schedule>>,
-    /// What GitHub last said is left of its limit for each token the hub reads as.
     pub(super) limits: TokenLimits,
-    /// Held while an agent's read of pull requests from GitHub, and a wait it starts, go, so the wait is recorded
-    /// before another of the workspace's agents' reads can judge it. Apart from [`Reading::gates`], since these need
-    /// no worker, and so don't wait behind a workspace's read whose worker is slow to say how its worktree stands.
+    /// Held while an agent's read and a wait it starts go, so the wait is recorded before another of the workspace's
+    /// agents' reads can judge it. Apart from [`Reading::gates`], so they don't wait behind a read whose worker is
+    /// slow.
     pub(super) agent_gates: Mutex<HashMap<WorkspaceId, Arc<AsyncMutex<()>>>>,
     pub(super) remote_read_at: Mutex<HashMap<WorkspaceId, Instant>>,
-    /// How many files were uncommitted in each workspace's worktree as its pull request was last read since the hub
-    /// started, which the observation of that pull request then says, as [`Hub::uncommitted_known`] reads it.
     pub(super) counted: Mutex<HashMap<WorkspaceId, Counted>>,
 }
 
-/// How many files were uncommitted in a workspace's worktree as its pull request was read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Counted {
-    /// The pull request's address.
     pub(super) url: String,
     pub(super) files: u32,
 }
@@ -129,19 +108,16 @@ impl Reading {
         }
     }
 
-    /// For one that couldn't be read in turn.
     pub(super) fn wait_longer(&self, id: &WorkspaceId) {
         let last = self.schedules.lock().get(id).copied();
         self.wait_longer_than(id, last);
     }
 
-    /// The same, going by `before`, the schedule after the read before it.
     pub(super) fn wait_longer_than(&self, id: &WorkspaceId, before: Option<Schedule>) {
         let next = Schedule::after(before, Instant::now(), Asked::InTurn, Went::Failed);
         self.schedules.lock().insert(id.clone(), next);
     }
 
-    /// Until `spacing` after the workspace's last read, for an agent asking.
     #[expect(
         clippy::disallowed_methods,
         reason = "the spacing reads of a workspace's pull request that agents ask for keep to"
@@ -156,8 +132,7 @@ impl Reading {
 }
 
 impl Hub {
-    /// Reads it now, unless a read just before found it, records it and returns it, for a client that asks. Fails only
-    /// when nothing is known of it and it can't be read now.
+    /// Fails only when nothing is known of it and it can't be read now.
     pub(crate) async fn workspace_pull_request(
         self: &Arc<Self>,
         id: WorkspaceId,
@@ -165,7 +140,7 @@ impl Hub {
         self.read_pull_request(&id, Asked::Waiting, When::UnlessFresh).await?.or_known()
     }
 
-    /// Reads it for an agent, as an [`Asked::Agent`] read, so it fails rather than say what was known before.
+    /// Fails rather than say what was known before.
     pub(crate) async fn pull_request_for_agent(
         self: &Arc<Self>,
         id: &WorkspaceId,
@@ -173,15 +148,8 @@ impl Hub {
         self.read_pull_request(id, Asked::Agent, When::Always).await?.read()
     }
 
-    /// Reads it from GitHub and records what it finds, one read at a time for each workspace, so an older answer can't
-    /// land after a newer one. A read asked for while another waited shares the answer of the one that began after it
-    /// was asked.
-    ///
-    /// Says what was known when it can't read: when GitHub's limit for its token can't spare it, or GitHub can't be
-    /// reached. Where it can't be read at all, such as with no login to read it as, what's known is kept, and with
-    /// nothing known it's recorded as none, so the app offers to create one rather than looking for ever. Where GitHub
-    /// shows no repository, a none known before is no longer known, as [`Hub::record`] says. It reads what the
-    /// workspace's waits watch too, and they judge what it finds.
+    /// One read at a time for each workspace, so an older answer can't land after a newer one. Where it can't be read
+    /// at all, as with no login, one with nothing known is recorded as none, so the app offers to create one.
     pub(super) async fn read_pull_request(
         self: &Arc<Self>,
         id: &WorkspaceId,
@@ -211,7 +179,6 @@ impl Hub {
         if when == When::OnAnotherBranch && !elsewhere && !forgotten {
             return Ok(Answer::Read(known.and_then(|found| found.pull_request)));
         }
-        // A client asks, and a read just now, such as as a turn ended, or for another client, found it.
         if when == When::UnlessFresh
             && let Some(found) = self.own_from_cache(&workspace).await
         {
@@ -252,10 +219,8 @@ impl Hub {
         jobs::uncut(async move { hub.take_answer(taking, read).await }).await
     }
 
-    /// What a read does once GitHub has answered: records which pull request it found, schedules the next read, judges
-    /// the waits on what it read and says what changed, its waits first, so no client sees the bar move on while a
-    /// wait goes on. Whether it found something new is judged against what was known before it began, since the read
-    /// itself keeps what it found in the cache, where what's known is.
+    /// Says what changed, its waits first, so no client sees the bar move on while a wait goes on. Whether it found
+    /// something new is judged against what was known before it began, since the read keeps what it found in the cache.
     pub(super) async fn take_answer(
         self: Arc<Self>,
         Taking { workspace, known, last, read_at, asked, _held }: Taking,
@@ -301,7 +266,6 @@ impl Hub {
         let heard = self.heard_of_repository(&read).await;
         let ended = match &read {
             Ok(_) => ReadWent::Read,
-            // Nothing was read, since which pull request is the workspace's can't be told.
             Err(OwnUnread::NotKnown) => ReadWent::HeldBack,
             Err(OwnUnread::Failed(_) | OwnUnread::Unseen { .. }) => ReadWent::Failed,
         };
@@ -313,24 +277,21 @@ impl Hub {
         Ok(answer)
     }
 
-    /// For a workspace just made, whose branch was only now taken from its base, so there's no pull request to find
-    /// until an agent's turn makes one, and the turn's end reads it. Until then it waits its turn with the rest.
+    /// For a workspace whose branch was only now taken from its base, so there's no pull request to find until an
+    /// agent's turn makes one.
     pub(in super::super) fn nothing_to_read_yet(&self, id: &WorkspaceId) {
         self.pull_requests.schedules.lock().insert(id.clone(), Schedule::starting(Instant::now()));
     }
 
-    /// After an agent's turn, which may have committed, pushed or opened a pull request.
     pub(crate) fn read_pull_request_after_turn(self: &Arc<Self>, id: &WorkspaceId) {
         self.read_pull_request_soon(id, Asked::Waiting, When::Always);
     }
 
-    /// After the worktree checked out another branch or pushed the one it's on, or once the hub first knows which it has
-    /// checked out, as [`Asked::Agent`] says.
     pub(in super::super) fn read_pull_request_after_move(self: &Arc<Self>, id: &WorkspaceId, when: When) {
         self.read_pull_request_soon(id, Asked::Agent, when);
     }
 
-    /// For something that may have changed it, on its own, so whatever saw it doesn't wait on GitHub.
+    /// On its own task, so whatever saw the change doesn't wait on GitHub.
     fn read_pull_request_soon(self: &Arc<Self>, id: &WorkspaceId, asked: Asked, when: When) {
         let (hub, id) = (self.clone(), id.clone());
         let span = spans::workspace(&id);
@@ -351,9 +312,6 @@ impl Hub {
     }
 }
 
-/// What taking a read's answer needs besides the answer: the workspace as it was when the read began, what was known
-/// of its pull request then, when it was last read and when this read began, why it was read, and the workspace's turn
-/// to read, held until its answer is taken.
 pub(super) struct Taking {
     pub(super) workspace: Workspace,
     pub(super) known: Option<PullRequestFound>,

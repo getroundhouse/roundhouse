@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 columns! {
-    /// What a prompt's line reads of its event, as [`lines_of`] reads it.
     struct PromptColumns {
         seq,
         text = "json_extract(body, '$.text')",
@@ -18,7 +17,6 @@ columns! {
 }
 
 columns! {
-    /// What a compaction's line reads of its event.
     struct CompactionColumns {
         seq,
         place,
@@ -29,16 +27,15 @@ columns! {
 }
 
 columns! {
-    /// What [`settled_prompts`] reads of an event that took or dropped a prompt.
     struct SettlementColumns { prompt = "json_extract(body, '$.prompt')", seq, place, kind }
 }
 
-/// A chat's prompts, oldest first, as [`PromptColumns`] reads them.
+/// Oldest first.
 pub(in crate::store) static PROMPTS: LazyLock<String> = LazyLock::new(|| {
     format!("SELECT {} FROM events WHERE session_id = ? AND kind = 'user_prompt' ORDER BY seq", PromptColumns::LIST)
 });
 
-/// The compactions of a chat's own conversation that compacted, oldest first, as [`CompactionColumns`] reads them.
+/// Of a chat's own conversation, oldest first.
 pub(in crate::store) static COMPACTIONS: LazyLock<String> = LazyLock::new(|| {
     format!(
         "SELECT {} FROM events \
@@ -48,9 +45,8 @@ pub(in crate::store) static COMPACTIONS: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
-/// The events that took or dropped a prompt, oldest first, as [`SettlementColumns`] reads them. One kind at a time, so
-/// each is read in order from the index of kinds and the two are merged, where `kind IN` would have SQLite read every
-/// event of the session in order instead.
+/// Oldest first. One kind at a time, each read in order from the index of kinds and the two merged, where `kind IN`
+/// would have SQLite read every event of the session in order.
 pub(in crate::store) static SETTLEMENTS: LazyLock<String> = LazyLock::new(|| {
     let columns = SettlementColumns::LIST;
     format!(
@@ -64,9 +60,9 @@ pub(in crate::store) static SETTLEMENTS: LazyLock<String> = LazyLock::new(|| {
 });
 
 impl Store {
-    /// Every prompt recorded in the session, oldest first, each as one line, with where it was settled. It reads only
-    /// prompts and the events that settle them, by their kind, and of each prompt only its text and how many files it
-    /// carries, so a long session costs no more than its prompts' text.
+    /// Oldest first, with where each was settled. Reads only prompts and the events that settle them, by their kind,
+    /// and of each prompt only its text and how many files it carries, so a long session costs no more than its
+    /// prompts' text.
     pub fn prompt_lines(&self, session_id: &SessionId) -> Result<Vec<PromptLine>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&PROMPTS)?;
@@ -81,8 +77,7 @@ impl Store {
             .collect())
     }
 
-    /// Every compaction of the agent's own conversation that compacted, oldest first, each as one line. It reads only
-    /// compactions, by their kind, and of each only what its line says, so it leaves out the summary, which is long.
+    /// Oldest first. Reads only compactions, by their kind, and leaves out the summary, which is long.
     pub fn compaction_lines(&self, session_id: &SessionId) -> Result<Vec<CompactionLine>, StoreError> {
         let conn = lock(&self.reader);
         let c = CompactionColumns::at(0);
@@ -105,9 +100,8 @@ impl Store {
         Ok(lines)
     }
 
-    /// Every prompt recorded in the workspace's chats, oldest first whichever chat it was in, each as one line, read as
-    /// [`Store::prompt_lines`] reads one chat's but without where it was settled, which nothing that reads these needs.
-    /// A line's `seq` is in its own chat's log, so two chats' lines can have the same one.
+    /// Oldest first whichever chat it was in, without where it was settled. A line's `seq` is in its own chat's log, so
+    /// two chats' lines can have the same one.
     pub fn workspace_prompt_lines(&self, workspace_id: &WorkspaceId) -> Result<Vec<PromptLine>, StoreError> {
         let conn = lock(&self.reader);
         // The columns aren't qualified, as no column of `sessions` has their names.
@@ -120,9 +114,7 @@ impl Store {
     }
 }
 
-/// Where each prompt in the session was settled, by the prompt's `seq`: the last event that took or dropped it, as
-/// [`SettledAt`] says. It reads only those events, by their kind, and of each only which prompt it names and where it
-/// is.
+/// By the prompt's `seq`: the last event that took or dropped it, as [`SettledAt`] says.
 fn settled_prompts(conn: &Connection, session_id: &SessionId) -> Result<HashMap<Seq, SettledAt>, StoreError> {
     let c = SettlementColumns::at(0);
     let mut statement = conn.prepare_cached(&SETTLEMENTS)?;
@@ -137,8 +129,7 @@ fn settled_prompts(conn: &Connection, session_id: &SessionId) -> Result<HashMap<
     Ok(settled)
 }
 
-/// The line for each row of [`PromptColumns`]: a prompt's `seq`, text, how many files it carries, place, and who wrote
-/// it, which is the person where the prompt doesn't say.
+/// Who wrote it is the person where the prompt doesn't say.
 fn lines_of(mut rows: rusqlite::Rows<'_>) -> Result<Vec<PromptLine>, StoreError> {
     let c = PromptColumns::at(0);
     let mut lines = Vec::new();

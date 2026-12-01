@@ -1,5 +1,4 @@
-//! The pull requests an agent asks for, or starts a wait on, read by the hub itself from GitHub, so a read needs no
-//! worker to call GitHub, and every agent reads as the default does.
+//! Read by the hub itself, so a read needs no worker, and every agent reads as the default does.
 
 use super::WorkspaceId;
 use super::{ApiError, Arc, Asked, ErrorCode, Hub, Instant, PullRequestSelection, PullRequestsSnapshot, ReadsHeld};
@@ -8,9 +7,8 @@ use crate::store::now_ms;
 use github::PullRequestsAsk;
 
 impl Hub {
-    /// Reads `selection` of the workspace's repository on GitHub, and those open under them in their stacks, for an
-    /// agent, one of its agents' reads at a time, and no sooner than [`crate::Timers::agent_spacing`] after the last.
-    /// Returns its agents' reads held back, for a wait to be recorded before another of them can judge it.
+    /// No sooner than [`crate::Timers::agent_spacing`] after the last. Returns its agents' reads held back, so a wait
+    /// is recorded before another of them can judge it.
     pub(in crate::hub) async fn read_remote_for_agent(
         self: &Arc<Self>,
         id: &WorkspaceId,

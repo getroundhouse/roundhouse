@@ -1,8 +1,3 @@
-//! Asking GitHub again who an account the check found due is, for what GitHub calls its user and its commit identity,
-//! and keeping what the hub hears of who an account is, as it's read again or connected, as observations. What GitHub
-//! answers is the `github` crate's to read, and which reads are due, and what an answer comes to, is
-//! `crate::github_logins`'s.
-
 use std::sync::Arc;
 
 use protocol::client::ApiError;
@@ -15,10 +10,7 @@ use crate::hub::{GithubProfile, GithubUsername};
 use crate::store::now_ms;
 
 impl Hub {
-    /// Reads who `due`'s account is: asks GitHub, within its time limit, with the token its file held as the check found
-    /// it, and has `GithubLogins::profile_read` say what that comes to, or with no login, by its user's number, as
-    /// `GithubLogins::nobody_read` says, or, for an app's installation, takes its app's bot as its record says it, each
-    /// as of `checked_at_ms`, when the check that found it due ran, by the wall clock. Then keeps what it heard, as [`Hub::github_user_heard`] says.
+    /// As of `checked_at_ms`, when the check that found it due ran, by the wall clock.
     pub(super) async fn read_profile(&self, due: ProfileDue, checked_at_ms: i64) {
         let heard = match &due.from {
             ReadFrom::Github(token) => {
@@ -62,11 +54,8 @@ impl Hub {
         }
     }
 
-    /// Keeps that GitHub said `user` is the user of the GitHub account `change` connected at `at_ms`, with what its
-    /// `profile` says, if it was asked, as connecting an account does, and returns `change` with the account's record
-    /// and the settings it changed as they are once that's kept and workers are sent what it makes of the default, so
-    /// the copies the hub announces are the newest, and a new default's never says it blocks for a username the hub
-    /// has just heard.
+    /// Returns `change` with the records as they are once that's kept and workers are sent the default, so the copies
+    /// the hub announces are the newest.
     pub(in super::super) async fn github_user_connected(
         &self,
         change: GithubAccountChange,
@@ -103,9 +92,7 @@ impl Hub {
         }
     }
 
-    /// Keeps what the hub `heard` of who a GitHub account is, as observations, which keep nothing of an account removed
-    /// as it was heard. Then works out what workers are sent again, since the default's is made from it, and the check
-    /// of reach follows that, so it reads nothing as an account whose username it didn't know.
+    /// Then works out what workers are sent again, since the default's is made from it.
     pub(super) async fn github_user_heard(&self, heard: Heard) -> Result<(), ApiError> {
         let Heard { account, username, profile, at_ms } = heard;
         self.observation_read::<GithubUsername>(account.clone(), username, at_ms).await.result()?;

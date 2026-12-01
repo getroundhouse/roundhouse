@@ -2,15 +2,12 @@ use super::super::{LiveSession, Origin};
 use protocol::event::EventBody;
 use protocol::model::{CacheRequest, PromptCache, RunId};
 
-/// The longest a request is taken to have waited for its model to start answering, so a wrong number can't put when it
-/// was sent far back, and with it how long the chat was idle before the next.
+/// So a wrong number can't put when it was sent far back, and with it how long the chat was idle before the next.
 const LONGEST_WAIT_MS: u64 = 10 * 60 * 1000;
 
 impl LiveSession {
-    /// One of the agent's own requests was sent `request.sent_ms_ago` before `now_ms`, by the hub's clock. Only the
-    /// current run speaks for the session. If the request found the cache expired, that's recorded, as
-    /// [`found_expired`] says, which can't be told where what the cache held before isn't known, as after a hub's first
-    /// start on a database from before the hub kept it as an observation.
+    /// By the hub's clock. Only the current run speaks for the session. Whether it found the cache expired can't be
+    /// told where what the cache held before isn't known.
     pub(in super::super) async fn note_cache(&self, run: RunId, request: CacheRequest, now_ms: i64) {
         let previous = {
             let state = self.state.lock();
@@ -29,8 +26,8 @@ impl LiveSession {
     }
 }
 
-/// What the cache holds once `request` has been sent at `sent_at_ms`, after `previous`. A request that wrote nothing
-/// leaves what it read lasting as long as it did, so with nothing before it, nothing can be said.
+/// A request that wrote nothing leaves what it read lasting as long as it did, so with nothing before it, nothing can
+/// be said.
 pub(super) fn after(previous: Option<&PromptCache>, request: &CacheRequest, sent_at_ms: i64) -> Option<PromptCache> {
     let ttl = request.ttl.or(previous.map(|cache| cache.ttl))?;
     let model = request.model.clone().or_else(|| previous.and_then(|cache| cache.model.clone()));
@@ -38,16 +35,10 @@ pub(super) fn after(previous: Option<&PromptCache>, request: &CacheRequest, sent
     Some(PromptCache { used_at_ms: sent_at_ms, ttl, model, tokens })
 }
 
-/// What `request` found, if it found the cache expired: it's the first for a prompt, it came after another to the same
-/// model, it read less than half of what that one left in the cache, and it wrote more than it read. A cache that holds
-/// the conversation is read at least as far as the request before left it, however much the prompt adds, so one that
-/// has expired is read only for what every chat shares, such as the tools, and written nearly whole. Another model's
-/// cache doesn't hold the conversation either, and the person chose that, so it isn't this. Nor is the first request
-/// under another account than the session's record named, when a launch put the chat on that account or the chat was
-/// moved to it, since either forgets what was cached first, as
-/// [`Store::record_run_login`](crate::store::Store::record_run_login) and
-/// [`Store::move_session`](crate::store::Store::move_session) say. *Unconfirmed:* a change to the agent's tools, or to
-/// how it thinks, or a launch under a machine's own login of another account, which the hub learns of only after, would
+/// It's the first for a prompt, came after another to the same model, read less than half of what that one left, and
+/// wrote more than it read: a cache that holds the conversation is read at least as far as the request before left it.
+/// Not the first under another account than the record named, since moving forgets what was cached. *Unconfirmed:* a
+/// change to the agent's tools, or to how it thinks, or a launch under a machine's own login of another account would
 /// leave the cache unread too, and be taken for this.
 pub(super) fn found_expired(
     previous: Option<&PromptCache>,

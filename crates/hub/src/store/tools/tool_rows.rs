@@ -4,7 +4,7 @@ use protocol::worker::ToolsToken;
 use rusqlite::{OptionalExtension, params};
 
 impl Store {
-    /// The port the workspace's worker last served its tools on, or `None` if it never has.
+    /// `None` if it never has.
     pub fn tools_port(&self, id: &WorkspaceId) -> Result<Option<u16>, StoreError> {
         Ok(lock(&self.reader)
             .query_row("SELECT port FROM tools_ports WHERE workspace_id = ?", [id.as_str()], OneValue::read)
@@ -20,7 +20,7 @@ impl Store {
         Ok(())
     }
 
-    /// The session's token for its workspace's tools. The first time, that's `made`, which is kept from then on.
+    /// The first time, that's `made`, which is kept from then on.
     pub fn tools_token(&self, id: &SessionId, made: &ToolsToken) -> Result<ToolsToken, StoreError> {
         let conn = lock(&self.writer);
         conn.execute(

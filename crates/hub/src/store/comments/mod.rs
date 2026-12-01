@@ -1,5 +1,3 @@
-//! Comments left on a diff, and what saving or deleting one does to the comment being written there.
-
 #[cfg(test)]
 mod tests;
 

@@ -1,6 +1,3 @@
-//! The repositories the hub's GitHub accounts can see, together, which a client lists for a person to add a project
-//! from, searched and a page at a time.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,7 +11,6 @@ use tracing::warn;
 use crate::hub::{Hub, off_thread};
 use crate::store::now_ms;
 
-/// The repositories a page has at most.
 const A_PAGE: usize = 50;
 
 /// The pages read of one account at most, a thousand repositories, so an account that sees a whole enterprise's
@@ -25,14 +21,12 @@ const PAGES_AT_MOST: usize = 10;
 /// made on GitHub shows within a minute. *Unconfirmed.*
 const FRESH_FOR: Duration = Duration::from_mins(1);
 
-/// What was last read of every account's repositories, and when, which only the list reads.
 #[derive(Default)]
 pub(crate) struct SeenLately(Mutex<Option<(Instant, Arc<Vec<GithubRepositorySeen>>)>>);
 
 impl Hub {
-    /// The page `asked` asks for of the repositories every connected account can see, as `GithubRepositoryList` says.
-    /// Refused with `Unavailable` with no account to ask as, or when GitHub fails for every one, and with
-    /// `InvalidRequest` for a start no page gave.
+    /// `Unavailable` with no account to ask as, or when GitHub fails for every one, and `InvalidRequest` for a start no
+    /// page gave.
     pub(crate) async fn github_repository_list(
         &self,
         asked: GithubRepositoryList,
@@ -52,7 +46,6 @@ impl Hub {
         Ok(GithubRepositories { repositories, after })
     }
 
-    /// Every repository the connected accounts can see, each once, by owner and name, as read within [`FRESH_FOR`].
     async fn every_account_sees(&self) -> Result<Arc<Vec<GithubRepositorySeen>>, ApiError> {
         if let Some((read_at, seen)) = &*self.repositories_seen.0.lock()
             && read_at.elapsed() < FRESH_FOR

@@ -11,7 +11,6 @@ use protocol::client::{
 };
 use protocol::model::ByteRange;
 use std::sync::Arc;
-/// The reply to `request`.
 #[expect(clippy::too_many_lines, reason = "a flat dispatch, with one short arm per request")]
 pub(super) async fn handle(
     hub: &Arc<Hub>,
@@ -29,9 +28,9 @@ pub(super) async fn handle(
         R::TerminalRows(rows) => C::TerminalRows(hub.terminal_rows(rows).await?),
         R::TerminalBounds(asked) => C::TerminalBounds(hub.terminal_bounds(asked).await?),
         R::TerminalText(asked) => C::TerminalText(hub.terminal_text(asked).await?),
-        // Sent on as the connection reads them, by `in_order`, so they reach the worker in the order they were
-        // sent, and none comes here. One that did is still sent on and answered, out of order with the rest, rather than
-        // left without a reply.
+        // Sent on as the connection reads them, by `in_order`, so they reach the worker in the order they were sent,
+        // and none comes here. One that did is still sent on and answered, out of order with the rest, rather than left
+        // without a reply.
         R::TerminalTyped(typed) => hub.terminal_typed(typed).await?.await?,
         R::TerminalFit(fit) => hub.terminal_fit(fit).await?.await?,
         R::TerminalClose(close) => C::Terminal(hub.terminal_close(close).await?),
@@ -231,8 +230,8 @@ pub(super) async fn handle(
         }
         R::GithubAppRemove(github_apps::GithubAppRemove { id }) => C::GithubApp(hub.github_app_remove(id).await?),
         R::ToolServerCheck(asked) => C::ToolServerChecked(hub.tool_server_check(asked).await?),
-        // Begun as the connection reads it, by `in_order`, so a cancel it sends after finds it, and none comes here. One
-        // that did is still saved and answered.
+        // Begun as the connection reads it, by `in_order`, so a cancel it sends after finds it, and none comes here.
+        // One that did is still saved and answered.
         R::ToolServerSave(asked) => {
             C::ToolServerSaved(hub.tool_server_save(asked, connection.closed.subscribe())?.await?)
         }

@@ -1,11 +1,8 @@
-//! Removing a workspace's other worktrees, for an agent and as the workspace is archived.
-
 use protocol::model::WorkspaceStatus;
 
 use super::*;
 
-/// Removing a worktree that would lose work says what it would lose and changes nothing, unless forced. One removed
-/// keeps its record, and asking again answers that it's gone. The workspace's own isn't removed for an agent.
+/// Also that asking again answers that it's gone, and the workspace's own isn't removed for an agent.
 #[tokio::test]
 async fn removing_one_that_would_lose_work_answers_what_it_would_lose_unless_forced() {
     let dir = tempfile::tempdir().unwrap();
@@ -27,8 +24,6 @@ async fn removing_one_that_would_lose_work_answers_what_it_would_lose_unless_for
     assert_eq!(hub.store.every_child_of(&"w".into()).unwrap().len(), 1, "its record stays");
 }
 
-/// One whose worktree has gone without the hub knowing is recorded as removed when it's removed, with nothing git
-/// could say of it.
 #[tokio::test]
 async fn removing_one_that_has_gone_records_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -41,8 +36,6 @@ async fn removing_one_that_has_gone_records_it() {
     assert!(matches!(worktree.status, ChildStatus::Removed { .. }));
 }
 
-/// Archiving refuses while any of the workspace's worktrees would lose work, naming every one, so forcing past one's
-/// doesn't lose another's untold. Forced, it removes the others and then the workspace's own, keeping their records.
 #[tokio::test]
 async fn archiving_names_every_worktree_s_work_it_would_lose_and_forced_removes_them_all() {
     let dir = tempfile::tempdir().unwrap();
@@ -67,8 +60,6 @@ async fn archiving_names_every_worktree_s_work_it_would_lose_and_forced_removes_
     assert!(matches!(kept[0].status, ChildStatus::Removed { .. }));
 }
 
-/// One an agent wrote in after archiving looked refuses its removal, which says which it is, and leaves the
-/// workspace as it was, with its own worktree.
 #[tokio::test]
 async fn one_that_refuses_its_removal_leaves_the_workspace_s_own_and_the_workspace_ready() {
     let dir = tempfile::tempdir().unwrap();
@@ -84,9 +75,7 @@ async fn one_that_refuses_its_removal_leaves_the_workspace_s_own_and_the_workspa
     assert_eq!(hub.store.children_of(&"w".into()).unwrap().len(), 1, "and it's still recorded as there");
 }
 
-/// One that can't be removed at all, as when it's no longer a worktree, refuses as one that would lose work does, and
-/// doesn't keep a forced archive from going through, as a failing archive script doesn't. It stays recorded as there,
-/// which it is.
+/// Also that it stays recorded as there, which it is.
 #[tokio::test]
 async fn a_forced_archive_goes_on_past_one_that_cant_be_removed() {
     let dir = tempfile::tempdir().unwrap();

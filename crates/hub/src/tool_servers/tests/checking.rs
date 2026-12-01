@@ -1,6 +1,3 @@
-//! What a check of a server would ask, and where: what workers would be sent, refused as the change itself is, and
-//! nothing changed by it.
-
 use std::path::Path;
 
 use protocol::client::tool_server_checks::{ToolServerCheck, ToolServerToCheck};
@@ -16,13 +13,11 @@ use crate::store::Store;
 const URL: &str = "https://mcp.example.com/mcp";
 /// The same server, asked for some of its tools.
 const QUERIED: &str = "https://mcp.example.com/mcp?tools=some";
-/// Another.
 const ELSEWHERE: &str = "https://eu.mcp.example.com/mcp";
 
 /// The ID of the server that's asked, if it's the hub's, its URL, and the header it's sent.
 type Asks = (Option<String>, String, Option<String>);
 
-/// What a check of `of` would ask, if anything, which changes nothing, refused or not.
 fn check(
     dir: &Path,
     (servers, store): &(ToolServers, std::sync::Arc<Store>),
@@ -45,7 +40,6 @@ fn at(id: &str, url: &str) -> ToolServerEdit {
     ToolServerEdit { url: Some(url.into()), ..edit(id) }
 }
 
-/// Having the server `id` know the person by `key`, or by the one it has, given for the server at `given_for`.
 fn keyed(changes: ToolServerEdit, header: &str, key: Option<&str>, given_for: &str) -> ToolServerEdit {
     let key = key.map(ToolServerKey::new);
     ToolServerEdit {

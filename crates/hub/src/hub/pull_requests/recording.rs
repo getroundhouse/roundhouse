@@ -1,6 +1,3 @@
-//! Recording on a workspace which pull request a read found, or that it has none, which the workspace's record keeps
-//! across restarts, so what's known of it outlasts what the cache keeps.
-
 use super::super::Hub;
 use super::reading::Counted;
 use super::unseen::OwnUnread;
@@ -11,12 +8,9 @@ use protocol::model::{
 };
 
 impl Hub {
-    /// Records which pull request a read found, with the branch it found it on, and where it can't be read at all and
-    /// none was found before, that there's none. How many files the read found uncommitted is kept in memory, as
-    /// [`Hub::uncommitted_known`] reads it, for what's worked out of it once the read has ended. GitHub showing no repository to look in says nothing of whether
-    /// there's one, so then a pull request found before is kept, and none found before is no longer known, as before
-    /// the hub first looked, so no app offers to create one there. Returns what it found, or that there's none where it
-    /// recorded that, and the workspace if that changed it.
+    /// GitHub showing no repository says nothing of whether there's one, so a pull request found before is kept, and
+    /// none found before is no longer known, so no app offers to create one there. Returns the workspace too if this
+    /// changed it.
     pub(super) async fn record(
         &self,
         workspace: &Workspace,
@@ -39,8 +33,6 @@ impl Hub {
                 let changed = self.blocking(move |store| store.set_workspace_pull_request(&id, None, None)).await?;
                 return Ok((None, changed));
             }
-            // Nothing was read where which is the workspace's can't be told, so nothing is recorded, as nothing new was
-            // found.
             Err(OwnUnread::Failed(_) | OwnUnread::Unseen { .. } | OwnUnread::NotKnown) => return Ok((None, None)),
         };
         let Some(linked) = found.linked() else { return Ok((None, None)) };
@@ -55,28 +47,24 @@ impl Hub {
     }
 }
 
-/// What a read found, the repository it's in, and the branch it found it on.
 #[derive(Clone)]
 pub(super) struct Found {
     pub(super) read: PullRequestFound,
-    /// The repository the pull request found merges into, `None` where none was.
+    /// `None` where no pull request was found.
     into: Option<GithubRepositoryName>,
     pub(super) on: Option<BranchName>,
 }
 
 impl Found {
-    /// `pull_request`, into `into`, found on `on`.
     pub(super) fn of(pull_request: OwnPullRequest, into: GithubRepositoryName, on: Option<BranchName>) -> Self {
         Self { read: PullRequestFound { pull_request: Some(pull_request) }, into: Some(into), on }
     }
 
-    /// None, on `on`, as for a branch pushed nowhere.
     pub(super) fn nothing(on: Option<BranchName>) -> Self {
         Self { read: PullRequestFound { pull_request: None }, into: None, on }
     }
 
-    /// Which pull request it found, as the workspace's record keeps it. `None` for one whose number no pull request
-    /// can have, which GitHub doesn't give.
+    /// `None` for a number no pull request can have, which GitHub doesn't give.
     fn linked(&self) -> Option<PullRequestLinked> {
         let Some(own) = &self.read.pull_request else { return Some(PullRequestLinked { link: None }) };
         let link = PullRequestLink {

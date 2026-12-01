@@ -1,5 +1,3 @@
-//! Starting and stopping each workspace's worker, one at a time per workspace.
-
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -29,9 +27,8 @@ impl Hub {
         self.open_worker(workspace_id)
     }
 
-    /// The running worker, if there is one, without marking it wanted, for what only goes along with a worker something
-    /// else started, as watching a worktree does, so a worker an earlier hub left running is still stopped if nothing
-    /// else wants it.
+    /// Without marking it wanted, for what only goes along with a worker something else started, as watching a
+    /// worktree does, so a worker an earlier hub left is still stopped if nothing else wants it.
     pub(crate) fn running_worker(&self, workspace_id: &WorkspaceId) -> Option<Arc<WorkerLink>> {
         self.workers.lock().get(workspace_id).filter(|link| link.is_open()).cloned()
     }
@@ -45,7 +42,6 @@ impl Hub {
         Some(link.clone())
     }
 
-    /// The workspace's worker, starting it if needed. It's kept running.
     pub(crate) async fn ensure_worker(
         self: &Arc<Self>,
         workspace_id: &WorkspaceId,
@@ -106,12 +102,9 @@ impl Hub {
         Ok(link)
     }
 
-    /// The worker running on the workspace's instance that the hub has no connection to, which an earlier hub left, as
-    /// the hub starts, or whose connection to this hub dropped, and what it's running. What it sends is held until
-    /// [`WorkerLink::release`], so the hub can say first which agent each of its sessions has. Not kept, until a session
-    /// carries on with it. One that hasn't dialed, or whose connection dropped as it was taken up, is `Unavailable`,
-    /// and left, since it may be at work. One that's gone, or can't be reached some other way, or doesn't say what it's
-    /// running, is ended, as [`Hub::end_left_running`] says.
+    /// What it sends is held until [`WorkerLink::release`], so the hub can say first which agent each of its sessions
+    /// has. One that hasn't dialed, or whose connection dropped as it was taken up, is `Unavailable`, and left, since
+    /// it may be at work. One that's gone or doesn't say what it's running is ended.
     pub(crate) async fn worker_left_running(
         self: &Arc<Self>,
         workspace_id: &WorkspaceId,
@@ -150,12 +143,8 @@ impl Hub {
         }
     }
 
-    /// Ends what an earlier hub left on the workspace's instance that this hub doesn't carry on with: its worker, with
-    /// `link` if it was reached, and the agents with it, so none goes on unseen. Such as a worker that's stopping, one
-    /// that doesn't answer, one whose version of the worker protocol this hub doesn't speak, as after two breaks or a
-    /// rollback past one, or one nothing carried on with, which is no more wanted than one started for a read nobody
-    /// asked for. On its own, since the hub needn't wait for that to serve, and under the workspace's gate, so a worker
-    /// wanted meanwhile starts once it's done.
+    /// On its own, since the hub needn't wait for that to serve, and under the workspace's gate, so a worker wanted
+    /// meanwhile starts once it's done.
     pub(super) fn end_left_running(self: &Arc<Self>, workspace_id: WorkspaceId, link: Option<Arc<WorkerLink>>) {
         let hub = self.clone();
         let span = spans::workspace(&workspace_id);
@@ -165,9 +154,6 @@ impl Hub {
         );
     }
 
-    /// Lets go of `link`, the workspace's worker, which is stopped if nothing has wanted it, as
-    /// [`Hub::stop_worker_unwanted`] says, or with none, of what a start cut short may have left on the instance,
-    /// which is cleared. `doing` says what for, if the workspace can't be found.
     async fn let_go(&self, workspace_id: &WorkspaceId, link: Option<Arc<WorkerLink>>, doing: &str) {
         let workspace = match self.workspace(workspace_id).await {
             Ok(workspace) => workspace,
@@ -187,8 +173,6 @@ impl Hub {
         }
     }
 
-    /// Clears the instance of whatever may be left there, unless a worker in the map holds it, or nothing can be, as
-    /// [`Hub::worker_gates`] says.
     async fn clear_unclaimed_instance(&self, workspace: &Workspace) {
         let provider = match self.provider(&workspace.provider) {
             Ok(provider) => provider,
@@ -210,8 +194,8 @@ impl Hub {
         }
     }
 
-    /// Stops a worker nothing has wanted since an earlier hub left it running. Under its gate, so a worker wanted
-    /// meanwhile starts once this one has gone, rather than finding its instance still taken.
+    /// Under its gate, so a worker wanted meanwhile starts once this one has gone, rather than finding its instance
+    /// taken.
     pub(super) async fn stop_worker_unwanted(&self, workspace: &Workspace, link: &Arc<WorkerLink>) {
         jobs::step(format!("waiting for its turn to stop {link}"));
         let gate = self.worker_gate(&workspace.id);
@@ -227,8 +211,7 @@ impl Hub {
         self.stop_and_clear(workspace, link, &mut cleared, "stopping a worker an earlier hub left").await;
     }
 
-    /// Stops `link`, which is out of the hub's map of workers by now, and gives back its instance. Under the
-    /// workspace's gate, whose `cleared` this sets. `doing` says what stopping it was for, if giving it back fails.
+    /// Under the workspace's gate, whose `cleared` this sets.
     pub(super) async fn stop_and_clear(
         &self,
         workspace: &Workspace,
@@ -257,7 +240,6 @@ impl Hub {
         };
     }
 
-    /// Called when a worker's stream ends, after everything it sent has been queued.
     pub(crate) async fn worker_gone(
         &self,
         workspace_id: &WorkspaceId,
@@ -301,14 +283,12 @@ impl Hub {
         }
         // Their shells have gone with it.
         self.terminals_lost(link.id).await;
-        // And its watch, and what it kept: whether a replacement watches the worktree is told apart, and what that keeps
-        // is the replacement's own.
+        // And its watch, and what it kept: whether a replacement watches the worktree is told apart, and what that
+        // keeps is the replacement's own.
         self.changes_watcher_gone(workspace_id, link).await;
         self.keeper_went(Keeper::Worker(link.id)).await;
     }
 
-    /// Asks a worker to stop and waits for its output to end. If it's stuck, it's ended as [`Hub::end_stuck_worker`]
-    /// says.
     pub(super) async fn close_worker(&self, workspace: &Workspace, link: &WorkerLink, provider: &dyn Provider) {
         link.close().await;
         if tokio::time::timeout(self.timers.shutdown_grace, link.wait_closed()).await.is_ok() {
@@ -318,7 +298,6 @@ impl Hub {
         self.end_stuck_worker(workspace, link, provider).await;
     }
 
-    /// The same as [`Hub::end_stuck_worker`], for the worker of the workspace `id`, as the hub stops.
     pub(super) async fn end_stuck_worker_of(&self, id: &WorkspaceId, link: &WorkerLink) {
         match self.workspace(id).await.and_then(|workspace| Ok((self.provider(&workspace.provider)?, workspace))) {
             Ok((provider, workspace)) => self.end_stuck_worker(&workspace, link, provider.as_ref()).await,
@@ -334,9 +313,7 @@ impl Hub {
         }
     }
 
-    /// Ends whatever worker runs on the instance, so another can start there and claim it, and forgets the key of a
-    /// worker that dialed the hub there, so a hub that starts doesn't wait for it. Whether that worked, since until it
-    /// has, a new worker may find the instance taken.
+    /// Returns whether that worked, since until it has, a new worker may find the instance taken.
     pub(super) async fn clear_instance(&self, provider: &dyn Provider, instance_id: &InstanceId) -> bool {
         if let Err(e) = provider.end_worker(instance_id).await {
             warn!(name: "worker.unended", %instance_id, error = error_chain(&e), "Couldn't end the worker on an instance");
@@ -349,7 +326,6 @@ impl Hub {
         true
     }
 
-    /// Ends a worker that didn't stop when asked, and has its provider end what it left running, such as its agents.
     /// Under the gate, so that can't end a worker started meanwhile.
     async fn end_stuck_worker(&self, workspace: &Workspace, link: &WorkerLink, provider: &dyn Provider) {
         let instance_id = &workspace.instance_id;

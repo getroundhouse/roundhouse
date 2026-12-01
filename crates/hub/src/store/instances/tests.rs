@@ -4,7 +4,6 @@ use super::*;
 use crate::store::WorkspacePlacement;
 use crate::store::tests::store_with_session;
 
-/// A workspace being made, named and given an instance of its own, made `later` ms after `w`.
 fn being_made(store: &Store, name: &str, later: i64) -> Workspace {
     let mut workspace = store.get_workspace(&"w".into()).unwrap();
     workspace.created_at_ms += later;
@@ -94,8 +93,6 @@ fn a_destroy_doesnt_become_a_make_when_a_create_answers_late() {
     assert_eq!(stages(&store)[1], ("birch-instance".into(), InstanceStage::Destroying));
 }
 
-/// So a crash between asking a provider for an instance and recording that it's made leaves one the next start
-/// destroys, and so does a crash part way through destroying one.
 #[test]
 fn what_the_last_run_left_part_way_is_taken_to_be_destroyed_until_it_is() {
     let dir = tempfile::tempdir().unwrap();

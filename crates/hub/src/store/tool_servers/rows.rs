@@ -5,22 +5,19 @@ use super::super::{ByColumn, Columns, Store, StoreError, columns, json_at, lock,
 use crate::login_files::LoginFile;
 
 columns! {
-    /// The columns every read of a tool server's row takes, as [`server_at`] and [`secret_at`] read them.
     struct ServerColumns { id, name, url, auth, secret_file, rev }
 }
 
-/// A tool server a person is adding.
 #[derive(Clone, Copy)]
 pub(crate) struct AddingToolServer<'a> {
     pub(crate) id: &'a ToolServerId,
     pub(crate) name: &'a ToolServerName,
     pub(crate) url: &'a ToolServerUrl,
     pub(crate) auth: &'a ToolServerAuth,
-    /// Where what the server knows the person by is, or `None` for one that doesn't know them.
+    /// `None` for one that doesn't know them.
     pub(crate) secret: Option<&'a LoginFile>,
 }
 
-/// What a person changes of a tool server, with what isn't here left as it is.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct EditingToolServer<'a> {
     pub(crate) name: Option<&'a ToolServerName>,
@@ -28,15 +25,13 @@ pub(crate) struct EditingToolServer<'a> {
     pub(crate) known_by: Option<KnownBy<'a>>,
 }
 
-/// How a tool server is to know the person, and where what it knows them by is, as [`AddingToolServer`] says.
 #[derive(Clone, Copy)]
 pub(crate) struct KnownBy<'a> {
     pub(crate) auth: &'a ToolServerAuth,
     pub(crate) secret: Option<&'a LoginFile>,
 }
 
-/// A row's record. A way of knowing the person this build can't read, which only a newer build's row could hold, is
-/// `Unknown`.
+/// A way of knowing the person this build can't read, which only a newer build's row could hold, is `Unknown`.
 fn server_at(row: &Row<'_>) -> rusqlite::Result<ToolServer> {
     let c = ServerColumns::at(0);
     Ok(ToolServer {
@@ -48,13 +43,13 @@ fn server_at(row: &Row<'_>) -> rusqlite::Result<ToolServer> {
     })
 }
 
-/// Which file a row says its secret is in, `None` for one the hub doesn't make, and for a row that says none.
+/// `None` for one the hub doesn't make, and for a row that says none.
 fn secret_at(row: &Row<'_>) -> rusqlite::Result<Option<LoginFile>> {
     let c = ServerColumns::at(0);
     Ok(row.at::<Option<String>>(c.secret_file)?.as_deref().and_then(LoginFile::parse))
 }
 
-/// Every tool server, in the order `protocol` lists them in.
+/// In the order `protocol` lists them in.
 pub(in super::super) fn tool_servers(conn: &Connection) -> rusqlite::Result<Vec<ToolServer>> {
     let mut statement = conn.prepare_cached(&format!("SELECT {} FROM tool_servers", ServerColumns::LIST))?;
     let mut servers = statement.query_map([], server_at)?.collect::<rusqlite::Result<Vec<_>>>()?;
@@ -72,14 +67,13 @@ impl Store {
         Ok(tool_servers(&lock(&self.reader))?)
     }
 
-    /// The tool server `id`, if the hub has it, and the file of what it knows the person by, `None` for one that
-    /// doesn't know them, and for a file the hub doesn't make.
+    /// The file is `None` for one that doesn't know them, and for a file the hub doesn't make.
     pub(crate) fn tool_server(&self, id: &ToolServerId) -> Result<Option<(ToolServer, Option<LoginFile>)>, StoreError> {
         Ok(row_of(&lock(&self.reader), id)?)
     }
 
-    /// Each tool server that names a file, with the file, or `None` for one the hub doesn't make. A server that doesn't
-    /// know the person names none, so it isn't here, and tidying leaves it.
+    /// The file is `None` for one the hub doesn't make. A server that doesn't know the person names none, so it isn't
+    /// here, and tidying leaves it.
     pub(crate) fn tool_servers_with_secrets(&self) -> Result<Vec<(ToolServer, Option<LoginFile>)>, StoreError> {
         let conn = lock(&self.reader);
         let select = format!("SELECT {} FROM tool_servers WHERE secret_file IS NOT NULL", ServerColumns::LIST);
@@ -88,8 +82,8 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Keeps the record of the tool server `adding`, whose secret is in its file already, and answers with it. Its
-    /// commit is on disk before this returns, so a secret the hub has said it holds isn't lost to a power cut.
+    /// Its secret is in its file already. On disk before this returns, so a secret the hub has said it holds isn't lost
+    /// to a power cut.
     pub(crate) fn add_tool_server(&self, adding: &AddingToolServer<'_>) -> Result<ToolServer, StoreError> {
         let AddingToolServer { id, name, url, auth, secret } = *adding;
         let auth = serde_json::to_string(auth)?;
@@ -102,10 +96,9 @@ impl Store {
         })
     }
 
-    /// Returns the tool server as `editing` left it, or `None` when it's all so already, or there's no such server. All
-    /// of it is written at once, with the file of what the server knows the person by, so a hub that stops leaves the
-    /// server as it was or as it was edited. Its commit is on disk before this returns, since the file before is let go
-    /// of then.
+    /// `None` when it's all so already, or there's no such server. All of it is written at once, with the file, so a
+    /// hub that stops leaves the server as it was or as it was edited. On disk before this returns, since the file
+    /// before is let go of then.
     pub(crate) fn edit_tool_server(
         &self,
         id: &ToolServerId,
@@ -128,8 +121,7 @@ impl Store {
         })
     }
 
-    /// Returns the tool server as knowing the person by `auth` left it, or `None` when it does already, or there's no
-    /// such server.
+    /// `None` when it does already, or there's no such server.
     pub(crate) fn set_tool_server_auth(
         &self,
         id: &ToolServerId,
@@ -147,8 +139,7 @@ impl Store {
         Ok(changed)
     }
 
-    /// Removes the tool server `id`'s record, whose secret the hub has let go of, and answers with the revision of its
-    /// removal, or `None` when there was no such server.
+    /// Removes the server, whose secret the hub has let go of already. `None` when there was no such server.
     pub(crate) fn remove_tool_server(&self, id: &ToolServerId) -> Result<Option<Rev>, StoreError> {
         self.delete("tool_servers", id.as_str())
     }

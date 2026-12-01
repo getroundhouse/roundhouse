@@ -1,5 +1,3 @@
-//! The hub's tool servers, as a link follows them.
-
 use protocol::client::{ApiError, ErrorCode};
 use protocol::worker::ToolServersSet;
 use tokio::sync::watch;
@@ -9,11 +7,9 @@ use super::super::WorkerLink;
 use super::Followed;
 use crate::tool_servers::{SentToolServers, ServersAsSent};
 
-/// The tool servers the hub has its workers pass calls on to.
 pub(in super::super) struct Servers {
     /// `None` once the link's worker has said it passes on none, as one from before they did says.
     sent: Option<watch::Receiver<SentToolServers>>,
-    /// How they were in the last set.
     last: ServersAsSent,
 }
 

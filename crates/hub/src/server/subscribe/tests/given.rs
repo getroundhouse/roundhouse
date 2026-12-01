@@ -1,5 +1,3 @@
-//! The hub, worker and connections the tests share, and what they read of what was sent.
-
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -19,7 +17,6 @@ use crate::hub::tests::{carried_on, hub_with_worktree, serving, terminal_in_w, w
 use crate::server::tests::{Connection, WAIT};
 use crate::session::{Item, LiveSession};
 use crate::worker_link::WorkerLink;
-/// A hub as the module's doc says, and what its worker has been told of whether `t` is watched, in order.
 pub(super) struct Given {
     pub(super) hub: Arc<Hub>,
     pub(super) link: Arc<WorkerLink>,
@@ -50,8 +47,6 @@ impl Given {
         self.told.lock().clone()
     }
 
-    /// A change to a record of the hub's level, and to one of `s`'s own, what its agent is writing, and what `t` shows,
-    /// once its worker has been told something watches it.
     pub(super) async fn changes(&self) {
         self.hub.notify(comment_made(&self.hub, "why"));
         self.hub.notify(subagent_made(&self.hub));
@@ -78,7 +73,6 @@ impl Given {
     }
 }
 
-/// What a connection was sent, by kind, whichever subscription carried it.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct ByKind {
     pub(super) notices: Vec<HubNotice>,
@@ -118,8 +112,8 @@ pub(super) fn start(subscription_id: u64, follow: Follow) -> Subscription {
     Subscription::new(subscription_id, follow)
 }
 
-/// The comment `c` on `w`'s diff, saying `text`, as the hub would tell of it made now: at a revision newer than any it
-/// has told of, so it's sent. A test sends it after something, as a marker that a client sent it has been sent that too.
+/// At a revision newer than any the hub has told of, so it's sent. A test sends it after something, as a marker that a
+/// client sent it has been sent that too.
 pub(super) fn comment_made(hub: &Hub, text: &str) -> HubNotice {
     HubNotice::Comment(DiffComment {
         id: "c".into(),
@@ -133,13 +127,11 @@ pub(super) fn comment_made(hub: &Hub, text: &str) -> HubNotice {
     })
 }
 
-/// The subagent `c` of `s`, as the hub would tell of it made now, as [`comment_made`] says.
 pub(super) fn subagent_made(hub: &Hub) -> HubNotice {
     let rev = crate::hub::tests::store_of(hub).next_rev().unwrap();
     HubNotice::Subagent(protocol::model::Subagent { rev, ..protocol::fixtures::subagent("c") })
 }
 
-/// Waits until `client` is sent a notice `hub` tells after all it told before, so it has been sent everything before.
 pub(super) async fn mark(hub: &crate::hub::Hub, client: &mut Connection) {
     let marker = comment_made(hub, "after");
     hub.notify(marker.clone());

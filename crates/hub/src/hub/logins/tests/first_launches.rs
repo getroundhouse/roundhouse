@@ -1,6 +1,3 @@
-//! Which account a chat's first launch puts it on, when every client hears it was used, and a chat whose account, or
-//! whose kind's default, can't be launched under.
-
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -11,7 +8,6 @@ use protocol::model::{AccountId, AgentKind, TitleSource};
 use super::two_accounts::{Chats, TwoAccounts, announced_on};
 use crate::hub::stand_in_workers::{TIMEOUT, a_chat, titling};
 
-/// When the feed next announces the account `id` as used after `after_ms`.
 async fn used_after(feed: &mut crate::hub::Notices, id: &AccountId, after_ms: i64) -> i64 {
     loop {
         let told = tokio::time::timeout(TIMEOUT, feed.recv()).await.expect("the account to be announced as used");
@@ -24,9 +20,6 @@ async fn used_after(feed: &mut crate::hub::Notices, id: &AccountId, after_ms: i6
     }
 }
 
-/// A chat's first launch under a held login puts it on that login's account, its kind's default, and every client
-/// hears so as it launches, before its worker has answered the launch, and so before its turn ends. Choosing another
-/// default then changes only which account new chats are put on.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_is_put_on_the_default_as_it_first_launches_and_stays_on_it_when_another_is_chosen() {
     let dir = tempfile::tempdir().unwrap();
@@ -89,8 +82,6 @@ async fn a_chat_whose_account_was_disconnected_is_blocked_rather_than_left_to_th
     assert_eq!(under_work.as_deref(), Some("work-token"));
 }
 
-/// A new chat whose default can't be used isn't put on it, since its launch fails before it's given a login, so it
-/// takes another default once one is chosen. A chat already on that account stays blocked until it's moved.
 #[tokio::test]
 async fn a_new_chat_isnt_put_on_a_default_it_cant_launch_under_and_choosing_another_unblocks_only_new_chats() {
     let dir = tempfile::tempdir().unwrap();
@@ -117,8 +108,6 @@ async fn a_new_chat_isnt_put_on_a_default_it_cant_launch_under_and_choosing_anot
     assert_eq!(chats.asked.launches(chat).len(), 1, "it wasn't launched under the new default");
 }
 
-/// A chat's title is asked for under the login its launches take, so a chat moved to an account before its first
-/// prompt is titled under that account's, and its first launch leaves it there.
 #[tokio::test]
 async fn a_chat_moved_before_its_first_prompt_is_titled_under_its_accounts_login_and_stays_on_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -143,9 +132,7 @@ async fn a_chat_moved_before_its_first_prompt_is_titled_under_its_accounts_login
     assert_eq!(chats.on(&fresh), Some(accounts.personal.id.clone()));
 }
 
-/// Every client hears when a chat's account was last used: by its first prompt, once the launch that prompt brought
-/// puts the chat on the account, and then by each prompt sent. Nobody is logged in on the machine, so no account of its
-/// own is filed beside the login's.
+/// Nobody is logged in on the machine, so no account of its own is filed beside the login's.
 #[tokio::test]
 async fn a_chats_account_is_announced_as_used_by_its_first_prompt_once_its_launch_names_it_and_by_each_after() {
     let dir = tempfile::tempdir().unwrap();

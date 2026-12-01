@@ -1,6 +1,3 @@
-//! A followed workspace's observations of GitHub are current only from a read made and answered since it was
-//! followed, which only what reads it says.
-
 use github::PullRequestState;
 use protocol::model::{Observed, PrState};
 
@@ -8,8 +5,7 @@ use super::workspaces::{current_summary, next, observing, state, summary};
 use crate::hub::Followed;
 use crate::hub::tests::pushed;
 
-/// A workspace followed before its first read is as of its last read until that read lands, though its record changes
-/// meanwhile, as when its worker says its branches, which has what's worked out of it worked out again.
+/// Though its record changes meanwhile, as when its worker says its branches.
 #[tokio::test]
 async fn a_workspace_followed_is_as_of_its_last_read_until_the_read_following_it_lands() {
     let dir = tempfile::tempdir().unwrap();

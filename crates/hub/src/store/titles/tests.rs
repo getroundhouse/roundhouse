@@ -130,12 +130,9 @@ fn a_regenerated_title_leaves_the_same_words_typed_by_hand_since() {
 }
 
 columns! {
-    /// What [`titles_stored_before_they_were_tidied_are_tidied_once`] compares of a row: its title, byte for byte,
-    /// and its revision.
     struct StoredTitle { kind = "typeof(title)", bytes = "quote(CAST(title AS BLOB))", rev }
 }
 
-/// A title an older build stored as it found it is stored as it reads, and one with nothing left once tidied is none.
 /// One already tidy, and one that isn't text, which no build wrote, are left as they were, revision and all. A title
 /// asked for over a tidied one replaces it.
 #[test]
@@ -185,8 +182,7 @@ fn titles_stored_before_they_were_tidied_are_tidied_once() {
     assert!(store.retitle_workspace(&"w".into(), &title("Fix login redirect"), over).unwrap().changed);
 }
 
-/// A title reads as it's stored, with no tidying, so one a database changed by hand holds untidy reads as it is, for a
-/// client to tidy as it reads it off the wire.
+/// So one a database changed by hand holds untidy reads as it is, for a client to tidy as it reads it off the wire.
 #[test]
 fn a_title_reads_as_its_stored() {
     let dir = tempfile::tempdir().unwrap();
@@ -213,8 +209,6 @@ fn retitling_something_missing_is_not_found() {
     }
 }
 
-/// Each rule decides whether one record takes a title, so every other one keeps its own, whether it has none or still
-/// shows a first line.
 #[test]
 fn retitling_one_record_leaves_the_others_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -257,8 +251,7 @@ fn retitling_one_record_leaves_the_others_alone() {
     assert_eq!(others(&store), before);
 }
 
-/// Where a chat's title came from is part of its record, so a change to that alone gets announced too. Every
-/// retitle sets both columns, so only a write of its own shows the trigger names it.
+/// Every retitle sets both columns, so only a write of its own shows the trigger names it.
 #[test]
 fn where_a_chat_title_came_from_moves_its_revision() {
     let dir = tempfile::tempdir().unwrap();

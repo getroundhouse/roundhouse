@@ -7,7 +7,6 @@ use crate::store::tests::open_in;
 
 const APP: GithubAppId = GithubAppId::new(9);
 
-/// Each is a change to the record a client follows, so each has a revision of its own.
 #[test]
 fn an_apps_record_has_a_revision_of_its_own_as_its_made_and_removed() {
     let dir = tempfile::tempdir().unwrap();

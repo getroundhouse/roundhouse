@@ -1,8 +1,5 @@
-//! When each account was last used: what the person sends, and the launch that first names a session's account.
-
 use super::*;
 
-/// When the account was last used, as its record says.
 fn used_at(store: &Store, account: &str) -> Option<i64> {
     store.account(&account.into()).unwrap().unwrap().used_at_ms
 }
@@ -53,8 +50,7 @@ fn an_account_used_later_by_another_chat_keeps_that() {
     assert_eq!(used_at(&store, "claude-ada@example.com"), Some(i64::MAX));
 }
 
-/// As when the person sent a chat something while no agent ran, and its next launch ran under another login, or the hub
-/// started its agent by itself under one: the account it moves to wasn't sent what the one before was.
+/// As when its next launch ran under another login, or the hub started its agent under one.
 #[test]
 fn a_chat_that_moves_to_another_account_leaves_what_it_was_sent_with_the_first() {
     let dir = tempfile::tempdir().unwrap();

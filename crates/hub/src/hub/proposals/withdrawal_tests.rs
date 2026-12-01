@@ -23,8 +23,6 @@ fn answer(id: &ProposalId) -> ProposalAnswer {
     }
 }
 
-/// The agent withdraws a proposal it won't use, saying why, by the call the chat draws the line for, and then nothing
-/// more can be said to it: an answer is refused, and so is a revision. Asked again, it's left as it was withdrawn.
 #[tokio::test]
 async fn a_withdrawn_proposal_takes_no_answer_or_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -58,8 +56,6 @@ async fn a_withdrawn_proposal_takes_no_answer_or_revision() {
     assert_eq!(hub.session_records("s".into()).await.unwrap().proposals, [withdrawn], "and it's read back so");
 }
 
-/// The agent says why, which the person reads, withdraws only what it proposed in its chat, and can't withdraw one the
-/// person has chosen in, which is settled.
 #[tokio::test]
 async fn a_withdrawal_without_why_of_another_chats_or_once_chosen_is_refused() {
     let dir = tempfile::tempdir().unwrap();

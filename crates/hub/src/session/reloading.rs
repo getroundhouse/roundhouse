@@ -1,5 +1,5 @@
-//! Having the run connect again to one of its tool servers, whoever asks: the person, for one that can't be reached or
-//! whose tools changed, and the hub, once the person has signed in to one or edited it, as [`super::reconnecting`] says.
+//! Whoever asks: the person, for one that can't be reached or whose tools changed, and the hub, once the person has
+//! signed in to one or edited it.
 
 use std::collections::BTreeSet;
 
@@ -13,9 +13,8 @@ use super::{AgentRun, LiveSession};
 use crate::hub::{Hub, SessionToolServers};
 use crate::worker_link::WorkerLink;
 
-/// The servers a run has been asked to connect to again, and hasn't said anything of its servers since. It says each is
-/// starting as it's asked, but that comes after its worker's answer, and until it has come, what it last said doesn't show
-/// that it's been asked.
+/// It says each is starting as it's asked, but only after its worker's answer, and until then what it last said doesn't
+/// show that it's been asked.
 pub(super) struct Reloading {
     run: RunId,
     asked: BTreeSet<ServerName>,
@@ -26,8 +25,7 @@ impl Reloading {
         Self { run, asked: BTreeSet::new() }
     }
 
-    /// `said`, what `run` last said of its servers, with those it has been asked to connect to since starting, as it's
-    /// about to say they are.
+    /// With those it has been asked to connect to since starting, as it's about to say they are.
     pub(super) fn starting(&self, run: RunId, said: &mut [ToolServerState]) {
         for server in said.iter_mut().filter(|said| self.run == run && self.asked.contains(&said.name)) {
             server.state = ServerState::Starting;
@@ -36,8 +34,7 @@ impl Reloading {
 }
 
 impl LiveSession {
-    /// Has the run going connect again to the server it has as `server`, after whatever was asked of it before. Refused as
-    /// [`SessionReloadToolServer`](protocol::client::agent::SessionReloadToolServer) says. No run is started for it.
+    /// After whatever was asked of it before. No run is started for it.
     pub(super) async fn reload_tool_server(&self, server: &ServerName) -> Result<(), ApiError> {
         let hub = self.hub()?;
         let link = hub.running_worker(&self.workspace_id).ok_or_else(not_running)?;
@@ -50,12 +47,9 @@ impl LiveSession {
         self.connect_again(&link, run, server).await
     }
 
-    /// Asks `run`, on `link`, to connect again to `server`, which it last said is as this says, unless it says it's starting,
-    /// or it has been asked to and hasn't said anything of its servers since. An ask that reached the agent counts as its having had the server
-    /// as it is now, so it isn't asked again for that: one it took, and one it refused, as Codex refuses one it can't
-    /// connect to, which asking again would only have refused again. One that didn't reach it, as where it isn't running,
-    /// is on a turn, or its worker's connection was lost, doesn't count. What comes of it is what the run says of its
-    /// servers.
+    /// Unless it says it's starting, or it has been asked to and hasn't said anything since. An ask that reached the
+    /// agent counts as having had the server as it is, so it isn't asked again: one it took, and one it refused, as
+    /// Codex refuses one it can't connect to. One that didn't reach it doesn't count.
     pub(super) async fn connect_again(
         &self,
         link: &WorkerLink,
@@ -119,12 +113,11 @@ impl LiveSession {
         Err(refused)
     }
 
-    /// Takes in that `run` has said how its servers stand, which says from then on what it was asked of them before.
+    /// Notes that the run said its servers, which says from then on what it was asked of them before.
     pub(super) fn said_its_servers(&self, run: RunId) {
         self.state.lock().reloading.take_if(|reloading| reloading.run == run);
     }
 
-    /// The run going, if it's on `link`, and the servers it has last said it has, if it has said.
     pub(super) fn said_of_its_servers(
         &self,
         hub: &Hub,

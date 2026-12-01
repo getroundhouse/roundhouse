@@ -1,5 +1,4 @@
-//! Pairing devices, authenticating them, and revoking them, and listening on the network only while a device
-//! could connect.
+//! The hub listens on the network only while a device could connect.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -22,8 +21,6 @@ fn unauthorized(message: &str) -> ApiError {
 }
 
 impl Hub {
-    /// At startup, a hub with paired devices listens for them. One that can't says why in its log, and the socket
-    /// still works.
     pub(crate) async fn listen_if_paired(self: &Arc<Self>) {
         let _changing = self.remote.changing.lock().await;
         match self.blocking(Store::has_devices).await {
@@ -110,8 +107,6 @@ impl Hub {
         self.stop_listening_if_unneeded(&changing).await
     }
 
-    /// The first request on a connection from the network, with a code from a pairing link. Revoking the device
-    /// sets the connection's `revoke`.
     pub(crate) async fn pair(
         &self,
         code: &PairingCode,
@@ -147,8 +142,6 @@ impl Hub {
         Ok((token, link))
     }
 
-    /// The first request on a connection from a device that has paired. Revoking the device sets the connection's
-    /// `revoke`.
     pub(crate) async fn authenticate(&self, token: &DeviceToken, revoke: &Revoke) -> Result<DeviceLink, ApiError> {
         let not_paired = || unauthorized("this device isn't paired with this hub, or was revoked. Pair it again");
         let hash = TokenHash::of(token);
@@ -189,7 +182,6 @@ impl Hub {
         }
     }
 
-    /// Stops listening once no device is paired and no code is open. Takes the guard to show it's held.
     async fn stop_listening_if_unneeded(&self, _changing: &MutexGuard<'_, ()>) -> Result<(), ApiError> {
         let open = self.remote.codes.lock().any_open(Instant::now());
         if !open && !self.blocking(Store::has_devices).await? {

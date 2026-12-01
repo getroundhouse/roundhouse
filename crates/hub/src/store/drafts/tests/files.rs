@@ -1,5 +1,3 @@
-//! The files a composer's draft names, and letting go of those nothing will send.
-
 use protocol::attachment::{Attachment, MAX_PER_PROMPT, MediaType};
 use protocol::event::EventBody;
 use protocol::model::{AttachmentId, Draft, DraftToKeep, QueuedPrompt};
@@ -13,7 +11,6 @@ fn log_file(id: &str, name: &str) -> Attachment {
     Attachment { id: AttachmentId::from(id), name: name.to_string(), media_type: MediaType::Text, size_bytes: 3 }
 }
 
-/// A draft with `files`, as a client names them, by ID.
 fn with_files(files: &[Attachment]) -> DraftToKeep {
     DraftToKeep { text: "see these".to_string(), files: files.iter().map(|file| file.id.clone()).collect() }
 }
@@ -57,7 +54,6 @@ fn a_draft_names_no_more_files_than_a_prompt_can_carry() {
     assert_eq!(kept.session.session.draft.files, files[..MAX_PER_PROMPT]);
 }
 
-/// Adds a file for each of `ids`, as a client does.
 fn add_files(store: &crate::store::Store, ids: &[&str]) {
     for file in ids {
         store.add_attachment(&id(), &log_file(file, "build.log"), AddedBy::Client).unwrap();

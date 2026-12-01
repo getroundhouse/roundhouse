@@ -1,7 +1,5 @@
-//! Archiving and restoring workspaces. The record says a workspace is being archived or restored from the moment it's
-//! asked, so every client shows it, and only one request can do it at once. It goes back as it was if that's refused
-//! or fails. A hub that stops part way leaves it for the next, which asks the workspace's worker whether the worktree
-//! is there and records what that says.
+//! The record says a workspace is being archived or restored from the moment it's asked, so every client shows it, and
+//! only one request can do it at once.
 
 use std::sync::Arc;
 
@@ -45,9 +43,6 @@ impl Hub {
         self.record_archived(&id, branch).await
     }
 
-    /// Records that the workspace is archived, on `branch` if its worktree said which it was on, as
-    /// [`Hub::end_move`] does, which forgets what goes with its worktree. Its record keeps the branch it had checked
-    /// out.
     pub(super) async fn record_archived(
         self: &Arc<Self>,
         id: &WorkspaceId,
@@ -62,10 +57,7 @@ impl Hub {
         self.end_move(id, Move::Archive, Ended::Done, async |_| self.workspace(id).await).await
     }
 
-    /// Everything archiving does but record it: refuses if work would be lost, in the workspace's own worktree or any
-    /// other made for it, unless forced, runs the archive script, stops the agents and removes the worktrees. Returns
-    /// the branch the workspace's own was on, which the agent may have renamed. With the gate of its other worktrees
-    /// held to write.
+    /// Returns the branch the workspace's own worktree was on, which the agent may have renamed.
     async fn remove_worktree(
         self: &Arc<Self>,
         workspace: &Workspace,
@@ -110,8 +102,8 @@ impl Hub {
         run_archive_script(&link, id, script, force).await?;
 
         self.stop_workspace_agents(id).await?;
-        // Again, now that none can start one, since an agent still running as the script ran could have, and marking the
-        // workspace archived would end that one with no client told.
+        // Again, now that none can start one, since an agent still running as the script ran could have, and marking
+        // the workspace archived would end that one with no client told.
         self.call_off_waits_of(id).await?;
         // Its other worktrees first, so one that refuses leaves the workspace's own, and so does a hub that stops part
         // way, which the next then finds ready. Each checks again unless forced, because an agent may have written
@@ -148,7 +140,8 @@ impl Hub {
         for session in sessions {
             let live = self.live_session(&session.id).await?;
             if !live.agent_running() {
-                // Its waits were called off as archiving started. Archiving goes on whether or not they come off its list.
+                // Its waits were called off as archiving started. Archiving goes on whether or not they come off its
+                // list.
                 if let Err(e) = live.unlist_waits().await {
                     warn!(
                         name: "archive.waits_not_cleared",
@@ -178,8 +171,6 @@ impl Hub {
         }
     }
 
-    /// Records that the workspace is ready again, now its worktree is back, as [`Hub::end_move`] does, and starts its
-    /// setup. Returns it as recorded.
     pub(super) async fn record_restored(
         self: &Arc<Self>,
         id: &WorkspaceId,
@@ -199,7 +190,6 @@ impl Hub {
         self.start_setup(ReadyWorkspace::new(restored)?).await
     }
 
-    /// Has the workspace's worker make its worktree again from its branch. Returns the worker.
     async fn make_worktree_again(self: &Arc<Self>, workspace: &Workspace) -> Result<Arc<WorkerLink>, ApiError> {
         let path = workspace.path.clone().ok_or_else(|| internal("an archived workspace has no path"))?;
         let placement = self.workspace_placement(&workspace.id).await?;
@@ -213,8 +203,6 @@ impl Hub {
         Ok(link)
     }
 
-    /// Records that the workspace is being archived or restored, and announces it. Refuses one that isn't where that
-    /// starts from, such as one that another request is archiving already.
     async fn start_move(&self, id: &WorkspaceId, moving: Move) -> Result<Workspace, ApiError> {
         let owned = id.clone();
         if let Some(started) = self.blocking(move |store| store.start_move(&owned, moving)).await? {
@@ -231,7 +219,6 @@ impl Hub {
         })
     }
 
-    /// Puts the workspace back as it was before it was being archived or restored, as [`Hub::end_move`] does.
     pub(super) async fn end_move_put_back(
         self: &Arc<Self>,
         id: &WorkspaceId,
@@ -240,8 +227,6 @@ impl Hub {
         self.end_move(id, moving, Ended::PutBack, async |put_back| Ok(put_back)).await
     }
 
-    /// Puts the workspace back as it was before it was being archived or restored, which was refused or failed for
-    /// `why`, as [`Hub::end_move_put_back`] does. Returns `why`.
     pub(super) async fn put_back(self: &Arc<Self>, id: &WorkspaceId, moving: Move, why: ApiError) -> ApiError {
         if let Err(e) = self.end_move_put_back(id, moving).await {
             error!(
@@ -255,11 +240,9 @@ impl Hub {
         why
     }
 
-    /// Ends the workspace's move as `ended`, the one place every move ends: records it, forgets what goes with its
-    /// worktree where it's recorded archived, gives the workspace as recorded to `before_announcing`, announces the
-    /// workspace that gives back, and tells the workspace's worker again whether to watch its worktree. Its worker
-    /// watches only while the workspace is ready, and only a move changes that once the workspace is made, so a move
-    /// that ended anywhere else could leave a workspace a client shows unwatched. Returns the workspace as announced.
+    /// The one place every move ends. Its worker watches only while the workspace is ready, and only a move changes
+    /// that once the workspace is made, so a move that ended anywhere else could leave a workspace a client shows
+    /// unwatched.
     async fn end_move(
         self: &Arc<Self>,
         id: &WorkspaceId,
@@ -286,15 +269,12 @@ impl Hub {
 }
 
 impl Hub {
-    /// The branch the workspace's worktree had checked out, as its worker last read it, for a worktree that can't say
-    /// any more. `None` where it isn't known, as before its worker has said its branches since the hub's cache was
-    /// emptied, or HEAD was detached, which leaves the branch its record has.
+    /// `None` where it isn't known, or HEAD was detached, which leaves the branch its record has.
     pub(super) fn checked_out_branch(&self, id: &WorkspaceId) -> Option<BranchName> {
         self.branches_of(id).and_then(|branches| branches.checked_out().map(|branch| branch.name.clone()))
     }
 }
 
-/// Runs a workspace's archive script, whose failing stops the archive unless it's forced.
 async fn run_archive_script(
     link: &WorkerLink,
     id: &WorkspaceId,

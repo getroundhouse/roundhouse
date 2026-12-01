@@ -1,5 +1,5 @@
-//! How far the device that has a chat's conversation has read each reply out, and how each ended: the place it's
-//! reading at, live, and the ending it says, or the hub settles once the device goes or the mode ends.
+//! The place a device is reading at is live, and the ending is what it says, or the hub settles once the device goes
+//! or the mode ends.
 
 use std::sync::Arc;
 
@@ -12,21 +12,18 @@ use super::conversation::has_the_conversation;
 use super::{LiveItem, LiveSession, LiveState, publish};
 use crate::hub::Hub;
 
-/// The connection a device reads a reply out on, so the hub can settle the reply once it closes.
+/// So the hub can settle the reply once it closes.
 pub(crate) struct ReadingOn {
-    /// Which connection it is, of every one the hub has served.
     pub(crate) connection: u64,
-    /// True once the connection reads nothing more.
     pub(crate) closed: watch::Receiver<bool>,
 }
 
-/// What the live session holds of the reply being read out.
 #[derive(Debug, Default)]
 pub(super) struct ReadingOut {
-    /// How far the reply has been read, and on which connection, as the device last said, until it says how the reply
-    /// ended, or the hub settles it. Each subscriber's tail has the place, as [`protocol::tail::Tail::speaking`] says.
+    /// Until the device says how the reply ended, or the hub settles it. Each subscriber's tail has the place, as
+    /// [`protocol::tail::Tail::speaking`] says.
     speaking: Option<Speaking>,
-    /// The connection a task waits on to close, so there's one for each connection, however many replies it reads.
+    /// So there's one task for each connection, however many replies it reads.
     watching: Option<u64>,
 }
 
@@ -37,13 +34,12 @@ struct Speaking {
 }
 
 impl ReadingOut {
-    /// The place the tail says a reply has been read to.
     pub(super) fn speaking(&self) -> Option<SpokenThrough> {
         self.speaking.as_ref().map(|speaking| speaking.through.clone())
     }
 }
 
-/// Stops the tail saying a reply is being read, if `which` says this one is, and gives back where it had got to.
+/// If `which` says this one is, and gives back where it had got to.
 fn stop_speaking(state: &mut LiveState, which: impl FnOnce(&Speaking) -> bool) -> Option<SpokenThrough> {
     let speaking = state.reading_out.speaking.take_if(|speaking| which(speaking))?;
     publish(state, LiveItem::Rewritten);
@@ -51,8 +47,7 @@ fn stop_speaking(state: &mut LiveState, which: impl FnOnce(&Speaking) -> bool) -
 }
 
 impl LiveSession {
-    /// Notes how far `device` has read the agent's reply out, on the connection `on`, as
-    /// [`protocol::client::conversation::SessionSpeaking`] says.
+    /// As [`protocol::client::conversation::SessionSpeaking`] says.
     pub(crate) async fn speaking(
         self: &Arc<Self>,
         device: Option<&ClientDevice>,
@@ -100,8 +95,7 @@ impl LiveSession {
         Ok(())
     }
 
-    /// Keeps how the reply `message` ended for the person hearing it, as `device` read it out, which has to have the
-    /// conversation, and tells everyone following the feed, unless how it ended is kept already.
+    /// `device` has to have the conversation. Tells everyone following the feed, unless how it ended is kept already.
     pub(crate) async fn keep_reply_heard(
         &self,
         device: Option<&ClientDevice>,
@@ -115,7 +109,7 @@ impl LiveSession {
         self.keep(&hub, message, ending, SettledBy::Device).await
     }
 
-    /// Settles the reply being read on `connection`, which has closed, as stopped where it had got to.
+    /// As stopped where it had got to.
     async fn connection_closed(&self, connection: u64) {
         let Ok(hub) = self.hub() else { return };
         let _settling = self.settling.lock().await;
@@ -137,9 +131,8 @@ impl LiveSession {
         }
     }
 
-    /// Settles every reply the device that had the conversation hadn't said the end of, since it won't now: the conversation
-    /// has ended or moved. The one being read is stopped where it had got to, and every other the agent wrote in the
-    /// mode with something to read out wasn't read out.
+    /// Since it won't now: the conversation has ended or moved. The one being read is stopped where it had got to, and
+    /// every other the agent wrote in the mode with something to read out wasn't read out.
     pub(super) async fn settle_hearing(&self, hub: &Hub) {
         let _settling = self.settling.lock().await;
         if let Err(e) = self.settle_each(hub).await {
@@ -164,8 +157,7 @@ impl LiveSession {
         Ok(())
     }
 
-    /// Keeps how `message` ended, as `by` says, and tells everyone following the feed if that changed it. For a caller
-    /// holding `settling`.
+    /// For a caller holding `settling`.
     async fn keep(&self, hub: &Hub, message: MessageId, ending: Ending, by: SettledBy) -> Result<(), ApiError> {
         let id = self.id.clone();
         if let Some(heard) = hub.blocking(move |store| store.keep_reply_heard(&id, &message, ending, by)).await? {

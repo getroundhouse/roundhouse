@@ -1,6 +1,3 @@
-//! The kinds of what a workspace's worker says of the workspace's worktrees, which branches each has, and of itself,
-//! which build it is.
-
 use protocol::model::{Branches, Observation, ObservationKey, Observed, OtherBuild, Rev, WorkspaceId};
 
 use super::keepers::Unkept;
@@ -9,9 +6,7 @@ use super::kinds::{Form, Kind};
 use super::subjects::{ChildWorktreeKey, GoesWith};
 use super::tables::Tables;
 
-/// A workspace's branches, as its worker last read them, sent at the workspace's level: current while its worker
-/// watches them, and as of when the watch ended otherwise. The hub works out from them which pull request is the
-/// workspace's.
+/// Current while its worker watches them, and as of when the watch ended otherwise.
 pub(crate) struct WorkspaceBranches;
 
 impl Kind for WorkspaceBranches {
@@ -32,16 +27,13 @@ impl Kind for WorkspaceBranches {
         &mut tables.workspace_branches
     }
 
-    /// Its worktree, whose branches they are, which goes as the workspace is archived. Its record keeps the branch
-    /// it had checked out.
     fn goes_with(workspace_id: &WorkspaceId) -> Option<GoesWith<'_>> {
         Some(GoesWith::Worktree(workspace_id))
     }
 }
 
-/// That a workspace's worker is another build than the hub's, as its hello said, sent at the hub's level: current while
-/// that worker is connected, and gone once it isn't. Kept in memory alone, since only a worker the hub carries on with
-/// can be another build, and the hub hears that of each as it does.
+/// Kept in memory alone, since only a worker the hub carries on with can be another build, and the hub hears that of
+/// each as it does.
 pub(crate) struct WorkspaceWorkerBuild;
 
 impl Kind for WorkspaceWorkerBuild {
@@ -64,10 +56,7 @@ impl Kind for WorkspaceWorkerBuild {
     }
 }
 
-/// The branches of another worktree made for a workspace's work, as the workspace's worker last read them. Kept by the
-/// hub, which reads them only to tell which branches are the workspace's as it names a worktree, and sent nowhere.
-/// Kept once the worktree is removed, since a branch it had is still the workspace's, and forgotten with the
-/// workspace.
+/// Kept once the worktree is removed, since a branch it had is still the workspace's.
 pub(crate) struct ChildWorktreeBranches;
 
 impl Kind for ChildWorktreeBranches {

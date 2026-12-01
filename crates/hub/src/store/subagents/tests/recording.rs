@@ -24,22 +24,18 @@ pub(super) fn ended(call: &str, outcome: TaskOutcome, report: Option<&str>) -> E
     EventBody::SubagentEnded { subagent: call.into(), outcome, report: report.map(Into::into), context_tokens: None }
 }
 
-/// Reading the file named `id`.
 pub(super) fn read(id: &str) -> Call {
     Call::Read(Read { path: id.into(), lines: None, pages: None })
 }
 
-/// The call [`read`] makes, as the block it comes in.
 pub(super) fn reading(id: &str) -> ContentBlock {
     fixtures::typed_call(id, read(id))
 }
 
-/// A message from the agent, or from the subagent `from` started.
 pub(super) fn message(from: Option<&str>, blocks: Vec<ContentBlock>) -> EventBody {
     EventBody::Assistant { message_id: None, subagent: from.map(Into::into), model: None, blocks, first_index: None }
 }
 
-/// A reply from `model`, from the agent, or from the subagent `from` started.
 pub(super) fn reply(from: Option<&str>, model: &str, blocks: Vec<ContentBlock>) -> EventBody {
     let mut reply = message(from, blocks);
     if let EventBody::Assistant { model: named, .. } = &mut reply {
@@ -56,7 +52,6 @@ pub(super) fn exited() -> EventBody {
     EventBody::AgentExited { reason: ExitReason::HubRestart, code: None, signal: None, stderr_tail: vec![] }
 }
 
-/// Records `body` in the session `s`, and says which subagents' records it changed.
 pub(super) fn record(store: &Store, body: &EventBody) -> (SessionEvent, Vec<String>) {
     let appended = store.append(&"s".into(), None, body, None, None, None).unwrap();
     (appended.event, appended.subagents.iter().map(|call| call.as_str().to_owned()).collect())
@@ -103,8 +98,6 @@ fn a_subagents_record_starts_with_what_it_was_asked_counts_its_calls_and_ends_wi
     assert_eq!(subagent(&store, "agent"), finished);
 }
 
-/// A subagent the agent says started again, as Claude's does when it's messaged after it ended, works again, under the
-/// call that first started it, which its row is drawn for, rather than the call that messaged it.
 #[test]
 fn a_subagent_that_starts_again_after_it_ended_works_again_under_the_call_that_first_started_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -146,10 +139,7 @@ fn a_subagent_that_starts_again_after_it_ended_works_again_under_the_call_that_f
     assert_eq!(record(&store, &other).1, Vec::<String>::new(), "a call starts only one");
 }
 
-/// A subagent its agent gives an ID of its own is kept by that ID, which its events and its end name, with the call that
-/// started it beside it. It's found by either, since a client names a subagent by its call until it has the subagent's
-/// record, as `Subagent::named` says, which a fake hub finds one by, so the store finds each as it does, and one whose
-/// ID is another's call by its ID.
+/// Also that one whose ID is another's call is found by its ID.
 #[test]
 fn a_subagent_named_by_its_agent_is_kept_by_that_name_and_found_by_its_call_too() {
     let dir = tempfile::tempdir().unwrap();
@@ -250,8 +240,7 @@ fn a_subagents_record_counts_what_its_conversation_holds_and_changes_only_when_t
     assert_eq!(subagent(&store, "other").context_tokens, Some(2_000), "the count as it ended");
 }
 
-/// A record that changes keeps what a newer build stored in it that this one can't read, such as a status it doesn't
-/// know or what it's done lately in another form, unless the rule sets that itself.
+/// Such as a status it doesn't know or what it's done lately in another form, unless the rule sets that itself.
 #[test]
 fn a_record_keeps_what_a_newer_build_stored_in_it_when_another_field_of_it_changes() {
     let dir = tempfile::tempdir().unwrap();
@@ -290,14 +279,11 @@ fn said(text: &str) -> ContentBlock {
     ContentBlock::Text { text: text.into(), images: Vec::new() }
 }
 
-/// What came back for the call `id`, as words, to the agent, or to the subagent `to` started.
 pub(super) fn answer(to: Option<&str>, id: &str, text: &str) -> EventBody {
     let result = fixtures::typed_result(id, CallOutput::Words { text: text.into() }, false);
     EventBody::AgentUser { subagent: to.map(Into::into), blocks: vec![result] }
 }
 
-/// What the subagent has said since its newest call, and each of its calls kept, with the words that came back for
-/// it.
 pub(super) fn lately(store: &Store, call: &str) -> (Option<String>, Vec<(String, Option<String>)>) {
     let work = subagent(store, call).lately.unwrap_or_default();
     let words = |output: CallOutput| {

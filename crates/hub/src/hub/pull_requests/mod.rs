@@ -1,7 +1,5 @@
-//! Each workspace's pull request, which the hub keeps on the workspace's record, so every client shows every
-//! workspace's as soon as it connects, and as it last was after a restart. It changes on GitHub while nobody's looking,
-//! so the hub reads it again when a client asks, when an agent's turn ends, and on its own, within what GitHub can
-//! spare.
+//! Each workspace's pull request, kept on its record so every client shows it on connecting and after a restart. It
+//! changes on GitHub while nobody's looking, so the hub reads it again when asked, as a turn ends, and on its own.
 
 #[cfg(test)]
 use crate::worker_link::WorkerLink;

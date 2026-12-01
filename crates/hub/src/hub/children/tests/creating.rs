@@ -14,39 +14,27 @@ use protocol::{fixtures, worker};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Where the workspace's other worktree `work` goes.
 pub(super) fn at(work: &str) -> String {
     format!("/ws/.children/alder/{work}")
 }
 
-/// What a stand-in worker was asked to do with worktrees.
 #[derive(Default)]
 pub(super) struct Seen {
-    /// How many requests of every kind.
     pub(super) calls: usize,
-    /// Each worktree it was asked to add, by its path.
     pub(super) added: Vec<(String, ChildBranch)>,
     pub(super) removed: Vec<String>,
     pub(super) watched: Vec<String>,
 }
 
-/// How a stand-in worker answers. Left as it is, it makes each worktree it's asked for, removes each, and says each is
-/// there with nothing to lose.
+/// Left as it is, it makes each worktree it's asked for, removes each, and says each is there with nothing to lose.
 #[derive(Clone, Copy, Default)]
 pub(super) struct StandIn {
-    /// The paths it refuses to make a worktree at, as taken.
     pub(super) taken: &'static [&'static str],
-    /// The paths whose worktrees have gone: git can't say anything of them, and they aren't there.
     pub(super) gone: &'static [&'static str],
-    /// Whether each of the workspace's other worktrees has commits on no branch.
     pub(super) others_lose: bool,
-    /// Whether the workspace's own worktree has a change that isn't committed.
     pub(super) own_loses: bool,
-    /// A path whose worktree it refuses to remove unless forced, as one an agent wrote in after the hub looked.
     pub(super) refuses_to_remove: Option<&'static str>,
-    /// A path whose worktree it can't remove even forced, as one that's no longer a worktree.
     pub(super) cant_remove: Option<&'static str>,
-    /// A path it can't make a worktree at, for a reason that isn't its name.
     pub(super) cant_make: Option<&'static str>,
 }
 
@@ -86,7 +74,6 @@ impl StandIn {
         Ok(WorkerResponse::Ok)
     }
 
-    /// What git says of the worktree at `path`.
     pub(super) fn status(self, path: &str) -> Result<GitStatus, ApiError> {
         if self.gone.contains(&path) {
             return Err(ApiError::new(ErrorCode::Worker, "not a git repository"));
@@ -121,7 +108,6 @@ pub(super) fn new_branch(name: &str) -> NewWorktreeOn {
     NewWorktreeOn::NewBranch { name: WorkName::try_from(name.to_string()).unwrap(), base: None }
 }
 
-/// What the hub answers the worker of `w` asking `ask` for the session `s`, read as the ask's own answer.
 async fn ask<A: Ask>(hub: &Arc<Hub>, link: &WorkerLink, ask: A) -> Result<A::Answer, ApiError> {
     let reply = hub.answer_ask(&"w".into(), link, "s".into(), ask.into_ask()).await?;
     Ok(A::Answer::read(reply).unwrap_or_else(|other| panic!("another kind of answer: {other:?}")))
@@ -145,8 +131,6 @@ pub(super) async fn remove(
     ask(hub, link, RemoveWorktree { path: path.to_string(), force }).await
 }
 
-/// Records the worktree `work` as being made for the ask `key`, as a hub that stopped before its worker answered
-/// leaves it.
 pub(super) fn left_being_made(hub: &Hub, work: &str, key: &str) -> ChildWorktree {
     let child = ChildWorktree {
         path: at(work),
@@ -165,15 +149,12 @@ pub(super) async fn taken_so_far(link: &WorkerLink) {
     link.call(worker::GitStatus { path: "/ws/alder".into() }).await.unwrap();
 }
 
-/// Where the workspace's other worktree `try` goes.
 pub(super) const TRY: &str = "/ws/.children/alder/try";
 
 /// Something that mustn't happen has no condition to wait on, so a test waits this long for it on tokio's paused clock,
 /// which moves only once every task is waiting. Waiting it out means what's tested has gone as far as it can.
 pub(super) const BOUND: Duration = Duration::from_millis(300);
 
-/// A new worktree's branch goes in the workspace's folder, a name the worker says is taken gets the next number, and
-/// the one made is recorded and watched.
 #[tokio::test]
 async fn a_new_worktree_goes_in_the_workspace_s_folder_and_a_taken_name_gets_a_number() {
     let dir = tempfile::tempdir().unwrap();
@@ -194,7 +175,6 @@ async fn a_new_worktree_goes_in_the_workspace_s_folder_and_a_taken_name_gets_a_n
     assert_eq!(seen.lock().watched, [next]);
 }
 
-/// A worker asks each new hub what the last didn't answer, so the same ask answers with what it made.
 #[tokio::test]
 async fn asking_again_with_the_same_key_answers_with_what_it_made_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -207,8 +187,6 @@ async fn asking_again_with_the_same_key_answers_with_what_it_made_once() {
     assert_eq!(seen.lock().added.len(), 1);
 }
 
-/// A worktree on a branch that exists has to be on one of the workspace's, which the hub tells from its records, such
-/// as one another of its worktrees has had.
 #[tokio::test]
 async fn a_worktree_on_a_branch_that_exists_is_only_on_the_workspace_s() {
     let dir = tempfile::tempdir().unwrap();
@@ -229,8 +207,6 @@ async fn a_worktree_on_a_branch_that_exists_is_only_on_the_workspace_s() {
     assert_eq!(seen.lock().added, [(at("x-y"), existing("alder/x/y")), (at("fix"), existing("fix"))]);
 }
 
-/// The list has the workspace's own worktree and each other one that's there or being made, with what its git says,
-/// which is nothing for one that has gone without the hub knowing.
 #[tokio::test]
 async fn the_list_has_the_workspace_s_own_and_each_other_that_s_there_or_being_made() {
     let dir = tempfile::tempdir().unwrap();
@@ -253,8 +229,6 @@ async fn the_list_has_the_workspace_s_own_and_each_other_that_s_there_or_being_m
     assert_eq!(listed, [making, (at("here"), Some("abc".into())), (at("lost"), None)]);
 }
 
-/// A worker asks each new hub what the last didn't answer. One the last was making is asked of the worker again, where
-/// it was to be, which the worker answers with what it made, rather than made again under the first name free.
 #[tokio::test]
 async fn one_a_hub_stopped_while_making_is_finished_where_it_was_to_be() {
     let dir = tempfile::tempdir().unwrap();
@@ -269,7 +243,6 @@ async fn one_a_hub_stopped_while_making_is_finished_where_it_was_to_be() {
     assert_eq!(seen.lock().added, [(at("try-2"), new)]);
 }
 
-/// One being made whose name the worker says was taken is forgotten, and the ask makes the next name.
 #[tokio::test]
 async fn one_being_made_whose_name_was_taken_is_forgotten_for_the_next_name() {
     let dir = tempfile::tempdir().unwrap();
@@ -282,8 +255,7 @@ async fn one_being_made_whose_name_was_taken_is_forgotten_for_the_next_name() {
     assert_eq!(hub.store.every_child_of(&"w".into()).unwrap(), [worktree], "the one being made is forgotten");
 }
 
-/// A worker may make one whose link went before it answered, so its record stays, for asking again to finish. One the
-/// worker answers with an error is forgotten.
+/// Also that one the worker answers with an error is forgotten.
 #[tokio::test]
 async fn one_whose_worker_went_before_answering_stays_being_made() {
     let dir = tempfile::tempdir().unwrap();
@@ -302,8 +274,6 @@ async fn one_whose_worker_went_before_answering_stays_being_made() {
     assert_eq!(hub.store.every_child_of(&"w".into()).unwrap(), [again.worktree], "the one refused is forgotten");
 }
 
-/// One the worker made that the hub then couldn't record as there stays recorded as being made, rather than forgotten
-/// with its worktree left behind, so asking again finishes it.
 #[tokio::test]
 async fn one_made_that_the_hub_couldnt_record_stays_being_made() {
     let dir = tempfile::tempdir().unwrap();

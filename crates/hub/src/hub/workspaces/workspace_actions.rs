@@ -25,8 +25,7 @@ impl Hub {
         self.make_workspace(repo_id, name, base_ref, client_request_id, None).await
     }
 
-    /// Makes a workspace, as `WorkspaceCreate` asks, whose first chat runs `first_chat`, if it names one, whoever asks
-    /// for that chat.
+    /// The first chat runs `first_chat`, if it names one, whoever asks for that chat.
     pub(crate) async fn make_workspace(
         self: &Arc<Self>,
         repo_id: RepoId,
@@ -68,7 +67,6 @@ impl Hub {
         made
     }
 
-    /// Asks `provider` to create the instance already recorded as `Creating` for `workspace`, and marks it `Ready`.
     pub(super) async fn make_workspace_instance(
         &self,
         workspace: &Workspace,
@@ -79,11 +77,8 @@ impl Hub {
         self.blocking(move |store| store.instance_made(&instance_id)).await
     }
 
-    /// Records a workspace in `repo`, being made, by the first of `names` that no other workspace there has, and
-    /// announces it at once, before the fetch, which can take a while. So every client can show it on its way, where
-    /// it will be, rather than working out from the list which new workspace is the one it asked for. One that can't
-    /// be made is removed, which is announced too. Before it's announced, the hub takes `first_chat` as what its first
-    /// chat runs.
+    /// Announced at once, before the fetch, which can take a while, so every client can show it on its way. Before
+    /// it's announced, the hub takes `first_chat` as what its first chat runs.
     pub(super) async fn record_new_workspace(
         &self,
         repo: &Repo,
@@ -137,10 +132,8 @@ impl Hub {
         Err(taken.unwrap_or_else(|| internal("no names were tried")))
     }
 
-    /// Makes the instance and the worktree for a workspace recorded as being made, and records it ready. A name git
-    /// already has a directory, a branch or a folder of branches by is refused before anything is fetched, so the
-    /// workspace tries the next of `names` in place, keeping its ID, and its place in every client's list, and its
-    /// instance and worker, since an instance is known by its ID alone.
+    /// A name git already has is refused before anything is fetched, so the workspace tries the next of `names` in
+    /// place, keeping its ID, its instance and worker, since an instance is known by its ID alone.
     pub(super) async fn prepare_new_workspace(
         self: &Arc<Self>,
         repo: &Repo,
@@ -181,7 +174,8 @@ impl Hub {
             );
         }
         let id = workspace.id.clone();
-        // Before it's ready on the record, since the reads nobody asks for start at once on a ready one with no schedule.
+        // Before it's ready on the record, since the reads nobody asks for start at once on a ready one with no
+        // schedule.
         self.nothing_to_read_yet(&id);
         let ready = self.blocking(move |store| store.workspace_ready(&id, &path, &branch, &base_ref)).await?;
         let ready = ReadyWorkspace::new(ready)?;
@@ -195,8 +189,6 @@ impl Hub {
         self.start_setup(ready).await
     }
 
-    /// Ends the workspace's worker, if it has one, and destroys its instance, whose record goes once it's gone, and
-    /// then the workspace's record.
     pub(in super::super) async fn discard_workspace(&self, workspace: &Workspace, provider: &dyn Provider) {
         let id = &workspace.id;
         self.first_chats.lock().remove(id);
@@ -233,8 +225,6 @@ impl Hub {
         self.blocking(move |store| store.get_repo(&repo_id)).await
     }
 
-    /// Which repository on GitHub the workspace's is now, as [`Hub::github_name_of`] says, or `None` for one that isn't
-    /// linked to one.
     pub(crate) async fn github_repository_of(
         &self,
         workspace: &Workspace,
@@ -242,9 +232,6 @@ impl Hub {
         Ok(self.github_name_of(&self.repo_of(workspace).await?))
     }
 
-    /// Tells everyone following the feed what the workspace is now, read back from the store, after something with no
-    /// notice of its own has changed it, such as the person sending one of its agents something. A failure is only
-    /// logged, since what changed it has happened.
     pub(crate) async fn announce_workspace(&self, id: &WorkspaceId) {
         match self.workspace(id).await {
             Ok(workspace) => self.notify(HubNotice::Workspace(workspace)),

@@ -6,9 +6,7 @@ use protocol::model::{Proposal, ProposalId, ProposalRevision, RevisionNumber, Se
 use protocol::worker::{ProposalRecord, Propose, ReadProposal, Revise, Withdraw};
 
 impl Hub {
-    /// Makes the proposal the agent in `session_id` asked for, in its workspace, `workspace_id`, once it's been
-    /// checked, with the images it points to, and tells the feed. Asked again with the same key, it answers with the
-    /// one it made.
+    /// Asked again with the same key, it returns the one it made.
     pub(crate) async fn propose(
         &self,
         workspace_id: &WorkspaceId,
@@ -22,7 +20,6 @@ impl Hub {
         if let Some(proposal) = self.blocking(move |store| store.proposal_asked(&asking, &asked_key)).await? {
             return Ok(ProposalRecord { proposal, revision: None });
         }
-        // Before it's made, so a client never asks for one before the hub has it, as for a reply's.
         self.keep_from_agent(&session_id, attachments).await;
         let made_at_ms = now_ms();
         let current = ProposalRevision {
@@ -54,10 +51,8 @@ impl Hub {
         Ok(ProposalRecord { proposal, revision: None })
     }
 
-    /// Writes a new revision of one of the proposals of the chat `session_id`, once it's been checked, with the images
-    /// it points to, and tells the feed, whether or not the person has answered the newest. Another chat's is refused
-    /// as not found, and one the agent withdrew as a conflict. Asked again with the same key, it answers with the
-    /// proposal as it is now.
+    /// Another chat's proposal is refused as not found, and a withdrawn one as a conflict. Asked again with the same
+    /// key, it returns the proposal as it is now.
     pub(crate) async fn revise(&self, session_id: &SessionId, asked: Revise) -> Result<ProposalRecord, ApiError> {
         let Revise { id, proposed, changed, call, key, images, attachments } = asked;
         proposed.check()?;
@@ -65,7 +60,6 @@ impl Hub {
             return Err(ApiError::new(ErrorCode::InvalidRequest, "say what changed since the revision before"));
         }
         self.read_proposal(session_id, id.clone()).await?;
-        // Before it's written, so a client never asks for one before the hub has it, as for a reply's.
         self.keep_from_agent(session_id, attachments).await;
         let revision =
             NewRevision { changed: changed.trim().to_string(), call, proposed, made_at_ms: now_ms(), images };
@@ -83,9 +77,8 @@ impl Hub {
         Ok(ProposalRecord { proposal, revision: None })
     }
 
-    /// Withdraws one of the proposals of the chat `session_id`, so it no longer waits for the person, and tells the
-    /// feed. Another chat's is refused as not found, one without why as an invalid request, and one the person has
-    /// chosen in as a conflict. Asked again, it answers with the proposal as it was withdrawn.
+    /// Another chat's is refused as not found, one without why as an invalid request, and one the person has chosen in
+    /// as a conflict. Asked again, it returns the proposal as it was withdrawn.
     pub(crate) async fn withdraw(&self, session_id: &SessionId, asked: Withdraw) -> Result<ProposalRecord, ApiError> {
         let Withdraw { id, why, call } = asked;
         if why.trim().is_empty() {
@@ -107,8 +100,7 @@ impl Hub {
         Ok(ProposalRecord { proposal, revision: None })
     }
 
-    /// One of the proposals of the chat `session_id`. Another chat's is refused as not found, so an agent reads only
-    /// what was proposed in its own chat.
+    /// Another chat's is refused as not found, so an agent reads only what was proposed in its own chat.
     pub(crate) async fn read_proposal(&self, session_id: &SessionId, id: ProposalId) -> Result<Proposal, ApiError> {
         let proposal = self.blocking(move |store| store.get_proposal(&id)).await?;
         if proposal.session_id != *session_id {
@@ -117,8 +109,6 @@ impl Hub {
         Ok(proposal)
     }
 
-    /// One of the proposals of the chat `session_id`, as [`ReadProposal`] says, with its revision `revision` in full
-    /// when that isn't the newest.
     pub(crate) async fn read_proposal_revision(
         &self,
         session_id: &SessionId,
@@ -136,7 +126,6 @@ impl Hub {
         Ok(ProposalRecord { proposal, revision: Some(Box::new(revision)) })
     }
 
-    /// Some of the revisions of the proposal `read.id`, as [`ProposalRevisionsRead`] says.
     pub(crate) async fn proposal_revisions(&self, read: ProposalRevisionsRead) -> Result<ProposalRevisions, ApiError> {
         let ProposalRevisionsRead { id, from, limit } = read;
         let limit = limit.clamp(1, ProposalRevisionsRead::MOST);

@@ -13,8 +13,7 @@ use crate::store::now_ms;
 use crate::tool_servers::SigningIn;
 
 impl Hub {
-    /// Starts a sign-in to a tool server, as `ToolSignInStart` says. It waits from before its server is asked how to sign
-    /// in to it, so one cancelled meanwhile has no page.
+    /// It waits from before its server is asked how to sign in to it, so one cancelled meanwhile has no page.
     pub(crate) async fn tool_sign_in_start(&self, asked: ToolSignInStart) -> Result<ToolSignInBegun, ApiError> {
         let ToolSignInStart { id, to, redirect } = asked;
         let servers = Arc::clone(&self.tool_servers);
@@ -41,7 +40,6 @@ impl Hub {
         }
     }
 
-    /// Finishes a sign-in to a tool server, as `ToolSignInFinish` says, and tells every client of the server's record.
     pub(crate) async fn tool_sign_in_finish(&self, asked: ToolSignInFinish) -> Result<ToolServer, ApiError> {
         let ToolSignInFinish { id, returned } = asked;
         let Some(sign_in) = self.tool_sign_ins.waiting.get(&id, now_ms()) else {
@@ -85,18 +83,15 @@ impl Hub {
         Ok(server)
     }
 
-    /// Forgets a sign-in to a tool server, as `ToolSignInCancel` says.
     pub(crate) fn tool_sign_in_cancel(&self, id: &ToolSignInId) {
         self.tool_sign_ins.waiting.cancel(id);
     }
 
-    /// The server the sign-in `id`, which doesn't wait, signed in to, when it was finished.
     async fn finished_before(&self, id: ToolSignInId) -> Result<ToolServer, ApiError> {
         let servers = Arc::clone(&self.tool_servers);
         off_thread(move || servers.signed_in_by(&id)).await?.ok_or_else(no_sign_in)
     }
 
-    /// Asks the server how it's signed in to, and starts that, with the person sent back to `redirect`.
     async fn find_sign_in(
         &self,
         id: &ToolSignInId,
@@ -116,8 +111,8 @@ impl Hub {
         })
     }
 
-    /// Starts signing in by `way`, asking to be allowed what the sign-in before was asked for and granted, and the
-    /// server has wanted since, too, and as the client it was signed in with before, where that's one to use again.
+    /// Asks to be allowed what the sign-in before was asked for and granted, and what the server has wanted since, as
+    /// the client it was signed in with before where that's one to use again.
     async fn begin_sign_in(&self, way: Way, to: &SigningIn, redirect: RedirectUri) -> Result<Begun, Failure> {
         let ToolSignIns { client, in_doubt, .. } = &self.tool_sign_ins;
         let before = to.registered().filter(|(server, before)| !in_doubt.holds(server, before));
@@ -131,7 +126,6 @@ impl Hub {
         Ok(Begun::Waits { page: ToolSignInPage::new(page.as_str()), pending: Box::new(pending) })
     }
 
-    /// Refused where `sign_in` waits as `id` no more.
     fn waits_still(&self, id: &ToolSignInId, sign_in: &Arc<WaitingSignIn>) -> Result<(), ApiError> {
         if self.tool_sign_ins.waiting.holds(id, sign_in) {
             return Ok(());
@@ -139,7 +133,6 @@ impl Hub {
         Err(ApiError::new(ErrorCode::Conflict, "the sign-in was cancelled"))
     }
 
-    /// Forgets the registration `pending` was signing in with, where it was with one.
     async fn forget_registration(&self, sign_in: &Arc<WaitingSignIn>, pending: &Pending) {
         let Some(registration) = pending.registration().cloned() else { return };
         let (servers, to) = (Arc::clone(&self.tool_servers), Arc::clone(sign_in));
@@ -154,7 +147,6 @@ impl Hub {
     }
 }
 
-/// What a start's server was found to have.
 enum Begun {
     Waits {
         page: ToolSignInPage,
@@ -164,12 +156,10 @@ enum Begun {
     Not(ToolSignInBegun),
 }
 
-/// The registration from before that `pending` is signing in `to` its server with, where it's with that one.
 fn used_again<'a>(to: &'a SigningIn, pending: &Pending) -> Option<(&'a ToolServerId, &'a Registration)> {
     to.registered().filter(|(_, before)| pending.registration() == Some(*before))
 }
 
-/// Why a finish finds no sign-in of its ID.
 fn no_sign_in() -> ApiError {
     ApiError::new(ErrorCode::NotFound, "that sign-in to an MCP server has ended")
 }

@@ -26,7 +26,6 @@ pub(super) fn asking(key: &str) -> Propose {
     }
 }
 
-/// An ask for a proposal that points to the drawing `address`, whose bytes the worker sent under `id`.
 fn pointing(key: &str, address: &str, id: &str) -> Propose {
     let attachment = Attachment { id: id.into(), name: "flow.svg".into(), media_type: MediaType::Svg, size_bytes: 6 };
     let image = LinkedImage { address: address.into(), attachment: attachment.clone() };
@@ -34,8 +33,6 @@ fn pointing(key: &str, address: &str, id: &str) -> Propose {
     Propose { images: vec![image], attachments: vec![bytes], ..asking(key) }
 }
 
-/// What the agent wrote points to an image in its worktree, which the hub keeps as the chat's, as it does a reply's,
-/// and names on the revision, so every client draws it as it was. Asked again, it keeps nothing more.
 #[tokio::test]
 async fn the_images_a_proposal_points_to_are_kept_with_it_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -55,7 +52,6 @@ async fn the_images_a_proposal_points_to_are_kept_with_it_once() {
     assert_eq!(listed[0].current.images, made.current.images, "and it's read back from the store");
 }
 
-/// So every client of the chat shows it as it's made, and a worker asking again, as it asks each new hub, makes one.
 #[tokio::test]
 async fn a_proposal_is_made_once_for_its_ask_and_the_feed_is_told() {
     let dir = tempfile::tempdir().unwrap();
@@ -79,7 +75,6 @@ async fn a_proposal_is_made_once_for_its_ask_and_the_feed_is_told() {
     assert_eq!(listed.proposals, [made]);
 }
 
-/// The agent reads why, and writes it again.
 #[tokio::test]
 async fn a_proposal_that_doesnt_check_is_refused_saying_why_and_nothing_is_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -93,7 +88,6 @@ async fn a_proposal_that_doesnt_check_is_refused_saying_why_and_nothing_is_kept(
     assert!(hub.session_records("s".into()).await.unwrap().proposals.is_empty());
 }
 
-/// An agent reads only what was proposed in its own chat.
 #[tokio::test]
 async fn a_chat_reads_its_own_proposals_and_not_anothers() {
     let dir = tempfile::tempdir().unwrap();
@@ -111,8 +105,6 @@ async fn a_chat_reads_its_own_proposals_and_not_anothers() {
     assert_eq!(refused.code, ErrorCode::NotFound);
 }
 
-/// However many a client asks for, a read sends at least one revision and no more than the most, so it's never empty
-/// for nothing, and never larger than a few revisions.
 #[tokio::test]
 async fn a_proposals_revisions_are_read_at_least_one_and_at_most_the_most_at_a_time() {
     let dir = tempfile::tempdir().unwrap();

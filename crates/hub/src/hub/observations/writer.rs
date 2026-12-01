@@ -1,6 +1,3 @@
-//! The one thread that writes the store's changes to the cache file, in the order they were made, so a change waits on
-//! the file outside the lock every list takes.
-
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 
@@ -11,20 +8,16 @@ use super::file::{self, Write};
 use super::kinds::Kind;
 use crate::cache_file::CacheFile;
 
-/// One write to make to the file.
 type Queued = Box<dyn FnOnce(&CacheFile) + Send>;
 
-/// Writes the file what each change queues, one after another, in the order they were queued. Dropping it waits for
-/// every write queued before, as a test does that opens another hub on the same file.
+/// Dropping it waits for every write queued before.
 pub(super) struct Writer {
-    /// The queue, and the thread that writes it. `None` where the thread couldn't be started, so what the file would
-    /// keep is in memory alone, as where the file can't be made, and once the writer has been dropped.
+    /// `None` where the thread couldn't be started, so what the file would keep is in memory alone, and once dropped.
     writing: Option<(mpsc::Sender<Queued>, JoinHandle<()>)>,
 }
 
 impl Writer {
-    /// A writer of `file`, on a thread of its own, since each write can wait on the file for as long as its busy
-    /// timeout, while another process holds it.
+    /// On a thread of its own, since each write can wait on the file for as long as its busy timeout.
     pub(super) fn new(file: Arc<CacheFile>) -> Self {
         let (queue, queued) = mpsc::channel::<Queued>();
         let thread = std::thread::Builder::new().name("observations-file".into()).spawn(move || {
@@ -45,8 +38,7 @@ impl Writer {
         Self { writing }
     }
 
-    /// Queues `write` of the observation of `of`, which is made once every write queued before it is. One the file
-    /// refuses is only logged, as [`file::write`] says. Nothing of a kind kept in memory alone, which has no table.
+    /// A write the file refuses is only logged. Nothing of a kind kept in memory alone, which has no table.
     pub(super) fn write<K: Kind>(&self, of: K::Of, write: Write<K::Value>) {
         if K::IN_MEMORY_ALONE {
             return;
@@ -54,7 +46,6 @@ impl Writer {
         self.queue(Box::new(move |file| file::write::<K>(file, &of, write)));
     }
 
-    /// Waits until every write queued before has been made, as the hub does as it stops.
     pub(super) async fn written(&self) {
         let (done, made) = oneshot::channel();
         self.queue(Box::new(move |_| {

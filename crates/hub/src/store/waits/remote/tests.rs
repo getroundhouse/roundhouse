@@ -3,9 +3,8 @@ use protocol::fixtures::pull_request_wait;
 use protocol::model::{WaitEnd, WaitEnded};
 use std::collections::HashMap;
 
-/// An open wait's record keeps none of what it read, which the hub keeps apart: it's judged with what it's given of
-/// that, and its record and its chat's revision are left. One that ends keeps what it last read, frozen, so a late read
-/// changes nothing of it, across reopening too.
+/// It's judged with what it's given, and its record and its chat's revision are left. One that ends keeps what it last
+/// read, so a late read changes nothing of it, across reopening too.
 #[test]
 fn an_open_waits_record_keeps_none_of_what_it_read_and_one_that_ends_keeps_its_last_read() {
     let dir = tempfile::tempdir().unwrap();

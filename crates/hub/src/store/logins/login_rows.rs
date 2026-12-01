@@ -4,7 +4,7 @@ use crate::login_files::LoginFile;
 use protocol::model::{Account, AccountId, AgentKind, HeldLogin, HubSettings};
 use rusqlite::{OptionalExtension as _, Row, params};
 
-/// Who chose an account's ID, which says whether a login connected to it can be its own.
+/// Says whether a login connected to it can be its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum IdFrom {
     /// Its agents' adapter, from the login on a worker's machine.
@@ -13,29 +13,24 @@ pub(crate) enum IdFrom {
     Hub(AgentKind),
 }
 
-/// What an account's row says of a login: whose ID the account has, and the file of the login the hub holds for it, if
-/// it holds one.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct LoginRow {
     pub(crate) id_from: IdFrom,
     pub(crate) file: Option<LoginFile>,
 }
 
-/// A login the hub holds, with its account, what the person called it, and the file its token is in.
 pub(crate) struct Held {
     pub(crate) account: AccountId,
     pub(crate) file: LoginFile,
     pub(crate) login: HeldLogin,
 }
 
-/// The account and any first default committed together, plus the token file to retire.
 pub(crate) struct Connected {
     pub(crate) account: Account,
     pub(crate) replaced: Option<LoginFile>,
     pub(crate) defaults: Option<HubSettings>,
 }
 
-/// A login being connected to an account, which is made if it has no record.
 #[derive(Clone, Copy)]
 pub(crate) struct Connecting<'a> {
     pub(crate) account: &'a AccountId,
@@ -47,19 +42,16 @@ pub(crate) struct Connecting<'a> {
 }
 
 columns! {
-    /// The columns every read of a row's login takes, as [`login_at`] reads them.
     #[expect(clippy::struct_field_names, reason = "each is a column's name, as the table spells it")]
     pub(in super::super) struct LoginColumns { login_agent, login_file, login_connected_at_ms, login_ends_at_ms }
 }
 
 columns! {
-    /// Whose login a read of [`LoginColumns`] after it is.
     struct OwnerColumns { id }
 }
 
-/// A row's login, in its columns `c`: whose ID it has, and the login the hub holds for it with its file. It holds one
-/// only when the file is one the hub names and it says when it was connected, so every read takes the same to be held.
-/// One that names another file is cleared as the hub starts.
+/// It holds one only when the file is one the hub names and it says when it was connected. One that names another file
+/// is cleared as the hub starts.
 pub(in super::super) fn login_at(
     row: &Row<'_>,
     c: LoginColumns,
@@ -76,12 +68,10 @@ pub(in super::super) fn login_at(
     Ok((id_from, held))
 }
 
-/// What a read of an account's ID and then its login selects, as [`owned_login_at`] reads it.
 fn owned_login_columns() -> String {
     format!("{}, {}", OwnerColumns::LIST, LoginColumns::LIST)
 }
 
-/// The account in a row of [`owned_login_columns`], and the login the hub holds for it, as [`login_at`] says.
 fn owned_login_at(row: &Row<'_>) -> rusqlite::Result<(AccountId, Option<(LoginFile, HeldLogin)>)> {
     let id = row.at::<String>(OwnerColumns::at(0).id)?.into();
     let (_, held) = login_at(row, LoginColumns::at(OwnerColumns::COUNT))?;
@@ -89,7 +79,7 @@ fn owned_login_at(row: &Row<'_>) -> rusqlite::Result<(AccountId, Option<(LoginFi
 }
 
 impl Store {
-    /// Every login the hub holds for agents of `agent`'s kind, the one connected most recently first.
+    /// The one connected most recently first.
     pub(crate) fn held_logins(&self, agent: AgentKind) -> Result<Vec<Held>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn.prepare_cached(&format!(
@@ -107,7 +97,6 @@ impl Store {
         Ok(held)
     }
 
-    /// What `id`'s row says of a login.
     pub(crate) fn login_row(&self, id: &AccountId) -> Result<LoginRow, StoreError> {
         let conn = lock(&self.reader);
         let row = conn
@@ -119,10 +108,9 @@ impl Store {
         Ok(LoginRow { id_from, file: held.map(|(file, _)| file) })
     }
 
-    /// Has `connecting.account` hold the login whose token is in `connecting.file`, with its name, and makes the
-    /// account's record if it has none. Returns the record, and the file of the login it replaced, for the hub to let
-    /// go of. Its commit is on disk before this returns, so a login the hub has said it holds isn't lost to a power
-    /// cut, and the hub lets go of the replaced login's file only after.
+    /// Makes the account's record if it has none, and returns the file of the login it replaced, for the hub to let go
+    /// of. On disk before this returns, so a login the hub has said it holds isn't lost to a power cut, and the hub
+    /// lets go of the replaced login's file only after.
     pub(crate) fn connect_login(&self, connecting: &Connecting<'_>) -> Result<Connected, StoreError> {
         let Connecting { account: id, agent, name, file, connected_at_ms, ends_at_ms } = *connecting;
         self.lasting(|tx| {
@@ -150,7 +138,7 @@ impl Store {
         })
     }
 
-    /// Gives the account `id` the name `name`, and returns its record when that changed it.
+    /// Returns its record when that changed it.
     pub(crate) fn rename_account(&self, id: &AccountId, name: &str) -> Result<Option<Account>, StoreError> {
         let conn = lock(&self.writer);
         let changed =
@@ -158,9 +146,9 @@ impl Store {
         Ok(if changed > 0 { Some(account_or_missing(&conn, id)?) } else { None })
     }
 
-    /// Has the account `id` hold no login, keeping the rest of its record, and returns the record when that changed it.
-    /// The hub lets go of the login's file first, so a power cut that takes this back leaves a row naming a file that's
-    /// gone, which is cleared as the hub next starts, and never a token that was disconnected.
+    /// Keeping the rest of its record, and returns the record when that changed it. The hub lets go of the login's file
+    /// first, so a power cut that takes this back leaves a row naming a file that's gone, which is cleared as the hub
+    /// next starts.
     pub(crate) fn clear_login(&self, id: &AccountId) -> Result<Option<Account>, StoreError> {
         let conn = lock(&self.writer);
         let changed = conn.execute(
@@ -171,8 +159,8 @@ impl Store {
         Ok(if changed > 0 { Some(account_or_missing(&conn, id)?) } else { None })
     }
 
-    /// The file of every login a row names, by account, for the hub to make the files and the rows agree as it starts.
-    /// `None` for a row that names one but doesn't hold it, as [`login_at`] says, which tidying clears.
+    /// For the hub to make the files and the rows agree as it starts. `None` for a row that names one but doesn't hold
+    /// it, which tidying clears.
     pub(crate) fn login_files(&self) -> Result<Vec<(AccountId, Option<LoginFile>)>, StoreError> {
         let conn = lock(&self.reader);
         let mut statement = conn

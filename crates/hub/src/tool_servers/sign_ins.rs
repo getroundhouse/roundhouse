@@ -1,5 +1,5 @@
-//! Working out what a sign-in to a tool server is to, and keeping it once the person has approved it. The hub asks the
-//! server and its authorization server between the two, never under the files' lock, so each checks what it needs.
+//! The hub asks the server and its authorization server between working out a sign-in and keeping it, never under the
+//! files' lock.
 
 use protocol::client::tool_sign_ins::ToolSignInTo;
 use protocol::client::{ApiError, ErrorCode};
@@ -20,7 +20,6 @@ use crate::login_files::{Locked, LoginFile, Stored};
 use crate::store::AddingToolServer;
 
 impl ToolServers {
-    /// What signing in `to` would sign in to, refused as `ToolSignInStart` says.
     pub(crate) fn signing_in(&self, to: ToolSignInTo) -> Result<SigningIn, ApiError> {
         let files = self.files.lock();
         match to {
@@ -42,8 +41,7 @@ impl ToolServers {
                 let changes = self.changes(&id, name, url)?;
                 let url = changes.url_of(&server).clone();
                 let before = file.as_ref().and_then(|file| kept_in(&files, &id, file)).map(Before::of);
-                // What another server was asked to allow is nothing to this one. Roundhouse is the same to their
-                // service.
+                // What another server was asked to allow is nothing to this one.
                 let before = before.map(|before| if changes.move_it(&server) { before.moved() } else { before });
                 Ok(SigningIn { to: To::Edit { id, changes, at: server.url.place(), file }, url, before })
             }
@@ -54,10 +52,8 @@ impl ToolServers {
         }
     }
 
-    /// Keeps what the person `signed_in`, as the sign-in `made_by`, to what it was `to`, given at `given_at_ms`, and
-    /// answers with the server's record. Refused with `Conflict` when another server has taken the name meanwhile, or
-    /// the server's ID, and when the server there was has gone or is another, and then nothing is kept. The tokens are
-    /// on disk before the record says it's signed in to.
+    /// Refused with `Conflict`, keeping nothing, when another server has taken the name or the ID meanwhile, or the
+    /// server has gone or is another. The tokens are on disk before the record says it's signed in to.
     pub(crate) fn keep_sign_in(
         &self,
         made_by: ToolSignInId,
@@ -119,8 +115,7 @@ impl ToolServers {
         }
     }
 
-    /// Forgets `registration`, which the authorization server of what's signed in `to` has said it doesn't know, so that
-    /// signing in again registers again. The sign-in there is, whatever was made with it, stays until it's refused.
+    /// So signing in again registers again. The sign-in there is stays until it's refused.
     pub(crate) fn forget_registration(&self, to: &SigningIn, registration: &Registration) -> Result<(), ApiError> {
         let (Some(id), Some(file)) = (to.to.there(), to.to.file()) else { return Ok(()) };
         self.changing(|files| {
@@ -133,7 +128,7 @@ impl ToolServers {
         })
     }
 
-    /// The server signed in to by the sign-in `id`, if it was the last to, for finishing it again.
+    /// If it was the last to, for finishing it again.
     pub(crate) fn signed_in_by(&self, id: &ToolSignInId) -> Result<Option<ToolServer>, ApiError> {
         let files = self.files.lock();
         for (server, file) in self.signed_in()? {
@@ -144,8 +139,7 @@ impl ToolServers {
         Ok(None)
     }
 
-    /// Writes `kept` in place of what `file`, the server `id`'s, held, and then has the server's record say how it
-    /// stands, so a hub that stops between the two leaves a record that [`ToolServers::tidy`] mends.
+    /// The file first, so a hub that stops between leaves a record that [`ToolServers::tidy`] mends.
     pub(super) fn keep(
         &self,
         files: &Locked<'_, ToolServerSecret>,
@@ -160,7 +154,6 @@ impl ToolServers {
         self.say(id, status)
     }
 
-    /// Has the record of the server `id` say its sign-in's `status`.
     pub(super) fn say(&self, id: &ToolServerId, status: ToolSignInStatus) -> Result<ToolServerChange, ApiError> {
         let auth = ToolServerAuth::SignIn { status };
         if let Some(server) = self.store.set_tool_server_auth(id, &auth)? {
@@ -170,15 +163,13 @@ impl ToolServers {
         Ok(ToolServerChange { server, changed: false })
     }
 
-    /// Each server that's signed in to, and its file.
     pub(super) fn signed_in(&self) -> Result<Vec<(ToolServer, LoginFile)>, ApiError> {
         let servers = self.store.tool_servers_with_secrets()?.into_iter();
         let signed_in = servers.filter(|(server, _)| matches!(server.auth, ToolServerAuth::SignIn { .. }));
         Ok(signed_in.filter_map(|(server, file)| Some((server, file?))).collect())
     }
 
-    /// Has each record say what its sign-in's file does, where a hub stopped between the two. A status only a newer
-    /// build knows is left as it is.
+    /// Where a hub stopped between the two. A status only a newer build knows is left as it is.
     pub(super) fn say_as_kept(&self, files: &Locked<'_, ToolServerSecret>) -> Result<(), ApiError> {
         for (server, file) in self.signed_in()? {
             let ToolServerAuth::SignIn {
@@ -194,8 +185,6 @@ impl ToolServers {
         Ok(())
     }
 
-    /// Refuses a new server of `id`, called `name`, with `Conflict` when the hub has one of that ID, or of a name agents
-    /// would call the same.
     fn free_for_new(&self, id: &ToolServerId, name: &ToolServerName) -> Result<(), ApiError> {
         if self.store.tool_server(id)?.is_some() {
             return Err(ApiError::new(ErrorCode::Conflict, "the hub has that MCP server already"));
@@ -209,8 +198,8 @@ fn changed_meanwhile() -> ApiError {
     ApiError::new(ErrorCode::Conflict, message)
 }
 
-/// The sign-in `file`, the server `id`'s, holds. `None` where it holds none this build reads, and where it can't be read,
-/// which is said, so one server's file stops nothing of another's.
+/// `None` where it holds none this build reads, and where it can't be read, which is said, so one server's file stops
+/// nothing of another's.
 pub(super) fn kept_in(files: &Locked<'_, ToolServerSecret>, id: &ToolServerId, file: &LoginFile) -> Option<KeptSignIn> {
     match files.read(file) {
         Ok(Stored::Secret(ToolServerSecret::SignIn(kept))) => Some(*kept),

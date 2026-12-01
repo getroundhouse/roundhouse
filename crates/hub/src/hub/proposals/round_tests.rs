@@ -28,9 +28,6 @@ fn revising(id: &ProposalId) -> Revise {
     }
 }
 
-/// Another round is the person's response to the revision they read, kept once with its note, so the revision no
-/// longer waits for them, and no choice can be given to it. The agent's next revision waits for them, and the record
-/// sums up what was said to the one before.
 #[tokio::test]
 async fn another_round_is_kept_once_with_its_note_and_the_next_revision_waits() {
     let dir = tempfile::tempdir().unwrap();
@@ -61,7 +58,6 @@ async fn another_round_is_kept_once_with_its_note_and_the_next_revision_waits() 
     assert_eq!(note, "Could the board own it?");
 }
 
-/// The note is what tells the agent what to change, so another round isn't asked for without one.
 #[tokio::test]
 async fn another_round_without_a_note_is_refused_and_nothing_is_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -75,8 +71,6 @@ async fn another_round_without_a_note_is_refused_and_nothing_is_kept() {
     assert_eq!(hub.session_records("s".into()).await.unwrap().proposals[0].current.response, None);
 }
 
-/// The agent is told the person asks for another round, and reads what to change in the note with its tool, of the
-/// revision they read once there are several.
 #[tokio::test]
 async fn the_agent_is_told_of_another_round_and_where_its_note_is() {
     let dir = tempfile::tempdir().unwrap();

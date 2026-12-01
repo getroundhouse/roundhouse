@@ -1,6 +1,4 @@
-//! Agents' waits on explicit pull requests: starting one from a read of them, reading one, which never reads GitHub,
-//! and ending them as each read of their pull requests says. The hub keeps them, so they last across its restarts, and
-//! the agent's MCP task is only a copy of one.
+//! The hub keeps agents' waits, so they last across its restarts, and the agent's MCP task is only a copy of one.
 
 use super::{Hub, new_id, now_ms};
 #[cfg(test)]

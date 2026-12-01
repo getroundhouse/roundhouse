@@ -24,13 +24,11 @@ fn after(wait: Duration) -> i64 {
     now_ms() + i64::try_from(wait.as_millis()).unwrap()
 }
 
-/// Checks at `now_ms`, and waits for each renewal under way.
 async fn checked(hub: &Arc<Hub>, now_ms: i64) {
     hub.check_tool_sign_ins(now_ms).await;
     hub.tool_sign_ins.renewing.ended().await;
 }
 
-/// A hub, and a stand-in answering as `script` says, which its server `t` is signed in to at.
 async fn hub_signed_in(dir: &Path, script: Script) -> (Arc<Hub>, StandIn) {
     let (hub, stand_in) = (hub_in(dir), StandIn::with(script).await);
     signed_in(&hub, &stand_in).await;
@@ -59,7 +57,6 @@ async fn a_check_renews_a_sign_in_ahead_of_its_tokens_end_and_not_before_and_no_
     assert!(kept(dir.path())["tokens"]["ends_at_ms"].as_i64().unwrap() > after(Duration::from_mins(59)));
 }
 
-/// As one that stopped with it due does.
 #[tokio::test]
 async fn a_hub_that_starts_renews_whats_due() {
     let dir = tempfile::tempdir().unwrap();
@@ -99,8 +96,8 @@ async fn one_refused_for_good_needs_signing_in_to_as_every_client_is_told_and_si
     assert_eq!(told(&mut feed), [again]);
 }
 
-/// Each token lasts a minute, so it's due at every check. `invalid_client` of the client document is what a service says
-/// while it can't fetch the document, as after a bad deploy of the site, so the refresh token is kept for when it can.
+/// `invalid_client` of the client document is what a service says while it can't fetch the document, so the refresh
+/// token is kept for when it can.
 #[tokio::test]
 async fn one_that_fails_for_now_is_left_as_it_is_and_tried_again_after_waits_that_grow() {
     for refreshing in [Refreshing::Answers(503), Refreshing::Refused("invalid_client")] {

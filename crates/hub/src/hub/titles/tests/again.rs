@@ -1,5 +1,3 @@
-//! A workspace titled again when someone asks, from everything its chats were sent.
-
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -10,9 +8,7 @@ use protocol::prompt::Prompt;
 
 use super::titling::{Named, held, images, no_title, png, within};
 
-/// A workspace with a generated title from its first chat's prompt, which carried an image, and a second chat with a
-/// prompt of its own, both titled `Fix the login redirect`, whose worker answers a call for a title with what `title`
-/// holds then.
+/// Its first chat's prompt carried an image, and both chats are titled `Fix the login redirect`.
 async fn worked_in(named: &Named, title: &Arc<Mutex<String>>) -> Session {
     let answer = title.clone();
     named.answers(move |_| Ok(answer.lock().clone()));
@@ -50,8 +46,6 @@ async fn asking_for_a_new_title_names_the_workspace_from_all_its_prompts_and_ima
     assert_eq!(chat.title.as_deref(), Some("Fix the login redirect"), "not its chats");
 }
 
-/// The person renames it while the agent is asked, which the hub takes as it comes, so what they typed stays, and is
-/// what the hub answers.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_title_typed_while_a_new_one_is_asked_for_stays() {
     let dir = tempfile::tempdir().unwrap();

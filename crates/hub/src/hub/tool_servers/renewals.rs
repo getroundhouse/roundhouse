@@ -13,9 +13,6 @@ use crate::store::now_ms;
 use crate::tool_servers::{Checked, Due, ToolServerChange};
 
 impl Hub {
-    /// Checks the sign-ins to tool servers as the hub starts and every
-    /// [`check_tool_sign_ins_every`](crate::Timers::check_tool_sign_ins_every) after, as [`Hub::check_tool_sign_ins`]
-    /// says, until the task it runs on is ended, as the hub stops.
     pub(crate) async fn watch_tool_sign_ins(self: Arc<Self>) {
         check_by_the_wall_clock(self.timers.check_tool_sign_ins_every, now_ms, std::future::pending(), |now_ms| {
             let hub = Arc::clone(&self);
@@ -24,9 +21,7 @@ impl Hub {
         .await;
     }
 
-    /// Checks the sign-ins to tool servers at `now_ms` by the wall clock, as `ToolServers::check_sign_ins` says, tells
-    /// every client of each it found ended, and starts renewing each it found due. A check waits for no renewal, so one
-    /// that's slow holds up no other's.
+    /// A check waits for no renewal, so one that's slow holds up no other's.
     pub(super) async fn check_tool_sign_ins(self: &Arc<Self>, now_ms: i64) {
         let servers = Arc::clone(&self.tool_servers);
         let Checked { due, changed } = match off_thread(move || servers.check_sign_ins(now_ms)).await {
@@ -44,9 +39,8 @@ impl Hub {
         }
     }
 
-    /// What a worker is to call a tool server with that refused its access token, as [`RenewToolServer`] says. One that
-    /// asks as the token is being renewed waits for that, and one whose token was renewed moments ago has what that came
-    /// to. `NotFound` when the server has been removed.
+    /// One that asks as the token is being renewed waits for that, and one whose token was renewed moments ago has what
+    /// that came to. `NotFound` when the server has been removed.
     pub(crate) async fn tool_server_refused(
         self: &Arc<Self>,
         asked: RenewToolServer,
@@ -78,23 +72,20 @@ impl Hub {
         }
     }
 
-    /// Starts renewing `due`, unless a renewal of it is under way.
     pub(super) fn renew_tool_sign_in(self: &Arc<Self>, due: Due) {
         if let Some(under_way) = self.tool_sign_ins.renewing.begin(&due.server) {
             self.start_renewal_of(due, under_way);
         }
     }
 
-    /// Renews `due` on a task of its own, so nothing that asked for it cuts it off: the authorization server may take no
-    /// refresh token but the one it gives.
+    /// On a task of its own, so nothing that asked for it cuts it off: the authorization server may take no refresh
+    /// token but the one it gives.
     fn start_renewal_of(self: &Arc<Self>, due: Due, under_way: UnderWay) {
         let hub = Arc::clone(self);
         tokio::spawn(async move { hub.renewal_of(due, under_way).await });
     }
 
-    /// Renews `due`: asks its authorization server, within its time limits, and then keeps what it answered, and tells
-    /// every client when that changed the server's record. One that fails as may pass is left as it is, and tried again
-    /// later.
+    /// One that fails as may pass is left as it is, and tried again later.
     async fn renewal_of(&self, due: Due, until_it_ends: UnderWay) {
         let due = Arc::new(due);
         let (servers, asking) = (Arc::clone(&self.tool_servers), Arc::clone(&due));
@@ -117,7 +108,8 @@ impl Hub {
                 } else {
                     self.tool_sign_ins.renewing.gone(&due.server);
                 }
-                // Release the renewal gate before announcing so anything reacting to the notice doesn't see it still under way.
+                // Release the renewal gate before announcing so anything reacting to the notice doesn't see it still
+                // under way.
                 drop(until_it_ends);
                 self.announce_tool_server(change);
             }
@@ -136,10 +128,8 @@ impl Hub {
         self.tool_sign_ins.renewing.failed(due, now_ms());
     }
 
-    /// Starts no renewal of a tool server's sign-in after, as the hub stops, and waits for those under way, before the
-    /// hub lets go of its lock. An authorization server may take no refresh token but the one it gives, so a stop that
-    /// dropped one would have the server need signing in to, where waiting makes the stop longer by at most the time
-    /// limits on asking, about 30 s. A hub that's killed meanwhile still loses it.
+    /// An authorization server may take no refresh token but the one it gives, so a stop that dropped one would have
+    /// the server need signing in to. Waiting makes the stop at most about 30 s longer.
     pub(crate) async fn stop_renewing_tool_sign_ins(&self) {
         self.tool_sign_ins.renewing.stop().await;
     }

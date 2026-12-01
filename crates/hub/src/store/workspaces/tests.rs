@@ -7,7 +7,6 @@ use super::super::tests::{idle_session, store_with_session, workspace_w};
 use super::super::{Ended, Made, Move, WorkspacePlacement, now_ms};
 use super::super::{Store, StoredSession, older, schema};
 
-/// The link to pull request #7 of `o/r`.
 fn link() -> PullRequestLinked {
     let link = PullRequestLink {
         repository: GithubRepositoryName::named("o/r"),
@@ -17,7 +16,7 @@ fn link() -> PullRequestLinked {
     PullRequestLinked { link: Some(link) }
 }
 
-/// Only a change moves the revision, so the hub announces what it found only when it's news, however often it reads.
+/// So the hub announces what it found only when it's news, however often it reads.
 #[test]
 fn finding_the_same_pull_request_again_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -40,7 +39,6 @@ fn finding_the_same_pull_request_again_changes_nothing() {
     assert_eq!(store.get_workspace(&id).unwrap().rev, found.rev);
 }
 
-/// So a hub that starts again, after an update, still has every workspace's pull request to show.
 #[test]
 fn a_pull_request_found_is_kept_through_reopening() {
     let dir = tempfile::tempdir().unwrap();
@@ -54,9 +52,8 @@ fn a_pull_request_found_is_kept_through_reopening() {
     assert_eq!(listed[0].pull_request_link, Some(link()));
 }
 
-/// What an older hub kept of each workspace's pull request comes to its link: none where it found none, the pull
-/// request's where it found one, and not looked for where it hadn't, or where what it kept isn't one on github.com, so
-/// that one is looked for again. Each that changed moves its revision.
+/// None where it found none, the pull request's where it found one, and not looked for where it hadn't, or where what
+/// it kept isn't one on github.com. Each that changed moves its revision.
 #[test]
 fn a_workspace_from_before_records_kept_only_the_link_keeps_the_link_to_what_it_found() {
     let dir = tempfile::tempdir().unwrap();
@@ -145,8 +142,7 @@ fn finding_the_same_pull_request_on_another_branch_records_that_branch() {
     assert_eq!(elsewhere.unwrap().pull_request_branch, Some(header));
 }
 
-/// Starting is what keeps a second request from archiving or restoring it too, and putting it back leaves it as it was,
-/// when it was archived included.
+/// Putting it back leaves it as it was, when it was archived included.
 #[test]
 fn a_workspace_is_moved_by_one_request_at_a_time_and_put_back_as_it_was() {
     let dir = tempfile::tempdir().unwrap();
@@ -180,7 +176,6 @@ fn a_workspace_is_moved_by_one_request_at_a_time_and_put_back_as_it_was() {
     assert_eq!((restored.status, restored.archived_at_ms), (WorkspaceStatus::Ready, None));
 }
 
-/// Putting back only undoes what the move it's for did.
 #[test]
 fn putting_back_leaves_a_workspace_the_move_isnt_holding() {
     let dir = tempfile::tempdir().unwrap();
@@ -191,8 +186,7 @@ fn putting_back_leaves_a_workspace_the_move_isnt_holding() {
     assert_eq!(left.status, WorkspaceStatus::Ready, "it wasn't being restored, so it isn't put back as archived");
 }
 
-/// Each list is in the order `protocol` orders its kind of record in, which a client keeps and a fake hub lists them in,
-/// with records made in another order, and two made at the same moment, so the IDs decide.
+/// With records made in another order, and two made at the same moment, so the IDs decide.
 #[test]
 fn records_are_listed_in_the_order_protocol_orders_them() {
     let dir = tempfile::tempdir().unwrap();

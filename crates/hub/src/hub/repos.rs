@@ -1,5 +1,3 @@
-//! Adding and listing repositories.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -19,8 +17,7 @@ fn find_repo_root(path: &Path) -> Result<PathBuf, ApiError> {
 }
 
 impl Hub {
-    /// Adds the repository whose checkout `path` is in, and has a worker on this machine read its address, as
-    /// [`Hub::read_repo_urls_here`] says. Adding it again returns the first record, and reads its address again.
+    /// Adding it again returns the first record, and reads its address again.
     pub(crate) async fn repo_add(self: &Arc<Self>, path: String) -> Result<Repo, ApiError> {
         let root = find_repo_root(Path::new(&path))?;
         let name = root

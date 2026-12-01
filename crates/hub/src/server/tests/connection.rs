@@ -1,6 +1,4 @@
-//! A connection to a hub, served as one on its socket is, over a stream in memory, for a test to send requests on and
-//! read what the hub sends. Every frame it reads is checked to carry a revision on each record and observation, as
-//! [`super::revised`] says.
+//! Every frame it reads is checked to carry a revision on each record and observation, as [`super::revised`] says.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,7 +16,6 @@ use crate::hub::Hub;
 /// Long enough for anything here on a busy machine.
 pub(in crate::server) const WAIT: Duration = Duration::from_secs(10);
 
-/// A connection to `hub`, served as one on its socket is.
 pub(in crate::server) struct Connection {
     replies: Lines<BufReader<ReadHalf<DuplexStream>>>,
     frames: WriteHalf<DuplexStream>,
@@ -35,7 +32,6 @@ impl Connection {
         Self { replies: BufReader::new(replies).lines(), frames, sent: Vec::new() }
     }
 
-    /// One that has said hello to `hub` at version `version` of the client protocol.
     pub(in crate::server) async fn greeted(hub: &Arc<Hub>, version: u32) -> Self {
         let mut connection = Self::open(hub);
         let hello = ClientRequest::Hello(Hello {
@@ -49,7 +45,6 @@ impl Connection {
         connection
     }
 
-    /// Sends `line`, for `case`, and gives back the next frame, or `None` once the hub has closed the connection.
     pub(super) async fn send(&mut self, line: &str, case: &str) -> Option<HubFrame> {
         // A hub that has closed the connection may no longer take it, which what it sends back says.
         let _ = self.frames.write_all(format!("{line}\n").as_bytes()).await;
@@ -59,19 +54,16 @@ impl Connection {
         next.map(|line| revised::checked(frame::decode(line.as_bytes()).unwrap()))
     }
 
-    /// Sends `request` as call `id`, and gives back its reply, keeping in `sent` whatever else the hub sends first.
     pub(in crate::server) async fn reply(&mut self, id: u64, request: &ClientRequest) -> ReplyOutcome {
         self.write(id, request).await;
         self.reply_to(id).await
     }
 
-    /// Sends `request` as call `id`, without waiting for its reply.
     pub(in crate::server) async fn write(&mut self, id: u64, request: &ClientRequest) {
         let line = call(id, &serde_json::to_string(request).unwrap());
         self.frames.write_all(format!("{line}\n").as_bytes()).await.unwrap();
     }
 
-    /// The reply to call `id`, keeping in `sent` whatever else the hub sends first.
     pub(in crate::server) async fn reply_to(&mut self, id: u64) -> ReplyOutcome {
         loop {
             match self.next().await {
@@ -82,7 +74,6 @@ impl Connection {
         }
     }
 
-    /// Reads what the hub sends into `sent` until it holds `done`.
     pub(in crate::server) async fn until(&mut self, what: &str, done: impl Fn(&[HubFrame]) -> bool) {
         while !done(&self.sent) {
             match self.next().await {
@@ -92,14 +83,12 @@ impl Connection {
         }
     }
 
-    /// Reads what the hub sends into `sent` until it closes the connection.
     pub(in crate::server) async fn until_closed(&mut self) {
         while let Some(frame) = self.next().await {
             self.sent.push(frame);
         }
     }
 
-    /// The next frame the hub sends, or `None` once it has closed the connection.
     async fn next(&mut self) -> Option<HubFrame> {
         let line = timeout(WAIT, self.replies.next_line()).await;
         let line = line.unwrap_or_else(|_| panic!("the hub sent nothing more, having sent {:#?}", self.sent)).unwrap();
@@ -107,7 +96,6 @@ impl Connection {
     }
 }
 
-/// A call of `request`, a request's JSON, as `id`.
 pub(super) fn call(id: u64, request: &str) -> String {
     format!(r#"{{"id":{id},"request":{request}}}"#)
 }

@@ -1,6 +1,4 @@
-//! The hub's side of the provider protocol. Runs a provider's adapter as a child of the hub, and asks it what
-//! [`Provider`](providers::Provider) asks, so the rest of the hub treats it as it does any provider. Every request is safe to repeat,
-//! so one whose adapter exits before answering is asked again once, of a new one.
+//! Every request is safe to repeat, so one whose adapter exits before answering is asked again once, of a new one.
 
 #[cfg(test)]
 use parking_lot::Mutex;

@@ -1,6 +1,3 @@
-//! Linking a project by its checkout's `origin`: which repository on GitHub it is, its pull requests, and what a
-//! machine of its own clones.
-
 use github::PullRequestState;
 use protocol::client::ErrorCode;
 use protocol::model::{
@@ -12,9 +9,6 @@ use super::{hub_reading, named, repo, url};
 use crate::hub::tests::reading_as_ada;
 use crate::hub::{Hub, RepositoryUnlinked};
 
-/// The link is GitHub's ID for the repository, so once it's renamed on GitHub, the project's pull requests are read by
-/// its new name, and a workspace on a machine of its own clones it there. The link itself doesn't change, and nor does
-/// the record.
 #[tokio::test]
 async fn a_project_linked_by_githubs_id_goes_on_working_once_its_repository_is_renamed() {
     let dir = tempfile::tempdir().unwrap();
@@ -40,8 +34,6 @@ async fn a_project_linked_by_githubs_id_goes_on_working_once_its_repository_is_r
     assert_eq!(hub.clone_url_of(&linked, &elsewhere).unwrap(), url("https://github.com/example/renamed"));
 }
 
-/// A machine left to its own git login clones by the form of address the link was found by, and one where Roundhouse
-/// sets up GitHub clones over HTTPS, which it sends GitHub's SSH addresses over anyway.
 #[test]
 fn a_link_found_by_an_ssh_address_clones_over_ssh_only_on_a_machine_left_to_its_own_login() {
     let said = GithubRepositorySaid {
@@ -57,9 +49,7 @@ fn a_link_found_by_an_ssh_address_clones_over_ssh_only_on_a_machine_left_to_its_
     assert_eq!(cloned(AddressForm::Unknown, true), said.https);
 }
 
-/// One on github.com isn't linked until GitHub says which repository it is, and says why, so nothing of GitHub's works
-/// for it, cloning included: with no account to ask as, while GitHub fails, and when no account can see it. A link
-/// found once the reason has gone is kept, and the reason is forgotten.
+/// Also that a link found once the reason has gone is kept, and the reason forgotten.
 #[tokio::test]
 async fn a_project_on_github_that_no_account_can_see_says_it_isnt_linked_and_why() {
     let dir = tempfile::tempdir().unwrap();
@@ -96,8 +86,6 @@ async fn a_project_on_github_that_no_account_can_see_says_it_isnt_linked_and_why
     assert_eq!(why(&hub), None, "forgotten once it's linked");
 }
 
-/// One whose remote is on another host is linked by its address as a worker reads it, and a machine of its own is
-/// handed that address to clone, asking GitHub nothing.
 #[tokio::test]
 async fn a_project_on_another_host_is_linked_by_its_address_and_cloned_from_it() {
     let dir = tempfile::tempdir().unwrap();
@@ -114,11 +102,7 @@ async fn a_project_on_another_host_is_linked_by_its_address_and_cloned_from_it()
     assert_eq!(repositories.queries(), 0);
 }
 
-/// A workspace with a pushed branch, in a project whose repository on github.com no connected account can see, warns
-/// that GitHub shows the default none of it, in GitHub's words as the hub asked which repository it is, as one GitHub
-/// hides once it's linked does, so a client says it can't see its pull request rather than offer to create one. Nothing
-/// is asked of GitHub by the name its address gives. Once GitHub shows it, and the project is linked, a read sees it,
-/// and the warning goes.
+/// Nothing is asked of GitHub by the name the address gives, and the warning goes once the project is linked.
 #[tokio::test]
 async fn a_workspace_of_a_project_no_account_can_see_warns_until_the_project_is_linked() {
     let dir = tempfile::tempdir().unwrap();

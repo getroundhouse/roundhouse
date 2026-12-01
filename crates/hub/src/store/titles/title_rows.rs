@@ -4,19 +4,16 @@ use super::super::{ByColumn, Columns, Store, StoreError, columns, lock, text_at,
 use protocol::model::{Session, SessionId, Title, TitleSource, Workspace, WorkspaceId};
 use rusqlite::{OptionalExtension, Row, params};
 
-/// How a title is being set, which decides what it may replace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Retitle<'a> {
-    /// From a prompt's first line, only where there's no title yet.
+    /// Only where there's no title yet.
     FirstLine,
-    /// From a model asked for one, only over a first line, or where there's no title yet, as after a prompt of only
-    /// images, so a title typed meanwhile stays.
+    /// Only over a first line, or where there's no title yet, so a title typed meanwhile stays.
     Generated,
-    /// From a model, because someone asked for a new title: over the one that was there when they asked, `over`,
-    /// however it was `set`, and only that one, so a title set meanwhile stays. That includes the same words typed by
-    /// hand, which is someone keeping a generated title.
+    /// Over the title there when they asked, however it was `set`, and only that one, so a title set meanwhile stays.
+    /// That includes the same words typed by hand, which is someone keeping a generated title.
     Regenerated { over: Option<&'a Title>, set: TitleSource },
-    /// Typed by someone, over any title.
+    /// Over any title.
     ByHand,
 }
 
@@ -29,8 +26,7 @@ impl Retitle<'_> {
         }
     }
 
-    /// What has to be true of the record's title for this to replace it, as SQL. [`Retitle::Regenerated`] also needs
-    /// the title to be the one it names, which [`Store::retitle`] checks.
+    /// As SQL. [`Retitle::Regenerated`] also needs the title to be the one it names, which [`Store::retitle`] checks.
     pub(super) fn replaces(self) -> &'static str {
         match self {
             Retitle::FirstLine => "title IS NULL",
@@ -40,7 +36,6 @@ impl Retitle<'_> {
     }
 }
 
-/// A record after asking to set its title, and whether that changed it.
 pub struct Retitled<T> {
     pub record: T,
     pub changed: bool,
@@ -67,8 +62,7 @@ impl Store {
         self.retitle(table, id.as_str(), title, how, |row| session_from_row(row).map(|stored| stored.session))
     }
 
-    /// Sets the title where `how` allows, and reads the record back on the writer, so what comes back is what the
-    /// update left.
+    /// Reads the record back on the writer, so what comes back is what the update left.
     pub(super) fn retitle<T>(
         &self,
         table: Table,
@@ -107,7 +101,6 @@ impl Store {
     }
 }
 
-/// Where a kind of record is kept.
 #[derive(Clone, Copy)]
 pub(super) struct Table {
     pub(super) name: &'static str,

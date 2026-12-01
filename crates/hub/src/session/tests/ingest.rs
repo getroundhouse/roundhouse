@@ -1,6 +1,3 @@
-//! What the session takes in from its agent's worker: what it tells the feed, what it has heard already, and what the
-//! hub answers for the person.
-
 use super::super::ingest::{heard_before, the_hub_allows};
 use super::super::reports::speaks_for_the_session;
 use super::super::*;
@@ -53,7 +50,6 @@ fn the_hub_allows_only_a_tools_use_asked_about_with_full_access_and_only_when_se
     }
 }
 
-/// What `observed` says, if it's known.
 fn known<T>(observed: protocol::model::Observed<T>) -> Option<T> {
     match observed {
         protocol::model::Observed::Current { value } | protocol::model::Observed::AsOf { value, .. } => Some(value),
@@ -61,7 +57,6 @@ fn known<T>(observed: protocol::model::Observed<T>) -> Option<T> {
     }
 }
 
-/// A report is dropped unless its run claims what it needs.
 #[tokio::test]
 async fn a_report_its_run_doesnt_claim_is_dropped() {
     use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker};
@@ -131,8 +126,6 @@ async fn kept_todos(
     })
 }
 
-/// The newest to-do list the run reports is kept as the session's observation, and moves nothing of the session's
-/// record.
 #[tokio::test]
 async fn the_agents_to_do_list_is_kept_as_an_observation_and_moves_nothing_of_the_sessions_record() {
     use crate::hub::tests::flushed;
@@ -158,7 +151,6 @@ async fn the_agents_to_do_list_is_kept_as_an_observation_and_moves_nothing_of_th
     assert_eq!(done, first, "nor a change");
 }
 
-/// Finished steps clear once the next prompt is recorded, while unfinished steps stay across a steering prompt.
 #[tokio::test]
 async fn finished_todos_clear_on_the_next_prompt_while_unfinished_ones_stay() {
     use crate::hub::tests::flushed;
@@ -194,10 +186,8 @@ async fn finished_todos_clear_on_the_next_prompt_while_unfinished_ones_stay() {
     assert_eq!(kept_todos(&hub, &live).await, None, "finished steps clear on the next prompt");
 }
 
-/// The mode the current run says it's in changes the session's record in the transaction that records the event, and
-/// nothing else writes it, so no hub that stops between two writes can leave the log and the record saying different
-/// modes. What a replaced run says, and a mode the record has already, change nothing, and the live session takes the
-/// change too, so the next launch starts in it.
+/// So no hub that stops between two writes can leave the log and the record saying different modes. What a replaced
+/// run says, and a mode the record has already, change nothing.
 #[tokio::test]
 async fn the_mode_the_agent_says_is_written_only_with_the_event_that_says_it() {
     use crate::hub::tests::{carried_on, flushed, hub_in, stand_in_worker, store_of};

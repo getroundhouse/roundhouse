@@ -1,5 +1,4 @@
-//! Having a chat's agent connect again to one of its tool servers because someone asked, from a client. Each on tokio's
-//! clock, paused, so that nothing more is asked is known once the clock moves.
+//! On tokio's paused clock, so that nothing more is asked is known once the clock moves.
 
 use std::sync::Arc;
 
@@ -25,7 +24,6 @@ pub(super) fn claims_reloading() -> protocol::capability::Capabilities {
     claims
 }
 
-/// A hub, its stand-in worker, whose agent can connect to a server again however it is, and the chat, with its run.
 pub(super) struct Running {
     pub(super) hub: Arc<Hub>,
     pub(super) worker: Worker,
@@ -46,7 +44,6 @@ impl Running {
         Self::claiming_with(claims, answers, |_| {}).await
     }
 
-    /// The same, whose hub has had `with` done to its tool servers before anything starts.
     pub(super) async fn claiming_with(
         claims: protocol::capability::Capabilities,
         answers: impl Fn() -> Answered + Send + 'static,
@@ -62,25 +59,21 @@ impl Running {
         Self { hub, worker, live, run, _dir: dir }
     }
 
-    /// Its run says the one server it has, which it knows as `name`, is `state`.
     async fn says(&self, name: &str, state: ServerState) {
         says_of(&self.live, self.run, Some("t"), name, state).await;
     }
 
-    /// What a client asking for the server the run has as `name` is answered, once all that comes of it has.
     pub(super) async fn reload(&self, name: &str) -> Result<(), ErrorCode> {
         let answer = self.asked(name).await.unwrap();
         settled(&self.live).await;
         answer.map_err(|e| e.code)
     }
 
-    /// The same, as it's asked for, while the test goes on.
     fn asked(&self, name: &str) -> tokio::task::JoinHandle<Result<(), ApiError>> {
         let (hub, name) = (Arc::clone(&self.hub), name.into());
         tokio::spawn(async move { hub.session_reload_tool_server("s".into(), name).await })
     }
 
-    /// What it's been asked since it launched, but for the sets of the servers.
     pub(super) fn told(&self) -> Vec<String> {
         self.worker.told().into_iter().filter(|told| told != "set").collect()
     }
@@ -123,8 +116,8 @@ async fn a_server_is_connected_to_again_only_where_the_run_says_it_has_it_and_cl
     }
 }
 
-/// The run's word that it's starting comes apart from its worker's answer, so a second is asked for with neither in, with
-/// the answer in, and once it's starting.
+/// The run's word that it's starting comes apart from its worker's answer, so a second is asked for with neither in,
+/// with the answer in, and once it's starting.
 #[tokio::test(start_paused = true)]
 async fn a_server_asked_for_twice_is_connected_to_again_once_and_again_once_the_run_has_said_what_came_of_it() {
     let running = Running::new().await;
@@ -223,7 +216,8 @@ async fn a_reload_is_also_the_connecting_again_that_a_sign_in_before_it_is_due()
     assert_eq!(running.told(), ["Linear", "Linear"], "once for each time it was asked for, and none for the sign-in");
 }
 
-/// It was asked for before its worker had the token, so it's asked for once more, but not before it has failed without it.
+/// It was asked for before its worker had the token, so it's asked for once more, but not before it has failed without
+/// it.
 #[tokio::test(start_paused = true)]
 async fn a_server_signed_in_to_as_its_being_connected_to_again_is_asked_for_once_that_has_failed() {
     let running = Running::new().await;

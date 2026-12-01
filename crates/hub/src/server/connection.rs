@@ -1,5 +1,5 @@
-//! Serving clients, on the Unix socket and over TLS for paired devices. Each connection reads its requests in order,
-//! and answers them alongside one another, but for what `super::in_order` takes in the order it was sent.
+//! Each connection reads its requests in order and answers them alongside one another, but for what
+//! `super::in_order` takes in the order it was sent.
 
 use super::counted::Counted;
 use super::in_order::{Answering, Subscribes, in_order};
@@ -30,7 +30,6 @@ use crate::hub::Hub;
 /// How many events a page a subscriber is fed holds at most, up to [`protocol::client::log::ReadLimit::BYTES`].
 pub(crate) const PUMP_PAGE_EVENTS: u32 = 256;
 
-/// The ID the next connection is given.
 static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(0);
 
 /// Bounded, so a client that stops reading holds back only its own subscriptions.
@@ -57,19 +56,16 @@ pub(crate) async fn accept_loop(hub: Arc<Hub>, mut listener: Listener) {
 /// How long a client that has dialed over iroh has to open its stream, which a client does as it connects.
 const STREAM_WITHIN: Duration = Duration::from_secs(10);
 
-/// How long the hub gives a client that's been served to close its end, which it does once it has read the last
-/// of what the hub sent, before the hub closes it, so that last isn't cut off.
+/// Before the hub closes it, so the last of what it sent isn't cut off.
 const CLOSED_WITHIN: Duration = Duration::from_secs(1);
 
-/// Serves each client on the hub's machine that dialed its loopback endpoint and was admitted by its key, each on a
-/// task of its own, until no more come.
+/// Each on a task of its own, until no more come.
 pub(crate) async fn accept_dialed_clients(hub: Arc<Hub>, mut arrived: mpsc::UnboundedReceiver<dialing::Connection>) {
     while let Some(connection) = arrived.recv().await {
         tokio::spawn(serve_dialed(hub.clone(), connection));
     }
 }
 
-/// Serves the client protocol on the one stream a client opens on `connection`, as it does on the socket.
 async fn serve_dialed(hub: Arc<Hub>, connection: dialing::Connection) {
     let Ok(Ok((send, recv))) = tokio::time::timeout(STREAM_WITHIN, connection.accept_bi()).await else {
         connection.close(0u32.into(), b"no stream opened");
@@ -81,21 +77,18 @@ async fn serve_dialed(hub: Arc<Hub>, connection: dialing::Connection) {
 }
 
 pub(super) struct Connection {
-    /// Which it is, of every connection this hub has served.
     pub(super) id: u64,
     pub(super) frames: mpsc::Sender<Outgoing>,
     /// Each ended as it's dropped, which happens as the connection does.
     pub(super) subscriptions: Mutex<HashMap<u64, Served>>,
-    /// True once nothing more will be read, so a request that only waits, with nothing to carry on with, can stop.
+    /// So a request that only waits, with nothing to carry on with, can stop.
     pub(super) closed: Arc<watch::Sender<bool>>,
-    /// Closes it, from what feeds one of its subscriptions.
     pub(super) closer: Closer,
 }
 
-/// Closes a connection, as the hub does when it can't send one of its subscriptions what it needs, since no frame tells
-/// a client that one subscription has ended, and a client whose connection closes follows everything again. What feeds
-/// a subscription holds this rather than the connection, which would keep the connection's subscriptions alive. The
-/// connection stops reading, sends what's queued, and ends, and every subscription on it with it.
+/// No frame tells a client that one subscription has ended, so the hub closes the connection, and the client follows
+/// everything again. What feeds a subscription holds this rather than the connection, which would keep its
+/// subscriptions alive.
 #[derive(Clone, Default)]
 pub(super) struct Closer(Arc<Notify>);
 
@@ -104,14 +97,12 @@ impl Closer {
         self.0.notify_one();
     }
 
-    /// Once [`Closer::close`] has been called, before or since.
     async fn closing(&self) {
         self.0.notified().await;
     }
 }
 
-/// A frame queued for a connection, and what it holds until it has been written, as a terminal's follower holds its
-/// room for its next frame.
+/// What it holds until written, as a terminal's follower holds its room for its next frame.
 #[derive(Debug)]
 pub(super) struct Outgoing {
     pub(super) frame: HubFrame,
@@ -124,7 +115,6 @@ impl From<HubFrame> for Outgoing {
     }
 }
 
-/// Why a connection stopped reading.
 enum Ending {
     /// It closed, sent something unreadable, or was refused, or the hub closed it. What's queued for it is still sent.
     Closed,
@@ -168,8 +158,7 @@ pub(super) async fn serve_connection(
     drop(gate);
 }
 
-/// Reads and answers requests until the connection ends, and then, unless its device was revoked, sends what's
-/// queued, such as the error for a version mismatch.
+/// Then, unless its device was revoked, sends what's queued, such as the error for a version mismatch.
 async fn serve_requests<R>(
     hub: &Arc<Hub>,
     connection: Arc<Connection>,
@@ -253,8 +242,7 @@ where
     }
 }
 
-/// Answers call `id`, which asked `read` of a connection whose hello said `greeting`: one taken in order before the
-/// next request is read, and any other on a task of its own.
+/// One taken in order before the next request is read, and any other on a task of its own.
 async fn answer(
     hub: &Arc<Hub>,
     connection: &Arc<Connection>,
@@ -295,8 +283,8 @@ async fn answer(
     );
 }
 
-/// Reads one line into `line`. False once there's nothing more to read: the connection closed or failed, the line
-/// was too long, or it didn't arrive by the deadline.
+/// False once there's nothing more to read: the connection closed or failed, the line was too long, or it didn't
+/// arrive by the deadline.
 async fn read_line<R>(reader: &mut R, line: &mut Vec<u8>, limit: usize, deadline: Option<Instant>) -> bool
 where
     R: tokio::io::AsyncBufRead + Unpin,
@@ -310,7 +298,7 @@ where
     matches!(read, Ok(n) if n > 0 && line.len() <= limit)
 }
 
-/// Writes each frame queued, and only then lets go of what it holds.
+/// Only then lets go of what each holds.
 async fn write_frames<W: AsyncWrite + Unpin>(mut write: W, mut queued: mpsc::Receiver<Outgoing>) {
     while let Some(Outgoing { frame, written }) = queued.recv().await {
         let Ok(line) = frame::encode(&frame) else { continue };

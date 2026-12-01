@@ -1,5 +1,3 @@
-//! One link's following of something the hub has its worker use, whatever it is, and what each answer to a set comes to.
-
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,35 +10,29 @@ use tracing::warn;
 
 use super::super::WorkerLink;
 
-/// How long a worker has to answer a set. This covers applying it in memory or writing credential files and asking
-/// git's version, with room for a busy machine. A worker that hasn't answered by then is taken for stuck. The greeting
-/// starts this limit after hello, and subsequent sets include time spent queueing.
+/// Covers applying it in memory or writing credential files and asking git's version, with room for a busy machine.
+/// The greeting starts it after hello, and later sets include time spent queueing.
 pub(in super::super) const SET_WITHIN: Duration = Duration::from_secs(10);
 
-/// Something the hub has a worker use, as it changes, whose newest a link sets whole on its worker.
 pub(in super::super) trait Followed: Send + 'static {
     type Set: Request<Reply = ()>;
 
-    /// What the log calls it, as a worker's, such as `git credential`.
     const CALLED: &'static str;
 
-    /// Sets what the hub has now, which counts as the last sent from then on.
+    /// It counts as the last sent from then on.
     fn set(&mut self) -> Self::Set;
 
-    /// The worker of `link` has applied the last set.
     fn applied(&mut self, link: &WorkerLink);
 
-    /// Once the hub has another than the last sent, which says `true`, or `false` once the link has nothing to follow.
+    /// `true` once the hub has another than the last sent, or `false` once the link has nothing to follow.
     fn changed(&mut self) -> impl Future<Output = bool> + Send;
 
-    /// What the worker's `refused` comes to for `link`: the worker is used on, or has failed, and that's the error.
+    /// `Ok` where the worker is used on, or the error it has failed with.
     fn refused(&mut self, link: &WorkerLink, refused: ApiError) -> Result<(), ApiError>;
 }
 
-/// One link's following of what it sets on its worker, which sends the worker each one the hub has, in turn, each once
-/// the worker has answered the one before. It sends the newest each time, so one that changes twice while the worker
-/// applies a set is sent only the second after it. Each link follows on a task of its own, so a slow worker holds up
-/// only its own link.
+/// Sends the newest each time, so one that changes twice while the worker applies a set is sent only the second. Each
+/// link follows on a task of its own, so a slow worker holds up only its own link.
 pub(in super::super) struct Following<F> {
     link: Arc<WorkerLink>,
     followed: F,
@@ -51,8 +43,6 @@ impl<F: Followed> Following<F> {
         Self { link, followed }
     }
 
-    /// Queues the set of what the hub has now, and returns the worker's answer to wait for, which
-    /// [`Following::answered`] reads.
     pub(in super::super) async fn queue(
         &mut self,
     ) -> Result<impl Future<Output = Result<(), ApiError>> + use<F>, ApiError> {
@@ -60,9 +50,7 @@ impl<F: Followed> Following<F> {
         self.link.send(set).await
     }
 
-    /// What the worker's answer to a set, `answer`, comes to for the link, once it has come by `deadline`. A
-    /// worker that applied it is used on, and one that refused it as [`Followed::refused`] says. One that doesn't
-    /// answer in time, or whose connection ended first, has failed, and that's the error.
+    /// One that doesn't answer by `deadline`, or whose connection ended first, has failed.
     pub(in super::super) async fn answered(
         &mut self,
         answer: impl Future<Output = Result<(), ApiError>>,
@@ -72,10 +60,8 @@ impl<F: Followed> Following<F> {
         self.taken(answered)
     }
 
-    /// Sends each one the hub has after the last sent, in turn, until the link closes, or there's nothing to follow. A
-    /// link whose worker fails a set, as [`Following::answered`] says, is ended, as a worker that fails is, so it can't
-    /// go on with what the hub no longer has, such as pushing as a default that's since been disconnected: its going
-    /// tells its sessions, and the next worker started there is sent the newest as it opens.
+    /// A link whose worker fails a set is ended, so it can't go on with what the hub no longer has, such as pushing as
+    /// a default that's since been disconnected.
     pub(in super::super) async fn follow(mut self) {
         loop {
             tokio::select! {
@@ -101,7 +87,6 @@ impl<F: Followed> Following<F> {
         }
     }
 
-    /// What an answer that came, or didn't, within [`SET_WITHIN`] comes to, as [`Following::answered`] says.
     fn taken(&mut self, answered: Result<Result<(), ApiError>, Elapsed>) -> Result<(), ApiError> {
         match answered {
             Ok(Ok(())) => {

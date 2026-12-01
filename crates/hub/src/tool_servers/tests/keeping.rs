@@ -1,5 +1,3 @@
-//! Adding a server with a key or with neither, and removing one: what's kept, where, and what's refused.
-
 use protocol::client::ErrorCode;
 use protocol::client::tool_servers::ToolServerAdd;
 use protocol::model::{ToolServerAuth, ToolServerAuthGiven, ToolServerKey};

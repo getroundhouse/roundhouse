@@ -1,5 +1,3 @@
-//! The database's schema, and opening it.
-
 #[cfg(test)]
 use super::StoreError;
 #[cfg(test)]

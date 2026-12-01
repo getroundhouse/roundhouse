@@ -23,33 +23,25 @@ use crate::pasted_token::pasted_token;
 use crate::store::{GithubConnected, GithubConnecting, GithubRemoved, Store, StoreError};
 use github::TokenOwner;
 
-/// Connects, disconnects and tidies the logins of GitHub accounts, chooses the default, and approves and ends sign-ins
-/// with GitHub, one at a time, under their files' lock, so none finds another half done, and works out after each
-/// change to a login what workers give their processes for github.com, which it records on the hub's settings.
-/// Synchronous, and only called off the async threads. Nothing here calls GitHub, which is asked before the lock is
-/// taken, a worker, whose link follows [`GithubLogins::git_credential`] on its own, or a client, which the hub tells of
-/// the settings as it follows [`GithubLogins::recorded_settings`].
+/// One at a time, under their files' lock, so none finds another half done. Synchronous, and only called off the async
+/// threads. Nothing here calls GitHub, which is asked before the lock is taken, a worker, or a client.
 pub(crate) struct GithubLogins {
     pub(super) store: Arc<Store>,
-    /// The hub's observations, which hold what GitHub calls each account's user and what its profile says, which the
-    /// logins read and the hub keeps, as `crate::hub::observations::GithubUsername` says.
+    /// Holds what GitHub calls each account's user and what its profile says, as
+    /// `crate::hub::observations::GithubUsername` says.
     pub(super) observations: Arc<Observations>,
     pub(super) files: LoginFiles<GithubLogin>,
-    /// What workers are to give their processes for github.com, with who GitHub knows the default as, as of the last
-    /// change, which is made under the lock.
+    /// As of the last change, which is made under the lock.
     pub(super) credential: watch::Sender<DefaultCredential>,
-    /// The hub's settings as of the last time what workers are sent was recorded anew on them, under the lock.
+    /// As of the last time what workers are sent was recorded on them, under the lock.
     pub(super) recorded: watch::Sender<Option<HubSettings>>,
-    /// What the hub last read of the login `gh` has on its machine, in memory alone, as `GithubLogins::gh_read` says.
+    /// In memory alone, as `GithubLogins::gh_read` says.
     pub(super) gh: Mutex<Option<GhKept>>,
-    /// When GitHub last refused an account's token as the hub asked who it is, by account, in memory alone, so it's
-    /// asked with no login from then until it's connected again, as `GithubLogins::profile_read` says.
+    /// In memory alone, so the account is asked about with no login from then until it's connected again.
     pub(super) refused: Mutex<HashMap<GithubAccountId, i64>>,
-    /// When the hub has asked GitHub who an account is with no login, as [`NobodyAsks`] says.
     pub(super) nobody: Mutex<NobodyAsks>,
 }
 
-/// A token to connect, as a client asked: trimmed, and given the ID a new account would get.
 pub(crate) struct Connect {
     pub(super) token: GithubToken,
     /// The account whose login it renews, or `None` for a new one, or the one already holding the token.
@@ -59,7 +51,7 @@ pub(crate) struct Connect {
 }
 
 impl Connect {
-    /// Refuses a token that can't be one, as [`pasted_token`] says.
+    /// Refused as [`pasted_token`] says.
     pub(crate) fn new(asked: GithubAccountConnect, connected_at_ms: i64) -> Result<Self, ApiError> {
         let GithubAccountConnect { token, id } = asked;
         let token = GithubToken::new(pasted_token(token.as_str())?);
@@ -71,14 +63,13 @@ impl Connect {
         &self.token
     }
 
-    /// When it was connected, by the hub's clock, which is when GitHub was asked whose it is.
+    /// By the hub's clock, which is when GitHub was asked whose it is.
     pub(crate) fn connected_at_ms(&self) -> i64 {
         self.connected_at_ms
     }
 }
 
-/// The account's record after a connect or a disconnect, whether that changed it, and the settings when it changed the
-/// default, so the hub announces only what did.
+/// With the settings when it changed the default, so the hub announces only what did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct GithubAccountChange {
     pub(crate) account: GithubAccount,
@@ -91,24 +82,21 @@ impl GithubAccountChange {
         Self { account, changed: false, settings: None }
     }
 
-    /// The same, with the settings it changed as they are once what workers are sent for the default they name is
-    /// recorded on them too, rather than as the change read them just before, so the copy the hub announces never
-    /// names a default with what's sent for the one before it.
+    /// With the settings as they are once what workers are sent is recorded on them too, so the copy the hub announces
+    /// never names a default with what's sent for the one before it.
     pub(crate) fn settled(self, store: &Store) -> Result<Self, ApiError> {
         let settings = self.settings.map(|_| store.hub_settings()).transpose()?;
         Ok(Self { settings, ..self })
     }
 }
 
-/// What disconnecting a GitHub account came to: an app's installation's record, kept with no login, or any other
-/// account's removal.
+/// An app's installation's record is kept with no login, and any other account is removed.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Disconnected {
     Kept(GithubAccountChange),
     Removed(GithubRemoved),
 }
 
-/// What a file in the GitHub logins' directory is kept for, as tidying names it: an account's login, or an app's key.
 enum KeptFor {
     Account(GithubAccountId),
     App(GithubAppId),
@@ -123,7 +111,6 @@ impl fmt::Display for KeptFor {
     }
 }
 
-/// What connecting a token comes to, as the files and the rows say.
 enum Plan {
     /// An account holds it already, as when a client sends the same again, so nothing changes.
     Held(GithubAccount),
@@ -132,10 +119,10 @@ enum Plan {
 }
 
 impl GithubLogins {
-    /// The logins of a hub whose data directory is `data_dir`, with what workers are to be sent at `now_ms`, recorded
-    /// on the hub's settings, before any client can read them.
+    /// Recorded on the hub's settings before any client can read them.
     pub(crate) fn new(store: Arc<Store>, observations: Arc<Observations>, data_dir: &Path, now_ms: i64) -> Self {
-        // Replaced before this returns, so before anything can follow it. A block, so even a mistake there fails closed.
+        // Replaced before this returns, so before anything can follow it. A block, so even a mistake there fails
+        // closed.
         let reason = "Roundhouse hasn't read its GitHub accounts".to_string();
         let unread = DefaultCredential::Blocked { reason, account: None, why: UnusableLogin::Unreadable };
         let logins = Self {
@@ -152,9 +139,8 @@ impl GithubLogins {
         logins
     }
 
-    /// What connecting `connect` comes to without asking GitHub: the account that holds its token already, which
-    /// connecting it again changes nothing of, or `None`, when GitHub has to be asked whose it is. Refused as
-    /// [`GithubLogins::connect`] would refuse it without knowing whose it is.
+    /// `None` when GitHub has to be asked whose it is. Refused as [`GithubLogins::connect`] would refuse it without
+    /// knowing whose it is.
     pub(crate) fn held(&self, connect: &Connect) -> Result<Option<GithubAccountChange>, ApiError> {
         let files = self.files.lock();
         Ok(match self.plan(&files, connect, None)? {
@@ -163,9 +149,8 @@ impl GithubLogins {
         })
     }
 
-    /// Has the hub hold `connect`'s token, which GitHub said is `owner`'s, as `GithubAccountConnect` says. What GitHub
-    /// said is checked again under the lock, since another connect can have come between. The token is kept, and then
-    /// the row written, as [`Locked::connect`] says.
+    /// What GitHub said is checked again under the lock, since another connect can have come between. The token is kept
+    /// before the row is written, as [`Locked::connect`] says.
     pub(crate) fn connect(&self, connect: &Connect, owner: &TokenOwner) -> Result<GithubAccountChange, ApiError> {
         self.changing(connect.connected_at_ms, |files| {
             let id = match self.plan(files, connect, Some(&owner.user))? {
@@ -190,10 +175,8 @@ impl GithubLogins {
         .settled(&self.store)
     }
 
-    /// Has the hub forget the login it holds for `id`, as `GithubAccountDisconnect` says, at `now_ms`, and the account
-    /// with it, unless it's an app's installation, whose record stays until its app is removed, so the hub doesn't
-    /// connect it again by itself. The file goes first, and then the row, as [`Locked::disconnect`] says. An account
-    /// that's gone is refused as not found, as one removed before is.
+    /// The account goes too, unless it's an app's installation, whose record stays until its app is removed, so the hub
+    /// doesn't connect it again by itself. The file goes first, as [`Locked::disconnect`] says.
     pub(crate) fn disconnect(&self, id: &GithubAccountId, now_ms: i64) -> Result<Disconnected, ApiError> {
         let disconnected = self.changing(now_ms, |files| {
             let account = self.record(id)?;
@@ -229,9 +212,8 @@ impl GithubLogins {
         }
     }
 
-    /// Makes `account` the default, or each machine's own login with `None`, as `GithubAccountSetDefault` says, under
-    /// the same lock that connects and disconnects, so the login it checks is still there as it's chosen.
-    /// Answers with the settings as they are once what workers are sent for it is recorded on them too.
+    /// Under the same lock that connects and disconnects, so the login it checks is still there as it's chosen. Answers
+    /// with the settings as they are once what workers are sent for it is recorded too.
     pub(crate) fn set_default(&self, account: Option<&GithubAccountId>, now_ms: i64) -> Result<HubSettings, ApiError> {
         self.changing(now_ms, |files| {
             if let Some(id) = account {
@@ -243,8 +225,7 @@ impl GithubLogins {
         Ok(self.store.hub_settings()?)
     }
 
-    /// Makes the logins' files and the GitHub accounts' rows agree, as the hub starts, at `now_ms`, as
-    /// [`Locked::tidy`] says.
+    /// As the hub starts, as [`Locked::tidy`] says.
     pub(crate) fn tidy(&self, now_ms: i64) -> Result<(), ApiError> {
         self.changing(now_ms, |files| {
             let accounts = self.store.github_login_files()?.into_iter().map(|(id, file)| (KeptFor::Account(id), file));
@@ -270,9 +251,8 @@ impl GithubLogins {
         })
     }
 
-    /// What connecting `connect` comes to, as the files and the rows say now, with `user` once GitHub has said whose
-    /// the token is. A token another account holds is refused under `connect.id`, and so is, once GitHub has said, a
-    /// token of another user than the account `connect.id` is.
+    /// A token another account holds is refused under `connect.id`, and so, once GitHub has said, is a token of another
+    /// user than `connect.id`'s.
     fn plan(
         &self,
         files: &Locked<'_, GithubLogin>,
@@ -300,8 +280,8 @@ impl GithubLogins {
         }
     }
 
-    /// Refuses with `Conflict` an account whose login can't be used now: disconnected, ended, needing signing in again,
-    /// being renewed, in a form only a newer build reads, or with no file that holds a token.
+    /// Refused with `Conflict`: disconnected, ended, needing signing in again, being renewed, in a form only a newer
+    /// build reads, or with no file that holds a token.
     fn usable(&self, files: &Locked<'_, GithubLogin>, id: &GithubAccountId, now_ms: i64) -> Result<(), ApiError> {
         let account = self.record(id)?;
         let name = self.named(&account);
@@ -345,27 +325,23 @@ impl GithubLogins {
         Ok(found.ok_or_else(|| StoreError::NotFound { kind: "GitHub account", id: id.to_string() })?)
     }
 
-    /// What GitHub calls `account`'s user, as the hub last heard it, or its number, as `#<number>`, while that isn't
-    /// known, for what the logins say of it to a person.
+    /// Its name, or its number, as `#<number>`, while that isn't known, for what the logins say of it to a person.
     pub(super) fn named(&self, account: &GithubAccount) -> GithubUsername {
         self.observations.value_of::<Username>(&account.id).unwrap_or_else(|| by_number(account.user.id))
     }
 
-    /// What GitHub calls the user or organization `installation`, `account`'s, is on, as the hub last heard it, or its
-    /// number while that isn't known, as [`GithubLogins::named`] says.
+    /// The name of the user or organization it's on, or its number while that isn't known.
     pub(super) fn installed_on(&self, account: &GithubAccount, installation: &GithubInstallation) -> GithubUsername {
         self.observations.value_of::<InstalledOn>(&account.id).unwrap_or_else(|| by_number(installation.on.id))
     }
 
-    /// What GitHub calls the app of your own `app` in addresses, as the hub last heard it, or its number while that
-    /// isn't known, as [`GithubLogins::named`] says.
+    /// Its slug, or its number while that isn't known.
     pub(super) fn slug_of(&self, app: GithubAppId) -> GithubAppSlug {
         let said = self.observations.value_of::<AppSaid>(&app);
         said.map_or_else(|| GithubAppSlug::from(format!("#{app}").as_str()), |said| said.slug)
     }
 }
 
-/// A user or organization named by its number, as `#<number>`, while what GitHub calls it isn't known.
 fn by_number(id: GithubUserId) -> GithubUsername {
     GithubUsername::from(format!("#{id}").as_str())
 }

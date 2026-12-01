@@ -1,6 +1,3 @@
-//! Opening a terminal: noting it, starting its shell on the workspace's worker, and giving it its record, which only
-//! the request that noted it does, so another for the same terminal waits for how that ends.
-
 use std::sync::Arc;
 
 use protocol::client::terminals::TerminalOpen;
@@ -19,8 +16,7 @@ use crate::store::{Store, now_ms};
 use crate::worker_link::WorkerLink;
 
 impl Hub {
-    /// Starts the terminal's shell in the workspace's worktree, with the environment its agents get, and announces its
-    /// record. One open already is answered with its record, and one being opened with how that ends.
+    /// One open already is answered with its record, and one being opened with how that ends.
     pub(crate) async fn terminal_open(self: &Arc<Self>, open: TerminalOpen) -> Result<Terminal, ApiError> {
         let TerminalOpen { workspace_id, id, size } = open;
         // Its ID names the files the worker keeps its process records in, so one the worker would refuse is refused
@@ -69,7 +65,6 @@ impl Hub {
         opened
     }
 
-    /// Asks the workspace's worker to start the terminal's shell, once the open has said which worker that is.
     async fn terminal_start(
         self: &Arc<Self>,
         id: &TerminalId,
@@ -90,8 +85,7 @@ impl Hub {
         Ok((link, started))
     }
 
-    /// Gives a terminal that has started its record, unless its shell has ended already. The open that noted it with
-    /// `noted` takes away what it noted if this fails.
+    /// The open that noted it with `noted` takes away what it noted if this fails.
     async fn terminal_started(
         &self,
         id: &TerminalId,

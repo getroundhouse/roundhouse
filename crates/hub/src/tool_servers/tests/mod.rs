@@ -1,6 +1,3 @@
-//! What's kept of a tool server, where, what's refused, what workers are sent, what a check would ask, and what a save
-//! does once its server has been asked.
-
 mod as_sent;
 mod checking;
 mod editing;

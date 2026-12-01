@@ -1,4 +1,4 @@
-//! The proposals agents make, each in its chat. A proposal stays as long as its chat does.
+//! A proposal stays as long as its chat does.
 
 #[cfg(test)]
 mod tests;

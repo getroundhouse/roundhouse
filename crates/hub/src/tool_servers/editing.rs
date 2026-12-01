@@ -1,5 +1,4 @@
-//! Editing a server: what a person changes of it, what it's to know them by then, and in what order that's kept. What a
-//! server knows the person by is never sent to another, so moving one takes what the other is to know them by.
+//! What a server knows the person by is never sent to another, so moving one takes what the other is to know them by.
 
 use protocol::client::tool_servers::ToolServerEdit;
 use protocol::client::{ApiError, ErrorCode};
@@ -15,7 +14,6 @@ use crate::error::internal;
 use crate::login_files::{Locked, LoginFile, Stored};
 use crate::store::{EditingToolServer, KnownBy};
 
-/// What a person changes of a server's name and URL.
 #[derive(Debug)]
 pub(super) struct Changes {
     pub(super) name: Option<ToolServerName>,
@@ -23,12 +21,10 @@ pub(super) struct Changes {
 }
 
 impl Changes {
-    /// The URL `server` has once these are made.
     pub(super) fn url_of<'a>(&'a self, server: &'a ToolServer) -> &'a ToolServerUrl {
         self.url.as_ref().unwrap_or(&server.url)
     }
 
-    /// Whether they make `server` another.
     pub(super) fn move_it(&self, server: &ToolServer) -> bool {
         !self.url_of(server).is_same_server(&server.url)
     }
@@ -38,7 +34,6 @@ impl Changes {
     }
 }
 
-/// A server there is, as it's to be edited without signing in.
 pub(super) struct Editing {
     pub(super) server: ToolServer,
     pub(super) file: Option<LoginFile>,
@@ -46,7 +41,6 @@ pub(super) struct Editing {
     pub(super) becomes: Becomes,
 }
 
-/// How a server is to know the person, as it's edited without signing in.
 pub(super) enum Becomes {
     AsItIs,
     /// By the key it has, sent in `header`.
@@ -61,7 +55,6 @@ pub(super) enum Becomes {
 }
 
 impl ToolServers {
-    /// Edits a server, as `ToolServerEdit` says.
     pub(crate) fn edit(&self, asked: ToolServerEdit) -> Result<ToolServerChange, ApiError> {
         let saved_anyway = asked.saved_anyway.then(|| asked.id.clone());
         self.changing_saved(saved_anyway.as_ref(), |files| self.edit_in(files, asked))
@@ -91,7 +84,6 @@ impl ToolServers {
         }
     }
 
-    /// What editing `asked` would change, refused as `ToolServerEdit` says.
     pub(super) fn editing(&self, asked: ToolServerEdit) -> Result<Editing, ApiError> {
         let ToolServerEdit { id, name, url, auth, saved_anyway: _ } = asked;
         let (server, file) = self.store.tool_server(&id)?.ok_or_else(|| gone(&id))?;
@@ -100,8 +92,6 @@ impl ToolServers {
         Ok(Editing { server, file, changes, becomes })
     }
 
-    /// What's to change of the server `id`, as a person typed its name and its URL, refused as `ToolServerAdd` says of
-    /// each.
     pub(super) fn changes(
         &self,
         id: &ToolServerId,
@@ -116,11 +106,8 @@ impl ToolServers {
         Ok(Changes { name, url })
     }
 
-    /// Keeps `changes` to a server, which its row and the file it names are, with `secret`, which it's to know the
-    /// person by as `auth` says. A secret takes the place of another in a file of its own, named by the row as it
-    /// changes, so a hub that stops between leaves the server as it was and a file no row names, which tidying removes.
-    /// So a server that's moved has another file, and whatever goes by its file finds that it's another. Where the
-    /// secret is all that changes, it's written in place of the one there was, so the record, which says nothing of it,
+    /// A secret takes the place of another in a file of its own, named by the row as it changes, so a hub that stops
+    /// between leaves the server as it was. Where the secret is all that changes, it's written in place, so the record
     /// stays as it is.
     pub(super) fn keep_secret(
         &self,
@@ -151,7 +138,6 @@ impl ToolServers {
         })
     }
 
-    /// Writes `changes` to the row of `server`, and how it's to know the person, where that changes.
     fn keep_edit(
         &self,
         server: ToolServer,
@@ -165,8 +151,6 @@ impl ToolServers {
     }
 }
 
-/// How `server` is to know the person once `changes` are made, as a client gave that in `auth`, refused as
-/// `ToolServerEdit` says.
 fn becomes(server: &ToolServer, changes: &Changes, auth: Option<ToolServerAuthEdit>) -> Result<Becomes, ApiError> {
     let moved = changes.move_it(server);
     match auth {

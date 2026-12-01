@@ -5,11 +5,9 @@ use protocol::model::{
     ClientRequestId, CommentDraft, CommentId, DiffComment, DiffSide, RecordKey, Rev, Workspace, WorkspaceId,
 };
 
-/// Why a comment, or one being written, on a side of a diff from a newer client is refused.
 const UNKNOWN_SIDE: &str = "this hub doesn't know that side of a diff";
 
 impl Hub {
-    /// Keeps the comment being written on the workspace's diff, and tells the feed if that changed it.
     pub(crate) async fn workspace_comment_draft(
         &self,
         id: WorkspaceId,
@@ -91,7 +89,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Tells the feed of the workspace, if the comment being written on its diff changed with a comment.
     pub(super) fn told_of_writing(&self, workspace: Option<Workspace>) {
         if let Some(workspace) = workspace {
             self.notify(HubNotice::Workspace(workspace));

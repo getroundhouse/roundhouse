@@ -3,15 +3,13 @@ use super::super::{Columns, Store, StoreError, StoredSession, lock, seq_column};
 use protocol::model::{Seq, SessionId};
 use rusqlite::{Connection, OptionalExtension, params};
 
-/// A session after asking to change something kept on it, such as how far it's read, and whether that changed anything.
 pub struct Reading {
     pub session: StoredSession,
     pub changed: bool,
 }
 
 impl Store {
-    /// Marks the session read through `through_seq`, but never past its newest event, so a reply that hasn't come
-    /// yet can't count as read. It only ever moves forward.
+    /// Never past its newest event, so a reply that hasn't come yet can't count as read. It only ever moves forward.
     pub fn mark_read(&self, id: &SessionId, through_seq: Seq) -> Result<Reading, StoreError> {
         self.change_reading(
             id,
@@ -20,7 +18,6 @@ impl Store {
         )
     }
 
-    /// Marks the newest reply unread again, if there is one and it's been read.
     pub fn mark_unread(&self, id: &SessionId) -> Result<Reading, StoreError> {
         self.change_reading(
             id,
@@ -29,7 +26,7 @@ impl Store {
         )
     }
 
-    /// Runs `update` and reads the session back on the writer, so what comes back is what the update left.
+    /// On the writer, so what comes back is what the update left.
     pub(in super::super) fn change_reading(
         &self,
         id: &SessionId,
@@ -42,7 +39,6 @@ impl Store {
     }
 }
 
-/// The session as `conn` sees it, which on the writer is what its last change left.
 pub(in super::super) fn session_on(conn: &Connection, id: &SessionId) -> Result<StoredSession, StoreError> {
     conn.query_row(
         &format!("SELECT {} FROM sessions WHERE id = ?", SessionColumns::LIST),

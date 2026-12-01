@@ -1,5 +1,3 @@
-//! Carrying out what clients ask of a session, one at a time.
-
 mod after_the_turn;
 mod compact;
 mod delivery;

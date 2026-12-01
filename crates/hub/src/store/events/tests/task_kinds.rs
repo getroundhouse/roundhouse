@@ -1,5 +1,3 @@
-//! Background tasks stored before the hub kept their kinds.
-
 use protocol::event::{EventBody, TaskKind};
 use protocol::model::Seq;
 
@@ -9,18 +7,14 @@ use crate::store::schema::BEFORE_TASK_KINDS_GIVEN;
 use crate::store::tests::idle_session;
 use crate::store::{Store, lock};
 
-/// A list of tasks as the hub stored one before it kept kinds, and one with kinds.
 const NO_KINDS: &str = r#"[{"id":"t1","description":"Run the tests"},{"id":"t2","description":null}]"#;
 const KINDS: &str = r#"[{"id":"t3","description":null,"kind":"subagent"}]"#;
 
-/// What `sql` reads of one row and column of `store`'s database.
 fn stored(store: &Store, sql: &str) -> String {
     lock(&store.reader).query_row(sql, [], OneValue::read).unwrap()
 }
 
-/// Each task stored with no kind is given `command`, in an `agent_tasks` event's list and in a chat's, in its order
-/// and beside a task that had a kind. A list whose tasks all have kinds isn't written, so its chat's revision doesn't
-/// move, and what isn't JSON, or holds what isn't a task, is left as it was.
+/// Also that what isn't JSON, or holds what isn't a task, is left as it was.
 #[test]
 fn a_task_stored_with_no_kind_is_given_command_once_and_nothing_else_is_written() {
     let dir = tempfile::tempdir().unwrap();

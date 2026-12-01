@@ -9,9 +9,7 @@ use crate::hub::tests::hub_in;
 use crate::store::now_ms;
 use crate::worker_link::WorkerLink;
 
-/// A read that finds what's kept tells clients nothing and moves no revision, however much later it's made, and one that
-/// finds something else tells them, under a newer revision than the list they hold. One that began before the read
-/// kept, and lands after it, changes nothing.
+/// Also that one that began before the read kept, and lands after it, changes nothing.
 #[tokio::test]
 async fn only_a_read_that_finds_something_else_tells_clients_and_moves_the_revision() {
     let dir = tempfile::tempdir().unwrap();
@@ -37,9 +35,8 @@ async fn only_a_read_that_finds_something_else_tells_clients_and_moves_the_revis
     assert_eq!(listed(&hub).await.0, [changed], "the late read left it");
 }
 
-/// What something keeps up to date is current from the first read after it starts, not before, since what was read
-/// before may be old. Once what kept it lets go, though it stays, it's as its kind says, which for lines is as of when
-/// it let go, and another letting go of what it doesn't keep changes nothing.
+/// Also that lines are as of when what kept them let go, and another letting go of what it doesn't keep changes
+/// nothing.
 #[tokio::test]
 async fn an_observation_is_current_while_something_keeps_it_and_as_its_kind_says_once_that_lets_go() {
     let dir = tempfile::tempdir().unwrap();
@@ -78,8 +75,7 @@ async fn an_observation_is_current_while_something_keeps_it_and_as_its_kind_says
     );
 }
 
-/// Once what an observation is of is gone, clients are told it's gone, and it's listed no more. Saying so again, or of
-/// what was never read, tells them nothing.
+/// Also that saying so again, or of what was never read, tells nothing.
 #[tokio::test]
 async fn an_observation_of_what_is_gone_is_removed() {
     let dir = tempfile::tempdir().unwrap();
@@ -101,9 +97,7 @@ async fn an_observation_of_what_is_gone_is_removed() {
     assert_eq!(listed(&hub).await.0, []);
 }
 
-/// What's worked out from what's kept now replaces what was worked out before, even where what it's worked out from was
-/// read earlier, as when it's of another pull request now. It's said as of when that was read, and working out the same
-/// again tells nothing.
+/// Also that working out the same again tells nothing.
 #[tokio::test]
 async fn what_is_worked_out_replaces_what_was_though_it_was_read_earlier() {
     let dir = tempfile::tempdir().unwrap();
@@ -121,7 +115,6 @@ async fn what_is_worked_out_replaces_what_was_though_it_was_read_earlier() {
     assert_eq!(listed(&hub).await.0, [changed], "as of the one that found it");
 }
 
-/// A part of it can change with no read, so it stays as of the read, and what was never read isn't made up.
 #[tokio::test]
 async fn what_is_worked_out_again_stays_as_of_its_read_and_is_nothing_where_nothing_is_kept() {
     let dir = tempfile::tempdir().unwrap();
@@ -142,8 +135,6 @@ async fn what_is_worked_out_again_stays_as_of_its_read_and_is_nothing_where_noth
     assert_eq!(told(&mut feed), [], "the same, worked out again");
 }
 
-/// What the hub kept up to date by reading it again, as it reads the update feed, is as of its last read once it no
-/// longer does, as its kind says, since nothing would have said of a change since, unlike what was watched.
 #[tokio::test]
 async fn an_observation_of_a_kind_read_again_is_as_of_its_last_read_once_no_longer_kept() {
     let dir = tempfile::tempdir().unwrap();

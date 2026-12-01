@@ -1,6 +1,3 @@
-//! What the tests of links share: a hub reading a stand-in for GitHub, and the accounts it holds, and what other tests
-//! link a repository with, as the hub does once GitHub has said which repository it is, without asking GitHub.
-
 use std::sync::Arc;
 
 use github::{PullRequests, Repositories, Script, StandIn};
@@ -44,8 +41,7 @@ pub(super) fn repo(hub: &Hub) -> Repo {
     hub.store.get_repo(&"r".into()).unwrap()
 }
 
-/// Has the hub hold the token `token` of GitHub's user `user` as an account, as connecting it would, without asking
-/// GitHub whose it is, and returns its ID. The first is the default.
+/// Without asking GitHub whose it is. The first is the default.
 pub(super) fn holding(hub: &Hub, token: &str, user: u64) -> GithubAccountId {
     use protocol::client::github_accounts::GithubAccountConnect;
     let asked = GithubAccountConnect { token: protocol::model::GithubToken::new(token), id: None };
@@ -55,8 +51,7 @@ pub(super) fn holding(hub: &Hub, token: &str, user: u64) -> GithubAccountId {
     hub.github_logins.connect(&connect, &owner).unwrap().account.id
 }
 
-/// Links the hub's repository, `r`, whose address `url` names a repository on github.com, to it, by the ID `R_` and
-/// its name, with what GitHub says of it.
+/// Links `r` by the ID `R_` and its name, with what GitHub says of it.
 pub(crate) fn linked_on_github(hub: &Hub, url: &RepoUrl) {
     let repository = url.on_github().expect("an address on github.com");
     let id = GithubRepositoryId::from(format!("R_{repository}"));
@@ -66,8 +61,6 @@ pub(crate) fn linked_on_github(hub: &Hub, url: &RepoUrl) {
     hub.observations.keep_as_read::<GithubRepository>(id, said, 0);
 }
 
-/// Has a worker on the hub's machine read that the checkout of the hub's repository, `r`, fetches from `url`, an
-/// address on github.com, and links it, as [`linked_on_github`] does.
 pub(crate) fn read_and_linked(hub: &Hub, url: &RepoUrl) {
     hub.store.read_repo_url(&"r".into(), "/repo", Some(url)).unwrap();
     linked_on_github(hub, url);

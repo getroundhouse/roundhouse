@@ -1,4 +1,4 @@
-//! On macOS, with `TCP_NOTSENT_LOWAT`, which neither socket2 nor `libc` has there, so it's set through `setsockopt`.
+//! Neither socket2 nor `libc` has `TCP_NOTSENT_LOWAT` on macOS, so it's set through `setsockopt`.
 
 use std::io;
 use std::os::fd::AsRawFd as _;
@@ -8,8 +8,7 @@ use tokio::net::TcpStream;
 /// As `<netinet/tcp.h>` defines it.
 const TCP_NOTSENT_LOWAT: libc::c_int = 0x201;
 
-/// Has the kernel take more of what's written only while less than `bytes` of it is still to be sent. What's sent and
-/// not yet acknowledged doesn't count, so a fast link is kept as full as before.
+/// What's sent and not yet acknowledged doesn't count, so a fast link is kept as full as before.
 pub(in crate::server) fn set_most_unsent(stream: &TcpStream, bytes: u32) -> io::Result<()> {
     let most = libc::c_int::try_from(bytes).map_err(io::Error::other)?;
     let length = libc::socklen_t::try_from(size_of::<libc::c_int>()).map_err(io::Error::other)?;
@@ -21,7 +20,6 @@ pub(in crate::server) fn set_most_unsent(stream: &TcpStream, bytes: u32) -> io::
     if set == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }
 
-/// What [`set_most_unsent`] set.
 #[cfg(test)]
 pub(in crate::server) fn most_unsent(stream: &TcpStream) -> io::Result<u32> {
     let mut most: libc::c_int = 0;

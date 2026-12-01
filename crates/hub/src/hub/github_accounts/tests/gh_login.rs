@@ -1,6 +1,4 @@
-//! `gh`'s login on the hub's machine as a GitHub account, against a stand-in for `gh` in the test's `bin`, where the
-//! test's hub finds it, which prints who it's logged in as and its token from files the test rewrites, and a stand-in
-//! for GitHub.
+//! A stand-in for `gh` in the test's `bin` prints who it's logged in as and its token from files the test rewrites.
 
 use std::path::Path;
 
@@ -45,10 +43,8 @@ esac
     log_out(dir);
 }
 
-/// Who the stand-in for `gh` says a `GH_TOKEN` is.
 const GH_TOKEN_OWNER: &str = "bob";
 
-/// Has the stand-in say it's logged in as `name`, with `token`.
 fn log_in(dir: &Path, name: &str, token: &str) {
     let status = format!(r#"{{"hosts":{{"github.com":[{{"active":true,"login":"{name}"}}]}}}}"#);
     std::fs::write(dir.join("gh-status"), status).unwrap();
@@ -60,7 +56,6 @@ fn log_out(dir: &Path) {
     let _ = std::fs::remove_file(dir.join("gh-token"));
 }
 
-/// Why workers are blocked, as the hub's settings say it, or `None` while they're sent a login.
 fn blocked_for(hub: &Hub) -> Option<UnusableLogin> {
     match hub.git_credential().borrow().recorded() {
         Some(SentCredential::Blocked { why, .. }) => Some(why),
@@ -89,9 +84,6 @@ async fn who_gh_is_logged_in_as_is_said_with_whether_github_takes_its_token() {
     assert_eq!(hub.records_list().await.unwrap().github_accounts, [], "asking connects nothing");
 }
 
-/// A `GH_TOKEN` the profile exports is who agents on the hub's machine act as, so Providers' line for it names that
-/// token's owner rather than `gh auth`'s login, and names one when `gh auth` has none. What connecting it would hold is
-/// still `gh auth`'s login.
 #[tokio::test]
 async fn the_machines_line_names_the_profiles_gh_token_and_connecting_still_takes_gh_s_own() {
     let users = [("ada-token", Answer::user(7, "ada", None)), ("bob-token", Answer::user(8, "bob", None))];
@@ -123,9 +115,7 @@ async fn the_machines_line_names_the_profiles_gh_token_and_connecting_still_take
     );
 }
 
-/// Connecting `gh`'s login while it has none that works is refused, saying what's wrong with `gh` on the hub's machine,
-/// by what it is rather than as "this Mac" or "there", since the person may be asking from another device, and what to
-/// run before trying again.
+/// Not as "this Mac", since the person may be asking from another device.
 #[tokio::test]
 async fn connecting_gh_with_no_login_that_works_says_what_to_run_on_the_hubs_machine() {
     let github = StandIn::start(vec![("ada-token", Answer::user(7, "ada", None))]).await;
@@ -154,7 +144,6 @@ async fn connecting_gh_with_no_login_that_works_says_what_to_run_on_the_hubs_mac
     );
 }
 
-/// The hub never adopts it by itself, however its logins are checked, so only connecting it makes an account.
 #[tokio::test]
 async fn gh_s_login_is_an_account_only_once_connected_and_its_token_is_kept_nowhere() {
     let github = StandIn::start(vec![("ada-token", Answer::user(7, "ada", None))]).await;
@@ -204,8 +193,6 @@ async fn the_default_follows_gh_logging_out_and_switching_and_coming_back() {
     assert_eq!(back, None);
 }
 
-/// The token is kept only in memory, so a hub that starts again reads `gh` before it serves anyone or carries on with
-/// the agents an earlier hub left, rather than have them blocked until its first check.
 #[tokio::test]
 async fn a_hub_started_again_reads_gh_before_any_worker_is_sent_the_default() {
     let github = StandIn::start(vec![("ada-token", Answer::user(7, "ada", None))]).await;
@@ -223,8 +210,6 @@ async fn a_hub_started_again_reads_gh_before_any_worker_is_sent_the_default() {
     assert_eq!(credential.token.as_str(), "ada-token");
 }
 
-/// A `gh` that doesn't answer leaves the last token for a few minutes, so one slow read doesn't block agents, and no
-/// longer.
 #[tokio::test]
 async fn a_token_read_from_gh_works_only_for_a_few_minutes_without_another_read() {
     let github = StandIn::start(vec![("ada-token", Answer::user(7, "ada", None))]).await;
@@ -245,8 +230,6 @@ async fn a_token_read_from_gh_works_only_for_a_few_minutes_without_another_read(
     assert_eq!(after, Some(UnusableLogin::GhUnread));
 }
 
-/// As when the person connected `gh`'s login beside the account they signed in, then disconnected it: the account goes,
-/// the default stays, and connecting `gh`'s login again makes a new account.
 #[tokio::test]
 async fn disconnecting_gh_s_login_removes_its_account_and_leaves_the_default_and_it_can_be_connected_again() {
     let users = [("ada-token", Answer::user(7, "ada", None)), ("signed-in-token", Answer::user(7, "ada", None))];

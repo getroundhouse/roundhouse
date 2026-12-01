@@ -1,8 +1,3 @@
-//! What the hub's workers give their processes for github.com, as `crate::github_logins` works it out, for each
-//! worker's link to follow, and as it records it on the hub's settings, for every client to hear of, and the check by
-//! the wall clock that finds the default's token has ended, and which sign-ins to renew before theirs does, until the
-//! hub stops.
-
 use std::sync::Arc;
 
 use protocol::client::HubNotice;
@@ -17,19 +12,12 @@ use crate::hub::{GithubAppBot, GithubAppSaid, GithubProfile, GithubUsername, Ins
 use crate::store::now_ms;
 
 impl Hub {
-    /// What workers are to give their processes for github.com, from now on, as it changes, as
-    /// [`GithubLogins::git_credential`](crate::github_logins::GithubLogins::git_credential) says.
     pub(crate) fn git_credential(&self) -> watch::Receiver<DefaultCredential> {
         self.github_logins.git_credential()
     }
 
-    /// Tells every client of the hub's settings each time what workers are sent is recorded anew on them, as
-    /// [`GithubLogins::recorded_settings`](crate::github_logins::GithubLogins::recorded_settings) says, from when this
-    /// is called, so the hub calls it before it serves any client, here or paired, and no client misses a change made
-    /// after the records it lists. Each change to the logins has the logins record it, whatever made it, which is why
-    /// it's followed here rather than told of by each, and a client drops a copy no newer than one it has, so the
-    /// settings told of by what changed the default can come before or after. Until the task it runs on is ended, as
-    /// the hub stops.
+    /// The hub calls it before it serves any client, so no client misses a change made after the records it lists. It's
+    /// followed here rather than told of by each change, since each change to the logins has the logins record it.
     pub(crate) fn tell_of_what_workers_are_sent(self: &Arc<Self>) -> impl Future<Output = ()> + Send + 'static {
         let (hub, mut recorded) = (Arc::clone(self), self.github_logins.recorded_settings());
         async move {
@@ -42,12 +30,6 @@ impl Hub {
         }
     }
 
-    /// Checks the GitHub logins as the hub starts and every
-    /// [`check_github_logins_every`](crate::Timers::check_github_logins_every) after, by the wall clock, as
-    /// [`Hub::check_github_logins`] says, each once the last has finished, until
-    /// [`Hub::stop_checking_github_logins`]. Meanwhile what GitHub calls each account's user, and what its profile says,
-    /// and what GitHub says of each app of your own and its bot, are kept current, since the checks read each again
-    /// each day, and so is where each app's installation is, which each look at the app lists each minute.
     pub(crate) async fn watch_github_logins(self: Arc<Self>) {
         // Each is read again each day while the checks run, so what's read of it meanwhile is current.
         self.observations_kept_current::<GithubUsername>().await;
@@ -68,16 +50,9 @@ impl Hub {
         self.observations_no_longer_kept::<InstalledOn>().await;
     }
 
-    /// Stops checking the GitHub logins, as the hub stops, and waits for `watching`, the task
-    /// [`Hub::watch_github_logins`] runs on, to end, before the hub lets go of its lock. It ends at once between checks.
-    /// A check under way that hasn't started its renewals starts none, and one that has ends once they have, each
-    /// within [`ASK_WITHIN`](github::ASK_WITHIN), 15 s, and then its write, which waits on nothing outside the
-    /// hub. So the wait is at most the check's own work, a renewal's call and its write. GitHub revokes what a renewal
-    /// renews as it gives the next, so a stop that dropped what GitHub gave would have the account need signing in
-    /// again, where waiting makes a stop at most about 15 s longer. A hub that's killed during a renewal still loses
-    /// what GitHub gave. Making an installation's token, and looking for
-    /// where an app of your own is installed, are dropped where they are, since GitHub revokes nothing as it makes a
-    /// token, so dropping one costs only another call, at the next hub's first check.
+    /// A check under way that has started its renewals ends once they have, since GitHub revokes what a renewal renews
+    /// as it gives the next, so dropping what it gave would have the account need signing in again. That makes a stop
+    /// at most about 15 s longer. Making a token and looking for an app's installations are dropped where they are.
     pub(crate) async fn stop_checking_github_logins(&self, watching: JoinHandle<()>) {
         self.github_checks_stopped.send_replace(true);
         if let Err(e) = watching.await {
@@ -86,7 +61,6 @@ impl Hub {
     }
 }
 
-/// Once `checks_stopped` says the hub has stopped checking, or the hub has gone.
 pub(super) async fn stopped(mut checks_stopped: watch::Receiver<bool>) {
     // An error says the hub has gone, which stops the checks too.
     let _gone = checks_stopped.wait_for(|stopped| *stopped).await;

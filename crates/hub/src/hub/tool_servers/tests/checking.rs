@@ -1,7 +1,3 @@
-//! Checking a server: that it's asked, with what, and what's answered and logged, and how many may be asked at once,
-//! saves among them. What's asked of one, and what's made of what it does, is tested in the `tool-sign-in` crate, and
-//! whether there's anything to ask, in `crate::tool_servers`.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -38,7 +34,6 @@ fn to_edit(url: &str, auth: Option<ToolServerAuthEdit>) -> ToolServerCheck {
     ToolServerCheck { of: ToolServerToCheck::Edit(edit) }
 }
 
-/// One anyone can use, whose URL has a query.
 async fn open(query: &'static str) -> StandIn {
     StandIn::with(Script { asks: Asks::Nothing, query: Query::Repeated(query), ..Script::default() }).await
 }
@@ -47,7 +42,7 @@ fn url(stand_in: &StandIn) -> String {
     stand_in.server().as_str().to_string()
 }
 
-/// Each with the key it's to have, and nothing of it, the URL's query or what the server said in the log.
+/// Nothing of the key, the URL's query or what the server said is in the log.
 #[tokio::test]
 async fn a_server_is_asked_for_its_tools_before_its_added_or_edited_which_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -80,8 +75,7 @@ async fn a_server_is_asked_for_its_tools_before_its_added_or_edited_which_change
     }
 }
 
-/// One refused, as a key kept for a server would be sent to another, and one with nothing to ask. Each change it's refused
-/// for, and each that asks nothing, is in `crate::tool_servers`' tests.
+/// One refused, as a key kept for a server would be sent to another, and one with nothing to ask.
 #[tokio::test]
 async fn what_cant_be_edited_is_refused_and_what_needs_nothing_asked_and_neither_asks_the_server() {
     let dir = tempfile::tempdir().unwrap();
@@ -109,14 +103,11 @@ fn open_to_add(stand_in: &StandIn) -> ToolServerCheck {
     to_add(add("t", "Linear", &url(stand_in), ToolServerAuthGiven::Neither))
 }
 
-/// Adding `stand_in` as Docs, once it has listed its tools, as `id`.
 fn saving_docs(hub: &Arc<Hub>, id: &str, stand_in: &StandIn) -> Saving {
     let of = ToolServerToCheck::Add(add("docs", "Docs", &url(stand_in), ToolServerAuthGiven::Neither));
     save(hub, id, of, SaveWhen::Listed).unwrap()
 }
 
-/// As many asked of `held`, which holds its answers back, as there may be at once, each once it has been asked: checks,
-/// and a save, which takes a place as a check does.
 async fn as_many_as_may_be(
     hub: &Arc<Hub>,
     held: &StandIn,

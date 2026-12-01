@@ -1,5 +1,3 @@
-//! What a starting hub records of a session an earlier hub left at work, whose agent has gone, before it serves.
-
 use protocol::event::{AgentTask, TaskKind};
 use protocol::fixtures;
 use protocol::model::{SessionStatus, Wait, WaitUntil};
@@ -44,9 +42,7 @@ fn a_session_whose_agent_has_gone_is_interrupted_as_it_is_with_the_hub_there() {
     assert_eq!(kinds, ["prompt_dropped", "approval_resolved", "agent_exited"]);
 }
 
-/// Its agent went with the earlier hub's workers, but the wait is the hub's, so a chat whose only work was the wait is
-/// still at work in the background, and one at work on anything else is cut off, as is one whose listed wait the hub
-/// doesn't have open.
+/// Also that one whose listed wait the hub doesn't have open is cut off.
 #[test]
 fn a_chat_that_only_waited_is_left_waiting_and_one_at_work_is_interrupted() {
     let task = |id: &str, kind| AgentTask::new(id, kind);
@@ -95,13 +91,10 @@ fn wait() -> Wait {
     }
 }
 
-/// What the hub keeps the tool servers of the chat `s`'s agent by.
 fn servers_of_s() -> SessionKey {
     SessionKey { workspace_id: "w".into(), session_id: "s".into() }
 }
 
-/// Its agent went with the machine, say, and left no exit, so nothing else would take its claims off, or forget its tool
-/// servers.
 #[tokio::test]
 async fn a_starting_hub_takes_the_claims_and_tool_servers_off_every_chat_whose_agent_it_didnt_find() {
     use protocol::capability::{Capabilities, Claimed};
@@ -126,8 +119,7 @@ async fn a_starting_hub_takes_the_claims_and_tool_servers_off_every_chat_whose_a
     assert!(!hub.observations.keeps::<SessionToolServers>(&servers_of_s()));
 }
 
-/// Its worker says what the run it kept claims, which the record holds from then on, whatever it held before. It says
-/// none of a run that has gone since, and the record keeps what it held.
+/// A run that has gone since says none, and the record keeps what it held.
 #[tokio::test]
 async fn a_starting_hub_holds_a_run_it_carries_on_with_to_what_its_worker_says_it_claims() {
     use crate::hub::tests::{claimed, hub_in, stand_in_worker};
@@ -149,8 +141,6 @@ async fn a_starting_hub_holds_a_run_it_carries_on_with_to_what_its_worker_says_i
     assert_eq!(on_record(), Some(said));
 }
 
-/// Its agent is running, which carrying on with it found, so its claims and its tool servers stay, as every other chat's
-/// go.
 #[tokio::test]
 async fn a_starting_hub_leaves_the_claims_and_tool_servers_of_a_chat_it_carried_on_with() {
     use crate::hub::tests::{claimed, hub_in, stand_in_worker};

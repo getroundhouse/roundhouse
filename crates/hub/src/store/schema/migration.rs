@@ -7,9 +7,8 @@ use std::path::Path;
 use tracing::info;
 use update_feed::{FLOOR, Floor};
 
-/// One step from one schema to the next: SQL, or Rust for one that SQL can't say well, such as rewriting what's
-/// stored from one form to another. Each runs in a transaction of its own, which commits only once it's done, so one
-/// that fails part way leaves the database as the step before left it.
+/// Each runs in a transaction of its own, which commits only once it's done, so one that fails part way leaves the
+/// database as the step before left it.
 #[derive(Clone, Copy)]
 pub(super) enum Migration {
     Sql(&'static str),
@@ -32,33 +31,32 @@ pub(crate) fn open_connection(path: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
-/// The floor this build's schema starts at, the database [`AT_FLOOR`] makes. A build that updates from any release
-/// would need every migration from the first, which this one doesn't have, so it doesn't build without a floor.
+/// A build that updates from any release would need every migration from the first, which this one doesn't have, so it
+/// doesn't build without a floor.
 pub(super) const STARTS_AT: Floor = match FLOOR {
     Some(floor) => floor,
     None => panic!("the hub's schema starts at its floor"),
 };
 
-/// How many migrations a database this build migrates has run once it's done, counting the floor's.
+/// Counting the floor's.
 #[cfg(test)]
 pub(super) const KNOWN: usize = STARTS_AT.migrations + MIGRATIONS.len();
 
-/// Brings the database up to this build's schema. One that an older build wrote is copied into
-/// `backups_dir` first, since a build from before a migration can't open what it leaves.
+/// One that an older build wrote is copied into `backups_dir` first, since a build from before a migration can't open
+/// what it leaves.
 pub(crate) fn migrate(conn: &mut Connection, backups_dir: &Path) -> Result<(), StoreError> {
     migrate_through(conn, backups_dir, MIGRATIONS)
 }
 
-/// Applies migrations until `target` have run, counting the floor's, so a test can make an older database. There's
-/// none older than the floor's to make.
+/// Until `target` have run, counting the floor's. There's none older than the floor's to make.
 #[cfg(test)]
 pub(crate) fn migrate_to(conn: &mut Connection, backups_dir: &Path, target: usize) -> Result<(), StoreError> {
     let since = target.checked_sub(STARTS_AT.migrations).expect("a database at the floor or newer");
     migrate_through(conn, backups_dir, &MIGRATIONS[..since])
 }
 
-/// [`migrate`], with the migrations since the floor given, so a test can stop short of this build's, or add one that
-/// fails. A new database starts from the floor's schema, and counts the floor's migrations as run.
+/// So a test can stop short of this build's, or add one that fails. A new database counts the floor's migrations as
+/// run.
 pub(super) fn migrate_through(
     conn: &mut Connection,
     backups_dir: &Path,
@@ -106,7 +104,6 @@ pub(super) fn migrate_through(
     Ok(())
 }
 
-/// How many migrations have run on this database.
 pub(super) fn schema_version(conn: &Connection) -> rusqlite::Result<usize> {
     let version: i64 = conn.pragma_query_value(None, "user_version", OneValue::read)?;
     // Negative isn't something this code ever writes, so it counts as newer.

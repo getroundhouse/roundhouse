@@ -1,5 +1,5 @@
-//! The hub's TLS certificate for paired devices. It's made the first time one is needed and kept, because each
-//! device pins its key: a new one means pairing every device again.
+//! Made the first time it's needed and kept, since each device pins its key: a new one means pairing every device
+//! again.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -11,7 +11,6 @@ use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use tracing::{info, warn};
 
-/// What the hub needs to serve TLS, and what a device pins.
 pub(crate) struct Identity {
     pub(crate) fingerprint: Fingerprint,
     pub(crate) acceptor: TlsAcceptor,
@@ -35,8 +34,7 @@ pub(crate) enum CertificateError {
     Tls(#[from] tokio_rustls::rustls::Error),
 }
 
-/// What a pairing link carries for this certificate. `client_core` works it out from the same bytes of what a hub
-/// presents, and pairing fails if the two ever differ.
+/// `client_core` works it out from the same bytes of what a hub presents, and pairing fails if the two ever differ.
 pub(crate) fn fingerprint(certificate: &CertificateDer<'_>) -> Result<Fingerprint, webpki::Error> {
     let key = webpki::EndEntityCert::try_from(certificate)?.subject_public_key_info();
     let mut sha256 = [0; 32];
@@ -44,10 +42,8 @@ pub(crate) fn fingerprint(certificate: &CertificateDer<'_>) -> Result<Fingerprin
     Ok(Fingerprint::of_sha256(sha256))
 }
 
-/// The certificate and key kept at these paths, or new ones if there's no key yet. Blocks.
-///
-/// Only a key that isn't there is made anew. Any other trouble, such as a file this user can't read, is an error
-/// rather than a reason to replace the key, because a new key unpairs every device, and the trouble is better fixed.
+/// Blocks. Only a key that isn't there is made anew: any other trouble is an error, since a new key unpairs every
+/// device.
 pub(crate) fn load_or_create(certificate: &Path, key: &Path) -> Result<Identity, CertificateError> {
     let Some(key_der) = read_if_there(key)? else {
         let key_pair = rcgen::KeyPair::generate()?;
@@ -83,7 +79,6 @@ pub(crate) fn load_or_create(certificate: &Path, key: &Path) -> Result<Identity,
     identity(certificate_der, key_der).map_err(|e| unusable(certificate, e))
 }
 
-/// What's at `path`, or `None` if there's nothing there.
 fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>, CertificateError> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
@@ -92,8 +87,7 @@ fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>, CertificateError> {
     }
 }
 
-/// A self-signed certificate for `key`, as DER. Nothing checks its names or dates, because devices pin its key
-/// instead.
+/// Nothing checks its names or dates, since devices pin its key instead.
 fn certify(key: &rcgen::KeyPair) -> Result<Vec<u8>, CertificateError> {
     let mut params = rcgen::CertificateParams::new(Vec::<String>::new())?;
     params.distinguished_name.push(rcgen::DnType::CommonName, "Roundhouse hub");
@@ -147,7 +141,6 @@ mod tests {
         }
     }
 
-    /// A new key would unpair every device, so a kept one that can't be read is an error, and it's left alone.
     #[test]
     fn what_cant_be_read_is_an_error_rather_than_a_reason_for_a_new_key() {
         let dir = tempfile::tempdir().unwrap();

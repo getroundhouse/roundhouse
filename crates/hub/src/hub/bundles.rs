@@ -1,6 +1,5 @@
-//! On-disk storage of archived git state in `<data_dir>/bundles/` for workspaces whose provider destroys repository
-//! clones on archive. Each archive writes raw git bundle bytes to `<workspace_id>.bundle` (when present) and then
-//! hub-owned metadata to `<workspace_id>.json` as the atomic commit marker, decoupled from the wire type.
+//! Archived git state for workspaces whose provider destroys repository clones on archive. The `<id>.json` metadata
+//! is written after the `<id>.bundle` bytes, as the commit marker.
 
 use std::collections::HashSet;
 use std::io::Write as _;
@@ -39,8 +38,6 @@ impl Hub {
         Ok((self.bundles_dir.join(format!("{safe}.json")), self.bundles_dir.join(format!("{safe}.bundle"))))
     }
 
-    /// Writes `archived` atomically: raw bundle bytes to `<id>.bundle` first (if present), then metadata to `<id>.json`
-    /// as the commit marker, using `lasting` directory creation and fsyncs.
     pub(super) async fn save_archived_git(&self, id: &WorkspaceId, archived: &ArchivedGit) -> Result<(), ApiError> {
         let (meta_path, bundle_path) = self.archive_paths(id)?;
         let dir = self.bundles_dir.clone();
@@ -76,20 +73,19 @@ impl Hub {
         .await
     }
 
-    /// Reads the saved [`ArchivedGit`] for `id`, or `None` if no committed metadata file exists.
+    /// `None` if no committed metadata file exists.
     pub(super) async fn load_archived_git(&self, id: &WorkspaceId) -> Result<Option<ArchivedGit>, ApiError> {
         let (meta_path, bundle_path) = self.archive_paths(id)?;
         let owned = id.clone();
         off_thread(move || load_stored(&owned, &meta_path, &bundle_path)).await
     }
 
-    /// Whether a committed archive metadata file exists on disk for `id`.
     pub(super) async fn has_archived_git(&self, id: &WorkspaceId) -> bool {
         let Ok((meta_path, _)) = self.archive_paths(id) else { return false };
         off_thread(move || Ok::<_, ApiError>(meta_path.exists())).await.unwrap_or(false)
     }
 
-    /// Removes the metadata commit marker first and then any raw bundle file for `id`.
+    /// Removes the metadata, the commit marker, first.
     pub(super) async fn remove_archived_git(&self, id: &WorkspaceId) {
         let Ok((meta_path, bundle_path)) = self.archive_paths(id) else { return };
         let owned = id.clone();
@@ -109,8 +105,7 @@ impl Hub {
         }
     }
 
-    /// Removes temporary files and archive files left behind for workspaces that are already `Ready` or no longer
-    /// exist. Files modified at or after `started_at` are skipped so concurrent archives can never be raced.
+    /// Files modified at or after `started_at` are skipped, so concurrent archives can never be raced.
     pub(crate) async fn tidy_bundles(&self) {
         self.tidy_bundles_at(SystemTime::now()).await;
     }
