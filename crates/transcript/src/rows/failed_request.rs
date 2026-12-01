@@ -143,7 +143,7 @@ fn fold(seq: Seq, tries: &Tries, earlier: usize, shared: &Shared, cx: &App) -> A
         .into_any_element()
 }
 
-/// With whatever model the chat runs now.
+/// The Retry button, which retries with whatever model the chat runs now.
 fn retry_button(seq: Seq, shared: &Shared) -> look::Button {
     let this = shared.this.clone();
     look::button(

@@ -4,7 +4,7 @@ use super::Transcript;
 use crate::texts::Of;
 
 impl Transcript {
-    /// Rather than being drawn out of sight only to be measured.
+    /// Whether the row that draws `of` shows in the window, rather than being drawn out of sight only to be measured.
     pub(crate) fn in_sight(&self, of: Of) -> bool {
         let row = match of {
             Of::Event(seq) => self.log.row_drawing(seq),

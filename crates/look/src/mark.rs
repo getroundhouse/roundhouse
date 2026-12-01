@@ -59,8 +59,8 @@ pub fn chat_mark(signal: Signal, size: Size, cx: &App) -> impl IntoElement {
     mark(signal, Work::NoPr, size, cx)
 }
 
-/// In black, since a Mac's menu bar shows it as a template image, coloured by how much of each pixel it covers. So its
-/// turntable is as strong as its dots.
+/// The mark in black, for a Mac's menu bar, which shows it as a template image, coloured by how much of each pixel it
+/// covers. So its turntable is as strong as its dots.
 pub fn template_mark() -> impl IntoElement {
     let ink = black();
     let mark = Painted { signal: Signal::Idle, color: ink, hub: ink, t: STILL_S, moves: false };

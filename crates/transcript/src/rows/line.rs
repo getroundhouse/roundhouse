@@ -44,7 +44,8 @@ pub(super) struct Line {
     copies: Option<SharedString>,
 }
 
-/// On a device that has hover. It stays while the pointer is on it, so what it holds can be scrolled.
+/// A line's preview, shown on a device that has hover. It stays while the pointer is on it, so what it holds can be
+/// scrolled.
 pub(super) type Preview = Rc<dyn Fn(&mut Window, &mut App) -> AnyView>;
 
 pub(super) enum Part {
@@ -100,7 +101,7 @@ impl Line {
         self
     }
 
-    /// Rather than the line's title, which every other line copies.
+    /// Has a long press copy `text` under touch, rather than the line's title, which every other line copies.
     pub(super) fn copies(mut self, text: impl Into<SharedString>) -> Self {
         self.copies = Some(text.into());
         self
@@ -340,7 +341,7 @@ fn denial(denied: &Denied, toggle: &Toggle, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-/// Without the marks for code and emphasis, which the line can't draw.
+/// The start of the first line of `text`, without the marks for code and emphasis, which the line can't draw.
 fn start(text: &str) -> String {
     first_line(text).chars().filter(|c| !matches!(c, '`' | '*')).take(START_CHARS).collect()
 }

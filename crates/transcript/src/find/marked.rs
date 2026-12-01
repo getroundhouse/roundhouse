@@ -18,7 +18,8 @@ pub(crate) fn marked(
     marked_with_layout(text, marks, styles, area).0
 }
 
-/// For a text that's selected, which is painted by where its characters are.
+/// Marks `text` as `marked` does, and gives its layout too, for a text that's selected, which is painted by where its
+/// characters are.
 pub(crate) fn marked_with_layout(
     text: SharedString,
     marks: &Marks,

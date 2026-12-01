@@ -53,7 +53,7 @@ pub struct Video {
 }
 
 impl Video {
-    /// In place of the play mark, such as why it couldn't be played.
+    /// Shows words in place of the play mark, such as why it couldn't be played.
     #[must_use]
     pub fn says(mut self, says: impl Into<SharedString>) -> Self {
         self.says = Some(says.into());

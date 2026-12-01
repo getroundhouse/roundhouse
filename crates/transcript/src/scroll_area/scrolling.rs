@@ -15,7 +15,8 @@ pub(crate) struct ScrollArea {
     pub(super) max_height: Pixels,
     pub(super) scrolls: Scrolls,
     pub(super) content: AnyElement,
-    /// To scroll on under a drag that started in here, and to what it's bringing into view, when that's in here.
+    /// The selection, which this scrolls on under a drag that started in here, and scrolls to what the selection is
+    /// bringing into view, when that's in here.
     pub(super) drags: Selection,
 }
 

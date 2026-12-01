@@ -19,7 +19,8 @@ const WIDEST_SHARE: f32 = 0.8;
 
 const GROUP: &str = "prompt";
 
-/// At the end of the chat while the agent hasn't read it, and then in the row of the event that settled it.
+/// A prompt, drawn at the end of the chat while the agent hasn't read it, and then in the row of the event that settled
+/// it.
 #[derive(Clone, Copy)]
 pub(super) struct Prompt<'a> {
     pub(super) text: &'a str,

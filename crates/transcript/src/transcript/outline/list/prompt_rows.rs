@@ -186,7 +186,7 @@ fn answer_row(row: usize, said: &str, jumps: &Jumps, line_text: &LineText, cx: &
         .into_any_element()
 }
 
-/// For one that only carries files, how many.
+/// What a prompt's line in the outline says: its text, or for one that only carries files, how many.
 pub(super) fn label(line: &PromptLine) -> SharedString {
     if line.text().is_empty() {
         crate::calls::count(usize::try_from(line.files()).unwrap_or(usize::MAX), "file", "files").into()

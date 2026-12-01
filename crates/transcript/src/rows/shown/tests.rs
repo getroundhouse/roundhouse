@@ -144,7 +144,8 @@ fn a_message_to_a_subagent_is_found_as_what_it_was_asked() {
     assert_eq!(parts(&log, "thread-1", 0), [Part::Output], "only where it came back");
 }
 
-/// In the order that row shows it: what a subagent was asked, its report, and what an advisor said.
+/// A call's prose is found in the order that row shows it: what a subagent was asked, its report, and what an advisor
+/// said.
 #[test]
 fn a_call_s_prose_is_found_in_the_row_that_draws_it_in_the_order_it_shows() {
     let report = CallOutput::Report { report: "The parser is sound.".into() };

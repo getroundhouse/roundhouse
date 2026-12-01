@@ -102,7 +102,8 @@ impl Patched<'_> {
     }
 }
 
-/// For where it's asked about before it's made. A file it deletes has an empty diff.
+/// Each file a patch changes, with its label, path and diff, for where it's asked about before it's made. A file it
+/// deletes has an empty diff.
 pub(super) fn asked(patch: &Patch) -> Vec<(String, &str, Rc<Vec<Section>>)> {
     patched(patch, None).into_iter().map(|file| (file.label(), file.path, file.sections)).collect()
 }

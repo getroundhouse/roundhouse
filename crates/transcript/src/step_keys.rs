@@ -5,7 +5,7 @@ use crate::selection::Way;
 actions!(transcript, [StepBack, StepOn, SelectStepBack, SelectStepOn]);
 
 pub trait Steps: Sized + 'static {
-    /// To the stop before where it's read, or the one after.
+    /// Steps to the stop before where it's read, or the one after.
     fn step(&mut self, way: Way, cx: &mut Context<Self>);
 
     /// Back to the one before it, or to the start of the one it's in.

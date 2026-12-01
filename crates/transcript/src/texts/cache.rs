@@ -124,7 +124,8 @@ impl Leaves {
 }
 
 impl Store {
-    /// For the next text a block nests, that's after those drawn so far in this drawing of the row.
+    /// Notes `known` as drawn at `place`, and says where that is. The next text a block nests is after those drawn so
+    /// far in this drawing of the row.
     pub(super) fn noted(&mut self, known: &TextKey, place: Place) -> TextAt {
         let nested = self.in_row.as_ref().map(|mine| &mine.nested);
         let at = match place {

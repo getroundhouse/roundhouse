@@ -100,8 +100,8 @@ fn a_nested_text_is_placed_after_those_its_block_has_drawn_so_far(cx: &mut TestA
     assert_eq!(again, [nested(2, 0), nested(2, 1)].map(Some), "and from the first again each time the row is drawn");
 }
 
-/// Rather than staying hidden at a place after one that came after it, where a selection ending in it would take in the
-/// other.
+/// It has no place, rather than staying hidden at a place after one that came after it, where a selection ending in it
+/// would take in the other.
 #[gpui_kit::test]
 fn a_nested_text_that_is_no_longer_drawn_has_no_place(cx: &mut TestAppContext) {
     let texts = Texts::alone();

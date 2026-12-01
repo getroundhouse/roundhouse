@@ -33,7 +33,7 @@ pub(crate) struct Reveal(Rc<RefCell<Slot>>);
 #[derive(Default)]
 struct Slot {
     wanted: Option<Wanted>,
-    /// For what scrolls the texts to go to, while it hasn't been drawn since it was wanted.
+    /// Where it is, for what scrolls the texts to go to, while it hasn't been drawn since it was wanted.
     at: Option<Of>,
     /// Where it was last drawn, unless what it's drawn in scrolled after.
     drawn: Option<Drawn>,
@@ -68,7 +68,8 @@ impl std::fmt::Debug for Reveal {
 }
 
 impl Reveal {
-    /// Instead of anything asked for before, forgetting where that was drawn.
+    /// Asks for `what` at `at` to be brought into view, in place of anything asked for before, forgetting where that
+    /// was drawn.
     pub(crate) fn want(&self, what: Wanted, at: Of) {
         let mut slot = self.0.borrow_mut();
         slot.wanted = Some(what);
@@ -191,7 +192,8 @@ fn scrolls(wanted: Wanted, visible: Bounds<Pixels>, bounds: Bounds<Pixels>) -> (
     (down, by(visible.left()..visible.right(), bounds.left()..bounds.right()))
 }
 
-/// At most a quarter of the view. Back is less than nothing.
+/// How far to scroll to show `bounds` with room before it, of at most a quarter of the view, or `None` while it's in
+/// view already. Back is less than nothing.
 fn with_room(visible: Range<Pixels>, bounds: Range<Pixels>) -> Option<Pixels> {
     let inside = bounds.start >= visible.start && bounds.end <= visible.end;
     (!inside).then(|| bounds.start - visible.start - ROOM.min((visible.end - visible.start) / 4.))

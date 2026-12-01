@@ -96,7 +96,7 @@ fn a_line_that_an_area_has_moved_out_of_sight_is_one_to_move_to(cx: &mut TestApp
     assert_eq!(down.end, end("cut", 5), "its second line, which doesn't show");
 }
 
-/// Even where the cell beside it goes on onto a line that's nearer.
+/// A move down goes to the cell under even where the cell beside it goes on onto a line that's nearer.
 #[gpui_kit::test]
 fn a_move_down_in_a_table_goes_to_the_cell_under_rather_than_the_one_beside(cx: &mut TestAppContext) {
     let long = "what each signal says to a driver who sees it";

@@ -139,7 +139,8 @@ struct MatchColors {
     here: Hsla,
 }
 
-/// With how long the text was, since a text such as a call's lines can change once its result comes.
+/// The matches found in each text, with how long the text was, since a text such as a call's lines can change once its
+/// result comes.
 type Seen = HashMap<TextId, (usize, Rc<[Range<usize>]>)>;
 
 impl FindLook {
@@ -161,7 +162,7 @@ impl FindLook {
         self.found.borrow().iter().map(|(id, (_, ranges))| (id.clone(), ranges.len())).collect()
     }
 
-    /// Only makes the text while something's being found.
+    /// Marks what's found in the text `id`, making the text only while something's being found.
     pub(crate) fn marks_of<'t>(&self, id: &TextId, text: impl FnOnce() -> Cow<'t, str>) -> Marks {
         if self.needle.is_none() {
             return Marks::default();
@@ -236,7 +237,7 @@ impl Marks {
         })
     }
 
-    /// For the text drawn after `by` bytes of something else, such as a prompt.
+    /// These marks moved on by `by` bytes, for the text drawn after `by` bytes of something else, such as a prompt.
     pub(crate) fn moved(&self, by: usize) -> Marks {
         let ranges = self.ranges.iter().map(|range| range.start + by..range.end + by).collect();
         Marks { ranges, here: self.here, reveal: self.reveal.clone(), colors: self.colors }

@@ -24,7 +24,8 @@ impl TextAt {
         Self { of: Of::Document(0), block: n, among: Among::Only }
     }
 
-    /// In the order the end draws them: what the agent is still writing, then the prompts it hasn't read yet.
+    /// The `n`th text the end of the chat draws, in the order it draws them: what the agent is still writing, then the
+    /// prompts it hasn't read yet.
     pub(crate) fn at_the_end(n: usize) -> Self {
         Self { of: Of::Tail, block: n, among: Among::Only }
     }

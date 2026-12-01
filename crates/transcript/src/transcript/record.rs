@@ -180,7 +180,7 @@ impl Transcript {
         self.list.out_of_date(rows.saturating_sub(1)..rows);
     }
 
-    /// Not loaded, so not drawn either.
+    /// Puts the row of `reply` out of date, if it's loaded. One that isn't loaded isn't drawn either.
     fn redraw_reply(&self, reply: Seq) {
         if let Some(row) = self.log.row_of(reply) {
             self.list.out_of_date(row..row + 1);

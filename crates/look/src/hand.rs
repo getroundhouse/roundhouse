@@ -8,7 +8,7 @@ pub trait Hand: Styled + Sized {
         self.cursor_pointer()
     }
 
-    /// For what's off without being greyed out, such as a button that's waiting.
+    /// Shows the hand only while `pressable`, for what's off without being greyed out, such as a button that's waiting.
     #[must_use]
     fn hand_while(self, pressable: bool) -> Self {
         if pressable { self.hand() } else { self }

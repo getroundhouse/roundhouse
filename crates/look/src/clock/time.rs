@@ -129,8 +129,8 @@ pub(super) fn day_and_time_from(at: &ZonedDateTime, now: &ZonedDateTime) -> Stri
     format!("{} {}", at.strftime(day), time_of(at))
 }
 
-/// By turning Reduce Motion on, and holds the time at `at_ms`. Marks stay where they are, and anything else shows as it
-/// ends.
+/// Holds what's drawn still, by turning Reduce Motion on and holding the time at `at_ms`. Marks stay where they are,
+/// and anything else shows as it ends.
 #[cfg(any(test, feature = "testing"))]
 pub fn hold_still(at_ms: i64, cx: &mut App) {
     cx.set_reduce_motion(true);

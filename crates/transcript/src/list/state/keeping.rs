@@ -122,7 +122,7 @@ impl State {
         self.moved -= turned;
     }
 
-    /// By what its rows are known and guessed to come to.
+    /// Goes to `down` from the list's top, by what its rows are known and guessed to come to.
     pub(super) fn go_to(&mut self, down: Pixels) {
         let (row, offset) = self.heights.row_at(down.clamp(px(0.), self.furthest()));
         self.send_to(Place { row, offset });
@@ -147,9 +147,9 @@ impl State {
         }
     }
 
-    /// For the outline's prompt being read and a step between prompts. The row it's keeping at the window's bottom,
-    /// from as soon as something sends it there, or else its end while nobody has scrolled away from it, or else the
-    /// last row in the window in the last frame.
+    /// Where the chat is being read, for the outline's prompt being read and a step between prompts: the row it's
+    /// keeping at the window's bottom, from as soon as something sends it there, or else its end while nobody has
+    /// scrolled away from it, or else the last row in the window in the last frame.
     pub(in super::super) fn reading(&self) -> Reading {
         match self.kept_at_bottom() {
             Some(row) => Reading::Kept(row),

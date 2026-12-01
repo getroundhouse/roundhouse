@@ -25,8 +25,8 @@ pub(crate) trait Scroller: 'static {
         bounds
     }
 
-    /// Only if it didn't show in the last frame, saying whether it went. What draws all it holds, as a page does, has
-    /// nothing to go to.
+    /// Goes to `of`, but only if it didn't show in the last frame, saying whether it went. What draws all it holds, as
+    /// a page does, has nothing to go to.
     fn show(&self, of: Of) -> bool {
         let _ = of;
         false

@@ -212,13 +212,13 @@ impl Transcript {
         self.selection.copy(cx);
     }
 
-    /// For the same key from the composer.
+    /// Scrolls up a page, for the same key from the composer.
     pub fn page_up(&self, cx: &mut Context<Self>) {
         self.selection.paging().ask(Asked::Screens(-1.));
         cx.notify();
     }
 
-    /// For the same key from the composer.
+    /// Scrolls down a page, for the same key from the composer.
     pub fn page_down(&self, cx: &mut Context<Self>) {
         self.selection.paging().ask(Asked::Screens(1.));
         cx.notify();

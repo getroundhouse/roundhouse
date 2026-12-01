@@ -1,4 +1,4 @@
-//! In pixels rather than rems, so a corner stays as round whatever size text is set at.
+//! Corners, edges and rules, in pixels rather than rems, so a corner stays as round whatever size text is set at.
 
 #[cfg(test)]
 mod tests;

@@ -138,8 +138,8 @@ impl Selection {
         drag.scrolling.by(drag.pointer.y, bounds.top()..bounds.bottom(), now)
     }
 
-    /// For a drag that started in a text it scrolls. Up is less than nothing, and it's nothing the first frame, as for
-    /// the list.
+    /// How far to scroll `area` for a drag that started in a text it scrolls, while the pointer's past its edge. Up is
+    /// less than nothing, and it's nothing the first frame, as for the list.
     pub(crate) fn scroll_area_past_edge(
         &self,
         area: &ElementId,

@@ -28,7 +28,8 @@ const LINE_GAP: look::Space = look::Space::XSmall;
 /// as one text.
 const SPACED_UP_TO: usize = 200;
 
-/// On the column's left edge with the call's icon, as everything in the transcript is.
+/// The frame a call's block is drawn in, on the column's left edge with the call's icon, as everything in the
+/// transcript is.
 pub(in crate::rows) fn frame(cx: &App) -> Div {
     let colors = look::colors(cx);
     div()
@@ -53,7 +54,7 @@ pub(in crate::rows) fn label(text: impl Into<SharedString>, cx: &App) -> Div {
     faint(cx).typeset(look::Type::Detail).child(text)
 }
 
-/// In the code font, since it's what you'd copy or type.
+/// A label find marks its matches in, drawn in the code font, since it's what you'd copy or type.
 pub(super) fn found_label(toggle: &Toggle, part: Part, text: &str, cx: &App) -> Div {
     faint(cx).typeset_code(cx).child(marked(text.to_string().into(), &toggle.marks(part, text), &[], None))
 }
@@ -85,8 +86,8 @@ pub(in crate::rows) fn output(toggle: &Toggle, part: Part, text: &str, color: Hs
     scrolling(drags, &id, selectable).into_any_element()
 }
 
-/// With a little space between its lines, so one too long for the block reads as one where it wraps. Past
-/// [`SPACED_UP_TO`] lines, it's drawn as any output is.
+/// Draws `text` line by line, with a little space between its lines, so one too long for the block reads as one where
+/// it wraps. Past [`SPACED_UP_TO`] lines, it's drawn as any output is.
 pub(super) fn lines(toggle: &Toggle, part: Part, text: &str, cx: &App) -> AnyElement {
     let color = look::colors(cx).text;
     let Some(runs) = spaced(text) else { return output(toggle, part, text, color, cx) };

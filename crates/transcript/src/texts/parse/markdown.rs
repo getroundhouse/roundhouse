@@ -22,8 +22,8 @@ pub(crate) struct Parsed {
     /// `None` when it's to be parsed whole, as one that may define a link is, or one with a block the kit's parser
     /// didn't say the place of.
     pub(super) starts: Option<Vec<Start>>,
-    /// Rather than joined from what it was parsed as before and what it went on to, which can differ, as [`again`]
-    /// says.
+    /// Whether it was parsed whole, rather than joined from what it was parsed as before and what it went on to, which
+    /// can differ, as [`again`] says.
     pub(in super::super) whole: bool,
     pub(in super::super) taken: Taken,
 }
@@ -168,7 +168,8 @@ fn made(
     Parsed { source, blocks, leaves: leaves.into(), links, starts, whole, taken }
 }
 
-/// On any thread. A text the kit's parser panics on is one it can't read, as `crate::parser_panics` says.
+/// Parses `text` from `from` into the kit's blocks, on any thread. A text the kit's parser panics on is one it can't
+/// read, as `crate::parser_panics` says.
 pub(in super::super) fn read(
     text: &str,
     from: usize,

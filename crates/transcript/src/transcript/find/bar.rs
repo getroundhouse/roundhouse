@@ -40,7 +40,7 @@ impl Bar {
         Self { input, waiting: None, _typing: typing }
     }
 
-    /// With what's in it selected, so typing replaces it.
+    /// Focuses the find bar with what's in it selected, so typing replaces it.
     pub(crate) fn focus(&self, window: &mut Window, cx: &mut Context<Transcript>) {
         self.input.update(cx, |input, cx| {
             input.focus(window, cx);

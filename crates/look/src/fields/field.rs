@@ -62,7 +62,7 @@ impl Field {
         self
     }
 
-    /// Rather than filling the width it's in.
+    /// Grows into the room left beside it, rather than filling the width it's in.
     #[must_use]
     pub fn grows(mut self) -> Self {
         self.grows = true;

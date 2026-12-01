@@ -177,7 +177,7 @@ mod tests {
     use super::{DOTS, Placed, light_on};
     use crate::fan::as_f32;
 
-    /// With the corner between pixels, as a list scrolled part of a pixel puts it.
+    /// Rings at each width and scale, with the corner between pixels, as a list scrolled part of a pixel puts it.
     fn rings() -> impl Iterator<Item = (f32, f32, Placed)> {
         let scales = [1.0_f32, 1.25, 1.5, 1.75, 2.0, 3.0];
         [16.0_f32, 22.0].into_iter().flat_map(move |width| {

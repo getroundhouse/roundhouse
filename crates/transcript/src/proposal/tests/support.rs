@@ -11,7 +11,7 @@ use protocol::model::{Choice, OptionPlace, Proposal, ProposalRevision, Response}
 use super::super::ProposalView;
 use super::super::answering::{ProposalRequest, Sending};
 
-/// With the folder its socket is in, which goes once the test lets go of this.
+/// What a stand-in hub heard of proposals, with the folder its socket is in, which goes once the test lets go of this.
 #[derive(Clone)]
 pub(super) struct Heard {
     requests: Arc<Mutex<Vec<ProposalRequest>>>,

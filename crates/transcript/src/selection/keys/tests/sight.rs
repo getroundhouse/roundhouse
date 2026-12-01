@@ -159,7 +159,7 @@ fn a_key_gives_up_on_an_end_whose_row_shows_without_it(cx: &mut TestAppContext) 
     assert_eq!(selection.text(), "clear", "and the end stays");
 }
 
-/// By as little as it takes, from where it was drawn, however many presses came before it.
+/// It's brought into view by as little as it takes, from where it was drawn, however many presses came before it.
 #[gpui_kit::test]
 fn the_end_a_key_moved_is_brought_into_view_until_something_else_moves_it(cx: &mut TestAppContext) {
     let texts = Texts::alone();

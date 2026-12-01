@@ -110,7 +110,8 @@ fn standing(proposal: &Proposal, revision: RevisionNumber) -> String {
 pub struct ResponseLine {
     pub verb: &'static str,
     pub title: Option<String>,
-    /// In which revision once there are several, or only that it answers a proposal, until its record has come.
+    /// What the response was, in which revision once there are several, or only that it answers a proposal, until its
+    /// record has come.
     pub said: String,
 }
 
@@ -155,7 +156,8 @@ fn asks(proposal: &Proposal) -> String {
     }
 }
 
-/// On a revision after the first, by the revision too, since its proposal has a line for each.
+/// The ID of the button that opens the proposal, by the revision too on a revision after the first, since its proposal
+/// has a line for each.
 fn opens(proposal: &ProposalId, revision: RevisionNumber) -> ElementId {
     let button = match revision {
         RevisionNumber::FIRST => format!("open-proposal/{proposal}"),

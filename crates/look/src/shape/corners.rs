@@ -43,7 +43,8 @@ pub trait Shaped: Styled + Sized {
         self.rounded(corner.radius())
     }
 
-    /// For something that sits on what's below it, as the queue does on the composer, so the two read as one.
+    /// Rounds its top corners, for something that sits on what's below it, as the queue does on the composer, so the
+    /// two read as one.
     #[must_use]
     fn corners_top(self, corner: Corner) -> Self {
         self.rounded_t(corner.radius())

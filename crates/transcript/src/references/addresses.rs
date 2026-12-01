@@ -8,7 +8,8 @@ pub(crate) fn may_link(source: &str) -> bool {
     GITHUB.iter().any(|github| source.contains(github))
 }
 
-/// With or without a comment's anchor after it. `None` for any other address.
+/// The issue or pull request a github.com address names, with or without a comment's anchor after it. `None` for any
+/// other address.
 pub(crate) fn addressed(url: &str) -> Option<ReferenceAsk> {
     let path = GITHUB.iter().find_map(|github| url.strip_prefix(github))?;
     let path = path.split(['#', '?']).next()?.trim_end_matches('/');

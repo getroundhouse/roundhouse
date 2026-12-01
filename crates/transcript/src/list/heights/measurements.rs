@@ -27,7 +27,7 @@ impl Covered {
         self.height += other.height;
     }
 
-    /// Of `rows` rows, these are the measured ones, and the rest count `guess` each.
+    /// How tall `rows` rows come to, where these are the measured ones and the rest count `guess` each.
     pub(super) fn tall(self, rows: usize, guess: f64) -> f64 {
         self.height + count(rows - self.measured) * guess
     }

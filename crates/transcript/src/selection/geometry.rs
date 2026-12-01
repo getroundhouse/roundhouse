@@ -51,7 +51,8 @@ impl Geometry {
         wraps.then(|| Bounds::new(point(self.bounds().left(), after.top()), here.size))
     }
 
-    /// With no space between the rows of each: the whole of a leaf of Markdown, and each piece of a plain text.
+    /// The blocks its rows are in, with no space between the rows of each: the whole of a leaf of Markdown, and each
+    /// piece of a plain text.
     pub(super) fn blocks(&self) -> Vec<Bounds<Pixels>> {
         match self {
             Geometry::Markdown(leaf) => vec![leaf.bounds()],
@@ -59,7 +60,7 @@ impl Geometry {
         }
     }
 
-    /// Between two characters, on the row across from `at` or the nearest row, within `shows`, for a leaf that
+    /// The place between two characters on the row across from `at` or the nearest row, within `shows`, for a leaf that
     /// [`Geometry::shows`] there. Plain text can have space between its pieces, where the row across is in the next
     /// piece, which a place is found in only if it shows.
     pub(super) fn index_for_position(&self, at: Point<Pixels>, shows: Bounds<Pixels>) -> usize {

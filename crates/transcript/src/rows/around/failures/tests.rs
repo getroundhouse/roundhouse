@@ -188,7 +188,7 @@ fn the_count_is_the_hubs_and_the_lines_are_what_is_loaded() {
     assert_eq!(tries.earlier(), 0, "nothing loaded to fold");
 }
 
-/// Rather than a guess at what started it.
+/// It has no line, rather than a guess at what started it.
 #[test]
 fn a_try_whose_start_isnt_loaded_has_no_line() {
     let unloaded = log([event(Seq::new(1), prompt("Build it")), event(Seq::new(3), failed_request(None))]);

@@ -68,7 +68,7 @@ impl Pieces {
         self.0.iter().any(|piece| piece.shows(bounds))
     }
 
-    /// At the end of the last for a byte past its end.
+    /// The caret's place at `byte`, and its row's height. It's at the end of the last piece for a byte past its end.
     pub(in crate::selection) fn caret(&self, byte: usize) -> (Point<Pixels>, Pixels) {
         let piece = self.0.iter().find(|piece| byte <= piece.end()).or(self.0.last());
         piece.map_or((Point::default(), Pixels::ZERO), |piece| {

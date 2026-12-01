@@ -189,7 +189,8 @@ impl Scroller for Blocks {
     }
 }
 
-/// With a paragraph's gap below if `kept_next`, a block that didn't change, is after it.
+/// Marks a block that was removed or added, with a paragraph's gap below if `kept_next`, a block that didn't change, is
+/// after it. Others are drawn as they are.
 fn marked(text: AnyElement, change: &Change, kept_next: bool, cx: &App) -> AnyElement {
     let mark = match change {
         Change::Kept | Change::Table(_) => return text,

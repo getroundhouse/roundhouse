@@ -43,7 +43,7 @@ pub struct PlainDialog {
 }
 
 impl PlainDialog {
-    /// Rather than near its top.
+    /// Centres it in the window, rather than near its top.
     pub fn centered(mut self) -> Self {
         self.centered = true;
         self
@@ -67,7 +67,7 @@ impl PlainDialog {
         self
     }
 
-    /// With none of its own padding, fill, edge or least height.
+    /// Draws it in the kit's dialog `surface`, with none of the surface's own padding, fill, edge or least height.
     fn drawn(self, surface: KitDialog) -> KitDialog {
         let (on_confirm, on_close) = (self.on_confirm, self.on_close);
         surface

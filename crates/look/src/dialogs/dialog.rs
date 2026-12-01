@@ -50,7 +50,7 @@ pub fn dialog_open(window: &mut Window, cx: &mut App) -> bool {
     window.has_active_dialog(cx)
 }
 
-/// Without what's done as someone closes one.
+/// Closes every dialog, without what's done as someone closes one.
 pub fn close_every_dialog(window: &mut Window, cx: &mut App) {
     window.close_all_dialogs(cx);
 }
@@ -97,7 +97,7 @@ impl Dialog {
         self
     }
 
-    /// In the order it's added.
+    /// Adds `button` to the answers, in the order it's added.
     pub fn answer(mut self, button: Button) -> Self {
         self.answers.push(Answer::Own(button));
         self

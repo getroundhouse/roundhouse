@@ -42,7 +42,7 @@ impl Failures {
     }
 }
 
-/// Within [`NEAR`] rows.
+/// Whether a later failure of the agent's own says it repeats the one at `seq`, within [`NEAR`] rows.
 fn repeated_later(log: &SessionLog, seq: Seq) -> bool {
     nearby::events_after(log, seq, NEAR).any(|event| {
         matches!(&event.body, EventBody::RequestFailed { subagent: None, again: Some(again), .. }

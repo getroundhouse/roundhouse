@@ -28,7 +28,7 @@ pub fn folder_icon(open: bool, cx: &App) -> Icon {
     plain(if open { OPEN_FOLDER } else { FOLDER }, cx)
 }
 
-/// In the muted text colour, so it gives way to those that say what a file is.
+/// An icon in the muted text colour, so it gives way to those that say what a file is.
 fn plain(name: &str, cx: &App) -> Icon {
     Icon::empty().path(asset(name)).sized(FILE_ICON).flex_none().text_color(colors(cx).text_muted)
 }

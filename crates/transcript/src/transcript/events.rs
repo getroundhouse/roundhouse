@@ -18,7 +18,7 @@ pub enum TranscriptEvent {
     Answering { at_once: bool },
     /// `title` is what its call says it's for, for a subagent whose record hasn't come.
     OpenSubagent { subagent: SubagentId, title: String },
-    /// In the proposal tab.
+    /// The person asked to open `proposal` in the proposal tab.
     OpenProposal { proposal: ProposalId },
     /// The person asked to go to `workspace`, from the menu of an issue or a pull request the chat names.
     GoToWorkspace { workspace: WorkspaceId },

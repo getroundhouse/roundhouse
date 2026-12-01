@@ -46,7 +46,8 @@ mod tests {
 
     const FRAME: Duration = Duration::from_millis(10);
 
-    /// In the frame after the one that starts the clock, with the edges at 100 and 500.
+    /// How fast it scrolls with the pointer at `y`, in the frame after the one that starts the clock, with the edges at
+    /// 100 and 500.
     fn speed(y: f32) -> Option<f32> {
         let (mut scrolling, from) = (ScrollingOn::default(), Instant::now());
         scrolling.by(px(y), px(100.)..px(500.), from);

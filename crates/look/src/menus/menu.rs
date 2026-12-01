@@ -52,7 +52,8 @@ impl Menu {
         self
     }
 
-    /// Rather than from the menu, such as from the field a menu beside it is for.
+    /// Shows its rows' keys, and sends their actions, from `focus` rather than from the menu, such as from the field a
+    /// menu beside it is for.
     pub fn keys_from(mut self, focus: FocusHandle) -> Self {
         self.kit = self.kit.action_context(focus);
         self
@@ -71,7 +72,7 @@ impl Menu {
     }
 }
 
-/// For something that opens it but isn't one of `look`'s, such as the kit's own button.
+/// Builds a menu with `build`, for something that opens it but isn't one of `look`'s, such as the kit's own button.
 pub fn menu(
     build: impl Fn(Menu, &mut Window, &mut App) -> Menu + 'static,
 ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
@@ -147,8 +148,8 @@ pub trait RightClickMenu: ContextMenuExt + Sized {
         self.context_menu(built(build, Keys::Hidden))
     }
 
-    /// For what a copy button shown under the pointer copies, since nothing rests on it under touch. A menu takes its
-    /// trigger's element ID, so this has one of its own.
+    /// Under touch, a long press on it opens a menu that copies `text`, as a copy button shown under the pointer would,
+    /// since nothing rests on it there. A menu takes its trigger's element ID, so this has one of its own.
     fn copied_by_a_long_press(self, text: impl Into<SharedString>, cx: &App) -> AnyElement
     where
         Self: ParentElement + Styled + IntoElement + 'static,

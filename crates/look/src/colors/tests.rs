@@ -96,7 +96,7 @@ fn contrast_is_as_apca_gives_it() {
     }
 }
 
-/// Within a fifth of a step of the lightness it's planned at, once it's rounded to bytes.
+/// Each grey is within a fifth of a step of the lightness it's planned at, once it's rounded to bytes.
 #[test]
 fn the_greys_are_evenly_spaced_in_lightness() {
     let ramp = DARK.greys;
