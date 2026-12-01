@@ -5,7 +5,8 @@ use std::rc::Rc;
 use gpui_kit::{App, Pixels, Window, px};
 use look::motion::Sliding;
 
-/// By what the row shows, `K`. Kept by the app rather than the list, which is made again for each frame.
+/// Each row's place, by what the row shows, `K`. Kept by the app rather than the list, which is made again for each
+/// frame.
 pub(crate) struct Places<K> {
     rows: HashMap<K, Place>,
 }

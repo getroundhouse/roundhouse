@@ -22,7 +22,7 @@ pub(crate) fn account(records: &Snapshot, account: &Account) -> Option<String> {
     first.or(then)
 }
 
-/// Otherwise how it's logged in, or its ID.
+/// What to call an account: what `account` gives, or otherwise how it's logged in, or its ID.
 pub(crate) fn called(records: &Snapshot, account: &Account) -> String {
     let login = || records.account_identity(account).login;
     self::account(records, account).or_else(login).unwrap_or_else(|| account.id.to_string())

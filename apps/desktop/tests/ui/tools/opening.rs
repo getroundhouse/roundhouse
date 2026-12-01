@@ -48,7 +48,8 @@ fn a_call_opens_to_what_it_did_and_closes_again(cx: &mut TestAppContext) {
     assert_eq!(ui.shown("no-output/").len(), 1, "so it says so");
 }
 
-/// On a real hub, as the one window test of an image a tool sent back reaching the window from where the hub keeps it.
+/// A read of an image opens to the image the hub kept, on a real hub, as the one window test of an image a tool sent
+/// back reaching the window from where the hub keeps it.
 #[gpui_kit::test]
 fn a_read_of_an_image_opens_to_the_image_the_hub_kept_which_opens_over_the_window(cx: &mut TestAppContext) {
     let stack = Stack::new();

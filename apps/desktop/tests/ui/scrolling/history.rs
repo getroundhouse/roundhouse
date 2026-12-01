@@ -15,7 +15,7 @@ use protocol::model::SessionId;
 use std::time::Duration;
 use transcript::Place;
 
-/// For letting the list measure what it does a few rows to a frame.
+/// A frame's time, for letting the list measure what it does a few rows to a frame.
 pub(super) const A_FRAME: Duration = Duration::from_millis(16);
 
 /// The one window test of pages of history coming from where a real hub keeps them.
@@ -106,7 +106,7 @@ struct Step {
     /// From 0 to 1.
     pub(super) thumb: f32,
     pub(super) tall: Pixels,
-    /// With the row that shows what's streaming.
+    /// How many rows the log has, with the row that shows what's streaming.
     pub(super) in_the_log: usize,
     /// A page goes into the log on another thread, and the list is told of it as the transcript catches up.
     pub(super) in_the_list: usize,

@@ -81,9 +81,9 @@ impl Sides {
         cx.try_global::<Sides>().copied().unwrap_or_default()
     }
 
-    /// To leave [`BETWEEN`], the right one gives way first, since it has more to give, then the left, each no further
-    /// than its narrowest. A sliding sidebar's width goes by how far the other is open, not by its own, so it slides
-    /// as one piece and nothing in it is laid out again.
+    /// Fits both sidebars into `across`. To leave [`BETWEEN`], the right one gives way first, since it has more to
+    /// give, then the left, each no further than its narrowest. A sliding sidebar's width goes by how far the other is
+    /// open, not by its own, so it slides as one piece and nothing in it is laid out again.
     pub(super) fn fitted(self, across: Pixels, open: (f32, f32)) -> (Pixels, Pixels) {
         let room = across - BETWEEN;
         let (left_limits, right_limits) = (Side::Left.limits(), Side::Right.limits());
@@ -124,7 +124,7 @@ pub(crate) fn sliding(cx: &App) -> bool {
 }
 
 pub(super) struct Limits {
-    /// Still fits a workspace's name, or a file's.
+    /// The narrowest the sidebar goes, which still fits a workspace's name, or a file's.
     pub(super) narrowest: Pixels,
     pub(super) widest: Pixels,
 }
@@ -209,7 +209,8 @@ impl Side {
 pub(super) enum Change {
     Unchanged,
     Dragged,
-    /// Only arriving at the usual width, so the trackpad doesn't tap again as the pointer moves on.
+    /// It came to the usual width. Only arriving there counts, so the trackpad doesn't tap again as the pointer moves
+    /// on.
     ToUsual,
 }
 

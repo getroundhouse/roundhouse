@@ -33,7 +33,7 @@ impl Attached {
     }
 }
 
-/// In the order they came, never more than a prompt can carry.
+/// What's attached, in the order it came, never more than a prompt can carry.
 #[derive(Default)]
 pub(crate) struct Attachments(pub(super) Vec<Attached>);
 

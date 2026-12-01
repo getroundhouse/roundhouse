@@ -98,7 +98,7 @@ fn long_with_compactions() -> Vec<EventBody> {
 
 const ASKED_LABEL: &str = "Compacted, 226k to 9k tokens, 51s";
 
-/// In the shape Claude writes one, so it's taller than the box it opens in.
+/// A compaction summary in the shape Claude writes one, so it's taller than the box it opens in.
 const SUMMARY: &str = "1. Primary Request and Intent:\n\
      \x20  Show each workspace's pull request state in the sidebar, as a badge on its row.\n\n\
      2. Key Technical Concepts:\n\

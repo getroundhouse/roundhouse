@@ -25,7 +25,7 @@ const BETWEEN: f32 = 28.;
 const EVEN_BAR: f32 = 840.;
 /// The sidebar's width, about.
 const FITS_BAR: f32 = 400.;
-/// By the ID of the box the pointer goes to the middle of.
+/// The tabs the pointer is over, by the ID of the box the pointer goes to the middle of.
 const POINTED: [&str; 2] = ["even-pointed-tab", "fits-pointed-tab"];
 
 fn close(id: &'static str) -> look::Button {

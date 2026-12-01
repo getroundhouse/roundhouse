@@ -1,7 +1,7 @@
 /// Only a Mac asks, so elsewhere Settings has no Permissions page rather than an empty one.
 pub(crate) const HAS_PERMISSIONS: bool = cfg!(target_os = "macos");
 
-/// In the order the page lists them.
+/// A permission Settings shows, in the order the page lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Permission {
     Notifications,
@@ -22,8 +22,8 @@ pub enum Standing {
     Allowed,
     /// The system hasn't asked the person yet, and asks once the app does.
     NotAsked,
-    /// Not allowed, which only System Settings changes: refused, or one the system never asks for, such as Full Disk
-    /// Access.
+    /// It's not allowed, which only System Settings changes: refused, or one the system never asks for, such as Full
+    /// Disk Access.
     Off,
     /// The system won't say, as it won't of notifications to a build run from a checkout, which shows none.
     Unknown,
@@ -78,7 +78,7 @@ impl Permission {
         }
     }
 
-    /// For tests and a screen reader to find its row's parts by.
+    /// An ID for tests and a screen reader to find its row's parts by.
     pub(crate) fn id(self) -> &'static str {
         match self {
             Permission::Notifications => "notifications",

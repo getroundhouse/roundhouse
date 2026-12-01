@@ -119,7 +119,7 @@ impl ImageDiff {
         }
     }
 
-    /// Only a file the diff says isn't text is read.
+    /// Shows the images of the file at `path`. Only a file the diff says isn't text is read.
     pub fn show(&mut self, path: Option<SharedString>, cx: &mut Context<Self>) {
         if self.path == path {
             return;

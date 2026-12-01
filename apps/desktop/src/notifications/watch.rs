@@ -51,8 +51,8 @@ impl Seen {
     }
 }
 
-/// For as long as the app is open, across connections, so what happened while the hub restarted is told of once the
-/// records are back.
+/// What the app has seen of each chat and told of, kept for as long as the app is open, across connections, so what
+/// happened while the hub restarted is told of once the records are back.
 #[derive(Debug, Default)]
 pub(crate) struct Watch {
     pub(super) seen: HashMap<SessionId, Seen>,
@@ -108,7 +108,8 @@ fn came_to_need(before: Seen, session: &Session) -> Option<Why> {
     }
 }
 
-/// With a reply nobody has read, even while its agent works again, waiting on them, or stopped short.
+/// Whether a chat needs the person: with a reply nobody has read, even while its agent works again, waiting on them, or
+/// stopped short.
 fn needs_the_person(session: &Session) -> bool {
     let now = Seen::of(session);
     now.waiting || now.stopped || session.unread()

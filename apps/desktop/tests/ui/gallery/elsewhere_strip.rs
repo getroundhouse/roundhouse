@@ -1,4 +1,5 @@
-//! Over the pane's colour, since the strip is a window of its own and nobody here draws the app it floats over.
+//! The picture of the strip for dictating in other apps, drawn over the pane's colour, since the strip is a window of
+//! its own and nobody here draws the app it floats over.
 
 #![cfg(test)]
 

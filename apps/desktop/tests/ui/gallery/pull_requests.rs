@@ -83,8 +83,8 @@ impl Said {
     }
 }
 
-/// In the order the app looks for them. Merged shows twice more: while the app archives another workspace, and while
-/// this one is being archived.
+/// The states to draw, in the order the app looks for them. Merged shows twice more: while the app archives another
+/// workspace, and while this one is being archived.
 fn states() -> Vec<State> {
     let merged = || with(|pr| pr.state = PrState::Merged);
     let free = [

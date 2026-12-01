@@ -10,7 +10,7 @@ use crate::support::{
     sidebar_row as row, top, two_projects_world, with_a_chat,
 };
 
-/// Under its row, and the 8px between projects.
+/// Where what follows `project` starts once it's collapsed: under its row, and the 8px between projects.
 fn after_collapsed(ui: &mut Ui, project: &RepoId) -> Pixels {
     ui.bounds(project_row(project)).bottom() + px(8.)
 }

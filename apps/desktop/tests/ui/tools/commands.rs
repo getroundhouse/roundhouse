@@ -155,7 +155,7 @@ fn a_click_on_what_a_command_printed_selects_from_the_line_under_it(cx: &mut Tes
     assert_eq!(copied(&mut ui).as_deref(), Some("printed"), "a double-click above the first line: its first word");
 }
 
-/// In the space around it too.
+/// A double click on a command's `$`, or in the space around it, selects its first word.
 #[gpui_kit::test]
 fn a_double_click_on_a_command_s_dollar_selects_its_first_word(cx: &mut TestAppContext) {
     let (_fake, mut ui, opened) = open_on_commands(cx, None, &[(LONG, "trains wait\n")]);

@@ -26,7 +26,7 @@ impl<'a> Ui<'a> {
         ui
     }
 
-    /// With nothing the first kept in memory.
+    /// Closes the window and opens it again, with nothing the first kept in memory.
     pub(crate) fn open_again(&mut self, stack: &Stack) {
         self.cx.update_window(self.handle, |_, window, _| window.remove_window()).unwrap();
         let (hub, opens) = (stack.hub.clone(), desktop::Opens::WhereItWasLeft);

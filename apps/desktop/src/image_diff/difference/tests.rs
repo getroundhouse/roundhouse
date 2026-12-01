@@ -39,7 +39,7 @@ fn a_pixel_a_shade_off_is_a_change_tinted_its_own_colour() {
     assert_eq!(*changes.picture(&before, &after, YELLOW).get_pixel(25, 7), Rgba([240, 216, 138, 255]));
 }
 
-/// By the boxes around them, wherever they fall in the squares changes are first gathered in.
+/// Changes are told apart by the boxes around them, wherever they fall in the squares changes are first gathered in.
 #[test]
 fn changes_up_to_a_cell_apart_are_one_place_and_farther_two() {
     let before = white(200, 100);

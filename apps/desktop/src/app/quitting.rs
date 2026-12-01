@@ -90,8 +90,9 @@ impl AppView {
         false
     }
 
-    /// At most [`Timers::keeping`], and no wait with nothing on its way. One waits at a time, so pressing Quit or
-    /// Restart to update again meanwhile changes nothing.
+    /// Waits for the drafts and commands on their way to the hub, then gives `then` what's unsent. It waits at most
+    /// [`Timers::keeping`], and not at all with nothing on its way. One waits at a time, so pressing Quit or Restart to
+    /// update again meanwhile changes nothing.
     pub(super) fn once_kept(
         &mut self,
         cx: &mut Context<Self>,

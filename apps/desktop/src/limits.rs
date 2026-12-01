@@ -58,7 +58,7 @@ pub(crate) fn week_left(records: &Snapshot, account: &Account, now_ms: i64) -> O
     records.account_limits(account).week(now_ms).map(|week| format!("{}% of 7d", week.left_percent()).into())
 }
 
-/// Only its week has a reserve.
+/// The account's reserve for `limit`. Only its week has a reserve.
 pub(crate) fn reserve_for(account: &Account, limit: &UsageLimit) -> Option<Reserve> {
     account.reserve.filter(|_| limit.window == LimitWindow::SevenDays)
 }

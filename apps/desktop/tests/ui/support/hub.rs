@@ -31,7 +31,7 @@ pub(crate) fn install_a_service(paths: &Paths, at: &Path) -> Definition {
 }
 
 impl Stack {
-    /// With no chance to tidy up. Returns the pid it had.
+    /// Kills the hub with no chance to tidy up. Returns the pid it had.
     pub(crate) fn crash_hub(&self) -> u32 {
         let pid = Connection::connect(&self.hub.paths.socket, "test").unwrap().hub_status().unwrap().pid;
         assert!(Command::new("kill").args(["-9", &pid.to_string()]).status().unwrap().success());

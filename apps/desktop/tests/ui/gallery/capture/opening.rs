@@ -75,8 +75,8 @@ pub(super) fn open(
     (dir, app)
 }
 
-/// With its voice's files here, empty but as big as they say they are, so a chat whose conversation is on it reads
-/// nothing from Hugging Face.
+/// Makes `data_dir` this Mac's, with its voice's files here, empty but as big as they say they are, so a chat whose
+/// conversation is on it reads nothing from Hugging Face.
 fn this_mac(data_dir: &Path) {
     std::fs::write(data_dir.join("device-id"), THIS_MAC).unwrap();
     let voice = conversation::FILES.dir(&data_dir.join("speaking").join("phonon"));

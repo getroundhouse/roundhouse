@@ -49,7 +49,7 @@ index 0000000..9d8c7b6
 +other
 ";
 
-/// With one of two workspaces showing.
+/// Opens on a fake hub whose workspaces' diffs are `patch`, with one of two workspaces showing.
 fn changed_on_a_fake_hub<'a>(
     cx: &'a mut TestAppContext,
     patch: &str,
@@ -159,7 +159,7 @@ fn reloading_file_on_a_fake_hub<'a>(
     (fake, ui, diff, workspace)
 }
 
-/// Over the 4 MB of text the hub sends at once.
+/// A file over the 4 MB of text the hub sends at once is too big to read whole, so its lines are read as they open.
 #[gpui_kit::test]
 fn the_lines_of_a_file_too_big_to_read_whole_are_read_as_they_open(cx: &mut TestAppContext) {
     let lines = (1..=200_000).fold(String::new(), |mut text, n| {

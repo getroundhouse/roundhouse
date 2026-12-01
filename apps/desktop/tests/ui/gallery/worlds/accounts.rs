@@ -45,7 +45,7 @@ impl Heard {
     }
 }
 
-/// In place of any it held.
+/// Has the world hold `accounts`, in place of any it held.
 pub(in crate::gallery) fn hold(world: &mut World, accounts: Vec<Heard>) {
     let of_an_account = |observation: &Observation| {
         matches!(observation, Observation::AccountIdentity { .. } | Observation::AccountLimits { .. })

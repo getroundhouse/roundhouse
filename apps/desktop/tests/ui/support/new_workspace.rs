@@ -49,7 +49,7 @@ impl Ui<'_> {
         self.cx.read_entity(&self.dialog(), NewWorkspaceDialog::prompt_text)
     }
 
-    /// In order.
+    /// The names of what's attached in the dialog, in order.
     pub(crate) fn dialog_attached(&self) -> Vec<String> {
         self.cx.read_entity(&self.dialog(), |d, _| d.attached_names())
     }

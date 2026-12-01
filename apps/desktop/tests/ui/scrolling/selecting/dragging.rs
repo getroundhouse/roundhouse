@@ -13,7 +13,7 @@ use protocol::event::EventBody;
 use protocol::model::SessionId;
 
 pub(super) const LAST: &str = "Signal boxes keep ledgers, and the lever frame holds each route clear.";
-/// In words nothing else in the chat says but the prompt that runs it.
+/// What the command prints, in words nothing else in the chat says but the prompt that runs it.
 pub(super) const PRINTED: &str = "the-points-are-set";
 const ECHO: &str = "echo the-points-are-set";
 

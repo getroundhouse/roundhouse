@@ -17,8 +17,8 @@ pub(super) struct SignInPage {
 }
 
 impl SignInPage {
-    /// On the web, with no login in its address, and one `state` in it. A page with none would have any redirect taken
-    /// for this sign-in's.
+    /// The sign-in's page, if it's on the web, with no login in its address, and one `state` in it. A page with none
+    /// would have any redirect taken for this sign-in's.
     pub(super) fn checked(page: &ToolSignInPage) -> Option<SignInPage> {
         let url = Url::parse(page.as_str()).ok()?;
         let on_the_web = matches!(url.scheme(), "http" | "https");

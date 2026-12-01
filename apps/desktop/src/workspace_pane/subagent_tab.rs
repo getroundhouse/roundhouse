@@ -154,7 +154,7 @@ impl WorkspacePane {
         }
     }
 
-    /// In italics, since it's replaced rather than added to.
+    /// The subagent tab, its title in italics, since it's replaced rather than added to.
     pub(super) fn subagent_tab_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let title = self.subagents.title(self.shown.all())?;
         let selected = self.showing() == Showing::Subagent;

@@ -19,7 +19,7 @@ pub(crate) struct Keeping {
     /// connection has caught up.
     round: Round,
     kept: NewWorkspaceDraft,
-    /// In the record's order, which come before any here.
+    /// Attachments being restored, in the record's order, which come before any here.
     restoring: Vec<Attachment>,
 }
 
@@ -201,7 +201,7 @@ impl NewWorkspaceDialog {
         &self.keeping.kept
     }
 
-    /// For a test to act before what that starts has run.
+    /// Takes a kept draft at once, for a test to act before what that starts has run.
     pub fn take_kept_now(&mut self, kept: NewWorkspaceDraft, window: &mut Window, cx: &mut Context<Self>) {
         self.take_kept(kept, window, cx);
     }

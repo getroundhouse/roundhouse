@@ -72,7 +72,8 @@ fn text_of(row: &Row, side: Option<bool>) -> Option<(bool, u32)> {
 }
 
 impl FileDiff {
-    /// Only over a line's text, so a press in a comment or on a fold's arrow is left to what's there.
+    /// Starts a selection from a press, or with Shift moves the end of the one there, only over a line's text, so a
+    /// press in a comment or on a fold's arrow is left to what's there.
     pub(super) fn select_from(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let side = self.selection.and_then(|selection| selection.side).filter(|_| event.modifiers.shift);
         let Some((spot, old)) = self.spot_at(event.position, side, false) else { return };
@@ -103,7 +104,8 @@ impl FileDiff {
         self.selecting = false;
     }
 
-    /// Over a row with no text it's `None`, or the start of the next line drawn when `nearest`.
+    /// The spot at `position`, and whether it's on the old side. Over a row with no text it's `None`, or the start of
+    /// the next line drawn when `nearest`.
     fn spot_at(&self, position: Point<Pixels>, side: Option<bool>, nearest: bool) -> Option<(Spot, bool)> {
         let drawn = self.drawn.borrow();
         let middle = self.list.viewport().center().x;

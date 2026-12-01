@@ -1,5 +1,5 @@
-//! By their numbers on the old side, which stay the same while the diff is taken from the same commit, however the
-//! file changes after it, so what's opened stays open when the diff is read again.
+//! The lines opened in a file's diff, by their numbers on the old side, which stay the same while the diff is taken
+//! from the same commit, however the file changes after it, so what's opened stays open when the diff is read again.
 
 use std::ops::Range;
 

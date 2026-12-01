@@ -50,7 +50,8 @@ pub(crate) fn fix(permission: Permission, cx: &mut App) {
     }
 }
 
-/// Unlike `fix`, it never opens System Settings, which only the person goes to.
+/// Asks the system for the permission unless it's allowed already. Unlike `fix`, it never opens System Settings, which
+/// only the person goes to.
 pub(crate) fn ask_unless_allowed(permission: Permission, cx: &mut App) {
     if standing(permission, cx) == Some(Standing::Allowed) {
         return;

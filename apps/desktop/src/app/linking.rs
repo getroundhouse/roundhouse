@@ -169,7 +169,8 @@ mod tests {
         assert!(shown_stopped, "a stopped service, waiting to try again");
     }
 
-    /// Only then does the app's update go by the app's own release alone.
+    /// Only this computer's hub, stopped for a person, has failed to start. Only then does the app's update go by the
+    /// app's own release alone.
     #[test]
     fn only_this_computer_s_hub_stopped_for_a_person_failed_to_start() {
         let local = || Unconnected::Failed(ConnectionFailure::Local("couldn't start the hub".into()));

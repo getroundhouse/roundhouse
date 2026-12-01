@@ -1,4 +1,4 @@
-//! For what a real hub's timing can't be had to show.
+//! Tests of signing in to a tool server against a stand-in hub, for what a real hub's timing can't be had to show.
 
 #![cfg(all(test, unix))]
 

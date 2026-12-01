@@ -35,7 +35,7 @@ struct ServersPage {
 pub(super) struct Drawing<'a> {
     pub(super) kept: &'a Entity<Kept>,
     pub(super) records: &'a Snapshot,
-    /// To bring a panel into sight as it opens.
+    /// The page's scroll, to bring a panel into sight as it opens.
     pub(super) scroll: &'a ScrollHandle,
     pub(super) open_panel: &'a OpenPanel,
 }

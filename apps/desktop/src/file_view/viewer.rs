@@ -154,7 +154,7 @@ impl FileView {
         self.read(cx);
     }
 
-    /// Only if `read` is the newest read. Says whether it was.
+    /// Sets what's shown, only if `read` is the newest read. Says whether it was.
     pub(super) fn set_contents(
         &mut self,
         read: u64,

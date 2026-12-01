@@ -49,7 +49,8 @@ impl StoppedHub {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConnectionFailure {
-    /// Not reached or started, which waits for Try again, or following its records failed, which is tried again.
+    /// This computer's hub wasn't reached or started, which waits for Try again, or following its records failed, which
+    /// is tried again.
     Local(String),
     /// Remote hub couldn't be reached over the network; retried automatically.
     Unreachable,

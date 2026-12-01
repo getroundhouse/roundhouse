@@ -11,7 +11,7 @@ pub(crate) enum OnScreen {
     /// Another workspace's pane is drawn, or Settings or Home is, or what there is to say about the hub.
     #[default]
     No,
-    /// In a window another app is in front of.
+    /// It's drawn in a window another app is in front of.
     Behind,
     InFront,
 }
@@ -42,12 +42,13 @@ impl WorkspacePane {
         self.reading.on_screen == OnScreen::InFront && self.hub == Hub::Here
     }
 
-    /// Not while the file tab covers it.
+    /// The chat showing while the pane is being read, and not while the file tab covers it.
     pub(crate) fn chat_being_read(&self) -> Option<&SessionId> {
         self.active.as_ref().filter(|_| self.being_read() && self.showing() == Showing::Chat)
     }
 
-    /// For after anything that changes which chat is showing, or what it holds, or whether it's drawn or read.
+    /// Brings what follows the chat showing up to date, after anything that changes which chat is showing, or what it
+    /// holds, or whether it's drawn or read.
     pub(super) fn showing_changed(&mut self, cx: &mut Context<Self>) {
         self.dictation_follows_its_composer(cx);
         self.read_showing(cx);

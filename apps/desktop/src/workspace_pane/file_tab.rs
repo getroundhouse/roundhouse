@@ -11,8 +11,8 @@ use crate::review::ChangedEntry;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Opened {
-    /// Of the untracked file at its path, or not, as `untracked` says, since one path can be two changed files, as a
-    /// file taken out of git's index and left in the worktree is.
+    /// Opened from the diff, of the untracked file at its path or not, as `untracked` says, since one path can be two
+    /// changed files, as a file taken out of git's index and left in the worktree is.
     Diff { untracked: bool },
     /// Opened from All files.
     File,
@@ -77,7 +77,7 @@ impl WorkspacePane {
         diff.all_files.update(cx, |a, cx| a.set_showing(viewed, cx));
     }
 
-    /// On a line of its own, and shows the chat with the composer ready to say more.
+    /// Adds `text` to the composer on a line of its own, and shows the chat with the composer ready to say more.
     pub(super) fn add_to_composer(&mut self, text: String, cx: &mut Context<Self>) {
         self.show_chat(cx);
         self.with_window(cx, move |t, window, cx| {

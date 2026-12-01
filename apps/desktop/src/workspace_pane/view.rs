@@ -18,7 +18,7 @@ use super::{Opened, PaneEvent, Showing, WorkspacePane, reserving, tab};
 use crate::sides::{self, AtTheTop, Side, Sidebar};
 use crate::{NewChat, NewTerminal, ToggleDiff, prompt_cache, warnings};
 
-/// For whoever can't see it, and in its tooltip.
+/// The label of the button that opens a new chat or terminal, for whoever can't see it, and in its tooltip.
 const NEW_TAB_LABEL: &str = "New chat or terminal";
 
 impl WorkspacePane {

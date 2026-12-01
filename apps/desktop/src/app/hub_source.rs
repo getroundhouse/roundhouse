@@ -65,7 +65,7 @@ pub(super) fn may_restart(hub: &HubStatus, app_build: Option<u64>) -> bool {
     hub.on_demand && (older_build || hub.protocol_version < protocol::client::CLIENT_PROTOCOL_VERSION)
 }
 
-/// Only if that cuts nothing off, as [`HubStatus::is_idle`] says.
+/// Whether to replace the hub: when it may restart, and only if that cuts nothing off, as [`HubStatus::is_idle`] says.
 pub(super) fn should_replace(hub: &HubStatus, app_build: Option<u64>) -> bool {
     may_restart(hub, app_build) && hub.is_idle()
 }
@@ -81,8 +81,9 @@ pub(super) fn restarts_at_once(hub: &HubStatus, app_build: Option<u64>) -> bool 
     may_restart(hub, app_build) && hub.keeps_workers
 }
 
-/// For a hub the app restarts once it has updated, and whose workers outlive the restart. A hub from before it said
-/// is taken to run workers as old as this app's own hub speaks. *Unconfirmed:* how old they're taken to be.
+/// The oldest worker protocol the hub runs, for a hub the app restarts once it has updated, and whose workers outlive
+/// the restart. A hub from before it said is taken to run workers as old as this app's own hub speaks. *Unconfirmed:*
+/// how old they're taken to be.
 pub(super) fn workers_to_keep(hub: &HubStatus) -> Option<u32> {
     (hub.on_demand && hub.keeps_workers)
         .then(|| hub.oldest_running_worker_protocol.unwrap_or(protocol::worker::HUB_SPEAKS.oldest))

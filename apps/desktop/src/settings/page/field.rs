@@ -67,7 +67,7 @@ impl Field {
 
 pub(super) enum Says {
     Plain(SharedString),
-    /// For what's typed that may not be meant, and stops nothing.
+    /// A warning, for what's typed that may not be meant, which stops nothing.
     Warning(SharedString),
 }
 

@@ -57,7 +57,7 @@ fn a_keyboard_started_recording_keeps_escape_and_typing_in_the_input(cx: &mut Te
     assert_eq!(ui.dialog_text(), "Keep the prompt here");
 }
 
-/// Without forcing a whole-window redraw, which could repair focus left on a removed button.
+/// Presses `key` without forcing a whole-window redraw, which could repair focus left on a removed button.
 fn press_control(ui: &mut Ui<'_>, key: &'static str) {
     let keystroke = Keystroke::parse(key).unwrap();
     ui.cx

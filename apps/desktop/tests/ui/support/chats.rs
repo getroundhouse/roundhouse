@@ -87,7 +87,7 @@ impl Ui<'_> {
         self.wait("the chat to show", |ui| ui.active_chat() == *id);
     }
 
-    /// With the pointer over its tab first, since that's when the button shows.
+    /// Closes a chat with its tab's button, with the pointer over its tab first, since that's when the button shows.
     pub(crate) fn close_from_tab(&mut self, chat: &SessionId) {
         self.hover(SharedString::from(format!("chat-{chat}")));
         self.click(SharedString::from(format!("close-chat-{chat}")));

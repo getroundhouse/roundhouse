@@ -15,7 +15,7 @@ use crate::loopback::page::said;
 const NEVER: Duration = Duration::from_secs(600);
 const SOON: Duration = Duration::from_secs(5);
 
-/// With what HTML would read as markup in its description.
+/// A manifest with what HTML would read as markup in its description.
 fn manifest(bound: &Bound) -> serde_json::Value {
     json!({"name": "ada-roundhouse", "redirect_url": bound.redirect_url(), "description": "Ada's \"own\" <app> & more"})
 }

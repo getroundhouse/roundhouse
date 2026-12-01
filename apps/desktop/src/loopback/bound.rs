@@ -18,7 +18,7 @@ impl Bound {
         Bound::on(0)
     }
 
-    /// Otherwise on one the system picks.
+    /// Binds the first of `ports` that's free, or otherwise one the system picks.
     pub(crate) fn first_free(ports: &[u16]) -> io::Result<Bound> {
         ports.iter().find_map(|port| Bound::on(*port).ok()).map_or_else(Bound::new, Ok)
     }

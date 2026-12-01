@@ -11,8 +11,8 @@ use desktop::review::Listing;
 
 use crate::support::{Diff, FakeHub, Ui};
 
-/// With other lines than one file's diff gives `a.txt`, and without `vendor/`, which it leaves out, as it leaves out
-/// untracked files past a bound.
+/// The workspace's diff, with other lines than one file's diff gives `a.txt`, and without `vendor/`, which it leaves
+/// out, as it leaves out untracked files past a bound.
 const PATCH: &str = "diff --git a/a.txt b/a.txt
 index 5626abf..814f4a4 100644
 --- a/a.txt

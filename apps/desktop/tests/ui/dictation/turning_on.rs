@@ -1,4 +1,4 @@
-//! With a made-up model, from a server on this computer, and a stand-in for the model.
+//! Tests of turning dictation on, with a made-up model, from a server on this computer, and a stand-in for the model.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 

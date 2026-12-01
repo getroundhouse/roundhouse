@@ -9,7 +9,7 @@ use crate::support::Ui;
 /// Each prints what only it prints.
 #[derive(Clone, Copy, Debug)]
 enum Reaching {
-    /// In a terminal opened from the `+`, which has the keys.
+    /// Typed in a terminal opened from the `+`, which has the keys.
     Typed,
     /// Off the Mac, where Ctrl-W closes a chat, in a terminal it deletes the word before it.
     CtrlW,

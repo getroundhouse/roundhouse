@@ -64,7 +64,8 @@ fn asked() -> Option<flume::Receiver<bool>> {
     Some(said)
 }
 
-/// Only if the badge was never asked for, as GPUI's own request leaves it. One the person turned off is left off.
+/// Asks for the badge, only if it was never asked for, as GPUI's own request leaves it. One the person turned off is
+/// left off.
 pub(super) async fn ask_for_badges() -> Badges {
     let Some((status, badge)) = allowed().await else { return Badges::Settled };
     let allowed = matches!(status, UNAuthorizationStatus::Authorized | UNAuthorizationStatus::Provisional);

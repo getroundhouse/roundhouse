@@ -13,7 +13,7 @@ const BETWEEN_THE_BUTTONS: look::Space = look::Space::XSmall;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum MenusButton {
-    /// On a Mac, whose menu bar has the menus.
+    /// There's none on a Mac, whose menu bar has the menus.
     #[default]
     Absent,
     InTheCorner,
@@ -27,7 +27,7 @@ pub(crate) enum WindowButtons {
     InTheCorner,
     /// Windows' three, which the app draws.
     AtTheEnd,
-    /// In full screen, where the system puts them away, and on Linux.
+    /// There are none in full screen, where the system puts them away, or on Linux.
     #[default]
     Absent,
 }

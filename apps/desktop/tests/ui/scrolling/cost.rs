@@ -118,7 +118,7 @@ fn a_row_the_agent_adds_puts_no_other_rows_height_out_of_date(cx: &mut TestAppCo
 /// second.
 #[gpui_kit::test]
 fn a_working_chats_marks_move_without_drawing_its_rows_again(cx: &mut TestAppContext) {
-    /// Over which the time so far goes on twice.
+    /// The frames drawn, over which the time so far goes on twice.
     const FRAMES: u32 = 12;
     let events = first_turn(user_prompt("Keep the ledger."), [text("msg-0", "Reading the ledger.")]);
     let (mut world, chat) = one_chat(SessionStatus::Running, events);

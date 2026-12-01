@@ -185,8 +185,8 @@ fn a_prompt_that_couldnt_be_sent_comes_back_to_its_own_chat(cx: &mut TestAppCont
     assert_eq!(ui.attached(), ["build.log"]);
 }
 
-/// Over the window rather than in the chat, so nothing in the chat moves, and it shows even when its prompt is at the
-/// bottom of the window.
+/// A prompt's image opens over the window rather than in the chat, so nothing in the chat moves, and it shows even when
+/// its prompt is at the bottom of the window.
 #[gpui_kit::test]
 fn a_prompts_image_opens_over_the_window_as_big_as_fits_and_a_click_or_escape_closes_it(cx: &mut TestAppContext) {
     // Wider than any window.

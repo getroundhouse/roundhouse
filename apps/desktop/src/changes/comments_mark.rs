@@ -20,7 +20,7 @@ pub(super) fn commented(files: &[ChangedRow], comments: &[DiffComment]) -> HashM
     counts
 }
 
-/// At any depth.
+/// How many comments are on files in `folder`, at any depth.
 pub(super) fn in_folder(commented: &HashMap<String, usize>, folder: &str) -> usize {
     let inside = format!("{folder}/");
     commented.iter().filter(|(path, _)| path.starts_with(&inside)).map(|(_, count)| count).sum()

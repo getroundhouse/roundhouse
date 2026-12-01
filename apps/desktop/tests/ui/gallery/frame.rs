@@ -58,8 +58,8 @@ pub(crate) const OUTLINE: Frame = Frame::Transcript(&[Part::Region(Region::Outli
 pub(crate) enum Part {
     /// The app marks it with `look::InRegion::region`, which is what lets a test find it.
     Region(Region),
-    /// For a line whose ID is made from data the screen can't know. One several lines have is the first of them that
-    /// shows in the chat.
+    /// A line found by its label, for a line whose ID is made from data the screen can't know. One several lines have
+    /// is the first of them that shows in the chat.
     Line(&'static str),
     /// The kit draws it over whatever's under it, so it's named alongside what it opened from.
     Menu,
@@ -71,10 +71,10 @@ pub(crate) enum Frame {
     Layout,
     /// A dialog dims all of the window. The gallery checks that every screen with one open has this frame.
     Dialog,
-    /// For parts of the window with edges of their own, such as a sidebar.
+    /// Just the parts named, for parts of the window with edges of their own, such as a sidebar.
     Exactly(Part, &'static [Part]),
-    /// For something drawn on the pane, such as the composer. The room is the pane's, so it reaches into a sidebar
-    /// only beside something that does.
+    /// The parts named with room around them, for something drawn on the pane, such as the composer. The room is the
+    /// pane's, so it reaches into a sidebar only beside something that does.
     Around(Part, &'static [Part]),
     /// The scrollbar and the outline are left out unless the outline is named, so the picture is only as wide as the
     /// rows are.
@@ -257,7 +257,7 @@ impl From<Part> for Open {
     }
 }
 
-/// In the picture's pixels, without its right and bottom edges.
+/// An area in the picture's pixels, without its right and bottom edges.
 #[derive(Clone, Copy)]
 struct Area {
     left: u32,

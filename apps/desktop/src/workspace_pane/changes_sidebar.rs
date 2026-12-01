@@ -104,7 +104,7 @@ impl WorkspacePane {
         }
     }
 
-    /// Not otherwise, since a big repository has thousands.
+    /// Lists the files again while All files shows, and not otherwise, since a big repository has thousands.
     fn list_files_if_shown(&mut self, cx: &mut Context<Self>) {
         let shown = self.changes_open(cx) && self.sidebar_tab() == Some(SidebarTab::AllFiles);
         let Some(diff) = self.diff.as_mut().filter(|_| shown) else { return };

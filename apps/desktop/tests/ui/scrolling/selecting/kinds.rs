@@ -14,7 +14,7 @@ use super::{COMMAND_LINE, LAST, PRINTED, everything, on_the_reply_saying};
 use crate::support::Ui;
 
 pub(super) const ADVISOR_LINE: &str = "Ask the advisor";
-/// In words nothing else in the chat says as its own text.
+/// The advice, in words nothing else in the chat says as its own text.
 const ADVICE: &str = "Test the points before the timetable changes.";
 /// The prompt that starts the subagent doesn't say what it's asked with the stop.
 pub(super) const SUBAGENT_LINE: &str = "Look around";
@@ -23,7 +23,7 @@ pub(super) const REPORT: &str = "There's a README here.";
 /// Its summary says it too.
 const KEEP: &str = "the timetables and the sidings";
 const PLAN: &str = "Timetables first, then the sidings, then each junction.";
-/// In words nothing else in the chat says.
+/// The thought, in words nothing else in the chat says.
 const THOUGHT: &str = "The junction comes before the sidings, and each lever frame in its turn.\n\n";
 
 enum Opens {

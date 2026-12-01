@@ -121,7 +121,7 @@ impl FilePatch {
 }
 
 impl Hunk {
-    /// For one with no lines there, the line after where they'd be.
+    /// The hunk's first line on the old side, or for one with no lines there, the line after where they'd be.
     pub fn old_start(&self) -> u32 {
         self.old_start
     }
@@ -144,7 +144,7 @@ impl Hunk {
         &self.lines
     }
 
-    /// With those both sides have.
+    /// How many lines of `kind` the hunk has, with those both sides have.
     pub(super) fn count(&self, kind: LineKind) -> u32 {
         let lines = self.lines.iter().filter(|line| line.kind == kind || line.kind == LineKind::Same).count();
         u32::try_from(lines).unwrap_or(u32::MAX)

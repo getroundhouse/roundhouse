@@ -28,7 +28,7 @@ pub(super) enum Stands<'a> {
     Failed(&'a str),
     /// The hub has no record of it, as once another sign-in has started since it ended.
     Gone,
-    /// In a state from a newer hub.
+    /// It's in a state from a newer hub.
     Unknown,
 }
 

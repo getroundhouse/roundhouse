@@ -15,7 +15,8 @@ use std::f32::consts::TAU;
 /// As wide as a mark beside text.
 const RING: Pixels = px(16.);
 const LINE: f32 = 2.;
-/// On the grid, so the bars come to a whole number of pixels either side of the slot's middle.
+/// How tall a limit's bar is, on the grid, so the bars come to a whole number of pixels either side of the slot's
+/// middle.
 const LIMIT: Pixels = px(4.);
 
 /// Worked out once each time the pane is drawn, so the bars, their card and the ring's card agree on whether there are
@@ -32,7 +33,7 @@ pub(in super::super) struct Usage {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Chosen {
-    /// By how much of its week the account had to spare.
+    /// Chosen by how much of its week the account had to spare.
     Automatically,
     /// The person, as a default or a move, or the agent's own login.
     Otherwise,
@@ -107,7 +108,7 @@ impl WorkspacePane {
     }
 }
 
-/// With its right edge on the slot's, so it covers nothing in the bar.
+/// Opens the card from the slot, with its right edge on the slot's, so it covers nothing in the bar.
 pub(super) fn card_over(card: HoverCard, slot: Div) -> HoverCard {
     card.anchor(Anchor::BottomRight).trigger(slot)
 }
@@ -150,8 +151,8 @@ struct Bar {
 
 const MOST_BARS: usize = 5;
 
-/// Otherwise the limits with the least left, which run out first. An account can have a week of its own for each of
-/// several models.
+/// The bars to draw: every one when there are few enough, and otherwise those with the least left, which run out first,
+/// in the order they came. An account can have a week of its own for each of several models.
 fn drawn(each: &[Bar]) -> Vec<Bar> {
     let mut least: Vec<usize> = (0..each.len()).collect();
     least.sort_by(|&a, &b| each[a].left.total_cmp(&each[b].left));

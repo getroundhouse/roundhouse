@@ -134,7 +134,8 @@ impl Copying {
     }
 }
 
-/// In an order in which what the way before left selected isn't what this one copies.
+/// What's selected in a terminal is what's copied, each way of selecting tried in an order in which what the way before
+/// left selected isn't what this one copies.
 #[gpui_kit::test]
 fn what_is_selected_in_a_terminal_is_what_is_copied(cx: &mut TestAppContext) {
     let (_fake, mut ui) = with_a_made_up_terminal(cx);

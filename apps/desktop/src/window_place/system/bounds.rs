@@ -16,7 +16,7 @@ pub(in super::super) fn window_bounds(window: &Window) -> Option<WindowBounds> {
     Some(window.window_bounds())
 }
 
-/// In its display's pixels: a window's, frame and all, or a display's.
+/// A rectangle in its display's pixels: a window's, frame and all, or a display's.
 #[cfg(any(target_os = "windows", test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Rect {

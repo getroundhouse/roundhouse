@@ -14,7 +14,7 @@ use super::tool_servers::{KEY, KEY_WAY, choose, fill_in, type_in};
 use super::tool_sign_in::refused;
 use crate::support::{FakeHub, Ui};
 
-/// With a key.
+/// Opens Add server in Settings, filled in with a key.
 pub(super) fn filled_in_on(cx: &mut TestAppContext, world: World) -> (FakeHub, Ui<'_>) {
     let fake = FakeHub::holding(world);
     let mut ui = Ui::open_on(cx, &fake);

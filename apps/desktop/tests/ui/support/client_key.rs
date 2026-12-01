@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-/// Not the user's.
+/// Keeps this process's client key in a file of its own, not the user's.
 pub(super) fn keep_this_processs_client_key_apart() {
     static KEYS: std::sync::Once = std::sync::Once::new();
     KEYS.call_once(|| {

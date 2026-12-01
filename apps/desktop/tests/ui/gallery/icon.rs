@@ -30,7 +30,7 @@ const FILES: [(&str, AppIconSize); 10] = [
     ("icon_512x512.png", AppIconSize::Px512),
     ("icon_512x512@2x.png", AppIconSize::Px1024),
 ];
-/// Not drawn here, since `tools/package/test_ico.py` checks it.
+/// The Windows icon, which isn't drawn here, since `tools/package/test_ico.py` checks it.
 const WINDOWS_ICON: &str = "AppIcon.ico";
 /// Its files are named by points and scale, as an iconset's are. The app has them as `menu_bar::system`'s `ICON`.
 const MENU_BAR: &str = "menu-bar";
@@ -77,7 +77,8 @@ fn every_size_of_the_icon_looks_as_approved() {
     );
 }
 
-/// In black, so only how much of each pixel it covers counts, as a template's.
+/// The menu bar's icon looks as approved, drawn in black, so only how much of each pixel it covers counts, as a
+/// template's.
 #[test]
 fn the_menu_bar_icon_looks_as_approved() {
     let update = std::env::var_os(UPDATE).is_some();

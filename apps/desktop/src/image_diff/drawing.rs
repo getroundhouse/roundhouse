@@ -229,7 +229,7 @@ fn side_by_side(before: &Side, after: &Side) -> AnyElement {
         .into_any_element()
 }
 
-/// At the top left of what both cover, so a pixel is in the same place in each column.
+/// Draws a side's column, at the top left of what both cover, so a pixel is in the same place in each column.
 fn column(side: &Side, covers: (u32, u32)) -> Div {
     let body = match side {
         Side::Image(image) => {

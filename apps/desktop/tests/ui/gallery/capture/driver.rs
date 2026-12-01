@@ -31,7 +31,7 @@ pub(super) struct Driver {
     pub(super) cx: HeadlessAppContext,
     pub(super) handle: AnyWindowHandle,
     pub(super) view: Entity<AppView>,
-    /// For files it pastes and the made-up models dictation is given.
+    /// A folder for files it pastes and the made-up models dictation is given.
     pub(super) dir: PathBuf,
     pub(super) chat: ChatScroll,
     /// It shares with the app's own copy whether someone stopped it.

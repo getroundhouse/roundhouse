@@ -1,4 +1,5 @@
-//! With no item in the menu bar, since a test's would be in the menu bar of the machine it runs on.
+//! Tests of keeping the app in the menu bar, with no item there, since a test's would be in the menu bar of the machine
+//! it runs on.
 
 #![cfg(test)]
 
@@ -18,7 +19,7 @@ fn kept_in_the_menu_bar<'a>(cx: &'a mut gpui_kit::TestAppContext, stack: &Stack)
     ui
 }
 
-/// For tests that never stop or restart the hub.
+/// Opens the app, kept in the menu bar, on a fake hub, for tests that never stop or restart the hub.
 fn kept_in_the_menu_bar_on_a_fake_hub(cx: &mut gpui_kit::TestAppContext) -> (FakeHub, Ui<'_>) {
     let mut world = World::default();
     world.repo("signals");

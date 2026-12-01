@@ -32,7 +32,7 @@ pub(super) enum Of {
 
 pub(super) enum AuthFields {
     SignIn,
-    /// By a key, whose field shows it masked.
+    /// A header and a key, whose field shows it masked.
     Key {
         header: Field,
         key: Field,
@@ -97,8 +97,8 @@ impl Form {
         }
     }
 
-    /// Only what's changed of a server the hub has. `None` for a server to add by signing in to it, which is the
-    /// person's to approve first.
+    /// What to save: only what's changed of a server the hub has. `None` for a server to add by signing in to it, which
+    /// is the person's to approve first.
     pub(super) fn to_save(&self, cx: &App) -> Option<ToolServerToCheck> {
         let typed = self.typed(cx);
         Some(match &self.of {

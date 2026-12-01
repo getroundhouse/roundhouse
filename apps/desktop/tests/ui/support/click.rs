@@ -26,7 +26,7 @@ pub(crate) fn pressable(target: &ElementSnapshot, named: &str) {
     );
 }
 
-/// For a place with nothing of its own to find it by, such as the backdrop around a dialog.
+/// Clicks at `at`, for a place with nothing of its own to find it by, such as the backdrop around a dialog.
 pub(crate) fn click_at(window: &mut Window, at: Point<Pixels>, cx: &mut App) {
     window.pointer_move(at, None, cx);
     window.pointer_down(at, MouseButton::Left, cx);

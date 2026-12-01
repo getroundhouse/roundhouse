@@ -92,7 +92,7 @@ pub(super) fn keeping() -> Setting {
     }
 }
 
-/// In a menu that scrolls, since there are too many to fit.
+/// Lists the dictation languages in a menu that scrolls, since there are too many to fit.
 fn languages(mut menu: look::Menu, _: &mut Window, cx: &mut App) -> look::Menu {
     let chosen = get(cx).dictation_language;
     for language in dictation::Language::ALL {

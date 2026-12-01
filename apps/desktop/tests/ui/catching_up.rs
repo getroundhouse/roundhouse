@@ -190,7 +190,8 @@ fn a_dialog_s_file_cut_off_as_the_connection_went_is_read_back_once_the_next_has
     assert_eq!(asked.count("new_workspace_draft_file_read"), 2, "read again once the next connection had caught up");
 }
 
-/// Not while it catches up, so the picker follows the list the new connection's hub holds.
+/// A chat's models are asked for again once a new connection has caught up, not while it catches up, so the picker
+/// follows the list the new connection's hub holds.
 #[gpui_kit::test]
 fn a_chat_s_list_of_models_is_asked_for_again_once_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
     let (mut world, chat) = one_chat(SessionStatus::Idle, Vec::new());
@@ -211,7 +212,8 @@ fn a_chat_s_list_of_models_is_asked_for_again_once_a_new_connection_has_caught_u
     ui.wait("the list, asked for again", |_| asked.count("models_for") > before);
 }
 
-/// On a hub that keeps no record of the dialog, as one from before that record doesn't.
+/// The dialog's models are asked for again once a new connection has caught up, on a hub that keeps no record of the
+/// dialog, as one from before that record doesn't.
 #[gpui_kit::test]
 fn the_dialog_s_list_of_models_is_asked_for_again_once_a_new_connection_has_caught_up(cx: &mut TestAppContext) {
     let (mut world, _) = one_chat(SessionStatus::Idle, Vec::new());

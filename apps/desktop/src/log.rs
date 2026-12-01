@@ -5,7 +5,7 @@ use std::sync::Arc;
 use logging::{Levels, Log};
 use protocol::paths::{ENV_LOG, Paths};
 
-/// With no file to write, it's on stderr alone, which it says.
+/// Starts the log, on stderr and in the app's log file. With no file to write, it's on stderr alone, which it says.
 pub(crate) fn start(paths: Option<&Paths>) {
     let directives = std::env::var(ENV_LOG).ok();
     let log = Log::new(Levels::new(directives.as_deref())).text_to(io::stderr);

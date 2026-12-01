@@ -19,7 +19,7 @@ pub(crate) struct Keeping {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Hub {
     NotHeard,
-    /// On the release it said in its status.
+    /// The hub is on the release it said in its status.
     Heard(String),
     /// The hub didn't start, so it's taken to be on `app`, the app's own release, so that a release that fixes a broken
     /// hub still arrives. Should the hub's database be older than the release's floor, that release's hub refuses it,

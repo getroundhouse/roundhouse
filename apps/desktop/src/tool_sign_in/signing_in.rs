@@ -162,7 +162,8 @@ impl ToolSigningIn {
         cx.notify();
     }
 
-    /// Without a hub to ask, it forgets it by itself once it has waited as long as one does.
+    /// Asks the hub to cancel the sign-in. Without a hub to ask, it forgets it by itself once it has waited as long as
+    /// one does.
     fn cancel_at_hub(&self, id: ToolSignInId) {
         if let Some(hub) = &self.hub {
             // Not waited for: nothing here goes by it, and it runs to the end whatever the window does.

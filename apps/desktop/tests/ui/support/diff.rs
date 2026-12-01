@@ -69,7 +69,8 @@ impl Ui<'_> {
         diff
     }
 
-    /// For a file that isn't text, until it starts comparing its sides.
+    /// Opens the diff of `path` from Changes, and waits for it to be ready, or for a file that isn't text, to start
+    /// comparing its sides.
     pub(crate) fn open_diff_of(&mut self, diff: &Diff, path: &str) {
         // Listed once the summary of the changes has it.
         let row = SharedString::from(format!("file-{path}"));

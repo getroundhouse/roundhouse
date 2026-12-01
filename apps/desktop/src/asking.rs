@@ -44,7 +44,7 @@ pub(crate) fn ask_and_hear(
     });
 }
 
-/// For what has no window to ask over.
+/// Asks over the app's window, for what has no window to ask over.
 pub(crate) fn ask_over_the_app(asked: Question, cx: &mut App, act: impl Fn(&mut Window, &mut App) + 'static) {
     let Some(window) = main_window::handle(cx) else { return };
     cx.defer(move |cx| {

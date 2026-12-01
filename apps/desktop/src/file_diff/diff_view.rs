@@ -53,7 +53,7 @@ pub struct FileDiff {
     pub image: Entity<ImageDiff>,
     pub(super) document: Entity<Document>,
     pub(super) rendered: Option<Arc<Versions>>,
-    /// By path, open while other files show, until the file tab closes.
+    /// The lines opened in each file, by path, kept while other files show, until the file tab closes.
     pub(super) opened: HashMap<SharedString, Opened>,
     pub(super) list: DiffList,
     pub(super) rows: Rc<[Row]>,

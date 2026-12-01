@@ -22,7 +22,8 @@ fn in_sight(ui: &Ui<'_>) -> Option<bool> {
     ui.cx.read_entity(&transcript, |t, _| t.selected_end_in_sight())
 }
 
-/// With the frames each asks for played after it, as a display brings them between the presses a held key repeats.
+/// Presses `keys` `times` times, with the frames each asks for played after it, as a display brings them between the
+/// presses a held key repeats.
 fn keys(ui: &mut Ui<'_>, keys: &str, times: usize) {
     for _ in 0..times {
         ui.press(keys);
@@ -30,7 +31,7 @@ fn keys(ui: &mut Ui<'_>, keys: &str, times: usize) {
     }
 }
 
-/// With Option on a Mac, and Ctrl elsewhere.
+/// The keys that select a word at a time toward `way`, with Option on a Mac, and Ctrl elsewhere.
 fn by_word(ui: &mut Ui<'_>, way: &str) -> String {
     let held = if ui.cx.update(|cx| cx.platform_info().is_mac()) { "alt-shift" } else { "ctrl-shift" };
     format!("{held}-{way}")

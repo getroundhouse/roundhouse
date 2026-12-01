@@ -291,7 +291,8 @@ fn a_comment_saved_leaves_the_keys_working_is_edited_where_it_was_left_and_is_ad
     assert_eq!(stack.client().comment_list(&workspace).unwrap(), edited, "and in the hub");
 }
 
-/// Through the window's bindings, as it is when typed, where a binding for it would take it from the comment.
+/// Space is typed in a comment when pressed through the window's bindings, as it is when typed, where a binding for it
+/// would take it from the comment.
 #[gpui_kit::test]
 fn space_is_typed_in_a_comment(cx: &mut TestAppContext) {
     let (_hub, mut ui, diff, _) = reviewing_on_a_fake_hub(cx);

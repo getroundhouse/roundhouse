@@ -32,7 +32,7 @@ impl Ui<'_> {
         self.frame();
     }
 
-    /// In order.
+    /// The names of what's attached, in order.
     pub(crate) fn attached(&self) -> Vec<String> {
         let pane = self.pane().unwrap();
         self.cx.read_entity(&pane, |p, _| p.attached_names())

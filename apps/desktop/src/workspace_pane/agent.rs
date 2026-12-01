@@ -10,13 +10,15 @@ impl WorkspacePane {
         self.records.snapshot().agents().of(kind).cloned()
     }
 
-    /// With what it offers where the chat runs, for one that discovers its models. `None` too until such an agent has
-    /// said what it offers there, and once it has failed to.
+    /// The chat's agent for the model picker, with what it offers where the chat runs, for one that discovers its
+    /// models. `None` where `agent` is, and also until such an agent has said what it offers there, and once it has
+    /// failed to.
     pub(super) fn picker_agent(&self) -> Option<AgentDescription> {
         self.model_lookup.chat_agent(&self.records.snapshot(), self.session()?)
     }
 
-    /// For whenever which chat shows changes, or what the hub holds does, such as the chat's login.
+    /// Follows the models of the chat showing. Called whenever which chat shows changes, or what the hub holds does,
+    /// such as the chat's login.
     pub(super) fn follow_models(&mut self, again: bool, cx: &mut Context<Self>) {
         let Some(session) = self.session().cloned() else { return };
         let records = self.records.snapshot();
