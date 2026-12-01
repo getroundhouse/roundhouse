@@ -21,7 +21,7 @@ fn config_given(credentials: &GitCredentials) -> Option<String> {
     value.map(|value| value.to_string_lossy().into_owned())
 }
 
-/// With this machine's git, which reads it.
+/// The credential is set with this machine's git, which reads the config.
 #[tokio::test]
 async fn a_process_is_given_the_files_only_while_the_credential_isnt_the_machines_own() {
     let state = tempfile::tempdir().unwrap();

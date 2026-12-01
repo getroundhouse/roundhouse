@@ -7,8 +7,9 @@ const PACKAGES_OWN_PREFIXES: [&str; 3] = ["CARGO_PKG_", "CARGO_MANIFEST_", "CARG
 
 const PACKAGES_OWN: [&str; 4] = ["CARGO_CRATE_NAME", "CARGO_PRIMARY_PACKAGE", "CARGO_TARGET_TMPDIR", "OUT_DIR"];
 
-/// Without what Cargo set for the test's own package, such as `CARGO_MANIFEST_DIR`, which the build that made the test
-/// didn't have. A build script that watches one, as ring's does, would otherwise rebuild its crate in every run.
+/// A `cargo build --workspace`, without what Cargo set for the test's own package, such as `CARGO_MANIFEST_DIR`, which
+/// the build that made the test didn't have. A build script that watches one, as ring's does, would otherwise rebuild
+/// its crate in every run.
 pub fn workspace_build() -> Command {
     let mut build = Command::new(env!("CARGO"));
     build.args(["build", "--workspace"]);

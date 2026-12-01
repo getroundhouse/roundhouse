@@ -22,7 +22,7 @@ pub struct Resampler {
 }
 
 impl Resampler {
-    /// To one channel at `to`.
+    /// A resampler from `channels` channels at `rate` to one channel at `to`.
     pub fn new(rate: u32, channels: u16, to: u32) -> Self {
         let step = f64::from(rate) / f64::from(to);
         // In cycles a sample in: half of the slower rate's, less the room to stop.

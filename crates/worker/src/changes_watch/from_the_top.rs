@@ -8,8 +8,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tracing::warn;
 
-/// On Windows, since notify ends a watch whose 16 KB buffer a build's burst into `target/` fills, without saying. So
-/// `target/`, and a `node_modules/` at the top, aren't watched there.
+/// Whether each top folder is watched on its own, which it is on Windows, since notify ends a watch whose 16 KB buffer
+/// a build's burst into `target/` fills, without saying. So `target/`, and a `node_modules/` at the top, aren't watched
+/// there.
 #[cfg_attr(
     target_os = "linux",
     expect(dead_code, reason = "Linux watches each folder, and builds this only for tests")

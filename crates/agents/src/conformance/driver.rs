@@ -121,7 +121,8 @@ impl Driver {
         self.marks.push((name, Instant::now()));
     }
 
-    /// For what the adapter doesn't say, such as that a command has started.
+    /// Waits until the agent has made `name`, or, replaying a capture, until the capture reaches where `name` was seen.
+    /// It's for what the adapter doesn't say, such as that a command has started.
     pub async fn made(&mut self, name: &str) -> Result<(), Failed> {
         self.launcher.made(name).await
     }

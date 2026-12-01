@@ -22,7 +22,7 @@ pub(crate) struct Slugs {
 }
 
 impl Slugs {
-    /// With `-1`, `-2` and so on until it's one no heading before it has.
+    /// The slug of `text`, with `-1`, `-2` and so on added until it's one no heading before it has.
     pub(crate) fn next(&mut self, text: &str) -> Slug {
         let own = slug(text);
         let mut unique = own.clone();

@@ -24,7 +24,8 @@ pub struct Keeping {
     pub said: flume::Receiver<(Duration, Said)>,
 }
 
-/// For the app to keep beside what was dictated into the field, if the person chose to keep that.
+/// What the person sent from a field, for the app to keep beside what was dictated into it, if the person chose to keep
+/// that.
 pub struct Sent {
     pub place: Place,
     pub within: Within,

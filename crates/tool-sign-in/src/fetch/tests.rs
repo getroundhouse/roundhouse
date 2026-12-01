@@ -91,7 +91,8 @@ async fn a_server_is_on_a_private_network_when_every_address_its_host_comes_to_i
     }
 }
 
-/// Over what it would connect with, to see that nothing's connected to, rather than only that it says it wouldn't.
+/// The test listens where the name would connect, to see that nothing connects, rather than only that it says it
+/// wouldn't.
 #[tokio::test]
 async fn a_name_that_comes_to_this_machine_is_refused_before_its_connected_to() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -92,7 +92,8 @@ impl Run {
         stop_group(|| self.pid(), self.exited.subscribe()).await;
     }
 
-    /// For a CLI the adapter can't go on with, so its exit says it wasn't asked for.
+    /// Terminates the CLI's process group without marking the stop as asked for, for a CLI the adapter can't go on
+    /// with, so its exit says it wasn't asked for.
     pub(crate) fn terminate(&self) {
         process::signal_group(self.pid(), process::Signal::Terminate);
     }

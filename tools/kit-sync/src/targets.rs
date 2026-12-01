@@ -8,8 +8,8 @@ use toml::{Table, Value};
 use crate::error::Error;
 use crate::files::CopyPath;
 
-/// With the folder a target's file is in when it doesn't say. Not a binary, whose file can be `src/main.rs` too, which
-/// the copy never leaves out of a crate it keeps.
+/// Each kind of target, with the folder its file is in when it doesn't say. Binaries aren't here, since a binary's file
+/// can be `src/main.rs` too, which the copy never leaves out of a crate it keeps.
 const KINDS: [(&str, &str); 3] = [("example", "examples"), ("test", "tests"), ("bench", "benches")];
 
 /// `None` when the manifest names no target whose file is missing. It's cut as text, so the rest of it stays as

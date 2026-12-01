@@ -51,7 +51,7 @@ impl Cutting {
         &self.text
     }
 
-    /// Only once all of it has come: once what follows its end has, or the text has ended.
+    /// The next piece, only once all of it has come: once what follows its end has, or the text has ended.
     pub(crate) fn next(&mut self) -> Option<Piece> {
         let piece = self.find()?;
         self.from = piece.range.end;

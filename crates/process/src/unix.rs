@@ -30,7 +30,8 @@ pub(crate) fn detach(command: &mut Command) {
     }
 }
 
-/// Not for PID 0 or 1, since `kill(-0)` signals this process's own group, and `kill(-1)` every process it may.
+/// Signals the process group `leader` leads, but not for PID 0 or 1, since `kill(-0)` signals this process's own group,
+/// and `kill(-1)` every process it may.
 pub(crate) fn signal_group(leader: u32, signal: Signal) {
     let Some(group) = i32::try_from(leader).ok().filter(|pid| *pid > 1) else {
         return;

@@ -7,7 +7,7 @@ pub(crate) enum Target {
     Elsewhere(String),
     /// `fragment` is a heading in it.
     Page { page: PagePath, fragment: Option<String> },
-    /// Not a page of the guide. It's there, since one that isn't is refused.
+    /// A file that isn't a page of the guide. It's there, since one that isn't is refused.
     File { file: RepoPath, fragment: Option<String> },
 }
 

@@ -12,7 +12,7 @@ pub struct Service {
     pub environment: Vec<(&'static str, String)>,
 }
 
-/// With what each service manager's files escape: a space, `&`, `%` and a quote.
+/// A service whose paths have what each service manager's files escape: a space, `&`, `%` and a quote.
 #[cfg(test)]
 pub(crate) fn escaping() -> Service {
     let data = PathBuf::from("/Users/a & b/Library/Application Support/roundhouse");

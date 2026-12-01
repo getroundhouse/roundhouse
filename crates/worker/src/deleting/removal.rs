@@ -77,7 +77,7 @@ fn delete_tree(path: &Path) -> io::Result<()> {
     }
 }
 
-/// Without following links out of the tree.
+/// Lets the owner write `dir` and every folder under it, without following links out of the tree.
 fn make_writable(dir: &Path) -> io::Result<()> {
     let metadata = std::fs::symlink_metadata(dir)?;
     if !metadata.is_dir() {

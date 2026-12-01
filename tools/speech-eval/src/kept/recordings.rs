@@ -21,8 +21,8 @@ impl Recording {
         crate::audio::decode(&bytes).with_context(|| format!("couldn't hear {}", path.display()))
     }
 
-    /// Only if it was heard to its end. One that was cancelled, that failed, or whose field or app went has less than
-    /// was said.
+    /// The text written, only if it was heard to its end. One that was cancelled, that failed, or whose field or app
+    /// went has less than was said.
     pub(super) fn written(&self) -> Option<String> {
         let whole = self.kept.ended.as_ref().is_some_and(|ended| match ended.how {
             How::Heard | How::NothingHeard => true,

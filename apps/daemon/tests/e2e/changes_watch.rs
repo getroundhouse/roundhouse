@@ -12,7 +12,8 @@ use protocol::model::{ChangeSummary, ChangedFile, LineCounts, Observed};
 
 use crate::support::{RawConnection, Stack, changes_in, following, wait_for_turn_end, workspace};
 
-/// With an untracked `.gitignore` that ignores `target/`. Returns once the summary the connection holds is current.
+/// Makes a workspace with an untracked `.gitignore` that ignores `target/`, and follows it on a new connection. Returns
+/// once the summary the connection holds is current.
 fn followed(stack: &Stack) -> (PathBuf, RawConnection, ChangeSummary) {
     let client = stack.client();
     let (made, session) = stack.workspace(&client);

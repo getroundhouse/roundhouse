@@ -181,7 +181,8 @@ async fn answer(shared: &Shared, waiting: &Waiting, decision: &Decision) -> Resu
     }
 }
 
-/// Only what `question` allows, so nothing it ruled out reaches Codex.
+/// The labels picked and the text typed in `answer`, only as far as `question` allows, so nothing it ruled out reaches
+/// Codex.
 fn words<'a>(question: &'a Question, answer: &'a protocol::capability::asking::QuestionAnswer) -> Vec<&'a str> {
     let picked = answer.picked.iter().filter_map(|&index| question.options.get(usize::try_from(index).ok()?));
     let picked = picked.take(if question.choose == Choose::Several { usize::MAX } else { 1 });

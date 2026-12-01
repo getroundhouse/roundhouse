@@ -43,15 +43,15 @@ pub struct Fetcher {
 }
 
 impl Fetcher {
-    /// For a small file, from exactly where it's asked for: `timeout` is for the whole of each request, and a redirect
-    /// isn't followed, so it's an answer like any other.
+    /// A fetcher for a small file, from exactly where it's asked for: `timeout` is for the whole of each request, and a
+    /// redirect isn't followed, so it's an answer like any other.
     pub fn new(timeout: Duration) -> Self {
         let config = ureq::Agent::config_builder().timeout_global(Some(timeout)).max_redirects(0);
         Self { agent: config.http_status_as_error(false).build().into() }
     }
 
-    /// For a big file, from a host that may redirect to its storage, as Hugging Face does: a request goes on for as
-    /// long as each read comes within `stalled`.
+    /// A fetcher for a big file, from a host that may redirect to its storage, as Hugging Face does: a request goes on
+    /// for as long as each read comes within `stalled`.
     pub fn for_big_files(stalled: Duration) -> Self {
         let config = ureq::Agent::config_builder().timeout_connect(Some(stalled)).timeout_per_read(Some(stalled));
         Self { agent: config.http_status_as_error(false).build().into() }

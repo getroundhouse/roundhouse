@@ -68,7 +68,7 @@ pub(crate) fn wait_for_adas_week(client: &Connection, session: &SessionId) {
     wait_for_adas_limits(client, session, &[the_week()]);
 }
 
-/// Without when each was heard, or none while it hasn't heard of any.
+/// The usage limits the hub holds for account `id`, without when each was heard, or none while it hasn't heard of any.
 pub(crate) fn limits_of(client: &Connection, id: &AccountId) -> Vec<UsageLimit> {
     let limits = support::at_the_hub(client, |observation| match observation {
         Observation::AccountLimits { account, limits, .. } if account == id => support::known(limits).cloned(),

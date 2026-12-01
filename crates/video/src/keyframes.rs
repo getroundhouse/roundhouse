@@ -1,4 +1,4 @@
-//! For a WebM whose blocks don't say which packets start a keyframe.
+//! Finds which packets start a keyframe, for a WebM whose blocks don't say.
 
 use crate::libvpx::Codec;
 

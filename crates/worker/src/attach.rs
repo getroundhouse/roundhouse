@@ -1,5 +1,5 @@
-//! For a worker an earlier build left listening on a socket. It goes at the next break of the worker protocol, as
-//! `docs/decisions/hub-speaks-previous-version.md` says.
+//! Attaches this process's input and output to a worker an earlier build left listening on a socket. This goes at the
+//! next break of the worker protocol, as `docs/decisions/hub-speaks-previous-version.md` says.
 
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
@@ -18,8 +18,9 @@ pub fn attach(socket: &Path) -> io::Result<()> {
     relay(&mut &stream, &mut io::stdout().lock())
 }
 
-/// Not `io::copy`, which on Linux splices when either end is a pipe, and a splice from a socket into a pipe holds the
-/// pipe's lock while it waits on the socket, so the hub couldn't read a reply already in the pipe.
+/// Copies from `from` to `to` until `from` ends, rather than with `io::copy`, which on Linux splices when either end is
+/// a pipe, and a splice from a socket into a pipe holds the pipe's lock while it waits on the socket, so the hub
+/// couldn't read a reply already in the pipe.
 fn relay(from: &mut impl Read, to: &mut impl Write) -> io::Result<()> {
     let mut buffer = vec![0; 64 * 1024];
     loop {

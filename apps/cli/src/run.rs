@@ -165,7 +165,7 @@ fn updates_line(records: &Snapshot) -> String {
     line
 }
 
-/// Through [`local_hub::admin`], so these work on a hub of any version.
+/// Runs an admin command through [`local_hub::admin`], so these work on a hub of any version.
 fn admin_command(paths: &Paths, command: Admin) -> anyhow::Result<()> {
     let hub = match local_hub::admin(paths) {
         Ok(hub) => hub,

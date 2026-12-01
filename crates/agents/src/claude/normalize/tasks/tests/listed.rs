@@ -36,7 +36,8 @@ fn an_mcp_task_of_the_worker_tool_that_waits_is_a_wait() {
     assert_eq!(kind("local_bash", "roundhouse/wait_for_pull_request"), TaskKind::Command);
 }
 
-/// By the servers the CLI was launched with until its `init` lists them, since a resumed one lists its tasks first.
+/// A task names its server by the servers the CLI was launched with until its `init` lists them, since a resumed one
+/// lists its tasks first.
 #[test]
 fn an_mcp_task_names_its_server_and_tool_and_no_other_task_does() {
     let launched = ToolServers {
@@ -96,7 +97,7 @@ fn a_task_that_leaves_the_list_stopped_rather_than_finished_says_so() {
     assert_eq!(stopped(normalizer.line(&listed(&[])).parsed), Vec::<TaskId>::new(), "said once");
 }
 
-/// In the CLI's order: the call, the list with its task, then the `task_started` that names the call.
+/// The lines come in the CLI's order: the call, the list with its task, then the `task_started` that names the call.
 #[test]
 fn a_task_a_monitor_call_started_is_a_monitor_from_the_line_that_says_so() {
     let call = |name: &str, id: &str| {
@@ -192,7 +193,8 @@ fn a_monitor_call_that_was_answered_without_starting_a_task_starts_no_monitor() 
     assert_eq!(tasks[0].kind, TaskKind::Command);
 }
 
-/// In the CLI's order: the call, the list with its task, the `task_started` that names the call, and the list again.
+/// The lines come in the CLI's order: the call, the list with its task, the `task_started` that names the call, and the
+/// list again.
 #[test]
 fn a_subagent_in_the_background_is_listed_with_its_call_once_its_start_names_it() {
     let mut normalizer = Normalizer::default();

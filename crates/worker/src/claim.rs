@@ -59,7 +59,7 @@ fn lock_unless_held(lock: &File) -> io::Result<bool> {
     }
 }
 
-/// For a worker that outlives its hub. `None` if another worker has it, which this leaves it to.
+/// Claims the instance for a worker that outlives its hub. `None` if another worker has it, which this leaves it to.
 pub fn claim_to_serve(state_dir: &Path) -> Result<Option<InstanceClaim>, ClaimError> {
     match claim_instance(state_dir) {
         Err(ClaimError::Taken(_)) => Ok(None),
@@ -100,7 +100,7 @@ mod tests {
         assert!(record.is_running());
     }
 
-    /// With the lock held shared for a moment, as the local provider's look does as a worker starts.
+    /// The lock is held shared for a moment, as the local provider's look does as a worker starts.
     #[test]
     fn a_look_at_the_claim_doesnt_stop_a_worker_taking_it() {
         let dir = tempfile::tempdir().unwrap();

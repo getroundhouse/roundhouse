@@ -68,7 +68,7 @@ pub(in super::super) struct Starting {
     pub(in super::super) environment: Environment,
 }
 
-/// In an empty directory of its own, so it reads no project's instructions.
+/// A spare CLI, run in an empty directory of its own, so it reads no project's instructions.
 struct Spare {
     stdin: ChildStdin,
     stdout: Output,

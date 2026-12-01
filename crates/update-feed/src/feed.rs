@@ -234,7 +234,8 @@ impl Release<'_> {
         self.worker_versions.is_some_and(|versions| versions.speaks(version))
     }
 
-    /// By version rather than as text. A version that isn't a release's, such as a build of a commit, is past no floor.
+    /// Whether this release updates from `version`, comparing them by version rather than as text. A version that isn't
+    /// a release's, such as a build of a commit, is past no floor.
     fn updates_from(&self, version: &str) -> bool {
         self.updates_from.is_none_or(
             |oldest| matches!((order_of(oldest), order_of(version)), (Ok(oldest), Ok(version)) if oldest <= version),

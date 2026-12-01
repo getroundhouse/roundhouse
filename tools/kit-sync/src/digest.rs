@@ -11,7 +11,7 @@ use crate::files::{CopyPath, files_under};
 use crate::notice::without_notices;
 use crate::record::Tree;
 
-/// With any notice lines stripped.
+/// The tree of the files under `dir`, with any notice lines stripped.
 pub(crate) fn tree_of_dir(dir: &Path) -> Result<Tree, Error> {
     let files = files_under(dir)?;
     let sources: BTreeMap<&CopyPath, &Path> = files.iter().map(|path| (path, dir)).collect();

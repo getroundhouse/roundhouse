@@ -22,7 +22,8 @@ struct Set {
 }
 
 impl References {
-    /// In place of whatever was at its repository and number. GitHub answers with the repository named as it has it.
+    /// Sets `reference` in place of whatever was at its repository and number. GitHub answers with the repository named
+    /// as it has it.
     pub fn set(&self, reference: Reference) {
         let Some(asked) = reference.asked() else { return };
         let key = (asked.repository.as_str().to_lowercase(), asked.number);

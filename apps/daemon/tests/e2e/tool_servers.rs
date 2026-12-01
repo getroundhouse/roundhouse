@@ -272,7 +272,7 @@ fn signed_in_again_for_more_access(script: ToolServerScript) -> [String; 2] {
     [first, again]
 }
 
-/// Of the hub's servers.
+/// The name and state of each of the hub's tool servers in `chat`.
 pub(crate) fn states(client: &Connection, chat: &SessionId) -> Vec<(String, ServerState)> {
     let listed = session_records(client, chat).observations.into_iter();
     let servers = listed.filter_map(|observation| match observation {

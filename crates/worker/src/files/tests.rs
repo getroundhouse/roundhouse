@@ -344,7 +344,7 @@ fn a_path_no_list_would_give_is_refused() {
     assert_eq!(read_folder(dir.path(), "src/").unwrap_err().code, ErrorCode::InvalidRequest);
 }
 
-/// Through a link that leads out of it.
+/// Nothing is read through a link that leads out of it.
 #[cfg(unix)]
 #[test]
 fn nothing_outside_the_worktree_is_read() {

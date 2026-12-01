@@ -314,7 +314,7 @@ fn draw_name(title: &str, named: &Named, row: &[String], same: &[String]) -> Mar
     }
 }
 
-/// At the size it has in the app, since the gallery draws at twice that.
+/// A picture of `place` cut from the sheet, at the size it has in the app, since the gallery draws at twice that.
 fn cut(sheet: &Screen, place: Place, name: &str) -> Markup {
     let Some(size) = sheet.size else { return html! { span.no-picture { "No picture" } } };
     let half = |pixels: u32| f64::from(pixels) / 2.;

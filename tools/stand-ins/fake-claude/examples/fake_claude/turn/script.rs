@@ -255,8 +255,8 @@ fn late(turn: &Turn, rest: &str) -> bool {
     false
 }
 
-/// In its own process group, as the real CLI's tools are, so the worker's signal to this one's group can't stop it.
-/// It also ends once the file's directory has gone.
+/// Starts a script that prints `lines` once `file` exists, in its own process group, as the real CLI's tools are, so
+/// the worker's signal to this one's group can't stop it. It also ends once the file's directory has gone.
 fn outlive_until(file: &str, lines: &[Value]) {
     let lines: Vec<String> = lines.iter().map(Value::to_string).collect();
     let script = r#"

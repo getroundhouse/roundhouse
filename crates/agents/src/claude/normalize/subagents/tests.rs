@@ -9,7 +9,7 @@ fn started(task: &str, task_type: &str, in_background: bool) -> Value {
         "is_backgrounded":in_background,"spawn_depth":1,"session_id":"s","uuid":"u"})
 }
 
-/// Without the call, which the CLI doesn't always name.
+/// A task's notification line, without the call, which the CLI doesn't always name.
 fn notification(task: &str, status: &str) -> Value {
     json!({"type":"system","subtype":"task_notification","task_id":task,"status":status,"summary":"They're in tests/.",
         "output_file":"/tmp/out","session_id":"s","uuid":"u"})

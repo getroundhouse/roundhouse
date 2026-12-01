@@ -45,7 +45,7 @@ fn reported(name: &str, head: &str, pending: bool) -> Value {
         "checkSuite":{"createdAt":"2026-01-01T00:00:00Z","commit":{"oid":head},"app":{"databaseId":1},"workflowRun":{"runNumber":1,"workflow":{"id":"workflow"}}}})
 }
 
-/// With every field any part asks for.
+/// A pull request with every field any part asks for.
 pub(super) fn pull_request(number: u64) -> Value {
     let head = format!("head-{number}");
     let base = if number == 7 { "head-3" } else { "main-head" };

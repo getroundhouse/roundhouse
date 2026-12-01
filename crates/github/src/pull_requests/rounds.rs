@@ -196,7 +196,8 @@ pub(crate) struct Spent {
 }
 
 impl Github {
-    /// Not asked once what's left of GitHub's limit is down to what `spent` leaves.
+    /// Asks `query`, and counts what it took in `spent`. It isn't asked once what's left of GitHub's limit is down to
+    /// what `spent` leaves.
     pub(crate) async fn spend(&self, token: &GithubToken, query: &str, spent: &mut Spent) -> Result<Value, ApiError> {
         if let Some(exhausted) = spent.exhausted() {
             return Err(exhausted);

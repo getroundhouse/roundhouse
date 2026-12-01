@@ -31,7 +31,7 @@ pub(crate) fn read_file<T: DeserializeOwned>(path: &Path) -> anyhow::Result<Vec<
     whole.lines().enumerate().map(parse).collect()
 }
 
-/// In one write, so a run that stops keeps it, or a line cut short.
+/// Appends `heard` as a line in one write, so a run that stops keeps it, or a line cut short.
 pub(crate) fn add<T: Serialize>(dir: &Path, heard: &T) -> anyhow::Result<()> {
     let path = path(dir);
     let mut file = OpenOptions::new().create(true).append(true).open(&path)?;

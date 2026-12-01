@@ -27,7 +27,7 @@ pub struct Speakers {
 }
 
 impl Speakers {
-    /// To play audio in one channel at `rate`.
+    /// Opens the default output device to play audio in one channel at `rate`.
     pub fn open(rate: u32) -> Result<Self, SpeakersError> {
         let device = cpal::default_host().default_output_device().ok_or(SpeakersError::Missing)?;
         let config = device.default_output_config().map_err(|e| failure(&e))?;

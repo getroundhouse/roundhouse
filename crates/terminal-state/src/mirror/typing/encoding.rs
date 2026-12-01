@@ -96,7 +96,7 @@ fn ghostty_mods(mods: Mods) -> key::Mods {
     out
 }
 
-/// With the character it types unshifted, `'\0'` for a key that types none.
+/// Ghostty's key for `key`, with the character it types unshifted, `'\0'` for a key that types none.
 fn ghostty_key(key: Key) -> (key::Key, char) {
     let named = match key {
         Key::Char(typed) => return char_key(typed),
@@ -178,7 +178,7 @@ const FUNCTION_KEYS: [key::Key; 12] = [
     key::Key::F12,
 ];
 
-/// On a US keyboard. A character it has no key for is sent as text alone.
+/// The key on a US keyboard that types `typed`. A character it has no key for is sent as text alone.
 fn char_key(typed: char) -> (key::Key, char) {
     let lower = typed.to_ascii_lowercase();
     let found = match lower {

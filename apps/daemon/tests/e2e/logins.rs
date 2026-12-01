@@ -53,7 +53,7 @@ fn asked_under_a_token(stack: &Stack) -> bool {
     calls.lines().any(|call| call.starts_with("asked under"))
 }
 
-/// Through an adapter, as on another provider's machine, which has no login of its own.
+/// The workspace is made through an adapter, as on another provider's machine, which has no login of its own.
 #[test]
 fn an_agent_on_another_machine_runs_under_the_login_the_hub_holds_and_its_chat_names_that_account() {
     let mut stack = Stack::start();

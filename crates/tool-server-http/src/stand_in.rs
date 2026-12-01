@@ -91,7 +91,7 @@ impl StandIn {
         self.heard().iter().map(|heard| heard.asks().to_string()).collect()
     }
 
-    /// With a query that's no one's to see but the server's.
+    /// The server's URL, with a query that's no one's to see but the server's.
     pub fn url(&self) -> ToolServerUrl {
         ToolServerUrl::typed(&format!("http://127.0.0.1:{}/mcp?query=made-up-query", self.port)).unwrap()
     }

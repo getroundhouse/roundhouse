@@ -115,7 +115,8 @@ async fn pictures_come_at_most_about_60_a_second() {
     hub.finish().await;
 }
 
-/// Not by the output, which a wait searches again for each frame that comes, and only when a picture has come.
+/// Waits until a row of the screen is `text`, by its pictures rather than the output, which a wait searches again for
+/// each frame that comes, and looks only when a picture has come.
 async fn until_screen_has(hub: &mut Hub, text: &str) {
     let mut looked = 0;
     hub.until_pictures(|pictures| {

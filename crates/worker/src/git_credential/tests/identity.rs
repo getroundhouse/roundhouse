@@ -1,4 +1,4 @@
-//! With real git, on a machine of the test's own whose git config says who its own commits are by.
+//! Tests that run real git, on a machine of the test's own whose git config says who its own commits are by.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -35,7 +35,8 @@ impl Machine {
         Self { home, state, files }
     }
 
-    /// Without the system's config, which can say anything, as "What still goes round it" says.
+    /// Runs git in `dir` on this machine, without the system's config, which can say anything, as "What still goes
+    /// round it" says.
     fn git(&self, dir: &Path, args: &[&str]) -> String {
         let mut environment = WholeEnvironment::for_a_test(self.home.path());
         environment.set("GIT_CONFIG_NOSYSTEM", "1");
@@ -48,7 +49,7 @@ impl Machine {
         String::from_utf8(output.stdout).unwrap()
     }
 
-    /// With no remote for `None`.
+    /// Makes a repository in `dir` with `origin` as its remote, or no remote for `None`.
     fn repo(&self, dir: &Path, origin: Option<&str>) -> PathBuf {
         std::fs::create_dir_all(dir).unwrap();
         self.git(dir, &["init", "--quiet"]);
@@ -132,7 +133,7 @@ async fn worktree(given: &Environment, root: &Path, repo: &Path, name: &str) -> 
     PathBuf::from(ready.path)
 }
 
-/// Over the repository's own. A credential without one, or a block, takes it out again.
+/// The credential's identity wins over the repository's own. A credential without one, or a block, takes it out again.
 #[test]
 fn commits_are_by_the_credentials_identity_while_it_has_one() {
     let (machine, dir) = (Machine::new(), tempfile::tempdir().unwrap());

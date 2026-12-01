@@ -37,7 +37,7 @@ impl Closing {
         let _ = self.writer.await;
     }
 
-    /// Without what hasn't gone yet. The outbox keeps that for the next hub, if this one asked.
+    /// Stops writing, without sending what hasn't gone yet. The outbox keeps that for the next hub, if this one asked.
     pub(crate) fn abandon(self) {
         self.writer.abort();
     }

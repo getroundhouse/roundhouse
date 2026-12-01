@@ -68,7 +68,7 @@ impl Github {
         })
     }
 
-    /// For its number, which makes the address GitHub links its commits to.
+    /// The bot user of the app `slug`, asked for its number, which makes the address GitHub links its commits to.
     pub async fn bot(&self, slug: &GithubAppSlug) -> Result<GithubUser, ApiError> {
         let path = format!("/users/{}%5Bbot%5D", path_part(slug.as_str()));
         let answered = within(self.ask(http::Method::GET, &path, None, None)).await?;

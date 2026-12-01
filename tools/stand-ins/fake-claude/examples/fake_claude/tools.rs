@@ -120,7 +120,7 @@ const UNCHECKED_REMOVAL: &str = "rm -rf \"$(";
 const UNCHECKED_REMOVAL_REASON: &str =
     "Dangerous rm operation on statically-unresolvable target: command substitution output";
 
-/// Not the command, as the real CLI's is the agent's own line about it.
+/// What a command says it's for, which isn't the command, as the real CLI's is the agent's own line about it.
 const SAYS_ITS_FOR: &str = "Run a command the test asked for";
 
 pub(crate) fn asks_before(command: &str) -> bool {

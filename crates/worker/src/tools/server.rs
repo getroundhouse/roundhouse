@@ -90,7 +90,7 @@ impl Tools {
         self.tokens.lock().get(token).cloned()
     }
 
-    /// On `port` if it's free, and otherwise on one the system chooses.
+    /// Serves on `port` if it's free, and otherwise on one the system chooses, and returns the port.
     pub(crate) async fn serve(self: &Arc<Self>, port: Option<u16>) -> Result<u16, ApiError> {
         let mut serving = self.serving.lock().await;
         match *serving {

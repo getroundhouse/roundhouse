@@ -13,7 +13,7 @@ const SLOWER_BY: Duration = Duration::from_secs(5);
 #[derive(Debug)]
 pub(super) enum Asked {
     Again,
-    /// Between asks as long as `interval` says, or when it's `None`, [`SLOWER_BY`] longer than before.
+    /// Waits between asks as long as `interval` says, or when it's `None`, [`SLOWER_BY`] longer than before.
     SlowDown {
         interval: Option<Duration>,
     },

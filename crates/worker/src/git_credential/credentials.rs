@@ -37,7 +37,8 @@ impl GitCredentials {
         self.given.borrow().clone()
     }
 
-    /// For something that starts processes for a while, such as a watch.
+    /// The environment given to processes, as it changes, for something that starts processes for a while, such as a
+    /// watch.
     pub(crate) fn watching(&self) -> watch::Receiver<Arc<Environment>> {
         self.given.subscribe()
     }

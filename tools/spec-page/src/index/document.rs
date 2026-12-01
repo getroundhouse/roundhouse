@@ -283,7 +283,7 @@ impl Reader<'_> {
         self.words(source)
     }
 
-    /// Without the paragraph the renderer puts them in, since they go among other words.
+    /// `markdown` as HTML, without the paragraph the renderer puts it in, since it goes among other words.
     fn words(&self, markdown: &str) -> Result<String> {
         let html = self.html(markdown)?;
         Ok(html.trim_end().trim_start_matches("<p>").trim_end_matches("</p>").to_string())

@@ -27,7 +27,7 @@ pub(crate) struct Floating {
     strip: Entity<Strip>,
 }
 
-/// By the bottom of the main display where the field's place isn't known.
+/// Opens the strip by the field, or by the bottom of the main display where the field's place isn't known.
 pub(crate) fn open(field: Option<Rect>, levels: flume::Receiver<dictation::Level>, cx: &mut App) -> Option<Floating> {
     let apps = OtherApps::of(cx);
     let displays = (apps.displays)(cx);

@@ -21,8 +21,8 @@ pub(super) fn level(effort: &Effort) -> Option<&'static str> {
     }
 }
 
-/// Not the settings' own `effortLevel`, which a level the CLI doesn't know takes back to the user's, while the level in
-/// use stays as it was.
+/// The effort the CLI applied, not the settings' own `effortLevel`, which a level the CLI doesn't know takes back to
+/// the user's, while the level in use stays as it was.
 pub fn applied_effort(settings: &Value) -> Option<&str> {
     settings.pointer("/applied/effort").and_then(Value::as_str)
 }

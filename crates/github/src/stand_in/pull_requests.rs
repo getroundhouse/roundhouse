@@ -122,7 +122,8 @@ impl PullRequests {
         self.0.lock().renamed = Some(repository.to_string());
     }
 
-    /// With GitHub's ID `R_project`, hidden while they are, for a read of repositories when a test sets none.
+    /// The pull requests' repository, with GitHub's ID `R_project`, hidden while they are, for a read of repositories
+    /// when a test sets none.
     pub(super) fn repositories(&self) -> Repositories {
         let set = self.0.lock();
         let repositories = Repositories::default();

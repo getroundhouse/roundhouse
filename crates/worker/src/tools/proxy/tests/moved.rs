@@ -39,8 +39,8 @@ fn move_to(agent: &Agent, server: &StandIn) {
     agent.tools.proxy.set(vec![as_set(server)]);
 }
 
-/// In whatever session the agent sends. A server answers one it didn't give with 404, as MCP has it, after which
-/// Claude and Codex connect afresh and send the call again.
+/// The call goes there in whatever session the agent sends. A server answers one it didn't give with 404, as MCP has
+/// it, after which Claude and Codex connect afresh and send the call again.
 #[tokio::test]
 async fn an_agents_call_goes_where_its_server_is_moved_at_once() {
     let (before, after) = (giving("before").await, giving("after").await);

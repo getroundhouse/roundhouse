@@ -25,7 +25,7 @@ impl Ignored {
         ignored
     }
 
-    /// For a folder made since the listing, which git ignores whole.
+    /// Adds `folder`, made since the listing, as one git ignores whole.
     pub(super) fn add_folder(&mut self, folder: PathBuf) {
         self.folders.insert(folder);
     }

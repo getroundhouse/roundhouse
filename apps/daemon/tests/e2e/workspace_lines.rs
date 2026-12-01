@@ -11,7 +11,7 @@ use protocol::model::{ChangeStatus, ChangeSummary, LineCounts, Observation, Obse
 
 use crate::support::{Stack, changes_in, following, wait_for_turn_end, wait_until};
 
-/// In a workspace no client has open.
+/// The turn runs in a workspace no client has open.
 #[test]
 fn a_turn_that_changes_files_has_a_client_that_follows_the_hub_hold_its_workspace_s_lines() {
     let stack = Stack::start();

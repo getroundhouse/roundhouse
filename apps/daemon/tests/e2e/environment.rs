@@ -21,8 +21,8 @@ fn nothing_of_the_tests_own_environment_reaches_what_the_stack_starts() {
     assert!(!env.lines().any(|line| line.starts_with("CARGO_MANIFEST_DIR=")), "{env}");
 }
 
-/// In Git for Windows' `bash`, which says it's `Msys`, and not WSL's, which System32 has, and which Windows finds first
-/// for a program named without a path.
+/// The script runs in Git for Windows' `bash`, which says it's `Msys`, and not WSL's, which System32 has, and which
+/// Windows finds first for a program named without a path.
 #[cfg(windows)]
 #[test]
 fn a_setup_script_on_windows_runs_in_gits_bash() {

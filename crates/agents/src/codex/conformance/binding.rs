@@ -81,7 +81,7 @@ impl JsonRpcAgent for Codex {
         named
     }
 
-    /// Only the conversation this trial created. No history of the person's is listed.
+    /// Deletes only the conversation this trial created. No history of the person's is listed.
     async fn forget(&self, options: &Options, work: &Path, id: &AgentSessionId) -> Result<(), Failed> {
         let (output, mut receiver) = mpsc::channel(64);
         let reader = tokio::spawn(async move { while receiver.recv().await.is_some() {} });

@@ -57,8 +57,8 @@ impl Launched {
     }
 }
 
-/// In a process group of its own, so a stop reaches everything it starts and a signal to the hub's terminal doesn't
-/// reach it directly.
+/// A command for `bin` in `cwd` with its input and output piped, in a process group of its own, so a stop reaches
+/// everything it starts and a signal to the hub's terminal doesn't reach it directly.
 pub(crate) fn piped(bin: &Path, cwd: &Path) -> Command {
     let mut command = Command::new(bin);
     command.current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);

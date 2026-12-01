@@ -192,7 +192,7 @@ impl Voice for Spoken {
         }
     }
 
-    /// Only once its files are here, so it never tries to load them meanwhile.
+    /// Whether it's ready, which is only once its files are here, so it never tries to load them meanwhile.
     fn ready(&self) -> bool {
         self.speaking.is_some() && self.voices.ready() == Readiness::Ready
     }

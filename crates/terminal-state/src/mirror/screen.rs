@@ -28,7 +28,7 @@ pub enum MirrorError {
     Row(#[from] serde_json::Error),
 }
 
-/// Not `Send`, since Ghostty's terminal isn't, so it lives on the thread that reads its terminal's output.
+/// A mirror isn't `Send`, since Ghostty's terminal isn't, so it lives on the thread that reads its terminal's output.
 #[derive(Debug)]
 pub struct Mirror {
     pub(super) terminal: Terminal<'static, 'static>,

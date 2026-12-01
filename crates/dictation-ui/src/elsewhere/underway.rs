@@ -28,7 +28,7 @@ struct Elsewhere {
 impl Global for Elsewhere {}
 
 enum Underway {
-    /// Not yet known not to be a shortcut, so nothing is quieted or kept yet.
+    /// Listening while it isn't yet known that this isn't a shortcut, so nothing is quieted or kept yet.
     Listening {
         /// Boxed, as what dictates is, since the two differ so in size, and one is under way at a time.
         recorded: Box<Recorded>,
@@ -176,7 +176,7 @@ fn cancel(cx: &mut App) {
     }
 }
 
-/// Into the field that has focus now, if the key was let go of.
+/// Puts what was said into the field that has focus now, if the key was let go of.
 fn ended(cx: &mut App) {
     let Some(Underway::Dictating(said)) = take(cx) else { return };
     let text = said.finals.join(" ");

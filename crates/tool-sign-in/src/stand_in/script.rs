@@ -131,7 +131,7 @@ pub enum Says {
 pub enum Registers {
     /// It has nowhere to ask.
     Nobody,
-    /// At `/register`, with an ID, a secret and a token to change the registration with.
+    /// Registers anyone at `/register`, with an ID, a secret and a token to change the registration with.
     Anyone,
     Says(u16, Value),
     /// It names this address, which isn't its own, as the place to ask.

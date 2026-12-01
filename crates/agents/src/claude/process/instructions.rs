@@ -10,8 +10,9 @@ use crate::{AgentError, Instructions};
 /// and a CLI without either, or given a file that isn't there, refuses to start.
 const FLAGS: [&str; 2] = ["--append-system-prompt-file", "--append-subagent-system-prompt-file"];
 
-/// For every launch, resumed ones too, since once a conversation is compacted the CLI takes what the resuming launch
-/// gave. A file that can't be written fails the launch rather than leave the agent untold.
+/// Writes the instructions and returns the flags that give them, for every launch, resumed ones too, since once a
+/// conversation is compacted the CLI takes what the resuming launch gave. A file that can't be written fails the launch
+/// rather than leave the agent untold.
 pub(super) fn args(told: &Instructions) -> Result<Vec<OsString>, AgentError> {
     write(&told.file, &told.text).map_err(|source| AgentError::Instructions { path: told.file.clone(), source })?;
     Ok(FLAGS.into_iter().flat_map(|flag| [flag.into(), told.file.clone().into_os_string()]).collect())

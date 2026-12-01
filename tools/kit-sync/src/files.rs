@@ -117,7 +117,7 @@ pub(crate) fn there(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
 }
 
-/// Without the file system, which can't be asked about a path that isn't there.
+/// Resolves `.` and `..` in `path` without the file system, which can't be asked about a path that isn't there.
 pub(crate) fn lexical(path: &Path) -> PathBuf {
     let mut plain = PathBuf::new();
     for part in path.components() {

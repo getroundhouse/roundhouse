@@ -4,7 +4,7 @@ use std::path::Path;
 
 use anyhow::Context;
 
-/// By way of a name beside it, so the service manager never reads half of it.
+/// Writes `text` to `path` by way of a name beside it, so the service manager never reads half of it.
 pub(super) fn write(path: &Path, text: &str) -> anyhow::Result<()> {
     let name = path.file_name().context("naming the file")?.to_string_lossy();
     let partial = path.with_file_name(format!(".{name}.{}", std::process::id()));

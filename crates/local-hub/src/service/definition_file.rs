@@ -67,7 +67,7 @@ mod tests {
         }
     }
 
-    /// With what each manager's files escape in the data directory's name.
+    /// The data directory's name has what each manager's files escape.
     #[test]
     fn a_service_runs_the_hub_of_the_data_directory_its_definition_gives_and_no_other() {
         let dir = tempfile::tempdir().unwrap();

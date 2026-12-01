@@ -20,7 +20,8 @@ impl Example {
     }
 }
 
-/// In the workspace's `target/tmp`, since Cargo sets `CARGO_TARGET_TMPDIR` only for a package's tests in `tests/`.
+/// Builds the example `name` once per run, and returns where Cargo built it. That's kept in the workspace's
+/// `target/tmp`, since Cargo sets `CARGO_TARGET_TMPDIR` only for a package's tests in `tests/`.
 fn build(name: &str) -> PathBuf {
     let failed = |doing: &str, e: &dyn std::fmt::Display| -> ! { panic!("couldn't {doing} for {name}: {e}") };
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");

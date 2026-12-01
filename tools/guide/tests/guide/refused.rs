@@ -126,7 +126,7 @@ fn a_directory_thats_already_there_isnt_built_into() {
     assert_eq!(fs::read_dir(&fixture.out).unwrap().count(), 0);
 }
 
-/// Only where a file can have such a name: a Mac's filesystem refuses one.
+/// It runs only where a file can have such a name, since a Mac's filesystem refuses one.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_file_whose_name_isnt_utf8_is_refused() {

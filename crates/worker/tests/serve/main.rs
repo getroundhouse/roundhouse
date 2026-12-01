@@ -173,7 +173,7 @@ fn start_worker(config: Config) -> Worker {
     Worker { read, write, running: tokio::spawn(serve(worker_read, worker_write, config)) }
 }
 
-/// With its state directory made, as claiming the instance makes it.
+/// A worker's config in `dir`, with its state directory made, as claiming the instance makes it.
 fn config(dir: &Path, claude_bin: Option<PathBuf>) -> Config {
     std::fs::create_dir_all(dir.join("state")).unwrap();
     Config {

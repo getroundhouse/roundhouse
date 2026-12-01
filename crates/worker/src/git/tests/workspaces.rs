@@ -84,7 +84,7 @@ async fn the_names_git_has_are_each_branch_s_first_part_here_and_among_origin_s_
     assert_eq!(names, ["Alder", "Dogwood", "HEAD", "birch", "cedar", "main", "origin"], "each once, as it's spelled");
 }
 
-/// Even before a fetch has recorded it, as for a remote added by hand.
+/// `HEAD` is a name git has even before a fetch has recorded it, as for a remote added by hand.
 #[tokio::test]
 async fn head_is_a_name_git_has_once_there_s_a_remote() {
     let dir = tempfile::tempdir().unwrap();

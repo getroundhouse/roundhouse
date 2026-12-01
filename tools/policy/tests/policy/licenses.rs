@@ -1,4 +1,4 @@
-//! Only licenses we can ship do, in the crates and in the files kept from elsewhere.
+//! Checks that every license that ships, in the crates and in the files kept from elsewhere, is one we can ship.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};

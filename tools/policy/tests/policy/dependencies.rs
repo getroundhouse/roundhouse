@@ -287,8 +287,8 @@ fn every_copied_crate_is_the_one_the_app_builds() {
     }
 }
 
-/// With only the patches in `third_party/gpui-kit/patches` on top, so neither an unfinished sync nor an unrecorded
-/// change to the copy can merge.
+/// The copy has only the patches in `third_party/gpui-kit/patches` on top, so neither an unfinished sync nor an
+/// unrecorded change to the copy can merge.
 #[test]
 fn the_kit_s_copy_is_on_the_release_its_tool_pins() {
     let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
@@ -329,7 +329,7 @@ fn libvpx_s_folder_is_what_its_script_wrote_for_the_release_it_pins() {
     );
 }
 
-/// By each file's path from `folder`, as `sha256sum` writes them.
+/// Adds the SHA-256 of each file under `dir` to `found`, by its path from `folder`, as `sha256sum` writes them.
 fn sums_under(folder: &Path, dir: &Path, found: &mut BTreeMap<String, String>) {
     for entry in std::fs::read_dir(dir).unwrap().map(Result::unwrap) {
         let path = entry.path();

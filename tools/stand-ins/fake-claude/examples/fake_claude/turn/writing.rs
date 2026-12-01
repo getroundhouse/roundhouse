@@ -139,7 +139,7 @@ impl Turn<'_> {
         emit(self.out, self.result_line(tool_use_id, content, is_error));
     }
 
-    /// With the mark the real CLI puts beside it, as `claude_full_access.jsonl` has it.
+    /// Writes a denied tool's result, with the mark the real CLI puts beside it, as `claude_full_access.jsonl` has it.
     pub(crate) fn denied_result(&self, tool_use_id: &str, message: &str) {
         let mut line = self.result_line(tool_use_id, message, true);
         let rejected = json!({"decision":"reject","source":"user_reject"});

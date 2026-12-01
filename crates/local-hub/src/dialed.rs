@@ -33,8 +33,9 @@ impl Hub {
     }
 }
 
-/// Over iroh and never the socket, so it works only where the hub serves clients over iroh. The client lists its key under
-/// the name of the process it's in, `cli` or `desktop`, whatever the introduction names.
+/// Connects to the hub and says hello, over iroh and never the socket, so it works only where the hub serves clients
+/// over iroh. The client lists its key under the name of the process it's in, `cli` or `desktop`, whatever the
+/// introduction names.
 pub fn connect_dialed(paths: &Paths, introduction: impl Into<Introduction>) -> client_core::Result<Connection> {
     let introduction = introduction.into();
     let connection = Connection::over(transport(paths)?)?;
@@ -49,9 +50,9 @@ pub fn connect_local(paths: &Paths, introduction: impl Into<Introduction>) -> cl
     Ok(connection)
 }
 
-/// Over iroh, or by the socket where the hub has no endpoint a client may dial, as a hub of the build before has
-/// none, and a client has to be able to stop and restart it. Only a hub holding its lock is dialed, so a stand-in for a
-/// hub, which holds none, is reached by its socket. It hasn't said hello.
+/// Opens a connection to the hub over iroh, or by the socket where the hub has no endpoint a client may dial, as a hub
+/// of the build before has none, and a client has to be able to stop and restart it. Only a hub holding its lock is
+/// dialed, so a stand-in for a hub, which holds none, is reached by its socket. It hasn't said hello.
 pub fn open_local(paths: &Paths) -> client_core::Result<Connection> {
     let dialed = hub_runs(&paths.lock).then(|| transport(paths)).and_then(Result::ok);
     match dialed {

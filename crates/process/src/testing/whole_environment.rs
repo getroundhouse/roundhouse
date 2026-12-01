@@ -71,8 +71,8 @@ impl WholeEnvironment {
         command
     }
 
-    /// For code under test that takes an [`Environment`]. What the code set on the command before applying this stays,
-    /// unless this sets it too.
+    /// This environment as an [`Environment`], for code under test that takes one. What the code set on the command
+    /// before applying this stays, unless this sets it too.
     pub fn given(&self) -> Environment {
         self.vars().fold(Environment::INHERITING_NOTHING, |given, (name, value)| given.with(name, value))
     }

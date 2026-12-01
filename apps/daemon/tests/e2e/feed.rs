@@ -20,7 +20,8 @@ fn apart_from_the_log(session: &Session) -> Session {
     Session { rev: Rev::default(), last_seq: Seq::default(), updated_at_ms: 0, ..session.clone() }
 }
 
-/// Not of an account or of the GitHub login found on the machine, which a sidebar doesn't show.
+/// Whether a sidebar shows `notice`: one of a repo, a workspace or a chat, and not of an account or of the GitHub login
+/// found on the machine, which a sidebar doesn't show.
 fn shown(notice: &HubNotice) -> bool {
     match notice {
         HubNotice::Repo(_) | HubNotice::Workspace(_) | HubNotice::Session(_) => true,

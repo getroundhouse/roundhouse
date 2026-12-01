@@ -202,7 +202,7 @@ async fn stopping_a_terminal_again_changes_nothing_and_it_shows_nothing_after() 
 const SHORT_STOP_GRACE: worker::Timers =
     worker::Timers { terminal_stop_grace: Duration::from_millis(200), ..worker::Timers::FOR_TESTS };
 
-/// Even one that ignores hangups, and while the shell runs its exit trap's `sleep` in front.
+/// It ends even a job that ignores hangups, and while the shell runs its exit trap's `sleep` in front.
 #[tokio::test]
 async fn stopping_a_terminal_ends_its_shell_and_the_job_it_runs() {
     let dir = tempfile::tempdir().unwrap();

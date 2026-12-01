@@ -83,7 +83,7 @@ async fn what_an_agent_sends_is_passed_on_with_the_servers_key_and_the_answer_as
     }
 }
 
-/// Not the session's token either, though the agent's own header goes on.
+/// It isn't sent the session's token either, though the agent's own header goes on.
 #[tokio::test]
 async fn a_server_with_no_header_is_sent_none() {
     let server = StandIn::answering(|_| reply(202, &[], "")).await;

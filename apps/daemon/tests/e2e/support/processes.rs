@@ -104,7 +104,8 @@ impl Stack {
         running[0]
     }
 
-    /// With the recording adapter's logs, since a worker that couldn't answer its hub may only say why there.
+    /// Prints the workers' logs and the recording adapter's, since a worker that couldn't answer its hub may only say
+    /// why there.
     fn print_worker_logs(&self) {
         const KEPT: usize = 2000;
         let dirs = [self.paths().worker_logs_dir, self.path("adapter-instances")];

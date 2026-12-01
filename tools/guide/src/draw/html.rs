@@ -186,7 +186,7 @@ impl Drawing<'_> {
         Ok((address, drawn))
     }
 
-    /// In a box that scrolls sideways, so a wide table doesn't widen a phone's page.
+    /// Draws `table` in a box that scrolls sideways, so a wide table doesn't widen a phone's page.
     pub(super) fn table(&mut self, table: &Table) -> Result<String, Error> {
         let mut rows = Vec::new();
         for row in &table.children {
@@ -223,7 +223,7 @@ fn code_block(code: &Code) -> String {
     format!("<pre><code{language}>{}</code></pre>\n", escape(&code.value))
 }
 
-/// Between tags or in an attribute's quotes.
+/// Escapes `text` for HTML, between tags or in an attribute's quotes.
 pub(crate) fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for c in text.chars() {

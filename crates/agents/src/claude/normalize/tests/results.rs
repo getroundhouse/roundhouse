@@ -65,7 +65,7 @@ fn a_result_written_for_the_model_is_still_its_call_s_result() {
     assert!(matches!(blocks.as_slice(), [ContentBlock::CallResult { is_error: true, .. }]), "{blocks:?}");
 }
 
-/// Even when the call it answers isn't known, since the CLI names the file.
+/// An edit's result carries what it changed even when the call it answers isn't known, since the CLI names the file.
 #[test]
 fn an_edit_s_result_carries_what_it_changed() {
     let line = json!({"type":"user","message":{"role":"user","content":[{

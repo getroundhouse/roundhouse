@@ -1,5 +1,6 @@
-//! For a host whose submitting key can do more than one thing, such as the composer's Enter, which sends or queues.
-//! A host with one such action does it on [`Event::Ended`](crate::Event::Ended) asking to submit.
+//! Waiting for dictation to finish before submitting, for a host whose submitting key can do more than one thing, such
+//! as the composer's Enter, which sends or queues. A host with one such action does it on
+//! [`Event::Ended`](crate::Event::Ended) asking to submit.
 
 use gpui_kit::{App, Entity};
 
