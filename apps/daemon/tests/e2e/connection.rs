@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use client_core::{ClientError, Connection, Ended, HubAdmin};
+use client_core::{ClientError, Connection, Ended};
 use protocol::client::{ClientRequest, ClientResponse, ErrorCode, ReplyOutcome, Request};
 use protocol::event::EventBody;
 use protocol::model::Seq;
@@ -48,7 +48,7 @@ fn a_real_hub_says_which_build_it_is_and_carries_on_past_what_it_refuses() {
     let hello = r#"{"method":"hello","client":"newer","protocol_version":9999}"#;
     let refusal = refused.ask(1, hello);
     assert!(matches!(&refusal, ReplyOutcome::Error(e) if e.code == ErrorCode::VersionMismatch), "a hello: {refusal:?}");
-    let status = HubAdmin::connect(&stack.socket()).unwrap().status().unwrap();
+    let status = local_hub::admin(&stack.paths()).unwrap().status().unwrap();
     assert_eq!(status.pid, stack.hub_pid(), "the hub, after a refused hello");
     assert!(!status.on_demand, "this stack starts its hub by hand");
 }

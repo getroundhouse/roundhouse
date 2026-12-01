@@ -168,3 +168,19 @@ async fn a_starting_hub_waits_out_a_brief_hold_on_its_lock_and_refuses_a_lasting
     let refused = startup::take_lock_at(&lock, &socket).await;
     assert!(matches!(refused, Err(crate::error::HubError::AlreadyRunning(_))), "{refused:?}");
 }
+
+/// A hub that has the lock writes its process ID in it, which a client reads to tell it from the next hub, and one that's
+/// refused leaves the first's there.
+#[tokio::test]
+async fn a_hub_with_its_lock_has_its_process_id_in_it_and_a_refused_one_leaves_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let lock = dir.path().join("hub.lock");
+    let socket = dir.path().join("hub.sock");
+    std::fs::write(&lock, "a longer text than an ID, left by the hub before").unwrap();
+
+    let _held = startup::take_lock_at(&lock, &socket).await.unwrap();
+    let refused = startup::take_lock_at(&lock, &socket).await;
+
+    assert!(refused.is_err());
+    assert_eq!(std::fs::read_to_string(&lock).unwrap(), std::process::id().to_string());
+}

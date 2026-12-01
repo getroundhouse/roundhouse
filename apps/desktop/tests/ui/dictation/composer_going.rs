@@ -105,7 +105,7 @@ fn the_hub_restarting_leaves_it_dictating_as_it_leaves_whats_typed(cx: &mut Test
     hearing(&mut ui, "fix");
 
     let pid = stack.client().hub_status().unwrap().pid;
-    client_core::stop_hub(&stack.hub.paths.socket).unwrap();
+    local_hub::stop_hub(&stack.hub.paths).unwrap();
     ui.wait_for_new_hub(&stack, pid);
 
     assert!(live(&mut ui).is_some_and(|text| text.starts_with("fix")), "still dictating");
@@ -129,7 +129,7 @@ fn losing_the_hub_ends_it_since_the_composer_goes(cx: &mut TestAppContext) {
     hearing(&mut ui, "fix");
     let pane = ui.pane().unwrap();
 
-    client_core::stop_hub(&stack.hub.paths.socket).unwrap();
+    local_hub::stop_hub(&stack.hub.paths).unwrap();
     ui.wait("the app to find no hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
     // Ended as the hub went, not as it comes back, so the microphone isn't on for as long as there's no hub.
     assert!(!ui.cx.read_entity(&pane, desktop::workspace_pane::WorkspacePane::dictating));

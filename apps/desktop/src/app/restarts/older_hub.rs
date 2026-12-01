@@ -3,7 +3,7 @@ use super::{asking, said};
 use gpui_kit::{App, Context, Task};
 use protocol::client::HubStatus;
 use protocol::client::admin;
-use std::path::Path;
+use protocol::paths::Paths;
 use std::time::Duration;
 
 /// What the app asks before going ahead with something about an update that loses work: in the update's card before
@@ -117,7 +117,7 @@ impl AppView {
     /// this app can start. This also stops its agents, which the app says first. Only the hub with this `pid`, the one
     /// the app asked about, so one that has started since stays.
     pub fn restart_hub(&mut self, pid: u32, cx: &mut Context<Self>) {
-        self.stop_then_connect(cx, move |socket| client_core::stop_hub_if_still(socket, pid));
+        self.stop_then_connect(cx, move |paths| local_hub::stop_hub_if_still(paths, pid));
     }
 
     /// For an older hub that looked idle, which this says stops nothing, so the hub is asked to stop only if it still
@@ -137,19 +137,19 @@ impl AppView {
         cx.notify();
     }
 
-    /// Shows the app as connecting while `stop` stops the hub at the socket it's given, then connects, which starts
+    /// Shows the app as connecting while `stop` stops the hub on the paths it's given, then connects, which starts
     /// one that matches this app if that hub has gone.
     pub(in super::super) fn stop_then_connect(
         &mut self,
         cx: &mut Context<Self>,
-        stop: impl FnOnce(&Path) -> client_core::Result<()> + Send + 'static,
+        stop: impl FnOnce(&Paths) -> client_core::Result<()> + Send + 'static,
     ) {
         // Whatever was being asked about this hub is settled, including when stopping it fails.
         self.drop_restart_question(cx);
         self.show_connecting(cx);
         // On the link's thread, so it tries nothing until the hub has stopped.
         self.link.connect_after(move |hub| {
-            stop(&hub.paths.socket).map_err(|e| Unconnected::Failed(ConnectionFailure::Local(e.to_string())))
+            stop(&hub.paths).map_err(|e| Unconnected::Failed(ConnectionFailure::Local(e.to_string())))
         });
     }
 

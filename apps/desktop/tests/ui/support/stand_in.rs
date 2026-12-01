@@ -77,7 +77,7 @@ impl Stack {
             .unwrap();
         let hub = StandInHub(hub, self.hub.paths.data_dir.clone());
         waiting::thread::until(TIMEOUT, "timed out waiting for it to listen", || {
-            client_core::HubAdmin::connect(&self.hub.paths.socket).is_ok()
+            local_hub::admin(&self.hub.paths).is_ok()
         });
         hub
     }

@@ -4,10 +4,8 @@
 
 #![cfg(test)]
 
-use std::path::PathBuf;
 use std::process::{Child, Stdio};
 
-use client_core::Connection;
 use process::testing::WholeEnvironment;
 
 use super::{Stack, TIMEOUT, binaries};
@@ -15,7 +13,7 @@ use super::{Stack, TIMEOUT, binaries};
 /// The hub, which is stopped as this goes.
 pub(crate) struct HubAhead {
     hub: Child,
-    socket: PathBuf,
+    paths: protocol::paths::Paths,
 }
 
 impl Stack {
@@ -32,11 +30,11 @@ impl Stack {
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        let socket = self.hub.paths.socket.clone();
+        let paths = self.hub.paths.clone();
         waiting::thread::until(TIMEOUT, "timed out waiting for the hub to listen", || {
-            Connection::connect(&socket, "test").is_ok()
+            local_hub::connect_local(&paths, "test").is_ok()
         });
-        HubAhead { hub, socket }
+        HubAhead { hub, paths }
     }
 }
 
@@ -45,7 +43,7 @@ impl Drop for HubAhead {
     /// stops a hub it started. Before the stack goes, so a stand-in the hub calls, which goes with this, is still there
     /// as it stops.
     fn drop(&mut self) {
-        let _ = client_core::stop_hub(&self.socket);
+        let _ = local_hub::stop_hub(&self.paths);
         super::stopping::stop(&mut self.hub);
     }
 }

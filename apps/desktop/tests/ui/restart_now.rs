@@ -146,7 +146,7 @@ fn finishing_after_the_older_hub_has_gone_leaves_the_new_one_alone(cx: &mut Test
     ask_to_finish(&mut ui);
     let Some(UpdateQuestion::Finish(said)) = ui.view().update_question.clone() else { panic!("no question") };
 
-    client_core::stop_hub(&stack.hub.paths.socket).unwrap();
+    local_hub::stop_hub(&stack.hub.paths).unwrap();
     ui.wait("the app's own hub", |ui| {
         matches!(ui.view().linking(), Linking::Ready) && on_its_own_build(&ui.build_line())
     });

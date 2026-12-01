@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
-use client_core::{HubAdmin, hub_is_missing};
+use client_core::hub_is_missing;
 use local_hub::service::Service;
 use protocol::client::{HubStart, HubStatus};
 use protocol::paths::{self, Paths};
@@ -31,14 +31,14 @@ pub(crate) fn install(user: &str) -> anyhow::Result<()> {
     check_daemon(&daemon)?;
     let paths = paths_of(&service_user)?;
     // Before anything changes, so one started by hand is refused with nothing left half done.
-    if let Some(status) = running(&paths.socket)? {
+    if let Some(status) = running(&paths)? {
         handed_over(status.start(), status.pid)?;
     }
     place_as(&service_user, &this)?;
     manager::define(&service_of(&service_user, &paths))?;
-    stop_the_apps_hub(&paths.socket)?;
+    stop_the_apps_hub(&paths)?;
     manager::start()?;
-    let status = answered(&paths.socket).context("waiting for the service's hub to start")?;
+    let status = answered(&paths).context("waiting for the service's hub to start")?;
     println!("installed build {} as a service, running as {user}, which started its hub", build.version());
     println!("pid {}  version {}", status.pid, status.hub_version);
     println!("its log is {}", paths.log.display());
@@ -110,9 +110,9 @@ fn service_of(service_user: &ServiceUser, paths: &Paths) -> Service {
     }
 }
 
-/// The status of the hub at `socket`, if one answers.
-fn running(socket: &Path) -> anyhow::Result<Option<HubStatus>> {
-    match HubAdmin::connect(socket) {
+/// The status of the hub on `paths`, if one answers.
+fn running(paths: &Paths) -> anyhow::Result<Option<HubStatus>> {
+    match local_hub::admin(paths) {
         Ok(hub) => Ok(Some(hub.status().context("reading the running hub's status")?)),
         Err(e) if hub_is_missing(&e) => Ok(None),
         Err(e) => Err(e).context("connecting to the running hub"),
@@ -134,22 +134,22 @@ fn handed_over(start: HubStart, pid: u32) -> anyhow::Result<bool> {
 }
 
 /// Stops the hub the app started on the data directory, if one is running, as `hub stop` does.
-fn stop_the_apps_hub(socket: &Path) -> anyhow::Result<()> {
-    let Some(status) = running(socket)? else { return Ok(()) };
+fn stop_the_apps_hub(paths: &Paths) -> anyhow::Result<()> {
+    let Some(status) = running(paths)? else { return Ok(()) };
     if handed_over(status.start(), status.pid)? {
-        HubAdmin::connect(socket)?.stop().context("stopping the hub the app started")?;
+        local_hub::admin(paths)?.stop().context("stopping the hub the app started")?;
         println!("stopped the hub the app started, pid {}, to hand it to the service", status.pid);
     }
     Ok(())
 }
 
-/// The status of the service's hub at `socket`, once it answers, which it does once the service has started it. One
+/// The status of the service's hub on `paths`, once it answers, which it does once the service has started it. One
 /// that answers as another, such as the app's still going, is waited past.
 #[expect(clippy::disallowed_methods, reason = "the pace of looking again while the service's hub begins to listen")]
-fn answered(socket: &Path) -> anyhow::Result<HubStatus> {
+fn answered(paths: &Paths) -> anyhow::Result<HubStatus> {
     let deadline = Instant::now() + STARTING;
     loop {
-        let read = HubAdmin::connect(socket).and_then(|hub| hub.status());
+        let read = local_hub::admin(paths).and_then(|hub| hub.status());
         match read {
             Ok(status) if is_the_services(status.start()) => return Ok(status),
             _ if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),

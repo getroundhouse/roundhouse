@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context as _;
 use client_core::link::{Connect, Lost, Refused};
-use client_core::{Connection, HubAdmin, IdleStop, Introduction, Restart};
+use client_core::{Connection, IdleStop, Introduction, Restart};
 use local_hub::{ConnectError, Daemon, Starting};
 use protocol::Build;
 use protocol::client::HubStatus;
@@ -180,7 +180,7 @@ impl Connect for HubSource {
             if !local {
                 return Refused::by(&e, Unconnected::Failed(ConnectionFailure::of(false, &e)));
             }
-            let across = e.is_version_mismatch().then(|| HubAdmin::connect(&self.paths.socket)?.status());
+            let across = e.is_version_mismatch().then(|| local_hub::admin(&self.paths)?.status());
             match across {
                 Some(Ok(status)) => Refused::for_a_person(Unconnected::AcrossABreak(status)),
                 Some(Err(_)) | None => Refused::for_a_person(Unconnected::Failed(ConnectionFailure::of(true, &e))),

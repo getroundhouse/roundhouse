@@ -3,6 +3,7 @@
 
 mod add_project;
 mod build_line;
+pub(crate) mod client_key;
 mod corner;
 pub(crate) mod device_name;
 mod drafts;

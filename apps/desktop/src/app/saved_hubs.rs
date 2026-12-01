@@ -39,13 +39,24 @@ impl SavedHub {
 }
 
 /// The data directory scopes credentials, so a development checkout cannot use the installed app's pairing.
-pub(crate) fn credential_key(data: &std::path::Path, device: &DeviceId) -> String {
+fn scope(data: &std::path::Path) -> String {
     let digest = ring::digest::digest(&ring::digest::SHA256, data.to_string_lossy().as_bytes());
     let mut scope = String::with_capacity(64);
     for byte in digest.as_ref() {
         let _ = write!(scope, "{byte:02x}");
     }
-    format!("roundhouse/{scope}/{device}")
+    scope
+}
+
+pub(crate) fn credential_key(data: &std::path::Path, device: &DeviceId) -> String {
+    format!("roundhouse/{}/{device}", scope(data))
+}
+
+/// Where the app keeps its own secret key, which it dials its own machine's hub with, and will pair with other hubs by,
+/// so it's one identity for every hub. Scoped as a paired hub's token is, so a development checkout never uses the
+/// installed app's key.
+pub(crate) fn client_key_credential(data: &std::path::Path) -> String {
+    format!("roundhouse/{}/client-key", scope(data))
 }
 
 pub(crate) async fn keep(hub: &RemoteHub, key: String, cx: &mut AsyncApp) -> anyhow::Result<()> {

@@ -6,6 +6,7 @@ mod asked;
 mod attachments;
 mod chats;
 mod click;
+mod client_key;
 mod daemons;
 mod dialogs;
 mod diff;

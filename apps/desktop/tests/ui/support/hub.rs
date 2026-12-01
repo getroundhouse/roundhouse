@@ -68,7 +68,7 @@ impl Ui<'_> {
     /// Stops the hub, and waits for the app to find it can't start another, as for a stack
     /// [`without_a_daemon`](Stack::without_a_daemon).
     pub(crate) fn lose_the_hub(&mut self, stack: &Stack) {
-        client_core::stop_hub(&stack.hub.paths.socket).unwrap();
+        local_hub::stop_hub(&stack.hub.paths).unwrap();
         self.wait("the app to find no hub", |ui| matches!(ui.view().linking(), Linking::Failed(_)));
     }
 

@@ -1,12 +1,12 @@
 //! Starting a stopped service's hub, which only a person asks for: a client never starts one by itself.
 
+use protocol::paths::Paths;
 use std::io;
-use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use client_core::{HubAdmin, Result};
+use client_core::Result;
 
 use super::{Manager, launchd};
 use crate::connecting::once_listening;
@@ -19,9 +19,9 @@ const STARTING: Duration = Duration::from_secs(30);
 const NOT_LOADED: i32 = 113;
 
 impl Manager {
-    /// Has the service manager start its stopped service, and waits for the hub to listen at `socket`. Only one that
+    /// Has the service manager start its stopped service, and waits for the hub of `paths` to listen. Only one that
     /// [`Manager::starts_for_anyone`] can, and asking a running service to start does nothing.
-    pub fn start(self, socket: &Path) -> Result<()> {
+    pub fn start(self, paths: &Paths) -> Result<()> {
         match self {
             Manager::Launchd => kickstart(STARTING)?,
             Manager::Systemd => {
@@ -29,7 +29,7 @@ impl Manager {
                 return Err(io::Error::new(io::ErrorKind::Unsupported, how).into());
             }
         }
-        once_listening(STARTING, || HubAdmin::connect(socket)).map(drop)
+        once_listening(STARTING, || crate::admin(paths)).map(drop)
     }
 }
 

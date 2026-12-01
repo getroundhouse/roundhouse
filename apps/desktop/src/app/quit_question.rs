@@ -90,9 +90,9 @@ impl AppView {
     pub(super) fn stop_hub_and_quit(&mut self, pid: u32, cx: &mut Context<Self>) {
         self.quitting = Quitting::Waiting;
         self.hub.stopped.hold();
-        let socket = self.hub.paths.socket.clone();
+        let paths = self.hub.paths.clone();
         cx.spawn(async move |this, cx| {
-            let stopping = cx.background_spawn(async move { client_core::stop_hub_if_still(&socket, pid) }).await;
+            let stopping = cx.background_spawn(async move { local_hub::stop_hub_if_still(&paths, pid) }).await;
             let _ = this.update(cx, |t, cx| match stopping {
                 Ok(()) => t.quit_now(cx),
                 Err(e) => {
