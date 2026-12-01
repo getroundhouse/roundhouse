@@ -26,6 +26,11 @@ columns! {
     written as DeviceValues with { token_sha256 }
 }
 
+columns! {
+    /// What a paired device's row holds.
+    struct PairedColumns { key, paired_at_ms, last_seen_ms }
+}
+
 fn device_from_row(row: &Row<'_>) -> rusqlite::Result<Device> {
     let c = DeviceColumns::at(0);
     Ok(Device {
@@ -37,7 +42,51 @@ fn device_from_row(row: &Row<'_>) -> rusqlite::Result<Device> {
     })
 }
 
+/// When a client that paired did, and was last seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PairedTimes {
+    pub(crate) paired_at_ms: i64,
+    pub(crate) last_seen_ms: i64,
+}
+
 impl Store {
+    /// Notes that the client with this key paired, as `paired_devices` says. One that pairs again keeps when it first did.
+    pub(crate) fn add_paired_device(&self, key: &str, at_ms: i64) -> Result<(), StoreError> {
+        let sql = "INSERT INTO paired_devices (key, paired_at_ms, last_seen_ms) VALUES (?1, ?2, ?2)
+                   ON CONFLICT (key) DO UPDATE SET last_seen_ms = ?2";
+        lock(&self.writer).execute(sql, params![key, at_ms])?;
+        Ok(())
+    }
+
+    /// Notes when a client that paired was last seen. Nothing for a key that didn't pair.
+    pub(crate) fn paired_device_seen(&self, key: &str, at_ms: i64) -> Result<(), StoreError> {
+        lock(&self.writer).execute("UPDATE paired_devices SET last_seen_ms = ? WHERE key = ?", params![at_ms, key])?;
+        Ok(())
+    }
+
+    /// When each client that paired did, and was last seen, by key.
+    pub(crate) fn paired_times(&self) -> Result<std::collections::HashMap<String, PairedTimes>, StoreError> {
+        let conn = lock(&self.reader);
+        let mut statement = conn.prepare_cached(&format!("SELECT {} FROM paired_devices", PairedColumns::LIST))?;
+        let rows = statement.query_map([], |row| {
+            let c = PairedColumns::at(0);
+            Ok((
+                row.at::<String>(c.key)?,
+                PairedTimes { paired_at_ms: row.at(c.paired_at_ms)?, last_seen_ms: row.at(c.last_seen_ms)? },
+            ))
+        })?;
+        rows.collect::<rusqlite::Result<_>>().map_err(StoreError::from)
+    }
+
+    /// Whether any client has paired and not been revoked since, which is what a hub reaches its relay for as it starts.
+    pub(crate) fn has_paired_devices(&self) -> Result<bool, StoreError> {
+        Ok(lock(&self.reader).query_row("SELECT EXISTS (SELECT 1 FROM paired_devices)", [], OneValue::read)?)
+    }
+
+    pub(crate) fn remove_paired_device(&self, key: &str) -> Result<bool, StoreError> {
+        Ok(lock(&self.writer).execute("DELETE FROM paired_devices WHERE key = ?", [key])? > 0)
+    }
+
     pub(crate) fn add_device(&self, device: &Device, token: &TokenHash) -> Result<(), StoreError> {
         let values = DeviceValues {
             id: &device.id.as_str(),
@@ -112,6 +161,25 @@ mod tests {
         assert!(!store.remove_device(&"a".into()).unwrap());
         assert!(!store.device_seen(&"a".into(), 6).unwrap());
         assert!(!store.has_devices().unwrap());
+    }
+
+    #[test]
+    fn a_client_that_paired_is_noted_once_with_when_it_did() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = super::super::tests::open_in(dir.path());
+        assert!(!store.has_paired_devices().unwrap());
+
+        store.add_paired_device("k", 5).unwrap();
+        store.add_paired_device("k", 9).unwrap();
+        store.paired_device_seen("k", 12).unwrap();
+        store.paired_device_seen("other", 12).unwrap();
+
+        assert!(store.has_paired_devices().unwrap());
+        let times = store.paired_times().unwrap();
+        assert_eq!(times.len(), 1);
+        assert_eq!(times["k"], PairedTimes { paired_at_ms: 5, last_seen_ms: 12 });
+        assert!(store.remove_paired_device("k").unwrap());
+        assert!(!store.has_paired_devices().unwrap());
     }
 
     #[test]

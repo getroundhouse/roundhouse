@@ -1,4 +1,4 @@
-//! The phone commands: pairing a phone with the hub, and choosing which phones can reach it.
+//! The phone commands: pairing a phone with the hub, and choosing which clients can reach it, which the hub's list of clients says.
 
 use std::io::IsTerminal;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -18,16 +18,21 @@ pub(crate) fn phone_command(client: &Connection, command: PhoneCmd) -> anyhow::R
         PhoneCmd::List => {
             let devices = client.device_list()?;
             if devices.is_empty() {
-                println!("no devices are paired. Pair one with `roundhouse phone pair`");
+                println!("no clients are listed. Pair a device with `roundhouse phone pair`");
             }
             for device in devices {
-                let seen = if device.connections > 0 { "connected".to_string() } else { ago(device.last_seen_ms) };
-                println!(
-                    "{}  {}  paired {}  last seen {seen}",
-                    short(device.id.as_str()),
-                    device.name,
-                    ago(device.paired_at_ms)
-                );
+                // A client the hub's machine listed itself has no times: the list keeps none, and only pairing notes them.
+                let seen = match (device.connections, device.last_seen_ms) {
+                    (1.., _) => "connected".to_string(),
+                    (0, 0) => "not connected".to_string(),
+                    (0, at_ms) => format!("last seen {}", ago(at_ms)),
+                };
+                let paired = if device.paired_at_ms > 0 {
+                    format!("  paired {}", ago(device.paired_at_ms))
+                } else {
+                    String::new()
+                };
+                println!("{}  {}{paired}  {seen}", short(device.id.as_str()), device.name);
             }
             Ok(())
         }
@@ -35,9 +40,9 @@ pub(crate) fn phone_command(client: &Connection, command: PhoneCmd) -> anyhow::R
             let devices = client.device_list()?;
             let found: Vec<_> =
                 devices.iter().filter(|d| d.name == phone || d.id.as_str().starts_with(&phone)).collect();
-            let [device] = found.as_slice() else { bail!("name exactly one paired device") };
+            let [device] = found.as_slice() else { bail!("name exactly one listed client") };
             client.device_revoke(&device.id)?;
-            println!("revoked {}. It has to pair again to reconnect", device.name);
+            println!("revoked {}. It has to pair again, or list itself, to reconnect", device.name);
             Ok(())
         }
     }

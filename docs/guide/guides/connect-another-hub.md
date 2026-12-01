@@ -11,7 +11,7 @@ Add a project to the other machine's hub from here, with `Add project`: pick one
 3. On this machine, open the hub switcher and choose **Connect another hub…**.
 4. Paste the `roundhouse://pair?…` link, check the previewed hub name and addresses, and choose **Connect**.
 
-The link expires after ten minutes and works once. Once this machine connects, the other machine's dialog confirms the paired device by this computer's name. A paired device can do what you can in the app on the hub's machine: work in its workspaces, change the hub's settings and accounts, and open a terminal there. So share a link only with a device you trust with that machine. The app saves the connection and returns to the selected hub when reopened. Its token stays in the operating system's credential store.
+The link expires after ten minutes and works once. Once this machine connects, the other machine's dialog confirms the paired device by this computer's name. A paired device can do what you can in the app on the hub's machine: work in its workspaces, change the hub's settings and accounts, and open a terminal there. A device paired by key can also stop, restart and update the hub, and pair and revoke other devices, as you can there. So share a link only with a device you trust with that machine. The app saves the connection and returns to the selected hub when reopened. Its token stays in the operating system's credential store.
 
 Choose **Create new link** if the link expired before a device connected. Each link keeps its own expiry; creating another does not invalidate earlier links. You can also generate a link and QR code from a terminal on the hub's machine with `roundhouse phone pair`.
 
@@ -30,4 +30,4 @@ Pairing again with the same hub key replaces its saved authorization and reconne
 
 ## Revoke a device
 
-On the hub's machine, run `roundhouse phone list`, then `roundhouse phone revoke NAME-OR-ID`. Revoking closes that device's connections and prevents it from reconnecting. It does not stop the hub's agents.
+On the hub's machine, run `roundhouse phone list`, then `roundhouse phone revoke NAME-OR-ID`. The list holds every client the hub admits by its key, a device you paired and the app and command line on the hub's own machine. Revoking closes that client's connections at once and prevents it from reconnecting, until it pairs again or, on the hub's machine, connects. It does not stop the hub's agents.

@@ -21,7 +21,7 @@ fn a_client_lists_its_key_and_the_hub_serves_it_over_iroh() {
     assert_eq!(client.hub_status().unwrap().pid, stack.hub_pid());
     assert!(client.hub_on_this_machine());
     let list = std::fs::read_to_string(&paths.authorized_clients).unwrap();
-    assert!(list.lines().any(|line| line.ends_with(" test")), "{list:?}");
+    assert!(list.lines().any(|line| line.ends_with(" cli")), "{list:?}");
 
     // A hub that comes up again, where its address file says, serves the same client by the key it listed.
     drop(client);
@@ -67,20 +67,22 @@ fn a_client_that_knows_only_the_socket_is_still_served_there() {
     assert_eq!(local_hub::admin(&paths).unwrap().status().unwrap().pid, stack.hub_pid());
 }
 
-/// What a client on the hub's machine uses to reach its hub, which takes the endpoint where the hub has one.
+/// What a client on the hub's machine uses to reach its hub, which takes the endpoint where the hub has one. The hub's
+/// list names the client that holds the key, whatever the connection is for, so the command line's key isn't listed as
+/// `admin` because its first command was `hub status`.
 #[test]
-fn a_client_on_the_hubs_machine_reaches_a_hub_with_an_endpoint_over_iroh() {
+fn a_client_on_the_hubs_machine_reaches_a_hub_with_an_endpoint_over_iroh_and_is_listed_as_itself() {
     let stack = Stack::start();
     let paths = stack.paths();
 
+    let admin = local_hub::admin(&paths).unwrap();
     let client = local_hub::connect_local(&paths, "onthismachine").unwrap();
 
+    assert_eq!(admin.status().unwrap().pid, stack.hub_pid());
     assert_eq!(client.hub_status().unwrap().pid, stack.hub_pid());
     let list = std::fs::read_to_string(&paths.authorized_clients).unwrap();
-    assert!(
-        list.lines().any(|line| line.ends_with(" onthismachine")),
-        "listed itself, as a client that dials does: {list:?}"
-    );
+    assert_eq!(list.lines().count(), 1, "one key: {list:?}");
+    assert!(list.lines().all(|line| line.ends_with(" cli")), "listed as the client it is: {list:?}");
 }
 
 /// A socket's end of file told a client at once that its hub had been killed, and a connection over UDP gets no such

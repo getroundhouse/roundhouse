@@ -7,7 +7,7 @@ use std::time::Instant;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::model::DeviceId;
 use protocol::pairing::{Device, DeviceToken, Pairing, PairingCode, PairingLink, device_name_from};
-use tokio::sync::MutexGuard;
+use tokio::sync::{MutexGuard, watch};
 use tracing::{info, warn};
 
 use super::{Hub, new_id};
@@ -16,16 +16,36 @@ use crate::remote::codes::Waiting;
 use crate::remote::machine::this_machine;
 use crate::remote::{DeviceLink, Revoke, random_text};
 use crate::store::{Store, TokenHash, now_ms};
+use crate::worker_dial::Endpoint;
 
 fn unauthorized(message: &str) -> ApiError {
     ApiError::new(ErrorCode::Unauthorized, message)
 }
 
 impl Hub {
-    /// At startup, a hub with paired devices listens for them. One that can't says why in its log, and the socket
-    /// still works.
+    /// At startup, a hub with paired devices listens for them, on the endpoint with relays, and, while a device that
+    /// paired with a token can still connect, over TLS. One that can't says why in its log, and the socket still works.
     pub(crate) async fn listen_if_paired(self: &Arc<Self>) {
         let _changing = self.remote.changing.lock().await;
+        match self.blocking(Store::has_paired_devices).await {
+            Ok(false) => {}
+            Ok(true) => {
+                if let Err(e) = self.dial.listen(Endpoint::Relayed).await {
+                    warn!(
+                        name: "device.not_listening",
+                        error = %e,
+                        "Not listening for paired devices on the endpoint with relays"
+                    );
+                }
+            }
+            Err(e) => {
+                warn!(
+                    name: "device.not_listening",
+                    error = %e,
+                    "Not listening for paired devices, because they couldn't be read"
+                );
+            }
+        }
         match self.blocking(Store::has_devices).await {
             Ok(false) => {}
             Ok(true) => {
@@ -58,15 +78,19 @@ impl Hub {
         let _changing = self.remote.changing.lock().await;
         let port = self.remote.listen(self).await?;
         let fingerprint = self.remote.fingerprint().await?;
+        // Bound now if it isn't, so a device that pairs finds it.
+        let hub = self.dial.listen(Endpoint::Relayed).await?.address().await;
         let life = self.remote.pairing_life;
         let expires_at = self.remote.codes.lock().add(code.clone(), Instant::now(), life);
-        let hub = self.clone();
+        let this = self.clone();
         tokio::spawn(async move {
             tokio::time::sleep_until(expires_at.into()).await;
-            hub.codes_expired().await;
+            this.codes_expired().await;
         });
         let link = PairingLink {
             hub_name: machine.name,
+            hub_key: Some(hub.key),
+            relay: hub.relay,
             hosts: hosts.iter().map(|host| format!("{host}:{port}")).collect(),
             fingerprint,
             code: code.clone(),
@@ -92,22 +116,117 @@ impl Hub {
         }
     }
 
+    /// Every client the hub admits by its key, as the list says, and each device that paired with a token. A listed
+    /// client is a device as a phone is, whichever way it was listed, so the hub's own machine's clients are here too.
     pub(crate) async fn device_list(&self) -> Result<Vec<Device>, ApiError> {
-        let mut devices = self.blocking(Store::list_devices).await?;
+        let list = self.dial.client_list().to_path_buf();
+        let listed = tokio::task::spawn_blocking(move || dialing::client_list::read(&list))
+            .await
+            .map_err(|e| internal(e.to_string()))?
+            .map_err(|e| internal(e.to_string()))?;
+        let times = self.blocking(Store::paired_times).await?;
+        let now = now_ms();
+        let mut devices: Vec<Device> = listed
+            .into_iter()
+            .map(|listed| {
+                let known = times.get(&listed.key);
+                Device {
+                    id: DeviceId::from(listed.key),
+                    name: listed.name,
+                    paired_at_ms: known.map_or(0, |known| known.paired_at_ms),
+                    last_seen_ms: known.map_or(0, |known| known.last_seen_ms),
+                    connections: 0,
+                }
+            })
+            .collect();
+        devices.extend(self.blocking(Store::list_devices).await?);
         for device in &mut devices {
             device.connections = self.remote.connection_count(&device.id);
+            if device.connections > 0 {
+                device.last_seen_ms = now;
+            }
         }
         Ok(devices)
     }
 
+    /// Takes the device off the list, or, if it paired with a token, off its record, and closes every connection it has
+    /// open at once.
     pub(crate) async fn device_revoke(&self, id: DeviceId) -> Result<(), ApiError> {
         let changing = self.remote.changing.lock().await;
-        let removing = id.clone();
-        if self.blocking(move |store| store.remove_device(&removing)).await? {
+        let (list, key) = (self.dial.client_list().to_path_buf(), id.as_str().to_string());
+        let unlisted = tokio::task::spawn_blocking(move || dialing::client_list::remove(&list, &key))
+            .await
+            .map_err(|e| internal(e.to_string()))?
+            .map_err(|e| internal(e.to_string()))?;
+        let (forgetting, removing) = (id.as_str().to_string(), id.clone());
+        let tokens = self
+            .blocking(move |store| {
+                store.remove_paired_device(&forgetting)?;
+                store.remove_device(&removing)
+            })
+            .await?;
+        if unlisted || tokens {
             info!(name: "device.revoked", device = %id, "Revoked a device");
         }
         self.remote.close_all(&id);
         self.stop_listening_if_unneeded(&changing).await
+    }
+
+    /// A device that's pairing over iroh, with the code from a pairing link: lists the key its connection proved, under
+    /// the name it gave, and notes when. The code works once, and until it expires, as it does for a token. The device
+    /// is the key the handshake proved, which is all the request holds to name it, and no hello says otherwise.
+    pub(crate) async fn pair_by_key(
+        &self,
+        code: &PairingCode,
+        device_name: &str,
+        key: &str,
+    ) -> Result<Device, ApiError> {
+        let name = device_name_from(device_name)?.to_string();
+        let _changing = self.claim(code).await?;
+        let (list, listed, as_name) = (self.dial.client_list().to_path_buf(), key.to_string(), name.clone());
+        tokio::task::spawn_blocking(move || dialing::client_list::add(&list, &listed, &as_name))
+            .await
+            .map_err(|e| internal(e.to_string()))?
+            .map_err(|e| internal(e.to_string()))?;
+        let (now, paired) = (now_ms(), key.to_string());
+        self.blocking(move |store| store.add_paired_device(&paired, now)).await?;
+        let device = Device { id: key.into(), name, paired_at_ms: now, last_seen_ms: now, connections: 0 };
+        info!(name: "device.paired", device = %device.id, "Paired a device by its key");
+        self.remote.codes.lock().paired(code, device.clone());
+        self.remote.paired.notify_waiters();
+        Ok(device)
+    }
+
+    /// Takes the pairing code for one device, if it's live, holding `changing` for as long as the guard is.
+    async fn claim(&self, code: &PairingCode) -> Result<MutexGuard<'_, ()>, ApiError> {
+        let wrong_code =
+            || unauthorized("that pairing code is wrong, used or expired. Make a new one on the hub's machine");
+        // Checked before waiting on anything, so a connection with a wrong code holds up nobody.
+        if !self.remote.codes.lock().is_live(code, Instant::now()) {
+            return Err(wrong_code());
+        }
+        let changing = self.remote.changing.lock().await;
+        if !self.remote.codes.lock().claim(code, Instant::now()) {
+            return Err(wrong_code());
+        }
+        Ok(changing)
+    }
+
+    /// A client whose key the handshake found on the list, and which has opened its stream: notes its connection as the
+    /// device its key names, under the name it's listed under, so revoking it closes the connection. A key that was
+    /// taken off the list since the handshake is refused. Revoking holds `changing` while it takes a key off and closes
+    /// what's noted, so a connection is either refused here or noted before the revoke looks for it.
+    pub(crate) async fn admit_listed(&self, key: &str) -> Result<(DeviceLink, Revoke), ApiError> {
+        let _changing = self.remote.changing.lock().await;
+        let (list, listed) = (self.dial.client_list().to_path_buf(), key.to_string());
+        let name = tokio::task::spawn_blocking(move || dialing::client_list::name_of(&list, &listed))
+            .await
+            .map_err(|e| internal(e.to_string()))?
+            .map_err(|e| internal(e.to_string()))?
+            .ok_or_else(|| unauthorized("this client's key isn't on the hub's list, or was revoked. Pair it again"))?;
+        let device = Device { id: key.into(), name, paired_at_ms: 0, last_seen_ms: 0, connections: 0 };
+        let revoke: Revoke = Arc::new(watch::Sender::new(false));
+        Ok((self.remote.connected(&device, &revoke), revoke))
     }
 
     /// The first request on a connection from the network, with a code from a pairing link. Revoking the device
@@ -119,16 +238,7 @@ impl Hub {
         revoke: &Revoke,
     ) -> Result<(DeviceToken, DeviceLink), ApiError> {
         let name = device_name_from(device_name)?;
-        let wrong_code =
-            || unauthorized("that pairing code is wrong, used or expired. Make a new one on the hub's machine");
-        // Checked before waiting on anything, so a connection with a wrong code holds up nobody.
-        if !self.remote.codes.lock().is_live(code, Instant::now()) {
-            return Err(wrong_code());
-        }
-        let _changing = self.remote.changing.lock().await;
-        if !self.remote.codes.lock().claim(code, Instant::now()) {
-            return Err(wrong_code());
-        }
+        let _changing = self.claim(code).await?;
         let token = DeviceToken::from(random_text::<32>()?);
         let now = now_ms();
         let device = Device {
@@ -167,7 +277,13 @@ impl Hub {
     pub(crate) async fn device_disconnected(&self, link: &DeviceLink) {
         self.remote.disconnected(link);
         let (id, now) = (link.device_id.clone(), now_ms());
-        if let Err(e) = self.blocking(move |store| store.device_seen(&id, now)).await {
+        let seen = self
+            .blocking(move |store| {
+                store.paired_device_seen(id.as_str(), now)?;
+                store.device_seen(&id, now).map(drop)
+            })
+            .await;
+        if let Err(e) = seen {
             warn!(
                 name: "device.last_seen_unkept",
                 device = %link.device_id,

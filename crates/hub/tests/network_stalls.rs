@@ -121,6 +121,8 @@ fn pairing_cannot_wait_forever_after_tls_succeeds() {
     let error = finishes(Peer::silent(false), |hub| {
         let link = PairingLink {
             hub_name: hub.hub_name,
+            hub_key: None,
+            relay: None,
             hosts: hub.hosts,
             fingerprint: hub.fingerprint,
             code: PairingCode::from("test-code"),

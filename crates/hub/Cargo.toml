@@ -45,6 +45,8 @@ uuid.workspace = true
 client-core = { workspace = true, features = ["testing"] }
 fetching = { workspace = true, features = ["testing"] }
 hub = { workspace = true, features = ["testing"] }
+# For the relay a test runs on its own machine, which a device pairs and dials through.
+iroh-relay = { workspace = true, features = ["server"] }
 # For the times GitHub gives, as a stand-in for it says them.
 jiff.workspace = true
 logging = { workspace = true, features = ["testing"] }

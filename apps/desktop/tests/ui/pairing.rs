@@ -98,9 +98,10 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     ui.wait("the app to switch to the remote hub", |ui| !ui.has_dialog() && ui.has("first-add-project"));
     adds_a_project_there_by_its_address(&mut ui, &remote, &local);
 
+    // The hub lists every client it admits by its key, the test's own among them, so this looks for the one that paired.
     let devices = remote.client().device_list().unwrap();
-    assert_eq!(devices.len(), 1);
-    assert_eq!(devices[0].name, "Ada’s MacBook Air");
+    let paired: Vec<_> = devices.iter().filter(|device| device.name == "Ada’s MacBook Air").collect();
+    assert_eq!(paired.len(), 1, "{devices:?}");
 
     // An unread reply arriving on the background local hub updates the active remote hub's switcher badge.
     let local_session = local.client().session_ensure(&local_ws.id, AgentKind::Claude).unwrap();
@@ -117,7 +118,7 @@ fn connecting_another_hub_previews_it_keeps_errors_inline_and_switches_with_this
     // Revoking this computer's credential while the remote hub is still listening returns Unauthorized, showing the
     // tailored recovery screen with Pair again… and Switch to This Mac.
     let _still_listening = remote.client().pairing_start().unwrap();
-    remote.client().device_revoke(&devices[0].id).unwrap();
+    remote.client().device_revoke(&paired[0].id).unwrap();
     ui.wait("the revoked screen", |ui| ui.has("pair-hub-again") && ui.has("failed-switch-local"));
     ui.click("failed-switch-local");
     ui.wait("back on this computer's hub", |ui| ui.has(sidebar_row(&local_ws.id)));

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use dialing::{HubEndpoint, LOOPBACK_PORTS, Ports, Relays};
+use dialing::{Clients, HubEndpoint, LOOPBACK_PORTS, Ports, Relays};
 use parking_lot::Mutex;
 use protocol::client::{ApiError, ErrorCode};
 use protocol::dialing::{Ticket, TicketSecret, WorkerTicket};
@@ -21,6 +21,14 @@ use super::Dialed;
 use super::arrivals::Arrivals;
 use crate::remote::random_text;
 use crate::store::Store;
+
+/// A connection to serve that isn't a worker's, and the endpoint it came to: a client the endpoint's hook admitted by its key,
+/// on [`protocol::dialing::CLIENT_ALPN`], or a device that's pairing, on [`protocol::dialing::PAIR_ALPN`], which only the
+/// endpoint with relays accepts.
+pub(crate) struct Arrived {
+    pub(crate) connection: Connection,
+    pub(crate) endpoint: Endpoint,
+}
 
 /// Which of the hub's endpoints a worker dials.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -74,10 +82,11 @@ impl EndpointPorts {
 }
 
 /// The hub's two endpoints, each bound the first time it's wanted, so a hub that has made no ticket for a worker on
-/// another machine never reaches a relay. The loopback one is wanted as the hub starts, for the clients on its machine
-/// that dial it. Binding one leaves the other's connections as they are. Both admit workers to the same instances, by
-/// the same tickets and keys, and the workers they've admitted wait in one place. The loopback one also admits clients
-/// by the keys on its list, which wait in another.
+/// another machine, and has no paired device, never reaches a relay. The loopback one is wanted as the hub starts, for
+/// the clients on its machine that dial it. Binding one leaves the other's connections as they are. Both admit workers
+/// to the same instances, by the same tickets and keys, and the workers they've admitted wait in one place. Both admit
+/// clients by the keys on one list, `authorized-clients`, which wait in another, with the endpoint each dialed. The one
+/// with relays also takes a device that's pairing.
 pub(crate) struct WorkerDial {
     loopback: OneEndpoint,
     relayed: OneEndpoint,
@@ -86,10 +95,12 @@ pub(crate) struct WorkerDial {
     arrivals: Arc<Arrivals>,
     /// Set once the hub is letting go of its workers, as it stops, from when it refuses every worker that dials.
     refusing: Arc<AtomicBool>,
-    /// The clients on the hub's machine the loopback endpoint admitted, which whoever serves them takes from
+    /// The clients either endpoint admitted, and the devices that are pairing, which whoever serves them takes from
     /// [`WorkerDial::take_clients`].
-    clients: mpsc::UnboundedSender<Connection>,
-    arrived: Mutex<Option<mpsc::UnboundedReceiver<Connection>>>,
+    clients: mpsc::UnboundedSender<Arrived>,
+    arrived: Mutex<Option<mpsc::UnboundedReceiver<Arrived>>>,
+    /// The list of clients both endpoints admit, as `dialing::client_list` says.
+    client_list: PathBuf,
 }
 
 /// One of the hub's endpoints, and where its key is kept.
@@ -99,8 +110,8 @@ struct OneEndpoint {
     ports: Ports,
     /// Where it writes its address each time it binds, for the loopback one, as `dialing::address_file` says.
     address_file: Option<PathBuf>,
-    /// The list of clients it admits, if it admits any, as `dialing::client_list` says.
-    client_list: Option<PathBuf>,
+    /// The clients it admits, if it admits any, as `dialing::client_list` says.
+    clients: Option<Clients>,
     bound: OnceCell<Arc<HubEndpoint>>,
 }
 
@@ -108,12 +119,12 @@ impl WorkerDial {
     /// With the keys in `dir`, each made the first time its endpoint binds, and the loopback one's address there too,
     /// the relayed one on `relays`, and each on `ports` where it has no relays.
     pub(crate) fn new(dir: &Path, relays: Relays, ports: EndpointPorts, store: Arc<Store>) -> Self {
-        let one = |file: &str, relays, ports, address_file: Option<&str>, client_list: Option<&str>| OneEndpoint {
+        let one = |file: &str, relays, ports, address_file: Option<&str>, pairing: bool| OneEndpoint {
             key_file: dir.join(file),
             relays,
             ports,
             address_file: address_file.map(|file| dir.join(file)),
-            client_list: client_list.map(|file| dir.join(file)),
+            clients: Some(Clients { list: dir.join(AUTHORIZED_CLIENTS_FILE), pairing }),
             bound: OnceCell::new(),
         };
         let (clients, arrived) = mpsc::unbounded_channel();
@@ -123,15 +134,21 @@ impl WorkerDial {
                 Relays::None,
                 ports.loopback,
                 Some(LOOPBACK_WORKER_ADDRESS_FILE),
-                Some(AUTHORIZED_CLIENTS_FILE),
+                false,
             ),
-            relayed: one(WORKER_ENDPOINT_FILE, relays, ports.relayed, None, None),
+            relayed: one(WORKER_ENDPOINT_FILE, relays, ports.relayed, None, true),
             store,
             arrivals: Arc::default(),
             refusing: Arc::default(),
             clients,
             arrived: Mutex::new(Some(arrived)),
+            client_list: dir.join(AUTHORIZED_CLIENTS_FILE),
         }
+    }
+
+    /// The file that lists the clients both endpoints admit.
+    pub(crate) fn client_list(&self) -> &Path {
+        &self.client_list
     }
 
     fn one(&self, endpoint: Endpoint) -> &OneEndpoint {
@@ -147,7 +164,7 @@ impl WorkerDial {
         one.bound
             .get_or_try_init(|| async {
                 let bound = Arc::new(
-                    HubEndpoint::bind(&one.key_file, one.relays.clone(), one.ports.clone(), one.client_list.as_deref())
+                    HubEndpoint::bind(&one.key_file, one.relays.clone(), one.ports.clone(), one.clients.as_ref())
                         .await?,
                 );
                 if let Some(file) = &one.address_file {
@@ -157,17 +174,17 @@ impl WorkerDial {
                     }
                 }
                 let (store, arrivals, refusing) = (self.store.clone(), self.arrivals.clone(), self.refusing.clone());
-                let clients = one.client_list.is_some().then(|| self.clients.clone());
-                tokio::spawn(super::admitting::admit(bound.clone(), store, arrivals, refusing, clients));
+                let clients = one.clients.is_some().then(|| self.clients.clone());
+                tokio::spawn(super::admitting::admit(bound.clone(), endpoint, store, arrivals, refusing, clients));
                 Ok::<_, dialing::DialError>(bound)
             })
             .await
             .map_err(|e| ApiError::new(ErrorCode::Unavailable, format!("the hub's endpoint for workers: {e}")))
     }
 
-    /// The clients on the hub's machine that the loopback endpoint admits from now on, each with the connection it
-    /// dialed, which carries the client protocol on the first stream it opens. Given once, to whoever serves them.
-    pub(crate) fn take_clients(&self) -> Option<mpsc::UnboundedReceiver<Connection>> {
+    /// The clients that either endpoint admits from now on, each with the connection it dialed, which carries the client
+    /// protocol on the first stream it opens, and the devices that are pairing. Given once, to whoever serves them.
+    pub(crate) fn take_clients(&self) -> Option<mpsc::UnboundedReceiver<Arrived>> {
         self.arrived.lock().take()
     }
 
