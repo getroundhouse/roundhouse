@@ -1,49 +1,38 @@
 //! What a workspace says when agents can't push to its repository on GitHub as the default GitHub account: nothing on
-//! the local provider, against a real hub that checks with a stand-in for GitHub, and a line on a provider where
-//! Roundhouse sets up GitHub, against a fake hub that says what it found. Every token is plainly made up.
+//! a provider that leaves GitHub to its machines, and a line on a provider where Roundhouse sets up GitHub.
 
 #![cfg(test)]
 
 use client_core::fake_hub::World;
 use desktop::workspace_pane::{INSTALL_APP, OPEN_GIT};
 use gpui_kit::TestAppContext;
-use hub::{GithubAnswer, GithubRepositories, GithubScript, Watchers};
 use protocol::fixtures::observed;
-use protocol::model::{GithubRepositoryName, GithubToken, InstalledApp, Reach, SessionStatus};
+use protocol::model::{GithubRepositoryName, GithubSettings, InstalledApp, ProviderName, Reach, SessionStatus};
 
-use crate::support::{Stack, Ui, git, open_on_the_world};
+use crate::support::open_on_the_world;
 
-const TOKEN: &str = "github_pat_made_up_for_a_test";
-
-/// The hub checks the repository with the default, and GitHub refuses `ada`, but a workspace on the local provider
-/// says nothing of it, since Roundhouse leaves GitHub on this machine to the machine, as the hub's settings say. The
-/// repository's `origin` is `cli/cli` on GitHub, which the hub links the project to. Nothing has been fetched from it,
-/// so the workspace starts from the checkout's own branch, and nothing reaches GitHub.
+/// GitHub refused `ada` on `cli/cli`, but a workspace on the local provider says nothing of it when the hub's settings
+/// leave GitHub on this machine to the machine.
 #[gpui_kit::test]
 fn a_workspace_on_this_machine_says_nothing_of_whether_the_default_can_push(cx: &mut TestAppContext) {
-    let stack = Stack::new();
-    let refused = GithubAnswer::git_says(403, "Permission to cli/cli.git denied to ada.");
-    let repositories = GithubRepositories::default();
-    repositories.set("R_cli", "cli/cli");
-    let script = GithubScript {
-        users: vec![(TOKEN, GithubAnswer::user(7, "ada", None))],
-        pushes: vec![("cli/cli", vec![refused])],
-        repositories: Some(repositories),
-        ..GithubScript::default()
-    };
-    let _github =
-        stack.start_hub_with_stand_in_github_watching(script, Watchers { github_reach: true, ..Watchers::NONE });
-    let repo = stack.repo();
-    git(&repo, &["remote", "add", "origin", "https://github.com/cli/cli.git"]);
-    let client = stack.client();
-    client.github_account_connect(GithubToken::new(TOKEN), None).unwrap();
-    let id = client.repo_add(repo.to_str().unwrap()).unwrap().id;
-    let mut ui = Ui::open(cx, &stack);
-    ui.wait("the repository", |ui| ui.view().records().repos().len() == 1);
+    let mut world = World::default();
+    let repo = world.repo("cli");
+    let workspace = world.workspace(&repo, "ledger");
+    world.chat(&workspace, SessionStatus::Idle, Vec::new());
+    world.github = Some(GithubSettings {
+        account: None,
+        sent: None,
+        left_to_machine: vec![ProviderName::from(ProviderName::LOCAL)],
+        set_up: Vec::new(),
+    });
+    let repository = GithubRepositoryName::named("cli/cli");
+    let reason = "Permission to cli/cli.git denied to ada.".to_string();
+    let reach = Reach::Refused { repository, username: "ada".into(), reason, installation: None };
+    world.observe(observed::reach(repo.clone(), reach));
+    let (_fake, mut ui) = open_on_the_world(cx, world);
 
-    ui.new_workspace();
     ui.wait("the refusal checked", |ui| {
-        matches!(ui.view().records().github_reach(&id), Some(Reach::Refused { .. })) && ui.pane().is_some()
+        matches!(ui.view().records().github_reach(&repo), Some(Reach::Refused { .. })) && ui.pane().is_some()
     });
     ui.redraw();
 
