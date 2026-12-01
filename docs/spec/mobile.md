@@ -159,7 +159,7 @@ One hub's workspaces and chats, on a phone or an iPad, for keeping work moving a
 
   ![The model picker on a phone](screens/phone/model-menu.png)
 
-- **The composer has a microphone, which hears what's said with the app's own model, on the phone, as `chats.md` says of the desktop's: a tap starts it, and Finish dictation or Cancel stops it.** Only the composer has one, and an answer, a note on a proposal or a comment on the diff has the keyboard's own dictation. The model, 1.2 GB, is downloaded once dictation is turned on, and on mobile data the phone asks first. An iPhone or iPad has it only where iOS lets the app use at least 2.5 GB of memory, since the model takes 1.4 GB at its peak, and iOS counts what the Neural Engine holds for it against the app. *Unconfirmed:* the 2.5 GB. *Not built.*
+- **The composer has a microphone, which hears what's said with the app's own model, on the phone, as `chats.md` says of the desktop's: a tap starts it, and Finish dictation or Cancel stops it.** Only the composer has one, and an answer, a note on a proposal or a comment on the diff has the keyboard's own dictation. The model, 1.2 GB, is downloaded once dictation is turned on, and on mobile data the phone asks first. An iPhone or iPad has it only where iOS lets the app use at least 2.5 GB of memory, since the model takes 1.4 GB at its peak, and iOS counts what the Neural Engine holds for it against the app. While it records, the system silences what else is playing, and lets it go on once it stops, and a call ends the recording, as a microphone that stops working does on a Mac. *Unconfirmed:* the 2.5 GB, and silencing what's playing. *Not built.*
 - *Not built:* the diff.
 
 ## How it looks
