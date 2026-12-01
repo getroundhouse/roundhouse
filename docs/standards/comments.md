@@ -20,6 +20,7 @@ What a comment in code says, in any language. `docs/standards/writing.md` says h
 - **Name it instead.** A comment that says what a value or a block is becomes the name of a constant or a function.
 - **Say it once.** Where the same choice is made in two places, one comment says why, and the other says nothing, rather than "as in `ci.yml`".
 - **Give the reason, not the evidence.** "Split four ways, since on one runner the tests take up to 15 minutes" is enough. Each runner's timings go in the PR.
+- **A doc reads on its own.** It says what the item is or does, rather than finishing a sentence the item's name starts. Above `play`, "Plays from where it's paused, or from the start once it's at the end," not "Or from its start if it's at its end." A phrase that says what a value is, such as "In pixels", is fine.
 
 ## What goes in the PR or an issue instead
 
